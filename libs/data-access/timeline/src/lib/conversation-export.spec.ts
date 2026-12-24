@@ -308,6 +308,41 @@ describe('exportHistory', () => {
     ]);
   });
 
+  it('names the message a reply answers, through an edit, but not a thread fallback', async () => {
+    const s = historyServer();
+    const answers = { 'm.in_reply_to': { event_id: '$m1' } };
+    const fixed = edit('$e1', 50, '$reply', 'fixed');
+    s.clear.set('$e1', fixed.clear);
+    s.pages.set(
+      'b:null',
+      page([
+        fixed.wire,
+        encrypted('$threaded', 40, {
+          'm.relates_to': {
+            rel_type: 'm.thread',
+            event_id: '$m1',
+            is_falling_back: true,
+            ...answers,
+          },
+        }),
+        encrypted('$reply', 20, { 'm.relates_to': answers }),
+        encrypted('$m1', 10),
+      ]),
+    );
+    const { done } = await run(s, { kind: 'all' });
+    expect(
+      done.messages.map(({ eventId, state, replyTo }) => [
+        eventId,
+        state,
+        replyTo,
+      ]),
+    ).toEqual([
+      ['$m1', 'sent', undefined],
+      ['$reply', 'edited', '$m1'],
+      ['$threaded', 'sent', undefined],
+    ]);
+  });
+
   it('leaves the address and key of an attachment out', async () => {
     const s = historyServer();
     const file = { url: 'mxc://hs/secret', key: { k: 'KEY' }, iv: 'IV' };

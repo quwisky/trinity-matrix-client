@@ -66,6 +66,11 @@ export interface ExportedMessage {
    * attachment; null when deleted or undecryptable.
    */
   readonly content: Readonly<Record<string, unknown>> | null;
+  /**
+   * The message this one answers. Kept apart from `content`, as an edit's content carries
+   * no relation; a thread's fallback reply is not an answer and is left out.
+   */
+  readonly replyTo?: string;
 }
 
 export type ExportStep =
@@ -135,8 +140,14 @@ function exportedMessage(
   }
   const replacement =
     validReplacement(event) ?? (edit && validReplacement(event, edit));
+  const relation = event.getRelation();
+  const threadFallback =
+    relation?.rel_type === 'm.thread' && relation.is_falling_back === true;
   return {
     ...identity,
+    ...(!threadFallback && event.replyEventId
+      ? { replyTo: event.replyEventId }
+      : {}),
     type: event.getType(),
     state: replacement ? 'edited' : 'sent',
     content: withoutMediaSources(

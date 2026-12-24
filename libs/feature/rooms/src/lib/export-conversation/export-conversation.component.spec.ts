@@ -125,6 +125,52 @@ describe('ExportConversationComponent', () => {
     });
   });
 
+  it('exports the newest N messages as a web page in the app language', async () => {
+    const { click, emit, save, fixture } = await open();
+    click('export-range-last');
+    type(screen.getByTestId('export-count'), '25');
+    fixture.detectChanges();
+    click('export-format-html');
+    click('export-confirm');
+    emit({ kind: 'done', messages: [MESSAGE], truncated: false });
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+    const request = save.mock.calls[0][0];
+    expect(request.filename).toMatch(/\.html$/);
+    expect(request.bytes.type).toBe('text/html;charset=utf-8');
+    const html = await request.bytes.text();
+    expect(html).toContain('<html lang="en">');
+    expect(html).toContain('<h1><bdi>Team / plans</bdi></h1>');
+    expect(html).toContain('The newest 25 messages');
+    expect(html).toContain('hello');
+  });
+
+  it('says a long web page is being written', async () => {
+    const { click, emit, save, fixture } = await open();
+    click('export-format-html');
+    click('export-confirm');
+    const messages = Array.from({ length: 501 }, () => MESSAGE);
+    emit({ kind: 'done', messages, truncated: false });
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(screen.getByRole('status').textContent).toContain(
+        'Writing the file…',
+      );
+    });
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+  });
+
+  it('writes no web page once the dialog has closed', async () => {
+    const { click, emit, save, fixture } = await open();
+    click('export-format-html');
+    click('export-confirm');
+    // Long enough to be written in more than one turn, so there is a pause to close in.
+    const messages = Array.from({ length: 501 }, () => MESSAGE);
+    emit({ kind: 'done', messages, truncated: false });
+    fixture.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('exports since the local midnight of a chosen day', async () => {
     const { click, exportRoom, fixture } = await open();
     click('export-range-since');

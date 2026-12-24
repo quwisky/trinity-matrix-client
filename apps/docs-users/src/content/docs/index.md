@@ -564,6 +564,21 @@ it.
 - **Plain text** has one line for each message: the time in UTC, the sender's user ID and
   name, and the text. An edited message shows its latest text and is marked as edited; a
   deleted message is marked as deleted. The further lines of a long message are indented.
+- **Web page (HTML)** is one file that opens in any browser without a connection and reads
+  like the conversation: the room's name and the range you chose, then the messages by day.
+  Each message starts with its sender's user ID and the time in UTC, then the sender's name
+  in brackets; the ID comes first because a name is the sender's own choice. Everything the
+  message says sits below that in a block marked by a line on its left, so nothing written
+  in a message can pass for another sender or a new day. Formatting is kept, except the
+  colours a sender chose. A reply quotes the start of the message it answers and links to
+  it, and an edited or deleted message is marked. A link or typed address is followed by its
+  real address whenever its words do not name exactly that address. A spoiler stays hidden
+  until you point at it, select it or move to it with the keyboard, and stays hidden in
+  print; the file hides it with styling only, so a program that ignores the page's styles
+  shows it, as the plain text and JSON formats do.
+  A photo or file is a line with its name and type; pictures inside a message show as their
+  description. The page runs no scripts and loads nothing from the internet. Writing a long
+  conversation takes a while; the dialog shows how far it is, and **Cancel** stops it.
 - **JSON** has each message's content with its sender, time and event ID, for other tools to
   read.
 

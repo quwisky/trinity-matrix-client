@@ -1,6 +1,6 @@
 import type { ExportedMessage } from './conversation-export';
 
-export type ExportFormat = 'text' | 'json';
+export type ExportFormat = 'text' | 'json' | 'html';
 
 /** What the text format writes where a message has no body to show. */
 export interface ExportTextLabels {
@@ -24,28 +24,45 @@ const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 /** Marks that reorder the text around them, so a name or body could seem to end elsewhere. */
 const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
-/** A sender's id or name as it stands inside a line: it can't break the line or reorder it. */
-function inline(value: string): string {
+/**
+ * Marks with no width that join nothing: between two letters they split a word, or an
+ * address, where no reader sees it. The joiners that scripts and emoji need stay.
+ */
+const ZERO_WIDTH = /[\u180e\u200b\u2060\ufeff]/g;
+
+/** `value` without the characters that hide or reorder text; its line breaks and tabs stay. */
+export function withoutControls(value: string): string {
   return value
-    .replace(LINE_BREAKS, ' ')
     .replace(CONTROLS, '')
-    .replace(BIDI_CONTROLS, '');
+    .replace(BIDI_CONTROLS, '')
+    .replace(ZERO_WIDTH, '');
+}
+
+/** Whether {@link withoutControls} would change `value`. */
+export function hasControls(value: string): boolean {
+  return withoutControls(value) !== value;
+}
+
+/** A sender's id or name as it stands inside a line: it can't break the line or reorder it. */
+export function inline(value: string): string {
+  return withoutControls(value.replace(LINE_BREAKS, ' '));
 }
 
 /** Further lines of a body are indented, so none can pass for a line of the export. */
 function block(body: string): string {
-  return body
-    .replace(LINE_BREAKS, '\n    ')
-    .replace(CONTROLS, '')
-    .replace(BIDI_CONTROLS, '');
+  return withoutControls(body.replace(LINE_BREAKS, '\n    '));
 }
 
-/** A timestamp comes from another server and can be anything. */
-function isoTime(ts: number): string {
-  const date = new Date(ts);
-  return Number.isNaN(date.getTime())
-    ? '?'
-    : date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+/**
+ * A timestamp comes from another server and can be anything: no number at all, or a year
+ * that is not four digits, which would be written in another shape.
+ */
+export function isoTime(ts: number): string {
+  const date = new Date(typeof ts === 'number' ? ts : Number.NaN);
+  const year = date.getUTCFullYear();
+  return year >= 0 && year <= 9999
+    ? date.toISOString().replace(/\.\d{3}Z$/, 'Z')
+    : '?';
 }
 
 function textBody(message: ExportedMessage, labels: ExportTextLabels): string {
@@ -113,6 +130,6 @@ export function exportFileName(
   // By code point: a slice of the string could end on half a character.
   const safe = [...cleaned].slice(0, 60).join('');
   const day = isoTime(exportedAt).slice(0, 10);
-  const extension = format === 'json' ? 'json' : 'txt';
+  const extension = { text: 'txt', json: 'json', html: 'html' }[format];
   return `trinity-export-${safe || 'room'}-${day}.${extension}`;
 }

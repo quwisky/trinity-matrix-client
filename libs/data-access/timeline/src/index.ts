@@ -102,6 +102,8 @@ export type {
   ExportTextLabels,
   ExportedRoom,
 } from './lib/conversation-export-format';
+export { exportAsHtml } from './lib/conversation-export-html';
+export type { ExportHtmlLabels } from './lib/conversation-export-html';
 export { ScheduledMessages } from './lib/scheduled-messages.service';
 export type {
   ScheduleOutcome,
