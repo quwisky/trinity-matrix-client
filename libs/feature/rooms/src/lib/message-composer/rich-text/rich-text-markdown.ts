@@ -4,7 +4,11 @@ import {
   MarkdownSerializer,
 } from 'prosemirror-markdown';
 import { Fragment, Mark, type Node as PMNode } from 'prosemirror-model';
-import { lexMarkdown, renderMarkdown } from '@trinity/util/matrix';
+import {
+  lexMarkdown,
+  lexMarkdownInline,
+  renderMarkdown,
+} from '@trinity/util/matrix';
 import { richTextSchema as schema, SAFE_LINK } from './rich-text-schema';
 
 /** Where a top-level block came from in the markdown it was read from. */
@@ -36,39 +40,47 @@ type EscapePlan = (index: number) => boolean;
 /** The plan and count of the block being written; see {@link render}. */
 let plan: EscapePlan = () => false;
 let seen = 0;
+/** Where each backslash of the block just written went: its character's index, and offset. */
+let escapes: { index: number; at: number }[] = [];
+/** Write backslashes inside addresses too: the last resort, which sends them as text. */
+let unlinking = false;
 
-// What markdown may read as syntax in running text, and a number's `.` or `)` at a line start.
-const SYNTAX = /[\\`*_[\]<>&~|#+=-]|(?<=^\d{1,9})[.)]/g;
+// What markdown may read as syntax in running text; a number's `.` or `)` at a line start;
+// and what makes the engine link an address, so that text it must not link can be kept text.
+const SYNTAX = /[\\`*_[\]<>&~|#+=-]|(?<=^\d{1,9})[.)]|:(?=\/\/)|(?<=www)\.|@/gi;
+// Stands for a backslash while a block is written, so that each can be found afterwards.
+const ESCAPE = '\uE100';
 
 const escapeText = (text: string) =>
-  text.replace(SYNTAX, (char) => (plan(seen++) ? `\\${char}` : char));
+  text.replace(SYNTAX, (char) => {
+    const index = seen++;
+    if (!plan(index)) return char;
+    escapes.push({ index, at: -1 });
+    return ESCAPE + char;
+  });
 
 /**
- * The addresses the engine links by itself in `tokens`: written out, and with `angled` also
- * `<address>`; never `[text](address)`.
+ * The addresses the engine links by itself in `tokens`: written out, not `[text](address)` or
+ * `<address>`.
  */
 function bareLinks(
   tokens: readonly unknown[],
-  angled = false,
   out: Tokens.Link[] = [],
 ): Tokens.Link[] {
   for (const token of tokens) {
     if (Array.isArray(token)) {
-      bareLinks(token, angled, out);
+      bareLinks(token, out);
       continue;
     }
     if (!token || typeof token !== 'object') continue;
     const link = token as Partial<Tokens.Link>;
-    if (link.type === 'link' && link.raw) {
-      const written = angled
-        ? !link.raw.startsWith('[')
-        : !/^[[<]/.test(link.raw);
-      if (written) out.push(link as Tokens.Link);
+    if (link.type === 'link' && link.raw && !/^[[<]/.test(link.raw)) {
+      out.push(link as Tokens.Link);
       continue;
     }
     // Whatever the token nests: inline tokens, list items, table cells.
     for (const value of Object.values(token)) {
-      if (Array.isArray(value)) bareLinks(value, angled, out);
+      if (Array.isArray(value)) bareLinks(value, out);
     }
   }
   return out;
@@ -87,11 +99,12 @@ const serializer = new MarkdownSerializer(
       state.closeBlock(node);
     },
     // The library's own escaping is not used: it misses some syntax and breaks addresses.
-    // An address is never given a backslash: it would be sent as part of the address.
+    // An address is not given a backslash: it would be sent as part of the address.
     text: (state, node) =>
       state.text(
         (state as unknown as { inAutolink?: boolean }).inAutolink ||
-          node.marks.some((mark) => mark.type.name === 'address')
+          (!unlinking &&
+            node.marks.some((mark) => mark.type.name === 'address'))
           ? (node.text ?? '')
           : escapeText(node.text ?? ''),
         false,
@@ -111,28 +124,72 @@ const serializer = new MarkdownSerializer(
 
 const trimEnd = (text: string) => text.replace(/\n+$/, '');
 
-function render(node: PMNode, escape: EscapePlan): string {
+function render(node: PMNode, escape: EscapePlan, unlink = false): string {
   plan = escape;
   seen = 0;
-  return trimEnd(serializer.serialize(schema.node('doc', null, [node])));
+  escapes = [];
+  unlinking = unlink;
+  const marked = serializer.serialize(schema.node('doc', null, [node]));
+  // shortcut: text that holds the stand-in character itself is written without the record of
+  // where its backslashes went, so `unabsorbed` cannot help it. It is a private-use character.
+  if (node.textContent.includes(ESCAPE)) escapes = [];
+  let at = -1;
+  for (const escape of escapes) {
+    at = marked.indexOf(ESCAPE, at + 1);
+    escape.at = at;
+  }
+  return trimEnd(marked.replaceAll(ESCAPE, '\\'));
+}
+
+/**
+ * The characters that must go without a backslash because the engine would read it into the
+ * address before them: `https://x.org/a\*` links `https://x.org/a\`.
+ */
+function unabsorbed(node: PMNode): Set<number> {
+  const bare = new Set<number>();
+  // Each round frees at least one character; a block has few addresses.
+  for (let round = 0; round < 32; round++) {
+    const markdown = render(node, (index) => !bare.has(index));
+    const written = escapes;
+    let from = 0;
+    let freed = false;
+    for (const link of bareLinks(lexMarkdown(markdown))) {
+      const start = markdown.indexOf(link.raw, from);
+      if (start < 0) continue;
+      from = start + link.raw.length;
+      for (const { index, at } of written) {
+        if (at >= start && at < from) {
+          bare.add(index);
+          freed = true;
+        }
+      }
+    }
+    if (!freed) break;
+  }
+  return bare;
 }
 
 /** The marks markdown writes with delimiters that must touch the text they enclose. */
 const TIGHT_MARKS = ['strong', 'em', 'strike'];
 
+/** The paragraphs, as {@link sendable} made them, whose address lost formatting. */
+const unformatted = new WeakSet<PMNode>();
+
 /**
  * Mark the addresses the engine links in the paragraph's text, read as a whole, so that they
- * are written untouched. Markdown cannot format part of a written-out address, so one that
- * formatting starts or ends inside loses the formatting.
+ * are written untouched. Markdown cannot format or link part of a written-out address, so one
+ * that formatting starts or ends inside loses it; returns whether one did.
  */
-function markAddresses(cells: PMNode[]): void {
+function markAddresses(cells: PMNode[]): boolean {
   const address = schema.marks['address'];
   const text = cells.map((cell) => (cell.isText ? cell.text : '\n')).join('');
   // Whatever the engine links has one of these; the engine decides what is an address.
-  if (!/:\/\/|www\.|@/i.test(text)) return;
+  if (!/:\/\/|www\.|@/i.test(text)) return false;
   let from = 0;
-  // `<address>` too: with a backslash before it, the `>` would be read into the address.
-  for (const link of bareLinks(lexMarkdown(text), true)) {
+  let lossy = false;
+  // Read as a paragraph's text: at the start of a line the same text could be read as a
+  // link definition or a list, and hide the address.
+  for (const link of bareLinks(lexMarkdownInline(text))) {
     const start = text.indexOf(link.raw, from);
     if (start < 0) continue;
     from = start + link.raw.length;
@@ -142,12 +199,14 @@ function markAddresses(cells: PMNode[]): void {
     );
     const marked = (name: string) =>
       range.some((cell) => schema.marks[name].isInSet(cell.marks));
-    // Inside a link it is the link's text, and all of it as code is code: neither is linked.
-    if (marked('link') || (uniform && marked('code'))) continue;
+    // All of it inside a link is the link's text, and all of it as code is code: neither is
+    // linked by the engine.
+    if (uniform && (marked('link') || marked('code'))) continue;
+    lossy ||= !uniform;
     for (let index = start; index < from; index++) {
       let marks = cells[index].marks;
       if (!uniform) {
-        for (const name of [...TIGHT_MARKS, 'code']) {
+        for (const name of [...TIGHT_MARKS, 'code', 'link']) {
           marks = schema.marks[name].removeFromSet(marks);
         }
       }
@@ -156,6 +215,7 @@ function markAddresses(cells: PMNode[]): void {
       );
     }
   }
+  return lossy;
 }
 
 /**
@@ -163,7 +223,10 @@ function markAddresses(cells: PMNode[]): void {
  * italic and strikethrough neither start nor end with a space, and addresses are marked as
  * {@link markAddresses} says.
  */
-function settleMarks(nodes: readonly PMNode[]): PMNode[] {
+function settleMarks(nodes: readonly PMNode[]): {
+  nodes: PMNode[];
+  lossy: boolean;
+} {
   const address = schema.marks['address'];
   // One cell per UTF-16 unit, so that a cell's index is its offset in the text.
   const cells = nodes.flatMap((node) =>
@@ -173,8 +236,10 @@ function settleMarks(nodes: readonly PMNode[]): PMNode[] {
           .map((char) => schema.text(char, address.removeFromSet(node.marks)))
       : [node.mark(Mark.none)],
   );
-  markAddresses(cells);
-  if (!cells.some((cell) => cell.marks.length)) return [...nodes];
+  const lossy = markAddresses(cells);
+  if (!cells.some((cell) => cell.marks.length)) {
+    return { nodes: [...nodes], lossy };
+  }
   const blank = (cell: PMNode) => !cell.isText || /\s/.test(cell.text ?? '');
   for (const name of TIGHT_MARKS) {
     const type = schema.marks[name];
@@ -195,7 +260,7 @@ function settleMarks(nodes: readonly PMNode[]): PMNode[] {
     if (cell.isText) pushText(out, cell.text ?? '', cell.marks);
     else out.push(cell);
   }
-  return out;
+  return { nodes: out, lossy };
 }
 
 /** One pass of {@link sendable} over a paragraph's children. */
@@ -235,12 +300,19 @@ const sendables = new WeakMap<PMNode, PMNode>();
 function makeSendable(node: PMNode): PMNode {
   let nodes: PMNode[] = [];
   node.forEach((child) => nodes.push(child));
+  let lossy = false;
   if (node.isTextblock) {
-    nodes = settleMarks(nodes);
-    for (let before = -1; before !== nodes.length;) {
-      before = nodes.length;
-      nodes = trimLines(nodes);
-    }
+    const trim = () => {
+      for (let before = -1; before !== nodes.length;) {
+        before = nodes.length;
+        nodes = trimLines(nodes);
+      }
+    };
+    // Trimmed first: spaces that start a line are not part of what the engine reads, and
+    // with them an address could be read as code.
+    trim();
+    ({ nodes, lossy } = settleMarks(nodes));
+    trim();
   } else {
     nodes = nodes
       .map(sendable)
@@ -253,6 +325,7 @@ function makeSendable(node: PMNode): PMNode {
       );
   }
   const settled = node.copy(Fragment.from(nodes));
+  if (lossy) unformatted.add(settled);
   if (!('tight' in node.attrs)) return settled;
   // Markdown has no flag for a loose list: a list is loose when an item holds more than its
   // text and lists inside it, and can only be when it has a second item.
@@ -334,11 +407,17 @@ function write(original: PMNode): Written {
 }
 
 /**
- * Whether an edited block is sent exactly as the editor shows it. The known exception is
- * formatting markdown cannot place: bold that ends in punctuation and runs into a word.
+ * Whether an edited block is sent exactly as the editor shows it. The known exceptions are
+ * formatting markdown cannot place (bold that ends in punctuation and runs into a word) and
+ * formatting on part of an address, which is dropped.
  */
 export function writesAsShown(block: PMNode): boolean {
-  return write(block).exact;
+  let shown = write(block).exact;
+  const node = sendable(block);
+  node.descendants((child) => {
+    shown &&= !unformatted.has(child);
+  });
+  return shown && !unformatted.has(node);
 }
 
 /**
@@ -359,6 +438,8 @@ function composed(node: PMNode): Written {
     }
     return false;
   });
+  // A paragraph that did not read back exactly has no plan to reuse.
+  if (!parts.every((part) => part.written.exact)) return leastEscaped(node);
   const escape: EscapePlan = (index) => {
     let at = parts.length - 1;
     while (at > 0 && parts[at].from > index) at--;
@@ -367,12 +448,7 @@ function composed(node: PMNode): Written {
   };
   const markdown = render(node, escape);
   return readBlock(markdown)?.eq(node) && sameText(markdown, node)
-    ? {
-        markdown,
-        exact: parts.every((part) => part.written.exact),
-        escape,
-        count,
-      }
+    ? { markdown, exact: true, escape, count }
     : leastEscaped(node);
 }
 
@@ -387,14 +463,15 @@ function leastEscaped(node: PMNode): Written {
     const read = readBlock(markdown);
     return !!read && spaceless(read) === shape;
   };
+  const plain = render(node, () => false);
+  const count = seen;
+  if (exactly(plain) && sameText(plain, node)) {
+    return { markdown: plain, exact: true, escape: () => false, count };
+  }
+  // Everything escaped, except what the engine would read into an address.
+  const bare = unabsorbed(node);
+  const escaped = render(node, (index) => !bare.has(index));
   for (const reads of [exactly, nearly]) {
-    const exact = reads === exactly;
-    const plain = render(node, () => false);
-    const count = seen;
-    if (reads(plain) && sameText(plain, node)) {
-      return { markdown: plain, exact, escape: () => false, count };
-    }
-    const escaped = render(node, () => true);
     if (!reads(escaped) || !sameText(escaped, node)) continue;
     // Drop the backslashes that are not needed, by halves so that a long block with one
     // needed backslash is read a few times and not once per character. The later half goes
@@ -405,7 +482,8 @@ function leastEscaped(node: PMNode): Written {
     // takes a few hundred milliseconds per keystroke. Start from the last result if such
     // blocks turn out to be written.
     const dropped = new Set<number>();
-    const escape: EscapePlan = (index) => !dropped.has(index);
+    const escape: EscapePlan = (index) =>
+      !bare.has(index) && !dropped.has(index);
     const drop = (from: number, to: number): void => {
       for (let i = from; i < to; i++) dropped.add(i);
       if (reads(render(node, escape))) return;
@@ -417,21 +495,23 @@ function leastEscaped(node: PMNode): Written {
     };
     drop(0, count);
     const least = render(node, escape);
+    const exact = reads === exactly;
     // The rendered text is compared once, not per try: it is the slow check.
     return sameText(least, node)
       ? { markdown: least, exact, escape, count }
-      : { markdown: escaped, exact, escape: () => true, count };
+      : {
+          markdown: escaped,
+          exact,
+          escape: (index) => !bare.has(index),
+          count,
+        };
   }
-  // Nothing read back as this block. Escaped, unless that would put a backslash into
-  // something the engine then links: a link is never broken.
-  const escaped = render(node, () => true);
-  const safe = !bareLinks(lexMarkdown(escaped)).some((link) =>
-    link.raw.includes('\\'),
-  );
+  // Nothing read back as this block. Everything is escaped, addresses too: they are sent as
+  // text, not links, and nothing typed is lost or turned into formatting.
   return {
-    markdown: safe ? escaped : render(node, () => false),
+    markdown: render(node, () => true, true),
     exact: false,
-    escape: () => safe,
+    escape: () => true,
     count: seen,
   };
 }

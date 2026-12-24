@@ -477,8 +477,9 @@ losing a draft. People receive what the editor shows, apart from the limits list
 - Bold, italic or strikethrough that ends in punctuation directly before a letter, or starts
   with punctuation directly after one, is sent with a space there: **note:**this arrives as
   **note:** this.
-- A web address you write out is sent whole and unformatted: bold or italic on part of it is
-  dropped. Italic and bold that overlap inside one word are sent with their symbols showing.
+- A web address you write out is sent whole and unformatted: bold, italic or a link on part of
+  it is dropped. An address typed inside `<…>`, backticks or `[text](…)` is sent as that text,
+  not as a link. Italic and bold that overlap inside one word are sent with their symbols showing.
 - Headings, tables, task lists, images and HTML can't be edited as rich text. A draft or a
   message you edit that contains them shows that part as its Markdown, in a dashed box. You can
   change the text there, and it is sent as written.

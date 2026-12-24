@@ -2,6 +2,7 @@ import { type Node as PMNode } from 'prosemirror-model';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   lexMarkdown,
+  lexMarkdownInline,
   loadMarkdownRenderer,
   renderMarkdown,
 } from '@trinity/util/matrix';
@@ -521,30 +522,35 @@ const TYPED: readonly (readonly [
     [para('see https://x.org/path/', text('my_file_name', 'em'), '.txt ok')],
     'see https://x.org/path/my_file_name.txt ok',
     '<p>see <a href="https://x.org/path/my_file_name.txt">https://x.org/path/my_file_name.txt</a> ok</p>',
+    'markdown cannot format part of a written-out address; the address is sent whole, without it',
   ],
   [
     'italic on the end of an address',
     [para('https://x.org/', text('a_b', 'em'))],
     'https://x.org/a_b',
     '<p><a href="https://x.org/a_b">https://x.org/a_b</a></p>',
+    'markdown cannot format part of a written-out address; the address is sent whole, without it',
   ],
   [
     'bold on the middle of an address',
     [para('https://x.org/a', text('/b_c', 'strong'), '/d')],
     'https://x.org/a/b_c/d',
     '<p><a href="https://x.org/a/b_c/d">https://x.org/a/b_c/d</a></p>',
+    'markdown cannot format part of a written-out address; the address is sent whole, without it',
   ],
   [
     'strikethrough straight after an address',
     [para('https://x.org/a_b', text('old', 'strike'))],
     'https://x.org/a_bold',
     '<p><a href="https://x.org/a_bold">https://x.org/a_bold</a></p>',
+    'markdown cannot format part of a written-out address; the address is sent whole, without it',
   ],
   [
     'code on the end of an address',
     [para('https://x.org/a_b/', text('c_d', 'code'))],
     'https://x.org/a_b/c_d',
     '<p><a href="https://x.org/a_b/c_d">https://x.org/a_b/c_d</a></p>',
+    'markdown cannot format part of a written-out address; the address is sent whole, without it',
   ],
   [
     'an address as code',
@@ -555,9 +561,8 @@ const TYPED: readonly (readonly [
   [
     'angle brackets around an address',
     [para('<https://x.org/a_b> *x*')],
-    '<https://x.org/a_b> \\*x\\*',
-    '<p><a href="https://x.org/a_b">https://x.org/a_b</a> *x*</p>',
-    'the engine reads <address> as a link, so its brackets are not sent',
+    '<https\\://x.org/a_b> \\*x*',
+    '<p>&lt;https://x.org/a_b&gt; *x*</p>',
   ],
   [
     'item with two paragraphs',
@@ -589,6 +594,94 @@ const TYPED: readonly (readonly [
     '<ol start="0">\n<li>a</li>\n<li>b</li>\n</ol>',
   ],
   [
+    'footnote lines',
+    [
+      para('as shown in [1] and [2]'),
+      para('[1]: https://en.wikipedia.org/wiki/Foo_bar'),
+      para('[2]: https://x.org/plain'),
+    ],
+    'as shown in [1] and [2]\n\n\\[1]: https://en.wikipedia.org/wiki/Foo_bar\n\n\\[2]: https://x.org/plain',
+    '<p>as shown in [1] and [2]</p>\n<p>[1]: <a href="https://en.wikipedia.org/wiki/Foo_bar">https://en.wikipedia.org/wiki/Foo_bar</a></p>\n<p>[2]: <a href="https://x.org/plain">https://x.org/plain</a></p>',
+  ],
+  [
+    'footnote line in a list',
+    [
+      list(
+        item(para('[1]: https://en.wikipedia.org/wiki/Foo_bar')),
+        item(para('see [1]')),
+      ),
+    ],
+    '- \\[1]: https://en.wikipedia.org/wiki/Foo_bar\n- see [1]',
+    '<ul>\n<li>[1]: <a href="https://en.wikipedia.org/wiki/Foo_bar">https://en.wikipedia.org/wiki/Foo_bar</a></li>\n<li>see [1]</li>\n</ul>',
+  ],
+  [
+    'star straight after an address',
+    [para('Download https://x.org/a* and read __init__.py (*beta)')],
+    'Download https://x.org/a* and read \\_\\_init__.py (*beta)',
+    '<p>Download <a href="https://x.org/a">https://x.org/a</a>* and read __init__.py (*beta)</p>',
+  ],
+  [
+    'stars around an address',
+    [para('*https://x.org/a* is the one')],
+    '\\*https://x.org/a* is the one',
+    '<p>*<a href="https://x.org/a">https://x.org/a</a>* is the one</p>',
+  ],
+  [
+    'double stars around text and an address',
+    [para('**see https://x.org/a** and # 1 [x](y)')],
+    '\\*\\*see https://x.org/a** and # 1 \\[x](y)',
+    '<p>**see <a href="https://x.org/a">https://x.org/a</a>** and # 1 [x](y)</p>',
+  ],
+  [
+    'backticks around an address',
+    [para('`https://x.org/a` and 2 * 3 * 4 or _x_')],
+    '\\`https\\://x.org/a` and 2 * 3 * 4 or \\_x_',
+    '<p>`https://x.org/a` and 2 * 3 * 4 or _x_</p>',
+  ],
+  [
+    'angle bracket straight after an address',
+    [para('https://x.org/a<-- this, *not* that')],
+    'https://x.org/a<-- this, \\*not* that',
+    '<p><a href="https://x.org/a">https://x.org/a</a>&lt;-- this, *not* that</p>',
+  ],
+  [
+    'syntax typed straight after an address',
+    [para('see https://x.org/a_b*x* _y_')],
+    'see https://x.org/a_b*x* \\_y_',
+    '<p>see <a href="https://x.org/a_b*x">https://x.org/a_b*x</a>* _y_</p>',
+  ],
+  [
+    'tag straight after an address',
+    [para('https://x.org/a<b> and <i>x</i>')],
+    'https://x.org/a<b\\> and \\<i>x\\</i>',
+    '<p><a href="https://x.org/a">https://x.org/a</a>&lt;b&gt; and &lt;i&gt;x&lt;/i&gt;</p>',
+  ],
+  [
+    'address after four spaces',
+    [para('    https://x.org/a_b and *stars*')],
+    'https://x.org/a_b and \\*stars*',
+    '<p><a href="https://x.org/a_b">https://x.org/a_b</a> and *stars*</p>',
+  ],
+  [
+    'typed markdown link',
+    [para('[x](https://y.org) *a*')],
+    '\\[x](https\\://y.org) \\*a*',
+    '<p>[x](https://y.org) *a*</p>',
+  ],
+  [
+    'link on part of an address',
+    [
+      para(
+        'https://x.org/',
+        schema.text('a_b', [schema.mark('link', { href: 'https://y.org' })]),
+        ' *x*',
+      ),
+    ],
+    'https://x.org/a_b \\*x*',
+    '<p><a href="https://x.org/a_b">https://x.org/a_b</a> *x*</p>',
+    'markdown cannot format part of a written-out address; the address is sent whole, without it',
+  ],
+  [
     'italic and bold overlapping inside a word',
     [para(text('ab', 'em'), text('cd', 'em', 'strong'), text('ef', 'strong'))],
     '*ab**cd*****ef**',
@@ -598,7 +691,7 @@ const TYPED: readonly (readonly [
 ];
 
 /** The addresses the engine links by itself in `markdown`, as written. */
-function bareAddresses(markdown: string): string[] {
+function bareAddresses(markdown: string, inline = false): string[] {
   const found: string[] = [];
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) value.forEach(walk);
@@ -609,7 +702,7 @@ function bareAddresses(markdown: string): string[] {
       } else Object.values(value).forEach(walk);
     }
   };
-  walk(lexMarkdown(markdown));
+  walk(inline ? lexMarkdownInline(markdown) : lexMarkdown(markdown));
   return found;
 }
 
@@ -666,6 +759,124 @@ describe('typed rich text', () => {
 });
 
 const literal = (message: string) => /^\/plain[ \t]/.test(message);
+
+describe('addresses beside syntax, generated', () => {
+  beforeAll(() => loadMarkdownRenderer());
+
+  const ADDRESSES = [
+    'https://x.org/a',
+    'https://x.org/a_b',
+    'https://x.org/a*b~c(d)',
+    'Https://x.org/a_b',
+    'ftp://x.org/a_b',
+    'www.x.org/a_b',
+    'first_last@x.org',
+    '<https://x.org/a_b>',
+  ];
+  const NEIGHBOURS = [
+    ...[' ', '*', '_', '~', '`', '<', '[', ']', '('],
+    ...[')', '#', '>', '-', '+', '1.', ':', '!', 'w'],
+  ];
+  const DISTRACTORS = ['*a*', '__init__', '[x](y)', '`c`', '2 * 3', '[1]: '];
+  const POSITIONS = ['start', 'middle', 'end', 'item', 'quote', 'break'];
+  const SIZES = [
+    ADDRESSES.length,
+    NEIGHBOURS.length,
+    NEIGHBOURS.length,
+    DISTRACTORS.length,
+    POSITIONS.length,
+  ];
+  // Every 29th case of the product: 29 shares no factor with a size, so every value of
+  // every dimension meets many values of the others.
+  const STEP = 29;
+
+  /** The typed blocks of case `id`, as plain text, and what holds them. */
+  function build(id: number) {
+    let rest = id;
+    const [address, before, after, distractor, position] = SIZES.map((size) => {
+      const digit = rest % size;
+      rest = Math.floor(rest / size);
+      return digit;
+    });
+    const core = NEIGHBOURS[before] + ADDRESSES[address] + NEIGHBOURS[after];
+    const other = DISTRACTORS[distractor];
+    const place = POSITIONS[position];
+    const lines =
+      place === 'start' || place === 'item'
+        ? [`${core} and ${other}`]
+        : place === 'end'
+          ? [`${other} then ${core}`]
+          : place === 'break'
+            ? [other, `${core} end`]
+            : [`${other} then ${core} end`];
+    const typed = lines.map((line) => line.trim());
+    const paragraph = para(
+      ...typed.flatMap((line, index) => (index ? [br(), line] : [line])),
+    );
+    const block =
+      place === 'item'
+        ? list(item(paragraph))
+        : place === 'quote'
+          ? schema.node('blockquote', null, [paragraph])
+          : paragraph;
+    const wrappers =
+      place === 'item' ? ['UL', 'LI'] : place === 'quote' ? ['BLOCKQUOTE'] : [];
+    return { typed, block, allowed: ['P', 'BR', 'A', ...wrappers] };
+  }
+
+  const squeeze = (value: string) => value.replace(/\s+/g, ' ').trim();
+  const links = (html: string) =>
+    [...new DOMParser().parseFromString(html, 'text/html').links].map(
+      (link) => `${link.textContent} -> ${link.getAttribute('href')}`,
+    );
+
+  /** What is wrong with how case `id` is sent, or nothing. */
+  function check(id: number): string[] {
+    const { typed, block, allowed } = build(id);
+    const written = serializeMarkdown(schema.node('doc', null, [block]));
+    const html = renderMarkdown(written).html;
+    const sent = new DOMParser().parseFromString(
+      html.replace(/<br\s*\/?>/g, '\n'),
+      'text/html',
+    );
+    const wrong: string[] = [];
+    if (squeeze(sent.body.textContent ?? '') !== squeeze(typed.join('\n'))) {
+      wrong.push('text');
+    }
+    // The links the editor shows: what the engine links in the text as typed.
+    const expected = typed.flatMap((line) =>
+      bareAddresses(line, true).flatMap((raw) =>
+        links(renderMarkdown(raw).html),
+      ),
+    );
+    if (links(html).join('\n') !== expected.join('\n')) wrong.push('links');
+    const tags = [...sent.body.querySelectorAll('*')].map((el) => el.tagName);
+    if (tags.some((tag) => !allowed.includes(tag))) wrong.push('elements');
+    if (html.includes('%5C')) wrong.push('backslash in an address');
+    return wrong;
+  }
+
+  /** Cases that cannot be sent as shown, by what is wrong with them. */
+  const KNOWN: Record<string, number> = {
+    // `*https://x.org/a*b` and the like: read as typed, the stars are italics and the address
+    // ends at the second one; written as text, the address runs on. The two readings link
+    // different text, so the address is sent as text, not as a link. Nothing else differs.
+    links: 44,
+  };
+
+  it('sends every sampled case as typed, apart from the known limits', () => {
+    const total = SIZES.reduce((product, size) => product * size, 1);
+    const found: Record<string, number> = {};
+    let cases = 0;
+    for (let id = 0; id < total; id += STEP) {
+      cases++;
+      const wrong = check(id).join(', ');
+      if (wrong) found[wrong] = (found[wrong] ?? 0) + 1;
+    }
+    expect(cases).toBe(Math.ceil(total / STEP));
+    expect(found).toEqual(KNOWN);
+  }, 120_000);
+});
 
 describe('a message sent as typed', () => {
   beforeAll(() => loadMarkdownRenderer());

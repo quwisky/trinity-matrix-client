@@ -218,7 +218,7 @@ export function richTextPlugins(): Plugin[] {
         wrappingInputRule(/^\s*>\s$/, nodes.blockquote),
         wrappingInputRule(/^\s*[-+*]\s$/, nodes.bullet_list),
         wrappingInputRule(
-          /^(\d+)\.\s$/,
+          /^(\d{1,9})\.\s$/,
           nodes.ordered_list,
           (match) => ({ order: Number(match[1]) }),
           (match, node) =>

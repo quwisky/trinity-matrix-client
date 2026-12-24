@@ -50,6 +50,18 @@ export function lexMarkdown(text: string): Token[] {
   return engine.lexer(text);
 }
 
+/**
+ * The engine's inline tokens for `text`, read as the text of one paragraph: a line that would
+ * start a list, a heading or a link definition is text here. Throws when the engine is not
+ * loaded.
+ */
+export function lexMarkdownInline(text: string): Token[] {
+  if (!engine) {
+    throw new Error('lexMarkdownInline called before loadMarkdownRenderer');
+  }
+  return engine.Lexer.lexInline(text, engine.defaults);
+}
+
 /** A run of at least this many spaces between two other characters is shielded. */
 const SHIELDED_RUN = 32;
 /** Private-use characters that stand in for a shielded run: open, close, and ten digits. */
