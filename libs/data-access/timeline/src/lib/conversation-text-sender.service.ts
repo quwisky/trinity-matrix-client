@@ -272,18 +272,15 @@ class MatrixConversationTextSender implements ConversationTextSender {
     switch (request.intent.kind) {
       case 'message':
         return newMessageContent(request.body, mentions, emoticons);
-      case 'reply': {
-        const art = replyTextArt(request.body, render);
-        return replyMessageContent(
+      case 'reply':
+        return replyContent(
           room,
           request.intent.eventId,
-          art?.text ?? request.body,
-          art?.md ?? render(request.body),
+          request.body,
           mentions,
+          emoticons,
           target,
-          shownContent,
         );
-      }
       case 'edit': {
         const edited = room.findEventById(request.intent.eventId);
         return editMessageContent(
@@ -311,6 +308,31 @@ export function newMessageContent(
   );
 }
 
+/**
+ * The content of a reply to `eventId`, as the composer sends it: of the slash commands only
+ * text art applies. `target` is the message to quote; without one the room's copy is quoted.
+ */
+export function replyContent(
+  room: Room,
+  eventId: string,
+  body: string,
+  mentions: Mention[],
+  emoticons: ReadonlyMap<string, string>,
+  target?: MatrixEvent,
+): object {
+  const render = (text: string) => renderMarkdown(text, emoticons);
+  const art = replyTextArt(body, render);
+  return replyMessageContent(
+    room,
+    eventId,
+    art?.text ?? body,
+    art?.md ?? render(body),
+    mentions,
+    target,
+    shownContent,
+  );
+}
+
 /** `eventId` from the server, decrypted; undefined when it cannot be had. */
 async function fetchRoomEvent(
   client: MatrixClient,
@@ -318,17 +340,29 @@ async function fetchRoomEvent(
   eventId: string,
 ): Promise<MatrixEvent | undefined> {
   try {
-    const raw = await client.fetchRoomEvent(roomId, eventId);
-    if (raw.room_id && raw.room_id !== roomId) return undefined;
-    const event = client.getEventMapper({ decrypt: false })({
-      ...raw,
-      room_id: roomId,
-    });
-    if (event.isEncrypted()) await client.decryptEventIfNeeded(event);
-    return event;
+    return await requestRoomEvent(client, roomId, eventId);
   } catch {
     return undefined;
   }
+}
+
+/**
+ * `eventId` from the server, decrypted; undefined when the server names another room for
+ * it. Rejects when the request fails, so a caller can tell why.
+ */
+export async function requestRoomEvent(
+  client: MatrixClient,
+  roomId: string,
+  eventId: string,
+): Promise<MatrixEvent | undefined> {
+  const raw = await client.fetchRoomEvent(roomId, eventId);
+  if (raw.room_id && raw.room_id !== roomId) return undefined;
+  const event = client.getEventMapper({ decrypt: false })({
+    ...raw,
+    room_id: roomId,
+  });
+  if (event.isEncrypted()) await client.decryptEventIfNeeded(event);
+  return event;
 }
 
 export const CONVERSATION_TEXT_SENDER =

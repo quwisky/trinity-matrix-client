@@ -10,6 +10,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -38,6 +39,8 @@ import { MessageListComponent } from '../message-list/message-list.component';
 import { MESSAGE_LIST_COMMANDS } from '../message-list/message-list-commands';
 import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import { BELOW_MEMBERS_QUERY, mediaQuerySignal } from '@trinity/util/ui';
+import { ScheduleMessageService } from '../scheduled-messages/schedule-message.service';
+import { ScheduledMessagesComponent } from '../scheduled-messages/scheduled-messages.component';
 
 /**
  * Thread view: the root message plus its replies, rendered by {@link MessageListComponent},
@@ -56,6 +59,7 @@ import { BELOW_MEMBERS_QUERY, mediaQuerySignal } from '@trinity/util/ui';
     SidePanelEmptyComponent,
     MessageListComponent,
     MessageComposerComponent,
+    ScheduledMessagesComponent,
   ],
   providers: [
     provideTranslocoScope('timeline'),
@@ -123,6 +127,11 @@ export class ThreadViewComponent implements OnDestroy {
   readonly editingId = this.commands.editingId;
   readonly editSending = this.commands.sending;
   readonly replyingToId = this.commands.replyingToId;
+  private readonly scheduleMessage = inject(ScheduleMessageService);
+  protected readonly maxScheduleDelayMs = this.scheduleMessage.maxDelayMs(
+    this.accountId,
+  );
+  private readonly composer = viewChild(MessageComposerComponent);
   readonly uploadProgress = this.commands.uploadProgress;
   private revealedEventId: string | null = null;
   private revealedRequest: unknown = null;
@@ -338,6 +347,31 @@ export class ThreadViewComponent implements OnDestroy {
 
   onSubmit(submit: ComposerSubmit): void {
     this.commands.submit(submit);
+  }
+
+  protected onSchedule({ text, mentions }: ComposerSubmit): void {
+    const accountId = this.accountId();
+    if (!accountId) return;
+    const replyTo = this.replyingToId();
+    this.scheduleMessage
+      .schedule$(
+        { accountId, roomId: this.roomId() },
+        text,
+        mentions,
+        this.maxScheduleDelayMs(),
+        null,
+        { threadId: this.rootEventId(), ...(replyTo && { replyTo }) },
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((scheduled) => {
+        if (scheduled) {
+          // The homeserver holds the message now; text typed meanwhile is left alone.
+          this.composer()?.clearSent(text);
+          if (replyTo && this.replyingToId() === replyTo) this.onCancelReply();
+        }
+        // The menu entry that opened the dialog is gone, so focus has nowhere to go back to.
+        this.composer()?.focus();
+      });
   }
 
   onSendMedia(batch: Parameters<ThreadCommands['sendMedia']>[0]): void {

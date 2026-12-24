@@ -338,10 +338,14 @@ export class MessageComposerComponent {
    * Whether the `+` opens the insert tray rather than the file picker directly. With only one
    * insert action to offer (the thread composer) a one-item menu is friction, so `+` stays a
    * plain attach button; it becomes a tray when this host can capture, which gives the thread
-   * composer the tray on phones. GIFs and stickers live in the expression panel, not here.
+   * composer the tray on phones, or can send later. GIFs and stickers live in the expression
+   * panel, not here.
    */
   readonly hasInsertMenu = computed(
-    () => this.richActions() || this.attachments.captureMode !== 'none',
+    () =>
+      this.richActions() ||
+      this.attachments.captureMode !== 'none' ||
+      this.canSchedule(),
   );
   /**
    * The three autocomplete menus: `:shortcode`, `@mention` and `/command`.
@@ -394,12 +398,11 @@ export class MessageComposerComponent {
       (!!this.text().trim() || this.attachments.hasStaged()) &&
       (this.editing() || !this.attachments.hasStaged() || this.canSendMedia()),
   );
-  /** Send later takes a new text message only: no edit, reply or attachment. */
+  /** Send later takes a new text message or reply only: no edit or attachment. */
   protected readonly canSendLater = computed(
     () =>
       this.canSubmit() &&
       !this.editing() &&
-      !this.replyingTo() &&
       !this.attachments.hasStaged() &&
       // A command that acts on the room has nothing to schedule.
       !parseSlashAction(this.text().trim()),
@@ -644,7 +647,7 @@ export class MessageComposerComponent {
       accountId: this.accountId,
       roomId: computed(() => this.commandRoomId() ?? this.roomId()),
       openOwnRoomProfile: () => this.openOwnRoomProfile.emit(),
-      done: (text) => this.clearRunCommand(text),
+      done: (text) => this.clearSent(text),
     });
 
     this.composerDrafts = new ComposerDrafts({
@@ -946,8 +949,11 @@ export class MessageComposerComponent {
     return true;
   }
 
-  /** Empty the box of a command that ran, unless something else has been typed since. */
-  private clearRunCommand(text: string): void {
+  /**
+   * Empty the box of text that went out another way (a command that ran, a message its host
+   * scheduled), unless something else has been typed since.
+   */
+  clearSent(text: string): void {
     if (this.text().trim() !== text) return;
     this.text.set('');
     this.composerDrafts.reportNow();

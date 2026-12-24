@@ -28,6 +28,7 @@ import {
 import {
   ScheduledMessages,
   type ConversationKey,
+  type ScheduleContext,
   type ScheduledMessage,
 } from '@trinity/data-access/timeline';
 import { parseSlashAction, type Mention } from '@trinity/util/matrix';
@@ -109,6 +110,8 @@ export class ScheduleMessageComponent implements OnInit {
   readonly maxDelayMs = input.required<number>();
   /** The scheduled message this dialog changes; `text` is its source, or its body if none. */
   readonly editing = input<ScheduledMessage | null>(null);
+  /** The thread a new message goes into and the message it replies to. */
+  readonly context = input<ScheduleContext>({});
 
   private readonly model = signal({
     text: '',
@@ -153,7 +156,13 @@ export class ScheduleMessageComponent implements OnInit {
   );
   /** No composer text builds this message again, so an edit would change more than its text. */
   protected readonly textLocked = computed(
-    () => this.editing()?.source === null,
+    () => this.editing()?.source === null || this.targetChanged(),
+  );
+  /** A save found that the message this reply answers no longer reads as its quote does. */
+  private readonly targetChanged = signal(false);
+  /** Why the text is locked; a reply's quote is one more thing an edit can lose. */
+  protected readonly lockReason = computed(() =>
+    this.editing()?.replyTo ? 'replyLocked' : 'textLocked',
   );
   protected readonly encrypted = computed(() =>
     this.scheduled.isEncrypted(this.conversation()),
@@ -211,6 +220,7 @@ export class ScheduleMessageComponent implements OnInit {
           text.trim(),
           this.mentions(),
           sendAt,
+          this.context(),
         )
     )
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -233,6 +243,13 @@ export class ScheduleMessageComponent implements OnInit {
             );
           }
           this.dialogRef.close(true);
+          return;
+        }
+        if (outcome.reason === 'target') {
+          // Trying again cannot work. The text goes back to what is held and locks, which
+          // says why, so that Save changes the time alone.
+          this.targetChanged.set(true);
+          this.model.update((model) => ({ ...model, text: this.text() }));
           return;
         }
         this.refused.set({

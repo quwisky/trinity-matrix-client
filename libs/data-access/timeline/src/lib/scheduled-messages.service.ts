@@ -2,10 +2,11 @@ import { Injectable, effect, inject, signal } from '@angular/core';
 import {
   EventType,
   MatrixError,
-  MsgType,
-  MatrixEvent,
+  THREAD_RELATION_TYPE,
+  type MatrixEvent,
   UNSTABLE_MSC4140_DELAYED_EVENTS,
   type MatrixClient,
+  type Room,
 } from 'matrix-js-sdk';
 import {
   type Observable,
@@ -25,27 +26,24 @@ import {
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ImagePackEditorService } from '@trinity/data-access/media';
 import { conversationDraftKey } from './conversation-draft-key';
+import { requestRoomEvent } from './conversation-text-sender.service';
 import { type ConversationKey } from './conversation-messages';
-import { newMessageContent } from './conversation-text-sender.service';
+import {
+  RELATION,
+  builtContent,
+  contextOf,
+  pillMentions,
+  scheduledMessage,
+  sourceOf,
+  type DelayedItem,
+  type ScheduleContext,
+  type ScheduledMessage,
+} from './scheduled-message-content';
 
-/** A text message the homeserver holds and sends by itself at `sendAt` (MSC4140). */
-export interface ScheduledMessage {
-  readonly delayId: string;
-  readonly body: string;
-  /**
-   * The composer text that builds exactly this message, or null when none does (text art, a
-   * mention with no pill, another client's formatting): then only its time can be changed.
-   */
-  readonly source: string | null;
-  /** What the homeserver holds, decrypted: an edit of the time alone sends it again as it is. */
-  readonly content: Readonly<Record<string, unknown>>;
-  /** Whether an edit keeps all of it: a text or emote message that relates to no other. */
-  readonly editable: boolean;
-  /** Epoch ms. */
-  readonly sendAt: number;
-  /** Held as plain text although the room is encrypted now: it was scheduled before that. */
-  readonly unencrypted: boolean;
-}
+export type {
+  ScheduleContext,
+  ScheduledMessage,
+} from './scheduled-message-content';
 
 export type ScheduleOutcome =
   | {
@@ -60,7 +58,11 @@ export type ScheduleOutcome =
   | {
       readonly kind: 'rejected';
       /** `due`: the message to replace is sent within moments, too late to change. */
-      readonly reason: 'too-far' | 'failed' | 'due';
+      /**
+       * `target`: the message a reply answers reads differently now or is out of reach, so
+       * a changed text would lose its quote. Its time can still be changed.
+       */
+      readonly reason: 'too-far' | 'failed' | 'due' | 'target';
     };
 
 /** An edit this close to the old message's time could see both it and its replacement sent. */
@@ -89,6 +91,11 @@ export class ScheduledMessages {
   /** Reads in the order they started, and the latest one each room's list came from. */
   private reads = 0;
   private readonly shownRead = new Map<string, number>();
+  /** The requests for reply targets that have no answer yet. */
+  private readonly fetching = new Map<
+    string,
+    Promise<MatrixEvent | undefined>
+  >();
 
   constructor() {
     // An account that signed out leaves no list behind for whoever signs in next.
@@ -162,7 +169,11 @@ export class ScheduledMessages {
             () => null,
           );
       const read = await Promise.all(
-        held.map((item) => scheduledMessage(client, item, emoticons)),
+        held.map((item) =>
+          scheduledMessage(client, item, emoticons, (target, eventId) =>
+            this.replyTarget(client, target, key, eventId),
+          ),
+        ),
       );
       // An older read that finishes after a newer one changes nothing.
       if ((this.shownRead.get(room) ?? 0) > thisRead) return true;
@@ -180,20 +191,43 @@ export class ScheduledMessages {
     }).pipe(catchError(() => of(false)));
   }
 
-  /** Hand `body` to the homeserver to send at `sendAt` (epoch ms), built as a normal send. */
+  /**
+   * Hand `body` to the homeserver to send at `sendAt` (epoch ms), built as a normal send
+   * into `context`. The SDK adds a thread's relation, as it does for a message sent now.
+   */
   schedule(
     key: ConversationKey,
     body: string,
     mentions: readonly Mention[],
     sendAt: number,
+    context: ScheduleContext = {},
   ): Observable<ScheduleOutcome> {
-    return this.attempt(key, async (client) => {
-      await hold(
-        client,
-        key.roomId,
-        newMessageContent(body, [...mentions], this.packs.emoticons()),
-        sendAt,
+    return this.attempt(key, async (client, room) => {
+      const { threadId, replyTo } = context;
+      const content = builtContent(
+        room,
+        body,
+        [...mentions],
+        this.packs.emoticons(),
+        replyTo,
+        replyTo
+          ? await this.replyTarget(client, room, key, replyTo)
+          : undefined,
       );
+      // The SDK leaves the fallback reply out of a thread it has no `Thread` for, which is
+      // one nobody answered yet. A message sent now has that created first and so falls
+      // back to its root; creating it here would leave an empty thread after a cancel.
+      if (threadId && !replyTo && !room.getThread(threadId)) {
+        Object.assign(content, {
+          [RELATION]: {
+            rel_type: THREAD_RELATION_TYPE.name,
+            event_id: threadId,
+            is_falling_back: true,
+            'm.in_reply_to': { event_id: threadId },
+          },
+        });
+      }
+      await hold(client, key.roomId, content, sendAt, threadId);
       return { kind: 'scheduled' };
     });
   }
@@ -210,7 +244,8 @@ export class ScheduledMessages {
    * - cancelling fails any other way: scheduled with `old: 'kept'`, both may be held and
    *   the list, read again, shows what is.
    *
-   * Text left as `old.source` is not rebuilt: what is held is sent again unchanged.
+   * Text left as `old.source` is not rebuilt: what is held is sent again unchanged. Rebuilt
+   * text keeps the relation of `old`, so it stays the same reply in the same thread.
    */
   replace(
     key: ConversationKey,
@@ -218,25 +253,55 @@ export class ScheduledMessages {
     text: string,
     sendAt: number,
   ): Observable<ScheduleOutcome> {
-    return this.attempt(key, async (client) => {
+    return this.attempt(key, async (client, room) => {
       if (!old.editable) return { kind: 'rejected', reason: 'failed' };
       if (old.sendAt - Date.now() < DUE_SOON_MS) {
         return { kind: 'rejected', reason: 'due' };
       }
       const rewritten =
         old.source !== null && text.trim() !== old.source.trim();
+      const emoticons = this.packs.emoticons();
+      const replyTo = contextOf(old.content[RELATION])?.replyTo;
+      const target =
+        rewritten && replyTo
+          ? await this.replyTarget(client, room, key, replyTo)
+          : undefined;
+      // Its target may be out of reach now, or read differently than when the list was
+      // read: the rebuilt reply would lose its quote and the mention of whom it answers.
+      if (
+        rewritten &&
+        replyTo &&
+        sourceOf(
+          old.content,
+          String(old.content['body']),
+          emoticons,
+          room,
+          replyTo,
+          target,
+        ) !== old.source
+      ) {
+        return { kind: 'rejected', reason: 'target' };
+      }
       await hold(
         client,
         key.roomId,
         rewritten
-          ? newMessageContent(
-              text,
-              // Longest match first, as the composer has it: `@Jo` is not in `@Jo Smith`.
-              placeMentions(text, pillMentions(old.content)).map(
-                (placed) => placed.mention,
+          ? {
+              ...builtContent(
+                room,
+                text,
+                // Longest match first, as the composer has it: `@Jo` is not in `@Jo Smith`.
+                placeMentions(text, pillMentions(old.content)).map(
+                  (placed) => placed.mention,
+                ),
+                emoticons,
+                replyTo,
+                target,
               ),
-              this.packs.emoticons(),
-            )
+              ...(RELATION in old.content && {
+                [RELATION]: old.content[RELATION],
+              }),
+            }
           : old.content,
         sendAt,
       );
@@ -258,17 +323,42 @@ export class ScheduledMessages {
     });
   }
 
+  /**
+   * The message a reply answers: the room's copy, or the homeserver's as it is now. The SDK
+   * keeps only the room's copy up to date, so a fetched one is not kept: a request is shared
+   * by the reads under way and made again by the next.
+   */
+  private replyTarget(
+    client: MatrixClient,
+    room: Room,
+    key: ConversationKey,
+    eventId: string,
+  ): Promise<MatrixEvent | undefined> {
+    const loaded = room.findEventById(eventId);
+    if (loaded) return Promise.resolve(loaded);
+    const request = `${conversationDraftKey(key)} ${eventId}`;
+    let target = this.fetching.get(request);
+    if (!target) {
+      target = requestRoomEvent(client, room.roomId, eventId)
+        .catch(() => undefined)
+        .finally(() => this.fetching.delete(request));
+      this.fetching.set(request, target);
+    }
+    return target;
+  }
+
   /** Run a scheduling step for a room the SDK knows, then read the room's list again. */
   private attempt(
     key: ConversationKey,
-    step: (client: MatrixClient) => Promise<ScheduleOutcome>,
+    step: (client: MatrixClient, room: Room) => Promise<ScheduleOutcome>,
   ): Observable<ScheduleOutcome> {
     return whenMarkdownReady().pipe(
       switchMap(async (): Promise<ScheduleOutcome> => {
         const client = this.client(key);
+        const room = client?.getRoom(key.roomId);
         // The SDK encrypts for a room it knows; for one it does not, it would send plain text.
-        return client?.getRoom(key.roomId)
-          ? step(client)
+        return client && room
+          ? step(client, room)
           : { kind: 'rejected', reason: 'failed' };
       }),
       catchError((error: unknown) =>
@@ -319,18 +409,22 @@ export class ScheduledMessages {
   }
 }
 
-type DelayedItem = Record<string, unknown>;
-
+/**
+ * With a `threadId` the SDK adds the thread relation to `content`, by the code that adds it
+ * to a message sent now. In an encrypted room it also leaves any relation readable by the
+ * homeserver, as it does then.
+ */
 async function hold(
   client: MatrixClient,
   roomId: string,
   content: object,
   sendAt: number,
+  threadId: string | null = null,
 ): Promise<void> {
   await client._unstable_sendDelayedEvent(
     roomId,
     sendAt - Date.now(),
-    null,
+    threadId,
     EventType.RoomMessage,
     content as never,
   );
@@ -353,101 +447,4 @@ async function delayedEvents(client: MatrixClient): Promise<DelayedItem[]> {
     from = page.next_batch;
   } while (from);
   return items;
-}
-
-/**
- * The text message a delayed event holds, or null for anything else: the account's call
- * memberships are delayed events too. One this device cannot decrypt is left out for the
- * same reason, as nothing says what it is.
- */
-async function scheduledMessage(
-  client: MatrixClient,
-  item: DelayedItem,
-  /** Null when the markdown engine did not load: no message has a source then. */
-  emoticons: ReadonlyMap<string, string> | null,
-): Promise<ScheduledMessage | null> {
-  const delayId = item['delay_id'];
-  const sendAt = Number(item['running_since']) + Number(item['delay']);
-  if (typeof delayId !== 'string' || !Number.isFinite(sendAt)) return null;
-  const held = item['type'];
-  const event = new MatrixEvent({
-    type: String(held),
-    content: (item['content'] ?? {}) as Record<string, unknown>,
-    room_id: String(item['room_id']),
-    sender: client.getSafeUserId(),
-    event_id: `$scheduled-${delayId}`,
-    origin_server_ts: Number(item['running_since']),
-  });
-  if (event.isEncrypted()) await client.decryptEventIfNeeded(event);
-  const content = event.getContent();
-  const body: unknown = content['body'];
-  return !event.isDecryptionFailure() &&
-    event.getType() === EventType.RoomMessage &&
-    typeof body === 'string'
-    ? {
-        delayId,
-        body,
-        source: emoticons && sourceOf(content, body, emoticons),
-        content,
-        editable:
-          (content['msgtype'] === MsgType.Text ||
-            content['msgtype'] === MsgType.Emote) &&
-          !('m.relates_to' in content),
-        sendAt,
-        unencrypted:
-          held === EventType.RoomMessage &&
-          !!client.getRoom(event.getRoomId())?.hasEncryptionStateEvent(),
-      }
-    : null;
-}
-
-/**
- * The composer text that builds `content` again, key for key, or null. Tried rather than
- * guessed from the content's shape: a `/spoiler` read as plain text would go out unhidden,
- * a `/plain **x**` would turn bold.
- */
-function sourceOf(
-  content: Record<string, unknown>,
-  body: string,
-  emoticons: ReadonlyMap<string, string>,
-): string | null {
-  const mentions = pillMentions(content);
-  const held = canonical(content);
-  return (
-    [body, `/me ${body}`, `/plain ${body}`, `/spoiler ${body}`].find(
-      (text) =>
-        canonical(newMessageContent(text, mentions, emoticons)) === held,
-    ) ?? null
-  );
-}
-
-/** `value` as JSON with sorted keys: the homeserver returns content in another key order. */
-function canonical(value: unknown): string {
-  return JSON.stringify(value, (_key, nested: unknown) =>
-    nested && typeof nested === 'object' && !Array.isArray(nested)
-      ? Object.fromEntries(
-          Object.entries(nested).sort(([a], [b]) => (a < b ? -1 : 1)),
-        )
-      : nested,
-  );
-}
-
-/** The mentions of a held message: each pill in its HTML whose user `m.mentions` names. */
-function pillMentions(content: Record<string, unknown>): Mention[] {
-  const html: unknown = content['formatted_body'];
-  const notified: unknown = (
-    content['m.mentions'] as { user_ids?: unknown } | undefined
-  )?.user_ids;
-  if (typeof html !== 'string' || !Array.isArray(notified)) return [];
-  const pills = new DOMParser()
-    .parseFromString(html, 'text/html')
-    .querySelectorAll('a[href^="https://matrix.to/#/"]');
-  return [...pills]
-    .map((pill) => ({
-      userId: (pill.getAttribute('href') ?? '').slice(
-        'https://matrix.to/#/'.length,
-      ),
-      display: pill.textContent ?? '',
-    }))
-    .filter((mention) => mention.display && notified.includes(mention.userId));
 }

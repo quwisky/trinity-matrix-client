@@ -14,13 +14,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { roomsTranslator } from '../shared/rooms-translator';
-import {
-  takeUntilDestroyed,
-  toObservable,
-  toSignal,
-} from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScheduleMessageService } from '../scheduled-messages/schedule-message.service';
-import { filter, of, switchMap, take } from 'rxjs';
+import { filter, take } from 'rxjs';
 import {
   TrnAlertService,
   TrnSurfaceService,
@@ -36,7 +32,6 @@ import { ReactionsDialogService } from '../reactions-dialog/reactions-dialog.ser
 import {
   isEditableMessage,
   ConversationRuntime,
-  ScheduledMessages,
   type MessageView,
   type ThreadSummary,
   type TimelineLoadState,
@@ -298,15 +293,8 @@ export abstract class MessageListBase {
 
   protected readonly compose = inject(ConversationRuntime).compose;
   private readonly scheduleMessage = inject(ScheduleMessageService);
-  private readonly scheduledMessages = inject(ScheduledMessages);
-  /** The account's homeserver's longest send-later delay; 0 when it offers none. */
-  protected readonly maxScheduleDelayMs = toSignal(
-    toObservable(this.accountId).pipe(
-      switchMap((accountId) =>
-        accountId ? this.scheduledMessages.maxDelayMs(accountId) : of(0),
-      ),
-    ),
-    { initialValue: 0 },
+  protected readonly maxScheduleDelayMs = this.scheduleMessage.maxDelayMs(
+    this.accountId,
   );
   protected readonly commands = inject(MESSAGE_LIST_COMMANDS);
   private readonly timeline = inject(ConversationRuntime).timeline;
@@ -931,18 +919,24 @@ export abstract class MessageListBase {
     const accountId = this.accountId();
     const roomId = this.roomId();
     if (!accountId || !roomId) return;
+    const replyTo = this.replyingToId();
     this.scheduleMessage
       .schedule$(
         { accountId, roomId },
         text,
         mentions,
         this.maxScheduleDelayMs(),
+        null,
+        replyTo ? { replyTo } : {},
       )
       .pipe(takeUntilDestroyed(this.listDestroyRef))
       .subscribe((scheduled) => {
         // The homeserver holds the message now. A draft changed meanwhile is someone's new text.
         if (scheduled && this.compose.draft().trim() === text) {
           this.compose.setDraft('');
+        }
+        if (scheduled && replyTo && this.replyingToId() === replyTo) {
+          this.cancelReply();
         }
         // The menu entry that opened the dialog is gone, so focus has nowhere to go back to.
         this.composerTarget()?.focus();

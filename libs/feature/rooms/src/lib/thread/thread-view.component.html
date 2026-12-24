@@ -71,6 +71,11 @@
       [names]="typingNames()"
       [announce]="announceTyping()"
     />
+    <trn-scheduled-messages
+      [accountId]="accountId()"
+      [roomId]="roomId()"
+      [threadId]="rootEventId()"
+    />
     <trn-message-composer
       #threadComposer
       [accountId]="accountId()"
@@ -87,7 +92,9 @@
       [replyingTo]="replyingToName()"
       [textSending]="editSending()"
       [uploadProgress]="uploadProgress()"
+      [canSchedule]="maxScheduleDelayMs() > 0"
       (submitText)="onSubmit($event)"
+      (scheduleText)="onSchedule($event)"
       (submitBatchCaption)="onBatchCaption($event)"
       (submitMedia)="onSendMedia($event)"
       (cancelEdit)="onCancelEdit()"

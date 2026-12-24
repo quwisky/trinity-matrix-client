@@ -21,17 +21,25 @@ async function open({
   encrypted = false,
   outcome = { kind: 'scheduled' } as
     | { kind: 'scheduled'; old?: 'gone' | 'kept' }
-    | { kind: 'rejected'; reason: 'too-far' | 'failed' | 'due' },
+    | { kind: 'rejected'; reason: 'too-far' | 'failed' | 'due' | 'target' },
   editing = null as ScheduledMessage | null,
   text = 'later',
   mentions = [] as { userId: string; display: string }[],
+  context = {} as { threadId?: string; replyTo?: string },
 } = {}) {
   const close = vi.fn();
   const schedule = vi.fn(() => of(outcome));
   const replace = vi.fn(() => of(outcome));
   const toast = vi.fn();
   const rendered = await render(ScheduleMessageComponent, {
-    inputs: { conversation: KEY, text, mentions, maxDelayMs, editing },
+    inputs: {
+      conversation: KEY,
+      text,
+      mentions,
+      maxDelayMs,
+      editing,
+      context,
+    },
     providers: [
       { provide: TrnDialogRef, useValue: { close } },
       MockProvider(TrnToastService, { show: toast }),
@@ -97,8 +105,22 @@ describe('ScheduleMessageComponent', () => {
       'later',
       [],
       new Date(at).getTime(),
+      {},
     );
     expect(close).toHaveBeenCalledWith(true);
+  });
+
+  it('schedules into the thread and as the reply it was opened for', async () => {
+    const context = { threadId: '$root', replyTo: '$dana' };
+    const { confirm, schedule } = await open({ context });
+    confirm.click();
+    expect(schedule).toHaveBeenCalledWith(
+      KEY,
+      'later',
+      [],
+      expect.any(Number),
+      context,
+    );
   });
 
   it('refuses a time that has passed', async () => {
@@ -194,6 +216,8 @@ describe('ScheduleMessageComponent', () => {
       // Not on a full minute, which is all the time field holds.
       sendAt: Math.floor((Date.now() + 3 * HOUR) / 60_000) * 60_000 + 12_345,
       unencrypted: false,
+      threadId: null,
+      replyTo: null,
     };
     const openEdit = async (
       options: Parameters<typeof open>[0] = {},
@@ -270,6 +294,33 @@ describe('ScheduleMessageComponent', () => {
       ).toContain('Only the time can be changed');
       confirm.click();
       expect(replace).toHaveBeenCalled();
+    });
+
+    it('locks the text of a reply whose target changed meanwhile, so the time can still be saved', async () => {
+      const reply = {
+        ...editing,
+        source: 'yes',
+        body: 'yes',
+        replyTo: { quoted: null },
+      };
+      const { text, retype, confirm, close, replace, error, fixture } =
+        await openEdit(
+          { outcome: { kind: 'rejected', reason: 'target' } },
+          reply,
+        );
+      retype('no');
+      confirm.click();
+      fixture.detectChanges();
+
+      expect(close).not.toHaveBeenCalled();
+      expect(error()).toBe('');
+      expect(text.value).toBe('yes');
+      expect(text.readOnly).toBe(true);
+      expect(
+        screen.getByTestId('schedule-message-text-locked').textContent,
+      ).toContain('the message you answered has changed');
+      confirm.click();
+      expect(replace).toHaveBeenLastCalledWith(KEY, reply, 'yes', reply.sendAt);
     });
 
     it('keeps the changed text in front of the person when the homeserver refuses', async () => {

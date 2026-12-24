@@ -13,7 +13,13 @@ import { ScheduledMessagesComponent } from './scheduled-messages.component';
 
 const KEY = { accountId: '@me:hs', roomId: '!r:hs' };
 const IN_AN_HOUR = Date.now() + 3_600_000;
-const EDITABLE = { source: 'first', content: {}, editable: true };
+const EDITABLE = {
+  source: 'first',
+  content: {},
+  editable: true,
+  threadId: null,
+  replyTo: null,
+};
 
 async function bar(initial: readonly ScheduledMessage[], done = true) {
   const messages = signal(initial);
@@ -88,6 +94,57 @@ describe('scheduled messages bar', () => {
     ).toBe(true);
   });
 
+  describe('replies and thread messages', () => {
+    const row = (delayId: string, extra: Partial<ScheduledMessage>) => ({
+      delayId,
+      body: delayId,
+      sendAt: IN_AN_HOUR,
+      unencrypted: false,
+      ...EDITABLE,
+      ...extra,
+    });
+    const MIXED = [
+      row('reply', {
+        replyTo: { quoted: { sender: 'Dana', snippet: 'lunch?' } },
+      }),
+      row('orphan', { replyTo: { quoted: null } }),
+      row('hidden', {
+        replyTo: { quoted: { sender: 'Dana', snippet: null } },
+      }),
+      row('threaded', { threadId: '$root' }),
+      row('elsewhere', { threadId: '$other' }),
+    ];
+    const rows = () =>
+      screen
+        .getAllByTestId('scheduled-message')
+        .map((item) => item.textContent.replace(/\s+/g, ' '));
+
+    it("says in the room's list what each one answers and which are in a thread", async () => {
+      const { openList } = await bar(MIXED);
+      openList();
+      expect(rows()).toEqual([
+        expect.stringContaining('Replying to Dana: lunch?'),
+        expect.stringContaining('Replying to a message'),
+        expect.stringMatching(/Replying to Dana(?!:)/),
+        expect.stringContaining('In a thread'),
+        expect.stringContaining('In a thread'),
+      ]);
+      expect(rows()[0]).not.toContain('In a thread');
+    });
+
+    it("lists only a thread's own messages above its composer", async () => {
+      const { openList, fixture } = await bar(MIXED);
+      fixture.componentRef.setInput('threadId', '$root');
+      fixture.detectChanges();
+      expect(screen.getByTestId('scheduled-messages').textContent).toContain(
+        '1 scheduled message',
+      );
+      openList();
+      expect(rows()).toEqual([expect.stringContaining('threaded')]);
+      expect(rows()[0]).not.toContain('In a thread');
+    });
+  });
+
   it('sends one now and cancels one', async () => {
     const { service, openList, fixture } = await bar([
       {
@@ -157,6 +214,8 @@ describe('scheduled messages bar', () => {
       editable: true,
       sendAt: IN_AN_HOUR,
       unencrypted: false,
+      threadId: null,
+      replyTo: null,
     };
     const { schedule$, openList, service } = await bar([message]);
     openList();
