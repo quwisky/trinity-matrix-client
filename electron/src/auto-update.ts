@@ -6,7 +6,7 @@ import {
   Menu,
   Notification,
 } from 'electron';
-import type { IpcMainInvokeEvent } from 'electron';
+import type { IpcMainInvokeEvent, MessageBoxOptions } from 'electron';
 import {
   AppImageUpdater,
   autoUpdater,
@@ -194,25 +194,35 @@ let updater: AppUpdater | undefined;
 let readyVersion: string | null = null;
 /** Held so the click handler outlives the function that showed it. */
 let readyNotification: Notification | undefined;
-/** macOS: the version handed to the system updater, which has not accepted it yet. */
-let awaitingSystemUpdater: string | null = null;
+/**
+ * macOS: the version handed to the system updater, which has not accepted it yet.
+ * `manual` when the Help menu asked for it, so the outcome is answered in a dialog.
+ */
+let awaitingSystemUpdater: { version: string; manual: boolean } | null = null;
 /** Linux: the downloaded AppImage, which an install moves over the running one. */
 let downloadedFiles: readonly string[] = [];
 /** Set once electron-updater says the install has begun. */
 let installStarted = false;
 let checking: Promise<void> | undefined;
-/** The running check came from the Help menu, so its outcome is answered in a dialog. */
-let askedFromMenu = false;
+let menuCheck: Promise<void> | undefined;
+let restartOffer: Promise<void> | undefined;
 
 function thisInstall(): Install {
+  if (install) return install;
   const appImage = runsFromAppImage(process.env, process.execPath);
-  install ??= {
+  const rest = {
     platform: process.platform,
     checksEnabled: updateChecksEnabled(),
     appImage,
     replaceable: replaceable(appImage),
+  };
+  install = {
+    ...rest,
+    // Asked last: it can start a process, and only decides for an app that would update.
     homebrewCask:
-      process.platform === 'darwin' && installedByHomebrew(appChannel()),
+      process.platform === 'darwin' &&
+      selfUpdates({ ...rest, homebrewCask: false }) &&
+      installedByHomebrew(appChannel()),
   };
   return install;
 }
@@ -278,14 +288,21 @@ export function restartToUpdate(): void {
   }
 }
 
-function announceReady(version: string): void {
+/** On the main window while it shows: an unparented box can block the whole app on macOS. */
+function showMessage(options: MessageBoxOptions) {
+  const win = getMainWindow();
+  return win?.isVisible()
+    ? dialog.showMessageBox(win, options)
+    : dialog.showMessageBox(options);
+}
+
+function announceReady(version: string, manual: boolean): void {
   if (readyVersion === version) return;
   readyVersion = version;
   const item = restartMenuItem();
   if (item) item.visible = true;
-  if (askedFromMenu) {
+  if (manual) {
     // A notification can be switched off or suppressed by the OS; a menu click must answer.
-    askedFromMenu = false;
     void offerRestart(version);
     return;
   }
@@ -297,18 +314,20 @@ function announceReady(version: string): void {
   readyNotification.show();
 }
 
-async function offerRestart(version: string): Promise<void> {
-  const { response } = await dialog.showMessageBox({
+/** One dialog at a time, however often it is asked for. */
+function offerRestart(version: string): Promise<void> {
+  restartOffer ??= showMessage({
     type: 'info',
-    message: t('update.ready', {
-      app: appIdentity().productName,
-      version,
-    }),
+    message: t('update.ready', { app: appIdentity().productName, version }),
     buttons: [t('menu.restartToUpdate'), t('update.later')],
     defaultId: 0,
     cancelId: 1,
-  });
-  if (response === 0) restartToUpdate();
+  })
+    .then(({ response }) => {
+      if (response === 0) restartToUpdate();
+    })
+    .finally(() => (restartOffer = undefined));
+  return restartOffer;
 }
 
 function configureUpdater(): AppUpdater {
@@ -343,37 +362,36 @@ function configureUpdater(): AppUpdater {
     // Electron's own updater says when macOS has checked and unpacked the update, and
     // when it refused it.
     electronAutoUpdater.on('update-downloaded', () => {
-      if (awaitingSystemUpdater) announceReady(awaitingSystemUpdater);
+      const accepted = awaitingSystemUpdater;
       awaitingSystemUpdater = null;
+      if (accepted) announceReady(accepted.version, accepted.manual);
     });
     electronAutoUpdater.on('error', () => {
-      if (!awaitingSystemUpdater) return;
+      const refused = awaitingSystemUpdater;
       awaitingSystemUpdater = null;
-      void announceFromNotice();
+      if (refused) void checkForUpdates({ manual: refused.manual });
     });
   }
   return configured;
 }
 
-/** The notice instead of a download; a check from the Help menu gets the notice's dialogs. */
-function announceFromNotice(): Promise<void> {
-  const manual = askedFromMenu;
-  askedFromMenu = false;
-  return checkForUpdates({ manual });
-}
-
-/** Check and download with electron-updater; resolves once the outcome is known. */
-async function downloadUpdate(from: AppUpdater): Promise<void> {
+/**
+ * Check and download with electron-updater; resolves once the outcome is known. A `manual`
+ * check, from the Help menu, says what it found in a dialog.
+ */
+async function downloadUpdate(
+  from: AppUpdater,
+  manual: boolean,
+): Promise<void> {
   const result = await from.checkForUpdates();
   if (!result?.downloadPromise) {
-    if (askedFromMenu) showUpToDate();
-    askedFromMenu = false;
+    if (manual) showUpToDate();
     return;
   }
   const { version } = result.updateInfo;
-  if (askedFromMenu) {
+  if (manual) {
     // The download can take minutes, and until then nothing else would answer the click.
-    void dialog.showMessageBox({
+    void showMessage({
       type: 'info',
       message: t('update.available', {
         app: appIdentity().productName,
@@ -384,13 +402,16 @@ async function downloadUpdate(from: AppUpdater): Promise<void> {
   }
   const files = await result.downloadPromise;
   if (process.platform === 'darwin') {
-    // The promise only says the system updater fetched the file.
-    awaitingSystemUpdater = version;
+    // The promise only says the system updater can fetch the file.
+    awaitingSystemUpdater = { version, manual };
+    // With install-on-quit off electron-updater stops there, and nothing would ever be
+    // ready. Its own quitAndInstall asks the system updater the same way.
+    if (!from.autoInstallOnAppQuit) electronAutoUpdater.checkForUpdates();
     return;
   }
   downloadedFiles = files;
   from.autoInstallOnAppQuit = downloadsAutomatically();
-  announceReady(version);
+  announceReady(version, manual);
 }
 
 function updaterTimeout(): Promise<never> {
@@ -402,12 +423,12 @@ function updaterTimeout(): Promise<never> {
   );
 }
 
-async function downloadOrAnnounce(): Promise<void> {
+async function downloadOrAnnounce(manual: boolean): Promise<void> {
   if (updateReady()) return;
   // A check from the Help menu downloads the update it finds, whatever the setting says.
-  if (updater && (askedFromMenu || downloadsAutomatically())) {
+  if (updater && (manual || downloadsAutomatically())) {
     try {
-      await Promise.race([downloadUpdate(updater), updaterTimeout()]);
+      await Promise.race([downloadUpdate(updater, manual), updaterTimeout()]);
       return;
     } catch (error) {
       // The first line only: a feed error carries the whole feed.
@@ -417,13 +438,28 @@ async function downloadOrAnnounce(): Promise<void> {
       );
     }
   }
-  await announceFromNotice();
+  // A manual notice ends in a dialog, which must not hold back the next check.
+  if (manual) void checkForUpdates({ manual: true });
+  else await checkForUpdates({ manual: false });
 }
 
-/** Download a new version in the background, or fall back to the notice. One at a time. */
-function check(): Promise<void> {
-  checking ??= downloadOrAnnounce().finally(() => (checking = undefined));
+/** One check at a time. Only a `manual` one opens dialogs or downloads with the setting off. */
+function check(manual = false): Promise<void> {
+  checking ??= downloadOrAnnounce(manual).finally(() => (checking = undefined));
   return checking;
+}
+
+async function answerMenuCheck(): Promise<void> {
+  // A running check finishes first, and may already bring the update.
+  await checking;
+  if (readyVersion !== null) {
+    void offerRestart(readyVersion);
+  } else if (awaitingSystemUpdater) {
+    // Already with the system updater: its answer now goes to this click.
+    awaitingSystemUpdater.manual = true;
+  } else {
+    await check(true);
+  }
 }
 
 /**
@@ -431,13 +467,10 @@ function check(): Promise<void> {
  * downloads what it finds and offers the restart; every outcome is answered in a dialog.
  * Any other install keeps the notice's own check.
  */
-export async function checkForUpdatesFromMenu(): Promise<void> {
+export function checkForUpdatesFromMenu(): Promise<void> {
   if (!updater) return checkForUpdates({ manual: true });
-  // One check at a time: a running one finishes first, and may already bring the update.
-  await checking;
-  if (readyVersion !== null) return offerRestart(readyVersion);
-  askedFromMenu = true;
-  await check();
+  menuCheck ??= answerMenuCheck().finally(() => (menuCheck = undefined));
+  return menuCheck;
 }
 
 function trusted(event: IpcMainInvokeEvent): boolean {
@@ -485,5 +518,5 @@ function registerAutoUpdateIpc(): void {
 export function startAutoUpdate(): void {
   registerAutoUpdateIpc();
   if (selfUpdates(thisInstall())) updater = configureUpdater();
-  startUpdateChecks(check);
+  startUpdateChecks(() => check());
 }
