@@ -23,6 +23,7 @@ async function renderSetting(
   options: {
     isSupported?: boolean;
     shared?: Observable<OwnTimeZone>;
+    canChange?: boolean;
   } = {},
 ) {
   const result = await render(ProfileTimeZoneComponent, {
@@ -32,6 +33,7 @@ async function renderSetting(
         activeUserId: signal('@me:hs').asReadonly(),
         supportsTimeZone: () => of(options.isSupported ?? true),
         lookupOwnTimeZone: vi.fn(() => options.shared ?? sharing(null)),
+        canChangeTimeZone: () => of(options.canChange ?? true),
         shareTimeZone: vi.fn(() => of(undefined)),
         stopSharingTimeZone: vi.fn(() => of(undefined)),
       }),
@@ -58,6 +60,31 @@ describe('ProfileTimeZoneComponent', () => {
 
     expect(find('profile-time-zone')).toBeNull();
     expect(identity.lookupOwnTimeZone).not.toHaveBeenCalled();
+  });
+
+  it('shows the shared zone without controls when the server forbids changes', async () => {
+    const { find } = await renderSetting({
+      shared: sharing(OTHER_ZONE),
+      canChange: false,
+    });
+
+    expect(find('time-zone-shared')?.textContent).toContain(
+      OTHER_ZONE.replaceAll('_', ' '),
+    );
+    expect(find('time-zone-read-only')?.textContent).toContain(
+      'Your server doesn’t let you change your time zone.',
+    );
+    expect(find('time-zone-none')).toBeNull();
+    expect(find('time-zone-save')).toBeNull();
+    expect(find('time-zone-use-device')).toBeNull();
+  });
+
+  it('says so when the server forbids sharing and nothing is shared', async () => {
+    const { find } = await renderSetting({ canChange: false });
+
+    expect(find('time-zone-read-only')).not.toBeNull();
+    expect(find('time-zone-shared')).toBeNull();
+    expect(find('time-zone-save')).toBeNull();
   });
 
   it('explains a failed read and reads again on Try again', async () => {

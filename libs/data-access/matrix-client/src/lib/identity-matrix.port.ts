@@ -40,6 +40,7 @@ export type IdentityMatrixClient = Pick<
   | 'deleteExtendedProfileProperty'
   | 'doesServerSupportExtendedProfiles'
   | 'getAccountData'
+  | 'getCapabilities'
   | 'getExtendedProfile'
   | 'getIgnoredUsers'
   | 'getProfileInfo'

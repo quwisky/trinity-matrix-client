@@ -107,4 +107,48 @@ test.describe('Profile time zone', () => {
     await page.getByTestId('time-zone-save').click();
     await expect.poll(ownTimeZones).toEqual([null, null]);
   });
+
+  // The pinned Synapse always allows profile fields, so its capabilities answer is rewritten
+  // on the way to the app; the profile itself stays the homeserver's.
+  test('shows the shared zone without controls when the server forbids changing it', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const runId = `${testResourceId('run')}tzro`;
+    const user = `tz-locked-${runId}`;
+    const pass = `${runId}-pass`;
+
+    await registerUser(request, user, pass);
+    const account = await apiLogin(request, hs, user, pass);
+    const shared = await request.put(
+      `${hs}/_matrix/client/v3/profile/${encodeURIComponent(account.userId)}/m.tz`,
+      { headers: account.headers, data: { 'm.tz': 'Asia/Tokyo' } },
+    );
+    expect(shared.ok()).toBe(true);
+    await page.route('**/_matrix/client/v3/capabilities', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        capabilities: Record<string, unknown>;
+      };
+      body.capabilities['m.profile_fields'] = {
+        enabled: true,
+        disallowed: ['m.tz'],
+      };
+      await route.fulfill({ response, json: body });
+    });
+
+    await login(page, {
+      available: true,
+      hs,
+      user,
+      pass,
+    } as HomeserverSession);
+    await openSettingsSection(page, 'profile');
+
+    await expect(page.getByTestId('time-zone-shared')).toHaveText('Asia/Tokyo');
+    await expect(page.getByTestId('time-zone-read-only')).toBeVisible();
+    await expect(page.getByTestId('time-zone-save')).toHaveCount(0);
+    await expect(page.getByTestId('time-zone-none')).toHaveCount(0);
+  });
 });

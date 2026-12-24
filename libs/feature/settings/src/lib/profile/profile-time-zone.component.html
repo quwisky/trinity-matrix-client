@@ -7,7 +7,7 @@
       [divider]="false"
       data-testid="profile-time-zone"
     >
-      @if (!hasLoadFailed()) {
+      @if (!hasLoadFailed() && canChange()) {
         <trn-radio-group
           aria-labelledby="profile-time-zone-heading"
           [options]="choiceOptions()"
@@ -15,6 +15,10 @@
           [disabled]="saving()"
           (valueChange)="choice.set($event)"
         />
+      } @else if (!hasLoadFailed() && sharedZoneLabel(); as zone) {
+        <span class="text-sm text-foreground" data-testid="time-zone-shared">
+          {{ zone }}
+        </span>
       }
     </trn-settings-row>
     @if (hasLoadFailed()) {
@@ -38,6 +42,13 @@
           {{ t('tryAgain') }}
         </button>
       </div>
+    } @else if (!canChange()) {
+      <p
+        class="m-0 pb-3 text-sm text-muted-foreground"
+        data-testid="time-zone-read-only"
+      >
+        {{ t('readOnly') }}
+      </p>
     } @else {
       @if (choice() === 'specific') {
         <trn-settings-row

@@ -25,6 +25,7 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
     uploadContent: vi.fn().mockResolvedValue({ content_uri: 'mxc://hs/new' }),
     doesServerSupportExtendedProfiles: vi.fn().mockResolvedValue(true),
     isVersionSupported: vi.fn().mockResolvedValue(true),
+    getCapabilities: vi.fn().mockResolvedValue({}),
     getExtendedProfile: vi.fn().mockResolvedValue({}),
     setExtendedProfileProperty: vi.fn().mockResolvedValue(undefined),
     deleteExtendedProfileProperty: vi.fn().mockResolvedValue(undefined),
@@ -428,6 +429,102 @@ describe('IdentityService', () => {
       await expect(
         firstValueFrom(svc.stopSharingTimeZone()),
       ).rejects.toMatchObject({ operation: 'set-time-zone' });
+    });
+
+    describe('server rules for changing profile fields', () => {
+      const withCapabilities = (
+        capabilities: unknown,
+        overrides: Record<string, unknown> = {},
+      ) =>
+        setup({
+          getCapabilities: vi.fn().mockResolvedValue(capabilities),
+          ...overrides,
+        });
+      const canChange = (
+        capabilities: unknown,
+        overrides: Record<string, unknown> = {},
+      ) =>
+        firstValueFrom(
+          withCapabilities(capabilities, overrides).svc.canChangeTimeZone(),
+        );
+
+      it.each([
+        ['no capability', {}],
+        ['an enabled capability', { 'm.profile_fields': { enabled: true } }],
+        [
+          'the field on the allowed list',
+          { 'm.profile_fields': { enabled: true, allowed: ['m.tz'] } },
+        ],
+        [
+          'another field on the disallowed list',
+          { 'm.profile_fields': { enabled: true, disallowed: ['org.x'] } },
+        ],
+        ['a malformed capability', { 'm.profile_fields': 'yes' }],
+      ])('lets the time zone be changed with %s', async (_, capabilities) => {
+        expect(await canChange(capabilities)).toBe(true);
+      });
+
+      it.each([
+        ['a disabled capability', { 'm.profile_fields': { enabled: false } }],
+        [
+          'the field missing from the allowed list',
+          { 'm.profile_fields': { enabled: true, allowed: ['displayname'] } },
+        ],
+        [
+          'the field on the disallowed list',
+          { 'm.profile_fields': { enabled: true, disallowed: ['m.tz'] } },
+        ],
+        [
+          'a disabled capability under the pre-1.16 name',
+          { 'uk.tcpip.msc4133.profile_fields': { enabled: false } },
+        ],
+      ])('forbids changing the time zone with %s', async (_, capabilities) => {
+        expect(await canChange(capabilities)).toBe(false);
+      });
+
+      it('ignores the disallowed list when an allowed list is present', async () => {
+        const capabilities = {
+          'm.profile_fields': {
+            enabled: true,
+            allowed: ['m.tz'],
+            disallowed: ['m.tz'],
+          },
+        };
+
+        expect(await canChange(capabilities)).toBe(true);
+      });
+
+      it('checks the name an older server would be written under', async () => {
+        const capabilities = {
+          'm.profile_fields': { enabled: true, allowed: ['m.tz'] },
+        };
+        const isVersionSupported = vi.fn().mockResolvedValue(false);
+
+        expect(await canChange(capabilities, { isVersionSupported })).toBe(
+          false,
+        );
+      });
+
+      it('assumes changes are allowed when the rules cannot be read', async () => {
+        const { svc } = setup({
+          getCapabilities: vi.fn().mockRejectedValue(new Error('offline')),
+        });
+
+        expect(await firstValueFrom(svc.canChangeTimeZone())).toBe(true);
+      });
+
+      it('leaves alone a field name the server forbids changing', async () => {
+        const { svc, client } = withCapabilities({
+          'm.profile_fields': { enabled: true, allowed: ['m.tz'] },
+        });
+
+        await firstValueFrom(svc.shareTimeZone('Europe/Budapest'));
+        await firstValueFrom(svc.stopSharingTimeZone());
+
+        expect(client.deleteExtendedProfileProperty.mock.calls).toEqual([
+          ['m.tz'],
+        ]);
+      });
     });
   });
 });

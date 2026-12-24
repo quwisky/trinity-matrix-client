@@ -118,6 +118,26 @@ export class IdentityService {
   }
 
   /**
+   * Whether the homeserver lets the signed-in user change the time zone field that
+   * {@link shareTimeZone} writes. True unless the server says otherwise.
+   */
+  canChangeTimeZone(): Observable<boolean> {
+    return defer(() => {
+      const { client } = this.active('lookup-time-zone');
+      return forkJoin([
+        from(client.isVersionSupported('v1.16')),
+        profileFieldGate(client),
+      ]).pipe(
+        map(([isStable, canChange]) =>
+          canChange(
+            isStable ? STABLE_TIME_ZONE_FIELD : UNSTABLE_TIME_ZONE_FIELD,
+          ),
+        ),
+      );
+    }).pipe(recoverIdentityOperation('lookup-time-zone'));
+  }
+
+  /**
    * The IANA time zone a user shares on their profile, or null when they share none, the
    * value is not a time zone, or the homeserver has no profile fields (no request is sent).
    */
@@ -142,13 +162,19 @@ export class IdentityService {
         throw new RangeError('Not an IANA time zone.');
       }
       // `m.tz` entered the spec in Matrix 1.16; an older server only knows MSC4175's name.
-      return from(client.isVersionSupported('v1.16')).pipe(
-        switchMap((isStable) => {
+      return forkJoin([
+        from(client.isVersionSupported('v1.16')),
+        profileFieldGate(client),
+      ]).pipe(
+        switchMap(([isStable, canChange]) => {
           const [written, other] = isStable
             ? [STABLE_TIME_ZONE_FIELD, UNSTABLE_TIME_ZONE_FIELD]
             : [UNSTABLE_TIME_ZONE_FIELD, STABLE_TIME_ZONE_FIELD];
           return from(client.setExtendedProfileProperty(written, zone)).pipe(
-            switchMap(() => deleteProfileField(client, other)),
+            // A server that only allows the written name would refuse this cleanup.
+            switchMap(() =>
+              canChange(other) ? deleteProfileField(client, other) : of(void 0),
+            ),
           );
         }),
       );
@@ -162,10 +188,19 @@ export class IdentityService {
   stopSharingTimeZone(): Observable<void> {
     return defer(() => {
       const { client } = this.active('set-time-zone');
-      return forkJoin([
-        deleteProfileField(client, STABLE_TIME_ZONE_FIELD),
-        deleteProfileField(client, UNSTABLE_TIME_ZONE_FIELD),
-      ]).pipe(map(() => void 0));
+      return profileFieldGate(client).pipe(
+        switchMap((canChange) => {
+          // A name the server forbids changing cannot be deleted either; asking would fail.
+          const fields = [
+            STABLE_TIME_ZONE_FIELD,
+            UNSTABLE_TIME_ZONE_FIELD,
+          ].filter(canChange);
+          return fields.length
+            ? forkJoin(fields.map((field) => deleteProfileField(client, field)))
+            : of([]);
+        }),
+        map(() => void 0),
+      );
     }).pipe(recoverIdentityOperation('set-time-zone'));
   }
 
@@ -285,6 +320,46 @@ function deleteProfileField(
       isNotFound(err) ? of(undefined) : throwError(() => err),
     ),
   );
+}
+
+/**
+ * Reads the `m.profile_fields` capability (Matrix 1.16; `uk.tcpip.msc4133.profile_fields`
+ * before it) into "may this field be changed?". The spec treats a missing capability as
+ * permission, and so does a failed read: Save then reports the server's own refusal.
+ */
+function profileFieldGate(
+  client: ActiveIdentityMatrix['client'],
+): Observable<(field: string) => boolean> {
+  return defer(() => from(client.getCapabilities())).pipe(
+    map((capabilities: Record<string, unknown>) =>
+      profileFieldRule(
+        capabilities['m.profile_fields'] ??
+          capabilities['uk.tcpip.msc4133.profile_fields'],
+      ),
+    ),
+    catchError(() => of(() => true)),
+  );
+}
+
+function profileFieldRule(capability: unknown): (field: string) => boolean {
+  if (typeof capability !== 'object' || capability === null) {
+    return () => true;
+  }
+  const { enabled, allowed, disallowed } = capability as Record<
+    string,
+    unknown
+  >;
+  if (enabled === false) {
+    return () => false;
+  }
+  // `disallowed` has no meaning when `allowed` is present.
+  if (Array.isArray(allowed)) {
+    return (field) => allowed.includes(field);
+  }
+  if (Array.isArray(disallowed)) {
+    return (field) => !disallowed.includes(field);
+  }
+  return () => true;
 }
 
 const STABLE_TIME_ZONE_FIELD = 'm.tz';
