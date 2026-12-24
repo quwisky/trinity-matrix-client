@@ -899,8 +899,10 @@ lists which install does what. There is no separate feed to maintain:
   `-next` one, Trinity Next finds none and falls back to its notice until the next
   prerelease.
 - Windows is excluded until the installer is signed. To enable it then: add `'win32'` to
-  `SELF_UPDATE_PLATFORMS` in `electron/src/auto-update.ts` and add
-  `electron/release/*.yml` to the Windows assets in `release.yml`.
+  `SELF_UPDATE_PLATFORMS` in `electron/src/auto-update.ts`, add
+  `electron/release/*.yml` to the Windows assets in `release.yml`, and give Trinity Next
+  its own download folder on Windows too: `afterPack.cjs` skips `win32`, so both Windows
+  apps still name `trinity-desktop-updater`.
 - Homebrew casks do not set `auto_updates`: a cask install is detected by its Caskroom
   folder and left to `brew upgrade`.
 - Trinity and Trinity Next keep their downloads apart: `trinity-desktop-updater` and
@@ -910,6 +912,9 @@ lists which install does what. There is no separate feed to maintain:
   `app-update.yml` (macOS and Linux). In a shared folder each app would delete the other's
   downloaded update, and an AppImage installing a deleted download removes itself. The app
   also refuses to install an AppImage whose downloaded file is gone.
+- electron-updater deletes the old AppImage before it moves the new one into place. If
+  that move fails (the cache is on another filesystem and the AppImage's one is full), no
+  AppImage is left and the user has to download it again.
 - The `package*` scripts in `electron/package.json` pass `--publish never`. Without it,
   electron-builder uploads to the GitHub release by itself when it runs in CI or on a tag
   with a token present.
@@ -942,20 +947,27 @@ needs two consecutive published prereleases that both carry the metadata, here `
    file named after version `N+1` is in the same folder, and `N+1` starts by itself and
    stays running (the old process must hand over the single-instance lock in time; repeat
    this a few times).
-5. **Setting.** On `N`, turn off **Settings → About → Download updates automatically**,
+5. **AppImage, on quit.** Repeat from `N`, but quit from the tray or with Ctrl+Q once the
+   menu item shows. The app must not reopen by itself. The file is now named after `N+1`;
+   start it: it is `N+1`.
+6. **Restart from Settings with an update ready.** On `N`, once the menu item shows,
+   change **Settings → Appearance → Use system title bar** and choose **Restart**: the
+   app must come back, as `N+1`. Do this with the AppImage, and on macOS if the setting
+   is offered there.
+7. **Setting.** On `N`, turn off **Settings → About → Download updates automatically**,
    restart and wait a minute: the only sign of `N+1` is the notification that opens the
    release page, and nothing is downloaded. Turn it back on: the download starts at once.
-6. **Installs that must not update themselves.** On a Homebrew install, a `.deb` install,
+8. **Installs that must not update themselves.** On a Homebrew install, a `.deb` install,
    Windows, the macOS app started from the mounted `.dmg` and an AppImage in a root-owned
    folder, the About page has no such switch, and `N+1` only produces the notice.
-7. **Both apps.** With stable Trinity and Trinity Next both installed as AppImages, let one
+9. **Both apps.** With stable Trinity and Trinity Next both installed as AppImages, let one
    download an update, then start the other and let it check. Quit the first: it must
    update, and its AppImage must still exist. `~/.cache/trinity-desktop-updater` and
    `~/.cache/trinity-next-updater` each hold only their own app's download.
-8. **Channels.** While a newer stable release exists, Trinity Next `N` must still move
-   only to `N+1`, and stable Trinity must not react to `N+1`. Repeat steps 2 to 4 between
-   the first two stable releases that carry the metadata (`latest-mac.yml` and
-   `latest-linux.yml`).
+10. **Channels.** While a newer stable release exists, Trinity Next `N` must still move
+    only to `N+1`, and stable Trinity must not react to `N+1`. Repeat steps 2 to 4 between
+    the first two stable releases that carry the metadata (`latest-mac.yml` and
+    `latest-linux.yml`).
 
 To see what the updater did, start the app from a terminal: `electron-updater` logs each
 step, and a failure is followed by `[auto-update] using the update notice`.

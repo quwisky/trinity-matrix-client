@@ -497,11 +497,21 @@ describe('a downloaded update', () => {
     await check();
 
     // A quitAndInstall that fails must leave close-to-tray as it was.
+    // Lets an earlier test's restart finish its own check first.
+    await new Promise((resolve) => setImmediate(resolve));
+    mocks.notice.mockClear();
     module.restartToUpdate();
     expect(mocks.setQuitting).not.toHaveBeenCalled();
     expect(mocks.releaseLock).not.toHaveBeenCalled();
 
+    // electron-updater only logs that failure, so the download notice takes over.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mocks.notice).toHaveBeenCalledTimes(1);
+
     emit('before-quit-for-update');
+    module.restartToUpdate();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mocks.notice).toHaveBeenCalledTimes(1);
     expect(mocks.setQuitting).toHaveBeenCalledTimes(1);
     // The new AppImage is already starting and needs the single-instance lock.
     expect(mocks.releaseLock).toHaveBeenCalledTimes(1);

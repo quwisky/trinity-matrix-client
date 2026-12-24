@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   popup: vi.fn(),
   getApplicationMenu: vi.fn(),
   relaunch: vi.fn(),
+  updateReady: { current: false },
+  restartToUpdate: vi.fn(),
   quit: vi.fn(),
   zoom: { current: 1 },
   readWindowPrefs: vi.fn(() => ({ ...mocks.stored })),
@@ -33,6 +35,10 @@ vi.mock('electron', () => ({
       mocks.handlers.set(channel, handler),
   },
   Menu: { getApplicationMenu: mocks.getApplicationMenu },
+}));
+vi.mock('./auto-update', () => ({
+  updateReady: () => mocks.updateReady.current,
+  restartToUpdate: mocks.restartToUpdate,
 }));
 vi.mock('./window', () => ({
   getMainWindow: () => mocks.mainWindowRef.current,
@@ -308,6 +314,15 @@ describe('title-bar IPC', () => {
       expect(mocks.relaunch.mock.invocationCallOrder[0]).toBeLessThan(
         mocks.quit.mock.invocationCallOrder[0],
       );
+    });
+
+    it('installs a downloaded update instead, which restarts the app itself', () => {
+      mocks.updateReady.current = true;
+      send('relaunch', ownSender());
+      mocks.updateReady.current = false;
+      expect(mocks.restartToUpdate).toHaveBeenCalledOnce();
+      expect(mocks.relaunch).not.toHaveBeenCalled();
+      expect(mocks.quit).not.toHaveBeenCalled();
     });
 
     it('relaunches the AppImage, not its temporary mount', () => {

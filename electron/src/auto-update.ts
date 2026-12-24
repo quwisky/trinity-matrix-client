@@ -153,6 +153,8 @@ let readyNotification: Notification | undefined;
 let awaitingSystemUpdater: string | null = null;
 /** Linux: the downloaded AppImage, which an install moves over the running one. */
 let downloadedFiles: readonly string[] = [];
+/** Set once electron-updater says the install has begun. */
+let installStarted = false;
 let checking: Promise<void> | undefined;
 
 function thisInstall(): Install {
@@ -220,9 +222,17 @@ export function restartToUpdate(): void {
     return;
   }
   updater?.quitAndInstall();
+  // electron-updater only logs an AppImage it could not put in place. It would have
+  // announced the install in an earlier setImmediate than this one.
+  if (process.platform === 'linux') {
+    setImmediate(() => {
+      if (!installStarted) void checkForUpdates({ manual: false });
+    });
+  }
 }
 
 function announceReady(version: string): void {
+  if (readyVersion === version) return;
   readyVersion = version;
   const item = restartMenuItem();
   if (item) item.visible = true;
@@ -253,6 +263,7 @@ function configureUpdater(): AppUpdater {
   // An install that really starts closes the windows before `before-quit`, and an unarmed
   // close handler would hide the window to the tray instead. A failed one never gets here.
   electronAutoUpdater.on('before-quit-for-update', () => {
+    installStarted = true;
     setQuitting();
     // The new AppImage is already starting and exits if this process still holds the lock.
     if (process.platform === 'linux') app.releaseSingleInstanceLock();
