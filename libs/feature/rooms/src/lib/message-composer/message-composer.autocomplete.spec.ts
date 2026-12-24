@@ -313,7 +313,7 @@ describe('MessageComposerComponent — the @mention and /command autocompletes',
       expect(cmp.menus.slashOpen()).toBe(false);
     });
 
-    it('offers only the text art while replying, the commands a reply applies', async () => {
+    it('offers the text art and the room actions while replying, the commands a reply reads', async () => {
       const { fixture, container } = await renderComposer({
         replyingTo: 'Alice',
       });
@@ -327,6 +327,8 @@ describe('MessageComposerComponent — the @mention and /command autocompletes',
         'tableflip',
         'unflip',
         'lenny',
+        'myroomnick',
+        'myroomavatar',
       ]);
     });
 

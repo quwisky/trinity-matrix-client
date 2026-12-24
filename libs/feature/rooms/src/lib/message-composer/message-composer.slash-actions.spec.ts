@@ -1,4 +1,13 @@
-import { enter, renderComposer, type } from './message-composer.spec-harness';
+import {
+  collectSends,
+  enter,
+  pickFiles,
+  png,
+  renderComposer,
+  stagedFiles,
+  stubObjectUrls,
+  type,
+} from './message-composer.spec-harness';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
@@ -132,9 +141,44 @@ describe('MessageComposerComponent — commands that act on the room', () => {
     expect(cmp.text()).toBe('');
   });
 
-  it('sends the command as text in a reply, where no command is offered', async () => {
+  it('runs in a reply instead of posting the command, and leaves the reply open', async () => {
     const { fixture, cmp, sent, setOwnRoomProfile } = await build({
       inputs: { replyingTo: 'Bob' },
+    });
+    let cancelled = 0;
+    cmp.cancelReply.subscribe(() => cancelled++);
+
+    type(fixture, '/myroomnick Ada');
+    cmp.submit();
+
+    expect(setOwnRoomProfile).toHaveBeenCalledWith(TARGET, {
+      displayName: 'Ada',
+    });
+    expect(sent).toEqual([]);
+    expect(cancelled).toBe(0);
+  });
+
+  it('runs with files staged instead of sending it as their caption, and keeps the files', async () => {
+    stubObjectUrls();
+    const { fixture, cmp, sent, setOwnRoomProfile } = await build();
+    const media = collectSends(cmp);
+    pickFiles(cmp, [png('cat.png')]);
+    fixture.detectChanges();
+
+    type(fixture, '/myroomnick Ada');
+    cmp.submit();
+
+    expect(setOwnRoomProfile).toHaveBeenCalledWith(TARGET, {
+      displayName: 'Ada',
+    });
+    expect(media).toEqual([]);
+    expect(sent).toEqual([]);
+    expect(stagedFiles(cmp).map((file) => file.name)).toEqual(['cat.png']);
+  });
+
+  it('stays text in an edit, which reads no command', async () => {
+    const { fixture, cmp, sent, setOwnRoomProfile } = await build({
+      inputs: { editing: true, editTargetId: '$e', draft: 'old' },
     });
 
     type(fixture, '/myroomnick Ada');
@@ -142,6 +186,43 @@ describe('MessageComposerComponent — commands that act on the room', () => {
 
     expect(setOwnRoomProfile).not.toHaveBeenCalled();
     expect(sent).toEqual(['/myroomnick Ada']);
+  });
+
+  it('makes a name typed over several lines one line', async () => {
+    const { fixture, cmp, setOwnRoomProfile } = await build();
+
+    type(fixture, '/myroomnick Ada\n\n  Lovelace\tKing');
+    cmp.submit();
+
+    expect(setOwnRoomProfile).toHaveBeenCalledWith(TARGET, {
+      displayName: 'Ada Lovelace King',
+    });
+  });
+
+  it('ends the typing notification when a command runs', async () => {
+    const { fixture, cmp } = await build();
+    const typing: boolean[] = [];
+    cmp.typing.subscribe((isTyping) => typing.push(isTyping));
+
+    type(fixture, '/myroomnick Ada');
+    cmp.submit();
+
+    expect(typing.at(-1)).toBe(false);
+  });
+
+  it('does not offer to send a command later', async () => {
+    const { fixture, cmp, setOwnRoomProfile } = await build({
+      inputs: { canSchedule: true },
+    });
+    let scheduled = 0;
+    cmp.scheduleText.subscribe(() => scheduled++);
+
+    type(fixture, '/myroomnick Ada');
+    cmp.sendLater();
+
+    expect(scheduled).toBe(0);
+    expect(setOwnRoomProfile).not.toHaveBeenCalled();
+    expect(cmp.text()).toBe('/myroomnick Ada');
   });
 
   it('runs from the experimental rich-text field with the name as typed', async () => {

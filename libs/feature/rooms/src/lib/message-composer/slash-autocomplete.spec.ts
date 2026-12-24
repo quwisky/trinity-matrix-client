@@ -39,7 +39,14 @@ describe('SlashAutocomplete', () => {
 
     reply.set(true);
 
-    expect(names(engine)).toEqual(['shrug', 'tableflip', 'unflip', 'lenny']);
+    expect(names(engine)).toEqual([
+      'shrug',
+      'tableflip',
+      'unflip',
+      'lenny',
+      'myroomnick',
+      'myroomavatar',
+    ]);
     expect(engine.activeIndex()).toBe(0);
   });
 

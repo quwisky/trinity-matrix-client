@@ -14,6 +14,7 @@ import {
 import {
   parseSlashAction,
   parseSlashCommand,
+  slashArgumentIsLiteral,
   replyTextArt,
   slashCommandContent,
   slashCommandsFor,
@@ -91,6 +92,13 @@ describe('parseSlashAction', () => {
     expect(parseSlashAction('see /myroomnick Ada')).toBeNull();
   });
 
+  it('never reads the argument of an action as markdown, wherever it is typed', () => {
+    for (const context of ['message', 'reply', 'none'] as const) {
+      expect(slashArgumentIsLiteral('/myroomnick Ada_B', context)).toBe(true);
+    }
+    expect(slashArgumentIsLiteral('/plain x', 'reply')).toBe(false);
+  });
+
   it('builds no message for an action, so its sender must run it first', () => {
     expect(
       slashCommandContent('/myroomnick Ada', () => ({
@@ -117,7 +125,14 @@ describe('slashCommandsFor', () => {
       'myroomnick',
       'myroomavatar',
     ]);
-    expect(names('reply')).toEqual(['shrug', 'tableflip', 'unflip', 'lenny']);
+    expect(names('reply')).toEqual([
+      'shrug',
+      'tableflip',
+      'unflip',
+      'lenny',
+      'myroomnick',
+      'myroomavatar',
+    ]);
     expect(names('none')).toEqual([]);
   });
 });

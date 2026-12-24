@@ -42,7 +42,9 @@ export class ComposerSlashActions {
     return true;
   }
 
-  private setOwnRoomName(name: string, text: string): void {
+  private setOwnRoomName(typed: string, text: string): void {
+    // A name is one line: a line break typed with Shift+Enter becomes a space.
+    const name = typed.replace(/\s+/g, ' ');
     if (name.length > MAX_OWN_ROOM_DISPLAY_NAME_LENGTH) {
       this.showError('composer.slash.nameTooLong', {
         max: MAX_OWN_ROOM_DISPLAY_NAME_LENGTH,

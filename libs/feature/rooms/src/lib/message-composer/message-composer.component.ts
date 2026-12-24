@@ -400,7 +400,9 @@ export class MessageComposerComponent {
       this.canSubmit() &&
       !this.editing() &&
       !this.replyingTo() &&
-      !this.attachments.hasStaged(),
+      !this.attachments.hasStaged() &&
+      // A command that acts on the room has nothing to schedule.
+      !parseSlashAction(this.text().trim()),
   );
   /**
    * Which leading slash commands are READ on the way out.
@@ -874,6 +876,9 @@ export class MessageComposerComponent {
    */
   submit(): void {
     if (this.cannotSend()) return;
+    // A command that acts on the room is never sent as a message, a reply or a caption: it
+    // runs, and a reply or staged files stay as they were. An edit keeps its text literal.
+    if (!this.editing() && this.runSlashAction()) return;
     // Never mixes with an edit (attach is disabled while editing), so edit mode ignores staging.
     const batch = this.editing() ? [] : this.attachments.staged();
     if (batch.length) {
@@ -913,10 +918,6 @@ export class MessageComposerComponent {
     if (!value) {
       return;
     }
-    if (this.commandContext() === 'message' && this.slashActions.run(value)) {
-      this.resetMenus();
-      return;
-    }
     this.composerDrafts.reportNow();
     this.submitText.emit({
       text: value,
@@ -935,6 +936,15 @@ export class MessageComposerComponent {
     }
   }
 
+  private runSlashAction(): boolean {
+    if (!this.slashActions.run(this.text().trim())) return false;
+    this.typing.emit(false); // nothing is being written to the room any more
+    this.resetMenus();
+    // The saved Aa selection must not be applied to a later draft.
+    this.formatting.clearSelection();
+    return true;
+  }
+
   /** Empty the box of a command that ran, unless something else has been typed since. */
   private clearRunCommand(text: string): void {
     if (this.text().trim() !== text) return;
@@ -945,8 +955,6 @@ export class MessageComposerComponent {
 
   sendLater(): void {
     if (!this.canSchedule() || !this.canSendLater()) return;
-    // A command that acts on the room has nothing to schedule; it runs now.
-    if (parseSlashAction(this.text().trim())) return this.submit();
     this.scheduleText.emit({
       text: this.text().trim(),
       mentions: this.menus.activeMentions(),

@@ -84,7 +84,8 @@ test.describe('Slash commands', () => {
     );
     await composer.fill('/');
     const replyMenu = page.getByTestId('slash-autocomplete');
-    await expect(replyMenu.getByRole('option')).toHaveCount(4);
+    // The four text-art commands and the two that act on the room.
+    await expect(replyMenu.getByRole('option')).toHaveCount(6);
     await composer.fill('/shrug **calm** down');
     await sendDraft();
     await expect(
@@ -102,6 +103,8 @@ test.describe('Slash commands', () => {
     expect(all).toBeGreaterThan(1);
 
     await composer.fill('/m');
+    await expect(menu.getByRole('option')).toHaveCount(3);
+    await composer.fill('/me');
     await expect(menu.getByRole('option')).toHaveCount(1);
     await expect(menu.getByRole('option').first()).toContainText('/me');
 

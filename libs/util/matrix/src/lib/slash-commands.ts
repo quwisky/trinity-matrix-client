@@ -22,7 +22,10 @@ export interface SlashCommand {
   readonly descriptionParams?: Readonly<Record<string, string>>;
   /** What follows it, if anything — shown after the name so the shape is visible. */
   readonly argument?: string;
-  /** Read in a reply too: it only appends text, so the reply's rich body can carry it. */
+  /**
+   * Read in a reply too: text art only appends text, so the reply's rich body can carry it,
+   * and an action sends nothing.
+   */
   readonly inReplies?: boolean;
   /** Does something in the room instead of sending a message; the composer runs it. */
   readonly action?: boolean;
@@ -67,11 +70,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     name: 'myroomnick',
     descriptionKey: 'composer.slash.myroomnick',
     argument: '[name]',
+    inReplies: true,
     action: true,
   },
   {
     name: 'myroomavatar',
     descriptionKey: 'composer.slash.myroomavatar',
+    inReplies: true,
     action: true,
   },
 ];
@@ -125,12 +130,14 @@ export function parseSlashAction(
 
 /**
  * Whether `text` is a command read in `context` whose argument is sent as typed rather than
- * read as markdown: `/plain`, `/spoiler` and, outside a reply, the text-art commands.
+ * read as markdown: `/plain`, `/spoiler` and, outside a reply, the text-art commands. The
+ * argument of an action is never markdown, wherever it is typed.
  */
 export function slashArgumentIsLiteral(
   text: string,
   context: SlashCommandContext,
 ): boolean {
+  if (parseSlashAction(text)) return true;
   const command = parseSlashCommand(text)?.command;
   return context === 'message' && !!command && command !== 'me';
 }
