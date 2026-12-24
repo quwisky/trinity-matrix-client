@@ -7,7 +7,7 @@
       [divider]="false"
       data-testid="profile-time-zone"
     >
-      @if (!hasLoadFailed()) {
+      @if (!hasLoadFailed() && canChange()) {
         <trn-radio-group
           aria-labelledby="profile-time-zone-heading"
           [options]="choiceOptions()"
@@ -38,7 +38,27 @@
           {{ t('tryAgain') }}
         </button>
       </div>
-    } @else {
+    } @else if (canChange() === false) {
+      <div
+        role="group"
+        aria-labelledby="profile-time-zone-heading"
+        class="flex flex-col gap-1 pb-3 text-sm text-muted-foreground"
+      >
+        @if (sharedZoneLabel(); as zone) {
+          <p class="m-0 text-foreground" data-testid="time-zone-shared">
+            {{ zone }}
+          </p>
+        }
+        @if (hasUnreadableValue()) {
+          <p class="m-0" data-testid="time-zone-unreadable">
+            {{ t('unreadableReadOnly') }}
+          </p>
+        }
+        <p class="m-0" data-testid="time-zone-read-only">
+          {{ t('readOnly') }}
+        </p>
+      </div>
+    } @else if (canChange()) {
       @if (choice() === 'specific') {
         <trn-settings-row
           [label]="t('zone')"
@@ -62,7 +82,7 @@
           class="m-0 pb-3 text-sm text-muted-foreground"
           data-testid="time-zone-unreadable"
         >
-          {{ t('unreadable') }}
+          {{ isKeptByServer() ? t('unreadableReadOnly') : t('unreadable') }}
         </p>
       }
       <div class="flex flex-wrap items-center justify-end gap-2 pb-3">

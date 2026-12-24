@@ -25,6 +25,7 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
     uploadContent: vi.fn().mockResolvedValue({ content_uri: 'mxc://hs/new' }),
     doesServerSupportExtendedProfiles: vi.fn().mockResolvedValue(true),
     isVersionSupported: vi.fn().mockResolvedValue(true),
+    getCapabilities: vi.fn().mockResolvedValue({}),
     getExtendedProfile: vi.fn().mockResolvedValue({}),
     setExtendedProfileProperty: vi.fn().mockResolvedValue(undefined),
     deleteExtendedProfileProperty: vi.fn().mockResolvedValue(undefined),
@@ -345,7 +346,7 @@ describe('IdentityService', () => {
 
       await expect(
         firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
-      ).resolves.toBeUndefined();
+      ).resolves.toBeDefined();
     });
 
     it('leaves the other field alone when the write fails', async () => {
@@ -413,9 +414,10 @@ describe('IdentityService', () => {
           .mockRejectedValue({ httpStatus: 404, errcode: 'M_NOT_FOUND' }),
       });
 
-      await expect(
-        firstValueFrom(svc.stopSharingTimeZone()),
-      ).resolves.toBeUndefined();
+      await expect(firstValueFrom(svc.stopSharingTimeZone())).resolves.toEqual({
+        timeZone: null,
+        hasUnreadableValue: false,
+      });
     });
 
     it('reports a delete the server refused', async () => {
@@ -428,6 +430,271 @@ describe('IdentityService', () => {
       await expect(
         firstValueFrom(svc.stopSharingTimeZone()),
       ).rejects.toMatchObject({ operation: 'set-time-zone' });
+    });
+
+    describe('server rules for changing profile fields', () => {
+      const withCapabilities = (
+        capabilities: unknown,
+        overrides: Record<string, unknown> = {},
+      ) =>
+        setup({
+          getCapabilities: vi.fn().mockResolvedValue(capabilities),
+          ...overrides,
+        });
+      const canChange = (
+        capabilities: unknown,
+        overrides: Record<string, unknown> = {},
+      ) =>
+        firstValueFrom(
+          withCapabilities(capabilities, overrides).svc.canChangeTimeZone(),
+        );
+
+      it.each([
+        ['no capability', {}],
+        ['an enabled capability', { 'm.profile_fields': { enabled: true } }],
+        [
+          'the field on the allowed list',
+          { 'm.profile_fields': { enabled: true, allowed: ['m.tz'] } },
+        ],
+        [
+          'another field on the disallowed list',
+          { 'm.profile_fields': { enabled: true, disallowed: ['org.x'] } },
+        ],
+        ['a malformed capability', { 'm.profile_fields': 'yes' }],
+      ])('lets the time zone be changed with %s', async (_, capabilities) => {
+        expect(await canChange(capabilities)).toBe(true);
+      });
+
+      it.each([
+        ['a disabled capability', { 'm.profile_fields': { enabled: false } }],
+        [
+          'the field missing from the allowed list',
+          { 'm.profile_fields': { enabled: true, allowed: ['displayname'] } },
+        ],
+        [
+          'the field on the disallowed list',
+          { 'm.profile_fields': { enabled: true, disallowed: ['m.tz'] } },
+        ],
+        [
+          'a disabled capability under the pre-1.16 name',
+          { 'uk.tcpip.msc4133.profile_fields': { enabled: false } },
+        ],
+      ])('forbids changing the time zone with %s', async (_, capabilities) => {
+        expect(await canChange(capabilities)).toBe(false);
+      });
+
+      it('ignores the disallowed list when an allowed list is present', async () => {
+        const capabilities = {
+          'm.profile_fields': {
+            enabled: true,
+            allowed: ['m.tz'],
+            disallowed: ['m.tz'],
+          },
+        };
+
+        expect(await canChange(capabilities)).toBe(true);
+      });
+
+      it('checks the name an older server would be written under', async () => {
+        const capabilities = {
+          'm.profile_fields': { enabled: true, allowed: ['m.tz'] },
+        };
+        const isVersionSupported = vi.fn().mockResolvedValue(false);
+
+        expect(await canChange(capabilities, { isVersionSupported })).toBe(
+          false,
+        );
+      });
+
+      it('assumes changes are allowed when the rules cannot be read', async () => {
+        const { svc } = setup({
+          getCapabilities: vi.fn().mockRejectedValue(new Error('offline')),
+        });
+
+        expect(await firstValueFrom(svc.canChangeTimeZone())).toBe(true);
+      });
+
+      it.each([
+        [
+          'lists under the pre-1.16 name',
+          {
+            'uk.tcpip.msc4133.profile_fields': {
+              enabled: true,
+              allowed: ['displayname'],
+            },
+          },
+          false,
+        ],
+        [
+          'a valid pre-1.16 capability beside a malformed stable one',
+          {
+            'm.profile_fields': 'yes',
+            'uk.tcpip.msc4133.profile_fields': { enabled: false },
+          },
+          false,
+        ],
+        [
+          'an empty allowed list',
+          { 'm.profile_fields': { enabled: true, allowed: [] } },
+          false,
+        ],
+        [
+          'an allowed list that is not a list',
+          { 'm.profile_fields': { enabled: true, allowed: 'displayname' } },
+          true,
+        ],
+        [
+          'a disallowed list that is not a list',
+          { 'm.profile_fields': { enabled: true, disallowed: 'm.tz' } },
+          true,
+        ],
+        ['no capabilities at all', undefined, true],
+      ])('reads %s', async (_, capabilities, expected) => {
+        expect(await canChange(capabilities)).toBe(expected);
+      });
+
+      it('leaves alone a field name the server forbids changing', async () => {
+        const { svc, client } = withCapabilities({
+          'm.profile_fields': { enabled: true, allowed: ['m.tz'] },
+        });
+
+        await firstValueFrom(svc.shareTimeZone('Europe/Budapest'));
+        await firstValueFrom(svc.stopSharingTimeZone());
+
+        expect(client.deleteExtendedProfileProperty.mock.calls).toEqual([
+          ['m.tz'],
+        ]);
+      });
+
+      it('deletes nothing when the server forbids every field', async () => {
+        const { svc, client } = withCapabilities(
+          { 'm.profile_fields': { enabled: false } },
+          {
+            getExtendedProfile: vi
+              .fn()
+              .mockResolvedValue({ 'm.tz': 'Asia/Tokyo' }),
+          },
+        );
+
+        expect(await firstValueFrom(svc.stopSharingTimeZone())).toEqual({
+          timeZone: 'Asia/Tokyo',
+          hasUnreadableValue: false,
+        });
+        expect(client.deleteExtendedProfileProperty).not.toHaveBeenCalled();
+      });
+
+      it('reports the zone a forbidden field name still shares after sharing stops', async () => {
+        const { svc } = withCapabilities(
+          { 'm.profile_fields': { enabled: true, allowed: ['m.tz'] } },
+          {
+            getExtendedProfile: vi
+              .fn()
+              .mockResolvedValue({ 'us.cloke.msc4175.tz': 'Asia/Tokyo' }),
+          },
+        );
+
+        expect(await firstValueFrom(svc.stopSharingTimeZone())).toEqual({
+          timeZone: 'Asia/Tokyo',
+          hasUnreadableValue: false,
+        });
+      });
+
+      it('reports the stale zone a forbidden stable name still shares after a save', async () => {
+        const { svc, client } = withCapabilities(
+          { 'm.profile_fields': { enabled: true, disallowed: ['m.tz'] } },
+          {
+            isVersionSupported: vi.fn().mockResolvedValue(false),
+            getExtendedProfile: vi.fn().mockResolvedValue({
+              'm.tz': 'Asia/Tokyo',
+              'us.cloke.msc4175.tz': 'Europe/Budapest',
+            }),
+          },
+        );
+
+        expect(
+          await firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
+        ).toEqual({ timeZone: 'Asia/Tokyo', hasUnreadableValue: false });
+        expect(client.deleteExtendedProfileProperty).not.toHaveBeenCalled();
+      });
+
+      it('reports another zone a forbidden unstable name still shares after a save', async () => {
+        const { svc } = withCapabilities(
+          {
+            'm.profile_fields': {
+              enabled: true,
+              disallowed: ['us.cloke.msc4175.tz'],
+            },
+          },
+          {
+            getExtendedProfile: vi.fn().mockResolvedValue({
+              'm.tz': 'Europe/Budapest',
+              'us.cloke.msc4175.tz': 'Asia/Tokyo',
+            }),
+          },
+        );
+
+        expect(
+          await firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
+        ).toEqual({ timeZone: 'Asia/Tokyo', hasUnreadableValue: false });
+      });
+
+      it('accepts the same zone left under a forbidden name', async () => {
+        const { svc } = withCapabilities(
+          { 'm.profile_fields': { enabled: true, allowed: ['m.tz'] } },
+          {
+            getExtendedProfile: vi.fn().mockResolvedValue({
+              'm.tz': 'Europe/Budapest',
+              'us.cloke.msc4175.tz': 'Europe/Budapest',
+            }),
+          },
+        );
+
+        expect(
+          await firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
+        ).toEqual({ timeZone: 'Europe/Budapest', hasUnreadableValue: false });
+      });
+
+      it('trusts the write when every name was changeable and the re-read fails', async () => {
+        const { svc } = setup({
+          getExtendedProfile: vi.fn().mockRejectedValue({ httpStatus: 500 }),
+        });
+
+        expect(
+          await firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
+        ).toEqual({ timeZone: 'Europe/Budapest', hasUnreadableValue: false });
+        expect(await firstValueFrom(svc.stopSharingTimeZone())).toEqual({
+          timeZone: null,
+          hasUnreadableValue: false,
+        });
+      });
+
+      it('fails when a name was forbidden and the re-read fails', async () => {
+        const { svc } = withCapabilities(
+          { 'm.profile_fields': { enabled: true, allowed: ['m.tz'] } },
+          {
+            getExtendedProfile: vi.fn().mockRejectedValue({ httpStatus: 500 }),
+          },
+        );
+
+        await expect(
+          firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
+        ).rejects.toMatchObject({ operation: 'set-time-zone' });
+        await expect(
+          firstValueFrom(svc.stopSharingTimeZone()),
+        ).rejects.toMatchObject({ operation: 'set-time-zone' });
+      });
+
+      it('resolves with the zone the profile shows after a save', async () => {
+        const { svc } = setup({
+          getExtendedProfile: vi
+            .fn()
+            .mockResolvedValue({ 'm.tz': 'Europe/Budapest' }),
+        });
+
+        expect(
+          await firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
+        ).toEqual({ timeZone: 'Europe/Budapest', hasUnreadableValue: false });
+      });
     });
   });
 });

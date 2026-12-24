@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { EMPTY, switchMap } from 'rxjs';
+import { EMPTY, forkJoin, switchMap } from 'rxjs';
 import {
   TrnButton,
   TrnRadioGroupComponent,
@@ -62,6 +62,13 @@ export class ProfileTimeZoneComponent {
   readonly hasLoadFailed = signal(false);
   /** The profile holds a time zone value this runtime cannot read; it is still public. */
   readonly hasUnreadableValue = signal(false);
+  /**
+   * False when the homeserver forbids changing the field, and the setting is read-only. Null
+   * until that is known, so no control is offered that a locked server would refuse.
+   */
+  readonly canChange = signal<boolean | null>(null);
+  /** The last Save left a value public that the server does not let this account change. */
+  readonly isKeptByServer = signal(false);
   readonly choice = signal<TimeZoneChoice>('none');
   readonly specificTimeZone = signal<string | null>(null);
   readonly saving = signal(false);
@@ -120,6 +127,11 @@ export class ProfileTimeZoneComponent {
     return !isIncomplete && isChanged && !this.saving();
   });
 
+  readonly sharedZoneLabel = computed(() => {
+    const shared = this.shared();
+    return shared && zoneLabel(shared);
+  });
+
   /** The shared zone, while it differs from the device's; an offer to update, never automatic. */
   readonly outdatedZone = computed(() => {
     const shared = this.shared();
@@ -141,12 +153,20 @@ export class ProfileTimeZoneComponent {
       .pipe(
         switchMap((isSupported) => {
           this.isSupported.set(isSupported);
-          return isSupported ? this.identity.lookupOwnTimeZone() : EMPTY;
+          return isSupported
+            ? forkJoin([
+                this.identity.lookupOwnTimeZone(),
+                this.identity.canChangeTimeZone(),
+              ])
+            : EMPTY;
         }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (own) => this.showShared(own),
+        next: ([own, canChange]) => {
+          this.canChange.set(canChange);
+          this.showShared(own);
+        },
         error: () => this.hasLoadFailed.set(true),
       });
   }
@@ -170,9 +190,17 @@ export class ProfileTimeZoneComponent {
       error: this.error,
       destroyRef: this.destroyRef,
       formatError: (error) => errorText(error, this.translate()),
-    }).subscribe(() =>
-      this.showShared({ timeZone, hasUnreadableValue: false }),
-    );
+    }).subscribe((own) => {
+      this.showShared(own);
+      // A field name the server forbids changing can keep another value public.
+      const isKept = own.timeZone !== timeZone || own.hasUnreadableValue;
+      this.isKeptByServer.set(isKept);
+      if (isKept) {
+        this.error.set(
+          this.translate()('settings.profile.timeZone.notApplied'),
+        );
+      }
+    });
   }
 
   private showShared({ timeZone, hasUnreadableValue }: OwnTimeZone): void {

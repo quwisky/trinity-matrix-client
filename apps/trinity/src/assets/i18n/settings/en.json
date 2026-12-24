@@ -393,7 +393,10 @@
       "useDevice": "Share this device's time zone",
       "unreadable": "Your profile has a time zone this app can't read, and other people can still see it. Save \"Don't share\" to remove it.",
       "loadFailed": "Your time zone setting could not be loaded. Try again.",
-      "tryAgain": "Try again"
+      "tryAgain": "Try again",
+      "readOnly": "Your server doesn’t let you change your time zone.",
+      "unreadableReadOnly": "Your profile has a time zone this app can't read, and other people can still see it.",
+      "notApplied": "Your profile still shows a time zone your server doesn’t let you change."
     }
   },
   "presence": {
