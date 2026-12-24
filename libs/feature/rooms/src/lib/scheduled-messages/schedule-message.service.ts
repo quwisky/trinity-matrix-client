@@ -54,7 +54,10 @@ export class ScheduleMessageService {
         takeUntilDestroyed(),
       )
       .subscribe(([id, ms]) =>
-        this.known.update((known) => new Map(known).set(id, ms)),
+        this.known.update((known) =>
+          // A read that failed says 0 too: it does not take Send later away again.
+          ms === 0 && known.get(id) ? known : new Map(known).set(id, ms),
+        ),
       );
     return computed(() => this.known().get(accountId() ?? '') ?? 0);
   }

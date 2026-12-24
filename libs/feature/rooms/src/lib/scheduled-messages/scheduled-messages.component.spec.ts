@@ -125,7 +125,7 @@ describe('scheduled messages bar', () => {
       expect(rows()).toEqual([
         expect.stringContaining('Replying to Dana: lunch?'),
         expect.stringContaining('Replying to a message'),
-        expect.stringContaining('Replying to Dana: Spoiler'),
+        expect.stringMatching(/Replying to Dana(?!:)/),
         expect.stringContaining('In a thread'),
         expect.stringContaining('In a thread'),
       ]);

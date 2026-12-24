@@ -21,7 +21,7 @@ async function open({
   encrypted = false,
   outcome = { kind: 'scheduled' } as
     | { kind: 'scheduled'; old?: 'gone' | 'kept' }
-    | { kind: 'rejected'; reason: 'too-far' | 'failed' | 'due' },
+    | { kind: 'rejected'; reason: 'too-far' | 'failed' | 'due' | 'target' },
   editing = null as ScheduledMessage | null,
   text = 'later',
   mentions = [] as { userId: string; display: string }[],
@@ -294,6 +294,33 @@ describe('ScheduleMessageComponent', () => {
       ).toContain('Only the time can be changed');
       confirm.click();
       expect(replace).toHaveBeenCalled();
+    });
+
+    it('locks the text of a reply whose target changed meanwhile, so the time can still be saved', async () => {
+      const reply = {
+        ...editing,
+        source: 'yes',
+        body: 'yes',
+        replyTo: { quoted: null },
+      };
+      const { text, retype, confirm, close, replace, error, fixture } =
+        await openEdit(
+          { outcome: { kind: 'rejected', reason: 'target' } },
+          reply,
+        );
+      retype('no');
+      confirm.click();
+      fixture.detectChanges();
+
+      expect(close).not.toHaveBeenCalled();
+      expect(error()).toBe('');
+      expect(text.value).toBe('yes');
+      expect(text.readOnly).toBe(true);
+      expect(
+        screen.getByTestId('schedule-message-text-locked').textContent,
+      ).toContain('the message you answered has changed');
+      confirm.click();
+      expect(replace).toHaveBeenLastCalledWith(KEY, reply, 'yes', reply.sendAt);
     });
 
     it('keeps the changed text in front of the person when the homeserver refuses', async () => {

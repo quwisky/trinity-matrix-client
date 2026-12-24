@@ -2,6 +2,7 @@ import {
   EventType,
   MatrixEvent,
   MsgType,
+  RelationType,
   THREAD_RELATION_TYPE,
   type MatrixClient,
   type Room,
@@ -11,7 +12,7 @@ import {
   newMessageContent,
   replyContent,
 } from './conversation-text-sender.service';
-import { shownContent } from './shields';
+import { showsEdit, shownContent } from './shields';
 
 /** Where a scheduled message goes besides its room: into a thread, as a reply, or both. */
 export interface ScheduleContext {
@@ -41,8 +42,8 @@ export interface ScheduledMessage {
   readonly threadId: string | null;
   /**
    * Set when it replies to a message. `quoted` is null when that message cannot be read any
-   * more: deleted, not decryptable or out of reach. Its `snippet` is null for a spoiler,
-   * whose text is not to be shown unasked.
+   * more: deleted, not decryptable or out of reach. Its `snippet` is null for text not to
+   * be shown: a spoiler's, or one an edit replaced that cannot be shown yet.
    */
   readonly replyTo: {
     readonly quoted: {
@@ -162,16 +163,32 @@ function quotedOf(
   target: MatrixEvent,
 ): { sender: string; snippet: string | null } | null {
   const sender = target.getSender();
-  const { body, formatted_body: html } = shownContent(target);
+  const content = shownContent(target);
+  const body: unknown = content['body'];
+  // A spoiler's plain body holds its text unhidden. A target that is an edit carries the
+  // new text a second time.
+  const spoiler = [
+    content['formatted_body'],
+    (content['m.new_content'] as Record<string, unknown> | undefined)?.[
+      'formatted_body'
+    ],
+  ].some((html) => typeof html === 'string' && /data-mx-spoiler/i.test(html));
+  // An edit may have hidden or taken back what the message first said. A fetched target's
+  // edit is not decrypted, and a room's waits for its own check.
+  const staleText =
+    !showsEdit(target) &&
+    !!(
+      target.replacingEvent() ??
+      target.getServerAggregatedRelation(RelationType.Replace)
+    );
   return sender &&
     typeof body === 'string' &&
     !target.isRedacted() &&
     !target.isDecryptionFailure()
     ? {
         sender: room.getMember(sender)?.name || sender,
-        // A spoiler's plain body holds its text unhidden.
         snippet:
-          typeof html === 'string' && html.includes('data-mx-spoiler')
+          spoiler || staleText
             ? null
             : (stripReplyFallbackText(body).split('\n')[0] ?? '').slice(
                 0,

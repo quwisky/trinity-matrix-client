@@ -298,7 +298,9 @@
     "textLocked": "Only the time can be changed: editing the text here would lose its formatting.",
     "replyingTo": "Replying to {sender}: {snippet}",
     "replyingToUnknown": "Replying to a message",
-    "inThread": "In a thread"
+    "inThread": "In a thread",
+    "replyingToSender": "Replying to {sender}",
+    "replyLocked": "Only the time can be changed: the message you answered has changed or can't be loaded, or this reply has formatting that editing here would lose."
   },
   "rich": {
     "link": {
