@@ -30,7 +30,7 @@ import {
   type ConversationKey,
   type ScheduledMessage,
 } from '@trinity/data-access/timeline';
-import { type Mention } from '@trinity/util/matrix';
+import { parseSlashAction, type Mention } from '@trinity/util/matrix';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 type TimeFailure = 'invalid' | 'past' | 'tooFar';
@@ -115,14 +115,22 @@ export class ScheduleMessageComponent implements OnInit {
     at: localDateTimeOf(Date.now() + 60 * 60_000),
   });
   readonly scheduleForm = form(this.model, (path) => {
-    validate(path.text, ({ value }) =>
-      value().trim()
-        ? undefined
-        : {
-            kind: 'required',
-            message: this.translate('composer.scheduled.empty'),
-          },
-    );
+    validate(path.text, ({ value }) => {
+      const text = value().trim();
+      if (!text) {
+        return {
+          kind: 'required',
+          message: this.translate('composer.scheduled.empty'),
+        };
+      }
+      // Nothing here runs it, and the homeserver would send it as typed.
+      return parseSlashAction(text)
+        ? {
+            kind: 'action',
+            message: this.translate('composer.scheduled.action'),
+          }
+        : undefined;
+    });
     readonly(path.text, { when: () => this.textLocked() });
     validate(path.at, ({ value }) => {
       const failure = this.failureOf(value());
