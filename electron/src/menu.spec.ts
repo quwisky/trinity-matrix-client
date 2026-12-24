@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   buildFromTemplate: vi.fn((template: unknown) => template),
   setApplicationMenu: vi.fn(),
   openExternal: vi.fn(),
-  checkForUpdates: vi.fn(() => Promise.resolve()),
+  checkForUpdatesFromMenu: vi.fn(() => Promise.resolve()),
   productName: { current: 'Trinity' },
   updateReady: { current: false },
   restartToUpdate: vi.fn(),
@@ -18,8 +18,8 @@ vi.mock('electron', () => ({
   },
   shell: { openExternal: mocks.openExternal },
 }));
-vi.mock('./update-check', () => ({ checkForUpdates: mocks.checkForUpdates }));
 vi.mock('./auto-update', () => ({
+  checkForUpdatesFromMenu: mocks.checkForUpdatesFromMenu,
   RESTART_TO_UPDATE_MENU_ID: 'restart-to-update',
   restartToUpdate: mocks.restartToUpdate,
   updateReady: () => mocks.updateReady.current,
@@ -83,7 +83,7 @@ describe('application menu', () => {
       (entry) => entry.label === 'Check for Updates…',
     );
     item?.click?.({} as never, undefined, {} as never);
-    expect(mocks.checkForUpdates).toHaveBeenCalledWith({ manual: true });
+    expect(mocks.checkForUpdatesFromMenu).toHaveBeenCalledOnce();
   });
 
   it('keeps Restart to Update hidden until an update is downloaded', () => {

@@ -21,6 +21,17 @@ const mocks = vi.hoisted(() => {
       click?: () => void;
     }>,
     menuItem: { visible: false },
+    quarantine: { current: '' },
+    dialogs: [] as Array<{
+      message: string;
+      detail?: string;
+      parented: boolean;
+    }>,
+    windowVisible: { current: true },
+    xattrReads: { count: 0 },
+    nativeCheck: vi.fn(),
+    dialogResponse: { current: 1 },
+    upToDate: vi.fn(),
     appImageUpdaters: { count: 0 },
     checksEnabled: { current: true },
     scheduled: { check: undefined as (() => Promise<void>) | undefined },
@@ -53,8 +64,16 @@ vi.mock('electron', () => ({
   },
   // Electron's own updater, which announces an install that really starts.
   autoUpdater: {
+    checkForUpdates: mocks.nativeCheck,
     on: (event: string, listener: Listener) =>
       mocks.electronListeners.set(event, listener),
+  },
+  dialog: {
+    showMessageBox: (...args: unknown[]) => {
+      const options = args.at(-1) as { message: string; detail?: string };
+      mocks.dialogs.push({ ...options, parented: args.length === 2 });
+      return Promise.resolve({ response: mocks.dialogResponse.current });
+    },
   },
   ipcMain: {
     handle: (channel: string, handler: Listener) =>
@@ -87,6 +106,13 @@ vi.mock('electron-updater', () => ({
     return mocks.autoUpdater;
   },
 }));
+vi.mock('node:child_process', () => ({
+  execFileSync: () => {
+    mocks.xattrReads.count += 1;
+    if (!mocks.quarantine.current) throw new Error('No such xattr');
+    return mocks.quarantine.current;
+  },
+}));
 vi.mock('node:fs', () => ({
   constants: { W_OK: 2 },
   accessSync: (folder: string) => {
@@ -109,13 +135,18 @@ vi.mock('./app-identity', () => ({
 }));
 vi.mock('./update-check', () => ({
   checkForUpdates: mocks.notice,
+  showUpToDate: mocks.upToDate,
   updateChecksEnabled: () => mocks.checksEnabled.current,
   startUpdateChecks: (check: () => Promise<void>) => {
     mocks.scheduled.check = check;
   },
 }));
 vi.mock('./window', () => ({
-  getMainWindow: () => ({ webContents: mocks.mainContents }),
+  getMainWindow: () => ({
+    webContents: mocks.mainContents,
+    isVisible: () => mocks.windowVisible.current,
+  }),
+  quitRequested: () => false,
   setQuitting: mocks.setQuitting,
 }));
 
@@ -168,6 +199,13 @@ beforeEach(() => {
   mocks.readOnlyFolders.clear();
   mocks.notifications.length = 0;
   mocks.menuItem.visible = false;
+  mocks.quarantine.current = '';
+  mocks.dialogs.length = 0;
+  mocks.windowVisible.current = true;
+  mocks.xattrReads.count = 0;
+  mocks.nativeCheck.mockClear();
+  mocks.dialogResponse.current = 1;
+  mocks.upToDate.mockClear();
   mocks.appImageUpdaters.count = 0;
   mocks.checksEnabled.current = true;
   mocks.scheduled.check = undefined;
@@ -232,10 +270,43 @@ describe('installedByHomebrew', () => {
     ['next', '/opt/homebrew/Caskroom/trinity', false],
   ])('%s with %s', async (channel, caskroom, expected) => {
     const { installedByHomebrew } = await import('./auto-update');
-    expect(installedByHomebrew(channel, (file) => file === caskroom)).toBe(
-      expected,
-    );
+    expect(
+      installedByHomebrew(channel, {
+        exists: (file) => file === caskroom,
+        prefix: undefined,
+        quarantine: () => '',
+      }),
+    ).toBe(expected);
   });
+
+  it('finds the cask under a custom prefix an app started from a shell inherits', async () => {
+    const { installedByHomebrew } = await import('./auto-update');
+    expect(
+      installedByHomebrew('stable', {
+        exists: (file) => file === '/Users/me/brew/Caskroom/trinity',
+        prefix: '/Users/me/brew',
+        quarantine: () => '',
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['Homebrew', '0181;65a1b2c3;Homebrew Cask;0A1B2C3D', true],
+    ['a browser', '0083;65a1b2c3;Safari;0A1B2C3D', false],
+    ['nothing', '', false],
+  ])(
+    'reads an app that %s quarantined, wherever Homebrew lives',
+    async (_agent, quarantine, expected) => {
+      const { installedByHomebrew } = await import('./auto-update');
+      expect(
+        installedByHomebrew('stable', {
+          exists: () => false,
+          prefix: undefined,
+          quarantine: () => quarantine,
+        }),
+      ).toBe(expected);
+    },
+  );
 });
 
 describe('runsFromAppImage', () => {
@@ -380,6 +451,25 @@ describe('the scheduled check', () => {
     await check();
     expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
     expect(mocks.notice).toHaveBeenCalledTimes(1);
+  });
+
+  it('only announces for a Homebrew cask under a prefix it cannot know', async () => {
+    mocks.quarantine.current = '0181;65a1b2c3;Homebrew Cask;0A1B2C3D';
+    const { check, invoke } = await start('darwin');
+    await check();
+    expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+    expect(mocks.notice).toHaveBeenCalledTimes(1);
+    expect(invoke(GET)).toMatchObject({ available: false });
+  });
+
+  it('asks about Homebrew only where the app would otherwise update itself', async () => {
+    mocks.inApplications.current = false;
+    await start('darwin');
+    expect(mocks.xattrReads.count).toBe(0);
+
+    mocks.inApplications.current = true;
+    await start('darwin');
+    expect(mocks.xattrReads.count).toBe(1);
   });
 
   it('only announces while the setting is off', async () => {
@@ -547,6 +637,334 @@ describe('a downloaded update', () => {
     expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
     expect(module.updateReady()).toBe(true);
     expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
+  });
+});
+
+describe('Help → Check for Updates…', () => {
+  const FILE = '/home/me/.cache/trinity-updater/pending/Trinity-1.3.0.AppImage';
+  const found = () => ({
+    updateInfo: { version: '1.3.0' },
+    downloadPromise: Promise.resolve([FILE]),
+  });
+
+  it.each<[string, NodeJS.Platform, Record<string, string>]>([
+    ['Windows', 'win32', {}],
+    ['a .deb install', 'linux', {}],
+  ])('keeps the notice and its dialogs on %s', async (_name, platform, env) => {
+    const { module } = await start(platform, 'stable', env);
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: true });
+  });
+
+  it('keeps the notice while update checks are disabled', async () => {
+    mocks.checksEnabled.current = false;
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: true });
+  });
+
+  it('says the app is up to date when the updater finds nothing', async () => {
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(mocks.upToDate).toHaveBeenCalledOnce();
+    expect(mocks.notice).not.toHaveBeenCalled();
+
+    // The answer belonged to the click: the next scheduled check stays silent.
+    await mocks.scheduled.check?.();
+    expect(mocks.upToDate).toHaveBeenCalledOnce();
+  });
+
+  it('downloads the update, says so, then offers the restart in a dialog', async () => {
+    mocks.files.set(FILE, '');
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    mocks.dialogResponse.current = 0;
+    const { module } = await start('linux', 'stable', appImage);
+    await module.checkForUpdatesFromMenu();
+    await vi.waitFor(() =>
+      expect(mocks.autoUpdater.quitAndInstall).toHaveBeenCalledOnce(),
+    );
+    expect(mocks.dialogs).toEqual([
+      expect.objectContaining({
+        message: 'Trinity 1.3.0 is available',
+        detail:
+          "It is downloading now. You'll be asked to restart when it's ready.",
+      }),
+      expect.objectContaining({
+        message: 'Trinity 1.3.0 is ready to install',
+        buttons: ['Restart to Update', 'Later'],
+      }),
+    ]);
+    expect(mocks.menuItem.visible).toBe(true);
+    // The dialog answered; a notification would say the same again.
+    expect(mocks.notifications).toHaveLength(0);
+  });
+
+  it('on macOS offers the restart once the system updater has accepted the update', async () => {
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.dialogs).toHaveLength(1);
+    mocks.electronListeners.get('update-downloaded')?.();
+    expect(mocks.dialogs.at(-1)?.message).toBe(
+      'Trinity 1.3.0 is ready to install',
+    );
+    expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('on macOS with the setting off asks the system updater itself, then offers the restart', async () => {
+    mocks.files.set(PREFS, JSON.stringify({ downloadAutomatically: false }));
+    // electron-updater's answer with install-on-quit off: served, not handed to Squirrel.
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => ({
+      updateInfo: { version: '1.3.0' },
+      downloadPromise: Promise.resolve([]),
+    }));
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.nativeCheck).toHaveBeenCalledOnce();
+    mocks.electronListeners.get('update-downloaded')?.();
+    expect(mocks.dialogs.at(-1)?.message).toBe(
+      'Trinity 1.3.0 is ready to install',
+    );
+    expect(module.updateReady()).toBe(true);
+  });
+
+  it('on macOS leaves the system updater to electron-updater while the setting is on', async () => {
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.nativeCheck).not.toHaveBeenCalled();
+  });
+
+  it('leaves a bundle macOS is checking alone, and keeps its answer for the click', async () => {
+    mocks.files.set(PREFS, JSON.stringify({ downloadAutomatically: false }));
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module, check, invoke } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+
+    // Neither a scheduled check nor the setting switched on starts a second run.
+    await check();
+    invoke(SET, true);
+    await check();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(mocks.nativeCheck).toHaveBeenCalledTimes(1);
+    expect(mocks.notice).not.toHaveBeenCalled();
+
+    mocks.electronListeners.get('update-downloaded')?.();
+    expect(mocks.dialogs.at(-1)?.message).toBe(
+      'Trinity 1.3.0 is ready to install',
+    );
+  });
+
+  it('keeps later background checks silent and on the setting when macOS never answers', async () => {
+    vi.useFakeTimers();
+    mocks.files.set(PREFS, JSON.stringify({ downloadAutomatically: false }));
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module, check } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.dialogs).toHaveLength(1);
+
+    vi.advanceTimersByTime(5 * 60 * 1000);
+    await check();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: false });
+    expect(mocks.dialogs).toHaveLength(1);
+  });
+
+  it('checks afresh for a click once macOS has kept a bundle too long', async () => {
+    vi.useFakeTimers();
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(5 * 60 * 1000);
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it('on macOS treats "no update" from the system updater as a refusal', async () => {
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    mocks.electronListeners.get('update-not-available')?.();
+    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: true });
+
+    // Nothing is pending any more: the next click runs the updater again.
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells a click made during a background download that it is downloading', async () => {
+    mocks.files.set(FILE, '');
+    let finish: ((files: string[]) => void) | undefined;
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => ({
+      updateInfo: { version: '1.3.0' },
+      downloadPromise: new Promise<string[]>((resolve) => (finish = resolve)),
+    }));
+    const { module, check } = await start('linux', 'stable', appImage);
+    const scheduled = check();
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    expect(mocks.dialogs).toHaveLength(0);
+
+    const clicked = module.checkForUpdatesFromMenu();
+    expect(mocks.dialogs.map((entry) => entry.detail)).toEqual([
+      "It is downloading now. You'll be asked to restart when it's ready.",
+    ]);
+    finish?.([FILE]);
+    await Promise.all([scheduled, clicked]);
+    expect(mocks.dialogs.at(-1)?.message).toBe(
+      'Trinity 1.3.0 is ready to install',
+    );
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks again when the restart is chosen for a download that has vanished', async () => {
+    mocks.files.set(FILE, '');
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    mocks.dialogResponse.current = 0;
+    const { module, check } = await start('linux', 'stable', appImage);
+    await check();
+    mocks.files.delete(FILE);
+    await module.checkForUpdatesFromMenu();
+    await vi.waitFor(() =>
+      expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2),
+    );
+    expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('shows one failure notice however often the item is chosen', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mocks.autoUpdater.checkForUpdates.mockRejectedValue(new Error('offline'));
+    // The dialog stays open.
+    mocks.notice.mockReturnValueOnce(new Promise(() => undefined));
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.notice).toHaveBeenCalledOnce();
+  });
+
+  it('on macOS a second click while the system updater works starts no second run', async () => {
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module, check } = await start('darwin');
+    await check();
+    await module.checkForUpdatesFromMenu();
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    // Told once that it is on its way, however often the item is chosen.
+    expect(mocks.dialogs.map((entry) => entry.message)).toEqual([
+      'Trinity 1.3.0 is available',
+    ]);
+
+    // The background download's answer now goes to the click: a dialog, no notification.
+    mocks.electronListeners.get('update-downloaded')?.();
+    expect(mocks.dialogs.at(-1)?.message).toBe(
+      'Trinity 1.3.0 is ready to install',
+    );
+    expect(mocks.notifications).toHaveLength(0);
+  });
+
+  it('on macOS answers a refusal by the system updater in the notice’s dialogs', async () => {
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    mocks.electronListeners.get('error')?.();
+    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: true });
+  });
+
+  it('shows one restart dialog however often the item is chosen', async () => {
+    mocks.files.set(FILE, '');
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module, check } = await start('linux', 'stable', appImage);
+    await check();
+    void module.checkForUpdatesFromMenu();
+    void module.checkForUpdatesFromMenu();
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.dialogs).toHaveLength(1);
+  });
+
+  it('runs one check for two clicks', async () => {
+    const { module } = await start('darwin');
+    await Promise.all([
+      module.checkForUpdatesFromMenu(),
+      module.checkForUpdatesFromMenu(),
+    ]);
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(mocks.upToDate).toHaveBeenCalledOnce();
+  });
+
+  it('does not make the next check wait for the notice’s dialog', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mocks.autoUpdater.checkForUpdates.mockRejectedValue(new Error('offline'));
+    // The dialog stays open.
+    mocks.notice.mockReturnValueOnce(new Promise(() => undefined));
+    const { module, check } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    await check();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['on the main window while it shows', true],
+    ['on its own while the window is hidden', false],
+  ])('opens its dialogs %s', async (_name, visible) => {
+    mocks.windowVisible.current = visible;
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.dialogs.map((entry) => entry.parented)).toEqual([visible]);
+  });
+
+  it('downloads this one update while the setting is off, without installing it on quit', async () => {
+    mocks.files.set(PREFS, JSON.stringify({ downloadAutomatically: false }));
+    mocks.files.set(FILE, '');
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module } = await start('linux', 'stable', appImage);
+    await module.checkForUpdatesFromMenu();
+    expect(module.updateReady()).toBe(true);
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
+  });
+
+  it('offers the restart again, without another check, once an update is ready', async () => {
+    mocks.files.set(FILE, '');
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module, check } = await start('linux', 'stable', appImage);
+    await check();
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(mocks.dialogs.map((entry) => entry.message)).toEqual([
+      'Trinity 1.3.0 is ready to install',
+    ]);
+  });
+
+  it('lets a running check finish first, then runs its own', async () => {
+    let finish: (value: null) => void = () => undefined;
+    mocks.autoUpdater.checkForUpdates.mockReturnValueOnce(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    const { module, check } = await start('darwin');
+    const scheduled = check();
+    const clicked = module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    finish(null);
+    await Promise.all([scheduled, clicked]);
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+    expect(mocks.upToDate).toHaveBeenCalledOnce();
+  });
+
+  it('falls back to the notice’s dialogs when the updater fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mocks.autoUpdater.checkForUpdates.mockRejectedValue(new Error('offline'));
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: true });
+
+    // Only the click is answered in a dialog.
+    await mocks.scheduled.check?.();
+    expect(mocks.notice).toHaveBeenLastCalledWith({ manual: false });
   });
 });
 

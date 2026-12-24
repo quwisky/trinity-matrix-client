@@ -42,6 +42,10 @@ export function setQuitting(): void {
   isQuitting = true;
 }
 
+export function quitRequested(): boolean {
+  return isQuitting;
+}
+
 /** Explicit quit, for the tray "Quit" item. */
 export function requestQuit(): void {
   isQuitting = true;

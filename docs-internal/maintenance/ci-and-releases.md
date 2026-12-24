@@ -903,8 +903,16 @@ lists which install does what. There is no separate feed to maintain:
   `electron/release/*.yml` to the Windows assets in `release.yml`, and give Trinity Next
   its own download folder on Windows too: `afterPack.cjs` skips `win32`, so both Windows
   apps still name `trinity-desktop-updater`.
-- Homebrew casks do not set `auto_updates`: a cask install is detected by its Caskroom
-  folder and left to `brew upgrade`.
+- Homebrew casks do not set `auto_updates`: a cask install is left to `brew upgrade`. It is
+  detected by its Caskroom folder under `/opt/homebrew`, `/usr/local` or `HOMEBREW_PREFIX`,
+  or by Homebrew's name in the app's quarantine attribute, which also covers a custom
+  prefix. Only a custom-prefix install without that attribute is missed, and updates
+  itself: `--no-quarantine`, or an Applications folder on another volume than the
+  Caskroom, where the copy can lose it.
+- **Help → Check for Updates…** downloads with the setting off. On macOS that update then
+  installs on quit regardless, because Squirrel holds it. An AppImage downloaded that way
+  installs only through **Restart to Update**, also after the setting is switched back on;
+  the next download installs on quit again.
 - Trinity and Trinity Next keep their downloads apart: `trinity-desktop-updater` and
   `trinity-next-updater` under the user's cache folder. electron-builder names the folder
   after the package, which both apps share, and overwrites any `updaterCacheDirName` in
@@ -959,12 +967,24 @@ needs two consecutive published prereleases that both carry the metadata, here `
    release page, and nothing is downloaded. Turn it back on: the download starts at once.
 8. **Installs that must not update themselves.** On a Homebrew install, a `.deb` install,
    Windows, the macOS app started from the mounted `.dmg` and an AppImage in a root-owned
-   folder, the About page has no such switch, and `N+1` only produces the notice.
+   folder, the About page has no such switch, `N+1` only produces the notice, and
+   **Help → Check for Updates…** offers the release page. For Homebrew, also check
+   `xattr -p com.apple.quarantine "/Applications/Trinity Next.app"`: it must name
+   `Homebrew Cask`, which is what a custom-prefix install is recognised by.
 9. **Both apps.** With stable Trinity and Trinity Next both installed as AppImages, let one
    download an update, then start the other and let it check. Quit the first: it must
    update, and its AppImage must still exist. `~/.cache/trinity-desktop-updater` and
    `~/.cache/trinity-next-updater` each hold only their own app's download.
-10. **Channels.** While a newer stable release exists, Trinity Next `N` must still move
+10. **Help → Check for Updates….** On `N` with the macOS app and with the AppImage, before
+    the scheduled check has run (or with the setting off), choose the menu item: a dialog
+    names `N+1` and says it is downloading, and a second one offers **Restart to Update**
+    when it is ready. **Later** leaves the menu item; choosing **Check for Updates…** again
+    offers the restart without another download. On `N+1` the dialog says it is the latest
+    version. Offline, it says the check failed. With the setting off on macOS, the second
+    dialog must still come (the app asks the system updater itself there), and quitting
+    instead installs `N+1`. Choosing the item several times while it downloads or while
+    macOS checks the bundle must give one restart dialog, not several.
+11. **Channels.** While a newer stable release exists, Trinity Next `N` must still move
     only to `N+1`, and stable Trinity must not react to `N+1`. Repeat steps 2 to 4 between
     the first two stable releases that carry the metadata (`latest-mac.yml` and
     `latest-linux.yml`).
