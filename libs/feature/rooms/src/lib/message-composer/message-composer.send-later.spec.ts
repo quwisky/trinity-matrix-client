@@ -63,13 +63,22 @@ describe('MessageComposerComponent — send later', () => {
     expect(asked).toEqual([]);
   });
 
-  it('is disabled for a reply, which cannot be scheduled', async () => {
+  it('is offered for a reply', async () => {
     const { fixture } = await renderComposer({
       canSchedule: true,
       replyingTo: 'Dana',
     });
     type(fixture.nativeElement as HTMLElement, 'hello');
-    expect((await entry(fixture))?.disabled).toBe(true);
+    expect((await entry(fixture))?.disabled).toBe(false);
+  });
+
+  it('gives a composer without rich actions a menu to hold it', async () => {
+    const { fixture } = await renderComposer({
+      canSchedule: true,
+      richActions: false,
+    });
+    type(fixture.nativeElement as HTMLElement, 'hello');
+    expect((await entry(fixture))?.disabled).toBe(false);
   });
 
   it('is not in the menu where the homeserver cannot schedule', async () => {

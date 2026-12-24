@@ -10,6 +10,7 @@ import {
 import { registerUser } from '../../../support/account.mts';
 import { openNamedRoom as openRoom } from '../../../support/message-composer.mts';
 import { createRoom } from '../../support/space-journey.mts';
+import { isTuwunel } from '../../../support/homeserver/kind.mts';
 
 /** The room's scroller: a thread panel brings a second message list with its own. */
 const ROOM_SCROLL =
@@ -74,13 +75,24 @@ test.describe('Thread composer', () => {
     await expect(thread).toHaveJSProperty('tagName', 'TRN-SIDE-PANEL');
 
     // The room-only actions (poll/location/voice) post to the main room, so the thread
-    // composer never offers them: with only attach left and no GIF provider it collapses
-    // to a plain attach button rather than a tray. So the thread has no `+` menu trigger,
-    // just `composer-insert-attach`. (The room composer's tray contents — including that
-    // it omits these when richActions is off — are covered as a unit in
-    // message-composer.component.spec.ts, where the CDK menu can be opened.)
-    await expect(thread.getByTestId('composer-insert')).toHaveCount(0);
-    await expect(thread.getByTestId('composer-insert-attach')).toBeVisible();
+    // composer never offers them. With only attach left its `+` is a plain attach button; it
+    // is a menu where the homeserver can send later, which the E2E Synapse can.
+    if (isTuwunel(session.kind)) {
+      await expect(thread.getByTestId('composer-insert')).toHaveCount(0);
+      await expect(thread.getByTestId('composer-insert-attach')).toBeVisible();
+    } else {
+      await thread.getByTestId('composer-insert').click();
+      await expect(page.getByTestId('insert-attach')).toBeVisible();
+      await expect(page.getByTestId('insert-send-later')).toBeVisible();
+      for (const roomOnly of [
+        'insert-poll',
+        'insert-location',
+        'insert-voice',
+      ]) {
+        await expect(page.getByTestId(roomOnly)).toHaveCount(0);
+      }
+      await page.keyboard.press('Escape');
+    }
 
     // A slash command is parsed in the thread: `/me waves` sends an emote "waves".
     const threadInput = thread.getByTestId('composer-input');

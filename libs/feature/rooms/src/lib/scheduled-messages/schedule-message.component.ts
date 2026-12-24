@@ -28,6 +28,7 @@ import {
 import {
   ScheduledMessages,
   type ConversationKey,
+  type ScheduleContext,
   type ScheduledMessage,
 } from '@trinity/data-access/timeline';
 import { parseSlashAction, type Mention } from '@trinity/util/matrix';
@@ -109,6 +110,8 @@ export class ScheduleMessageComponent implements OnInit {
   readonly maxDelayMs = input.required<number>();
   /** The scheduled message this dialog changes; `text` is its source, or its body if none. */
   readonly editing = input<ScheduledMessage | null>(null);
+  /** The thread a new message goes into and the message it replies to. */
+  readonly context = input<ScheduleContext>({});
 
   private readonly model = signal({
     text: '',
@@ -211,6 +214,7 @@ export class ScheduleMessageComponent implements OnInit {
           text.trim(),
           this.mentions(),
           sendAt,
+          this.context(),
         )
     )
       .pipe(takeUntilDestroyed(this.destroyRef))

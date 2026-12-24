@@ -295,7 +295,10 @@
     "due": "Ezt az üzenetet mindjárt elküldjük, már nem módosítható.",
     "oldGone": "A korábbi változatot már elküldték vagy visszavonták. A módosított üzenet ütemezve van: ha nem kell, vond vissza a listában.",
     "bothScheduled": "A korábbi változatot nem sikerült visszavonni, így lehet, hogy mindkettő ütemezve van. Vond vissza az egyiket a listában.",
-    "textLocked": "Csak az időpont módosítható: a szöveg itteni szerkesztésével elveszne a formázása."
+    "textLocked": "Csak az időpont módosítható: a szöveg itteni szerkesztésével elveszne a formázása.",
+    "replyingTo": "Válasz {sender} üzenetére: {snippet}",
+    "replyingToUnknown": "Válasz egy üzenetre",
+    "inThread": "Szálban"
   },
   "rich": {
     "link": {

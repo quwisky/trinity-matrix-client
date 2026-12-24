@@ -58,6 +58,7 @@ import { CONVERSATION_ATTENTION } from './conversation-attention.port';
 import type { ThreadRootState } from './conversation-threads';
 import { DraftStoreService } from '@trinity/platform-native';
 import { threadDraftKey } from './conversation-draft-key';
+import { replyContent } from './conversation-text-sender.service';
 import { sendEdit } from './edit-echo';
 import { keepWhileWaiting } from './waiting-draft';
 import { ThreadSummariesProjection } from './thread-summaries-projection';
@@ -65,8 +66,6 @@ import {
   editMessageContent,
   renderMarkdown,
   whenMarkdownReady,
-  replyMessageContent,
-  replyTextArt,
   slashCommandContent,
   textMessageContent,
   type Mention,
@@ -645,17 +644,12 @@ export class ThreadsService {
           return of(void 0);
         }
         const { client, room, threadId } = ctx;
-        const render = (value: string) =>
-          renderMarkdown(value, this.packs.emoticons());
-        const art = replyTextArt(text, render);
-        const content = replyMessageContent(
+        const content = replyContent(
           room,
           messageId,
-          art?.text ?? text,
-          art?.md ?? render(text),
+          text,
           mentions,
-          undefined,
-          shownContent,
+          this.packs.emoticons(),
         );
         return this.sendText(client, room, threadId, content, text);
       }),

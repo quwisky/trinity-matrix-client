@@ -25,13 +25,21 @@ async function open({
   editing = null as ScheduledMessage | null,
   text = 'later',
   mentions = [] as { userId: string; display: string }[],
+  context = {} as { threadId?: string; replyTo?: string },
 } = {}) {
   const close = vi.fn();
   const schedule = vi.fn(() => of(outcome));
   const replace = vi.fn(() => of(outcome));
   const toast = vi.fn();
   const rendered = await render(ScheduleMessageComponent, {
-    inputs: { conversation: KEY, text, mentions, maxDelayMs, editing },
+    inputs: {
+      conversation: KEY,
+      text,
+      mentions,
+      maxDelayMs,
+      editing,
+      context,
+    },
     providers: [
       { provide: TrnDialogRef, useValue: { close } },
       MockProvider(TrnToastService, { show: toast }),
@@ -97,8 +105,22 @@ describe('ScheduleMessageComponent', () => {
       'later',
       [],
       new Date(at).getTime(),
+      {},
     );
     expect(close).toHaveBeenCalledWith(true);
+  });
+
+  it('schedules into the thread and as the reply it was opened for', async () => {
+    const context = { threadId: '$root', replyTo: '$dana' };
+    const { confirm, schedule } = await open({ context });
+    confirm.click();
+    expect(schedule).toHaveBeenCalledWith(
+      KEY,
+      'later',
+      [],
+      expect.any(Number),
+      context,
+    );
   });
 
   it('refuses a time that has passed', async () => {
@@ -194,6 +216,8 @@ describe('ScheduleMessageComponent', () => {
       // Not on a full minute, which is all the time field holds.
       sendAt: Math.floor((Date.now() + 3 * HOUR) / 60_000) * 60_000 + 12_345,
       unencrypted: false,
+      threadId: null,
+      replyTo: null,
     };
     const openEdit = async (
       options: Parameters<typeof open>[0] = {},

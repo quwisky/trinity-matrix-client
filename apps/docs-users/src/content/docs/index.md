@@ -539,7 +539,16 @@ there. For a message with formatting Trinity cannot type again, such as one sche
 another app, only the time can be changed, and **Edit** is not offered for anything that is
 not a plain text or `/me` message.
 
-Only text messages can be scheduled, not replies, edits or attachments. **Send later** is in the menu only
+A reply can be scheduled too: choose **Reply** on a message, write your answer and choose
+**Send later**. So can a message in a thread, from the **+** menu of the thread's own
+message box. The room's list shows all of the room's scheduled messages and says which one
+answers whom and which is in a thread; the list above a thread's message box shows that
+thread's only. **Edit** keeps a reply a reply and a thread message in its thread. If the
+message you answered was edited or deleted since, only the time of your reply can be
+changed. A scheduled reply is still sent when the message it answers has been deleted:
+cancel it first if you do not want it sent.
+
+Only text messages can be scheduled, not edits or attachments. **Send later** is in the menu only
 when your homeserver supports delayed events, and stays greyed out until you have written
 something; see
 [Server requirements](#server-requirements). The server also sets how far ahead a message

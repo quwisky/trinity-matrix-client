@@ -41,6 +41,7 @@ const RETRY_MS = 5000;
 const RETRIES = 3;
 /** The longest `setTimeout` takes before it fires at once. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+let nextList = 0;
 
 /** The account's scheduled messages in the open room, above its composer. */
 @Component({
@@ -66,6 +67,10 @@ export class ScheduledMessagesComponent {
 
   readonly accountId = input<string | null>(null);
   readonly roomId = input<string | null>(null);
+  /** Set by a thread's composer: only that thread's messages are listed. */
+  readonly threadId = input<string | null>(null);
+  /** The room's list and a thread's can be open side by side, with the same message in both. */
+  protected readonly idPrefix = `scheduled-${nextList++}-`;
 
   private readonly key = computed<ConversationKey | null>(() => {
     const accountId = this.accountId();
@@ -74,7 +79,11 @@ export class ScheduledMessagesComponent {
   });
   protected readonly messages = computed(() => {
     const key = this.key();
-    return key ? this.scheduled.scheduledIn(key) : [];
+    const threadId = this.threadId();
+    const inRoom = key ? this.scheduled.scheduledIn(key) : [];
+    return threadId
+      ? inRoom.filter((message) => message.threadId === threadId)
+      : inRoom;
   });
   protected readonly listOpen = signal(false);
   private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
@@ -152,6 +161,11 @@ export class ScheduledMessagesComponent {
         // The saved message is a new row, so the Edit button focus would return to is gone.
         if (saved) this.toggle()?.nativeElement.focus();
       });
+  }
+
+  /** Stands in for the text of a spoiler a reply answers. */
+  protected spoilerLabel(): string {
+    return this.translate('composer.spoiler.bar');
   }
 
   protected refreshOpenRoom(): void {

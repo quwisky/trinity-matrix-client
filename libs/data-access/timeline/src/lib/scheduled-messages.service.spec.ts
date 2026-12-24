@@ -1,16 +1,76 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { MatrixError, type MatrixEvent } from 'matrix-js-sdk';
+import {
+  MatrixClient,
+  MatrixError,
+  MatrixEvent,
+  type Room,
+} from 'matrix-js-sdk';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ImagePackEditorService } from '@trinity/data-access/media';
 import { whenMarkdownReady } from '@trinity/util/matrix';
-import { newMessageContent } from './conversation-text-sender.service';
+import {
+  newMessageContent,
+  replyContent,
+} from './conversation-text-sender.service';
 import { ScheduledMessages } from './scheduled-messages.service';
 
 const KEY = { accountId: '@alice:example.org', roomId: '!r:hs' } as const;
 const NOW = Date.UTC(2026, 0, 1, 12);
+const DANA = '@dana:example.org';
+const ROOT = '$root';
+
+/** A message of Dana's that a reply can answer. */
+function danaSaid(
+  body: string,
+  id = '$dana',
+  extra: Record<string, unknown> = {},
+): MatrixEvent {
+  return new MatrixEvent(danaSaidRaw(body, id, extra));
+}
+
+function danaSaidRaw(
+  body: string,
+  id = '$dana',
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    type: 'm.room.message',
+    event_id: id,
+    room_id: KEY.roomId,
+    sender: DANA,
+    content: { msgtype: 'm.text', body, ...extra },
+  };
+}
+
+/**
+ * The relation the SDK itself gives `content` sent into the thread, by the method both an
+ * immediate and a delayed send call. `thread` is the room's `Thread` for the root, if any.
+ */
+function withSdkThreadRelation(
+  content: object,
+  thread: { lastReply: () => { getId: () => string } | null } | null,
+): object {
+  const sent = structuredClone(content);
+  (
+    MatrixClient.prototype as unknown as {
+      addThreadRelationIfNeeded: (
+        this: unknown,
+        content: object,
+        threadId: string,
+        roomId: string,
+      ) => void;
+    }
+  ).addThreadRelationIfNeeded.call(
+    { getRoom: () => ({ getThread: () => thread }) },
+    sent,
+    ROOT,
+    KEY.roomId,
+  );
+  return sent;
+}
 
 function delayed(overrides: Record<string, unknown> = {}) {
   return {
@@ -36,12 +96,28 @@ function setup({
   listed = { delayed_events: [delayed()] } as Record<string, unknown>,
   /** Stands in for the crypto backend: what an encrypted event turns out to be. */
   decrypted = null as { type: string; body: string } | null,
+  /** The messages the room has loaded. */
+  events = [] as MatrixEvent[],
+  /** Whether the SDK has a `Thread` for the root, as it has once the thread has a reply. */
+  threadKnown = true,
+  /** The homeserver's answer for a message the room has not loaded. */
+  fetchRoomEvent = vi.fn((): Promise<object> =>
+    Promise.reject(new Error('offline')),
+  ),
 } = {}) {
+  const fakeRoom = {
+    roomId: KEY.roomId,
+    hasEncryptionStateEvent: () => roomEncrypted,
+    findEventById: (id: string) => events.find((event) => event.getId() === id),
+    getMember: (id: string) => (id === DANA ? { name: 'Dana' } : null),
+    getThread: () => (threadKnown ? {} : null),
+  };
   const client = {
     getSafeUserId: () => userId,
     getUserId: () => userId,
-    getRoom: () =>
-      room ? { hasEncryptionStateEvent: () => roomEncrypted } : null,
+    getRoom: () => (room ? fakeRoom : null),
+    fetchRoomEvent,
+    getEventMapper: () => (raw: object) => new MatrixEvent(raw),
     doesServerSupportUnstableFeature: vi.fn(() => Promise.resolve(supported)),
     getCapabilities: () => Promise.resolve(capabilities),
     decryptEventIfNeeded: (event: MatrixEvent) => {
@@ -77,7 +153,12 @@ function setup({
       },
     ],
   });
-  return { client, accountIds, service: TestBed.inject(ScheduledMessages) };
+  return {
+    client,
+    accountIds,
+    room: fakeRoom as unknown as Room,
+    service: TestBed.inject(ScheduledMessages),
+  };
 }
 
 describe('ScheduledMessages', () => {
@@ -128,6 +209,8 @@ describe('ScheduledMessages', () => {
         source: null,
         content: { msgtype: 'm.text', body: 'later' },
         editable: true,
+        threadId: null,
+        replyTo: null,
         sendAt: NOW + 60_000,
         unencrypted: false,
       },
@@ -260,6 +343,164 @@ describe('ScheduledMessages', () => {
     expect(await firstValueFrom(service.cancel(KEY, 'd1'))).toBe(false);
   });
 
+  describe.each([false, true])(
+    'into a reply or a thread (room encrypted: %s)',
+    (roomEncrypted) => {
+      /** What the SDK was handed: the thread and content an immediate send hands it. */
+      async function scheduled(
+        context: { threadId?: string; replyTo?: string },
+        events: MatrixEvent[] = [],
+        threadKnown = true,
+      ) {
+        vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+        const { service, client, room } = setup({
+          roomEncrypted,
+          events,
+          threadKnown,
+        });
+        expect(
+          await firstValueFrom(
+            service.schedule(KEY, '**later**', [], NOW + 60_000, context),
+          ),
+        ).toEqual({ kind: 'scheduled' });
+        const [, , threadId, type, content] = client._unstable_sendDelayedEvent
+          .mock.calls[0] as unknown[];
+        expect(type).toBe('m.room.message');
+        return { threadId, content, room };
+      }
+
+      it('schedules a reply as a reply sent now is built', async () => {
+        const target = danaSaid('lunch?');
+        const { threadId, content, room } = await scheduled(
+          { replyTo: '$dana' },
+          [target],
+        );
+        expect(threadId).toBeNull();
+        expect(content).toEqual(
+          replyContent(room, '$dana', '**later**', [], new Map(), target),
+        );
+        expect(content).toMatchObject({
+          body: '> <@dana:example.org> lunch?\n\n**later**',
+          'm.relates_to': { 'm.in_reply_to': { event_id: '$dana' } },
+          'm.mentions': { user_ids: [DANA] },
+        });
+      });
+
+      it('schedules a reply to a message out of reach with its relation and no quote', async () => {
+        const { content } = await scheduled({ replyTo: '$dana' });
+        expect(content).toMatchObject({
+          body: '**later**',
+          'm.relates_to': { 'm.in_reply_to': { event_id: '$dana' } },
+        });
+      });
+
+      it('schedules a thread message as one sent now: the SDK adds the relation', async () => {
+        const { threadId, content } = await scheduled({ threadId: ROOT });
+        expect(threadId).toBe(ROOT);
+        expect(content).toEqual(newMessageContent('**later**', [], new Map()));
+      });
+
+      it('falls back to the root in a thread nobody answered yet, as a message sent now', async () => {
+        const { threadId, content } = await scheduled(
+          { threadId: ROOT },
+          [],
+          false,
+        );
+        expect(threadId).toBe(ROOT);
+        expect(content).toEqual({
+          ...newMessageContent('**later**', [], new Map()),
+          'm.relates_to': {
+            rel_type: 'm.thread',
+            event_id: ROOT,
+            is_falling_back: true,
+            'm.in_reply_to': { event_id: ROOT },
+          },
+        });
+      });
+
+      it.each([
+        [
+          'a thread message',
+          {},
+          { lastReply: () => ({ getId: () => '$last' }) },
+        ],
+        // A message sent now has the thread created first; a scheduled one has none.
+        ['the first message of a thread', {}, null],
+        [
+          'a reply inside a thread',
+          { replyTo: '$dana' },
+          { lastReply: () => ({ getId: () => '$last' }) },
+        ],
+      ])(
+        'gets %s the relation the SDK gives one sent now',
+        async (_what, reply, thread) => {
+          const target = danaSaid('lunch?');
+          const { content, room } = await scheduled(
+            { threadId: ROOT, ...reply },
+            [target],
+            thread !== null,
+          );
+          const immediate =
+            'replyTo' in reply
+              ? replyContent(room, '$dana', '**later**', [], new Map())
+              : newMessageContent('**later**', [], new Map());
+          expect(withSdkThreadRelation(content as object, thread)).toEqual(
+            withSdkThreadRelation(
+              immediate,
+              thread ?? { lastReply: () => null },
+            ),
+          );
+        },
+      );
+
+      it('schedules a reply inside a thread as one sent now', async () => {
+        const target = danaSaid('lunch?');
+        const { threadId, content, room } = await scheduled(
+          { threadId: ROOT, replyTo: '$dana' },
+          [target],
+        );
+        expect(threadId).toBe(ROOT);
+        expect(content).toEqual(
+          replyContent(room, '$dana', '**later**', [], new Map()),
+        );
+      });
+    },
+  );
+
+  it('reads the relation of an encrypted message from outside its ciphertext', async () => {
+    const { service } = setup({
+      listed: {
+        delayed_events: [
+          delayed({
+            type: 'm.room.encrypted',
+            content: {
+              algorithm: 'm.megolm.v1.aes-sha2',
+              ciphertext: 'x',
+              'm.relates_to': {
+                rel_type: 'm.thread',
+                event_id: ROOT,
+                is_falling_back: true,
+                'm.in_reply_to': { event_id: ROOT },
+              },
+            },
+          }),
+        ],
+      },
+      decrypted: { type: 'm.room.message', body: 'secret' },
+    });
+    await firstValueFrom(service.refresh(KEY));
+    expect(service.scheduledIn(KEY)).toEqual([
+      expect.objectContaining({
+        body: 'secret',
+        threadId: ROOT,
+        replyTo: null,
+        content: expect.objectContaining({
+          'm.relates_to': expect.objectContaining({ rel_type: 'm.thread' }),
+        }),
+      }),
+    ]);
+  });
+
   describe('editing', () => {
     const bob = { userId: '@bob:hs', display: '@Bob' };
     const jo = { userId: '@jo:hs', display: '@Jo' };
@@ -284,8 +525,16 @@ describe('ScheduledMessages', () => {
     }
 
     /** A message held for an hour from now, read back as the list has it. */
-    async function held(content: Record<string, unknown>) {
+    async function held(
+      content: Record<string, unknown>,
+      events: MatrixEvent[] = [],
+      fetchRoomEvent?: NonNullable<
+        Parameters<typeof setup>[0]
+      >['fetchRoomEvent'],
+    ) {
       const context = setup({
+        events,
+        ...(fetchRoomEvent && { fetchRoomEvent }),
         listed: {
           delayed_events: [
             delayed({ content, running_since: Date.now(), delay: 3_600_000 }),
@@ -324,14 +573,38 @@ describe('ScheduledMessages', () => {
       expect(message).toMatchObject({ source: null, editable: true });
     });
 
-    it('offers no edit of a message that is not plain text or relates to another', async () => {
+    it.each([
+      ['an edit', { rel_type: 'm.replace', event_id: '$e' }],
+      ['a reaction', { rel_type: 'm.annotation', event_id: '$e', key: 'x' }],
+      [
+        'an unknown relation',
+        { rel_type: 'org.example.other', event_id: '$e' },
+      ],
+      ['a relation that names nothing', { event_id: '$e' }],
+    ])('offers no edit of %s', async (_what, relation) => {
+      const { message } = await held({
+        msgtype: 'm.text',
+        body: 'yes',
+        'm.relates_to': relation,
+      });
+      expect(message).toMatchObject({ editable: false, source: null });
+    });
+
+    it('offers no edit of a message that is not plain text or is an edit itself', async () => {
       const image = await held({ msgtype: 'm.image', body: 'cat.png' });
       expect(image.message.editable).toBe(false);
+      TestBed.resetTestingModule();
+      const imageReply = await held({
+        msgtype: 'm.image',
+        body: 'cat.png',
+        'm.relates_to': { 'm.in_reply_to': { event_id: '$e' } },
+      });
+      expect(imageReply.message.editable).toBe(false);
       TestBed.resetTestingModule();
       const reply = await held({
         msgtype: 'm.text',
         body: 'yes',
-        'm.relates_to': { 'm.in_reply_to': { event_id: '$e' } },
+        'm.relates_to': { rel_type: 'm.replace', event_id: '$e' },
       });
       expect(reply.message.editable).toBe(false);
       expect(
@@ -412,6 +685,254 @@ describe('ScheduledMessages', () => {
       );
       expect(sent(client)).toMatchObject({
         'm.mentions': { user_ids: ['@josmith:hs'] },
+      });
+    });
+
+    describe('replies and thread messages', () => {
+      const THREAD = {
+        rel_type: 'm.thread',
+        event_id: ROOT,
+        is_falling_back: true,
+        'm.in_reply_to': { event_id: '$last' },
+      };
+      const REPLY_IN_THREAD = {
+        rel_type: 'm.thread',
+        event_id: ROOT,
+        is_falling_back: false,
+        'm.in_reply_to': { event_id: '$dana' },
+      };
+
+      /** What a reply to Dana's message is held as. */
+      async function replyTo(
+        target: MatrixEvent,
+        text: string,
+        relation?: Record<string, unknown>,
+      ): Promise<Record<string, unknown>> {
+        await firstValueFrom(whenMarkdownReady());
+        const { room } = setup({ events: [target] });
+        TestBed.resetTestingModule();
+        const built = replyContent(
+          room,
+          '$dana',
+          text,
+          [bob],
+          new Map(),
+          target,
+        );
+        return { ...built, ...(relation && { 'm.relates_to': relation }) };
+      }
+
+      it('finds the text of a reply and keeps its relation when the text changes', async () => {
+        const target = danaSaid('lunch?');
+        const content = await replyTo(target, 'yes, with @Bob');
+        const { service, client, message } = await held(content, [target]);
+        expect(message).toMatchObject({
+          body: 'yes, with @Bob',
+          source: 'yes, with @Bob',
+          editable: true,
+          threadId: null,
+          replyTo: { quoted: { sender: 'Dana', snippet: 'lunch?' } },
+        });
+
+        await firstValueFrom(
+          service.replace(KEY, message, 'no, @Bob', Date.now() + 7_200_000),
+        );
+        expect(sent(client)).toEqual({
+          ...content,
+          body: '> <@dana:example.org> lunch?\n\nno, @Bob',
+          formatted_body: (content['formatted_body'] as string).replace(
+            'yes, with',
+            'no,',
+          ),
+        });
+        expect(sent(client)).toMatchObject({
+          'm.relates_to': { 'm.in_reply_to': { event_id: '$dana' } },
+          'm.mentions': { user_ids: [DANA, '@bob:hs'] },
+        });
+      });
+
+      it('sends a reply again as it is held when only the time changes', async () => {
+        const target = danaSaid('lunch?');
+        const content = await replyTo(target, 'yes @Bob');
+        const { service, client, message } = await held(content, [target]);
+        await firstValueFrom(
+          service.replace(KEY, message, 'yes @Bob', Date.now() + 7_200_000),
+        );
+        expect(sent(client)).toEqual(content);
+      });
+
+      it('locks the text of a reply whose target reads differently now', async () => {
+        const content = await replyTo(danaSaid('lunch?'), 'yes @Bob');
+        const { message } = await held(content, [danaSaid('dinner?')]);
+        expect(message).toMatchObject({ source: null, editable: true });
+      });
+
+      it('still lists a reply whose target is deleted or out of reach', async () => {
+        const content = await replyTo(danaSaid('lunch?'), 'yes @Bob');
+        const gone = await held(content);
+        expect(gone.message).toMatchObject({
+          body: 'yes @Bob',
+          source: null,
+          replyTo: { quoted: null },
+        });
+
+        TestBed.resetTestingModule();
+        const redacted = danaSaid('lunch?');
+        vi.spyOn(redacted, 'isRedacted').mockReturnValue(true);
+        const deleted = await held(content, [redacted]);
+        expect(deleted.message.replyTo).toEqual({ quoted: null });
+      });
+
+      it('does not show the text of a spoiler it replies to', async () => {
+        const target = danaSaid('the butler did it', '$dana', {
+          format: 'org.matrix.custom.html',
+          formatted_body: '<span data-mx-spoiler>the butler did it</span>',
+        });
+        const { message } = await held(await replyTo(target, 'no way'), [
+          target,
+        ]);
+        expect(message.replyTo).toEqual({
+          quoted: { sender: 'Dana', snippet: null },
+        });
+      });
+
+      it('keeps no more of a long target than a row can show', async () => {
+        const target = danaSaid('x'.repeat(500));
+        const { message } = await held(await replyTo(target, 'ok'), [target]);
+        expect(message.replyTo?.quoted?.snippet).toHaveLength(200);
+      });
+
+      it('refuses a changed text when the target is out of reach now, and still moves the time', async () => {
+        const target = danaSaid('lunch?');
+        const events = [target];
+        const content = await replyTo(target, 'yes @Bob');
+        const { service, client, message } = await held(content, events);
+        expect(message.source).toBe('yes @Bob');
+        // The room let go of it, and the homeserver cannot be asked.
+        events.length = 0;
+
+        expect(
+          await firstValueFrom(
+            service.replace(KEY, message, 'no @Bob', Date.now() + 7_200_000),
+          ),
+        ).toEqual({ kind: 'rejected', reason: 'failed' });
+        expect(client._unstable_sendDelayedEvent).not.toHaveBeenCalled();
+
+        expect(
+          await firstValueFrom(
+            service.replace(KEY, message, 'yes @Bob', Date.now() + 7_200_000),
+          ),
+        ).toEqual({ kind: 'scheduled' });
+        expect(sent(client)).toEqual(content);
+      });
+
+      describe('a target the room has not loaded', () => {
+        const fetched = () =>
+          vi.fn((): Promise<object> => Promise.resolve(danaSaidRaw('lunch?')));
+
+        it('is asked for once by lists read at the same time and again later', async () => {
+          const content = await replyTo(danaSaid('lunch?'), 'yes @Bob');
+          const fetchRoomEvent = fetched();
+          const { service, message } = await held(content, [], fetchRoomEvent);
+          expect(message).toMatchObject({
+            source: 'yes @Bob',
+            replyTo: { quoted: { sender: 'Dana', snippet: 'lunch?' } },
+          });
+          await Promise.all([
+            firstValueFrom(service.refresh(KEY)),
+            firstValueFrom(service.refresh(KEY)),
+          ]);
+          expect(fetchRoomEvent).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([404, 403])(
+          'is not asked for again after a %s',
+          async (status) => {
+            const content = await replyTo(danaSaid('lunch?'), 'yes @Bob');
+            const fetchRoomEvent = vi.fn((): Promise<object> =>
+              Promise.reject(new MatrixError({ errcode: 'M_X' }, status)),
+            );
+            const { service, message } = await held(
+              content,
+              [],
+              fetchRoomEvent,
+            );
+            expect(message.replyTo).toEqual({ quoted: null });
+            await firstValueFrom(service.refresh(KEY));
+            expect(fetchRoomEvent).toHaveBeenCalledTimes(1);
+          },
+        );
+
+        it('is asked for again after a failure that may pass', async () => {
+          const content = await replyTo(danaSaid('lunch?'), 'yes @Bob');
+          const fetchRoomEvent = fetched().mockRejectedValueOnce(
+            new Error('offline'),
+          );
+          const { service, message } = await held(content, [], fetchRoomEvent);
+          expect(message.replyTo).toEqual({ quoted: null });
+          await firstValueFrom(service.refresh(KEY));
+          expect(service.scheduledIn(KEY)[0]?.replyTo).toEqual({
+            quoted: { sender: 'Dana', snippet: 'lunch?' },
+          });
+        });
+
+        it('is asked for again by another room or after an account change', async () => {
+          const content = await replyTo(danaSaid('lunch?'), 'yes @Bob');
+          const fetchRoomEvent = fetched();
+          const { service, accountIds } = await held(
+            content,
+            [],
+            fetchRoomEvent,
+          );
+          accountIds.set([KEY.accountId, '@other:example.org']);
+          TestBed.tick();
+          await firstValueFrom(service.refresh(KEY));
+          expect(fetchRoomEvent).toHaveBeenCalledTimes(2);
+        });
+      });
+
+      it('finds the text of a thread message and keeps it in the thread', async () => {
+        const content = {
+          ...(await contentOf('/spoiler it was @Bob', [bob])),
+          'm.relates_to': THREAD,
+        };
+        const { service, client, message } = await held(content);
+        expect(message).toMatchObject({
+          source: '/spoiler it was @Bob',
+          editable: true,
+          threadId: ROOT,
+          replyTo: null,
+        });
+
+        await firstValueFrom(
+          service.replace(KEY, message, 'never mind', Date.now() + 7_200_000),
+        );
+        expect(sent(client)).toEqual({
+          ...(await contentOf('never mind')),
+          'm.relates_to': THREAD,
+        });
+        // The relation is in the content already: the SDK is not asked to add one.
+        expect(
+          (client._unstable_sendDelayedEvent.mock.calls[0] as unknown[])[2],
+        ).toBeNull();
+      });
+
+      it('keeps a reply inside a thread a reply in that thread', async () => {
+        const target = danaSaid('lunch?');
+        const content = await replyTo(target, 'yes @Bob', REPLY_IN_THREAD);
+        const { service, client, message } = await held(content, [target]);
+        expect(message).toMatchObject({
+          source: 'yes @Bob',
+          threadId: ROOT,
+          replyTo: { quoted: { sender: 'Dana', snippet: 'lunch?' } },
+        });
+        await firstValueFrom(
+          service.replace(KEY, message, 'no', Date.now() + 7_200_000),
+        );
+        expect(sent(client)).toMatchObject({
+          body: '> <@dana:example.org> lunch?\n\nno',
+          'm.relates_to': REPLY_IN_THREAD,
+        });
       });
     });
 

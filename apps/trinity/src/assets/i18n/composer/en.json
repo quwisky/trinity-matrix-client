@@ -295,7 +295,10 @@
     "due": "This message is about to be sent and can no longer be changed.",
     "oldGone": "The earlier version was already sent or cancelled. The changed message is scheduled: cancel it in the list if you do not want it.",
     "bothScheduled": "The earlier version could not be cancelled, so both may be scheduled. Cancel one in the list.",
-    "textLocked": "Only the time can be changed: editing the text here would lose its formatting."
+    "textLocked": "Only the time can be changed: editing the text here would lose its formatting.",
+    "replyingTo": "Replying to {sender}: {snippet}",
+    "replyingToUnknown": "Replying to a message",
+    "inThread": "In a thread"
   },
   "rich": {
     "link": {
