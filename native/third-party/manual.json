@@ -193,5 +193,114 @@
     "license": "MIT",
     "source": "https://github.com/electron/electron",
     "copyright": "Copyright (c) Electron contributors\nCopyright (c) 2013-2020 GitHub Inc."
+  },
+  {
+    "name": "argparse",
+    "group": "desktop",
+    "license": "Python-2.0",
+    "source": "https://github.com/nodeca/argparse"
+  },
+  {
+    "name": "builder-util-runtime",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/electron-userland/electron-builder",
+    "copyright": "Copyright (c) 2015 Loopline Systems"
+  },
+  {
+    "name": "debug",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/debug-js/debug",
+    "copyright": "Copyright (c) 2014-2017 TJ Holowaychuk <tj@vision-media.ca>\nCopyright (c) 2018-2021 Josh Junon"
+  },
+  {
+    "name": "electron-updater",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/electron-userland/electron-builder",
+    "copyright": "Copyright (c) 2015 Loopline Systems"
+  },
+  {
+    "name": "fs-extra",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/jprichardson/node-fs-extra",
+    "copyright": "Copyright (c) 2011-2017 JP Richardson"
+  },
+  {
+    "name": "graceful-fs",
+    "group": "desktop",
+    "license": "BlueOak-1.0.0",
+    "source": "https://github.com/isaacs/node-graceful-fs"
+  },
+  {
+    "name": "js-yaml",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/nodeca/js-yaml",
+    "copyright": "Copyright (C) 2011-2015 by Vitaly Puzrin"
+  },
+  {
+    "name": "jsonfile",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/jprichardson/node-jsonfile",
+    "copyright": "Copyright (c) 2012-2015, JP Richardson <jprichardson@gmail.com>"
+  },
+  {
+    "name": "lazy-val",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/develar/lazy-val",
+    "copyright": "Copyright (c) Vladimir Krivosheev"
+  },
+  {
+    "name": "lodash.escaperegexp",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/lodash/lodash",
+    "copyright": "Copyright jQuery Foundation and other contributors <https://jquery.org/>"
+  },
+  {
+    "name": "lodash.isequal",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/lodash/lodash",
+    "copyright": "Copyright JS Foundation and other contributors <https://js.foundation/>"
+  },
+  {
+    "name": "ms",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/vercel/ms",
+    "copyright": "Copyright (c) 2020 Vercel, Inc."
+  },
+  {
+    "name": "sax",
+    "group": "desktop",
+    "license": "BlueOak-1.0.0",
+    "source": "https://github.com/isaacs/sax-js"
+  },
+  {
+    "name": "semver",
+    "group": "desktop",
+    "license": "ISC",
+    "source": "https://github.com/npm/node-semver",
+    "copyright": "Copyright (c) Isaac Z. Schlueter and Contributors"
+  },
+  {
+    "name": "tiny-typed-emitter",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/binier/tiny-typed-emitter",
+    "copyright": "Copyright (c) 2020 Zurab Benashvili (binier) <zura.bena@gmail.com>"
+  },
+  {
+    "name": "universalify",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/RyanZim/universalify",
+    "copyright": "Copyright (c) 2017, Ryan Zimmerman <opensrc@ryanzim.com>"
   }
 ]

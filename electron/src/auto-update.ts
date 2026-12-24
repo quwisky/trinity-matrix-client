@@ -1,4 +1,10 @@
-import { app, ipcMain, Menu, Notification } from 'electron';
+import {
+  app,
+  autoUpdater as electronAutoUpdater,
+  ipcMain,
+  Menu,
+  Notification,
+} from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import {
   AppImageUpdater,
@@ -22,6 +28,7 @@ import { getMainWindow, setQuitting } from './window';
  * Linux AppImage. A new version of the installed channel downloads in the background; the
  * Help menu and a notification then offer "Restart to Update". Nothing restarts the app
  * on its own, though a downloaded update also installs when the user quits.
+
  *
  * Every other install, a switched-off setting and any updater failure use the notice from
  * update-check.ts instead, which only links to the release page.
@@ -54,12 +61,18 @@ export interface Install {
   readonly appImage: boolean;
   /** Installed by a Homebrew cask, which `brew upgrade` keeps current. */
   readonly homebrewCask: boolean;
+  /**
+   * The app may replace its own files: on macOS it sits in an Applications folder (not on
+   * the mounted .dmg or translocated), on Linux the AppImage's folder is writable.
+   */
+  readonly replaceable: boolean;
 }
 
 /** Whether this install replaces itself; the others only announce a new version. */
 export function selfUpdates(install: Install): boolean {
   if (
     !install.checksEnabled ||
+    !install.replaceable ||
     !SELF_UPDATE_PLATFORMS.includes(install.platform)
   ) {
     return false;
@@ -112,15 +125,36 @@ export function runsFromAppImage(
   );
 }
 
+function writable(folder: string): boolean {
+  try {
+    fs.accessSync(folder, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** See `Install.replaceable`. */
+function replaceable(appImage: boolean): boolean {
+  if (process.platform === 'darwin') return app.isInApplicationsFolder();
+  if (process.platform === 'linux') {
+    return appImage && writable(path.dirname(process.env['APPIMAGE'] ?? ''));
+  }
+  return true;
+}
+
 let install: Install | undefined;
 let updater: AppUpdater | undefined;
 let readyVersion: string | null = null;
+let checking: Promise<void> | undefined;
 
 function thisInstall(): Install {
+  const appImage = runsFromAppImage(process.env, process.execPath);
   install ??= {
     platform: process.platform,
     checksEnabled: updateChecksEnabled(),
-    appImage: runsFromAppImage(process.env, process.execPath),
+    appImage,
+    replaceable: replaceable(appImage),
     homebrewCask:
       process.platform === 'darwin' && installedByHomebrew(appChannel()),
   };
@@ -152,11 +186,7 @@ export function updateReady(): boolean {
 }
 
 export function restartToUpdate(): void {
-  if (!updateReady()) return;
-  // quitAndInstall closes the windows before `before-quit`, and an unarmed close handler
-  // would hide the window to the tray instead.
-  setQuitting();
-  updater?.quitAndInstall();
+  if (updateReady()) updater?.quitAndInstall();
 }
 
 function announceReady(version: string): void {
@@ -182,31 +212,47 @@ function configureUpdater(): AppUpdater {
     process.platform === 'linux' ? new AppImageUpdater() : autoUpdater;
   configured.autoDownload = true;
   configured.autoInstallOnAppQuit = true;
+  // Replaces the random per-install id electron-updater would send with each check.
+  configured.requestHeaders = { 'x-user-staging-id': '0' };
   configured.allowPrerelease = allowsPrerelease(channel);
   configured.allowDowngrade = false;
   // The channel is checked again here, whatever GitHub marks as latest or prerelease.
   const supported = configured.isUpdateSupported;
   configured.isUpdateSupported = async (info) =>
     onChannel(channel, info.version) && (await supported(info));
-  // An 'error' event without a listener throws; check() handles the rejected promise.
-  configured.on('error', () => undefined);
-  configured.on('update-downloaded', ({ version }) => announceReady(version));
+  // An install that really starts closes the windows before `before-quit`, and an unarmed
+  // close handler would hide the window to the tray instead. A failed one never gets here.
+  electronAutoUpdater.on('before-quit-for-update', setQuitting);
   return configured;
 }
 
-/** Download a new version in the background, or fall back to the notice. */
-async function check(): Promise<void> {
+async function downloadOrAnnounce(): Promise<void> {
   if (updateReady()) return;
   if (updater && downloadsAutomatically()) {
     try {
       const result = await updater.checkForUpdates();
-      await result?.downloadPromise;
+      if (result?.downloadPromise) {
+        // On macOS electron-updater's 'update-downloaded' event fires before Squirrel has
+        // taken the update; only this promise says the update can be installed.
+        await result.downloadPromise;
+        announceReady(result.updateInfo.version);
+      }
       return;
     } catch (error) {
-      console.warn('[auto-update] using the update notice', String(error));
+      // The first line only: a feed error carries the whole feed.
+      console.warn(
+        '[auto-update] using the update notice:',
+        String(error).split('\n', 1)[0],
+      );
     }
   }
   await checkForUpdates({ manual: false });
+}
+
+/** Download a new version in the background, or fall back to the notice. One at a time. */
+function check(): Promise<void> {
+  checking ??= downloadOrAnnounce().finally(() => (checking = undefined));
+  return checking;
 }
 
 function trusted(event: IpcMainInvokeEvent): boolean {
@@ -242,6 +288,9 @@ function registerAutoUpdateIpc(): void {
         diagnostic: { code: 'auto-update-prefs-write-failed' },
       };
     }
+    // Off also keeps an AppImage's downloaded update from installing on quit. On macOS the
+    // system updater already holds a downloaded update and installs it regardless.
+    if (updater) updater.autoInstallOnAppQuit = raw;
     if (raw) void check();
     return { kind: 'completed' };
   });

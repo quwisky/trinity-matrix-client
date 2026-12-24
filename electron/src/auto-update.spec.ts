@@ -11,7 +11,9 @@ const mocks = vi.hoisted(() => {
     channel: { current: 'stable' as 'stable' | 'next' },
     files: new Map<string, string>(),
     handlers: new Map<string, Listener>(),
-    updaterListeners: new Map<string, Listener>(),
+    electronListeners: new Map<string, Listener>(),
+    inApplications: { current: true },
+    readOnlyFolders: new Set<string>(),
     notifications: [] as Array<{
       options: { title: string; body: string };
       click?: () => void;
@@ -31,7 +33,7 @@ const mocks = vi.hoisted(() => {
       isUpdateSupported: undefined as unknown as (info: {
         version: string;
       }) => boolean | Promise<boolean>,
-      on: vi.fn(),
+      requestHeaders: undefined as Record<string, string> | undefined,
       checkForUpdates: vi.fn(),
       quitAndInstall: vi.fn(),
     },
@@ -39,7 +41,16 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('electron', () => ({
-  app: { getPath: () => '/data', getLocale: () => 'en-US' },
+  app: {
+    getPath: () => '/data',
+    getLocale: () => 'en-US',
+    isInApplicationsFolder: () => mocks.inApplications.current,
+  },
+  // Electron's own updater, which announces an install that really starts.
+  autoUpdater: {
+    on: (event: string, listener: Listener) =>
+      mocks.electronListeners.set(event, listener),
+  },
   ipcMain: {
     handle: (channel: string, handler: Listener) =>
       mocks.handlers.set(channel, handler),
@@ -72,6 +83,10 @@ vi.mock('electron-updater', () => ({
   },
 }));
 vi.mock('node:fs', () => ({
+  constants: { W_OK: 2 },
+  accessSync: (folder: string) => {
+    if (mocks.readOnlyFolders.has(folder)) throw new Error('EACCES');
+  },
   existsSync: (file: string) => mocks.files.has(file),
   readFileSync: (file: string) => {
     if (!mocks.files.has(file)) throw new Error('ENOENT');
@@ -140,7 +155,9 @@ beforeEach(() => {
   vi.unstubAllGlobals();
   mocks.files.clear();
   mocks.handlers.clear();
-  mocks.updaterListeners.clear();
+  mocks.electronListeners.clear();
+  mocks.inApplications.current = true;
+  mocks.readOnlyFolders.clear();
   mocks.notifications.length = 0;
   mocks.menuItem.visible = false;
   mocks.appImageUpdaters.count = 0;
@@ -155,11 +172,8 @@ beforeEach(() => {
     allowPrerelease: undefined,
     allowDowngrade: true,
     isUpdateSupported: mocks.defaultSupported,
+    requestHeaders: undefined,
   });
-  mocks.autoUpdater.on.mockReset();
-  mocks.autoUpdater.on.mockImplementation((event: string, listener: Listener) =>
-    mocks.updaterListeners.set(event, listener),
-  );
   mocks.autoUpdater.checkForUpdates.mockReset();
   mocks.autoUpdater.checkForUpdates.mockResolvedValue(null);
   mocks.autoUpdater.quitAndInstall.mockReset();
@@ -171,6 +185,7 @@ describe('selfUpdates', () => {
     checksEnabled: true,
     appImage: false,
     homebrewCask: false,
+    replaceable: true,
     ...overrides,
   });
 
@@ -179,6 +194,13 @@ describe('selfUpdates', () => {
     ['a Homebrew cask', { platform: 'darwin', homebrewCask: true }, false],
     ['an AppImage', { platform: 'linux', appImage: true }, true],
     ['a .deb install', { platform: 'linux' }, false],
+    // Run from the mounted .dmg, or an AppImage in a folder the user cannot write to.
+    ['a macOS app outside Applications', { replaceable: false }, false],
+    [
+      'an AppImage in a read-only folder',
+      { platform: 'linux', appImage: true, replaceable: false },
+      false,
+    ],
     ['Windows, unsigned', { platform: 'win32' }, false],
     ['an unpackaged run or a disabled check', { checksEnabled: false }, false],
     [
@@ -287,9 +309,45 @@ describe('the scheduled check', () => {
   ])('only announces on %s', async (_name, platform, env) => {
     const { check } = await start(platform, 'stable', env);
     await check();
-    expect(mocks.autoUpdater.on).not.toHaveBeenCalled();
+    expect(mocks.autoUpdater.autoDownload).toBe(false);
     expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
     expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: false });
+  });
+
+  it('only announces for a macOS app outside the Applications folder', async () => {
+    mocks.inApplications.current = false;
+    const { check, invoke } = await start('darwin');
+    await check();
+    expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+    expect(mocks.notice).toHaveBeenCalledTimes(1);
+    expect(invoke(GET)).toMatchObject({ available: false });
+  });
+
+  it('only announces for an AppImage in a folder it cannot write to', async () => {
+    mocks.readOnlyFolders.add('/home/me');
+    const { check } = await start('linux', 'stable', appImage);
+    await check();
+    expect(mocks.appImageUpdaters.count).toBe(0);
+    expect(mocks.notice).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a constant in place of the per-install id', async () => {
+    await start('darwin');
+    expect(mocks.autoUpdater.requestHeaders).toEqual({
+      'x-user-staging-id': '0',
+    });
+  });
+
+  it('runs one check at a time', async () => {
+    let finish: (value: null) => void = () => undefined;
+    mocks.autoUpdater.checkForUpdates.mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    const { check } = await start('darwin');
+    const both = Promise.all([check(), check()]);
+    finish(null);
+    await both;
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
   });
 
   it('only announces for a Homebrew cask', async () => {
@@ -309,30 +367,53 @@ describe('the scheduled check', () => {
   });
 
   it.each([
-    ['the check', () => Promise.reject(new Error('offline'))],
+    ['the check', () => Promise.reject(new Error('offline\n<feed/>'))],
     [
+      // On macOS: the system updater refused the downloaded update.
       'the download',
       () =>
-        Promise.resolve({ downloadPromise: Promise.reject(new Error('disk')) }),
+        Promise.resolve({
+          updateInfo: { version: '1.3.0' },
+          downloadPromise: Promise.reject(new Error('disk')),
+        }),
     ],
-  ])('falls back to the notice when %s fails', async (_name, outcome) => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    mocks.autoUpdater.checkForUpdates.mockImplementation(outcome);
-    const { check } = await start('darwin');
-    await check();
-    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: false });
-  });
+  ])(
+    'falls back to the notice and offers no restart when %s fails',
+    async (_name, outcome) => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      mocks.autoUpdater.checkForUpdates.mockImplementation(outcome);
+      const { module, check } = await start('darwin');
+      await check();
+      expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: false });
+      expect(module.updateReady()).toBe(false);
+      expect(mocks.menuItem.visible).toBe(false);
+      expect(mocks.notifications).toHaveLength(0);
+      expect(String(warn.mock.calls[0][1])).not.toContain('<feed/>');
+
+      // The next check tries again.
+      await check();
+      expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+    },
+  );
 });
 
 describe('a downloaded update', () => {
+  const downloaded = (version: string) => ({
+    updateInfo: { version },
+    downloadPromise: Promise.resolve([]),
+  });
+
   it('offers a restart in the menu and a notification, and never restarts by itself', async () => {
+    mocks.autoUpdater.checkForUpdates.mockResolvedValue(
+      downloaded('1.3.0-next.2'),
+    );
     const { module, check } = await start('darwin', 'next');
     module.restartToUpdate();
     expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
 
-    (mocks.updaterListeners.get('update-downloaded') as Listener)(
-      ...([{ version: '1.3.0-next.2' }] as never[]),
-    );
+    await check();
     expect(module.updateReady()).toBe(true);
     expect(mocks.menuItem.visible).toBe(true);
     expect(mocks.notifications[0].options.title).toBe(
@@ -342,13 +423,23 @@ describe('a downloaded update', () => {
 
     // Nothing more to fetch while an update waits.
     await check();
-    expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
 
     mocks.notifications[0].click?.();
-    expect(mocks.setQuitting).toHaveBeenCalledBefore(
-      mocks.autoUpdater.quitAndInstall,
-    );
     expect(mocks.autoUpdater.quitAndInstall).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the window close only once the install really starts', async () => {
+    mocks.autoUpdater.checkForUpdates.mockResolvedValue(downloaded('1.3.0'));
+    const { module, check } = await start('darwin');
+    await check();
+
+    // A quitAndInstall that fails must leave close-to-tray as it was.
+    module.restartToUpdate();
+    expect(mocks.setQuitting).not.toHaveBeenCalled();
+
+    (mocks.electronListeners.get('before-quit-for-update') as () => void)();
+    expect(mocks.setQuitting).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -366,7 +457,11 @@ describe('the settings bridge', () => {
     expect(invoke(GET)).toEqual({ available: true, enabled: false });
     expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
 
+    // Off also stops a downloaded update from installing when the app quits.
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
+
     expect(invoke(SET, true)).toEqual({ kind: 'completed' });
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
     expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
   });
 

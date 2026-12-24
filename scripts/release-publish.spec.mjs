@@ -13,16 +13,24 @@ const complete = [
 
 describe('release publishing', () => {
   it('requires every platform asset', () => {
-    expect(missingAssets(complete)).toEqual([]);
+    expect(missingAssets(complete, 'v0.2.0')).toEqual([]);
     for (const name of complete) {
-      expect(missingAssets(complete.filter((n) => n !== name))).toHaveLength(1);
+      expect(
+        missingAssets(
+          complete.filter((n) => n !== name),
+          'v0.2.0',
+        ),
+      ).toHaveLength(1);
     }
-    expect(missingAssets([])).toHaveLength(complete.length);
+    expect(missingAssets([], 'v0.2.0')).toHaveLength(complete.length);
   });
 
-  it('accepts a prerelease by its own update metadata', () => {
+  it("requires the update metadata of the tag's own channel", () => {
     const next = complete.map((name) => name.replace(/^latest-/, 'next-'));
-    expect(missingAssets(next)).toEqual([]);
+    expect(missingAssets(next, 'v0.2.0-next.1')).toEqual([]);
+    // The other channel's files are never read by the app this release updates.
+    expect(missingAssets(complete, 'v0.2.0-next.1')).toHaveLength(2);
+    expect(missingAssets(next, 'v0.2.0')).toHaveLength(2);
   });
 
   it('marks only the highest stable release as latest', () => {

@@ -68,7 +68,10 @@ How a new version reaches you depends on how you installed Trinity:
   the background. When it is ready, a notification and **Help → Restart to Update** offer
   to restart. Trinity never restarts on its own; if you don't restart, the update installs
   the next time you quit. To be told about new versions without downloading them, turn off
-  **Settings → About → Download updates automatically**.
+  **Settings → About → Download updates automatically**. This needs the macOS app to be in
+  the Applications folder, and the AppImage to be in a folder you can write to; otherwise
+  Trinity only notifies you. An updated AppImage takes the new version's file name, so a
+  launcher or link you made for the old file needs to point to the new one.
 - **Homebrew:** run `brew upgrade`.
 - **Windows and the Linux `.deb`:** a notification tells you about a new version and opens
   its download page. Install it over the version you have.

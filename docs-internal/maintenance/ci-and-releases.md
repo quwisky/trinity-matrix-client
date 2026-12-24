@@ -569,8 +569,9 @@ After `draft-release`, the `publish` job of `release.yml` runs
 token (a release published with `GITHUB_TOKEN` would not start the Homebrew, container
 or docs workflows). It publishes the draft only when it holds every expected asset: the
 arm64 `.dmg` and `-arm64-mac.zip`, the `.exe`, the `.AppImage`, the `.deb`, the
-`Trinity-Web-*.zip` and the update metadata for macOS and Linux (`latest-mac.yml` and
-`latest-linux.yml`, or `next-mac.yml` and `next-linux.yml`). Prereleases publish as prereleases, never "latest"; a stable release
+`Trinity-Web-*.zip` and the update metadata of the tag's own channel for macOS and Linux
+(`latest-mac.yml` and `latest-linux.yml` for a stable tag, `next-mac.yml` and
+`next-linux.yml` for a `-next` tag). Prereleases publish as prereleases, never "latest"; a stable release
 is "latest" only when it is the highest published stable version. It runs for push and
 dispatch runs alike and leaves an already published release alone.
 
@@ -902,10 +903,14 @@ lists which install does what. There is no separate feed to maintain:
   `electron/release/*.yml` to the Windows assets in `release.yml`.
 - Homebrew casks do not set `auto_updates`: a cask install is detected by its Caskroom
   folder and left to `brew upgrade`.
-- Trinity and Trinity Next share one download cache folder (`trinity-desktop-updater`,
-  named after the package). Each app checks a cached file against its own metadata, so
-  neither installs the other's download; when both download at once, one may have to
-  download again.
+- Trinity and Trinity Next share one download cache folder (`trinity-desktop-updater`).
+  electron-builder always writes the name derived from the package name into
+  `app-update.yml`, over any `updaterCacheDirName` in the `publish` block. Each app checks
+  a cached file against its own metadata, so neither installs the other's download; when
+  both download at once, one may have to download again.
+- The `package*` scripts in `electron/package.json` pass `--publish never`. Without it,
+  electron-builder uploads to the GitHub release by itself when it runs in CI or on a tag
+  with a token present.
 - The AppImage is not signed. Its update is checked against the SHA-512 in the metadata
   from the same GitHub release over HTTPS, which is the trust a manual download has.
 
@@ -935,8 +940,9 @@ needs two consecutive published prereleases that both carry the metadata, here `
 5. **Setting.** On `N`, turn off **Settings → About → Download updates automatically**,
    restart and wait a minute: the only sign of `N+1` is the notification that opens the
    release page, and nothing is downloaded. Turn it back on: the download starts at once.
-6. **Installs that must not update themselves.** On a Homebrew install, a `.deb` install
-   and Windows, the About page has no such switch, and `N+1` only produces the notice.
+6. **Installs that must not update themselves.** On a Homebrew install, a `.deb` install,
+   Windows, the macOS app started from the mounted `.dmg` and an AppImage in a root-owned
+   folder, the About page has no such switch, and `N+1` only produces the notice.
 7. **Channels.** While a newer stable release exists, Trinity Next `N` must still move
    only to `N+1`, and stable Trinity must not react to `N+1`. Repeat steps 2 to 4 between
    the first two stable releases that carry the metadata (`latest-mac.yml` and
