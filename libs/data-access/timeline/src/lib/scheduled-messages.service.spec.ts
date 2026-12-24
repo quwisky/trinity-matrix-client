@@ -792,7 +792,7 @@ describe('ScheduledMessages', () => {
           target,
         ]);
         expect(message.replyTo).toEqual({
-          quoted: { sender: 'Dana', snippet: null },
+          quoted: { sender: 'Dana', snippet: 'Spoiler' },
         });
       });
 

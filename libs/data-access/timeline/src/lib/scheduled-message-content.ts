@@ -6,7 +6,12 @@ import {
   type MatrixClient,
   type Room,
 } from 'matrix-js-sdk';
-import { type Mention, stripReplyFallbackText } from '@trinity/util/matrix';
+import {
+  type Mention,
+  type SpoilerLabel,
+  spoilerSafeText,
+  stripReplyFallbackText,
+} from '@trinity/util/matrix';
 import {
   newMessageContent,
   replyContent,
@@ -41,13 +46,13 @@ export interface ScheduledMessage {
   readonly threadId: string | null;
   /**
    * Set when it replies to a message. `quoted` is null when that message cannot be read any
-   * more: deleted, not decryptable or out of reach. Its `snippet` is null for a spoiler,
-   * whose text is not to be shown unasked.
+   * more: deleted, not decryptable or out of reach. A spoiler in its `snippet` reads as
+   * its label.
    */
   readonly replyTo: {
     readonly quoted: {
       readonly sender: string;
-      readonly snippet: string | null;
+      readonly snippet: string;
     } | null;
   } | null;
   /** Epoch ms. */
@@ -77,6 +82,7 @@ export async function scheduledMessage(
   /** Null when the markdown engine did not load: no message has a source then. */
   emoticons: ReadonlyMap<string, string> | null,
   targetOf: ReplyTargetOf,
+  spoiler?: SpoilerLabel,
 ): Promise<ScheduledMessage | null> {
   const delayId = item['delay_id'];
   const sendAt = Number(item['running_since']) + Number(item['delay']);
@@ -125,7 +131,7 @@ export async function scheduledMessage(
     editable: text && context !== null,
     threadId: context?.threadId ?? null,
     replyTo: context?.replyTo
-      ? { quoted: target && room ? quotedOf(room, target) : null }
+      ? { quoted: target && room ? quotedOf(room, target, spoiler) : null }
       : null,
     sendAt,
     unencrypted:
@@ -160,23 +166,20 @@ export function contextOf(relation: unknown): ScheduleContext | null {
 function quotedOf(
   room: Room,
   target: MatrixEvent,
-): { sender: string; snippet: string | null } | null {
+  spoiler?: SpoilerLabel,
+): { sender: string; snippet: string } | null {
   const sender = target.getSender();
-  const { body, formatted_body: html } = shownContent(target);
+  const content = shownContent(target);
   return sender &&
-    typeof body === 'string' &&
+    typeof content['body'] === 'string' &&
     !target.isRedacted() &&
     !target.isDecryptionFailure()
     ? {
         sender: room.getMember(sender)?.name || sender,
-        // A spoiler's plain body holds its text unhidden.
-        snippet:
-          typeof html === 'string' && html.includes('data-mx-spoiler')
-            ? null
-            : (stripReplyFallbackText(body).split('\n')[0] ?? '').slice(
-                0,
-                SNIPPET_LENGTH,
-              ),
+        snippet: (spoilerSafeText(content, spoiler).split('\n')[0] ?? '').slice(
+          0,
+          SNIPPET_LENGTH,
+        ),
       }
     : null;
 }

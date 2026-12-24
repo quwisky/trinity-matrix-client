@@ -24,6 +24,7 @@ import {
 } from 'rxjs';
 
 import { provideIcuTranspiler } from './icu-transpiler';
+import { SPOILER_LABEL, translatedSpoilerLabel } from './spoiler-label';
 import {
   type I18nScope,
   SOURCE_LANGUAGE,
@@ -84,6 +85,7 @@ export function provideTrinityI18n(options: {
       loader: AssetTranslationLoader,
     }),
     provideIcuTranspiler(),
+    { provide: SPOILER_LABEL, useFactory: translatedSpoilerLabel },
   ]);
 }
 

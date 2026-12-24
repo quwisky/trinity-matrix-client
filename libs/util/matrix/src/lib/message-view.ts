@@ -30,7 +30,12 @@ import {
   mentionNamesIn,
   sanitizeMatrixHtml,
 } from './message-html';
+import {
+  stripReplyFallbackHtml,
+  stripReplyFallbackText,
+} from './reply-fallback';
 import { displayContent } from './replacement';
+import { type SpoilerLabel, spoilerSafeText } from './spoiler-text';
 import { isWaitingToSend } from './waiting-to-send';
 
 /** An aggregated reaction (`m.annotation`) on a message. */
@@ -226,7 +231,7 @@ export function trackEncryptedNonMessages(client: MatrixClient): () => void {
  * {@link unencryptedMarkFor}): the quote sits inside the replying message, so the mark keeps its
  * shield from vouching for it. `contentOf` picks what of it to show and `subjectOf` the event
  * that text came from, which the mark judges; a timeline passes what the quoted message's own
- * row shows.
+ * row shows. A spoiler in it reads as `spoiler` (see {@link spoilerSafeText}).
  */
 export function replyPreview(
   room: Room,
@@ -234,6 +239,7 @@ export function replyPreview(
   roomEncrypted: boolean,
   contentOf: (event: MatrixEvent) => Record<string, unknown> = displayContent,
   subjectOf: (event: MatrixEvent) => MatrixEvent = shieldSubject,
+  spoiler?: SpoilerLabel,
 ): ReplyPreview | null {
   const target = room.findEventById(eventId);
   if (!target) {
@@ -246,7 +252,7 @@ export function replyPreview(
   const redacted = target.isRedacted();
   const raw = redacted
     ? '(message deleted)'
-    : stripReplyFallbackText(contentOf(target)['body']);
+    : spoilerSafeText(contentOf(target), spoiler);
   return {
     id: eventId,
     senderName,
@@ -671,40 +677,6 @@ export function asEncryptedFile(value: unknown): EncryptedFileInfo | null {
     return f as unknown as EncryptedFileInfo;
   }
   return null;
-}
-
-/**
- * How a rich-reply fallback opens: `> <@user:server> …`, or `> * <@user:server> …` for an
- * emote. Any other leading `>` is the writer's own text (`>_>`, a quote they typed).
- */
-const REPLY_FALLBACK_START = /^> (?:\* )?<@[^>\s:]+:[^>\s]+>/;
-
-/**
- * Strip the rich-reply fallback from a body: the leading `> …` quote lines and
- * the blank line that separates them from the actual reply text. A body that is not
- * text, which only a malformed event carries, reads as empty.
- */
-export function stripReplyFallbackText(body: unknown): string {
-  if (typeof body !== 'string') {
-    return '';
-  }
-  if (!REPLY_FALLBACK_START.test(body)) {
-    return body;
-  }
-  const lines = body.split('\n');
-  let i = 0;
-  while (i < lines.length && lines[i].startsWith('>')) {
-    i++;
-  }
-  if (i < lines.length && lines[i].trim() === '') {
-    i++;
-  }
-  return lines.slice(i).join('\n');
-}
-
-/** Strip the `<mx-reply>…</mx-reply>` fallback block from formatted (HTML) replies. */
-export function stripReplyFallbackHtml(html: string): string {
-  return html.replace(/<mx-reply>[\s\S]*?<\/mx-reply>/i, '');
 }
 
 /** First visible character (sans leading sigil), uppercased, for fallback avatars. */

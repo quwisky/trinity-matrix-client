@@ -39,6 +39,8 @@ import { MessageListComponent } from '../message-list/message-list.component';
 import { MESSAGE_LIST_COMMANDS } from '../message-list/message-list-commands';
 import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import { BELOW_MEMBERS_QUERY, mediaQuerySignal } from '@trinity/util/ui';
+import { spoilerSafeShownText } from '@trinity/util/matrix';
+import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import { ScheduleMessageService } from '../scheduled-messages/schedule-message.service';
 import { ScheduledMessagesComponent } from '../scheduled-messages/scheduled-messages.component';
 
@@ -71,6 +73,7 @@ import { ScheduledMessagesComponent } from '../scheduled-messages/scheduled-mess
 })
 export class ThreadViewComponent implements OnDestroy {
   private readonly conversations = inject(ConversationRuntime);
+  private readonly spoiler = inject(SPOILER_LABEL);
   private readonly commands = inject(ThreadCommands);
   private readonly openedThread = this.commands.thread;
   private readonly roomMembers = inject(RoomMembersService);
@@ -180,7 +183,9 @@ export class ThreadViewComponent implements OnDestroy {
   protected readonly title = computed(() => {
     const root = this.messages().find((m) => m.id === this.rootEventId());
     const summary = this.conversations.threads.summaries()[this.rootEventId()];
-    return root?.body.trim() || summary?.rootPreview || null;
+    const text =
+      root && spoilerSafeShownText(root.body, root.html, this.spoiler).trim();
+    return text || summary?.rootPreview || null;
   });
 
   /** Counted under the root; the summary counts replies not yet paged in. */

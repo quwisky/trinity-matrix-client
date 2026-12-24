@@ -796,5 +796,9 @@
     "unavailable": "Ez a személyazonossági művelet nem érhető el a Matrix-kiszolgálón.",
     "serverFailure": "A Matrix-kiszolgáló nem tudta végrehajtani ezt a személyazonossági műveletet. Próbáld újra.",
     "notReady": "A személyazonosság még nem áll készen egyetlen aktív fióknál sem."
+  },
+  "spoiler": {
+    "label": "Spoiler",
+    "labelReason": "Spoiler: {reason}"
   }
 }

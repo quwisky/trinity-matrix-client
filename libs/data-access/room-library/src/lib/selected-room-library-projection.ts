@@ -11,7 +11,11 @@ import {
   type RoomState,
 } from 'matrix-js-sdk';
 import { type MatrixClientService } from '@trinity/data-access/matrix-client';
-import { RoomEncryptionFlags, initialOf } from '@trinity/util/matrix';
+import {
+  RoomEncryptionFlags,
+  initialOf,
+  type SpoilerLabel,
+} from '@trinity/util/matrix';
 import {
   buildInvite,
   sameInvites,
@@ -314,6 +318,7 @@ export function projectSelectedRooms(
     _client,
     summary,
   ) => summary,
+  spoiler?: SpoilerLabel,
 ): readonly RoomSummary[] {
   const byRoomId = new Map<string, RoomSummary>();
 
@@ -357,6 +362,7 @@ export function projectSelectedRooms(
                 directUserId,
                 encryption,
                 hasCryptoStore,
+                spoiler,
               ),
             );
       built.set(room.roomId, summary);

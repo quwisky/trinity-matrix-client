@@ -1,10 +1,9 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import {
   SearchOrderBy,
   type ISearchRequestBody,
   type ISearchResponse,
   type MatrixClient,
-  type MatrixEvent,
   type Room,
 } from 'matrix-js-sdk';
 import { Observable, defer } from 'rxjs';
@@ -13,7 +12,10 @@ import {
   displayContent,
   isDisplayableMessage,
   isRoomEncrypted,
+  type SpoilerLabel,
+  spoilerSafeShownText,
 } from '@trinity/util/matrix';
+import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import type { MessageShield } from './message-presentation';
 import { unencryptedShieldFor } from './shields';
 import type { ConversationKey } from './conversation-messages';
@@ -87,6 +89,7 @@ export class ConversationSearchController {
   /** Bumps when the crypto store answers "encrypted", so a search reading it re-runs. */
   private readonly encryptionAnswered = signal(0);
   private readonly older = new OlderMessageScan();
+  private readonly spoiler = inject(SPOILER_LABEL);
 
   /** Bind this controller to one immutable Conversation child. */
   attach(key: ConversationKey, client: MatrixClient): void {
@@ -145,7 +148,7 @@ export class ConversationSearchController {
         continue;
       }
       scanned++;
-      const body = readBody(event);
+      const body = searchedText(displayContent(event), this.spoiler);
       const from = event.getSender() ?? '';
       if (!matches(body, from, qLower, sender)) {
         continue;
@@ -183,6 +186,13 @@ export class ConversationSearchController {
     const hits = room
       ? scan
           .records()
+          .map((record) => ({
+            ...record,
+            body: searchedText(
+              { body: record.body, formatted_body: record.spoilerHtml },
+              this.spoiler,
+            ),
+          }))
           .filter((record) =>
             matches(record.body, record.sender, qLower, sender),
           )
@@ -260,6 +270,7 @@ export class ConversationSearchController {
         (roomId) => client.getRoom(roomId)?.name ?? roomId,
         trimmed,
         response,
+        this.spoiler,
       );
     });
   }
@@ -274,9 +285,20 @@ export class ConversationSearchController {
   }
 }
 
-function readBody(event: MatrixEvent): string {
-  const body = displayContent(event)['body'];
-  return typeof body === 'string' ? body : '';
+/**
+ * The text of a message that search matches and shows: its body, with a spoiler as its label.
+ * A hit would otherwise show what the message hides, or say that it holds the term.
+ */
+function searchedText(
+  content: Readonly<Record<string, unknown>>,
+  spoiler: SpoilerLabel,
+): string {
+  const body = content['body'];
+  return spoilerSafeShownText(
+    typeof body === 'string' ? body : '',
+    content['formatted_body'],
+    spoiler,
+  );
 }
 
 function matches(
@@ -320,6 +342,7 @@ function mapServerResponse(
   roomName: (roomId: string) => string,
   term: string,
   response: ISearchResponse,
+  spoiler: SpoilerLabel,
 ): ServerMessageSearch {
   const category = response.search_categories.room_events;
   const qLower = term.toLowerCase();
@@ -327,8 +350,7 @@ function mapServerResponse(
     const event = entry.result;
     const sender = event.sender;
     const profile = entry.context?.profile_info?.[sender];
-    const raw = event.content['body'];
-    const body = typeof raw === 'string' ? raw : '';
+    const body = searchedText(event.content, spoiler);
     return {
       eventId: event.event_id,
       roomId: event.room_id,

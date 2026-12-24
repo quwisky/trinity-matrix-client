@@ -824,6 +824,27 @@ describe('MessageListComponent behaviour', () => {
     expect(cmp.announcement()).toContain('Bob'); // own message → not announced
   });
 
+  it('announces a spoiler as its label, not its text', async () => {
+    const { fixture } = await renderTimeline();
+    const cmp = fixture.componentInstance;
+    fixture.componentRef.setInput('messages', [
+      msg('$1', '@a:hs', 'Alice', 1000),
+    ]);
+    fixture.detectChanges();
+
+    fixture.componentRef.setInput('messages', [
+      msg('$1', '@a:hs', 'Alice', 1000),
+      {
+        ...msg('$2', '@b:hs', 'Bob', 2000),
+        body: 'the butler did it',
+        html: '<span data-mx-spoiler>the butler did it</span>',
+      },
+    ]);
+    fixture.detectChanges();
+
+    expect(cmp.announcement()).toBe('Bob: Spoiler');
+  });
+
   // Handlers provided by MessageListBase.
   describe('shared behaviour (base)', () => {
     const row = (id: string) => ({
@@ -941,6 +962,22 @@ describe('MessageListComponent behaviour', () => {
       );
 
       expect(composerOf(fixture).text()).toBe('> body $1\n\n');
+    });
+
+    it('quotes a spoiler as its label, which a > block would send unhidden', async () => {
+      const { fixture } = await renderTimeline({
+        providers: [MockProvider(TrnAlertService)],
+        inputs: { messages: [msg('$1', '@a:hs', 'Alice', 1000)] },
+      });
+
+      fixture.componentInstance.startQuote({
+        ...msg('$1', '@a:hs', 'Alice', 1000),
+        body: 'who? the butler did it',
+        html: 'who? <span data-mx-spoiler>the butler did it</span>',
+        showHeader: true,
+      });
+
+      expect(composerOf(fixture).text()).toBe('> who? Spoiler\n\n');
     });
 
     it('keeps the reply target when quoting', async () => {

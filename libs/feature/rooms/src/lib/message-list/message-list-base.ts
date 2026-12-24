@@ -37,7 +37,12 @@ import {
   type TimelineLoadState,
   READY_LOAD_STATE,
 } from '@trinity/data-access/timeline';
-import { quoteBlock, type Mention } from '@trinity/util/matrix';
+import {
+  quoteBlock,
+  spoilerSafeShownText,
+  type Mention,
+} from '@trinity/util/matrix';
+import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import { HapticsService } from '@trinity/platform-native';
 import { MessageRowModel, newestMessageReaders } from './message-row-model';
 import { TrnFileDropDirective } from '../shared/file-drop.directive';
@@ -162,6 +167,8 @@ export abstract class MessageListBase {
    * prepending the rows and clearing `loadingOlder` in one synchronous block.
    */
   private readonly translate = roomsTranslator('timeline');
+  /** Words a spoiler where a message's text is shown or read out unasked. */
+  protected readonly spoiler = inject(SPOILER_LABEL);
   private readonly loadingOlderSettled = delayedBusy(
     this.loadingOlder,
     inject(Injector),
@@ -598,10 +605,14 @@ export abstract class MessageListBase {
    *
    * Leaves `replyingToId` alone (a quote is content, not a send target). Editing IS cancelled:
    * the composer holds the edited body there, so a quote would rewrite the original.
+   *
+   * A spoiler is quoted as its label: a `>` block is plain text, which would send it unhidden.
    */
   startQuote(row: MessageRow): void {
     this.cancelEdit();
-    this.composerTarget()?.insertQuote(quoteBlock(row.body));
+    this.composerTarget()?.insertQuote(
+      quoteBlock(spoilerSafeShownText(row.body, row.html, this.spoiler)),
+    );
   }
 
   /** Edit the most recent editable message of the current user (Up-arrow shortcut). */

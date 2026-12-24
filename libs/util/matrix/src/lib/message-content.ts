@@ -9,7 +9,7 @@ import {
 import { renderMarkdown, type RenderedMarkdown } from './markdown-render';
 import { mentionsBlock, mentionsRoom } from './mentions-block';
 import { escapeHtml, escapeInlineText } from './message-linkify';
-import { stripReplyFallbackText } from './message-view';
+import { type SpoilerLabel, spoilerSafeText } from './spoiler-text';
 import { displayContent } from './replacement';
 
 /**
@@ -312,8 +312,9 @@ function replyFallback(
   target: MatrixEvent,
   contentOf: (event: MatrixEvent) => Record<string, unknown>,
 ): { body: string; html: string } {
-  const origBody = stripReplyFallbackText(contentOf(target)['body']);
-  const firstLine = origBody.split('\n')[0] ?? '';
+  // Every client that shows the quote shows it as it is written here, so a spoiler goes out
+  // as its label: neither its text nor a span that a client without spoilers would uncover.
+  const firstLine = spoilerSafeText(contentOf(target)).split('\n')[0] ?? '';
   // Escape the ids interpolated into href attributes: a hostile sender/room id must not break
   // out of the attribute and inject markup.
   const roomLink = `https://matrix.to/#/${escapeHtml(room.roomId)}/${escapeHtml(messageId)}`;
@@ -372,11 +373,13 @@ export function myReactionIds(
  * list's muted last-message line. Handles undecryptable and redacted events, strips any
  * reply-fallback quote, and returns '…' when nothing renders. `content` is what to preview,
  * by default the message's checked current content. Text that arrived unencrypted is shown as
- * is; callers mark it themselves.
+ * is; callers mark it themselves. A spoiler in it reads as `spoiler` (see
+ * {@link spoilerSafeText}).
  */
 export function messagePreview(
   event: MatrixEvent,
   content: Record<string, unknown> = displayContent(event),
+  spoiler?: SpoilerLabel,
 ): string {
   if (event.isDecryptionFailure()) {
     return '⚠️ Unable to decrypt';
@@ -384,6 +387,6 @@ export function messagePreview(
   if (event.isRedacted()) {
     return '(message deleted)';
   }
-  const body = stripReplyFallbackText(content['body']);
+  const body = spoilerSafeText(content, spoiler);
   return body.replace(/\s+/g, ' ').trim() || '…';
 }

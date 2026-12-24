@@ -2,6 +2,8 @@
 // files the startup bundle doesn't use in lazy chunks, and one named re-export pulls every
 // file below back into it.
 export * from './lib/message-view';
+export * from './lib/reply-fallback';
+export * from './lib/spoiler-text';
 export * from './lib/message-html';
 export * from './lib/geo-uri';
 export * from './lib/trim-trailing';

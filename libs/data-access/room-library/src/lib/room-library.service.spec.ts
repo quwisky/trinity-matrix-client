@@ -1682,6 +1682,22 @@ describe('RoomLibraryService', () => {
     expect(svc.rooms()[0].initial).toBe('G');
   });
 
+  it('previews a spoiler as its label, not its text', async () => {
+    const svc = setup([
+      fakeRoom({
+        roomId: '!a:hs',
+        name: 'general',
+        events: [
+          timelineEvent({
+            body: 'the butler did it',
+            html: '<span data-mx-spoiler>the butler did it</span>',
+          }),
+        ],
+      }),
+    ]);
+    await vi.waitFor(() => expect(svc.rooms()[0].lastMessage).toBe('Spoiler'));
+  });
+
   it('previews the most recent message and skips non-message events', async () => {
     const svc = setup([
       fakeRoom({

@@ -23,7 +23,7 @@ import {
 } from '@trinity/data-access/matrix-client';
 import { injectHostAppName } from '@trinity/runtime/host';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { RoomEncryptionFlags } from '@trinity/util/matrix';
+import { RoomEncryptionFlags, spoilerLabelOf } from '@trinity/util/matrix';
 import {
   LEGACY_NOTIFICATION_SOUND_EVENT,
   NOTIFICATION_SOUND_EVENT,
@@ -429,6 +429,7 @@ export class NotificationService {
         this.reactionAllowed(userId, client, room, senderId),
       present: (event) => this.presentReaction(userId, client, event),
       roomEncrypted: (room) => encryption.isEncrypted(room),
+      spoiler: spoilerLabelOf(this.translate),
     });
     const warmEncryption = (): void => {
       const crypto = client.getCrypto();

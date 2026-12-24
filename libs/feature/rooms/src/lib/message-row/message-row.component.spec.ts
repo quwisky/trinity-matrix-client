@@ -149,6 +149,18 @@ describe('MessageRowComponent', () => {
     });
   }
 
+  it('does not name a row by what its spoiler hides', async () => {
+    const { fixture } = await renderRow({
+      row: row({
+        body: 'who? the butler did it',
+        html: 'who? <span data-mx-spoiler>the butler did it</span>',
+      }),
+    });
+
+    expect(fixture.componentInstance.rowLabel()).toContain(': who? Spoiler');
+    expect(fixture.componentInstance.rowLabel()).not.toContain('butler');
+  });
+
   it('names a location without a body the way its card does', async () => {
     const { fixture } = await renderRow({
       row: row({

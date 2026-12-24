@@ -20,7 +20,6 @@ import {
   renderNormalizedTextBody,
   readersFrom,
   replyPreview,
-  stripReplyFallbackText,
   trackEncryptedNonMessages,
 } from './message-view';
 import { linkifyHtml } from './message-html';
@@ -794,33 +793,6 @@ describe('isDisplayableMessage for a deleted event', () => {
   });
 });
 
-describe('stripReplyFallbackText', () => {
-  it('strips a rich-reply fallback and the blank line after it', () => {
-    expect(
-      stripReplyFallbackText('> <@alice:hs> first\n> second\n\nthe reply'),
-    ).toBe('the reply');
-    expect(stripReplyFallbackText('> * <@alice:hs> waves\n\nhi')).toBe('hi');
-  });
-
-  it.each(['>_>', '> 5 is enough', '> a quote\n\nmy answer', '> <b> tag'])(
-    "keeps the writer's own text %j",
-    (own) => {
-      expect(stripReplyFallbackText(own)).toBe(own);
-    },
-  );
-
-  it('stays fast on a hostile body that never closes the user id', () => {
-    const hostile = `> <@${':'.repeat(60_000)}`;
-    const started = performance.now();
-    expect(stripReplyFallbackText(hostile)).toBe(hostile);
-    expect(performance.now() - started).toBeLessThan(200);
-  });
-
-  it('recognises a user id on a server with a port', () => {
-    expect(stripReplyFallbackText('> <@a:hs:8448> hi\n\nyo')).toBe('yo');
-  });
-});
-
 describe('replyPreview', () => {
   const roomWith = (
     over: {
@@ -830,13 +802,17 @@ describe('replyPreview', () => {
       ts?: number;
       encryptedAt?: number;
       body?: unknown;
+      formatted_body?: string;
     } = {},
   ) =>
     ({
       findEventById: () =>
         ({
           getSender: () => '@a:hs',
-          getOriginalContent: () => ({ body: over.body ?? 'sign in here' }),
+          getOriginalContent: () => ({
+            body: over.body ?? 'sign in here',
+            formatted_body: over.formatted_body,
+          }),
           getTs: () => over.ts ?? 200,
           isRedacted: () => over.redacted ?? false,
           isEncrypted: () => over.encrypted ?? false,
@@ -854,6 +830,18 @@ describe('replyPreview', () => {
         }),
       }),
     }) as unknown as Room;
+
+  it('covers a spoiler in the quoted message', () => {
+    const room = roomWith({
+      body: 'who? the butler did it',
+      formatted_body: 'who? <span data-mx-spoiler>the butler did it</span>',
+    });
+    expect(replyPreview(room, '$t', false)?.body).toBe('who? Spoiler');
+    expect(
+      replyPreview(room, '$t', false, undefined, undefined, () => 'Hidden')
+        ?.body,
+    ).toBe('who? Hidden');
+  });
 
   it('quotes text that arrived unencrypted in an encrypted room, marked unencrypted', () => {
     expect(replyPreview(roomWith(), '$t', true)).toMatchObject({

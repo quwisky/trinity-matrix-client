@@ -1,4 +1,4 @@
-import { computed, signal } from '@angular/core';
+import { computed, inject, signal } from '@angular/core';
 import {
   MatrixEventEvent,
   RoomEvent,
@@ -11,6 +11,7 @@ import {
   type RoomState,
 } from 'matrix-js-sdk';
 import { RoomEncryptionFlags } from '@trinity/util/matrix';
+import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import { unencryptedShieldFor } from './shields';
 import type { ThreadSummary } from './conversation-threads';
 import { summaryFor, threadSummaryRevision } from './thread-summary';
@@ -21,6 +22,7 @@ import { summaryFor, threadSummaryRevision } from './thread-summary';
  * client with {@link attach}; a summary is rebuilt only when its thread changed.
  */
 export class ThreadSummariesProjection {
+  private readonly spoiler = inject(SPOILER_LABEL);
   private readonly _summaries = signal<Record<string, ThreadSummary>>({});
   /** Thread summaries for the active room, keyed by thread-root event id. */
   readonly summaries = this._summaries.asReadonly();
@@ -189,7 +191,13 @@ export class ThreadSummariesProjection {
         summaries[id] = cached.summary;
         continue;
       }
-      const summary = summaryFor(client, room, thread, unencryptedShield);
+      const summary = summaryFor(
+        client,
+        room,
+        thread,
+        unencryptedShield,
+        this.spoiler,
+      );
       this.summaryCache.set(id, { rev, summary });
       summaries[id] = summary;
     }

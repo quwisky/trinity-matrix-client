@@ -109,7 +109,7 @@ describe('scheduled messages bar', () => {
       }),
       row('orphan', { replyTo: { quoted: null } }),
       row('hidden', {
-        replyTo: { quoted: { sender: 'Dana', snippet: null } },
+        replyTo: { quoted: { sender: 'Dana', snippet: 'Spoiler' } },
       }),
       row('threaded', { threadId: '$root' }),
       row('elsewhere', { threadId: '$other' }),

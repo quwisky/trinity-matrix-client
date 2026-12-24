@@ -796,5 +796,9 @@
     "unavailable": "This Identity operation is not available on the homeserver.",
     "serverFailure": "The homeserver could not complete this Identity operation. Try again.",
     "notReady": "Identity is not ready for an active Account yet."
+  },
+  "spoiler": {
+    "label": "Spoiler",
+    "labelReason": "Spoiler: {reason}"
   }
 }

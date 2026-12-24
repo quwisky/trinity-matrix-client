@@ -37,6 +37,7 @@ import {
   liveRoomState,
   roomVia,
 } from '@trinity/util/matrix';
+import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import {
   ConversationTimelineReadiness,
   READY_LOAD_STATE,
@@ -125,6 +126,7 @@ export class TimelineService {
   private readonly matrix = inject(MatrixClientService);
   private readonly systemLines = inject(SystemLineSettingsService);
   private readonly mediaPipeline = inject(MediaPipeline);
+  private readonly spoiler = inject(SPOILER_LABEL);
   private readonly messageAdapter = inject(CONVERSATION_MESSAGE_ADAPTER);
   private readonly messagePolicy = inject(CONVERSATION_MESSAGE_POLICY);
   private readonly readiness = inject(ConversationTimelineReadiness, {
@@ -908,6 +910,7 @@ export class TimelineService {
           shield,
           roomEncrypted,
           this.mediaPipeline,
+          this.spoiler,
         );
     this.rows.store(
       id,
@@ -947,6 +950,7 @@ export class TimelineService {
       null,
       this.encryption.isEncrypted(room),
       this.mediaPipeline,
+      this.spoiler,
     );
     const presented =
       projected?.kind === 'event' && projected.systemCategory

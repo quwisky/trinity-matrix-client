@@ -5,8 +5,10 @@ import {
   type APIRequestContext,
 } from '../../../fixtures.mts';
 import {
+  clickRowToolbar,
   login,
   homeserverSession,
+  waitForSent,
   type HomeserverSession,
 } from '../../../support/app.mts';
 import { registerUser } from '../../../support/account.mts';
@@ -185,5 +187,61 @@ test.describe('Spoiler reasons', () => {
     const { fill, reason, content } = await colours();
     expect(reason).not.toBe(fill);
     expect(content).toContain('Spoiler: ');
+  });
+});
+
+// A spoiler's plain `body` holds its text unhidden, so whatever quotes the message must read
+// its HTML: the preview above a reply, and the quote the reply itself carries to other clients.
+test.describe('Replying to a spoiler', () => {
+  test.skip(!session.available, 'needs a homeserver');
+
+  test('keeps its text out of the reply preview and out of the sent reply', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const room = await seedFormattedRoom(request, hs, 'spoiler-reply');
+    const secret = 'the butler did it';
+    const answer = `no way ${testResourceId('run')}`;
+    await signInAndOpen(page, room);
+
+    const composer = page.getByTestId('composer-input');
+    await composer.fill(`/spoiler ${secret}`);
+    await composer.press('Enter');
+    const spoiler = page.locator('.scroll .msg[data-mid]', {
+      has: page.locator('.mx-spoiler'),
+    });
+    await waitForSent(spoiler.first());
+
+    await clickRowToolbar(
+      spoiler.first(),
+      spoiler.first().getByRole('button', { name: 'Reply', exact: true }),
+    );
+    const banner = page.locator('.composer__banner');
+    await expect(banner).toContainText('Replying to');
+    await expect(banner).not.toContainText('butler');
+    await composer.fill(answer);
+    await composer.press('Enter');
+
+    const reply = page.locator('.scroll .msg[data-mid]', { hasText: answer });
+    await waitForSent(reply.first());
+    const preview = reply.first().locator('trn-message-reply-preview');
+    await expect(preview).toContainText('Spoiler');
+    await expect(preview).not.toContainText('butler');
+
+    const replyId = await reply.first().getAttribute('data-mid');
+    const sent = (await request
+      .get(
+        `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(room.roomId)}/event/${encodeURIComponent(replyId ?? '')}`,
+        { headers: { Authorization: `Bearer ${room.account.accessToken}` } },
+      )
+      .then((response) => response.json())) as {
+      content: { body: string; formatted_body: string };
+    };
+    expect(sent.content.body).toContain('Spoiler');
+    expect(sent.content.body).toContain(answer);
+    expect(sent.content.body).not.toContain('butler');
+    expect(sent.content.formatted_body).toContain('<mx-reply>');
+    expect(sent.content.formatted_body).not.toContain('butler');
   });
 });

@@ -37,6 +37,7 @@ import {
   isDisplayableMessage,
   RoomEncryptionFlags,
 } from '@trinity/util/matrix';
+import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import {
   resolveShieldsInto,
   resolvedShields,
@@ -97,6 +98,7 @@ const FUTURE_TIMESTAMP_TOLERANCE_MS = 5 * 60_000;
 @Injectable()
 export class ThreadsService {
   private readonly mediaPipeline = inject(MediaPipeline);
+  private readonly spoiler = inject(SPOILER_LABEL);
   // Its emoticons() map is filled only while the rooms page subscribes run(); else it is empty.
   private readonly packs = inject(ImagePackEditorService);
   private readonly drafts = inject(DraftStoreService);
@@ -742,6 +744,7 @@ export class ThreadsService {
           shield,
           roomEncrypted,
           this.mediaPipeline,
+          this.spoiler,
         );
         if (!view) {
           // Replies are filtered to displayable messages; the root is whatever event the

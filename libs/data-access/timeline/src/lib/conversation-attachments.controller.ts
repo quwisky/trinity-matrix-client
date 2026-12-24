@@ -26,6 +26,7 @@ import {
   isRoomEncrypted,
   validReplacement,
 } from '@trinity/util/matrix';
+import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import type { ConversationKey } from './conversation-messages';
 import type { MessageShield } from './message-presentation';
 import { projectMessage } from './project-message';
@@ -148,6 +149,7 @@ const isLinks = (item: Held): item is LinkItem => 'urls' in item;
 @Injectable()
 export class ConversationAttachmentsController {
   private readonly pipeline = inject(MediaPipeline);
+  private readonly spoiler = inject(SPOILER_LABEL);
   /** Attachments and messages with links together, each kind newest first. */
   private readonly held = signal<readonly Held[]>([]);
   private readonly files: Lane = {
@@ -648,6 +650,7 @@ export class ConversationAttachmentsController {
         shieldFor(event, shown) ?? shownShield(shown),
         encrypted,
         this.pipeline,
+        this.spoiler,
       );
       if (!view || this.redacted.has(view.id)) continue;
       if (linksOnly && view.media) continue;

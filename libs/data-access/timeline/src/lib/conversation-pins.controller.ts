@@ -17,6 +17,7 @@ import {
   messagePreview,
   RoomEncryptionFlags,
 } from '@trinity/util/matrix';
+import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import { unencryptedShieldFor } from './shields';
 import type { ConversationKey } from './conversation-messages';
 import type {
@@ -57,6 +58,7 @@ export const CONVERSATION_PIN_POLICY =
 @Injectable()
 export class ConversationPinsController implements ConversationPins {
   private readonly policy = inject(CONVERSATION_PIN_POLICY);
+  private readonly spoiler = inject(SPOILER_LABEL);
   private readonly pinnedEventIds = signal<readonly string[]>([]);
   /** The room's `pinned` array exactly as read, so writes keep entries the display list drops. */
   private rawPinned: readonly unknown[] = [];
@@ -320,7 +322,7 @@ export class ConversationPinsController implements ConversationPins {
           senderName: room.getMember(sender)?.name ?? sender,
           senderAvatarMxc: room.getMember(sender)?.getMxcAvatarUrl() ?? null,
           // The pin's shield marks unencrypted text, so the text itself stays readable.
-          body: messagePreview(event),
+          body: messagePreview(event, undefined, this.spoiler),
           ts: event.getTs(),
           shield: unencryptedShield(event),
         }),

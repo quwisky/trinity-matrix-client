@@ -163,11 +163,6 @@ export class ScheduledMessagesComponent {
       });
   }
 
-  /** Stands in for the text of a spoiler a reply answers. */
-  protected spoilerLabel(): string {
-    return this.translate('composer.spoiler.bar');
-  }
-
   protected refreshOpenRoom(): void {
     const key = this.key();
     if (key && document.visibilityState === 'visible') this.refresh(key);

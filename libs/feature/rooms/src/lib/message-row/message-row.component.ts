@@ -38,7 +38,8 @@ import {
 } from '../message-toolbar/message-toolbar.component';
 import { TrnTooltip } from '@trinity/components/generic-content';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
-import { commonTranslator } from '@trinity/runtime/i18n';
+import { commonTranslator, SPOILER_LABEL } from '@trinity/runtime/i18n';
+import { spoilerSafeShownText } from '@trinity/util/matrix';
 import {
   TimelineAvatarPresencePreference,
   TimelineMessageWidthPreference,
@@ -202,6 +203,7 @@ let nextBodyId = 0;
 export class MessageRowComponent {
   /** Timestamps go through the app-wide format preference, never a DatePipe. */
   readonly fmt = inject(DateTimeFormatService);
+  private readonly spoiler = inject(SPOILER_LABEL);
 
   /** Phones and tablets use the action sheet and do not render the desktop toolbar. */
   readonly mobileActions = isMobileOs();
@@ -763,8 +765,13 @@ export class MessageRowComponent {
     const body =
       r.kind === 'location' && !r.body?.trim()
         ? this.translate()('composer.location.shared')
-        : r.body;
-    const text = (body ?? '').trim().replace(/\s+/g, ' ');
+        : // The name is read out unasked, so it does not say what a spoiler hides.
+          spoilerSafeShownText(
+            r.body ?? '',
+            r.media ? r.captionHtml : r.html,
+            this.spoiler,
+          );
+    const text = body.trim().replace(/\s+/g, ' ');
     const excerpt = text.length > 80 ? `${text.slice(0, 80)}…` : text;
     const head = [r.senderName, this.fmt.dateTime(r.timestamp)]
       .filter(Boolean)

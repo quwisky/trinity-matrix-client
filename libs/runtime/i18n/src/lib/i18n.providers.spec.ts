@@ -8,6 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { TRANSLOCO_CONFIG, TranslocoService } from '@jsverse/transloco';
 
 import { provideTrinityI18n, resolveI18nScopes } from './i18n.providers';
+import { SPOILER_LABEL } from './spoiler-label';
 
 const languages = [
   { tag: 'en', endonym: 'English' },
@@ -49,6 +50,18 @@ const quoted = 'probe.quoted';
 const kind = 'probe.kind';
 
 describe('provideTrinityI18n', () => {
+  it('words a spoiler in the active language, and in English without translations', () => {
+    expect(TestBed.inject(SPOILER_LABEL)('why')).toBe('Spoiler: why');
+    TestBed.resetTestingModule();
+    activateGerman({
+      spoiler: { label: 'Verdeckt', labelReason: 'Verdeckt: {reason}' },
+    });
+    const label = TestBed.inject(SPOILER_LABEL);
+
+    expect(label(null)).toBe('Verdeckt');
+    expect(label('why')).toBe('Verdeckt: why');
+  });
+
   it('formats plurals without evaluating code, as the CSP forbids it', () => {
     const transloco = activateGerman({
       probe: { items: '{count, plural, one {# Ding} other {# Dinge}}' },

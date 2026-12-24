@@ -17,6 +17,8 @@ import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
 export function timelineEvent(over: {
   type?: string;
   body?: string;
+  /** Its `formatted_body`. */
+  html?: string;
   redacted?: boolean;
   decryptionFailure?: boolean;
   encrypted?: boolean;
@@ -28,7 +30,7 @@ export function timelineEvent(over: {
   /** The sender's own edit of the message. */
   edit?: { body: string; encrypted?: boolean; ts?: number };
 }) {
-  const own = { body: over.body ?? '' };
+  const own = { body: over.body ?? '', formatted_body: over.html };
   const sender = over.edit ? '@a:hs' : '@m:hs';
   const editContent = {
     'm.new_content': { body: over.edit?.body ?? over.editedByOther },

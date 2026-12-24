@@ -45,7 +45,7 @@
                     reply.quoted
                       ? t('replyingTo', {
                           sender: reply.quoted.sender,
-                          snippet: reply.quoted.snippet ?? spoilerLabel(),
+                          snippet: reply.quoted.snippet,
                         })
                       : t('replyingToUnknown')
                   }}</span

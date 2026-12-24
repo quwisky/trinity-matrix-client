@@ -65,3 +65,28 @@ describe('normalizeNotificationEvent for a call event', () => {
     ).toMatchObject({ direct: false });
   });
 });
+
+describe('normalizeNotificationEvent for a spoiler', () => {
+  it('reads it as its label, not its text', () => {
+    const content = {
+      body: 'who? the butler did it',
+      format: 'org.matrix.custom.html',
+      formatted_body:
+        'who? <span data-mx-spoiler="the ending">the butler did it</span>',
+    };
+    const event = {
+      getSender: () => '@alice:hs',
+      sender: { name: 'Alice' },
+      getId: () => '$spoiler',
+      getType: () => 'm.room.message',
+      getOriginalContent: () => content,
+      isRedacted: () => false,
+      replacingEvent: () => null,
+      isEncrypted: () => true,
+    } as unknown as MatrixEvent;
+
+    expect(
+      normalizeNotificationEvent('a', event, room, true, translate),
+    ).toMatchObject({ body: 'who? Spoiler: the ending', kind: 'message' });
+  });
+});

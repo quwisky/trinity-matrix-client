@@ -224,6 +224,48 @@ describe('ConversationSearchController older messages', () => {
     expect(service.searchOlder('x').state).toBe('done');
   });
 
+  it('neither matches nor shows what a spoiler hides', async () => {
+    const hidden = {
+      body: 'who? the butler did it',
+      formatted_body: 'who? <span data-mx-spoiler>the butler did it</span>',
+    };
+    const target = room(KEY.roomId, true, [
+      {
+        getId: () => '$live',
+        getType: () => EventType.RoomMessage,
+        isState: () => false,
+        isEncrypted: () => false,
+        status: null,
+        getSender: () => '@alice:hs',
+        getTs: () => 1,
+        getContent: () => hidden,
+        getOriginalContent: () => hidden,
+        isRedacted: () => false,
+        replacingEvent: () => null,
+        isDecryptionFailure: () => false,
+        isRelation: () => false,
+      },
+    ]);
+    rooms.set(KEY.roomId, target);
+    const service = setup();
+    service.attach(KEY, client);
+    service.startOlderSearch();
+    await flush();
+    const [scan] = FakeScan.instances;
+    scan.records.set([
+      record({
+        eventId: '$old',
+        body: hidden.body,
+        spoilerHtml: hidden.formatted_body,
+      }),
+    ]);
+
+    expect(service.searchOlder('butler').hits).toEqual([]);
+    expect(service.searchLoaded('butler').hits).toEqual([]);
+    expect(service.searchOlder('who').hits[0].body).toBe('who? Spoiler');
+    expect(service.searchLoaded('who').hits[0].body).toBe('who? Spoiler');
+  });
+
   it('finds records by query and sender, newest first, as the loaded search builds hits', async () => {
     const long = `${'a '.repeat(80)}needle${' b'.repeat(80)}`;
     const target = room(KEY.roomId, true, [
