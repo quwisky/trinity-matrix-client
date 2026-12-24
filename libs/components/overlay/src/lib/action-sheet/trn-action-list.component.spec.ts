@@ -321,6 +321,28 @@ describe('TrnActionListComponent', () => {
       expect(screen.getByTestId('row-archive')).toBeDisabled();
     });
 
+    it('says whether a toggle row is on, and nothing for a row that is no toggle', () => {
+      media.narrow = true;
+      surfaces.openActions({
+        buttons: [
+          { text: 'Bold', testId: 'row-on', pressed: true },
+          { text: 'Italic', testId: 'row-off', pressed: false },
+          { text: 'Link', testId: 'row-plain' },
+        ],
+      });
+      tick();
+
+      const on = screen.getByTestId('row-on');
+      expect(on.getAttribute('aria-pressed')).toBe('true');
+      expect(on.querySelector('trn-icon[name=check]')).not.toBeNull();
+      const off = screen.getByTestId('row-off');
+      expect(off.getAttribute('aria-pressed')).toBe('false');
+      expect(off.querySelector('trn-icon')).toBeNull();
+      expect(screen.getByTestId('row-plain').hasAttribute('aria-pressed')).toBe(
+        false,
+      );
+    });
+
     it('centres and bolds the Cancel row, with no icon column', () => {
       media.narrow = true;
       surfaces.openActions(data());

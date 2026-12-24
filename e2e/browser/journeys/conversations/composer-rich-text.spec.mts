@@ -109,6 +109,18 @@ test.describe('Rich-text composer', () => {
     await page.keyboard.type('Hello ');
     await page.keyboard.press('ControlOrMeta+b');
     await page.keyboard.type('bold');
+    // The Format menu says which formats are on at the caret.
+    await page.getByTestId('composer-format').click();
+    await expect(page.getByTestId('format-bold')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(page.getByTestId('format-italic')).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    await page.keyboard.press('Escape');
+    await editor.focus();
     await page.keyboard.press('ControlOrMeta+b');
     await page.keyboard.type(` @${memberName.slice(0, 5)}`);
     const menu = page.getByTestId('mention-autocomplete');

@@ -48,6 +48,11 @@ export interface ActionSheetButton {
   separatorBefore?: boolean;
   /** Start a new card on a phone sheet; a menu or desktop sheet draws nothing for it. */
   cardBefore?: boolean;
+  /**
+   * The row is a toggle, and whether it is on: a sheet row says so (`aria-pressed`) and shows
+   * a trailing check while on. A menu draws nothing for it.
+   */
+  pressed?: boolean;
   /** The row opens another sheet; a phone sheet marks it with a trailing chevron. */
   submenu?: boolean;
   /** A phone sheet shows this row as the last quick-reaction tile; elsewhere it stays a row. */

@@ -535,6 +535,7 @@ export class MessageComposerComponent {
       if (signedIn()) this.runtime?.keepDraft({ accountId, roomId }, caption);
     };
   }
+  protected readonly readActiveFormats = () => this.field.activeFormats();
   protected openFormatSheet(): void {
     this.formatMenu()?.openMobileSheet();
   }

@@ -3,8 +3,16 @@ import { type Node as PMNode } from 'prosemirror-model';
 import { TextSelection } from 'prosemirror-state';
 import { type EditorView } from 'prosemirror-view';
 import { type FormatAction } from '@trinity/util/matrix';
-import { type ComposerField, type FieldSelection } from '../composer-field';
-import { formatCommand, inFirstParagraph } from './rich-text-commands';
+import {
+  type ActiveFormats,
+  type ComposerField,
+  type FieldSelection,
+} from '../composer-field';
+import {
+  activeFormats,
+  formatCommand,
+  inFirstParagraph,
+} from './rich-text-commands';
 
 /** A document's text, and the document position of each offset into it. */
 interface Projection {
@@ -97,6 +105,10 @@ export class RichTextField implements ComposerField {
       tr.setSelection(TextSelection.create(tr.doc, from + insert.length)),
     );
     this.view.focus();
+  }
+
+  activeFormats(): ActiveFormats {
+    return activeFormats(this.view.state);
   }
 
   format(action: FormatAction): void {

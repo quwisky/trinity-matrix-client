@@ -159,6 +159,31 @@ const FORMAT_COMMANDS: Record<
   tasklist: (state) => FORMAT_COMMANDS.list(state),
 };
 
+function hasMark(state: EditorState, type: MarkType): boolean {
+  const { from, to, $from, empty } = state.selection;
+  return empty
+    ? !!type.isInSet(state.storedMarks ?? $from.marks())
+    : state.doc.rangeHasMark(from, to, type);
+}
+
+/**
+ * Whether each format {@link formatCommand} would take off again is on at the selection. Link
+ * and task list have no entry: one asks for an address, the other makes a plain list.
+ */
+export function activeFormats(
+  state: EditorState,
+): Partial<Record<FormatAction, boolean>> {
+  return {
+    bold: hasMark(state, marks.strong),
+    italic: hasMark(state, marks.em),
+    strike: hasMark(state, marks.strike),
+    code: hasMark(state, marks.code),
+    codeblock: isInside(state, nodes.code_block),
+    quote: isInside(state, nodes.blockquote),
+    list: isInside(state, nodes.bullet_list, nodes.ordered_list),
+  };
+}
+
 /** The command a toolbar action or formatting chord runs on the current selection. */
 export function formatCommand(action: Exclude<FormatAction, 'link'>): Command {
   return (state, dispatch, view) =>

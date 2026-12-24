@@ -1,5 +1,8 @@
 import { type FormatAction } from '@trinity/util/matrix';
 
+/** The toggle-type formats, and whether each is on. */
+export type ActiveFormats = Readonly<Partial<Record<FormatAction, boolean>>>;
+
 /** A selection in a field's text: `start === end` is a caret. */
 export interface FieldSelection {
   readonly start: number;
@@ -22,6 +25,11 @@ export interface ComposerField {
   /** Whether a slash command typed at the caret would be read as one when sent. */
   canStartCommand(): boolean;
   hasFocus(): boolean;
+  /**
+   * Whether each toggle-type format is on at the selection, or null when the field cannot
+   * tell, as a markdown textarea cannot. An action that is not a toggle here has no entry.
+   */
+  activeFormats(): ActiveFormats | null;
   /** Apply a formatting action to the selection, and take focus. */
   format(action: FormatAction): void;
   /**

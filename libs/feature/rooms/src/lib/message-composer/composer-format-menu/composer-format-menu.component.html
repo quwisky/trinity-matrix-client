@@ -40,14 +40,30 @@
         data-testid="composer-format-menu"
       >
         @for (entry of entries(); track entry.action) {
-          <button
-            trnDropdownMenuItem
-            class="composer__format-item"
-            [attr.data-testid]="'format-' + entry.action"
-            (triggered)="choose(entry.action)"
-          >
-            <trn-icon [name]="entry.icon" />{{ entry.text }}
-          </button>
+          @let pressed = active()?.[entry.action];
+          @if (pressed === undefined) {
+            <button
+              trnDropdownMenuItem
+              class="composer__format-item"
+              [attr.data-testid]="'format-' + entry.action"
+              (triggered)="choose(entry.action)"
+            >
+              <trn-icon [name]="entry.icon" />{{ entry.text }}
+            </button>
+          } @else {
+            <!-- A toggle inside a menu is a checkbox item: `aria-pressed` is not allowed on one. -->
+            <button
+              trnDropdownMenuCheckbox
+              class="composer__format-item"
+              [checked]="pressed"
+              [keepOpen]="false"
+              [attr.data-testid]="'format-' + entry.action"
+              (triggered)="choose(entry.action)"
+            >
+              <trn-icon [name]="entry.icon" />{{ entry.text }}
+              <trn-dropdown-menu-checkbox-indicator />
+            </button>
+          }
         }
         <button
           trnDropdownMenuItem
