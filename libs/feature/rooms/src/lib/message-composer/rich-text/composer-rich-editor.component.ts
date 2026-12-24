@@ -26,7 +26,7 @@ import {
 } from './rich-text-commands';
 import { RichTextField } from './rich-text-field';
 import { parseMarkdown, serializeMarkdown } from './rich-text-markdown';
-import { SAFE_LINK } from './rich-text-schema';
+import { linkHref, SAFE_LINK } from './rich-text-schema';
 
 /** A change the user made in the rich editor. */
 export interface RichTextChange {
@@ -187,8 +187,7 @@ export class ComposerRichEditorComponent {
       )
       .subscribe((answer) => {
         if (answer !== null) {
-          // A space would end the address where it is sent.
-          const href = answer.trim().replace(/\s/g, '%20');
+          const href = linkHref(answer);
           // An address a message may not carry is refused, not turned into a web address.
           const refused = /^(javascript|data|vbscript|file|blob):/i.test(href);
           // Anything without a scheme a message may carry is read as a web address: `example.org`.

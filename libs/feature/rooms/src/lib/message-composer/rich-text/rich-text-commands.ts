@@ -32,7 +32,7 @@ import {
   TextSelection,
 } from 'prosemirror-state';
 import { type FormatAction } from '@trinity/util/matrix';
-import { richTextSchema as schema } from './rich-text-schema';
+import { listStart, richTextSchema as schema } from './rich-text-schema';
 
 /** Typed by name: the schema's own maps are index signatures. */
 const nodes = schema.nodes as Record<
@@ -220,7 +220,7 @@ export function richTextPlugins(): Plugin[] {
         wrappingInputRule(
           /^(\d{1,9})\.\s$/,
           nodes.ordered_list,
-          (match) => ({ order: Number(match[1]) }),
+          (match) => ({ order: listStart(match[1], 1) }),
           (match, node) =>
             node.childCount + Number(node.attrs['order']) === Number(match[1]),
         ),

@@ -4,6 +4,19 @@ import { schema as markdownSchema } from 'prosemirror-markdown';
 /** Addresses a link may carry; anything else is dropped on paste and refused by the link action. */
 export const SAFE_LINK = /^(https?:|mailto:|matrix:)/i;
 
+/** A link's address as a message can carry it: a space would end it where it is sent. */
+export const linkHref = (href: string) => href.trim().replace(/\s/g, '%20');
+
+/**
+ * A numbered list's first number as markdown can write it: a whole number, small enough that
+ * the last of its `items` still has at most nine digits.
+ */
+export function listStart(value: unknown, items: number): number {
+  const start = Math.trunc(Number(value));
+  if (!Number.isFinite(start)) return 1;
+  return Math.max(0, Math.min(start, 999_999_999 - items));
+}
+
 /**
  * What the rich composer can show as formatting. Everything else a message may hold (a
  * heading, a table, a task list, HTML) lives in a `raw_block`: its markdown source, shown and
@@ -17,6 +30,18 @@ export const richTextSchema: Schema = new Schema({
     .update('ordered_list', {
       ...markdownSchema.spec.nodes.get('ordered_list'),
       attrs: { order: { default: 1 }, tight: { default: true } },
+      parseDOM: [
+        {
+          tag: 'ol',
+          getAttrs: (dom) => ({
+            order: listStart(
+              dom.getAttribute('start') ?? 1,
+              dom.children.length,
+            ),
+            tight: dom.hasAttribute('data-tight'),
+          }),
+        },
+      ],
     })
     .update('bullet_list', {
       ...markdownSchema.spec.nodes.get('bullet_list'),
@@ -39,7 +64,7 @@ export const richTextSchema: Schema = new Schema({
         {
           tag: 'a[href]',
           getAttrs: (dom) => {
-            const href = dom.getAttribute('href') ?? '';
+            const href = linkHref(dom.getAttribute('href') ?? '');
             return SAFE_LINK.test(href) ? { href, title: null } : false;
           },
         },

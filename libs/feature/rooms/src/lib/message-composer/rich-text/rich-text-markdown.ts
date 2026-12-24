@@ -1,4 +1,4 @@
-import type { Token, Tokens } from 'marked';
+import type { Tokens } from 'marked';
 import {
   defaultMarkdownSerializer,
   MarkdownSerializer,
@@ -9,7 +9,8 @@ import {
   lexMarkdownInline,
   renderMarkdown,
 } from '@trinity/util/matrix';
-import { richTextSchema as schema, SAFE_LINK } from './rich-text-schema';
+import { block, pushText } from './rich-text-reader';
+import { listStart, richTextSchema as schema } from './rich-text-schema';
 
 /** Where a top-level block came from in the markdown it was read from. */
 interface Origin {
@@ -51,12 +52,17 @@ const SYNTAX = /[\\`*_[\]<>&~|#+=-]|(?<=^\d{1,9})[.)]|:(?=\/\/)|(?<=www)\.|@/gi;
 // Stands for a backslash while a block is written, so that each can be found afterwards.
 const ESCAPE = '\uE100';
 
+/** What is written for a backslash: {@link ESCAPE}, unless the text itself holds one. */
+let backslash = ESCAPE;
+/** Give every `[` a backslash, whatever the plan: see {@link writeDocument}. */
+let closingBrackets = false;
+
 const escapeText = (text: string) =>
   text.replace(SYNTAX, (char) => {
     const index = seen++;
-    if (!plan(index)) return char;
+    if (!plan(index) && !(closingBrackets && char === '[')) return char;
     escapes.push({ index, at: -1 });
-    return ESCAPE + char;
+    return backslash + char;
   });
 
 /**
@@ -129,10 +135,16 @@ function render(node: PMNode, escape: EscapePlan, unlink = false): string {
   seen = 0;
   escapes = [];
   unlinking = unlink;
+  // Text that holds the stand-in character itself is written with real backslashes and no
+  // record of where they went: `unabsorbed` then frees nothing, and a block that needed it
+  // ends fully escaped.
+  const tracked = !node.textContent.includes(ESCAPE);
+  backslash = tracked ? ESCAPE : '\\';
   const marked = serializer.serialize(schema.node('doc', null, [node]));
-  // shortcut: text that holds the stand-in character itself is written without the record of
-  // where its backslashes went, so `unabsorbed` cannot help it. It is a private-use character.
-  if (node.textContent.includes(ESCAPE)) escapes = [];
+  if (!tracked) {
+    escapes = [];
+    return trimEnd(marked);
+  }
   let at = -1;
   for (const escape of escapes) {
     at = marked.indexOf(ESCAPE, at + 1);
@@ -337,7 +349,10 @@ function makeSendable(node: PMNode): PMNode {
     return plain;
   });
   const tight = plainItems && (!!node.attrs['tight'] || nodes.length < 2);
-  return settled.type.create({ ...node.attrs, tight }, settled.content);
+  const attrs = { ...node.attrs, tight };
+  if ('order' in attrs)
+    attrs['order'] = listStart(attrs['order'], nodes.length);
+  return settled.type.create(attrs, settled.content);
 }
 
 /** The one block `markdown` is read as, or null. */
@@ -381,6 +396,10 @@ interface Written {
   /** Which of the block's syntax characters got a backslash, and how many it has. */
   readonly escape: EscapePlan;
   readonly count: number;
+  /** What was written, which is not always the block: see {@link plainer}. */
+  readonly node: PMNode;
+  /** Addresses were given backslashes too. */
+  readonly unlinked?: boolean;
 }
 
 /** Markdown for an edited block, by block: nodes an edit did not reach keep theirs. */
@@ -392,7 +411,7 @@ function write(original: PMNode): Written {
   let result = written.get(original);
   if (!result) {
     const node = sendable(original);
-    const asIs = { exact: true, escape: () => false, count: 0 };
+    const asIs = { exact: true, escape: () => false, count: 0, node };
     result =
       node.type.name === 'raw_block'
         ? { ...asIs, markdown: render(node, () => false) }
@@ -407,7 +426,8 @@ function write(original: PMNode): Written {
 }
 
 /**
- * Whether an edited block is sent exactly as the editor shows it. The known exceptions are
+ * A seam for the tests, which have no other way to see that a block was not written as
+ * shown. Whether an edited block is sent exactly as the editor shows it. The known exceptions are
  * formatting markdown cannot place (bold that ends in punctuation and runs into a word) and
  * formatting on part of an address, which is dropped.
  */
@@ -448,7 +468,7 @@ function composed(node: PMNode): Written {
   };
   const markdown = render(node, escape);
   return readBlock(markdown)?.eq(node) && sameText(markdown, node)
-    ? { markdown, exact: true, escape, count }
+    ? { markdown, exact: true, escape, count, node }
     : leastEscaped(node);
 }
 
@@ -466,7 +486,7 @@ function leastEscaped(node: PMNode): Written {
   const plain = render(node, () => false);
   const count = seen;
   if (exactly(plain) && sameText(plain, node)) {
-    return { markdown: plain, exact: true, escape: () => false, count };
+    return { markdown: plain, exact: true, escape: () => false, count, node };
   }
   // Everything escaped, except what the engine would read into an address.
   const bare = unabsorbed(node);
@@ -498,14 +518,20 @@ function leastEscaped(node: PMNode): Written {
     const exact = reads === exactly;
     // The rendered text is compared once, not per try: it is the slow check.
     return sameText(least, node)
-      ? { markdown: least, exact, escape, count }
+      ? { markdown: least, exact, escape, count, node }
       : {
           markdown: escaped,
           exact,
           escape: (index) => !bare.has(index),
           count,
+          node,
         };
   }
+  // Bold, italic or strikethrough whose symbols the engine does not read where they stand
+  // (next to an emoji, or to a character that needs a backslash): the text without that
+  // formatting is closer to what the editor shows than the text with stars in it.
+  const plainText = plainer(node);
+  if (!plainText.eq(node)) return { ...leastEscaped(plainText), exact: false };
   // Nothing read back as this block. Everything is escaped, addresses too: they are sent as
   // text, not links, and nothing typed is lost or turned into formatting.
   return {
@@ -513,7 +539,34 @@ function leastEscaped(node: PMNode): Written {
     exact: false,
     escape: () => true,
     count: seen,
+    node,
+    unlinked: true,
   };
+}
+
+/** The block without bold, italic and strikethrough. */
+function plainer(node: PMNode): PMNode {
+  if (node.isText) {
+    return node.mark(
+      TIGHT_MARKS.reduce(
+        (marks, name) => schema.marks[name].removeFromSet(marks),
+        node.marks,
+      ),
+    );
+  }
+  if (node.isLeaf) return node;
+  const nodes: PMNode[] = [];
+  node.forEach((child) => nodes.push(plainer(child)));
+  return node.copy(Fragment.from(nodes));
+}
+
+/** A code fence that nothing closes: whatever follows it would be read as its code. */
+function isOpenFence(source: string): boolean {
+  const lines = trimEnd(source).split('\n');
+  const fence = /^ {0,3}(`{3,}|~{3,})/.exec(lines[0])?.[1];
+  if (!fence) return false;
+  const closing = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`);
+  return lines.length < 2 || !closing.test(lines[lines.length - 1]);
 }
 
 // The marker of a list written at the left edge, as ` - a` and `-\ta` also are.
@@ -523,10 +576,26 @@ const bulletOf = (node: PMNode | null | undefined, text: string) =>
     ? BULLET.exec(text)?.[1]
     : undefined;
 
+/** A written block again, with a backslash before every `[`. */
+function rewrite(block: Written): string {
+  if (!block.markdown.includes('[')) return block.markdown;
+  closingBrackets = true;
+  try {
+    return render(block.node, block.escape, block.unlinked);
+  } finally {
+    closingBrackets = false;
+  }
+}
+
+/**
+ * `brackets`: the message defines link references (`[1]: https://…`), which turn a later
+ * `[1]` into a link, so every `[` typed as text gets a backslash.
+ */
 function writeDocument(
   doc: PMNode,
   fresh: PMNode | undefined,
   asTyped: boolean,
+  brackets = false,
 ) {
   let out = '';
   let previous: Origin | undefined;
@@ -539,11 +608,18 @@ function writeDocument(
     if (origin && index > 0 && !follows && /^(?: {4}|\t)/.test(origin.source)) {
       origin = undefined;
     }
+    // A fence left open ended the message when it was read. With a block after it now, it is
+    // written again, closed.
+    if (origin && index < doc.childCount - 1 && isOpenFence(origin.source)) {
+      origin = undefined;
+    }
     let text = origin
       ? origin.source
       : asTyped
         ? render(sendable(node), () => false)
-        : write(node).markdown;
+        : brackets
+          ? rewrite(write(node))
+          : write(node).markdown;
     if (!origin && node.type.name === 'bullet_list') {
       // A list straight after another would be read as one list; a different marker keeps
       // them two.
@@ -585,150 +661,18 @@ export function serializeMarkdown(
     const typed = writeDocument(doc, fresh, true);
     if (literal(typed)) return typed;
   }
-  return writeDocument(doc, fresh, false);
+  const markdown = writeDocument(doc, fresh, false);
+  // The engine's block tokens carry the references the message defines.
+  const defines =
+    /^ {0,3}\[[^\]]+\]:/m.test(markdown) &&
+    Object.keys((lexMarkdown(markdown) as { links?: object }).links ?? {})
+      .length > 0;
+  return defines ? writeDocument(doc, fresh, false, true) : markdown;
 }
 
 function rawBlock(source: string): PMNode {
   const body = trimEnd(source);
   return schema.node('raw_block', null, body ? schema.text(body) : []);
-}
-
-/** Append text, merging it into a preceding run with the same marks. */
-function pushText(out: PMNode[], text: string, marks: readonly Mark[]): void {
-  if (!text) return;
-  const last = out.at(-1);
-  if (last?.isText && Mark.sameSet(last.marks, marks)) {
-    out[out.length - 1] = schema.text((last.text ?? '') + text, marks);
-  } else {
-    out.push(schema.text(text, marks));
-  }
-}
-
-/** `&amp;` and its kind as the characters a message shows for them. */
-function decodeEntities(text: string): string {
-  if (!text.includes('&')) return text;
-  const decoder = document.createElement('textarea');
-  decoder.innerHTML = text;
-  return decoder.value;
-}
-
-/** Inline tokens as nodes, or null when one of them is nothing the schema can show. */
-function inline(
-  tokens: readonly Token[],
-  marks: readonly Mark[],
-  out: PMNode[] = [],
-): PMNode[] | null {
-  const marked = (name: string, attrs?: Record<string, unknown>) =>
-    schema.mark(name, attrs).addToSet(marks);
-  for (const token of tokens) {
-    let ok: unknown = true;
-    switch (token.type) {
-      case 'text':
-        pushText(out, decodeEntities((token as Tokens.Text).text), marks);
-        break;
-      case 'escape':
-        pushText(out, (token as Tokens.Escape).text, marks);
-        break;
-      case 'codespan':
-        pushText(out, (token as Tokens.Codespan).text, marked('code'));
-        break;
-      case 'br':
-        out.push(schema.node('hard_break'));
-        break;
-      case 'strong':
-        ok = inline((token as Tokens.Strong).tokens, marked('strong'), out);
-        break;
-      case 'em':
-        ok = inline((token as Tokens.Em).tokens, marked('em'), out);
-        break;
-      case 'del':
-        ok = inline((token as Tokens.Del).tokens, marked('strike'), out);
-        break;
-      case 'link': {
-        const link = token as Tokens.Link;
-        if (!/^[[<]/.test(link.raw)) {
-          // A bare address stays the text it was typed as.
-          pushText(out, link.raw, marked('address', { href: link.href }));
-        } else if (SAFE_LINK.test(link.href)) {
-          const mark = marked('link', {
-            href: link.href,
-            title: link.title ?? null,
-          });
-          ok = inline(link.tokens, mark, out);
-        } else {
-          ok = null;
-        }
-        break;
-      }
-      default:
-        ok = null;
-    }
-    if (!ok) return null;
-  }
-  return out;
-}
-
-function blocks(tokens: readonly Token[]): PMNode[] | null {
-  const out: PMNode[] = [];
-  for (const token of tokens) {
-    if (token.type === 'space') continue;
-    const node = block(token);
-    if (!node) return null;
-    out.push(node);
-  }
-  return out;
-}
-
-function listItem(item: Tokens.ListItem): PMNode | null {
-  if (item.task) return null;
-  const content = blocks(item.tokens);
-  if (!content) return null;
-  return schema.node(
-    'list_item',
-    null,
-    content.length ? content : [schema.node('paragraph')],
-  );
-}
-
-/** A block token as a node, or null when it is nothing the schema can show. */
-function block(token: Token): PMNode | null {
-  switch (token.type) {
-    case 'paragraph':
-    case 'text': {
-      const text = token as Tokens.Paragraph | Tokens.Text;
-      const content = inline(text.tokens ?? [text], Mark.none);
-      return content && schema.node('paragraph', null, content);
-    }
-    case 'code': {
-      const code = token as Tokens.Code;
-      return schema.node(
-        'code_block',
-        { params: code.lang ?? '' },
-        code.text ? schema.text(code.text) : [],
-      );
-    }
-    case 'blockquote': {
-      const content = blocks((token as Tokens.Blockquote).tokens);
-      return content?.length ? schema.node('blockquote', null, content) : null;
-    }
-    case 'list': {
-      const list = token as Tokens.List;
-      const items = list.items.map(listItem);
-      if (items.includes(null)) return null;
-      return list.ordered
-        ? schema.node(
-            'ordered_list',
-            {
-              order: typeof list.start === 'number' ? list.start : 1,
-              tight: !list.loose,
-            },
-            items as PMNode[],
-          )
-        : schema.node('bullet_list', { tight: !list.loose }, items as PMNode[]);
-    }
-    default:
-      return null;
-  }
 }
 
 interface SourceBlock {

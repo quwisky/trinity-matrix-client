@@ -1,4 +1,7 @@
-import { type Node as PMNode } from 'prosemirror-model';
+import {
+  DOMParser as PMDOMParser,
+  type Node as PMNode,
+} from 'prosemirror-model';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   lexMarkdown,
@@ -682,11 +685,49 @@ const TYPED: readonly (readonly [
     'markdown cannot format part of a written-out address; the address is sent whole, without it',
   ],
   [
+    'bold on only an emoji before a word',
+    [para(text('🎉', 'strong'), 'x *y*')],
+    '🎉x \\*y*',
+    '<p>🎉x *y*</p>',
+    'the engine does not read ** between an emoji and a letter; sent without the bold',
+  ],
+  [
+    'bold ending in an emoji before a word, beside an address',
+    [para(text('done 🎉', 'strong'), 'now https://x.org/a_b')],
+    'done 🎉now https://x.org/a_b',
+    '<p>done 🎉now <a href="https://x.org/a_b">https://x.org/a_b</a></p>',
+    'the engine does not read ** between an emoji and a letter; sent without the bold',
+  ],
+  [
+    'bold on a character that needs a backslash',
+    [para('é', text('&', 'strong'), 'amp; ', text('kept?', 'em'))],
+    'é\\&amp; kept?',
+    '<p>é&amp;amp; kept?</p>',
+    'the engine does not read ** before a backslash here; the block is sent without bold or italic',
+  ],
+  [
+    'the stand-in character in text',
+    [para('a  *x* b https://x.org/a_b')],
+    'a  \\*x* b https://x.org/a_b',
+    '<p>a  *x* b <a href="https://x.org/a_b">https://x.org/a_b</a></p>',
+  ],
+  [
+    'numbered list near the largest number',
+    [
+      schema.node('ordered_list', { order: 999999999 }, [
+        item(para('a')),
+        item(para('b')),
+      ]),
+    ],
+    '999999997. a\n999999998. b',
+    '<ol start="999999997">\n<li>a</li>\n<li>b</li>\n</ol>',
+  ],
+  [
     'italic and bold overlapping inside a word',
     [para(text('ab', 'em'), text('cd', 'em', 'strong'), text('ef', 'strong'))],
-    '*ab**cd*****ef**',
-    '<p>*ab<strong>cd</strong>*<strong>ef</strong></p>',
-    'markdown cannot overlap italic and bold inside one word; sent with the symbols showing',
+    'abcdef',
+    '<p>abcdef</p>',
+    'markdown cannot overlap italic and bold inside one word; sent without them',
   ],
 ];
 
@@ -831,7 +872,7 @@ describe('addresses beside syntax, generated', () => {
     );
 
   /** What is wrong with how case `id` is sent, or nothing. */
-  function check(id: number): string[] {
+  function check(id: number) {
     const { typed, block, allowed } = build(id);
     const written = serializeMarkdown(schema.node('doc', null, [block]));
     const html = renderMarkdown(written).html;
@@ -853,7 +894,7 @@ describe('addresses beside syntax, generated', () => {
     const tags = [...sent.body.querySelectorAll('*')].map((el) => el.tagName);
     if (tags.some((tag) => !allowed.includes(tag))) wrong.push('elements');
     if (html.includes('%5C')) wrong.push('backslash in an address');
-    return wrong;
+    return { wrong: wrong.join(', '), sent: links(html), expected };
   }
 
   /** Cases that cannot be sent as shown, by what is wrong with them. */
@@ -870,8 +911,16 @@ describe('addresses beside syntax, generated', () => {
     let cases = 0;
     for (let id = 0; id < total; id += STEP) {
       cases++;
-      const wrong = check(id).join(', ');
+      const { wrong, sent, expected } = check(id);
       if (wrong) found[wrong] = (found[wrong] ?? 0) + 1;
+      if (wrong === 'links') {
+        // The known shape and nothing else: the address with `*` and `~` in it, and the
+        // only difference that its link is not sent.
+        expect(ADDRESSES[id % ADDRESSES.length]).toBe('https://x.org/a*b~c(d)');
+        expect(expected).toHaveLength(1);
+        expect(expected[0]).toMatch(/^https:\/\/x\.org\/a/);
+        expect(sent).toEqual([]);
+      }
     }
     expect(cases).toBe(Math.ceil(total / STEP));
     expect(found).toEqual(KNOWN);
@@ -907,6 +956,35 @@ describe('a message sent as typed', () => {
   });
 });
 
+describe('pasted content', () => {
+  beforeAll(() => loadMarkdownRenderer());
+  const pasted = (html: string) => {
+    const dom = new DOMParser().parseFromString(html, 'text/html').body;
+    return PMDOMParser.fromSchema(schema).parse(dom);
+  };
+
+  it('encodes the spaces in a link address, as the Link action does', () => {
+    const written = serializeMarkdown(
+      pasted('<p><a href="https://ok.example/x y">sp ace</a></p>'),
+    );
+    expect(written).toBe('[sp ace](https://ok.example/x%20y)');
+    expect(renderMarkdown(written).html).toContain(
+      '<a href="https://ok.example/x%20y">sp ace</a>',
+    );
+  });
+
+  it.each([
+    ['-5', '0. a'],
+    ['1.5', '1. a'],
+    ['abc', '1. a'],
+    ['7', '7. a'],
+  ])('reads a numbered list starting at %j as %j', (start, written) => {
+    expect(
+      serializeMarkdown(pasted(`<ol start="${start}"><li><p>a</p></li></ol>`)),
+    ).toBe(written);
+  });
+});
+
 describe('entities', () => {
   beforeAll(() => loadMarkdownRenderer());
 
@@ -919,6 +997,38 @@ describe('entities', () => {
 
 describe('a block whose neighbour changed', () => {
   beforeAll(() => loadMarkdownRenderer());
+
+  it('closes a loaded code fence that a typed paragraph now follows', () => {
+    const doc = parseMarkdown('```\ncode');
+    expect(serializeMarkdown(doc)).toBe('```\ncode');
+    const written = serializeMarkdown(
+      schema.node('doc', null, [doc.child(0), para('typed *x*')]),
+    );
+    expect(written).toBe('```\ncode\n```\n\ntyped \\*x*');
+    expect(renderMarkdown(written).html).toContain('<p>typed *x*</p>');
+  });
+
+  it.each([
+    ['a [x][1] b [1][] c', 'a \\[x]\\[1] b \\[1]\\[] c'],
+    ['see [1]', 'see \\[1]'],
+  ])(
+    'keeps typed %j text beside a loaded reference definition',
+    (typed, as) => {
+      const doc = parseMarkdown('[docs][1]\n\n[1]: https://example.org');
+      const blocks: PMNode[] = [];
+      doc.forEach((node) => blocks.push(node));
+      const written = serializeMarkdown(
+        schema.node('doc', null, [para(typed), ...blocks]),
+      );
+      expect(written).toBe(`${as}\n\n[docs][1]\n\n[1]: https://example.org`);
+      const sent = new DOMParser().parseFromString(
+        renderMarkdown(written).html,
+        'text/html',
+      );
+      expect(sent.querySelector('p')?.textContent).toBe(typed);
+      expect(sent.links).toHaveLength(1);
+    },
+  );
 
   it('writes an indented code block fenced when what it followed became a list', () => {
     const doc = parseMarkdown('text\n\n    code');

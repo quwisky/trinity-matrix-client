@@ -476,13 +476,21 @@ losing a draft. People receive what the editor shows, apart from the limits list
   inline code, are not sent.
 - Bold, italic or strikethrough that ends in punctuation directly before a letter, or starts
   with punctuation directly after one, is sent with a space there: **note:**this arrives as
-  **note:** this.
+  **note:** this. When it starts or ends in an emoji or a symbol such as `&` or `>` right
+  beside a letter, or italic and bold overlap inside one word, that paragraph, or the list
+  or quote it is in, is sent without bold, italic and strikethrough. No text is lost.
 - A web address you write out is sent whole and unformatted: bold, italic or a link on part of
   it is dropped. An address typed inside `<…>`, backticks or `[text](…)` is sent as that text,
-  not as a link. Italic and bold that overlap inside one word are sent with their symbols showing.
+  not as a link. So is an address containing `*` or `~` with the same symbol typed around it,
+  and an address directly followed by a code such as `&amp;`; in a list or a quote, so are the
+  other addresses in that list or quote.
+- In a draft that defines link references (a line such as `[1]: https://…`), a `[1]` you type
+  is sent as those characters, not as a link to it.
 - Headings, tables, task lists, images and HTML can't be edited as rich text. A draft or a
   message you edit that contains them shows that part as its Markdown, in a dashed box. You can
   change the text there, and it is sent as written.
+- A code block or an HTML comment that was never closed takes in what you type below it when
+  the draft is opened again, as it does in Markdown mode.
 - A message with Windows line endings, or longer than 20,000 characters, is shown as Markdown
   in one dashed box.
 - A mention shows as `@Name`, not as a pill, until it's sent.
