@@ -1,4 +1,4 @@
-import type { Marked } from 'marked';
+import type { Marked, Token } from 'marked';
 import { Observable, defer, from, of } from 'rxjs';
 import { sanitizeOutgoingHtml } from './message-html';
 import { trimTrailing } from './trim-trailing';
@@ -37,6 +37,17 @@ export function loadMarkdownRenderer(): Promise<void> {
  */
 export function whenMarkdownReady(): Observable<void> {
   return defer(() => (engine ? of(undefined) : from(loadMarkdownRenderer())));
+}
+
+/**
+ * The engine's block tokens for `text`, as {@link renderMarkdown} reads it. Each token's `raw`
+ * is its exact source. Throws when the engine is not loaded.
+ */
+export function lexMarkdown(text: string): Token[] {
+  if (!engine) {
+    throw new Error('lexMarkdown called before loadMarkdownRenderer');
+  }
+  return engine.lexer(text);
 }
 
 /** A run of at least this many spaces between two other characters is shielded. */

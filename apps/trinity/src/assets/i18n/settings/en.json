@@ -1148,6 +1148,10 @@
         "message": "Trinity goes back to its usual sync next time it starts. The first sync after that may take a while if sliding sync has been on for long.",
         "confirm": "Turn off"
       }
+    },
+    "richTextComposer": {
+      "label": "Rich text composer",
+      "description": "Shows bold, lists, links and other formatting as you write, instead of as Markdown. Messages are sent the same way."
     }
   },
   "advanced": {

@@ -278,5 +278,12 @@
     "cancel": "Cancel",
     "actionFailed": "That did not work. The message may already have been sent or cancelled.",
     "unencrypted": "Will be sent unencrypted: the room was not encrypted when this was scheduled. Cancel it and schedule it again."
+  },
+  "rich": {
+    "link": {
+      "header": "Link",
+      "label": "Address",
+      "confirm": "Save"
+    }
   }
 }

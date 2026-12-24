@@ -7,12 +7,7 @@ import {
   type Signal,
   type WritableSignal,
 } from '@angular/core';
-import {
-  applyFormat,
-  continueList,
-  type EditResult,
-  type FormatAction,
-} from '@trinity/util/matrix';
+import { type FormatAction } from '@trinity/util/matrix';
 import { isImeKeydown } from '@trinity/util/ui';
 import { type ComposerField } from './composer-field';
 
@@ -128,12 +123,11 @@ export class ComposerFormatting {
     if (start !== end) {
       return;
     }
-    const result = continueList(field.text(), start);
-    if (!result) {
+    if (!field.continueList()) {
       return; // not in a list — let the browser insert its newline
     }
     event.preventDefault();
-    this.applyEdit(result);
+    this.afterEdit();
   }
 
   /**
@@ -166,50 +160,44 @@ export class ComposerFormatting {
   }
 
   private insertQuoteNow(block: string): void {
-    // A preview hides the textarea, and `applyEdit` focuses it; on a `display: none` element
-    // that is a no-op, stranding the caret on <body>. So drop back to the editor first.
+    // A preview hides the field, and `prepend` focuses it; on a `display: none` element that is
+    // a no-op, stranding the caret on <body>. So drop back to the editor first.
     this.ports.previewing.set(false);
-    const existing = this.ports.field().text();
-    const text = existing ? block + existing : block;
-    this.applyEdit({
-      text,
-      selectionStart: text.length,
-      selectionEnd: text.length,
-    });
+    this.ports.field().prepend(block);
+    this.afterEdit();
   }
 
   /** Apply a formatting action to the current selection. */
   onFormat(action: FormatAction): void {
     if (this.ports.composing()) return;
-    const field = this.ports.field();
-    const { start, end } = field.selection();
-    this.applyEdit(applyFormat(field.text(), start, end, action));
+    this.ports.field().format(action);
+    this.afterEdit();
   }
 
   /** Apply the selection saved before focus moved into the Format surface. */
   onMenuFormat(action: FormatAction): void {
     const saved = this.selection;
     if (!saved || !this.isCurrent(saved) || this.ports.composing()) return;
-    const result = applyFormat(saved.text, saved.start, saved.end, action);
     this.ports.previewing.set(false);
-    this.applyEdit(result);
+    const field = this.ports.field();
+    field.select(saved.start, saved.end);
+    field.format(action);
+    this.afterEdit();
     this.selection = {
       context: saved.context,
-      text: result.text,
-      start: result.selectionStart,
-      end: result.selectionEnd,
+      text: field.text(),
+      ...field.selection(),
     };
     this.restoreSelection(true);
   }
 
-  /** Land an edit in the field, then do the bookkeeping a keystroke would have done. */
-  private applyEdit(result: EditResult): void {
-    this.ports.field().write(result);
+  /** The bookkeeping a keystroke would have done, after an edit landed in the field. */
+  private afterEdit(): void {
     // Without this an open mention menu keeps a query anchored to a caret that has moved, so
     // accepting splices at a stale offset, and a message begun from a format action never
     // announces typing.
     this.ports.syncMenus();
-    this.ports.typing(result.text.trim().length > 0);
+    this.ports.typing(this.ports.field().text().trim().length > 0);
   }
 
   /** Swap between writing and previewing, returning focus to the input on the way back. */

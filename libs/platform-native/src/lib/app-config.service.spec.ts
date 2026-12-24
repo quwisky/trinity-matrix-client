@@ -323,6 +323,7 @@ describe('AppConfigService', () => {
       expect(at(settings, 'flags.deferMediaWhileScrolling')).toBe(false);
       expect(at(settings, 'flags.flingPlaceholders')).toBe(false);
       expect(at(settings, 'flags.slidingSync')).toBe(false);
+      expect(at(settings, 'flags.richTextComposer')).toBe(false);
       // The stored key must not leak into the document — the path IS the format.
       expect(JSON.stringify(settings)).not.toContain(
         'trinity.shell.sidebar-width',

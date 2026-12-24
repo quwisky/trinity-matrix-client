@@ -6,7 +6,12 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { isWebKit } from '@trinity/platform-native';
-import { type EditResult } from '@trinity/util/matrix';
+import {
+  applyFormat,
+  continueList,
+  type EditResult,
+  type FormatAction,
+} from '@trinity/util/matrix';
 import { type ComposerField, type FieldSelection } from './composer-field';
 
 /**
@@ -132,6 +137,26 @@ export class ComposerTextField implements ComposerField {
       settled?.focus();
       settled?.setSelectionRange(result.selectionStart, result.selectionEnd);
       this.autoGrow();
+    });
+  }
+
+  format(action: FormatAction): void {
+    const { start, end } = this.selection();
+    this.write(applyFormat(this.value(), start, end, action));
+  }
+
+  continueList(): boolean {
+    const result = continueList(this.value(), this.selection().start);
+    if (result) this.write(result);
+    return !!result;
+  }
+
+  prepend(markdown: string): void {
+    const text = markdown + this.value();
+    this.write({
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
     });
   }
 

@@ -15,11 +15,13 @@ describe('ExperimentalSettingsComponent', () => {
   let deferMediaWhileScrolling: ReturnType<typeof signal<boolean>>;
   let flingPlaceholders: ReturnType<typeof signal<boolean>>;
   let slidingSync: ReturnType<typeof signal<boolean>>;
+  let richTextComposer: ReturnType<typeof signal<boolean>>;
 
   beforeEach(() => {
     deferMediaWhileScrolling = signal(false);
     flingPlaceholders = signal(false);
     slidingSync = signal(false);
+    richTextComposer = signal(false);
   });
 
   function renderPage(confirmAnswer = true) {
@@ -30,6 +32,7 @@ describe('ExperimentalSettingsComponent', () => {
           deferMediaWhileScrolling,
           flingPlaceholders,
           slidingSync,
+          richTextComposer,
         }),
         MockProvider(TrnAlertService, {
           confirm$: vi.fn(() => of(confirmAnswer)),
@@ -91,6 +94,23 @@ describe('ExperimentalSettingsComponent', () => {
     expect(
       TestBed.inject(FeatureFlagsService).setFlingPlaceholders,
     ).toHaveBeenCalledWith(false);
+  });
+
+  it('offers the rich text composer as an opt-in, and toggles it', async () => {
+    const { fixture } = await renderPage();
+
+    expect(
+      screen.getByRole('switch', { name: 'Rich text composer' }),
+    ).toHaveAccessibleDescription(
+      'Shows bold, lists, links and other formatting as you write, instead of as Markdown. Messages are sent the same way.',
+    );
+    const toggle = switchIn(fixture, 'flag-rich-text-composer');
+    expect(toggle.checked()).toBe(false);
+
+    toggle.checkedChange.emit(true);
+    expect(
+      TestBed.inject(FeatureFlagsService).setRichTextComposer,
+    ).toHaveBeenCalledWith(true);
   });
 
   it('offers faster sync as an opt-in, and toggles it', async () => {

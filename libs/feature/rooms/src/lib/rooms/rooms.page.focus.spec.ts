@@ -239,6 +239,7 @@ function buildPage({
       MockProvider(FeatureFlagsService, {
         deferMediaWhileScrolling: signal(false),
         flingPlaceholders: signal(false),
+        richTextComposer: signal(false),
       }),
       MockProvider(MatrixClientService, {
         activeUserId: signal<string | null>('@me:hs'),

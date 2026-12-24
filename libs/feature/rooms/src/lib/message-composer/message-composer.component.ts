@@ -26,6 +26,7 @@ import {
 } from '@trinity/components/generic-content';
 import {
   DraftStoreService,
+  FeatureFlagsService,
   KeyboardShortcutsService,
   isMobileOs,
   type CaptureKind,
@@ -59,6 +60,10 @@ import { ComposerAutocompletes } from './composer-autocompletes';
 import { ComposerDrafts, conversationOf } from './composer-drafts';
 import { ComposerFormatting } from './composer-formatting';
 import { type ComposerField } from './composer-field';
+import {
+  ComposerRichEditorComponent,
+  type RichTextChange,
+} from './rich-text/composer-rich-editor.component';
 import { composerPreview } from './composer-preview';
 import { roomsTranslator } from '../shared/rooms-translator';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -120,6 +125,7 @@ let nextPickerId = 0;
     ComposerAttachmentStripComponent,
     ComposerInsertMenuComponent,
     ComposerSuggestionsComponent,
+    ComposerRichEditorComponent,
     TrnAnchoredOverlayDirective,
   ],
   // Per composer instance, not per app: the room and thread composers are alive at once and
@@ -266,6 +272,14 @@ export class MessageComposerComponent {
     };
   });
 
+  protected readonly inputPlaceholder = computed(() =>
+    this.attachments.hasStaged()
+      ? this.copy().captionPlaceholder
+      : this.editing()
+        ? this.copy().editPlaceholder
+        : this.placeholder() || this.copy().messagePlaceholder,
+  );
+
   /** Whether the markdown engine has loaded; a failed load leaves the preview empty. */
   private readonly markdownReady = toSignal(
     whenMarkdownReady().pipe(
@@ -400,8 +414,24 @@ export class MessageComposerComponent {
   private readonly textarea = viewChild<ElementRef<HTMLTextAreaElement>>('ta');
   private readonly previewPanel =
     viewChild<ElementRef<HTMLElement>>('previewPanel');
-  /** Caret reads, splices, focus and auto-grow — everything that touches the textarea. */
-  private readonly field: ComposerField;
+  private readonly textField: ComposerTextField;
+  /** The experimental rich editor, once its lazy chunk has loaded and it is mounted. */
+  private readonly rich = viewChild<ComposerRichEditorComponent>('rich');
+  /**
+   * The rich editor needs the markdown engine to read a draft, so the textarea serves until
+   * both the setting and the engine are there.
+   */
+  protected readonly richMode = computed(
+    () => this.flags.richTextComposer() && this.markdownReady(),
+  );
+  protected readonly richActive = computed(() => !!this.rich());
+  /**
+   * Caret reads, splices, formatting and focus: whichever field is showing. Untracked: an
+   * effect that edits through it must not re-run because the editor mounted.
+   */
+  private get field(): ComposerField {
+    return untracked(this.rich)?.field ?? this.textField;
+  }
   private readonly composerDrafts: ComposerDrafts;
   private readonly fileInput =
     viewChild<ElementRef<HTMLInputElement>>('fileInput');
@@ -504,6 +534,7 @@ export class MessageComposerComponent {
   }
   /** Resolves the user's (rebindable) formatting chords — see {@link onKeydown}. */
   private readonly shortcuts = inject(KeyboardShortcutsService);
+  private readonly flags = inject(FeatureFlagsService);
   private wasReplying = false;
 
   constructor() {
@@ -515,7 +546,11 @@ export class MessageComposerComponent {
       .restore()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe();
-    this.field = new ComposerTextField(this.textarea, this.text, this.injector);
+    this.textField = new ComposerTextField(
+      this.textarea,
+      this.text,
+      this.injector,
+    );
     this.menus = new ComposerAutocompletes(this.emojiIndex, this.members, {
       field: () => this.field,
       insertAtCursor: (text) => this.insertEmoji(text),
@@ -718,6 +753,30 @@ export class MessageComposerComponent {
 
   onKeydown(event: Event): void {
     this.formatting.onKeydown(event);
+  }
+
+  /** The rich editor's counterpart of {@link onInput}. */
+  protected onRichInput(change: RichTextChange): void {
+    this.text.set(change.markdown);
+    this.typing.emit(change.markdown.trim().length > 0);
+    if (!change.composing) {
+      this.menus.sync(!change.history);
+    }
+  }
+
+  /**
+   * A key in the rich editor, before the editor acts on it: the same handlers, in the same
+   * order, as the textarea's key bindings. What none of them cancels is the editor's.
+   */
+  protected onRichKeydown(event: KeyboardEvent): void {
+    this.onKeydown(event);
+    const modified =
+      event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
+    if (event.defaultPrevented || modified) return;
+    if (event.key === 'Enter') this.onEnter(event);
+    else if (event.key === 'ArrowUp') this.onArrowUp(event);
+    else if (event.key === 'ArrowDown') this.onArrowDown(event);
+    else if (event.key === 'Tab') this.onTab(event);
   }
 
   insertQuote(block: string): void {

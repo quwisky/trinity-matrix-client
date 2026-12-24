@@ -91,6 +91,21 @@ describe('FeatureFlagsService', () => {
     });
   });
 
+  describe('rich text composer', () => {
+    it('is off until the person opts in, and persists the choice', async () => {
+      const svc = service();
+      await svc.init();
+      expect(svc.richTextComposer()).toBe(false);
+
+      svc.setRichTextComposer(true);
+      expect(svc.richTextComposer()).toBe(true);
+      expect(set).toHaveBeenCalledWith({
+        key: 'trinity.flags.rich-text-composer',
+        value: 'true',
+      });
+    });
+  });
+
   describe('fling placeholders', () => {
     it('is off until the person opts in', async () => {
       const svc = service();

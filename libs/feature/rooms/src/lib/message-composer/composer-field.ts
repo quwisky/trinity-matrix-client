@@ -1,4 +1,4 @@
-import { type EditResult } from '@trinity/util/matrix';
+import { type FormatAction } from '@trinity/util/matrix';
 
 /** A selection in a field's text: `start === end` is a caret. */
 export interface FieldSelection {
@@ -8,7 +8,8 @@ export interface FieldSelection {
 
 /**
  * The composer's text field, as the composer, its formatting and its three autocompletes use
- * it: text, selection, replace, focus. Offsets index {@link ComposerField.text}.
+ * it: text, selection, replace, format, focus. Offsets index {@link ComposerField.text}, which
+ * is the markdown itself in the textarea and the visible text in the rich editor.
  */
 export interface ComposerField {
   /** The text the offsets index. */
@@ -19,8 +20,15 @@ export interface ComposerField {
   select(start: number, end: number): void;
   focus(): void;
   hasFocus(): boolean;
-  /** Adopt an edit's whole text and selection, and take focus. */
-  write(result: EditResult): void;
+  /** Apply a formatting action to the selection, and take focus. */
+  format(action: FormatAction): void;
+  /**
+   * Carry a list or quote marker onto a new line at the caret. False when the field left the
+   * text alone, and the newline is the browser's or the editor's own to insert.
+   */
+  continueList(): boolean;
+  /** Put a markdown block above everything written, then the caret at the very end. */
+  prepend(markdown: string): void;
   /** Replace `text[start, end)` with `insert`, then put the caret after it and take focus. */
   replaceRange(start: number, end: number, insert: string): void;
   /** Re-measure the field against its content. */
