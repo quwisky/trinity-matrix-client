@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   openExternal: vi.fn(),
   checkForUpdates: vi.fn(() => Promise.resolve()),
   productName: { current: 'Trinity' },
+  updateReady: { current: false },
+  restartToUpdate: vi.fn(),
 }));
 vi.mock('electron', () => ({
   app: { getLocale: () => 'en-US' },
@@ -17,6 +19,11 @@ vi.mock('electron', () => ({
   shell: { openExternal: mocks.openExternal },
 }));
 vi.mock('./update-check', () => ({ checkForUpdates: mocks.checkForUpdates }));
+vi.mock('./auto-update', () => ({
+  RESTART_TO_UPDATE_MENU_ID: 'restart-to-update',
+  restartToUpdate: mocks.restartToUpdate,
+  updateReady: () => mocks.updateReady.current,
+}));
 vi.mock('./app-identity', () => ({
   appIdentity: () => ({ productName: mocks.productName.current }),
 }));
@@ -68,6 +75,7 @@ describe('application menu', () => {
   afterEach(() => {
     setPlatform(realPlatform);
     mocks.productName.current = 'Trinity';
+    mocks.updateReady.current = false;
   });
 
   it('checks for updates on demand from Help', () => {
@@ -76,6 +84,21 @@ describe('application menu', () => {
     );
     item?.click?.({} as never, undefined, {} as never);
     expect(mocks.checkForUpdates).toHaveBeenCalledWith({ manual: true });
+  });
+
+  it('keeps Restart to Update hidden until an update is downloaded', () => {
+    const restart = () =>
+      helpItems().find((entry) => entry.id === 'restart-to-update');
+    expect(restart()?.visible).toBe(false);
+
+    // A rebuild (App lock's menu item changing) must not hide a waiting update.
+    mocks.updateReady.current = true;
+    expect(restart()).toMatchObject({
+      label: 'Restart to Update',
+      visible: true,
+    });
+    restart()?.click?.({} as never, undefined, {} as never);
+    expect(mocks.restartToUpdate).toHaveBeenCalledTimes(1);
   });
 
   it('links Help to the Trinity repository, not a template leftover', () => {

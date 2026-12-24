@@ -568,8 +568,10 @@ After `draft-release`, the `publish` job of `release.yml` runs
 [`scripts/release-publish.mjs`](../../scripts/release-publish.mjs) with the release App
 token (a release published with `GITHUB_TOKEN` would not start the Homebrew, container
 or docs workflows). It publishes the draft only when it holds every expected asset: the
-arm64 `.dmg` and `-arm64-mac.zip`, the `.exe`, the `.AppImage`, the `.deb` and the
-`Trinity-Web-*.zip`. Prereleases publish as prereleases, never "latest"; a stable release
+arm64 `.dmg` and `-arm64-mac.zip`, the `.exe`, the `.AppImage`, the `.deb`, the
+`Trinity-Web-*.zip` and the update metadata of the tag's own channel for macOS and Linux
+(`latest-mac.yml` and `latest-linux.yml` for a stable tag, `next-mac.yml` and
+`next-linux.yml` for a `-next` tag). Prereleases publish as prereleases, never "latest"; a stable release
 is "latest" only when it is the highest published stable version. It runs for push and
 dispatch runs alike and leaves an already published release alone.
 
@@ -846,20 +848,20 @@ disabled and without any signing secret, and packages the Linux and Windows inst
 job packages, signs and notarizes it for macOS without waiting for the matrix. The jobs
 upload these artifacts for 30 days (the web zip for seven):
 
-| Host    | Current artifacts                                                             | Distribution boundary                                                                                                                                                    |
-| ------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Linux   | AppImage and `.deb`                                                           | The workflow packages them; it does not publish them to a download service.                                                                                              |
-| macOS   | `.dmg` and `.zip` from `sign-mac`, using the `macos-26` runner's default arch | Signing and notarization depend on configured credentials. Verify the archive architecture before merging the release PR; `publish` only checks that assets are present. |
-| Windows | NSIS `.exe`                                                                   | The workflow packages the installer; distribution remains a maintainer action.                                                                                           |
-| Web     | `Trinity-Web-<version>.zip` from the `package-web` job                        | Publishing the release runs `container.yml`, which pushes the image built from this zip to GHCR.                                                                         |
+| Host    | Current artifacts                                                                                                                       | Distribution boundary                                                                                                                                                    |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Linux   | AppImage, `.deb` and the AppImage's update metadata (`latest-linux.yml`, or `next-linux.yml` for a `-next` tag)                         | The workflow packages them; it does not publish them to a download service.                                                                                              |
+| macOS   | `.dmg`, `.zip` and the update metadata (`latest-mac.yml` or `next-mac.yml`) from `sign-mac`, using the `macos-26` runner's default arch | Signing and notarization depend on configured credentials. Verify the archive architecture before merging the release PR; `publish` only checks that assets are present. |
+| Windows | NSIS `.exe`                                                                                                                             | The workflow packages the installer; distribution remains a maintainer action.                                                                                           |
+| Web     | `Trinity-Web-<version>.zip` from the `package-web` job                                                                                  | Publishing the release runs `container.yml`, which pushes the image built from this zip to GHCR.                                                                         |
 
 The `draft-release` job creates or updates a **draft** GitHub release, and the `publish`
 job then publishes it when every expected asset is attached (see
 [Automatic publishing](#automatic-publishing)). A partial package matrix produces a draft
 containing the successful platform artifacts and a partial-release warning, and the draft
 stays a draft. Inspect each available artifact and the failed platform, fix the cause and
-re-package the tag. The workflow does not update an auto-updater feed, upload to mobile
-stores, or check signing status for you.
+re-package the tag. The workflow does not upload to mobile stores or check signing status
+for you. The release itself is the update feed: see [Desktop auto-update](#desktop-auto-update).
 
 A `-next` tag packages **Trinity Next**: `electron/electron-builder.config.ts` merges
 `electron/electron-builder.next.yml` (app ID `dev.trinityproject.trinity.next`, product
@@ -871,6 +873,104 @@ unchanged. See [release channels](../../apps/docs-developers/src/content/docs/pl
 > [!WARNING]
 > Merging a release PR now publishes the release without a further confirmation. Confirm
 > authorization, the release notes and signing status before merging it.
+
+### Desktop auto-update
+
+The macOS app (installed from the `.dmg` or `.zip`) and the Linux AppImage update
+themselves with `electron-updater` from the GitHub release; every other install only
+announces a new version. The
+[desktop guide](../../apps/docs-developers/src/content/docs/platforms/electron.md#data-updates)
+lists which install does what. There is no separate feed to maintain:
+
+- The `publish` block in `electron/electron-builder.yml` makes electron-builder write
+  `app-update.yml` into the app and one metadata file per platform beside the artifacts.
+  Its `channel` names the file: `latest` for stable, `next` for Trinity Next
+  (`electron-builder.next.yml`). The jobs still package with `--publish never`.
+- `release.yml` attaches `*-linux.yml` and `*-mac.yml` to the draft, and `publish` keeps
+  the release a draft without them. The metadata holds the SHA-512 of the artifacts from
+  the same job, so never replace an artifact on a release without its `.yml`.
+- A stable app asks GitHub for the repository's **latest** release, which
+  `release-publish.mjs` sets only for the highest stable version, and reads its
+  `latest-*.yml`. Trinity Next reads the releases feed for the newest tag with a `-next.`
+  part and reads its `next-*.yml`. The app also refuses an offered version of the other
+  channel. Never mark a `-next` release as latest, and keep prereleases marked
+  **Pre-release**.
+- The releases feed lists the ten newest releases. If ten stable releases follow the last
+  `-next` one, Trinity Next finds none and falls back to its notice until the next
+  prerelease.
+- Windows is excluded until the installer is signed. To enable it then: add `'win32'` to
+  `SELF_UPDATE_PLATFORMS` in `electron/src/auto-update.ts`, add
+  `electron/release/*.yml` to the Windows assets in `release.yml`, and give Trinity Next
+  its own download folder on Windows too: `afterPack.cjs` skips `win32`, so both Windows
+  apps still name `trinity-desktop-updater`.
+- Homebrew casks do not set `auto_updates`: a cask install is detected by its Caskroom
+  folder and left to `brew upgrade`.
+- Trinity and Trinity Next keep their downloads apart: `trinity-desktop-updater` and
+  `trinity-next-updater` under the user's cache folder. electron-builder names the folder
+  after the package, which both apps share, and overwrites any `updaterCacheDirName` in
+  the `publish` block, so `electron/afterPack.cjs` rewrites it in Trinity Next's
+  `app-update.yml` (macOS and Linux). In a shared folder each app would delete the other's
+  downloaded update, and an AppImage installing a deleted download removes itself. The app
+  also refuses to install an AppImage whose downloaded file is gone.
+- electron-updater deletes the old AppImage before it moves the new one into place. If
+  that move fails (the cache is on another filesystem and the AppImage's one is full), no
+  AppImage is left and the user has to download it again.
+- The `package*` scripts in `electron/package.json` pass `--publish never`. Without it,
+  electron-builder uploads to the GitHub release by itself when it runs in CI or on a tag
+  with a token present.
+- The AppImage is not signed. Its update is checked against the SHA-512 in the metadata
+  from the same GitHub release over HTTPS, which is the trust a manual download has.
+
+Releases published before this existed carry no metadata, and the apps installed from them
+have no updater, so the first update to a release with it is always by hand.
+
+#### Test an update by hand
+
+No automated test covers a real update. Run this once on each platform before relying on
+it, and again after changing `auto-update.ts`, the `publish` blocks or the release jobs. It
+needs two consecutive published prereleases that both carry the metadata, here `N` and
+`N+1`.
+
+1. Check that both releases have `next-mac.yml` and `next-linux.yml` attached, and that
+   the `sha512` in each matches the attached `.zip` or `.AppImage`
+   (`shasum -a 512 <file> | cut -d' ' -f1 | xxd -r -p | base64`).
+2. **macOS.** Remove any Homebrew copy (`brew uninstall --cask trinity@next`). Install
+   prerelease `N` from its `.dmg` into `/Applications` and start it once `N+1` is
+   published. The check runs ten seconds after launch; when the download finishes, a few
+   minutes later, a notification says Trinity Next `N+1` is ready and
+   **Help → Restart to Update** appears. Confirm that the app did not restart by itself, then choose the menu item: the
+   app restarts, **Settings → About** shows `N+1`, and you are still signed in.
+3. **macOS, on quit.** Repeat from `N`, but quit with Cmd+Q instead once the menu item
+   shows. Start the app again: it is `N+1`.
+4. **AppImage.** Download prerelease `N`'s AppImage, `chmod +x` it and start it. Expect the
+   same notification and menu item. After **Restart to Update** the old file is gone, a
+   file named after version `N+1` is in the same folder, and `N+1` starts by itself and
+   stays running (the old process must hand over the single-instance lock in time; repeat
+   this a few times).
+5. **AppImage, on quit.** Repeat from `N`, but quit from the tray or with Ctrl+Q once the
+   menu item shows. The app must not reopen by itself. The file is now named after `N+1`;
+   start it: it is `N+1`.
+6. **Restart from Settings with an update ready.** On `N`, once the menu item shows,
+   change **Settings → Appearance → Use system title bar** and choose **Restart**: the
+   app must come back, as `N+1`. Do this with the AppImage, and on macOS if the setting
+   is offered there.
+7. **Setting.** On `N`, turn off **Settings → About → Download updates automatically**,
+   restart and wait a minute: the only sign of `N+1` is the notification that opens the
+   release page, and nothing is downloaded. Turn it back on: the download starts at once.
+8. **Installs that must not update themselves.** On a Homebrew install, a `.deb` install,
+   Windows, the macOS app started from the mounted `.dmg` and an AppImage in a root-owned
+   folder, the About page has no such switch, and `N+1` only produces the notice.
+9. **Both apps.** With stable Trinity and Trinity Next both installed as AppImages, let one
+   download an update, then start the other and let it check. Quit the first: it must
+   update, and its AppImage must still exist. `~/.cache/trinity-desktop-updater` and
+   `~/.cache/trinity-next-updater` each hold only their own app's download.
+10. **Channels.** While a newer stable release exists, Trinity Next `N` must still move
+    only to `N+1`, and stable Trinity must not react to `N+1`. Repeat steps 2 to 4 between
+    the first two stable releases that carry the metadata (`latest-mac.yml` and
+    `latest-linux.yml`).
+
+To see what the updater did, start the app from a terminal: `electron-updater` logs each
+step, and a failure is followed by `[auto-update] using the update notice`.
 
 ### Signing and notarization
 

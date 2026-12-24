@@ -49,9 +49,66 @@ function fuseOptions(electronPlatformName) {
   };
 }
 
+const NEXT_UPDATER_CACHE = 'trinity-next-updater';
+
+/**
+ * app-update.yml with Trinity Next's own download folder. electron-builder names the folder
+ * after the package, which both apps share, and ignores `publish.updaterCacheDirName`. In
+ * a shared folder each app deletes the other's downloaded update, and an AppImage that
+ * installs a deleted download removes itself.
+ *
+ * @param {string} appUpdateYml
+ * @param {string} version
+ */
+function withChannelCache(appUpdateYml, version) {
+  if (!version.includes('-next.')) return appUpdateYml;
+  const line = /^updaterCacheDirName: .*$/m;
+  if (!line.test(appUpdateYml)) {
+    throw new Error('afterPack: app-update.yml names no updaterCacheDirName.');
+  }
+  return appUpdateYml.replace(
+    line,
+    `updaterCacheDirName: ${NEXT_UPDATER_CACHE}`,
+  );
+}
+
+/**
+ * The AppImage and deb targets write app-update.yml again after this hook, from
+ * `appInfo.updaterCacheDirName`, so the name is replaced there too.
+ *
+ * @param {{ version: string }} appInfo
+ */
+function nameChannelCache(appInfo) {
+  if (!appInfo.version.includes('-next.')) return;
+  if (!('updaterCacheDirName' in appInfo)) {
+    throw new Error('afterPack: electron-builder no longer names the cache.');
+  }
+  Object.defineProperty(appInfo, 'updaterCacheDirName', {
+    value: NEXT_UPDATER_CACHE,
+  });
+}
+
 /** @param {import('electron-builder').AfterPackContext} context */
 module.exports = async function afterPack(context) {
   const { appOutDir, packager, electronPlatformName } = context;
+  // electron-builder wrote the file just before this hook and, for Linux targets, writes
+  // it again later. Windows keeps its name, which the NSIS installer also uses; it has no
+  // self-update yet.
+  const appUpdate = path.join(
+    packager.getResourcesDir(appOutDir),
+    'app-update.yml',
+  );
+  if (electronPlatformName !== 'win32') nameChannelCache(packager.appInfo);
+  if (electronPlatformName !== 'win32' && fs.existsSync(appUpdate)) {
+    fs.writeFileSync(
+      appUpdate,
+      withChannelCache(
+        fs.readFileSync(appUpdate, 'utf8'),
+        packager.appInfo.version,
+      ),
+    );
+  }
+
   const app = packager.appInfo.productFilename;
   const binary = {
     darwin: path.join(appOutDir, `${app}.app`, 'Contents', 'MacOS', app),
@@ -70,3 +127,5 @@ module.exports = async function afterPack(context) {
 };
 
 module.exports.fuseOptions = fuseOptions;
+module.exports.withChannelCache = withChannelCache;
+module.exports.nameChannelCache = nameChannelCache;

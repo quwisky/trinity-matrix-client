@@ -1,5 +1,6 @@
 import { app, ipcMain, Menu } from 'electron';
 import type { BrowserWindow, IpcMainEvent, IpcMainInvokeEvent } from 'electron';
+import { restartToUpdate, updateReady } from './auto-update';
 import { deepLinkFromArgv } from './deep-link';
 import { getMainWindow, isSystemTitleBarActive } from './window';
 import { readWindowPrefs, writeWindowPrefs } from './window-prefs';
@@ -113,6 +114,11 @@ export function registerTitleBarIpc(): void {
 
   ipcMain.on(RELAUNCH_CHANNEL, (event) => {
     if (!trustedWindow(event)) return;
+    // Quitting installs a downloaded update, which renames an AppImage, so a relaunch
+    // of the old path would open nothing. The install restarts the app instead. An
+    // update whose download is gone is dropped here, and the relaunch goes ahead.
+    restartToUpdate();
+    if (updateReady()) return;
     // An AppImage runs from a temporary mount that is gone once we exit, so relaunch the
     // image itself. `quit` (not `exit`) runs before-quit/will-quit and unloads the
     // renderer, so pending storage writes flush and the window closes instead of hiding.

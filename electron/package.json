@@ -21,12 +21,12 @@
     "build:windows-hello": "node scripts/build-windows-hello.mjs",
     "test": "vitest run",
     "start": "electron .",
-    "package": "electron-builder --config electron-builder.config.ts",
-    "package:mac": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --config electron-builder.config.ts --mac && codesign --force --deep --sign \"trinity-dev\" release/mac-arm64/*.app",
-    "package:mac:signed": "electron-builder --config electron-builder.config.ts --mac",
-    "package:linux": "electron-builder --config electron-builder.config.ts --linux",
-    "package:win": "electron-builder --config electron-builder.config.ts --win",
-    "package:all": "electron-builder --config electron-builder.config.ts --mac --linux --win",
+    "package": "electron-builder --config electron-builder.config.ts --publish never",
+    "package:mac": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --config electron-builder.config.ts --mac --publish never && codesign --force --deep --sign \"trinity-dev\" release/mac-arm64/*.app",
+    "package:mac:signed": "electron-builder --config electron-builder.config.ts --mac --publish never",
+    "package:linux": "electron-builder --config electron-builder.config.ts --linux --publish never",
+    "package:win": "electron-builder --config electron-builder.config.ts --win --publish never",
+    "package:all": "electron-builder --config electron-builder.config.ts --mac --linux --win --publish never",
     "sign:dev": "node -e \"if (process.platform !== 'darwin') { console.log('sign:dev: skipped, not macOS'); process.exit(0); } require('node:child_process').execFileSync('codesign', ['--force','--deep','--sign','trinity-dev','node_modules/electron/dist/Electron.app'], { stdio: 'inherit' });\""
   },
   "devDependencies": {
@@ -38,5 +38,8 @@
     "typescript": "6.0.3",
     "vitest": "^5.0.0",
     "yaml": "^2.9.1"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
   }
 }

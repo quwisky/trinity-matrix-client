@@ -72,3 +72,7 @@ win:
 nsis:
   # No ${arch}: x64 only; see the note above appImage.
   artifactName: Trinity Setup ${version}.${ext}
+
+# Trinity Next reads next-mac.yml / next-linux.yml, which only -next releases carry.
+publish:
+  channel: next

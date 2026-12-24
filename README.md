@@ -65,6 +65,14 @@ its `trinity-desktop_<version>_amd64.deb` file name but installs the package
 Earlier prereleases installed as "Trinity". With Homebrew, `brew upgrade` replaces that
 app with Trinity Next. If you installed it by hand and don't use stable Trinity, remove it.
 
+### Updates
+
+The macOS app installed from the `.dmg` and the Linux AppImage download new versions in
+the background and ask you to restart; Trinity never restarts on its own. Homebrew installs
+update with `brew upgrade`. On Windows and with the `.deb`, Trinity notifies you about a
+new version and you install it yourself. See
+[desktop updates](https://trinity.trinityproject.dev/users/#updates) in the user guide.
+
 ### Web
 
 Self-host the web app from the release image, `docker run -d -p 8080:8080 ghcr.io/quwisky/trinity-web:latest`

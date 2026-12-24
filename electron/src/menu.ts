@@ -1,6 +1,11 @@
 import { Menu, shell } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 import { appIdentity } from './app-identity';
+import {
+  RESTART_TO_UPDATE_MENU_ID,
+  restartToUpdate,
+  updateReady,
+} from './auto-update';
 import { checkForUpdates } from './update-check';
 import { t } from './i18n';
 
@@ -95,6 +100,13 @@ export function buildMenu(options: MenuOptions): void {
     {
       role: 'help',
       submenu: [
+        {
+          // Always in the menu, so auto-update.ts can show it without a rebuild.
+          id: RESTART_TO_UPDATE_MENU_ID,
+          label: t('menu.restartToUpdate'),
+          visible: updateReady(),
+          click: restartToUpdate,
+        },
         {
           label: t('menu.checkForUpdates'),
           click: () => void checkForUpdates({ manual: true }),

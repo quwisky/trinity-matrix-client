@@ -1,0 +1,24 @@
+@if (enabled() !== null) {
+  <ng-container *transloco="let t; prefix: 'settings.about.autoUpdate'">
+    <trn-settings-row
+      [label]="t('label')"
+      for="auto-update-switch"
+      [description]="t('description')"
+    >
+      <trn-switch
+        data-testid="auto-update-toggle"
+        inputId="auto-update-switch"
+        aria-describedby="auto-update-switch-description"
+        [checked]="enabled() === true"
+        (checkedChange)="onChange($event)"
+      />
+    </trn-settings-row>
+    @if (failed()) {
+      <trn-save-failure
+        class="pb-3"
+        data-testid="auto-update-error"
+        [retryable]="false"
+      />
+    }
+  </ng-container>
+}

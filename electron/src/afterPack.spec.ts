@@ -6,6 +6,8 @@ const afterPack = createRequire(import.meta.url)('../afterPack.cjs') as ((
   ctx: unknown,
 ) => Promise<void>) & {
   fuseOptions: (electronPlatformName: string) => Record<string, unknown>;
+  withChannelCache: (appUpdateYml: string, version: string) => string;
+  nameChannelCache: (appInfo: { version: string }) => void;
 };
 
 function ctx(electronPlatformName: string) {
@@ -13,7 +15,8 @@ function ctx(electronPlatformName: string) {
     electronPlatformName,
     appOutDir: '/out',
     packager: {
-      appInfo: { productFilename: 'Trinity' },
+      appInfo: { productFilename: 'Trinity', version: '0.5.0' },
+      getResourcesDir: (appOutDir: string) => `${appOutDir}/resources`,
       executableName: 'trinity',
     },
   };
@@ -27,6 +30,39 @@ function ctx(electronPlatformName: string) {
 describe('afterPack fuse hardening', () => {
   it('fails loudly when the packaged binary is missing', async () => {
     await expect(afterPack(ctx('linux'))).rejects.toThrow(/could not find/i);
+  });
+
+  it("gives Trinity Next's downloads their own folder", () => {
+    const written =
+      'provider: github\nchannel: next\nupdaterCacheDirName: trinity-desktop-updater\n';
+    expect(afterPack.withChannelCache(written, '0.5.0-next.3')).toBe(
+      'provider: github\nchannel: next\nupdaterCacheDirName: trinity-next-updater\n',
+    );
+    expect(afterPack.withChannelCache(written, '0.5.0')).toBe(written);
+    // A changed electron-builder format must fail the build, not ship a shared folder.
+    expect(() =>
+      afterPack.withChannelCache('provider: github\n', '0.5.0-next.3'),
+    ).toThrow(/updaterCacheDirName/);
+  });
+
+  it('names the folder for the targets that write app-update.yml later', () => {
+    class AppInfo {
+      constructor(readonly version: string) {}
+      get updaterCacheDirName(): string {
+        return 'trinity-desktop-updater';
+      }
+    }
+    const next = new AppInfo('0.5.0-next.3');
+    afterPack.nameChannelCache(next);
+    expect(next.updaterCacheDirName).toBe('trinity-next-updater');
+
+    const stable = new AppInfo('0.5.0');
+    afterPack.nameChannelCache(stable);
+    expect(stable.updaterCacheDirName).toBe('trinity-desktop-updater');
+
+    expect(() =>
+      afterPack.nameChannelCache({ version: '0.5.0-next.3' }),
+    ).toThrow(/no longer names/);
   });
 
   it('targets the macOS app-bundle binary', async () => {

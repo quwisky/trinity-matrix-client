@@ -864,6 +864,10 @@
     "version": "Verzió: {version} ({commit})",
     "versionBuilt": "Verzió: {version} ({commit}), összeállítva: {date}",
     "mitLicence": "MIT-licenc",
+    "autoUpdate": {
+      "label": "Frissítések automatikus letöltése",
+      "description": "Az új verziók a háttérben töltődnek le, és az alkalmazás újraindításakor települnek."
+    },
     "thirdParty": {
       "title": "Harmadik féltől származó licencek",
       "description": "A Trinity más projektek szoftvereit is tartalmazza. Mindegyik itt szerepel a licencével együtt.",

@@ -34,6 +34,9 @@ const GET_SYSTEM_TITLE_BAR_CHANNEL =
 const SET_SYSTEM_TITLE_BAR_CHANNEL =
   'trinity:host:v1:title-bar:set-system-title-bar';
 const RELAUNCH_CHANNEL = 'trinity:host:v1:title-bar:relaunch';
+// Mirror auto-update.ts by string value; main re-validates the sender and the payload.
+const GET_AUTO_UPDATE_CHANNEL = 'trinity:host:v1:auto-update:get';
+const SET_AUTO_UPDATE_CHANNEL = 'trinity:host:v1:auto-update:set';
 // Mirror user-presence-ipc.ts by string value; main re-validates every payload.
 const USER_PRESENCE_SUPPORT_CHANNEL = 'trinity:host:v1:user-presence:support';
 const USER_PRESENCE_VERIFY_CHANNEL = 'trinity:host:v1:user-presence:verify';
@@ -437,6 +440,27 @@ contextBridge.exposeInMainWorld('trinityDesktop', {
       relaunch: (): void => {
         if (!grantedOperations.has('title-bar')) return;
         ipcRenderer.send(RELAUNCH_CHANNEL);
+      },
+    },
+    // The "Download updates automatically" setting. Not a negotiated operation: `get`
+    // reports whether this install updates itself, and main checks the sender.
+    autoUpdate: {
+      get: (): Promise<unknown> =>
+        negotiationAccepted
+          ? (ipcRenderer.invoke(GET_AUTO_UPDATE_CHANNEL) as Promise<unknown>)
+          : Promise.resolve({ available: false, enabled: false }),
+      set: (enabled: boolean): Promise<unknown> => {
+        if (!negotiationAccepted) return Promise.resolve(unavailableGrant());
+        if (typeof enabled !== 'boolean') {
+          return Promise.resolve({
+            kind: 'rejected',
+            diagnostic: { code: 'invalid-auto-update' },
+          });
+        }
+        return ipcRenderer.invoke(
+          SET_AUTO_UPDATE_CHANNEL,
+          enabled,
+        ) as Promise<unknown>;
       },
     },
     userPresence: {
