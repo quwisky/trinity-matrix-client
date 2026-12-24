@@ -1708,6 +1708,31 @@ describe('NotificationInboxService', () => {
       expect(inbox.all().map((row) => row.threadRootId)).toEqual([null]);
     });
 
+    it('names the thread of a thread reply before the room is known', async () => {
+      const client = fakeClient({
+        [FIRST]: {
+          rows: [
+            entry(
+              message('$reply', 1, 'x', {
+                content: {
+                  body: 'x',
+                  'm.relates_to': { rel_type: 'm.thread', event_id: '$root' },
+                },
+              }),
+            ),
+          ],
+        },
+      });
+      client.syncState = SyncState.Prepared;
+      client.syncData = { fromCache: true };
+      client.room = null;
+      const { inbox, open } = setup({ client });
+
+      await open();
+
+      expect(inbox.all().map((row) => row.threadRootId)).toEqual(['$root']);
+    });
+
     it('leaves out an index row whose ID could not be used safely', async () => {
       const client = fakeClient();
       const { inbox, store, remove, open } = setup({ client });

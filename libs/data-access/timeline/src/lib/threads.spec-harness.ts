@@ -188,6 +188,10 @@ export function setup(
             },
     }),
     getThreads: () => threads,
+    // Every fake thread event is a thread message, unless a test says otherwise.
+    eventShouldLiveIn: (_event: { getId: () => string }) => ({
+      shouldLiveInRoom: false,
+    }),
     getThread: (id: string) => threads.find((t) => t.id === id) ?? null,
     findEventById: (id: string) => all.find((e) => e.getId() === id),
     getEventForTxnId: (_txnId: string): MatrixEvent | undefined => undefined,

@@ -807,6 +807,8 @@ export class ThreadsService {
     const seen = new Set<string | undefined>([rootEventId]);
     const replies = (thread?.events ?? []).filter((event) => {
       if (!isDisplayableMessage(event) || seen.has(event.getId())) return false;
+      // The SDK also lists a reply to a plain reply older than the thread; it is a room message.
+      if (room.eventShouldLiveIn(event).shouldLiveInRoom) return false;
       seen.add(event.getId());
       return true;
     });

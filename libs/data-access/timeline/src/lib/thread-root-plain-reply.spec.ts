@@ -45,8 +45,11 @@ const inThread = (replyTo = ROOT) => ({
 });
 const replyTo = (id: string) => ({ 'm.in_reply_to': { event_id: id } });
 
-/** A room holding an opened thread of one reply, then `later` delivered by one sync. */
-async function roomWith(later: IRoomEvent[]) {
+/**
+ * A room holding an opened thread of one reply, then `later` delivered by one sync. `earlier`
+ * arrives after the root and before its first thread message, so before the thread exists.
+ */
+async function roomWith(later: IRoomEvent[], earlier: IRoomEvent[] = []) {
   Thread.setServerSideSupport(FeatureSupport.Stable);
   const threaded = message('$threaded', 2, inThread());
   const client = createClient({
@@ -75,6 +78,7 @@ async function roomWith(later: IRoomEvent[]) {
       { addToState: false },
     );
   await add([message(ROOT, 1)]);
+  if (earlier.length > 0) await add(earlier);
   await add([threaded]);
   await vi.waitFor(() =>
     expect(room.getThread(ROOT)?.initialEventsFetched).toBe(true),
@@ -147,6 +151,26 @@ describe('room timeline rows around a thread', () => {
     expect(isThreadReply(event('$chained'), room)).toBe(false);
     expect(isThreadReply(event('$later'), room)).toBe(false);
     expect(roomRows).toEqual([ROOT, '$plain', '$chained']);
+  });
+
+  it('shows a reply to a plain reply older than the thread, which the SDK lists in the thread too', async () => {
+    const { room, event, roomRows } = await roomWith(
+      [message('$chained', 4, replyTo('$early'))],
+      [message('$early', 1.5, replyTo(ROOT))],
+    );
+
+    // Nothing marked the early reply, so the SDK follows the chain to the root and files the
+    // later reply under both. The thread panel leaves out what lives in the room.
+    expect(event('$early').threadRootId).toBeUndefined();
+    const thread = room.getThread(ROOT);
+    expect(thread?.events.map((e) => e.getId())).toContain('$chained');
+    expect(isThreadReply(event('$chained'), room)).toBe(false);
+    expect(room.eventShouldLiveIn(event('$chained')).shouldLiveInRoom).toBe(
+      true,
+    );
+    expect(roomRows).toEqual([ROOT, '$early', '$chained']);
+    expect(thread?.length).toBe(1);
+    expect(thread?.replyToEvent?.getId()).toBe('$threaded');
   });
 
   it('keeps a thread message and a reply inside the thread out of the room', async () => {
