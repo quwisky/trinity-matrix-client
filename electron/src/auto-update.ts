@@ -28,7 +28,6 @@ import { getMainWindow, setQuitting } from './window';
  * Linux AppImage. A new version of the installed channel downloads in the background; the
  * Help menu and a notification then offer "Restart to Update". Nothing restarts the app
  * on its own, though a downloaded update also installs when the user quits.
-
  *
  * Every other install, a switched-off setting and any updater failure use the notice from
  * update-check.ts instead, which only links to the release page.
@@ -52,6 +51,8 @@ export const RESTART_TO_UPDATE_MENU_ID = 'restart-to-update';
 export const GET_AUTO_UPDATE_CHANNEL = 'trinity:host:v1:auto-update:get';
 export const SET_AUTO_UPDATE_CHANNEL = 'trinity:host:v1:auto-update:set';
 const PREFS_FILE = 'auto-update.json';
+/** Far longer than any download: a check that never settles must not stop the next one. */
+const UPDATER_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
 export interface Install {
   readonly platform: NodeJS.Platform;
@@ -146,6 +147,12 @@ function replaceable(appImage: boolean): boolean {
 let install: Install | undefined;
 let updater: AppUpdater | undefined;
 let readyVersion: string | null = null;
+/** Held so the click handler outlives the function that showed it. */
+let readyNotification: Notification | undefined;
+/** macOS: the version handed to the system updater, which has not accepted it yet. */
+let awaitingSystemUpdater: string | null = null;
+/** Linux: the downloaded AppImage, which an install moves over the running one. */
+let downloadedFiles: readonly string[] = [];
 let checking: Promise<void> | undefined;
 
 function thisInstall(): Install {
@@ -185,23 +192,46 @@ export function updateReady(): boolean {
   return readyVersion !== null;
 }
 
+/**
+ * False when the downloaded file is gone. Installing would then delete the running AppImage
+ * and put nothing in its place: electron-updater unlinks the old file before it moves the
+ * new one. The download cache is cleared when its content is not the expected update.
+ */
+function downloadIntact(): boolean {
+  return downloadedFiles.every((file) => fs.existsSync(file));
+}
+
+function forgetUpdate(): void {
+  readyVersion = null;
+  readyNotification = undefined;
+  const item = restartMenuItem();
+  if (item) item.visible = false;
+}
+
+function restartMenuItem(): Electron.MenuItem | null | undefined {
+  return Menu.getApplicationMenu()?.getMenuItemById(RESTART_TO_UPDATE_MENU_ID);
+}
+
 export function restartToUpdate(): void {
-  if (updateReady()) updater?.quitAndInstall();
+  if (!updateReady()) return;
+  if (!downloadIntact()) {
+    // The next check downloads it again.
+    forgetUpdate();
+    return;
+  }
+  updater?.quitAndInstall();
 }
 
 function announceReady(version: string): void {
   readyVersion = version;
-  const item = Menu.getApplicationMenu()?.getMenuItemById(
-    RESTART_TO_UPDATE_MENU_ID,
-  );
+  const item = restartMenuItem();
   if (item) item.visible = true;
   if (!Notification.isSupported()) return;
-  new Notification({
+  readyNotification = new Notification({
     title: t('update.ready', { app: appIdentity().productName, version }),
     body: t('update.restartHint'),
-  })
-    .on('click', restartToUpdate)
-    .show();
+  }).on('click', restartToUpdate);
+  readyNotification.show();
 }
 
 function configureUpdater(): AppUpdater {
@@ -211,7 +241,7 @@ function configureUpdater(): AppUpdater {
   const configured =
     process.platform === 'linux' ? new AppImageUpdater() : autoUpdater;
   configured.autoDownload = true;
-  configured.autoInstallOnAppQuit = true;
+  configured.autoInstallOnAppQuit = downloadsAutomatically();
   // Replaces the random per-install id electron-updater would send with each check.
   configured.requestHeaders = { 'x-user-staging-id': '0' };
   configured.allowPrerelease = allowsPrerelease(channel);
@@ -222,21 +252,61 @@ function configureUpdater(): AppUpdater {
     onChannel(channel, info.version) && (await supported(info));
   // An install that really starts closes the windows before `before-quit`, and an unarmed
   // close handler would hide the window to the tray instead. A failed one never gets here.
-  electronAutoUpdater.on('before-quit-for-update', setQuitting);
+  electronAutoUpdater.on('before-quit-for-update', () => {
+    setQuitting();
+    // The new AppImage is already starting and exits if this process still holds the lock.
+    if (process.platform === 'linux') app.releaseSingleInstanceLock();
+  });
+  // electron-updater installs a downloaded AppImage on `quit`, which comes after this.
+  app.on('before-quit', () => {
+    if (!downloadIntact()) configured.autoInstallOnAppQuit = false;
+  });
+  if (process.platform === 'darwin') {
+    // Electron's own updater says when macOS has checked and unpacked the update, and
+    // when it refused it.
+    electronAutoUpdater.on('update-downloaded', () => {
+      if (awaitingSystemUpdater) announceReady(awaitingSystemUpdater);
+      awaitingSystemUpdater = null;
+    });
+    electronAutoUpdater.on('error', () => {
+      if (!awaitingSystemUpdater) return;
+      awaitingSystemUpdater = null;
+      void checkForUpdates({ manual: false });
+    });
+  }
   return configured;
+}
+
+/** Check and download with electron-updater; resolves once the outcome is known. */
+async function downloadUpdate(from: AppUpdater): Promise<void> {
+  const result = await from.checkForUpdates();
+  if (!result?.downloadPromise) return;
+  const files = await result.downloadPromise;
+  const { version } = result.updateInfo;
+  if (process.platform === 'darwin') {
+    // The promise only says the system updater fetched the file.
+    awaitingSystemUpdater = version;
+    return;
+  }
+  downloadedFiles = files;
+  from.autoInstallOnAppQuit = downloadsAutomatically();
+  announceReady(version);
+}
+
+function updaterTimeout(): Promise<never> {
+  return new Promise((_resolve, reject) =>
+    setTimeout(
+      () => reject(new Error('the updater did not answer')),
+      UPDATER_TIMEOUT_MS,
+    ).unref(),
+  );
 }
 
 async function downloadOrAnnounce(): Promise<void> {
   if (updateReady()) return;
   if (updater && downloadsAutomatically()) {
     try {
-      const result = await updater.checkForUpdates();
-      if (result?.downloadPromise) {
-        // On macOS electron-updater's 'update-downloaded' event fires before Squirrel has
-        // taken the update; only this promise says the update can be installed.
-        await result.downloadPromise;
-        announceReady(result.updateInfo.version);
-      }
+      await Promise.race([downloadUpdate(updater), updaterTimeout()]);
       return;
     } catch (error) {
       // The first line only: a feed error carries the whole feed.
@@ -291,7 +361,7 @@ function registerAutoUpdateIpc(): void {
     // Off also keeps an AppImage's downloaded update from installing on quit. On macOS the
     // system updater already holds a downloaded update and installs it regardless.
     if (updater) updater.autoInstallOnAppQuit = raw;
-    if (raw) void check();
+    if (raw && updater) void check();
     return { kind: 'completed' };
   });
 }

@@ -903,11 +903,13 @@ lists which install does what. There is no separate feed to maintain:
   `electron/release/*.yml` to the Windows assets in `release.yml`.
 - Homebrew casks do not set `auto_updates`: a cask install is detected by its Caskroom
   folder and left to `brew upgrade`.
-- Trinity and Trinity Next share one download cache folder (`trinity-desktop-updater`).
-  electron-builder always writes the name derived from the package name into
-  `app-update.yml`, over any `updaterCacheDirName` in the `publish` block. Each app checks
-  a cached file against its own metadata, so neither installs the other's download; when
-  both download at once, one may have to download again.
+- Trinity and Trinity Next keep their downloads apart: `trinity-desktop-updater` and
+  `trinity-next-updater` under the user's cache folder. electron-builder names the folder
+  after the package, which both apps share, and overwrites any `updaterCacheDirName` in
+  the `publish` block, so `electron/afterPack.cjs` rewrites it in Trinity Next's
+  `app-update.yml` (macOS and Linux). In a shared folder each app would delete the other's
+  downloaded update, and an AppImage installing a deleted download removes itself. The app
+  also refuses to install an AppImage whose downloaded file is gone.
 - The `package*` scripts in `electron/package.json` pass `--publish never`. Without it,
   electron-builder uploads to the GitHub release by itself when it runs in CI or on a tag
   with a token present.
@@ -936,14 +938,21 @@ needs two consecutive published prereleases that both carry the metadata, here `
 3. **macOS, on quit.** Repeat from `N`, but quit with Cmd+Q instead once the menu item
    shows. Start the app again: it is `N+1`.
 4. **AppImage.** Download prerelease `N`'s AppImage, `chmod +x` it and start it. Expect the
-   same notification and menu item; after the restart the same file is version `N+1`.
+   same notification and menu item. After **Restart to Update** the old file is gone, a
+   file named after version `N+1` is in the same folder, and `N+1` starts by itself and
+   stays running (the old process must hand over the single-instance lock in time; repeat
+   this a few times).
 5. **Setting.** On `N`, turn off **Settings → About → Download updates automatically**,
    restart and wait a minute: the only sign of `N+1` is the notification that opens the
    release page, and nothing is downloaded. Turn it back on: the download starts at once.
 6. **Installs that must not update themselves.** On a Homebrew install, a `.deb` install,
    Windows, the macOS app started from the mounted `.dmg` and an AppImage in a root-owned
    folder, the About page has no such switch, and `N+1` only produces the notice.
-7. **Channels.** While a newer stable release exists, Trinity Next `N` must still move
+7. **Both apps.** With stable Trinity and Trinity Next both installed as AppImages, let one
+   download an update, then start the other and let it check. Quit the first: it must
+   update, and its AppImage must still exist. `~/.cache/trinity-desktop-updater` and
+   `~/.cache/trinity-next-updater` each hold only their own app's download.
+8. **Channels.** While a newer stable release exists, Trinity Next `N` must still move
    only to `N+1`, and stable Trinity must not react to `N+1`. Repeat steps 2 to 4 between
    the first two stable releases that carry the metadata (`latest-mac.yml` and
    `latest-linux.yml`).

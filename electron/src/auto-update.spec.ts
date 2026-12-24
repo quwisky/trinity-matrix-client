@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => {
     files: new Map<string, string>(),
     handlers: new Map<string, Listener>(),
     electronListeners: new Map<string, Listener>(),
+    appListeners: new Map<string, Listener>(),
+    releaseLock: vi.fn(),
     inApplications: { current: true },
     readOnlyFolders: new Set<string>(),
     notifications: [] as Array<{
@@ -45,6 +47,9 @@ vi.mock('electron', () => ({
     getPath: () => '/data',
     getLocale: () => 'en-US',
     isInApplicationsFolder: () => mocks.inApplications.current,
+    on: (event: string, listener: Listener) =>
+      mocks.appListeners.set(event, listener),
+    releaseSingleInstanceLock: mocks.releaseLock,
   },
   // Electron's own updater, which announces an install that really starts.
   autoUpdater: {
@@ -156,6 +161,9 @@ beforeEach(() => {
   mocks.files.clear();
   mocks.handlers.clear();
   mocks.electronListeners.clear();
+  mocks.appListeners.clear();
+  mocks.releaseLock.mockClear();
+  vi.useRealTimers();
   mocks.inApplications.current = true;
   mocks.readOnlyFolders.clear();
   mocks.notifications.length = 0;
@@ -338,6 +346,22 @@ describe('the scheduled check', () => {
     });
   });
 
+  it('gives up on an updater that never answers, so later checks still run', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mocks.autoUpdater.checkForUpdates.mockReturnValue(
+      new Promise(() => undefined),
+    );
+    const { check } = await start('darwin');
+    const first = check();
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+    await first;
+    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: false });
+
+    void check();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
   it('runs one check at a time', async () => {
     let finish: (value: null) => void = () => undefined;
     mocks.autoUpdater.checkForUpdates.mockReturnValue(
@@ -400,16 +424,21 @@ describe('the scheduled check', () => {
 });
 
 describe('a downloaded update', () => {
+  const FILE = '/home/me/.cache/trinity-updater/pending/Trinity-1.3.0.AppImage';
   const downloaded = (version: string) => ({
     updateInfo: { version },
-    downloadPromise: Promise.resolve([]),
+    downloadPromise: Promise.resolve([FILE]),
   });
+  const emit = (event: string) =>
+    (mocks.electronListeners.get(event) as () => void)();
+  const quit = () => (mocks.appListeners.get('before-quit') as () => void)();
 
   it('offers a restart in the menu and a notification, and never restarts by itself', async () => {
+    mocks.files.set(FILE, '');
     mocks.autoUpdater.checkForUpdates.mockResolvedValue(
       downloaded('1.3.0-next.2'),
     );
-    const { module, check } = await start('darwin', 'next');
+    const { module, check } = await start('linux', 'next', appImage);
     module.restartToUpdate();
     expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
 
@@ -429,17 +458,85 @@ describe('a downloaded update', () => {
     expect(mocks.autoUpdater.quitAndInstall).toHaveBeenCalledTimes(1);
   });
 
-  it('lets the window close only once the install really starts', async () => {
+  it('on macOS waits until the system updater has accepted the update', async () => {
     mocks.autoUpdater.checkForUpdates.mockResolvedValue(downloaded('1.3.0'));
     const { module, check } = await start('darwin');
+    await check();
+    // The download promise only says the system updater fetched the file.
+    expect(module.updateReady()).toBe(false);
+    expect(mocks.notifications).toHaveLength(0);
+
+    emit('update-downloaded');
+    expect(module.updateReady()).toBe(true);
+    expect(mocks.menuItem.visible).toBe(true);
+    expect(mocks.notifications).toHaveLength(1);
+  });
+
+  it('on macOS falls back to the notice when the system updater refuses the update', async () => {
+    mocks.autoUpdater.checkForUpdates.mockResolvedValue(downloaded('1.3.0'));
+    const { module, check } = await start('darwin');
+    // An error with nothing handed over belongs to the check, which reports it itself.
+    emit('error');
+    expect(mocks.notice).not.toHaveBeenCalled();
+
+    await check();
+    emit('error');
+    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: false });
+    emit('update-downloaded');
+    expect(module.updateReady()).toBe(false);
+
+    // The next check tries again.
+    await check();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets the window close only once the install really starts', async () => {
+    mocks.files.set(FILE, '');
+    mocks.autoUpdater.checkForUpdates.mockResolvedValue(downloaded('1.3.0'));
+    const { module, check } = await start('linux', 'stable', appImage);
     await check();
 
     // A quitAndInstall that fails must leave close-to-tray as it was.
     module.restartToUpdate();
     expect(mocks.setQuitting).not.toHaveBeenCalled();
+    expect(mocks.releaseLock).not.toHaveBeenCalled();
 
-    (mocks.electronListeners.get('before-quit-for-update') as () => void)();
+    emit('before-quit-for-update');
     expect(mocks.setQuitting).toHaveBeenCalledTimes(1);
+    // The new AppImage is already starting and needs the single-instance lock.
+    expect(mocks.releaseLock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the single-instance lock on macOS, where the app is relaunched after it exits', async () => {
+    await start('darwin');
+    emit('before-quit-for-update');
+    expect(mocks.setQuitting).toHaveBeenCalledTimes(1);
+    expect(mocks.releaseLock).not.toHaveBeenCalled();
+  });
+
+  it('never installs an AppImage whose download has been deleted', async () => {
+    mocks.files.set(FILE, '');
+    mocks.autoUpdater.checkForUpdates.mockResolvedValue(downloaded('1.3.0'));
+    const { module, check } = await start('linux', 'stable', appImage);
+    await check();
+    quit();
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
+
+    // Installing now would delete the running AppImage and move nothing into its place.
+    mocks.files.delete(FILE);
+    module.restartToUpdate();
+    expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
+    expect(module.updateReady()).toBe(false);
+    expect(mocks.menuItem.visible).toBe(false);
+    quit();
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
+
+    // The next check downloads it again and installing on quit is back.
+    mocks.files.set(FILE, '');
+    await check();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+    expect(module.updateReady()).toBe(true);
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
   });
 });
 
@@ -463,6 +560,18 @@ describe('the settings bridge', () => {
     expect(invoke(SET, true)).toEqual({ kind: 'completed' });
     expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(true);
     expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks nothing when switched on where the install never updates itself', async () => {
+    const { invoke } = await start('win32');
+    expect(invoke(SET, true)).toEqual({ kind: 'completed' });
+    expect(mocks.notice).not.toHaveBeenCalled();
+  });
+
+  it('starts with installing on quit off while the setting is off', async () => {
+    mocks.files.set(PREFS, JSON.stringify({ downloadAutomatically: false }));
+    await start('darwin');
+    expect(mocks.autoUpdater.autoInstallOnAppQuit).toBe(false);
   });
 
   it('refuses a foreign sender and a malformed value', async () => {
