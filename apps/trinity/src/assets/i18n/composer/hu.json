@@ -291,6 +291,7 @@
     "tomorrowMorning": "Holnap reggel",
     "mondayMorning": "Hétfő reggel",
     "empty": "Írj üzenetet.",
+    "action": "Ez a parancs nem ütemezhető.",
     "due": "Ezt az üzenetet mindjárt elküldjük, már nem módosítható.",
     "oldGone": "A korábbi változatot már elküldték vagy visszavonták. A módosított üzenet ütemezve van: ha nem kell, vond vissza a listában.",
     "bothScheduled": "A korábbi változatot nem sikerült visszavonni, így lehet, hogy mindkettő ütemezve van. Vond vissza az egyiket a listában.",

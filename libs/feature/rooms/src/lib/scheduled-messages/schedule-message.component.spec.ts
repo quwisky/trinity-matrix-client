@@ -339,5 +339,42 @@ describe('ScheduleMessageComponent', () => {
       confirm.click();
       expect(replace).not.toHaveBeenCalled();
     });
+
+    it.each(['/myroomnick Jo', '/myroomavatar', ' /MyRoomNick '])(
+      'refuses %j, a command that acts on the room instead of sending',
+      async (command) => {
+        const { retype, confirm, error, replace } = await openEdit();
+        retype(command);
+        expect(confirm.disabled).toBe(true);
+        expect(error()).toBe("This command can't be scheduled.");
+        confirm.click();
+        expect(replace).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['/me waves', '/spoiler the cook did it', '//myroomnick Jo'])(
+      'saves %j, which sends a message',
+      async (text) => {
+        const { retype, confirm, error, replace } = await openEdit();
+        retype(text);
+        expect(error()).toBe('');
+        confirm.click();
+        expect(replace).toHaveBeenCalledWith(
+          KEY,
+          editing,
+          text,
+          editing.sendAt,
+        );
+      },
+    );
+
+    it('still moves the time of a locked message whose body reads as such a command', async () => {
+      const { confirm, replace } = await openEdit(
+        {},
+        { ...editing, source: null, body: '/myroomnick Jo' },
+      );
+      confirm.click();
+      expect(replace).toHaveBeenCalled();
+    });
   });
 });
