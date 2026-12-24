@@ -319,6 +319,8 @@
     "format": "Format",
     "formatText": "Plain text",
     "formatTextHint": "One line per message, times in UTC.",
+    "formatHtml": "Web page (HTML)",
+    "formatHtmlHint": "Reads like the conversation, by day, in any browser. Times in UTC.",
     "formatJson": "JSON",
     "formatJsonHint": "Each message with its content, sender, time and event ID.",
     "undecryptableNote": "Messages this device can't decrypt are exported marked as undecryptable. Reactions and attachments are not exported.",
@@ -326,11 +328,21 @@
     "progress": "Reading messages",
     "read": "{count, plural, one {# message} other {# messages}} read",
     "decrypting": "Waiting for the keys of {count, plural, one {# message} other {# messages}}",
+    "writing": "Writing the file…",
     "failed": "The export failed. Try again.",
     "labelRedacted": "(message deleted)",
     "labelDeletedEvent": "(deleted event)",
     "labelUndecryptable": "(unable to decrypt)",
-    "labelEdited": "(edited)"
+    "labelEdited": "(edited)",
+    "htmlRangeSince": "Since {date}",
+    "htmlRangeLast": "The newest {count, plural, one {# message} other {# messages}}",
+    "htmlExported": "Exported",
+    "htmlTimesUtc": "Times are in UTC",
+    "htmlReplyTo": "In reply to",
+    "htmlReplyMissing": "In reply to a message that is not in this export",
+    "htmlAttachment": "Attachment",
+    "htmlSpoiler": "Spoiler",
+    "htmlImage": "Image"
   },
   "shell": {
     "accountLocked": {

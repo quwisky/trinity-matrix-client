@@ -282,6 +282,30 @@ export function sanitizeMatrixHtml(
   if (memoized !== undefined) {
     return memoized;
   }
+  const clean = sanitizeMatrixHtmlUncached(
+    html,
+    addressedViewerId,
+    mentionNames,
+  );
+  if (sanitizedHtmlCache.size >= SANITIZED_HTML_CACHE_MAX) {
+    const oldest = sanitizedHtmlCache.keys().next().value;
+    if (oldest !== undefined) {
+      sanitizedHtmlCache.delete(oldest);
+    }
+  }
+  sanitizedHtmlCache.set(cacheKey, clean);
+  return clean;
+}
+
+/**
+ * {@link sanitizeMatrixHtml} without its memo, for a caller that renders many messages once,
+ * as an export does: it would push out what the open timeline keeps there.
+ */
+export function sanitizeMatrixHtmlUncached(
+  html: string,
+  addressedViewerId: string | null = null,
+  mentionNames: Readonly<Record<string, string>> = {},
+): string {
   // RETURN_DOM hands back the scrubbed <body>, so the passes below run on the tree DOMPurify
   // built: one parse, one serialize.
   // `as const` keeps DOMPurify's typed overload (spread into a plain object it widens to
@@ -302,15 +326,7 @@ export function sanitizeMatrixHtml(
   markWideLists(body);
   renderCodeBlocks(body);
   markMentionPills(body, addressedViewerId, mentionNames);
-  const clean = body.innerHTML;
-  if (sanitizedHtmlCache.size >= SANITIZED_HTML_CACHE_MAX) {
-    const oldest = sanitizedHtmlCache.keys().next().value;
-    if (oldest !== undefined) {
-      sanitizedHtmlCache.delete(oldest);
-    }
-  }
-  sanitizedHtmlCache.set(cacheKey, clean);
-  return clean;
+  return body.innerHTML;
 }
 
 /**

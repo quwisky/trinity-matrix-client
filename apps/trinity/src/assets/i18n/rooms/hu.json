@@ -319,6 +319,8 @@
     "format": "Formátum",
     "formatText": "Egyszerű szöveg",
     "formatTextHint": "Üzenetenként egy sor, az időpontok UTC szerint.",
+    "formatHtml": "Weboldal (HTML)",
+    "formatHtmlHint": "Úgy olvasható, mint a beszélgetés, naponként, bármely böngészőben. Az időpontok UTC szerint.",
     "formatJson": "JSON",
     "formatJsonHint": "Minden üzenet a tartalmával, küldőjével, idejével és eseményazonosítójával.",
     "undecryptableNote": "Azok az üzenetek, amelyeket ez az eszköz nem tud visszafejteni, visszafejthetetlenként jelölve kerülnek a fájlba. A reakciók és a mellékletek nem kerülnek exportálásra.",
@@ -326,11 +328,21 @@
     "progress": "Üzenetek beolvasása",
     "read": "{count, plural, one {# üzenet} other {# üzenet}} beolvasva",
     "decrypting": "Várakozás {count, plural, one {# üzenet} other {# üzenet}} kulcsára",
+    "writing": "A fájl írása…",
     "failed": "Az exportálás nem sikerült. Próbáld újra.",
     "labelRedacted": "(törölt üzenet)",
     "labelDeletedEvent": "(törölt esemény)",
     "labelUndecryptable": "(nem fejthető vissza)",
-    "labelEdited": "(szerkesztve)"
+    "labelEdited": "(szerkesztve)",
+    "htmlRangeSince": "{date} óta",
+    "htmlRangeLast": "A legújabb {count, plural, one {# üzenet} other {# üzenet}}",
+    "htmlExported": "Exportálva",
+    "htmlTimesUtc": "Az időpontok UTC szerint",
+    "htmlReplyTo": "Válasz erre –",
+    "htmlReplyMissing": "Válasz egy üzenetre, amely nincs benne ebben az exportban",
+    "htmlAttachment": "Melléklet",
+    "htmlSpoiler": "Spoiler",
+    "htmlImage": "Kép"
   },
   "shell": {
     "accountLocked": {

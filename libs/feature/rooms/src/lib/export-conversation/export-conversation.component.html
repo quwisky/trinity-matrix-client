@@ -87,11 +87,15 @@
             [aria-label]="t('progress')"
             data-testid="export-progress"
           />
-          <span class="text-13 text-muted-foreground">{{
-            decrypting() === null
-              ? t('read', { count: read() })
-              : t('decrypting', { count: decrypting() })
-          }}</span>
+          <span class="text-13 text-muted-foreground">
+            @if (writing() !== null) {
+              {{ t('writing') }}
+            } @else if (decrypting() === null) {
+              {{ t('read', { count: read() }) }}
+            } @else {
+              {{ t('decrypting', { count: decrypting() }) }}
+            }
+          </span>
         }
       </div>
       @if (failed()) {

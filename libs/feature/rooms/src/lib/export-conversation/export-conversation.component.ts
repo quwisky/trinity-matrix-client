@@ -19,7 +19,11 @@ import {
   required,
   validate,
 } from '@angular/forms/signals';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoService,
+} from '@jsverse/transloco';
 import {
   TrnButton,
   TrnInput,
@@ -41,6 +45,7 @@ import {
 import {
   ConversationExportService,
   EXPORT_MESSAGE_LIMIT,
+  exportAsHtml,
   exportAsJson,
   exportAsText,
   exportFileName,
@@ -50,7 +55,15 @@ import {
 } from '@trinity/data-access/timeline';
 import { HostFileExportService } from '@trinity/runtime/host';
 import { isoDateOf, localDayStartFromIso } from '@trinity/util/matrix';
-import { filter, finalize, map, switchMap, tap } from 'rxjs';
+import {
+  filter,
+  finalize,
+  map,
+  of,
+  switchMap,
+  tap,
+  type Observable,
+} from 'rxjs';
 import { roomsTranslator } from '../shared/rooms-translator';
 
 /** What a finished export wrote. */
@@ -63,7 +76,7 @@ export interface ExportConversationResult {
 type ExportDone = Extract<ExportStep, { kind: 'done' }>;
 
 /**
- * Writes a room's messages to a plain-text or JSON file. Closes with what was written once
+ * Writes a room's messages to a plain-text, web page or JSON file. Closes with what was written once
  * the file is saved, or `undefined` when cancelled; closing while it reads stops the read.
  */
 @Component({
@@ -93,6 +106,7 @@ export class ExportConversationComponent {
   private readonly exporter = inject(ConversationExportService);
   private readonly files = inject(HostFileExportService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly transloco = inject(TranslocoService);
   private readonly translate = roomsTranslator();
   private readonly model = signal({
     range: 'all' as ExportRange['kind'],
@@ -114,6 +128,8 @@ export class ExportConversationComponent {
   protected readonly read = signal<number | null>(null);
   /** Messages still waiting for a key once every page is read; null before that. */
   protected readonly decrypting = signal<number | null>(null);
+  /** How much of a web page is written, in percent; null while none is being written. */
+  protected readonly writing = signal<number | null>(null);
   protected readonly failed = signal(false);
   protected readonly limit = EXPORT_MESSAGE_LIMIT;
   protected readonly today = isoDateOf(Date.now());
@@ -158,6 +174,12 @@ export class ExportConversationComponent {
         testId: 'export-format-text',
       },
       {
+        value: 'html',
+        label: t('rooms.exportConversation.formatHtml'),
+        description: t('rooms.exportConversation.formatHtmlHint'),
+        testId: 'export-format-html',
+      },
+      {
         value: 'json',
         label: t('rooms.exportConversation.formatJson'),
         description: t('rooms.exportConversation.formatJsonHint'),
@@ -172,6 +194,8 @@ export class ExportConversationComponent {
 
   /** Only a fixed number of messages has an end to measure against. */
   protected readonly percent = computed(() => {
+    const writing = this.writing();
+    if (writing !== null) return writing;
     const range = this.range();
     const read = this.read();
     return range?.kind === 'last' && read !== null && this.decrypting() === null
@@ -199,16 +223,20 @@ export class ExportConversationComponent {
         }),
         filter((step): step is ExportDone => step.kind === 'done'),
         switchMap((done) =>
-          this.files
-            .save({
-              bytes: this.fileOf(done, format),
-              filename: exportFileName(this.roomName(), format, Date.now()),
-            })
-            .pipe(map((outcome) => ({ outcome, done }))),
+          this.fileOf(done, format, range).pipe(
+            switchMap((bytes) =>
+              this.files.save({
+                bytes,
+                filename: exportFileName(this.roomName(), format, Date.now()),
+              }),
+            ),
+            map((outcome) => ({ outcome, done })),
+          ),
         ),
         finalize(() => {
           this.read.set(null);
           this.decrypting.set(null);
+          this.writing.set(null);
         }),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -231,24 +259,66 @@ export class ExportConversationComponent {
     this.dialogRef.close(undefined);
   }
 
-  private fileOf(done: ExportDone, format: ExportFormat): Blob {
+  private fileOf(
+    done: ExportDone,
+    format: ExportFormat,
+    range: ExportRange,
+  ): Observable<Blob> {
+    const room = {
+      id: this.roomId(),
+      name: this.roomName(),
+      encrypted: this.encrypted(),
+    };
     if (format === 'json') {
-      const room = {
-        id: this.roomId(),
-        name: this.roomName(),
-        encrypted: this.encrypted(),
-      };
-      return new Blob([exportAsJson(room, done.messages, Date.now())], {
-        type: 'application/json',
-      });
+      return of(
+        new Blob([exportAsJson(room, done.messages, Date.now())], {
+          type: 'application/json',
+        }),
+      );
     }
     const t = this.translate();
-    const text = exportAsText(done.messages, {
+    const labels = {
       redacted: t('rooms.exportConversation.labelRedacted'),
       deletedEvent: t('rooms.exportConversation.labelDeletedEvent'),
       undecryptable: t('rooms.exportConversation.labelUndecryptable'),
       edited: t('rooms.exportConversation.labelEdited'),
-    });
-    return new Blob([text], { type: 'text/plain;charset=utf-8' });
+    };
+    if (format === 'html') {
+      return exportAsHtml(
+        room,
+        done.messages,
+        {
+          ...labels,
+          lang: this.transloco.getActiveLang(),
+          range:
+            range.kind === 'all'
+              ? t('rooms.exportConversation.rangeAll')
+              : range.kind === 'last'
+                ? t('rooms.exportConversation.htmlRangeLast', {
+                    count: range.count,
+                  })
+                : t('rooms.exportConversation.htmlRangeSince', {
+                    date: isoDateOf(range.ts),
+                  }),
+          exported: t('rooms.exportConversation.htmlExported'),
+          timesUtc: t('rooms.exportConversation.htmlTimesUtc'),
+          replyTo: t('rooms.exportConversation.htmlReplyTo'),
+          replyMissing: t('rooms.exportConversation.htmlReplyMissing'),
+          attachment: t('rooms.exportConversation.htmlAttachment'),
+          spoiler: t('rooms.exportConversation.htmlSpoiler'),
+          image: t('rooms.exportConversation.htmlImage'),
+        },
+        Date.now(),
+        (written) =>
+          this.writing.set(Math.round((written / done.messages.length) * 100)),
+      ).pipe(
+        map((html) => new Blob([html], { type: 'text/html;charset=utf-8' })),
+      );
+    }
+    return of(
+      new Blob([exportAsText(done.messages, labels)], {
+        type: 'text/plain;charset=utf-8',
+      }),
+    );
   }
 }
