@@ -14,6 +14,9 @@ export const REQUIRED_ASSETS = Object.freeze([
   /\.AppImage$/,
   /^trinity-desktop_.+_amd64\.deb$/,
   /^Trinity-Web-.+\.zip$/,
+  // Update metadata: without it the macOS app and the AppImage cannot update themselves.
+  /^(latest|next)-mac\.yml$/,
+  /^(latest|next)-linux\.yml$/,
 ]);
 
 export const missingAssets = (names) =>

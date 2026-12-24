@@ -60,6 +60,23 @@ Trinity keeps your sign-in and encryption keys in your desktop's keyring (GNOME 
 KWallet). Without one, it asks before signing in, because it would have to store them
 unprotected on disk, and Security settings warns about it for as long as that lasts.
 
+## Desktop updates {#updates}
+
+How a new version reaches you depends on how you installed Trinity:
+
+- **macOS app from the `.dmg`, and the Linux AppImage:** Trinity downloads a new version in
+  the background. When it is ready, a notification and **Help → Restart to Update** offer
+  to restart. Trinity never restarts on its own; if you don't restart, the update installs
+  the next time you quit. To be told about new versions without downloading them, turn off
+  **Settings → About → Download updates automatically**.
+- **Homebrew:** run `brew upgrade`.
+- **Windows and the Linux `.deb`:** a notification tells you about a new version and opens
+  its download page. Install it over the version you have.
+
+**Help → Check for Updates…** looks for a new version at any time. Trinity and Trinity
+Next each follow only their own releases. Versions released before automatic updates
+existed only notify you, so install the next version by hand once.
+
 ## Try Trinity Next {#trinity-next}
 
 Trinity Next is the prerelease of the desktop app, for trying what comes next. It installs

@@ -286,8 +286,20 @@ describe('macOS signing isolation', () => {
     expect(upload.with.path.trim().split('\n')).toEqual([
       'electron/release/*.dmg',
       'electron/release/*.zip',
+      'electron/release/*-mac.yml',
     ]);
     expect(workflow.jobs['draft-release'].needs).toContain('sign-mac');
+  });
+
+  it('attaches update metadata for the AppImage but not for the unsigned Windows installer', () => {
+    const assets = Object.fromEntries(
+      workflow.jobs.package.strategy.matrix.include.map((leg) => [
+        leg.platform,
+        leg.assets.trim().split('\n'),
+      ]),
+    );
+    expect(assets.linux).toContain('electron/release/*-linux.yml');
+    expect(assets.win).toEqual(['electron/release/*.exe']);
   });
 
   it('packages Linux and Windows through the release-channel config', () => {

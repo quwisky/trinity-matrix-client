@@ -864,6 +864,10 @@
     "version": "Version {version} ({commit})",
     "versionBuilt": "Version {version} ({commit}), built {date}",
     "mitLicence": "MIT licence",
+    "autoUpdate": {
+      "label": "Download updates automatically",
+      "description": "New versions download in the background and install when you restart the app."
+    },
     "thirdParty": {
       "title": "Third-party licences",
       "description": "Trinity includes software from other projects. Each one is listed here with its licence.",

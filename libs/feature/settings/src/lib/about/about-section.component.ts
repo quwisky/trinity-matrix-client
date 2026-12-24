@@ -23,6 +23,7 @@ import {
   type ThirdPartyLicences,
 } from './third-party-licences';
 import { settingsTranslator } from '../shared/settings-translator';
+import { AutoUpdateRowComponent } from './auto-update-row.component';
 
 /** Groups in page order, with the key of the heading each one shows. */
 const GROUPS: readonly (readonly [ThirdPartyGroup, string])[] = [
@@ -47,6 +48,7 @@ interface LicenceGroup {
   templateUrl: './about-section.component.html',
   imports: [
     TranslocoDirective,
+    AutoUpdateRowComponent,
     TrnSettingsGroupComponent,
     TrnButton,
     TrnInput,

@@ -108,6 +108,15 @@ export interface TrinityDesktopBridge {
       setSystemTitleBar: (value: boolean) => Promise<HostOperationOutcome>;
       relaunch: () => void;
     };
+    /**
+     * The "Download updates automatically" setting; optional so an older shell still
+     * validates. `available` is false on installs that never update themselves (Windows,
+     * .deb, Homebrew, development runs), where the setting has no effect.
+     */
+    autoUpdate?: {
+      get: () => Promise<{ available: boolean; enabled: boolean }>;
+      set: (enabled: boolean) => Promise<HostOperationOutcome>;
+    };
     /** App lock's system prompt and PIN; optional so an older shell still validates. */
     userPresence?: {
       support: () => Promise<unknown>;

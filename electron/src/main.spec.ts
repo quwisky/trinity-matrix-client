@@ -74,7 +74,7 @@ vi.mock('./host-capabilities', () => ({
 vi.mock('./title-bar-ipc', () => ({ registerTitleBarIpc: vi.fn() }));
 vi.mock('./user-presence-ipc', () => ({ registerUserPresenceIpc: vi.fn() }));
 vi.mock('./lock-integration', () => ({ registerLockIntegration: vi.fn() }));
-vi.mock('./update-check', () => ({ startUpdateChecks: vi.fn() }));
+vi.mock('./auto-update', () => ({ startAutoUpdate: vi.fn() }));
 vi.mock('./deep-link', () => ({
   deepLinkFromArgv: vi.fn(),
   deliverDeepLink: vi.fn(),
@@ -102,7 +102,7 @@ import { registerHostCapabilityHandshake } from './host-capabilities';
 import { registerTitleBarIpc } from './title-bar-ipc';
 import { registerUserPresenceIpc } from './user-presence-ipc';
 import { registerLockIntegration } from './lock-integration';
-import { startUpdateChecks } from './update-check';
+import { startAutoUpdate } from './auto-update';
 
 /** First invocation-order tick of a mock (a global monotonic counter in vitest,
  * so it's comparable ACROSS different mocks). */
@@ -217,9 +217,9 @@ describe('main bootstrap', () => {
   });
 
   it('starts the update check once the window exists', () => {
-    expect(startUpdateChecks).toHaveBeenCalledTimes(1);
+    expect(startAutoUpdate).toHaveBeenCalledTimes(1);
     expect(firstOrder(vi.mocked(createWindow))).toBeLessThan(
-      firstOrder(vi.mocked(startUpdateChecks)),
+      firstOrder(vi.mocked(startAutoUpdate)),
     );
   });
 });

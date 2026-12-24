@@ -1,0 +1,255 @@
+import { app, ipcMain, Menu, Notification } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
+import {
+  AppImageUpdater,
+  autoUpdater,
+  type AppUpdater,
+} from 'electron-updater';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { appChannel, appIdentity } from './app-identity';
+import { t } from './i18n';
+import { releaseChannel, type ReleaseChannel } from './release-channel';
+import {
+  checkForUpdates,
+  startUpdateChecks,
+  updateChecksEnabled,
+} from './update-check';
+import { getMainWindow, setQuitting } from './window';
+
+/**
+ * Self-update for the installs that can replace themselves: the signed macOS app and the
+ * Linux AppImage. A new version of the installed channel downloads in the background; the
+ * Help menu and a notification then offer "Restart to Update". Nothing restarts the app
+ * on its own, though a downloaded update also installs when the user quits.
+ *
+ * Every other install, a switched-off setting and any updater failure use the notice from
+ * update-check.ts instead, which only links to the release page.
+ */
+
+/**
+ * Platforms whose release artifacts are signed, so an update can be verified. Add 'win32'
+ * once the NSIS installer is signed, and upload latest.yml in release.yml with it.
+ */
+const SELF_UPDATE_PLATFORMS: readonly NodeJS.Platform[] = ['darwin', 'linux'];
+
+/** Homebrew's cask token per channel; see scripts/homebrew-cask.mjs. */
+const CASK_TOKEN: Readonly<Record<ReleaseChannel, string>> = {
+  stable: 'trinity',
+  next: 'trinity@next',
+};
+/** Homebrew's prefix on Apple Silicon and on Intel; a GUI app cannot ask `brew` for it. */
+const HOMEBREW_PREFIXES = ['/opt/homebrew', '/usr/local'];
+
+export const RESTART_TO_UPDATE_MENU_ID = 'restart-to-update';
+export const GET_AUTO_UPDATE_CHANNEL = 'trinity:host:v1:auto-update:get';
+export const SET_AUTO_UPDATE_CHANNEL = 'trinity:host:v1:auto-update:set';
+const PREFS_FILE = 'auto-update.json';
+
+export interface Install {
+  readonly platform: NodeJS.Platform;
+  /** Packaged, and TRINITY_DISABLE_UPDATE_CHECK is not set. */
+  readonly checksEnabled: boolean;
+  /** Runs from an AppImage, the only Linux package that can replace itself. */
+  readonly appImage: boolean;
+  /** Installed by a Homebrew cask, which `brew upgrade` keeps current. */
+  readonly homebrewCask: boolean;
+}
+
+/** Whether this install replaces itself; the others only announce a new version. */
+export function selfUpdates(install: Install): boolean {
+  if (
+    !install.checksEnabled ||
+    !SELF_UPDATE_PLATFORMS.includes(install.platform)
+  ) {
+    return false;
+  }
+  // A .deb belongs to the package manager.
+  if (install.platform === 'linux') return install.appImage;
+  if (install.platform === 'darwin') return !install.homebrewCask;
+  return true;
+}
+
+/**
+ * Homebrew keeps a Caskroom folder per installed cask. A custom Homebrew prefix is missed,
+ * and that app then updates itself ahead of `brew upgrade`.
+ */
+export function installedByHomebrew(
+  channel: ReleaseChannel,
+  exists: (file: string) => boolean = fs.existsSync,
+): boolean {
+  return HOMEBREW_PREFIXES.some((prefix) =>
+    exists(path.join(prefix, 'Caskroom', CASK_TOKEN[channel])),
+  );
+}
+
+/** Only `-next` builds read prereleases; electron-updater then matches the `next` tag part. */
+export function allowsPrerelease(channel: ReleaseChannel): boolean {
+  return channel === 'next';
+}
+
+/** Trinity and Trinity Next are separate apps: an update must be a version of the same one. */
+export function onChannel(channel: ReleaseChannel, version: string): boolean {
+  try {
+    return releaseChannel(version) === channel;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether this process runs from inside a mounted AppImage. APPIMAGE alone is not proof: a
+ * .deb install started from another app's AppImage inherits that variable.
+ */
+export function runsFromAppImage(
+  env: NodeJS.ProcessEnv,
+  execPath: string,
+): boolean {
+  return (
+    !!env['APPIMAGE'] &&
+    !!env['APPDIR'] &&
+    execPath.startsWith(`${env['APPDIR']}/`)
+  );
+}
+
+let install: Install | undefined;
+let updater: AppUpdater | undefined;
+let readyVersion: string | null = null;
+
+function thisInstall(): Install {
+  install ??= {
+    platform: process.platform,
+    checksEnabled: updateChecksEnabled(),
+    appImage: runsFromAppImage(process.env, process.execPath),
+    homebrewCask:
+      process.platform === 'darwin' && installedByHomebrew(appChannel()),
+  };
+  return install;
+}
+
+function prefsPath(): string {
+  return path.join(app.getPath('userData'), PREFS_FILE);
+}
+
+/** The "Download updates automatically" setting; on unless the user switched it off. */
+export function downloadsAutomatically(): boolean {
+  try {
+    const prefs: unknown = JSON.parse(fs.readFileSync(prefsPath(), 'utf8'));
+    return !(
+      typeof prefs === 'object' &&
+      prefs !== null &&
+      'downloadAutomatically' in prefs &&
+      prefs.downloadAutomatically === false
+    );
+  } catch {
+    return true;
+  }
+}
+
+/** Whether a downloaded update waits for a restart; the Help menu shows its item then. */
+export function updateReady(): boolean {
+  return readyVersion !== null;
+}
+
+export function restartToUpdate(): void {
+  if (!updateReady()) return;
+  // quitAndInstall closes the windows before `before-quit`, and an unarmed close handler
+  // would hide the window to the tray instead.
+  setQuitting();
+  updater?.quitAndInstall();
+}
+
+function announceReady(version: string): void {
+  readyVersion = version;
+  const item = Menu.getApplicationMenu()?.getMenuItemById(
+    RESTART_TO_UPDATE_MENU_ID,
+  );
+  if (item) item.visible = true;
+  if (!Notification.isSupported()) return;
+  new Notification({
+    title: t('update.ready', { app: appIdentity().productName, version }),
+    body: t('update.restartHint'),
+  })
+    .on('click', restartToUpdate)
+    .show();
+}
+
+function configureUpdater(): AppUpdater {
+  const channel = appChannel();
+  // On Linux `autoUpdater` picks the .deb updater when the package carries a package-type
+  // file. Only an AppImage reaches this point, so name its updater.
+  const configured =
+    process.platform === 'linux' ? new AppImageUpdater() : autoUpdater;
+  configured.autoDownload = true;
+  configured.autoInstallOnAppQuit = true;
+  configured.allowPrerelease = allowsPrerelease(channel);
+  configured.allowDowngrade = false;
+  // The channel is checked again here, whatever GitHub marks as latest or prerelease.
+  const supported = configured.isUpdateSupported;
+  configured.isUpdateSupported = async (info) =>
+    onChannel(channel, info.version) && (await supported(info));
+  // An 'error' event without a listener throws; check() handles the rejected promise.
+  configured.on('error', () => undefined);
+  configured.on('update-downloaded', ({ version }) => announceReady(version));
+  return configured;
+}
+
+/** Download a new version in the background, or fall back to the notice. */
+async function check(): Promise<void> {
+  if (updateReady()) return;
+  if (updater && downloadsAutomatically()) {
+    try {
+      const result = await updater.checkForUpdates();
+      await result?.downloadPromise;
+      return;
+    } catch (error) {
+      console.warn('[auto-update] using the update notice', String(error));
+    }
+  }
+  await checkForUpdates({ manual: false });
+}
+
+function trusted(event: IpcMainInvokeEvent): boolean {
+  const win = getMainWindow();
+  return !!win && event.sender === win.webContents;
+}
+
+/** The settings switch. `available` is false on installs that never update themselves. */
+function registerAutoUpdateIpc(): void {
+  ipcMain.handle(GET_AUTO_UPDATE_CHANNEL, (event) =>
+    trusted(event)
+      ? {
+          available: selfUpdates(thisInstall()),
+          enabled: downloadsAutomatically(),
+        }
+      : { available: false, enabled: false },
+  );
+  ipcMain.handle(SET_AUTO_UPDATE_CHANNEL, (event, raw: unknown) => {
+    if (!trusted(event)) {
+      return { kind: 'rejected', diagnostic: { code: 'sender-rejected' } };
+    }
+    if (typeof raw !== 'boolean') {
+      return { kind: 'rejected', diagnostic: { code: 'invalid-auto-update' } };
+    }
+    try {
+      fs.writeFileSync(
+        prefsPath(),
+        JSON.stringify({ downloadAutomatically: raw }),
+      );
+    } catch {
+      return {
+        kind: 'rejected',
+        diagnostic: { code: 'auto-update-prefs-write-failed' },
+      };
+    }
+    if (raw) void check();
+    return { kind: 'completed' };
+  });
+}
+
+/** Start update handling: self-update where the install supports it, the notice elsewhere. */
+export function startAutoUpdate(): void {
+  registerAutoUpdateIpc();
+  if (selfUpdates(thisInstall())) updater = configureUpdater();
+  startUpdateChecks(check);
+}

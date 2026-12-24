@@ -78,6 +78,16 @@ async function validate(config: Configuration): Promise<void> {
 }
 
 describe('electron-builder config by release channel', () => {
+  it('names the update metadata after the channel, so stable never reads a -next file', () => {
+    const github = {
+      provider: 'github',
+      owner: 'quwisky',
+      repo: 'trinity-matrix-client',
+    };
+    expect(stable().publish).toEqual({ ...github, channel: 'latest' });
+    expect(next().publish).toEqual({ ...github, channel: 'next' });
+  });
+
   it('packages a plain X.Y.Z version from electron-builder.yml exactly as written', async () => {
     expect(builderConfigFor(STABLE_VERSION)).toEqual({
       channel: 'stable',

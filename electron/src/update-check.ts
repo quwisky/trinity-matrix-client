@@ -7,7 +7,9 @@ import { t } from './i18n';
 /**
  * "A new version is available" notices for the desktop app.
  *
- * There is no auto-updater (that needs signed Windows builds first). Instead the app
+ * Installs that cannot replace themselves (Windows until its installer is signed, .deb,
+ * Homebrew) get this notice instead of auto-update.ts's download, and so does any install
+ * whose download failed or was switched off. The app
  * asks GitHub Releases for the newest published release on its own channel — stable builds
  * only see stable releases, `-next` builds only see `-next` prereleases — and shows one OS
  * notification per new version, which opens that release's page. The Help menu runs the
@@ -217,15 +219,14 @@ export async function checkForUpdates({
   if (response === 0) void shell.openExternal(release.url);
 }
 
-/** Start the background check: shortly after launch, then once a day. */
-export function startUpdateChecks(): void {
+/**
+ * Start the background check: shortly after launch, then once a day. auto-update.ts passes
+ * its own check, which downloads the update where the install can replace itself.
+ */
+export function startUpdateChecks(
+  check: () => Promise<void> = () => checkForUpdates({ manual: false }),
+): void {
   if (!updateChecksEnabled()) return;
-  setTimeout(
-    () => void checkForUpdates({ manual: false }),
-    FIRST_CHECK_DELAY_MS,
-  ).unref();
-  setInterval(
-    () => void checkForUpdates({ manual: false }),
-    CHECK_INTERVAL_MS,
-  ).unref();
+  setTimeout(() => void check(), FIRST_CHECK_DELAY_MS).unref();
+  setInterval(() => void check(), CHECK_INTERVAL_MS).unref();
 }

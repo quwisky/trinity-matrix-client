@@ -96,6 +96,15 @@ export interface DesktopBridgeFixture {
       >;
       readonly relaunch: () => void;
     };
+    readonly autoUpdate?: {
+      readonly get: () => Promise<{ available: boolean; enabled: boolean }>;
+      readonly set: (
+        enabled: boolean,
+      ) => Promise<
+        | { readonly kind: 'completed' }
+        | { readonly kind: 'rejected'; readonly diagnostic: { code: string } }
+      >;
+    };
     readonly userPresence?: {
       readonly support: () => Promise<unknown>;
       readonly verify: (reason: string) => Promise<unknown>;
@@ -216,6 +225,15 @@ export function desktopBridgeFixture(
         ...defaults.capabilities.titleBar,
         ...capabilities?.titleBar,
       },
+      ...(capabilities?.autoUpdate
+        ? {
+            autoUpdate: {
+              get: async () => ({ available: true, enabled: true }),
+              set: async () => ({ kind: 'completed' }),
+              ...capabilities.autoUpdate,
+            },
+          }
+        : {}),
       ...(capabilities?.userPresence
         ? {
             userPresence: {

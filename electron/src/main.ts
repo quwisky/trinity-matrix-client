@@ -25,7 +25,7 @@ import { registerHostCapabilityHandshake } from './host-capabilities';
 import { registerTitleBarIpc } from './title-bar-ipc';
 import { registerUserPresenceIpc } from './user-presence-ipc';
 import { registerLockIntegration } from './lock-integration';
-import { startUpdateChecks } from './update-check';
+import { startAutoUpdate } from './auto-update';
 import {
   deepLinkFromArgv,
   deliverDeepLink,
@@ -117,8 +117,8 @@ if (!mayStart) {
       getMainWindow,
     });
     createTray();
-    // Packaged builds only; see update-check.ts.
-    startUpdateChecks();
+    // Checks run in packaged builds only; see auto-update.ts and update-check.ts.
+    startAutoUpdate();
     registerNotificationIpc();
     registerSecureStoreIpc();
     registerCorsIpc();

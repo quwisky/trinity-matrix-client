@@ -7,6 +7,8 @@ const complete = [
   'Trinity-0.2.0.AppImage',
   'trinity-desktop_0.2.0_amd64.deb',
   'Trinity-Web-0.2.0.zip',
+  'latest-mac.yml',
+  'latest-linux.yml',
 ];
 
 describe('release publishing', () => {
@@ -16,6 +18,11 @@ describe('release publishing', () => {
       expect(missingAssets(complete.filter((n) => n !== name))).toHaveLength(1);
     }
     expect(missingAssets([])).toHaveLength(complete.length);
+  });
+
+  it('accepts a prerelease by its own update metadata', () => {
+    const next = complete.map((name) => name.replace(/^latest-/, 'next-'));
+    expect(missingAssets(next)).toEqual([]);
   });
 
   it('marks only the highest stable release as latest', () => {

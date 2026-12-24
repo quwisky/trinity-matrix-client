@@ -8,8 +8,8 @@ appId: dev.trinityproject.trinity
 productName: Trinity
 copyright: Copyright © 2026 Trinity
 
-# Source files that go INTO the app bundle (relative to electron/).
-# We have no production npm dependencies, so node_modules is intentionally absent.
+# Source files that go INTO the app bundle (relative to electron/). electron-builder adds
+# the production dependencies (electron-updater and what it needs) from node_modules.
 files:
   - dist/**/*
   - www/**/*
@@ -140,13 +140,19 @@ nsis:
   allowToChangeInstallationDirectory: true
 
 # ---------------------------------------------------------------------------
-# Auto-update (TODO)
+# Auto-update
 # ---------------------------------------------------------------------------
-# Not wired yet. To enable signed, signature-verified updates with
-# electron-updater, add a `publish` block (e.g. provider: github / generic) and
-# integrate autoUpdater in the main process. Never ship an unsigned update
-# channel — updates must be served over https from a signed artifact.
-# publish:
-#   provider: github
-#   owner: <owner>
-#   repo: <repo>
+# Makes electron-builder write the update metadata electron-updater reads: app-update.yml
+# inside the app and <channel>-mac.yml / <channel>-linux.yml beside the artifacts, which
+# release.yml attaches to the GitHub release. Nothing is uploaded from here: the workflow
+# packages with `--publish never`. src/auto-update.ts decides which installs update
+# themselves. Never ship an unsigned update channel: Windows keeps the notice from
+# src/update-check.ts until its installer is signed, and its latest.yml is not uploaded.
+#
+# `channel` names those files and is pinned per release channel (electron-builder.next.yml
+# sets `next`), so a stable app only ever asks for latest-*.yml.
+publish:
+  provider: github
+  owner: quwisky
+  repo: trinity-matrix-client
+  channel: latest

@@ -308,12 +308,17 @@ jobs:
           - os: ubuntu-latest
             platform: linux
             flag: '--linux'
+            # The .yml is the AppImage's update metadata (latest-linux.yml, or next-linux.yml
+            # for a -next tag), which electron-updater reads from the release.
             assets: |
               electron/release/*.AppImage
               electron/release/*.deb
+              electron/release/*-linux.yml
           - os: windows-latest
             platform: win
             flag: '--win'
+            # Without latest.yml: Windows does not update itself until the installer is
+            # signed (electron/src/auto-update.ts).
             assets: |
               electron/release/*.exe
     steps:
@@ -338,6 +343,7 @@ jobs:
       # Unsigned: Windows signing is not wired up (electron-builder.yml).
       # electron-builder.config.ts packages a -next tag as Trinity Next and a stable tag
       # from electron-builder.yml as written; the file names are the same on both lines.
+      # `--publish never` uploads nothing but still writes the update metadata.
       - name: electron-builder ${{ matrix.flag }}
         working-directory: electron
         run: pnpm exec electron-builder --config electron-builder.config.ts ${{ matrix.flag }} --publish never
@@ -487,9 +493,11 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trinity-mac
+          # The .yml is the update metadata for the zip (latest-mac.yml or next-mac.yml).
           path: |
             electron/release/*.dmg
             electron/release/*.zip
+            electron/release/*-mac.yml
           if-no-files-found: error
           retention-days: 30
           overwrite: true

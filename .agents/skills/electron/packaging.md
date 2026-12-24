@@ -28,7 +28,10 @@ Before changing packaging:
 4. Inspect the produced artifact and architecture on its target before making a
    distribution claim. Record unavailable host or signing prerequisites.
 
-There is no configured public auto-publish provider, auto-updater feed, Web ZIP
-release, container publication, or mobile-store delivery in this shell. Do not
-advertise one or add a generic release recipe without an accepted, source-backed
-change.
+The `publish` block in `electron-builder.yml` only makes electron-builder write the
+update metadata (`app-update.yml` in the app, `latest-*.yml` or `next-*.yml` beside the
+artifacts) that the macOS app and the AppImage update themselves from; see
+[data and updates](../../../apps/docs-developers/src/content/docs/platforms/electron.md#data-updates).
+electron-builder itself uploads nothing, and Windows has no update channel until its
+installer is signed. There is no mobile-store delivery in this shell. Do not advertise
+one or add a generic release recipe without an accepted, source-backed change.
