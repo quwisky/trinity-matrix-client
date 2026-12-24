@@ -5,6 +5,8 @@ import { firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ImagePackEditorService } from '@trinity/data-access/media';
+import { whenMarkdownReady } from '@trinity/util/matrix';
+import { newMessageContent } from './conversation-text-sender.service';
 import { ScheduledMessages } from './scheduled-messages.service';
 
 const KEY = { accountId: '@alice:example.org', roomId: '!r:hs' } as const;
@@ -122,8 +124,10 @@ describe('ScheduledMessages', () => {
       {
         delayId: 'd1',
         body: 'later',
-        source: 'later',
-        mentions: [],
+        // Not as the composer builds it: it carries no `m.mentions`.
+        source: null,
+        content: { msgtype: 'm.text', body: 'later' },
+        editable: true,
         sendAt: NOW + 60_000,
         unencrypted: false,
       },
@@ -210,14 +214,12 @@ describe('ScheduledMessages', () => {
     });
     await firstValueFrom(service.refresh(KEY));
     expect(service.scheduledIn(KEY)).toEqual([
-      {
+      expect.objectContaining({
         delayId: 'd1',
         body: 'secret',
-        source: 'secret',
-        mentions: [],
         sendAt: NOW + 60_000,
         unencrypted: false,
-      },
+      }),
     ]);
   });
 
@@ -258,76 +260,225 @@ describe('ScheduledMessages', () => {
     expect(await firstValueFrom(service.cancel(KEY, 'd1'))).toBe(false);
   });
 
-  it('reads back what an edit needs: the composer text and the mentions', async () => {
-    const { service } = setup({
-      listed: {
-        delayed_events: [
-          delayed({
-            delay_id: 'emote',
-            content: { msgtype: 'm.emote', body: 'waves' },
-          }),
-          delayed({
-            delay_id: 'pill',
-            delay: 120_000,
-            content: {
-              msgtype: 'm.text',
-              body: 'hi @Bob and @Eve',
-              formatted_body:
-                'hi <a href="https://matrix.to/#/@bob:hs">@Bob</a> and <a href="https://matrix.to/#/@eve:hs">@Eve</a>',
-              'm.mentions': { user_ids: ['@bob:hs'] },
-            },
-          }),
-        ],
+  describe('editing', () => {
+    const bob = { userId: '@bob:hs', display: '@Bob' };
+    const jo = { userId: '@jo:hs', display: '@Jo' };
+    const joSmith = { userId: '@josmith:hs', display: '@Jo Smith' };
+
+    /** Formatting from another client, which no text typed here renders to. */
+    const FOREIGN = {
+      msgtype: 'm.text',
+      body: 'hi',
+      format: 'org.matrix.custom.html',
+      formatted_body: '<font color="red">hi</font>',
+    };
+
+    /** What the composer text is held as, in the key order a homeserver returns. */
+    async function contentOf(
+      text: string,
+      mentions: { userId: string; display: string }[] = [],
+    ): Promise<Record<string, unknown>> {
+      await firstValueFrom(whenMarkdownReady());
+      const built = newMessageContent(text, mentions, new Map());
+      return Object.fromEntries(Object.entries(built).sort().reverse());
+    }
+
+    /** A message held for an hour from now, read back as the list has it. */
+    async function held(content: Record<string, unknown>) {
+      const context = setup({
+        listed: {
+          delayed_events: [
+            delayed({ content, running_since: Date.now(), delay: 3_600_000 }),
+          ],
+        },
+      });
+      await firstValueFrom(context.service.refresh(KEY));
+      const [message] = context.service.scheduledIn(KEY);
+      if (!message) throw new Error('nothing held');
+      return { ...context, message };
+    }
+
+    const sent = (client: Awaited<ReturnType<typeof held>>['client']) =>
+      (client._unstable_sendDelayedEvent.mock.calls[0] as unknown[])[4];
+
+    it.each([
+      ['hello **there**', []],
+      ['/me waves at @Bob', [bob]],
+      ['/spoiler the butler did it', []],
+      ['/plain **not bold**', []],
+      ['/plain /me dances', []],
+      ['hi @Bob', [bob]],
+      // Text art is held unrendered, which is what `/plain` builds.
+      ['/plain ¯\\_(ツ)_/¯', []],
+    ])(
+      'finds the composer text that builds %s again',
+      async (text, mentions) => {
+        const { message } = await held(await contentOf(text, mentions));
+        expect(message.source).toBe(text);
+        expect(message.editable).toBe(true);
       },
+    );
+
+    it('finds no text for what the composer cannot build again', async () => {
+      const { message } = await held(FOREIGN);
+      expect(message).toMatchObject({ source: null, editable: true });
     });
+
+    it('offers no edit of a message that is not plain text or relates to another', async () => {
+      const image = await held({ msgtype: 'm.image', body: 'cat.png' });
+      expect(image.message.editable).toBe(false);
+      TestBed.resetTestingModule();
+      const reply = await held({
+        msgtype: 'm.text',
+        body: 'yes',
+        'm.relates_to': { 'm.in_reply_to': { event_id: '$e' } },
+      });
+      expect(reply.message.editable).toBe(false);
+      expect(
+        await firstValueFrom(
+          reply.service.replace(KEY, reply.message, 'no', Date.now() + 60_000),
+        ),
+      ).toEqual({ kind: 'rejected', reason: 'failed' });
+      expect(reply.client._unstable_sendDelayedEvent).not.toHaveBeenCalled();
+    });
+
+    it('sends a spoiler again as it is held when only the time changes', async () => {
+      const content = await contentOf('/spoiler the butler did it');
+      const { service, client, message } = await held(content);
+      const sendAt = Date.now() + 7_200_000;
+      expect(
+        await firstValueFrom(
+          service.replace(KEY, message, message.source as string, sendAt),
+        ),
+      ).toEqual({ kind: 'scheduled' });
+      expect(sent(client)).toEqual(content);
+      // The new one is held before the old one is cancelled.
+      expect(
+        client._unstable_sendDelayedEvent.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        client._unstable_cancelScheduledDelayedEvent.mock
+          .invocationCallOrder[0] as number,
+      );
+      expect(client._unstable_cancelScheduledDelayedEvent.mock.calls).toEqual([
+        ['d1'],
+      ]);
+    });
+
+    it('sends what has no composer text again as it is held', async () => {
+      const { service, client, message } = await held(FOREIGN);
+      await firstValueFrom(
+        service.replace(KEY, message, message.body, Date.now() + 7_200_000),
+      );
+      expect(sent(client)).toEqual(FOREIGN);
+    });
+
+    it('keeps a spoiler a spoiler and plain text plain when the text changes', async () => {
+      const spoiler = await held(await contentOf('/spoiler the butler did it'));
+      await firstValueFrom(
+        spoiler.service.replace(
+          KEY,
+          spoiler.message,
+          '/spoiler the gardener did it',
+          Date.now() + 7_200_000,
+        ),
+      );
+      expect(sent(spoiler.client)).toMatchObject({
+        body: 'the gardener did it',
+        formatted_body: '<span data-mx-spoiler>the gardener did it</span>',
+      });
+
+      TestBed.resetTestingModule();
+      const plain = await held(await contentOf('/plain **not bold**'));
+      await firstValueFrom(
+        plain.service.replace(
+          KEY,
+          plain.message,
+          '/plain **still not bold**',
+          Date.now() + 7_200_000,
+        ),
+      );
+      expect(sent(plain.client)).toEqual(
+        expect.objectContaining({ body: '**still not bold**' }),
+      );
+      expect(sent(plain.client)).not.toHaveProperty('formatted_body');
+    });
+
+    it('notifies only the people still mentioned, longest name first', async () => {
+      const { service, client, message } = await held(
+        await contentOf('ask @Jo or @Jo Smith', [jo, joSmith]),
+      );
+      await firstValueFrom(
+        service.replace(KEY, message, 'ask @Jo Smith', Date.now() + 7_200_000),
+      );
+      expect(sent(client)).toMatchObject({
+        'm.mentions': { user_ids: ['@josmith:hs'] },
+      });
+    });
+
+    it('keeps the old message when its replacement is refused', async () => {
+      const { service, client, message } = await held(await contentOf('hi'));
+      client._unstable_sendDelayedEvent.mockRejectedValue(new Error('offline'));
+      expect(
+        await firstValueFrom(
+          service.replace(KEY, message, 'changed', Date.now() + 7_200_000),
+        ),
+      ).toEqual({ kind: 'rejected', reason: 'failed' });
+      expect(
+        client._unstable_cancelScheduledDelayedEvent,
+      ).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [new MatrixError({ errcode: 'M_NOT_FOUND' }, 404), 'gone'],
+      [new MatrixError({ errcode: 'M_LIMIT_EXCEEDED' }, 429), 'kept'],
+      [new Error('offline'), 'kept'],
+    ])(
+      'keeps the new message and says what became of the old one after %s',
+      async (error, old) => {
+        const { service, client, message } = await held(await contentOf('hi'));
+        client._unstable_cancelScheduledDelayedEvent.mockRejectedValue(error);
+        expect(
+          await firstValueFrom(
+            service.replace(KEY, message, 'changed', Date.now() + 7_200_000),
+          ),
+        ).toEqual({ kind: 'scheduled', old });
+        // Nothing is taken back: the homeserver never ends up holding neither.
+        expect(client._unstable_sendDelayedEvent).toHaveBeenCalledTimes(1);
+        expect(client._unstable_cancelScheduledDelayedEvent.mock.calls).toEqual(
+          [['d1']],
+        );
+        // The list is read again, so it shows what is held.
+        expect(client._unstable_getDelayedEvents).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it('refuses to change a message that is sent within moments', async () => {
+      const { service, client, message } = await held(await contentOf('hi'));
+      expect(
+        await firstValueFrom(
+          service.replace(
+            KEY,
+            { ...message, sendAt: Date.now() + 5000 },
+            'changed',
+            Date.now() + 7_200_000,
+          ),
+        ),
+      ).toEqual({ kind: 'rejected', reason: 'due' });
+      expect(client._unstable_sendDelayedEvent).not.toHaveBeenCalled();
+    });
+  });
+
+  it('lets an older read that finishes late change nothing', async () => {
+    const { service, client } = setup();
+    let finishOlder: (listed: Record<string, unknown>) => void = () =>
+      undefined;
+    client._unstable_getDelayedEvents
+      .mockReturnValueOnce(new Promise((resolve) => (finishOlder = resolve)))
+      .mockResolvedValueOnce({ delayed_events: [] });
+    const older = firstValueFrom(service.refresh(KEY));
     await firstValueFrom(service.refresh(KEY));
-    const [emote, pill] = service.scheduledIn(KEY);
-    expect(emote).toMatchObject({ body: 'waves', source: '/me waves' });
-    // A link to someone the message does not notify is no mention.
-    expect(pill?.mentions).toEqual([{ userId: '@bob:hs', display: '@Bob' }]);
-  });
-
-  it('replaces a scheduled message: the new one is held before the old one is cancelled', async () => {
-    const { service, client } = setup();
-    client._unstable_sendDelayedEvent.mockResolvedValue({ delay_id: 'new' });
-    const outcome = await firstValueFrom(
-      service.schedule(KEY, 'changed', [], Date.now() + 60_000, 'old'),
-    );
-    expect(outcome).toEqual({ kind: 'scheduled' });
-    expect(client._unstable_cancelScheduledDelayedEvent.mock.calls).toEqual([
-      ['old'],
-    ]);
-    expect(
-      client._unstable_sendDelayedEvent.mock.invocationCallOrder[0],
-    ).toBeLessThan(
-      client._unstable_cancelScheduledDelayedEvent.mock
-        .invocationCallOrder[0] as number,
-    );
-  });
-
-  it('keeps the old message when its replacement cannot be scheduled', async () => {
-    const { service, client } = setup();
-    client._unstable_sendDelayedEvent.mockRejectedValue(new Error('offline'));
-    const outcome = await firstValueFrom(
-      service.schedule(KEY, 'changed', [], Date.now() + 60_000, 'old'),
-    );
-    expect(outcome).toEqual({ kind: 'rejected', reason: 'failed' });
-    expect(client._unstable_cancelScheduledDelayedEvent).not.toHaveBeenCalled();
-  });
-
-  it('takes the replacement back when the old message cannot be cancelled', async () => {
-    const { service, client } = setup();
-    client._unstable_sendDelayedEvent.mockResolvedValue({ delay_id: 'new' });
-    client._unstable_cancelScheduledDelayedEvent.mockRejectedValueOnce(
-      new Error('already sent'),
-    );
-    const outcome = await firstValueFrom(
-      service.schedule(KEY, 'changed', [], Date.now() + 60_000, 'old'),
-    );
-    expect(outcome).toEqual({ kind: 'rejected', reason: 'not-replaced' });
-    expect(client._unstable_cancelScheduledDelayedEvent.mock.calls).toEqual([
-      ['old'],
-      ['new'],
-    ]);
+    finishOlder({ delayed_events: [delayed()] });
+    await older;
+    expect(service.scheduledIn(KEY)).toEqual([]);
   });
 });

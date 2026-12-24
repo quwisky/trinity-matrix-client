@@ -1,7 +1,7 @@
 <!-- `[formRoot]` sets novalidate and preventDefaults the submit, as in the jump-to-date dialog. -->
 <form
   *transloco="let t; prefix: 'composer.scheduled'"
-  [formRoot]="timeForm"
+  [formRoot]="scheduleForm"
   (submit)="schedule()"
 >
   <trn-dialog-shell
@@ -21,10 +21,22 @@
           trnTextarea
           class="w-full"
           rows="3"
-          [formField]="timeForm.text"
-          aria-describedby="schedule-error"
+          [formField]="scheduleForm.text"
+          [attr.aria-describedby]="
+            textLocked() ? 'schedule-text-locked' : 'schedule-error'
+          "
+          [attr.data-autofocus]="textLocked() ? null : ''"
           data-testid="schedule-message-text"
         ></textarea>
+        @if (textLocked()) {
+          <p
+            id="schedule-text-locked"
+            class="text-sm text-muted-foreground"
+            data-testid="schedule-message-text-locked"
+          >
+            {{ t('textLocked') }}
+          </p>
+        }
       }
       <label class="text-sm text-muted-foreground" for="schedule-at">{{
         t('at')
@@ -36,9 +48,9 @@
         type="datetime-local"
         [min]="earliest"
         [max]="latest()"
-        [formField]="timeForm.at"
+        [formField]="scheduleForm.at"
         aria-describedby="schedule-error schedule-note"
-        data-autofocus
+        [attr.data-autofocus]="editing() && !textLocked() ? null : ''"
         data-testid="schedule-message-at"
       />
       @if (presets().length) {
@@ -47,17 +59,17 @@
           role="group"
           [attr.aria-label]="t('presets')"
         >
-          @for (preset of presets(); track preset.preset) {
+          @for (preset of presets(); track preset) {
             <button
               trnBtn
               variant="secondary"
               presentation="outline"
               size="sm"
               type="button"
-              [attr.data-testid]="'schedule-message-preset-' + preset.preset"
-              (click)="pick(preset.at)"
+              [attr.data-testid]="'schedule-message-preset-' + preset"
+              (click)="pick(preset)"
             >
-              {{ t(preset.preset) }}
+              {{ t(preset) }}
             </button>
           }
         </div>
@@ -94,7 +106,7 @@
       <button
         trnBtn
         type="submit"
-        [disabled]="timeForm().invalid() || sending()"
+        [disabled]="scheduleForm().invalid() || sending()"
         data-testid="schedule-message-confirm"
       >
         {{ editing() ? t('save') : t('schedule') }}

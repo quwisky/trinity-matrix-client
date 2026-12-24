@@ -1,4 +1,4 @@
-import { TrnDialogRef } from '@trinity/components/overlay';
+import { TrnDialogRef, TrnToastService } from '@trinity/components/overlay';
 import {
   ScheduledMessages,
   type ScheduledMessage,
@@ -20,20 +20,24 @@ async function open({
   maxDelayMs = 24 * HOUR,
   encrypted = false,
   outcome = { kind: 'scheduled' } as
-    | { kind: 'scheduled' }
-    | { kind: 'rejected'; reason: 'too-far' | 'failed' | 'not-replaced' },
+    | { kind: 'scheduled'; old?: 'gone' | 'kept' }
+    | { kind: 'rejected'; reason: 'too-far' | 'failed' | 'due' },
   editing = null as ScheduledMessage | null,
   text = 'later',
   mentions = [] as { userId: string; display: string }[],
 } = {}) {
   const close = vi.fn();
   const schedule = vi.fn(() => of(outcome));
+  const replace = vi.fn(() => of(outcome));
+  const toast = vi.fn();
   const rendered = await render(ScheduleMessageComponent, {
     inputs: { conversation: KEY, text, mentions, maxDelayMs, editing },
     providers: [
       { provide: TrnDialogRef, useValue: { close } },
+      MockProvider(TrnToastService, { show: toast }),
       MockProvider(ScheduledMessages, {
         schedule,
+        replace,
         isEncrypted: () => encrypted,
       }),
     ],
@@ -49,7 +53,17 @@ async function open({
   };
   const error = () =>
     screen.getByTestId('schedule-message-error').textContent.trim();
-  return { ...rendered, close, schedule, input, confirm, type, error };
+  return {
+    ...rendered,
+    close,
+    schedule,
+    replace,
+    toast,
+    input,
+    confirm,
+    type,
+    error,
+  };
 }
 
 describe('ScheduleMessageComponent', () => {
@@ -83,7 +97,6 @@ describe('ScheduleMessageComponent', () => {
       'later',
       [],
       new Date(at).getTime(),
-      undefined,
     );
     expect(close).toHaveBeenCalledWith(true);
   });
@@ -121,6 +134,15 @@ describe('ScheduleMessageComponent', () => {
     expect(screen.getByTestId('schedule-message-note').textContent).toContain(
       'people who join and devices added before it is sent cannot read it',
     );
+  });
+
+  it('works a suggested time out when it is chosen, not when the dialog opened', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { input, fixture } = await open();
+    vi.setSystemTime(Date.now() + 30 * 60_000);
+    screen.getByTestId('schedule-message-preset-inAnHour').click();
+    fixture.detectChanges();
+    expect(input.value).toBe(localDateTimeOf(Date.now() + HOUR));
   });
 
   it('offers times a click away', async () => {
@@ -163,22 +185,24 @@ describe('ScheduleMessageComponent', () => {
   });
 
   describe('editing a scheduled message', () => {
-    const bob = { userId: '@bob:hs', display: '@Bob' };
-    const eve = { userId: '@eve:hs', display: '@Eve' };
     const editing: ScheduledMessage = {
       delayId: 'old',
-      body: 'hi @Bob and @Eve',
-      source: 'hi @Bob and @Eve',
-      mentions: [bob, eve],
-      sendAt: Date.now() + 3 * HOUR,
+      body: 'the butler did it',
+      source: '/spoiler the butler did it',
+      content: { msgtype: 'm.text', body: 'the butler did it' },
+      editable: true,
+      // Not on a full minute, which is all the time field holds.
+      sendAt: Math.floor((Date.now() + 3 * HOUR) / 60_000) * 60_000 + 12_345,
       unencrypted: false,
     };
-    const openEdit = async (outcome?: Parameters<typeof open>[0]) => {
+    const openEdit = async (
+      options: Parameters<typeof open>[0] = {},
+      message = editing,
+    ) => {
       const opened = await open({
-        editing,
-        text: editing.source,
-        mentions: [bob, eve],
-        ...outcome,
+        editing: message,
+        text: message.source ?? message.body,
+        ...options,
       });
       const text = screen.getByTestId<HTMLTextAreaElement>(
         'schedule-message-text',
@@ -191,30 +215,66 @@ describe('ScheduleMessageComponent', () => {
       return { ...opened, text, retype };
     };
 
-    it('opens on its text and time and replaces it with what was changed', async () => {
-      const { input, text, retype, confirm, schedule, close } =
+    it('opens on its text and time, and a changed text keeps its exact time', async () => {
+      const { input, text, retype, confirm, replace, schedule, close } =
         await openEdit();
-      expect(text.value).toBe('hi @Bob and @Eve');
+      expect(text.value).toBe('/spoiler the butler did it');
+      expect(text.hasAttribute('data-autofocus')).toBe(true);
+      expect(input.hasAttribute('data-autofocus')).toBe(false);
       expect(input.value).toBe(localDateTimeOf(editing.sendAt));
       expect(confirm.textContent.trim()).toBe('Save');
 
-      retype('hi @Bob');
+      retype('/spoiler the gardener did it');
       confirm.click();
 
-      // Eve was edited out, so she is not notified.
-      expect(schedule).toHaveBeenCalledWith(
+      expect(replace).toHaveBeenCalledWith(
         KEY,
-        'hi @Bob',
-        [bob],
-        new Date(input.value).getTime(),
-        'old',
+        editing,
+        '/spoiler the gardener did it',
+        editing.sendAt,
       );
+      expect(schedule).not.toHaveBeenCalled();
       expect(close).toHaveBeenCalledWith(true);
     });
 
-    it('keeps the changed text in front of the person when it cannot be replaced', async () => {
+    it('moves the time only when the time is changed', async () => {
+      const { type, confirm, replace } = await openEdit();
+      const at = localDateTimeOf(Date.now() + 5 * HOUR);
+      type(at);
+      confirm.click();
+      expect(replace).toHaveBeenCalledWith(
+        KEY,
+        editing,
+        '/spoiler the butler did it',
+        new Date(at).getTime(),
+      );
+    });
+
+    it('opens a message due within the minute without calling its time past', async () => {
+      const soon = { ...editing, sendAt: Date.now() + 20_000 };
+      const { confirm, error } = await openEdit({}, soon);
+      expect(error()).toBe('');
+      expect(confirm.disabled).toBe(false);
+    });
+
+    it('lets only the time change when no composer text builds the message again', async () => {
+      const { text, input, confirm, replace } = await openEdit(
+        {},
+        { ...editing, source: null },
+      );
+      expect(text.readOnly).toBe(true);
+      expect(text.value).toBe('the butler did it');
+      expect(input.hasAttribute('data-autofocus')).toBe(true);
+      expect(
+        screen.getByTestId('schedule-message-text-locked').textContent,
+      ).toContain('Only the time can be changed');
+      confirm.click();
+      expect(replace).toHaveBeenCalled();
+    });
+
+    it('keeps the changed text in front of the person when the homeserver refuses', async () => {
       const { text, retype, confirm, close, error, fixture } = await openEdit({
-        outcome: { kind: 'rejected', reason: 'not-replaced' },
+        outcome: { kind: 'rejected', reason: 'failed' },
       });
       retype('rewritten');
       confirm.click();
@@ -222,19 +282,46 @@ describe('ScheduleMessageComponent', () => {
 
       expect(close).not.toHaveBeenCalled();
       expect(text.value).toBe('rewritten');
-      expect(error()).toBe(
-        'The message could not be changed. It may already have been sent or cancelled.',
-      );
+      expect(error()).toBe('The message could not be scheduled. Try again.');
       expect(confirm.disabled).toBe(false);
     });
 
+    it('says so when the message is about to be sent', async () => {
+      const { confirm, close, error, fixture } = await openEdit({
+        outcome: { kind: 'rejected', reason: 'due' },
+      });
+      confirm.click();
+      fixture.detectChanges();
+      expect(close).not.toHaveBeenCalled();
+      expect(error()).toBe(
+        'This message is about to be sent and can no longer be changed.',
+      );
+    });
+
+    it.each([
+      ['gone', 'warning', 'The earlier version was already sent or cancelled.'],
+      ['kept', 'danger', 'so both may be scheduled. Cancel one in the list.'],
+    ] as const)(
+      'closes on the scheduled change and says the old one is %s',
+      async (old, variant, said) => {
+        const { confirm, close, toast } = await openEdit({
+          outcome: { kind: 'scheduled', old },
+        });
+        confirm.click();
+        expect(toast).toHaveBeenCalledWith(expect.stringContaining(said), {
+          variant,
+        });
+        expect(close).toHaveBeenCalledWith(true);
+      },
+    );
+
     it('refuses an emptied message', async () => {
-      const { retype, confirm, error, schedule } = await openEdit();
+      const { retype, confirm, error, replace } = await openEdit();
       retype('  ');
       expect(confirm.disabled).toBe(true);
       expect(error()).toBe('Write a message.');
       confirm.click();
-      expect(schedule).not.toHaveBeenCalled();
+      expect(replace).not.toHaveBeenCalled();
     });
   });
 });

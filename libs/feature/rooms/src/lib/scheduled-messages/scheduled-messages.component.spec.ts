@@ -13,6 +13,7 @@ import { ScheduledMessagesComponent } from './scheduled-messages.component';
 
 const KEY = { accountId: '@me:hs', roomId: '!r:hs' };
 const IN_AN_HOUR = Date.now() + 3_600_000;
+const EDITABLE = { source: 'first', content: {}, editable: true };
 
 async function bar(initial: readonly ScheduledMessage[], done = true) {
   const messages = signal(initial);
@@ -56,16 +57,14 @@ describe('scheduled messages bar', () => {
         body: 'first',
         sendAt: IN_AN_HOUR,
         unencrypted: false,
-        source: 'first',
-        mentions: [],
+        ...EDITABLE,
       },
       {
         delayId: 'b',
         body: 'second',
         sendAt: IN_AN_HOUR + 1,
         unencrypted: true,
-        source: 'second',
-        mentions: [],
+        ...EDITABLE,
       },
     ]);
     expect(screen.getByTestId('scheduled-messages').textContent).toContain(
@@ -96,8 +95,7 @@ describe('scheduled messages bar', () => {
         body: 'first',
         sendAt: IN_AN_HOUR,
         unencrypted: false,
-        source: 'first',
-        mentions: [],
+        ...EDITABLE,
       },
     ]);
     openList();
@@ -117,8 +115,7 @@ describe('scheduled messages bar', () => {
           body: 'first',
           sendAt: IN_AN_HOUR,
           unencrypted: false,
-          source: 'first',
-          mentions: [],
+          ...EDITABLE,
         },
       ],
       false,
@@ -139,8 +136,7 @@ describe('scheduled messages bar', () => {
         body: 'first',
         sendAt: Date.now() + 5000,
         unencrypted: false,
-        source: 'first',
-        mentions: [],
+        ...EDITABLE,
       },
     ]);
     fixture.detectChanges();
@@ -152,12 +148,13 @@ describe('scheduled messages bar', () => {
     expect(service.refresh).toHaveBeenCalledWith(KEY);
   });
 
-  it('opens the schedule dialog on the message to edit it', async () => {
+  it('opens the schedule dialog on the message to edit it, then gives the list toggle focus', async () => {
     const message = {
       delayId: 'a',
       body: 'waves',
       source: '/me waves',
-      mentions: [{ userId: '@bob:hs', display: '@Bob' }],
+      content: {},
+      editable: true,
       sendAt: IN_AN_HOUR,
       unencrypted: false,
     };
@@ -167,10 +164,58 @@ describe('scheduled messages bar', () => {
     expect(schedule$).toHaveBeenCalledWith(
       KEY,
       '/me waves',
-      message.mentions,
+      [],
       86_400_000,
       message,
     );
+    // The edited message is a new row: the button that opened the dialog is gone.
+    expect(document.activeElement).toBe(
+      screen.getByTestId('scheduled-messages-toggle'),
+    );
+  });
+
+  it('offers no edit of a message an edit would not keep whole', async () => {
+    const { openList } = await bar([
+      {
+        delayId: 'a',
+        body: 'cat.png',
+        ...EDITABLE,
+        editable: false,
+        sendAt: IN_AN_HOUR,
+        unencrypted: false,
+      },
+    ]);
+    openList();
+    expect(screen.queryByTestId('scheduled-message-edit')).toBeNull();
+    expect(screen.getByTestId('scheduled-message-cancel')).toBeTruthy();
+  });
+
+  it('reads the list again when the page is shown again', async () => {
+    const { service } = await bar([]);
+    service.refresh.mockClear();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(service.refresh).toHaveBeenCalledWith(KEY);
+  });
+
+  it('drops the retries of a failed read when a newer read starts', async () => {
+    vi.useFakeTimers({
+      toFake: [
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'Date',
+      ],
+    });
+    const { service } = await bar([]);
+    service.refresh.mockClear();
+    service.refresh.mockReturnValue(of(false));
+    window.dispatchEvent(new Event('focus'));
+    service.refresh.mockReturnValue(of(true));
+    window.dispatchEvent(new Event('focus'));
+    expect(service.refresh).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(600_000);
+    expect(service.refresh).toHaveBeenCalledTimes(2);
   });
 
   it('reads the list again when the window gets focus back', async () => {
@@ -197,8 +242,7 @@ describe('scheduled messages bar', () => {
         body: 'first',
         sendAt: Date.now() + 5000,
         unencrypted: false,
-        source: 'first',
-        mentions: [],
+        ...EDITABLE,
       },
     ]);
     fixture.detectChanges();

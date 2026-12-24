@@ -106,15 +106,16 @@ test.describe('Scheduled messages', () => {
     ).toBeVisible({ timeout: 30_000 });
     await expect(bar).toHaveCount(0);
 
-    await schedule(cancelled);
+    // A spoiler, which only an exact edit keeps hidden.
+    await schedule(`/spoiler ${cancelled}`);
     const [{ delay: firstDelay }] = await held();
 
     // Edit changes the text and, through a preset, the time: the homeserver holds one message,
     // the new one.
     await page.getByTestId('scheduled-message-edit').click();
     const text = page.getByTestId('schedule-message-text');
-    await expect(text).toHaveValue(cancelled);
-    await text.fill(edited);
+    await expect(text).toHaveValue(`/spoiler ${cancelled}`);
+    await text.fill(`/spoiler ${edited}`);
     const at = page.getByTestId('schedule-message-at');
     await at.fill(
       // Any other time than an hour from now, which is what the preset must restore.
@@ -130,6 +131,12 @@ test.describe('Scheduled messages', () => {
     expect(afterEdit).toHaveLength(1);
     expect(afterEdit[0]?.type).toBe('m.room.encrypted');
     expect(afterEdit[0]?.delay).not.toBe(firstDelay);
+
+    // Saved, it is a new row, so focus goes to the list's toggle; it is still a spoiler.
+    await expect(page.getByTestId('scheduled-messages-toggle')).toBeFocused();
+    await page.getByTestId('scheduled-message-edit').click();
+    await expect(text).toHaveValue(`/spoiler ${edited}`);
+    await page.keyboard.press('Escape');
 
     await page.getByTestId('scheduled-message-cancel').click();
     await expect(bar).toHaveCount(0);

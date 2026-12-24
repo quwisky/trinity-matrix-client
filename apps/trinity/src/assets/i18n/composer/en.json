@@ -277,7 +277,7 @@
     "sendNow": "Send now",
     "cancel": "Cancel",
     "actionFailed": "That did not work. The message may already have been sent or cancelled.",
-    "unencrypted": "Will be sent unencrypted: the room was not encrypted when this was scheduled. Cancel it and schedule it again.",
+    "unencrypted": "Will be sent unencrypted: the room was not encrypted when this was scheduled. Edit and save it, or cancel it and schedule it again.",
     "editTitle": "Edit scheduled message",
     "text": "Message",
     "save": "Save",
@@ -287,7 +287,10 @@
     "tomorrowMorning": "Tomorrow morning",
     "mondayMorning": "Monday morning",
     "empty": "Write a message.",
-    "notReplaced": "The message could not be changed. It may already have been sent or cancelled."
+    "due": "This message is about to be sent and can no longer be changed.",
+    "oldGone": "The earlier version was already sent or cancelled. The changed message is scheduled: cancel it in the list if you do not want it.",
+    "bothScheduled": "The earlier version could not be cancelled, so both may be scheduled. Cancel one in the list.",
+    "textLocked": "Only the time can be changed: editing the text here would lose its formatting."
   },
   "rich": {
     "link": {

@@ -9,7 +9,13 @@ import {
   type OnInit,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormField, FormRoot, form, validate } from '@angular/forms/signals';
+import {
+  FormField,
+  FormRoot,
+  form,
+  readonly,
+  validate,
+} from '@angular/forms/signals';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnInput, TrnTextarea } from '@trinity/components/controls';
 import {
@@ -17,6 +23,7 @@ import {
   TrnDialogDismiss,
   TrnDialogRef,
   TrnDialogShellComponent,
+  TrnToastService,
 } from '@trinity/components/overlay';
 import {
   ScheduledMessages,
@@ -32,7 +39,7 @@ type Preset = 'inAnHour' | 'tomorrowMorning' | 'mondayMorning';
 const REFUSALS = {
   'too-far': 'tooFar',
   failed: 'failed',
-  'not-replaced': 'notReplaced',
+  due: 'due',
 } as const;
 /** The hour "morning" means in a preset. */
 const MORNING_HOUR = 9;
@@ -91,6 +98,7 @@ export function presetTimes(
 export class ScheduleMessageComponent implements OnInit {
   private readonly dialogRef = inject<TrnDialogRef<boolean>>(TrnDialogRef);
   private readonly scheduled = inject(ScheduledMessages);
+  private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = injectRoomsTranslate();
 
@@ -99,14 +107,14 @@ export class ScheduleMessageComponent implements OnInit {
   readonly mentions = input<readonly Mention[]>([]);
   /** The homeserver's longest delay in ms; Infinity when it names none. */
   readonly maxDelayMs = input.required<number>();
-  /** The scheduled message this dialog changes; `text` and `mentions` are its own then. */
+  /** The scheduled message this dialog changes; `text` is its source, or its body if none. */
   readonly editing = input<ScheduledMessage | null>(null);
 
   private readonly model = signal({
     text: '',
     at: localDateTimeOf(Date.now() + 60 * 60_000),
   });
-  readonly timeForm = form(this.model, (path) => {
+  readonly scheduleForm = form(this.model, (path) => {
     validate(path.text, ({ value }) =>
       value().trim()
         ? undefined
@@ -115,6 +123,7 @@ export class ScheduleMessageComponent implements OnInit {
             message: this.translate('composer.scheduled.empty'),
           },
     );
+    readonly(path.text, { when: () => this.textLocked() });
     validate(path.at, ({ value }) => {
       const failure = this.failureOf(value());
       return failure
@@ -130,9 +139,13 @@ export class ScheduleMessageComponent implements OnInit {
       : null,
   );
   protected readonly presets = computed(() =>
-    presetTimes(Date.now()).filter(
-      ({ at }) => at - Date.now() <= this.maxDelayMs(),
-    ),
+    presetTimes(Date.now())
+      .filter(({ at }) => at - Date.now() <= this.maxDelayMs())
+      .map(({ preset }) => preset),
+  );
+  /** No composer text builds this message again, so an edit would change more than its text. */
+  protected readonly textLocked = computed(
+    () => this.editing()?.source === null,
   );
   protected readonly encrypted = computed(() =>
     this.scheduled.isEncrypted(this.conversation()),
@@ -143,8 +156,8 @@ export class ScheduleMessageComponent implements OnInit {
   protected readonly error = computed(() => {
     const refused = this.refused();
     return (
-      this.timeForm.text().errors()[0]?.message ??
-      this.timeForm.at().errors()[0]?.message ??
+      this.scheduleForm.text().errors()[0]?.message ??
+      this.scheduleForm.at().errors()[0]?.message ??
       (refused?.at === this.model().at ? refused.text : null)
     );
   });
@@ -157,13 +170,17 @@ export class ScheduleMessageComponent implements OnInit {
     });
   }
 
-  protected pick(at: number): void {
-    this.model.update((model) => ({ ...model, at: localDateTimeOf(at) }));
+  /** The time is worked out now, not when the dialog opened. */
+  protected pick(preset: Preset): void {
+    const at = presetTimes(Date.now()).find((time) => time.preset === preset);
+    if (at) {
+      this.model.update((model) => ({ ...model, at: localDateTimeOf(at.at) }));
+    }
   }
 
   schedule(): void {
     const { at, text } = this.model();
-    if (this.sending() || this.timeForm().invalid()) return;
+    if (this.sending() || this.scheduleForm().invalid()) return;
     // The form checked the time when it was typed, and it may have passed since.
     const failure = this.failureOf(at);
     if (failure) {
@@ -171,19 +188,37 @@ export class ScheduleMessageComponent implements OnInit {
       return;
     }
     this.sending.set(true);
-    this.scheduled
-      .schedule(
-        this.conversation(),
-        text.trim(),
-        // A mention edited out of the text notifies nobody.
-        this.mentions().filter((mention) => text.includes(mention.display)),
-        new Date(at).getTime(),
-        this.editing()?.delayId,
-      )
+    const editing = this.editing();
+    const sendAt = this.sendAtOf(at);
+    (editing
+      ? this.scheduled.replace(
+          this.conversation(),
+          editing,
+          text.trim(),
+          sendAt,
+        )
+      : this.scheduled.schedule(
+          this.conversation(),
+          text.trim(),
+          this.mentions(),
+          sendAt,
+        )
+    )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((outcome) => {
         this.sending.set(false);
         if (outcome.kind === 'scheduled') {
+          // The changed message is held either way; what became of the old one is said.
+          if (outcome.old) {
+            this.toast.show(
+              this.translate(
+                outcome.old === 'gone'
+                  ? 'composer.scheduled.oldGone'
+                  : 'composer.scheduled.bothScheduled',
+              ),
+              { variant: outcome.old === 'gone' ? 'warning' : 'danger' },
+            );
+          }
           this.dialogRef.close(true);
           return;
         }
@@ -199,10 +234,18 @@ export class ScheduleMessageComponent implements OnInit {
   }
 
   private failureOf(at: string): TimeFailure | null {
-    const delay = new Date(at).getTime() - Date.now();
+    const delay = this.sendAtOf(at) - Date.now();
     if (Number.isNaN(delay)) return 'invalid';
     if (delay <= 0) return 'past';
     return delay > this.maxDelayMs() ? 'tooFar' : null;
+  }
+
+  /** The field holds minutes: an edit that leaves it alone keeps the message's exact time. */
+  private sendAtOf(at: string): number {
+    const editing = this.editing();
+    return editing && at === localDateTimeOf(editing.sendAt)
+      ? editing.sendAt
+      : new Date(at).getTime();
   }
 
   private failureText(

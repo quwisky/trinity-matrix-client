@@ -2,11 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  type ElementRef,
   computed,
   effect,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
@@ -20,7 +22,17 @@ import {
   type ScheduledMessage,
 } from '@trinity/data-access/timeline';
 import { DateTimeFormatService } from '@trinity/platform-native';
-import { type Observable, defer, map, retry, switchMap, timer } from 'rxjs';
+import {
+  EMPTY,
+  type Observable,
+  Subject,
+  catchError,
+  defer,
+  map,
+  retry,
+  switchMap,
+  timer,
+} from 'rxjs';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { ScheduleMessageService } from './schedule-message.service';
 
@@ -37,8 +49,12 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1;
   providers: [provideTranslocoScope('composer')],
   imports: [TranslocoDirective, BannerComponent, TrnButton, TrnIconComponent],
   templateUrl: './scheduled-messages.component.html',
-  // A message sent or cancelled on another device leaves the list silently.
-  host: { '(window:focus)': 'refreshOpenRoom()' },
+  // A message sent or cancelled on another device leaves the list silently. A phone that
+  // resumes the app shows the page again without giving the window focus.
+  host: {
+    '(window:focus)': 'refreshOpenRoom()',
+    '(document:visibilitychange)': 'refreshOpenRoom()',
+  },
 })
 export class ScheduledMessagesComponent {
   private readonly scheduled = inject(ScheduledMessages);
@@ -61,10 +77,31 @@ export class ScheduledMessagesComponent {
     return key ? this.scheduled.scheduledIn(key) : [];
   });
   protected readonly listOpen = signal(false);
+  private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
+  /** Every reason to read the list; a newer one, or another room, drops the read under way. */
+  private readonly reads = new Subject<ConversationKey>();
   /** The message a send-now or cancel is running for. */
   protected readonly busy = signal<string | null>(null);
 
   constructor() {
+    this.reads
+      .pipe(
+        switchMap((key) =>
+          defer(() => this.scheduled.refresh(key)).pipe(
+            // A list left stale by a failed read would never show that its message was sent.
+            map((read) => {
+              if (!read) throw new Error('scheduled messages not read');
+            }),
+            retry({
+              count: RETRIES,
+              delay: (_, attempt) => timer(RETRY_MS * 2 ** (attempt - 1)),
+            }),
+            catchError(() => EMPTY),
+          ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     effect(() => {
       const key = this.key();
       if (key) this.refresh(key);
@@ -100,8 +137,8 @@ export class ScheduledMessagesComponent {
         switchMap((maxDelayMs) =>
           this.scheduleDialog.schedule$(
             key,
-            message.source,
-            message.mentions,
+            message.source ?? message.body,
+            [],
             // An unread limit is left to the homeserver, which refuses what it will not hold.
             maxDelayMs || Number.POSITIVE_INFINITY,
             message,
@@ -109,12 +146,15 @@ export class ScheduledMessagesComponent {
         ),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe();
+      // The saved message is a new row, so the Edit button focus would return to is gone.
+      .subscribe((saved) => {
+        if (saved) this.toggle()?.nativeElement.focus();
+      });
   }
 
   protected refreshOpenRoom(): void {
     const key = this.key();
-    if (key) this.refresh(key);
+    if (key && document.visibilityState === 'visible') this.refresh(key);
   }
 
   private manage(
@@ -137,18 +177,6 @@ export class ScheduledMessagesComponent {
   }
 
   private refresh(key: ConversationKey): void {
-    defer(() => this.scheduled.refresh(key))
-      .pipe(
-        // A list left stale by a failed read would never show that its message was sent.
-        map((read) => {
-          if (!read) throw new Error('scheduled messages not read');
-        }),
-        retry({
-          count: RETRIES,
-          delay: (_, attempt) => timer(RETRY_MS * 2 ** (attempt - 1)),
-        }),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({ error: () => undefined });
+    this.reads.next(key);
   }
 }
