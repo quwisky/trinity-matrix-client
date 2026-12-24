@@ -394,6 +394,13 @@
     // No rules for del/strike/sub/sup: Tailwind's preflight positions sub/sup, and
     // line-through is the UA default for del/strike.
 
+    // Only in the rich composer, which edits a message in these styles: markdown it shows as
+    // its source, set apart from a code block.
+    pre[data-raw-markdown] {
+      border: 1px dashed var(--trinity-divider);
+      background: none;
+    }
+
     blockquote {
       margin: 4px 0;
       padding-left: 10px;

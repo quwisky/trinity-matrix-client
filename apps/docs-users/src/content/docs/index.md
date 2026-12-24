@@ -443,6 +443,59 @@ whether it carries an attachment, so a room with few attachments takes more of t
 and messages this device cannot decrypt are counted but not shown. Voice messages are not
 listed.
 
+## Write with rich text (experimental) {#rich-text}
+
+The message box normally shows formatting as Markdown: `**bold**`, `- item`. With
+**Settings › Experimental › Rich text composer** on, it shows the formatting itself as you
+write. The switch applies to every account on this device and starts off. Messages are sent
+the same way as from the Markdown box, and you can turn the switch off at any time without
+losing a draft. People receive what the editor shows, apart from the limits listed below.
+
+- **Format** with the Format button or the same shortcuts as before: bold, italic,
+  strikethrough, inline code, code block, quote, bulleted list and link. **Link** asks for the
+  address; an empty address removes the link. With nothing selected, the address itself
+  becomes the link.
+- **Start a block by typing**, at the start of a paragraph, `- ` for a bulleted list, `1. ` for a numbered list, `> ` for a
+  quote or three backticks for a code block. Inside a list, Tab moves an item a level in and
+  Shift+Tab a level out.
+- **Enter** sends and **Shift+Enter** starts a new line, as in the Markdown box. Press
+  Shift+Enter twice for a new paragraph, or to leave a quote. On a phone, Enter starts a new
+  line and the Send button sends. To write below a code block, press Ctrl+Enter (Cmd+Enter on
+  a Mac), or the new-line key after two empty lines at its end.
+- **Symbols you type stay symbols.** `*`, `_` or `#` typed in the editor are sent as those
+  characters, not as formatting; use the Format button, a shortcut or the block starts above.
+  Web addresses still become links.
+- **Mentions, emoji shortcodes and commands** work as before: type `@`, `:` or `/`.
+- **Undo and redo** with Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac).
+- **Pasting** keeps the formatting listed above and drops everything else, such as images,
+  colours and fonts.
+
+**Known limits.**
+
+- Spaces at the start or end of a line, and at the edges of bold, italic, strikethrough or
+  inline code, are not sent.
+- Bold, italic or strikethrough that ends in punctuation directly before a letter, or starts
+  with punctuation directly after one, is sent with a space there: **note:**this arrives as
+  **note:** this. When it starts or ends in an emoji or a symbol such as `&` or `>` right
+  beside a letter, or italic and bold overlap inside one word, that paragraph, or the list
+  or quote it is in, is sent without bold, italic and strikethrough. No text is lost.
+- A web address you write out is sent whole and unformatted: bold, italic or a link on part of
+  it is dropped. An address typed inside `<…>`, backticks or `[text](…)` is sent as that text,
+  not as a link. So is an address containing `*` or `~` with the same symbol typed around it,
+  and an address directly followed by a code such as `&amp;`; in a list or a quote, so are the
+  other addresses in that list or quote.
+- In a draft that defines link references (a line such as `[1]: https://…`), a `[1]` you type
+  is sent as those characters, not as a link to it.
+- Headings, tables, task lists, images and HTML can't be edited as rich text. A draft or a
+  message you edit that contains them shows that part as its Markdown, in a dashed box. You can
+  change the text there, and it is sent as written.
+- A code block or an HTML comment that was never closed takes in what you type below it when
+  the draft is opened again, as it does in Markdown mode.
+- A message with Windows line endings, or longer than 20,000 characters, is shown as Markdown
+  in one dashed box.
+- A mention shows as `@Name`, not as a pill, until it's sent.
+- It hasn't been tested on phones or with input methods for Chinese, Japanese or Korean.
+
 ## Send a message later {#send-later}
 
 Write a message, open the **+** menu beside the message box, choose **Send later**, pick a

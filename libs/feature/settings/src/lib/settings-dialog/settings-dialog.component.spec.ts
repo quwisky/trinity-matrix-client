@@ -154,6 +154,7 @@ describe('SettingsDialogComponent', () => {
         flingPlaceholders: signal(false),
         setFlingPlaceholders: vi.fn(),
         slidingSync: signal(false),
+        richTextComposer: signal(false),
         setSlidingSync: vi.fn(),
       },
     });
@@ -178,6 +179,7 @@ describe('SettingsDialogComponent', () => {
         flingPlaceholders: signal(false),
         setFlingPlaceholders: vi.fn(),
         slidingSync: signal(false),
+        richTextComposer: signal(false),
         setSlidingSync: vi.fn(),
       },
     });
@@ -225,6 +227,7 @@ describe('SettingsDialogComponent', () => {
               flingPlaceholders: signal(false),
               setFlingPlaceholders: vi.fn(),
               slidingSync: signal(false),
+              richTextComposer: signal(false),
               setSlidingSync: vi.fn(),
             },
           },

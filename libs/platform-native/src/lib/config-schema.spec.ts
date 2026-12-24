@@ -71,6 +71,7 @@ describe('config key ledger', () => {
     expect([...exportedKeysFor('platform-native')].sort()).toEqual([
       'trinity.flags.defer-media-while-scrolling',
       'trinity.flags.fling-placeholders',
+      'trinity.flags.rich-text-composer',
       'trinity.flags.sliding-sync',
       'trinity.format.date',
       'trinity.format.time',

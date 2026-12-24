@@ -30,6 +30,7 @@ import {
 import {
   DEFAULT_DEFER_MEDIA_WHILE_SCROLLING,
   DEFAULT_FLING_PLACEHOLDERS,
+  DEFAULT_RICH_TEXT_COMPOSER,
   DEFAULT_SLIDING_SYNC,
   FeatureFlagsService,
 } from './feature-flags.service';
@@ -267,6 +268,15 @@ function flagEntries(flags: FeatureFlagsService): readonly ConfigEntry[] {
       read: () => flags.slidingSync(),
       reset: () => flags.setSlidingSync(DEFAULT_SLIDING_SYNC),
       ...flagSetting((on) => flags.setSlidingSync(on)),
+    },
+    {
+      path: 'flags.richTextComposer',
+      key: 'trinity.flags.rich-text-composer',
+      description:
+        'Whether the composer shows formatting as you write instead of as Markdown.',
+      read: () => flags.richTextComposer(),
+      reset: () => flags.setRichTextComposer(DEFAULT_RICH_TEXT_COMPOSER),
+      ...flagSetting((on) => flags.setRichTextComposer(on)),
     },
   ];
 }

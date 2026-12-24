@@ -12,6 +12,7 @@ const DEFER_MEDIA_WHILE_SCROLLING_KEY =
   'trinity.flags.defer-media-while-scrolling';
 const FLING_PLACEHOLDERS_KEY = 'trinity.flags.fling-placeholders';
 const SLIDING_SYNC_KEY = 'trinity.flags.sliding-sync';
+const RICH_TEXT_COMPOSER_KEY = 'trinity.flags.rich-text-composer';
 
 /** Timeline images load as their rows mount unless the user opts in to waiting. */
 export const DEFAULT_DEFER_MEDIA_WHILE_SCROLLING = false;
@@ -21,6 +22,9 @@ export const DEFAULT_FLING_PLACEHOLDERS = false;
 
 /** Accounts sync with classic `/sync` unless the user opts in to sliding sync. */
 export const DEFAULT_SLIDING_SYNC = false;
+
+/** The composer is the markdown text box unless the user opts in to rich text. */
+export const DEFAULT_RICH_TEXT_COMPOSER = false;
 
 /**
  * User-toggleable experimental feature flags, persisted across launches.
@@ -35,6 +39,7 @@ export class FeatureFlagsService {
   );
   private readonly _flingPlaceholders = signal(DEFAULT_FLING_PLACEHOLDERS);
   private readonly _slidingSync = signal(DEFAULT_SLIDING_SYNC);
+  private readonly _richTextComposer = signal(DEFAULT_RICH_TEXT_COMPOSER);
 
   /**
    * Timeline images (and video posters) wait to load until their row is near the
@@ -56,6 +61,12 @@ export class FeatureFlagsService {
    */
   readonly slidingSync = this._slidingSync.asReadonly();
 
+  /**
+   * The composer shows formatting as it is written instead of as markdown. The message is
+   * markdown either way. OFF by default (opt-in).
+   */
+  readonly richTextComposer = this._richTextComposer.asReadonly();
+
   /** Read the saved flags and apply them. Call once at app startup. */
   async init(): Promise<PreferenceInitializationOutcome> {
     const outcomes = await Promise.all([
@@ -65,6 +76,7 @@ export class FeatureFlagsService {
       ),
       this.restore(FLING_PLACEHOLDERS_KEY, this._flingPlaceholders),
       this.restore(SLIDING_SYNC_KEY, this._slidingSync),
+      this.restore(RICH_TEXT_COMPOSER_KEY, this._richTextComposer),
     ]);
     return combinePreferenceInitialization(outcomes);
   }
@@ -85,6 +97,12 @@ export class FeatureFlagsService {
   setSlidingSync(on: boolean): void {
     this._slidingSync.set(on);
     this.persist(SLIDING_SYNC_KEY, on);
+  }
+
+  /** Toggle + persist whether the composer edits rich text. */
+  setRichTextComposer(on: boolean): void {
+    this._richTextComposer.set(on);
+    this.persist(RICH_TEXT_COMPOSER_KEY, on);
   }
 
   /** Apply one stored flag, keeping its default when nothing valid is stored. */

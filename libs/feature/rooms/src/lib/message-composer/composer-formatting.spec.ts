@@ -1,30 +1,55 @@
-import { ElementRef, Injector, signal } from '@angular/core';
+import {
+  ElementRef,
+  Injector,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
-import { type EditResult } from '@trinity/util/matrix';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { render } from '@trinity/testing';
+import { loadMarkdownRenderer } from '@trinity/util/matrix';
+import { type ComposerField } from './composer-field';
 import { ComposerFormatting } from './composer-formatting';
 import { ComposerTextField } from './composer-text-field';
+import { ComposerRichEditorComponent } from './rich-text/composer-rich-editor.component';
 
-function setup(value = '', chord: string | null = null) {
+type FieldKind = 'textarea' | 'rich editor';
+
+function textareaField(text: WritableSignal<string>): ComposerField {
   const el = document.createElement('textarea');
-  el.value = value;
-  const text = signal(value);
-  const previewing = signal(false);
-  const composing = signal(false);
-  const context = signal<object>({});
-  const writes: EditResult[] = [];
-  const typing: boolean[] = [];
-  const syncMenus = vi.fn();
-  const field = new ComposerTextField(
+  el.value = text();
+  document.body.append(el);
+  return new ComposerTextField(
     signal(new ElementRef(el)),
     text,
     TestBed.inject(Injector),
   );
-  const write = field.write.bind(field);
-  field.write = (result) => {
-    writes.push(result);
-    write(result);
-  };
+}
+
+/** The real rich editor, with `text` standing in for the composer's markdown. */
+async function richField(text: WritableSignal<string>): Promise<ComposerField> {
+  const { fixture } = await render(ComposerRichEditorComponent, {
+    inputs: { value: text() },
+    on: {
+      valueChange: (change) => {
+        text.set(change.markdown);
+        fixture.componentRef.setInput('value', change.markdown);
+      },
+    },
+  });
+  return fixture.componentInstance.field;
+}
+
+/** `text` is the markdown either field stands for; offsets index `field.text()`. */
+async function setup(kind: FieldKind, value = '', chord: string | null = null) {
+  const text = signal(value);
+  const previewing = signal(false);
+  const composing = signal(false);
+  const context = signal<object>({});
+  const typing: boolean[] = [];
+  const syncMenus = vi.fn();
+  const field =
+    kind === 'textarea' ? textareaField(text) : await richField(text);
   const formatting = TestBed.runInInjectionContext(
     () =>
       new ComposerFormatting(
@@ -43,156 +68,170 @@ function setup(value = '', chord: string | null = null) {
       ),
   );
   TestBed.tick();
+  const selected = () => {
+    const { start, end } = field.selection();
+    return field.text().slice(start, end);
+  };
   return {
-    el,
+    field,
     text,
     previewing,
     composing,
     context,
-    writes,
     typing,
     syncMenus,
     formatting,
+    selected,
   };
 }
 
 const key = (init: KeyboardEventInit) =>
   new KeyboardEvent('keydown', { cancelable: true, ...init });
 
-describe('ComposerFormatting', () => {
-  it('wraps the selection and does the keystroke bookkeeping', () => {
-    const s = setup('say hello there');
-    s.el.setSelectionRange(4, 9);
+describe.each<FieldKind>(['textarea', 'rich editor'])(
+  'ComposerFormatting on the %s',
+  (kind) => {
+    beforeAll(() => loadMarkdownRenderer());
 
-    s.formatting.onFormat('bold');
+    it('formats the selection and does the keystroke bookkeeping', async () => {
+      const s = await setup(kind, 'say hello there');
+      s.field.select(4, 9);
 
-    expect(s.text()).toBe('say **hello** there');
-    expect(s.syncMenus).toHaveBeenCalledOnce();
-    expect(s.typing).toEqual([true]);
-  });
+      s.formatting.onFormat('bold');
 
-  it('applies nothing during an IME composition', () => {
-    const s = setup('abc');
-    s.composing.set(true);
+      expect(s.text()).toBe('say **hello** there');
+      expect(s.syncMenus).toHaveBeenCalledOnce();
+      expect(s.typing).toEqual([true]);
+    });
 
-    s.formatting.onFormat('bold');
+    it('applies nothing during an IME composition', async () => {
+      const s = await setup(kind, 'abc');
+      s.field.select(0, 3);
+      s.composing.set(true);
 
-    expect(s.writes).toEqual([]);
-  });
+      s.formatting.onFormat('bold');
 
-  it('claims a formatting chord and leaves other chords for the page', () => {
-    const claimed = setup('abc', 'format.bold');
-    claimed.el.setSelectionRange(0, 3);
-    const event = key({ key: 'b', ctrlKey: true });
-    claimed.formatting.onKeydown(event);
-    expect(event.defaultPrevented).toBe(true);
-    expect(claimed.text()).toBe('**abc**');
+      expect(s.text()).toBe('abc');
+    });
 
-    const other = setup('abc', 'nav.quickSwitcher');
-    const passed = key({ key: 'k', ctrlKey: true });
-    other.formatting.onKeydown(passed);
-    expect(passed.defaultPrevented).toBe(false);
-    expect(other.writes).toEqual([]);
-  });
+    it('claims a formatting chord', async () => {
+      const claimed = await setup(kind, 'abc', 'format.bold');
+      claimed.field.select(0, 3);
+      const event = key({ key: 'b', ctrlKey: true });
+      claimed.formatting.onKeydown(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(claimed.text()).toBe('**abc**');
+    });
 
-  it('continues a list on Shift+Enter and leaves a plain line to the browser', () => {
-    const list = setup('- one');
-    list.el.setSelectionRange(5, 5);
+    it('leaves other chords for the page', async () => {
+      const other = await setup(kind, 'abc', 'nav.quickSwitcher');
+      const passed = key({ key: 'k', ctrlKey: true });
+      other.formatting.onKeydown(passed);
+      expect(passed.defaultPrevented).toBe(false);
+      expect(other.text()).toBe('abc');
+    });
+
+    it('leaves Shift+Enter on a plain line to the field', async () => {
+      const plain = await setup(kind, 'one');
+      plain.field.select(3, 3);
+      const passed = key({ key: 'Enter', shiftKey: true });
+      plain.formatting.onKeydown(passed);
+      expect(passed.defaultPrevented).toBe(false);
+      expect(plain.text()).toBe('one');
+    });
+
+    it('puts a quote above what is typed, caret at the end, and leaves the preview', async () => {
+      const s = await setup(kind, 'reply');
+      s.previewing.set(true);
+
+      s.formatting.insertQuote('> quoted\n\n');
+
+      expect(s.text()).toBe('> quoted\n\nreply');
+      expect(s.previewing()).toBe(false);
+      expect(s.field.selection().end).toBe(s.field.text().length);
+    });
+
+    it('applies the menu action to the saved selection, and only while it is current', async () => {
+      const s = await setup(kind, 'say hello there');
+      s.field.select(4, 9);
+      s.formatting.captureSelection();
+      s.field.select(0, 0); // focus moved into the menu
+
+      s.formatting.onMenuFormat('bold');
+      expect(s.text()).toBe('say **hello** there');
+
+      s.field.replaceRange(0, 3, 'said');
+      const changed = s.text();
+      s.formatting.onMenuFormat('italic');
+      expect(s.text()).toBe(changed);
+    });
+
+    it('keeps a selection made before the next render after a menu action', async () => {
+      const s = await setup(kind, 'say hello there');
+      s.field.select(4, 9);
+      s.formatting.captureSelection();
+
+      s.formatting.onMenuFormat('bold');
+      expect(s.field.hasFocus()).toBe(true);
+      // Select-all lands before change detection has run the deferred restore.
+      s.field.select(0, s.field.text().length);
+      TestBed.tick();
+
+      expect(s.selected()).toBe(s.field.text());
+    });
+
+    it('takes focus back after a menu action when the menu teardown moved it', async () => {
+      const s = await setup(kind, 'say hello there');
+      const trigger = document.createElement('button');
+      document.body.append(trigger);
+      s.field.select(4, 9);
+      s.formatting.captureSelection();
+
+      s.formatting.onMenuFormat('bold');
+      trigger.focus();
+      TestBed.tick();
+
+      expect(s.field.hasFocus()).toBe(true);
+      expect(s.selected()).toBe('hello');
+      trigger.remove();
+    });
+
+    it('drops the saved selection and the preview when the context changes', async () => {
+      const s = await setup(kind, 'say hello there');
+      s.field.select(4, 9);
+      s.formatting.captureSelection();
+      s.previewing.set(true);
+
+      s.context.set({});
+      TestBed.tick();
+
+      expect(s.previewing()).toBe(false);
+      s.formatting.onMenuFormat('bold');
+      expect(s.text()).toBe('say hello there');
+    });
+
+    it('toggles the preview and keeps the selection it left', async () => {
+      const s = await setup(kind, 'abc');
+      s.field.select(1, 2);
+
+      s.formatting.onTogglePreview();
+      expect(s.previewing()).toBe(true);
+      s.field.select(0, 0);
+
+      s.formatting.onTogglePreview();
+      expect(s.previewing()).toBe(false);
+      expect(s.selected()).toBe('b');
+    });
+  },
+);
+
+describe('ComposerFormatting on the textarea', () => {
+  it('continues a list on Shift+Enter', async () => {
+    const list = await setup('textarea', '- one');
+    list.field.select(5, 5);
     const event = key({ key: 'Enter', shiftKey: true });
     list.formatting.onKeydown(event);
     expect(event.defaultPrevented).toBe(true);
     expect(list.text()).toBe('- one\n- ');
-
-    const plain = setup('one');
-    plain.el.setSelectionRange(3, 3);
-    const passed = key({ key: 'Enter', shiftKey: true });
-    plain.formatting.onKeydown(passed);
-    expect(passed.defaultPrevented).toBe(false);
-    expect(plain.writes).toEqual([]);
-  });
-
-  it('puts a quote above what is typed, caret at the end, and leaves the preview', () => {
-    const s = setup('reply');
-    s.previewing.set(true);
-
-    s.formatting.insertQuote('> quoted\n\n');
-
-    expect(s.text()).toBe('> quoted\n\nreply');
-    expect(s.previewing()).toBe(false);
-    expect(s.writes[0]?.selectionEnd).toBe(s.text().length);
-  });
-
-  it('applies the menu action to the saved selection, and only while it is current', () => {
-    const s = setup('say hello there');
-    s.el.setSelectionRange(4, 9);
-    s.formatting.captureSelection();
-    s.el.setSelectionRange(0, 0); // focus moved into the menu
-
-    s.formatting.onMenuFormat('bold');
-    expect(s.text()).toBe('say **hello** there');
-
-    s.text.set('changed under it');
-    s.formatting.onMenuFormat('italic');
-    expect(s.text()).toBe('changed under it');
-  });
-
-  it('keeps a selection made before the next render after a menu action', () => {
-    const s = setup('say hello there');
-    document.body.append(s.el);
-    s.el.setSelectionRange(4, 9);
-    s.formatting.captureSelection();
-
-    s.formatting.onMenuFormat('bold');
-    expect(document.activeElement).toBe(s.el);
-    // Select-all lands before change detection has run the deferred restore.
-    s.el.setSelectionRange(0, s.el.value.length);
-    TestBed.tick();
-
-    expect([s.el.selectionStart, s.el.selectionEnd]).toEqual([0, 19]);
-    s.el.remove();
-  });
-
-  it('takes focus back after a menu action when the menu teardown moved it', () => {
-    const s = setup('say hello there');
-    const trigger = document.createElement('button');
-    document.body.append(s.el, trigger);
-    s.el.setSelectionRange(4, 9);
-    s.formatting.captureSelection();
-
-    s.formatting.onMenuFormat('bold');
-    trigger.focus();
-    TestBed.tick();
-
-    expect(document.activeElement).toBe(s.el);
-    expect([s.el.selectionStart, s.el.selectionEnd]).toEqual([6, 11]);
-    s.el.remove();
-    trigger.remove();
-  });
-
-  it('drops the saved selection and the preview when the context changes', () => {
-    const s = setup('say hello there');
-    s.el.setSelectionRange(4, 9);
-    s.formatting.captureSelection();
-    s.previewing.set(true);
-
-    s.context.set({});
-    TestBed.tick();
-
-    expect(s.previewing()).toBe(false);
-    s.formatting.onMenuFormat('bold');
-    expect(s.writes).toEqual([]);
-  });
-
-  it('toggles the preview and keeps the selection it left', () => {
-    const s = setup('abc');
-    s.el.setSelectionRange(1, 2);
-
-    s.formatting.onTogglePreview();
-    expect(s.previewing()).toBe(true);
-    s.el.setSelectionRange(0, 0);
-
-    s.formatting.onTogglePreview();
-    expect(s.previewing()).toBe(false);
-    expect([s.el.selectionStart, s.el.selectionEnd]).toEqual([1, 2]);
   });
 });

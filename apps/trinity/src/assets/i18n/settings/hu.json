@@ -1148,6 +1148,10 @@
         "message": "A Trinity a következő indításakor visszatér a megszokott szinkronizáláshoz. Az utána következő első szinkronizálás eltarthat egy ideig, ha a sliding sync régóta be volt kapcsolva.",
         "confirm": "Kikapcsolás"
       }
+    },
+    "richTextComposer": {
+      "label": "Formázott szövegű üzenetíró",
+      "description": "A félkövér szöveget, a listákat, a hivatkozásokat és a többi formázást írás közben megjeleníti, nem Markdownként. Az üzenetek ugyanúgy mennek el."
     }
   },
   "advanced": {

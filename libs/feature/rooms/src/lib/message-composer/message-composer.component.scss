@@ -182,6 +182,30 @@
     display: none;
   }
 
+  // The experimental rich editor, in the input's cell. It also carries `msg__text--html`, so
+  // its document looks like the message it becomes; this is what an editable box needs on top.
+  .composer__input--rich {
+    // The message styles clip; an editor scrolls.
+    overflow: hidden auto;
+    overflow-wrap: anywhere;
+
+    // ProseMirror requires the whitespace kept.
+    white-space: pre-wrap;
+    font-variant-ligatures: none;
+    cursor: text;
+
+    // One line of floor, as the preview has: an empty document has no text to give it height.
+    min-height: calc(1.4em + 2 * 11px);
+
+    &.composer-rich--empty::before {
+      content: attr(data-placeholder);
+      float: left;
+      height: 0;
+      color: var(--trinity-text-muted);
+      pointer-events: none;
+    }
+  }
+
   // Emoji and send are the field's trailing grid items (the `+` mirrors them from its own
   // stylesheet; keep in step). Each is sized to the textarea's single-row resting height so its
   // icon centres on one line, and the field's `align-items: end` keeps them on the last line as

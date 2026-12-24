@@ -96,6 +96,18 @@ export function parseSlashCommand(
 }
 
 /**
+ * Whether `text` is a command read in `context` whose argument is sent as typed rather than
+ * read as markdown: `/plain`, `/spoiler` and, outside a reply, the text-art commands.
+ */
+export function slashArgumentIsLiteral(
+  text: string,
+  context: SlashCommandContext,
+): boolean {
+  const command = parseSlashCommand(text)?.command;
+  return context === 'message' && !!command && command !== 'me';
+}
+
+/**
  * A reply's text with a leading text-art command applied, and what to render for it, or null
  * when there is none. A reply is rich whenever its message has formatting, so the art goes into
  * the rendered HTML as escaped text after the message has been rendered: run through markdown

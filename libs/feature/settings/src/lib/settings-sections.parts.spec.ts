@@ -352,6 +352,7 @@ const SETUPS: Record<string, () => Setup> = {
         deferMediaWhileScrolling: signal(false),
         flingPlaceholders: signal(false),
         slidingSync: signal(false),
+        richTextComposer: signal(false),
       }),
     ],
   }),

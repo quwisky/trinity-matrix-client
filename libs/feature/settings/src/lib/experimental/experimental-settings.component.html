@@ -41,4 +41,17 @@
       (checkedChange)="toggleSlidingSync($event)"
     />
   </trn-settings-row>
+  <trn-settings-row
+    [label]="t('richTextComposer.label')"
+    [description]="t('richTextComposer.description')"
+    for="flag-rich-text-composer-switch"
+    data-testid="flag-rich-text-composer"
+  >
+    <trn-switch
+      inputId="flag-rich-text-composer-switch"
+      aria-describedby="flag-rich-text-composer-switch-description"
+      [checked]="flags.richTextComposer()"
+      (checkedChange)="flags.setRichTextComposer($event)"
+    />
+  </trn-settings-row>
 </trn-settings-group>

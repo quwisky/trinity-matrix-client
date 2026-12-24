@@ -229,17 +229,11 @@
       <textarea
         #ta
         class="composer__input"
-        [class.composer__input--hidden]="previewing()"
+        [class.composer__input--hidden]="previewing() || richActive()"
         data-testid="composer-input"
         rows="1"
         [value]="text()"
-        [placeholder]="
-          attachments.hasStaged()
-            ? copy().captionPlaceholder
-            : editing()
-              ? copy().editPlaceholder
-              : placeholder() || copy().messagePlaceholder
-        "
+        [placeholder]="inputPlaceholder()"
         aria-autocomplete="list"
         [attr.aria-controls]="activeListId()"
         [attr.aria-activedescendant]="activeOptionId()"
@@ -254,6 +248,31 @@
         (blur)="onBlur()"
         (paste)="onPaste($event)"
       ></textarea>
+      <!-- Experimental rich text: a second view of the same markdown, in the textarea's cell.
+       Deferred so the editor stays out of the initial bundle; the textarea serves until it
+       has loaded, and stays in the DOM (hidden) underneath it. -->
+      @if (richMode()) {
+        @defer (on immediate) {
+          <trn-composer-rich-editor
+            #rich
+            class="composer__input composer__input--rich msg__text--html"
+            [class.composer__input--hidden]="previewing()"
+            data-testid="composer-rich-input"
+            [value]="text()"
+            [placeholder]="inputPlaceholder()"
+            [literal]="sentAsTyped()"
+            aria-autocomplete="list"
+            [attr.aria-controls]="activeListId()"
+            [attr.aria-activedescendant]="activeOptionId()"
+            (valueChange)="onRichInput($event)"
+            (key)="onRichKeydown($event)"
+            (pasted)="onPaste($event)"
+            (compositionstart)="composing.set(true)"
+            (compositionend)="composing.set(false)"
+            (focusout)="onBlur()"
+          />
+        }
+      }
       <trn-composer-format-menu
         [contextKey]="formatContext()"
         [previewing]="previewing()"
