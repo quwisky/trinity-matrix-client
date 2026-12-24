@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { render } from '@trinity/testing';
 import {
-  RoomSettingsService,
+  RoomOwnProfileService,
   type OwnRoomProfile,
 } from '@trinity/data-access/room-administration';
 import { MockProvider } from 'ng-mocks';
@@ -29,7 +29,7 @@ async function build(
         snapshot: snapshot.asReadonly() as never,
         targetAvailable: targetAvailable.asReadonly(),
       }),
-      MockProvider(RoomSettingsService, {
+      MockProvider(RoomOwnProfileService, {
         setOwnRoomProfile,
         resetOwnRoomProfile,
       }),

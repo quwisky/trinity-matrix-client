@@ -8,6 +8,7 @@ export * from './lib/room-administration-health.models';
 export * from './lib/room-members.service';
 export * from './lib/room-member-role';
 export * from './lib/room-settings.service';
+export * from './lib/room-own-profile.service';
 export * from './lib/room-moderation.service';
 export * from './lib/room-aliases.service';
 export * from './lib/room-server-acl';
