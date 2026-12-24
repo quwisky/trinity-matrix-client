@@ -181,13 +181,25 @@ function cutLimit(
   return limit;
 }
 
-/** The event a relation (other than a thread reply) or a redaction applies to. */
+/**
+ * The event a relation (other than a thread reply) or a redaction applies to, or the message a
+ * plain reply the SDK marked with a thread answers: without it the SDK reads that reply as a
+ * thread message, and the rebuilt room timeline refuses it.
+ */
 function targetOf(event: MatrixEvent): string | undefined {
   if (event.isRedaction()) return event.getAssociatedId();
   const relation = event.getRelation();
-  return relation?.rel_type && relation.rel_type !== THREAD_RELATION_TYPE.name
-    ? relation.event_id
-    : undefined;
+  if (relation?.rel_type) {
+    return relation.rel_type !== THREAD_RELATION_TYPE.name
+      ? relation.event_id
+      : undefined;
+  }
+  // A thread root, and a reply straight to one, stay in the room without their parent.
+  return event.threadRootId === undefined ||
+    event.isThreadRoot ||
+    event.replyEventId === event.threadRootId
+    ? undefined
+    : event.replyEventId;
 }
 
 /**

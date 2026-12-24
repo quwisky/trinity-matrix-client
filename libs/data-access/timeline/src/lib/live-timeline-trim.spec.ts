@@ -406,6 +406,52 @@ describe('trimLiveTimeline', () => {
     expect(ids(room)).toEqual(range(71, 332));
   });
 
+  it('keeps the message a recent plain reply the SDK marked with a thread answers', async () => {
+    // Without the message it answers, the SDK reads the marked reply as a thread message and
+    // the rebuilt room timeline refuses it.
+    const reply = (n: number): IRoomEvent =>
+      raw(n, {
+        content: {
+          msgtype: 'm.text',
+          body: 'reply',
+          'm.relates_to': { 'm.in_reply_to': { event_id: id(120) } },
+        },
+      });
+    const { client, room } = setup(330);
+    await startedAt(room, 311, 330);
+    await pageToStart(client, room);
+    await receive(room, 331, 331, reply);
+    room.findEventById(id(331))?.setThreadId(id(50));
+
+    trimLiveTimeline(room, ME);
+
+    expect(ids(room)).toEqual(range(101, 331));
+  });
+
+  it.each([
+    ['a plain reply straight to a thread root', id(120)],
+    ['a thread root that is itself a plain reply', id(331)],
+  ])('does not hold the trim back for %s', async (_case, threadId) => {
+    const reply = (n: number): IRoomEvent =>
+      raw(n, {
+        content: {
+          msgtype: 'm.text',
+          body: 'reply',
+          'm.relates_to': { 'm.in_reply_to': { event_id: id(120) } },
+        },
+      });
+    const { client, room } = setup(330);
+    await startedAt(room, 311, 330);
+    await pageToStart(client, room);
+    await receive(room, 331, 331, reply);
+    room.findEventById(id(331))?.setThreadId(threadId);
+
+    trimLiveTimeline(room, ME);
+
+    expect(ids(room)).toContain(id(331));
+    expect(ids(room)).not.toContain(id(120));
+  });
+
   it('keeps a message that is still being sent, and everything after it', async () => {
     const { client, room } = setup(330);
     await startedAt(room, 311, 330);

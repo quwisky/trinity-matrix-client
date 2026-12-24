@@ -66,6 +66,9 @@ function fakeRoom(overrides: Raw = {}) {
     hasUserReadEvent: vi.fn(() => false),
     getReadReceiptForUserId: vi.fn((): unknown => null),
     findEventById: vi.fn((): MatrixEvent | undefined => undefined),
+    eventShouldLiveIn: (event: MatrixEvent) => ({
+      shouldLiveInRoom: !event.isRelation('m.thread'),
+    }),
     ...overrides,
   };
 }
@@ -1682,6 +1685,52 @@ describe('NotificationInboxService', () => {
         null,
         null,
       ]);
+    });
+
+    it('opens a plain reply to a thread root in the room, though the SDK marks it with the thread', async () => {
+      const known = new MatrixEvent(
+        message('$plain', 1, 'x', {
+          content: {
+            body: 'x',
+            'm.relates_to': { 'm.in_reply_to': { event_id: '$root' } },
+          },
+        }) as never,
+      );
+      known.setThreadId('$root');
+      const client = fakeClient({
+        [FIRST]: { rows: [entry(message('$plain', 1))] },
+      });
+      client.room = fakeRoom({ findEventById: () => known });
+      const { inbox, open } = setup({ client });
+
+      await open();
+
+      expect(inbox.all().map((row) => row.threadRootId)).toEqual([null]);
+    });
+
+    it('names the thread of a thread reply before the room is known', async () => {
+      const client = fakeClient({
+        [FIRST]: {
+          rows: [
+            entry(
+              message('$reply', 1, 'x', {
+                content: {
+                  body: 'x',
+                  'm.relates_to': { rel_type: 'm.thread', event_id: '$root' },
+                },
+              }),
+            ),
+          ],
+        },
+      });
+      client.syncState = SyncState.Prepared;
+      client.syncData = { fromCache: true };
+      client.room = null;
+      const { inbox, open } = setup({ client });
+
+      await open();
+
+      expect(inbox.all().map((row) => row.threadRootId)).toEqual(['$root']);
     });
 
     it('leaves out an index row whose ID could not be used safely', async () => {

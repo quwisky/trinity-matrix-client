@@ -11,6 +11,7 @@ import {
   initialOf,
   isDisplayableMessage,
   isPollStart,
+  isThreadReply,
   mapStatus,
   mentionNamesIn,
   normalizeMediaPayload,
@@ -73,21 +74,12 @@ export function isPresentableSystemEvent(event: MatrixEvent): boolean {
 }
 
 /**
- * True for a threaded reply that lives only in its thread: it carries a thread root id but
- * is not itself the root. (A plain `m.in_reply_to` reply has no `threadRootId` and stays in
- * the timeline.)
- */
-export function isThreadReply(event: MatrixEvent): boolean {
-  return event.threadRootId !== undefined && !event.isThreadRoot;
-}
-
-/**
  * Whether a room timeline shows the event as a row: a message or a system line. Edits are
  * aggregated onto their target and threaded replies belong to their thread.
  */
-export function isRoomTimelineRow(event: MatrixEvent): boolean {
+export function isRoomTimelineRow(event: MatrixEvent, room: Room): boolean {
   return (
-    !isThreadReply(event) &&
+    !isThreadReply(event, room) &&
     (isDisplayableMessage(event) || isPresentableSystemEvent(event))
   );
 }

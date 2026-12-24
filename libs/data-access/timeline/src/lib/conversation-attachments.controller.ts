@@ -24,6 +24,7 @@ import {
   displayContent,
   externalLinks,
   isRoomEncrypted,
+  isThreadReply,
   validReplacement,
 } from '@trinity/util/matrix';
 import { SPOILER_LABEL } from '@trinity/runtime/i18n';
@@ -664,7 +665,6 @@ export class ConversationAttachmentsController {
       const urls = view.html ? externalLinks(view.html) : [];
       // A held message is put again though an edit left it nothing to list.
       if (!media && urls.length === 0 && !this.sources.has(view.id)) continue;
-      const root = event.threadRootId;
       this.sources.set(view.id, event);
       const item = {
         eventId: view.id,
@@ -672,7 +672,9 @@ export class ConversationAttachmentsController {
         senderName: view.senderName,
         ts: view.timestamp,
         shield: view.shield ?? null,
-        threadRootId: root && root !== view.id ? root : null,
+        threadRootId: isThreadReply(event, room)
+          ? (event.threadRootId ?? null)
+          : null,
       };
       items.push(media ? { ...item, media } : { ...item, urls });
     }

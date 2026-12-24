@@ -13,6 +13,7 @@ import {
   spoilerHtmlOf,
   isAccountSuspended,
   isDisplayableMessage,
+  isThreadReply,
   validReplacement,
 } from '@trinity/util/matrix';
 import type { MessageShield } from './message-presentation';
@@ -135,7 +136,6 @@ export function recordOf(
     : event.getOriginalContent();
   const body = content['body'];
   const spoilerHtml = spoilerHtmlOf(content);
-  const root = event.threadRootId;
   return {
     eventId: event.getId() ?? '',
     sender: event.getSender() ?? '',
@@ -143,7 +143,9 @@ export function recordOf(
     body: typeof body === 'string' ? body : '',
     ...(spoilerHtml !== null && { spoilerHtml }),
     shield: unencryptedShieldFor(room, room.hasEncryptionStateEvent())(event),
-    threadRootId: root && root !== event.getId() ? root : null,
+    threadRootId: isThreadReply(event, room)
+      ? (event.threadRootId ?? null)
+      : null,
   };
 }
 

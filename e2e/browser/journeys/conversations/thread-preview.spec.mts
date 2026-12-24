@@ -527,6 +527,69 @@ test.describe('Thread preview', () => {
     });
   });
 
+  test('shows a reply to a thread root from the room composer in the room, not in the thread', async ({
+    page,
+    request,
+  }, testInfo) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const seeded = await seedThread(request, `${testResourceId('run')}plain`, {
+      latestBody: 'latest thread reply',
+    });
+    await login(page, seeded.reader);
+    await openRoom(page, seeded.roomName);
+    const root = page
+      .locator(`${ROOM_SCROLL} .msg`, { hasText: seeded.rootBody })
+      .first();
+    const summary = root.getByTestId('message-thread-summary');
+    await expect(summary).toContainText('2 replies', { timeout: 20_000 });
+
+    // The room's Reply sends a plain `m.in_reply_to`, with no thread relation.
+    await clickRowToolbar(
+      root,
+      root.getByRole('button', { name: 'Reply', exact: true }),
+    );
+    const plainBody = `plain reply ${testResourceId('body')}`;
+    await page.getByTestId('composer-input').fill(plainBody);
+    await page.getByTestId('composer-input').press('Enter');
+
+    const plain = page
+      .locator(`${ROOM_SCROLL} .msg`, { hasText: plainBody })
+      .first();
+    await expect(plain).toBeVisible({ timeout: 20_000 });
+    await expect(plain.locator('.msg__reply')).toContainText(seeded.rootBody);
+    await expect(summary).toContainText('2 replies');
+    await expect(summary).toContainText(seeded.latestBody);
+
+    // It is still there once the server's copy replaces the local echo.
+    await page.reload();
+    await openRoom(page, seeded.roomName);
+    await expect(plain).toBeVisible({ timeout: 20_000 });
+    await expect(summary).toContainText('2 replies');
+    await page.mouse.move(0, 0);
+    for (const [name, size] of [
+      ['desktop', { width: 1280, height: 800 }],
+      ['mobile', { width: 390, height: 844 }],
+    ] as const) {
+      await page.setViewportSize(size);
+      await expect(plain).toBeVisible();
+      const path = testInfo.outputPath(`thread-root-plain-reply-${name}.png`);
+      await page.screenshot({ path });
+      await testInfo.attach(`thread-root-plain-reply-${name}`, {
+        path,
+        contentType: 'image/png',
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    await summary.click();
+    const thread = page.getByTestId('thread-view');
+    await expect(
+      thread.locator('.msg', { hasText: seeded.latestBody }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(thread.locator('.msg', { hasText: plainBody })).toHaveCount(0);
+  });
+
   test.describe('Pixel 5', () => {
     test.use(pixel5);
 

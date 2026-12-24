@@ -395,6 +395,37 @@ describe('ThreadsService', () => {
     expect(svc.openThreadRootId()).toBe('$root');
   });
 
+  it('leaves out an event the SDK lists in the thread but keeps in the room', () => {
+    // A reply to a plain reply to the root, where the plain reply is older than the thread.
+    const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root msg' });
+    const reply = fakeEvent({ id: '$r1', sender: '@b:hs', body: 'a reply' });
+    const roomReply = fakeEvent({ id: '$room', sender: '@c:hs', body: 'hi' });
+    const { svc, room } = setup([
+      fakeThread({
+        id: '$root',
+        rootEvent: root,
+        events: [root, reply, roomReply],
+      }),
+    ]);
+    room.eventShouldLiveIn = (event) => ({
+      shouldLiveInRoom: event.getId() !== '$r1',
+    });
+    svc.attachThreadRoot('$root');
+
+    expect(svc.threadMessages().map((m) => m.id)).toEqual(['$root', '$r1']);
+    // The summary was first built before this test taught the room where `$room` lives.
+    room.emit(
+      RoomStateEvent.Members,
+      {},
+      {},
+      { roomId: '!r:hs', userId: '@c:hs' },
+    );
+    expect(svc.summaries()['$root'].participants.map((p) => p.id)).toEqual([
+      '@a:hs',
+      '@b:hs',
+    ]);
+  });
+
   it('follows a read receipt onto an open thread’s replies', async () => {
     // A receipt is none of the thread-level events attachThreadRoot listens to, so without a
     // room-level Receipt listener the "seen by" avatars under a reply sat unchanged
@@ -1167,6 +1198,7 @@ describe('ThreadsService', () => {
     const room = {
       roomId: '!r:hs',
       getThreads: () => threads,
+      eventShouldLiveIn: () => ({ shouldLiveInRoom: false }),
       getThread: (id: string) => threads.find((t) => t.id === id) ?? null,
       findEventById: (id: string) =>
         [rootA, rootB].find((e) => e.getId() === id),

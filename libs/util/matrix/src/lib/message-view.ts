@@ -202,6 +202,18 @@ export function isDisplayableMessage(event: MatrixEvent): boolean {
 }
 
 /**
+ * True for an event that lives only in its thread, as the SDK places it. A `threadRootId` alone
+ * does not say so: the SDK also gives one to a plain `m.in_reply_to` reply to a thread root, and
+ * to a reply to such a reply, though both live in the room timeline and not in the thread's.
+ */
+export function isThreadReply(event: MatrixEvent, room: Room): boolean {
+  return (
+    event.threadRootId !== undefined &&
+    !room.eventShouldLiveIn(event).shouldLiveInRoom
+  );
+}
+
+/**
  * Remember every non-message `client` decrypts or sends, for {@link isDisplayableMessage}, which
  * only needs the encrypted ones; a plain echo is recorded too and never read. Start before the
  * client syncs, as nothing else sees an event from a closed room or unopened thread before it is

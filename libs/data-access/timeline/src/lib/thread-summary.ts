@@ -92,7 +92,10 @@ export function participantsOf(
   const seen = new Set<string>();
   const events = [
     ...(thread.rootEvent ? [thread.rootEvent] : []),
-    ...thread.events,
+    // Not what the SDK lists here but keeps in the room, as the thread panel leaves it out.
+    ...thread.events.filter(
+      (event) => !room.eventShouldLiveIn(event).shouldLiveInRoom,
+    ),
   ];
   for (const event of events) {
     const id = event.getSender();
