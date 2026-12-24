@@ -12,6 +12,7 @@ import { type ComposerField } from './composer-field';
 import { ComposerFormatting } from './composer-formatting';
 import { ComposerTextField } from './composer-text-field';
 import { ComposerRichEditorComponent } from './rich-text/composer-rich-editor.component';
+import { type EditorView } from 'prosemirror-view';
 
 type FieldKind = 'textarea' | 'rich editor';
 
@@ -273,6 +274,49 @@ describe('active formats at the selection', () => {
     expect(field.activeFormats()).toMatchObject({ bold: true });
     field.format('bold');
     expect(field.activeFormats()).toMatchObject({ bold: false });
+  });
+
+  /** Type at the caret as the keyboard does, with the marks switched on there. */
+  const typeAtCaret = (field: ComposerField, text: string): void => {
+    const { view } = field as unknown as { view: EditorView };
+    view.dispatch(view.state.tr.insertText(text));
+  };
+
+  it('switches bold on from the menu at a caret, for what is typed next', async () => {
+    const s = await setup('rich editor', 'text');
+    s.formatting.captureSelection();
+
+    s.formatting.onMenuFormat('bold');
+    TestBed.tick(); // the deferred second restore of the selection
+    expect(s.field.activeFormats()).toMatchObject({ bold: true });
+    typeAtCaret(s.field, 'x');
+
+    expect(s.text()).toBe('text**x**');
+  });
+
+  it('switches bold off from the menu at a caret inside bold text', async () => {
+    const s = await setup('rich editor', '**bold**');
+    s.formatting.captureSelection();
+    expect(s.field.activeFormats()).toMatchObject({ bold: true });
+
+    s.formatting.onMenuFormat('bold');
+    TestBed.tick();
+    expect(s.field.activeFormats()).toMatchObject({ bold: false });
+    typeAtCaret(s.field, ' plain');
+
+    expect(s.text()).toBe('**bold** plain');
+  });
+
+  it('keeps a format switched on at a caret when the menu is dismissed', async () => {
+    const s = await setup('rich editor', 'text');
+    s.field.format('bold');
+    s.formatting.captureSelection();
+
+    s.formatting.restoreSelection(); // Escape
+    s.formatting.restoreSelection(true); // Cancel
+    TestBed.tick();
+
+    expect(s.field.activeFormats()).toMatchObject({ bold: true });
   });
 
   it('leaves link and task list without a state: neither is a toggle', async () => {

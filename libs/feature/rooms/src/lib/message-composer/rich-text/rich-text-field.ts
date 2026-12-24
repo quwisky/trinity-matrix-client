@@ -73,11 +73,15 @@ export class RichTextField implements ComposerField {
 
   select(start: number, end: number): void {
     const { state } = this.view;
-    this.view.dispatch(
-      state.tr.setSelection(
-        TextSelection.create(state.doc, this.posAt(start), this.posAt(end)),
-      ),
+    const selection = TextSelection.create(
+      state.doc,
+      this.posAt(start),
+      this.posAt(end),
     );
+    // Setting a selection drops the marks switched on at a caret for what is typed next, so
+    // restoring the selection that is already there must not dispatch.
+    if (state.selection.eq(selection)) return;
+    this.view.dispatch(state.tr.setSelection(selection));
   }
 
   focus(): void {

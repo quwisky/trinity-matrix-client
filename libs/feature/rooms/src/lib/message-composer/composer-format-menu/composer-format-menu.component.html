@@ -61,7 +61,9 @@
               (triggered)="choose(entry.action)"
             >
               <trn-icon [name]="entry.icon" />{{ entry.text }}
-              <trn-dropdown-menu-checkbox-indicator />
+              <span aria-hidden="true">
+                <trn-dropdown-menu-checkbox-indicator />
+              </span>
             </button>
           }
         }

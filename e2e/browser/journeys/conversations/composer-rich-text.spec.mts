@@ -109,7 +109,7 @@ test.describe('Rich-text composer', () => {
     await page.keyboard.type('Hello ');
     await page.keyboard.press('ControlOrMeta+b');
     await page.keyboard.type('bold');
-    // The Format menu says which formats are on at the caret.
+    // The Format menu says which formats are on at the caret; picking bold there ends it.
     await page.getByTestId('composer-format').click();
     await expect(page.getByTestId('format-bold')).toHaveAttribute(
       'aria-checked',
@@ -119,9 +119,8 @@ test.describe('Rich-text composer', () => {
       'aria-checked',
       'false',
     );
-    await page.keyboard.press('Escape');
-    await editor.focus();
-    await page.keyboard.press('ControlOrMeta+b');
+    await page.getByTestId('format-bold').click();
+    await expect(editor).toBeFocused();
     await page.keyboard.type(` @${memberName.slice(0, 5)}`);
     const menu = page.getByTestId('mention-autocomplete');
     await expect(menu).toBeVisible({ timeout: 15_000 });
