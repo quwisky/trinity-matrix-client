@@ -121,6 +121,21 @@ export class ComposerRichEditorComponent {
         this.empty.set(value === '');
       });
     });
+    // What a command means changes with a reply, an edit or an attachment, and with it how
+    // the same document is written.
+    effect(() => {
+      const literal = this.literal();
+      untracked(() => {
+        const markdown = serializeMarkdown(
+          this.view.state.doc,
+          undefined,
+          literal,
+        );
+        if (markdown === this.written) return;
+        this.written = markdown;
+        this.valueChange.emit({ markdown, composing: false, history: false });
+      });
+    });
   }
 
   private stateOf(markdown: string): EditorState {
@@ -174,9 +189,16 @@ export class ComposerRichEditorComponent {
         if (answer !== null) {
           // A space would end the address where it is sent.
           const href = answer.trim().replace(/\s/g, '%20');
+          // An address a message may not carry is refused, not turned into a web address.
+          const refused = /^(javascript|data|vbscript|file|blob):/i.test(href);
           // Anything without a scheme a message may carry is read as a web address: `example.org`.
           const safe = SAFE_LINK.test(href) ? href : `https://${href}`;
-          linkCommand(href ? safe : null)(this.view.state, this.view.dispatch);
+          if (!refused) {
+            linkCommand(href ? safe : null)(
+              this.view.state,
+              this.view.dispatch,
+            );
+          }
         }
         this.view.focus();
       });

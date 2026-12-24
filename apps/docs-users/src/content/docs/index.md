@@ -448,8 +448,8 @@ listed.
 The message box normally shows formatting as Markdown: `**bold**`, `- item`. With
 **Settings › Experimental › Rich text composer** on, it shows the formatting itself as you
 write. The switch applies to every account on this device and starts off. Messages are sent
-the same way as from the Markdown box, people receive what the editor shows, and you can turn
-the switch off at any time without losing a draft.
+the same way as from the Markdown box, and you can turn the switch off at any time without
+losing a draft. People receive what the editor shows, apart from the limits listed below.
 
 - **Format** with the Format button or the same shortcuts as before: bold, italic,
   strikethrough, inline code, code block, quote, bulleted list and link. **Link** asks for the
@@ -461,7 +461,7 @@ the switch off at any time without losing a draft.
 - **Enter** sends and **Shift+Enter** starts a new line, as in the Markdown box. Press
   Shift+Enter twice for a new paragraph, or to leave a quote. On a phone, Enter starts a new
   line and the Send button sends. To write below a code block, press Ctrl+Enter (Cmd+Enter on
-  a Mac), or the new-line key on an empty last line.
+  a Mac), or the new-line key after two empty lines at its end.
 - **Symbols you type stay symbols.** `*`, `_` or `#` typed in the editor are sent as those
   characters, not as formatting; use the Format button, a shortcut or the block starts above.
   Web addresses still become links.
@@ -472,6 +472,11 @@ the switch off at any time without losing a draft.
 
 **Known limits.**
 
+- Spaces at the start or end of a line, and at the edges of bold, italic, strikethrough or
+  inline code, are not sent.
+- Bold, italic or strikethrough that ends in punctuation directly before a letter, or starts
+  with punctuation directly after one, is sent with a space there: **note:**this arrives as
+  **note:** this.
 - Headings, tables, task lists, images and HTML can't be edited as rich text. A draft or a
   message you edit that contains them shows that part as its Markdown, in a dashed box. You can
   change the text there, and it is sent as written.

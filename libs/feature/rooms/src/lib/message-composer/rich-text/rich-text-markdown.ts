@@ -95,6 +95,43 @@ function render(node: PMNode, escape: EscapePlan): string {
   return trimEnd(serializer.serialize(schema.node('doc', null, [node])));
 }
 
+/** The marks markdown writes with delimiters that must touch the text they enclose. */
+const TIGHT_MARKS = ['strong', 'em', 'strike'];
+
+/**
+ * A paragraph's children as markdown can mark them: a line break carries no mark, and bold,
+ * italic and strikethrough neither start nor end with a space.
+ */
+function settleMarks(nodes: readonly PMNode[]): PMNode[] {
+  if (!nodes.some((node) => node.marks.length)) return [...nodes];
+  const cells = nodes.flatMap((node) =>
+    node.isText
+      ? [...(node.text ?? '')].map((char) => schema.text(char, node.marks))
+      : [node.mark(Mark.none)],
+  );
+  const blank = (cell: PMNode) => !cell.isText || /\s/.test(cell.text ?? '');
+  for (const name of TIGHT_MARKS) {
+    const type = schema.marks[name];
+    const order = cells.map((_cell, index) => index);
+    // Once from each end: blank cells lose the mark until the run's first real character.
+    for (const indexes of [order, [...order].reverse()]) {
+      let inside = false;
+      for (const index of indexes) {
+        const cell = cells[index];
+        if (!type.isInSet(cell.marks)) inside = false;
+        else if (inside || !blank(cell)) inside = true;
+        else cells[index] = cell.mark(type.removeFromSet(cell.marks));
+      }
+    }
+  }
+  const out: PMNode[] = [];
+  for (const cell of cells) {
+    if (cell.isText) pushText(out, cell.text ?? '', cell.marks);
+    else out.push(cell);
+  }
+  return out;
+}
+
 /** One pass of {@link sendable} over a paragraph's children. */
 function trimLines(nodes: readonly PMNode[]): PMNode[] {
   const out: PMNode[] = [];
@@ -114,15 +151,26 @@ function trimLines(nodes: readonly PMNode[]): PMNode[] {
 }
 
 /**
- * The block as a message can carry it. Markdown has no spaces at the edges of a line, no line
- * break at the edges of a paragraph and no empty paragraph inside a quote or a list item, and
- * none of them shows in a sent message.
+ * The block as a message can carry it. Markdown has no spaces at the edges of a line or of a
+ * bold run, no line break at the edges of a paragraph and no empty paragraph inside a quote or
+ * a list item, and none of them shows in a sent message.
  */
 function sendable(node: PMNode): PMNode {
   if (node.isLeaf || node.type.spec.code) return node;
+  // Kept by node, so that a list item an edit did not reach is the same node again and
+  // `settled` below still knows it.
+  let result = sendables.get(node);
+  if (!result) sendables.set(node, (result = makeSendable(node)));
+  return result;
+}
+
+const sendables = new WeakMap<PMNode, PMNode>();
+
+function makeSendable(node: PMNode): PMNode {
   let nodes: PMNode[] = [];
   node.forEach((child) => nodes.push(child));
   if (node.isTextblock) {
+    nodes = settleMarks(nodes);
     for (let before = -1; before !== nodes.length;) {
       before = nodes.length;
       nodes = trimLines(nodes);
@@ -151,12 +199,23 @@ function readBlock(markdown: string): PMNode | null {
 
 const unspaced = (text: string) => text.replace(/\s+/g, '');
 
-/**
- * Whether `markdown` is sent as what `node` shows: the engine reads it back as the same block,
- * and the message it renders has the same text.
- */
-function fits(markdown: string, node: PMNode): boolean {
-  if (!readBlock(markdown)?.eq(node)) return false;
+/** A block with its spaces left out: what {@link Written.exact} being false tolerates. */
+function spaceless(node: PMNode): string {
+  if (node.isText) {
+    const marks = node.marks
+      .map((mark) => mark.type.name + JSON.stringify(mark.attrs))
+      .join();
+    return [...unspaced(node.text ?? '')]
+      .map((char) => `${char}${marks};`)
+      .join('');
+  }
+  let content = '';
+  node.forEach((child) => (content += spaceless(child)));
+  return `${node.type.name}${JSON.stringify(node.attrs)}(${content})`;
+}
+
+/** Whether the message `markdown` renders has the text `node` shows. */
+function sameText(markdown: string, node: PMNode): boolean {
   const sent = new DOMParser().parseFromString(
     renderMarkdown(markdown).html,
     'text/html',
@@ -164,99 +223,204 @@ function fits(markdown: string, node: PMNode): boolean {
   return unspaced(sent.body.textContent ?? '') === unspaced(node.textContent);
 }
 
-// shortcut: a block with more syntax characters than this keeps every backslash it was given,
-// because dropping the needless ones reads the block once per character. Raise it if long
-// blocks come out over-escaped.
-const MAX_ESCAPES_TRIED = 48;
+interface Written {
+  readonly markdown: string;
+  /** The engine reads the markdown back as exactly the block; false: spaces may differ. */
+  readonly exact: boolean;
+  /** Which of the block's syntax characters got a backslash, and how many it has. */
+  readonly escape: EscapePlan;
+  readonly count: number;
+}
 
 /** Markdown for an edited block, by block: nodes an edit did not reach keep theirs. */
-const written = new WeakMap<PMNode, string>();
+const written = new WeakMap<PMNode, Written>();
+/** The same for the paragraphs inside a list or a quote, by their {@link sendable} form. */
+const settled = new WeakMap<PMNode, Written>();
+
+function write(original: PMNode): Written {
+  let result = written.get(original);
+  if (!result) {
+    const node = sendable(original);
+    const asIs = { exact: true, escape: () => false, count: 0 };
+    result =
+      node.type.name === 'raw_block'
+        ? { ...asIs, markdown: render(node, () => false) }
+        : node.textContent === '' && !node.type.spec.code
+          ? { ...asIs, markdown: '' }
+          : node.isTextblock
+            ? leastEscaped(node)
+            : composed(node);
+    written.set(original, result);
+  }
+  return result;
+}
 
 /**
- * Markdown for a block from its content: the form with the fewest backslashes that is sent as
- * what the block shows.
+ * Whether an edited block is sent exactly as the editor shows it. The known exception is
+ * formatting markdown cannot place: bold that ends in punctuation and runs into a word.
  */
-function writeBlock(original: PMNode): string {
-  const cached = written.get(original);
-  if (cached !== undefined) return cached;
-  const node = sendable(original);
-  const markdown =
-    node.type.name === 'raw_block'
-      ? render(node, () => false)
-      : node.textContent === '' && !node.type.spec.code
-        ? ''
-        : leastEscaped(node);
-  written.set(original, markdown);
-  return markdown;
+export function writesAsShown(block: PMNode): boolean {
+  return write(block).exact;
 }
 
-function leastEscaped(node: PMNode): string {
-  const plain = render(node, () => false);
-  if (fits(plain, node)) return plain;
-  // Addresses are left alone first: a backslash inside one would be sent as part of it.
-  for (const inAddresses of [false, true]) {
-    const dropped = new Set<number>();
-    const escape: EscapePlan = (index, inAddress) =>
-      (inAddresses || !inAddress) && !dropped.has(index);
-    let markdown = render(node, escape);
-    if (!fits(markdown, node)) continue;
-    const count = seen;
-    // From the end, so the backslash that stays is the one that opens a pair: `\*x*`.
-    for (let i = count - 1; count <= MAX_ESCAPES_TRIED && i >= 0; i--) {
-      dropped.add(i);
-      const without = render(node, escape);
-      if (fits(without, node)) markdown = without;
-      else dropped.delete(i);
+/**
+ * A list or a quote, written with the backslashes each of its paragraphs needs on its own, so
+ * that an edit in one item does not settle every other item again. When the whole does not
+ * read back as the block, it is settled as a whole.
+ */
+function composed(node: PMNode): Written {
+  const parts: { from: number; written: Written }[] = [];
+  let count = 0;
+  node.descendants((child) => {
+    if (!child.isTextblock) return true;
+    if (!child.type.spec.code) {
+      let part = settled.get(child);
+      if (!part) settled.set(child, (part = leastEscaped(child)));
+      parts.push({ from: count, written: part });
+      count += part.count;
     }
-    return markdown;
-  }
-  // shortcut: nothing read back as this block (bold that ends in punctuation and runs into a
-  // word is one case), so it goes out fully escaped and may differ by a space. Give such
-  // blocks a form that fits if they turn out to matter.
-  return render(node, () => true);
+    return false;
+  });
+  const escape: EscapePlan = (index, inAddress) => {
+    let at = parts.length - 1;
+    while (at > 0 && parts[at].from > index) at--;
+    const part = parts[at];
+    return !!part && part.written.escape(index - part.from, inAddress);
+  };
+  const markdown = render(node, escape);
+  return readBlock(markdown)?.eq(node) && sameText(markdown, node)
+    ? {
+        markdown,
+        exact: parts.every((part) => part.written.exact),
+        escape,
+        count,
+      }
+    : leastEscaped(node);
 }
 
-/** A paragraph's text, one line per line break. */
-function lines(node: PMNode): string {
-  let text = '';
-  node.forEach((child) => (text += child.isText ? child.text : '\n'));
-  return text;
+/**
+ * Markdown for a block from its content: the form with the fewest backslashes that the engine
+ * reads back as the block, and whose rendered message has the block's text.
+ */
+function leastEscaped(node: PMNode): Written {
+  const exactly = (markdown: string) => !!readBlock(markdown)?.eq(node);
+  const shape = spaceless(node);
+  const nearly = (markdown: string) => {
+    const read = readBlock(markdown);
+    return !!read && spaceless(read) === shape;
+  };
+  for (const reads of [exactly, nearly]) {
+    const exact = reads === exactly;
+    const plain = render(node, () => false);
+    const count = seen;
+    if (reads(plain) && sameText(plain, node)) {
+      return { markdown: plain, exact, escape: () => false, count };
+    }
+    // Addresses are left alone first: a backslash inside one would be sent as part of it.
+    for (const inAddresses of [false, true]) {
+      const all: EscapePlan = (_index, inAddress) => inAddresses || !inAddress;
+      const escaped = render(node, all);
+      if (!reads(escaped) || !sameText(escaped, node)) continue;
+      // Drop the backslashes that are not needed, by halves so that a long block with one
+      // needed backslash is read a few times and not once per character. The later half goes
+      // first, so the backslash that stays is the one that opens a pair: `\*x*`.
+      const dropped = new Set<number>();
+      const escape: EscapePlan = (index, inAddress) =>
+        all(index, inAddress) && !dropped.has(index);
+      const drop = (from: number, to: number): void => {
+        for (let i = from; i < to; i++) dropped.add(i);
+        if (reads(render(node, escape))) return;
+        for (let i = from; i < to; i++) dropped.delete(i);
+        if (to - from < 2) return;
+        const middle = (from + to) >> 1;
+        drop(middle, to);
+        drop(from, middle);
+      };
+      drop(0, count);
+      const least = render(node, escape);
+      // The rendered text is compared once, not per try: it is the slow check.
+      return sameText(least, node)
+        ? { markdown: least, exact, escape, count }
+        : { markdown: escaped, exact, escape: all, count };
+    }
+  }
+  // Nothing read back as this block. Addresses stay whole, so a link is never broken.
+  const outsideAddresses: EscapePlan = (_index, inAddress) => !inAddress;
+  return {
+    markdown: render(node, outsideAddresses),
+    exact: false,
+    escape: outsideAddresses,
+    count: seen,
+  };
+}
+
+const BULLET = /^([-*+]) /;
+const bulletOf = (node: PMNode | null | undefined, text: string) =>
+  node?.type.name === 'bullet_list' ? BULLET.exec(text)?.[1] : undefined;
+
+function writeDocument(
+  doc: PMNode,
+  fresh: PMNode | undefined,
+  asTyped: boolean,
+) {
+  let out = '';
+  let previous: Origin | undefined;
+  let before: { node: PMNode; text: string } | undefined;
+  doc.forEach((node, _offset, index) => {
+    let origin = node === fresh ? undefined : origins.get(node);
+    const follows = !!origin && previous?.next === node;
+    // An indented code block is code only after what it followed; after anything else it
+    // could be read as part of that, so it is written again, fenced.
+    if (origin && index > 0 && !follows && /^(?: {4}|\t)/.test(origin.source)) {
+      origin = undefined;
+    }
+    let text = origin
+      ? origin.source
+      : asTyped
+        ? render(sendable(node), () => false)
+        : write(node).markdown;
+    if (!origin && node.type.name === 'bullet_list') {
+      // A list straight after another would be read as one list; a different marker keeps
+      // them two.
+      const next = doc.maybeChild(index + 1);
+      const taken = [
+        bulletOf(before?.node, before?.text ?? ''),
+        bulletOf(next, (next && origins.get(next)?.source) ?? ''),
+      ];
+      const marker = ['-', '*', '+'].find((bullet) => !taken.includes(bullet));
+      text = text.replace(/^- /gm, `${marker} `);
+    }
+    if (index === 0) {
+      out = (origin?.lead ?? '') + text;
+    } else if (origin && follows) {
+      out += previous?.gap + text;
+    } else if (text) {
+      out = out ? `${trimEnd(out)}\n\n${text}` : text;
+    }
+    previous = origin;
+    if (text) before = { node, text };
+  });
+  return previous?.next === null ? out + previous.gap : trimEnd(out);
 }
 
 /**
  * The document as markdown. A block read from markdown and not edited since is written as its
  * source; `fresh` names one to write from its content regardless.
  *
- * `literal` says whether a message is sent as typed rather than read as markdown (`/plain`);
- * the paragraphs of such a message are written as their text.
+ * `literal` says whether a message is sent as typed rather than read as markdown (`/plain`).
+ * It is asked about the whole message, as the sender reads it; such a message is written
+ * without backslashes.
  */
 export function serializeMarkdown(
   doc: PMNode,
   fresh?: PMNode,
   literal: (text: string) => boolean = () => false,
 ): string {
-  const first = doc.firstChild;
-  const asTyped =
-    first?.type.name === 'paragraph' && literal(lines(first).trim());
-  let out = '';
-  let previous: Origin | undefined;
-  doc.forEach((node, _offset, index) => {
-    const origin = node === fresh ? undefined : origins.get(node);
-    const text = origin
-      ? origin.source
-      : asTyped && node.type.name === 'paragraph'
-        ? lines(node).trim()
-        : writeBlock(node);
-    if (index === 0) {
-      out = (origin?.lead ?? '') + text;
-    } else if (origin && previous?.next === node) {
-      out += previous.gap + text;
-    } else if (text) {
-      out = out ? `${trimEnd(out)}\n\n${text}` : text;
-    }
-    previous = origin;
-  });
-  return previous?.next === null ? out + previous.gap : trimEnd(out);
+  if (doc.firstChild?.textContent.startsWith('/')) {
+    const typed = writeDocument(doc, fresh, true);
+    if (literal(typed)) return typed;
+  }
+  return writeDocument(doc, fresh, false);
 }
 
 function rawBlock(source: string): PMNode {

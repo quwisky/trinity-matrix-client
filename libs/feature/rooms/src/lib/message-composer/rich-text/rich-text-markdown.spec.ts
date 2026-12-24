@@ -1,6 +1,11 @@
+import { type Node as PMNode } from 'prosemirror-model';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadMarkdownRenderer, renderMarkdown } from '@trinity/util/matrix';
-import { parseMarkdown, serializeMarkdown } from './rich-text-markdown';
+import {
+  parseMarkdown,
+  serializeMarkdown,
+  writesAsShown,
+} from './rich-text-markdown';
 import { richTextSchema as schema } from './rich-text-schema';
 
 /**
@@ -170,13 +175,21 @@ const text = (value: string, ...marks: string[]) =>
     value,
     marks.map((name) => schema.mark(name)),
   );
-const br = () => schema.node('hard_break');
-const para = (...content: (string | ReturnType<typeof text>)[]) =>
+const br = (...marks: string[]) =>
+  schema.node(
+    'hard_break',
+    null,
+    undefined,
+    marks.map((name) => schema.mark(name)),
+  );
+const para = (...content: (string | PMNode)[]) =>
   schema.node(
     'paragraph',
     null,
     content.map((part) => (typeof part === 'string' ? text(part) : part)),
   );
+const item = (...content: PMNode[]) => schema.node('list_item', null, content);
+const list = (...items: PMNode[]) => schema.node('bullet_list', null, items);
 
 /**
  * What someone types in the rich editor, the markdown it is stored as, and the HTML the send
@@ -184,161 +197,335 @@ const para = (...content: (string | ReturnType<typeof text>)[]) =>
  */
 const TYPED: readonly (readonly [
   name: string,
-  typed: ReturnType<typeof para>,
+  typed: readonly PMNode[],
   markdown: string,
   html: string,
+  /** Only for a row that cannot be sent exactly as shown: how what is sent differs. */
+  known?: string,
 ])[] = [
   [
     'address with underscore and brackets',
-    para('see https://en.wikipedia.org/wiki/Foo_(bar) now'),
+    [para('see https://en.wikipedia.org/wiki/Foo_(bar) now')],
     'see https://en.wikipedia.org/wiki/Foo_(bar) now',
     '<p>see <a href="https://en.wikipedia.org/wiki/Foo_(bar)">https://en.wikipedia.org/wiki/Foo_(bar)</a> now</p>',
   ],
   [
     'address with other syntax characters',
-    para('https://x.org/~user/[1]*a*'),
+    [para('https://x.org/~user/[1]*a*')],
     'https://x.org/~user/[1]*a*',
     '<p><a href="https://x.org/~user/%5B1%5D*a">https://x.org/~user/[1]*a</a>*</p>',
   ],
   [
     'address beside real syntax',
-    para('*x* https://x.org/a_b_c and __y__'),
+    [para('*x* https://x.org/a_b_c and __y__')],
     '\\*x* https://x.org/a_b_c and \\_\\_y__',
     '<p>*x* <a href="https://x.org/a_b_c">https://x.org/a_b_c</a> and __y__</p>',
   ],
-  ['dunder name', para('__init__'), '\\_\\_init__', '<p>__init__</p>'],
+  [
+    'address with a query',
+    [para(text('hello ', 'strong'), 'see https://x.org/a_b_c?x=1&y=2')],
+    '**hello** see https://x.org/a_b_c?x=1&y=2',
+    '<p><strong>hello</strong> see <a href="https://x.org/a_b_c?x=1&amp;y=2">https://x.org/a_b_c?x=1&amp;y=2</a></p>',
+  ],
+  ['dunder name', [para('__init__')], '\\_\\_init__', '<p>__init__</p>'],
   [
     'snake case',
-    para('snake_case_name and _private'),
+    [para('snake_case_name and _private')],
     'snake_case_name and _private',
     '<p>snake_case_name and _private</p>',
   ],
   [
     'number with a bracket at a line start',
-    para('1) first thing'),
+    [para('1) first thing')],
     '1\\) first thing',
     '<p>1) first thing</p>',
   ],
   [
     'number with a dot at a line start',
-    para('1. not a list'),
+    [para('1. not a list')],
     '1\\. not a list',
     '<p>1. not a list</p>',
   ],
   [
     'four spaces at a line start',
-    para('    return 1'),
+    [para('    return 1')],
     'return 1',
     '<p>return 1</p>',
   ],
   [
     'pasted indented code',
-    para('def f():', br(), '    return 1'),
+    [para('def f():', br(), '    return 1')],
     'def f():\nreturn 1',
     '<p>def f():<br>return 1</p>',
   ],
-  ['tab at a line start', para('\tindented'), 'indented', '<p>indented</p>'],
-  ['arithmetic', para('2 * 3'), '2 * 3', '<p>2 * 3</p>'],
-  ['square brackets', para('[sic]'), '[sic]', '<p>[sic]</p>'],
-  ['tilde', para('~5 min'), '~5 min', '<p>~5 min</p>'],
-  ['negative number', para('-1'), '-1', '<p>-1</p>'],
-  ['windows path', para('C:\\dir'), 'C:\\dir', '<p>C:\\dir</p>'],
+  ['tab at a line start', [para('\tindented')], 'indented', '<p>indented</p>'],
+  ['arithmetic', [para('2 * 3')], '2 * 3', '<p>2 * 3</p>'],
+  ['square brackets', [para('[sic]')], '[sic]', '<p>[sic]</p>'],
+  ['tilde', [para('~5 min')], '~5 min', '<p>~5 min</p>'],
+  ['negative number', [para('-1')], '-1', '<p>-1</p>'],
+  ['windows path', [para('C:\\dir')], 'C:\\dir', '<p>C:\\dir</p>'],
   [
     'entities',
-    para('AT&amp;T &copy;'),
+    [para('AT&amp;T &copy;')],
     'AT\\&amp;T \\&copy;',
     '<p>AT&amp;amp;T &amp;copy;</p>',
   ],
-  ['ampersand', para('AT&T & co'), 'AT&T & co', '<p>AT&amp;T &amp; co</p>'],
+  ['ampersand', [para('AT&T & co')], 'AT&T & co', '<p>AT&amp;T &amp; co</p>'],
   [
     'emphasis characters',
-    para('*not* [a](b) <b> `c`'),
+    [para('*not* [a](b) <b> `c`')],
     '\\*not* \\[a](b) \\<b> \\`c`',
     '<p>*not* [a](b) &lt;b&gt; `c`</p>',
   ],
   [
     'heading and quote characters',
-    para('# not a heading', br(), '> not a quote', br(), '- not a list'),
+    [para('# not a heading', br(), '> not a quote', br(), '- not a list')],
     '\\# not a heading\n\\> not a quote\n\\- not a list',
     '<p># not a heading<br>&gt; not a quote<br>- not a list</p>',
   ],
   [
     'line under text',
-    para('title', br(), '==='),
+    [para('title', br(), '===')],
     'title\n\\===',
     '<p>title<br>===</p>',
   ],
   [
     'table characters',
-    para('a | b', br(), '--- | ---'),
+    [para('a | b', br(), '--- | ---')],
     'a \\| b\n--- | ---',
     '<p>a | b<br>--- | ---</p>',
   ],
   [
     'mention, shortcode and maths',
-    para('@bob_the_builder :party_parrot: $x_1$'),
+    [para('@bob_the_builder :party_parrot: $x_1$')],
     '@bob_the_builder :party_parrot: $x_1$',
     '<p>@bob_the_builder :party_parrot: $x_1$</p>',
   ],
-  ['line break', para('a', br(), 'b'), 'a\nb', '<p>a<br>b</p>'],
+  ['line break', [para('a', br(), 'b')], 'a\nb', '<p>a<br>b</p>'],
   [
     'two line breaks',
-    para('a', br(), br(), 'b'),
+    [para('a', br(), br(), 'b')],
     'a\n\\\nb',
     '<p>a<br><br>b</p>',
   ],
   [
     'breaks and spaces at the edges',
-    para(br(), '  a  ', br(), ' b ', br()),
+    [para(br(), '  a  ', br(), ' b ', br())],
     'a\nb',
     '<p>a<br>b</p>',
   ],
   [
-    'bold',
-    para(text('bold', 'strong'), ' and ', text('it', 'em')),
+    'bold and italic',
+    [para(text('bold', 'strong'), ' and ', text('it', 'em'))],
     '**bold** and *it*',
     '<p><strong>bold</strong> and <em>it</em></p>',
   ],
   [
     'bold holding syntax characters',
-    para(text('a*b', 'strong')),
+    [para(text('a*b', 'strong'))],
     '**a*b**',
     '<p><strong>a*b</strong></p>',
   ],
   [
-    'bold ending in punctuation before a word',
-    para(text('note:', 'strong'), 'this'),
-    '**note:** this',
-    '<p><strong>note:</strong> this</p>',
-  ],
-  [
     'code holding syntax characters',
-    para(text('*x* __y__', 'code')),
+    [para(text('*x* __y__', 'code'))],
     '`*x* __y__`',
     '<p><code>*x* __y__</code></p>',
+  ],
+  [
+    'bold ending in a space, then an address',
+    [para(text('word ', 'strong'), 'rest https://x.org/a_b 2 * 3')],
+    '**word** rest https://x.org/a_b 2 * 3',
+    '<p><strong>word</strong> rest <a href="https://x.org/a_b">https://x.org/a_b</a> 2 * 3</p>',
+  ],
+  [
+    'bold across a line break, then an address',
+    [
+      para(
+        text('a', 'strong'),
+        br('strong'),
+        text('b', 'strong'),
+        ' https://x.org/a_b',
+      ),
+    ],
+    '**a**\n**b** https://x.org/a_b',
+    '<p><strong>a</strong><br><strong>b</strong> <a href="https://x.org/a_b">https://x.org/a_b</a></p>',
+  ],
+  [
+    'everything bold across a line break',
+    [
+      para(
+        text('a', 'strong'),
+        br('strong'),
+        text('b https://x.org/a_b', 'strong'),
+      ),
+    ],
+    '**a**\n**b https://x.org/a_b**',
+    '<p><strong>a</strong><br><strong>b <a href="https://x.org/a_b">https://x.org/a_b</a></strong></p>',
+  ],
+  [
+    'bold on only a space',
+    [para('a', text(' ', 'strong'), 'b_c *d*')],
+    'a b_c \\*d*',
+    '<p>a b_c *d*</p>',
+  ],
+  [
+    'strikethrough and code across a line break',
+    [
+      para(
+        text('a', 'strike'),
+        br('strike'),
+        text('b', 'strike'),
+        ' ',
+        text('c', 'code'),
+        br('code'),
+        text('d', 'code'),
+      ),
+    ],
+    '~~a~~\n~~b~~ `c`\n`d`',
+    '<p><del>a</del><br><del>b</del> <code>c</code><br><code>d</code></p>',
+  ],
+  [
+    'italic starting with a space inside bold',
+    [
+      para(
+        text('a', 'strong'),
+        text(' b ', 'strong', 'em'),
+        text('c', 'strong'),
+      ),
+    ],
+    '**a *b* c**',
+    '<p><strong>a <em>b</em> c</strong></p>',
+  ],
+  [
+    'bold ending in punctuation before a word',
+    [para(text('note:', 'strong'), 'this 2 * 3 https://x.org/a_b')],
+    '**note:** this 2 * 3 https://x.org/a_b',
+    '<p><strong>note:</strong> this 2 * 3 <a href="https://x.org/a_b">https://x.org/a_b</a></p>',
+    'no markdown puts the closing ** between punctuation and a letter; sent with a space after it',
+  ],
+  [
+    'bold starting with punctuation after a word',
+    [para('a', text('(b)', 'strong'), 'c')],
+    'a **(b)** c',
+    '<p>a <strong>(b)</strong> c</p>',
+    'no markdown puts ** between a letter and punctuation; sent with spaces around it',
+  ],
+  [
+    'code with spaces at its edges',
+    [para('x', text(' a ', 'code'), 'y')],
+    'x` a `y',
+    '<p>x<code>a</code>y</p>',
+    'markdown drops a space at each edge of inline code; sent without them',
+  ],
+  [
+    'more than 48 syntax characters, one needing a backslash',
+    [para('a-b '.repeat(60) + '*x* https://x.org/a_b')],
+    'a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b \\*x* https://x.org/a_b',
+    '<p>a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b a-b *x* <a href="https://x.org/a_b">https://x.org/a_b</a></p>',
+  ],
+  [
+    'bullet list',
+    [list(item(para('a_b *c*')), item(para('two'), list(item(para('deep')))))],
+    '- a_b \\*c*\n- two\n  - deep',
+    '<ul>\n<li>a_b *c*</li>\n<li>two<ul>\n<li>deep</li>\n</ul>\n</li>\n</ul>',
+  ],
+  [
+    'numbered list',
+    [
+      schema.node('ordered_list', { order: 3 }, [
+        item(para('1. x')),
+        item(para('y')),
+      ]),
+    ],
+    '3. 1\\. x\n4. y',
+    '<ol start="3">\n<li>1. x</li>\n<li>y</li>\n</ol>',
+  ],
+  [
+    'two bullet lists in a row',
+    [list(item(para('a'))), list(item(para('b'))), list(item(para('c')))],
+    '- a\n\n* b\n\n- c',
+    '<ul>\n<li>a</li>\n</ul>\n<ul>\n<li>b</li>\n</ul>\n<ul>\n<li>c</li>\n</ul>',
+  ],
+  [
+    'quote',
+    [
+      schema.node('blockquote', null, [
+        para('> a', br(), text('b ', 'strong'), 'c'),
+        para('d'),
+      ]),
+    ],
+    '> \\> a\n> **b** c\n>\n> d',
+    '<blockquote>\n<p>&gt; a<br><strong>b</strong> c</p>\n<p>d</p>\n</blockquote>',
+  ],
+  [
+    'code block',
+    [schema.node('code_block', null, schema.text('*a*\n\n  b'))],
+    '```\n*a*\n\n  b\n```',
+    '<pre><code>*a*\n\n  b\n</code></pre>',
+  ],
+  [
+    'two paragraphs',
+    [para('*a* https://x.org/a_b'), para('# b')],
+    '\\*a* https://x.org/a_b\n\n\\# b',
+    '<p>*a* <a href="https://x.org/a_b">https://x.org/a_b</a></p>\n<p># b</p>',
+  ],
+  [
+    'paragraph, list, paragraph',
+    [para('shopping:'), list(item(para('milk'))), para('- not an item')],
+    'shopping:\n\n- milk\n\n\\- not an item',
+    '<p>shopping:</p>\n<ul>\n<li>milk</li>\n</ul>\n<p>- not an item</p>',
+  ],
+  [
+    'command word alone, then a paragraph',
+    [para('/plain'), para('*a*')],
+    '/plain\n\n\\*a*',
+    '<p>/plain</p>\n<p>*a*</p>',
   ],
 ];
 
 describe('typed rich text', () => {
   beforeAll(() => loadMarkdownRenderer());
 
-  it.each(TYPED)('%s', (_name, typed, markdown, html) => {
-    const written = serializeMarkdown(schema.node('doc', null, [typed]));
+  const rows = TYPED.map(([name, typed, markdown, html, known]) => ({
+    name,
+    typed,
+    markdown,
+    html,
+    known,
+  }));
+
+  it.each(rows)('$name', ({ typed, markdown, html, known }) => {
+    const written = serializeMarkdown(schema.node('doc', null, [...typed]));
     expect(written).toBe(markdown);
     expect(renderMarkdown(written).html.trimEnd()).toBe(html);
+    // A block that fits no form of markdown must be a row that says so.
+    expect(typed.every(writesAsShown)).toBe(known === undefined);
   });
 });
 
+const literal = (message: string) => /^\/plain[ \t]/.test(message);
+
 describe('a message sent as typed', () => {
   beforeAll(() => loadMarkdownRenderer());
-  const literal = (message: string) => message.startsWith('/plain ');
 
-  it('is written without backslashes', () => {
-    const doc = schema.node('doc', null, [para('/plain *literally* [x]')]);
-    expect(serializeMarkdown(doc)).toBe('/plain \\*literally* [x]');
-    expect(serializeMarkdown(doc, undefined, literal)).toBe(
-      '/plain *literally* [x]',
+  it('is written without backslashes, in every block', () => {
+    const doc = schema.node('doc', null, [
+      para('/plain *literally* [x]'),
+      list(item(para('a_b *c*'))),
+    ]);
+    expect(serializeMarkdown(doc)).toBe(
+      '/plain \\*literally* [x]\n\n- a_b \\*c*',
     );
+    expect(serializeMarkdown(doc, undefined, literal)).toBe(
+      '/plain *literally* [x]\n\n- a_b *c*',
+    );
+  });
+
+  it('is decided on the whole message, as the sender reads it', () => {
+    // `/plain` with nothing after it on its line is not the command.
+    const doc = schema.node('doc', null, [para('/plain'), para('*a*')]);
+    expect(serializeMarkdown(doc, undefined, literal)).toBe('/plain\n\n\\*a*');
   });
 
   it('is read as its source, so editing it cannot drop what looks like formatting', () => {
@@ -355,5 +542,29 @@ describe('entities', () => {
     expect(parseMarkdown('AT&amp;T &copy; &foo;').textContent).toBe(
       'AT&T © &foo;',
     );
+  });
+});
+
+describe('a block whose neighbour changed', () => {
+  beforeAll(() => loadMarkdownRenderer());
+
+  it('writes an indented code block fenced when what it followed became a list', () => {
+    const doc = parseMarkdown('text\n\n    code');
+    const changed = schema.node('doc', null, [
+      list(item(para('text'))),
+      doc.child(1),
+    ]);
+    const written = serializeMarkdown(changed);
+    expect(written).toBe('- text\n\n```\ncode\n```');
+    expect(renderMarkdown(written).html).toContain('</ul>\n<pre>');
+  });
+
+  it('keeps a typed list apart from a loaded one beside it', () => {
+    const doc = parseMarkdown('- loaded');
+    const written = serializeMarkdown(
+      schema.node('doc', null, [list(item(para('typed'))), doc.child(0)]),
+    );
+    expect(written).toBe('* typed\n\n- loaded');
+    expect(renderMarkdown(written).html.match(/<ul>/g)).toHaveLength(2);
   });
 });

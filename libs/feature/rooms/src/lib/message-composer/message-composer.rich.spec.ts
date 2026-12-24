@@ -236,12 +236,50 @@ describe('MessageComposerComponent — experimental rich text', () => {
     expect(cmp.text()).toBe('/plain *literally* __x__');
   });
 
+  it('writes the message again when a reply changes what the command means', async () => {
+    const { fixture } = await renderRich();
+    const cmp = fixture.componentInstance;
+
+    typeRich(fixture, '/plain *a*');
+    expect(cmp.text()).toBe('/plain *a*');
+
+    // A reply does not read `/plain`, so the same text is markdown there.
+    fixture.componentRef.setInput('replyingTo', 'Alice');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(cmp.text()).toBe('/plain \\*a*');
+
+    fixture.componentRef.setInput('replyingTo', '');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(cmp.text()).toBe('/plain *a*');
+  });
+
   it('keeps typed symbols literal in a command that is markdown', async () => {
     const { fixture } = await renderRich();
     const cmp = fixture.componentInstance;
 
     typeRich(fixture, '/me *waves*');
     expect(cmp.text()).toBe('/me \\*waves*');
+  });
+
+  it('keeps a blank line inside a code block and leaves after two', async () => {
+    const { fixture } = await renderRich();
+    const cmp = fixture.componentInstance;
+    const enter = () => press(fixture, { key: 'Enter', shiftKey: true });
+
+    fieldOf(fixture).format('codeblock');
+    typeRich(fixture, 'a');
+    enter();
+    enter();
+    typeRich(fixture, 'b');
+    expect(cmp.text()).toBe('```\na\n\nb\n```');
+
+    enter();
+    enter();
+    enter();
+    typeRich(fixture, 'after');
+    expect(cmp.text()).toBe('```\na\n\nb\n```\n\nafter');
   });
 
   it('hands focus to the editor when it replaces a focused textarea', async () => {

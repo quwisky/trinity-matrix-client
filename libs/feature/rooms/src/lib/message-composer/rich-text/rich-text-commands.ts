@@ -71,8 +71,8 @@ function isInside(state: EditorState, ...types: NodeType[]): boolean {
 }
 
 /**
- * Enter on the blank last line of a code block leaves the block. Without it a phone, which has
- * no Ctrl+Enter, could never write below a code block that ends the message.
+ * Enter after two blank lines at the end of a code block leaves the block. Without it a phone,
+ * which has no Ctrl+Enter, could never write below a code block that ends the message.
  */
 const leaveCodeOnBlankLine: Command = (state, dispatch) => {
   const { $head, empty } = state.selection;
@@ -81,12 +81,12 @@ const leaveCodeOnBlankLine: Command = (state, dispatch) => {
     !empty ||
     !block.type.spec.code ||
     $head.parentOffset !== block.content.size ||
-    !block.textContent.endsWith('\n')
+    !block.textContent.endsWith('\n\n')
   ) {
     return false;
   }
   if (dispatch) {
-    const tr = state.tr.delete($head.pos - 1, $head.pos);
+    const tr = state.tr.delete($head.pos - 2, $head.pos);
     const after = tr.mapping.map($head.after());
     tr.insert(after, nodes.paragraph.create());
     dispatch(

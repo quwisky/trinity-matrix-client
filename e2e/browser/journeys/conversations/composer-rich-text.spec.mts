@@ -169,7 +169,11 @@ test.describe('Rich-text composer', () => {
     expect(received?.['m.mentions']?.user_ids).toEqual([member.userId]);
 
     // Typed text is sent as typed: an address keeps its `_`, and Shift+Enter is a line break.
-    await page.keyboard.type('see https://en.wikipedia.org/wiki/Foo_(bar) now');
+    // Bold that ends in a space is still followed by a whole address.
+    await page.keyboard.press('ControlOrMeta+b');
+    await page.keyboard.type('see ');
+    await page.keyboard.press('ControlOrMeta+b');
+    await page.keyboard.type('https://en.wikipedia.org/wiki/Foo_(bar) now');
     await page.keyboard.press('Shift+Enter');
     await page.keyboard.type('__init__ is 2 * 3, see docs');
     // A link from the Format menu: the question keeps focus, then the editor has it back.
@@ -199,18 +203,18 @@ test.describe('Rich-text composer', () => {
           typed = chunk.find(
             (event) =>
               event.type === 'm.room.message' &&
-              event.content.body?.startsWith('see'),
+              event.content.body?.startsWith('**see'),
           )?.content;
           return typed?.body;
         },
         { timeout: 20_000 },
       )
       .toBe(
-        'see https://en.wikipedia.org/wiki/Foo_(bar) now\n' +
+        '**see** https://en.wikipedia.org/wiki/Foo_(bar) now\n' +
           '\\_\\_init__ is 2 * 3, see [docs](https://example.org/a%20b)',
       );
     expect(typed?.formatted_body).toBe(
-      '<p>see <a href="https://en.wikipedia.org/wiki/Foo_(bar)">https://en.wikipedia.org/wiki/Foo_(bar)</a> now<br>' +
+      '<p><strong>see</strong> <a href="https://en.wikipedia.org/wiki/Foo_(bar)">https://en.wikipedia.org/wiki/Foo_(bar)</a> now<br>' +
         '__init__ is 2 * 3, see <a href="https://example.org/a%20b">docs</a></p>\n',
     );
   });
