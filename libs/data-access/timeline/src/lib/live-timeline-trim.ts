@@ -194,7 +194,12 @@ function targetOf(event: MatrixEvent): string | undefined {
       ? relation.event_id
       : undefined;
   }
-  return event.threadRootId === undefined ? undefined : event.replyEventId;
+  // A thread root, and a reply straight to one, stay in the room without their parent.
+  return event.threadRootId === undefined ||
+    event.isThreadRoot ||
+    event.replyEventId === event.threadRootId
+    ? undefined
+    : event.replyEventId;
 }
 
 /**

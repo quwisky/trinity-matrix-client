@@ -10,6 +10,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isThreadReply } from '@trinity/util/matrix';
 import { isRoomTimelineRow } from './normalize-timeline-event';
+import { ThreadsService } from './threads.service';
 
 // A real SDK client, Room and Thread: which timeline an event lives in is the SDK's own
 // bookkeeping (it marks a plain reply to a thread root with the thread as well), and a
@@ -169,6 +170,17 @@ describe('room timeline rows around a thread', () => {
       true,
     );
     expect(roomRows).toEqual([ROOT, '$early', '$chained']);
+    // The panel's own ordering, which reads none of the service's state when given the thread.
+    const panel = (
+      ThreadsService.prototype as unknown as {
+        orderedThreadEvents(
+          room: Room,
+          rootEventId: string,
+          thread: Thread | null,
+        ): MatrixEvent[];
+      }
+    ).orderedThreadEvents(room, ROOT, thread);
+    expect(panel.map((e) => e.getId())).toEqual([ROOT, '$threaded']);
     expect(thread?.length).toBe(1);
     expect(thread?.replyToEvent?.getId()).toBe('$threaded');
   });
