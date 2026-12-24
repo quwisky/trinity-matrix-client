@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **87 Nx projects** and **378 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **379 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 

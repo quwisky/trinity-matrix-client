@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { type EditResult } from '@trinity/util/matrix';
 import { ComposerFormatting } from './composer-formatting';
+import { ComposerTextField } from './composer-text-field';
 
 function setup(value = '', chord: string | null = null) {
   const el = document.createElement('textarea');
@@ -14,25 +15,27 @@ function setup(value = '', chord: string | null = null) {
   const writes: EditResult[] = [];
   const typing: boolean[] = [];
   const syncMenus = vi.fn();
+  const field = new ComposerTextField(
+    signal(new ElementRef(el)),
+    text,
+    TestBed.inject(Injector),
+  );
+  const write = field.write.bind(field);
+  field.write = (result) => {
+    writes.push(result);
+    write(result);
+  };
   const formatting = TestBed.runInInjectionContext(
     () =>
       new ComposerFormatting(
         {
-          text,
+          field: () => field,
           previewing,
           composing,
           editing: signal(false),
           context,
-          textarea: signal(new ElementRef(el)),
           previewPanel: signal(undefined),
           shortcuts: { resolve: () => (chord ? { id: chord } : null) },
-          write: (result) => {
-            writes.push(result);
-            text.set(result.text);
-            el.value = result.text;
-            el.setSelectionRange(result.selectionStart, result.selectionEnd);
-          },
-          autoGrow: vi.fn(),
           syncMenus,
           typing: (hasText) => typing.push(hasText),
         },

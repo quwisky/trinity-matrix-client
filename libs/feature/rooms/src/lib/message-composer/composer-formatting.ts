@@ -14,6 +14,7 @@ import {
   type FormatAction,
 } from '@trinity/util/matrix';
 import { isImeKeydown } from '@trinity/util/ui';
+import { type ComposerField } from './composer-field';
 
 interface FormatSelection {
   readonly context: object;
@@ -37,7 +38,8 @@ const SHORTCUT_ACTIONS: Readonly<Record<string, FormatAction>> = {
 
 /** What the formatting needs from the composer around it. */
 export interface ComposerFormattingPorts {
-  readonly text: WritableSignal<string>;
+  /** The text field the edits land in. */
+  readonly field: () => ComposerField;
   /** Whether the preview is showing in place of the input. */
   readonly previewing: WritableSignal<boolean>;
   /** An IME composition is in progress. */
@@ -45,13 +47,9 @@ export interface ComposerFormattingPorts {
   readonly editing: Signal<boolean>;
   /** Changes whenever the Account, Conversation or editing target does. */
   readonly context: Signal<object>;
-  readonly textarea: Signal<ElementRef<HTMLTextAreaElement> | undefined>;
   readonly previewPanel: Signal<ElementRef<HTMLElement> | undefined>;
   /** Resolves the user's (rebindable) chords. */
   readonly shortcuts: { resolve(event: KeyboardEvent): { id: string } | null };
-  /** Land an edit in the field. */
-  readonly write: (result: EditResult) => void;
-  readonly autoGrow: () => void;
   /** Re-read the autocomplete triggers after a caret move. */
   readonly syncMenus: () => void;
   /** Announce whether there is anything to send. */
@@ -123,14 +121,14 @@ export class ComposerFormatting {
 
   /** Carry a list or quote marker onto the next line, or end the list on an empty item. */
   private continueListAtCaret(event: KeyboardEvent): void {
-    const el = this.ports.textarea()?.nativeElement;
-    const caret = el?.selectionStart ?? this.ports.text().length;
+    const field = this.ports.field();
+    const { start, end } = field.selection();
     // Only meaningful for a collapsed caret: with a selection, Shift+Enter replaces it, which
     // is the browser's job.
-    if (el && el.selectionStart !== el.selectionEnd) {
+    if (start !== end) {
       return;
     }
-    const result = continueList(this.ports.text(), caret);
+    const result = continueList(field.text(), start);
     if (!result) {
       return; // not in a list — let the browser insert its newline
     }
@@ -171,7 +169,7 @@ export class ComposerFormatting {
     // A preview hides the textarea, and `applyEdit` focuses it; on a `display: none` element
     // that is a no-op, stranding the caret on <body>. So drop back to the editor first.
     this.ports.previewing.set(false);
-    const existing = this.ports.text();
+    const existing = this.ports.field().text();
     const text = existing ? block + existing : block;
     this.applyEdit({
       text,
@@ -183,11 +181,9 @@ export class ComposerFormatting {
   /** Apply a formatting action to the current selection. */
   onFormat(action: FormatAction): void {
     if (this.ports.composing()) return;
-    const el = this.ports.textarea()?.nativeElement;
-    const value = this.ports.text();
-    const start = el?.selectionStart ?? value.length;
-    const end = el?.selectionEnd ?? value.length;
-    this.applyEdit(applyFormat(value, start, end, action));
+    const field = this.ports.field();
+    const { start, end } = field.selection();
+    this.applyEdit(applyFormat(field.text(), start, end, action));
   }
 
   /** Apply the selection saved before focus moved into the Format surface. */
@@ -208,7 +204,7 @@ export class ComposerFormatting {
 
   /** Land an edit in the field, then do the bookkeeping a keystroke would have done. */
   private applyEdit(result: EditResult): void {
-    this.ports.write(result);
+    this.ports.field().write(result);
     // Without this an open mention menu keeps a query anchored to a caret that has moved, so
     // accepting splices at a stale offset, and a message begun from a format action never
     // announces typing.
@@ -239,13 +235,12 @@ export class ComposerFormatting {
 
   /** Save the exact caret or selection before the Aa trigger takes focus. */
   captureSelection(): void {
-    const el = this.ports.textarea()?.nativeElement;
-    if (!el || this.ports.composing()) return;
+    if (this.ports.composing()) return;
+    const field = this.ports.field();
     this.selection = {
       context: this.ports.context(),
-      text: this.ports.text(),
-      start: el.selectionStart,
-      end: el.selectionEnd,
+      text: field.text(),
+      ...field.selection(),
     };
   }
 
@@ -254,10 +249,10 @@ export class ComposerFormatting {
     if (!saved) return;
     const restore = () => {
       if (!this.isCurrent(saved) || this.ports.composing()) return;
-      const el = this.ports.textarea()?.nativeElement;
-      if (focus) el?.focus();
-      el?.setSelectionRange(saved.start, saved.end);
-      this.ports.autoGrow();
+      const field = this.ports.field();
+      if (focus) field.focus();
+      field.select(saved.start, saved.end);
+      field.autoGrow();
     };
     restore();
     if (!focus) return;
@@ -266,8 +261,7 @@ export class ComposerFormatting {
     // the restored range, and any selection made in it since is newer than that range.
     afterNextRender(
       () => {
-        const el = this.ports.textarea()?.nativeElement;
-        if (el && el.ownerDocument.activeElement !== el) restore();
+        if (!this.ports.field().hasFocus()) restore();
       },
       { injector: this.injector },
     );
@@ -275,7 +269,8 @@ export class ComposerFormatting {
 
   private isCurrent(saved: FormatSelection): boolean {
     return (
-      saved.context === this.ports.context() && saved.text === this.ports.text()
+      saved.context === this.ports.context() &&
+      saved.text === this.ports.field().text()
     );
   }
 }

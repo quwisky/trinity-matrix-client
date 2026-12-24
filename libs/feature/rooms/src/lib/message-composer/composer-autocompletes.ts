@@ -11,17 +11,12 @@ import {
   type MentionMember,
 } from './mention-autocomplete';
 import { SlashAutocomplete } from './slash-autocomplete';
+import { type ComposerField } from './composer-field';
 
 /** What the three menus need from the field they are anchored to. */
 export interface ComposerAutocompletePorts {
-  /** The composer's current text. */
-  readonly text: Signal<string>;
-  /** Caret offset in the textarea. */
-  readonly caret: () => number;
-  /** Apply a caret-anchored splice. */
-  readonly replaceRange: (start: number, end: number, insert: string) => void;
-  /** Scroll the option with this id into view. */
-  readonly scrollIntoView: (id: string) => void;
+  /** The text field the menus read their triggers from and splice into. */
+  readonly field: () => ComposerField;
   /** Insert a bare character at the cursor (the emoji fallback path). */
   readonly insertAtCursor: (text: string) => void;
   /**
@@ -107,16 +102,14 @@ export class ComposerAutocompletes {
    * brought the shortcode back) leaves it as text.
    */
   sync(convert = true): void {
-    const replacement = this.emoji.sync(this.ports.text(), this.ports.caret());
+    const replacement = this.emoji.sync(this.text(), this.caret());
     if (replacement && convert) {
-      this.ports.replaceRange(
-        replacement.start,
-        replacement.end,
-        replacement.insert,
-      );
+      this.ports
+        .field()
+        .replaceRange(replacement.start, replacement.end, replacement.insert);
     }
-    this.mention.sync(this.ports.text(), this.ports.caret());
-    this.slash.sync(this.ports.text(), this.ports.caret());
+    this.mention.sync(this.text(), this.caret());
+    this.slash.sync(this.text(), this.caret());
   }
 
   /**
@@ -195,17 +188,13 @@ export class ComposerAutocompletes {
 
   /** Accept a suggestion: swap the `:fragment` under the caret for the emoji. */
   acceptEmoji(index = this.emojiActiveIndex()): void {
-    const acceptance = this.emoji.accept(
-      this.ports.text(),
-      this.ports.caret(),
-      index,
-    );
+    const acceptance = this.emoji.accept(this.text(), this.caret(), index);
     if (!acceptance) {
       return;
     }
     if (acceptance.kind === 'replace') {
       const { start, end, insert } = acceptance.replacement;
-      this.ports.replaceRange(start, end, insert);
+      this.ports.field().replaceRange(start, end, insert);
     } else {
       // Caret drifted off the fragment: fall back to a plain cursor insert.
       this.ports.insertAtCursor(acceptance.native);
@@ -215,55 +204,60 @@ export class ComposerAutocompletes {
 
   /** Accept a member: swap the `@query` for `@Name ` and record the mention. */
   acceptMention(index = this.mentionActiveIndex()): void {
-    const replacement = this.mention.accept(
-      this.ports.text(),
-      this.ports.caret(),
-      index,
-    );
+    const replacement = this.mention.accept(this.text(), this.caret(), index);
     if (!replacement) {
       return;
     }
-    this.ports.replaceRange(
-      replacement.start,
-      replacement.end,
-      replacement.insert,
-    );
+    this.ports
+      .field()
+      .replaceRange(replacement.start, replacement.end, replacement.insert);
     this.mentionQuery.set(null);
   }
 
   /** Mention a member picked outside the menu: record them and write `@Name ` at the caret. */
   insertMention(member: MentionMember): void {
-    const before = this.ports.text()[this.ports.caret() - 1];
+    const before = this.text()[this.caret() - 1];
     const gap = before && !/\s/.test(before) ? ' ' : '';
     this.ports.insertAtCursor(gap + this.mention.choose(member));
   }
 
   /** Accept a command: swap the `/fragment` for `/name ` and close the menu. */
   acceptSlash(index = this.slashActiveIndex()): void {
-    const replacement = this.slash.accept(
-      this.ports.text(),
-      this.ports.caret(),
-      index,
-    );
+    const replacement = this.slash.accept(this.text(), this.caret(), index);
     if (!replacement) {
       return;
     }
-    this.ports.replaceRange(
-      replacement.start,
-      replacement.end,
-      replacement.insert,
-    );
+    this.ports
+      .field()
+      .replaceRange(replacement.start, replacement.end, replacement.insert);
     this.slash.close();
   }
 
   /** Chosen mentions still present in the text (deleted ones dropped), deduped. */
   activeMentions(): Mention[] {
-    return this.mention.active(this.ports.text());
+    return this.mention.active(this.text());
   }
 
+  private text(): string {
+    return this.ports.field().text();
+  }
+
+  private caret(): number {
+    return this.ports.field().selection().start;
+  }
+
+  /**
+   * Keep the highlighted option in view: `aria-activedescendant` doesn't auto-scroll the
+   * listbox, and the result set can overflow the menu's max-height. The id must be the one
+   * `ComposerSuggestionsComponent` stamps on the option.
+   */
   private move(next: number | null, kind: string): void {
     if (next !== null) {
-      this.ports.scrollIntoView(`${kind}-suggestion-${next}`);
+      queueMicrotask(() =>
+        document
+          .getElementById(`${kind}-suggestion-${next}`)
+          ?.scrollIntoView?.({ block: 'nearest' }),
+      );
     }
   }
 }
