@@ -4,7 +4,7 @@ import {
   isServerSync,
 } from '@trinity/data-access/matrix-client';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { RoomEncryptionFlags } from '@trinity/util/matrix';
+import { isThreadReply, RoomEncryptionFlags } from '@trinity/util/matrix';
 import type { LatestToken } from '@trinity/util/ui';
 import { KnownMembership, type MatrixClient, type Room } from 'matrix-js-sdk';
 import {
@@ -208,8 +208,13 @@ export class InboxJudge {
       const { event } = check;
       const room = client.getRoom(roomId);
       const rootId = event.threadRootId;
+      // A plain reply to a thread root carries the root's id too, and opens in the room.
       const threadRootId =
-        rootId !== eventId && isPlainEventId(rootId) ? rootId : null;
+        rootId !== eventId &&
+        isPlainEventId(rootId) &&
+        (!room || isThreadReply(event, room))
+          ? rootId
+          : null;
       const senderName = room?.getMember(senderId)?.name ?? (senderId || null);
       if (check.kind === 'undecryptable') {
         return shown(

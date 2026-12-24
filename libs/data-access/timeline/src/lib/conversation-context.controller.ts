@@ -239,10 +239,12 @@ export class ConversationContextController {
     room: Room,
     events: readonly MatrixEvent[],
   ): ContextRow[] {
-    return events.filter(isRoomTimelineRow).map((event) => {
-      if (event.isDecryptionFailure()) this.watch(client, room, event);
-      return this.row(client, room, event);
-    });
+    return events
+      .filter((event) => isRoomTimelineRow(event, room))
+      .map((event) => {
+        if (event.isDecryptionFailure()) this.watch(client, room, event);
+        return this.row(client, room, event);
+      });
   }
 
   private row(

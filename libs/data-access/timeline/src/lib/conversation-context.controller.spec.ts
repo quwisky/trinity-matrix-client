@@ -240,6 +240,8 @@ describe('ConversationContextController', () => {
 
   it('leaves out edits, thread replies and removed reactions, as the room does', async () => {
     const s = setup();
+    // Thread support is a start option, and this client never starts.
+    vi.spyOn(s.client, 'supportsThreads').mockReturnValue(true);
     const relatesTo = (relation: Record<string, unknown>) => ({
       msgtype: 'm.text',
       body: '* new text',
