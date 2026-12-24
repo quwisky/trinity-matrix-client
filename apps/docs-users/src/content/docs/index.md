@@ -447,19 +447,24 @@ listed.
 
 The message box normally shows formatting as Markdown: `**bold**`, `- item`. With
 **Settings › Experimental › Rich text composer** on, it shows the formatting itself as you
-write. The switch applies to every account on this device and starts off. The message is the
-same either way: people receive exactly what the Markdown box would have sent, and you can
-turn the switch off at any time without losing a draft.
+write. The switch applies to every account on this device and starts off. Messages are sent
+the same way as from the Markdown box, people receive what the editor shows, and you can turn
+the switch off at any time without losing a draft.
 
 - **Format** with the Format button or the same shortcuts as before: bold, italic,
   strikethrough, inline code, code block, quote, bulleted list and link. **Link** asks for the
-  address; an empty address removes the link.
-- **Start a block by typing** `- ` for a bulleted list, `1. ` for a numbered list, `> ` for a
+  address; an empty address removes the link. With nothing selected, the address itself
+  becomes the link.
+- **Start a block by typing**, at the start of a paragraph, `- ` for a bulleted list, `1. ` for a numbered list, `> ` for a
   quote or three backticks for a code block. Inside a list, Tab moves an item a level in and
   Shift+Tab a level out.
-- **Enter** sends and **Shift+Enter** starts a new line, as in the Markdown box. On a phone,
-  Enter starts a new line and the Send button sends. To write below a code block, press
-  Ctrl+Enter (Cmd+Enter on a Mac), or the new-line key on an empty last line.
+- **Enter** sends and **Shift+Enter** starts a new line, as in the Markdown box. Press
+  Shift+Enter twice for a new paragraph, or to leave a quote. On a phone, Enter starts a new
+  line and the Send button sends. To write below a code block, press Ctrl+Enter (Cmd+Enter on
+  a Mac), or the new-line key on an empty last line.
+- **Symbols you type stay symbols.** `*`, `_` or `#` typed in the editor are sent as those
+  characters, not as formatting; use the Format button, a shortcut or the block starts above.
+  Web addresses still become links.
 - **Mentions, emoji shortcodes and commands** work as before: type `@`, `:` or `/`.
 - **Undo and redo** with Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac).
 - **Pasting** keeps the formatting listed above and drops everything else, such as images,
@@ -467,8 +472,6 @@ turn the switch off at any time without losing a draft.
 
 **Known limits.**
 
-- Other Markdown you type as symbols is sent as those symbols. `*stars*` arrives as
-  \*stars\*, not in italics; use the Format button or its shortcut.
 - Headings, tables, task lists, images and HTML can't be edited as rich text. A draft or a
   message you edit that contains them shows that part as its Markdown, in a dashed box. You can
   change the text there, and it is sent as written.

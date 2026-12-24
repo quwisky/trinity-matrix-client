@@ -282,7 +282,7 @@
   "rich": {
     "link": {
       "header": "Hivatkozás",
-      "label": "Cím",
+      "label": "Webcím",
       "confirm": "Mentés"
     }
   }

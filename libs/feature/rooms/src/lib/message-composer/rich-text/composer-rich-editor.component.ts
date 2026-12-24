@@ -74,6 +74,8 @@ export class ComposerRichEditorComponent {
   readonly value = input.required<string>();
   /** Shown while empty, and the field's accessible name, as the textarea's placeholder is. */
   readonly placeholder = input('');
+  /** Whether a message is sent as typed rather than read as markdown (`/plain`). */
+  readonly literal = input<(message: string) => boolean>(() => false);
   readonly valueChange = output<RichTextChange>();
   /** A key, before the editor acts on it; cancel it to keep it from the editor. */
   readonly key = output<KeyboardEvent>();
@@ -107,6 +109,7 @@ export class ComposerRichEditorComponent {
       inject(Injector),
       () => this.askLink(),
       () => this.linking,
+      (markdown) => parseMarkdown(markdown, this.literal()),
     );
     // Text set from outside (a draft, an edit, a send that cleared it) replaces the document.
     effect(() => {
@@ -121,7 +124,7 @@ export class ComposerRichEditorComponent {
   }
 
   private stateOf(markdown: string): EditorState {
-    const doc = parseMarkdown(markdown);
+    const doc = parseMarkdown(markdown, untracked(this.literal));
     return EditorState.create({
       doc,
       selection: Selection.atEnd(doc),
@@ -133,8 +136,12 @@ export class ComposerRichEditorComponent {
     const state = this.view.state.apply(tr);
     this.view.updateState(state);
     if (!tr.docChanged) return;
-    this.written = serializeMarkdown(state.doc);
-    this.empty.set(state.doc.textContent === '' && state.doc.childCount === 1);
+    this.written = serializeMarkdown(state.doc, undefined, this.literal());
+    this.empty.set(
+      state.doc.childCount === 1 &&
+        state.doc.firstChild?.type.name === 'paragraph' &&
+        state.doc.textContent === '',
+    );
     this.valueChange.emit({
       markdown: this.written,
       composing: this.view.composing,
@@ -142,10 +149,12 @@ export class ComposerRichEditorComponent {
     });
   }
 
-  /** Ask for the address the selection links to; an empty answer removes the link. */
+  /**
+   * Ask for the address the selection links to; an empty answer removes the link. With nothing
+   * selected the address becomes the link's text.
+   */
   private askLink(): void {
     const { state } = this.view;
-    if (state.selection.empty) return;
     const t = this.translate();
     this.linking = true;
     this.alert
@@ -163,7 +172,8 @@ export class ComposerRichEditorComponent {
       )
       .subscribe((answer) => {
         if (answer !== null) {
-          const href = answer.trim();
+          // A space would end the address where it is sent.
+          const href = answer.trim().replace(/\s/g, '%20');
           // Anything without a scheme a message may carry is read as a web address: `example.org`.
           const safe = SAFE_LINK.test(href) ? href : `https://${href}`;
           linkCommand(href ? safe : null)(this.view.state, this.view.dispatch);

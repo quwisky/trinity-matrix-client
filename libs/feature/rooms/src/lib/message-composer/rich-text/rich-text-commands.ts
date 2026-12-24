@@ -41,7 +41,8 @@ const nodes = schema.nodes as Record<
   | 'code_block'
   | 'bullet_list'
   | 'ordered_list'
-  | 'list_item',
+  | 'list_item'
+  | 'hard_break',
   NodeType
 >;
 const marks = schema.marks as Record<
@@ -95,10 +96,42 @@ const leaveCodeOnBlankLine: Command = (state, dispatch) => {
   return true;
 };
 
+/**
+ * Enter in a paragraph is a line break, as a newline is in the markdown box; a second one
+ * starts a new paragraph, or leaves the quote. It never makes an empty line a message cannot
+ * carry: at the start of a paragraph it does nothing.
+ */
+const breakLine: Command = (state, dispatch) => {
+  const { $from, empty } = state.selection;
+  const block = $from.parent;
+  const outer = $from.node($from.depth - 1);
+  if (block.type !== nodes.paragraph || outer.type === nodes.list_item) {
+    return false;
+  }
+  // An empty paragraph in a quote is left to the commands that lift it out.
+  if (block.childCount === 0) return $from.depth === 1;
+  if (empty && $from.parentOffset === 0) return true;
+  if (!dispatch) return true;
+  const tr = state.tr;
+  if (!empty || $from.nodeBefore?.isText) {
+    tr.replaceSelectionWith(nodes.hard_break.create());
+  } else if ($from.depth > 1 && $from.parentOffset === block.content.size) {
+    const after = $from.after(1);
+    tr.insert(after, nodes.paragraph.create())
+      .setSelection(TextSelection.create(tr.doc, after + 1))
+      .delete($from.pos - 1, $from.pos);
+  } else {
+    tr.delete($from.pos - 1, $from.pos).split($from.pos - 1);
+  }
+  dispatch(tr.scrollIntoView());
+  return true;
+};
+
 const newline = chainCommands(
   leaveCodeOnBlankLine,
   newlineInCode,
   splitListItem(nodes.list_item),
+  breakLine,
   createParagraphNear,
   liftEmptyBlock,
   splitBlock,
@@ -132,18 +165,34 @@ export function formatCommand(action: Exclude<FormatAction, 'link'>): Command {
     FORMAT_COMMANDS[action](state)(state, dispatch, view);
 }
 
-/** Link the selection to `href`, or remove its link when `href` is null. */
+/**
+ * Link the selection to `href`, or remove its link when `href` is null. With nothing selected
+ * the address is inserted as the link's text.
+ */
 export function linkCommand(href: string | null): Command {
   return (state, dispatch) => {
     const { from, to, empty } = state.selection;
-    if (empty) return false;
+    if (empty && !href) return false;
+    const link = href && marks.link.create({ href });
     dispatch?.(
-      href
-        ? state.tr.addMark(from, to, marks.link.create({ href }))
-        : state.tr.removeMark(from, to, marks.link),
+      !link
+        ? state.tr.removeMark(from, to, marks.link)
+        : empty
+          ? state.tr.replaceSelectionWith(schema.text(href, [link]), false)
+          : state.tr.addMark(from, to, link),
     );
     return true;
   };
+}
+
+/** Whether the caret is where a slash command can start: the message's first paragraph. */
+export function inFirstParagraph(state: EditorState): boolean {
+  const { $from } = state.selection;
+  return (
+    $from.depth === 1 &&
+    $from.index(0) === 0 &&
+    $from.parent.type === nodes.paragraph
+  );
 }
 
 /** The address the selection links to, or null. */

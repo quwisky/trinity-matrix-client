@@ -1151,7 +1151,7 @@
     },
     "richTextComposer": {
       "label": "Formázott szövegű üzenetíró",
-      "description": "A félkövér szöveget, a listákat, a hivatkozásokat és a többi formázást írás közben megjeleníti, nem Markdownként. Az üzenetek ugyanúgy kerülnek elküldésre."
+      "description": "A félkövér szöveget, a listákat, a hivatkozásokat és a többi formázást írás közben megjeleníti, nem Markdownként. Az üzenetek ugyanúgy mennek el."
     }
   },
   "advanced": {

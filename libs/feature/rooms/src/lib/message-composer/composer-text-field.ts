@@ -107,6 +107,11 @@ export class ComposerTextField implements ComposerField {
     this.textarea()?.nativeElement.focus();
   }
 
+  /** The textarea holds the message as it is sent, so its first character starts it. */
+  canStartCommand(): boolean {
+    return true;
+  }
+
   hasFocus(): boolean {
     const el = this.textarea()?.nativeElement;
     return !!el && el.ownerDocument.activeElement === el;

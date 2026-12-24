@@ -260,6 +260,7 @@
             data-testid="composer-rich-input"
             [value]="text()"
             [placeholder]="inputPlaceholder()"
+            [literal]="sentAsTyped()"
             aria-autocomplete="list"
             [attr.aria-controls]="activeListId()"
             [attr.aria-activedescendant]="activeOptionId()"

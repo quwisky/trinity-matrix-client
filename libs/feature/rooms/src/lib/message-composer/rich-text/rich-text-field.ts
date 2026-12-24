@@ -4,8 +4,7 @@ import { TextSelection } from 'prosemirror-state';
 import { type EditorView } from 'prosemirror-view';
 import { type FormatAction } from '@trinity/util/matrix';
 import { type ComposerField, type FieldSelection } from '../composer-field';
-import { formatCommand } from './rich-text-commands';
-import { parseMarkdown } from './rich-text-markdown';
+import { formatCommand, inFirstParagraph } from './rich-text-commands';
 
 /** A document's text, and the document position of each offset into it. */
 interface Projection {
@@ -52,6 +51,7 @@ export class RichTextField implements ComposerField {
     private readonly link: () => void,
     /** The link question is open; focus is there on the editor's behalf. */
     private readonly linking: () => boolean,
+    private readonly read: (markdown: string) => PMNode,
   ) {}
 
   text(): string {
@@ -73,7 +73,12 @@ export class RichTextField implements ComposerField {
   }
 
   focus(): void {
-    this.view.focus();
+    // Not while it asks for a link's address: the question has focus on the editor's behalf.
+    if (!this.linking()) this.view.focus();
+  }
+
+  canStartCommand(): boolean {
+    return inFirstParagraph(this.view.state);
   }
 
   hasFocus(): boolean {
@@ -110,7 +115,7 @@ export class RichTextField implements ComposerField {
 
   prepend(markdown: string): void {
     const { state } = this.view;
-    const tr = state.tr.insert(0, parseMarkdown(markdown).content);
+    const tr = state.tr.insert(0, this.read(markdown).content);
     this.view.dispatch(
       tr.setSelection(TextSelection.atEnd(tr.doc)).scrollIntoView(),
     );

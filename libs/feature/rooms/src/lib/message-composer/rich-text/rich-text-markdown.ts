@@ -3,7 +3,7 @@ import {
   defaultMarkdownSerializer,
   MarkdownSerializer,
 } from 'prosemirror-markdown';
-import { Mark, type Node as PMNode } from 'prosemirror-model';
+import { Fragment, Mark, type Node as PMNode } from 'prosemirror-model';
 import { lexMarkdown, renderMarkdown } from '@trinity/util/matrix';
 import { richTextSchema as schema, SAFE_LINK } from './rich-text-schema';
 
@@ -30,16 +30,51 @@ const origins = new WeakMap<PMNode, Origin>();
 // message once per block. Raise it if long drafts need formatting.
 const MAX_RICH_LENGTH = 20_000;
 
+/** Whether to backslash the `index`th character of a block that markdown could read as syntax. */
+type EscapePlan = (index: number, inAddress: boolean) => boolean;
+
+/** The plan and count of the block being written; see {@link render}. */
+let plan: EscapePlan = () => false;
+let seen = 0;
+
+// What markdown may read as syntax in running text, and a number's `.` or `)` at a line start.
+const SYNTAX = /[\\`*_[\]<>&~|#+=-]|(?<=^\d{1,9})[.)]/g;
+const ADDRESS = /(?:https?:\/\/|www\.)\S+|\S+@\S+/g;
+
+function escapeText(text: string): string {
+  const addresses = [...text.matchAll(ADDRESS)].map(
+    (match) => [match.index, match.index + match[0].length] as const,
+  );
+  return text.replace(SYNTAX, (char, offset: number) =>
+    plan(
+      seen++,
+      addresses.some(([from, to]) => offset >= from && offset < to),
+    )
+      ? `\\${char}`
+      : char,
+  );
+}
+
 const serializer = new MarkdownSerializer(
   {
     ...defaultMarkdownSerializer.nodes,
     bullet_list: (state, node) => state.renderList(node, '  ', () => '- '),
-    // The engine runs with `breaks`: a newline is a line break.
-    hard_break: (state) => state.write('\n'),
+    // The engine runs with `breaks`: a newline is a line break. A second one in a row would
+    // end the paragraph, so it is written as a backslash break.
+    hard_break: (state, _node, parent, index) =>
+      state.write(index > 0 && !parent.child(index - 1).isText ? '\\\n' : '\n'),
     raw_block: (state, node) => {
       state.text(node.textContent, false);
       state.closeBlock(node);
     },
+    // The library's own escaping is not used: it misses some syntax and breaks addresses.
+    text: (state, node) =>
+      state.text(
+        (state as unknown as { inAutolink?: boolean }).inAutolink
+          ? (node.text ?? '')
+          : escapeText(node.text ?? ''),
+        false,
+      ),
   },
   {
     ...defaultMarkdownSerializer.marks,
@@ -50,27 +85,168 @@ const serializer = new MarkdownSerializer(
       expelEnclosingWhitespace: true,
     },
   },
-  // Typed `<b>` is text, not a tag the outgoing sanitizer would act on; and a line of `=`
-  // under a line of text would turn that line into a heading.
-  { escapeExtraCharacters: /<(?=[a-z/!?])|^=+\s*$/gi },
 );
 
 const trimEnd = (text: string) => text.replace(/\n+$/, '');
 
-function serializeBlock(node: PMNode): string {
+function render(node: PMNode, escape: EscapePlan): string {
+  plan = escape;
+  seen = 0;
   return trimEnd(serializer.serialize(schema.node('doc', null, [node])));
+}
+
+/** One pass of {@link sendable} over a paragraph's children. */
+function trimLines(nodes: readonly PMNode[]): PMNode[] {
+  const out: PMNode[] = [];
+  nodes.forEach((node, index) => {
+    if (!node.isText) {
+      // A break that opens the paragraph is dropped; one that ends it is dropped below.
+      if (out.length) out.push(node);
+      return;
+    }
+    let text = node.text ?? '';
+    if (!nodes[index - 1]?.isText) text = text.replace(/^[ \t]+/, '');
+    if (!nodes[index + 1]?.isText) text = text.replace(/[ \t]+$/, '');
+    if (text) out.push(schema.text(text, node.marks));
+  });
+  while (out.length && !out[out.length - 1].isText) out.pop();
+  return out;
+}
+
+/**
+ * The block as a message can carry it. Markdown has no spaces at the edges of a line, no line
+ * break at the edges of a paragraph and no empty paragraph inside a quote or a list item, and
+ * none of them shows in a sent message.
+ */
+function sendable(node: PMNode): PMNode {
+  if (node.isLeaf || node.type.spec.code) return node;
+  let nodes: PMNode[] = [];
+  node.forEach((child) => nodes.push(child));
+  if (node.isTextblock) {
+    for (let before = -1; before !== nodes.length;) {
+      before = nodes.length;
+      nodes = trimLines(nodes);
+    }
+  } else {
+    nodes = nodes
+      .map(sendable)
+      // A list item keeps its first paragraph: the schema requires one.
+      .filter(
+        (child, index) =>
+          child.type.name !== 'paragraph' ||
+          child.childCount > 0 ||
+          (index === 0 && node.type.name === 'list_item'),
+      );
+  }
+  return node.copy(Fragment.from(nodes));
+}
+
+/** The one block `markdown` is read as, or null. */
+function readBlock(markdown: string): PMNode | null {
+  const tokens = lexMarkdown(markdown).filter(
+    (token) => token.type !== 'space',
+  );
+  return tokens.length === 1 ? block(tokens[0]) : null;
+}
+
+const unspaced = (text: string) => text.replace(/\s+/g, '');
+
+/**
+ * Whether `markdown` is sent as what `node` shows: the engine reads it back as the same block,
+ * and the message it renders has the same text.
+ */
+function fits(markdown: string, node: PMNode): boolean {
+  if (!readBlock(markdown)?.eq(node)) return false;
+  const sent = new DOMParser().parseFromString(
+    renderMarkdown(markdown).html,
+    'text/html',
+  );
+  return unspaced(sent.body.textContent ?? '') === unspaced(node.textContent);
+}
+
+// shortcut: a block with more syntax characters than this keeps every backslash it was given,
+// because dropping the needless ones reads the block once per character. Raise it if long
+// blocks come out over-escaped.
+const MAX_ESCAPES_TRIED = 48;
+
+/** Markdown for an edited block, by block: nodes an edit did not reach keep theirs. */
+const written = new WeakMap<PMNode, string>();
+
+/**
+ * Markdown for a block from its content: the form with the fewest backslashes that is sent as
+ * what the block shows.
+ */
+function writeBlock(original: PMNode): string {
+  const cached = written.get(original);
+  if (cached !== undefined) return cached;
+  const node = sendable(original);
+  const markdown =
+    node.type.name === 'raw_block'
+      ? render(node, () => false)
+      : node.textContent === '' && !node.type.spec.code
+        ? ''
+        : leastEscaped(node);
+  written.set(original, markdown);
+  return markdown;
+}
+
+function leastEscaped(node: PMNode): string {
+  const plain = render(node, () => false);
+  if (fits(plain, node)) return plain;
+  // Addresses are left alone first: a backslash inside one would be sent as part of it.
+  for (const inAddresses of [false, true]) {
+    const dropped = new Set<number>();
+    const escape: EscapePlan = (index, inAddress) =>
+      (inAddresses || !inAddress) && !dropped.has(index);
+    let markdown = render(node, escape);
+    if (!fits(markdown, node)) continue;
+    const count = seen;
+    // From the end, so the backslash that stays is the one that opens a pair: `\*x*`.
+    for (let i = count - 1; count <= MAX_ESCAPES_TRIED && i >= 0; i--) {
+      dropped.add(i);
+      const without = render(node, escape);
+      if (fits(without, node)) markdown = without;
+      else dropped.delete(i);
+    }
+    return markdown;
+  }
+  // shortcut: nothing read back as this block (bold that ends in punctuation and runs into a
+  // word is one case), so it goes out fully escaped and may differ by a space. Give such
+  // blocks a form that fits if they turn out to matter.
+  return render(node, () => true);
+}
+
+/** A paragraph's text, one line per line break. */
+function lines(node: PMNode): string {
+  let text = '';
+  node.forEach((child) => (text += child.isText ? child.text : '\n'));
+  return text;
 }
 
 /**
  * The document as markdown. A block read from markdown and not edited since is written as its
  * source; `fresh` names one to write from its content regardless.
+ *
+ * `literal` says whether a message is sent as typed rather than read as markdown (`/plain`);
+ * the paragraphs of such a message are written as their text.
  */
-export function serializeMarkdown(doc: PMNode, fresh?: PMNode): string {
+export function serializeMarkdown(
+  doc: PMNode,
+  fresh?: PMNode,
+  literal: (text: string) => boolean = () => false,
+): string {
+  const first = doc.firstChild;
+  const asTyped =
+    first?.type.name === 'paragraph' && literal(lines(first).trim());
   let out = '';
   let previous: Origin | undefined;
   doc.forEach((node, _offset, index) => {
     const origin = node === fresh ? undefined : origins.get(node);
-    const text = origin ? origin.source : serializeBlock(node);
+    const text = origin
+      ? origin.source
+      : asTyped && node.type.name === 'paragraph'
+        ? lines(node).trim()
+        : writeBlock(node);
     if (index === 0) {
       out = (origin?.lead ?? '') + text;
     } else if (origin && previous?.next === node) {
@@ -99,6 +275,14 @@ function pushText(out: PMNode[], text: string, marks: readonly Mark[]): void {
   }
 }
 
+/** `&amp;` and its kind as the characters a message shows for them. */
+function decodeEntities(text: string): string {
+  if (!text.includes('&')) return text;
+  const decoder = document.createElement('textarea');
+  decoder.innerHTML = text;
+  return decoder.value;
+}
+
 /** Inline tokens as nodes, or null when one of them is nothing the schema can show. */
 function inline(
   tokens: readonly Token[],
@@ -111,8 +295,10 @@ function inline(
     let ok: unknown = true;
     switch (token.type) {
       case 'text':
+        pushText(out, decodeEntities((token as Tokens.Text).text), marks);
+        break;
       case 'escape':
-        pushText(out, (token as Tokens.Text).text, marks);
+        pushText(out, (token as Tokens.Escape).text, marks);
         break;
       case 'codespan':
         pushText(out, (token as Tokens.Codespan).text, marked('code'));
@@ -135,7 +321,10 @@ function inline(
           // A bare address stays the text it was typed as.
           pushText(out, link.raw, marks);
         } else if (SAFE_LINK.test(link.href)) {
-          const mark = marked('link', { href: link.href, title: link.title });
+          const mark = marked('link', {
+            href: link.href,
+            title: link.title ?? null,
+          });
           ok = inline(link.tokens, mark, out);
         } else {
           ok = null;
@@ -239,12 +428,18 @@ function assemble(parts: readonly SourceBlock[], lead: string): PMNode {
  * Nothing is lost or rewritten by reading: {@link serializeMarkdown} of the result is `text`
  * itself. A block becomes editable formatting only when writing it back from its content
  * would leave the message rendering exactly as it does now; any other block is a `raw_block`
- * holding its source. Call once the markdown engine has loaded.
+ * holding its source. `literal` is as for {@link serializeMarkdown}. Call once the markdown
+ * engine has loaded.
  */
-export function parseMarkdown(text: string): PMNode {
-  const tokens = text.length > MAX_RICH_LENGTH ? [] : lexMarkdown(text);
+export function parseMarkdown(
+  text: string,
+  literal: (text: string) => boolean = () => false,
+): PMNode {
+  const tokens =
+    text.length > MAX_RICH_LENGTH || literal(text) ? [] : lexMarkdown(text);
   // The engine normalises some input (CRLF, whitespace-only lines) before it reads it; then
-  // the tokens no longer add up to the source and the whole message stays literal.
+  // the tokens no longer add up to the source and the whole message stays literal. So does a
+  // message that is sent as typed.
   if (tokens.map((token) => token.raw).join('') !== text) {
     return assemble([{ node: rawBlock(text), source: text, gap: '' }], '');
   }

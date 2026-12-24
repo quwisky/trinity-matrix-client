@@ -37,6 +37,7 @@ import type { ImagePack, ImagePackImage } from '@trinity/data-access/media';
 import {
   SHORTCODE_JOINER,
   type Mention,
+  slashArgumentIsLiteral,
   type SlashCommandContext,
   whenMarkdownReady,
 } from '@trinity/util/matrix';
@@ -425,6 +426,11 @@ export class MessageComposerComponent {
     () => this.flags.richTextComposer() && this.markdownReady(),
   );
   protected readonly richActive = computed(() => !!this.rich());
+  /** For the rich editor: whether a message is a command whose text is not markdown. */
+  protected readonly sentAsTyped = computed(() => {
+    const context = this.commandContext();
+    return (message: string) => slashArgumentIsLiteral(message, context);
+  });
   /**
    * Caret reads, splices, formatting and focus: whichever field is showing. Untracked: an
    * effect that edits through it must not re-run because the editor mounted.
@@ -538,6 +544,19 @@ export class MessageComposerComponent {
   private wasReplying = false;
 
   constructor() {
+    // The rich editor loads after the markdown box is already usable. Whoever is typing there
+    // when it takes over keeps typing: at the same offset, which is the same place in a draft
+    // without formatting and close to it otherwise.
+    effect(() => {
+      const field = this.rich()?.field;
+      untracked(() => {
+        if (!field || !this.textField.hasFocus()) return;
+        const { start, end } = this.textField.selection();
+        const atEnd = start === this.text().length;
+        field.focus();
+        if (!atEnd) field.select(start, end);
+      });
+    });
     // Warm the lazy emoji index so a quickly typed `:shortcode:` still converts.
     void this.emojiIndex.load();
     // Read the panel's last-used tab before anyone can open it, so it opens there rather than

@@ -132,22 +132,6 @@ describe('rich text markdown round trip', () => {
     );
   });
 
-  it('writes typed markdown characters as the text they are', () => {
-    const typed = (text: string) =>
-      serializeMarkdown(
-        schema.node('doc', null, [
-          schema.node('paragraph', null, schema.text(text)),
-        ]),
-      );
-    expect(typed('*not* [a] <b>')).toBe('\\*not\\* \\[a\\] \\<b>');
-    expect(typed('# not a heading')).toBe('\\# not a heading');
-    expect(typed('1. not a list')).toBe('1\\. not a list');
-    // What stays syntax: a mention, a shortcode and a bare address keep working.
-    expect(typed('@bob_the_builder :party_parrot: https://x.org/a_b')).toBe(
-      '@bob_the_builder :party_parrot: https://x.org/a_b',
-    );
-  });
-
   it('writes new formatting as markdown', () => {
     const p = (...content: Parameters<typeof schema.text>[]) =>
       schema.node(
@@ -177,6 +161,199 @@ describe('rich text markdown round trip', () => {
     ]);
     expect(serializeMarkdown(doc)).toBe(
       '**bold** ~~gone~~\n\n- one\n  1. deep\n- two\n\n> quoted\n\n```\na\nb\n```\n\nline\nnext',
+    );
+  });
+});
+
+const text = (value: string, ...marks: string[]) =>
+  schema.text(
+    value,
+    marks.map((name) => schema.mark(name)),
+  );
+const br = () => schema.node('hard_break');
+const para = (...content: (string | ReturnType<typeof text>)[]) =>
+  schema.node(
+    'paragraph',
+    null,
+    content.map((part) => (typeof part === 'string' ? text(part) : part)),
+  );
+
+/**
+ * What someone types in the rich editor, the markdown it is stored as, and the HTML the send
+ * path renders from that: the message must read as the editor showed it.
+ */
+const TYPED: readonly (readonly [
+  name: string,
+  typed: ReturnType<typeof para>,
+  markdown: string,
+  html: string,
+])[] = [
+  [
+    'address with underscore and brackets',
+    para('see https://en.wikipedia.org/wiki/Foo_(bar) now'),
+    'see https://en.wikipedia.org/wiki/Foo_(bar) now',
+    '<p>see <a href="https://en.wikipedia.org/wiki/Foo_(bar)">https://en.wikipedia.org/wiki/Foo_(bar)</a> now</p>',
+  ],
+  [
+    'address with other syntax characters',
+    para('https://x.org/~user/[1]*a*'),
+    'https://x.org/~user/[1]*a*',
+    '<p><a href="https://x.org/~user/%5B1%5D*a">https://x.org/~user/[1]*a</a>*</p>',
+  ],
+  [
+    'address beside real syntax',
+    para('*x* https://x.org/a_b_c and __y__'),
+    '\\*x* https://x.org/a_b_c and \\_\\_y__',
+    '<p>*x* <a href="https://x.org/a_b_c">https://x.org/a_b_c</a> and __y__</p>',
+  ],
+  ['dunder name', para('__init__'), '\\_\\_init__', '<p>__init__</p>'],
+  [
+    'snake case',
+    para('snake_case_name and _private'),
+    'snake_case_name and _private',
+    '<p>snake_case_name and _private</p>',
+  ],
+  [
+    'number with a bracket at a line start',
+    para('1) first thing'),
+    '1\\) first thing',
+    '<p>1) first thing</p>',
+  ],
+  [
+    'number with a dot at a line start',
+    para('1. not a list'),
+    '1\\. not a list',
+    '<p>1. not a list</p>',
+  ],
+  [
+    'four spaces at a line start',
+    para('    return 1'),
+    'return 1',
+    '<p>return 1</p>',
+  ],
+  [
+    'pasted indented code',
+    para('def f():', br(), '    return 1'),
+    'def f():\nreturn 1',
+    '<p>def f():<br>return 1</p>',
+  ],
+  ['tab at a line start', para('\tindented'), 'indented', '<p>indented</p>'],
+  ['arithmetic', para('2 * 3'), '2 * 3', '<p>2 * 3</p>'],
+  ['square brackets', para('[sic]'), '[sic]', '<p>[sic]</p>'],
+  ['tilde', para('~5 min'), '~5 min', '<p>~5 min</p>'],
+  ['negative number', para('-1'), '-1', '<p>-1</p>'],
+  ['windows path', para('C:\\dir'), 'C:\\dir', '<p>C:\\dir</p>'],
+  [
+    'entities',
+    para('AT&amp;T &copy;'),
+    'AT\\&amp;T \\&copy;',
+    '<p>AT&amp;amp;T &amp;copy;</p>',
+  ],
+  ['ampersand', para('AT&T & co'), 'AT&T & co', '<p>AT&amp;T &amp; co</p>'],
+  [
+    'emphasis characters',
+    para('*not* [a](b) <b> `c`'),
+    '\\*not* \\[a](b) \\<b> \\`c`',
+    '<p>*not* [a](b) &lt;b&gt; `c`</p>',
+  ],
+  [
+    'heading and quote characters',
+    para('# not a heading', br(), '> not a quote', br(), '- not a list'),
+    '\\# not a heading\n\\> not a quote\n\\- not a list',
+    '<p># not a heading<br>&gt; not a quote<br>- not a list</p>',
+  ],
+  [
+    'line under text',
+    para('title', br(), '==='),
+    'title\n\\===',
+    '<p>title<br>===</p>',
+  ],
+  [
+    'table characters',
+    para('a | b', br(), '--- | ---'),
+    'a \\| b\n--- | ---',
+    '<p>a | b<br>--- | ---</p>',
+  ],
+  [
+    'mention, shortcode and maths',
+    para('@bob_the_builder :party_parrot: $x_1$'),
+    '@bob_the_builder :party_parrot: $x_1$',
+    '<p>@bob_the_builder :party_parrot: $x_1$</p>',
+  ],
+  ['line break', para('a', br(), 'b'), 'a\nb', '<p>a<br>b</p>'],
+  [
+    'two line breaks',
+    para('a', br(), br(), 'b'),
+    'a\n\\\nb',
+    '<p>a<br><br>b</p>',
+  ],
+  [
+    'breaks and spaces at the edges',
+    para(br(), '  a  ', br(), ' b ', br()),
+    'a\nb',
+    '<p>a<br>b</p>',
+  ],
+  [
+    'bold',
+    para(text('bold', 'strong'), ' and ', text('it', 'em')),
+    '**bold** and *it*',
+    '<p><strong>bold</strong> and <em>it</em></p>',
+  ],
+  [
+    'bold holding syntax characters',
+    para(text('a*b', 'strong')),
+    '**a*b**',
+    '<p><strong>a*b</strong></p>',
+  ],
+  [
+    'bold ending in punctuation before a word',
+    para(text('note:', 'strong'), 'this'),
+    '**note:** this',
+    '<p><strong>note:</strong> this</p>',
+  ],
+  [
+    'code holding syntax characters',
+    para(text('*x* __y__', 'code')),
+    '`*x* __y__`',
+    '<p><code>*x* __y__</code></p>',
+  ],
+];
+
+describe('typed rich text', () => {
+  beforeAll(() => loadMarkdownRenderer());
+
+  it.each(TYPED)('%s', (_name, typed, markdown, html) => {
+    const written = serializeMarkdown(schema.node('doc', null, [typed]));
+    expect(written).toBe(markdown);
+    expect(renderMarkdown(written).html.trimEnd()).toBe(html);
+  });
+});
+
+describe('a message sent as typed', () => {
+  beforeAll(() => loadMarkdownRenderer());
+  const literal = (message: string) => message.startsWith('/plain ');
+
+  it('is written without backslashes', () => {
+    const doc = schema.node('doc', null, [para('/plain *literally* [x]')]);
+    expect(serializeMarkdown(doc)).toBe('/plain \\*literally* [x]');
+    expect(serializeMarkdown(doc, undefined, literal)).toBe(
+      '/plain *literally* [x]',
+    );
+  });
+
+  it('is read as its source, so editing it cannot drop what looks like formatting', () => {
+    const doc = parseMarkdown('/plain *literally*', literal);
+    expect(doc.firstChild?.type.name).toBe('raw_block');
+    expect(doc.textContent).toBe('/plain *literally*');
+  });
+});
+
+describe('entities', () => {
+  beforeAll(() => loadMarkdownRenderer());
+
+  it('are read as the characters the message shows', () => {
+    expect(parseMarkdown('AT&amp;T &copy; &foo;').textContent).toBe(
+      'AT&T © &foo;',
     );
   });
 });

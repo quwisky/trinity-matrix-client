@@ -119,7 +119,9 @@ test.describe('Rich-text composer', () => {
     await page.keyboard.press('Enter');
     await expect(menu).toBeHidden();
     await page.keyboard.type('look');
-    // Shift+Enter is the newline; `- ` starts a list, and Shift+Enter continues it.
+    // A second Shift+Enter starts a paragraph; `- ` starts a list there, and Shift+Enter
+    // continues it.
+    await page.keyboard.press('Shift+Enter');
     await page.keyboard.press('Shift+Enter');
     await page.keyboard.type('- one');
     await page.keyboard.press('Shift+Enter');
@@ -165,5 +167,51 @@ test.describe('Rich-text composer', () => {
       `Hello **bold** @${memberName} look\n\n- one\n- two`,
     );
     expect(received?.['m.mentions']?.user_ids).toEqual([member.userId]);
+
+    // Typed text is sent as typed: an address keeps its `_`, and Shift+Enter is a line break.
+    await page.keyboard.type('see https://en.wikipedia.org/wiki/Foo_(bar) now');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('__init__ is 2 * 3, see docs');
+    // A link from the Format menu: the question keeps focus, then the editor has it back.
+    await page.keyboard.press('Shift+ControlOrMeta+ArrowLeft');
+    await page.getByTestId('composer-format').click();
+    await page.getByTestId('format-link').click();
+    const address = page.locator('trn-alert-dialog input');
+    await expect(address).toBeFocused();
+    await address.fill('example.org/a b');
+    await page.getByTestId('alert-confirm').click();
+    await expect(editor.locator('a')).toHaveText('docs');
+    await expect(editor).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(editor).toHaveText('');
+
+    let typed: ReceivedMessage | undefined;
+    await expect
+      .poll(
+        async () => {
+          const response = await request.get(
+            `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/messages?dir=b&limit=10`,
+            { headers: member.headers },
+          );
+          const { chunk } = (await response.json()) as {
+            chunk: { type: string; content: ReceivedMessage }[];
+          };
+          typed = chunk.find(
+            (event) =>
+              event.type === 'm.room.message' &&
+              event.content.body?.startsWith('see'),
+          )?.content;
+          return typed?.body;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(
+        'see https://en.wikipedia.org/wiki/Foo_(bar) now\n' +
+          '\\_\\_init__ is 2 * 3, see [docs](https://example.org/a%20b)',
+      );
+    expect(typed?.formatted_body).toBe(
+      '<p>see <a href="https://en.wikipedia.org/wiki/Foo_(bar)">https://en.wikipedia.org/wiki/Foo_(bar)</a> now<br>' +
+        '__init__ is 2 * 3, see <a href="https://example.org/a%20b">docs</a></p>\n',
+    );
   });
 });

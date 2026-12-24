@@ -19,6 +19,8 @@ export interface ComposerField {
   /** Select `text[start, end)` without moving focus. */
   select(start: number, end: number): void;
   focus(): void;
+  /** Whether a slash command typed at the caret would be read as one when sent. */
+  canStartCommand(): boolean;
   hasFocus(): boolean;
   /** Apply a formatting action to the selection, and take focus. */
   format(action: FormatAction): void;

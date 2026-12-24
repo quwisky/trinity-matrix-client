@@ -153,10 +153,10 @@ describe('MessageComposerComponent — experimental rich text', () => {
     typeRich(fixture, 'hi');
     press(fixture, { key: 'Enter' });
 
-    // The name's brackets are escaped as markdown, and the mention still counts.
+    // Brackets that are not a link need no backslash, so the body reads as typed.
     expect(sent).toEqual([
       {
-        text: 'hey @Alice \\[dev\\] hi',
+        text: 'hey @Alice [dev] hi',
         mentions: [{ userId: '@alice:hs', display: '@Alice [dev]' }],
       },
     ]);
@@ -170,7 +170,9 @@ describe('MessageComposerComponent — experimental rich text', () => {
     expect(cmp.menus.slashOpen()).toBe(true);
     press(fixture, { key: 'Tab' });
 
-    expect(cmp.text()).toBe('/shrug ');
+    // The space after it is in the editor; markdown has none at the end of a line.
+    expect(fieldOf(fixture).text()).toBe('/shrug ');
+    expect(cmp.text()).toBe('/shrug');
   });
 
   it('converts a typed emoji shortcode', async () => {
@@ -198,7 +200,67 @@ describe('MessageComposerComponent — experimental rich text', () => {
     typeRich(fixture, 'two');
     press(fixture, { key: 'Enter' });
 
-    expect(sends).toEqual(['one\n\ntwo']);
+    expect(sends).toEqual(['one\ntwo']);
+  });
+
+  it('starts a new paragraph on a second Shift+Enter, and no empty one', async () => {
+    const { fixture } = await renderRich();
+    const cmp = fixture.componentInstance;
+
+    typeRich(fixture, 'one');
+    press(fixture, { key: 'Enter', shiftKey: true });
+    press(fixture, { key: 'Enter', shiftKey: true });
+    press(fixture, { key: 'Enter', shiftKey: true });
+    expect(editor(fixture)?.querySelectorAll('p').length).toBe(2);
+    typeRich(fixture, 'two');
+
+    expect(cmp.text()).toBe('one\n\ntwo');
+  });
+
+  it('offers no slash command where one would be sent as text', async () => {
+    const { fixture } = await renderRich();
+    const cmp = fixture.componentInstance;
+
+    fieldOf(fixture).format('list');
+    typeRich(fixture, '/shr');
+
+    expect(cmp.text()).toBe('- /shr');
+    expect(cmp.menus.slashOpen()).toBe(false);
+  });
+
+  it('adds no backslashes to a command whose text is not markdown', async () => {
+    const { fixture } = await renderRich();
+    const cmp = fixture.componentInstance;
+
+    typeRich(fixture, '/plain *literally* __x__');
+    expect(cmp.text()).toBe('/plain *literally* __x__');
+  });
+
+  it('keeps typed symbols literal in a command that is markdown', async () => {
+    const { fixture } = await renderRich();
+    const cmp = fixture.componentInstance;
+
+    typeRich(fixture, '/me *waves*');
+    expect(cmp.text()).toBe('/me \\*waves*');
+  });
+
+  it('hands focus to the editor when it replaces a focused textarea', async () => {
+    const on = signal(false);
+    const { fixture, container } = await renderComposer(
+      { roomName: 'general' },
+      [{ provide: FeatureFlagsService, useValue: { richTextComposer: on } }],
+    );
+    await fixture.whenStable();
+    container.querySelector('textarea')?.focus();
+
+    on.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(editor(fixture)).not.toBeNull();
+    expect(document.activeElement).toBe(editor(fixture));
   });
 
   it('undoes and redoes with the keyboard', async () => {

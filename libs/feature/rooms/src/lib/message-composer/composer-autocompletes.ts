@@ -109,7 +109,11 @@ export class ComposerAutocompletes {
         .replaceRange(replacement.start, replacement.end, replacement.insert);
     }
     this.mention.sync(this.text(), this.caret());
-    this.slash.sync(this.text(), this.caret());
+    if (this.ports.field().canStartCommand()) {
+      this.slash.sync(this.text(), this.caret());
+    } else {
+      this.slash.close();
+    }
   }
 
   /**
