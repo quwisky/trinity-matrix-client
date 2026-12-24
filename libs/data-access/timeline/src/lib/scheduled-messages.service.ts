@@ -86,8 +86,9 @@ export class ScheduledMessages {
       { accountId: string; messages: readonly ScheduledMessage[] }
     >
   >(new Map());
-  /** The newest read of each room, so that an older one finishing late changes nothing. */
-  private readonly newestRead = new Map<string, symbol>();
+  /** Reads in the order they started, and the latest one each room's list came from. */
+  private reads = 0;
+  private readonly shownRead = new Map<string, number>();
 
   constructor() {
     // An account that signed out leaves no list behind for whoever signs in next.
@@ -148,18 +149,24 @@ export class ScheduledMessages {
       const client = this.client(key);
       if (!client) return false;
       const room = conversationDraftKey(key);
-      const thisRead = Symbol();
-      this.newestRead.set(room, thisRead);
+      const thisRead = ++this.reads;
       const held = (await delayedEvents(client)).filter(
         (item) => item['room_id'] === key.roomId && !('state_key' in item),
       );
-      // `source` is found by building content, which needs the markdown engine.
-      if (held.length) await firstValueFrom(whenMarkdownReady());
-      const emoticons = this.packs.emoticons();
+      // `source` is found by building content, which needs the markdown engine. Without
+      // it the list is still read, so that a message can be cancelled.
+      const emoticons = !held.length
+        ? null
+        : await firstValueFrom(whenMarkdownReady()).then(
+            () => this.packs.emoticons(),
+            () => null,
+          );
       const read = await Promise.all(
         held.map((item) => scheduledMessage(client, item, emoticons)),
       );
-      if (this.newestRead.get(room) !== thisRead) return true;
+      // An older read that finishes after a newer one changes nothing.
+      if ((this.shownRead.get(room) ?? 0) > thisRead) return true;
+      this.shownRead.set(room, thisRead);
       const messages = read
         .filter((message) => message !== null)
         .sort((a, b) => a.sendAt - b.sendAt);
@@ -216,7 +223,8 @@ export class ScheduledMessages {
       if (old.sendAt - Date.now() < DUE_SOON_MS) {
         return { kind: 'rejected', reason: 'due' };
       }
-      const rewritten = old.source !== null && text !== old.source;
+      const rewritten =
+        old.source !== null && text.trim() !== old.source.trim();
       await hold(
         client,
         key.roomId,
@@ -239,7 +247,10 @@ export class ScheduledMessages {
         return {
           kind: 'scheduled',
           old:
-            error instanceof MatrixError && error.httpStatus === 404
+            // Not any 404: a homeserver without the endpoint answers M_UNRECOGNIZED.
+            error instanceof MatrixError &&
+            error.httpStatus === 404 &&
+            error.errcode === 'M_NOT_FOUND'
               ? 'gone'
               : 'kept',
         };
@@ -352,7 +363,8 @@ async function delayedEvents(client: MatrixClient): Promise<DelayedItem[]> {
 async function scheduledMessage(
   client: MatrixClient,
   item: DelayedItem,
-  emoticons: ReadonlyMap<string, string>,
+  /** Null when the markdown engine did not load: no message has a source then. */
+  emoticons: ReadonlyMap<string, string> | null,
 ): Promise<ScheduledMessage | null> {
   const delayId = item['delay_id'];
   const sendAt = Number(item['running_since']) + Number(item['delay']);
@@ -375,7 +387,7 @@ async function scheduledMessage(
     ? {
         delayId,
         body,
-        source: sourceOf(content, body, emoticons),
+        source: emoticons && sourceOf(content, body, emoticons),
         content,
         editable:
           (content['msgtype'] === MsgType.Text ||

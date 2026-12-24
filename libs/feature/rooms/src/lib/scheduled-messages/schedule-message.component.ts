@@ -150,7 +150,8 @@ export class ScheduleMessageComponent implements OnInit {
   protected readonly encrypted = computed(() =>
     this.scheduled.isEncrypted(this.conversation()),
   );
-  protected readonly sending = signal(false);
+  /** A save is under way: the dialog stays until its outcome can be shown. */
+  readonly sending = signal(false);
   /** What the homeserver refused, until the time is changed. */
   private readonly refused = signal<{ at: string; text: string } | null>(null);
   protected readonly error = computed(() => {
@@ -216,7 +217,11 @@ export class ScheduleMessageComponent implements OnInit {
                   ? 'composer.scheduled.oldGone'
                   : 'composer.scheduled.bothScheduled',
               ),
-              { variant: outcome.old === 'gone' ? 'warning' : 'danger' },
+              // Kept until closed: nothing else says a second message may go out.
+              {
+                variant: outcome.old === 'gone' ? 'warning' : 'danger',
+                duration: 0,
+              },
             );
           }
           this.dialogRef.close(true);
@@ -230,6 +235,7 @@ export class ScheduleMessageComponent implements OnInit {
   }
 
   cancel(): void {
+    if (this.sending()) return;
     this.dialogRef.close(false);
   }
 

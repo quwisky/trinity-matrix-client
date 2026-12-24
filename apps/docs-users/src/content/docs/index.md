@@ -534,7 +534,7 @@ changed text is read again as you would type it, so keep the `/spoiler`, `/plain
 it opens with, and a mention you keep still notifies that person. You cannot add a mention
 there. For a message with formatting Trinity cannot type again, such as one scheduled in
 another app, only the time can be changed, and **Edit** is not offered for anything that is
-not a plain text message.
+not a plain text or `/me` message.
 
 Only text messages can be scheduled, not replies, edits or attachments. **Send later** is in the menu only
 when your homeserver supports delayed events, and stays greyed out until you have written

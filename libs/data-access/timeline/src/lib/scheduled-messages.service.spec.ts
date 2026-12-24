@@ -431,6 +431,8 @@ describe('ScheduledMessages', () => {
     it.each([
       [new MatrixError({ errcode: 'M_NOT_FOUND' }, 404), 'gone'],
       [new MatrixError({ errcode: 'M_LIMIT_EXCEEDED' }, 429), 'kept'],
+      // A homeserver without the endpoint: the old message is not known to be gone.
+      [new MatrixError({ errcode: 'M_UNRECOGNIZED' }, 404), 'kept'],
       [new Error('offline'), 'kept'],
     ])(
       'keeps the new message and says what became of the old one after %s',
@@ -466,6 +468,44 @@ describe('ScheduledMessages', () => {
       ).toEqual({ kind: 'rejected', reason: 'due' });
       expect(client._unstable_sendDelayedEvent).not.toHaveBeenCalled();
     });
+  });
+
+  it('sends a message with edge whitespace again as it is held when untouched', async () => {
+    const content = {
+      msgtype: 'm.text',
+      body: ' hi \n',
+      'm.mentions': {},
+    };
+    const { service, client } = setup({
+      listed: {
+        delayed_events: [
+          delayed({ content, running_since: Date.now(), delay: 3_600_000 }),
+        ],
+      },
+    });
+    await firstValueFrom(service.refresh(KEY));
+    const [message] = service.scheduledIn(KEY);
+    expect(message?.source).toBe(' hi \n');
+    await firstValueFrom(
+      service.replace(KEY, message!, 'hi', Date.now() + 7_200_000),
+    );
+    expect(
+      (client._unstable_sendDelayedEvent.mock.calls[0] as unknown[])[4],
+    ).toEqual(content);
+  });
+
+  it('keeps an older read when the newer one fails', async () => {
+    const { service, client } = setup();
+    let finishOlder: (listed: Record<string, unknown>) => void = () =>
+      undefined;
+    client._unstable_getDelayedEvents
+      .mockReturnValueOnce(new Promise((resolve) => (finishOlder = resolve)))
+      .mockRejectedValueOnce(new Error('offline'));
+    const older = firstValueFrom(service.refresh(KEY));
+    expect(await firstValueFrom(service.refresh(KEY))).toBe(false);
+    finishOlder({ delayed_events: [delayed()] });
+    await older;
+    expect(service.scheduledIn(KEY)).toHaveLength(1);
   });
 
   it('lets an older read that finishes late change nothing', async () => {

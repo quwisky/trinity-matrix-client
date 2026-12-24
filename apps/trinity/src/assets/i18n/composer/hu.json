@@ -287,7 +287,7 @@
     "tomorrowMorning": "Holnap reggel",
     "mondayMorning": "Hétfő reggel",
     "empty": "Írj üzenetet.",
-    "due": "Ez az üzenet hamarosan elküldésre kerül, már nem módosítható.",
+    "due": "Ezt az üzenetet mindjárt elküldjük, már nem módosítható.",
     "oldGone": "A korábbi változatot már elküldték vagy visszavonták. A módosított üzenet ütemezve van: ha nem kell, vond vissza a listában.",
     "bothScheduled": "A korábbi változatot nem sikerült visszavonni, így lehet, hogy mindkettő ütemezve van. Vond vissza az egyiket a listában.",
     "textLocked": "Csak az időpont módosítható: a szöveg itteni szerkesztésével elveszne a formázása."

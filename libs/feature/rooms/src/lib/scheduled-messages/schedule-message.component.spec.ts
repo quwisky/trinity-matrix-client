@@ -5,7 +5,7 @@ import {
 } from '@trinity/data-access/timeline';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ScheduleMessageComponent,
@@ -308,12 +308,28 @@ describe('ScheduleMessageComponent', () => {
           outcome: { kind: 'scheduled', old },
         });
         confirm.click();
+        // Kept until closed: it is all that says a second message may go out.
         expect(toast).toHaveBeenCalledWith(expect.stringContaining(said), {
           variant,
+          duration: 0,
         });
         expect(close).toHaveBeenCalledWith(true);
       },
     );
+
+    it('stays open while a save is under way, so its outcome is shown', async () => {
+      const saving = new Subject<{ kind: 'scheduled'; old: 'kept' }>();
+      const { confirm, close, toast, replace, fixture } = await openEdit();
+      replace.mockReturnValue(saving);
+      confirm.click();
+      fixture.componentInstance.cancel();
+      expect(close).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.sending()).toBe(true);
+
+      saving.next({ kind: 'scheduled', old: 'kept' });
+      expect(toast).toHaveBeenCalled();
+      expect(close).toHaveBeenCalledWith(true);
+    });
 
     it('refuses an emptied message', async () => {
       const { retype, confirm, error, replace } = await openEdit();

@@ -158,7 +158,7 @@ describe('scheduled messages bar', () => {
       sendAt: IN_AN_HOUR,
       unencrypted: false,
     };
-    const { schedule$, openList } = await bar([message]);
+    const { schedule$, openList, service } = await bar([message]);
     openList();
     fireEvent.click(screen.getByTestId('scheduled-message-edit'));
     expect(schedule$).toHaveBeenCalledWith(
@@ -168,10 +168,28 @@ describe('scheduled messages bar', () => {
       86_400_000,
       message,
     );
+    expect(service.refresh).toHaveBeenCalledTimes(2);
     // The edited message is a new row: the button that opened the dialog is gone.
     expect(document.activeElement).toBe(
       screen.getByTestId('scheduled-messages-toggle'),
     );
+  });
+
+  it('reads the list again when the edit dialog is dismissed', async () => {
+    const { schedule$, openList, service } = await bar([
+      {
+        delayId: 'a',
+        body: 'first',
+        sendAt: IN_AN_HOUR,
+        unencrypted: false,
+        ...EDITABLE,
+      },
+    ]);
+    schedule$.mockReturnValue(of(false));
+    openList();
+    service.refresh.mockClear();
+    fireEvent.click(screen.getByTestId('scheduled-message-edit'));
+    expect(service.refresh).toHaveBeenCalledWith(KEY);
   });
 
   it('offers no edit of a message an edit would not keep whole', async () => {

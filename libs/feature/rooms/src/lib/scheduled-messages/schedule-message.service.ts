@@ -32,6 +32,7 @@ export class ScheduleMessageService {
           ScheduleMessageComponent,
           {
             autoFocus: '[data-autofocus]',
+            dismissGuard: (dialog) => !dialog?.sending(),
             inputs: { conversation, text, mentions, maxDelayMs, editing },
           },
         )

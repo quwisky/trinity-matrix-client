@@ -146,8 +146,10 @@ export class ScheduledMessagesComponent {
         ),
         takeUntilDestroyed(this.destroyRef),
       )
-      // The saved message is a new row, so the Edit button focus would return to is gone.
       .subscribe((saved) => {
+        // However it closed: a save the dialog did not see through may still have happened.
+        this.refresh(key);
+        // The saved message is a new row, so the Edit button focus would return to is gone.
         if (saved) this.toggle()?.nativeElement.focus();
       });
   }
