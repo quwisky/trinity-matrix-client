@@ -14,7 +14,7 @@
   @if (failure(); as failure) {
     <trn-side-panel-empty
       icon="message-square"
-      [heading]="t(failureKey[failure])"
+      [heading]="failureHeading()"
       data-testid="message-context-failure"
     />
     @if (failure === 'failed') {

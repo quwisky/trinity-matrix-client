@@ -162,6 +162,7 @@ describe('ConversationContextController', () => {
   it.each([
     [404, 'M_NOT_FOUND', 'not-found'],
     [403, 'M_FORBIDDEN', 'forbidden'],
+    [403, 'M_USER_SUSPENDED', 'suspended'],
     [500, 'M_UNKNOWN', 'failed'],
   ] as const)(
     'maps a %i from the server to %s',

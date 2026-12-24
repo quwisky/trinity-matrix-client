@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ConnectionError, HTTPError, MatrixError } from './transient-errors';
 import {
   describeMatrixRequestFailure,
+  isAccountSuspended,
   matrixRequestErrorHandling,
   matrixRequestFailureDiagnostic,
   matrixRequestFailureText,
@@ -166,6 +167,18 @@ describe('describeMatrixRequestFailure', () => {
       kind: 'unexpected',
       errorName: 'Error',
     });
+  });
+});
+
+describe('isAccountSuspended', () => {
+  it('recognises only the suspension errcode', () => {
+    expect(
+      isAccountSuspended(new MatrixError({ errcode: 'M_USER_SUSPENDED' }, 403)),
+    ).toBe(true);
+    expect(
+      isAccountSuspended(new MatrixError({ errcode: 'M_FORBIDDEN' }, 403)),
+    ).toBe(false);
+    expect(isAccountSuspended(null)).toBe(false);
   });
 });
 

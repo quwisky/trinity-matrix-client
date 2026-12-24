@@ -10,6 +10,20 @@ import {
 } from './trust-operation-error';
 
 describe('trustOperationFailure', () => {
+  it('says the account is suspended when the homeserver refuses for that', () => {
+    const failure = trustOperationFailure('delete-device', {
+      errcode: 'M_USER_SUSPENDED',
+      httpStatus: 403,
+    });
+
+    expect(failure).toMatchObject({
+      kind: 'permission-denied',
+      recovery: 'none',
+      messageKey: 'requestFailure.accountSuspended',
+    });
+    expect(failure).not.toHaveProperty('cause');
+  });
+
   it.each([
     [new UiaCancelledError(), 'cancelled', 'none'],
     [new UiaUnsupportedError(), 'provider-action-required', 'open-provider'],

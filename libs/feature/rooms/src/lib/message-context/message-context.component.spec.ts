@@ -154,6 +154,10 @@ describe('MessageContextComponent', () => {
   it.each([
     ['not-found', 'This message is no longer available.'],
     ['forbidden', "You can't read this part of the room."],
+    [
+      'suspended',
+      "Your account is suspended, so you can't do that. Contact your server's administrator.",
+    ],
     ['unreadable', "This message can't be shown on this device."],
     ['failed', 'Could not load this message.'],
   ] as const)('shows the %s failure', async (kind, copy) => {

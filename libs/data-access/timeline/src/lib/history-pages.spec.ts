@@ -1,6 +1,7 @@
 import {
   Direction,
   HTTPError,
+  MatrixError,
   MatrixEvent,
   Method,
   type Filter,
@@ -202,6 +203,17 @@ describe('fetchContextEvents', () => {
     });
     expect(await fetchContextEvents(asClient(client), '!r', '$e')).toBe(
       expected,
+    );
+  });
+
+  it('maps a suspended account to suspended, not forbidden', async () => {
+    const { client } = fakeClient({
+      request: async () => {
+        throw new MatrixError({ errcode: 'M_USER_SUSPENDED' }, 403);
+      },
+    });
+    expect(await fetchContextEvents(asClient(client), '!r', '$e')).toBe(
+      'suspended',
     );
   });
 

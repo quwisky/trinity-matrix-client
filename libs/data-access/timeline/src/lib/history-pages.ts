@@ -9,7 +9,11 @@ import {
   type MatrixEvent,
   type Room,
 } from 'matrix-js-sdk';
-import { isDisplayableMessage, validReplacement } from '@trinity/util/matrix';
+import {
+  isAccountSuspended,
+  isDisplayableMessage,
+  validReplacement,
+} from '@trinity/util/matrix';
 import type { MessageShield } from './message-presentation';
 import { unencryptedShieldFor } from './shields';
 
@@ -53,7 +57,7 @@ export interface ContextEvents {
   readonly endToken: string | null;
 }
 
-export type ContextFailure = 'not-found' | 'forbidden' | 'failed';
+export type ContextFailure = 'not-found' | 'forbidden' | 'suspended' | 'failed';
 
 interface ContextResponse {
   event?: Partial<IEvent>;
@@ -217,6 +221,7 @@ export async function readHistoryPage(
 }
 
 function failureFor(error: unknown): ContextFailure {
+  if (isAccountSuspended(error)) return 'suspended';
   if (error instanceof HTTPError) {
     if (error.httpStatus === 404) return 'not-found';
     if (error.httpStatus === 403) return 'forbidden';
