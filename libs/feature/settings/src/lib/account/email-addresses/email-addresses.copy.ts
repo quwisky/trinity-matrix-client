@@ -42,8 +42,9 @@ export function refusalMessage(
     case 'cancelled':
     case 'account-unavailable':
     case 'failed':
-    // Only a phone number step can meet these two.
+    // Only a phone number step can meet these.
     case 'not-supported':
+    case 'cannot-confirm':
     case 'wrong-code':
       return translate('settings.account.emails.refusal.failed');
   }
@@ -63,6 +64,10 @@ export function phoneRefusalMessage(
       return translate('settings.account.phones.refusal.denied', { server });
     case 'not-supported':
       return translate('settings.account.phones.refusal.notSupported', {
+        server,
+      });
+    case 'cannot-confirm':
+      return translate('settings.account.phones.refusal.cannotConfirm', {
         server,
       });
     case 'invalid':

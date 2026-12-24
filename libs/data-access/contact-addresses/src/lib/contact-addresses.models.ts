@@ -11,6 +11,8 @@ export type ContactAddressRefusal =
   | 'cannot-send'
   /** The homeserver has no way to verify a phone number. */
   | 'not-supported'
+  /** The server started verifying a phone number in a way Trinity cannot finish. */
+  | 'cannot-confirm'
   | 'wrong-code'
   | 'invalid'
   | 'rate-limited'

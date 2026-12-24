@@ -210,7 +210,7 @@
       "empty": "Még nincs e-mail-cím. Adj hozzá egyet, hogy vissza tudd állítani a jelszavad.",
       "remove": "Eltávolítás",
       "removeLabel": "{address} eltávolítása",
-      "removeTitle": "Eltávolítod ezt a címet: {address}?",
+      "removeTitle": "Eltávolítod ezt: {address}?",
       "removeBody": "Ezzel többé nem tudod visszaállítani a jelszavad.",
       "removed": "{address} eltávolítva.",
       "removedStillFindable": "{address} eltávolítva. {host} továbbra is lehetővé teheti, hogy ez alapján rád találjanak.",
@@ -257,10 +257,10 @@
       "serverUnreachable": "A Trinity nem tudta elérni ezt: {host}. Próbáld újra később.",
       "saveFailed": "A Trinity nem tudta menteni a módosítást itt: {server}. Próbáld újra.",
       "findableLabel": "Megtalálható",
-      "findableAriaLabel": "Megtalálható: mások rád találhatnak ezzel a címmel: {email}",
-      "stillFindable": "{host} továbbra is lehetővé teheti, hogy rád találjanak ezzel a címmel: {email}.",
-      "published": "Akik ismerik ezt a címet, mostantól megtalálhatnak: {email}.",
-      "unpublished": "Ezzel a címmel többé nem találhatnak rád: {email}.",
+      "findableAriaLabel": "Megtalálható: mások rád találhatnak ezzel: {email}",
+      "stillFindable": "{host} továbbra is lehetővé teheti, hogy rád találjanak ezzel: {email}.",
+      "published": "Akik ismerik ezt, mostantól megtalálhatnak: {email}.",
+      "unpublished": "Ezzel többé nem találhatnak rád: {email}.",
       "publishBody": "{host} hivatkozást küldött ide: {email}. Nyisd meg, majd válaszd a Folytatás lehetőséget.",
       "publishSending": "Hivatkozás küldése…",
       "termsTitle": "Feltételek elfogadása: {host}",
@@ -307,7 +307,8 @@
       "refusal": {
         "inUse": "Ezt a számot már egy másik fiók használja.",
         "denied": "{server} nem engedélyezi ezt a telefonszámot.",
-        "notSupported": "{server} nem tud telefonszámot ellenőrizni, ezért itt nem adhatsz hozzá.",
+        "notSupported": "{server} nem tud telefonszámot ellenőrizni, ezért itt nem adhatsz hozzá számot.",
+        "cannotConfirm": "A Trinity nem tudja megerősíteni ezt a számot itt: {server}. Ha SMS-t kapsz, hagyd figyelmen kívül, és add hozzá a számot egy másik Matrix-alkalmazásból.",
         "attemptsExceeded": "Túl sok helytelen jelszó. A szám nem lett hozzáadva.",
         "noUsableStage": "{server} olyan megerősítési lépést kér, amelyet a Trinity nem tud elvégezni. Add hozzá a számot egy másik Matrix-alkalmazásból, vagy fordulj a kiszolgáló adminisztrátorához. A szám nem lett hozzáadva."
       }

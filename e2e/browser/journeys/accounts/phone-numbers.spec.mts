@@ -29,7 +29,16 @@ test.describe('Phone numbers', () => {
 
     await page.getByRole('button', { name: 'Add phone number' }).click();
     await page.getByTestId('add-phone-input').fill('7700 900123');
+    const answered = page.waitForResponse((response) =>
+      response.url().endsWith('/account/3pid/msisdn/requestToken'),
+    );
     await page.getByTestId('add-phone-submit').click();
+
+    const response = await answered;
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toMatchObject({
+      errcode: 'M_THREEPID_MEDIUM_NOT_SUPPORTED',
+    });
 
     await expect(page.getByTestId('add-phone-error')).toContainText(
       'can’t verify phone numbers, so you can’t add one here.',

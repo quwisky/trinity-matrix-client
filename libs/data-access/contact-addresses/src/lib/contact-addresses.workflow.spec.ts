@@ -497,7 +497,7 @@ describe('ContactAddressesWorkflow phone numbers', () => {
           .mockResolvedValue({ sid: 's', submit_url, msisdn: '1' }),
       });
       expect(await firstValueFrom(workflow.sendCode(ALICE, 'HU', '1'))).toEqual(
-        { kind: 'refused', reason: 'not-supported' },
+        { kind: 'refused', reason: 'cannot-confirm' },
       );
     },
   );
@@ -508,7 +508,7 @@ describe('ContactAddressesWorkflow phone numbers', () => {
     ['M_INVALID_PARAM', 400, 'invalid'],
     ['M_UNRECOGNIZED', 404, 'not-supported'],
     ['M_THREEPID_MEDIUM_NOT_SUPPORTED', 400, 'not-supported'],
-    ['M_UNKNOWN', 400, 'not-supported'],
+    ['M_UNKNOWN', 400, 'failed'],
   ])('maps %s to %s when sending the code', async (errcode, status, reason) => {
     const workflow = setup({
       requestAdd3pidMsisdnToken: vi

@@ -152,14 +152,6 @@
             </div>
           }
         }
-        @if (actionError(); as message) {
-          <p
-            class="m-0 py-3 text-sm text-danger"
-            data-testid="email-addresses-error"
-          >
-            {{ message }}
-          </p>
-        }
         @if (current.canChange) {
           <div class="py-3">
             <button
@@ -226,5 +218,10 @@
         }
       </trn-settings-group>
     }
+  }
+  @if (actionError(); as message) {
+    <p class="m-0 py-3 text-sm text-danger" data-testid="email-addresses-error">
+      {{ message }}
+    </p>
   }
 </ng-container>

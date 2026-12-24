@@ -225,9 +225,9 @@ export class ContactAddressesWorkflow {
       ).pipe(
         map(({ sid, submit_url, intl_fmt, msisdn }): PhoneCodeResult => {
           // The code goes wherever the server says, so only an https address is trusted with it.
-          // Without one the server expects another way of verifying that Trinity cannot offer.
+          // Without one the server verifies some other way, and may already have sent a text.
           if (!submit_url || !isHttps(submit_url)) {
-            return refused('not-supported');
+            return refused('cannot-confirm');
           }
           return {
             kind: 'sent',
@@ -274,8 +274,6 @@ function isHttps(value: string): boolean {
 const UNSUPPORTED_ERRCODES: readonly (string | undefined)[] = [
   'M_UNRECOGNIZED',
   'M_THREEPID_MEDIUM_NOT_SUPPORTED',
-  // Synapse 1.161 without an SMS provider answers 400 M_UNKNOWN.
-  'M_UNKNOWN',
 ];
 
 function phoneRefusalOf(err: unknown): ContactAddressRefused {

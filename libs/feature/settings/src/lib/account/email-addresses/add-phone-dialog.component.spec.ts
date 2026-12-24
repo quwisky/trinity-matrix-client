@@ -137,6 +137,10 @@ describe('AddPhoneDialogComponent', () => {
       'not-supported',
       'example.org can’t verify phone numbers, so you can’t add one here.',
     ],
+    [
+      'cannot-confirm',
+      'Trinity can’t confirm this number with example.org. If you get a text, ignore it, and add the number from another Matrix app.',
+    ],
   ] as const)(
     'explains a %s refusal next to the field',
     async (reason, copy) => {
