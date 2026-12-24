@@ -106,6 +106,26 @@ describe('spoilerSafeText', () => {
     ).toBe('one\ntwo\nSpoiler');
   });
 
+  it('keeps cells, a block that is a spoiler and a custom emoji apart from the text beside them', () => {
+    expect(
+      spoilerSafeText(
+        html(
+          '<table><tr><td>a</td><td>b</td></tr></table><span data-mx-spoiler>x</span>',
+        ),
+      ).replace(/\s+/g, ' '),
+    ).toBe('a b Spoiler');
+    expect(spoilerSafeText(html('<div data-mx-spoiler>x</div>after'))).toBe(
+      'Spoiler\nafter',
+    );
+    expect(
+      spoilerSafeText(
+        html(
+          '<img data-mx-emoticon alt=":wave:" src="mxc://hs/a"> <span data-mx-spoiler>x <img data-mx-emoticon alt=":butler:" src="mxc://hs/b"></span>',
+        ),
+      ),
+    ).toBe(':wave: Spoiler');
+  });
+
   it('reads a message that only writes about the attribute as its body', () => {
     expect(
       spoilerSafeText(

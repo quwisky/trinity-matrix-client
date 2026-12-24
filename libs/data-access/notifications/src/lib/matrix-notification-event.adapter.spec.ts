@@ -67,14 +67,8 @@ describe('normalizeNotificationEvent for a call event', () => {
 });
 
 describe('normalizeNotificationEvent for a spoiler', () => {
-  it('reads it as its label, not its text', () => {
-    const content = {
-      body: 'who? the butler did it',
-      format: 'org.matrix.custom.html',
-      formatted_body:
-        'who? <span data-mx-spoiler="the ending">the butler did it</span>',
-    };
-    const event = {
+  const messageEvent = (content: unknown) =>
+    ({
       getSender: () => '@alice:hs',
       sender: { name: 'Alice' },
       getId: () => '$spoiler',
@@ -83,10 +77,42 @@ describe('normalizeNotificationEvent for a spoiler', () => {
       isRedacted: () => false,
       replacingEvent: () => null,
       isEncrypted: () => true,
-    } as unknown as MatrixEvent;
+    }) as unknown as MatrixEvent;
+  const read = (content: unknown) =>
+    normalizeNotificationEvent(
+      'a',
+      messageEvent(content),
+      room,
+      true,
+      translate,
+    );
 
+  it('reads it as its label, not its text', () => {
     expect(
-      normalizeNotificationEvent('a', event, room, true, translate),
+      read({
+        body: 'who? the butler did it',
+        format: 'org.matrix.custom.html',
+        formatted_body:
+          'who? <span data-mx-spoiler="the ending">the butler did it</span>',
+      }),
     ).toMatchObject({ body: 'who? Spoiler: the ending', kind: 'message' });
+  });
+
+  it("leaves out another client's quote of one in a reply", () => {
+    expect(
+      read({
+        body: '> <@alice:hs> the butler did it\n\nno way',
+        format: 'org.matrix.custom.html',
+        formatted_body:
+          '<mx-reply><blockquote><a href="https://matrix.to/#/!r:hs/$t">In reply to</a> <a href="https://matrix.to/#/@alice:hs">@alice:hs</a><br>the butler did it</blockquote></mx-reply>no way',
+      }),
+    ).toMatchObject({ body: 'no way', kind: 'message' });
+  });
+
+  it('still reads a message without a text body as unsupported', () => {
+    expect(read({ msgtype: 'm.custom' })).toMatchObject({
+      body: null,
+      kind: 'unsupported',
+    });
   });
 });

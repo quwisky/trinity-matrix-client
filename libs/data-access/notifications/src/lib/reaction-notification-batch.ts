@@ -20,7 +20,6 @@ import {
 } from 'rxjs';
 import {
   displayContent,
-  hasSpoiler,
   type SpoilerLabel,
   spoilerSafeText,
   validReplacement,
@@ -224,9 +223,11 @@ export class ReactionNotificationBatch {
     const first = senders.entries().next().value;
     if (!first) return;
     const content = displayContent(target);
-    const body: unknown = hasSpoiler(content)
-      ? spoilerSafeText(content, this.options.spoiler)
-      : content['body'];
+    // Without the quote a reply carries, which may hold what a spoiler hides.
+    const body: unknown =
+      typeof content['body'] === 'string'
+        ? spoilerSafeText(content, this.options.spoiler)
+        : content['body'];
     // As for messages: text that arrived in the clear in an encrypted room is not previewed.
     const previewable =
       typeof body === 'string' &&

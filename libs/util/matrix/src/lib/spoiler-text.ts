@@ -70,6 +70,9 @@ export function spoilerSafeText(
     : [];
   const body = spoilers[0]?.ownerDocument.body;
   if (!body) return stripReplyFallbackText(content['body']);
+  // Before a spoiler is replaced, so that one that is a block still ends its line.
+  for (const end of body.querySelectorAll(LINE_ENDS)) end.after('\n');
+  for (const cell of body.querySelectorAll('td, th')) cell.after(' ');
   // A spoiler inside another goes with the outer one.
   for (const spoiler of spoilers) {
     spoiler.replaceWith(
@@ -82,7 +85,10 @@ export function spoilerSafeText(
   for (const hidden of body.querySelectorAll('mx-reply, script, style')) {
     hidden.remove();
   }
-  for (const end of body.querySelectorAll(LINE_ENDS)) end.after('\n');
+  // A custom emoji reads as its shortcode, as it does in the plain body.
+  for (const emoji of body.querySelectorAll('img[data-mx-emoticon][alt]')) {
+    emoji.replaceWith(emoji.getAttribute('alt') ?? '');
+  }
   return (body.textContent ?? '').trim();
 }
 

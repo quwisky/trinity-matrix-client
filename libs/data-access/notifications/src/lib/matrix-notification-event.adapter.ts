@@ -6,7 +6,6 @@ import {
 } from 'matrix-js-sdk';
 import {
   displayContent,
-  hasSpoiler,
   RING_EVENT_TYPES,
   spoilerLabelOf,
   spoilerSafeText,
@@ -45,8 +44,8 @@ export function normalizeNotificationEvent(
     ? translate(
         call === 'ring' ? 'call.ring.label' : 'notification.callStarted',
       )
-    : // A notification shows unasked what the message hides until it is clicked.
-      content && hasSpoiler(content)
+    : // A notification shows unasked what a spoiler hides, and a reply's quote of one.
+      typeof content?.['body'] === 'string'
       ? spoilerSafeText(content, spoilerLabelOf(translate))
       : content?.['body'];
   // Text that arrived in the clear in an encrypted room is not previewed: the

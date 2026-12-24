@@ -13,7 +13,7 @@ import {
   isDisplayableMessage,
   isRoomEncrypted,
   type SpoilerLabel,
-  spoilerSafeShownText,
+  spoilerSafeText,
 } from '@trinity/util/matrix';
 import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import type { MessageShield } from './message-presentation';
@@ -286,19 +286,17 @@ export class ConversationSearchController {
 }
 
 /**
- * The text of a message that search matches and shows: its body, with a spoiler as its label.
- * A hit would otherwise show what the message hides, or say that it holds the term.
+ * The text of a message that search matches and shows: its own words, with a spoiler as its
+ * label and without the quote a reply carries, which may hold one. A hit would otherwise
+ * show what a message hides, or say that it holds the term.
  */
 function searchedText(
   content: Readonly<Record<string, unknown>>,
   spoiler: SpoilerLabel,
 ): string {
-  const body = content['body'];
-  return spoilerSafeShownText(
-    typeof body === 'string' ? body : '',
-    content['formatted_body'],
-    spoiler,
-  );
+  return typeof content['body'] === 'string'
+    ? spoilerSafeText(content, spoiler)
+    : '';
 }
 
 function matches(
@@ -346,7 +344,7 @@ function mapServerResponse(
 ): ServerMessageSearch {
   const category = response.search_categories.room_events;
   const qLower = term.toLowerCase();
-  const hits = (category.results ?? []).map<MessageHit>((entry) => {
+  const results = (category.results ?? []).map<MessageHit>((entry) => {
     const event = entry.result;
     const sender = event.sender;
     const profile = entry.context?.profile_info?.[sender];
@@ -366,6 +364,8 @@ function mapServerResponse(
       threadRootId: null,
     };
   });
+  // The homeserver matches the plain body, which holds what a spoiler hides.
+  const hits = results.filter((hit) => hit.body.toLowerCase().includes(qLower));
   return {
     hits,
     count: category.count ?? hits.length,

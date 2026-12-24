@@ -21,7 +21,10 @@ const KEY = {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
-function setup({ roomEncrypted = false } = {}) {
+function setup({
+  roomEncrypted = false,
+  first = { body: 'First pinned message' } as Record<string, unknown>,
+} = {}) {
   let pinned: unknown = ['$one'];
   const events = new Map([
     [
@@ -29,7 +32,7 @@ function setup({ roomEncrypted = false } = {}) {
       {
         getId: () => '$one',
         getSender: () => '@bob:example.org',
-        getOriginalContent: () => ({ body: 'First pinned message' }),
+        getOriginalContent: () => first,
         getTs: () => 10,
         isDecryptionFailure: () => false,
         isRedacted: () => false,
@@ -174,6 +177,17 @@ describe('ConversationPinsController', () => {
       },
     ]);
     expect(controller.canMutate()).toBe(true);
+  });
+
+  it('shows a pinned spoiler as its label, not its text', () => {
+    const { controller } = setup({
+      first: {
+        body: 'who? the butler did it',
+        formatted_body: 'who? <span data-mx-spoiler>the butler did it</span>',
+      },
+    });
+
+    expect(controller.messages()[0]?.body).toBe('who? Spoiler');
   });
 
   it('marks a pinned message that arrived unencrypted in an encrypted room', () => {

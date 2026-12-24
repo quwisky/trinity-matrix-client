@@ -22,6 +22,8 @@ vi.mock('./load-scanned-history-store', () => ({
 function message(over: {
   id: string;
   body: string;
+  /** Its `formatted_body`. */
+  html?: string;
   ts?: number;
   replace?: boolean;
   decryptionFailure?: boolean;
@@ -50,7 +52,10 @@ function message(over: {
     // As the SDK does: an attached edit's m.new_content, checked or not.
     getContent: () =>
       edit ? edit.getOriginalContent()['m.new_content'] : { body: over.body },
-    getOriginalContent: () => ({ body: over.body }),
+    getOriginalContent: () => ({
+      body: over.body,
+      formatted_body: over.html,
+    }),
     isRedacted: () => false,
     replacingEvent: () => edit ?? null,
     isDecryptionFailure: () => over.decryptionFailure ?? false,
@@ -308,6 +313,75 @@ describe('ConversationSearchController', () => {
     expect(
       service.searchLoaded('changed').hits.map((hit) => hit.eventId),
     ).toEqual(['$m']);
+  });
+
+  it('neither finds nor shows what a spoiler hides, in the message or in a reply that quotes it', () => {
+    getRoom.mockReturnValue(
+      room({
+        events: [
+          message({
+            id: '$spoiler',
+            body: 'who? the butler did it',
+            html: 'who? <span data-mx-spoiler>the butler did it</span>',
+            ts: 1,
+          }),
+          message({
+            id: '$reply',
+            body: '> <@alice:hs> the butler did it\n\nno way',
+            html: '<mx-reply><blockquote><a href="https://matrix.to/#/!r:hs/$t">In reply to</a> <a href="https://matrix.to/#/@alice:hs">@alice:hs</a><br>the butler did it</blockquote></mx-reply>no way',
+            ts: 2,
+          }),
+        ],
+      }),
+    );
+
+    expect(service.searchLoaded('butler').hits).toEqual([]);
+    expect(service.searchLoaded('who').hits[0]?.body).toBe('who? Spoiler');
+    expect(service.searchLoaded('no way').hits[0]?.body).toBe('no way');
+  });
+
+  it('drops a server hit that matched only what a spoiler hides', async () => {
+    getRoom.mockReturnValue(room({}));
+    const result = (event_id: string, content: object) => ({
+      result: { event_id, sender: '@bob:hs', origin_server_ts: 10, content },
+      context: {},
+    });
+    search.mockResolvedValue({
+      search_categories: {
+        room_events: {
+          results: [
+            result('$spoiler', {
+              body: 'the butler did it',
+              formatted_body: '<span data-mx-spoiler>the butler did it</span>',
+            }),
+            result('$reply', {
+              body: '> <@alice:hs> the butler did it\n\nno way',
+              formatted_body:
+                '<mx-reply><blockquote><a href="https://matrix.to/#/!r:hs/$t">In reply to</a> <a href="https://matrix.to/#/@alice:hs">@alice:hs</a><br>the butler did it</blockquote></mx-reply>no way',
+            }),
+            result('$edit', {
+              body: '* the butler did it',
+              'm.new_content': {
+                body: 'the butler did it',
+                formatted_body:
+                  '<span data-mx-spoiler>the butler did it</span>',
+              },
+            }),
+            result('$partly', {
+              body: 'the butler did it, said the butler',
+              formatted_body:
+                '<span data-mx-spoiler>the butler did it</span>, said the butler',
+            }),
+          ],
+        },
+      },
+    });
+
+    const { hits } = await firstValueFrom(service.searchServer('butler'));
+
+    expect(hits.map((hit) => [hit.eventId, hit.body])).toEqual([
+      ['$partly', 'Spoiler, said the butler'],
+    ]);
   });
 
   it('lets a failed server search fail, rather than report no results', async () => {
