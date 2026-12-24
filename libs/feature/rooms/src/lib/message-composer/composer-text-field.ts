@@ -145,6 +145,11 @@ export class ComposerTextField implements ComposerField {
     });
   }
 
+  /** Markdown source does not say which formats hold at the caret, so no toggle state. */
+  activeFormats(): null {
+    return null;
+  }
+
   format(action: FormatAction): void {
     const { start, end } = this.selection();
     this.write(applyFormat(this.value(), start, end, action));

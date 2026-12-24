@@ -185,4 +185,77 @@ describe('ComposerFormatMenuComponent', () => {
       ).toBeNull(),
     );
   });
+
+  describe('toggle state', () => {
+    const readActiveFormats = () => ({ bold: true, italic: false });
+    const item = (action: string) =>
+      document.querySelector<HTMLButtonElement>(
+        `[data-testid=format-${action}]`,
+      );
+
+    it('marks the formats that are on as checked in the desktop menu', async () => {
+      platform.mobile = false;
+      const { container } = await render(ComposerFormatMenuComponent, {
+        inputs: { readActiveFormats },
+      });
+      container
+        .querySelector<HTMLButtonElement>('[data-testid=composer-format]')
+        ?.click();
+
+      expect(item('bold')?.getAttribute('role')).toBe('menuitemcheckbox');
+      expect(item('bold')?.getAttribute('aria-checked')).toBe('true');
+      expect(item('bold')?.hasAttribute('data-checked')).toBe(true);
+      expect(item('italic')?.getAttribute('aria-checked')).toBe('false');
+      expect(item('italic')?.hasAttribute('data-checked')).toBe(false);
+      // Not a toggle: a plain item with no state.
+      expect(item('link')?.getAttribute('role')).toBe('menuitem');
+      expect(item('link')?.hasAttribute('aria-checked')).toBe(false);
+    });
+
+    it('reads the state again each time the menu opens', async () => {
+      platform.mobile = false;
+      let bold = false;
+      const { container } = await render(ComposerFormatMenuComponent, {
+        inputs: { readActiveFormats: () => ({ bold }) },
+      });
+      const trigger = container.querySelector<HTMLButtonElement>(
+        '[data-testid=composer-format]',
+      );
+
+      trigger?.click();
+      expect(item('bold')?.getAttribute('aria-checked')).toBe('false');
+      item('cancel')?.click();
+      bold = true;
+      trigger?.click();
+      expect(item('bold')?.getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('claims no state where the field cannot tell, as in the markdown box', async () => {
+      platform.mobile = false;
+      const { container } = await render(ComposerFormatMenuComponent);
+      container
+        .querySelector<HTMLButtonElement>('[data-testid=composer-format]')
+        ?.click();
+
+      expect(item('bold')?.getAttribute('role')).toBe('menuitem');
+      expect(item('bold')?.hasAttribute('aria-checked')).toBe(false);
+      expect(item('bold')?.hasAttribute('aria-pressed')).toBe(false);
+    });
+
+    it('marks the formats that are on as pressed in the phone sheet', async () => {
+      platform.mobile = true;
+      const { container } = await render(ComposerFormatMenuComponent, {
+        inputs: { readActiveFormats },
+      });
+      container
+        .querySelector<HTMLButtonElement>('[data-testid=composer-format]')
+        ?.click();
+      await vi.waitFor(() => expect(item('bold')).not.toBeNull());
+
+      expect(item('bold')?.getAttribute('aria-pressed')).toBe('true');
+      expect(item('italic')?.getAttribute('aria-pressed')).toBe('false');
+      expect(item('link')?.hasAttribute('aria-pressed')).toBe(false);
+      expect(item('cancel')?.hasAttribute('aria-pressed')).toBe(false);
+    });
+  });
 });

@@ -111,12 +111,16 @@
             [disabled]="button.disabled"
             [attr.data-trn-variant]="buttonVariant(button)"
             [attr.data-testid]="button.testId"
+            [attr.aria-pressed]="button.pressed ?? null"
             (click)="onClick(button)"
           >
             @if (button.icon) {
               <trn-icon [name]="button.icon" />
             }
             {{ button.text }}
+            @if (button.pressed) {
+              <trn-icon name="check" variant="accent" class="ms-auto" />
+            }
           </button>
         }
       </div>

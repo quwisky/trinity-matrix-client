@@ -69,6 +69,7 @@
           [disabled]="button.disabled"
           [attr.data-trn-variant]="button.variant ?? 'neutral'"
           [attr.data-testid]="button.testId"
+          [attr.aria-pressed]="button.pressed ?? null"
           (click)="picked.emit(button)"
         >
           @if (button.role === 'cancel') {
@@ -83,6 +84,9 @@
             data-testid="action-sheet-label"
             >{{ button.text }}</span
           >
+          @if (button.pressed) {
+            <trn-icon name="check" size="lg" variant="accent" />
+          }
           @if (button.submenu) {
             <trn-icon
               name="chevron-right"

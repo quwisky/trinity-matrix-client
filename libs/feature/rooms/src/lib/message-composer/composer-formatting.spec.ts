@@ -12,6 +12,7 @@ import { type ComposerField } from './composer-field';
 import { ComposerFormatting } from './composer-formatting';
 import { ComposerTextField } from './composer-text-field';
 import { ComposerRichEditorComponent } from './rich-text/composer-rich-editor.component';
+import { type EditorView } from 'prosemirror-view';
 
 type FieldKind = 'textarea' | 'rich editor';
 
@@ -233,5 +234,95 @@ describe('ComposerFormatting on the textarea', () => {
     list.formatting.onKeydown(event);
     expect(event.defaultPrevented).toBe(true);
     expect(list.text()).toBe('- one\n- ');
+  });
+});
+
+describe('active formats at the selection', () => {
+  beforeAll(() => loadMarkdownRenderer());
+
+  it('the markdown box cannot tell, so it claims none', () => {
+    expect(textareaField(signal('**bold**')).activeFormats()).toBeNull();
+  });
+
+  it('the rich editor reports the marks at the caret', async () => {
+    const field = await richField(signal('plain **bold** *slanted*'));
+
+    field.select(8, 8); // inside "bold"
+    expect(field.activeFormats()).toMatchObject({ bold: true, italic: false });
+    field.select(2, 2); // inside "plain"
+    expect(field.activeFormats()).toMatchObject({ bold: false, italic: false });
+    field.select(14, 16); // a range inside "slanted"
+    expect(field.activeFormats()).toMatchObject({ bold: false, italic: true });
+  });
+
+  it('the rich editor reports a quote the caret is in', async () => {
+    const field = await richField(signal('> quoted'));
+
+    expect(field.activeFormats()).toMatchObject({ quote: true, list: false });
+  });
+
+  it('the rich editor reports a list the caret is in', async () => {
+    const field = await richField(signal('- item'));
+
+    expect(field.activeFormats()).toMatchObject({ quote: false, list: true });
+  });
+
+  it('follows a format the user switches on with nothing selected', async () => {
+    const field = await richField(signal('text'));
+
+    field.format('bold');
+    expect(field.activeFormats()).toMatchObject({ bold: true });
+    field.format('bold');
+    expect(field.activeFormats()).toMatchObject({ bold: false });
+  });
+
+  /** Type at the caret as the keyboard does, with the marks switched on there. */
+  const typeAtCaret = (field: ComposerField, text: string): void => {
+    const { view } = field as unknown as { view: EditorView };
+    view.dispatch(view.state.tr.insertText(text));
+  };
+
+  it('switches bold on from the menu at a caret, for what is typed next', async () => {
+    const s = await setup('rich editor', 'text');
+    s.formatting.captureSelection();
+
+    s.formatting.onMenuFormat('bold');
+    TestBed.tick(); // the deferred second restore of the selection
+    expect(s.field.activeFormats()).toMatchObject({ bold: true });
+    typeAtCaret(s.field, 'x');
+
+    expect(s.text()).toBe('text**x**');
+  });
+
+  it('switches bold off from the menu at a caret inside bold text', async () => {
+    const s = await setup('rich editor', '**bold**');
+    s.formatting.captureSelection();
+    expect(s.field.activeFormats()).toMatchObject({ bold: true });
+
+    s.formatting.onMenuFormat('bold');
+    TestBed.tick();
+    expect(s.field.activeFormats()).toMatchObject({ bold: false });
+    typeAtCaret(s.field, ' plain');
+
+    expect(s.text()).toBe('**bold** plain');
+  });
+
+  it('keeps a format switched on at a caret when the menu is dismissed', async () => {
+    const s = await setup('rich editor', 'text');
+    s.field.format('bold');
+    s.formatting.captureSelection();
+
+    s.formatting.restoreSelection(); // Escape
+    s.formatting.restoreSelection(true); // Cancel
+    TestBed.tick();
+
+    expect(s.field.activeFormats()).toMatchObject({ bold: true });
+  });
+
+  it('leaves link and task list without a state: neither is a toggle', async () => {
+    const formats = (await richField(signal('text'))).activeFormats();
+
+    expect(formats).not.toHaveProperty('link');
+    expect(formats).not.toHaveProperty('tasklist');
   });
 });

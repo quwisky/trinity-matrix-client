@@ -19,6 +19,8 @@ import { TrnIconButton } from '@trinity/components/controls';
 import {
   TrnSurfaceService,
   TrnDropdownMenu,
+  TrnDropdownMenuCheckbox,
+  TrnDropdownMenuCheckboxIndicatorComponent,
   TrnDropdownMenuItem,
   TrnDropdownMenuTrigger,
   type ActionSheetButton,
@@ -31,6 +33,7 @@ import {
 import { TrnTooltip } from '@trinity/components/generic-content';
 import { isMobileOs } from '@trinity/platform-native';
 import type { FormatAction } from '@trinity/util/matrix';
+import type { ActiveFormats } from '../composer-field';
 
 interface FormatEntry {
   readonly action: FormatAction;
@@ -76,6 +79,8 @@ interface FormatInvocation {
     TrnIconComponent,
     TrnTooltip,
     TrnDropdownMenu,
+    TrnDropdownMenuCheckbox,
+    TrnDropdownMenuCheckboxIndicatorComponent,
     TrnDropdownMenuItem,
     TrnDropdownMenuTrigger,
   ],
@@ -93,6 +98,8 @@ export class ComposerFormatMenuComponent {
 
   protected readonly mobileInteraction = isMobileOs();
   protected readonly mobileSheetOpen = signal(false);
+  /** Read when the menu opens: the selection cannot change while it is open. */
+  protected readonly active = signal<ActiveFormats | null>(null);
   private readonly translate = roomsTranslator('composer');
   /** Read here, not through `*transloco`, which would withhold the button from the field's grid. */
   protected readonly copy = computed(() => {
@@ -113,6 +120,8 @@ export class ComposerFormatMenuComponent {
   readonly disabled = input(false);
   readonly contextKey = input<object | null>(null);
   readonly previewing = input(false);
+  /** Reads which toggle-type formats are on at the selection; null when the field cannot tell. */
+  readonly readActiveFormats = input<() => ActiveFormats | null>(() => null);
   /** On a phone with the insert sheet, Format is an entry there and this renders no button. */
   readonly inSheet = input(false);
   readonly format = output<FormatAction>();
@@ -152,8 +161,10 @@ export class ComposerFormatMenuComponent {
     if (this.disabled() || this.mobileSheetOpen()) return;
     const invocation = this.begin();
     const copy = this.copy();
+    const active = this.active();
     const buttons: ActionSheetButton[] = this.entries().map((entry) => ({
       text: entry.text,
+      pressed: active?.[entry.action],
       icon: entry.icon,
       testId: `format-${entry.action}`,
       handler: () => this.choose(entry.action, invocation),
@@ -206,6 +217,7 @@ export class ComposerFormatMenuComponent {
       restoreFocus: this.mobileInteraction,
     };
     this.invocation = invocation;
+    this.active.set(this.readActiveFormats()());
     this.beforeOpen.emit();
     return invocation;
   }
