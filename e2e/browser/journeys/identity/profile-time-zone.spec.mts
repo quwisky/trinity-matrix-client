@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { testResourceId, test, expect } from '../../../fixtures.mts';
 import {
   login,
@@ -108,8 +109,6 @@ test.describe('Profile time zone', () => {
     await expect.poll(ownTimeZones).toEqual([null, null]);
   });
 
-  // The pinned Synapse always allows profile fields, so its capabilities answer is rewritten
-  // on the way to the app; the profile itself stays the homeserver's.
   test('shows the shared zone without controls when the server forbids changing it', async ({
     page,
     request,
@@ -126,17 +125,7 @@ test.describe('Profile time zone', () => {
       { headers: account.headers, data: { 'm.tz': 'Asia/Tokyo' } },
     );
     expect(shared.ok()).toBe(true);
-    await page.route('**/_matrix/client/v3/capabilities', async (route) => {
-      const response = await route.fetch();
-      const body = (await response.json()) as {
-        capabilities: Record<string, unknown>;
-      };
-      body.capabilities['m.profile_fields'] = {
-        enabled: true,
-        disallowed: ['m.tz'],
-      };
-      await route.fulfill({ response, json: body });
-    });
+    await limitProfileFields(page, { enabled: true, disallowed: ['m.tz'] });
 
     await login(page, {
       available: true,
@@ -151,4 +140,63 @@ test.describe('Profile time zone', () => {
     await expect(page.getByTestId('time-zone-save')).toHaveCount(0);
     await expect(page.getByTestId('time-zone-none')).toHaveCount(0);
   });
+
+  test('says a zone is still public when the server keeps one under a name it forbids', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const runId = `${testResourceId('run')}tzkeep`;
+    const user = `tz-kept-${runId}`;
+    const pass = `${runId}-pass`;
+    const UNSTABLE_FIELD = 'us.cloke.msc4175.tz';
+
+    await registerUser(request, user, pass);
+    const account = await apiLogin(request, hs, user, pass);
+    const profile = `${hs}/_matrix/client/v3/profile/${encodeURIComponent(account.userId)}`;
+    const shared = await request.put(`${profile}/${UNSTABLE_FIELD}`, {
+      headers: account.headers,
+      data: { [UNSTABLE_FIELD]: 'Asia/Tokyo' },
+    });
+    expect(shared.ok()).toBe(true);
+    await limitProfileFields(page, { enabled: true, allowed: ['m.tz'] });
+
+    await login(page, {
+      available: true,
+      hs,
+      user,
+      pass,
+    } as HomeserverSession);
+    await openSettingsSection(page, 'profile');
+    await page.getByTestId('time-zone-none').click();
+    await page.getByTestId('time-zone-save').click();
+
+    await expect(page.getByTestId('time-zone-error')).toBeVisible();
+    await expect(page.getByTestId('time-zone-specific')).toHaveAttribute(
+      'data-state',
+      'selected',
+    );
+    const after = await request.get(profile, { headers: account.headers });
+    expect(await after.json()).toMatchObject({
+      [UNSTABLE_FIELD]: 'Asia/Tokyo',
+    });
+  });
 });
+
+/**
+ * The pinned Synapse always allows profile fields, so its capabilities answer is rewritten on
+ * the way to the app; the profile itself stays the homeserver's.
+ */
+async function limitProfileFields(
+  page: Page,
+  rule: Record<string, unknown>,
+): Promise<void> {
+  await page.route('**/_matrix/client/v3/capabilities', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      capabilities: Record<string, unknown>;
+    };
+    body.capabilities['m.profile_fields'] = rule;
+    await route.fulfill({ response, json: body });
+  });
+}

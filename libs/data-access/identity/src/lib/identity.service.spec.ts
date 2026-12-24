@@ -346,7 +346,7 @@ describe('IdentityService', () => {
 
       await expect(
         firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
-      ).resolves.toBeUndefined();
+      ).resolves.toBeDefined();
     });
 
     it('leaves the other field alone when the write fails', async () => {
@@ -414,9 +414,10 @@ describe('IdentityService', () => {
           .mockRejectedValue({ httpStatus: 404, errcode: 'M_NOT_FOUND' }),
       });
 
-      await expect(
-        firstValueFrom(svc.stopSharingTimeZone()),
-      ).resolves.toBeUndefined();
+      await expect(firstValueFrom(svc.stopSharingTimeZone())).resolves.toEqual({
+        timeZone: null,
+        hasUnreadableValue: false,
+      });
     });
 
     it('reports a delete the server refused', async () => {
@@ -513,6 +514,45 @@ describe('IdentityService', () => {
         expect(await firstValueFrom(svc.canChangeTimeZone())).toBe(true);
       });
 
+      it.each([
+        [
+          'lists under the pre-1.16 name',
+          {
+            'uk.tcpip.msc4133.profile_fields': {
+              enabled: true,
+              allowed: ['displayname'],
+            },
+          },
+          false,
+        ],
+        [
+          'a valid pre-1.16 capability beside a malformed stable one',
+          {
+            'm.profile_fields': 'yes',
+            'uk.tcpip.msc4133.profile_fields': { enabled: false },
+          },
+          false,
+        ],
+        [
+          'an empty allowed list',
+          { 'm.profile_fields': { enabled: true, allowed: [] } },
+          false,
+        ],
+        [
+          'an allowed list that is not a list',
+          { 'm.profile_fields': { enabled: true, allowed: 'displayname' } },
+          true,
+        ],
+        [
+          'a disallowed list that is not a list',
+          { 'm.profile_fields': { enabled: true, disallowed: 'm.tz' } },
+          true,
+        ],
+        ['no capabilities at all', undefined, true],
+      ])('reads %s', async (_, capabilities, expected) => {
+        expect(await canChange(capabilities)).toBe(expected);
+      });
+
       it('leaves alone a field name the server forbids changing', async () => {
         const { svc, client } = withCapabilities({
           'm.profile_fields': { enabled: true, allowed: ['m.tz'] },
@@ -524,6 +564,69 @@ describe('IdentityService', () => {
         expect(client.deleteExtendedProfileProperty.mock.calls).toEqual([
           ['m.tz'],
         ]);
+      });
+
+      it('deletes nothing when the server forbids every field', async () => {
+        const { svc, client } = withCapabilities(
+          { 'm.profile_fields': { enabled: false } },
+          {
+            getExtendedProfile: vi
+              .fn()
+              .mockResolvedValue({ 'm.tz': 'Asia/Tokyo' }),
+          },
+        );
+
+        expect(await firstValueFrom(svc.stopSharingTimeZone())).toEqual({
+          timeZone: 'Asia/Tokyo',
+          hasUnreadableValue: false,
+        });
+        expect(client.deleteExtendedProfileProperty).not.toHaveBeenCalled();
+      });
+
+      it('reports the zone a forbidden field name still shares after sharing stops', async () => {
+        const { svc } = withCapabilities(
+          { 'm.profile_fields': { enabled: true, allowed: ['m.tz'] } },
+          {
+            getExtendedProfile: vi
+              .fn()
+              .mockResolvedValue({ 'us.cloke.msc4175.tz': 'Asia/Tokyo' }),
+          },
+        );
+
+        expect(await firstValueFrom(svc.stopSharingTimeZone())).toEqual({
+          timeZone: 'Asia/Tokyo',
+          hasUnreadableValue: false,
+        });
+      });
+
+      it('reports the stale zone a forbidden stable name still shares after a save', async () => {
+        const { svc, client } = withCapabilities(
+          { 'm.profile_fields': { enabled: true, disallowed: ['m.tz'] } },
+          {
+            isVersionSupported: vi.fn().mockResolvedValue(false),
+            getExtendedProfile: vi.fn().mockResolvedValue({
+              'm.tz': 'Asia/Tokyo',
+              'us.cloke.msc4175.tz': 'Europe/Budapest',
+            }),
+          },
+        );
+
+        expect(
+          await firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
+        ).toEqual({ timeZone: 'Asia/Tokyo', hasUnreadableValue: false });
+        expect(client.deleteExtendedProfileProperty).not.toHaveBeenCalled();
+      });
+
+      it('resolves with the zone the profile shows after a save', async () => {
+        const { svc } = setup({
+          getExtendedProfile: vi
+            .fn()
+            .mockResolvedValue({ 'm.tz': 'Europe/Budapest' }),
+        });
+
+        expect(
+          await firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
+        ).toEqual({ timeZone: 'Europe/Budapest', hasUnreadableValue: false });
       });
     });
   });

@@ -15,10 +15,6 @@
           [disabled]="saving()"
           (valueChange)="choice.set($event)"
         />
-      } @else if (!hasLoadFailed() && sharedZoneLabel(); as zone) {
-        <span class="text-sm text-foreground" data-testid="time-zone-shared">
-          {{ zone }}
-        </span>
       }
     </trn-settings-row>
     @if (hasLoadFailed()) {
@@ -42,14 +38,27 @@
           {{ t('tryAgain') }}
         </button>
       </div>
-    } @else if (!canChange()) {
-      <p
-        class="m-0 pb-3 text-sm text-muted-foreground"
-        data-testid="time-zone-read-only"
+    } @else if (canChange() === false) {
+      <div
+        role="group"
+        aria-labelledby="profile-time-zone-heading"
+        class="flex flex-col gap-1 pb-3 text-sm text-muted-foreground"
       >
-        {{ t('readOnly') }}
-      </p>
-    } @else {
+        @if (sharedZoneLabel(); as zone) {
+          <p class="m-0 text-foreground" data-testid="time-zone-shared">
+            {{ zone }}
+          </p>
+        }
+        @if (hasUnreadableValue()) {
+          <p class="m-0" data-testid="time-zone-unreadable">
+            {{ t('unreadableReadOnly') }}
+          </p>
+        }
+        <p class="m-0" data-testid="time-zone-read-only">
+          {{ t('readOnly') }}
+        </p>
+      </div>
+    } @else if (canChange()) {
       @if (choice() === 'specific') {
         <trn-settings-row
           [label]="t('zone')"

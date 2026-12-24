@@ -394,7 +394,9 @@
       "unreadable": "A profilodban olyan időzóna szerepel, amelyet ez az alkalmazás nem tud értelmezni, mások viszont továbbra is látják. Az eltávolításához mentsd a „Ne legyen megosztva” beállítást.",
       "loadFailed": "Az időzóna-beállítást nem sikerült betölteni. Próbáld újra.",
       "tryAgain": "Próbáld újra",
-      "readOnly": "A szervered nem engedi, hogy módosítsd az időzónádat."
+      "readOnly": "A kiszolgálód nem engedi, hogy módosítsd az időzónádat.",
+      "unreadableReadOnly": "A profilodban olyan időzóna szerepel, amelyet ez az alkalmazás nem tud értelmezni, mások viszont továbbra is látják.",
+      "notApplied": "A profilodban továbbra is olyan időzóna szerepel, amelyet a kiszolgálód nem enged módosítani."
     }
   },
   "presence": {

@@ -34,8 +34,8 @@ async function renderSetting(
         supportsTimeZone: () => of(options.isSupported ?? true),
         lookupOwnTimeZone: vi.fn(() => options.shared ?? sharing(null)),
         canChangeTimeZone: () => of(options.canChange ?? true),
-        shareTimeZone: vi.fn(() => of(undefined)),
-        stopSharingTimeZone: vi.fn(() => of(undefined)),
+        shareTimeZone: vi.fn((timeZone: string) => sharing(timeZone)),
+        stopSharingTimeZone: vi.fn(() => sharing(null)),
       }),
     ],
   });
@@ -85,6 +85,47 @@ describe('ProfileTimeZoneComponent', () => {
     expect(find('time-zone-read-only')).not.toBeNull();
     expect(find('time-zone-shared')).toBeNull();
     expect(find('time-zone-save')).toBeNull();
+  });
+
+  it('keeps the unreadable-value warning when the server forbids changes', async () => {
+    const { find } = await renderSetting({
+      shared: of({ timeZone: null, hasUnreadableValue: true }),
+      canChange: false,
+    });
+
+    expect(find('time-zone-unreadable')?.textContent).toContain(
+      'other people can still see it.',
+    );
+    expect(find('time-zone-unreadable')?.textContent).not.toContain('Save');
+    expect(find('time-zone-read-only')).not.toBeNull();
+  });
+
+  it('offers no control until the server rule and the shared zone are known', async () => {
+    const { find } = await renderSetting({
+      shared: new Subject<OwnTimeZone>(),
+    });
+
+    expect(find('profile-time-zone')).not.toBeNull();
+    expect(find('time-zone-none')).toBeNull();
+    expect(find('time-zone-save')).toBeNull();
+    expect(find('time-zone-read-only')).toBeNull();
+  });
+
+  it('shows the zone still public when the server kept one after "Don\'t share"', async () => {
+    const { find, choose, save, isChosen, identity } = await renderSetting({
+      shared: sharing(DEVICE_ZONE),
+    });
+    vi.mocked(identity.stopSharingTimeZone).mockReturnValue(
+      sharing(OTHER_ZONE),
+    );
+
+    choose('time-zone-none');
+    save();
+
+    expect(find('time-zone-error')?.textContent).toContain(
+      'Your profile still shows a time zone your server doesn’t let you change.',
+    );
+    expect(isChosen('time-zone-specific')).toBe(true);
   });
 
   it('explains a failed read and reads again on Try again', async () => {
@@ -247,7 +288,7 @@ describe('ProfileTimeZoneComponent', () => {
   });
 
   it('ends a pending save when the setting is torn down', async () => {
-    const write = new Subject<void>();
+    const write = new Subject<OwnTimeZone>();
     const { fixture, choose, save, identity } = await renderSetting();
     vi.mocked(identity.shareTimeZone).mockReturnValue(write);
     choose('time-zone-device');

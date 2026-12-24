@@ -62,8 +62,11 @@ export class ProfileTimeZoneComponent {
   readonly hasLoadFailed = signal(false);
   /** The profile holds a time zone value this runtime cannot read; it is still public. */
   readonly hasUnreadableValue = signal(false);
-  /** False when the homeserver forbids changing the field; the setting is then read-only. */
-  readonly canChange = signal(true);
+  /**
+   * False when the homeserver forbids changing the field, and the setting is read-only. Null
+   * until that is known, so no control is offered that a locked server would refuse.
+   */
+  readonly canChange = signal<boolean | null>(null);
   readonly choice = signal<TimeZoneChoice>('none');
   readonly specificTimeZone = signal<string | null>(null);
   readonly saving = signal(false);
@@ -185,9 +188,15 @@ export class ProfileTimeZoneComponent {
       error: this.error,
       destroyRef: this.destroyRef,
       formatError: (error) => errorText(error, this.translate()),
-    }).subscribe(() =>
-      this.showShared({ timeZone, hasUnreadableValue: false }),
-    );
+    }).subscribe((own) => {
+      this.showShared(own);
+      // A field name the server forbids changing can keep another value public.
+      if (own.timeZone !== timeZone || own.hasUnreadableValue) {
+        this.error.set(
+          this.translate()('settings.profile.timeZone.notApplied'),
+        );
+      }
+    });
   }
 
   private showShared({ timeZone, hasUnreadableValue }: OwnTimeZone): void {
