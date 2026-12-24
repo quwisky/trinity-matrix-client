@@ -47,6 +47,8 @@ function setup(
     }),
     identityHashedLookup: vi.fn().mockResolvedValue([]),
     requestEmailToken: vi.fn().mockResolvedValue({ sid: 'sid1' }),
+    requestMsisdnToken: vi.fn().mockResolvedValue({ sid: 'sid2' }),
+    submitMsisdnToken: vi.fn().mockResolvedValue({ success: true }),
     bindThreePid: vi.fn().mockResolvedValue({}),
     unbindThreePid: vi.fn().mockResolvedValue({
       id_server_unbind_result: 'success',
@@ -455,7 +457,7 @@ describe('IdentityServerService token', () => {
 const PENDING = {
   accountId: ALICE,
   url: IS,
-  email: 'a@x.org',
+  address: 'a@x.org',
   sid: 'sid1',
   clientSecret: 'secret',
   sendAttempt: 1,
@@ -561,7 +563,7 @@ describe('IdentityServerService publish', () => {
   it('sends the link', async () => {
     const s = setup();
     expect(
-      await firstValueFrom(s.sendPublishLink(ALICE, IS, 'a@x.org')),
+      await firstValueFrom(s.sendPublishCheck(ALICE, IS, 'a@x.org')),
     ).toEqual({ kind: 'sent', pending: PENDING });
     expect(s.fake.requestEmailToken).toHaveBeenCalledWith(
       'a@x.org',
@@ -574,7 +576,7 @@ describe('IdentityServerService publish', () => {
 
   it('resends with the same secret and a higher attempt', async () => {
     const s = setup();
-    expect(await firstValueFrom(s.resendPublishLink(PENDING))).toEqual({
+    expect(await firstValueFrom(s.resendPublishCheck(PENDING))).toEqual({
       kind: 'sent',
       pending: { ...PENDING, sendAttempt: 2 },
     });
@@ -677,5 +679,73 @@ describe('IdentityServerService unpublish', () => {
       'a',
       'b',
     ]);
+  });
+});
+
+describe('IdentityServerService phone numbers', () => {
+  const PHONE = { ...PENDING, address: '36301234567', sid: 'sid2' };
+
+  it('looks a phone number up under its own medium', async () => {
+    const s = setup();
+    await firstValueFrom(s.findable(ALICE, IS, ['a@x.org', '36301234567']));
+    expect(s.fake.identityHashedLookup).toHaveBeenCalledWith(
+      [
+        ['a@x.org', 'email'],
+        ['36301234567', 'msisdn'],
+      ],
+      'is-token',
+    );
+  });
+
+  it('has the identity server text a code to the number in international form', async () => {
+    const s = setup();
+    const result = await firstValueFrom(
+      s.sendPublishCheck(ALICE, IS, '36301234567'),
+    );
+    expect(s.fake.requestMsisdnToken).toHaveBeenCalledWith(
+      '',
+      '+36301234567',
+      'secret',
+      1,
+      undefined,
+      'is-token',
+    );
+    expect(s.fake.requestEmailToken).not.toHaveBeenCalled();
+    expect(result).toEqual({ kind: 'sent', pending: PHONE });
+  });
+
+  it('submits the texted code with the identity token', async () => {
+    const s = setup();
+    expect(await firstValueFrom(s.submitPublishCode(PHONE, ' 1234 '))).toEqual({
+      kind: 'verified',
+    });
+    expect(s.fake.submitMsisdnToken).toHaveBeenCalledWith(
+      'sid2',
+      'secret',
+      '1234',
+      'is-token',
+    );
+  });
+
+  it('reports a code the server turns down as a wrong code', async () => {
+    const s = setup();
+    s.fake.submitMsisdnToken.mockRejectedValue(
+      new MatrixError({ errcode: 'M_NO_VALID_SESSION' }, 404),
+    );
+    expect(await firstValueFrom(s.submitPublishCode(PHONE, '0'))).toEqual({
+      kind: 'refused',
+      reason: 'wrong-code',
+    });
+    s.fake.submitMsisdnToken.mockResolvedValue({ success: false });
+    expect(await firstValueFrom(s.submitPublishCode(PHONE, '0'))).toEqual({
+      kind: 'refused',
+      reason: 'wrong-code',
+    });
+  });
+
+  it('unpublishes a phone number under its own medium', async () => {
+    const s = setup();
+    await firstValueFrom(s.unpublish(ALICE, IS, '36301234567'));
+    expect(s.fake.unbindThreePid).toHaveBeenCalledWith('msisdn', '36301234567');
   });
 });

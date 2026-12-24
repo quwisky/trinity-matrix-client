@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -30,10 +31,10 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import {
-  EmailAddressesWorkflow,
+  ContactAddressesWorkflow,
   IdentityServerService,
   type ContactAddress,
-  type EmailAddressesLoad,
+  type ContactAddressesLoad,
   type IdentityPolicy,
   type IdentityServerChoice,
   type IdentityServerRefused,
@@ -43,6 +44,10 @@ import {
   AddEmailDialogComponent,
   type AddEmailClosed,
 } from './add-email-dialog.component';
+import {
+  AddPhoneDialogComponent,
+  type AddPhoneClosed,
+} from './add-phone-dialog.component';
 import { IdentityServerRowComponent } from './identity-server-row.component';
 import { IdentityTermsDialogComponent } from './identity-terms-dialog.component';
 import { settingsTranslator } from '../../shared/settings-translator';
@@ -50,15 +55,16 @@ import {
   hostOf,
   identityRefusalMessage,
   refusalMessage,
+  shownAddress,
 } from './email-addresses.copy';
 import {
   PublishEmailDialogComponent,
   type PublishEmailClosed,
 } from './publish-email-dialog.component';
 
-type GroupState = { readonly kind: 'loading' } | EmailAddressesLoad;
+type GroupState = { readonly kind: 'loading' } | ContactAddressesLoad;
 
-/** The identity server in use and which of the account's emails it lets people find it by. */
+/** The identity server in use and which of the account's addresses it lets people find it by. */
 interface IdentityState {
   readonly choice: IdentityServerChoice;
   /** 'unknown' while the server wants its terms signed or can't answer; it may still list addresses. */
@@ -76,13 +82,20 @@ function foundState(
   return { published: 'unknown', failed: found.kind !== 'terms-needed' };
 }
 
-/** Settings › Account › Email addresses: list, add and remove the account's 3PIDs. */
+function allAddresses(
+  load: Extract<ContactAddressesLoad, { kind: 'loaded' }>,
+): string[] {
+  return load.addresses.map(({ address }) => address);
+}
+
+/** Settings › Account › Email addresses and Phone numbers: list, add and remove the account's 3PIDs. */
 @Component({
   selector: 'trn-email-addresses-group',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './email-addresses-group.component.html',
   providers: [provideTranslocoScope('settings')],
   imports: [
+    NgTemplateOutlet,
     TranslocoDirective,
     IdentityServerRowComponent,
     TrnButton,
@@ -92,7 +105,7 @@ function foundState(
   ],
 })
 export class EmailAddressesGroupComponent {
-  private readonly workflow = inject(EmailAddressesWorkflow);
+  private readonly workflow = inject(ContactAddressesWorkflow);
   private readonly identityServer = inject(IdentityServerService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly alert = inject(TrnAlertService);
@@ -103,6 +116,7 @@ export class EmailAddressesGroupComponent {
   private shownId = '';
 
   protected readonly hostOf = hostOf;
+  protected readonly shownAddress = shownAddress;
   /** What a screen reader hears about changes; toasts alone aren't reliably announced. */
   protected readonly announcement = signal('');
   protected readonly actionError = signal('');
@@ -121,12 +135,14 @@ export class EmailAddressesGroupComponent {
     () => this.busyAddresses().size > 0,
   );
   protected readonly server = computed(() => serverNameOf(this.accountId()));
-  /** What Turn off and Change unpublish first: when unsure, every email on the account. */
+  protected readonly emails = computed(() => this.addressesOf('email'));
+  protected readonly phones = computed(() => this.addressesOf('msisdn'));
+  /** What Turn off and Change unpublish first: when unsure, every address on the account. */
   protected readonly toUnpublish = computed(() => {
     const published = this.identity()?.published ?? [];
     const current = this.state();
     return published === 'unknown' && current.kind === 'loaded'
-      ? this.emailsOf(current)
+      ? allAddresses(current)
       : published === 'unknown'
         ? []
         : published;
@@ -194,15 +210,41 @@ export class EmailAddressesGroupComponent {
       });
   }
 
+  addPhone(): void {
+    const accountId = this.accountId();
+    this.surfaces
+      .open<AddPhoneClosed, AddPhoneDialogComponent>(AddPhoneDialogComponent, {
+        ariaDescribedBy: 'add-phone-body',
+        autoFocus: '[data-autofocus]',
+        inputs: { accountId },
+        dismissGuard: (dialog) => dialog?.canDismiss() ?? true,
+      })
+      .closed.pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe((result) => {
+        if (result?.kind !== 'added') return;
+        this.say(
+          this.translate()('settings.account.emails.added', {
+            email: result.number,
+          }),
+        );
+        if (this.accountId() === accountId) this.reloads.update((n) => n + 1);
+      });
+  }
+
   remove(address: ContactAddress): void {
     const accountId = this.accountId();
     const text = this.translate();
+    const shown = shownAddress(address.address);
     this.alert
       .confirm$({
         header: text('settings.account.emails.removeTitle', {
-          address: address.address,
+          address: shown,
         }),
-        message: text('settings.account.emails.removeBody'),
+        message: text(
+          address.medium === 'msisdn'
+            ? 'settings.account.phones.removeBody'
+            : 'settings.account.emails.removeBody',
+        ),
         confirmText: text('settings.account.emails.remove'),
         cancelText: text('settings.account.cancel'),
         variant: 'danger',
@@ -218,15 +260,15 @@ export class EmailAddressesGroupComponent {
             this.say(
               result.unbind !== 'no-support'
                 ? text('settings.account.emails.removed', {
-                    address: address.address,
+                    address: shown,
                   })
                 : choice?.kind === 'set'
                   ? text('settings.account.emails.removedStillFindable', {
-                      address: address.address,
+                      address: shown,
                       host: hostOf(choice.url),
                     })
                   : text('settings.account.emails.removedMayStillFindable', {
-                      address: address.address,
+                      address: shown,
                     }),
             );
             if (current) {
@@ -338,14 +380,14 @@ export class EmailAddressesGroupComponent {
             if (this.isPublished(address)) {
               const message = this.translate()(
                 'settings.account.emails.stillFindable',
-                { host: hostOf(url), email: address },
+                { host: hostOf(url), email: shownAddress(address) },
               );
               this.actionError.set(message);
               this.announcement.set(message);
             } else {
               this.say(
                 this.translate()('settings.account.emails.unpublished', {
-                  email: address,
+                  email: shownAddress(address),
                 }),
               );
             }
@@ -381,7 +423,7 @@ export class EmailAddressesGroupComponent {
         PublishEmailDialogComponent,
         {
           ariaDescribedBy: 'publish-email-body',
-          inputs: { accountId, url, email: address },
+          inputs: { accountId, url, address },
           dismissGuard: (dialog) => dialog?.canDismiss() ?? true,
         },
       )
@@ -391,7 +433,7 @@ export class EmailAddressesGroupComponent {
           if (result?.kind === 'published')
             this.say(
               this.translate()('settings.account.emails.published', {
-                email: address,
+                email: shownAddress(address),
               }),
             );
         }),
@@ -412,7 +454,7 @@ export class EmailAddressesGroupComponent {
     }
     const { choice } = identity;
     return this.identityServer
-      .findable(accountId, choice.url, this.emailsOf(current))
+      .findable(accountId, choice.url, allAddresses(current))
       .pipe(
         tap((found) => {
           if (this.accountId() !== accountId) return;
@@ -458,17 +500,16 @@ export class EmailAddressesGroupComponent {
     });
   }
 
-  private emailsOf(
-    load: Extract<EmailAddressesLoad, { kind: 'loaded' }>,
-  ): string[] {
-    return load.addresses
-      .filter(({ medium }) => medium === 'email')
-      .map(({ address }) => address);
+  private addressesOf(medium: ContactAddress['medium']): ContactAddress[] {
+    const current = this.state();
+    return current.kind === 'loaded'
+      ? current.addresses.filter((address) => address.medium === medium)
+      : [];
   }
 
   private loadIdentity(
     accountId: string,
-    load: Extract<EmailAddressesLoad, { kind: 'loaded' }>,
+    load: Extract<ContactAddressesLoad, { kind: 'loaded' }>,
   ): Observable<IdentityState | null> {
     this.identityError.set('');
     return this.identityServer.choice(accountId).pipe(
@@ -489,7 +530,7 @@ export class EmailAddressesGroupComponent {
           return of({ choice, published: [], failed: false });
         }
         return this.identityServer
-          .findable(accountId, choice.url, this.emailsOf(load))
+          .findable(accountId, choice.url, allAddresses(load))
           .pipe(
             map((found) => ({
               choice,

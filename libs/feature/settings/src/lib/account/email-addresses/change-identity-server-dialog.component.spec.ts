@@ -166,7 +166,7 @@ describe('ChangeIdentityServerDialogComponent', () => {
     expect(test.confirm$).toHaveBeenLastCalledWith({
       header: 'Change anyway?',
       message:
-        'vector.im may still let people find you by your email addresses.',
+        'vector.im may still let people find you by your email addresses and phone numbers.',
       confirmText: 'Change anyway',
       cancelText: 'Cancel',
     });

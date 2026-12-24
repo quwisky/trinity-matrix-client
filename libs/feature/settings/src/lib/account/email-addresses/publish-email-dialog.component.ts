@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { of, switchMap } from 'rxjs';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnDialogActions,
@@ -25,13 +26,19 @@ import {
 } from '@trinity/components/overlay';
 import {
   IdentityServerService,
+  mediumOf,
   type IdentityServerRefused,
   type PendingPublish,
-  type PublishLinkResult,
+  type PublishCheckResult,
   type PublishResult,
 } from '@trinity/data-access/contact-addresses';
 import { settingsTranslator } from '../../shared/settings-translator';
-import { hostOf, identityRefusalMessage } from './email-addresses.copy';
+import {
+  hostOf,
+  identityRefusalMessage,
+  shownAddress,
+} from './email-addresses.copy';
+import { VerifyCodeStepComponent } from './verify-code-step.component';
 import { VerifyLinkStepComponent } from './verify-link-step.component';
 
 /** What the publish dialog closes with once the identity server lists the address. */
@@ -39,7 +46,7 @@ export interface PublishEmailClosed {
   readonly kind: 'published';
 }
 
-/** Settings › Account › Email addresses: verify an address so an identity server can publish it. */
+/** Settings › Account: verify an email address or phone number so an identity server can publish it. */
 @Component({
   selector: 'trn-publish-email-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,6 +58,7 @@ export interface PublishEmailClosed {
     TrnDialogActions,
     TrnDialogDismiss,
     TrnDialogShellComponent,
+    VerifyCodeStepComponent,
     VerifyLinkStepComponent,
   ],
 })
@@ -66,9 +74,14 @@ export class PublishEmailDialogComponent implements OnInit {
   /** Fixed when the dialog opened, so a later account or server change cannot redirect it. */
   readonly accountId = input.required<string>();
   readonly url = input.required<string>();
-  readonly email = input.required<string>();
+  /** An email address, or a phone number as the homeserver lists it. */
+  readonly address = input.required<string>();
 
   protected readonly host = computed(() => hostOf(this.url()));
+  protected readonly isPhone = computed(
+    () => mediumOf(this.address()) === 'msisdn',
+  );
+  protected readonly shown = computed(() => shownAddress(this.address()));
   protected readonly pending = signal<PendingPublish | null>(null);
   protected readonly stopped = signal('');
   protected readonly notVerified = signal(false);
@@ -90,7 +103,7 @@ export class PublishEmailDialogComponent implements OnInit {
 
   ngOnInit(): void {
     this.identity
-      .sendPublishLink(this.accountId(), this.url(), this.email())
+      .sendPublishCheck(this.accountId(), this.url(), this.address())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         this.busy.set(false);
@@ -118,17 +131,35 @@ export class PublishEmailDialogComponent implements OnInit {
       .subscribe((result) => this.published(result, pending));
   }
 
+  /** Hands over the texted code, then publishes the number it verifies. */
+  publishWithCode(code: string): void {
+    const pending = this.pending();
+    if (this.busy() || !pending) return;
+    this.busy.set(true);
+    this.identity
+      .submitPublishCode(pending, code)
+      .pipe(
+        switchMap((check) =>
+          check.kind === 'verified'
+            ? this.identity.publish(pending)
+            : of(check),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => this.published(result, pending));
+  }
+
   resend(): void {
     const pending = this.pending();
     if (this.busy() || !pending) return;
     this.busy.set(true);
     this.identity
-      .resendPublishLink(pending)
+      .resendPublishCheck(pending)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => this.resentLink(result));
   }
 
-  private resentLink(result: PublishLinkResult): void {
+  private resentLink(result: PublishCheckResult): void {
     this.busy.set(false);
     if (result.kind === 'refused') {
       this.resent.set(false);

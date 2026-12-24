@@ -1,0 +1,149 @@
+<trn-dialog-shell
+  *transloco="let t; prefix: 'settings.account'"
+  [title]="title()"
+  size="md"
+  [closable]="step().kind !== 'working'"
+  [cancelText]="step().kind === 'stopped' ? t('close') : t('cancel')"
+  (closed)="close()"
+>
+  @switch (step().kind) {
+    @case ('number') {
+      <form
+        [formRoot]="numberForm"
+        (submit)="submitNumber()"
+        class="flex flex-col gap-4"
+      >
+        <p id="add-phone-body" class="m-0 text-sm text-muted-foreground">
+          {{ t('phones.numberBody') }}
+        </p>
+        <div class="flex flex-col gap-1">
+          <span id="add-phone-country-label" class="text-sm font-medium">{{
+            t('phones.countryLabel')
+          }}</span>
+          <trn-select
+            aria-labelledby="add-phone-country-label"
+            [options]="countries()"
+            [formField]="numberForm.country"
+            data-testid="add-phone-country"
+          />
+        </div>
+        <div>
+          <label trnLabel for="add-phone-input">{{
+            t('phones.numberLabel')
+          }}</label>
+          <input
+            trnInput
+            id="add-phone-input"
+            type="tel"
+            class="mt-1 w-full"
+            autocomplete="tel-national"
+            data-autofocus
+            [formField]="numberForm.number"
+            [explicitInvalid]="numberError() !== ''"
+            [aria-describedby]="numberError() !== '' ? 'add-phone-error' : null"
+            data-testid="add-phone-input"
+          />
+          <p
+            id="add-phone-error"
+            class="m-0 pt-1 text-13 text-danger"
+            aria-live="polite"
+            data-testid="add-phone-error"
+          >
+            {{ numberError() }}
+          </p>
+        </div>
+        <div trnDialogActions>
+          <button
+            trnBtn
+            trnDialogDismiss
+            type="button"
+            presentation="outline"
+            (click)="close()"
+            data-testid="add-phone-cancel"
+          >
+            {{ t('cancel') }}
+          </button>
+          <button
+            trnBtn
+            type="submit"
+            [disabled]="busy()"
+            data-testid="add-phone-submit"
+          >
+            {{ t('phones.sendCode') }}
+          </button>
+        </div>
+      </form>
+    }
+    @case ('code') {
+      <trn-verify-code-step
+        testIdPrefix="add-phone"
+        [body]="t('phones.codeBody', { number: sentNumber() })"
+        [busy]="busy()"
+        [resendWaitMs]="resendWaitMs()"
+        [continueWaitMs]="continueWaitMs()"
+        [resent]="resent()"
+        [error]="codeError()"
+        (submitted)="submitCode($event)"
+        (resend)="resend()"
+        (cancelled)="close()"
+      />
+    }
+    @case ('password') {
+      <trn-reauth-password-step
+        testIdPrefix="add-phone"
+        [body]="t('phones.passwordBody', { accountId: accountId() })"
+        [rejected]="passwordRejected()"
+        [rejectedMessage]="t('phones.passwordRejected')"
+        [submitLabel]="t('phones.submitLabel')"
+        (submitted)="submitPassword($event)"
+        (back)="back()"
+      />
+    }
+    @case ('browser') {
+      <trn-reauth-browser-step
+        testIdPrefix="add-phone"
+        [url]="browserUrl()"
+        [pending]="browserPending()"
+        [body]="t('reauth.browserBody', { server: server() })"
+        [pendingMessage]="t('reauth.browserPending', { server: server() })"
+        [doneLabel]="t('phones.doneLabel')"
+        (done)="confirmInBrowserDone()"
+        (back)="back()"
+      />
+    }
+    @case ('working') {
+      <p
+        id="add-phone-body"
+        role="status"
+        class="m-0 text-sm text-muted-foreground"
+        data-testid="add-phone-working"
+      >
+        {{ t('phones.workingTitle') }}
+      </p>
+    }
+    @case ('stopped') {
+      <div class="flex flex-col gap-4">
+        <p
+          id="add-phone-body"
+          class="m-0 text-sm"
+          aria-live="polite"
+          data-testid="add-phone-stopped"
+        >
+          {{ stoppedMessage() }}
+        </p>
+        <div trnDialogActions>
+          <button
+            trnBtn
+            trnDialogDismiss
+            type="button"
+            presentation="outline"
+            (click)="close()"
+            data-testid="add-phone-close"
+          >
+            {{ t('close') }}
+          </button>
+        </div>
+      </div>
+    }
+  }
+</trn-dialog-shell>

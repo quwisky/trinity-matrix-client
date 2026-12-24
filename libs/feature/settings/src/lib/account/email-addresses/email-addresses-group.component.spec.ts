@@ -10,17 +10,18 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import {
-  EmailAddressesWorkflow,
+  ContactAddressesWorkflow,
   IdentityServerService,
   type ContactAddress,
-  type EmailAddressesLoad,
-  type EmailRemoveResult,
+  type ContactAddressesLoad,
+  type ContactAddressRemoveResult,
   type IdentityServerChoice,
   type IdentityServerRefused,
 } from '@trinity/data-access/contact-addresses';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { AddEmailDialogComponent } from './add-email-dialog.component';
+import { AddPhoneDialogComponent } from './add-phone-dialog.component';
 import { ChangeIdentityServerDialogComponent } from './change-identity-server-dialog.component';
 import { EmailAddressesGroupComponent } from './email-addresses-group.component';
 import { IdentityServerRowComponent } from './identity-server-row.component';
@@ -32,10 +33,10 @@ const ADDRESS: ContactAddress = { medium: 'email', address: 'a@b.c' };
 const loaded = (
   addresses: readonly ContactAddress[],
   canChange = true,
-): EmailAddressesLoad => ({ kind: 'loaded', addresses, canChange });
+): ContactAddressesLoad => ({ kind: 'loaded', addresses, canChange });
 
 async function setup(
-  first: EmailAddressesLoad,
+  first: ContactAddressesLoad,
   kind: 'legacy' | 'oauth' = 'legacy',
   choice: IdentityServerChoice | IdentityServerRefused = { kind: 'none' },
   findable?: Observable<unknown>,
@@ -45,8 +46,8 @@ async function setup(
   let opened = 0;
   const confirmed = new Subject<boolean>();
   const workflow = {
-    load: vi.fn((): Observable<EmailAddressesLoad> => of(first)),
-    remove: vi.fn((): Observable<EmailRemoveResult> =>
+    load: vi.fn((): Observable<ContactAddressesLoad> => of(first)),
+    remove: vi.fn((): Observable<ContactAddressRemoveResult> =>
       of({ kind: 'removed', unbind: 'success' }),
     ),
   };
@@ -74,7 +75,7 @@ async function setup(
     inputs: { accountId: ALICE, accountKind: kind },
     providers: [
       provideI18nTesting(['common', 'settings']),
-      { provide: EmailAddressesWorkflow, useValue: workflow },
+      { provide: ContactAddressesWorkflow, useValue: workflow },
       { provide: IdentityServerService, useValue: identity },
       MockProvider(TrnSurfaceService, {
         open: vi.fn(() => {
@@ -123,7 +124,7 @@ describe('EmailAddressesGroupComponent', () => {
 
   it('lists addresses with a named Remove button each', async () => {
     const test = await setup(
-      loaded([ADDRESS, { medium: 'msisdn', address: '+4912345' }]),
+      loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]),
     );
 
     expect(test.workflow.load).toHaveBeenCalledWith(ALICE);
@@ -301,14 +302,14 @@ describe('EmailAddressesGroupComponent', () => {
     expect(test.workflow.load).toHaveBeenCalledTimes(1);
   });
 
-  it('loads the choice and the findable emails only for a set server on a legacy account', async () => {
+  it('loads the choice and every findable address for a set server on a legacy account', async () => {
     const set: IdentityServerChoice = {
       kind: 'set',
       url: 'https://vector.im',
       source: 'account',
     };
     const test = await setup(
-      loaded([ADDRESS, { medium: 'msisdn', address: '+4912345' }]),
+      loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]),
       'legacy',
       set,
     );
@@ -316,7 +317,7 @@ describe('EmailAddressesGroupComponent', () => {
     expect(test.identity.findable).toHaveBeenCalledWith(
       ALICE,
       'https://vector.im',
-      ['a@b.c'],
+      ['a@b.c', '4912345'],
     );
     expect(screen.getByTestId('identity-server-value').textContent).toBe(
       'vector.im',
@@ -508,7 +509,7 @@ describe('EmailAddressesGroupComponent findable switches', () => {
     const EMAILS = loaded([
       ADDRESS,
       { medium: 'email', address: 'd@e.f' },
-      { medium: 'msisdn', address: '+31600000000' },
+      { medium: 'msisdn', address: '31600000000' },
     ]);
     const readyWithTerms = async () => {
       const test = await setup(EMAILS, 'legacy', ACCOUNT, TERMS);
@@ -524,14 +525,14 @@ describe('EmailAddressesGroupComponent findable switches', () => {
       expect(screen.queryByTestId('findable-error')).toBeNull();
     });
 
-    it('unpublishes every email before turning off', async () => {
+    it('unpublishes every address before turning off', async () => {
       const test = await readyWithTerms();
       fireEvent.click(screen.getByTestId('identity-server-turn-off'));
 
       expect(test.alert.confirm$).toHaveBeenCalledWith(
         expect.objectContaining({
           message:
-            'Trinity will first stop vector.im from finding you by 2 addresses.',
+            'Trinity will first stop vector.im from finding you by 3 addresses.',
         }),
       );
       test.confirmed.next(true);
@@ -539,11 +540,11 @@ describe('EmailAddressesGroupComponent findable switches', () => {
       expect(test.identity.unpublishAll).toHaveBeenCalledWith(
         ALICE,
         'https://vector.im',
-        ['a@b.c', 'd@e.f'],
+        ['a@b.c', 'd@e.f', '31600000000'],
       );
     });
 
-    it('offers every email to unpublish before changing', async () => {
+    it('offers every address to unpublish before changing', async () => {
       const test = await readyWithTerms();
       fireEvent.click(screen.getByTestId('identity-server-change'));
 
@@ -553,7 +554,7 @@ describe('EmailAddressesGroupComponent findable switches', () => {
           inputs: {
             accountId: ALICE,
             current: 'https://vector.im',
-            published: ['a@b.c', 'd@e.f'],
+            published: ['a@b.c', 'd@e.f', '31600000000'],
           },
         }),
       );
@@ -583,7 +584,11 @@ describe('EmailAddressesGroupComponent findable switches', () => {
       PublishEmailDialogComponent,
       expect.objectContaining({
         ariaDescribedBy: 'publish-email-body',
-        inputs: { accountId: ALICE, url: 'https://vector.im', email: 'a@b.c' },
+        inputs: {
+          accountId: ALICE,
+          url: 'https://vector.im',
+          address: 'a@b.c',
+        },
       }),
     );
   });
@@ -834,16 +839,16 @@ describe('EmailAddressesGroupComponent findable switches', () => {
     expect(screen.queryByTestId('findable-error')).toBeNull();
   });
 
-  it('gives a phone number no switch', async () => {
+  it('gives a phone number its own switch', async () => {
     const test = await setup(
-      loaded([ADDRESS, { medium: 'msisdn', address: '+4912345' }]),
+      loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]),
       'legacy',
       ACCOUNT,
     );
     await settle(test);
 
     expect(screen.getByTestId('findable-0')).toBeTruthy();
-    expect(screen.queryByTestId('findable-1')).toBeNull();
+    expect(screen.getByTestId('findable-phone-0')).toBeTruthy();
   });
 
   it('opens the terms dialog focused on Not now, not Accept', async () => {
@@ -858,5 +863,69 @@ describe('EmailAddressesGroupComponent findable switches', () => {
     expect(vi.mocked(test.surfaces.open).mock.calls[0][1]?.autoFocus).toBe(
       '[data-autofocus]',
     );
+  });
+});
+
+describe('EmailAddressesGroupComponent phone numbers', () => {
+  it('lists phone numbers in their own group, apart from the emails', async () => {
+    await setup(loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]));
+
+    expect(screen.getByRole('heading', { name: 'Phone numbers' })).toBeTruthy();
+    expect(screen.queryByTestId('phone-numbers-empty')).toBeNull();
+    expect(screen.queryByTestId('email-addresses-empty')).toBeNull();
+  });
+
+  it('opens the add dialog and announces the added number', async () => {
+    const test = await setup(loaded([]));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add phone number' }));
+    expect(test.surfaces.open).toHaveBeenCalledWith(
+      AddPhoneDialogComponent,
+      expect.objectContaining({ inputs: { accountId: ALICE } }),
+    );
+    test.closed.next({ kind: 'added', number: '+49 12345' });
+    await test.fixture.whenStable();
+
+    expect(test.toast.show).toHaveBeenCalledWith('+49 12345 was added.');
+    expect(test.workflow.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('says what removing a number means', async () => {
+    const test = await setup(
+      loaded([{ medium: 'msisdn', address: '4912345' }]),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove +4912345' }));
+
+    expect(test.alert.confirm$).toHaveBeenCalledWith(
+      expect.objectContaining({
+        header: 'Remove +4912345?',
+        message: 'It will no longer be linked to your account.',
+      }),
+    );
+  });
+
+  it('hides the group when the server allows no changes and has no number', async () => {
+    await setup(loaded([ADDRESS], false));
+
+    expect(screen.queryByRole('heading', { name: 'Phone numbers' })).toBeNull();
+  });
+
+  it('still lists existing numbers, read-only, when the server allows no changes', async () => {
+    await setup(loaded([{ medium: 'msisdn', address: '4912345' }], false));
+
+    expect(screen.getByText('+4912345')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Add phone number' }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Remove +4912345' }),
+    ).toBeNull();
+  });
+
+  it('hides the group for an account its provider manages', async () => {
+    await setup(loaded([]), 'oauth');
+
+    expect(screen.queryByRole('heading', { name: 'Phone numbers' })).toBeNull();
   });
 });

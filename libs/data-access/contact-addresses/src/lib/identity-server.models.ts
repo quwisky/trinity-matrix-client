@@ -12,6 +12,7 @@ export type IdentityServerRefusal =
   | 'not-identity-server'
   | 'unreachable'
   | 'rate-limited'
+  | 'wrong-code'
   | 'account-unavailable'
   | 'failed';
 
@@ -39,13 +40,14 @@ export type TermsCheck =
 export interface PendingPublish {
   readonly accountId: string;
   readonly url: string;
-  readonly email: string;
+  /** An email address, or a phone number as the homeserver lists it. */
+  readonly address: string;
   readonly sid: string;
   readonly clientSecret: string;
   readonly sendAttempt: number;
 }
 
-export type PublishLinkResult =
+export type PublishCheckResult =
   | { readonly kind: 'sent'; readonly pending: PendingPublish }
   | IdentityServerRefused;
 

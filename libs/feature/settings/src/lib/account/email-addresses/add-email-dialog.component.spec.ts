@@ -3,9 +3,9 @@ import { Subject, of, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { TrnDialogRef } from '@trinity/components/overlay';
 import {
-  EmailAddressesWorkflow,
-  type EmailAddResult,
-  type EmailAddressStages,
+  ContactAddressesWorkflow,
+  type ContactAddressAddResult,
+  type ContactAddressStages,
   type EmailLinkResult,
   type PendingEmail,
 } from '@trinity/data-access/contact-addresses';
@@ -24,12 +24,12 @@ const PENDING: PendingEmail = {
 const SENT: EmailLinkResult = { kind: 'sent', pending: PENDING };
 
 async function setup() {
-  const confirmed = new Subject<EmailAddResult>();
-  let stages: EmailAddressStages | null = null;
+  const confirmed = new Subject<ContactAddressAddResult<PendingEmail>>();
+  let stages: ContactAddressStages | null = null;
   const workflow = {
     sendLink: vi.fn((): Observable<EmailLinkResult> => of(SENT)),
     resend: vi.fn((): Observable<EmailLinkResult> => of(SENT)),
-    add: vi.fn((_pending: PendingEmail, given: EmailAddressStages) => {
+    add: vi.fn((_pending: PendingEmail, given: ContactAddressStages) => {
       stages = given;
       return confirmed;
     }),
@@ -39,7 +39,7 @@ async function setup() {
     inputs: { accountId: ALICE },
     providers: [
       provideI18nTesting(['common', 'settings']),
-      { provide: EmailAddressesWorkflow, useValue: workflow },
+      { provide: ContactAddressesWorkflow, useValue: workflow },
       { provide: TrnDialogRef, useValue: { close, titleId: 't' } },
     ],
   });

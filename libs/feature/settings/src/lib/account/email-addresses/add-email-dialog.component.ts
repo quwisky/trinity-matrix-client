@@ -30,10 +30,10 @@ import {
   TrnDialogShellComponent,
 } from '@trinity/components/overlay';
 import {
-  EmailAddressesWorkflow,
-  type EmailAddressRefusal,
-  type EmailAddressRefused,
-  type EmailAddResult,
+  ContactAddressesWorkflow,
+  type ContactAddressRefusal,
+  type ContactAddressRefused,
+  type ContactAddressAddResult,
   type EmailLinkResult,
   type PendingEmail,
 } from '@trinity/data-access/contact-addresses';
@@ -63,7 +63,7 @@ export type AddEmailStep =
   | { readonly kind: 'working' }
   | {
       readonly kind: 'stopped';
-      readonly reason: EmailAddressRefusal;
+      readonly reason: ContactAddressRefusal;
       readonly retryAfterMs?: number;
     };
 
@@ -89,7 +89,7 @@ export type AddEmailStep =
   ],
 })
 export class AddEmailDialogComponent {
-  private readonly workflow = inject(EmailAddressesWorkflow);
+  private readonly workflow = inject(ContactAddressesWorkflow);
   private readonly ref = inject(TrnDialogRef, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -284,7 +284,7 @@ export class AddEmailDialogComponent {
   }
 
   private confirmed(
-    result: EmailAddResult,
+    result: ContactAddressAddResult<PendingEmail>,
     sent: Extract<AddEmailStep, { kind: 'sent' }>,
   ): void {
     this.busy.set(false);
@@ -331,7 +331,7 @@ export class AddEmailDialogComponent {
   /** Holds an action off for as long as a rate limit asks. */
   private waitOut(
     wait: WritableSignal<number>,
-    { reason, retryAfterMs }: EmailAddressRefused,
+    { reason, retryAfterMs }: ContactAddressRefused,
   ): void {
     if (reason !== 'rate-limited' || !retryAfterMs) return;
     wait.set(retryAfterMs);

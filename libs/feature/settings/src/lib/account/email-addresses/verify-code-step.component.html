@@ -1,0 +1,79 @@
+<form
+  *transloco="let t; prefix: 'settings.account'"
+  [formRoot]="codeForm"
+  (submit)="submit()"
+  class="flex flex-col gap-4"
+>
+  <p
+    [attr.id]="testIdPrefix() + '-body'"
+    class="m-0 text-sm text-muted-foreground"
+    [attr.data-testid]="testIdPrefix() + '-sent'"
+  >
+    {{ body() }}
+  </p>
+  <div>
+    <label trnLabel [for]="testIdPrefix() + '-code'">{{
+      t('phones.codeLabel')
+    }}</label>
+    <input
+      trnInput
+      [id]="testIdPrefix() + '-code'"
+      type="text"
+      inputmode="numeric"
+      class="mt-1 w-full"
+      autocomplete="one-time-code"
+      spellcheck="false"
+      [formField]="codeForm.code"
+      [explicitInvalid]="missing() || error() !== ''"
+      [aria-describedby]="testIdPrefix() + '-code-error'"
+      [attr.data-testid]="testIdPrefix() + '-code'"
+    />
+    <p
+      [attr.id]="testIdPrefix() + '-code-error'"
+      class="m-0 pt-1 text-13 text-danger"
+      aria-live="polite"
+      [attr.data-testid]="testIdPrefix() + '-code-error'"
+    >
+      {{ missing() ? t('phones.codeRequired') : error() }}
+    </p>
+  </div>
+  <p
+    class="m-0 text-13 text-muted-foreground"
+    aria-live="polite"
+    [attr.data-testid]="testIdPrefix() + '-resent'"
+  >
+    @if (resent()) {
+      {{ t('phones.resent') }}
+    }
+  </p>
+  <div trnDialogActions>
+    <button
+      trnBtn
+      trnDialogDismiss
+      type="button"
+      presentation="outline"
+      (click)="cancelled.emit()"
+      [attr.data-testid]="testIdPrefix() + '-cancel'"
+    >
+      {{ t('cancel') }}
+    </button>
+    <button
+      trnBtn
+      type="button"
+      presentation="outline"
+      [disabled]="busy() || resendWaitMs() > 0"
+      (click)="resend.emit()"
+      [attr.data-testid]="testIdPrefix() + '-resend'"
+    >
+      {{ t('emails.resend') }}
+    </button>
+    <button
+      trnBtn
+      type="submit"
+      [disabled]="busy() || continueWaitMs() > 0"
+      [attr.data-testid]="testIdPrefix() + '-continue'"
+    >
+      {{ t('continue') }}
+    </button>
+  </div>
+</form>

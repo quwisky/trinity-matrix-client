@@ -85,6 +85,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     component: AccountSectionComponent,
     parts: [
       { id: 'email-addresses', labelKey: 'settings.account.emails.title' },
+      { id: 'phone-numbers', labelKey: 'settings.account.phones.title' },
       { id: 'delete-account', labelKey: 'settings.account.delete.title' },
     ],
   },

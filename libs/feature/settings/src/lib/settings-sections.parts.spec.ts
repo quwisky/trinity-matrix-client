@@ -68,6 +68,10 @@ import { desktopBridgeFixture, render } from '@trinity/testing';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import {
+  ContactAddressesWorkflow,
+  IdentityServerService,
+} from '@trinity/data-access/contact-addresses';
 import { TranslocoService } from '@jsverse/transloco';
 import { NEVER, of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -151,6 +155,13 @@ const SETUPS: Record<string, () => Setup> = {
       }),
       MockProvider(TrnToastService),
       MockProvider(ExternalBrowserService),
+      // The phone group renders only once the addresses have loaded.
+      MockProvider(ContactAddressesWorkflow, {
+        load: () => of({ kind: 'loaded', addresses: [], canChange: true }),
+      }),
+      MockProvider(IdentityServerService, {
+        choice: () => of({ kind: 'none' } as const),
+      }),
       {
         provide: ACCOUNT_DELETION_LAUNCHER,
         useValue: { plan: () => of({ kind: 'in-app' } as const) },
