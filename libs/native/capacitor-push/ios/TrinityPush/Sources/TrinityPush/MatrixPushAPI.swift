@@ -110,23 +110,34 @@ public struct URLSessionMatrixPushAPI: MatrixPushAPI {
         guard let (bytes, response) = try? await session.bytes(for: request, delegate: RefusingRedirects()),
               let status = (response as? HTTPURLResponse)?.statusCode
         else { return .failed }
-        if status == 401 { return .unauthorized }
-        guard status == 200, response.expectedContentLength <= Int64(maxBodyBytes) else { return .failed }
+        if status == 401 {
+            // A locked account's token is still good: a refresh would spend the refresh token
+            // for another refusal. A body that cannot be read says nothing.
+            let errcode = await jsonObject(bytes, response, maxBodyBytes)?["errcode"] as? String
+            return errcode == "M_USER_LOCKED" ? .failed : .unauthorized
+        }
+        guard status == 200, let event = await jsonObject(bytes, response, maxBodyBytes) else { return .failed }
+        return .event(event)
+    }
+
+    /// The body as a JSON object; nil past the cap, when the load fails, or when it is not one.
+    private func jsonObject(
+        _ bytes: URLSession.AsyncBytes, _ response: URLResponse, _ maxBodyBytes: Int
+    ) async -> [String: Any]? {
+        guard response.expectedContentLength <= Int64(maxBodyBytes) else { return nil }
         // Read as a stream, so a body past the cap is dropped before it is held in memory.
         var data = Data()
         do {
             for try await byte in bytes {
-                if data.count == maxBodyBytes { return .failed }
+                if data.count == maxBodyBytes { return nil }
                 data.append(byte)
             }
         } catch {
-            return .failed
+            return nil
         }
         // Event JSON comes from any room member: see `isSafeToParse`.
-        guard isSafeToParse(data),
-              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        else { return .failed }
-        return .event(object)
+        guard isSafeToParse(data) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
     private func session(timeout: TimeInterval) -> URLSession? {

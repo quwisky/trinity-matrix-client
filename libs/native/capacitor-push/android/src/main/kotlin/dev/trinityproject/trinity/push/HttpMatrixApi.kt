@@ -67,7 +67,8 @@ class HttpMatrixApi : MatrixApi {
             connection.setRequestProperty("Authorization", "Bearer ${account.accessToken}")
             connection.setRequestProperty("Accept", "application/json")
             when (connection.responseCode) {
-                HttpURLConnection.HTTP_UNAUTHORIZED -> PushEventRead.Unauthorized
+                HttpURLConnection.HTTP_UNAUTHORIZED ->
+                    if (accountLocked(connection, deadline)) PushEventRead.Failed else PushEventRead.Unauthorized
                 HttpURLConnection.HTTP_OK ->
                     connection.inputStream.use { readCapped(it, deadline, maxBodyBytes) }
                         ?.let { PushEventRead.Event(JSONObject(it)) }
@@ -82,6 +83,20 @@ class HttpMatrixApi : MatrixApi {
             connection.disconnect()
         }
     }
+
+    /**
+     * Whether a 401 says the account is locked. Its token is still good, and a refresh would spend
+     * the refresh token for another refusal. A body that cannot be read says nothing.
+     */
+    private fun accountLocked(connection: HttpURLConnection, deadline: Deadline): Boolean =
+        try {
+            connection.errorStream?.use { readCapped(it, deadline, MAX_BODY_BYTES) }
+                ?.let { JSONObject(it).optString("errcode") } == M_USER_LOCKED
+        } catch (error: IOException) {
+            false
+        } catch (error: JSONException) {
+            false
+        }
 
     /**
      * Null past the cap or the deadline. `readTimeout` bounds one socket read only, so a homeserver
@@ -111,6 +126,7 @@ class HttpMatrixApi : MatrixApi {
             // set_presence: a sync without it marks the user online, whatever they chose.
             "/_matrix/client/v3/sync?timeout=0&set_presence=offline&filter=" +
                 URLEncoder.encode(FILTER, Charsets.UTF_8.name())
+        private const val M_USER_LOCKED = "M_USER_LOCKED"
         private const val READ_CHUNK_BYTES = 8 * 1024
     }
 }

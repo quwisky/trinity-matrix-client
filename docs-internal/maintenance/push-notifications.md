@@ -685,6 +685,7 @@ does not refresh again. These are the results, shared by both renderers through 
 | Read answers 401                               | `rotated`                                                                   | The text from one more read; "New message" if that read fails or answers 401            |
 | Read answers 401                               | `busy`, `transient`, `unavailable`, `refused` or `gone`                     | "New message"                                                                           |
 | Any other failed read                          | none                                                                        | "New message", no refresh                                                               |
+| Read answers 401 `M_USER_LOCKED`               | none                                                                        | "New message", no refresh: a locked account's token is still good                       |
 | Entry with no token (signed-out OAuth account) | none                                                                        | "Open Trinity to read this message", no read                                            |
 | Before first unlock (iOS)                      | none                                                                        | The gateway's alert as delivered: the keychain can't be read yet                        |
 

@@ -79,6 +79,19 @@ class HttpMatrixApiTest {
     }
 
     @Test
+    fun aLockedAccountsRefusalIsFailedSoNothingRefreshesItsToken() {
+        fun readAfter(body: String): PushEventRead {
+            respond(401, body)
+            return HttpMatrixApi().event(account(), "!r:hs", "\$e", Deadline.start()).also { server.removeContext("/") }
+        }
+
+        assertEquals(PushEventRead.Failed, readAfter("""{"errcode":"M_USER_LOCKED","soft_logout":true}"""))
+        assertEquals(PushEventRead.Unauthorized, readAfter("""{"errcode":"M_UNKNOWN_TOKEN","soft_logout":true}"""))
+        assertEquals(PushEventRead.Unauthorized, readAfter("<html>Unauthorized</html>"))
+        assertEquals(PushEventRead.Unauthorized, readAfter(""))
+    }
+
+    @Test
     fun aRejectedNameReadIsNoName() {
         respond(401, """{"errcode":"M_UNKNOWN_TOKEN"}""")
 

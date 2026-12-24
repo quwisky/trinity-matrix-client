@@ -175,6 +175,17 @@ final class URLSessionMatrixPushAPITests: XCTestCase {
         XCTAssertTrue(noAnswer.isFailed)
     }
 
+    func testALockedAccountsRefusalIsFailedSoNothingRefreshesItsToken() async {
+        StubURLProtocol.reset { _ in .init(401, #"{"errcode":"M_USER_LOCKED","soft_logout":true}"#) }
+        let locked = await api().event(account: account, roomId: "!r:hs", eventId: "$e", deadline: Date().addingTimeInterval(5))
+        XCTAssertTrue(locked.isFailed)
+        for body in [#"{"errcode":"M_UNKNOWN_TOKEN","soft_logout":true}"#, ""] {
+            StubURLProtocol.reset { _ in .init(401, body) }
+            let event = await api().event(account: account, roomId: "!r:hs", eventId: "$e", deadline: Date().addingTimeInterval(5))
+            XCTAssertTrue(event.isUnauthorized, body)
+        }
+    }
+
     /// A room member can send this, and JSONSerialization would die of it with a SIGBUS.
     func testADeeplyNestedEventFallsBackInsteadOfCrashing() async {
         StubURLProtocol.reset { _ in .init(200, String(repeating: #"{"a":"#, count: 20_000)) }
