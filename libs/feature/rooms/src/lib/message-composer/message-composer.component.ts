@@ -58,6 +58,7 @@ import { type KeepCaption, ComposerBatchSender } from './composer-batch-sender';
 import { ComposerAutocompletes } from './composer-autocompletes';
 import { ComposerDrafts, conversationOf } from './composer-drafts';
 import { ComposerFormatting } from './composer-formatting';
+import { type ComposerField } from './composer-field';
 import { composerPreview } from './composer-preview';
 import { roomsTranslator } from '../shared/rooms-translator';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -400,7 +401,7 @@ export class MessageComposerComponent {
   private readonly previewPanel =
     viewChild<ElementRef<HTMLElement>>('previewPanel');
   /** Caret reads, splices, focus and auto-grow — everything that touches the textarea. */
-  private readonly field: ComposerTextField;
+  private readonly field: ComposerField;
   private readonly composerDrafts: ComposerDrafts;
   private readonly fileInput =
     viewChild<ElementRef<HTMLInputElement>>('fileInput');
@@ -516,11 +517,7 @@ export class MessageComposerComponent {
       .subscribe();
     this.field = new ComposerTextField(this.textarea, this.text, this.injector);
     this.menus = new ComposerAutocompletes(this.emojiIndex, this.members, {
-      text: this.text,
-      caret: () => this.field.caret(),
-      replaceRange: (start, end, insert) =>
-        this.field.replaceRange(start, end, insert),
-      scrollIntoView: (id) => this.field.scrollSuggestionIntoView(id),
+      field: () => this.field,
       insertAtCursor: (text) => this.insertEmoji(text),
       commandContext: this.commandContext,
     });
@@ -607,9 +604,9 @@ export class MessageComposerComponent {
       leavePreview: () => this.previewing.set(false),
       autoGrow: () => this.field.autoGrow(),
       focusAtEnd: () => {
-        const el = this.textarea()?.nativeElement;
-        el?.focus();
-        el?.setSelectionRange(el.value.length, el.value.length);
+        const end = this.field.text().length;
+        this.field.focus();
+        this.field.select(end, end);
       },
     });
 
@@ -637,16 +634,13 @@ export class MessageComposerComponent {
 
     this.formatting = new ComposerFormatting(
       {
-        text: this.text,
+        field: () => this.field,
         previewing: this.previewing,
         composing: this.composing,
         editing: this.editing,
         context: this.formatContext,
-        textarea: this.textarea,
         previewPanel: this.previewPanel,
         shortcuts: this.shortcuts,
-        write: (result) => this.field.write(result),
-        autoGrow: () => this.field.autoGrow(),
         syncMenus: () => this.menus.sync(),
         typing: (hasText) => this.typing.emit(hasText),
       },
@@ -676,8 +670,7 @@ export class MessageComposerComponent {
     // Removing the focused text field would drop focus to <body>.
     effect(() => {
       if (!this.postUnavailableReason()) return;
-      const field = untracked(this.textarea)?.nativeElement;
-      if (field && field === document.activeElement) {
+      if (untracked(() => this.field.hasFocus())) {
         afterNextRender(() => this.unavailableNotice()?.nativeElement.focus(), {
           injector: this.injector,
         });
@@ -1166,10 +1159,8 @@ export class MessageComposerComponent {
    * is spaced off a touching word, which would otherwise keep it text on send.
    */
   insertEmoji(text: string, shortcode = false): void {
-    const el = this.textarea()?.nativeElement;
-    const value = this.text();
-    const start = el?.selectionStart ?? value.length;
-    const end = el?.selectionEnd ?? value.length;
+    const value = this.field.text();
+    const { start, end } = this.field.selection();
     const pad = (char: string | undefined) =>
       shortcode && SHORTCODE_JOINER.test(char ?? '') ? ' ' : '';
     const emoji = pad(value[start - 1]) + text + pad(value[end]);

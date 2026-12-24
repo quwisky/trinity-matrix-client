@@ -7,6 +7,7 @@ import {
 } from '@angular/core';
 import { isWebKit } from '@trinity/platform-native';
 import { type EditResult } from '@trinity/util/matrix';
+import { type ComposerField, type FieldSelection } from './composer-field';
 
 /**
  * The tallest the input grows before it scrolls.
@@ -73,23 +74,37 @@ function changedRange(
  * It deliberately does NOT know about the autocomplete menus or the typing indicator; those
  * are bookkeeping the composer does *around* an edit, and this only lands the edit.
  */
-export class ComposerTextField {
+export class ComposerTextField implements ComposerField {
   constructor(
     private readonly textarea: Signal<
       ElementRef<HTMLTextAreaElement> | undefined
     >,
-    private readonly text: WritableSignal<string>,
+    private readonly value: WritableSignal<string>,
     private readonly injector: Injector,
   ) {}
 
-  /** Caret offset in the textarea, or the end of the text when it isn't rendered. */
-  caret(): number {
-    return this.textarea()?.nativeElement.selectionStart ?? this.text().length;
+  text(): string {
+    return this.value();
+  }
+
+  selection(): FieldSelection {
+    const el = this.textarea()?.nativeElement;
+    const end = this.value().length;
+    return { start: el?.selectionStart ?? end, end: el?.selectionEnd ?? end };
+  }
+
+  select(start: number, end: number): void {
+    this.textarea()?.nativeElement.setSelectionRange(start, end);
   }
 
   /** Put the caret back in the box. */
   focus(): void {
     this.textarea()?.nativeElement.focus();
+  }
+
+  hasFocus(): boolean {
+    const el = this.textarea()?.nativeElement;
+    return !!el && el.ownerDocument.activeElement === el;
   }
 
   /**
@@ -110,7 +125,7 @@ export class ComposerTextField {
       }
       el.setSelectionRange(result.selectionStart, result.selectionEnd);
     }
-    this.text.set(result.text);
+    this.value.set(result.text);
     this.autoGrow();
     queueMicrotask(() => {
       const settled = this.textarea()?.nativeElement;
@@ -122,12 +137,12 @@ export class ComposerTextField {
 
   /** Replace text[start, end) with `insert`, then restore focus and the caret. */
   replaceRange(start: number, end: number, insert: string): void {
-    const value = this.text();
+    const value = this.value();
     const current = this.textarea()?.nativeElement;
     if (current?.value === value) {
       splice(current, start, end, insert);
     }
-    this.text.set(value.slice(0, start) + insert + value.slice(end));
+    this.value.set(value.slice(0, start) + insert + value.slice(end));
     queueMicrotask(() => {
       const el = this.textarea()?.nativeElement;
       const pos = start + insert.length;
@@ -183,16 +198,5 @@ export class ComposerTextField {
    */
   focusAfterRender(): void {
     afterNextRender(() => this.focus(), { injector: this.injector });
-  }
-
-  /**
-   * Keep the highlighted option in view: `aria-activedescendant` doesn't auto-scroll the
-   * listbox, and the result set can overflow the menu's max-height. `id` must be the one
-   * `ComposerSuggestionsComponent` stamps on the option.
-   */
-  scrollSuggestionIntoView(id: string): void {
-    queueMicrotask(() =>
-      document.getElementById(id)?.scrollIntoView?.({ block: 'nearest' }),
-    );
   }
 }
