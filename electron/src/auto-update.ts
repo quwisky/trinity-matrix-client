@@ -1,6 +1,7 @@
 import {
   app,
   autoUpdater as electronAutoUpdater,
+  dialog,
   ipcMain,
   Menu,
   Notification,
@@ -11,6 +12,7 @@ import {
   autoUpdater,
   type AppUpdater,
 } from 'electron-updater';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { appChannel, appIdentity } from './app-identity';
@@ -18,6 +20,7 @@ import { t } from './i18n';
 import { releaseChannel, type ReleaseChannel } from './release-channel';
 import {
   checkForUpdates,
+  showUpToDate,
   startUpdateChecks,
   updateChecksEnabled,
 } from './update-check';
@@ -27,7 +30,8 @@ import { getMainWindow, setQuitting } from './window';
  * Self-update for the installs that can replace themselves: the signed macOS app and the
  * Linux AppImage. A new version of the installed channel downloads in the background; the
  * Help menu and a notification then offer "Restart to Update". Nothing restarts the app
- * on its own, though a downloaded update also installs when the user quits.
+ * on its own, though a downloaded update also installs when the user quits. Help → Check
+ * for Updates… runs the same check and answers in dialogs.
  *
  * Every other install, a switched-off setting and any updater failure use the notice from
  * update-check.ts instead, which only links to the release page.
@@ -46,6 +50,11 @@ const CASK_TOKEN: Readonly<Record<ReleaseChannel, string>> = {
 };
 /** Homebrew's prefix on Apple Silicon and on Intel; a GUI app cannot ask `brew` for it. */
 const HOMEBREW_PREFIXES = ['/opt/homebrew', '/usr/local'];
+/**
+ * The agent Homebrew names in the quarantine attribute of a cask download, which it copies
+ * to every file of the app it installs.
+ */
+const HOMEBREW_QUARANTINE_AGENT = ';Homebrew Cask;';
 
 export const RESTART_TO_UPDATE_MENU_ID = 'restart-to-update';
 export const GET_AUTO_UPDATE_CHANNEL = 'trinity:host:v1:auto-update:get';
@@ -84,16 +93,52 @@ export function selfUpdates(install: Install): boolean {
   return true;
 }
 
+/** Where an install can show that Homebrew made it; the defaults read this machine. */
+export interface HomebrewTraces {
+  readonly exists: (file: string) => boolean;
+  /** HOMEBREW_PREFIX, which only an app started from a shell inherits. */
+  readonly prefix: string | undefined;
+  /** The running app bundle's quarantine attribute, '' without one. */
+  readonly quarantine: () => string;
+}
+
+/** The `.app` folder this process runs from: the executable is in its Contents/MacOS. */
+function appBundle(): string {
+  return path.resolve(process.execPath, '../../..');
+}
+
+function quarantineOf(file: string): string {
+  try {
+    return execFileSync(
+      '/usr/bin/xattr',
+      ['-p', 'com.apple.quarantine', file],
+      { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+  } catch {
+    return '';
+  }
+}
+
 /**
- * Homebrew keeps a Caskroom folder per installed cask. A custom Homebrew prefix is missed,
- * and that app then updates itself ahead of `brew upgrade`.
+ * Homebrew moves a cask's app to the Applications folder, so the app's own path says
+ * nothing. Two traces remain: a Caskroom folder per installed cask under Homebrew's prefix,
+ * and Homebrew's name in the app's quarantine attribute, which needs no prefix. An install
+ * under a custom prefix that also skipped quarantine (`--no-quarantine`, or a removed
+ * attribute) is missed, and that app then updates itself ahead of `brew upgrade`.
  */
 export function installedByHomebrew(
   channel: ReleaseChannel,
-  exists: (file: string) => boolean = fs.existsSync,
+  traces: Partial<HomebrewTraces> = {},
 ): boolean {
-  return HOMEBREW_PREFIXES.some((prefix) =>
-    exists(path.join(prefix, 'Caskroom', CASK_TOKEN[channel])),
+  const {
+    exists = fs.existsSync,
+    prefix = process.env['HOMEBREW_PREFIX'],
+    quarantine = () => quarantineOf(appBundle()),
+  } = traces;
+  return (
+    [...HOMEBREW_PREFIXES, ...(prefix ? [prefix] : [])].some((folder) =>
+      exists(path.join(folder, 'Caskroom', CASK_TOKEN[channel])),
+    ) || quarantine().includes(HOMEBREW_QUARANTINE_AGENT)
   );
 }
 
@@ -156,6 +201,8 @@ let downloadedFiles: readonly string[] = [];
 /** Set once electron-updater says the install has begun. */
 let installStarted = false;
 let checking: Promise<void> | undefined;
+/** The running check came from the Help menu, so its outcome is answered in a dialog. */
+let askedFromMenu = false;
 
 function thisInstall(): Install {
   const appImage = runsFromAppImage(process.env, process.execPath);
@@ -236,12 +283,32 @@ function announceReady(version: string): void {
   readyVersion = version;
   const item = restartMenuItem();
   if (item) item.visible = true;
+  if (askedFromMenu) {
+    // A notification can be switched off or suppressed by the OS; a menu click must answer.
+    askedFromMenu = false;
+    void offerRestart(version);
+    return;
+  }
   if (!Notification.isSupported()) return;
   readyNotification = new Notification({
     title: t('update.ready', { app: appIdentity().productName, version }),
     body: t('update.restartHint'),
   }).on('click', restartToUpdate);
   readyNotification.show();
+}
+
+async function offerRestart(version: string): Promise<void> {
+  const { response } = await dialog.showMessageBox({
+    type: 'info',
+    message: t('update.ready', {
+      app: appIdentity().productName,
+      version,
+    }),
+    buttons: [t('menu.restartToUpdate'), t('update.later')],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) restartToUpdate();
 }
 
 function configureUpdater(): AppUpdater {
@@ -282,18 +349,40 @@ function configureUpdater(): AppUpdater {
     electronAutoUpdater.on('error', () => {
       if (!awaitingSystemUpdater) return;
       awaitingSystemUpdater = null;
-      void checkForUpdates({ manual: false });
+      void announceFromNotice();
     });
   }
   return configured;
 }
 
+/** The notice instead of a download; a check from the Help menu gets the notice's dialogs. */
+function announceFromNotice(): Promise<void> {
+  const manual = askedFromMenu;
+  askedFromMenu = false;
+  return checkForUpdates({ manual });
+}
+
 /** Check and download with electron-updater; resolves once the outcome is known. */
 async function downloadUpdate(from: AppUpdater): Promise<void> {
   const result = await from.checkForUpdates();
-  if (!result?.downloadPromise) return;
-  const files = await result.downloadPromise;
+  if (!result?.downloadPromise) {
+    if (askedFromMenu) showUpToDate();
+    askedFromMenu = false;
+    return;
+  }
   const { version } = result.updateInfo;
+  if (askedFromMenu) {
+    // The download can take minutes, and until then nothing else would answer the click.
+    void dialog.showMessageBox({
+      type: 'info',
+      message: t('update.available', {
+        app: appIdentity().productName,
+        version,
+      }),
+      detail: t('update.downloading'),
+    });
+  }
+  const files = await result.downloadPromise;
   if (process.platform === 'darwin') {
     // The promise only says the system updater fetched the file.
     awaitingSystemUpdater = version;
@@ -315,7 +404,8 @@ function updaterTimeout(): Promise<never> {
 
 async function downloadOrAnnounce(): Promise<void> {
   if (updateReady()) return;
-  if (updater && downloadsAutomatically()) {
+  // A check from the Help menu downloads the update it finds, whatever the setting says.
+  if (updater && (askedFromMenu || downloadsAutomatically())) {
     try {
       await Promise.race([downloadUpdate(updater), updaterTimeout()]);
       return;
@@ -327,13 +417,27 @@ async function downloadOrAnnounce(): Promise<void> {
       );
     }
   }
-  await checkForUpdates({ manual: false });
+  await announceFromNotice();
 }
 
 /** Download a new version in the background, or fall back to the notice. One at a time. */
 function check(): Promise<void> {
   checking ??= downloadOrAnnounce().finally(() => (checking = undefined));
   return checking;
+}
+
+/**
+ * Help → Check for Updates…. An install that updates itself checks with its updater,
+ * downloads what it finds and offers the restart; every outcome is answered in a dialog.
+ * Any other install keeps the notice's own check.
+ */
+export async function checkForUpdatesFromMenu(): Promise<void> {
+  if (!updater) return checkForUpdates({ manual: true });
+  // One check at a time: a running one finishes first, and may already bring the update.
+  await checking;
+  if (readyVersion !== null) return offerRestart(readyVersion);
+  askedFromMenu = true;
+  await check();
 }
 
 function trusted(event: IpcMainInvokeEvent): boolean {

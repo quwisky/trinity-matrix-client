@@ -2,11 +2,11 @@ import { Menu, shell } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 import { appIdentity } from './app-identity';
 import {
+  checkForUpdatesFromMenu,
   RESTART_TO_UPDATE_MENU_ID,
   restartToUpdate,
   updateReady,
 } from './auto-update';
-import { checkForUpdates } from './update-check';
 import { t } from './i18n';
 
 /** What the application menu depends on at build time. */
@@ -109,7 +109,7 @@ export function buildMenu(options: MenuOptions): void {
         },
         {
           label: t('menu.checkForUpdates'),
-          click: () => void checkForUpdates({ manual: true }),
+          click: () => void checkForUpdatesFromMenu(),
         },
         { type: 'separator' },
         {

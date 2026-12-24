@@ -10,6 +10,7 @@
   "tray.quit": "Quit",
   "notification.test": "Test notification — desktop notifications are working.",
   "update.available": "{app} {version} is available",
+  "update.downloading": "It is downloading now. You'll be asked to restart when it's ready.",
   "update.openDownloadHint": "Click to open the download page.",
   "update.failed": "Couldn't check for updates.",
   "update.failedDetail": "Check your connection and try again later.",

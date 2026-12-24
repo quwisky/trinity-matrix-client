@@ -12,8 +12,8 @@ import { t } from './i18n';
  * whose download failed or was switched off. The app
  * asks GitHub Releases for the newest published release on its own channel — stable builds
  * only see stable releases, `-next` builds only see `-next` prereleases — and shows one OS
- * notification per new version, which opens that release's page. The Help menu runs the
- * same check on demand. Off in unpackaged builds and when TRINITY_DISABLE_UPDATE_CHECK=1.
+ * notification per new version, which opens that release's page. On these installs the Help
+ * menu runs the same check on demand. Off in unpackaged builds and when TRINITY_DISABLE_UPDATE_CHECK=1.
  */
 
 const RELEASES_URL =
@@ -166,6 +166,17 @@ function announce(release: AvailableRelease): void {
     .show();
 }
 
+/** The answer to a manual check that found nothing newer. */
+export function showUpToDate(): void {
+  void dialog.showMessageBox({
+    type: 'info',
+    message: t('update.latest', {
+      app: appIdentity().productName,
+      version: app.getVersion(),
+    }),
+  });
+}
+
 /**
  * Check GitHub Releases once. Automatic checks announce each new version once and fail
  * silently; a manual check always answers in a dialog: the new version, "up to date" or an error.
@@ -191,15 +202,7 @@ export async function checkForUpdates({
     return;
   }
   if (!release) {
-    if (manual) {
-      void dialog.showMessageBox({
-        type: 'info',
-        message: t('update.latest', {
-          app: appIdentity().productName,
-          version: app.getVersion(),
-        }),
-      });
-    }
+    if (manual) showUpToDate();
     return;
   }
   if (!manual && lastNotifiedVersion() === release.version) return;

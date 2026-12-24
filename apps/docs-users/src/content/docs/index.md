@@ -76,8 +76,10 @@ How a new version reaches you depends on how you installed Trinity:
 - **Windows and the Linux `.deb`:** a notification tells you about a new version and opens
   its download page. Install it over the version you have.
 
-**Help → Check for Updates…** looks for a new version at any time. Trinity and Trinity
-Next each follow only their own releases. Versions released before automatic updates
+**Help → Check for Updates…** looks for a new version at any time. Where Trinity updates
+itself, it downloads the new version right away, also while **Download updates
+automatically** is off, and asks you to restart when it is ready. Elsewhere it offers the
+download page. Trinity and Trinity Next each follow only their own releases. Versions released before automatic updates
 existed only notify you, so install the next version by hand once.
 
 ## Try Trinity Next {#trinity-next}

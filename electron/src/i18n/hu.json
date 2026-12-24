@@ -10,6 +10,7 @@
   "tray.quit": "Kilépés",
   "notification.test": "Tesztértesítés – az asztali értesítések működnek.",
   "update.available": "Elérhető: {app} {version}",
+  "update.downloading": "A letöltése folyamatban van. Ha elkészült, a program felajánlja az újraindítást.",
   "update.openDownloadHint": "Kattints a letöltési oldal megnyitásához.",
   "update.failed": "Nem sikerült frissítéseket keresni.",
   "update.failedDetail": "Ellenőrizd a kapcsolatot, és próbáld újra később.",
