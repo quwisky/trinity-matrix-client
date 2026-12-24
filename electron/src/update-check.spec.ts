@@ -30,6 +30,8 @@ const mocks = vi.hoisted(() => {
     FakeNotification,
     fetch: vi.fn(),
     openExternal: vi.fn(),
+    mainWindow: { current: null as { isVisible: () => boolean } | null },
+    quitting: { current: false },
     showMessageBox: vi.fn(() => Promise.resolve({ response: 0 })),
     app: {
       getVersion: vi.fn(() => '0.2.0'),
@@ -46,6 +48,10 @@ vi.mock('electron', () => ({
   net: { fetch: mocks.fetch },
   Notification: mocks.FakeNotification,
   shell: { openExternal: mocks.openExternal },
+}));
+vi.mock('./window', () => ({
+  getMainWindow: () => mocks.mainWindow.current,
+  quitRequested: () => mocks.quitting.current,
 }));
 vi.mock('./app-identity', () => ({
   appIdentity: () => mocks.identity.current,
@@ -90,6 +96,8 @@ beforeEach(() => {
   mocks.fetch.mockReset();
   mocks.openExternal.mockReset();
   mocks.showMessageBox.mockClear();
+  mocks.mainWindow.current = null;
+  mocks.quitting.current = false;
   mocks.app.getVersion.mockReturnValue('0.2.0');
   mocks.app.isPackaged = true;
   delete process.env.TRINITY_DISABLE_UPDATE_CHECK;
@@ -184,6 +192,30 @@ describe('checkForUpdates', () => {
       'Trinity 0.2.1 is available',
       'Trinity 0.2.2 is available',
     ]);
+  });
+
+  it.each([
+    ['on the main window while it shows', true],
+    ['on its own while the window is hidden', false],
+  ])('says it is up to date %s', async (_name, visible) => {
+    const win = { isVisible: () => visible };
+    mocks.mainWindow.current = win;
+    respond([]);
+    await checkForUpdates({ manual: true });
+    const latest = expect.objectContaining({
+      message: 'Trinity 0.2.0 is the latest version.',
+    });
+    expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(
+      ...(visible ? [win, latest] : [latest]),
+    );
+  });
+
+  it('opens no dialog once the app is quitting', async () => {
+    mocks.quitting.current = true;
+    respond([release('v0.2.1')]);
+    await checkForUpdates({ manual: true });
+    expect(mocks.showMessageBox).not.toHaveBeenCalled();
+    expect(mocks.openExternal).not.toHaveBeenCalled();
   });
 
   it('offers the release in a dialog, not a notification, on a manual check', async () => {

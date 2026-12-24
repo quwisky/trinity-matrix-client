@@ -1,12 +1,11 @@
 import {
   app,
   autoUpdater as electronAutoUpdater,
-  dialog,
   ipcMain,
   Menu,
   Notification,
 } from 'electron';
-import type { IpcMainInvokeEvent, MessageBoxOptions } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
 import {
   AppImageUpdater,
   autoUpdater,
@@ -17,6 +16,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { appChannel, appIdentity } from './app-identity';
 import { t } from './i18n';
+import { showMessage } from './message-box';
 import { releaseChannel, type ReleaseChannel } from './release-channel';
 import {
   checkForUpdates,
@@ -62,6 +62,8 @@ export const SET_AUTO_UPDATE_CHANNEL = 'trinity:host:v1:auto-update:set';
 const PREFS_FILE = 'auto-update.json';
 /** Far longer than any download: a check that never settles must not stop the next one. */
 const UPDATER_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+/** Far longer than macOS needs to check a bundle; after it a click checks afresh. */
+const HAND_OFF_PATIENCE_MS = 5 * 60 * 1000;
 
 export interface Install {
   readonly platform: NodeJS.Platform;
@@ -198,7 +200,13 @@ let readyNotification: Notification | undefined;
  * macOS: the version handed to the system updater, which has not accepted it yet.
  * `manual` when the Help menu asked for it, so the outcome is answered in a dialog.
  */
-let awaitingSystemUpdater: { version: string; manual: boolean } | null = null;
+let awaitingSystemUpdater: {
+  version: string;
+  manual: boolean;
+  since: number;
+} | null = null;
+/** The version a running check is downloading. */
+let downloadingVersion: string | null = null;
 /** Linux: the downloaded AppImage, which an install moves over the running one. */
 let downloadedFiles: readonly string[] = [];
 /** Set once electron-updater says the install has begun. */
@@ -206,6 +214,7 @@ let installStarted = false;
 let checking: Promise<void> | undefined;
 let menuCheck: Promise<void> | undefined;
 let restartOffer: Promise<void> | undefined;
+let manualNotice: Promise<void> | undefined;
 
 function thisInstall(): Install {
   if (install) return install;
@@ -288,14 +297,6 @@ export function restartToUpdate(): void {
   }
 }
 
-/** On the main window while it shows: an unparented box can block the whole app on macOS. */
-function showMessage(options: MessageBoxOptions) {
-  const win = getMainWindow();
-  return win?.isVisible()
-    ? dialog.showMessageBox(win, options)
-    : dialog.showMessageBox(options);
-}
-
 function announceReady(version: string, manual: boolean): void {
   if (readyVersion === version) return;
   readyVersion = version;
@@ -324,7 +325,10 @@ function offerRestart(version: string): Promise<void> {
     cancelId: 1,
   })
     .then(({ response }) => {
-      if (response === 0) restartToUpdate();
+      if (response !== 0) return;
+      restartToUpdate();
+      // The download had vanished, so the restart only forgot it: check again instead.
+      if (!updateReady()) void check(true);
     })
     .finally(() => (restartOffer = undefined));
   return restartOffer;
@@ -366,13 +370,42 @@ function configureUpdater(): AppUpdater {
       awaitingSystemUpdater = null;
       if (accepted) announceReady(accepted.version, accepted.manual);
     });
-    electronAutoUpdater.on('error', () => {
-      const refused = awaitingSystemUpdater;
+    const refused = (): void => {
+      const pending = awaitingSystemUpdater;
       awaitingSystemUpdater = null;
-      if (refused) void checkForUpdates({ manual: refused.manual });
-    });
+      if (pending) void announceFromNotice(pending.manual);
+    };
+    electronAutoUpdater.on('error', refused);
+    // It was offered an update, so finding none is a refusal too.
+    electronAutoUpdater.on('update-not-available', refused);
   }
   return configured;
+}
+
+/** Whether macOS is checking a bundle, and not for longer than it ever needs. */
+function handOffPending(): boolean {
+  return (
+    !!awaitingSystemUpdater &&
+    Date.now() - awaitingSystemUpdater.since < HAND_OFF_PATIENCE_MS
+  );
+}
+
+/** The notice's check. A manual one ends in a dialog, so it is neither awaited nor stacked. */
+function announceFromNotice(manual: boolean): Promise<void> {
+  if (!manual) return checkForUpdates({ manual: false });
+  manualNotice ??= checkForUpdates({ manual: true }).finally(
+    () => (manualNotice = undefined),
+  );
+  return Promise.resolve();
+}
+
+/** The download can take minutes, and until it ends nothing else would answer a click. */
+function showDownloading(version: string): void {
+  void showMessage({
+    type: 'info',
+    message: t('update.available', { app: appIdentity().productName, version }),
+    detail: t('update.downloading'),
+  });
 }
 
 /**
@@ -389,21 +422,15 @@ async function downloadUpdate(
     return;
   }
   const { version } = result.updateInfo;
-  if (manual) {
-    // The download can take minutes, and until then nothing else would answer the click.
-    void showMessage({
-      type: 'info',
-      message: t('update.available', {
-        app: appIdentity().productName,
-        version,
-      }),
-      detail: t('update.downloading'),
-    });
-  }
-  const files = await result.downloadPromise;
+  // Also for a click that is waiting for this background check to finish.
+  if (manual || menuCheck) showDownloading(version);
+  downloadingVersion = version;
+  const files = await result.downloadPromise.finally(
+    () => (downloadingVersion = null),
+  );
   if (process.platform === 'darwin') {
     // The promise only says the system updater can fetch the file.
-    awaitingSystemUpdater = { version, manual };
+    awaitingSystemUpdater = { version, manual, since: Date.now() };
     // With install-on-quit off electron-updater stops there, and nothing would ever be
     // ready. Its own quitAndInstall asks the system updater the same way.
     if (!from.autoInstallOnAppQuit) electronAutoUpdater.checkForUpdates();
@@ -424,7 +451,8 @@ function updaterTimeout(): Promise<never> {
 }
 
 async function downloadOrAnnounce(manual: boolean): Promise<void> {
-  if (updateReady()) return;
+  // macOS already checks a bundle: another run would only disturb it.
+  if (updateReady() || handOffPending()) return;
   // A check from the Help menu downloads the update it finds, whatever the setting says.
   if (updater && (manual || downloadsAutomatically())) {
     try {
@@ -438,9 +466,7 @@ async function downloadOrAnnounce(manual: boolean): Promise<void> {
       );
     }
   }
-  // A manual notice ends in a dialog, which must not hold back the next check.
-  if (manual) void checkForUpdates({ manual: true });
-  else await checkForUpdates({ manual: false });
+  await announceFromNotice(manual);
 }
 
 /** One check at a time. Only a `manual` one opens dialogs or downloads with the setting off. */
@@ -450,12 +476,16 @@ function check(manual = false): Promise<void> {
 }
 
 async function answerMenuCheck(): Promise<void> {
+  if (downloadingVersion) showDownloading(downloadingVersion);
   // A running check finishes first, and may already bring the update.
   await checking;
   if (readyVersion !== null) {
     void offerRestart(readyVersion);
-  } else if (awaitingSystemUpdater) {
+  } else if (awaitingSystemUpdater && handOffPending()) {
     // Already with the system updater: its answer now goes to this click.
+    if (!awaitingSystemUpdater.manual) {
+      showDownloading(awaitingSystemUpdater.version);
+    }
     awaitingSystemUpdater.manual = true;
   } else {
     await check(true);

@@ -146,6 +146,7 @@ vi.mock('./window', () => ({
     webContents: mocks.mainContents,
     isVisible: () => mocks.windowVisible.current,
   }),
+  quitRequested: () => false,
   setQuitting: mocks.setQuitting,
 }));
 
@@ -737,23 +738,113 @@ describe('Help → Check for Updates…', () => {
     expect(mocks.nativeCheck).not.toHaveBeenCalled();
   });
 
-  it('keeps later background checks silent and on the setting when macOS never answers', async () => {
+  it('leaves a bundle macOS is checking alone, and keeps its answer for the click', async () => {
     mocks.files.set(PREFS, JSON.stringify({ downloadAutomatically: false }));
     mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
     const { module, check, invoke } = await start('darwin');
     await module.checkForUpdatesFromMenu();
+
+    // Neither a scheduled check nor the setting switched on starts a second run.
+    await check();
+    invoke(SET, true);
+    await check();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(mocks.nativeCheck).toHaveBeenCalledTimes(1);
+    expect(mocks.notice).not.toHaveBeenCalled();
+
+    mocks.electronListeners.get('update-downloaded')?.();
+    expect(mocks.dialogs.at(-1)?.message).toBe(
+      'Trinity 1.3.0 is ready to install',
+    );
+  });
+
+  it('keeps later background checks silent and on the setting when macOS never answers', async () => {
+    vi.useFakeTimers();
+    mocks.files.set(PREFS, JSON.stringify({ downloadAutomatically: false }));
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module, check } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
     expect(mocks.dialogs).toHaveLength(1);
 
+    vi.advanceTimersByTime(5 * 60 * 1000);
     await check();
     expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
     expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: false });
-
-    // Switching the setting on checks at once, also without a dialog.
-    invoke(SET, true);
-    await check();
-    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
     expect(mocks.dialogs).toHaveLength(1);
-    expect(mocks.upToDate).not.toHaveBeenCalled();
+  });
+
+  it('checks afresh for a click once macOS has kept a bundle too long', async () => {
+    vi.useFakeTimers();
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(5 * 60 * 1000);
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it('on macOS treats "no update" from the system updater as a refusal', async () => {
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    mocks.electronListeners.get('update-not-available')?.();
+    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({ manual: true });
+
+    // Nothing is pending any more: the next click runs the updater again.
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells a click made during a background download that it is downloading', async () => {
+    mocks.files.set(FILE, '');
+    let finish: ((files: string[]) => void) | undefined;
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => ({
+      updateInfo: { version: '1.3.0' },
+      downloadPromise: new Promise<string[]>((resolve) => (finish = resolve)),
+    }));
+    const { module, check } = await start('linux', 'stable', appImage);
+    const scheduled = check();
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    expect(mocks.dialogs).toHaveLength(0);
+
+    const clicked = module.checkForUpdatesFromMenu();
+    expect(mocks.dialogs.map((entry) => entry.detail)).toEqual([
+      "It is downloading now. You'll be asked to restart when it's ready.",
+    ]);
+    finish?.([FILE]);
+    await Promise.all([scheduled, clicked]);
+    expect(mocks.dialogs.at(-1)?.message).toBe(
+      'Trinity 1.3.0 is ready to install',
+    );
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks again when the restart is chosen for a download that has vanished', async () => {
+    mocks.files.set(FILE, '');
+    mocks.autoUpdater.checkForUpdates.mockImplementation(async () => found());
+    mocks.dialogResponse.current = 0;
+    const { module, check } = await start('linux', 'stable', appImage);
+    await check();
+    mocks.files.delete(FILE);
+    await module.checkForUpdatesFromMenu();
+    await vi.waitFor(() =>
+      expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2),
+    );
+    expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('shows one failure notice however often the item is chosen', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mocks.autoUpdater.checkForUpdates.mockRejectedValue(new Error('offline'));
+    // The dialog stays open.
+    mocks.notice.mockReturnValueOnce(new Promise(() => undefined));
+    const { module } = await start('darwin');
+    await module.checkForUpdatesFromMenu();
+    await module.checkForUpdatesFromMenu();
+    expect(mocks.notice).toHaveBeenCalledOnce();
   });
 
   it('on macOS a second click while the system updater works starts no second run', async () => {
@@ -763,13 +854,16 @@ describe('Help → Check for Updates…', () => {
     await module.checkForUpdatesFromMenu();
     await module.checkForUpdatesFromMenu();
     expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
-    expect(mocks.dialogs).toHaveLength(0);
+    // Told once that it is on its way, however often the item is chosen.
+    expect(mocks.dialogs.map((entry) => entry.message)).toEqual([
+      'Trinity 1.3.0 is available',
+    ]);
 
     // The background download's answer now goes to the click: a dialog, no notification.
     mocks.electronListeners.get('update-downloaded')?.();
-    expect(mocks.dialogs.map((entry) => entry.message)).toEqual([
+    expect(mocks.dialogs.at(-1)?.message).toBe(
       'Trinity 1.3.0 is ready to install',
-    ]);
+    );
     expect(mocks.notifications).toHaveLength(0);
   });
 

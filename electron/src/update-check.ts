@@ -1,8 +1,9 @@
-import { app, dialog, net, Notification, shell } from 'electron';
+import { app, net, Notification, shell } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { appIdentity } from './app-identity';
 import { t } from './i18n';
+import { showMessage } from './message-box';
 
 /**
  * "A new version is available" notices for the desktop app.
@@ -168,7 +169,7 @@ function announce(release: AvailableRelease): void {
 
 /** The answer to a manual check that found nothing newer. */
 export function showUpToDate(): void {
-  void dialog.showMessageBox({
+  void showMessage({
     type: 'info',
     message: t('update.latest', {
       app: appIdentity().productName,
@@ -191,7 +192,7 @@ export async function checkForUpdates({
     release = newestRelease(app.getVersion(), await fetchReleases());
   } catch (error) {
     if (manual) {
-      void dialog.showMessageBox({
+      void showMessage({
         type: 'warning',
         message: t('update.failed'),
         detail: t('update.failedDetail'),
@@ -212,7 +213,7 @@ export async function checkForUpdates({
     return;
   }
   // A notification can be switched off or suppressed by the OS; a menu click must answer.
-  const { response } = await dialog.showMessageBox({
+  const { response } = await showMessage({
     type: 'info',
     message: availableText(release),
     buttons: [t('update.openDownloadPage'), t('update.later')],
