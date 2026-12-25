@@ -40,7 +40,7 @@ import {
   type ConversationTextSendRequest,
   type ConversationTextSender,
 } from './conversation-compose';
-import { shownContent } from './shields';
+import { editedContent, shownContent } from './shields';
 import { conversationDraftKey } from './conversation-draft-key';
 import { sendEdit } from './edit-echo';
 import { holdUntilSettled } from './waiting-draft';
@@ -58,7 +58,7 @@ class MatrixConversationTextSender implements ConversationTextSender {
   // Its emoticons() map is filled only while the rooms page subscribes run(); else it is empty.
   private readonly packs = inject(ImagePackEditorService);
   private readonly drafts = inject(DraftStoreService);
-  /** Txn ids of sends not settled yet, which may have no echo while a reply target loads. */
+  /** Txn ids of sends not settled yet, which may have no echo while a reply or edit target loads. */
   private readonly inFlight = new Set<string>();
 
   send(request: ConversationTextSendRequest): ConversationTextSendOperation {
@@ -148,7 +148,7 @@ class MatrixConversationTextSender implements ConversationTextSender {
       outcome,
       cancel: () => {
         if (settled) return false;
-        // Nothing has been sent while the markdown engine or the reply target is still loading.
+        // Nothing has been sent while the markdown engine or the reply or edit target is loading.
         if (loadingMarkdown || fetchingTarget) {
           settled = true;
           if (held) this.drafts.releaseWaiting(draftKey, txnId);
@@ -282,14 +282,12 @@ class MatrixConversationTextSender implements ConversationTextSender {
           target,
         );
       case 'edit':
-        // Sent without what it replaces, an edit of a spoiler would go out unhidden.
-        if (!target) throw new Error('The edited message cannot be read.');
         return editMessageContent(
           request.intent.eventId,
           request.body,
           render(request.body),
           mentions,
-          shownContent(target),
+          editedContent(target),
         );
     }
   }
@@ -347,8 +345,9 @@ async function fetchRoomEvent(
 }
 
 /**
- * `eventId` from the server, decrypted; undefined when the server names another room for
- * it. Rejects when the request fails, so a caller can tell why.
+ * `eventId` from the server, decrypted, as is the latest edit the server sends with it;
+ * undefined when the server names another room for it. Rejects when the request fails, so a
+ * caller can tell why.
  */
 export async function requestRoomEvent(
   client: MatrixClient,
@@ -361,7 +360,10 @@ export async function requestRoomEvent(
     ...raw,
     room_id: roomId,
   });
-  if (event.isEncrypted()) await client.decryptEventIfNeeded(event);
+  const latestEdit = event.replacingEvent();
+  for (const encrypted of [event, latestEdit]) {
+    if (encrypted?.isEncrypted()) await client.decryptEventIfNeeded(encrypted);
+  }
   return event;
 }
 

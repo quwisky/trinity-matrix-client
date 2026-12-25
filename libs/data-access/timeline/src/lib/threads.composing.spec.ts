@@ -210,6 +210,20 @@ describe('ThreadsService', () => {
       });
     });
 
+    it('sends no edit of a thread message that failed to decrypt', async () => {
+      const { svc, sent, room } = openedThread();
+      Object.assign(room.findEventById('$r1') as object, {
+        isEncrypted: () => true,
+        isDecryptionFailure: () => true,
+      });
+
+      await expect(
+        firstValueFrom(svc.editInThread('$r1', 'the gardener did it')),
+      ).rejects.toThrow();
+
+      expect(sent).toHaveLength(0);
+    });
+
     it('sends no edit of a thread message it cannot read, and fails it', async () => {
       const { svc, sent, client } = openedThread();
       const offline = new Error('offline');

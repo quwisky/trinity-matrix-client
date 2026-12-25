@@ -40,11 +40,11 @@ import {
 import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import {
   resolveShieldsInto,
+  editedContent,
   resolvedShields,
   shieldKey,
   shieldsToCheck,
   TrustRechecks,
-  shownContent,
   shownShield,
   shownSubject,
   unencryptedShieldFor,
@@ -620,14 +620,12 @@ export class ThreadsService {
             : from(requestRoomEvent(client, roomId, messageId))
         ).pipe(
           switchMap((edited) => {
-            // Sent without what it replaces, an edit of a spoiler would go out unhidden.
-            if (!edited) throw new Error('The edited message cannot be read.');
             const content = editMessageContent(
               messageId,
               text,
               renderMarkdown(text, this.packs.emoticons()),
               mentions,
-              shownContent(edited),
+              editedContent(edited),
             );
             const txnId = client.makeTxnId();
             return from(

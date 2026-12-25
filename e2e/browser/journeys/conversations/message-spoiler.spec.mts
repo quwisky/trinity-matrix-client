@@ -12,7 +12,12 @@ import {
   waitForSent,
   type HomeserverSession,
 } from '../../../support/app.mts';
-import { apiLogin, registerUser } from '../../../support/account.mts';
+import {
+  apiLogin,
+  passwordLogin,
+  registerUser,
+} from '../../../support/account.mts';
+import { createEncryptedRoom } from '../../support/encryption-journey.mts';
 import {
   seedFormattedRoom,
   sendMessage,
@@ -328,5 +333,40 @@ test.describe('Editing a spoiler', () => {
     } finally {
       await peerContext.close();
     }
+  });
+
+  // An edit is refused when the message it replaces is not decrypted: a message this device
+  // just sent, and its own edit after that, must never count as one.
+  test('edits its own spoiler twice in an encrypted room, hidden each time', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const user = `spoiler-e2ee-${testResourceId('run')}`;
+    const roomName = `Spoiler e2ee ${testResourceId('room')}`;
+    await registerUser(request, user, `${user}-pass`);
+    const account = await passwordLogin(request, hs, user, `${user}-pass`);
+    await createEncryptedRoom(request, hs, account, roomName);
+    await login(page, { available: true, hs, user, pass: `${user}-pass` });
+    await openRoom(page, roomName);
+
+    const composer = page.getByTestId('composer-input');
+    await composer.fill('/spoiler the butler did it');
+    await composer.press('Enter');
+    const row = page.locator('.scroll .msg[data-mid]', {
+      has: page.locator('.mx-spoiler'),
+    });
+    await waitForSent(row.first());
+
+    for (const edited of ['the gardener did it', 'the cook did it']) {
+      await clickRowMenuItem(row.first(), page.getByTestId('msg-edit'));
+      await composer.fill(edited);
+      await composer.press('Enter');
+      const spoiler = row.first().locator('.mx-spoiler');
+      await expect(spoiler).toHaveText(edited, { timeout: 15_000 });
+      await expect(spoiler).not.toHaveClass(/is-revealed/);
+      await expect(row.first().getByTestId('msg-edited')).toBeVisible();
+    }
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
   });
 });

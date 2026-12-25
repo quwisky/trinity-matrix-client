@@ -510,6 +510,99 @@ describe('MatrixConversationTextSender', () => {
     });
   });
 
+  const editOf = (eventId: string) => ({
+    key: KEY,
+    body: 'the gardener did it',
+    mentions: [],
+    intent: { kind: 'edit', eventId } as const,
+  });
+  const fetchedRaw = (content: object) =>
+    ({
+      event_id: '$trimmed',
+      room_id: KEY.roomId,
+      type: 'm.room.message',
+      sender: KEY.accountId,
+      origin_server_ts: 1,
+      content,
+    }) as never;
+
+  it('hides the edit of a fetched message whose latest, encrypted edit made it a spoiler', async () => {
+    const { sender, client } = setup();
+    const relation = { rel_type: 'm.replace', event_id: '$trimmed' };
+    const latest = new MatrixEvent({
+      event_id: '$edit',
+      room_id: KEY.roomId,
+      type: 'm.room.message',
+      sender: KEY.accountId,
+      content: {
+        msgtype: 'm.text',
+        body: '* the butler did it',
+        'm.new_content': {
+          msgtype: 'm.text',
+          body: 'the butler did it',
+          formatted_body:
+            '<span data-mx-spoiler="why">the butler did it</span>',
+        },
+      },
+    });
+    latest.makeEncrypted(
+      'm.room.encrypted',
+      { algorithm: 'm.megolm.v1.aes-sha2', 'm.relates_to': relation },
+      '',
+      '',
+    );
+    // As the SDK's mapper does: the edit the server bundles replaces the event.
+    client.getEventMapper.mockReturnValue((raw: Partial<IEvent>) => {
+      const event = new MatrixEvent(raw);
+      event.makeReplaced(latest);
+      return event;
+    });
+    client.fetchRoomEvent.mockResolvedValueOnce(
+      fetchedRaw({ msgtype: 'm.text', body: 'the butler did it' }),
+    );
+
+    await firstValueFrom(sender.send(editOf('$trimmed')).outcome);
+
+    expect(client.decryptEventIfNeeded).toHaveBeenCalledWith(latest);
+    expect(client.sendMessage.mock.calls[0][1]).toMatchObject({
+      'm.new_content': {
+        formatted_body:
+          '<span data-mx-spoiler="why">the gardener did it</span>',
+      },
+    });
+  });
+
+  it('sends no edit of a fetched message it cannot decrypt', async () => {
+    const { sender, client } = setup();
+    client.fetchRoomEvent.mockResolvedValueOnce({
+      ...(fetchedRaw({
+        algorithm: 'm.megolm.v1.aes-sha2',
+        ciphertext: 'x',
+      }) as object),
+      type: 'm.room.encrypted',
+    } as never);
+
+    await expect(
+      firstValueFrom(sender.send(editOf('$trimmed')).outcome),
+    ).resolves.toEqual({ kind: 'rejected', retryable: true });
+
+    expect(client.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('sends no edit of a loaded message that is not decrypted', async () => {
+    const { sender, client, original } = setup();
+    Object.assign(original, {
+      isEncrypted: () => true,
+      getClearContent: () => null,
+    });
+
+    await expect(
+      firstValueFrom(sender.send(editOf('$original')).outcome),
+    ).resolves.toEqual({ kind: 'rejected', retryable: true });
+
+    expect(client.sendMessage).not.toHaveBeenCalled();
+  });
+
   it('sends no edit of a message it cannot read, which may be a spoiler', async () => {
     const { sender, client } = setup({ fetched: 'failed' });
 
