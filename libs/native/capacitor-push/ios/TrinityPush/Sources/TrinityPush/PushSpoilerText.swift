@@ -10,14 +10,20 @@ import Foundation
 enum PushSpoilerText {
     private static let marker = "data-mx-spoiler"
 
+    /// The longest HTML the scan reads, in UTF-16 units: far past a message someone wrote.
+    private static let maxHtmlLength = 16_384
+
     // ASCII classes and no case folding, so ICU and java.util.regex (Kotlin) read them alike.
-    // Each pattern is linear: a possessive quantifier never gives back what it took. They are
-    // constants, so no `try!` can fail at run time.
+    // Each pattern is linear: every quantifier is possessive, so none gives back what it took,
+    // and a search either starts where a `<` or `&` stands or is held to one place (`\A`, `\G`).
+    // They are constants, so no `try!` can fail at run time.
     private static let space = #"[ \t\n\f\r]"#
     private static let attribute =
-        #"[ \t\n\f\r]+([^ \t\n\f\r"'<>=/]+)(?:[ \t\n\f\r]*=[ \t\n\f\r]*(?:"([^"]*)"|'([^']*)'|([^ \t\n\f\r"'<>=]+)))?"#
-    private static let tagPattern = try! NSRegularExpression(pattern: "<(/?)([A-Za-z][A-Za-z0-9-]*)([^<>]*+)>")
-    private static let attributePattern = try! NSRegularExpression(pattern: attribute)
+        #"[ \t\n\f\r]++([^ \t\n\f\r"'<>=/]++)(?:[ \t\n\f\r]*+=[ \t\n\f\r]*+(?:"([^"]*+)"|'([^']*+)'|([^ \t\n\f\r"'<>=]++)))?+"#
+    private static let tagPattern = try! NSRegularExpression(pattern: "<(/?)([A-Za-z][A-Za-z0-9-]*+)([^<>]*+)>")
+
+    /// One attribute after another from the start: `\G` holds each to where the last one ended.
+    private static let attributePattern = try! NSRegularExpression(pattern: #"\G"# + attribute)
 
     /// Everything between a tag's name and its `>`: a `>` inside a quoted value does not fit.
     private static let attributesPattern = try! NSRegularExpression(
@@ -26,12 +32,12 @@ enum PushSpoilerText {
 
     /// A character reference, or a `&` or `<` that is none and no tag (no first group).
     private static let referencePattern = try! NSRegularExpression(
-        pattern: "&(#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]*);|[&<]"
+        pattern: "&(#[0-9]{1,7}+|#[xX][0-9A-Fa-f]{1,6}+|[A-Za-z][A-Za-z0-9]*+);|[&<]"
     )
 
     /// How a rich-reply fallback opens: `> <@user:server> …`, or `> * <@user:server> …`.
     private static let replyFallbackStart = try! NSRegularExpression(
-        pattern: #"\A> (?:\* )?<@[^> \t\n\f\r:]+:[^> \t\n\f\r]+>"#
+        pattern: #"\A> (?:\* )?<@[^> \t\n\f\r:]++:[^> \t\n\f\r]++>"#
     )
 
     /// The quote of a reply: not text the timeline shows.
@@ -52,7 +58,9 @@ enum PushSpoilerText {
 
     /// The text of `content`, or nil when it has none. An edit is read from its new content.
     static func of(_ content: [String: Any], text: PushText) -> String? {
-        let edited = content["m.new_content"] as? [String: Any]
+        let relation = content["m.relates_to"] as? [String: Any]
+        let edits = (relation?["rel_type"] as? String) == "m.replace"
+        let edited = edits ? (content["m.new_content"] as? [String: Any]) : nil
         let message = edited ?? content
         if let html = message["formatted_body"] as? String, mentionsMarker(html) {
             return labelled(html, text: text)
@@ -61,9 +69,10 @@ enum PushSpoilerText {
         if edited != nil, let outer = content["formatted_body"] as? String, mentionsMarker(outer) {
             return text.spoiler
         }
-        // An edit event's own body opens with `* `, which hides a reply's quote from the strip.
-        let body = (message["body"] as? String) ?? (content["body"] as? String)
-        return body.map(stripReplyFallback)
+        guard let body = (message["body"] as? String) ?? (content["body"] as? String) else { return nil }
+        // An edit does not say whether the message it replaces was a reply, and a quote may hold a spoiler.
+        let reply = edits || relation?["m.in_reply_to"] is [String: Any]
+        return reply ? stripReplyFallback(body) : body
     }
 
     /// Whether `html` names the attribute anywhere, in any ASCII case: a cheap test, no parsing.
@@ -72,10 +81,11 @@ enum PushSpoilerText {
     }
 
     /// `html`, which names the spoiler attribute, as text with each spoiler labelled. The label
-    /// alone when the markup cannot be followed or no element turns out to be a spoiler: the
+    /// alone when it is too long, cannot be followed or no element turns out to be a spoiler: the
     /// plain body is never shown instead, since it may hold what the scan missed.
     private static func labelled(_ html: String, text: PushText) -> String {
         let source = html as NSString
+        if source.length > maxHtmlLength { return text.spoiler }
         var shown = ""
         var open: [String] = []
         // How many elements were open when the hidden one (a spoiler or the reply quote) opened.

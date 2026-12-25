@@ -79,16 +79,26 @@ class PushRenderRulesTest {
         )
     }
 
-    /** The scan is one pass: a pattern that rescanned a run of spaces took 12 s on this input. */
+    /**
+     * Each of these took seconds while a pattern of the scan rescanned a run: 12 s, 6 s and 20 s.
+     * Past its length limit the scan is skipped, so this also holds for patterns not yet written.
+     */
     @Test(timeout = 1000)
-    fun aLongRunOfSpacesInASpoilerMessageIsReadInLinearTime() {
-        val html = "<span data-mx-spoiler>x</span>" + " ".repeat(60_000) + "\nend"
-        val content = JSONObject().put("msgtype", "m.text").put("body", "x").put("formatted_body", html)
-        val event = JSONObject().put("type", "m.room.message").put("content", content)
-        assertEquals(
-            "Spoiler\nend",
-            PushRenderRules.render(event, HandoffRoom("Team", false, false), null, "Alice", text = PushText.ENGLISH).body,
+    fun aLongRunInASpoilerMessageIsReadInLinearTime() {
+        val spoiler = "<span data-mx-spoiler>x</span>"
+        val long = listOf(
+            spoiler + " ".repeat(60_000) + "\nend",
+            "data-mx-spoiler<" + "a".repeat(60_000),
+            spoiler + "<span a" + " ".repeat(60_000) + ">y</span>",
         )
+        for (html in long) {
+            val content = JSONObject().put("msgtype", "m.text").put("body", "x").put("formatted_body", html)
+            val event = JSONObject().put("type", "m.room.message").put("content", content)
+            assertEquals(
+                "Spoiler",
+                PushRenderRules.render(event, HandoffRoom("Team", false, false), null, "Alice", text = PushText.ENGLISH).body,
+            )
+        }
     }
 
     /** The resolvers default to [PushText.ENGLISH] in JVM tests; the app reads the resources. */

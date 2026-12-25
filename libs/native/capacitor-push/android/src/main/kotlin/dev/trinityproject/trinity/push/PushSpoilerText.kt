@@ -14,22 +14,28 @@ import org.json.JSONObject
 internal object PushSpoilerText {
     private const val MARKER = "data-mx-spoiler"
 
+    /** The longest HTML the scan reads, in UTF-16 units: far past a message someone wrote. */
+    private const val MAX_HTML_LENGTH = 16_384
+
     // ASCII classes and no case folding, so java.util.regex and ICU (Swift) read them alike.
-    // Each pattern is linear: a possessive quantifier never gives back what it took.
+    // Each pattern is linear: every quantifier is possessive, so none gives back what it took,
+    // and a search either starts where a `<` or `&` stands or is held to one place (`\A`, `\G`).
     private const val SPACE = """[ \t\n\f\r]"""
     private const val ATTRIBUTE =
-        """[ \t\n\f\r]+([^ \t\n\f\r"'<>=/]+)(?:[ \t\n\f\r]*=[ \t\n\f\r]*(?:"([^"]*)"|'([^']*)'|([^ \t\n\f\r"'<>=]+)))?"""
-    private val TAG = Regex("<(/?)([A-Za-z][A-Za-z0-9-]*)([^<>]*+)>")
-    private val ATTRIBUTE_PATTERN = Regex(ATTRIBUTE)
+        """[ \t\n\f\r]++([^ \t\n\f\r"'<>=/]++)(?:[ \t\n\f\r]*+=[ \t\n\f\r]*+(?:"([^"]*+)"|'([^']*+)'|([^ \t\n\f\r"'<>=]++)))?+"""
+    private val TAG = Regex("<(/?)([A-Za-z][A-Za-z0-9-]*+)([^<>]*+)>")
+
+    /** One attribute after another from the start: `\G` holds each to where the last one ended. */
+    private val ATTRIBUTE_PATTERN = Regex("""\G$ATTRIBUTE""")
 
     /** Everything between a tag's name and its `>`: a `>` inside a quoted value does not fit. */
     private val ATTRIBUTES = Regex("""\A(?:$ATTRIBUTE)*+$SPACE*+/?\z""")
 
     /** A character reference, or a `&` or `<` that is none and no tag (no first group). */
-    private val REFERENCE = Regex("&(#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]*);|[&<]")
+    private val REFERENCE = Regex("&(#[0-9]{1,7}+|#[xX][0-9A-Fa-f]{1,6}+|[A-Za-z][A-Za-z0-9]*+);|[&<]")
 
     /** How a rich-reply fallback opens: `> <@user:server> …`, or `> * <@user:server> …`. */
-    private val REPLY_FALLBACK_START = Regex("""\A> (?:\* )?<@[^> \t\n\f\r:]+:[^> \t\n\f\r]+>""")
+    private val REPLY_FALLBACK_START = Regex("""\A> (?:\* )?<@[^> \t\n\f\r:]++:[^> \t\n\f\r]++>""")
 
     /** The quote of a reply: not text the timeline shows. */
     private const val REPLY = "mx-reply"
@@ -51,7 +57,9 @@ internal object PushSpoilerText {
 
     /** The text of [content], or null when it has none. An edit is read from its new content. */
     fun of(content: JSONObject, text: PushText): String? {
-        val edited = content.optJSONObject("m.new_content")
+        val relation = content.optJSONObject("m.relates_to")
+        val edits = relation?.let { PushRenderRules.stringOrNull(it, "rel_type") } == "m.replace"
+        val edited = if (edits) content.optJSONObject("m.new_content") else null
         val message = edited ?: content
         val html = PushRenderRules.stringOrNull(message, "formatted_body")
         if (html != null && mentionsMarker(html)) return labelled(html, text)
@@ -59,9 +67,12 @@ internal object PushSpoilerText {
         if (edited != null && PushRenderRules.stringOrNull(content, "formatted_body")?.let(::mentionsMarker) == true) {
             return text.spoiler
         }
-        // An edit event's own body opens with `* `, which hides a reply's quote from the strip.
-        val body = PushRenderRules.stringOrNull(message, "body") ?: PushRenderRules.stringOrNull(content, "body")
-        return body?.let(::stripReplyFallback)
+        val body = PushRenderRules.stringOrNull(message, "body")
+            ?: PushRenderRules.stringOrNull(content, "body")
+            ?: return null
+        // An edit does not say whether the message it replaces was a reply, and a quote may hold a spoiler.
+        val reply = edits || relation?.optJSONObject("m.in_reply_to") != null
+        return if (reply) stripReplyFallback(body) else body
     }
 
     /** Whether [html] names the attribute anywhere, in any ASCII case: a cheap test, no parsing. */
@@ -69,10 +80,11 @@ internal object PushSpoilerText {
 
     /**
      * [html], which names the spoiler attribute, as text with each spoiler labelled. The label
-     * alone when the markup cannot be followed or no element turns out to be a spoiler: the
+     * alone when it is too long, cannot be followed or no element turns out to be a spoiler: the
      * plain body is never shown instead, since it may hold what the scan missed.
      */
     private fun labelled(html: String, text: PushText): String {
+        if (html.length > MAX_HTML_LENGTH) return text.spoiler
         val shown = StringBuilder()
         val open = ArrayList<String>()
         // How many elements were open when the hidden one (a spoiler or the reply quote) opened.

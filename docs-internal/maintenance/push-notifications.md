@@ -626,12 +626,14 @@ limit and Unicode `White_Space` trimming) pinned by
 XCTest both run. The rules hide a spoiler as the app does (`spoilerSafeText` in
 `libs/util/matrix`): the text of a `data-mx-spoiler` element in `formatted_body` (that of
 `m.new_content` for an edit) reads "Spoiler" or "Spoiler: reason", the text around it stays, and
-the plain-text reply fallback quote is left out. `PushSpoilerText` (Kotlin and Swift, kept line
+the plain-text fallback quote of a reply (an event with `m.in_reply_to`, or an edit, which does
+not say whether it replaces a reply) is left out. `PushSpoilerText` (Kotlin and Swift, kept line
 for line) reads the HTML without a parser, in one pass. Once a `formatted_body` names
-`data-mx-spoiler`, the plain body is never shown: markup the scan cannot follow (an element outside
+`data-mx-spoiler`, the plain body is never shown: HTML longer than 16,384 UTF-16 units, markup the scan cannot follow (an element outside
 the Matrix list, a tag closed out of order, a `>` inside an attribute value, an unknown character
-reference, a bare `<`), or no element it can read as a spoiler, shows the label alone. An edit is
-read from `m.new_content` only. A custom emoji in a spoiler message is left out.
+reference, a bare `<`), or no element it can read as a spoiler, shows the label alone. An edit
+(`m.relates_to.rel_type` `m.replace`) is read from `m.new_content` only; on any other event
+`m.new_content` is not read. A custom emoji in a spoiler message is left out.
 A push for an account the store does not know keeps the gateway's
 "Trinity" / "New message". For an OAuth account the renderers refresh the token themselves
 when they need one, through the native refresher the app uses, and the table below says what
