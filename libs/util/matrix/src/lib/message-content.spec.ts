@@ -398,7 +398,7 @@ describe('mentions in content builders', () => {
       '**waves**',
       renderMarkdown('**waves**'),
       [],
-      original,
+      { msgtype: original },
     );
 
     expect(content).toMatchObject({
@@ -409,6 +409,54 @@ describe('mentions in content builders', () => {
         body: '**waves**',
         formatted_body: expect.stringContaining('<strong>waves</strong>'),
       },
+    });
+  });
+
+  it.each([
+    ['<span data-mx-spoiler>the butler did it</span>', 'data-mx-spoiler'],
+    [
+      '<span data-mx-spoiler="the &quot;ending&quot;">the butler did it</span>',
+      'data-mx-spoiler="the &quot;ending&quot;"',
+    ],
+  ])('an edit of the spoiler %s stays hidden', (html, attribute) => {
+    const text = 'the butler did it! <b>*really*</b>';
+    const content = editMessageContent('$m', text, renderMarkdown(text), [], {
+      msgtype: 'm.text',
+      body: 'the butler did it',
+      format: 'org.matrix.custom.html',
+      formatted_body: html,
+    });
+
+    // As `/spoiler` sends it: the text as typed, not read as markdown.
+    const hidden = `<span ${attribute}>the butler did it! &lt;b&gt;*really*&lt;/b&gt;</span>`;
+    expect(content).toMatchObject({
+      format: 'org.matrix.custom.html',
+      formatted_body: `* ${hidden}`,
+      'm.new_content': {
+        body: text,
+        format: 'org.matrix.custom.html',
+        formatted_body: hidden,
+      },
+    });
+  });
+
+  it.each([
+    'the twist: <span data-mx-spoiler>she lives</span>',
+    '<span data-mx-spoiler>she</span> <span data-mx-spoiler>lives</span>',
+    '<p><span data-mx-spoiler>she lives</span></p><p>really</p>',
+  ])('an edit of %s, only a part of it a spoiler, is sent as typed', (html) => {
+    const content = editMessageContent(
+      '$m',
+      'she dies',
+      renderMarkdown('she dies'),
+      [],
+      { msgtype: 'm.text', body: 'she lives', formatted_body: html },
+    );
+
+    expect(content['m.new_content']).toEqual({
+      msgtype: 'm.text',
+      body: 'she dies',
+      'm.mentions': {},
     });
   });
 

@@ -1,3 +1,4 @@
+import { escapeHtml, escapeInlineText } from './message-linkify';
 import { stripReplyFallbackText } from './reply-fallback';
 
 /** Words a hidden spoiler where its text would stand: "Spoiler", or that with its reason. */
@@ -48,6 +49,30 @@ export function hasSpoiler(
   content: Readonly<Record<string, unknown>>,
 ): boolean {
   return spoilerHtmlOf(content) !== null;
+}
+
+/** `text` as one spoiler, as `/spoiler` sends it: as typed, never read as markdown. */
+export function spoilerHtml(text: string, reason = ''): string {
+  const attribute = reason
+    ? `data-mx-spoiler="${escapeHtml(reason)}"`
+    : 'data-mx-spoiler';
+  return `<span ${attribute}>${escapeInlineText(text)}</span>`;
+}
+
+/**
+ * The reason of a message that is one spoiler and nothing else, as `/spoiler` sends it: `''`
+ * when it gives none. Null for any other message, one only partly hidden included.
+ */
+export function wholeSpoilerReason(
+  content: Readonly<Record<string, unknown>>,
+): string | null {
+  const html = content['formatted_body'];
+  if (typeof html !== 'string' || !SPOILER_ATTRIBUTE.test(html)) return null;
+  const { childNodes, firstElementChild: only } =
+    new DOMParser().parseFromString(html, 'text/html').body;
+  return childNodes.length === 1 && only?.matches('span[data-mx-spoiler]')
+    ? only.getAttribute('data-mx-spoiler')
+    : null;
 }
 
 /**

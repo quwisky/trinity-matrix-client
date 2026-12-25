@@ -288,7 +288,7 @@ class MatrixConversationTextSender implements ConversationTextSender {
           request.body,
           render(request.body),
           mentions,
-          edited && shownContent(edited)['msgtype'],
+          edited && shownContent(edited),
         );
       }
     }

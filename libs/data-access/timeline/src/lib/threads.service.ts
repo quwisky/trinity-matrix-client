@@ -615,7 +615,7 @@ export class ThreadsService {
           text,
           renderMarkdown(text, this.packs.emoticons()),
           mentions,
-          edited && shownContent(edited)['msgtype'],
+          edited && shownContent(edited),
         );
         const txnId = client.makeTxnId();
         return from(

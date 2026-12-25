@@ -9,7 +9,12 @@ import {
 import { renderMarkdown, type RenderedMarkdown } from './markdown-render';
 import { mentionsBlock, mentionsRoom } from './mentions-block';
 import { escapeHtml, escapeInlineText } from './message-linkify';
-import { type SpoilerLabel, spoilerSafeText } from './spoiler-text';
+import {
+  type SpoilerLabel,
+  spoilerHtml,
+  spoilerSafeText,
+  wholeSpoilerReason,
+} from './spoiler-text';
 import { displayContent } from './replacement';
 
 /**
@@ -221,20 +226,26 @@ export function locationMessageContent(
  * `m.mentions` appears both at the top level and in `m.new_content`: the nested copy is
  * effective, the top-level one stops legacy body rules firing on the `* …` fallback.
  *
- * `original` is the msgtype of the message being edited: an emote or a notice stays one.
+ * `original` is the content of the message being edited, as its row shows it: an emote or a
+ * notice stays one, and a message that is one spoiler stays hidden under the same reason.
+ * The edit box holds its plain text, so `markdown` alone would send that unhidden.
  */
 export function editMessageContent(
   messageId: string,
   text: string,
-  md: RenderedMarkdown,
+  markdown: RenderedMarkdown,
   mentions: Mention[] = [],
-  original?: unknown,
+  original: Readonly<Record<string, unknown>> = {},
 ) {
+  const reason = wholeSpoilerReason(original);
+  const md =
+    reason === null
+      ? markdown
+      : { formatted: true, html: spoilerHtml(text, reason) };
   const rich = md.html !== '' && (md.formatted || mentions.length > 0);
+  const sent = original['msgtype'];
   const msgtype =
-    original === MsgType.Emote || original === MsgType.Notice
-      ? original
-      : MsgType.Text;
+    sent === MsgType.Emote || sent === MsgType.Notice ? sent : MsgType.Text;
   return {
     msgtype,
     body: `* ${text}`,
