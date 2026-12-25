@@ -132,17 +132,14 @@ headers = {
   X-Frame-Options = "SAMEORIGIN"
 }
 
-# Everything except content-hashed JS and CSS (`-` and eight characters before the
-# extension) revalidates. In header rules (not rewrites) `*` and `?` also match `/`.
+# Everything except content-hashed JS and CSS revalidates. The first rule covers every
+# other file type we ship; the second covers JS and CSS names that do not end in `-` and
+# eight hash characters. In header rules (not rewrites) `*` and `?` also match `/`.
 [[advanced.headers]]
-source = "/*[!s]"
+source = "/*{[!s],.mjs}"
 headers.Cache-Control = "no-cache"
 [[advanced.headers]]
-source = "*[!-]????????.{js,css}"
-headers.Cache-Control = "no-cache"
-# Too short for the rule above.
-[[advanced.headers]]
-source = "/katex.css"
+source = "*{[!-]????????,[!A-Za-z0-9_-],[!A-Za-z0-9_-]?,[!A-Za-z0-9_-]??,[!A-Za-z0-9_-]???,[!A-Za-z0-9_-]????,[!A-Za-z0-9_-]?????,[!A-Za-z0-9_-]??????,[!A-Za-z0-9_-]???????}.{js,css}"
 headers.Cache-Control = "no-cache"
 
 [[advanced.headers]]

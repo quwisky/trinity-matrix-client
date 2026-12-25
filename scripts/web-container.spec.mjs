@@ -253,6 +253,18 @@ describe('container host configuration', () => {
     expect(config).toContain('source = "/rooms/**/*.*"');
     // Header rules also apply to 404s, so a long lifetime here would cache missing files.
     expect(config).not.toMatch(/max-age|immutable/);
+    // Without these rules the server's own lifetimes apply to unhashed files.
+    const unhashed = [
+      '[!-]????????',
+      ...Array.from(
+        { length: 8 },
+        (_, length) => '[!A-Za-z0-9_-]' + '?'.repeat(length),
+      ),
+    ].join(',');
+    for (const source of ['/*{[!s],.mjs}', `*{${unhashed}}.{js,css}`])
+      expect(config).toContain(
+        `source = "${source}"\nheaders.Cache-Control = "no-cache"`,
+      );
   });
 
   it('rewrites every literal application route to the shell and smoke-tests it', () => {
