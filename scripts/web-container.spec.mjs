@@ -228,7 +228,7 @@ describe('container host configuration', () => {
       'compression = true',
       'compression-static = false',
       'security-headers = false',
-      'cache-control-headers = false',
+      'cache-control-headers = true',
       'directory-listing = false',
       'health = true',
       'Content-Security-Policy = "frame-ancestors \'none\'"',
@@ -251,9 +251,8 @@ describe('container host configuration', () => {
     );
     expect(callFrameHeaders).toContain('X-Frame-Options = "SAMEORIGIN"');
     expect(config).toContain('source = "/rooms/**/*.*"');
-    expect(config).toContain(
-      'source = "/*-' + '[A-Za-z0-9_-]'.repeat(8) + '.{js,css}"',
-    );
+    // Header rules also apply to 404s, so a long lifetime here would cache missing files.
+    expect(config).not.toMatch(/max-age|immutable/);
   });
 
   it('rewrites every literal application route to the shell and smoke-tests it', () => {
