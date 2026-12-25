@@ -79,6 +79,28 @@ class PushRenderRulesTest {
         )
     }
 
+    /**
+     * Each of these took seconds while a pattern of the scan rescanned a run: 12 s, 6 s and 20 s.
+     * Past its length limit the scan is skipped, so this also holds for patterns not yet written.
+     */
+    @Test(timeout = 1000)
+    fun aLongRunInASpoilerMessageIsReadInLinearTime() {
+        val spoiler = "<span data-mx-spoiler>x</span>"
+        val long = listOf(
+            spoiler + " ".repeat(60_000) + "\nend",
+            "data-mx-spoiler<" + "a".repeat(60_000),
+            spoiler + "<span a" + " ".repeat(60_000) + ">y</span>",
+        )
+        for (html in long) {
+            val content = JSONObject().put("msgtype", "m.text").put("body", "x").put("formatted_body", html)
+            val event = JSONObject().put("type", "m.room.message").put("content", content)
+            assertEquals(
+                "Spoiler",
+                PushRenderRules.render(event, HandoffRoom("Team", false, false), null, "Alice", text = PushText.ENGLISH).body,
+            )
+        }
+    }
+
     /** The resolvers default to [PushText.ENGLISH] in JVM tests; the app reads the resources. */
     @Test
     fun theEnglishTextEqualsTheStringResources() {
@@ -101,6 +123,8 @@ class PushRenderRulesTest {
                 "trinity_push_sent_file" to english.sentFile,
                 "trinity_push_shared_location" to english.sharedLocation,
                 "trinity_push_sent_sticker" to english.sentSticker,
+                "trinity_push_spoiler" to english.spoiler,
+                "trinity_push_spoiler_reason" to english.spoilerReason,
             ),
             resources,
         )

@@ -9,6 +9,8 @@
 "trinity_push_sent_file" = "fájlt küldött";
 "trinity_push_shared_location" = "tartózkodási helyet osztott meg";
 "trinity_push_sent_sticker" = "matricát küldött";
+"trinity_push_spoiler" = "Spoiler";
+"trinity_push_spoiler_reason" = "Spoiler: %@";
 "trinity_share_saved_title" = "Mentve a Trinity számára";
 "trinity_share_failed_title" = "A Trinity ezt nem tudta átvenni";
 "trinity_share_saved_message" = "A szoba kiválasztásához nyisd meg a Trinityt.";
