@@ -40,7 +40,7 @@ import {
   type ConversationTextSendRequest,
   type ConversationTextSender,
 } from './conversation-compose';
-import { shownContent } from './shields';
+import { editedContent, shownContent } from './shields';
 import { conversationDraftKey } from './conversation-draft-key';
 import { sendEdit } from './edit-echo';
 import { holdUntilSettled } from './waiting-draft';
@@ -58,7 +58,7 @@ class MatrixConversationTextSender implements ConversationTextSender {
   // Its emoticons() map is filled only while the rooms page subscribes run(); else it is empty.
   private readonly packs = inject(ImagePackEditorService);
   private readonly drafts = inject(DraftStoreService);
-  /** Txn ids of sends not settled yet, which may have no echo while a reply target loads. */
+  /** Txn ids of sends not settled yet, which may have no echo while a reply or edit target loads. */
   private readonly inFlight = new Set<string>();
 
   send(request: ConversationTextSendRequest): ConversationTextSendOperation {
@@ -94,7 +94,7 @@ class MatrixConversationTextSender implements ConversationTextSender {
         error: () => (loadingMarkdown = false),
       }),
       switchMap(() =>
-        this.replyTarget(client, room, request, (fetching) => {
+        this.target(client, room, request, (fetching) => {
           fetchingTarget = fetching;
         }),
       ),
@@ -148,7 +148,7 @@ class MatrixConversationTextSender implements ConversationTextSender {
       outcome,
       cancel: () => {
         if (settled) return false;
-        // Nothing has been sent while the markdown engine or the reply target is still loading.
+        // Nothing has been sent while the markdown engine or the reply or edit target is loading.
         if (loadingMarkdown || fetchingTarget) {
           settled = true;
           if (held) this.drafts.releaseWaiting(draftKey, txnId);
@@ -238,19 +238,19 @@ class MatrixConversationTextSender implements ConversationTextSender {
   }
 
   /**
-   * The event a reply quotes. A reply can outlive its target in memory: the compose intent
-   * survives the handle, whose retirement trims the room's older history, and a draft
-   * survives a restart. Such a target is fetched from the server; when that fails the reply
-   * is still sent, keeping its relation but no quote.
+   * The event a reply quotes or an edit replaces. Either can outlive its target in memory:
+   * the compose intent survives the handle, whose retirement trims the room's older history,
+   * and a draft survives a restart. Such a target is fetched from the server; when that fails
+   * the reply is still sent, keeping its relation but no quote, and the edit is not.
    */
-  private replyTarget(
+  private target(
     client: MatrixClient,
     room: Room,
     request: ConversationTextSendRequest,
     onFetching: (fetching: boolean) => void,
   ): Observable<MatrixEvent | undefined> {
     return defer(() => {
-      if (request.intent.kind !== 'reply') return of(undefined);
+      if (request.intent.kind === 'message') return of(undefined);
       const { eventId } = request.intent;
       const loaded = room.findEventById(eventId);
       if (loaded) return of(loaded);
@@ -281,16 +281,14 @@ class MatrixConversationTextSender implements ConversationTextSender {
           emoticons,
           target,
         );
-      case 'edit': {
-        const edited = room.findEventById(request.intent.eventId);
+      case 'edit':
         return editMessageContent(
           request.intent.eventId,
           request.body,
           render(request.body),
           mentions,
-          edited && shownContent(edited)['msgtype'],
+          editedContent(target),
         );
-      }
     }
   }
 }
@@ -347,8 +345,9 @@ async function fetchRoomEvent(
 }
 
 /**
- * `eventId` from the server, decrypted; undefined when the server names another room for
- * it. Rejects when the request fails, so a caller can tell why.
+ * `eventId` from the server, decrypted, as is the latest edit the server sends with it;
+ * undefined when the server names another room for it. Rejects when the request fails, so a
+ * caller can tell why.
  */
 export async function requestRoomEvent(
   client: MatrixClient,
@@ -361,7 +360,10 @@ export async function requestRoomEvent(
     ...raw,
     room_id: roomId,
   });
-  if (event.isEncrypted()) await client.decryptEventIfNeeded(event);
+  const latestEdit = event.replacingEvent();
+  for (const encrypted of [event, latestEdit]) {
+    if (encrypted?.isEncrypted()) await client.decryptEventIfNeeded(encrypted);
+  }
   return event;
 }
 

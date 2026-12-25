@@ -1,3 +1,4 @@
+import { escapeHtml, escapeInlineText } from './message-linkify';
 import { stripReplyFallbackText } from './reply-fallback';
 
 /** Words a hidden spoiler where its text would stand: "Spoiler", or that with its reason. */
@@ -48,6 +49,43 @@ export function hasSpoiler(
   content: Readonly<Record<string, unknown>>,
 ): boolean {
   return spoilerHtmlOf(content) !== null;
+}
+
+/** `text` as one spoiler, as `/spoiler` sends it: as typed, never read as markdown. */
+export function spoilerHtml(text: string, reason = ''): string {
+  const attribute = reason
+    ? `data-mx-spoiler="${escapeHtml(reason)}"`
+    : 'data-mx-spoiler';
+  return `<span ${attribute}>${escapeInlineText(text)}</span>`;
+}
+
+/**
+ * The reason of a message that is one spoiler and nothing else, as `/spoiler` sends it: `''`
+ * when it gives none. Null for any other message, one only partly hidden included.
+ *
+ * Other clients send the same message in other shapes, which read the same: in a paragraph,
+ * with a line break after it, or after the quote of a reply.
+ */
+export function wholeSpoilerReason(
+  content: Readonly<Record<string, unknown>>,
+): string | null {
+  const html = spoilerHtmlOf(content);
+  if (html === null) return null;
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  body.querySelectorAll('mx-reply').forEach((quote) => quote.remove());
+  const inBody = onlyShownChild(body);
+  const only = inBody?.matches('p') ? onlyShownChild(inBody) : inBody;
+  return only?.matches('span[data-mx-spoiler]')
+    ? only.getAttribute('data-mx-spoiler')
+    : null;
+}
+
+/** The one child of `parent` that shows anything, blank text and line breaks aside. */
+function onlyShownChild(parent: Element): Element | null {
+  const shown = [...parent.childNodes].filter(
+    (node) => node.nodeName !== 'BR' && node.textContent?.trim(),
+  );
+  return shown.length === 1 && shown[0] instanceof Element ? shown[0] : null;
 }
 
 /**

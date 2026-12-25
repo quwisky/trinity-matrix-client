@@ -6,6 +6,7 @@ import {
 } from 'matrix-js-sdk/lib/crypto-api';
 import {
   displayContent,
+  hasSpoiler,
   shieldSubject,
   unencryptedMarkFor,
   type UnencryptedMark,
@@ -156,6 +157,30 @@ export function showsEdit(event: MatrixEvent): boolean {
 /** The content a row shows for `event`: its edit's once {@link showsEdit}, else its own. */
 export function shownContent(event: MatrixEvent): Record<string, unknown> {
   return showsEdit(event) ? displayContent(event) : event.getOriginalContent();
+}
+
+/**
+ * The content an edit of `target` is built on, which says whether the new text goes out
+ * hidden: its latest edit's when that has a spoiler, even one a row does not show yet, else
+ * its own when that has one, else what its row shows.
+ *
+ * Throws when `target` or its latest edit cannot be read: missing, or not decrypted. Built
+ * without it, the edit of a spoiler would go out unhidden.
+ */
+export function editedContent(
+  target: MatrixEvent | undefined,
+): Record<string, unknown> {
+  const unreadable = (event: MatrixEvent) =>
+    event.isEncrypted() &&
+    (event.isDecryptionFailure() || !event.getClearContent());
+  const latest = target?.replacingEvent();
+  if (!target || unreadable(target) || (latest && unreadable(latest))) {
+    throw new Error('The edited message cannot be read.');
+  }
+  return (
+    [displayContent(target), target.getOriginalContent()].find(hasSpoiler) ??
+    shownContent(target)
+  );
 }
 
 /** The resolved shield of the event a row shows, or null while it is pending. */

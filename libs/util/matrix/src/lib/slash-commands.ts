@@ -3,6 +3,7 @@ import type { RenderedMarkdown } from './markdown-render';
 import { emoteMessageContent, type Mention } from './message-content';
 import { mentionsBlock, mentionsRoom } from './mentions-block';
 import { escapeHtml, escapeInlineText } from './message-linkify';
+import { spoilerHtml } from './spoiler-text';
 
 /** The text-art commands, and the art each appends to its message. */
 const TEXT_ART: Readonly<Record<string, string>> = {
@@ -188,7 +189,7 @@ function spoilerMessageContent(text: string) {
     msgtype: MsgType.Text,
     body: text,
     format: 'org.matrix.custom.html',
-    formatted_body: `<span data-mx-spoiler>${escapeInlineText(text)}</span>`,
+    formatted_body: spoilerHtml(text),
     // The body is the sender's own text, so it needs the marker like any other.
     ...mentionsBlock([], mentionsRoom(text)),
   };

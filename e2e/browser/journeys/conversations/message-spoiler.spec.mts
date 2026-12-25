@@ -5,13 +5,19 @@ import {
   type APIRequestContext,
 } from '../../../fixtures.mts';
 import {
+  clickRowMenuItem,
   clickRowToolbar,
   login,
   homeserverSession,
   waitForSent,
   type HomeserverSession,
 } from '../../../support/app.mts';
-import { registerUser } from '../../../support/account.mts';
+import {
+  apiLogin,
+  passwordLogin,
+  registerUser,
+} from '../../../support/account.mts';
+import { createEncryptedRoom } from '../../support/encryption-journey.mts';
 import {
   seedFormattedRoom,
   sendMessage,
@@ -243,5 +249,124 @@ test.describe('Replying to a spoiler', () => {
     expect(sent.content.body).not.toContain('butler');
     expect(sent.content.formatted_body).toContain('<mx-reply>');
     expect(sent.content.formatted_body).not.toContain('butler');
+  });
+});
+
+// The edit box holds a spoiler's plain text, so an edit built from that alone would go out
+// with nothing to hide it.
+test.describe('Editing a spoiler', () => {
+  test.skip(!session.available, 'needs a homeserver');
+
+  test('keeps the edited message hidden for the other member', async ({
+    page,
+    request,
+    browser,
+  }) => {
+    const hs = session.hs as string;
+    const room = await seedFormattedRoom(request, hs, 'spoiler-edit');
+    const peerName = `spoiler-peer-${testResourceId('run')}`;
+    await registerUser(request, peerName, `${peerName}-pass`);
+    const peer = await apiLogin(request, hs, peerName, `${peerName}-pass`);
+    const roomApi = `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(room.roomId)}`;
+    await request.post(`${roomApi}/invite`, {
+      headers: { Authorization: `Bearer ${room.account.accessToken}` },
+      data: { user_id: peer.userId },
+    });
+    await request.post(`${roomApi}/join`, { headers: peer.headers, data: {} });
+    const edited = `the gardener did it ${testResourceId('run')}`;
+    await signInAndOpen(page, room);
+
+    const composer = page.getByTestId('composer-input');
+    await composer.fill('/spoiler the butler did it');
+    await composer.press('Enter');
+    const row = page.locator('.scroll .msg[data-mid]', {
+      has: page.locator('.mx-spoiler'),
+    });
+    await waitForSent(row.first());
+    await clickRowMenuItem(row.first(), page.getByTestId('msg-edit'));
+    await expect(composer).toHaveValue('the butler did it');
+    await composer.fill(edited);
+    await composer.press('Enter');
+
+    const own = row.first().locator('.mx-spoiler');
+    await expect(own).toHaveText(edited, { timeout: 15_000 });
+    await expect(own).not.toHaveClass(/is-revealed/);
+
+    // Both copies of the new text are hidden: clients that read edits take `m.new_content`,
+    // the others show the event's own body.
+    const messageId = await row.first().getAttribute('data-mid');
+    const hidden = `<span data-mx-spoiler>${edited}</span>`;
+    await expect
+      .poll(
+        async () => {
+          const { chunk } = (await request
+            .get(
+              `${hs}/_matrix/client/v1/rooms/${encodeURIComponent(room.roomId)}/relations/${encodeURIComponent(messageId ?? '')}/m.replace`,
+              { headers: peer.headers },
+            )
+            .then((response) => response.json())) as {
+            chunk?: { content: Record<string, unknown> }[];
+          };
+          return chunk?.[0]?.content;
+        },
+        { timeout: 15_000 },
+      )
+      .toMatchObject({
+        formatted_body: `* ${hidden}`,
+        'm.new_content': { body: edited, formatted_body: hidden },
+      });
+
+    const peerContext = await browser.newContext();
+    try {
+      const peerPage = await peerContext.newPage();
+      await login(peerPage, {
+        available: true,
+        hs,
+        user: peerName,
+        pass: `${peerName}-pass`,
+      });
+      await openRoom(peerPage, room.roomName);
+      const seen = peerPage.locator('.scroll .mx-spoiler').first();
+      await expect(seen).toHaveText(edited, { timeout: 20_000 });
+      await expect(seen).not.toHaveClass(/is-revealed/);
+      await expect(seen).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+    } finally {
+      await peerContext.close();
+    }
+  });
+
+  // An edit is refused when the message it replaces is not decrypted: a message this device
+  // just sent, and its own edit after that, must never count as one.
+  test('edits its own spoiler twice in an encrypted room, hidden each time', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const user = `spoiler-e2ee-${testResourceId('run')}`;
+    const roomName = `Spoiler e2ee ${testResourceId('room')}`;
+    await registerUser(request, user, `${user}-pass`);
+    const account = await passwordLogin(request, hs, user, `${user}-pass`);
+    await createEncryptedRoom(request, hs, account, roomName);
+    await login(page, { available: true, hs, user, pass: `${user}-pass` });
+    await openRoom(page, roomName);
+
+    const composer = page.getByTestId('composer-input');
+    await composer.fill('/spoiler the butler did it');
+    await composer.press('Enter');
+    const row = page.locator('.scroll .msg[data-mid]', {
+      has: page.locator('.mx-spoiler'),
+    });
+    await waitForSent(row.first());
+
+    for (const edited of ['the gardener did it', 'the cook did it']) {
+      await clickRowMenuItem(row.first(), page.getByTestId('msg-edit'));
+      await composer.fill(edited);
+      await composer.press('Enter');
+      const spoiler = row.first().locator('.mx-spoiler');
+      await expect(spoiler).toHaveText(edited, { timeout: 15_000 });
+      await expect(spoiler).not.toHaveClass(/is-revealed/);
+      await expect(row.first().getByTestId('msg-edited')).toBeVisible();
+    }
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
   });
 });
