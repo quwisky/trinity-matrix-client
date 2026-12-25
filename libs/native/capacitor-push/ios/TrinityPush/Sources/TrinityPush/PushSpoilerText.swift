@@ -5,49 +5,80 @@ import Foundation
 /// `formatted_body` says which part is one. Mirrors `spoilerSafeText` in libs/util/matrix and,
 /// line for line, `PushSpoilerText` in the Android push module; change both together.
 ///
-/// It reads the HTML without a parser, so it accepts only markup it can follow (every tag
-/// closed in order, known character references) and otherwise shows the label alone.
+/// It reads the HTML without a parser, so it accepts only markup it can follow (permitted elements, every
+/// tag closed in order, known character references) and otherwise shows the label alone.
 enum PushSpoilerText {
-    private static let attribute = "data-mx-spoiler"
-    // The patterns are constants, so neither `try!` can fail at run time.
-    private static let tagPattern = try! NSRegularExpression(pattern: "<(/?)([A-Za-z][A-Za-z0-9-]*)([^<>]*)>")
-    private static let reasonPattern = try! NSRegularExpression(
-        pattern: #"data-mx-spoiler\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=/]+))"#,
-        options: .caseInsensitive
+    private static let marker = "data-mx-spoiler"
+
+    // ASCII classes and no case folding, so ICU and java.util.regex (Kotlin) read them alike.
+    // Each pattern is linear: a possessive quantifier never gives back what it took. They are
+    // constants, so no `try!` can fail at run time.
+    private static let space = #"[ \t\n\f\r]"#
+    private static let attribute =
+        #"[ \t\n\f\r]+([^ \t\n\f\r"'<>=/]+)(?:[ \t\n\f\r]*=[ \t\n\f\r]*(?:"([^"]*)"|'([^']*)'|([^ \t\n\f\r"'<>=]+)))?"#
+    private static let tagPattern = try! NSRegularExpression(pattern: "<(/?)([A-Za-z][A-Za-z0-9-]*)([^<>]*+)>")
+    private static let attributePattern = try! NSRegularExpression(pattern: attribute)
+
+    /// Everything between a tag's name and its `>`: a `>` inside a quoted value does not fit.
+    private static let attributesPattern = try! NSRegularExpression(
+        pattern: #"\A(?:"# + attribute + ")*+" + space + #"*+/?\z"#
+    )
+
+    /// A character reference, or a `&` or `<` that is none and no tag (no first group).
+    private static let referencePattern = try! NSRegularExpression(
+        pattern: "&(#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]*);|[&<]"
     )
 
     /// How a rich-reply fallback opens: `> <@user:server> …`, or `> * <@user:server> …`.
-    private static let replyFallbackStart = #"^> (?:\* )?<@[^>\s:]+:[^>\s]+>"#
-    private static let lineBreak = "[ \t]*\n[ \t\n\r]*"
-    private static let void: Set<String> = ["br", "hr", "img", "wbr"]
+    private static let replyFallbackStart = try! NSRegularExpression(
+        pattern: #"\A> (?:\* )?<@[^> \t\n\f\r:]+:[^> \t\n\f\r]+>"#
+    )
+
+    /// The quote of a reply: not text the timeline shows.
+    private static let reply = "mx-reply"
+    private static let void: Set<String> = ["br", "hr", "img"]
     private static let blocks: Set<String> =
         ["p", "div", "li", "blockquote", "pre", "tr", "details", "h1", "h2", "h3", "h4", "h5", "h6"]
     private static let cells: Set<String> = ["td", "th", "summary"]
 
-    /// Not text the timeline shows: the quote of a reply, and what the sanitizer drops whole.
-    private static let dropped: Set<String> = ["mx-reply", "script", "style"]
+    /// The elements a Matrix message may hold (MATRIX_ALLOWED_TAGS in libs/util/matrix), and the
+    /// reply quote. Any other could change how a browser reads the text after it.
+    private static let permitted: Set<String> = void.union(blocks).union(cells).union([
+        reply, "a", "b", "caption", "code", "del", "em", "font", "i", "ol", "s", "span", "strike",
+        "strong", "sub", "sup", "table", "tbody", "thead", "u", "ul",
+    ])
     private static let entities =
         ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}"]
 
     /// The text of `content`, or nil when it has none. An edit is read from its new content.
     static func of(_ content: [String: Any], text: PushText) -> String? {
         let edited = content["m.new_content"] as? [String: Any]
+        let message = edited ?? content
+        if let html = message["formatted_body"] as? String, mentionsMarker(html) {
+            return labelled(html, text: text)
+        }
+        // The new content marks no spoiler, but the text it replaces for older clients does.
+        if edited != nil, let outer = content["formatted_body"] as? String, mentionsMarker(outer) {
+            return text.spoiler
+        }
         // An edit event's own body opens with `* `, which hides a reply's quote from the strip.
-        let plain = ((edited?["body"] as? String) ?? (content["body"] as? String)).map(stripReplyFallback)
-        let marked = [content, edited]
-            .compactMap { $0?["formatted_body"] as? String }
-            .first { $0.range(of: attribute, options: .caseInsensitive) != nil }
-        guard let html = marked else { return plain }
-        return labelled(html, text: text) ?? plain
+        let body = (message["body"] as? String) ?? (content["body"] as? String)
+        return body.map(stripReplyFallback)
     }
 
-    /// `html` as text with each spoiler labelled; the label alone when the markup cannot be
-    /// followed; nil when no element is a spoiler (the message only writes about the attribute).
-    private static func labelled(_ html: String, text: PushText) -> String? {
+    /// Whether `html` names the attribute anywhere, in any ASCII case: a cheap test, no parsing.
+    private static func mentionsMarker(_ html: String) -> Bool {
+        (html.lowercased() as NSString).range(of: marker, options: .literal).location != NSNotFound
+    }
+
+    /// `html`, which names the spoiler attribute, as text with each spoiler labelled. The label
+    /// alone when the markup cannot be followed or no element turns out to be a spoiler: the
+    /// plain body is never shown instead, since it may hold what the scan missed.
+    private static func labelled(_ html: String, text: PushText) -> String {
         let source = html as NSString
         var shown = ""
         var open: [String] = []
-        // How many elements were open when the hidden one (a spoiler or a dropped one) opened.
+        // How many elements were open when the hidden one (a spoiler or the reply quote) opened.
         var hiddenFrom: Int?
         var spoilers = 0
         var position = 0
@@ -55,35 +86,53 @@ enum PushSpoilerText {
             let before = NSRange(location: position, length: tag.range.location - position)
             guard let between = decoded(source.substring(with: before)) else { return text.spoiler }
             position = tag.range.location + tag.range.length
+            let name = source.substring(with: tag.range(at: 2)).lowercased()
+            let attributes = source.substring(with: tag.range(at: 3))
+            let whole = NSRange(location: 0, length: (attributes as NSString).length)
+            guard permitted.contains(name), attributesPattern.firstMatch(in: attributes, range: whole) != nil
+            else { return text.spoiler }
             let hidden = hiddenFrom != nil
             if !hidden { shown += between }
-            let name = source.substring(with: tag.range(at: 2)).lowercased()
             if tag.range(at: 1).length > 0 {
                 guard open.popLast() == name else { return text.spoiler }
                 if open.count == hiddenFrom { hiddenFrom = nil }
                 if hiddenFrom == nil { shown += separatorAfter(name) }
                 continue
             }
-            let attributes = source.substring(with: tag.range(at: 3))
-            let spoiler = attributes.range(of: attribute, options: .caseInsensitive) != nil
+            let spoiler = attributePattern.matches(in: attributes, range: whole).first {
+                (attributes as NSString).substring(with: $0.range(at: 1)).lowercased() == marker
+            }
+            // One inside the reply quote counts too: the message has a spoiler, so its body is not shown.
+            if spoiler != nil { spoilers += 1 }
             if !hidden {
                 if blocks.contains(name) { shown += "\n" }
-                if spoiler {
-                    spoilers += 1
-                    shown += text.spoilerLabel(reason(attributes))
-                }
+                if let spoiler { shown += text.spoilerLabel(reason(spoiler, in: attributes)) }
                 if name == "br" { shown += "\n" }
             }
             if void.contains(name) { continue }
-            if !hidden && (spoiler || dropped.contains(name)) { hiddenFrom = open.count }
+            if !hidden && (spoiler != nil || name == reply) { hiddenFrom = open.count }
             open.append(name)
         }
         // An element never closed stays open to the end, as in the timeline.
         guard let rest = decoded(source.substring(from: position)) else { return text.spoiler }
         if hiddenFrom == nil { shown += rest }
-        if spoilers == 0 { return nil }
+        if spoilers == 0 { return text.spoiler }
         // One break between lines, with no space at the end of one.
-        return shown.replacingOccurrences(of: lineBreak, with: "\n", options: .regularExpression)
+        return shown.unicodeScalars.split(separator: "\n")
+            .map { string($0).trimmingCharacters(in: lineEdges) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
+    private static let lineEdges = CharacterSet(charactersIn: " \t\r")
+
+    /// Scalars as a string: the scan never compares whole characters, which would read a
+    /// combining mark after `;` or `>` differently from Kotlin.
+    private static func string<Scalars: Sequence>(_ scalars: Scalars) -> String
+    where Scalars.Element == Unicode.Scalar {
+        var view = String.UnicodeScalarView()
+        view.append(contentsOf: scalars)
+        return String(view)
     }
 
     /// What keeps a closed element's text apart from the text after it.
@@ -95,43 +144,42 @@ enum PushSpoilerText {
 
     /// `text` with its character references read; nil with one it does not know or a bare `<`.
     private static func decoded(_ text: String) -> String? {
-        if text.contains("<") { return nil }
-        let parts = text.components(separatedBy: "&")
-        var read = parts[0]
-        for part in parts.dropFirst() {
-            guard let end = part.firstIndex(of: ";") else { return nil }
-            let name = String(part[..<end])
+        let source = text as NSString
+        var read = ""
+        var position = 0
+        for reference in referencePattern.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            guard reference.range(at: 1).location != NSNotFound else { return nil }
+            let name = source.substring(with: reference.range(at: 1))
             guard let character = entities[name] ?? numeric(name) else { return nil }
-            read.append(character)
-            read.append(contentsOf: part[part.index(after: end)...])
+            read += source.substring(with: NSRange(location: position, length: reference.range.location - position))
+            read += character
+            position = reference.range.location + reference.range.length
         }
-        return read
+        return read + source.substring(from: position)
     }
 
-    /// The character of a numeric reference (`#33`, `#x21`), or nil.
+    /// The character of a numeric reference (`#33`, `#x21`), which `referencePattern` holds to
+    /// ASCII digits.
     private static func numeric(_ name: String) -> String? {
         var code: UInt32?
-        if name.lowercased().hasPrefix("#x") {
+        if name.hasPrefix("#x") || name.hasPrefix("#X") {
             code = UInt32(name.dropFirst(2), radix: 16)
         } else if name.hasPrefix("#") {
             code = UInt32(name.dropFirst(1), radix: 10)
         }
         guard let code, let scalar = Unicode.Scalar(code) else { return nil }
-        return String(Character(scalar))
+        return string([scalar])
     }
 
-    /// The spoiler's reason as one line, or nil: decoded, without the controls that could
-    /// reorder the text around it, whitespace collapsed. One that cannot be decoded is dropped.
-    private static func reason(_ attributes: String) -> String? {
-        let source = attributes as NSString
-        let match = reasonPattern.firstMatch(in: attributes, range: NSRange(location: 0, length: source.length))
-        let value = match.flatMap { match in
-            (1...3).map { match.range(at: $0) }.first { $0.location != NSNotFound && $0.length > 0 }
-        }
-        guard let value, let raw = decoded(source.substring(with: value)) else { return nil }
+    /// The spoiler's reason as one line, or nil: the attribute's value out of `marker` (in double
+    /// quotes, single quotes or none), decoded, without the controls that could reorder the text
+    /// around it, whitespace collapsed. One that cannot be decoded is dropped.
+    private static func reason(_ marker: NSTextCheckingResult, in attributes: String) -> String? {
+        let value = (2...4).map { marker.range(at: $0) }.first { $0.location != NSNotFound && $0.length > 0 }
+        guard let value, let raw = decoded((attributes as NSString).substring(with: value)) else { return nil }
         return raw.unicodeScalars.filter { !isReorderingControl($0) }
             .split(whereSeparator: \.properties.isWhitespace)
-            .map { String(String.UnicodeScalarView($0)) }
+            .map { string($0) }
             .joined(separator: " ")
     }
 
@@ -148,9 +196,11 @@ enum PushSpoilerText {
 
     /// `body` without the leading `> …` quote lines of a reply and the blank line after them.
     private static func stripReplyFallback(_ body: String) -> String {
-        guard body.range(of: replyFallbackStart, options: .regularExpression) != nil else { return body }
-        let lines = body.components(separatedBy: "\n").drop(while: { $0.hasPrefix(">") })
-        let blank = lines.first?.unicodeScalars.allSatisfy(\.properties.isWhitespace) == true
-        return (blank ? lines.dropFirst() : lines).joined(separator: "\n")
+        let whole = NSRange(location: 0, length: (body as NSString).length)
+        guard replyFallbackStart.firstMatch(in: body, range: whole) != nil else { return body }
+        let lines = body.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
+            .drop(while: { $0.first == ">" })
+        let blank = lines.first?.allSatisfy(\.properties.isWhitespace) == true
+        return (blank ? lines.dropFirst() : lines).map { string($0) }.joined(separator: "\n")
     }
 }

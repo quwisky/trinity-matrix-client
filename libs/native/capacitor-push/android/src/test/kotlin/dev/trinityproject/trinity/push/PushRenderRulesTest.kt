@@ -79,6 +79,18 @@ class PushRenderRulesTest {
         )
     }
 
+    /** The scan is one pass: a pattern that rescanned a run of spaces took 12 s on this input. */
+    @Test(timeout = 1000)
+    fun aLongRunOfSpacesInASpoilerMessageIsReadInLinearTime() {
+        val html = "<span data-mx-spoiler>x</span>" + " ".repeat(60_000) + "\nend"
+        val content = JSONObject().put("msgtype", "m.text").put("body", "x").put("formatted_body", html)
+        val event = JSONObject().put("type", "m.room.message").put("content", content)
+        assertEquals(
+            "Spoiler\nend",
+            PushRenderRules.render(event, HandoffRoom("Team", false, false), null, "Alice", text = PushText.ENGLISH).body,
+        )
+    }
+
     /** The resolvers default to [PushText.ENGLISH] in JVM tests; the app reads the resources. */
     @Test
     fun theEnglishTextEqualsTheStringResources() {
