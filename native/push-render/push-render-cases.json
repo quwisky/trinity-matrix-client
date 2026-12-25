@@ -94,7 +94,7 @@
       }
     },
     {
-      "name": "formatted body is never parsed",
+      "name": "a formatted body with no spoiler is not read",
       "event": {
         "type": "m.room.message",
         "sender": "@alice:hs",
@@ -116,6 +116,462 @@
         "title": "Team",
         "subtitle": "Alice",
         "body": "plain words"
+      }
+    },
+    {
+      "name": "spoiler: a message that is one spoiler",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "<span data-mx-spoiler>the butler did it</span>"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "Spoiler"
+      }
+    },
+    {
+      "name": "spoiler: with its reason",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "<span data-mx-spoiler=\"the ending\">the butler did it</span>"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "Spoiler: the ending"
+      }
+    },
+    {
+      "name": "spoiler: the text around it stays",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "I think the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "I think <span data-mx-spoiler>the butler</span> did it"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "I think Spoiler did it"
+      }
+    },
+    {
+      "name": "spoiler: each of several, and a nested one once",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "so <span data-mx-spoiler>the <span data-mx-spoiler>butler</span></span> and <span data-mx-spoiler=who>the maid</span>!"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "so Spoiler and Spoiler: who!"
+      }
+    },
+    {
+      "name": "spoiler: whatever the case of its attribute or element",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "<P DATA-MX-SPOILER>the butler did it</P>"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "Spoiler"
+      }
+    },
+    {
+      "name": "spoiler: in an emote",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.emote",
+          "body": "suspects the butler",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "suspects <span data-mx-spoiler>the butler</span>"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "* Alice suspects Spoiler"
+      }
+    },
+    {
+      "name": "spoiler: an edit is read from its new content",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "* who? the butler did it",
+          "m.new_content": {
+            "msgtype": "m.text",
+            "body": "who? the butler did it",
+            "format": "org.matrix.custom.html",
+            "formatted_body": "who? <SPAN DATA-MX-SPOILER>the butler did it</SPAN>"
+          },
+          "m.relates_to": {
+            "rel_type": "m.replace",
+            "event_id": "$first"
+          }
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "who? Spoiler"
+      }
+    },
+    {
+      "name": "an edit with no spoiler reads as its new text, without the reply quote",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "* > <@bob:hs> the butler did it\n\nfixed",
+          "m.new_content": {
+            "msgtype": "m.text",
+            "body": "> <@bob:hs> the butler did it\n\nfixed"
+          }
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "fixed"
+      }
+    },
+    {
+      "name": "the reply fallback quote, which can hold a spoiler, is left out",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "> <@bob:hs> the butler did it\n> on two lines\n\nreally?"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "really?"
+      }
+    },
+    {
+      "name": "a quote the writer typed stays",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "> not a reply\n\nmine"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "> not a reply\n\nmine"
+      }
+    },
+    {
+      "name": "spoiler: the reply quote is left out and lines stand on their own",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "> <@bob:hs> quoted\n\none\ntwo\nthree",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "<mx-reply><blockquote>quoted</blockquote></mx-reply><p>one</p><p>two<br><span data-mx-spoiler>three</span></p>"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "one\ntwo\nSpoiler"
+      }
+    },
+    {
+      "name": "spoiler: entities outside it and in its reason are decoded",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "1 &lt; 2 &amp;&#33;&#x21; <span data-mx-spoiler=\"Tom &amp; Jerry\">x</span>"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "1 < 2 &!! Spoiler: Tom & Jerry"
+      }
+    },
+    {
+      "name": "spoiler: a reason that cannot be decoded is dropped, its controls stripped",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "<span data-mx-spoiler=\"a &bogus; b\">x</span> <span data-mx-spoiler=\"‮end  ing \">y</span>"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "Spoiler Spoiler: end ing"
+      }
+    },
+    {
+      "name": "spoiler: one never closed hides everything after it",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "who? <span data-mx-spoiler>the butler did it"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "who? Spoiler"
+      }
+    },
+    {
+      "name": "spoiler: markup closed out of order shows only the label",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "who? <span data-mx-spoiler>the butler <b>did</span> it</b>"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "Spoiler"
+      }
+    },
+    {
+      "name": "spoiler: markup that is not a tag shows only the label",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "who? <!-- <span data-mx-spoiler>the butler</span> --> did it"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "Spoiler"
+      }
+    },
+    {
+      "name": "spoiler: an entity that cannot be decoded shows only the label",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "the butler did it",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "who&hellip; <span data-mx-spoiler>the butler</span>"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "Spoiler"
+      }
+    },
+    {
+      "name": "a message that only writes about the attribute reads as its body",
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "`data-mx-spoiler`",
+          "format": "org.matrix.custom.html",
+          "formatted_body": "<code>data-mx-spoiler</code>"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "`data-mx-spoiler`"
       }
     },
     {

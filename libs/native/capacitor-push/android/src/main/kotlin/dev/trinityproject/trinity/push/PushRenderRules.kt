@@ -27,7 +27,14 @@ data class PushText(
     val sentFile: String,
     val sharedLocation: String,
     val sentSticker: String,
+    /** Stands where a spoiler's text would. Equals spoiler.label in the app's `common` translations. */
+    val spoiler: String,
+    /** [spoiler] with its reason at `%1$s`. Equals spoiler.labelReason. */
+    val spoilerReason: String,
 ) {
+    fun spoilerLabel(reason: String?): String =
+        if (reason.isNullOrEmpty()) spoiler else spoilerReason.replace("%1\$s", reason)
+
     companion object {
         val ENGLISH = PushText(
             newMessage = "New message",
@@ -39,6 +46,8 @@ data class PushText(
             sentFile = "sent a file",
             sharedLocation = "shared a location",
             sentSticker = "sent a sticker",
+            spoiler = "Spoiler",
+            spoilerReason = "Spoiler: %1\$s",
         )
     }
 }
@@ -131,7 +140,7 @@ object PushRenderRules {
             "m.file" -> text.sentFile
             "m.location" -> text.sharedLocation
             "m.text", "m.notice", "m.emote" -> {
-                val body = stringOrNull(content, "body")?.let(::trimAndCap)
+                val body = PushSpoilerText.of(content, text)?.let(::trimAndCap)
                 when {
                     body.isNullOrEmpty() -> text.newMessage
                     msgtype == "m.emote" -> "* $sender $body"

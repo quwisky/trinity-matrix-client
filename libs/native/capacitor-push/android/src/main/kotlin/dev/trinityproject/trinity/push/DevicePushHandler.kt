@@ -44,6 +44,8 @@ fun pushText(context: Context): PushText = PushText(
     sentFile = context.getString(R.string.trinity_push_sent_file),
     sharedLocation = context.getString(R.string.trinity_push_shared_location),
     sentSticker = context.getString(R.string.trinity_push_sent_sticker),
+    spoiler = context.getString(R.string.trinity_push_spoiler),
+    spoilerReason = context.getString(R.string.trinity_push_spoiler_reason),
 )
 
 /**

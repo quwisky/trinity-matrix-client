@@ -50,6 +50,10 @@ public struct PushText: Equatable {
     public let sentFile: String
     public let sharedLocation: String
     public let sentSticker: String
+    /// Stands where a spoiler's text would. Equals spoiler.label in the app's `common` translations.
+    public let spoiler: String
+    /// `spoiler` with its reason at `%@`. Equals spoiler.labelReason.
+    public let spoilerReason: String
 
     public static let localized = PushText(bundle: .main)
 
@@ -66,6 +70,13 @@ public struct PushText: Equatable {
         sentFile = string("trinity_push_sent_file", "sent a file")
         sharedLocation = string("trinity_push_shared_location", "shared a location")
         sentSticker = string("trinity_push_sent_sticker", "sent a sticker")
+        spoiler = string("trinity_push_spoiler", "Spoiler")
+        spoilerReason = string("trinity_push_spoiler_reason", "Spoiler: %@")
+    }
+
+    func spoilerLabel(_ reason: String?) -> String {
+        guard let reason, !reason.isEmpty else { return spoiler }
+        return spoilerReason.replacingOccurrences(of: "%@", with: reason)
     }
 }
 
@@ -152,7 +163,7 @@ public enum PushRenderRules {
         case "m.file": return text.sentFile
         case "m.location": return text.sharedLocation
         case "m.text", "m.notice", "m.emote":
-            guard let raw = content?["body"] as? String else { return text.newMessage }
+            guard let content, let raw = PushSpoilerText.of(content, text: text) else { return text.newMessage }
             let body = trimAndCap(raw)
             if body.isEmpty { return text.newMessage }
             return msgtype == "m.emote" ? "* \(sender) \(body)" : body

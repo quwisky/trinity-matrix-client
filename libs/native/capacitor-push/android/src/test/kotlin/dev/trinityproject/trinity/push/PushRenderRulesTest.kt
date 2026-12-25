@@ -101,6 +101,8 @@ class PushRenderRulesTest {
                 "trinity_push_sent_file" to english.sentFile,
                 "trinity_push_shared_location" to english.sharedLocation,
                 "trinity_push_sent_sticker" to english.sentSticker,
+                "trinity_push_spoiler" to english.spoiler,
+                "trinity_push_spoiler_reason" to english.spoilerReason,
             ),
             resources,
         )

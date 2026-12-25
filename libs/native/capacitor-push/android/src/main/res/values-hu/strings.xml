@@ -12,4 +12,6 @@
     <string name="trinity_push_sent_file">fájlt küldött</string>
     <string name="trinity_push_shared_location">tartózkodási helyet osztott meg</string>
     <string name="trinity_push_sent_sticker">matricát küldött</string>
+    <string name="trinity_push_spoiler">Spoiler</string>
+    <string name="trinity_push_spoiler_reason">Spoiler: %1$s</string>
 </resources>
