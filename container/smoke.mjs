@@ -124,8 +124,8 @@ async function inspect(container) {
 }
 
 async function assertStaticCaching(baseURL, manifest) {
-  // Mirrors sws.toml: content-hashed root bundles are immutable, everything else revalidates.
-  const hashed = /^[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css)$/u;
+  // Mirrors sws.toml: content-hashed bundles are immutable at any depth, everything else revalidates.
+  const hashed = /-[A-Za-z0-9_-]{8}\.(?:js|css)$/u;
   const paths = manifest.files.map((file) => file.path);
   if (!paths.some((path) => hashed.test(path) && path.endsWith('.js')))
     throw new Error('verified renderer has no hashed JS bundle');
