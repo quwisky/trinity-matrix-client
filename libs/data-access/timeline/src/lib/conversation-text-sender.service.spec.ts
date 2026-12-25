@@ -478,6 +478,55 @@ describe('MatrixConversationTextSender', () => {
     });
   });
 
+  it('fetches an edited spoiler the room no longer holds and keeps the edit hidden', async () => {
+    const { sender, client } = setup();
+    client.fetchRoomEvent.mockResolvedValueOnce({
+      event_id: '$trimmed',
+      room_id: KEY.roomId,
+      type: 'm.room.message',
+      sender: KEY.accountId,
+      origin_server_ts: 1,
+      content: {
+        msgtype: 'm.text',
+        body: 'the butler did it',
+        formatted_body: '<span data-mx-spoiler>the butler did it</span>',
+      } as never,
+    });
+
+    await firstValueFrom(
+      sender.send({
+        key: KEY,
+        body: 'the gardener did it',
+        mentions: [],
+        intent: { kind: 'edit', eventId: '$trimmed' },
+      }).outcome,
+    );
+
+    expect(client.fetchRoomEvent).toHaveBeenCalledWith(KEY.roomId, '$trimmed');
+    expect(client.sendMessage.mock.calls[0][1]).toMatchObject({
+      'm.new_content': {
+        formatted_body: '<span data-mx-spoiler>the gardener did it</span>',
+      },
+    });
+  });
+
+  it('sends no edit of a message it cannot read, which may be a spoiler', async () => {
+    const { sender, client } = setup({ fetched: 'failed' });
+
+    await expect(
+      firstValueFrom(
+        sender.send({
+          key: KEY,
+          body: 'the gardener did it',
+          mentions: [],
+          intent: { kind: 'edit', eventId: '$trimmed' },
+        }).outcome,
+      ),
+    ).resolves.toEqual({ kind: 'rejected', retryable: true });
+
+    expect(client.sendMessage).not.toHaveBeenCalled();
+  });
+
   it('still sends a reply whose target cannot be fetched, without a quote', async () => {
     const { sender, client } = setup({ fetched: 'failed' });
 

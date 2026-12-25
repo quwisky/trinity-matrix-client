@@ -186,6 +186,42 @@ describe('ThreadsService', () => {
       },
     );
 
+    it('fetches an edited spoiler the room no longer holds and keeps the edit hidden', async () => {
+      const { svc, sent, client } = openedThread();
+      client.fetchRoomEvent.mockResolvedValueOnce({
+        event_id: '$trimmed',
+        type: 'm.room.message',
+        sender: '@b:hs',
+        room_id: '!r:hs',
+        origin_server_ts: 0,
+        content: {
+          msgtype: 'm.text',
+          body: 'the butler did it',
+          formatted_body: '<span data-mx-spoiler>the butler did it</span>',
+        } as never,
+      });
+
+      await firstValueFrom(svc.editInThread('$trimmed', 'the gardener did it'));
+
+      expect(sent[0][2]).toMatchObject({
+        'm.new_content': {
+          formatted_body: '<span data-mx-spoiler>the gardener did it</span>',
+        },
+      });
+    });
+
+    it('sends no edit of a thread message it cannot read, and fails it', async () => {
+      const { svc, sent, client } = openedThread();
+      const offline = new Error('offline');
+      client.fetchRoomEvent.mockRejectedValueOnce(offline);
+
+      await expect(
+        firstValueFrom(svc.editInThread('$trimmed', 'the gardener did it')),
+      ).rejects.toBe(offline);
+
+      expect(sent).toHaveLength(0);
+    });
+
     /** The send fails with its echo in `status`, as the SDK reports it to the rejection. */
     function failingEdit(status: EventStatus) {
       const out = openedThread();

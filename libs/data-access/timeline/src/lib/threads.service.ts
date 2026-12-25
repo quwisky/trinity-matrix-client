@@ -59,7 +59,10 @@ import { CONVERSATION_ATTENTION } from './conversation-attention.port';
 import type { ThreadRootState } from './conversation-threads';
 import { DraftStoreService } from '@trinity/platform-native';
 import { threadDraftKey } from './conversation-draft-key';
-import { replyContent } from './conversation-text-sender.service';
+import {
+  replyContent,
+  requestRoomEvent,
+} from './conversation-text-sender.service';
 import { sendEdit } from './edit-echo';
 import { keepWhileWaiting } from './waiting-draft';
 import { ThreadSummariesProjection } from './thread-summaries-projection';
@@ -609,19 +612,30 @@ export class ThreadsService {
           return of(void 0);
         }
         const { client, room, roomId, threadId } = ctx;
-        const edited = room.findEventById(messageId);
-        const content = editMessageContent(
-          messageId,
-          text,
-          renderMarkdown(text, this.packs.emoticons()),
-          mentions,
-          edited && shownContent(edited),
-        );
-        const txnId = client.makeTxnId();
-        return from(
-          sendEdit(client, room, messageId, txnId, () =>
-            client.sendMessage(roomId, threadId, content as never, txnId),
-          ),
+        const loaded = room.findEventById(messageId);
+        // A loaded message is edited in this turn, so the edit keeps its place among the sends.
+        return (
+          loaded
+            ? of(loaded)
+            : from(requestRoomEvent(client, roomId, messageId))
+        ).pipe(
+          switchMap((edited) => {
+            // Sent without what it replaces, an edit of a spoiler would go out unhidden.
+            if (!edited) throw new Error('The edited message cannot be read.');
+            const content = editMessageContent(
+              messageId,
+              text,
+              renderMarkdown(text, this.packs.emoticons()),
+              mentions,
+              shownContent(edited),
+            );
+            const txnId = client.makeTxnId();
+            return from(
+              sendEdit(client, room, messageId, txnId, () =>
+                client.sendMessage(roomId, threadId, content as never, txnId),
+              ),
+            );
+          }),
         );
       }),
       map(() => void 0),

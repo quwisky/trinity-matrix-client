@@ -441,21 +441,76 @@ describe('mentions in content builders', () => {
   });
 
   it.each([
-    'the twist: <span data-mx-spoiler>she lives</span>',
+    ['a trailing newline', '<span data-mx-spoiler="why">x</span>\n'],
+    ['a paragraph around it', '<p><span data-mx-spoiler="why">x</span></p>\n'],
+    [
+      'the quote of a reply before it',
+      '<mx-reply><blockquote>quoted</blockquote></mx-reply><span data-mx-spoiler="why">x</span>',
+    ],
+    ['a trailing line break', '<span data-mx-spoiler="why">x</span><br>'],
+    ['a leading space', ' <span data-mx-spoiler="why">x</span>'],
+  ])('an edit of one spoiler with %s keeps its reason', (_shape, html) => {
+    const content = editMessageContent('$m', 'y', renderMarkdown('y'), [], {
+      msgtype: 'm.text',
+      body: 'x',
+      formatted_body: html,
+    });
+
+    expect(content['m.new_content']).toMatchObject({
+      formatted_body: '<span data-mx-spoiler="why">y</span>',
+    });
+  });
+
+  // Nothing says which part of the retyped text was hidden, so all of it is.
+  it.each([
+    'the twist: <span data-mx-spoiler="why">she lives</span>',
     '<span data-mx-spoiler>she</span> <span data-mx-spoiler>lives</span>',
     '<p><span data-mx-spoiler>she lives</span></p><p>really</p>',
-  ])('an edit of %s, only a part of it a spoiler, is sent as typed', (html) => {
+    '<span data-mx-spoiler="">she lives</span>',
+  ])('an edit of %s is hidden whole, under no reason', (html) => {
     const content = editMessageContent(
       '$m',
-      'she dies',
-      renderMarkdown('she dies'),
+      'she\ndies',
+      renderMarkdown('she\ndies'),
       [],
       { msgtype: 'm.text', body: 'she lives', formatted_body: html },
     );
 
+    const hidden = '<span data-mx-spoiler>she<br>dies</span>';
+    expect(content).toMatchObject({
+      formatted_body: `* ${hidden}`,
+      'm.new_content': { body: 'she\ndies', formatted_body: hidden },
+    });
+  });
+
+  it('an edit of an edited spoiler stays hidden under its reason', () => {
+    const edit = (text: string, original: Record<string, unknown>) =>
+      editMessageContent('$m', text, renderMarkdown(text), [], original);
+    const first = edit('second', {
+      msgtype: 'm.text',
+      body: 'first',
+      formatted_body: '<span data-mx-spoiler="why">first</span>',
+    });
+
+    // A row shows an edited message as its edit's `m.new_content`.
+    expect(
+      edit('third', first['m.new_content'])['m.new_content'],
+    ).toMatchObject({
+      formatted_body: '<span data-mx-spoiler="why">third</span>',
+    });
+  });
+
+  it('an edit of a message with no spoiler is sent as typed', () => {
+    const content = editMessageContent('$m', 'new', renderMarkdown('new'), [], {
+      msgtype: 'm.text',
+      body: 'old',
+      format: 'org.matrix.custom.html',
+      formatted_body: '<strong>old</strong>',
+    });
+
     expect(content['m.new_content']).toEqual({
       msgtype: 'm.text',
-      body: 'she dies',
+      body: 'new',
       'm.mentions': {},
     });
   });

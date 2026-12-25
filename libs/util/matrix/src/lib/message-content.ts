@@ -11,6 +11,7 @@ import { mentionsBlock, mentionsRoom } from './mentions-block';
 import { escapeHtml, escapeInlineText } from './message-linkify';
 import {
   type SpoilerLabel,
+  hasSpoiler,
   spoilerHtml,
   spoilerSafeText,
   wholeSpoilerReason,
@@ -227,8 +228,10 @@ export function locationMessageContent(
  * effective, the top-level one stops legacy body rules firing on the `* …` fallback.
  *
  * `original` is the content of the message being edited, as its row shows it: an emote or a
- * notice stays one, and a message that is one spoiler stays hidden under the same reason.
- * The edit box holds its plain text, so `markdown` alone would send that unhidden.
+ * notice stays one. The edit box holds its plain text, so `markdown` alone would send a
+ * spoiler unhidden, and an edit never reveals what was hidden: one spoiler stays one under
+ * the same reason, and a message only partly hidden is hidden whole, as nothing says which
+ * part of the new text was.
  */
 export function editMessageContent(
   messageId: string,
@@ -237,7 +240,8 @@ export function editMessageContent(
   mentions: Mention[] = [],
   original: Readonly<Record<string, unknown>> = {},
 ) {
-  const reason = wholeSpoilerReason(original);
+  const reason =
+    wholeSpoilerReason(original) ?? (hasSpoiler(original) ? '' : null);
   const md =
     reason === null
       ? markdown

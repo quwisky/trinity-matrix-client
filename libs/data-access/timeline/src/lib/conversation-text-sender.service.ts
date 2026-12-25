@@ -94,7 +94,7 @@ class MatrixConversationTextSender implements ConversationTextSender {
         error: () => (loadingMarkdown = false),
       }),
       switchMap(() =>
-        this.replyTarget(client, room, request, (fetching) => {
+        this.target(client, room, request, (fetching) => {
           fetchingTarget = fetching;
         }),
       ),
@@ -238,19 +238,19 @@ class MatrixConversationTextSender implements ConversationTextSender {
   }
 
   /**
-   * The event a reply quotes. A reply can outlive its target in memory: the compose intent
-   * survives the handle, whose retirement trims the room's older history, and a draft
-   * survives a restart. Such a target is fetched from the server; when that fails the reply
-   * is still sent, keeping its relation but no quote.
+   * The event a reply quotes or an edit replaces. Either can outlive its target in memory:
+   * the compose intent survives the handle, whose retirement trims the room's older history,
+   * and a draft survives a restart. Such a target is fetched from the server; when that fails
+   * the reply is still sent, keeping its relation but no quote, and the edit is not.
    */
-  private replyTarget(
+  private target(
     client: MatrixClient,
     room: Room,
     request: ConversationTextSendRequest,
     onFetching: (fetching: boolean) => void,
   ): Observable<MatrixEvent | undefined> {
     return defer(() => {
-      if (request.intent.kind !== 'reply') return of(undefined);
+      if (request.intent.kind === 'message') return of(undefined);
       const { eventId } = request.intent;
       const loaded = room.findEventById(eventId);
       if (loaded) return of(loaded);
@@ -281,16 +281,16 @@ class MatrixConversationTextSender implements ConversationTextSender {
           emoticons,
           target,
         );
-      case 'edit': {
-        const edited = room.findEventById(request.intent.eventId);
+      case 'edit':
+        // Sent without what it replaces, an edit of a spoiler would go out unhidden.
+        if (!target) throw new Error('The edited message cannot be read.');
         return editMessageContent(
           request.intent.eventId,
           request.body,
           render(request.body),
           mentions,
-          edited && shownContent(edited),
+          shownContent(target),
         );
-      }
     }
   }
 }

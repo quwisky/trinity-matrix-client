@@ -62,17 +62,30 @@ export function spoilerHtml(text: string, reason = ''): string {
 /**
  * The reason of a message that is one spoiler and nothing else, as `/spoiler` sends it: `''`
  * when it gives none. Null for any other message, one only partly hidden included.
+ *
+ * Other clients send the same message in other shapes, which read the same: in a paragraph,
+ * with a line break after it, or after the quote of a reply.
  */
 export function wholeSpoilerReason(
   content: Readonly<Record<string, unknown>>,
 ): string | null {
-  const html = content['formatted_body'];
-  if (typeof html !== 'string' || !SPOILER_ATTRIBUTE.test(html)) return null;
-  const { childNodes, firstElementChild: only } =
-    new DOMParser().parseFromString(html, 'text/html').body;
-  return childNodes.length === 1 && only?.matches('span[data-mx-spoiler]')
+  const html = spoilerHtmlOf(content);
+  if (html === null) return null;
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  body.querySelectorAll('mx-reply').forEach((quote) => quote.remove());
+  const inBody = onlyShownChild(body);
+  const only = inBody?.matches('p') ? onlyShownChild(inBody) : inBody;
+  return only?.matches('span[data-mx-spoiler]')
     ? only.getAttribute('data-mx-spoiler')
     : null;
+}
+
+/** The one child of `parent` that shows anything, blank text and line breaks aside. */
+function onlyShownChild(parent: Element): Element | null {
+  const shown = [...parent.childNodes].filter(
+    (node) => node.nodeName !== 'BR' && node.textContent?.trim(),
+  );
+  return shown.length === 1 && shown[0] instanceof Element ? shown[0] : null;
 }
 
 /**
