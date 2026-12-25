@@ -124,7 +124,7 @@ async function inspect(container) {
 }
 
 async function assertStaticCaching(baseURL, manifest) {
-  // Mirrors sws.toml: content-hashed bundles are immutable at any depth, everything else revalidates.
+  // Mirrors sws.toml: content-hashed bundles are cached at any depth, everything else revalidates.
   const hashed = /-[A-Za-z0-9_-]{8}\.(?:js|css)$/u;
   const paths = manifest.files.map((file) => file.path);
   if (!paths.some((path) => hashed.test(path) && path.endsWith('.js')))
@@ -132,9 +132,7 @@ async function assertStaticCaching(baseURL, manifest) {
   if (!paths.some((path) => hashed.test(path) && path.endsWith('.css')))
     throw new Error('verified renderer has no hashed CSS bundle');
   for (const path of paths) {
-    const expected = hashed.test(path)
-      ? 'public, max-age=31536000, immutable'
-      : 'no-cache';
+    const expected = hashed.test(path) ? 'max-age=31536000' : 'no-cache';
     const response = await assertResponse(`${baseURL}/${path}`, 200, path);
     if (header(response, 'cache-control') !== expected)
       throw new Error(
@@ -242,6 +240,8 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
     const bytes = Buffer.from(await response.arrayBuffer());
     if (!bytes.equals(indexBytes))
       throw new Error(`${path} does not serve the exact index.html bytes`);
+    if (header(response, 'cache-control') !== 'no-cache')
+      throw new Error(`${path} must use the no-cache cache policy`);
   }
   for (const path of [
     '/legacy-room-link',
@@ -264,13 +264,23 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
   }
   for (const path of [
     '/missing.js',
+    '/missing-abcdefgh.js',
+    '/missing-abcdefgh.css',
     '/assets/missing.css',
     '/assets/missing.wasm',
     '/assets/missing.png',
     '/rooms/no.js',
     '/settings/no.css',
   ])
-    await assertResponse(`${baseURL}${path}`, 404, path, { headers: security });
+    await assertResponse(`${baseURL}${path}`, 404, path, {
+      headers: { ...security, 'cache-control': 'no-cache' },
+    });
+  await assertResponse(
+    `${baseURL}/element-call/assets/missing-abcdefgh.js`,
+    404,
+    'missing Element Call bundle',
+    { headers: { 'cache-control': 'no-cache' } },
+  );
 
   await assertResponse(
     `${baseURL}/element-call/index.html`,
@@ -292,7 +302,7 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
   );
   if (header(wasm, 'content-type') !== 'application/wasm')
     throw new Error('crypto WASM must use application/wasm');
-  if (header(wasm, 'cache-control').includes('immutable'))
+  if (header(wasm, 'cache-control') !== 'no-cache')
     throw new Error('fixed-name crypto WASM must be revalidated');
   if (!Buffer.from(await wasm.arrayBuffer()).equals(wasmBytes))
     throw new Error(
