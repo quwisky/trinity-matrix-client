@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ENGLISH_SPOILER_LABEL,
+  hasSpoiler,
   spoilerLabelOf,
   spoilerSafeText,
 } from './spoiler-text';
@@ -9,6 +10,16 @@ const html = (formatted_body: string, body = 'the butler did it') => ({
   body,
   format: 'org.matrix.custom.html',
   formatted_body,
+});
+
+/** The content of an edit event: its own text for older clients, and the new content. */
+const edit = (
+  own: Record<string, unknown>,
+  newContent: Record<string, unknown>,
+) => ({
+  ...own,
+  'm.new_content': newContent,
+  'm.relates_to': { rel_type: 'm.replace', event_id: '$original' },
 });
 
 describe('spoilerSafeText', () => {
@@ -87,12 +98,12 @@ describe('spoilerSafeText', () => {
 
   it('reads an edit event from its new content, which carries the text a second time', () => {
     expect(
-      spoilerSafeText({
-        body: '* who? the butler did it',
-        'm.new_content': html(
-          'who? <SPAN DATA-MX-SPOILER>the butler did it</SPAN>',
+      spoilerSafeText(
+        edit(
+          { body: '* who? the butler did it' },
+          html('who? <SPAN DATA-MX-SPOILER>the butler did it</SPAN>'),
         ),
-      }),
+      ),
     ).toBe('who? Spoiler');
   });
 
@@ -158,10 +169,124 @@ describe('spoilerSafeText', () => {
 
   it('strips the reply quote from the new text of an edit event with no spoiler', () => {
     expect(
+      spoilerSafeText(
+        edit(
+          { body: '* > <@alice:hs> the butler did it\n\nfixed' },
+          { body: '> <@alice:hs> the butler did it\n\nfixed' },
+        ),
+      ),
+    ).toBe('fixed');
+  });
+
+  it('reads an edit event with a spoiler from its new content, without the edit marker', () => {
+    expect(
+      spoilerSafeText(
+        edit(
+          html(
+            '* who? <span data-mx-spoiler>the butler did it</span>',
+            '* who? the butler did it',
+          ),
+          html(
+            'who? <span data-mx-spoiler>the butler did it</span>',
+            'who? the butler did it',
+          ),
+        ),
+      ),
+    ).toBe('who? Spoiler');
+  });
+
+  it('hides the spoiler of an edit event whose own text only writes about the attribute', () => {
+    expect(
+      spoilerSafeText(
+        edit(
+          html('* <code>data-mx-spoiler</code>', '* the butler did it'),
+          html('<span data-mx-spoiler>the butler did it</span>'),
+        ),
+      ),
+    ).toBe('Spoiler');
+  });
+
+  it('shows the label alone for an edit event that marks a spoiler only in its own text', () => {
+    expect(
+      spoilerSafeText(
+        edit(
+          html(
+            '* <span data-mx-spoiler>the butler did it</span>',
+            '* the butler did it',
+          ),
+          { body: 'the butler did it' },
+        ),
+      ),
+    ).toBe('Spoiler');
+  });
+
+  it('ignores the new content of an event that is not an edit', () => {
+    expect(
       spoilerSafeText({
-        body: '* > <@alice:hs> the butler did it\n\nfixed',
-        'm.new_content': { body: '> <@alice:hs> the butler did it\n\nfixed' },
+        body: 'hello',
+        'm.new_content': html('<span data-mx-spoiler>the butler did it</span>'),
+        'm.relates_to': { rel_type: 'm.thread', event_id: '$root' },
       }),
+    ).toBe('hello');
+  });
+
+  it('reads new content that is no object as the event’s own text', () => {
+    for (const newContent of ['fixed', [{ body: 'fixed' }], null]) {
+      expect(
+        spoilerSafeText({
+          body: '* hello',
+          'm.new_content': newContent,
+          'm.relates_to': { rel_type: 'm.replace', event_id: '$original' },
+        }),
+      ).toBe('* hello');
+    }
+  });
+
+  it('reads an edit event whose content names no relation from its new content', () => {
+    expect(
+      spoilerSafeText({ body: '* fixed', 'm.new_content': { body: 'fixed' } }),
+    ).toBe('fixed');
+    const hidden = {
+      body: '* the butler did it',
+      'm.new_content': html('<span data-mx-spoiler>the butler did it</span>'),
+    };
+    expect(spoilerSafeText(hidden)).toBe('Spoiler');
+    expect(hasSpoiler(hidden)).toBe(true);
+  });
+
+  it('shows the label alone for an edit event whose new content only writes about the attribute its own text marks', () => {
+    expect(
+      spoilerSafeText(
+        edit(
+          html(
+            '* <span data-mx-spoiler>the butler did it</span>',
+            '* the butler did it',
+          ),
+          html('<code>data-mx-spoiler</code> the butler did it'),
+        ),
+      ),
+    ).toBe('Spoiler');
+  });
+
+  it('leaves the reply quote out of an edit event with a spoiler', () => {
+    expect(
+      spoilerSafeText(
+        edit(
+          { body: '* > <@alice:hs> who?\n\nthe butler did it' },
+          html(
+            '<mx-reply><blockquote>who?</blockquote></mx-reply><span data-mx-spoiler>the butler did it</span>',
+            '> <@alice:hs> who?\n\nthe butler did it',
+          ),
+        ),
+      ),
+    ).toBe('Spoiler');
+  });
+
+  it('reads an edit event with no spoiler as its new text', () => {
+    expect(
+      spoilerSafeText(
+        edit(html('* <b>fixed</b>', '* fixed'), html('<b>fixed</b>', 'fixed')),
+      ),
     ).toBe('fixed');
   });
 
@@ -192,5 +317,15 @@ describe('spoilerSafeText', () => {
     expect(
       spoilerSafeText(html('<span data-mx-spoiler="\u202eend  ing ">x</span>')),
     ).toBe('Spoiler: end ing');
+  });
+});
+
+describe('hasSpoiler', () => {
+  it('holds for an edit event with a spoiler in its own text or in its new content', () => {
+    const hidden = html('<span data-mx-spoiler>the butler did it</span>');
+    const plain = { body: 'the butler did it' };
+    expect(hasSpoiler(edit(hidden, plain))).toBe(true);
+    expect(hasSpoiler(edit(plain, hidden))).toBe(true);
+    expect(hasSpoiler(edit(plain, plain))).toBe(false);
   });
 });

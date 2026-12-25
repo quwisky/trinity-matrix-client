@@ -366,6 +366,7 @@ describe('ConversationSearchController', () => {
                 formatted_body:
                   '<span data-mx-spoiler>the butler did it</span>',
               },
+              'm.relates_to': { rel_type: 'm.replace', event_id: '$spoiler' },
             }),
             result('$partly', {
               body: 'the butler did it, said the butler',

@@ -28,27 +28,52 @@ const SPOILER_ATTRIBUTE = /data-mx-spoiler/i;
 const BLOCKS =
   'p, div, li, blockquote, pre, tr, details, h1, h2, h3, h4, h5, h6';
 
+/** Whether `html` names the attribute anywhere. A cheap test: it never parses. */
+function namesSpoiler(html: unknown): html is string {
+  return typeof html === 'string' && SPOILER_ATTRIBUTE.test(html);
+}
+
 /**
- * The HTML of a message a part of which is a spoiler, or null: its own, or for an edit event
- * that of its `m.new_content`, which carries the new text a second time. A cheap test: it
- * never parses.
+ * The `m.new_content` of an edit event, which carries the new text a second time. Content
+ * that names no relation counts as an edit too: decrypted content may come without the
+ * `m.relates_to` the spec keeps outside the encryption.
+ */
+function editedContentOf(
+  content: Readonly<Record<string, unknown>>,
+): Record<string, unknown> | undefined {
+  const relation = content['m.relates_to'] as
+    { rel_type?: unknown } | null | undefined;
+  const edited: unknown = content['m.new_content'];
+  return (relation == null || relation.rel_type === 'm.replace') &&
+    typeof edited === 'object' &&
+    edited !== null &&
+    !Array.isArray(edited)
+    ? (edited as Record<string, unknown>)
+    : undefined;
+}
+
+/**
+ * The HTML of a message a part of which is a spoiler, or null. An edit event is judged by
+ * its `m.new_content` alone: its own text is what older clients show instead, and opens
+ * with `* `.
  */
 export function spoilerHtmlOf(
   content: Readonly<Record<string, unknown>>,
 ): string | null {
-  const edited = content['m.new_content'] as
-    Record<string, unknown> | undefined;
-  const marked = [content['formatted_body'], edited?.['formatted_body']].find(
-    (html) => typeof html === 'string' && SPOILER_ATTRIBUTE.test(html),
-  );
-  return typeof marked === 'string' ? marked : null;
+  const html = (editedContentOf(content) ?? content)['formatted_body'];
+  return namesSpoiler(html) ? html : null;
 }
 
-/** Whether a part of the message is a spoiler. */
+/**
+ * Whether a part of the message is a spoiler. For an edit event, also when only the text
+ * it carries for older clients marks one.
+ */
 export function hasSpoiler(
   content: Readonly<Record<string, unknown>>,
 ): boolean {
-  return spoilerHtmlOf(content) !== null;
+  return (
+    spoilerHtmlOf(content) !== null || namesSpoiler(content['formatted_body'])
+  );
 }
 
 /** `text` as one spoiler, as `/spoiler` sends it: as typed, never read as markdown. */
@@ -109,12 +134,13 @@ export function spoilerSafeText(
     : [];
   const body = spoilers[0]?.ownerDocument.body;
   if (!body) {
+    const edited = editedContentOf(content);
+    // The new content marks no spoiler, but the text the event carries for older clients
+    // does: nothing says which part of the new text that was.
+    if (edited && namesSpoiler(content['formatted_body'])) return label(null);
     // An edit event's own body opens with `* `, which hides a reply's quote from the strip.
-    const edited = (
-      content['m.new_content'] as Record<string, unknown> | undefined
-    )?.['body'];
     return stripReplyFallbackText(
-      typeof edited === 'string' ? edited : content['body'],
+      typeof edited?.['body'] === 'string' ? edited['body'] : content['body'],
     );
   }
   // Before a spoiler is replaced, so that one that is a block keeps its own line.
