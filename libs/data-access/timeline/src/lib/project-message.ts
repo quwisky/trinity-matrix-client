@@ -1,4 +1,5 @@
 import type { MatrixClient, MatrixEvent, Room } from 'matrix-js-sdk';
+import type { SpoilerLabel } from '@trinity/util/matrix';
 import { type MediaPipeline } from '@trinity/data-access/media';
 import { normalizeTimelineEvent } from './normalize-timeline-event';
 import {
@@ -18,6 +19,7 @@ export function projectMessage(
   shield: MessageShield | null,
   roomEncrypted: boolean,
   presentMedia: Pick<MediaPipeline, 'present'>,
+  spoiler?: SpoilerLabel,
 ): MessageView | null {
   const normalized = normalizeTimelineEvent(
     client,
@@ -25,6 +27,7 @@ export function projectMessage(
     event,
     shield,
     roomEncrypted,
+    spoiler,
   );
   return normalized
     ? presentNormalizedTimelineEvent(normalized, (media) =>

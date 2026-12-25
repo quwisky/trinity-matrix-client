@@ -165,6 +165,7 @@ function replyTargetSignature(
     'y',
     target.isRedacted() ? 'r' : '',
     String(shownContent(target)['body'] ?? ''),
+    String(shownContent(target)['formatted_body'] ?? ''),
     member?.name || sender,
     member?.getMxcAvatarUrl() ?? '',
     (!target.isRedacted() &&

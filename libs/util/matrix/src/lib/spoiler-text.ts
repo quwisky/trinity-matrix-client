@@ -1,0 +1,146 @@
+import { stripReplyFallbackText } from './reply-fallback';
+
+/** Words a hidden spoiler where its text would stand: "Spoiler", or that with its reason. */
+export type SpoilerLabel = (reason: string | null) => string;
+
+/**
+ * The label a reply's fallback quote carries, which other clients show as it is, and the one
+ * a preview falls back to when its caller has no translator.
+ */
+export const ENGLISH_SPOILER_LABEL: SpoilerLabel = (reason) =>
+  reason ? `Spoiler: ${reason}` : 'Spoiler';
+
+/** A {@link SpoilerLabel} in the user's language, from the `common` translations. */
+export function spoilerLabelOf(
+  translate: (key: string, params?: Record<string, unknown>) => string,
+): SpoilerLabel {
+  return (reason) =>
+    reason
+      ? translate('spoiler.labelReason', { reason })
+      : translate('spoiler.label');
+}
+
+/** Attribute names are not case-sensitive in HTML. */
+const SPOILER_ATTRIBUTE = /data-mx-spoiler/i;
+
+/** Elements that stand on lines of their own in plain text. */
+const BLOCKS =
+  'p, div, li, blockquote, pre, tr, details, h1, h2, h3, h4, h5, h6';
+
+/**
+ * The HTML of a message a part of which is a spoiler, or null: its own, or for an edit event
+ * that of its `m.new_content`, which carries the new text a second time. A cheap test: it
+ * never parses.
+ */
+export function spoilerHtmlOf(
+  content: Readonly<Record<string, unknown>>,
+): string | null {
+  const edited = content['m.new_content'] as
+    Record<string, unknown> | undefined;
+  const marked = [content['formatted_body'], edited?.['formatted_body']].find(
+    (html) => typeof html === 'string' && SPOILER_ATTRIBUTE.test(html),
+  );
+  return typeof marked === 'string' ? marked : null;
+}
+
+/** Whether a part of the message is a spoiler. */
+export function hasSpoiler(
+  content: Readonly<Record<string, unknown>>,
+): boolean {
+  return spoilerHtmlOf(content) !== null;
+}
+
+/**
+ * A message's plain text for a place that shows it unasked (a preview, a quote, a
+ * notification), with each spoiler replaced by `label`: the plain `body` holds a spoiler's
+ * text unhidden, and only `formatted_body` says which part of it is one. Text outside a
+ * spoiler stays readable. A reply's fallback quote is left out.
+ *
+ * A message with no spoiler reads as its `body`. One with a spoiler is read from its HTML by
+ * the parser the timeline renders it with, so the two agree on what is hidden.
+ */
+export function spoilerSafeText(
+  content: Readonly<Record<string, unknown>>,
+  label: SpoilerLabel = ENGLISH_SPOILER_LABEL,
+): string {
+  const html = spoilerHtmlOf(content);
+  const spoilers = html
+    ? new DOMParser()
+        .parseFromString(html, 'text/html')
+        .body.querySelectorAll('[data-mx-spoiler]')
+    : [];
+  const body = spoilers[0]?.ownerDocument.body;
+  if (!body) {
+    // An edit event's own body opens with `* `, which hides a reply's quote from the strip.
+    const edited = (
+      content['m.new_content'] as Record<string, unknown> | undefined
+    )?.['body'];
+    return stripReplyFallbackText(
+      typeof edited === 'string' ? edited : content['body'],
+    );
+  }
+  // Before a spoiler is replaced, so that one that is a block keeps its own line.
+  for (const block of body.querySelectorAll(BLOCKS)) {
+    block.before('\n');
+    block.after('\n');
+  }
+  for (const br of body.querySelectorAll('br')) br.after('\n');
+  for (const cell of body.querySelectorAll('td, th, summary')) cell.after(' ');
+  // A spoiler inside another goes with the outer one.
+  for (const spoiler of spoilers) {
+    spoiler.replaceWith(
+      label(
+        spoilerReason(spoiler.getAttribute('data-mx-spoiler') ?? '') || null,
+      ),
+    );
+  }
+  // Not text the timeline shows: the quote of a reply, and what the sanitizer drops whole.
+  for (const hidden of body.querySelectorAll('mx-reply, script, style')) {
+    hidden.remove();
+  }
+  // A custom emoji reads as its shortcode, as it does in the plain body: a sender's text,
+  // so cleaned and cut like a reason.
+  for (const emoji of body.querySelectorAll('img[data-mx-emoticon][alt]')) {
+    emoji.replaceWith(spoilerReason(emoji.getAttribute('alt') ?? ''));
+  }
+  // One break between lines, with no space at the end of one.
+  return (body.textContent ?? '').replace(/[ \t]*\n\s*/g, '\n').trim();
+}
+
+/**
+ * {@link spoilerSafeText} of a message already read into the `text` and `html` it shows:
+ * `text` as it is, unless a part of `html` is a spoiler.
+ */
+export function spoilerSafeShownText(
+  text: string,
+  html: unknown,
+  label?: SpoilerLabel,
+): string {
+  const content = { formatted_body: html };
+  return hasSpoiler(content) ? spoilerSafeText(content, label) : text;
+}
+
+/** Longest spoiler reason shown, in characters (code points, so an emoji is one). */
+const MAX_SPOILER_REASON = 80;
+
+/**
+ * C0 and C1 controls other than the whitespace ones (tab to CR, which collapse to a space
+ * instead), and the bidi marks, embeddings, overrides and isolates (ALM/LRM/RLM, U+202A–U+202E,
+ * U+2066–U+2069): a reason must not reorder the bar's "Spoiler: " prefix or the message text
+ * around it. One character per match, so it cannot backtrack.
+ */
+const SPOILER_REASON_CONTROLS =
+  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * A sender's spoiler reason ("the reason (optionally) being in the `data-mx-spoiler`
+ * attribute", spec v1.19) as one short line: controls stripped, trimmed, whitespace
+ * collapsed, cut to {@link MAX_SPOILER_REASON}. Linear in the attribute's length.
+ */
+export function spoilerReason(raw: string): string {
+  const visible = raw.replace(SPOILER_REASON_CONTROLS, '');
+  return Array.from(visible.trim().replace(/\s+/g, ' '))
+    .slice(0, MAX_SPOILER_REASON)
+    .join('')
+    .trimEnd();
+}

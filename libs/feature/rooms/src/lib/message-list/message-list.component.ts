@@ -35,6 +35,7 @@ import { NativeScrollHold } from './native-scroll-hold';
 import { RowEntrance } from './row-entrance';
 import { isIosWebKit } from '@trinity/platform-native';
 import { prefersReducedMotion, scrollBehavior } from '@trinity/util/ui';
+import { spoilerSafeShownText } from '@trinity/util/matrix';
 import { TrnFileDropDirective } from '../shared/file-drop.directive';
 import { DropOverlayComponent } from './drop-overlay/drop-overlay.component';
 import { TimelineDividerComponent } from './timeline-divider/timeline-divider.component';
@@ -475,7 +476,9 @@ export class MessageListComponent extends MessageListBase {
           latest.kind !== 'redacted' &&
           latest.kind !== 'event'
         ) {
-          this.announcement.set(`${latest.senderName}: ${latest.body}`);
+          this.announcement.set(
+            `${latest.senderName}: ${spoilerSafeShownText(latest.body, latest.html, this.spoiler)}`,
+          );
         }
       }
       if (

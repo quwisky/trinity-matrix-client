@@ -7,6 +7,8 @@ import {
 import {
   displayContent,
   RING_EVENT_TYPES,
+  spoilerLabelOf,
+  spoilerSafeText,
   validReplacement,
 } from '@trinity/util/matrix';
 import type { CommonTranslate } from '@trinity/runtime/i18n';
@@ -42,7 +44,10 @@ export function normalizeNotificationEvent(
     ? translate(
         call === 'ring' ? 'call.ring.label' : 'notification.callStarted',
       )
-    : content?.['body'];
+    : // A notification shows unasked what a spoiler hides, and a reply's quote of one.
+      typeof content?.['body'] === 'string'
+      ? spoilerSafeText(content, spoilerLabelOf(translate))
+      : content?.['body'];
   // Text that arrived in the clear in an encrypted room is not previewed: the
   // notification falls back to the generic "New message". The text shown is the edit's
   // when there is one, so it is the edit that must have been encrypted.

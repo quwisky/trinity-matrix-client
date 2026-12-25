@@ -11,13 +11,19 @@ import { ReactionNotificationBatch } from './reaction-notification-batch';
 const ACCOUNT = '@me:hs';
 const ROOM = '!room:hs';
 
-function message(id = '$target', sender = ACCOUNT) {
+function message(
+  id = '$target',
+  sender = ACCOUNT,
+  content: Record<string, unknown> = {
+    body: 'Please review the release notes',
+  },
+) {
   return new MatrixEvent({
     event_id: id,
     room_id: ROOM,
     sender,
     type: EventType.RoomMessage,
-    content: { msgtype: 'm.text', body: 'Please review the release notes' },
+    content: { msgtype: 'm.text', ...content },
   });
 }
 
@@ -78,6 +84,35 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('ReactionNotificationBatch', () => {
+  it.each([
+    [
+      'a spoiler',
+      {
+        body: 'who? the butler did it',
+        formatted_body: 'who? <span data-mx-spoiler>the butler did it</span>',
+      },
+      'who? Spoiler',
+    ],
+    [
+      "another client's quote of one",
+      {
+        body: '> <@alice:hs> the butler did it\n\nno way',
+        formatted_body:
+          '<mx-reply><blockquote><a href="https://matrix.to/#/!r:hs/$t">In reply to</a> <a href="https://matrix.to/#/@alice:hs">@alice:hs</a><br>the butler did it</blockquote></mx-reply>no way',
+      },
+      'no way',
+    ],
+  ])('previews %s without the hidden text', async (_name, content, body) => {
+    const { batch, room, present, targets } = setup();
+    targets.set('$target', message('$target', ACCOUNT, content));
+    batch.add(reaction('$reaction'), room);
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(present).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ body }),
+    );
+  });
+
   it('groups five people into one notification for the original message', async () => {
     const { batch, room, present } = setup();
     for (let i = 0; i < 5; i++) {

@@ -30,6 +30,7 @@ import {
   RoomEncryptionFlags,
   isDisplayableMessage,
 } from '@trinity/util/matrix';
+import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import { latestGuard, type LatestToken } from '@trinity/util/ui';
 // Through the barrel, as lazy feature code imports it: this chunk then shares the startup
 // chunks whole rather than splitting them, which grew the startup bundle.
@@ -62,6 +63,7 @@ export class ConversationContextController {
   private readonly runtime = inject(ConversationRuntime);
   private readonly matrix = inject(MatrixClientService);
   private readonly mediaPipeline = inject(MediaPipeline);
+  private readonly spoiler = inject(SPOILER_LABEL);
   private readonly systemLines = inject(SystemLineSettingsService);
   private readonly windows = latestGuard();
   private token = this.windows.next();
@@ -261,6 +263,7 @@ export class ConversationContextController {
         null,
         this.encryption.isEncrypted(room),
         this.mediaPipeline,
+        this.spoiler,
       ),
     };
   }

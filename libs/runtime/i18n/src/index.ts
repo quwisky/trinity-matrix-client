@@ -6,3 +6,4 @@ export * from './lib/locale-resolution';
 export * from './lib/language-preference';
 export * from './lib/locale.service';
 export * from './lib/name-collator';
+export * from './lib/spoiler-label';

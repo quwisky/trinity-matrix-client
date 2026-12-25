@@ -52,15 +52,15 @@ describe('Message Presentation production boundary', () => {
 
   it('routes both timeline surfaces through the single projection entrypoint', () => {
     expect(source(`${timelineRoot}/timeline.service.ts`)).toMatch(
-      /projectMessage\(\s*client,\s*room,\s*e,\s*(?:null|shield),\s*this\.encryption\.isEncrypted\(room\),\s*this\.mediaPipeline,?\s*\)/,
+      /projectMessage\(\s*client,\s*room,\s*e,\s*(?:null|shield),\s*this\.encryption\.isEncrypted\(room\),\s*this\.mediaPipeline,\s*this\.spoiler,?\s*\)/,
     );
     expect(source(`${timelineRoot}/threads.service.ts`)).toMatch(
-      /projectMessage\(\s*client,\s*room,\s*e,\s*shield,\s*roomEncrypted,\s*this\.mediaPipeline,\s*\)/,
+      /projectMessage\(\s*client,\s*room,\s*e,\s*shield,\s*roomEncrypted,\s*this\.mediaPipeline,\s*this\.spoiler,\s*\)/,
     );
 
     const projection = source(`${timelineRoot}/project-message.ts`);
     expect(projection).toMatch(
-      /normalizeTimelineEvent\(\s*client,\s*room,\s*event,\s*shield,\s*roomEncrypted,?\s*\)/,
+      /normalizeTimelineEvent\(\s*client,\s*room,\s*event,\s*shield,\s*roomEncrypted,\s*spoiler,?\s*\)/,
     );
     expect(projection).toContain('presentNormalizedTimelineEvent(normalized');
     // Whether a row shows its edit is decided in one place, never passed in or fixed.

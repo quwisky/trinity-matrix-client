@@ -1936,6 +1936,20 @@ describe('ThreadViewComponent members', () => {
 });
 
 describe('ThreadViewComponent heading and replies line', () => {
+  it('does not name the thread by what a spoiler in its root hides', async () => {
+    const { container } = await build([
+      messageView({
+        id: '$root',
+        body: 'the butler did it',
+        html: '<span data-mx-spoiler>the butler did it</span>',
+      }),
+    ]);
+
+    expect(
+      container.querySelector('.side-panel-header__title')?.textContent?.trim(),
+    ).toBe('Spoiler');
+  });
+
   it('names the thread by its root and counts the replies under it', async () => {
     const { container } = await build([
       messageView({ id: '$root', body: 'Onboarding copy changes' }),

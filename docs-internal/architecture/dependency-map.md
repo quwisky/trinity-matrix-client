@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **87 Nx projects** and **379 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **381 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -156,7 +156,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `data-access-notifications`         | `libs/data-access/notifications`         | role:capability; capability:notifications       |                  11 |
 | `data-access-room-administration`   | `libs/data-access/room-administration`   | role:capability; capability:room-administration |                   7 |
 | `data-access-room-library`          | `libs/data-access/room-library`          | role:capability; capability:room-library        |                   9 |
-| `data-access-timeline`              | `libs/data-access/timeline`              | role:capability; capability:conversations       |                   8 |
+| `data-access-timeline`              | `libs/data-access/timeline`              | role:capability; capability:conversations       |                   9 |
 | `data-access-trust`                 | `libs/data-access/trust`                 | role:capability; capability:trust               |                   7 |
 | `data-access-whats-new`             | `libs/data-access/whats-new`             | role:capability; capability:whats-new           |                   1 |
 | `data-access-widgets`               | `libs/data-access/widgets`               | role:capability; capability:conversations       |                   3 |
@@ -186,7 +186,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `progress`                          | `libs/spartan/progress`                  | role:design-system; capability:design-system    |                   1 |
 | `projection-runtime`                | `libs/runtime/projection`                | role:kernel; capability:shared                  |                   0 |
 | `runtime-host`                      | `libs/runtime/host`                      | role:kernel; capability:host                    |                   0 |
-| `runtime-i18n`                      | `libs/runtime/i18n`                      | role:kernel; capability:i18n                    |                   1 |
+| `runtime-i18n`                      | `libs/runtime/i18n`                      | role:kernel; capability:i18n                    |                   2 |
 | `runtime-i18n-testing`              | `libs/runtime/i18n-testing`              | role:kernel; capability:i18n                    |                   1 |
 | `runtime-preferences`               | `libs/runtime/preferences`               | role:kernel; capability:preferences             |                   0 |
 | `scripts`                           | `scripts`                                | unmanaged tooling/test                          |                  10 |

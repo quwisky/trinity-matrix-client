@@ -5,7 +5,11 @@ import {
   type Room,
   type Thread,
 } from 'matrix-js-sdk';
-import { initialOf, messagePreview } from '@trinity/util/matrix';
+import {
+  initialOf,
+  messagePreview,
+  type SpoilerLabel,
+} from '@trinity/util/matrix';
 import { shownContent, shownSubject } from './shields';
 import type { MessageShield } from './message-presentation';
 import type { ThreadParticipant, ThreadSummary } from './conversation-threads';
@@ -49,6 +53,7 @@ function threadEventSignature(room: Room, event: MatrixEvent | null): string {
     event.isRedacted() ? 'r' : '',
     event.isDecryptionFailure() ? 'd' : '',
     String(shownContent(event)['body'] ?? ''),
+    String(shownContent(event)['formatted_body'] ?? ''),
     sender,
     room.getMember(sender)?.name ?? sender,
   ].join('\x02');
@@ -125,6 +130,7 @@ export function summaryFor(
     event: MatrixEvent,
     subject?: MatrixEvent,
   ) => MessageShield | null,
+  spoiler?: SpoilerLabel,
 ): ThreadSummary {
   const root = thread.rootEvent ?? null;
   const rootTs = root?.getTs() ?? 0;
@@ -133,7 +139,7 @@ export function summaryFor(
   let rootShield: MessageShield | null = null;
   if (root) {
     // Each preview's shield marks unencrypted text, so the text itself stays readable.
-    rootPreview = messagePreview(root, shownContent(root));
+    rootPreview = messagePreview(root, shownContent(root), spoiler);
     rootShield = unencryptedShield(root, shownSubject(root));
     const sender = root.getSender() ?? '';
     rootSenderName = room.getMember(sender)?.name ?? sender;
@@ -148,7 +154,7 @@ export function summaryFor(
   // falls back to the root when every reply is redacted).
   if (latest && latest.getId() !== thread.id) {
     latestReplyTs = latest.getTs();
-    latestReplyPreview = messagePreview(latest, shownContent(latest));
+    latestReplyPreview = messagePreview(latest, shownContent(latest), spoiler);
     latestReplyShield = unencryptedShield(latest, shownSubject(latest));
     const sender = latest.getSender() ?? '';
     latestReplySenderName = room.getMember(sender)?.name ?? sender;

@@ -14,7 +14,7 @@ import {
   MatrixClientService,
   coalesce,
 } from '@trinity/data-access/matrix-client';
-import { injectNameCollator } from '@trinity/runtime/i18n';
+import { injectNameCollator, SPOILER_LABEL } from '@trinity/runtime/i18n';
 import { type PreferenceCommandOutcome } from '@trinity/runtime/preferences';
 import { ownedProjection } from '@trinity/runtime/projection';
 import { AccountScopeService } from './account-scope.service';
@@ -68,6 +68,7 @@ function indexSpaceChildrenByAccount(
 @Injectable({ providedIn: 'root' })
 export class SelectedRoomLibraryService {
   private readonly injector = inject(Injector);
+  private readonly spoiler = inject(SPOILER_LABEL);
   private readonly scope = inject(AccountScopeService);
   private readonly activeRooms = inject(RoomLibraryService);
   private readonly activeSpaces = inject(SpacesService);
@@ -284,6 +285,7 @@ export class SelectedRoomLibraryService {
               this.sources.learnEncryption(accountId, roomId),
             previous.rooms,
             (client, summary) => this.marks.overlay(client, summary),
+            this.spoiler,
           )
         : previous.rooms,
       spaces: spaces.spaces,

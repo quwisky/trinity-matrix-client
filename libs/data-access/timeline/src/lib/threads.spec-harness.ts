@@ -44,6 +44,8 @@ export function fakeEvent(o: {
   id: string;
   sender: string;
   body?: string;
+  /** Its `formatted_body`. */
+  html?: string;
   msgtype?: string;
   ts?: number;
   type?: string;
@@ -58,7 +60,11 @@ export function fakeEvent(o: {
   replacement?: ReturnType<typeof fakeEdit> & Record<string, unknown>;
 }) {
   const type = o.type ?? 'm.room.message';
-  const content = { body: o.body ?? '', msgtype: o.msgtype ?? 'm.text' };
+  const content = {
+    body: o.body ?? '',
+    msgtype: o.msgtype ?? 'm.text',
+    ...(o.html && { formatted_body: o.html }),
+  };
   // A valid edit of this event in whatever parts the test left out, filled in place so
   // `replacingEvent()` keeps returning the test's own object.
   // Read on every call, so a test can attach an edit later.

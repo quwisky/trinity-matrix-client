@@ -86,6 +86,37 @@ describe('ThreadsService', () => {
     });
   });
 
+  it('previews a spoiler in a thread summary as its label, not its text', () => {
+    const html = '<span data-mx-spoiler>the butler did it</span>';
+    const root = fakeEvent({
+      id: '$root',
+      sender: '@a:hs',
+      body: 'the butler did it',
+      html,
+    });
+    const reply = fakeEvent({
+      id: '$r1',
+      sender: '@b:hs',
+      body: 'the butler did it',
+      html,
+      ts: 1000,
+    });
+    const { svc } = setup([
+      fakeThread({
+        id: '$root',
+        rootEvent: root,
+        events: [root, reply],
+        replyToEvent: reply,
+        length: 1,
+      }),
+    ]);
+
+    expect(svc.summaries()['$root']).toMatchObject({
+      rootPreview: 'Spoiler',
+      latestReplyPreview: 'Spoiler',
+    });
+  });
+
   it('marks a thread summary’s root and latest reply that arrived unencrypted in an encrypted room', () => {
     const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root msg' });
     const reply = fakeEvent({

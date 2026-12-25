@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify';
 import { renderCodeBlocks } from './message-code-blocks';
 import { linkifyText, trimTrailingUrlPunctuation } from './message-linkify';
+import { spoilerReason } from './spoiler-text';
 import {
   isMatrixLinkHref,
   isWellFormedUserId,
@@ -668,31 +669,6 @@ function normaliseSpoilers(root: ParentNode): void {
     const reason = spoilerReason(node.getAttribute('data-mx-spoiler') ?? '');
     if (reason) node.setAttribute('label', reason);
   }
-}
-
-/** Longest spoiler reason shown, in characters (code points, so an emoji is one). */
-const MAX_SPOILER_REASON = 80;
-
-/**
- * C0 and C1 controls other than the whitespace ones (tab to CR, which collapse to a space
- * instead), and the bidi marks, embeddings, overrides and isolates (ALM/LRM/RLM, U+202A–U+202E,
- * U+2066–U+2069): a reason must not reorder the bar's "Spoiler: " prefix or the message text
- * around it. One character per match, so it cannot backtrack.
- */
-const SPOILER_REASON_CONTROLS =
-  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-
-/**
- * A sender's spoiler reason ("the reason (optionally) being in the `data-mx-spoiler`
- * attribute", spec v1.19) as one short line: controls stripped, trimmed, whitespace
- * collapsed, cut to {@link MAX_SPOILER_REASON}. Linear in the attribute's length.
- */
-function spoilerReason(raw: string): string {
-  const visible = raw.replace(SPOILER_REASON_CONTROLS, '');
-  return Array.from(visible.trim().replace(/\s+/g, ' '))
-    .slice(0, MAX_SPOILER_REASON)
-    .join('')
-    .trimEnd();
 }
 
 /** `#` and exactly six hex digits: the only sender colour Trinity applies. */

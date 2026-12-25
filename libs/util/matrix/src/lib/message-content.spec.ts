@@ -311,7 +311,11 @@ describe('mediaCaptionFields', () => {
 });
 
 /** A room whose `findEventById` returns the replied-to event, or nothing when omitted. */
-function replyRoom(target?: { sender: string; body: unknown }): Room {
+function replyRoom(target?: {
+  sender: string;
+  body: unknown;
+  formatted_body?: string;
+}): Room {
   return {
     roomId: '!r:hs',
     findEventById: () =>
@@ -320,7 +324,10 @@ function replyRoom(target?: { sender: string; body: unknown }): Room {
         isDecryptionFailure: () => false,
         isRedacted: () => false,
         replacingEvent: () => null,
-        getOriginalContent: () => ({ body: target.body }),
+        getOriginalContent: () => ({
+          body: target.body,
+          formatted_body: target.formatted_body,
+        }),
       },
   } as unknown as Room;
 }
@@ -725,13 +732,17 @@ describe('mentions in content builders', () => {
 // A fake shaped like the bits messagePreview() reads off a MatrixEvent.
 function fakeEvent(o: {
   body?: unknown;
+  formatted_body?: string;
   redacted?: boolean;
   decryptFail?: boolean;
   encrypted?: boolean;
   edit?: MatrixEvent;
 }): MatrixEvent {
   return {
-    getOriginalContent: () => ({ body: o.body ?? '' }),
+    getOriginalContent: () => ({
+      body: o.body ?? '',
+      formatted_body: o.formatted_body,
+    }),
     isRedacted: () => o.redacted ?? false,
     isDecryptionFailure: () => o.decryptFail ?? false,
     isEncrypted: () => o.encrypted ?? false,
@@ -753,7 +764,40 @@ describe('a reply to a message whose body is not text', () => {
   });
 });
 
+describe('a reply to a spoiler', () => {
+  it('quotes its label in place of its text, in the body and the HTML', () => {
+    const content = replyMessageContent(
+      replyRoom({
+        sender: '@alice:hs',
+        body: 'who? the butler did it\nsecond line',
+        formatted_body:
+          'who? <span data-mx-spoiler="the ending">the butler did it</span><br>second line',
+      }),
+      '$t',
+      'nice',
+      renderMarkdown('nice'),
+    );
+
+    expect(content.body).toBe('> <@alice:hs> who? Spoiler: the ending\n\nnice');
+    expect(content.formatted_body).toContain(
+      '<br>who? Spoiler: the ending</blockquote></mx-reply>',
+    );
+    expect(JSON.stringify(content)).not.toContain('butler');
+  });
+});
+
 describe('messagePreview', () => {
+  it('covers a spoiler', () => {
+    const event = fakeEvent({
+      body: 'who? the butler did it',
+      formatted_body: 'who? <span data-mx-spoiler>the butler did it</span>',
+    });
+    expect(messagePreview(event)).toBe('who? Spoiler');
+    expect(messagePreview(event, undefined, () => 'Hidden')).toBe(
+      'who? Hidden',
+    );
+  });
+
   it('previews a body that is not text as empty instead of throwing', () => {
     expect(messagePreview(fakeEvent({ body: 1 }))).toBe('…');
   });

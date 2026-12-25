@@ -18,7 +18,12 @@ import {
   switchMap,
   timeout,
 } from 'rxjs';
-import { displayContent, validReplacement } from '@trinity/util/matrix';
+import {
+  displayContent,
+  type SpoilerLabel,
+  spoilerSafeText,
+  validReplacement,
+} from '@trinity/util/matrix';
 import type { ReactionNotificationEvent } from './notification-intent';
 
 export interface ReactionNotificationBatchOptions {
@@ -28,6 +33,8 @@ export interface ReactionNotificationBatchOptions {
   readonly present: (event: ReactionNotificationEvent) => void;
   /** Whether the room counts as encrypted (see `RoomEncryptionFlags`). */
   readonly roomEncrypted: (room: Room) => boolean;
+  /** Words a spoiler in the message reacted to. */
+  readonly spoiler?: SpoilerLabel;
 }
 
 interface PendingReactions {
@@ -215,7 +222,12 @@ export class ReactionNotificationBatch {
     }
     const first = senders.entries().next().value;
     if (!first) return;
-    const body: unknown = displayContent(target)['body'];
+    const content = displayContent(target);
+    // Without the quote a reply carries, which may hold what a spoiler hides.
+    const body: unknown =
+      typeof content['body'] === 'string'
+        ? spoilerSafeText(content, this.options.spoiler)
+        : content['body'];
     // As for messages: text that arrived in the clear in an encrypted room is not previewed.
     const previewable =
       typeof body === 'string' &&

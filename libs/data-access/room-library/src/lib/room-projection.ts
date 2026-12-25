@@ -11,6 +11,7 @@ import {
   initialOf,
   liveRoomState,
   messagePreview,
+  type SpoilerLabel,
   roomAvatarMxc,
   unencryptedMarkFor,
   type RoomEncryptionFlags,
@@ -70,6 +71,7 @@ interface ChildEntry {
 function lastMessageOf(
   room: Room,
   encrypted: boolean | undefined,
+  spoiler?: SpoilerLabel,
 ): { text: string; mark: UnencryptedMark | null } {
   const events = room.getLiveTimeline?.()?.getEvents() ?? [];
   for (let i = events.length - 1; i >= 0; i--) {
@@ -79,7 +81,7 @@ function lastMessageOf(
         return { text: '', mark: null };
       }
       return {
-        text: messagePreview(events[i]),
+        text: messagePreview(events[i], undefined, spoiler),
         mark: unencryptedMarkFor(room, encrypted === true)(events[i]),
       };
     }
@@ -178,6 +180,7 @@ export function buildRoomSummary(
   directUserId?: string,
   encryption?: RoomEncryptionFlags,
   hasCryptoStore = true,
+  spoiler?: SpoilerLabel,
 ): RoomSummary {
   const name = room.name || room.roomId;
   const topicEvent = liveRoomState(room)?.getStateEvents('m.room.topic', '');
@@ -195,7 +198,7 @@ export function buildRoomSummary(
     : room.hasEncryptionStateEvent() || encryption?.answered(room.roomId)
       ? encrypted
       : undefined;
-  const lastMessage = lastMessageOf(room, previewEncrypted);
+  const lastMessage = lastMessageOf(room, previewEncrypted, spoiler);
   return {
     id: room.roomId,
     accountId,

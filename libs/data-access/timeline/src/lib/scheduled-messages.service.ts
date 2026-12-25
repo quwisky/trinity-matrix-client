@@ -23,6 +23,7 @@ import {
   placeMentions,
   whenMarkdownReady,
 } from '@trinity/util/matrix';
+import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ImagePackEditorService } from '@trinity/data-access/media';
 import { conversationDraftKey } from './conversation-draft-key';
@@ -82,6 +83,7 @@ const NONE: readonly ScheduledMessage[] = Object.freeze([]);
 export class ScheduledMessages {
   private readonly matrix = inject(MatrixClientService);
   private readonly packs = inject(ImagePackEditorService);
+  private readonly spoiler = inject(SPOILER_LABEL);
   private readonly byRoom = signal<
     ReadonlyMap<
       string,
@@ -170,8 +172,12 @@ export class ScheduledMessages {
           );
       const read = await Promise.all(
         held.map((item) =>
-          scheduledMessage(client, item, emoticons, (target, eventId) =>
-            this.replyTarget(client, target, key, eventId),
+          scheduledMessage(
+            client,
+            item,
+            emoticons,
+            (target, eventId) => this.replyTarget(client, target, key, eventId),
+            this.spoiler,
           ),
         ),
       );

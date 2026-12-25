@@ -759,18 +759,19 @@ describe('ScheduledMessages', () => {
         expect(deleted.message.replyTo).toEqual({ quoted: null });
       });
 
-      it('does not show the text of a spoiler it replies to', async () => {
-        const target = danaSaid('the butler did it', '$dana', {
+      it('shows a spoiler it replies to as its label, with the text around it', async () => {
+        const target = danaSaid('who? the butler did it', '$dana', {
           format: 'org.matrix.custom.html',
-          formatted_body: '<span DATA-MX-SPOILER>the butler did it</span>',
+          formatted_body: 'who? <span DATA-MX-SPOILER>the butler did it</span>',
         });
         const { message } = await held(await replyTo(target, 'no way'), [
           target,
         ]);
         expect(message.replyTo).toEqual({
-          quoted: { sender: 'Dana', snippet: null },
+          quoted: { sender: 'Dana', snippet: 'who? Spoiler' },
         });
 
+        // A target that is an edit carries the new text a second time.
         TestBed.resetTestingModule();
         const edit = danaSaid('* the butler did it', '$dana', {
           'm.new_content': {
@@ -782,7 +783,49 @@ describe('ScheduledMessages', () => {
           'm.relates_to': { rel_type: 'm.replace', event_id: '$first' },
         });
         const toEdit = await held(await replyTo(edit, 'no way'), [edit]);
-        expect(toEdit.message.replyTo?.quoted?.snippet).toBeNull();
+        expect(toEdit.message.replyTo?.quoted?.snippet).toBe('Spoiler');
+      });
+
+      it('edits the text and the time of a reply to a spoiler, whose quote never holds its text', async () => {
+        const target = danaSaid('the butler did it', '$dana', {
+          format: 'org.matrix.custom.html',
+          formatted_body: '<span data-mx-spoiler>the butler did it</span>',
+        });
+        const content = await replyTo(target, 'no way @Bob');
+        expect(JSON.stringify(content)).not.toContain('butler');
+        const { service, client, message } = await held(content, [target]);
+        expect(message).toMatchObject({
+          source: 'no way @Bob',
+          editable: true,
+        });
+
+        expect(
+          await firstValueFrom(
+            service.replace(
+              KEY,
+              message,
+              'no way @Bob',
+              Date.now() + 7_200_000,
+            ),
+          ),
+        ).toEqual({ kind: 'scheduled' });
+        expect(sent(client)).toEqual(content);
+
+        TestBed.resetTestingModule();
+        const changed = await held(content, [target]);
+        expect(
+          await firstValueFrom(
+            changed.service.replace(
+              KEY,
+              changed.message,
+              'really @Bob',
+              Date.now() + 7_200_000,
+            ),
+          ),
+        ).toEqual({ kind: 'scheduled' });
+        expect(sent(changed.client)).toMatchObject({
+          body: '> <@dana:example.org> Spoiler\n\nreally @Bob',
+        });
       });
 
       it('keeps no more of a long target than a row can show', async () => {

@@ -21,6 +21,7 @@ import {
   replyPreview,
   RING_EVENT_TYPES,
   ringVideo,
+  type SpoilerLabel,
   validReplacement,
 } from '@trinity/util/matrix';
 import type {
@@ -240,6 +241,7 @@ function normalizeReply(
   room: Room,
   event: MatrixEvent,
   roomEncrypted: boolean,
+  spoiler?: SpoilerLabel,
 ): ReplyPreview | null {
   // The event's own relation: an edit cannot change it, and in an encrypted room it sits
   // outside the ciphertext.
@@ -255,7 +257,14 @@ function normalizeReply(
   if (!eventId) return null;
   const preview = read(
     () =>
-      replyPreview(room, eventId, roomEncrypted, shownContent, shownSubject),
+      replyPreview(
+        room,
+        eventId,
+        roomEncrypted,
+        shownContent,
+        shownSubject,
+        spoiler,
+      ),
     null,
   );
   if (!preview) return null;
@@ -268,13 +277,15 @@ interface Projection {
   readonly shield: MessageShield | null;
   readonly roomEncrypted: boolean;
   readonly applyEdit: boolean;
+  /** Words a spoiler in the message a reply quotes. */
+  readonly spoiler?: SpoilerLabel;
 }
 
 function normalizeCommon(
   client: MatrixClient,
   room: Room,
   event: MatrixEvent,
-  { shield, roomEncrypted, applyEdit }: Projection,
+  { shield, roomEncrypted, applyEdit, spoiler }: Projection,
 ) {
   const senderId = string(read<unknown>(() => event.getSender(), null)) ?? '';
   const member = read(() => room.getMember(senderId), null);
@@ -305,7 +316,7 @@ function normalizeCommon(
       false,
     ),
     reactions: normalizeReactions(client, room, event),
-    replyTo: normalizeReply(room, event, roomEncrypted),
+    replyTo: normalizeReply(room, event, roomEncrypted, spoiler),
     status: read(() => mapStatus(event), null),
     readReceipts: normalizeReceipts(client, room, event),
     shield: shield ? Object.freeze({ ...shield }) : null,
@@ -458,10 +469,16 @@ export function normalizeTimelineEvent(
   event: MatrixEvent,
   shield: MessageShield | null,
   roomEncrypted: boolean,
+  spoiler?: SpoilerLabel,
 ): NormalizedTimelineEvent | null {
   // An encrypted edit shows only once its own shield has resolved (see showsEdit).
   const applyEdit = read(() => showsEdit(event), false);
-  const projection: Projection = { shield, roomEncrypted, applyEdit };
+  const projection: Projection = {
+    shield,
+    roomEncrypted,
+    applyEdit,
+    spoiler,
+  };
   const shownContent = (): Record<string, unknown> =>
     applyEdit ? displayContent(event) : event.getOriginalContent();
   const type = read(() => event.getType(), '');

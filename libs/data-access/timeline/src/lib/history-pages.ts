@@ -10,6 +10,7 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import {
+  spoilerHtmlOf,
   isAccountSuspended,
   isDisplayableMessage,
   isThreadReply,
@@ -34,6 +35,8 @@ export interface HistoryRecord {
   readonly sender: string;
   readonly ts: number;
   readonly body: string;
+  /** Its HTML when a part of it is a spoiler, which search neither matches nor shows. */
+  readonly spoilerHtml?: string;
   readonly shield: MessageShield | null;
   readonly threadRootId: string | null;
 }
@@ -132,11 +135,13 @@ export function recordOf(
       >)
     : event.getOriginalContent();
   const body = content['body'];
+  const spoilerHtml = spoilerHtmlOf(content);
   return {
     eventId: event.getId() ?? '',
     sender: event.getSender() ?? '',
     ts: event.getTs(),
     body: typeof body === 'string' ? body : '',
+    ...(spoilerHtml !== null && { spoilerHtml }),
     shield: unencryptedShieldFor(room, room.hasEncryptionStateEvent())(event),
     threadRootId: isThreadReply(event, room)
       ? (event.threadRootId ?? null)

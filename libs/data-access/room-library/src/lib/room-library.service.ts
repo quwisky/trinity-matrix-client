@@ -21,7 +21,7 @@ import {
   MatrixClientService,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
-import { injectNameCollator } from '@trinity/runtime/i18n';
+import { injectNameCollator, SPOILER_LABEL } from '@trinity/runtime/i18n';
 import {
   RoomEncryptionFlags,
   type UnencryptedMark,
@@ -131,6 +131,7 @@ export class RoomLibraryService {
 
   private readonly marks = inject(PendingUnreadMarks);
   private readonly nameCollator = injectNameCollator();
+  private readonly spoiler = inject(SPOILER_LABEL);
   /** A language change re-sorts through the projection; the list is current for the collator it was built with. */
   private readonly resortOnLanguageChange = toObservable(this.nameCollator)
     .pipe(takeUntilDestroyed())
@@ -589,6 +590,7 @@ export class RoomLibraryService {
             userByRoom.get(room.roomId),
             encryption,
             !!crypto,
+            this.spoiler,
           ),
         ),
       );
