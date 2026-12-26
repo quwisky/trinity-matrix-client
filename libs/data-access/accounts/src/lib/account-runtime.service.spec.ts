@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ErrorHandler, computed, signal } from '@angular/core';
+import { MATRIX_REQUEST_TIMEOUT_MS } from '@trinity/data-access/matrix-client';
 import { ProjectionRuntime } from '@trinity/runtime/projection';
 import {
   NEVER,
@@ -1607,6 +1608,12 @@ describe('AccountRuntimeService', () => {
 
       expect(result.kind).toBe('restored');
     });
+  });
+
+  it('gives a restore longer than one unanswered request takes', () => {
+    expect(TestBed.inject(ACCOUNT_RESTORE_POLICY).timeoutMs).toBeGreaterThan(
+      MATRIX_REQUEST_TIMEOUT_MS,
+    );
   });
 
   it('bounds every Account with one terminal timeout outcome', async () => {
