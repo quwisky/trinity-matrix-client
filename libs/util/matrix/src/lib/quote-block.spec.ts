@@ -10,6 +10,14 @@ describe('quoteBlock', () => {
     expect(quoteBlock('one\ntwo')).toBe('> one\n> two\n\n');
   });
 
+  it.each(['\r', '\r\n'])(
+    'quotes the line after a %j line ending',
+    (ending) => {
+      // A textarea shows every one of these as a line break.
+      expect(quoteBlock(`one${ending}two`)).toBe('> one\n> two\n\n');
+    },
+  );
+
   it('marks the blank line between paragraphs, with no trailing space', () => {
     // CommonMark ends a blockquote at an UNmarked blank line, so leaving it bare would
     // render the second paragraph as the quoter's own words.
