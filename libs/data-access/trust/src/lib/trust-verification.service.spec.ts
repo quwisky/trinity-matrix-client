@@ -739,6 +739,26 @@ describe('TrustVerificationService', () => {
     expect(svc.active()).not.toHaveProperty('qrCodeData');
   });
 
+  it('shows the same QR code again after going back to the method chooser', async () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({
+      phase: VerificationPhase.Ready,
+      supportedMethods: ['m.qr_code.scan.v1'],
+    });
+    req.generateQRCode.mockResolvedValue(new Uint8ClampedArray([1, 2, 3]));
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+    await firstValueFrom(svc.showQr());
+    svc.hideQr();
+    await expect(firstValueFrom(svc.showQr())).resolves.toEqual(
+      new Uint8ClampedArray([1, 2, 3]),
+    );
+
+    expect(req.generateQRCode).toHaveBeenCalledOnce();
+    expect(svc.active()?.stage).toBe('qr-shown');
+  });
+
   it('drops the sensitive QR payload once a verification method starts', async () => {
     const { svc, client } = setup();
     svc.runProjection().subscribe();

@@ -130,8 +130,13 @@ export class TrustVerificationService {
   private verifier: Verifier | null = null;
   private sas: ShowSasCallbacks | null = null;
   private qrReciprocate: ShowQrCodeCallbacks | null = null;
-  /** Presentation state only; sensitive QR bytes are emitted once and never retained. */
   private qrShown = false;
+  /**
+   * The code for this request, kept only until a method starts: asking the SDK for a second
+   * one cancels the verification on both devices. It is sensitive, so it never leaves here
+   * except through {@link showQr}.
+   */
+  private qrPayload: Uint8ClampedArray | null = null;
   private qrScanStarted = false;
   private sasConfirmed = false;
   private newSession: NewSessionDetails | null = null;
@@ -161,6 +166,7 @@ export class TrustVerificationService {
     }
     if (req.phase !== VerificationPhase.Ready) {
       this.qrShown = false;
+      this.qrPayload = null;
     }
     // Once in flight, attach to the verifier (created by us or the other device)
     // and drive the SAS exchange.
@@ -396,7 +402,7 @@ export class TrustVerificationService {
       from(
         (async (): Promise<Uint8ClampedArray> => {
           const request = this.requireSelfRequest();
-          const data = await request.generateQRCode();
+          const data = this.qrPayload ?? (await request.generateQRCode());
           if (!data?.length) {
             throw new TrustOperationError(
               'show-qr',
@@ -418,6 +424,7 @@ export class TrustVerificationService {
               'trust.verificationChanged',
             );
           }
+          this.qrPayload = data;
           this.qrShown = true;
           this.recompute();
           return data.slice();
@@ -697,6 +704,7 @@ export class TrustVerificationService {
     this.sas = null;
     this.qrReciprocate = null;
     this.qrShown = false;
+    this.qrPayload = null;
     this.qrScanStarted = false;
     this.sasConfirmed = false;
     this.newSession = null;
