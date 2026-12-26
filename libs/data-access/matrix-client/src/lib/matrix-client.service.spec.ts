@@ -1352,6 +1352,17 @@ describe('MatrixClientService', () => {
     )?.[1] as (err: unknown) => void;
   }
 
+  it('keeps the drafts of an account until it is removed', async () => {
+    const { svc } = setup(fakeClient());
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    expect(svc.keepsDraftsOf('@me:hs')).toBe(true);
+    expect(svc.keepsDraftsOf(null)).toBe(true); // text no account is named for
+
+    await firstValueFrom(svc.remove('@me:hs'));
+
+    expect(svc.keepsDraftsOf('@me:hs')).toBe(false);
+  });
+
   it('soft-logout stops the account without wiping and marks it for re-auth', async () => {
     const client = fakeClient();
     const { svc, storage } = setup(client);
@@ -1369,6 +1380,7 @@ describe('MatrixClientService', () => {
     expect(storage.remove).not.toHaveBeenCalled(); // registry entry preserved
     expect(storage.invalidateToken).toHaveBeenCalledWith('@me:hs'); // dead token dropped
     expect(svc.softLoggedOut()).toContain('@me:hs');
+    expect(svc.keepsDraftsOf('@me:hs')).toBe(true); // for the sign-in that restores it
     expect(svc.isInitialized).toBe(false); // it was the only account
   });
 

@@ -298,14 +298,10 @@ export class ConversationRuntime {
 
   /**
    * Every draft write goes through here: an open room outlives its Account's sign-out, and a
-   * send that fails afterwards must not put that Account's text back on disk. A
-   * soft-logged-out Account keeps its drafts for the sign-in that restores it.
+   * send that fails afterwards must not put that Account's text back on disk.
    */
   private storeDraft(key: ConversationKey, draft: string): void {
-    if (
-      this.matrix.accountIds().includes(key.accountId) ||
-      this.matrix.softLoggedOut().includes(key.accountId)
-    ) {
+    if (this.matrix.keepsDraftsOf(key.accountId)) {
       this.drafts.set(conversationDraftKey(key), draft);
     }
   }

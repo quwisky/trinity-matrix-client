@@ -360,6 +360,21 @@ export class MatrixClientService {
    */
   readonly restarting = this._restarting.asReadonly();
 
+  /**
+   * Whether an account's drafts and unsent text may still be stored: until it is removed from
+   * this device, which deletes them. Ask before every write that can come after the removal. A
+   * soft-logged-out account keeps them for the sign-in that restores it, a restarting one for
+   * its next client. Text no account is named for is kept.
+   */
+  keepsDraftsOf(accountId: string | null): boolean {
+    return (
+      accountId === null ||
+      this._accountIds().includes(accountId) ||
+      this._softLoggedOut().includes(accountId) ||
+      this._restarting().has(accountId)
+    );
+  }
+
   private readonly _cryptoLost = new Subject<CryptoLostOutcome>();
   /**
    * Accounts whose native crypto machine was lost (the bridge failed or the crate could not

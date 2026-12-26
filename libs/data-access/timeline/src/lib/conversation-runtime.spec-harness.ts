@@ -203,7 +203,8 @@ export function setup(
         provide: MatrixClientService,
         useValue: {
           accountIds: accountIds.asReadonly(),
-          softLoggedOut: signal<readonly string[]>([]),
+          keepsDraftsOf: (accountId: string) =>
+            accountIds().includes(accountId),
         },
       },
       { provide: CONVERSATION_TIMELINE_FACTORY, useValue: factory },

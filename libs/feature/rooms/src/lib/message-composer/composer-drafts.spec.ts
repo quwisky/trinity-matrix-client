@@ -90,6 +90,19 @@ describe('ComposerDrafts', () => {
     expect([...s.saved]).toEqual([['!b', '']]);
   });
 
+  it('stores nothing typed for an account that is gone from this device', () => {
+    const s = setup({ roomId: '!a' });
+    s.accountId.set('@gone:hs');
+    TestBed.tick();
+    s.removedAccounts.add('@gone:hs');
+    s.saved.clear();
+
+    s.text.set('typed after the removal');
+    TestBed.tick();
+
+    expect([...s.saved]).toEqual([]);
+  });
+
   it('leaves the text alone on a room switch while editing', () => {
     const s = setup({ roomId: '!a' });
     s.editing.set(true);

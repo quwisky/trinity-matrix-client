@@ -26,9 +26,21 @@ describe('keepWhileWaiting', () => {
   it('holds the text of an echo waiting to send under its transaction id', () => {
     const store = drafts();
 
-    expect(keepWhileWaiting(store, 'key', offlineEcho(), 'hello')).toBe(true);
+    expect(keepWhileWaiting(store, 'key', offlineEcho(), 'hello', true)).toBe(
+      true,
+    );
 
     expect(store.holdWaiting).toHaveBeenCalledWith('key', 'txn-1', 'hello');
+  });
+
+  it('counts the echo as waiting but stores nothing for a removed account', () => {
+    const store = drafts();
+
+    expect(keepWhileWaiting(store, 'key', offlineEcho(), 'hello', false)).toBe(
+      true,
+    );
+
+    expect(store.holdWaiting).not.toHaveBeenCalled();
   });
 
   it('holds nothing for an echo the server refused', () => {
@@ -37,8 +49,10 @@ describe('keepWhileWaiting', () => {
     echo.error = new MatrixError({ errcode: 'M_FORBIDDEN' }, 403);
     echo.setStatus(EventStatus.NOT_SENT);
 
-    expect(keepWhileWaiting(store, 'key', echo, 'hello')).toBe(false);
-    expect(keepWhileWaiting(store, 'key', undefined, 'hello')).toBe(false);
+    expect(keepWhileWaiting(store, 'key', echo, 'hello', true)).toBe(false);
+    expect(keepWhileWaiting(store, 'key', undefined, 'hello', true)).toBe(
+      false,
+    );
 
     expect(store.holdWaiting).not.toHaveBeenCalled();
   });
@@ -46,7 +60,7 @@ describe('keepWhileWaiting', () => {
   it('releases the text once the echo is sent, not while it is being resent', () => {
     const store = drafts();
     const echo = offlineEcho();
-    keepWhileWaiting(store, 'key', echo, 'hello');
+    keepWhileWaiting(store, 'key', echo, 'hello', true);
 
     echo.setStatus(EventStatus.SENDING);
     expect(store.releaseWaiting).not.toHaveBeenCalled();
@@ -60,7 +74,7 @@ describe('keepWhileWaiting', () => {
   it('releases the text once the echo is cancelled', () => {
     const store = drafts();
     const echo = offlineEcho();
-    keepWhileWaiting(store, 'key', echo, 'hello');
+    keepWhileWaiting(store, 'key', echo, 'hello', true);
 
     echo.setStatus(EventStatus.CANCELLED);
 
@@ -70,7 +84,7 @@ describe('keepWhileWaiting', () => {
   it('keeps the text when the resend fails offline again or is refused', () => {
     const store = drafts();
     const echo = offlineEcho();
-    keepWhileWaiting(store, 'key', echo, 'hello');
+    keepWhileWaiting(store, 'key', echo, 'hello', true);
 
     echo.setStatus(EventStatus.SENDING);
     echo.error = new ConnectionError('offline again') as never;
@@ -90,7 +104,7 @@ describe('keepWhileWaiting', () => {
   it("releases a refused echo's text once it is cancelled", () => {
     const store = drafts();
     const echo = offlineEcho();
-    keepWhileWaiting(store, 'key', echo, 'hello');
+    keepWhileWaiting(store, 'key', echo, 'hello', true);
     echo.error = new MatrixError({ errcode: 'M_FORBIDDEN' }, 403);
     echo.setStatus(EventStatus.NOT_SENT);
     expect(store.releaseWaiting).not.toHaveBeenCalled();
@@ -103,7 +117,7 @@ describe('keepWhileWaiting', () => {
   it("releases a refused echo's text once a manual retry sends it", () => {
     const store = drafts();
     const echo = offlineEcho();
-    keepWhileWaiting(store, 'key', echo, 'hello');
+    keepWhileWaiting(store, 'key', echo, 'hello', true);
     echo.error = new MatrixError({ errcode: 'M_FORBIDDEN' }, 403);
     echo.setStatus(EventStatus.NOT_SENT);
     expect(store.releaseWaiting).not.toHaveBeenCalled();

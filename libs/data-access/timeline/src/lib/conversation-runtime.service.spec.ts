@@ -376,7 +376,6 @@ describe('ConversationRuntime', () => {
           useValue: {
             clientFor: () => ({}),
             accountIds: signal([]),
-            softLoggedOut: signal([]),
           },
         },
         { provide: MediaPipeline, useValue: {} },

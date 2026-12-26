@@ -33,7 +33,7 @@ export interface ComposerDraftsPorts {
   };
   /**
    * Whether an account's text may still be stored. False once the account is gone from this
-   * device: its drafts were deleted, and leaving its conversation must not bring one back.
+   * device: its drafts were deleted, and neither typing nor leaving may bring one back.
    */
   readonly keepsDraftsOf: (accountId: string | null) => boolean;
   /** Report a typed change of a Conversation-owned draft. */
@@ -158,7 +158,7 @@ export class ComposerDrafts {
       untracked(() => {
         if (id != null && id === this.wasRoomId) {
           if (composeDraft() === null && !editing()) {
-            store.set(id, value);
+            if (ports.keepsDraftsOf(accountId())) store.set(id, value);
           } else if (composeDraft() !== null) {
             this.report(value);
           }

@@ -93,6 +93,17 @@ describe('ThreadsService', () => {
       );
     });
 
+    it('stores nothing of a send that fails after its account was removed', async () => {
+      const out = openedThread();
+      failingSend(out, new ConnectionError('offline'));
+      out.keepsDraftsOf.mockReturnValue(false);
+
+      await firstValueFrom(out.svc.sendToThread('offline reply'));
+
+      expect(out.keepsDraftsOf).toHaveBeenCalledWith('@me:hs');
+      expect(out.drafts.holdWaiting).not.toHaveBeenCalled();
+    });
+
     it('still fails a thread send the server refused', async () => {
       const out = openedThread();
       const refused = new MatrixError({ errcode: 'M_FORBIDDEN' }, 403);

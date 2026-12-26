@@ -109,7 +109,8 @@ class MatrixConversationTextSender implements ConversationTextSender {
         }
         const sent = send();
         const echo = room.getEventForTxnId(txnId);
-        if (echo) {
+        // The markdown engine or the target may have loaded past the account's removal.
+        if (echo && this.matrix.keepsDraftsOf(request.key.accountId)) {
           holdUntilSettled(this.drafts, draftKey, echo, {
             ...kept,
             content: content as Record<string, unknown>,

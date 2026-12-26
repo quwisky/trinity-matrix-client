@@ -309,6 +309,7 @@ export function setup(
     }),
   );
   const drafts = { holdWaiting: vi.fn(), releaseWaiting: vi.fn() };
+  const keepsDraftsOf = vi.fn((_accountId: string | null) => true);
   TestBed.configureTestingModule({
     providers: [
       ThreadsService,
@@ -318,6 +319,7 @@ export function setup(
       MockProvider(MatrixClientService, {
         isInitialized: true,
         instance: client as unknown as MatrixClient,
+        keepsDraftsOf,
       }),
       MockProvider(MediaService, {
         uploadMedia: fakeMediaService().uploadMedia,
@@ -333,5 +335,5 @@ export function setup(
     { accountId: '@me:hs', roomId: '!r:hs' },
     client as unknown as MatrixClient,
   );
-  return { svc, room, client, sent, acknowledge, drafts };
+  return { svc, room, client, sent, acknowledge, drafts, keepsDraftsOf };
 }

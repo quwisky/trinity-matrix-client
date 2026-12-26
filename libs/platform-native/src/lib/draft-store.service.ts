@@ -280,8 +280,7 @@ export class DraftStoreService implements OnDestroy {
 
   /**
    * Drop one account's drafts and waiting messages, in memory and on disk, for the sign-out of
-   * one of several. A draft kept without its account goes too, since it may be this one's:
-   * losing a draft is recoverable, leaking one is not.
+   * one of several. A draft kept without its account may be this one's, so it is deleted too.
    */
   clearAccount(accountId: string): void {
     for (const key of [...this.drafts.keys()]) {

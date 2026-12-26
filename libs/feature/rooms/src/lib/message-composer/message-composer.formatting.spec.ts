@@ -3,9 +3,10 @@ import {
   renderComposer,
   stubObjectUrls,
 } from './message-composer.spec-harness';
-import { type ComponentFixture } from '@angular/core/testing';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockProvider } from 'ng-mocks';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { VoiceRecorderService } from '@trinity/platform-native';
 import { MessageComposerComponent } from './message-composer.component';
 
@@ -190,6 +191,10 @@ describe('MessageComposerComponent — quoting, the formatting actions and the p
         accountId: 'account-a',
         roomId: '!same-room:example.org',
       });
+      vi.spyOn(
+        TestBed.inject(MatrixClientService),
+        'keepsDraftsOf',
+      ).mockReturnValue(true);
       await withSelection(fixture, 'say hello', 4, 9);
       container
         .querySelector<HTMLButtonElement>('[data-testid=composer-format]')

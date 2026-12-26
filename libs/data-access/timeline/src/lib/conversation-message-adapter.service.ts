@@ -211,6 +211,7 @@ class MatrixConversationMessageAdapter implements ConversationMessageAdapter {
           // A waiting echo with no composer text (a notice) still waits; there is just nothing
           // to hold for a reload.
           const text = unsentText(event);
+          const accountKept = this.matrix.keepsDraftsOf(request.key.accountId);
           const waiting =
             text === null
               ? isWaitingToSend(event)
@@ -220,12 +221,14 @@ class MatrixConversationMessageAdapter implements ConversationMessageAdapter {
                     threadDraftKey(request.key.accountId, request.threadRootId),
                     event,
                     text,
+                    accountKept,
                   )
                 : keepWhileWaiting(
                     this.drafts,
                     conversationDraftKey(request.key),
                     event,
                     { body: text, content: event.getContent() },
+                    accountKept,
                   );
           return of(
             waiting
