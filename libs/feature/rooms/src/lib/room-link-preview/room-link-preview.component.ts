@@ -103,7 +103,7 @@ export class RoomLinkPreviewComponent implements OnInit {
 
   readonly displayAddress = computed(() => {
     const preview = this.preview();
-    return preview?.canonicalAddress ?? preview?.requestedAddress ?? null;
+    return preview?.requestedAddress ?? preview?.canonicalAddress ?? null;
   });
 
   readonly primaryAction = computed<RoomLinkAction>(

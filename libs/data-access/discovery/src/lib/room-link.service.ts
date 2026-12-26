@@ -12,7 +12,7 @@ import {
 } from '@trinity/util/matrix';
 import { EventType, type MatrixClient, type Room } from 'matrix-js-sdk';
 import { ClientPrefix, Method } from 'matrix-js-sdk/lib/http-api';
-import { Observable, defer, from, map, of, throwError } from 'rxjs';
+import { Observable, defer, from, map, of, switchMap, throwError } from 'rxjs';
 
 export type RoomLinkMembership =
   'join' | 'invite' | 'knock' | 'ban' | 'leave' | 'unknown';
@@ -27,6 +27,13 @@ export type RoomLinkJoinRule =
   | 'unknown';
 
 export type RoomLinkAction = 'open' | 'accept' | 'join' | 'knock' | 'none';
+
+type RoomTarget = Extract<MatrixLinkTarget, { kind: 'room' }>;
+
+interface ResolvedRoom {
+  readonly roomId: string;
+  readonly target: RoomTarget;
+}
 
 /** Information safe to project into the room-link preview UI. */
 export interface RoomLinkPreview {
@@ -148,16 +155,13 @@ export function describeRoomLinkPreviewFailure(
  * Resolves room links into preview data and performs the explicit membership actions.
  * Every network action is cold. Synced joined/invited/knocked/banned rooms are projected
  * locally first so a homeserver without the unstable summary endpoint cannot regress links
- * to rooms the client already knows.
+ * to rooms the client already knows. An address goes through the room directory before that.
  */
 @Injectable({ providedIn: 'root' })
 export class RoomLinkService {
   private readonly matrix = inject(MatrixClientService);
 
-  preview(
-    target: Extract<MatrixLinkTarget, { kind: 'room' }>,
-    accountId?: string,
-  ): Observable<RoomLinkPreview> {
+  preview(target: RoomTarget, accountId?: string): Observable<RoomLinkPreview> {
     return defer(() => {
       if (!this.matrix.isInitialized) {
         return throwError(() => notSignedInError());
@@ -167,36 +171,8 @@ export class RoomLinkService {
         ? this.matrix.clientFor(accountId)
         : this.matrix.instance;
       if (!client) return throwError(() => accountUnavailableError());
-      const local = this.localRoom(client, target.roomIdOrAlias);
-      const localMembership = membershipOf(local?.getMyMembership());
-      if (
-        local &&
-        (localMembership === 'join' ||
-          localMembership === 'invite' ||
-          localMembership === 'knock' ||
-          localMembership === 'ban')
-      ) {
-        const encrypted =
-          localMembership === 'join'
-            ? from(isRoomEncrypted(local, client.getCrypto?.()))
-            : of(local.hasEncryptionStateEvent());
-        return encrypted.pipe(
-          map((isEncrypted) =>
-            this.fromLocal(client, local, target, localMembership, isEncrypted),
-          ),
-        );
-      }
-
-      return from(this.resolveRemote(client, target)).pipe(
-        map(({ summary, resolvedTarget }) =>
-          this.fromRemote(
-            summary,
-            resolvedTarget,
-            local,
-            localMembership,
-            client,
-          ),
-        ),
+      return from(this.resolveAddress(client, target)).pipe(
+        switchMap((resolved) => this.previewRoom(client, resolved)),
       );
     });
   }
@@ -229,44 +205,52 @@ export class RoomLinkService {
     });
   }
 
-  private localRoom(client: MatrixClient, roomIdOrAlias: string): Room | null {
-    if (roomIdOrAlias.startsWith('!')) {
-      return client.getRoom(roomIdOrAlias);
+  /**
+   * The room an address leads to. Only the directory can say: any room can claim any address
+   * in its own state, so a synced room that lists this one proves nothing.
+   */
+  private async resolveAddress(
+    client: MatrixClient,
+    target: RoomTarget,
+  ): Promise<ResolvedRoom> {
+    if (!target.roomIdOrAlias.startsWith('#')) {
+      return { roomId: target.roomIdOrAlias, target };
     }
-    return (
-      client
-        .getRooms()
-        .find(
-          (room) =>
-            room.getCanonicalAlias() === roomIdOrAlias ||
-            room.getAltAliases().includes(roomIdOrAlias),
-        ) ?? null
-    );
+    const directory = await client.getRoomIdForAlias(target.roomIdOrAlias);
+    const via = [...(target.via ?? []), ...directory.servers];
+    return { roomId: directory.room_id, target: { ...target, via } };
   }
 
-  private async resolveRemote(
+  private previewRoom(
     client: MatrixClient,
-    target: Extract<MatrixLinkTarget, { kind: 'room' }>,
-  ): Promise<{
-    summary: Record<string, unknown>;
-    resolvedTarget: Extract<MatrixLinkTarget, { kind: 'room' }>;
-  }> {
-    let roomId = target.roomIdOrAlias;
-    let via = normalizeViaServers(target.via ?? []);
-    if (target.roomIdOrAlias.startsWith('#')) {
-      const directory = await client.getRoomIdForAlias(target.roomIdOrAlias);
-      roomId = directory.room_id;
-      via = normalizeViaServers([...via, ...directory.servers]);
+    { roomId, target: requested }: ResolvedRoom,
+  ): Observable<RoomLinkPreview> {
+    const via = normalizeViaServers(requested.via ?? []);
+    const target = { ...requested, via: via.length > 0 ? via : undefined };
+    const local = client.getRoom(roomId);
+    const membership = membershipOf(local?.getMyMembership());
+    if (
+      local &&
+      (membership === 'join' ||
+        membership === 'invite' ||
+        membership === 'knock' ||
+        membership === 'ban')
+    ) {
+      const encrypted =
+        membership === 'join'
+          ? from(isRoomEncrypted(local, client.getCrypto?.()))
+          : of(local.hasEncryptionStateEvent());
+      return encrypted.pipe(
+        map((isEncrypted) =>
+          this.fromLocal(client, local, target, membership, isEncrypted),
+        ),
+      );
     }
-
-    const resolvedTarget = {
-      ...target,
-      ...(via.length > 0 ? { via } : { via: undefined }),
-    };
-    return {
-      summary: await this.roomSummary(client, roomId, via),
-      resolvedTarget,
-    };
+    return from(this.roomSummary(client, roomId, via)).pipe(
+      map((summary) =>
+        this.fromRemote(summary, target, local, membership, client),
+      ),
+    );
   }
 
   private async roomSummary(
@@ -302,7 +286,7 @@ export class RoomLinkService {
   private fromLocal(
     client: MatrixClient,
     room: Room,
-    target: Extract<MatrixLinkTarget, { kind: 'room' }>,
+    target: RoomTarget,
     membership: RoomLinkMembership,
     encrypted: boolean,
   ): RoomLinkPreview {
@@ -333,7 +317,7 @@ export class RoomLinkService {
 
   private fromRemote(
     summary: Record<string, unknown>,
-    target: Extract<MatrixLinkTarget, { kind: 'room' }>,
+    target: RoomTarget,
     local: Room | null,
     localMembership: RoomLinkMembership,
     client: MatrixClient,
@@ -398,7 +382,7 @@ export class RoomLinkService {
   private build(values: {
     accountId: string;
     roomId: string;
-    target: Extract<MatrixLinkTarget, { kind: 'room' }>;
+    target: RoomTarget;
     canonicalAddress: string | null;
     name: string;
     topic: string | null;
