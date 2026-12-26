@@ -21,7 +21,6 @@ import {
   type Room,
   type SyncStateData,
 } from 'matrix-js-sdk';
-import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import type { SlidingSync } from 'matrix-js-sdk/lib/sliding-sync';
 import {
   Observable,
@@ -37,6 +36,7 @@ import {
   switchMap,
   tap,
   throwError,
+  timeout,
 } from 'rxjs';
 import {
   CryptoStoreKeyService,
@@ -61,6 +61,7 @@ import {
   syncStoreIndexedDbName,
   trackEncryptedNonMessages,
 } from '@trinity/util/matrix';
+import { holdsUnsavedRoomKeys } from './room-key-backup';
 import { isAccountLocked, watchSuspension } from './account-standing';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
 import { focusRoom as focusSlidingSyncRoom } from './sliding-sync';
@@ -110,6 +111,9 @@ export type { AccessTokenRotation } from './oauth-token-owner';
  * spec pins the two together.
  */
 export const MATRIX_REQUEST_TIMEOUT_MS = 30_000;
+
+/** Counting a store of hundreds of thousands of room keys can take a minute or more. */
+const ROOM_KEY_COUNT_MS = 10_000;
 
 /**
  * The send queue of an account client. A dropped connection fails a send at once instead of
@@ -214,8 +218,6 @@ interface AccountClient {
   readonly onLoggedOut: (err: MatrixError) => void;
   /** Its own 4S key holder, wired into this client's crypto callbacks. */
   readonly holder: SecretStorageKeyHolder;
-  /** Room keys the SDK last reported as waiting for backup upload; null before any report. */
-  readonly backupKeysRemaining: () => number | null;
 }
 
 /**
@@ -629,7 +631,7 @@ export class MatrixClientService {
   /**
    * Whether removing this account's local keys would lose nothing: key backup is active
    * and no room key is still waiting to upload. `null` when the account is not live or
-   * its crypto cannot answer, so the caller can warn without claiming a backup status.
+   * its crypto cannot answer in time, so the caller can warn without claiming a backup status.
    */
   roomKeysBackedUp(userId: string): Observable<boolean | null> {
     return defer(async () => {
@@ -639,8 +641,11 @@ export class MatrixClientService {
         return null;
       }
       const version = await crypto.getActiveSessionBackupVersion();
-      return version !== null && account.backupKeysRemaining() === 0;
-    }).pipe(catchError(() => of(null)));
+      return version !== null && !(await holdsUnsavedRoomKeys(crypto));
+    }).pipe(
+      timeout(ROOM_KEY_COUNT_MS),
+      catchError(() => of(null)),
+    );
   }
 
   /**
@@ -1120,12 +1125,6 @@ export class MatrixClientService {
       };
       const onLoggedOut = (err: MatrixError): void =>
         this.handleServerLogout(session.userId, err);
-      // Not detached on teardown: it only updates this start's own counter. Null until the
-      // SDK's first report, so an unknown upload state never reads as "all backed up".
-      let backupKeysRemaining: number | null = null;
-      const onBackupKeysRemaining = (remaining: number): void => {
-        backupKeysRemaining = remaining;
-      };
       // Wired only into THIS client's callbacks so a background account's key operation
       // can't read or overwrite another account's key.
       const holder = new SecretStorageKeyHolder();
@@ -1330,10 +1329,6 @@ export class MatrixClientService {
             stopNonMessages();
             stopMembershipRepair();
           };
-          created!.on(
-            CryptoEvent.KeyBackupSessionsRemaining,
-            onBackupKeysRemaining,
-          );
         }),
         // A fresh SlidingSync per start: stop() removes its listeners, so one cannot restart.
         switchMap(() => {
@@ -1401,7 +1396,6 @@ export class MatrixClientService {
             syncProjection,
             onLoggedOut,
             holder,
-            backupKeysRemaining: () => backupKeysRemaining,
           };
           account = started;
           this.clients.set(session.userId, started);

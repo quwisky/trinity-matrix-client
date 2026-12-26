@@ -10,7 +10,6 @@ import {
   SyncState,
   createClient,
 } from 'matrix-js-sdk';
-import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import { Subject, firstValueFrom, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -2412,12 +2411,17 @@ describe('MatrixClientService', () => {
   });
 
   describe('roomKeysBackedUp', () => {
-    /** A live client whose crypto reports this backup version (or rejects with it). */
-    async function startWithBackup(version: string | null | Error) {
+    /** A live client with this backup version (or failure) and these keys in its store. */
+    async function startWithBackup(
+      version: string | null | Error,
+      counts = { total: 4, backedUp: 4 },
+    ) {
       const client = fakeClient();
+      const roomKeyCounts = vi.fn(() => Promise.resolve({ ...counts }));
       client.getCrypto.mockReturnValue({
         encryptEvent: vi.fn(),
         setDeviceIsolationMode: vi.fn(),
+        getOlmMachineOrThrow: () => ({ roomKeyCounts }),
         getActiveSessionBackupVersion: vi.fn(() =>
           version instanceof Error
             ? Promise.reject(version)
@@ -2426,26 +2430,13 @@ describe('MatrixClientService', () => {
       });
       const { svc } = setup(client);
       await firstValueFrom(startAccount(svc, SESSION, 'replace'));
-      const keysRemaining = (count: number): void =>
-        (
-          client.on.mock.calls.find(
-            ([evt]) => evt === CryptoEvent.KeyBackupSessionsRemaining,
-          )?.[1] as (remaining: number) => void
-        )(count);
-      return { svc, keysRemaining };
+      return { svc, counts, roomKeyCounts };
     }
 
     it('is true when key backup is active and nothing waits to upload', async () => {
-      const { svc, keysRemaining } = await startWithBackup('3');
-      keysRemaining(0);
-
-      expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(true);
-    });
-
-    it('is not backed up right after start, before the SDK reports what waits to upload', async () => {
       const { svc } = await startWithBackup('3');
 
-      expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(false);
+      expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(true);
     });
 
     it('is false when key backup is off', async () => {
@@ -2454,14 +2445,28 @@ describe('MatrixClientService', () => {
       expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(false);
     });
 
-    it('is false while keys are still waiting to upload', async () => {
-      const { svc, keysRemaining } = await startWithBackup('3');
+    it('is false from the moment a new key arrives until it has been uploaded', async () => {
+      const { svc, counts } = await startWithBackup('3');
+      expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(true);
 
-      keysRemaining(12);
+      counts.total += 1;
       expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(false);
 
-      keysRemaining(0);
+      counts.backedUp += 1;
       expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(true);
+    });
+
+    it('is null when a very large store takes too long to count', async () => {
+      const { svc, roomKeyCounts } = await startWithBackup('3');
+      roomKeyCounts.mockReturnValue(new Promise(() => undefined));
+      vi.useFakeTimers();
+      try {
+        const backedUp = firstValueFrom(svc.roomKeysBackedUp('@me:hs'));
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(await backedUp).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('is null when the account is not live or its crypto cannot answer', async () => {
