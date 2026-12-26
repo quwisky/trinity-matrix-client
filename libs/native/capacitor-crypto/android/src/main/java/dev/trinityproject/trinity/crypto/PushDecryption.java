@@ -19,6 +19,8 @@ public final class PushDecryption {
 
     /** WASM `ShieldColor.Red`. */
     private static final int RED = 0;
+    /** WASM `ShieldColor.Grey`: the room key was imported, so nothing ties it to a sender. */
+    private static final int GREY = 1;
     /** WASM `ShieldStateCode.UnsignedDevice`: the device is not signed by its owner. */
     private static final int UNSIGNED_DEVICE = 2;
 
@@ -41,7 +43,7 @@ public final class PushDecryption {
 
         /** The decrypted event JSON, or null. */
         public final String event;
-        /** True when the machine has no key for the event's session or message index. */
+        /** True when the machine has no key for the event's session or message index, or only an imported one. */
         public final boolean missingKey;
 
         private Reading(String event, boolean missingKey) {
@@ -172,7 +174,8 @@ public final class PushDecryption {
      * shield therefore shows no text (a sender the session does not belong to, a changed
      * identity, a device its cross-signing owner did not sign, which a server may have added).
      * The exception is a device of an owner with no cross-signing identity: there is nothing it
-     * could be signed with, and no stronger claim to protect.
+     * could be signed with, and no stronger claim to protect. A grey shield shows no text either,
+     * and counts as a missing key: the sender's own copy may be waiting among the to-device messages.
      */
     private static Reading reading(String response) throws JSONException {
         JSONArray answers = new JSONArray(response);
@@ -183,6 +186,7 @@ public final class PushDecryption {
         JSONObject shield = result.getJSONObject("shieldState").getJSONObject("lax");
         boolean ownerCannotSign = shield.optInt("code", -1) == UNSIGNED_DEVICE && answers.getJSONObject(3).get("result") == JSONObject.NULL;
         if (shield.getInt("color") == RED && !ownerCannotSign) return Reading.NOTHING;
+        if (shield.getInt("color") == GREY) return new Reading(null, true);
         return new Reading(result.getString("event"), false);
     }
 

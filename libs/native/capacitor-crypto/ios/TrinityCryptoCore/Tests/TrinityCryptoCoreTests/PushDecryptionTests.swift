@@ -173,7 +173,14 @@ final class PushDecryptionTests: StoreTestCase {
         try appStore()
         // A device its owner did not sign, or a sender the session does not belong to.
         XCTAssertEqual(read(answering: answers(shielded(0))), nothing)
-        XCTAssertEqual(read(answering: answers(shielded(1))).event, decrypted)
+    }
+
+    func testAGreyShieldGivesNoTextAndAsksForTheSendersOwnKey() throws {
+        try appStore()
+        // The room key was imported, from the key backup for one: nobody vouches for its sender.
+        XCTAssertEqual(
+            read(answering: answers(shielded(1))), PushDecryption.Reading(event: nil, missingKey: true)
+        )
     }
 
     func testAnUnsignedDeviceIsReadOnlyWhenItsOwnerHasNoIdentityToSignWith() throws {

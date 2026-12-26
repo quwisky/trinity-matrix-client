@@ -18,12 +18,15 @@ public struct PushDecryption {
 
         /// The decrypted event JSON, or nil.
         public let event: String?
-        /// True when the machine has no key for the event's session or message index.
+        /// True when the machine has no key for the event's session or message index, or only an
+        /// imported one.
         public let missingKey: Bool
     }
 
     /// WASM `ShieldColor.Red`.
     private static let red = 0
+    /// WASM `ShieldColor.Grey`: the room key was imported, so nothing ties it to a sender.
+    private static let grey = 1
     /// WASM `ShieldStateCode.UnsignedDevice`: the device is not signed by its owner.
     private static let unsignedDevice = 2
 
@@ -126,7 +129,9 @@ public struct PushDecryption {
     /// A red shield therefore shows no text (a sender the session does not belong to, a
     /// changed identity, a device its cross-signing owner did not sign, which a server may
     /// have added). The exception is a device of an owner with no cross-signing identity:
-    /// there is nothing it could be signed with, and no stronger claim to protect.
+    /// there is nothing it could be signed with, and no stronger claim to protect. A grey shield
+    /// shows no text either, and counts as a missing key: the sender's own copy may be waiting
+    /// among the to-device messages.
     private static func reading(_ response: String) -> Reading {
         guard let answers = (try? JSONSerialization.jsonObject(with: Data(response.utf8))) as? [[String: Any]],
               answers.count >= 4,
@@ -143,6 +148,7 @@ public struct PushDecryption {
         else { return .nothing }
         let ownerCannotSign = (shield["code"] as? Int) == unsignedDevice && answers[3]["result"] is NSNull
         if color == red && !ownerCannotSign { return .nothing }
+        if color == grey { return Reading(event: nil, missingKey: true) }
         return Reading(event: event, missingKey: false)
     }
 
