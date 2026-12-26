@@ -49,6 +49,9 @@ vi.mock('./scheme', () => ({
 }));
 vi.mock('./cors', () => ({ installMatrixCors: vi.fn() }));
 vi.mock('./screen-share', () => ({ installScreenShare: vi.fn() }));
+vi.mock('./client-certificate', () => ({
+  registerClientCertificatePrompt: vi.fn(),
+}));
 vi.mock('./cors-ipc', () => ({ registerCorsIpc: vi.fn() }));
 vi.mock('./menu', () => ({ buildMenu: vi.fn() }));
 vi.mock('./window', () => ({
@@ -95,6 +98,7 @@ import { app, dialog, powerMonitor, session } from 'electron';
 import { registerAppProtocol, registerPrivilegedScheme } from './scheme';
 import { installMatrixCors } from './cors';
 import { installScreenShare } from './screen-share';
+import { registerClientCertificatePrompt } from './client-certificate';
 import { buildMenu } from './menu';
 import { createWindow, getMainWindow } from './window';
 import { registerDockBadge } from './dock-badge';
@@ -163,6 +167,13 @@ describe('main bootstrap', () => {
       session.defaultSession,
     );
     expect(firstOrder(vi.mocked(installScreenShare))).toBeLessThan(
+      firstOrder(vi.mocked(createWindow)),
+    );
+  });
+
+  it('asks about client certificates before the window loads anything', () => {
+    expect(registerClientCertificatePrompt).toHaveBeenCalledOnce();
+    expect(firstOrder(vi.mocked(registerClientCertificatePrompt))).toBeLessThan(
       firstOrder(vi.mocked(createWindow)),
     );
   });

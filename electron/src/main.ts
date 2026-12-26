@@ -17,6 +17,7 @@ import {
   registerNotificationIpc,
 } from './notifications';
 import { registerSecureStoreIpc } from './secure-store-ipc';
+import { registerClientCertificatePrompt } from './client-certificate';
 import { registerCorsIpc } from './cors-ipc';
 import { registerGeolocationIpc } from './geolocation-ipc';
 import { registerLifecycleIpc } from './lifecycle-ipc';
@@ -102,6 +103,7 @@ if (!mayStart) {
     // media, geolocation and sanitized clipboard writes.
     installPermissionPolicy(session.defaultSession);
     installScreenShare(session.defaultSession);
+    registerClientCertificatePrompt();
     buildMenu({ packaged: app.isPackaged });
     registerHostCapabilityHandshake();
     registerTitleBarIpc();
