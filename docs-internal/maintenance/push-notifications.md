@@ -343,7 +343,7 @@ account keeps its crypto store in the App Group container with the store's key i
 keychain group, and for an `m.room.encrypted` event of such an account the extension opens that
 store as a second process (holder `nse`, under the store's lease) and decrypts that one event
 with the room keys already in it, by Android's rules below: only an existing store whose key the
-Keychain holds, room key requests switched off, no text for a red shield, nothing under Always
+Keychain holds, room key requests switched off, no text for a red or grey shield, nothing under Always
 hide, and neither the key nor the text in a log or an error. `PushDecryption` in
 `TrinityCryptoCore` holds those rules and `TrinityCryptoHost` calls the crate; the
 [native crypto guide](../../apps/docs-developers/src/content/docs/platforms/native-crypto.md)
@@ -604,8 +604,8 @@ refresh can leave three things behind, and a refresh that outlasts a lock a four
   the account is still signed in and syncs.
 
 **Rendering.** iOS runs the `NotificationService` extension; Android replaces the push
-plugin's messaging service with `TrinityMessagingService`, which treats the app as
-foreground, and leaves the notification to the app, while an activity is visible. Both
+plugin's messaging service with `TrinityMessagingService`, which leaves
+the notification to the app while Trinity's page is started. Both
 fetch the event, the sender's member state and, for a room the store does not know, its
 `m.room.name` state, without retries. iOS gives the reads 5 s, and a refresh 8 s of its own (the
 lease wait and the grant together), but never past 13 s after the push arrived: a refresh that

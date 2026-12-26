@@ -431,7 +431,7 @@ describe('PushHandoffService', () => {
     });
   });
 
-  it('writes joined room names and DM flags as one batch', async () => {
+  it('writes joined room names and DM contacts as one batch', async () => {
     const h = setup({
       clients: [
         fakeClient('@me:hs', [

@@ -93,7 +93,7 @@ interface HandoffBinding {
  * closed-app renderers can fetch and title a notification without the app running.
  * Writes each account's homeserver URL, access token, sound choice and, on the native crypto
  * backend, its crypto device ID, plus room names
- * (DM names included), DM flags and encryption flags for rooms that changed. Active only where
+ * (DM names included), DM contacts and encryption flags for rooms that changed. Active only where
  * {@link PushHandoffBridge.available}: native iOS and Android.
  *
  * An OAuth token's expiry is written with it, so the renderers can skip a read bound to

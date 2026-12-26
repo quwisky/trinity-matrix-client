@@ -88,8 +88,7 @@ object PushRenderRules {
         val title = storedRoom?.name?.takeIf(::hasText)
             ?: stateRoomName?.takeIf(::hasText)
             ?: FALLBACK_TITLE
-        // In a direct chat a sender who is not the contact is named by ID: the homeserver could
-        // answer the contact's name for anyone.
+        // In a direct chat a sender who is not the contact is named by ID, which is unique.
         val namesSender = storedRoom?.namesSenderOf(event) == true
         val trustedName = if (storedRoom?.directUserId == null || namesSender) senderName?.takeIf(::hasText) else null
         val sender = trustedName ?: event?.let { stringOrNull(it, "sender") }

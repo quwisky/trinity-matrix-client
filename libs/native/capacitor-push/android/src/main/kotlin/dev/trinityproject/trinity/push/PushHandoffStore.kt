@@ -90,6 +90,9 @@ class PushHandoffStore internal constructor(
             JSONObject()
         } catch (error: JSONException) {
             JSONObject()
+        } catch (error: IllegalArgumentException) {
+            // Damaged Base64.
+            JSONObject()
         }
     }
 

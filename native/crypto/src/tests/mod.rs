@@ -626,6 +626,12 @@ fn a_sync_input_the_store_could_not_save_is_read_again_after_init() {
             let after = invoke(&bob, "BOB", "identityKeys", json!({}));
             assert_eq!(after["error"]["code"], json!("UnknownMachine"), "{after}");
             ok(&bob, "BOB", "init", params.clone());
+            let polled = ok(&bob, "BOB", "pollEvents", json!({}));
+            let dropped = json!({ "type": "machineDropped" });
+            assert!(
+                polled["events"].as_array().unwrap().contains(&dropped),
+                "{polled}"
+            );
             let again = ok(&bob, "BOB", method, sync);
             assert_eq!(again[0]["type"], json!(0), "{again}");
         };

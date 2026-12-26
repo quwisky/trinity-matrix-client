@@ -319,7 +319,11 @@ pub async fn dispatch(request: Request) -> CallResult {
     if unsaved_sync_input(method, &result) {
         drop(lease);
         *guard.0 = None;
-        events(&slot).watches.clear();
+        let mut queue = events(&slot);
+        queue.watches.clear();
+        // On Android a push can fail here and the next one reload the machine: this tells the app,
+        // whose own calls would then see nothing wrong.
+        queue.push(json!({ "type": "machineDropped" }));
     }
     result
 }

@@ -114,8 +114,7 @@ public enum PushRenderRules {
             return RenderedNotification(title: "", subtitle: "", body: text.newMessage)
         }
         let title = nonBlank(storedRoom?.name) ?? nonBlank(stateRoomName) ?? fallbackTitle
-        // In a direct chat a sender who is not the contact is named by ID: the homeserver could
-        // answer the contact's name for anyone.
+        // In a direct chat a sender who is not the contact is named by ID, which is unique.
         let namesSender = storedRoom?.namesSender(of: event) == true
         let trustedName = storedRoom?.directUserId == nil || namesSender ? nonBlank(senderName) : nil
         let sender = trustedName ?? (event?["sender"] as? String)

@@ -626,6 +626,9 @@ export class NativeOlmMachine {
             this.#invoke('secretReceived', 'm.megolm_backup.v1', '');
           },
         };
+      case 'machineDropped':
+        // Android's push renderer uses the same machine, and may have reloaded it since.
+        return { apply: none, run: () => this.#recover('receiveSyncChanges') };
       case 'verificationRequestChanged': {
         const json = checked<RequestSnapshot>(
           'pollEvents',

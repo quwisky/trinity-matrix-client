@@ -201,17 +201,19 @@ class PushHandoffStoreTest {
     }
 
     @Test
-    fun aRoomListSealedUnderAReplacedKeyStartsAgain() {
+    fun aRoomListThatCanNeverBeOpenedStartsAgain() {
         val preferences = MemoryPreferences()
         val crypto = FakeCrypto()
         val store = handoffStore(preferences, crypto)
         store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", null)))
 
-        crypto.missedReads = 1
-        crypto.readFault = { AEADBadTagException() }
-
-        assertTrue(store.mergeRooms("@a:hs", mapOf("!s:hs" to HandoffRoom("Other", null))))
-        assertEquals("Other", store.room("@a:hs", "!s:hs")?.name)
+        // The second is what Base64 answers for a damaged value.
+        for (fault in listOf(AEADBadTagException(), IllegalArgumentException("bad base-64"))) {
+            crypto.missedReads = 1
+            crypto.readFault = { fault }
+            assertTrue(store.mergeRooms("@a:hs", mapOf("!s:hs" to HandoffRoom("Other", null))))
+            assertEquals("Other", store.room("@a:hs", "!s:hs")?.name)
+        }
     }
 
     private val stored = HandoffAccount("https://hs.example", "token", sound = true, accessTokenExpiresAt = 5_000L)
