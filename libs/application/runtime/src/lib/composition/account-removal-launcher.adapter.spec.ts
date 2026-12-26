@@ -36,7 +36,7 @@ const LAST_ACCOUNT: AccountSignOutOutcome = {
 };
 
 const STILL_SIGNED_IN =
-  '@me:hs was removed from this device, but signing out on its server didn’t finish, so this device may still be signed in there. Try again before you close Trinity, or sign this device out from another device.';
+  '@me:hs was removed here, but this device may still be signed in on its server. Try again before you close Trinity.';
 
 /** Removed here, while the homeserver could not be told. */
 const SIGN_OUT_LEFT_OVER: AccountSignOutOutcome = {

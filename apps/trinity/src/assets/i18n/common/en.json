@@ -539,7 +539,7 @@
     "exportKeys": "Export keys",
     "incompleteRestart": "Account removal finished with some cleanup incomplete. Restart Trinity before trying again.",
     "incompleteRetry": "Account removal finished with some cleanup incomplete. Retry it to run only safe remaining work.",
-    "stillSignedIn": "{accountId} was removed from this device, but signing out on its server didn’t finish, so this device may still be signed in there. Try again before you close Trinity, or sign this device out from another device.",
+    "stillSignedIn": "{accountId} was removed here, but this device may still be signed in on its server. Try again before you close Trinity.",
     "earlierSession": "The earlier session of {accountId} on this device may still be signed in on its server. Sign it out from another device, or on your server’s account page.",
     "retry": "Try again",
     "complete": "Account removal is complete.",
