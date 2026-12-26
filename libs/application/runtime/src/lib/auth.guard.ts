@@ -1,12 +1,13 @@
-import { inject } from '@angular/core';
+import { computed, inject } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { CanActivateFn, RedirectCommand, Router } from '@angular/router';
-import { Observable, catchError, map, of } from 'rxjs';
+import { Observable, filter, map, of, take } from 'rxjs';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 
 /**
- * Allows navigation only when an Active Account is live, restoring persisted Accounts
- * when initial navigation reaches the guard before Application Runtime has settled.
+ * Allows navigation only when an Active Account is live, waiting for Application Runtime
+ * to restore the saved Accounts when a navigation arrives before that.
  */
 export const authGuard: CanActivateFn = (): Observable<
   boolean | RedirectCommand
@@ -24,20 +25,20 @@ export const authGuard: CanActivateFn = (): Observable<
     return new RedirectCommand(tree, { onSameUrlNavigation: 'reload' });
   };
 
-  if (accounts.hasActiveAccount()) {
-    return of(true);
-  }
-  if (accounts.state().phase === 'settled') {
-    return of(login());
-  }
+  // Never restores: a tab that waits for the session lock must not start the Accounts, and
+  // Back or Forward reaches this guard there too.
+  const undecided = (): boolean =>
+    !accounts.hasActiveAccount() &&
+    ['idle', 'restoring', 'cancelled', 'failed'].includes(
+      accounts.state().phase,
+    );
+  const decide = (): boolean | RedirectCommand =>
+    accounts.hasActiveAccount() || login();
 
-  return accounts.restoreSavedAccounts().pipe(
-    map((result) =>
-      result.kind === 'restored' ||
-      result.kind === 'restored-with-inactive-failures'
-        ? true
-        : login(),
-    ),
-    catchError(() => of(login())),
+  if (!undecided()) return of(decide());
+  return toObservable(computed(undecided)).pipe(
+    filter((waiting) => !waiting),
+    take(1),
+    map(decide),
   );
 };

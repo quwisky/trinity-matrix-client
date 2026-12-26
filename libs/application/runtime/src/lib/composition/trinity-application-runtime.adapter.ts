@@ -667,9 +667,19 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
               event instanceof NavigationSkipped,
           ),
         )
-        .subscribe(subscriber);
+        .subscribe((navigated) => {
+          subscriber.next(navigated);
+          subscriber.complete();
+        });
       try {
         this.router.initialNavigation();
+        // It does nothing after a Back or Forward made before this, while another tab ran Trinity.
+        if (this.router.currentNavigation() === null) {
+          events.unsubscribe();
+          return this.navigateWorkspace(
+            this.location.path(true) || '/',
+          ).subscribe(subscriber);
+        }
       } catch {
         subscriber.next(false);
         subscriber.complete();

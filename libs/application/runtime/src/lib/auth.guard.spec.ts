@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { RedirectCommand, Router, UrlTree } from '@angular/router';
 import { MockProvider } from 'ng-mocks';
-import { Observable, defer, firstValueFrom, of, throwError } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authGuard } from './auth.guard';
 import {
@@ -66,19 +66,34 @@ describe('authGuard', () => {
     expect(accounts.restoreSavedAccounts).not.toHaveBeenCalled();
   });
 
-  it('restores the stored accounts and allows navigation', async () => {
-    vi.mocked(accounts.restoreSavedAccounts).mockReturnValue(
-      of(result('restored')),
-    );
-    expect(await firstValueFrom(run())).toBe(true);
-    expect(accounts.restoreSavedAccounts).toHaveBeenCalled();
-  });
+  it.each(['idle', 'restoring', 'failed', 'cancelled'] as const)(
+    'waits while the saved accounts are %s, and never restores them itself',
+    async (phase) => {
+      runtimeState.set({
+        phase,
+        activeAccountId: null,
+        totalAccounts: 1,
+        outcomes: [],
+      });
+      const answers: (boolean | RedirectCommand)[] = [];
+      run().subscribe((answer) => answers.push(answer));
+      TestBed.tick();
 
-  it('redirects to /login when nothing is stored', async () => {
-    vi.mocked(accounts.restoreSavedAccounts).mockReturnValue(
-      of(result('no-accounts')),
-    );
-    expectLogin(await firstValueFrom(run()));
+      expect(answers).toEqual([]);
+      expect(accounts.restoreSavedAccounts).not.toHaveBeenCalled();
+
+      hasActiveAccount.set(true);
+      runtimeState.set({ phase: 'settled', result: result('restored') });
+      TestBed.tick();
+      expect(answers).toEqual([true]);
+    },
+  );
+
+  it('redirects to /login once a restore finds no accounts', async () => {
+    const answer = firstValueFrom(run());
+    runtimeState.set({ phase: 'settled', result: result('no-accounts') });
+    TestBed.tick();
+    expectLogin(await answer);
   });
 
   describe('with a signed-out OAuth account', () => {
@@ -97,25 +112,13 @@ describe('authGuard', () => {
     });
 
     it('redirects to the prefilled re-auth after a restore', async () => {
+      const answer = firstValueFrom(run());
       // Marked by the restore itself, so it must be read once the restore has finished.
-      vi.mocked(accounts.restoreSavedAccounts).mockReturnValue(
-        defer(() => {
-          reauthTargets.set(['@first:hs']);
-          return of(result('no-accounts'));
-        }),
-      );
-
-      expectLogin(await firstValueFrom(run()));
-      expectPrefilledReauth();
-    });
-
-    it('redirects to the prefilled re-auth when the restore fails', async () => {
       reauthTargets.set(['@first:hs']);
-      vi.mocked(accounts.restoreSavedAccounts).mockReturnValue(
-        throwError(() => new Error('restore failed')),
-      );
+      runtimeState.set({ phase: 'settled', result: result('no-accounts') });
+      TestBed.tick();
 
-      expectLogin(await firstValueFrom(run()));
+      expectLogin(await answer);
       expectPrefilledReauth();
     });
   });
@@ -133,13 +136,6 @@ describe('authGuard', () => {
 
     expectLogin(await firstValueFrom(run()));
     expect(accounts.restoreSavedAccounts).not.toHaveBeenCalled();
-  });
-
-  it('redirects to /login when restore fails', async () => {
-    vi.mocked(accounts.restoreSavedAccounts).mockReturnValue(
-      throwError(() => new Error('restore boom')),
-    );
-    expectLogin(await firstValueFrom(run()));
   });
 });
 
