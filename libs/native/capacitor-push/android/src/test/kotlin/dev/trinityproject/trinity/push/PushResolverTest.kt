@@ -551,11 +551,14 @@ class PushResolverTest {
         decryptor: FakeDecryptor,
         pending: PendingToDevice? = someKeys,
         mode: String = NotificationTextMode.SHOW,
+        mayCatchUp: Boolean = true,
         clock: () -> Long = ::monotonicMillis,
     ): CaughtUp {
         val store = FakeStore(mapOf("@alice:hs" to onNative), encryptedTeam, mode)
         val api = FakeApi(event = encrypted(), memberName = "Carol").also { it.pending = pending }
-        val shown = post(PushResolver(store, api, decryptor = decryptor, clock = clock).resolve(push())).notification
+        val resolver =
+            PushResolver(store, api, decryptor = decryptor, mayCatchUp = { mayCatchUp }, clock = clock)
+        val shown = post(resolver.resolve(push())).notification
         return CaughtUp(shown, api)
     }
 
@@ -735,6 +738,16 @@ class PushResolverTest {
         val clock = { if (reads++ == 0) 0L else 6_500L }
 
         val caught = catchUp(decryptor, clock = clock)
+
+        assertEquals("Encrypted message", caught.shown.body)
+        assertEquals(0, caught.api.pendingReads)
+    }
+
+    @Test
+    fun aRunningCallsMediaKeysAreLeftToTheApp() {
+        val decryptor = FakeDecryptor(missingKey, PushReading(message()))
+
+        val caught = catchUp(decryptor, mayCatchUp = false)
 
         assertEquals("Encrypted message", caught.shown.body)
         assertEquals(0, caught.api.pendingReads)

@@ -410,10 +410,10 @@ known case is a call's media key (`io.element.call.encryption_keys`, or `m.rtc.e
 for a member who joined with `m.rtc.member`); room keys, forwarded keys,
 withheld codes and sent secrets are the machine's own and are stored by the first delivery. The
 loss costs nothing outside a call: keys are sent again when the app's device joins one. While a
-call's foreground service runs no push reaches the catch-up, because
-`TrinityMessagingService.appInForeground()` is true for a visible activity and for that service, and
-the push then goes to the plugin. Narrowing `appInForeground()` to real visibility would remove that
-cover. A call without the service (`CallSession.begin` answered `started: false`, or the 15 s
+call's foreground service runs there is no catch-up, because `processInForeground()` is true for it.
+Who shows the push is a separate question: `pagesOnScreen` counts Trinity's started activities, the
+push goes to the plugin only while there is one, and `DevicePushHandler` shows it otherwise, also
+during a call in the background. A call without the service (`CallSession.begin` answered `started: false`, or the 15 s
 hang-up fallback stopped it) is not covered: a media key caught up then stays unreadable to the app
 until the next rotation. A backgrounded app with a live WebView is caught up like a closed one. The
 machine refuses the second copy as a replay: it answers "unable to decrypt" for it, queues no

@@ -137,6 +137,8 @@ class PushResolver(
     private val tokens: PushTokenRefreshing? = null,
     private val decryptor: PushDecryptor? = null,
     private val text: PushText = PushText.ENGLISH,
+    /** False while a call may run: a catch-up would take its media keys from the app's client. */
+    private val mayCatchUp: () -> Boolean = { true },
     /** Monotonic milliseconds for the read budget. Last, so a trailing lambda still sets it. */
     private val clock: () -> Long = ::monotonicMillis,
 ) {
@@ -246,8 +248,7 @@ class PushResolver(
      * Whether the machine took the device's pending to-device messages, where the room key of a
      * message sent after the app closed is waiting. Once per push, and not with too little time
      * left to read the event again. The read acknowledges nothing: the app's sync gets them too.
-     * A push never gets here while a call's foreground service runs: see [appInForeground]. A
-     * call's media keys are for the app's client alone.
+     * Not while a call may run ([mayCatchUp]): its media keys are for the app's client alone.
      */
     private fun caughtUp(
         decryptor: PushDecryptor,
@@ -256,7 +257,7 @@ class PushResolver(
         deviceId: String,
         deadline: Deadline,
     ): Boolean {
-        if (deadline.remainingMillis() < CATCH_UP_FLOOR_MILLIS) return false
+        if (!mayCatchUp() || deadline.remainingMillis() < CATCH_UP_FLOOR_MILLIS) return false
         val pending = api.pendingToDevice(account, deadline) ?: return false
         return pending.events != "[]" && decryptor.receive(accountId, deviceId, pending, deadline)
     }

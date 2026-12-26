@@ -11,6 +11,7 @@ import com.google.firebase.FirebaseApp;
 import dev.trinityproject.trinity.push.DeliveredPushesKt;
 import dev.trinityproject.trinity.push.HandoffAccount;
 import dev.trinityproject.trinity.push.HandoffRoom;
+import dev.trinityproject.trinity.push.PagesOnScreenKt;
 import dev.trinityproject.trinity.push.PushHandoffStore;
 import dev.trinityproject.trinity.push.PushHandoffStoreKt;
 import dev.trinityproject.trinity.push.PushTapKt;
@@ -45,6 +46,7 @@ public class PushHandoffPlugin extends Plugin {
 
     @Override
     public void load() {
+        PagesOnScreenKt.trackPagesOnScreen(getContext());
         store = new PushHandoffStore(getContext());
         tokens = TokenRefresher.fromContext(getContext());
     }
