@@ -1459,7 +1459,7 @@ describe('MatrixClientService', () => {
       expect(svc.reauthTargets()).toEqual([]);
     });
 
-    it('does not offer a password account the server soft-logged-out', async () => {
+    it('offers a password account the server soft-logged-out', async () => {
       const client = fakeClient();
       const { svc, storage } = setup(client);
       vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
@@ -1468,7 +1468,7 @@ describe('MatrixClientService', () => {
       loggedOutHandler(client)({ data: { soft_logout: true } });
 
       expect(svc.softLoggedOut()).toEqual(['@me:hs']);
-      expect(svc.reauthTargets()).toEqual([]);
+      expect(svc.reauthTargets()).toEqual(['@me:hs']);
     });
 
     it('lists an account once however often it is asked for', () => {
@@ -1476,18 +1476,18 @@ describe('MatrixClientService', () => {
 
       svc.requireReauthentication('@me:hs', true);
       svc.requireReauthentication('@me:hs', true);
-      svc.requireReauthentication('@you:other');
+      svc.requireReauthentication('@you:other', false);
 
       expect(svc.reauthTargets()).toEqual(['@me:hs']);
       expect(svc.softLoggedOut()).toEqual(['@me:hs', '@you:other']);
     });
 
     it.each([
-      ['an OAuth account', OIDC_SESSION, ['@me:hs']],
-      ['a password account', SESSION, []],
+      ['an OAuth account', OIDC_SESSION],
+      ['a password account', SESSION],
     ] as const)(
-      'on a restore the server refuses, offers %s only if OAuth',
-      async (_case, session, targets) => {
+      'on a restore the server refuses, offers %s',
+      async (_case, session) => {
         const client = fakeClient();
         client.startClient.mockRejectedValue({
           errcode: 'M_UNKNOWN_TOKEN',
@@ -1498,7 +1498,7 @@ describe('MatrixClientService', () => {
         await firstValueFrom(svc.restorePersisted(session, 'activate'));
 
         expect(svc.softLoggedOut()).toEqual(['@me:hs']);
-        expect(svc.reauthTargets()).toEqual(targets);
+        expect(svc.reauthTargets()).toEqual(['@me:hs']);
       },
     );
   });

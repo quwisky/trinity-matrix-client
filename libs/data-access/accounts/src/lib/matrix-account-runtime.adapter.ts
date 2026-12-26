@@ -119,7 +119,7 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
           return this.storage.record(accountId).pipe(
             catchError(() => of(null)),
             map((record) => {
-              this.matrix.requireReauthentication(accountId, !!record?.oidc);
+              this.matrix.requireReauthentication(accountId, record !== null);
               return { kind: 'reauthentication-required' as const };
             }),
           );
