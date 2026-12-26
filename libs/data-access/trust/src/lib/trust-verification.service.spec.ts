@@ -91,6 +91,8 @@ function fakeRequest(
     ...e,
     phase: opts.phase ?? VerificationPhase.Requested,
     initiatedByMe: opts.initiatedByMe ?? false,
+    accepting: false,
+    declining: false,
     isSelfVerification: opts.isSelfVerification ?? true,
     otherUserId: opts.otherUserId ?? '@me:hs',
     otherDeviceId: opts.otherDeviceId ?? 'OTHER',
@@ -158,6 +160,7 @@ function setup(
     ...fakeEmitter(),
     getCrypto: () => crypto,
     getUserId: () => '@me:hs',
+    isUserIgnored: (id: string) => id === '@ignored:hs',
     getDeviceId: () => 'THIS',
   };
 
@@ -239,6 +242,23 @@ describe('TrustVerificationService', () => {
     );
 
     expect(svc.active()?.otherDeviceId).toBe('A'); // first one kept
+  });
+
+  it('does not present a request from someone the account ignores', () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+
+    client.emit(
+      CryptoEvent.VerificationRequestReceived,
+      fakeRequest({ otherUserId: '@ignored:hs', isSelfVerification: false }),
+    );
+    expect(svc.active()).toBeNull();
+
+    client.emit(
+      CryptoEvent.VerificationRequestReceived,
+      fakeRequest({ otherUserId: '@ignored:hs', isSelfVerification: true }),
+    );
+    expect(svc.active()?.isSelfVerification).toBe(true);
   });
 
   it('starts a cross-user verification over a DM and adopts it', async () => {
@@ -1301,6 +1321,21 @@ describe('TrustVerificationService', () => {
       expect(svc.active()).toBeNull();
     });
 
+    it('tells the other device while the acceptance is still being sent', () => {
+      const { svc, client, matrix } = setup();
+      svc.runProjection().subscribe();
+      TestBed.inject(ApplicationRef).tick();
+      const req = fakeRequest();
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+      // The SDK keeps the phase at Requested until the acceptance has been sent.
+      req.accepting = true;
+
+      switchAccount(matrix);
+
+      expect(req.cancel).toHaveBeenCalledOnce();
+      expect(svc.active()).toBeNull();
+    });
+
     it('does not answer a request the user has not answered', () => {
       const { svc, client, matrix } = setup();
       svc.runProjection().subscribe();
@@ -1312,6 +1347,37 @@ describe('TrustVerificationService', () => {
 
       expect(req.cancel).not.toHaveBeenCalled();
       expect(svc.active()).toBeNull();
+    });
+  });
+
+  describe('when the request on screen is dismissed', () => {
+    beforeEach(() => activeUserId.set('@me:hs'));
+    afterEach(() => activeUserId.set(null));
+
+    it('presents the next unanswered one', () => {
+      const { svc, client } = setup();
+      let held: ReturnType<typeof fakeRequest> | null = null;
+      ngMocks.stubMember(
+        TestBed.inject(TrustVerificationRequestsService),
+        'unanswered',
+        (accountId: string) =>
+          accountId === '@me:hs' ? (held as never) : null,
+      );
+      svc.runProjection().subscribe();
+      client.emit(
+        CryptoEvent.VerificationRequestReceived,
+        fakeRequest({ otherUserId: '@bob:hs', isSelfVerification: false }),
+      );
+      held = fakeRequest({ otherDeviceId: 'PHONE' });
+      client.emit(CryptoEvent.VerificationRequestReceived, held);
+      expect(svc.active()?.otherUserId).toBe('@bob:hs');
+
+      svc.dismiss();
+
+      expect(svc.active()).toMatchObject({
+        stage: 'requested',
+        otherDeviceId: 'PHONE',
+      });
     });
   });
 

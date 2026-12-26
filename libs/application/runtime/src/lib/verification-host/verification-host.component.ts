@@ -5,6 +5,7 @@ import {
   ErrorHandler,
   effect,
   inject,
+  signal,
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -39,7 +40,8 @@ export class VerificationHostComponent {
   private readonly dialogComponents = inject(ENCRYPTION_DIALOG_COMPONENTS, {
     optional: true,
   });
-  private ref: TrnDialogRef<void> | null = null;
+  /** A signal, so a request that came up while a dialog was closing opens its own. */
+  private readonly ref = signal<TrnDialogRef<void> | null>(null);
   private presenting = false;
 
   constructor() {
@@ -48,12 +50,13 @@ export class VerificationHostComponent {
       const active = this.verification.active();
       const clear = this.gate.clear();
       const shouldShow = this.shouldPresent(active);
+      const ref = this.ref();
       untracked(() => {
         if (!shouldShow) {
-          if (this.ref) this.dismissModal();
+          if (ref) this.dismissModal();
           return;
         }
-        if (this.ref || this.presenting) return;
+        if (ref || this.presenting) return;
         // Nobody saw it, and there is nothing left to answer: let it go.
         if (active && ended(active)) {
           this.verification.dismiss();
@@ -69,7 +72,7 @@ export class VerificationHostComponent {
   }
 
   private present(): void {
-    if (this.ref || this.presenting) return;
+    if (this.ref() || this.presenting) return;
     const loadPage = this.dialogComponents?.verify;
     if (!loadPage) return;
     this.presenting = true;
@@ -93,11 +96,11 @@ export class VerificationHostComponent {
             inputs: { asModal: true },
             disableClose: true,
           });
-          this.ref = ref;
+          this.ref.set(ref);
           ref.closed
             .pipe(take(1), takeUntilDestroyed(this.destroyRef))
             .subscribe(() => {
-              if (this.ref === ref) this.ref = null;
+              if (this.ref() === ref) this.ref.set(null);
             });
         },
         error: (error: unknown) => this.errors.handleError(error),
@@ -105,8 +108,8 @@ export class VerificationHostComponent {
   }
 
   private dismissModal(): void {
-    const ref = this.ref;
-    this.ref = null;
+    const ref = this.ref();
+    this.ref.set(null);
     ref?.close();
   }
 }

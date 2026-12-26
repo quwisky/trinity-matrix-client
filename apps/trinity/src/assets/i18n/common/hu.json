@@ -669,7 +669,8 @@
     }
   },
   "verificationWaiting": {
-    "message": "Ellenőrzési kérés vár erre a fiókra: {accountId}. A válaszhoz válts át rá.",
+    "fromDevice": "Egy másik eszközöd ellenőrzést kér ettől a fióktól: {accountId}. A válaszhoz válts át rá.",
+    "fromPerson": "{otherUserId} ellenőrzést kér ettől a fiókodtól: {accountId}. A válaszhoz válts át rá.",
     "switch": "Fiókváltás",
     "switchFailed": "Nem sikerült fiókot váltani. Próbáld újra."
   },

@@ -2,7 +2,10 @@ import { Injectable, effect, inject } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnToastService } from '@trinity/components/overlay';
-import { TrustVerificationRequestsService } from '@trinity/data-access/trust';
+import {
+  TrustVerificationRequestsService,
+  type WaitingVerification,
+} from '@trinity/data-access/trust';
 import { AppLockDialogGate } from '../composition/app-lock-dialog.gate';
 import { catchError, map, of } from 'rxjs';
 
@@ -18,21 +21,21 @@ export class WaitingVerificationPresenter {
   private readonly transloco = inject(TranslocoService);
   private readonly gate = inject(AppLockDialogGate);
 
-  readonly accountId = this.requests.waitingAccountId;
+  readonly waiting = this.requests.waiting;
 
   constructor() {
     effect(() => {
-      const accountId = this.accountId();
-      if (accountId && this.gate.clear()) {
+      const waiting = this.waiting();
+      if (waiting && this.gate.clear()) {
         this.toast.announceWhileAppHidden(
-          this.transloco.translate('verificationWaiting.message', {
-            accountId,
-          }),
+          this.transloco.translate(messageKey(waiting), { ...waiting }),
           'polite',
         );
       }
     });
   }
+
+  readonly messageKey = messageKey;
 
   switchAccount(accountId: string): void {
     this.workspace
@@ -51,7 +54,13 @@ export class WaitingVerificationPresenter {
       });
   }
 
-  dismiss(accountId: string): void {
-    this.requests.dismiss(accountId);
+  dismiss(shown: WaitingVerification): void {
+    this.requests.dismiss(shown);
   }
+}
+
+function messageKey({ otherUserId }: WaitingVerification) {
+  return otherUserId === null
+    ? 'verificationWaiting.fromDevice'
+    : 'verificationWaiting.fromPerson';
 }

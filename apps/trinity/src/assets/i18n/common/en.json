@@ -669,7 +669,8 @@
     }
   },
   "verificationWaiting": {
-    "message": "{accountId} has a verification request waiting. Switch to that account to answer it.",
+    "fromDevice": "Another of your devices is asking to verify with {accountId}. Switch to that account to answer.",
+    "fromPerson": "{otherUserId} is asking to verify with {accountId}. Switch to that account to answer.",
     "switch": "Switch account",
     "switchFailed": "Couldn’t switch accounts. Try again."
   },

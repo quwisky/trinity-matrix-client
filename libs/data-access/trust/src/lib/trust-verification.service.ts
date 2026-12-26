@@ -40,6 +40,7 @@ import {
 } from './trust-operation-error';
 import {
   TrustVerificationRequestsService,
+  isFromIgnoredUser,
   awaitsAnswer,
 } from './trust-verification-requests.service';
 import { readThisDeviceVerified } from './trust-snapshot';
@@ -166,10 +167,11 @@ export class TrustVerificationService {
   readonly active = this._active.asReadonly();
 
   private readonly onIncoming = (request: VerificationRequest): void => {
-    // One verification at a time (MVP): ignore new requests while one is live.
+    // One verification at a time: a later request waits until this one is dismissed.
     if (this.request && !this.isTerminal(this.request)) {
       return;
     }
+    if (isFromIgnoredUser(this.cryptoPort.active().client, request)) return;
     this.adopt(request);
   };
 
@@ -590,10 +592,17 @@ export class TrustVerificationService {
     ).pipe(recoverTrustOperation('cancel-verification'));
   }
 
-  /** Clear a finished/cancelled verification so its UI can close. */
+  /**
+   * Clear a finished/cancelled verification so its UI can close, and take up the next request
+   * that arrived meanwhile.
+   */
   dismiss(): void {
     this.clearRequest();
-    this._active.set(null);
+    const next = this.requests.unanswered(
+      this.cryptoPort.activeAccountId() ?? '',
+    );
+    if (next) this.adopt(next);
+    else this._active.set(null);
   }
 
   /**
@@ -606,7 +615,8 @@ export class TrustVerificationService {
       // An unsent cancel leaves the request to time out on the other side.
       this.cancel().subscribe({ error: () => undefined });
     }
-    this.dismiss();
+    this.clearRequest();
+    this._active.set(null);
   }
 
   private sendUserVerification(

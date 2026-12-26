@@ -10,30 +10,47 @@ import {
   EMPTY,
   Observable,
   defer,
-  exhaustMap,
   filter,
   finalize,
   from,
   fromEventPattern,
   ignoreElements,
-  map,
   merge,
+  mergeMap,
   startWith,
   switchMap,
   takeWhile,
+  tap,
 } from 'rxjs';
-import { TrustCryptoPort } from '@trinity/data-access/matrix-client';
+import {
+  TrustCryptoPort,
+  type TrustMatrixClient,
+} from '@trinity/data-access/matrix-client';
+import { displayText } from '@trinity/util/matrix';
 
-interface UnansweredRequest {
+/** A notice that an Account which is not on screen is being asked to verify. */
+export interface WaitingVerification {
+  readonly accountId: string;
+  /** Who asks, or null for another of the Account's own devices. */
+  readonly otherUserId: string | null;
+}
+
+interface UnansweredRequest extends WaitingVerification {
   readonly request: VerificationRequest;
   readonly dismissed: boolean;
 }
+
+/** Requests held per Account from other people, and as many again from its own devices. */
+export const MAX_HELD = 20;
 
 /** Whether another device or person asked, and nobody has accepted, declined or timed out. */
 export function awaitsAnswer(request: VerificationRequest): boolean {
   try {
     return (
       !request.initiatedByMe &&
+      // The phase only follows once the answer has been sent.
+      !request.accepting &&
+      !request.declining &&
       (request.phase === VerificationPhase.Unsent ||
         request.phase === VerificationPhase.Requested)
     );
@@ -43,26 +60,37 @@ export function awaitsAnswer(request: VerificationRequest): boolean {
   }
 }
 
+/** Never the Account's own devices, whatever its ignore list says. */
+export function isFromIgnoredUser(
+  client: TrustMatrixClient,
+  request: VerificationRequest,
+): boolean {
+  return (
+    !request.isSelfVerification && client.isUserIgnored(request.otherUserId)
+  );
+}
+
 /**
  * Unanswered verification requests of every live Account, so one that reaches a background
- * Account is not missed. {@link TrustVerificationService} owns answering, which only the
- * Account on screen can do: it takes the request from here when that Account comes on screen.
+ * Account, or arrives while another is on screen, is not missed. {@link TrustVerificationService}
+ * owns answering, which only the Account on screen can do: it takes the next request from here
+ * when that Account comes on screen and when it is done with the one before.
  */
 @Injectable({ providedIn: 'root' })
 export class TrustVerificationRequestsService {
   private readonly injector = inject(Injector);
   private readonly cryptoPort = inject(TrustCryptoPort);
-  private readonly requests = signal<ReadonlyMap<string, UnansweredRequest>>(
-    new Map(),
-  );
+  /** In the order they arrived. */
+  private readonly held = signal<readonly UnansweredRequest[]>([]);
 
-  /** An Account that is not on screen and is being asked to verify, or null. */
-  readonly waitingAccountId = computed(() => {
+  /** What to say about an Account that is not on screen, or null. */
+  readonly waiting = computed<WaitingVerification | null>(() => {
     const active = this.cryptoPort.activeAccountId();
-    const waiting = [...this.requests()].find(
-      ([accountId, { dismissed }]) => accountId !== active && !dismissed,
+    return ownDeviceFirst(
+      this.held().filter(
+        ({ accountId, dismissed }) => accountId !== active && !dismissed,
+      ),
     );
-    return waiting?.[0] ?? null;
   });
 
   /** Owned by the Application Runtime session; releases every listener on unsubscribe. */
@@ -71,25 +99,34 @@ export class TrustVerificationRequestsService {
       injector: this.injector,
     }).pipe(
       switchMap((ids) => {
-        this.retain(ids);
+        this.keep(({ accountId }) => ids.includes(accountId));
         return merge(...ids.map((id) => this.watch(id)));
       }),
       ignoreElements(),
-      finalize(() => this.requests.set(new Map())),
+      finalize(() => this.held.set([])),
     );
   }
 
+  /** The request to answer next: the one the notice would name, else a dismissed one. */
   unanswered(accountId: string): VerificationRequest | null {
-    return this.requests().get(accountId)?.request ?? null;
+    const open = this.held().filter(
+      (held) => held.accountId === accountId && awaitsAnswer(held.request),
+    );
+    const next =
+      ownDeviceFirst(open.filter(({ dismissed }) => !dismissed)) ??
+      ownDeviceFirst(open);
+    return next?.request ?? null;
   }
 
-  /** Stop naming the Account for this request, which stays unanswered. */
-  dismiss(accountId: string): void {
-    const waiting = this.requests().get(accountId);
-    if (waiting) this.set(accountId, { ...waiting, dismissed: true });
+  /** Stop showing the notice for this request, which stays unanswered. */
+  dismiss(shown: WaitingVerification): void {
+    this.held.update((current) =>
+      current.map((held) =>
+        held === shown ? { ...held, dismissed: true } : held,
+      ),
+    );
   }
 
-  /** Follow one request at a time, as the dialog does; the first one keeps its place. */
   private watch(accountId: string): Observable<void> {
     return defer(() => {
       const context = this.cryptoPort.forAccount(accountId);
@@ -101,51 +138,79 @@ export class TrustVerificationRequestsService {
         (handler) =>
           client.off(CryptoEvent.VerificationRequestReceived, handler),
       );
-      const held = this.unanswered(accountId);
-      const earlier = held
-        ? [held]
+      const held = this.held().filter((entry) => entry.accountId === accountId);
+      const earlier = held.length
+        ? held.map(({ request }) => request)
         : (crypto?.getVerificationRequestsToDeviceInProgress(accountId) ?? []);
       return merge(from(earlier), received).pipe(
-        filter(awaitsAnswer),
-        exhaustMap((request) => this.follow(accountId, request)),
+        filter(
+          (request) =>
+            awaitsAnswer(request) &&
+            !isFromIgnoredUser(client, request) &&
+            this.hold(accountId, request),
+        ),
+        mergeMap((request) => this.releaseOnceAnswered(request)),
       );
     });
   }
 
-  private follow(
-    accountId: string,
-    request: VerificationRequest,
-  ): Observable<void> {
+  private releaseOnceAnswered(request: VerificationRequest): Observable<void> {
     return fromEventPattern<void>(
       (handler) => request.on(VerificationRequestEvent.Change, handler),
       (handler) => request.off(VerificationRequestEvent.Change, handler),
     ).pipe(
       startWith(undefined),
-      map(() => awaitsAnswer(request)),
-      takeWhile(Boolean, true),
-      map((waiting) => {
-        if (!waiting) {
-          this.set(accountId, null);
-        } else if (this.unanswered(accountId) !== request) {
-          this.set(accountId, { request, dismissed: false });
+      takeWhile(() => awaitsAnswer(request), true),
+      tap(() => {
+        if (!awaitsAnswer(request)) {
+          this.keep((held) => held.request !== request);
         }
       }),
     );
   }
 
-  private set(accountId: string, waiting: UnansweredRequest | null): void {
-    this.requests.update((current) => {
-      const next = new Map(current);
-      if (waiting) next.set(accountId, waiting);
-      else next.delete(accountId);
-      return next;
-    });
+  /** False for another copy of a held request, and once there are too many of its kind. */
+  private hold(accountId: string, request: VerificationRequest): boolean {
+    const held = this.held();
+    if (held.some((entry) => entry.request === request)) return true;
+    const alike = held.filter(
+      (entry) =>
+        entry.accountId === accountId &&
+        entry.request.isSelfVerification === request.isSelfVerification,
+    );
+    if (
+      alike.length >= MAX_HELD ||
+      alike.some(
+        (entry) =>
+          entry.request.otherUserId === request.otherUserId &&
+          entry.request.transactionId === request.transactionId,
+      )
+    ) {
+      return false;
+    }
+    this.held.set([
+      ...held,
+      {
+        accountId,
+        otherUserId: request.isSelfVerification
+          ? null
+          : (displayText(request.otherUserId) ?? ''),
+        request,
+        dismissed: false,
+      },
+    ]);
+    return true;
   }
 
-  /** Drop Accounts that are no longer live. */
-  private retain(ids: readonly string[]): void {
-    this.requests.update(
-      (current) => new Map([...current].filter(([id]) => ids.includes(id))),
-    );
+  private keep(wanted: (held: UnansweredRequest) => boolean): void {
+    this.held.update((current) => current.filter(wanted));
   }
+}
+
+function ownDeviceFirst(
+  held: readonly UnansweredRequest[],
+): UnansweredRequest | null {
+  return (
+    held.find(({ request }) => request.isSelfVerification) ?? held[0] ?? null
+  );
 }

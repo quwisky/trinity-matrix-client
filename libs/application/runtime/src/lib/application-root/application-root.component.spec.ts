@@ -27,6 +27,7 @@ import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import {
   TrustService,
   TrustVerificationRequestsService,
+  type WaitingVerification,
   TrustVerificationService,
   type TrustStatus,
 } from '@trinity/data-access/trust';
@@ -169,7 +170,7 @@ describe('ApplicationRootComponent', () => {
     const prompt = vi.fn(() => of<string | null>(null));
     const confirm = vi.fn((_options: object) => of<boolean>(true));
     const showToast = vi.fn();
-    const waitingAccountId = signal<string | null>(null);
+    const waiting = signal<WaitingVerification | null>(null);
     const openReport = vi.fn();
     const lockState = signal<SessionLockState>(lock);
     const requestHandover = vi.fn();
@@ -216,8 +217,10 @@ describe('ApplicationRootComponent', () => {
         }),
         MockProvider(TrustVerificationService, { active: signal(null) }),
         MockProvider(TrustVerificationRequestsService, {
-          waitingAccountId,
-          dismiss: () => waitingAccountId.set(null),
+          waiting,
+          dismiss: (shown) => {
+            if (shown === waiting()) waiting.set(null);
+          },
         }),
         MockProvider(TrnAlertService, { prompt$: prompt, confirm$: confirm }),
         MockProvider(TrnToastService, { show: showToast }),
@@ -269,7 +272,7 @@ describe('ApplicationRootComponent', () => {
       prompt,
       confirm,
       showToast,
-      waitingAccountId,
+      waiting,
       workspace: TestBed.inject(WorkspaceNavigationService),
       openReport,
       lockState,
@@ -510,13 +513,23 @@ describe('ApplicationRootComponent', () => {
     async function requested() {
       const result = await setup(READY);
       expect(screen.queryByTestId('verification-waiting')).toBeNull();
-      result.waitingAccountId.set('@b:hs');
+      result.waiting.set({ accountId: '@b:hs', otherUserId: null });
       result.fixture.detectChanges();
       expect(screen.getByTestId('verification-waiting').textContent).toContain(
-        '@b:hs has a verification request waiting.',
+        'Another of your devices is asking to verify with @b:hs.',
       );
       return result;
     }
+
+    it('names the person who asks', async () => {
+      const { waiting, fixture } = await requested();
+      waiting.set({ accountId: '@b:hs', otherUserId: '@bob:hs' });
+      fixture.detectChanges();
+
+      expect(screen.getByTestId('verification-waiting').textContent).toContain(
+        '@bob:hs is asking to verify with @b:hs.',
+      );
+    });
 
     it('names the account and switches to it', async () => {
       const { workspace, showToast } = await requested();

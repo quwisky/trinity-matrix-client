@@ -175,10 +175,13 @@
         </button>
       }
     }
-    @if (waitingVerification.accountId(); as accountId) {
+    @if (waitingVerification.waiting(); as waiting) {
       <trn-banner variant="neutral" data-testid="verification-waiting">
         <span role="status">{{
-          t('verificationWaiting.message', { accountId })
+          t(waitingVerification.messageKey(waiting), {
+            accountId: waiting.accountId,
+            otherUserId: waiting.otherUserId,
+          })
         }}</span>
         <span trnBannerActions>
           <button
@@ -186,7 +189,7 @@
             presentation="outline"
             size="sm"
             type="button"
-            (click)="waitingVerification.switchAccount(accountId)"
+            (click)="waitingVerification.switchAccount(waiting.accountId)"
           >
             {{ t('verificationWaiting.switch') }}
           </button>
@@ -195,7 +198,7 @@
             presentation="ghost"
             size="sm"
             type="button"
-            (click)="waitingVerification.dismiss(accountId)"
+            (click)="waitingVerification.dismiss(waiting)"
           >
             {{ t('status.dismiss') }}
           </button>
