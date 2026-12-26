@@ -121,12 +121,18 @@ function replaceFile(from: string, to: string, fsImpl: typeof fs): void {
 
 /** Best effort: a file still held is left for the next write to remove. */
 function removeTempFiles(filePath: string, fsImpl: typeof fs): void {
+  let temps: string[] = [];
   try {
-    for (const temp of tempFilesOf(filePath, fsImpl)) {
-      fsImpl.rmSync(temp, { force: true });
-    }
+    temps = tempFilesOf(filePath, fsImpl);
   } catch {
     // The write's own outcome stands.
+  }
+  for (const temp of temps) {
+    try {
+      fsImpl.rmSync(temp, { force: true });
+    } catch {
+      // Still held.
+    }
   }
 }
 

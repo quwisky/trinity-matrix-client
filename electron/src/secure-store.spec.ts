@@ -440,6 +440,28 @@ describe('atomicWriteFile', () => {
       );
     });
 
+    it('removes the other temp files when one is still held', () => {
+      const dir = tempDir();
+      const file = path.join(dir, 'store.json');
+      const held = path.join(dir, 'store.json.12.34.tmp');
+      fs.writeFileSync(held, 'x');
+      fs.writeFileSync(path.join(dir, 'store.json.56.78.tmp'), 'x');
+      const holding = {
+        ...fs,
+        rmSync: (target: string) => {
+          if (target === held) throw new Error('EBUSY');
+          fs.rmSync(target);
+        },
+      };
+
+      atomicWriteFile(file, '{}', holding as never);
+
+      expect(fs.readdirSync(dir).sort()).toEqual([
+        'store.json',
+        'store.json.12.34.tmp',
+      ]);
+    });
+
     it('removes temp files an earlier write left, and nothing else', () => {
       const dir = tempDir();
       const file = path.join(dir, 'store.json');
