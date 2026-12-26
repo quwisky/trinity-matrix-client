@@ -1357,17 +1357,20 @@ describe('TrustVerificationService', () => {
     it('presents the next unanswered one', () => {
       const { svc, client } = setup();
       let held: ReturnType<typeof fakeRequest> | null = null;
+      const unanswered = vi.fn((accountId: string) =>
+        accountId === '@me:hs' ? (held as never) : null,
+      );
       ngMocks.stubMember(
         TestBed.inject(TrustVerificationRequestsService),
         'unanswered',
-        (accountId: string) =>
-          accountId === '@me:hs' ? (held as never) : null,
+        unanswered,
       );
       svc.runProjection().subscribe();
-      client.emit(
-        CryptoEvent.VerificationRequestReceived,
-        fakeRequest({ otherUserId: '@bob:hs', isSelfVerification: false }),
-      );
+      const bobs = fakeRequest({
+        otherUserId: '@bob:hs',
+        isSelfVerification: false,
+      });
+      client.emit(CryptoEvent.VerificationRequestReceived, bobs);
       held = fakeRequest({ otherDeviceId: 'PHONE' });
       client.emit(CryptoEvent.VerificationRequestReceived, held);
       expect(svc.active()?.otherUserId).toBe('@bob:hs');
@@ -1378,6 +1381,7 @@ describe('TrustVerificationService', () => {
         stage: 'requested',
         otherDeviceId: 'PHONE',
       });
+      expect(unanswered).toHaveBeenLastCalledWith('@me:hs', bobs);
     });
   });
 

@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { ClientEvent, EventType } from 'matrix-js-sdk';
 import {
   CryptoEvent,
   VerificationPhase,
@@ -68,6 +69,12 @@ function fakeAccount(
     receive: (request: FakeRequest) =>
       // The SDK passes a crypto event on with its source as one more argument.
       client.emit(CryptoEvent.VerificationRequestReceived, request, crypto),
+    ignore: (id: string) => {
+      ignored.push(id);
+      client.emit(ClientEvent.AccountData, {
+        getType: () => EventType.IgnoredUserList,
+      });
+    },
   };
 }
 
@@ -250,14 +257,31 @@ describe('TrustVerificationRequestsService', () => {
   });
 
   it('does not offer a request of someone ignored since it arrived', () => {
-    const ignored: string[] = [];
-    const b = fakeAccount('@b:hs', [], ignored);
+    const b = fakeAccount('@b:hs');
     const { service } = setup({ '@b:hs': b });
     b.receive(fromBob());
+    expect(service.waiting()).not.toBeNull();
 
-    ignored.push('@bob:hs');
+    b.ignore('@bob:hs');
 
+    expect(service.waiting()).toBeNull();
     expect(service.unanswered('@b:hs')).toBeNull();
+  });
+
+  it('forgets a request being answered when the accounts change', () => {
+    const b = fakeAccount('@b:hs');
+    const { service, liveAccountIds } = setup({
+      '@b:hs': b,
+      '@c:hs': fakeAccount('@c:hs'),
+    });
+    const request = fakeRequest();
+    b.receive(request);
+    request.accepting = true;
+
+    liveAccountIds.set(['@b:hs']);
+    TestBed.tick();
+
+    expect(service.waiting()).toBeNull();
   });
 
   it('does not offer another copy of the request that just ended', () => {

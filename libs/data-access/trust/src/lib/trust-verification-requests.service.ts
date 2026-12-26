@@ -1,5 +1,6 @@
 import { Injectable, Injector, computed, inject, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
+import { ClientEvent, EventType, type MatrixEvent } from 'matrix-js-sdk';
 import {
   CryptoEvent,
   VerificationPhase,
@@ -152,11 +153,22 @@ export class TrustVerificationRequestsService {
         // The SDK adds the event's source as a second argument, which would make this an array.
         (request: VerificationRequest) => request,
       );
+      // Only what is held is followed, so a request that is left out must not stay held.
+      this.dropUnwanted(accountId, client);
+      const ignoring = fromEventPattern<MatrixEvent>(
+        (handler) => client.on(ClientEvent.AccountData, handler),
+        (handler) => client.off(ClientEvent.AccountData, handler),
+        (event: MatrixEvent) => event,
+      ).pipe(
+        filter((event) => event.getType() === EventType.IgnoredUserList),
+        tap(() => this.dropUnwanted(accountId, client)),
+        ignoreElements(),
+      );
       const held = this.held().filter((entry) => entry.accountId === accountId);
       const earlier = held.length
         ? held.map(({ request }) => request)
         : (crypto?.getVerificationRequestsToDeviceInProgress(accountId) ?? []);
-      return merge(from(earlier), received).pipe(
+      const followed = merge(from(earlier), received).pipe(
         filter(
           (request) =>
             awaitsAnswer(request) &&
@@ -165,6 +177,7 @@ export class TrustVerificationRequestsService {
         ),
         mergeMap((request) => this.releaseOnceAnswered(request)),
       );
+      return merge(ignoring, followed);
     });
   }
 
@@ -210,6 +223,15 @@ export class TrustVerificationRequestsService {
       },
     ]);
     return true;
+  }
+
+  private dropUnwanted(accountId: string, client: TrustMatrixClient): void {
+    this.keep(
+      (entry) =>
+        entry.accountId !== accountId ||
+        (awaitsAnswer(entry.request) &&
+          !isFromIgnoredUser(client, entry.request)),
+    );
   }
 
   private keep(wanted: (held: UnansweredRequest) => boolean): void {
