@@ -42,10 +42,7 @@ function setup() {
     getUserId: () => '@me:hs',
     getEventMapper: () => (event: object) => new MatrixEvent(event),
   }) as unknown as MatrixClient;
-  const open = new Set<string>();
-  const slidingSync = Object.assign(new TypedEventEmitter(), {
-    getRoomSubscriptions: () => open,
-  }) as unknown as SlidingSync;
+  const slidingSync = new TypedEventEmitter() as unknown as SlidingSync;
   refreshKeyRecipients(client, slidingSync);
 
   const room = new Room(ROOM, client, '@me:hs');
@@ -61,7 +58,7 @@ function setup() {
       timeline: [],
       ...data,
     } as unknown as MSC3575RoomData);
-  return { chunk, members, open, room, client, recipients, answer };
+  return { chunk, members, room, client, recipients, answer };
 }
 
 describe('refreshKeyRecipients', () => {
@@ -93,15 +90,6 @@ describe('refreshKeyRecipients', () => {
     expect(await recipients()).toEqual(['@bob:hs', '@carol:hs']);
   });
 
-  it('leaves the open room alone, whose state arrives in full', async () => {
-    const { members, open, recipients, answer } = setup();
-    await recipients();
-    open.add(ROOM);
-    answer({ limited: true });
-    await recipients();
-    expect(members).toHaveBeenCalledTimes(1);
-  });
-
   it('reads again when a change arrives while the members load', async () => {
     const { chunk, members, recipients, answer } = setup();
     let release = () => undefined as void;
@@ -120,10 +108,9 @@ describe('refreshKeyRecipients', () => {
   });
 
   it.each(['required_state', 'timeline'])(
-    'reads again when a change in %s of the open room arrives while the members load',
+    'reads again when a change in %s arrives while the members load',
     async (part) => {
-      const { chunk, members, open, room, recipients, answer } = setup();
-      open.add(ROOM);
+      const { chunk, members, room, recipients, answer } = setup();
       let release = () => undefined as void;
       members.mockImplementationOnce(async () => {
         const old = chunk.current;

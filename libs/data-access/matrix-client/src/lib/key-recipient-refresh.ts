@@ -12,8 +12,8 @@ import { liveRoomState } from '@trinity/util/matrix';
 
 /**
  * Reads a room's members from the homeserver before its key is shared, whenever the held ones may
- * be out of date. Only the open room gets its state in full from sliding sync; for any other room
- * the SDK keeps members who left behind a gap, and misses people who joined.
+ * be out of date: under sliding sync the SDK keeps members who left behind a gap, and misses people
+ * who joined. A room opened before it was encrypted gets no full member list either.
  */
 export function refreshKeyRecipients(
   client: MatrixClient,
@@ -26,11 +26,7 @@ export function refreshKeyRecipients(
       ...(data.required_state ?? []),
       ...(data.timeline ?? []),
     ].some(({ type }) => type === EventType.RoomMember);
-    const mayHideChange =
-      (data.limited || data.initial) &&
-      !slidingSync.getRoomSubscriptions().has(roomId);
-    // An open room's change counts too: a read still loading would overwrite it.
-    if (memberChanged || mayHideChange) reads.delete(roomId);
+    if (memberChanged || data.limited || data.initial) reads.delete(roomId);
   });
 
   const startRead = (room: Room): Promise<void> => {
