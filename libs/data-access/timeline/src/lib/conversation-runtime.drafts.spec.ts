@@ -6,6 +6,7 @@ import type { ConversationTextSender } from './conversation-runtime.service';
 import type { ConversationTextDelivery } from './conversation-compose';
 import { conversationDraftKey } from './conversation-draft-key';
 import type { TimelineLoadState } from './conversation-timeline-readiness';
+import { fakeEvent } from './timeline.spec-harness';
 import {
   ALICE,
   BOB,
@@ -708,6 +709,26 @@ describe('ConversationRuntime', () => {
 
       compose.cancelIntent();
       expect(compose.mentions()).toEqual([bob]);
+    });
+
+    it('start, for an edit, as the ones the message mentions', async () => {
+      const edited = fakeEvent({
+        id: '$edit',
+        sender: ALICE,
+        content: {
+          msgtype: 'm.text',
+          body: 'hi @Bob',
+          formatted_body:
+            'hi <a href="https://matrix.to/#/@bob:example.org">@Bob</a>',
+          'm.mentions': { user_ids: [bob.userId] },
+        },
+      });
+      const { runtime } = setup(2, undefined, [message('$edit')], [edited]);
+      const handle = runtime.focus(KEY);
+
+      handle.messages.beginEdit('$edit', 'hi @Bob');
+
+      expect(handle.compose.mentions()).toEqual([bob]);
     });
 
     it('come with a caption kept for the conversation', () => {

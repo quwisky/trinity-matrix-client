@@ -53,6 +53,7 @@ import {
   type ConversationTimelineController,
 } from './conversation-timeline-factory';
 import { conversationDraftKey } from './conversation-draft-key';
+import { EditSourceService } from './edit-source.service';
 import { appendDraft, mergeMentions, type ComposeDraft } from './draft-text';
 import {
   focusedCompose,
@@ -136,6 +137,7 @@ export class ConversationRuntime {
   private readonly factory = inject(CONVERSATION_TIMELINE_FACTORY);
   private readonly drafts = inject(DraftStoreService);
   private readonly textSender = inject(CONVERSATION_TEXT_SENDER);
+  private readonly editSources = inject(EditSourceService);
   private readonly messageAdapter = inject(CONVERSATION_MESSAGE_ADAPTER);
   private readonly mediaPipeline = inject(MediaPipeline);
   private readonly privacy = inject(PrivacySettingsService);
@@ -508,7 +510,11 @@ export class ConversationRuntime {
         if (!message || !isEditableMessage(message)) {
           return rejected('edit', 'message-unavailable');
         }
-        composeController.beginEdit(messageId, draft);
+        composeController.beginEdit(
+          messageId,
+          draft,
+          this.editSources.of(key.accountId, key.roomId, messageId)?.mentions,
+        );
         return applied('edit');
       },
       toggleReaction: (messageId: string, reaction: string) =>

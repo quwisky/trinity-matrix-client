@@ -24,6 +24,7 @@ function setup(
   const saved = new Map<string, string>(initial.stored ? [initial.stored] : []);
   const mentions = signal<readonly Mention[]>([]);
   const savedMentions = new Map<string, readonly Mention[]>();
+  const editMentions = signal<readonly Mention[]>([]);
   const calls: string[] = [];
   const emitted: string[] = [];
   const drafts = TestBed.runInInjectionContext(
@@ -32,6 +33,7 @@ function setup(
         ...inputs,
         text,
         mentions,
+        editMentions,
         store: {
           get: (id) => saved.get(id) ?? '',
           mentions: (id) => savedMentions.get(id) ?? [],

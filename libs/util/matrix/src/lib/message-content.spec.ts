@@ -428,6 +428,23 @@ describe('mentions in content builders', () => {
     );
   });
 
+  it('notifies only the members an edit adds', () => {
+    const text = 'fixed @Alice and @Bob';
+    const content = editMessageContent(
+      '$m',
+      text,
+      renderMarkdown(text),
+      [ALICE, { userId: '@bob:hs', display: '@Bob' }],
+      { 'm.mentions': { user_ids: ['@alice:hs'] } },
+    );
+
+    expect(mentionIds(content)).toEqual(['@bob:hs']);
+    expect(mentionIds(content['m.new_content'])).toEqual([
+      '@alice:hs',
+      '@bob:hs',
+    ]);
+  });
+
   it.each([
     ['m.emote', 'm.emote'],
     ['m.notice', 'm.notice'],

@@ -1,6 +1,7 @@
 import {
   escapeHtml,
   linkifyMessageText,
+  renderAsTyped,
   renderMarkdown,
   parseSlashAction,
   replyTextArt,
@@ -24,25 +25,28 @@ import {
  * `context` is which leading slash commands are read on the way out. Ordinary Conversation and
  * exact-thread sends read them all; a reply applies only the text art (`replyTextArt`); an
  * edit and an attachment caption read none. Previewing `/spoiler x` concealed while replying
- * would promise a spoiler and send the literal text.
+ * would promise a spoiler and send the literal text. `asTyped` is for an edit of a message
+ * whose markdown was left as typed.
  */
 export function composerPreview(
   rawText: string,
   mentions: Mention[],
   context: SlashCommandContext,
+  asTyped = false,
 ): { html: string; rich: boolean } {
   const text = rawText.trim();
   // A command that acts on the room sends nothing, so there is no message to preview.
   if (!text || (context !== 'none' && parseSlashAction(text))) {
     return { html: '', rich: false };
   }
+  const render = asTyped ? renderAsTyped : renderMarkdown;
   const art = context === 'reply' ? replyTextArt(text, renderMarkdown) : null;
   const content = ((context === 'message'
     ? slashCommandContent(text, renderMarkdown, mentions)
     : null) ??
     textMessageContent(
       art?.text ?? text,
-      art?.md ?? renderMarkdown(text),
+      art?.md ?? render(text),
       mentions,
     )) as {
     formatted_body?: string;

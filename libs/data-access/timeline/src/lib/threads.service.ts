@@ -71,6 +71,7 @@ import { keepWhileWaiting } from './waiting-draft';
 import { ThreadSummariesProjection } from './thread-summaries-projection';
 import {
   editMessageContent,
+  renderEdit,
   renderMarkdown,
   whenMarkdownReady,
   slashCommandContent,
@@ -624,12 +625,13 @@ export class ThreadsService {
             : from(requestRoomEvent(client, roomId, messageId))
         ).pipe(
           switchMap((edited) => {
+            const original = editedContent(edited);
             const content = editMessageContent(
               messageId,
               text,
-              renderMarkdown(text, this.packs.emoticons()),
+              renderEdit(text, original, this.packs.emoticons()),
               mentions,
-              editedContent(edited),
+              original,
             );
             const txnId = client.makeTxnId();
             return from(

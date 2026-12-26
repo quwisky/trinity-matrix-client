@@ -118,6 +118,18 @@ describe('MessageComposerComponent — experimental rich text', () => {
     expect(editor(fixture)?.querySelector('strong')?.textContent).toBe('hello');
   });
 
+  it('writes no backslashes into an edit of a message left as typed', async () => {
+    const { fixture } = await renderRich({
+      editing: true,
+      draft: '**x**',
+      editSource: { mentions: [], unformatted: '**x**' },
+    });
+
+    typeRich(fixture, ' and *y*');
+
+    expect(fixture.componentInstance.text()).toBe('**x** and *y*');
+  });
+
   it('opens a draft without rewriting it, and keeps what an edit did not touch', async () => {
     const draft = '__bold__ and a <b>tag</b>\n\n# Heading\n\n* item\n';
     const { fixture } = await renderRich({ composeDraft: draft });

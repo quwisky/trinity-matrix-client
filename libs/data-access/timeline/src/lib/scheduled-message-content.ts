@@ -10,6 +10,7 @@ import {
 import {
   type Mention,
   type SpoilerLabel,
+  pillMentions,
   spoilerSafeText,
   stripReplyFallbackText,
 } from '@trinity/util/matrix';
@@ -262,27 +263,4 @@ function canonical(value: unknown): string {
         )
       : nested,
   );
-}
-
-/**
- * The mentions of a held message: each pill in its HTML whose user `m.mentions` names. A
- * reply's quote links its target's author, whom the reply builder mentions by itself.
- */
-export function pillMentions(content: Record<string, unknown>): Mention[] {
-  const html: unknown = content['formatted_body'];
-  const notified: unknown = (
-    content['m.mentions'] as { user_ids?: unknown } | undefined
-  )?.user_ids;
-  if (typeof html !== 'string' || !Array.isArray(notified)) return [];
-  const parsed = new DOMParser().parseFromString(html, 'text/html');
-  parsed.querySelectorAll('mx-reply').forEach((quote) => quote.remove());
-  const pills = parsed.querySelectorAll('a[href^="https://matrix.to/#/"]');
-  return [...pills]
-    .map((pill) => ({
-      userId: (pill.getAttribute('href') ?? '').slice(
-        'https://matrix.to/#/'.length,
-      ),
-      display: pill.textContent ?? '',
-    }))
-    .filter((mention) => mention.display && notified.includes(mention.userId));
 }

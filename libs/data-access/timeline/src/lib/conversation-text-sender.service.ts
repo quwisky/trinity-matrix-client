@@ -21,6 +21,7 @@ import {
 import {
   editMessageContent,
   isWaitingToSend,
+  renderEdit,
   renderMarkdown,
   whenMarkdownReady,
   replyMessageContent,
@@ -269,7 +270,6 @@ class MatrixConversationTextSender implements ConversationTextSender {
   ): object {
     const mentions = [...request.mentions];
     const emoticons = this.packs.emoticons();
-    const render = (text: string) => renderMarkdown(text, emoticons);
     switch (request.intent.kind) {
       case 'message':
         return newMessageContent(request.body, mentions, emoticons);
@@ -282,14 +282,16 @@ class MatrixConversationTextSender implements ConversationTextSender {
           emoticons,
           target,
         );
-      case 'edit':
+      case 'edit': {
+        const original = editedContent(target);
         return editMessageContent(
           request.intent.eventId,
           request.body,
-          render(request.body),
+          renderEdit(request.body, original, emoticons),
           mentions,
-          editedContent(target),
+          original,
         );
+      }
     }
   }
 }

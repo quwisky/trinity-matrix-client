@@ -39,6 +39,7 @@ vi.mock('@trinity/platform-native', async (importOriginal) => ({
 }));
 import {
   ConversationRuntime,
+  EditSourceService,
   TimelineActionsService,
   threadDraftKey,
   type ConversationThread,
@@ -1084,6 +1085,23 @@ describe('ThreadViewComponent', () => {
     expect(editInThread).toHaveBeenCalledWith('$r1', 'fixed', []);
     expect(sendToThread).not.toHaveBeenCalled();
     expect(cmp.editingId()).toBeNull();
+  });
+
+  it('starts an edit with the members the message mentions', async () => {
+    const { fixture, editInThread } = await build([
+      msg('$r1', '@me:hs', 'hi @Bob'),
+    ]);
+    const bob = { userId: '@bob:hs', display: '@Bob' };
+    vi.spyOn(TestBed.inject(EditSourceService), 'of').mockReturnValue({
+      mentions: [bob],
+      unformatted: 'hi @Bob',
+    });
+
+    listOf(fixture).startEdit(row('$r1', '@me:hs', 'hi @Bob'));
+    fixture.detectChanges();
+    composerOf(fixture).submit();
+
+    expect(editInThread).toHaveBeenCalledWith('$r1', 'hi @Bob', [bob]);
   });
 
   it('routes a submit to a reply while replying, then clears the reply target', async () => {

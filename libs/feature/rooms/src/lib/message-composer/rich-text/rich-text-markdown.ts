@@ -648,7 +648,8 @@ function writeDocument(
  * The document as markdown. A block read from markdown and not edited since is written as its
  * source; `fresh` names one to write from its content regardless.
  *
- * `literal` says whether a message is sent as typed rather than read as markdown (`/plain`).
+ * `literal` says whether a message is sent as typed rather than read as markdown (`/plain`, or
+ * an edit of a message that was).
  * It is asked about the whole message, as the sender reads it; such a message is written
  * without backslashes.
  */
@@ -657,10 +658,8 @@ export function serializeMarkdown(
   fresh?: PMNode,
   literal: (text: string) => boolean = () => false,
 ): string {
-  if (doc.firstChild?.textContent.startsWith('/')) {
-    const typed = writeDocument(doc, fresh, true);
-    if (literal(typed)) return typed;
-  }
+  const typed = writeDocument(doc, fresh, true);
+  if (literal(typed)) return typed;
   const markdown = writeDocument(doc, fresh, false);
   // The engine's block tokens carry the references the message defines.
   const defines =

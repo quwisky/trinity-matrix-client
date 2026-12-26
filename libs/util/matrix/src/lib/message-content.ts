@@ -253,9 +253,12 @@ export function editMessageContent(
     body: `* ${text}`,
     // The top-level body is `* <the whole new text>`, and legacy body-matching rules evaluate
     // it before `.m.rule.suppress_edits`. Without this block, fixing a typo in a quote
-    // re-notifies everyone the quote names.
+    // re-notifies everyone the quote names. Whoever the message already mentioned was
+    // notified by it, so only the new content names them again.
     ...mentionsBlock(
-      mentions.map((m) => m.userId),
+      mentions
+        .map((m) => m.userId)
+        .filter((userId) => !mentionedUsers(original).includes(userId)),
       mentionsRoom(text),
     ),
     ...(rich
@@ -270,6 +273,16 @@ export function editMessageContent(
       event_id: messageId,
     },
   };
+}
+
+/** The users `content` says it mentions; empty when it says nothing readable. */
+export function mentionedUsers(
+  content: Readonly<Record<string, unknown>>,
+): readonly unknown[] {
+  const users = (
+    content['m.mentions'] as { user_ids?: unknown } | null | undefined
+  )?.user_ids;
+  return Array.isArray(users) ? users : [];
 }
 
 /**

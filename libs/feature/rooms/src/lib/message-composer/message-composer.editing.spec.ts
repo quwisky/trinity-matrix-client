@@ -62,6 +62,43 @@ describe('MessageComposerComponent — the field, edit mode and drafts', () => {
     expect(cmp.text()).toBe('new text');
   });
 
+  it('keeps the mentions of the message it edits', async () => {
+    const alice = { userId: '@alice:hs', display: '@Alice' };
+    const { fixture } = await renderComposer({
+      editing: true,
+      draft: '@Alice lunhc?',
+      editSource: { mentions: [alice], unformatted: '@Alice lunhc?' },
+    });
+    const cmp = fixture.componentInstance;
+    const sent: unknown[] = [];
+    cmp.submitText.subscribe((event) => sent.push(event));
+
+    cmp.text.set('@Alice lunch?');
+    cmp.onEnter(enter());
+
+    expect(sent).toEqual([{ text: '@Alice lunch?', mentions: [alice] }]);
+  });
+
+  it.each([
+    ['**x**', false],
+    ['x', true],
+  ])(
+    'previews the edit of %j as it will be sent',
+    async (unformatted, bold) => {
+      const { fixture } = await renderComposer({
+        editing: true,
+        draft: unformatted,
+        editSource: { mentions: [], unformatted },
+      });
+      const cmp = fixture.componentInstance;
+      await fixture.whenStable();
+
+      cmp.text.set('**y**');
+
+      expect(cmp.preview().html.includes('<strong>')).toBe(bold);
+    },
+  );
+
   it('lets Conversation state clear managed text and blocks duplicate submission', async () => {
     const { fixture } = await renderComposer({
       composeDraft: 'first message',

@@ -38,6 +38,7 @@ import {
   SHORTCODE_JOINER,
   type Mention,
   parseSlashAction,
+  isLeftAsTyped,
   slashArgumentIsLiteral,
   type SlashCommandContext,
   whenMarkdownReady,
@@ -89,6 +90,7 @@ import {
   ConversationRuntime,
   appendDraft,
   mergeMentions,
+  type EditSource,
 } from '@trinity/data-access/timeline';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
@@ -163,6 +165,8 @@ export class MessageComposerComponent {
   readonly placeholder = input('');
   readonly editing = input(false);
   readonly draft = input('');
+  /** What the message being edited mentions, and whether it was left as typed. */
+  readonly editSource = input<EditSource | null>(null);
   /**
    * Conversation-owned compose draft. Null keeps the legacy thread-local persistence path
    * until thread state moves behind its Conversation child.
@@ -305,6 +309,14 @@ export class MessageComposerComponent {
     { initialValue: false },
   );
 
+  /** Whether this edits a message left as typed: its new text is not read as markdown either. */
+  private readonly editsAsTyped = computed(
+    () =>
+      this.editing() &&
+      this.markdownReady() &&
+      isLeftAsTyped(this.editSource()?.unformatted ?? null),
+  );
+
   /** Whether the preview is showing in place of the input. */
   readonly previewing = signal(false);
 
@@ -315,6 +327,7 @@ export class MessageComposerComponent {
           this.text(),
           untracked(() => this.menus.activeMentions()),
           this.commandContext(),
+          this.editsAsTyped(),
         )
       : { html: '', rich: false },
   );
@@ -446,9 +459,10 @@ export class MessageComposerComponent {
     () => this.flags.richTextComposer() && this.markdownReady(),
   );
   protected readonly richActive = computed(() => !!this.rich());
-  /** For the rich editor: whether a message is a command whose text is not markdown. */
+  /** For the rich editor: whether a message's text is not read as markdown. */
   protected readonly sentAsTyped = computed(() => {
     const context = this.commandContext();
+    if (this.editsAsTyped()) return () => true;
     return (message: string) => slashArgumentIsLiteral(message, context);
   });
   /**
@@ -672,6 +686,7 @@ export class MessageComposerComponent {
       composeDraft: this.managedDraft,
       text: this.text,
       mentions: this.localMentions,
+      editMentions: () => this.editSource()?.mentions ?? [],
       store: this.drafts,
       keepsDraftsOf: (accountId) => this.matrix.keepsDraftsOf(accountId),
       emitDraft: (draft) => this.composeDraftChange.emit(draft),

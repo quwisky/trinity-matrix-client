@@ -29,6 +29,8 @@ export interface ComposerDraftsPorts {
   readonly text: WritableSignal<string>;
   /** The members picked for {@link text} while the per-room store keeps the draft. */
   readonly mentions: WritableSignal<readonly Mention[]>;
+  /** The members the message being edited mentions. */
+  readonly editMentions: () => readonly Mention[];
   /** Per-room draft storage. */
   readonly store: {
     get(roomId: string): string;
@@ -140,7 +142,7 @@ export class ComposerDrafts {
         // A managed edit draft starts as the message's body and keeps what was typed since,
         // so returning to a room mid-edit must not start over from the body.
         text.set(untracked(() => composeDraft() ?? draft()));
-        mentions.set([]);
+        mentions.set(untracked(() => ports.editMentions()));
         // The text is replaced wholesale, so an open preview would show stale content, and the
         // focus() below cannot land on a hidden textarea, leaving edit mode unresponsive.
         ports.leavePreview();

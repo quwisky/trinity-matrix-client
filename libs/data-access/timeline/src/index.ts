@@ -8,6 +8,7 @@ export { READY_LOAD_STATE } from './lib/conversation-timeline-readiness';
 export { ConversationRuntime } from './lib/conversation-runtime.service';
 export { LiveTimelineTrimmer } from './lib/live-timeline-trimmer.service';
 export { appendDraft, mergeMentions } from './lib/draft-text';
+export { EditSourceService, type EditSource } from './lib/edit-source.service';
 export {
   conversationDraftKey,
   threadDraftKey,

@@ -29,6 +29,7 @@ import { TypingIndicatorComponent } from '../message-list/typing-indicator/typin
 import { releaseInputTargetOnDestroy } from '@trinity/components/overlay';
 import {
   ConversationRuntime,
+  EditSourceService,
   threadDraftKey,
 } from '@trinity/data-access/timeline';
 import { RoomMembersService } from '@trinity/data-access/room-administration';
@@ -218,9 +219,17 @@ export class ThreadViewComponent implements OnDestroy {
         ?.id ?? null,
   );
 
-  readonly editingDraft = computed(
-    () => this.messages().find((m) => m.id === this.editingId())?.body ?? '',
+  private readonly editedMessage = computed(() =>
+    this.messages().find((m) => m.id === this.editingId()),
   );
+  readonly editingDraft = computed(() => this.editedMessage()?.body ?? '');
+  private readonly editSources = inject(EditSourceService);
+  readonly editSource = computed(() => {
+    const message = this.editedMessage();
+    return message
+      ? this.editSources.of(this.accountId(), this.roomId(), message.id)
+      : null;
+  });
 
   readonly replyingToName = computed(
     () =>

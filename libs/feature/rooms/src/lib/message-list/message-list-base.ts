@@ -32,6 +32,7 @@ import { ReactionsDialogService } from '../reactions-dialog/reactions-dialog.ser
 import {
   isEditableMessage,
   ConversationRuntime,
+  EditSourceService,
   type MessageView,
   type ThreadSummary,
   type TimelineLoadState,
@@ -301,9 +302,17 @@ export abstract class MessageListBase {
   protected readonly commands = inject(MESSAGE_LIST_COMMANDS);
   private readonly timeline = inject(ConversationRuntime).timeline;
   readonly editingId = this.commands.editingId;
-  readonly editingDraft = computed(
-    () => this.messages().find((m) => m.id === this.editingId())?.body ?? '',
+  private readonly editedMessage = computed(() =>
+    this.messages().find((m) => m.id === this.editingId()),
   );
+  readonly editingDraft = computed(() => this.editedMessage()?.body ?? '');
+  private readonly editSources = inject(EditSourceService);
+  readonly editSource = computed(() => {
+    const message = this.editedMessage();
+    return message
+      ? this.editSources.of(this.accountId(), this.roomId(), message.id)
+      : null;
+  });
 
   readonly replyingToId = this.commands.replyingToId;
   /** Empty only when no reply is on: the composer reads it as whether one is. */
