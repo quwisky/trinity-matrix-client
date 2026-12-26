@@ -48,8 +48,10 @@ export function processDeepLinkQueue(): void {
   }
   focusMainWindow(); // also creates the window on cold start
   const contents = getMainWindow()?.webContents;
-  if (!contents || contents.isLoading()) {
-    return; // renderer not up yet — `did-stop-loading` retries the flush
+  if (!contents || contents.isLoadingMainFrame()) {
+    // Renderer not up yet; `did-stop-loading` retries the flush. The main frame only: a widget
+    // whose server never finishes answering would hold links back.
+    return;
   }
   for (const url of pendingDeepLinks.splice(0)) {
     contents.send(DEEP_LINK_CHANNEL, url);

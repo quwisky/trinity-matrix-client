@@ -211,7 +211,7 @@ export function createWindow(): void {
   watchRendererRecovery(mainWindow);
 
   // Flush deep links buffered while the renderer could not receive them. Not on
-  // `did-finish-load`: `isLoading()`, which the flush waits for, is still true there.
+  // `did-finish-load`: `isLoadingMainFrame()`, which the flush waits for, is still true there.
   mainWindow.webContents.on('did-stop-loading', () => processDeepLinkQueue());
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());

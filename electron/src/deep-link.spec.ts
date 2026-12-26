@@ -33,7 +33,7 @@ beforeEach(() => {
   send = vi.fn();
   isReady.mockReturnValue(true);
   getMainWindow.mockReturnValue({
-    webContents: { send, isLoading: () => false },
+    webContents: { send, isLoadingMainFrame: () => false },
   });
 });
 
@@ -104,7 +104,7 @@ describe('deliverDeepLink', () => {
     const url = 'dev.trinityproject.trinity:/sso-callback?code=abc&state=xyz';
     let loading = true;
     getMainWindow.mockReturnValue({
-      webContents: { send, isLoading: () => loading },
+      webContents: { send, isLoadingMainFrame: () => loading },
     });
     deliverDeepLink(url);
     expect(send).not.toHaveBeenCalled();

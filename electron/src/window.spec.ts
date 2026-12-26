@@ -636,13 +636,13 @@ describe('createWindow close requested by the page', () => {
 describe('createWindow deep links', () => {
   it('delivers a link that started the app once the page has stopped loading', () => {
     const url = 'dev.trinityproject.trinity.next:/sso-callback?code=abc';
-    // Electron reports `did-finish-load` while `isLoading()` is still true.
+    // Electron reports `did-finish-load` while `isLoadingMainFrame()` is still true.
     let loading = true;
     const send = vi.fn();
     const contents = {
       ...fakeContents(),
       send,
-      isLoading: () => loading,
+      isLoadingMainFrame: () => loading,
       ipc: { on: vi.fn() },
     };
     vi.mocked(BrowserWindow).mockImplementation(function () {
