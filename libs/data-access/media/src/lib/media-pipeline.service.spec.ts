@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { NEVER, firstValueFrom, of, take, toArray } from 'rxjs';
+import { NEVER, firstValueFrom, lastValueFrom, of, take, toArray } from 'rxjs';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -393,6 +393,22 @@ describe('MediaPipeline', () => {
       expect(bytes.downloadMedia).not.toHaveBeenCalled();
     },
   );
+
+  it('still sends a staged file after the view resources are released', async () => {
+    const { pipeline } = setup();
+    const staged = pipeline.stage(
+      new File([new Uint8Array([1])], 'photo.png', { type: 'image/png' }),
+    );
+    if (staged.kind !== 'staged') throw new Error('not staged');
+
+    pipeline.releaseAll();
+
+    await expect(
+      lastValueFrom(
+        pipeline.transfer({ key: KEY, media: staged.media, caption: '' }),
+      ),
+    ).resolves.toEqual({ kind: 'sent', eventId: '$event' });
+  });
 
   it('keeps media reads bound to their live opening Account after an Active Account switch', async () => {
     const { pipeline, bytes, client, matrix } = setup();

@@ -105,6 +105,18 @@ export function sameWorkspacePlace(
   );
 }
 
+/** A Room is open and stays the open one, whatever scope, pane or panel surrounds it. */
+export function sameOpenRoom(
+  left: WorkspaceView,
+  right: WorkspaceView,
+): boolean {
+  return (
+    left.roomId !== null &&
+    left.roomId === right.roomId &&
+    left.accountId === right.accountId
+  );
+}
+
 export function sameWorkspaceScope(
   left: WorkspaceScope,
   right: WorkspaceScope,

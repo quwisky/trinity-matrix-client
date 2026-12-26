@@ -68,7 +68,6 @@ export class MediaPipeline {
   private readonly matrix = inject(MatrixClientService);
   private readonly bytes = inject(MediaService);
   private readonly staged = new WeakMap<StagedMediaReference, StagedEntry>();
-  private readonly liveStaged = new Set<StagedMediaReference>();
   // Retained MessageViews own these references across Workspace switches. Weak keys
   // release their opaque sources with the views, independently of the byte cache.
   private readonly presented = new WeakMap<
@@ -96,7 +95,6 @@ export class MediaPipeline {
       ...(hints ? { hints: Object.freeze({ ...hints }) } : {}),
     }) as StagedMediaReference;
     this.staged.set(reference, { file, uploads: new Map() });
-    this.liveStaged.add(reference);
     return { kind: 'staged', media: reference };
   }
 
@@ -105,9 +103,8 @@ export class MediaPipeline {
   }
 
   releaseStaged(reference: StagedMediaReference): void {
-    if (!this.liveStaged.delete(reference)) return;
+    if (!this.staged.delete(reference)) return;
     if (reference.previewUrl) URL.revokeObjectURL(reference.previewUrl);
-    this.staged.delete(reference);
   }
 
   /** The upload limit of the account's homeserver, or null when unknown. */
@@ -495,9 +492,11 @@ export class MediaPipeline {
     }
   }
 
-  /** Release view resources without retiring references owned by retained messages. */
+  /**
+   * Release view resources without retiring references owned by retained messages. Staged files
+   * stay: the composer that staged them still offers them, and releases them itself.
+   */
   releaseAll(): void {
-    for (const staged of [...this.liveStaged]) this.releaseStaged(staged);
     this.bytes.releaseAll();
   }
 
