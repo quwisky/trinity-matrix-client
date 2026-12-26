@@ -24,7 +24,8 @@ const MENTIONS = 'mentions:';
 /** `conversationDraftKey`'s prefix. */
 const CONVERSATION = 'conversation:';
 /** The `[account, room or thread root]` in a `conversationDraftKey` or `threadDraftKey`. */
-const KEY_PARTS = /^(?:waiting:|pending:|mentions:)?(?:conversation|thread):(.+)$/;
+const KEY_PARTS =
+  /^(?:waiting:|pending:|mentions:)?(?:conversation|thread):(.+)$/;
 /** A key that is a message id (`~` local echo, `$` event), not the txn id a resend can reuse. */
 const MESSAGE_ID = /^[~$]/;
 
@@ -344,8 +345,8 @@ export class DraftStoreService implements OnDestroy {
   claim(legacyKey: string, key: string): void {
     const legacy = this.get(legacyKey);
     if (legacyKey === key || !legacy || this.get(key)) return;
+    this.set(key, legacy, this.mentions(legacyKey));
     this.clear(legacyKey);
-    this.set(key, legacy);
   }
 
   /**
