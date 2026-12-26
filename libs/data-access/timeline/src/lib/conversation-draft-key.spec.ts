@@ -16,7 +16,11 @@ describe('conversationDraftKey', () => {
     );
   });
 
-  it('keys a thread draft by its root event id alone, as the thread composer stores it', () => {
-    expect(threadDraftKey('$root')).toBe('$root');
+  it('keys a thread draft by Account and root event id', () => {
+    expect(threadDraftKey('@me:hs', '$root')).toBe('thread:["@me:hs","$root"]');
+  });
+
+  it('keys a thread draft by its root event id alone while no Account is active', () => {
+    expect(threadDraftKey(null, '$root')).toBe('$root');
   });
 });

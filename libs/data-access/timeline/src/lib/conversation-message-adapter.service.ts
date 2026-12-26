@@ -217,7 +217,7 @@ class MatrixConversationMessageAdapter implements ConversationMessageAdapter {
               : request.threadRootId
                 ? keepWhileWaiting(
                     this.drafts,
-                    threadDraftKey(request.threadRootId),
+                    threadDraftKey(request.key.accountId, request.threadRootId),
                     event,
                     text,
                   )

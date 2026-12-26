@@ -87,7 +87,7 @@ describe('ThreadsService', () => {
 
       expect(out.drafts.holdWaiting).toHaveBeenCalledTimes(2);
       expect(out.drafts.holdWaiting).toHaveBeenCalledWith(
-        threadDraftKey('$root'),
+        threadDraftKey('@me:hs', '$root'),
         'txn-1',
         'offline reply',
       );

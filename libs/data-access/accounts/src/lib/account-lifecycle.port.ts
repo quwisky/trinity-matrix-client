@@ -31,7 +31,8 @@ export interface AccountLifecyclePort {
   /** Stop recording mentions and settle once no write is under way, ahead of a database wipe. */
   stopMentionIndex(): Observable<void>;
   releaseSharedCaches(): void;
-  clearDrafts(): void;
+  /** Delete one account's drafts and messages waiting to send, or everyone's without an id. */
+  clearDrafts(accountId?: string): void;
   /** Forget a deleted account's account- and conversation-scoped device preferences. */
   forgetAccountPreferences(accountId: string): Observable<void>;
 }

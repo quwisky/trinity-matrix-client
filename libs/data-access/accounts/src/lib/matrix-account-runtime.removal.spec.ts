@@ -181,7 +181,9 @@ describe('MatrixAccountRuntimeAdapter', () => {
     expect(matrix.remove).toHaveBeenCalledWith('@outgoing:hs');
     expect(storage.remove).toHaveBeenCalledWith('@outgoing:hs');
     expect(storage.setActive).toHaveBeenCalledWith('@survivor:hs');
-    expect(lifecycle.clearDrafts).toHaveBeenCalledOnce();
+    expect(lifecycle.clearDrafts).toHaveBeenCalledExactlyOnceWith(
+      '@outgoing:hs',
+    );
     expect(wipe.wipeSharedFiles).toHaveBeenCalledOnce();
   });
 

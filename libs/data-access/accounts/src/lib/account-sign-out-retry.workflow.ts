@@ -199,7 +199,7 @@ export class AccountSignOutRetryWorkflow {
         this.retryStep(
           attempt,
           defer(() => {
-            this.lifecycle.clearDrafts();
+            this.lifecycle.clearDrafts(context.accountId);
             return of(void 0);
           }),
           'drafts',

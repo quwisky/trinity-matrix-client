@@ -345,7 +345,7 @@ describe('MatrixConversationMessageAdapter', () => {
 
       expect(outcome).toEqual({ kind: 'applied', operation: 'retry' });
       expect(drafts.holdWaiting).toHaveBeenCalledWith(
-        threadDraftKey('$root'),
+        threadDraftKey(KEY.accountId, '$root'),
         'txn-1',
         'hello',
       );

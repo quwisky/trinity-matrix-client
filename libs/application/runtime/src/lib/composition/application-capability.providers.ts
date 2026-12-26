@@ -284,7 +284,8 @@ export function applicationCapabilityProviders(
             avatars.releaseAll();
             media.releaseAll();
           },
-          clearDrafts: () => drafts.clearAll(),
+          clearDrafts: (accountId) =>
+            accountId ? drafts.clearAccount(accountId) : drafts.clearAll(),
           forgetAccountPreferences: (accountId) =>
             preferences
               .forgetAccount(accountId, [

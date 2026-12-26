@@ -20,6 +20,7 @@ import { SidePanelComponent } from '../side-panel/side-panel.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
+  DraftStoreService,
   MessageGestureSettingsService,
   isMobileOs,
 } from '@trinity/platform-native';
@@ -74,6 +75,7 @@ import { ScheduledMessagesComponent } from '../scheduled-messages/scheduled-mess
 export class ThreadViewComponent implements OnDestroy {
   private readonly conversations = inject(ConversationRuntime);
   private readonly spoiler = inject(SPOILER_LABEL);
+  private readonly drafts = inject(DraftStoreService);
   private readonly commands = inject(ThreadCommands);
   private readonly openedThread = this.commands.thread;
   private readonly roomMembers = inject(RoomMembersService);
@@ -120,7 +122,16 @@ export class ThreadViewComponent implements OnDestroy {
    * What the thread composer keys its draft by. Shared with a session handover's unsent
    * thread replies, which go back under the same key.
    */
-  readonly draftKey = computed(() => threadDraftKey(this.rootEventId()));
+  readonly draftKey = computed(() =>
+    threadDraftKey(this.accountId(), this.rootEventId()),
+  );
+
+  /** Runs before the composer below reads its draft. */
+  private readonly olderDraft = effect(() => {
+    const rootEventId = this.rootEventId();
+    const draftKey = this.draftKey();
+    untracked(() => this.drafts.claim(rootEventId, draftKey));
+  });
 
   /** The room's members, for the thread composer's @-mention autocomplete. */
   readonly members = computed(() => {

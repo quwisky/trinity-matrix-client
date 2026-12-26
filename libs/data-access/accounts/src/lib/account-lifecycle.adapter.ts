@@ -419,7 +419,7 @@ export class AccountLifecycleAdapter {
       .pipe(
         // After the client stops, so no late write follows; the next start's sweep covers a failure.
         concatMap(() => this.forgetMentionHistory(attempt, accountId)),
-        tap(() => this.clearDrafts(attempt)),
+        tap(() => this.clearDrafts(attempt, accountId)),
         concatMap(() => sharedFilesWipe(attempt, this.wipe)),
         concatMap(() =>
           attempt.capture(
@@ -472,9 +472,10 @@ export class AccountLifecycleAdapter {
 
   private clearDrafts(
     attempt: AccountCleanupAttempt<AccountSignOutOutcome>,
+    accountId?: string,
   ): void {
     try {
-      this.lifecycle.clearDrafts();
+      this.lifecycle.clearDrafts(accountId);
     } catch {
       attempt.addIssue('drafts', 'retry-sign-out');
     }

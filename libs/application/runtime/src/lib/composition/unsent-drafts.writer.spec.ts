@@ -98,8 +98,10 @@ describe('UnsentDraftsWriter', () => {
 
     await writer.writeBack([unsent('in the thread', '$root')]);
 
-    expect(unsentDraftKey(unsent('x', '$root'))).toBe(threadDraftKey('$root'));
-    expect(drafts.get(threadDraftKey('$root'))).toBe('in the thread');
+    expect(unsentDraftKey(unsent('x', '$root'))).toBe(
+      threadDraftKey('@me:hs', '$root'),
+    );
+    expect(drafts.get(threadDraftKey('@me:hs', '$root'))).toBe('in the thread');
     expect(drafts.has(ROOM_DRAFT)).toBe(false);
   });
 
@@ -137,7 +139,9 @@ describe('UnsentDraftsWriter', () => {
     expect(hold.mock.calls).toEqual([
       [ROOM_DRAFT, 'txn-1', { body: 'see you' }],
     ]);
-    expect(release.mock.calls).toEqual([[threadDraftKey('$root'), 'txn-2']]);
+    expect(release.mock.calls).toEqual([
+      [threadDraftKey('@me:hs', '$root'), 'txn-2'],
+    ]);
     expect(drafts.get(ROOM_DRAFT)).toBe('typed');
   });
 

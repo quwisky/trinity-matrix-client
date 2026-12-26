@@ -686,7 +686,7 @@ export class ThreadsService {
       catchError((error: unknown) =>
         keepWhileWaiting(
           this.drafts,
-          threadDraftKey(threadId),
+          threadDraftKey(client.getUserId(), threadId),
           room.getEventForTxnId(txnId),
           body,
         )
