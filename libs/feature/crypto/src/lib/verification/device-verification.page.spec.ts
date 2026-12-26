@@ -53,7 +53,6 @@ async function renderPage(
     userTrust?: WritableSignal<UserTrust | null>;
     canSignUsers?: boolean | null;
     verifyBlock?: VerifyBlock | null;
-    verified?: boolean | null;
     devices?: Observable<DeviceInfo[]>;
   } = {},
 ) {
@@ -65,10 +64,8 @@ async function renderPage(
     userTrust = signal<UserTrust | null>(null),
     canSignUsers = true,
     verifyBlock = null,
-    verified = false,
     devices = of([]),
   } = options;
-  const thisDeviceVerified = signal(verified);
   const close = vi.fn();
   const result = await render(DeviceVerificationPage, {
     inputs: {
@@ -84,11 +81,6 @@ async function renderPage(
         status: signal(status),
         canSignUsers: signal(canSignUsers),
         verifyBlock: signal(verifyBlock),
-        thisDeviceVerified,
-        refresh: () => {
-          thisDeviceVerified.set(true);
-          return of(undefined);
-        },
         activeAccountId: signal<string | null>('@me:hs'),
       }),
       MockProvider(TrustDevicesService, { list: () => devices }),
@@ -178,7 +170,6 @@ describe('DeviceVerificationPage', () => {
 
     it('asks the only unverified session, not the other verified ones', async () => {
       const { svc, container } = await renderPage(signal(null), {
-        verified: true,
         devices: of([PHONE, LAPTOP, TABLET]),
       });
 
@@ -191,7 +182,6 @@ describe('DeviceVerificationPage', () => {
 
     it('lets the user pick when several sessions are unverified', async () => {
       const { svc, container, fixture } = await renderPage(signal(null), {
-        verified: true,
         devices: of([PHONE, TABLET, device('TV')]),
       });
 
@@ -210,22 +200,18 @@ describe('DeviceVerificationPage', () => {
       expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith('TV');
     });
 
-    it('first reads whether this device is verified when that is not known yet', async () => {
+    it('asks every session that can verify it from a device that is not verified', async () => {
       const { svc, container } = await renderPage(signal(null), {
-        verified: null,
-        devices: of([PHONE, TABLET]),
+        devices: of([{ ...PHONE, isVerified: false }, LAPTOP, TABLET]),
       });
 
       fireEvent.click(button(container, 'Start verification'));
 
-      expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith(
-        'TABLET',
-      );
+      expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith();
     });
 
     it('sends nothing when the sessions cannot be read', async () => {
       const { svc, container, fixture } = await renderPage(signal(null), {
-        verified: true,
         devices: throwError(() => new Error('offline')),
       });
 
