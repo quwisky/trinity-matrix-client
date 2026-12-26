@@ -85,6 +85,7 @@
     "unlock": "Feloldás",
     "unreadable": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra, vagy oldd fel más módon.",
     "retry": "Újra",
+    "restart": "A {appName} újraindítása",
     "backToPin": "Vissza a PIN-kódhoz",
     "eraseAll": "Minden adat törlése erről az eszközről",
     "forgotPin": "Elfelejtetted a PIN-kódod?",

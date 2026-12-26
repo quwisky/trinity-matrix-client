@@ -26,7 +26,10 @@ import {
   formatRetryWait,
   type UnlockOutcome,
 } from '@trinity/data-access/app-lock';
-import { AppRestartService } from '@trinity/platform-native';
+import {
+  AppRestartService,
+  getTrinityDesktopBridge,
+} from '@trinity/platform-native';
 import {
   HostSystemUiService,
   type HostPresenceBiometry,
@@ -78,6 +81,8 @@ export class AppLockCoverState {
   private readonly clock = inject(APP_LOCK_CLOCK);
   private readonly destroyRef = inject(DestroyRef);
   private readonly t = commonTranslator();
+  /** The desktop shell keeps its first keyring answer until it quits, so Retry may not do. */
+  readonly canRestart = !!getTrinityDesktopBridge();
   private readonly model = signal<PinModel>({ pin: '' });
   private readonly now = signal(this.clock());
   private readonly panel = signal<'main' | 'forgot' | 'erase'>('main');
@@ -313,6 +318,10 @@ export class AppLockCoverState {
           this.refocus();
         }
       });
+  }
+
+  restartDesktop(): void {
+    getTrinityDesktopBridge()?.capabilities.titleBar.relaunch();
   }
 
   showForgot(): void {

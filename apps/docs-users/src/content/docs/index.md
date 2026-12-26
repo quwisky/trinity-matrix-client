@@ -360,7 +360,8 @@ Keep your recovery key safe before you turn App lock on.
 **"Trinity can't read your PIN right now".** Trinity keeps the PIN in your system's secure
 storage. If that storage can't be read, for example while a Linux keyring is locked, the lock
 screen offers **Retry**, the system prompt where you have one, and
-**Erase all data on this device**. Unlock your keyring, then choose **Retry**.
+**Erase all data on this device**. Unlock your keyring, then choose **Restart Trinity**.
+The desktop app offers that button next to **Retry**.
 
 ## Messages sent while you were signed out {#signed-out-messages}
 

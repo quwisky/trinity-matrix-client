@@ -141,6 +141,17 @@
           >
             {{ t('appLock.retry') }}
           </button>
+          @if (state.canRestart) {
+            <button
+              trnBtn
+              presentation="ghost"
+              type="button"
+              data-testid="app-lock-restart"
+              (click)="state.restartDesktop()"
+            >
+              {{ t('appLock.restart', { appName: state.appName }) }}
+            </button>
+          }
           @if (state.backText(); as back) {
             <button
               trnBtn

@@ -85,6 +85,7 @@
     "unlock": "Unlock",
     "unreadable": "{appName} can’t read your PIN right now. Try again, or unlock another way.",
     "retry": "Retry",
+    "restart": "Restart {appName}",
     "backToPin": "Back to PIN",
     "eraseAll": "Erase all data on this device",
     "forgotPin": "Forgot PIN?",
