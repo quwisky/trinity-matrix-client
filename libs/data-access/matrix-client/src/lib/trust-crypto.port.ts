@@ -13,6 +13,8 @@ export type TrustCryptoApi = Pick<
   | 'bootstrapCrossSigning'
   | 'bootstrapSecretStorage'
   | 'checkKeyBackupAndEnable'
+  | 'deleteKeyBackupVersion'
+  | 'isKeyBackupTrusted'
   | 'createRecoveryKeyFromPassphrase'
   | 'crossSignDevice'
   | 'exportRoomKeysAsJson'

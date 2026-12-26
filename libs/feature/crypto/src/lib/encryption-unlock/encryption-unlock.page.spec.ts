@@ -989,6 +989,14 @@ describe('EncryptionUnlockPage', () => {
       },
     );
 
+    // This device's view of secret storage can lag: setup may just have said a key exists.
+    it('keeps the key form, beside the reset, for an Account that needs setup', async () => {
+      await renderPage({ status: 'needs-setup' });
+
+      expect(screen.getByTestId('recovery-key-input')).toBeTruthy();
+      expect(screen.getByTestId('reset-recovery')).toBeTruthy();
+    });
+
     it('keeps the key form while a reset moves the live status', async () => {
       // Mid-reset the 4S pointer is parked and a new identity published, so the live
       // status passes through readings that would otherwise flip the page's copy.

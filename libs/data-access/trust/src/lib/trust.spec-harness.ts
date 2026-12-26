@@ -44,6 +44,11 @@ interface CryptoOpts {
   keyInfo?: Record<string, unknown>;
   checkKey?: boolean;
   backupInfo?: { version: string } | null;
+  /**
+   * The key backup versions the homeserver holds, newest first, none by default. It only ever
+   * reports the newest. `opensHere`: whether this device has its decryption key.
+   */
+  serverBackups?: { version: string; count: number; opensHere: boolean }[];
   hasCrypto?: boolean;
   recoveryKey?: { encodedPrivateKey?: string; privateKey: Uint8Array };
   exportedKeys?: string;
@@ -101,6 +106,7 @@ function masterKeyFor(userId: string) {
 }
 
 export function setup(opts: CryptoOpts = {}) {
+  let backups = opts.serverBackups ?? [];
   const crypto = {
     isCrossSigningReady: vi
       .fn()
@@ -130,7 +136,16 @@ export function setup(opts: CryptoOpts = {}) {
     loadSessionBackupPrivateKeyFromSecretStorage: vi
       .fn()
       .mockResolvedValue(undefined),
-    checkKeyBackupAndEnable: vi.fn().mockResolvedValue(null),
+    checkKeyBackupAndEnable: vi.fn(async () =>
+      backups.length ? { backupInfo: backups[0], trustInfo: {} } : null,
+    ),
+    isKeyBackupTrusted: vi.fn(async (info: { opensHere?: boolean }) => ({
+      trusted: false,
+      matchesDecryptionKey: info.opensHere ?? false,
+    })),
+    deleteKeyBackupVersion: vi.fn(async (version: string) => {
+      backups = backups.filter((backup) => backup.version !== version);
+    }),
     isDehydrationSupported: vi.fn().mockResolvedValue(true),
     startDehydration: vi.fn().mockResolvedValue(undefined),
     exportRoomKeysAsJson: vi.fn().mockResolvedValue(opts.exportedKeys ?? '[]'),
@@ -205,7 +220,15 @@ export function setup(opts: CryptoOpts = {}) {
     setAccountDataRaw: vi.fn().mockResolvedValue({}),
     // The reset deletes the dehydrated device directly over the unstable MSC3814 API;
     // the CryptoApi interface does not expose it.
-    http: { authedRequest: vi.fn().mockResolvedValue({}) },
+    http: {
+      authedRequest: vi.fn(
+        async (_method: string, path: string): Promise<unknown> => {
+          if (path !== '/room_keys/version') return {};
+          if (backups.length) return backups[0];
+          throw new MatrixError({ errcode: 'M_NOT_FOUND' }, 404);
+        },
+      ),
+    },
     on: vi.fn((event: string, fn: () => void) => {
       const set = listeners.get(event) ?? new Set<() => void>();
       listeners.set(event, set.add(fn));
@@ -255,6 +278,15 @@ export function setup(opts: CryptoOpts = {}) {
 
   return {
     svc: TestBed.inject(TrustService),
+    /** Answer only the read of the Account's recovery-key pointer. */
+    onPointerRead: (answer: () => Promise<unknown>) => {
+      const others = client.http.authedRequest.getMockImplementation();
+      client.http.authedRequest.mockImplementation(async (method, path) =>
+        path.endsWith('m.secret_storage.default_key')
+          ? answer()
+          : others?.(method, path),
+      );
+    },
     keys: holder,
     crypto,
     secretStorage,

@@ -1,4 +1,5 @@
 import { Method } from 'matrix-js-sdk';
+import type { KeyBackupInfo } from 'matrix-js-sdk/lib/crypto-api';
 import type {
   TrustCryptoApi,
   TrustMatrixClient,
@@ -16,9 +17,8 @@ import {
  *
  * {@link TrustService.setUp} is one click away from every `needs-setup` surface, and on
  * an account that is already set up it is destructive rather than idempotent:
- * `bootstrapSecretStorage({ setupNewKeyBackup: true })` mints a fresh 4S key — orphaning
- * the still-valid one the user holds — and `resetKeyBackup` opens by deleting every
- * key-backup version on the account.
+ * `bootstrapSecretStorage` mints a fresh 4S key, orphaning the still-valid one the user
+ * holds. {@link needsNewKeyBackup} guards the key backup.
  *
  * `needs-setup` is derived from `secretStorage.getDefaultKeyId()`, which after initial
  * sync answers from this client's LOCAL store, so it goes stale for as long as a /sync
@@ -76,6 +76,12 @@ const IDENTITY_ELSEWHERE_MESSAGE =
   'This account already has encryption set up on another device. Verify this device with that device instead, or reset your identity if you can’t.';
 
 /** Already verified with that device, so "verify with it" would send the user in a circle. */
+/** Stops a server that keeps reporting empty backups from holding setup forever. */
+const MAX_EMPTY_BACKUPS = 10;
+
+const BACKUP_ELSEWHERE_MESSAGE =
+  'This account has a message key backup that this device can’t open, and setting up recovery here would delete it. Set up recovery on the device that made it, or reset your identity if you can’t.';
+
 const RECOVERY_ELSEWHERE_MESSAGE =
   'This account already has encryption set up on another device. Set up recovery on that device instead, or reset your identity if you can’t.';
 
@@ -171,6 +177,71 @@ export async function assertNoIdentityElsewhere(
         IDENTITY_ELSEWHERE_MESSAGE,
         'trust.identityElsewhere',
       );
+}
+
+/**
+ * Whether first-device setup must create a key backup, or keep the one the Account has.
+ *
+ * Creating one deletes every backup version on the Account, with message keys that may exist
+ * nowhere else. An Account without a recovery key can have a backup: another client made it,
+ * and this device got its key by QR sign-in or verification. That backup is kept, and the SDK
+ * puts its key into the new secret storage. One this device cannot open is refused, unless it
+ * is empty, as a first try leaves it when the answer to its backup request is lost. An empty
+ * one is deleted alone, since the server reports only the newest version and an older one
+ * behind it can still hold keys.
+ *
+ * **Fails closed**, unlike {@link assertNoRecoveryOnAccount}: a wrong "no backup" is the
+ * destructive answer. The SDK's own reads report a failed request as no backup, so the
+ * homeserver is asked directly.
+ */
+export async function needsNewKeyBackup(
+  client: Pick<TrustMatrixClient, 'http'>,
+  crypto: TrustCryptoApi,
+): Promise<boolean> {
+  for (let version = 0; version < MAX_EMPTY_BACKUPS; version++) {
+    const backup = await readNewestBackup(client);
+    if (!backup) {
+      return true;
+    }
+    if ((await crypto.isKeyBackupTrusted(backup)).matchesDecryptionKey) {
+      // Bootstrap stores the key only for the backup this check loads. It also enables a
+      // backup, so it must not run for one nobody can open.
+      if (!(await withTimeout(crypto.checkKeyBackupAndEnable()))) {
+        break;
+      }
+      return false;
+    }
+    if (backup.count !== 0 || !backup.version) {
+      throw new TrustOperationError(
+        'setup',
+        'stale-state',
+        'review-security-settings',
+        BACKUP_ELSEWHERE_MESSAGE,
+        'trust.backupElsewhere',
+      );
+    }
+    await withTimeout(crypto.deleteKeyBackupVersion(backup.version));
+  }
+  throw new Error('The key backup could not be checked.');
+}
+
+/** The newest key backup version on the homeserver, or null when it says there is none. */
+async function readNewestBackup(
+  client: Pick<TrustMatrixClient, 'http'>,
+): Promise<KeyBackupInfo | null> {
+  try {
+    return await withTimeout(
+      client.http.authedRequest<KeyBackupInfo>(
+        Method.Get,
+        '/room_keys/version',
+      ),
+    );
+  } catch (err) {
+    if ((err as { errcode?: unknown } | null)?.errcode === 'M_NOT_FOUND') {
+      return null;
+    }
+    throw err;
+  }
 }
 
 /**

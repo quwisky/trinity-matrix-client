@@ -759,6 +759,7 @@
     "recoveryKeyReplaced": "This account now has a different recovery key, set up from another device. Don’t use the key shown earlier. Unlock this device with the account’s recovery key instead.",
     "identityUnconfirmed": "The homeserver could not confirm this account’s encryption identity. Try again.",
     "recoveryElsewhere": "This account already has encryption set up on another device. Set up recovery on that device instead, or reset your identity if you can’t.",
+    "backupElsewhere": "This account has a message key backup that this device can’t open, and setting up recovery here would delete it. Set up recovery on the device that made it, or reset your identity if you can’t.",
     "identityElsewhere": "This account already has encryption set up on another device. Verify this device with that device instead, or reset your identity if you can’t.",
     "signOutCurrentDevice": "To sign out the device you are using, remove this account from the account menu.",
     "encryptionStarting": "Encryption is still starting. Try again in a moment.",

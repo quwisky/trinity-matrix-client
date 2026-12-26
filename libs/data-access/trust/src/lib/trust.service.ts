@@ -50,6 +50,7 @@ import {
   assertNoRecoveryOnAccount,
   isAnotherKeyDefault,
   keyReplacedError,
+  needsNewKeyBackup,
 } from './setup-guards';
 import { TrustHealthService } from './trust-health.service';
 import { TrustDehydrationService } from './trust-dehydration';
@@ -132,14 +133,14 @@ export class TrustService {
 
   /**
    * First-device setup: create a recovery key, bootstrap cross-signing, secret storage
-   * and a new key backup. Emits the encoded recovery key string for the user to save — it
-   * is shown once and never persisted. Needs UIA (the user's password) to upload the new
-   * device-signing keys.
+   * and, when the account has none, a key backup. Emits the encoded recovery key string for
+   * the user to save — it is shown once and never persisted. Needs UIA (the user's
+   * password) to upload the new device-signing keys.
    *
    * The key is generated randomly (no passphrase), so accounts onboarded here are
    * recovered via {@link recoverWithKey}.
    *
-   * Two guards run first, both of which ask the server before trusting this device's view:
+   * Three guards run first, all of which ask the server before trusting this device's view:
    * - {@link assertNoRecoveryOnAccount} refuses an account that already has a 4S key.
    *   It fails open: an unreachable server must not block genuine first-run setup.
    * - {@link assertNoIdentityElsewhere} refuses an account whose cross-signing identity
@@ -147,6 +148,8 @@ export class TrustService {
    *   the published identity first, then checks the keys held locally against it. It fails
    *   closed: the upload that follows needs the same server, and a wrong "no identity"
    *   is the destructive answer.
+   * - {@link needsNewKeyBackup} keeps a key backup this device can open, and refuses an
+   *   account whose backup it cannot open. It fails closed too.
    *
    * When this device holds an identity the server never received (a first setup cancelled
    * or failed before its upload), setup creates and uploads new keys rather than storing
@@ -180,6 +183,7 @@ export class TrustService {
             throw err;
           });
           const identity = await assertNoIdentityElsewhere(client, crypto);
+          const setupNewKeyBackup = await needsNewKeyBackup(client, crypto);
           const recoveryKey: GeneratedSecretStorageKey = unfinished
             ? {
                 ...unfinished,
@@ -221,7 +225,7 @@ export class TrustService {
             // On a retry the SDK finds the default key the first try wrote and does not
             // call createSecretStorageKey; it only stores what is missing and the backup.
             await crypto.bootstrapSecretStorage({
-              setupNewKeyBackup: true,
+              setupNewKeyBackup,
               createSecretStorageKey: async () => recoveryKey,
             });
           } catch (cause) {

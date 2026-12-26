@@ -759,6 +759,7 @@
     "recoveryKeyReplaced": "Ennek a fióknak mostantól másik helyreállítási kulcsa van, amelyet egy másik eszközről állítottak be. Ne használd a korábban megjelenített kulcsot. Inkább a fiók helyreállítási kulcsával oldd fel ezt az eszközt.",
     "identityUnconfirmed": "A Matrix-kiszolgáló nem tudta megerősíteni a fiók titkosítási személyazonosságát. Próbáld újra.",
     "recoveryElsewhere": "Ennél a fióknál a titkosítás már be van állítva egy másik eszközön. Inkább azon az eszközön állítsd be a helyreállítást, vagy ha nem tudod, állítsd alaphelyzetbe a személyazonosságod.",
+    "backupElsewhere": "Ennek a fióknak van egy üzenetkulcs-mentése, amelyet ez az eszköz nem tud megnyitni, és a helyreállítás beállítása itt törölné. Azon az eszközön állítsd be a helyreállítást, amelyik készítette, vagy ha nem tudod, állítsd alaphelyzetbe a személyazonosságod.",
     "identityElsewhere": "Ennél a fióknál a titkosítás már be van állítva egy másik eszközön. Inkább azzal az eszközzel ellenőrizd ezt az eszközt, vagy ha nem tudod, állítsd alaphelyzetbe a személyazonosságod.",
     "signOutCurrentDevice": "Ha a most használt eszközről szeretnél kijelentkezni, távolítsd el ezt a fiókot a fiókmenüben.",
     "encryptionStarting": "A titkosítás még indul. Próbáld újra egy pillanat múlva.",

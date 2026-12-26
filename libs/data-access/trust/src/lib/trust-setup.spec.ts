@@ -99,8 +99,8 @@ describe('setUp', () => {
     it(`goes ahead when ${label}`, async () => {
       // Fails OPEN on purpose: this exists to stop a known-destructive action, not to
       // become a new way for genuine first-run setup to fail.
-      const { svc, crypto, client } = setup();
-      client.http.authedRequest.mockRejectedValue(failure);
+      const { svc, crypto, onPointerRead } = setup();
+      onPointerRead(() => Promise.reject(failure));
 
       await expect(firstValueFrom(svc.setUp(async () => 'pw'))).resolves.toBe(
         'EsTRecoveryKey',
@@ -108,6 +108,103 @@ describe('setUp', () => {
       expect(crypto.bootstrapSecretStorage).toHaveBeenCalledOnce();
     });
   }
+
+  describe('on an account that already has a key backup', () => {
+    // A linked or verified device: it holds the identity, and nobody made a recovery key.
+    const linked = {
+      identityOnServer: true,
+      privatesCachedLocally: true,
+      crossSigningReady: true,
+    };
+
+    it('keeps the backup when this device can open it', async () => {
+      const { svc, crypto } = setup({
+        ...linked,
+        serverBackups: [{ version: '1', count: 9, opensHere: true }],
+      });
+
+      await firstValueFrom(svc.setUp(async () => 'pw'));
+
+      expect(
+        crypto.bootstrapSecretStorage.mock.calls[0][0].setupNewKeyBackup,
+      ).toBe(false);
+    });
+
+    it('refuses before changing anything when this device cannot open it', async () => {
+      const { svc, crypto } = setup({
+        ...linked,
+        serverBackups: [{ version: '1', count: 9, opensHere: false }],
+      });
+
+      await expect(
+        firstValueFrom(svc.setUp(async () => 'pw')),
+      ).rejects.toMatchObject({
+        kind: 'stale-state',
+        recovery: 'review-security-settings',
+        messageKey: 'trust.backupElsewhere',
+      });
+      expect(crypto.deleteKeyBackupVersion).not.toHaveBeenCalled();
+      expect(crypto.bootstrapCrossSigning).not.toHaveBeenCalled();
+      expect(crypto.bootstrapSecretStorage).not.toHaveBeenCalled();
+    });
+
+    // The homeserver reports only the newest version, and creating a backup deletes them all.
+    it('refuses when an empty backup hides an older one with keys', async () => {
+      const { svc, crypto } = setup({
+        ...linked,
+        serverBackups: [
+          { version: '2', count: 0, opensHere: false },
+          { version: '1', count: 9, opensHere: false },
+        ],
+      });
+
+      await expect(
+        firstValueFrom(svc.setUp(async () => 'pw')),
+      ).rejects.toMatchObject({ messageKey: 'trust.backupElsewhere' });
+      expect(crypto.deleteKeyBackupVersion.mock.calls).toEqual([['2']]);
+      expect(crypto.bootstrapSecretStorage).not.toHaveBeenCalled();
+    });
+
+    // Checking also enables a backup this device signed, which would fill the leftover.
+    it('never enables a backup nobody here can open', async () => {
+      const { svc, crypto } = setup({
+        ...linked,
+        serverBackups: [{ version: '1', count: 0, opensHere: false }],
+      });
+
+      await firstValueFrom(svc.setUp(async () => 'pw'));
+
+      expect(crypto.checkKeyBackupAndEnable).not.toHaveBeenCalled();
+    });
+
+    it('replaces an empty backup nobody here can open', async () => {
+      // What a first try leaves when the answer to its backup request was lost.
+      const { svc, crypto } = setup({
+        ...linked,
+        serverBackups: [{ version: '1', count: 0, opensHere: false }],
+      });
+
+      await firstValueFrom(svc.setUp(async () => 'pw'));
+
+      expect(
+        crypto.bootstrapSecretStorage.mock.calls[0][0].setupNewKeyBackup,
+      ).toBe(true);
+    });
+
+    it('refuses when the homeserver cannot say whether there is one', async () => {
+      const { svc, crypto, client } = setup(linked);
+      client.http.authedRequest.mockImplementation(async (_method, path) => {
+        if (path === '/room_keys/version') throw new Error('network down');
+        return {};
+      });
+
+      await expect(
+        firstValueFrom(svc.setUp(async () => 'pw')),
+      ).rejects.toMatchObject({ kind: 'server-failure', recovery: 'retry' });
+      expect(crypto.bootstrapCrossSigning).not.toHaveBeenCalled();
+      expect(crypto.bootstrapSecretStorage).not.toHaveBeenCalled();
+    });
+  });
 
   it('refuses to replace an identity another device holds', async () => {
     const { svc, crypto } = setup({ identityOnServer: true });
@@ -534,12 +631,12 @@ describe('setUp failures', () => {
       encodedPrivateKey: 'EsTFirst',
       privateKey: new Uint8Array(32).fill(1),
     };
-    const { svc, crypto, client, secretStorage } = setup({
+    const { svc, crypto, secretStorage, onPointerRead } = setup({
       recoveryKey: firstKey,
     });
     crypto.bootstrapSecretStorage.mockRejectedValueOnce(new Error('502'));
     await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
-    client.http.authedRequest.mockResolvedValue({ key: 'mine' });
+    onPointerRead(() => Promise.resolve({ key: 'mine' }));
     secretStorage.getKey.mockResolvedValue(['mine', { mac: 'm' }]);
 
     await expect(firstValueFrom(svc.setUp(async () => 'pw'))).resolves.toBe(
@@ -561,7 +658,7 @@ describe('setUp failures', () => {
     // The first try's pointer write landed but failed before the SDK cached the key. With
     // the default key in place the retry never asks for a new one, and storing a secret
     // reads the key only through the holder's callback.
-    const { svc, crypto, client, secretStorage, keys } = setup({
+    const { svc, crypto, secretStorage, keys, onPointerRead } = setup({
       recoveryKey: {
         encodedPrivateKey: 'EsTFirst',
         privateKey: new Uint8Array(32).fill(1),
@@ -579,7 +676,7 @@ describe('setUp failures', () => {
       });
     await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
     expect(keys.hasKey).toBe(false);
-    client.http.authedRequest.mockResolvedValue({ key: 'mine' });
+    onPointerRead(() => Promise.resolve({ key: 'mine' }));
     secretStorage.getKey.mockResolvedValue(['mine', { mac: 'm' }]);
 
     await expect(firstValueFrom(svc.setUp(async () => 'pw'))).resolves.toBe(
@@ -591,12 +688,12 @@ describe('setUp failures', () => {
   it('shows no key when the pointer was unreadable and another key is the default', async () => {
     // Failed open on a flaky read: the account may already have had a key, and a minted
     // one that never became the default is not one to tell the user to save.
-    const { svc, crypto, client, secretStorage, keys } = setup({
+    const { svc, crypto, secretStorage, keys, onPointerRead } = setup({
       defaultKeyId: 'theirs',
       keyInfo: { mac: 'm' },
       checkKey: false,
     });
-    client.http.authedRequest.mockRejectedValue(new Error('network down'));
+    onPointerRead(() => Promise.reject(new Error('network down')));
     crypto.bootstrapSecretStorage.mockRejectedValue(new Error('502'));
 
     await expect(
@@ -610,10 +707,10 @@ describe('setUp failures', () => {
   });
 
   it('does not take a key description without a MAC as proof of ownership', async () => {
-    const { svc, crypto, client, secretStorage } = setup({});
+    const { svc, crypto, secretStorage, onPointerRead } = setup({});
     crypto.bootstrapSecretStorage.mockRejectedValueOnce(new Error('502'));
     await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
-    client.http.authedRequest.mockResolvedValue({ key: 'unmacced' });
+    onPointerRead(() => Promise.resolve({ key: 'unmacced' }));
     secretStorage.getKey.mockResolvedValue(['unmacced', {}]);
 
     await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow(
@@ -622,10 +719,10 @@ describe('setUp failures', () => {
   });
 
   it('still refuses a retry when the account’s key is not the one it made', async () => {
-    const { svc, crypto, client, secretStorage, keys } = setup({});
+    const { svc, crypto, secretStorage, keys, onPointerRead } = setup({});
     crypto.bootstrapSecretStorage.mockRejectedValueOnce(new Error('502'));
     await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
-    client.http.authedRequest.mockResolvedValue({ key: 'someone-else' });
+    onPointerRead(() => Promise.resolve({ key: 'someone-else' }));
     secretStorage.getKey.mockResolvedValue(['someone-else', { mac: 'm' }]);
     secretStorage.checkKey.mockResolvedValue(false);
 
@@ -644,11 +741,11 @@ describe('setUp failures', () => {
   it('withdraws the held key when a retry proves another key is the default', async () => {
     // The pointer read fails on the retry, and bootstrap then fails, but this device sees
     // a different MAC'd default the held key does not open.
-    const { svc, crypto, client, secretStorage, keys } = setup({});
+    const { svc, crypto, secretStorage, keys, onPointerRead } = setup({});
     crypto.bootstrapSecretStorage.mockRejectedValue(new Error('502'));
     await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
     expect(keys.unfinishedSetupKey).not.toBeNull();
-    client.http.authedRequest.mockRejectedValue(new Error('network down'));
+    onPointerRead(() => Promise.reject(new Error('network down')));
     secretStorage.getDefaultKeyId.mockResolvedValue('theirs');
     secretStorage.getKey.mockResolvedValue(['theirs', { mac: 'm' }]);
     secretStorage.checkKey.mockResolvedValue(false);
@@ -672,9 +769,9 @@ describe('setUp failures', () => {
     it(`still shows the key after an unreadable pointer when this device ${label}`, async () => {
       // The pointer PUT may have landed with its echo lost: the server's default would
       // then be this key, and discarding it leaves one nobody has.
-      const { svc, crypto, client, secretStorage } = setup(local);
+      const { svc, crypto, secretStorage, onPointerRead } = setup(local);
       secretStorage.getKey.mockResolvedValue(null);
-      client.http.authedRequest.mockRejectedValue(new Error('network down'));
+      onPointerRead(() => Promise.reject(new Error('network down')));
       crypto.bootstrapSecretStorage.mockRejectedValue(new Error('echo lost'));
 
       await expect(
