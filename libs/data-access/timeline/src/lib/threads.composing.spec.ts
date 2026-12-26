@@ -104,6 +104,24 @@ describe('ThreadsService', () => {
       expect(out.drafts.holdWaiting).not.toHaveBeenCalled();
     });
 
+    it('keeps the members picked for a waiting thread send with it', async () => {
+      const out = openedThread();
+      failingSend(out, new ConnectionError('offline'));
+      const mentions = [{ userId: '@bob:hs', display: '@Bob' }];
+      const held = [
+        threadDraftKey('@me:hs', '$root'),
+        'txn-1',
+        { body: 'hi @Bob', mentions },
+      ];
+
+      await firstValueFrom(out.svc.sendToThread('hi @Bob', mentions));
+      expect(out.drafts.holdWaiting).toHaveBeenLastCalledWith(...held);
+
+      out.drafts.holdWaiting.mockClear();
+      await firstValueFrom(out.svc.replyInThread('$r1', 'hi @Bob', mentions));
+      expect(out.drafts.holdWaiting).toHaveBeenLastCalledWith(...held);
+    });
+
     it('still fails a thread send the server refused', async () => {
       const out = openedThread();
       const refused = new MatrixError({ errcode: 'M_FORBIDDEN' }, 403);

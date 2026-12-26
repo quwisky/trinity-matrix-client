@@ -133,17 +133,20 @@ function parseRecord(
 function parseMentions(value: string | undefined): DraftMention[] {
   if (!value) return [];
   try {
-    const stored: unknown = JSON.parse(value);
-    if (!Array.isArray(stored)) return [];
-    return (stored as (Partial<DraftMention> | null)[]).filter(
-      (mention): mention is DraftMention =>
-        typeof mention?.userId === 'string' &&
-        typeof mention.display === 'string' &&
-        mention.display !== '',
-    );
+    return validMentions(JSON.parse(value));
   } catch {
     return [];
   }
+}
+
+function validMentions(stored: unknown): DraftMention[] {
+  if (!Array.isArray(stored)) return [];
+  return (stored as (Partial<DraftMention> | null)[]).filter(
+    (mention): mention is DraftMention =>
+      typeof mention?.userId === 'string' &&
+      typeof mention.display === 'string' &&
+      mention.display !== '',
+  );
 }
 
 /**
@@ -202,10 +205,11 @@ export class DraftStoreService implements OnDestroy {
         ? null
         : await preferencesPersistence.read().catch(() => null);
     this.drafts = new Map([...parseDrafts(legacy), ...parseDrafts(stored)]);
+    this.dropStrayMentions();
     this.initialised = true;
     const recovered = this.recoverWaiting();
     if (legacy !== null) this.legacyCopy = true;
-    if (legacy !== null || recovered) await this.persist();
+    if (legacy !== null || recovered) await this.flush();
   }
 
   /** Whether {@link init} has loaded the stored drafts; before that the map is empty. */
@@ -255,11 +259,15 @@ export class DraftStoreService implements OnDestroy {
   /**
    * Keep a message the homeserver does not have yet until {@link releaseWaiting}, keyed by its
    * txn id. The composer never shows it: the message is in the timeline. A {@link PendingMessage}
-   * outlives a reload, which drops the SDK's echo, so the timeline can show it again; a plain
-   * body (the legacy thread composer) goes back into its draft at the next {@link init}.
+   * of a conversation outlives a reload, which drops the SDK's echo, so the timeline can show it
+   * again; a legacy thread's message goes back into its draft at the next {@link init}, with the
+   * members picked for it.
    */
   holdWaiting(key: string, txnId: string, body: string | PendingMessage): void {
-    const prefix = typeof body === 'string' ? WAITING : PENDING;
+    const prefix =
+      typeof body === 'string' || !key.startsWith(CONVERSATION)
+        ? WAITING
+        : PENDING;
     const record = this.record(prefix, key);
     record.set(txnId, body);
     this.writeRecord(prefix, key, record);
@@ -351,6 +359,18 @@ export class DraftStoreService implements OnDestroy {
     return this.persist().then(() => undefined);
   }
 
+  /** Picks whose draft an older build cleared must not join the next draft typed there. */
+  private dropStrayMentions(): void {
+    for (const key of [...this.drafts.keys()]) {
+      if (
+        key.startsWith(MENTIONS) &&
+        !this.drafts.has(key.slice(MENTIONS.length))
+      ) {
+        this.drafts.delete(key);
+      }
+    }
+  }
+
   private record(
     prefix: string,
     key: string,
@@ -385,12 +405,21 @@ export class DraftStoreService implements OnDestroy {
       const key = recordKey.slice(WAITING.length);
       const pending = this.record(PENDING, key);
       let draft = this.get(key).trimEnd();
+      let mentions = this.mentions(key);
       for (const [txnId, held] of parseRecord(value)) {
         const body = typeof held === 'string' ? held : held.body;
         if (key.startsWith(CONVERSATION) && !MESSAGE_ID.test(txnId)) {
           if (!pending.has(txnId)) pending.set(txnId, { body });
         } else if (!holdsText(draft, body)) {
           draft = draft ? `${draft}\n\n${body}` : body;
+          const added =
+            typeof held === 'string' ? [] : validMentions(held.mentions);
+          // As a newer pick does, an added one owns its name.
+          const names = new Set(added.map(({ display }) => display));
+          mentions = [
+            ...mentions.filter(({ display }) => !names.has(display)),
+            ...added,
+          ];
         }
       }
       this.drafts.delete(recordKey);
@@ -402,7 +431,7 @@ export class DraftStoreService implements OnDestroy {
       }
       // Newest last, so the cap in persist() trims older drafts before this one.
       this.drafts.delete(key);
-      if (draft) this.drafts.set(key, draft);
+      this.set(key, draft, mentions);
       recovered = true;
     }
     return recovered;
@@ -443,8 +472,13 @@ export class DraftStoreService implements OnDestroy {
 
   private write(): Promise<boolean> {
     const record: Record<string, string> = {};
-    for (const [key, text] of [...this.drafts.entries()].slice(-MAX_DRAFTS)) {
+    const kept = [...this.drafts]
+      .filter(([key]) => !key.startsWith(MENTIONS))
+      .slice(-MAX_DRAFTS);
+    for (const [key, text] of kept) {
       record[key] = text;
+      const mentions = this.drafts.get(MENTIONS + key);
+      if (mentions !== undefined) record[MENTIONS + key] = mentions;
     }
     // A synchronous throw, or a `.catch` straight onto a non-promise, would escape a timer
     // callback, or reject the queue every later write waits on.

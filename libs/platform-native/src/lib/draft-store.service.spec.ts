@@ -182,6 +182,37 @@ describe('DraftStoreService', () => {
     expect(reloaded.mentions('!a:hs')).toEqual([]);
   });
 
+  it('counts drafts, not their picks, towards the cap, and trims a draft with its picks', async () => {
+    const pick = (i: number) => ({ userId: `@u${i}:hs`, display: `@U${i}` });
+    const svc = service();
+    await svc.init();
+    for (let i = 0; i <= 200; i++) svc.set(`!${i}:hs`, `hi @U${i}`, [pick(i)]);
+    await svc.flush();
+
+    const written = JSON.parse(set.mock.lastCall?.[0].value) as object;
+    expect(written).not.toHaveProperty(['!0:hs']);
+    expect(written).not.toHaveProperty(['mentions:!0:hs']);
+    get.mockResolvedValue({ value: JSON.stringify(written) });
+    const reloaded = new DraftStoreService();
+    await reloaded.init();
+    expect(reloaded.get('!1:hs')).toBe('hi @U1');
+    expect(reloaded.mentions('!1:hs')).toEqual([pick(1)]);
+  });
+
+  it('forgets stored picks whose draft is gone, before a new draft is typed', async () => {
+    get.mockResolvedValue({
+      value: JSON.stringify({
+        'mentions:!a:hs': '[{"userId":"@alice:hs","display":"@Alice"}]',
+      }),
+    });
+    const svc = service();
+    await svc.init();
+
+    svc.set('!a:hs', 'about @Alice');
+
+    expect(svc.mentions('!a:hs')).toEqual([]);
+  });
+
   it('loads a draft an older build saved, and one whose picks cannot be read', async () => {
     get.mockResolvedValue({
       value: JSON.stringify({
@@ -557,6 +588,23 @@ describe('DraftStoreService', () => {
 
       const again = await reload();
       expect(again.get(THREAD)).toBe('sent offline');
+    });
+
+    it('puts the members picked for a thread text back with it', async () => {
+      const alice = { userId: '@alice:hs', display: '@Alice' };
+      const bob = { userId: '@bob:hs', display: '@Bob' };
+      const svc = service();
+      await svc.init();
+      svc.set(THREAD, 'typed @Bob', [bob]);
+      svc.holdWaiting(THREAD, 'txn-1', {
+        body: 'hi @Alice',
+        mentions: [alice],
+      });
+
+      const reloaded = await reload();
+
+      expect(reloaded.get(THREAD)).toBe('typed @Bob\n\nhi @Alice');
+      expect(reloaded.mentions(THREAD)).toEqual([bob, alice]);
     });
 
     it('appends the recovered text after a draft the composer already holds', async () => {
