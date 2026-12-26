@@ -242,6 +242,28 @@ describe('notification-presentation IPC', () => {
     ).toHaveBeenCalledExactlyOnceWith(NOTIFICATION_CLICK_CHANNEL, destination);
   });
 
+  it.each([
+    ['linux', 'List&lt;String&gt; &amp; &lt;b&gt;more&lt;/b&gt;'],
+    ['darwin', 'List<String> & <b>more</b>'],
+    ['win32', 'List<String> & <b>more</b>'],
+  ])('shows the message text literally on %s', async (host, body) => {
+    const platform = process.platform;
+    Object.defineProperty(process, 'platform', { value: host });
+    try {
+      await present({
+        title: 'Alice & Bob',
+        body: 'List<String> & <b>more</b>',
+        destination,
+      });
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform });
+    }
+    expect(mocks.FakeNotification.instances[0].options).toMatchObject({
+      title: 'Alice & Bob',
+      body,
+    });
+  });
+
   it('adds the colored icon only on Linux; macOS and Windows already show the app icon', async () => {
     const platform = process.platform;
     mocks.iconPaths = ['/res/notificationIcon.png'];

@@ -25,8 +25,8 @@ export interface NotificationRequest {
 }
 
 /**
- * Clamp an untrusted IPC string: it must be a string; control characters are stripped
- * (against terminal/markup injection in the toast), then trimmed and length-capped.
+ * Clamp an untrusted IPC string: it must be a string; control characters are stripped, then
+ * it is trimmed and length-capped.
  */
 function sanitizeNotificationText(value: unknown, limit: number): string {
   if (typeof value !== 'string') {
