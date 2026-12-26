@@ -11,6 +11,7 @@ import type {
 } from 'matrix-js-sdk/lib/sliding-sync';
 import { Observable, from, map, of, switchMap, type Subscription } from 'rxjs';
 import { serverAdvertises } from './server-support';
+import { refreshKeyRecipients } from './key-recipient-refresh';
 import { SLIDING_SYNC_FEATURE, createSlidingSync } from './sliding-sync';
 import { persistSlidingSync } from './sliding-sync-persistence';
 import {
@@ -189,6 +190,7 @@ export class SlidingSyncStart {
     const { slidingSync, listCovered, rangeEnd } = createSlidingSync(client, {
       rangeEnd: meta?.rangeEnd,
     });
+    refreshKeyRecipients(client, slidingSync);
     this.listCovered = listCovered;
     let saved = snapshot;
     let pos = meta?.pos;

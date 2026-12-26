@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { IMinimalEvent } from 'matrix-js-sdk';
-import type {
-  SnapshotDelta,
-  SnapshotMeta,
-  SnapshotRoom,
+import {
+  SNAPSHOT_SCHEMA_VERSION,
+  type SnapshotDelta,
+  type SnapshotMeta,
+  type SnapshotRoom,
 } from './sliding-sync-snapshot';
 import {
   mergeDeltas,
@@ -12,7 +13,7 @@ import {
 } from './sliding-sync-snapshot-store';
 
 const meta = (pos: string): SnapshotMeta => ({
-  version: 1,
+  version: SNAPSHOT_SCHEMA_VERSION,
   homeserver: 'https://hs',
   pos,
   rangeEnd: 9,
@@ -371,10 +372,10 @@ describe('SlidingSyncSnapshotStore', () => {
     expect(transactions.map((tx) => tx.stores)).toEqual([['meta']]);
   });
 
-  it('a snapshot of another schema version is deleted and reopened empty', async () => {
+  it('a snapshot of an earlier schema version is deleted and reopened empty', async () => {
     const { factory, deleted } = fakeIdb();
     const first = await SlidingSyncSnapshotStore.open(factory, '@a:hs');
-    first.write({ ...delta('1'), meta: { ...meta('1'), version: 99 as 1 } });
+    first.write({ ...delta('1'), meta: { ...meta('1'), version: 1 as 2 } });
     await first.flush();
     first.close();
 

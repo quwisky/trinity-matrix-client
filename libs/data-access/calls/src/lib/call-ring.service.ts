@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { isRoomEncrypted } from '@trinity/util/matrix';
 import {
   EventTimeline,
   EventType,
@@ -173,7 +174,8 @@ export class CallRingService implements OnDestroy {
           if (id) pending.set(id, now);
           return;
         }
-        this.consider(userId, client, event);
+        if (event.isEncrypted()) this.consider(userId, client, event);
+        else this.considerClear(userId, client, event);
       }),
       onDecrypted: guard((event) => {
         const id = event.getId();
@@ -200,6 +202,36 @@ export class CallRingService implements OnDestroy {
     binding.stopWaiting?.();
     this.bindings.delete(userId);
     if (this.ring()?.accountId === userId) this.clear();
+  }
+
+  /**
+   * Considers an event that arrived unencrypted, unless its room is encrypted: a homeserver can
+   * put any member's name on such an event.
+   */
+  private considerClear(
+    userId: string,
+    client: MatrixClient,
+    event: MatrixEvent,
+  ): void {
+    const type = event.getType();
+    const room = client.getRoom(event.getRoomId());
+    if (
+      !room ||
+      !(
+        type.startsWith('m.call.') ||
+        type === DECLINE_EVENT_TYPE ||
+        RING_EVENT_TYPES.includes(type)
+      )
+    ) {
+      return;
+    }
+    void isRoomEncrypted(room, client.getCrypto()).then(
+      guard((encrypted) => {
+        if (!encrypted && this.bindings.get(userId)?.client === client) {
+          this.consider(userId, client, event);
+        }
+      }),
+    );
   }
 
   private consider(

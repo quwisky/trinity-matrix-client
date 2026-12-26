@@ -87,6 +87,12 @@ export function hardenContents(contents: Electron.WebContents): void {
     }
   });
 
+  // The guard above sees only the address a navigation starts with. The app's own pages never
+  // redirect, so a frame redirected to one was sent there by a remote server.
+  contents.on('will-redirect', (event) => {
+    if (!event.isMainFrame && isAppUrl(event.url)) event.preventDefault();
+  });
+
   // Defense in depth: never attach a webview.
   contents.on('will-attach-webview', (event) => event.preventDefault());
 }

@@ -80,7 +80,8 @@ Download `Trinity-Web-X.Y.Z.zip` from the
   but never a 404;
 - serve `.wasm` as `application/wasm`;
 - send `Content-Security-Policy: frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`
-  for `/element-call/`, so other sites can't frame the call page.
+  for `/element-call/`, so other sites can't frame the call page. The page carries its own script
+  policy in a `<meta>` tag.
 
 The container's [`sws.toml`](https://github.com/quwisky/trinity-matrix-client/blob/main/container/sws.toml)
 is a complete reference configuration.

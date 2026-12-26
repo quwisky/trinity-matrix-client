@@ -1,4 +1,5 @@
 import type { MatrixClient, MatrixEvent } from 'matrix-js-sdk';
+import { isRoomEncrypted } from '@trinity/util/matrix';
 import {
   CallErrorCode,
   createNewMatrixCall,
@@ -25,6 +26,8 @@ export interface LegacyCallRuntime {
 // Matches the SDK's own TURN_CHECK_INTERVAL in client.js.
 const TURN_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
+const CALL_EVENT_TYPE = /^(?:m|org\.matrix)\.call\./;
+
 const runtimes = new WeakMap<MatrixClient, LegacyCallRuntime>();
 
 // The SDK chains each media request on the last with `then`, so one failure fails every
@@ -44,6 +47,26 @@ class RetryingMediaHandler extends MediaHandler {
   }
 }
 
+/**
+ * Without the events that arrived unencrypted in an encrypted room. A homeserver can put any
+ * member's name on one, and a call it starts would open this device's microphone and camera.
+ */
+async function trustedCallEvents(
+  client: MatrixClient,
+  events: readonly MatrixEvent[],
+): Promise<MatrixEvent[]> {
+  const trusted = await Promise.all(
+    events.map(async (event) => {
+      if (event.isEncrypted()) return true;
+      // The handler is given every timeline event and drops all but these itself.
+      if (!CALL_EVENT_TYPE.test(event.getType())) return false;
+      const room = client.getRoom(event.getRoomId());
+      return !!room && !(await isRoomEncrypted(room, client.getCrypto()));
+    }),
+  );
+  return events.filter((_event, index) => trusted[index]);
+}
+
 /** Re-attaches the call code Trinity's SDK patch strips from client.js. */
 export function attachLegacyCalls(client: MatrixClient): LegacyCallRuntime {
   const existing = runtimes.get(client);
@@ -59,6 +82,11 @@ export function attachLegacyCalls(client: MatrixClient): LegacyCallRuntime {
 
   const handler = new CallEventHandler(client);
   client.callEventHandler = handler;
+  const evaluate = handler['evaluateEventBuffer'].bind(handler);
+  handler['evaluateEventBuffer'] = async (events: MatrixEvent[]) =>
+    evaluate(await trustedCallEvents(client, events));
+  // Only group calls send call events to a device, and those skip every check a room event gets.
+  handler['onToDeviceEvent'] = () => undefined;
   handler.start();
 
   void client.checkTurnServers();

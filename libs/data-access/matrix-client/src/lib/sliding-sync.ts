@@ -31,10 +31,25 @@ const LIST_REQUIRED_STATE: RequiredState = [
   [EventType.RoomMember, MSC3575_STATE_KEY_ME],
   [EventType.RoomTopic, ''],
   [EventType.RoomPowerLevels, ''],
+  // The app writes these back as a whole: one it does not hold is erased for everyone.
+  [EventType.RoomPinnedEvents, ''],
+  [EventType.RoomServerAcl, ''],
+  [EventType.RoomHistoryVisibility, ''],
+  [EventType.RoomGuestAccess, ''],
+  ['org.matrix.msc3401.call.member', MSC3575_WILDCARD],
   // Ban-list rules, so a watched policy room's rules arrive without opening the room.
   ...Object.values(POLICY_RULE_EVENT_TYPES)
     .flat()
     .map((type): [string, string] => [type, MSC3575_WILDCARD]),
+];
+
+/** What an open unencrypted room shows beyond the list's state: widgets, image packs, bridges. */
+const OPEN_ROOM_STATE_TYPES = [
+  'im.vector.modular.widgets',
+  'm.room.image_pack',
+  'im.ponies.room_emotes',
+  'm.bridge',
+  'uk.half-shot.bridge',
 ];
 
 /** The server forgot the connection; the SDK dropped `pos`, so the next request starts afresh. */
@@ -86,6 +101,11 @@ export function createSlidingSync(
     required_state: [
       [EventType.RoomMember, MSC3575_STATE_KEY_ME],
       [EventType.RoomMember, MSC3575_STATE_KEY_LAZY],
+      // A wildcard type would make the homeserver send every member.
+      ...OPEN_ROOM_STATE_TYPES.map((type): [string, string] => [
+        type,
+        MSC3575_WILDCARD,
+      ]),
     ],
   });
   const rangeEnd = (): number =>
@@ -94,6 +114,9 @@ export function createSlidingSync(
     if (state === SlidingSyncState.RequestFinished && isConnectionReset(err)) {
       covered = false;
     }
+    // The server applies each request alone, but the SDK names the open room only once: later
+    // state, such as a member who was removed, would never arrive.
+    slidingSync['confirmedRoomSubscriptions'].clear();
     if (state !== SlidingSyncState.Complete) return;
     const count = slidingSync.getListData(LIST_KEY)?.joinedCount ?? 0;
     const next = nextRoomRange(rangeEnd(), count);

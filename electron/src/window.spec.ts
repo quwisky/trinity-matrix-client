@@ -168,6 +168,27 @@ describe('hardenContents', () => {
     });
   });
 
+  describe('subframe redirect', () => {
+    function redirect(url: string, isMainFrame = false) {
+      const c = fakeContents();
+      hardenContents(c as never);
+      const event = { preventDefault: vi.fn(), url, isMainFrame };
+      c.emit('will-redirect', event);
+      return event.preventDefault;
+    }
+
+    // The app starts a widget's first load, so only the redirect shows where it ends up.
+    it('stops a server redirecting its frame to the app', () => {
+      expect(
+        redirect('trinity://app/element-call/index.html?widgetId=w'),
+      ).toHaveBeenCalled();
+    });
+
+    it('leaves redirects to other sites alone', () => {
+      expect(redirect('https://widgets.example/w')).not.toHaveBeenCalled();
+    });
+  });
+
   it('blocks webview attachment', () => {
     const c = fakeContents();
     hardenContents(c as never);

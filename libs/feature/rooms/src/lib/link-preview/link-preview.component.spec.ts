@@ -77,6 +77,15 @@ describe('LinkPreviewComponent', () => {
     expect(container.textContent).toContain('A description');
   });
 
+  // The card is a link of its own, and a message must not open a page on the app's own origin.
+  it('shows no card for a page on the app’s own origin (no fetch)', async () => {
+    const { container, unencryptedFn } = await build({
+      url: `${location.origin}/element-call/index.html`,
+    });
+    expect(container.querySelector('[data-testid=link-preview]')).toBeNull();
+    expect(unencryptedFn).not.toHaveBeenCalled();
+  });
+
   it('renders nothing when link previews are turned off (no fetch)', async () => {
     const { container, previewFn, unencryptedFn } = await build({
       enabled: false,
