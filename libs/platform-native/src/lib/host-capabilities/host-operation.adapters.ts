@@ -144,6 +144,8 @@ class WebHostOperationAdapter implements HostOperationsAdapter {
   }
 }
 
+const LAUNCH_URL_TAKEN_KEY = 'trinity.host.launch-url-taken';
+
 @Injectable({ providedIn: 'root' })
 export class CapacitorHostOperationAdapter implements HostOperationsAdapter {
   /** Callbacks an iOS authentication session returned, which never pass through `appUrlOpen`. */
@@ -190,10 +192,18 @@ export class CapacitorHostOperationAdapter implements HostOperationsAdapter {
   readonly sheetClosed = browserSheetClosed;
 
   /**
-   * The launch URL describes the process start; re-attached listeners must not replay it.
-   * Also set once an `appUrlOpen` has delivered a link.
+   * The host answers the launch URL for as long as its process runs, so re-attached listeners
+   * and a reloaded page must not replay it. sessionStorage lasts exactly that long. Also set
+   * once an `appUrlOpen` has delivered a link.
+   * shortcut: erasing all data clears it, so the reload after it can replay the link; keep the
+   * mark in the native layer if that is seen.
    */
-  private launchUrlTaken = false;
+  private get launchUrlTaken(): boolean {
+    return sessionStorage.getItem(LAUNCH_URL_TAKEN_KEY) !== null;
+  }
+  private takeLaunchUrl(): void {
+    sessionStorage.setItem(LAUNCH_URL_TAKEN_KEY, 'true');
+  }
 
   readonly received = new Observable<{ readonly url: string }>((subscriber) => {
     let handle: PluginListenerHandle | undefined;
@@ -204,7 +214,7 @@ export class CapacitorHostOperationAdapter implements HostOperationsAdapter {
     void App.addListener('appUrlOpen', (event) => {
       // Capacitor flushes a retained launch `appUrlOpen` synchronously on the first
       // addListener, which is issued before getLaunchUrl, so skip getLaunchUrl once one landed.
-      this.launchUrlTaken = true;
+      this.takeLaunchUrl();
       if (!carriesLoginToken(event.url)) subscriber.next({ url: event.url });
     })
       .then((value) => {
@@ -217,7 +227,7 @@ export class CapacitorHostOperationAdapter implements HostOperationsAdapter {
     void App.getLaunchUrl()
       .then((launch) => {
         if (cancelled || !launch?.url || this.launchUrlTaken) return;
-        this.launchUrlTaken = true;
+        this.takeLaunchUrl();
         if (!carriesLoginToken(launch.url))
           subscriber.next({ url: launch.url });
       })

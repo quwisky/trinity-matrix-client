@@ -63,6 +63,9 @@ vi.mock('@capacitor/core', () => ({
   },
 }));
 
+// Each test is a new run of the app.
+beforeEach(() => sessionStorage.clear());
+
 describe('CapacitorHostOperationAdapter event streams', () => {
   beforeEach(() => {
     app.addListener.mockReset();
@@ -109,6 +112,29 @@ describe('CapacitorHostOperationAdapter event streams', () => {
     await new Promise((resolve) => setTimeout(resolve));
 
     expect(urls).toEqual(['dev.trinityproject.trinity://matrix.to/#/!a:b.c']);
+  });
+
+  it('does not deliver the launch URL again after the page reloads', async () => {
+    app.addListener.mockResolvedValue({
+      remove: vi.fn(() => Promise.resolve()),
+    });
+    // The host keeps answering the same link for as long as its process runs.
+    app.getLaunchUrl.mockResolvedValue({
+      url: 'dev.trinityproject.trinity://sso-callback?code=c&state=s',
+    });
+    const urls: string[] = [];
+    const loadPage = async () => {
+      const page = new CapacitorHostOperationAdapter().received.subscribe(
+        ({ url }) => urls.push(url),
+      );
+      await new Promise((resolve) => setTimeout(resolve));
+      page.unsubscribe();
+    };
+
+    await loadPage();
+    await loadPage();
+
+    expect(urls).toHaveLength(1);
   });
 
   describe('cold-start link and later taps', () => {
