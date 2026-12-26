@@ -278,7 +278,7 @@ the new device opens your rooms.
   already signed in on this device."** on the new device: the new device is already signed in
   to your account, so there's nothing to link. A new code doesn't help; sign in another way.
 - **The new device signs in but asks you to verify it.** It signed in, but your keys didn't
-  reach it. Verify it the usual way, with your recovery key or another device.
+  reach it, for example because the code expired just after you approved. Verify it the usual way, with your recovery key or another device.
 - **"Lost connection. Check your network and try again."** One of the devices lost its
   connection to your server. Check both devices' network, then choose **Show a new code**.
 - **"Your server doesn't support QR sign-in."** Sign in another way.

@@ -8,7 +8,15 @@ import {
   MSC4108FailureReason,
   RendezvousError,
 } from 'matrix-js-sdk/lib/rendezvous';
-import { Observable, from, of, tap, throwError, type Subscription } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  from,
+  of,
+  tap,
+  throwError,
+  type Subscription,
+} from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   QrRendezvousFactory,
@@ -748,6 +756,42 @@ describe('QrSignInService.signInByShowingCode', () => {
       expect.objectContaining({ kind: 'showing-code', expiresAt: 61_000 }),
     );
     vi.restoreAllMocks();
+  });
+
+  describe('the code running out while the account starts', () => {
+    function starting() {
+      const ctx = setup();
+      const start = new Subject<MatrixClient>();
+      ctx.completion.completeDeviceGrant.mockReturnValue(start);
+      return { ...ctx, start, run: recordSignIn(ctx.service) };
+    }
+
+    it('lets the account finish and ends done but unverified', async () => {
+      const { start, run, flows } = starting();
+      await settle();
+
+      flows[0].failSession(ClientRendezvousFailureReason.Expired);
+      await settle();
+      expect(run.states.at(-1)).toEqual({ kind: 'signing-in' });
+
+      start.next(signedIn);
+      await settle();
+      expect(run.states.at(-1)).toEqual({ kind: 'done', verified: false });
+      expect(run.completed()).toBe(true);
+      expect(flows[0].shareSecrets).not.toHaveBeenCalled();
+      expect(flows[0].cancel).not.toHaveBeenCalled();
+    });
+
+    it('fails with the reason the account could not start', async () => {
+      const { start, run, flows } = starting();
+      await settle();
+
+      flows[0].failSession(ClientRendezvousFailureReason.Expired);
+      start.error(new TypeError('Failed to fetch'));
+      await settle();
+
+      expect(run.states.at(-1)).toEqual({ kind: 'failed', reason: 'network' });
+    });
   });
 
   describe('a failure after the account is signed in', () => {

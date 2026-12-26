@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { NEVER, firstValueFrom, of, throwError } from 'rxjs';
+import { EMPTY, NEVER, firstValueFrom, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Stub the SDK client constructor while keeping every other real export.
@@ -44,7 +44,10 @@ import {
   type OidcGrantContext,
 } from './oidc-client.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { SessionStorageService } from '@trinity/platform-native';
+import {
+  SessionStorageService,
+  type AccountRecord,
+} from '@trinity/platform-native';
 const createClientMock = vi.mocked(createClient);
 
 /** A user-interactive-auth 401 offering the password stage for `session`. */
@@ -1178,6 +1181,88 @@ describe('AuthService', () => {
       ).toHaveBeenCalledExactlyOnceWith('https://hs', pinned, {
         accessToken: 'qr-atok',
         refreshToken: 'qr-rtok',
+      });
+    });
+
+    describe('undoing a sign-in whose account did not start', () => {
+      const saved = {
+        baseUrl: 'https://hs',
+        userId: '@me:hs',
+        deviceId: 'QRDEV',
+      };
+      const revoked = () =>
+        vi.mocked(TestBed.inject(OidcClientService).revokeTokens);
+      const signedOut = () =>
+        vi.mocked(TestBed.inject(AccountRuntimeService).signOutAccount);
+      /** What this device stores once the sign-in handed its account over. */
+      function storedOnceEstablished(record: AccountRecord | null) {
+        vi.mocked(
+          TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
+        ).mockImplementation(() => {
+          vi.mocked(
+            TestBed.inject(SessionStorageService).record,
+          ).mockReturnValue(of(record));
+          return NEVER;
+        });
+      }
+      async function leaveWhileStarting() {
+        const attempt = auth
+          .completeDeviceGrant(tokens, 'qr-client', AUTH_METADATA, 'https://hs')
+          .subscribe();
+        await vi.waitFor(() =>
+          expect(
+            TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
+          ).toHaveBeenCalled(),
+        );
+        attempt.unsubscribe();
+      }
+      beforeEach(() => {
+        signedOut().mockReturnValue(EMPTY);
+      });
+
+      it('signs the saved account out when the sign-in is left', async () => {
+        storedOnceEstablished(saved);
+
+        await leaveWhileStarting();
+
+        expect(signedOut()).toHaveBeenCalledExactlyOnceWith('@me:hs');
+        expect(revoked()).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['nothing was saved yet', null],
+        ['another device is stored', { ...saved, deviceId: 'OTHER' }],
+      ])('only revokes the tokens when %s', async (_name, record) => {
+        storedOnceEstablished(record);
+
+        await leaveWhileStarting();
+
+        expect(signedOut()).not.toHaveBeenCalled();
+        expect(revoked()).toHaveBeenCalledExactlyOnceWith(
+          'https://hs',
+          pinned,
+          { accessToken: 'qr-atok', refreshToken: 'qr-rtok' },
+        );
+      });
+
+      it('signs the saved account out when its client does not start', async () => {
+        vi.mocked(
+          TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
+        ).mockImplementation(() => {
+          vi.mocked(
+            TestBed.inject(SessionStorageService).record,
+          ).mockReturnValue(of(saved));
+          return of({
+            kind: 'failed',
+            failure: 'crypto-failure',
+            accountId: '@me:hs',
+            placement: 'active',
+          });
+        });
+
+        await expect(complete()).rejects.toThrow();
+
+        expect(signedOut()).toHaveBeenCalledExactlyOnceWith('@me:hs');
       });
     });
 

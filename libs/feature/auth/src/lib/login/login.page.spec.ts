@@ -1549,6 +1549,28 @@ describe('LoginPage', () => {
       },
     );
 
+    it('opens the rooms when the panel is left after its account is signed in', async () => {
+      const activeAccount = signal<string | null>(null);
+      const { fixture, cmp, router } = await renderLogin(oidcServer, {
+        qrSupported: true,
+        activeAccount,
+      });
+      cmp.discover();
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      fireEvent.click(qrButton(root)!);
+      fixture.detectChanges();
+
+      activeAccount.set('@me:hs');
+      fireEvent.keyDown(root.querySelector('trn-qr-sign-in-panel')!, {
+        key: 'Escape',
+      });
+
+      expect(router.navigateByUrl).toHaveBeenCalledWith('/rooms', {
+        replaceUrl: true,
+      });
+    });
+
     it('does not offer QR sign-in while re-authenticating an account', async () => {
       const { fixture } = await renderLogin(oidcServer, {
         reauth: '@me:hs.example',

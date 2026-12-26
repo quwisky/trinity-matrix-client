@@ -268,8 +268,9 @@ export class AuthService implements QrSignInCompletion {
    * Sign in a QR-linked new device with its device-grant tokens, keeping other signed-in
    * accounts. Emits the started client only after `whoami` has succeeded with the new
    * token, so the device exists on the server before the existing device shares secrets.
-   * An account this device already stores is refused and left as it was. Until `establish`
-   * takes the tokens over, any failure or unsubscribe revokes them.
+   * An account this device already stores is refused and left as it was. Any failure or
+   * unsubscribe before then undoes the sign-in: a saved account is signed out, tokens that
+   * were not saved are revoked.
    */
   completeDeviceGrant(
     tokens: DeviceAccessTokenResponse,
@@ -280,7 +281,9 @@ export class AuthService implements QrSignInCompletion {
     return defer(() => {
       const issuedBy = Date.now();
       let binding: OidcSessionBinding = { issuer: metadata.issuer, clientId };
-      let owned = false;
+      let device: { userId: string; deviceId: string } | null = null;
+      let ready = false;
+      let failed = false;
       return from(
         createClient({
           baseUrl: homeserverUrl,
@@ -307,7 +310,7 @@ export class AuthService implements QrSignInCompletion {
           );
         }),
         switchMap(({ userId, deviceId }) => {
-          owned = true;
+          device = { userId, deviceId };
           return this.establish(
             homeserverUrl,
             {
@@ -331,16 +334,40 @@ export class AuthService implements QrSignInCompletion {
           if (!client) {
             throw new Error(`The QR sign-in did not start (${outcome.kind}).`);
           }
+          ready = true;
           return client;
         }),
+        tap({ error: () => (failed = true) }),
         finalize(() => {
-          if (owned) return;
-          this.oidc
-            .revokeTokens(homeserverUrl, binding, {
-              accessToken: tokens.access_token,
-              refreshToken: tokens.refresh_token,
-            })
-            .subscribe({ error: () => undefined });
+          if (ready) return;
+          const revoke = () =>
+            this.oidc
+              .revokeTokens(homeserverUrl, binding, {
+                accessToken: tokens.access_token,
+                refreshToken: tokens.refresh_token,
+              })
+              .subscribe({ error: () => undefined });
+          if (!device) {
+            revoke();
+            return;
+          }
+          const { userId, deviceId } = device;
+          this.storage
+            .record(userId)
+            .pipe(take(1))
+            .subscribe({
+              next: (record) => {
+                // Left saved, the account would refuse the next code as already signed in.
+                if (record?.deviceId === deviceId) {
+                  this.accounts.signOutAccount(userId).subscribe();
+                } else if (!failed) {
+                  // `establish` has already handed back a device that failed unsaved.
+                  revoke();
+                }
+              },
+              // A failed read proves nothing: keep the session rather than strand a record.
+              error: () => undefined,
+            });
         }),
       );
     });

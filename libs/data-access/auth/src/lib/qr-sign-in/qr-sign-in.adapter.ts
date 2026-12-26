@@ -219,17 +219,18 @@ export class QrSignInAdapter {
         run.emit({ kind: 'signing-in' });
         // The device must exist before shareSecrets: the existing device sends the secrets
         // only once it sees the new device on the server, and gives up after 10 s.
-        const client = await run.read(
+        // Once the account is stored and running, a code that ran out meanwhile or a failed
+        // secrets stage leaves it signed in but unverified, for the app's usual verification
+        // prompt.
+        const client = await run.readWithoutChannel(
           this.completion.completeDeviceGrant(
             tokens,
             clientId,
             grantMetadata,
             homeserverUrl,
           ),
+          { kind: 'done', verified: false },
         );
-        // The account is stored and running, so a failed secrets stage leaves it signed in
-        // but unverified, for the app's usual verification prompt.
-        run.failAs = { kind: 'done', verified: false };
         const { secrets } = await run.step(flow.shareSecrets());
         const verified = secrets
           ? await run.read(this.completion.importLinkedSecrets(client, secrets))

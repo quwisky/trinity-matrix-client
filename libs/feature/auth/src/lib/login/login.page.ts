@@ -402,6 +402,8 @@ export class LoginPage {
     readonly serverName: string;
   } | null>(null);
 
+  private activeBeforeQr: string | null = null;
+
   readonly busy = signal(false);
   private readonly errorMessage = signal<AuthMessage | null>(null);
   private readonly homeserverErrorMessage = signal<AuthMessage | null>(null);
@@ -602,12 +604,18 @@ export class LoginPage {
     const homeserverUrl = this.baseUrl();
     const serverName = this.enteredServerName;
     if (homeserverUrl && serverName) {
+      this.activeBeforeQr = this.accounts.activeAccountId();
       this.showingQr.set({ homeserverUrl, serverName });
     }
   }
 
   /** Leave the QR panel; focus returns to the button that opened it. */
   closeQr(): void {
+    // The account was already signed in; only its verification was still to come.
+    if (this.accounts.activeAccountId() !== this.activeBeforeQr) {
+      this.qrSignedIn();
+      return;
+    }
     this.showingQr.set(null);
     afterNextRender(() => this.qrSignInButton()?.nativeElement.focus(), {
       injector: this.injector,
