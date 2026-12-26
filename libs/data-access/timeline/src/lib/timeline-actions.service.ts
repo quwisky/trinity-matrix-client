@@ -338,30 +338,47 @@ export class TimelineActionsService {
   }
 
   /**
-   * Start a poll (MSC3381) in the open room letting each voter choose up to
-   * `maxSelections` answers (clamped to the answer count). Cold: runs on subscribe.
+   * Start a poll (MSC3381) letting each voter choose up to `maxSelections` answers (clamped to
+   * the answer count). Cold: runs on subscribe. The conversation is resolved on subscribe, so
+   * a poll written meanwhile goes to the conversation it was started in even if the user
+   * switches before it is ready.
    */
   createPoll(
-    question: string,
-    options: string[],
-    maxSelections = 1,
+    written: Observable<{
+      question: string;
+      options: string[];
+      maxSelections: number;
+    } | null>,
   ): Observable<void> {
     return defer(() => {
       const ctx = this.actionContext.resolve();
-      const clean = options.map((o) => o.trim()).filter(Boolean);
-      if (!ctx || !question.trim() || clean.length < 2) {
-        return of(void 0);
+      if (!ctx) {
+        return throwError(() => notSignedInError());
       }
-      return from(
-        ctx.client.sendEvent(
-          ctx.room.roomId,
-          M_POLL_START.name as never,
-          pollStartContent(
-            question.trim(),
-            clean,
-            Math.min(Math.max(Math.trunc(maxSelections), 1), clean.length),
-          ) as never,
-        ),
+      return written.pipe(
+        switchMap((poll) => {
+          const question = poll?.question.trim();
+          const clean = (poll?.options ?? [])
+            .map((option) => option.trim())
+            .filter(Boolean);
+          if (!poll || !question || clean.length < 2) {
+            return of(void 0);
+          }
+          return from(
+            ctx.client.sendEvent(
+              ctx.room.roomId,
+              M_POLL_START.name as never,
+              pollStartContent(
+                question,
+                clean,
+                Math.min(
+                  Math.max(Math.trunc(poll.maxSelections), 1),
+                  clean.length,
+                ),
+              ) as never,
+            ),
+          );
+        }),
       );
     }).pipe(map(() => void 0));
   }

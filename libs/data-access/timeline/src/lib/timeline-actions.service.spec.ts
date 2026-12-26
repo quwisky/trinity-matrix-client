@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom, of } from 'rxjs';
+import { Subject, firstValueFrom, of } from 'rxjs';
 import type { MatrixClient, Room } from 'matrix-js-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MediaService } from '@trinity/data-access/media';
@@ -654,10 +654,52 @@ describe('TimelineActionsService', () => {
     ).rejects.toThrow();
   });
 
+  const poll = (question: string, options: string[], maxSelections = 1) => ({
+    question,
+    options,
+    maxSelections,
+  });
+
+  it('sends a poll to the conversation it was started in, not one opened while it is written', async () => {
+    const conversation = (roomId: string) => ({
+      client: { sendEvent: vi.fn(() => Promise.resolve({ event_id: '$p' })) },
+      room: { roomId },
+    });
+    const team = conversation('!team:hs');
+    const family = conversation('!family:hs');
+    let open = team;
+    TestBed.inject(ConversationActionContextService).bind(
+      () => open as unknown as { client: MatrixClient; room: Room },
+    );
+    const written = new Subject<ReturnType<typeof poll>>();
+    const done = firstValueFrom(
+      TestBed.inject(TimelineActionsService).createPoll(written),
+    );
+
+    open = family;
+    written.next(poll('Lunch?', ['Yes', 'No']));
+    await done;
+
+    expect(family.client.sendEvent).not.toHaveBeenCalled();
+    expect(team.client.sendEvent).toHaveBeenCalledExactlyOnceWith(
+      '!team:hs',
+      'org.matrix.msc3381.poll.start',
+      expect.anything(),
+    );
+  });
+
+  it('sends nothing when no poll was written', async () => {
+    const sent: unknown[][] = [];
+    await firstValueFrom(setupActions([], sent).createPoll(of(null)));
+    expect(sent).toEqual([]);
+  });
+
   it('creates a poll via an MSC3381 poll start event', async () => {
     const sent: unknown[][] = [];
     const svc = setupActions([], sent);
-    await firstValueFrom(svc.createPoll('Best fruit?', ['Apple', 'Pear']));
+    await firstValueFrom(
+      svc.createPoll(of(poll('Best fruit?', ['Apple', 'Pear']))),
+    );
     const event = sent.find((c) => c[0] === 'event');
     expect(event?.[1]).toBe('org.matrix.msc3381.poll.start');
     const content = event?.[2] as Record<string, { answers: unknown[] }>;
@@ -667,8 +709,8 @@ describe('TimelineActionsService', () => {
   it('sends the requested max_selections, clamped to the answer count', async () => {
     const sent: unknown[][] = [];
     const svc = setupActions([], sent);
-    await firstValueFrom(svc.createPoll('Q', ['A', 'B', 'C'], 2));
-    await firstValueFrom(svc.createPoll('Q', ['A', 'B', ' '], 5));
+    await firstValueFrom(svc.createPoll(of(poll('Q', ['A', 'B', 'C'], 2))));
+    await firstValueFrom(svc.createPoll(of(poll('Q', ['A', 'B', ' '], 5))));
     const max = sent
       .filter((c) => c[0] === 'event')
       .map(
@@ -683,7 +725,9 @@ describe('TimelineActionsService', () => {
   it('rejects a poll with fewer than two options', async () => {
     const sent: unknown[][] = [];
     const svc = setupActions([], sent);
-    await firstValueFrom(svc.createPoll('Best fruit?', ['Apple', '  ']));
+    await firstValueFrom(
+      svc.createPoll(of(poll('Best fruit?', ['Apple', '  ']))),
+    );
     expect(sent.some((c) => c[0] === 'event')).toBe(false);
   });
 
