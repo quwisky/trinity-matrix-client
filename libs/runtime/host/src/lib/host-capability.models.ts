@@ -110,7 +110,14 @@ export interface HostFileExportOperation {
 export interface HostNotificationPresentationOperation {
   presentationSupport(): Observable<HostCapabilitySupport>;
   readonly activated: Observable<HostNotificationDestination>;
-  requestPermission(): Observable<HostOperationOutcome>;
+  /**
+   * Without `userActivated` (a call made inside a click), a browser reports a permission nobody
+   * decided as `notification-permission-undecided`, since Firefox and Safari then refuse to
+   * ask. It emits again when the permission is decided somewhere else.
+   */
+  requestPermission(request: {
+    readonly userActivated: boolean;
+  }): Observable<HostOperationOutcome>;
   present(request: {
     readonly title: string;
     readonly body: string;

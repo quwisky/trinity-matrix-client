@@ -405,6 +405,13 @@
           "consequence": "Az új üzenetekről szóló jelzések a Trinityn kívül nem feltétlenül jelennek meg.",
           "fallback": "Az üzenetküldés és a szobák értesítési beállításai továbbra is használhatók.",
           "recovery": "Értesítések újrapróbálása"
+        },
+        "permission": {
+          "heading": "Az értesítések nincsenek bekapcsolva",
+          "condition": "Ebben a böngészőben még nem engedélyezted a Trinity értesítéseit.",
+          "consequence": "Az új üzenetekről a Trinityn kívül nem kapsz jelzést.",
+          "fallback": "Az üzenetek itt továbbra is megérkeznek. Ha nem kéred ezt az emlékeztetőt, tiltsd le a webhely értesítéseit a böngészőben.",
+          "recovery": "Értesítések engedélyezése"
         }
       },
       "push": {
@@ -572,6 +579,7 @@
     "unreadCount": "{count} olvasatlan",
     "someone": "Valaki",
     "callStarted": "Hívás indult",
+    "invited": "{kind, select, space {Meghívott egy térbe} dm {Beszélgetésre hívott} other {Meghívott egy szobába}}",
     "reacted": "{others, plural, =0 {{name}} one {{name} és # másik személy} other {{name} és # másik személy}} reagált: {keys}",
     "yourMessage": "{hasBody, select, true {Az üzeneted: {body}} other {Az üzeneted}}",
     "messagesChannel": {

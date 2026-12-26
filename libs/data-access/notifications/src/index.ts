@@ -15,6 +15,7 @@ export * from './lib/room-notifications.service';
 export * from './lib/push-rules.service';
 export * from './lib/keyword-rules.service';
 export type * from './lib/notification-intent';
+export * from './lib/invitation-event-id';
 export * from './lib/notification-policy';
 export * from './lib/notification-text.port';
 export * from './lib/notification-visibility.port';

@@ -12,6 +12,7 @@ import {
   validReplacement,
 } from '@trinity/util/matrix';
 import type { CommonTranslate } from '@trinity/runtime/i18n';
+import { invitationEventId } from './invitation-event-id';
 import type { NotificationEvent } from './notification-intent';
 
 /** A ring event rings the user ('ring') or only says that a call began ('started'). */
@@ -65,6 +66,33 @@ export function normalizeNotificationEvent(
     direct,
     body: previewable ? rawBody : null,
     kind: typeof rawBody === 'string' ? 'message' : 'unsupported',
+  });
+}
+
+/** An invitation as a notification: `event` is the account's own `invite` member event. */
+export function normalizeInvitation(
+  accountId: string,
+  event: MatrixEvent,
+  room: Room,
+  translate: CommonTranslate,
+): NotificationEvent {
+  const senderId = event.getSender() ?? '';
+  const direct = event.getContent()['is_direct'] === true;
+  return Object.freeze({
+    accountId,
+    roomId: room.roomId,
+    eventId: invitationEventId(room.roomId),
+    senderId,
+    senderName:
+      room.getMember(senderId)?.name ||
+      senderId ||
+      translate('notification.someone'),
+    roomName: room.name || null,
+    direct,
+    body: translate('notification.invited', {
+      kind: room.isSpaceRoom() ? 'space' : direct ? 'dm' : 'room',
+    }),
+    kind: 'message',
   });
 }
 

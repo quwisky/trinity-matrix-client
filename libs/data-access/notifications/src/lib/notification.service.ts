@@ -23,18 +23,32 @@ import {
 } from '@trinity/data-access/matrix-client';
 import { injectHostAppName } from '@trinity/runtime/host';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { RoomEncryptionFlags, spoilerLabelOf } from '@trinity/util/matrix';
+import {
+  RoomEncryptionFlags,
+  spoilerLabelOf,
+  validReplacement,
+} from '@trinity/util/matrix';
 import {
   LEGACY_NOTIFICATION_SOUND_EVENT,
   NOTIFICATION_SOUND_EVENT,
   NotificationSoundService,
 } from './notification-sound.service';
 import { copyLegacyAccountData } from './legacy-account-data';
-import { Observable, Subscriber, Subscription, take, timeout } from 'rxjs';
 import {
+  Observable,
+  Subscriber,
+  Subscription,
+  take,
+  timeout,
+  identity,
+} from 'rxjs';
+import {
+  callNotice,
   directRoomIds,
+  normalizeInvitation,
   normalizeNotificationEvent,
 } from './matrix-notification-event.adapter';
+import { textIsAuthentic } from './notification-authenticity';
 import type { NotificationRuntimeEvent } from './notification-intent';
 import { NotificationPolicy } from './notification-policy';
 import { NotificationPresenterService } from './notification-presenter.service';
@@ -54,7 +68,9 @@ import {
 } from './reaction-notification-settings.service';
 import { RoomNotificationsService } from './room-notifications.service';
 import type {
+  NotificationEvent,
   NotificationIntent,
+  NotificationPolicyDecision,
   ReactionNotificationEvent,
 } from './notification-intent';
 
@@ -70,6 +86,8 @@ interface AccountNotifier {
     data?: IRoomTimelineData,
   ) => void;
   readonly onDecrypted: (event: MatrixEvent) => void;
+  /** Every event the client receives; an invitation never reaches a timeline. */
+  readonly onEvent: (event: MatrixEvent) => void;
   readonly onSync: (
     state: SyncState,
     prevState?: SyncState | null,
@@ -300,11 +318,13 @@ export class NotificationService {
     }
   }
 
-  private preparePresentation(): void {
+  private preparePresentation(userActivated = false): void {
     if (this.presentationPreparing || !this.connection) return;
     this.presentationPreparing = true;
     this.health.begin();
     const connection = this.connection;
+    // A permission that was not granted leaves its activation listener behind.
+    this.presentationConnection.unsubscribe();
     this.presentationConnection = new Subscription();
     connection.add(this.presentationConnection);
     this.presentationConnection.add(
@@ -342,8 +362,9 @@ export class NotificationService {
             );
             this.presentationConnection.add(
               this.presenter
-                .requestPermission()
-                .pipe(take(1), timeout(10_000))
+                .requestPermission({ userActivated })
+                // A prompt the person opened stays open until they answer it.
+                .pipe(userActivated ? identity : timeout({ first: 10_000 }))
                 .subscribe({
                   next: (outcome) => {
                     this.presentationPreparing = false;
@@ -353,6 +374,10 @@ export class NotificationService {
                         outcome.kind === 'rejected' &&
                         outcome.diagnostic.code ===
                           'notification-permission-denied';
+                      const undecided =
+                        outcome.kind === 'rejected' &&
+                        outcome.diagnostic.code ===
+                          'notification-permission-undecided';
                       const unsupported =
                         outcome.kind === 'unavailable' &&
                         (outcome.reason === 'not-supported' ||
@@ -367,7 +392,9 @@ export class NotificationService {
                           ? 'notification-presentation-disabled'
                           : unsupported
                             ? 'notification-presentation-unsupported'
-                            : 'notification-presentation-unavailable',
+                            : undecided
+                              ? 'notification-permission-undecided'
+                              : 'notification-presentation-unavailable',
                         denied || unsupported ? 'acknowledged' : 'failed',
                         true,
                       );
@@ -422,6 +449,13 @@ export class NotificationService {
     // A room counts as encrypted by its state OR by the crypto store. The store's answer is
     // async, so ask it once per room up front; a room first seen later is covered next sync.
     const encryption = new RoomEncryptionFlags();
+    // Filled with the invitations already waiting: the server may send them again later.
+    const invitedRooms = new Set(
+      client
+        .getRooms()
+        .filter((room) => room.getMyMembership() === 'invite')
+        .map(({ roomId }) => roomId),
+    );
     const reactions = new ReactionNotificationBatch({
       accountId: userId,
       client,
@@ -497,6 +531,18 @@ export class NotificationService {
           /* a notification failure is non-fatal */
         }
       },
+      onEvent: (event): void => {
+        try {
+          if (
+            event.getType() === EventType.RoomMember &&
+            event.getStateKey() === userId
+          ) {
+            this.onOwnMembership(userId, client, event, invitedRooms);
+          }
+        } catch {
+          /* a notification failure is non-fatal */
+        }
+      },
       onDecrypted: (event): void => {
         // Also runs inside the SDK's emit loop — never let a throw escape.
         try {
@@ -536,6 +582,7 @@ export class NotificationService {
     notifier.client.on(ClientEvent.Sync, notifier.onSync);
     notifier.client.on(RoomEvent.Timeline, notifier.onTimeline);
     notifier.client.on(MatrixEventEvent.Decrypted, notifier.onDecrypted);
+    notifier.client.on(ClientEvent.Event, notifier.onEvent);
   }
 
   private detach(notifier: AccountNotifier): void {
@@ -543,6 +590,7 @@ export class NotificationService {
     notifier.client.off(ClientEvent.Sync, notifier.onSync);
     notifier.client.off(RoomEvent.Timeline, notifier.onTimeline);
     notifier.client.off(MatrixEventEvent.Decrypted, notifier.onDecrypted);
+    notifier.client.off(ClientEvent.Event, notifier.onEvent);
   }
 
   private forgetAccount(userId: string): void {
@@ -585,26 +633,95 @@ export class NotificationService {
       directRoomIds(client).has(room.roomId),
     );
     const key = this.key(userId, normalized.eventId);
-    const decision = this.policy.decide({
-      event: normalized,
+    const notify =
+      client.getPushActionsForEvent(event, forceRecalculate)?.notify === true;
+    const decision = this.decide(
+      userId,
+      client,
+      normalized,
+      notify,
+      this.notified.has(key),
+    );
+    if (decision.kind === 'suppress') return;
+    this.notified.add(key);
+    this.evictOldest(this.notified, NotificationService.NOTIFIED_CAP);
+    const source = validReplacement(event) ?? event;
+    if (
+      normalized.body === null ||
+      callNotice(event) !== null ||
+      !source.isEncrypted()
+    ) {
+      this.presentIntent(decision.intent);
+      return;
+    }
+    void textIsAuthentic(client, source)
+      .catch(() => false)
+      .then((authentic) => {
+        // The message may be deleted, or the account gone, by the time crypto answers.
+        if (
+          event.isRedacted() ||
+          this.notifiers.get(userId)?.client !== client
+        ) {
+          return;
+        }
+        const checked = this.decide(
+          userId,
+          client,
+          authentic ? normalized : { ...normalized, body: null },
+          notify,
+        );
+        if (checked.kind === 'present') this.presentIntent(checked.intent);
+      })
+      .catch(() => undefined); // a notification failure is non-fatal
+  }
+
+  /** Notifies of an invitation; any other membership of ours lets a later one notify again. */
+  private onOwnMembership(
+    userId: string,
+    client: MatrixClient,
+    event: MatrixEvent,
+    invitedRooms: Set<string>,
+  ): void {
+    const roomId = event.getRoomId() ?? '';
+    const room = client.getRoom(roomId);
+    // The room, not the event: a catch-up can bring an invitation together with its answer.
+    if (room?.getMyMembership() !== 'invite') {
+      invitedRooms.delete(roomId);
+      return;
+    }
+    if (event.getContent()['membership'] !== 'invite') return;
+    const known = invitedRooms.has(roomId);
+    invitedRooms.add(roomId);
+    // Until the whole room list has arrived, an invitation may have been waiting for days.
+    if (known || !this.matrix.serverSynced(userId)) return;
+    if (client.isUserIgnored?.(event.getSender() ?? '') === true) return;
+    const decision = this.decide(
+      userId,
+      client,
+      normalizeInvitation(userId, event, room, this.translate),
+      client.getPushActionsForEvent(event)?.notify === true,
+    );
+    if (decision.kind === 'present') this.presentIntent(decision.intent);
+  }
+
+  private decide(
+    userId: string,
+    client: MatrixClient,
+    event: NotificationEvent,
+    notify: boolean,
+    duplicate = false,
+  ): NotificationPolicyDecision {
+    return this.policy.decide({
+      event,
       viewerId: client.getUserId() ?? userId,
-      rules: {
-        notify:
-          client.getPushActionsForEvent(event, forceRecalculate)?.notify ===
-          true,
-        silent: !this.sound.isOn(userId),
-      },
+      rules: { notify, silent: !this.sound.isOn(userId) },
       visibility: this.visibility.snapshot(),
       backgroundDelivery: this.push.backgroundDeliveryFor(userId),
-      duplicate: this.notified.has(key),
+      duplicate,
       textMode: this.text?.mode() ?? 'show',
       appName: this.appName,
       translate: this.translate,
     });
-    if (decision.kind === 'suppress') return;
-    this.notified.add(key);
-    this.evictOldest(this.notified, NotificationService.NOTIFIED_CAP);
-    this.presentIntent(decision.intent);
   }
 
   private presentReaction(
@@ -615,17 +732,7 @@ export class NotificationService {
     if (!this.reactionAllowed(userId, client, event.roomId, event.senderId)) {
       return;
     }
-    const decision = this.policy.decide({
-      event,
-      viewerId: client.getUserId() ?? userId,
-      rules: { notify: true, silent: !this.sound.isOn(userId) },
-      visibility: this.visibility.snapshot(),
-      backgroundDelivery: this.push.backgroundDeliveryFor(userId),
-      duplicate: false,
-      textMode: this.text?.mode() ?? 'show',
-      appName: this.appName,
-      translate: this.translate,
-    });
+    const decision = this.decide(userId, client, event, true);
     if (decision.kind === 'suppress') return;
     this.presentIntent(decision.intent);
   }
@@ -694,7 +801,7 @@ export class NotificationService {
   ): Observable<CapabilityRecoveryOutcome> {
     return this.health.recover(context, generation, () => {
       this.releasePresentation();
-      this.preparePresentation();
+      this.preparePresentation(true);
     });
   }
 

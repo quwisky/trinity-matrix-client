@@ -405,6 +405,13 @@
           "consequence": "New-message alerts may not appear outside Trinity.",
           "fallback": "Messaging and Room notification settings remain usable.",
           "recovery": "Retry notifications"
+        },
+        "permission": {
+          "heading": "Notifications are not turned on",
+          "condition": "You have not allowed notifications for Trinity in this browser yet.",
+          "consequence": "New messages do not alert you outside Trinity.",
+          "fallback": "Messages still arrive here. To stop this reminder, block notifications for this site in your browser.",
+          "recovery": "Allow notifications"
         }
       },
       "push": {
@@ -572,6 +579,7 @@
     "unreadCount": "{count} unread",
     "someone": "Someone",
     "callStarted": "Call started",
+    "invited": "{kind, select, space {Invited you to a space} dm {Invited you to chat} other {Invited you to a room}}",
     "reacted": "{others, plural, =0 {{name}} one {{name} and # other} other {{name} and # others}} reacted {keys}",
     "yourMessage": "{hasBody, select, true {Your message: {body}} other {Your message}}",
     "messagesChannel": {

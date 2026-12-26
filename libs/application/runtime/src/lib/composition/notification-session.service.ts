@@ -2,11 +2,13 @@ import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { TrnToastService } from '@trinity/components/overlay';
 import { AppLockService } from '@trinity/data-access/app-lock';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   NativePushLifetime,
   NotificationService,
   PushHandoffService,
   WebPushService,
+  invitationEventId,
   type NativePushActivation,
   type NativePushLifetimeEvent,
   type NotificationDestination,
@@ -52,6 +54,7 @@ const TEXT_PRIVACY: Readonly<Record<NotificationTextMode, number>> = {
 @Injectable({ providedIn: 'root' })
 export class NotificationSessionService {
   private readonly transloco = inject(TranslocoService);
+  private readonly matrix = inject(MatrixClientService);
   private readonly notifications = inject(NotificationService);
   private readonly push = inject(NativePushLifetime);
   private readonly handoff = inject(PushHandoffService);
@@ -258,7 +261,11 @@ export class NotificationSessionService {
   }
 
   private open(destination: NotificationDestination): Observable<never> {
-    return this.openIntent({ kind: 'notification', ...destination });
+    const { eventId, ...room } = destination;
+    return this.openIntent({
+      kind: 'notification',
+      ...(eventId === invitationEventId(room.roomId) ? room : destination),
+    });
   }
 
   private openPush(activation: NativePushActivation): Observable<never> {
@@ -288,7 +295,7 @@ export class NotificationSessionService {
   private openTaps(): Observable<never> {
     return this.taps.pipe(
       switchMap((intent) =>
-        this.appLock.whenUnlocked().pipe(map(() => intent)),
+        this.appLock.whenUnlocked().pipe(map(() => this.invitationOr(intent))),
       ),
       concatMap((intent) =>
         this.navigation.navigate(intent).pipe(
@@ -303,6 +310,18 @@ export class NotificationSessionService {
         ),
       ),
     );
+  }
+
+  /** A room this account is only invited to can't be opened; its invitation is in the room list. */
+  private invitationOr(
+    intent: WorkspaceNavigationIntent,
+  ): WorkspaceNavigationIntent {
+    if (intent.kind !== 'notification' || !intent.accountId) return intent;
+    const { accountId, roomId } = intent;
+    const room = this.matrix.clientFor(accountId)?.getRoom(roomId);
+    return room?.getMyMembership() === 'invite'
+      ? { kind: 'account', accountId }
+      : intent;
   }
 
   private navigationIncident(

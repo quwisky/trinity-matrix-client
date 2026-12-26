@@ -166,6 +166,7 @@ const CAPABILITY_DIAGNOSTIC_REASONS = {
       'notification-presentation-disabled',
     ],
     problem: [
+      'notification-permission-undecided',
       'notification-presentation-unavailable',
       'notification-presentation-timeout',
       'notification-activation-ownership-released',
@@ -223,6 +224,14 @@ const CAPABILITY_DIAGNOSTIC_REASONS = {
   Readonly<Record<string, readonly CapabilityCondition[]>>
 >;
 
+/** Reasons whose remedy differs from the rest of their operation. */
+const REASON_COPY: Readonly<Record<string, CapabilityStatusCopy>> = {
+  'notification-permission-undecided': copy(
+    'notifications',
+    'notifications.permission',
+  ),
+};
+
 const UNKNOWN_COPY = copy('trinity', 'unknown');
 
 const UNKNOWN_SAFE_DIAGNOSTIC_REASON = 'unrecognized-capability-status';
@@ -242,7 +251,10 @@ export function capabilityStatusCopy(
       safeDiagnosticReason: UNKNOWN_SAFE_DIAGNOSTIC_REASON,
     };
   }
-  return { ...copy, safeDiagnosticReason: problem.code };
+  return {
+    ...(REASON_COPY[problem.code] ?? copy),
+    safeDiagnosticReason: problem.code,
+  };
 }
 
 function reasons(

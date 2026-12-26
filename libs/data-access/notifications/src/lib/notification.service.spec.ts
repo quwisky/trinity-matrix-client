@@ -9,8 +9,20 @@ import {
   type MatrixClient,
   type Room,
 } from 'matrix-js-sdk';
+import {
+  EventShieldColour,
+  EventShieldReason,
+} from 'matrix-js-sdk/lib/crypto-api';
 import { MockProvider, ngMocks } from 'ng-mocks';
-import { NEVER, Subject, Subscription, defer, lastValueFrom, of } from 'rxjs';
+import {
+  BehaviorSubject,
+  NEVER,
+  Subject,
+  Subscription,
+  defer,
+  lastValueFrom,
+  of,
+} from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationService } from './notification.service';
 import { PushService } from './push.service';
@@ -39,6 +51,7 @@ import {
   HostAuthenticationHandoffService,
   HostNotificationPresentationService,
   type HostCapabilitySupport,
+  type HostOperationOutcome,
 } from '@trinity/runtime/host';
 import { desktopBridgeFixture } from '@trinity/testing';
 import type { NotificationPresentationHealth } from './notification-health.models';
@@ -63,6 +76,24 @@ class MockNotification {
   }
 }
 
+/** Lets crypto answer whether an encrypted message is authentic. */
+const authenticityChecked = () => new Promise((resolve) => setTimeout(resolve));
+
+/** Crypto that finds nothing wrong with a message, unless told otherwise. */
+function fakeCrypto(
+  shieldColour = EventShieldColour.NONE,
+  shieldReason: EventShieldReason | null = null,
+  senderHasIdentity = true,
+) {
+  return {
+    isEncryptionEnabledInRoom: vi.fn().mockResolvedValue(false),
+    getEncryptionInfoForEvent: vi
+      .fn()
+      .mockResolvedValue({ shieldColour, shieldReason }),
+    userHasCrossSigningKeys: vi.fn().mockResolvedValue(senderHasIdentity),
+  };
+}
+
 /** A client shaped like the bits NotificationService reads, keyed to one account. */
 function fakeClient(userId: string, soundEnabled?: boolean) {
   return {
@@ -76,7 +107,7 @@ function fakeClient(userId: string, soundEnabled?: boolean) {
     getPushActionsForEvent: vi.fn(() => ({ notify: true, tweaks: {} })),
     getRoom: vi.fn(() => room),
     getRooms: vi.fn((): unknown[] => []),
-    getCrypto: vi.fn((): unknown => undefined),
+    getCrypto: vi.fn((): unknown => fakeCrypto()),
     getSyncState: vi.fn((): SyncState | null => SyncState.Prepared),
     getSyncStateData: vi.fn((): { fromCache?: boolean } | null => null),
     on: vi.fn(),
@@ -113,6 +144,8 @@ function setup(
   const accountIds = signal<readonly string[]>(accounts);
   const activeUserId = signal<string | null>(active);
   const timeline = { openRoomId: null as string | null };
+  // Whether the whole room list has arrived from the homeserver.
+  const synced = { current: true };
   TestBed.configureTestingModule({
     providers: [
       provideI18nTesting(),
@@ -131,6 +164,7 @@ function setup(
         activeUserId: activeUserId.asReadonly(),
         clientFor: (id: string) =>
           (clients.get(id) as unknown as MatrixClient) ?? null,
+        serverSynced: () => synced.current,
       }),
       {
         provide: NOTIFICATION_VISIBILITY,
@@ -197,6 +231,7 @@ function setup(
     // connect() and flush the reconcile effect via ApplicationRef.tick().
     accountIds,
     timeline,
+    synced,
     activations,
     health,
     healthFacts,
@@ -314,6 +349,7 @@ function event(
 const room = {
   roomId: '!r:hs',
   name: 'General',
+  getMyMembership: () => 'join',
   hasEncryptionStateEvent: () => false,
 };
 const live = { liveEvent: true };
@@ -397,13 +433,17 @@ describe('NotificationService', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('attaches a timeline listener after permission is granted', async () => {
+  it('asks for permission from the click, then attaches a timeline listener', async () => {
     MockNotification.permission = 'default';
-    const { svc, client } = setup();
+    const { svc, client, healthFacts } = setup();
 
     svc.connect();
+    expect(MockNotification.requestPermission).not.toHaveBeenCalled();
+    const { context, generation } = healthFacts.at(-1)!;
+    svc.recoverPresentation(context, generation).subscribe();
 
-    expect(MockNotification.requestPermission).toHaveBeenCalled();
+    // Synchronously, while the click still counts.
+    expect(MockNotification.requestPermission).toHaveBeenCalledOnce();
     await vi.waitFor(() =>
       expect(client.on).toHaveBeenCalledWith(
         RoomEvent.Timeline,
@@ -750,7 +790,7 @@ describe('NotificationService', () => {
       expect(MockNotification.instances).toHaveLength(2);
     });
 
-    it('judges an encrypted message by the batch it came in, not by its decryption', () => {
+    it('judges an encrypted message by the batch it came in, not by its decryption', async () => {
       const { client, sync, deliver } = connected();
 
       vi.advanceTimersByTime(10 * MINUTE);
@@ -767,6 +807,7 @@ describe('NotificationService', () => {
       decryptedHandler(client)(
         event({ id: '$recent', decrypted: true, age: 30 * SECOND }),
       );
+      await vi.advanceTimersByTimeAsync(0);
       expect(MockNotification.instances).toHaveLength(1);
     });
 
@@ -1113,7 +1154,7 @@ describe('NotificationService', () => {
     expect(health.at(-1)).toBe('notification-presentation-ready');
     // The account-data copy stays bound across the release; delivery binds Sync +
     // Timeline + Decrypted on each of the two attaches.
-    expect(client.on).toHaveBeenCalledTimes(7);
+    expect(client.on).toHaveBeenCalledTimes(9);
   });
 
   it('reports disabled permission without attaching or ending the session', () => {
@@ -1135,6 +1176,99 @@ describe('NotificationService', () => {
     expect(health.at(-1)).toBe('notification-presentation-disabled');
     // Only the permission-independent retired account-data copy is bound.
     expect(boundEvents(client)).toEqual([ClientEvent.AccountData]);
+  });
+
+  it('offers an undecided permission as a recovery that asks from the click', async () => {
+    let answer: HostOperationOutcome = {
+      kind: 'rejected',
+      diagnostic: { code: 'notification-permission-undecided' },
+    };
+    const requestPermission = vi.fn(() => of(answer));
+    const { svc, client, health, healthFacts } = setup({
+      hostNotifications: {
+        support: () => of({ kind: 'supported' as const }),
+        activated: NEVER,
+        requestPermission,
+        present: () => of({ kind: 'completed' as const }),
+      },
+    });
+
+    svc.connect();
+
+    expect(requestPermission).toHaveBeenLastCalledWith({
+      userActivated: false,
+    });
+    const undecided = healthFacts.at(-1)!;
+    expect(undecided).toMatchObject({
+      condition: 'degraded',
+      code: 'notification-permission-undecided',
+    });
+
+    answer = { kind: 'completed' };
+    await expect(
+      lastValueFrom(
+        svc.recoverPresentation(undecided.context, undecided.generation),
+      ),
+    ).resolves.toEqual({ kind: 'success' });
+    expect(requestPermission).toHaveBeenLastCalledWith({ userActivated: true });
+    expect(health.at(-1)).toBe('notification-presentation-ready');
+    expect(boundEvents(client)).toContain(RoomEvent.Timeline);
+  });
+
+  it('starts delivering when an undecided permission is granted elsewhere', () => {
+    const outcomes = new BehaviorSubject<HostOperationOutcome>({
+      kind: 'rejected',
+      diagnostic: { code: 'notification-permission-undecided' },
+    });
+    const { svc, client, health } = setup({
+      hostNotifications: {
+        support: () => of({ kind: 'supported' as const }),
+        activated: NEVER,
+        requestPermission: () => outcomes,
+        present: () => of({ kind: 'completed' as const }),
+      },
+    });
+    svc.connect();
+
+    outcomes.next({ kind: 'completed' });
+
+    expect(health.at(-1)).toBe('notification-presentation-ready');
+    expect(boundEvents(client)).toContain(RoomEvent.Timeline);
+  });
+
+  it('waits for the answer to a prompt the person opened', () => {
+    vi.useFakeTimers();
+    try {
+      const prompt = new Subject<HostOperationOutcome>();
+      const { svc, health, healthFacts } = setup({
+        hostNotifications: {
+          support: () => of({ kind: 'supported' as const }),
+          activated: NEVER,
+          requestPermission: ({ userActivated }) =>
+            userActivated
+              ? prompt
+              : of({
+                  kind: 'rejected' as const,
+                  diagnostic: { code: 'notification-permission-undecided' },
+                }),
+          present: () => of({ kind: 'completed' as const }),
+        },
+      });
+      svc.connect();
+      const undecided = healthFacts.at(-1)!;
+      svc
+        .recoverPresentation(undecided.context, undecided.generation)
+        .subscribe();
+
+      vi.advanceTimersByTime(60_000);
+      expect(health.at(-1)).toBe('notification-permission-undecided');
+      expect(healthFacts.at(-1)?.condition).toBe('waiting-for-precondition');
+
+      prompt.next({ kind: 'completed' });
+      expect(health.at(-1)).toBe('notification-presentation-ready');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports a presenter rejection as an incident while keeping activation delivery alive', () => {
@@ -1180,7 +1314,7 @@ describe('NotificationService', () => {
       );
     });
 
-    it('does not notify on the ciphertext timeline emit, only on decrypt', () => {
+    it('does not notify on the ciphertext timeline emit, only on decrypt', async () => {
       const { svc, client } = setup();
       svc.connect();
       const enc = event({ id: '$e1', encrypted: true });
@@ -1191,6 +1325,7 @@ describe('NotificationService', () => {
 
       // Now it decrypts — notify, recalculating push rules on the cleartext.
       decryptedHandler(client)(event({ id: '$e1', decrypted: true }));
+      await authenticityChecked();
       expect(MockNotification.instances).toHaveLength(1);
       expect(client.getPushActionsForEvent).toHaveBeenCalledWith(
         expect.anything(),
@@ -1329,7 +1464,7 @@ describe('NotificationService', () => {
       });
     });
 
-    it('still previews a decrypted message in an encrypted room', () => {
+    it('still previews a decrypted message in an encrypted room', async () => {
       const { svc, client } = setup();
       svc.connect();
       const encryptedRoom = { ...room, hasEncryptionStateEvent: () => true };
@@ -1346,13 +1481,14 @@ describe('NotificationService', () => {
         event({ id: '$e5', decrypted: true, body: 'sealed hello' }),
       );
 
+      await authenticityChecked();
       expect(MockNotification.instances).toHaveLength(1);
       expect(MockNotification.instances[0].options).toMatchObject({
         body: 'sealed hello',
       });
     });
 
-    it('previews the original, not a plaintext edit, of a decrypted message in an encrypted room', () => {
+    it('previews the original, not a plaintext edit, of a decrypted message in an encrypted room', async () => {
       const { svc, client } = setup();
       svc.connect();
       const encryptedRoom = { ...room, hasEncryptionStateEvent: () => true };
@@ -1374,12 +1510,13 @@ describe('NotificationService', () => {
         }),
       );
 
+      await authenticityChecked();
       expect(MockNotification.instances[0].options).toMatchObject({
         body: 'sealed hello',
       });
     });
 
-    it('previews an encrypted edit of a decrypted message in an encrypted room', () => {
+    it('previews an encrypted edit of a decrypted message in an encrypted room', async () => {
       const { svc, client } = setup();
       svc.connect();
       const encryptedRoom = { ...room, hasEncryptionStateEvent: () => true };
@@ -1405,12 +1542,148 @@ describe('NotificationService', () => {
         }),
       );
 
+      await authenticityChecked();
       expect(MockNotification.instances[0].options).toMatchObject({
         body: 'sealed edit',
       });
     });
 
-    it('notifies a decrypted event at most once', () => {
+    describe('a message whose sender is in doubt', () => {
+      const { NONE, GREY, RED } = EventShieldColour;
+      const deliver = (
+        crypto: unknown,
+        decrypted: Partial<ReturnType<typeof event>> = {},
+      ) => {
+        const { svc, client } = setup();
+        svc.connect();
+        client.getCrypto.mockReturnValue(crypto);
+        const encryptedRoom = { ...room, hasEncryptionStateEvent: () => true };
+        client.getRoom.mockReturnValue(encryptedRoom);
+        timelineHandler(client)(
+          event({ id: '$doubt', encrypted: true }),
+          encryptedRoom,
+          false,
+          false,
+          live,
+        );
+        decryptedHandler(client)({
+          ...event({ id: '$doubt', decrypted: true, body: 'wire the money' }),
+          ...decrypted,
+        } as ReturnType<typeof event>);
+      };
+      const shown = async () => {
+        await vi.waitFor(() =>
+          expect(MockNotification.instances).toHaveLength(1),
+        );
+        return MockNotification.instances[0].options?.body;
+      };
+
+      it.each([
+        ['nothing', NONE, null, true, 'wire the money'],
+        ['its sender', RED, 'MISMATCHED_SENDER', true, 'New message'],
+        [
+          'a replaced identity',
+          RED,
+          'VERIFICATION_VIOLATION',
+          true,
+          'New message',
+        ],
+        [
+          'a device its owner did not sign',
+          RED,
+          'UNSIGNED_DEVICE',
+          true,
+          'New message',
+        ],
+        // An owner without cross-signing has nothing to sign a device with.
+        [
+          'a device of an owner who cannot sign',
+          RED,
+          'UNSIGNED_DEVICE',
+          false,
+          'wire the money',
+        ],
+        [
+          'who sent it',
+          GREY,
+          'AUTHENTICITY_NOT_GUARANTEED',
+          true,
+          'New message',
+        ],
+      ] as const)(
+        'when crypto doubts %s',
+        async (_doubt, colour, reason, senderHasIdentity, body) => {
+          deliver(
+            fakeCrypto(
+              colour,
+              reason && EventShieldReason[reason],
+              senderHasIdentity,
+            ),
+          );
+
+          expect(await shown()).toBe(body);
+        },
+      );
+
+      it('shows no text when crypto cannot answer', async () => {
+        deliver({
+          ...fakeCrypto(),
+          getEncryptionInfoForEvent: () => Promise.reject(new Error('store')),
+        });
+
+        expect(await shown()).toBe('New message');
+      });
+
+      it('shows nothing for a message deleted while it was checked', async () => {
+        let redacted = false;
+        const crypto = fakeCrypto();
+        crypto.getEncryptionInfoForEvent.mockImplementation(async () => {
+          redacted = true;
+          return { shieldColour: NONE, shieldReason: null };
+        });
+
+        deliver(crypto, { isRedacted: () => redacted });
+        await authenticityChecked();
+
+        expect(crypto.getEncryptionInfoForEvent).toHaveBeenCalledOnce();
+        expect(MockNotification.instances).toHaveLength(0);
+      });
+
+      it('shows nothing for an account that was removed while it was checked', async () => {
+        const { svc, client } = setup();
+        svc.connect();
+        timelineHandler(client)(
+          event({ id: '$gone', encrypted: true }),
+          room,
+          false,
+          false,
+          live,
+        );
+        decryptedHandler(client)(event({ id: '$gone', decrypted: true }));
+        svc.disconnect();
+        await authenticityChecked();
+
+        expect(MockNotification.instances).toHaveLength(0);
+      });
+
+      it('checks the edit whose text it shows', async () => {
+        const crypto = fakeCrypto();
+        const edited = event({
+          id: '$doubt',
+          decrypted: true,
+          editedBy: { sender: '@alice:hs', body: 'edited', encrypted: true },
+        });
+
+        deliver(crypto, edited);
+
+        expect(await shown()).toBe('edited');
+        expect(
+          crypto.getEncryptionInfoForEvent,
+        ).toHaveBeenCalledExactlyOnceWith(edited.replacingEvent());
+      });
+    });
+
+    it('notifies a decrypted event at most once', async () => {
       const { svc, client } = setup();
       svc.connect();
       const enc = event({ id: '$e3', encrypted: true });
@@ -1420,7 +1693,173 @@ describe('NotificationService', () => {
       // A re-decrypt (e.g. retry) must not double-notify.
       decryptedHandler(client)(event({ id: '$e3', decrypted: true }));
 
+      await authenticityChecked();
       expect(MockNotification.instances).toHaveLength(1);
+    });
+  });
+
+  describe('an invitation', () => {
+    const member = (membership: string, over: Record<string, unknown> = {}) =>
+      new MatrixEvent({
+        type: 'm.room.member',
+        state_key: '@me:hs',
+        sender: '@alice:hs',
+        room_id: '!r:hs',
+        content: { membership },
+        ...over,
+      });
+    const invited = (over: Record<string, unknown> = {}) => ({
+      ...room,
+      getMember: () => ({ name: 'Alice' }),
+      getMyMembership: () => 'invite',
+      isSpaceRoom: () => false,
+      ...over,
+    });
+    const start = (roomOver: Record<string, unknown> = {}) => {
+      const run = setup();
+      run.svc.connect();
+      run.client.getRoom.mockReturnValue(invited(roomOver) as never);
+      const call = run.client.on.mock.calls.find(
+        (c) => c[0] === ClientEvent.Event,
+      );
+      return { ...run, receive: call?.[1] as (event: MatrixEvent) => void };
+    };
+
+    it.each([
+      ['a room', {}, {}, 'Alice · General', 'Invited you to a room'],
+      [
+        'a space',
+        { isSpaceRoom: () => true },
+        {},
+        'Alice · General',
+        'Invited you to a space',
+      ],
+      [
+        'a direct chat',
+        { name: 'Alice' },
+        { is_direct: true },
+        'Alice',
+        'Invited you to chat',
+      ],
+    ])(
+      'to %s raises a notification',
+      (_kind, roomOver, content, title, body) => {
+        const { receive, activations } = start(roomOver);
+
+        receive(
+          member('invite', { content: { membership: 'invite', ...content } }),
+        );
+
+        expect(MockNotification.instances).toHaveLength(1);
+        expect(MockNotification.instances[0]).toMatchObject({
+          title,
+          options: { body },
+        });
+        expect(activations).toEqual([]);
+      },
+    );
+
+    it('notifies once, and again after it was answered', () => {
+      let membership = 'invite';
+      const { receive } = start({ getMyMembership: () => membership });
+
+      receive(member('invite'));
+      receive(member('invite'));
+      expect(MockNotification.instances).toHaveLength(1);
+
+      membership = 'leave';
+      receive(member('leave'));
+      membership = 'invite';
+      receive(member('invite'));
+      expect(MockNotification.instances).toHaveLength(2);
+    });
+
+    it.each([
+      ['someone else', { state_key: '@bob:hs' }],
+      [
+        'another part of the room, its name',
+        { type: 'm.room.name', state_key: '' },
+      ],
+    ])('ignores the event of %s', (_who, over) => {
+      const { receive } = start();
+
+      receive(member('invite', over));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet when the rule is off', () => {
+      const { receive, client } = start();
+      client.getPushActionsForEvent.mockReturnValue({
+        notify: false,
+        tweaks: {},
+      });
+
+      receive(member('invite'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet for a person the account ignores', () => {
+      const { receive, client } = start();
+      Object.assign(client, {
+        isUserIgnored: (id: string) => id === '@alice:hs',
+      });
+
+      receive(member('invite'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet for one that was already answered elsewhere', () => {
+      const { receive } = start({ getMyMembership: () => 'join' });
+
+      receive(member('invite'));
+      receive(member('join'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet for one that was already waiting at the start, also when it is sent again', () => {
+      const { receive, synced } = start();
+      synced.current = false;
+      receive(member('invite'));
+
+      synced.current = true;
+      receive(member('invite'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet for one from before notifications were on, when it is sent again', () => {
+      const { svc, client } = setup();
+      client.getRooms.mockReturnValue([invited()]);
+      client.getRoom.mockReturnValue(invited() as never);
+      svc.connect();
+      const call = client.on.mock.calls.find((c) => c[0] === ClientEvent.Event);
+
+      (call?.[1] as (event: MatrixEvent) => void)(member('invite'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('remembers one after many message notifications', () => {
+      const { receive, client } = start();
+      receive(member('invite'));
+      for (let i = 0; i <= 500; i++) {
+        timelineHandler(client)(
+          event({ id: `$m${i}` }),
+          room,
+          false,
+          false,
+          live,
+        );
+      }
+      MockNotification.instances = [];
+
+      receive(member('invite'));
+
+      expect(MockNotification.instances).toHaveLength(0);
     });
   });
 
@@ -1772,7 +2211,7 @@ describe('NotificationService', () => {
         RoomEvent.Timeline,
         expect.any(Function),
       );
-      expect(fresh.on).toHaveBeenCalledTimes(4); // AccountData copy + Sync + Timeline + Decrypted
+      expect(fresh.on).toHaveBeenCalledTimes(5); // AccountData copy + Sync + Timeline + Decrypted + Event
 
       timelineHandler(fresh)(event(), room, false, false, live);
 
@@ -1797,21 +2236,24 @@ describe('NotificationService', () => {
       accountIds.set(['@next:hs']);
       TestBed.inject(ApplicationRef).tick();
 
-      expect(next.on).toHaveBeenCalledTimes(4);
+      expect(next.on).toHaveBeenCalledTimes(5);
     });
 
-    it('does not negotiate Web permission until the session has an account', () => {
+    it('does not offer Web permission until the session has an account', () => {
       MockNotification.permission = 'default';
-      const { svc, clients, accountIds } = setup({ accounts: [], active: '' });
+      const { svc, clients, accountIds, health } = setup({
+        accounts: [],
+        active: '',
+      });
 
       svc.connect();
-      expect(MockNotification.requestPermission).not.toHaveBeenCalled();
+      expect(health.at(-1)).toBe('notification-presentation-not-demanded');
 
       clients.set('@next:hs', fakeClient('@next:hs'));
       accountIds.set(['@next:hs']);
       TestBed.inject(ApplicationRef).tick();
 
-      expect(MockNotification.requestPermission).toHaveBeenCalledOnce();
+      expect(health.at(-1)).toBe('notification-permission-undecided');
     });
 
     it('skips a warm-starting account with no client yet, attaching once it appears', () => {
@@ -1833,7 +2275,7 @@ describe('NotificationService', () => {
       TestBed.inject(ApplicationRef).tick();
 
       // Attached exactly once: the account-data copy + Sync + Timeline + Decrypted.
-      expect(bg.on).toHaveBeenCalledTimes(4);
+      expect(bg.on).toHaveBeenCalledTimes(5);
       expect(bg.on).toHaveBeenCalledWith(
         RoomEvent.Timeline,
         expect.any(Function),

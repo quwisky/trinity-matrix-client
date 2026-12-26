@@ -164,6 +164,15 @@ that message. On a phone, the back arrow returns you to the same tab and place i
 
 Votes in polls and live-location updates don't alert you on your phone, unless **Notification text** is set to **Always hide**: then Trinity reads nothing in a notification and can't tell them from messages.
 
+When Trinity can't be sure who sent an encrypted message, its notification says **New message**
+instead of the text. The message itself has a warning mark in the conversation.
+
+In a browser, Trinity asks before it shows notifications: choose **Allow notifications** in
+**System status**. If you blocked them, allow them for the site in your browser's settings.
+
+An invitation raises a notification too, unless **When I'm invited to a room** is off in
+**Settings › Notifications**. Choose it to open the room list, where you can accept the invitation.
+
 The inbox refreshes when you open it and when you choose its refresh button, not while it's open.
 
 **Settings › Notifications** has two switches. They apply to every account on this device, and

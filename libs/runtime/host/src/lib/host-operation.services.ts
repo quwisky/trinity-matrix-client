@@ -244,9 +244,14 @@ export class HostNotificationPresentationService {
 
   readonly activated = defer(() => this.adapter?.activated ?? EMPTY);
 
-  requestPermission(): Observable<HostOperationOutcome> {
+  requestPermission(
+    request: Parameters<
+      HostNotificationPresentationOperation['requestPermission']
+    >[0],
+  ): Observable<HostOperationOutcome> {
     return (
-      this.adapter?.requestPermission() ?? defer(() => of(unavailableOutcome()))
+      this.adapter?.requestPermission(request) ??
+      defer(() => of(unavailableOutcome()))
     );
   }
 
