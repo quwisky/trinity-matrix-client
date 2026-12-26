@@ -26,6 +26,7 @@ interface Fake {
   ts?: number;
   age?: number;
   failed?: boolean;
+  clear?: boolean;
 }
 const ev = (f: Fake) => ({
   getType: () => f.type,
@@ -37,6 +38,7 @@ const ev = (f: Fake) => ({
   getTs: () => f.ts ?? NOW,
   getLocalAge: () => f.age ?? 0,
   isDecryptionFailure: () => f.failed === true,
+  isEncrypted: () => !f.clear,
 });
 const ringEv = (over: Partial<Fake> = {}, content = {}): Fake => ({
   type: RING,
@@ -68,13 +70,18 @@ function makeClient() {
   const sticky: unknown[] = [];
   const room = Object.assign(new EventEmitter(), {
     getJoinedMemberCount: () => 2,
+    roomId: '!dm:hs',
     getMember: () => ({ name: 'Bob' }),
+    hasEncryptionStateEvent: () => false,
     getLiveTimeline: () => ({
       getState: () => ({ getStateEvents: () => members }),
     }),
     _unstable_getStickyEvents: () => sticky,
   });
+  const isEncryptionEnabledInRoom = vi.fn().mockResolvedValue(true);
   const client = Object.assign(bus, {
+    isEncryptionEnabledInRoom,
+    getCrypto: () => ({ isEncryptionEnabledInRoom }),
     members,
     sticky,
     room,
@@ -137,6 +144,49 @@ describe('CallRingService', () => {
       callerName: 'Bob',
       video: true,
       expiresAt: NOW + 30_000,
+    });
+  });
+
+  describe('an event that arrived unencrypted', () => {
+    const INVITE = {
+      type: 'm.call.invite',
+      content: { call_id: 'c', lifetime: 60_000 },
+    };
+
+    it.each([
+      ['ring', {}],
+      ['call invite', INVITE],
+    ])('does not ring in an encrypted chat (%s)', async (_kind, over) => {
+      const c = clients['@me:hs'];
+
+      live(c, ringEv({ clear: true, ...over }));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(c.isEncryptionEnabledInRoom).toHaveBeenCalled();
+      expect(service.incomingRing()).toBeNull();
+      expect(legacyRuntimeFor).not.toHaveBeenCalled();
+    });
+
+    it('rings in a chat that is not encrypted', async () => {
+      const c = clients['@me:hs'];
+      c.isEncryptionEnabledInRoom.mockResolvedValue(false);
+
+      live(c, ringEv({ clear: true }));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(service.incomingRing()?.id).toBe('$ring');
+    });
+
+    it('does not ring once its account is gone', async () => {
+      const c = clients['@me:hs'];
+      c.isEncryptionEnabledInRoom.mockResolvedValue(false);
+
+      live(c, ringEv({ clear: true }));
+      accountIds.set([]);
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(service.incomingRing()).toBeNull();
     });
   });
 

@@ -1,4 +1,5 @@
 import {
+  ClientEvent,
   createClient,
   MatrixEvent,
   Room,
@@ -86,6 +87,66 @@ describe('attachLegacyCalls', () => {
     runtime.feed([invite]);
 
     expect(evaluate).toHaveBeenCalledWith([invite]);
+  });
+
+  describe('a call event that arrived unencrypted', () => {
+    const event = (type: string, json = {}) =>
+      new MatrixEvent({
+        type,
+        room_id: '!r:hs',
+        sender: '@them:hs',
+        content: { call_id: 'c', version: 1, lifetime: 60_000 },
+        ...json,
+      });
+
+    async function handledIn(encrypted: boolean, events: MatrixEvent[]) {
+      const room = new Room('!r:hs', client, '@me:hs');
+      client.store.storeRoom(room);
+      vi.spyOn(client, 'getCrypto').mockReturnValue({
+        isEncryptionEnabledInRoom: async () => encrypted,
+      } as unknown as ReturnType<MatrixClient['getCrypto']>);
+      vi.spyOn(client, 'decryptEventIfNeeded').mockResolvedValue(undefined);
+      const runtime = attachLegacyCalls(client);
+      const handled = vi
+        .spyOn(client.callEventHandler!, 'handleCallEvent')
+        .mockResolvedValue(undefined);
+
+      runtime.feed(events);
+      await client.callEventHandler!['eventBufferPromiseChain'];
+
+      return handled.mock.calls.map(([handledEvent]) => handledEvent);
+    }
+
+    it('never reaches the call code in an encrypted room', async () => {
+      // An encrypted event keeps its wire type after it is decrypted.
+      const sealed = event('m.room.encrypted');
+      vi.spyOn(sealed, 'getType').mockReturnValue('m.call.invite');
+
+      expect(
+        await handledIn(true, [
+          event('m.call.invite'),
+          event('m.call.hangup', { state_key: '' }),
+          sealed,
+        ]),
+      ).toEqual([sealed]);
+    });
+
+    it('is handled in a room that is not encrypted', async () => {
+      const invite = event('m.call.invite');
+
+      expect(await handledIn(false, [invite])).toEqual([invite]);
+    });
+
+    it('is ignored when it was sent straight to this device', () => {
+      attachLegacyCalls(client);
+
+      client.emit(
+        ClientEvent.ToDeviceEvent,
+        event('m.call.invite', { room_id: '!r:hs' }),
+      );
+
+      expect(client.callEventHandler!.callEventBuffer).toEqual([]);
+    });
   });
 
   it('fails a call whose media is denied once it is placed', async () => {
