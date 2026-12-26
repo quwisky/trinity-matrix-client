@@ -127,7 +127,7 @@ const unavailableGrant = () =>
   ({ kind: 'unavailable', reason: 'host-rejected' }) as const;
 
 // Listen at preload load, before any page JS, and buffer URLs that arrive before the
-// renderer subscribes: main flushes a cold-start deep link on `did-finish-load`, which can
+// renderer subscribes: main flushes a cold-start deep link on `did-stop-loading`, which can
 // precede Angular's registration, and that URL would be lost.
 const buffered: string[] = [];
 let active: ((url: string) => void) | null = null;

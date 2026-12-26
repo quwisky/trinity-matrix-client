@@ -30,6 +30,7 @@ import {
   installPermissionPolicy,
   isSystemTitleBarActive,
 } from './window';
+import { deliverDeepLink } from './deep-link';
 import { watchRendererRecovery } from './renderer-recovery';
 import { readWindowPrefs, titleBarOptions } from './window-prefs';
 
@@ -627,6 +628,42 @@ describe('createWindow close requested by the page', () => {
     expect(channel).toBe('trinity:window:close');
     (listener as () => void)();
     expect(close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('createWindow deep links', () => {
+  it('delivers a link that started the app once the page has stopped loading', () => {
+    const url = 'dev.trinityproject.trinity.next:/sso-callback?code=abc';
+    // Electron reports `did-finish-load` while `isLoading()` is still true.
+    let loading = true;
+    const send = vi.fn();
+    const contents = {
+      ...fakeContents(),
+      send,
+      isLoading: () => loading,
+      ipc: { on: vi.fn() },
+    };
+    vi.mocked(BrowserWindow).mockImplementation(function () {
+      return fakeWindow({
+        webContents: contents,
+        isMinimized: () => false,
+        show: vi.fn(),
+        focus: vi.fn(),
+      });
+    } as never);
+    createWindow();
+    vi.mocked(app.isReady).mockReturnValue(true);
+    try {
+      deliverDeepLink(url);
+      contents.emit('did-finish-load');
+      expect(send).not.toHaveBeenCalled();
+
+      loading = false;
+      contents.emit('did-stop-loading');
+      expect(send).toHaveBeenCalledExactlyOnceWith('deep-link', url);
+    } finally {
+      vi.mocked(app.isReady).mockReturnValue(false);
+    }
   });
 });
 

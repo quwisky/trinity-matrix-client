@@ -22,6 +22,7 @@ import {
   DEEP_LINK_CHANNEL,
   deepLinkFromArgv,
   deliverDeepLink,
+  processDeepLinkQueue,
   registerDeepLinkProtocol,
 } from './deep-link';
 
@@ -97,6 +98,20 @@ describe('deliverDeepLink', () => {
     deliverDeepLink('dev.trinityproject.trinity.next:/sso-callback?code=abc'); // Trinity Next's
     deliverDeepLink(undefined);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('keeps a link that arrives while the page loads until it has loaded', () => {
+    const url = 'dev.trinityproject.trinity:/sso-callback?code=abc&state=xyz';
+    let loading = true;
+    getMainWindow.mockReturnValue({
+      webContents: { send, isLoading: () => loading },
+    });
+    deliverDeepLink(url);
+    expect(send).not.toHaveBeenCalled();
+
+    loading = false;
+    processDeepLinkQueue();
+    expect(send).toHaveBeenCalledExactlyOnceWith(DEEP_LINK_CHANNEL, url);
   });
 
   it('registers stable Trinity as the handler for its own scheme', () => {

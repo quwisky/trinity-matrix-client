@@ -208,8 +208,9 @@ export function createWindow(): void {
   // Release builds have no View › Reload; recover a crashed or hung renderer instead.
   watchRendererRecovery(mainWindow);
 
-  // Flush deep links buffered while the renderer could not receive them.
-  mainWindow.webContents.on('did-finish-load', () => processDeepLinkQueue());
+  // Flush deep links buffered while the renderer could not receive them. Not on
+  // `did-finish-load`: `isLoading()`, which the flush waits for, is still true there.
+  mainWindow.webContents.on('did-stop-loading', () => processDeepLinkQueue());
 
   mainWindow.once('ready-to-show', () => mainWindow?.show());
 
