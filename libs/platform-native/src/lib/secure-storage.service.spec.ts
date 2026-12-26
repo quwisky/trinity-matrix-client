@@ -201,7 +201,7 @@ describe('SecureStorageService', () => {
 
     it('says unavailable, not absent, when a desktop keychain fell back to the web store', async () => {
       // The keychain may hold the entry; it just cannot be reached this session.
-      desktopReading({ kind: 'present', value: 'v' }, false);
+      desktopReading({ kind: 'unavailable' }, false);
 
       expect(await service().read('missing')).toEqual({ kind: 'unavailable' });
     });
@@ -277,6 +277,19 @@ describe('SecureStorageService', () => {
 
       await s.set('matrix.accessToken:@me:hs', 'tok');
       expect(await s.storesUnprotectedSecrets()).toBe(true);
+    });
+
+    it('reads a secret the shell can open without its keychain, and warns until it is gone', async () => {
+      const token = 'matrix.accessToken:@me:hs';
+      desktop(false, undefined, { [token]: 'tok' });
+      const s = service();
+
+      expect(await s.read(token)).toEqual({ kind: 'present', value: 'tok' });
+      expect(await s.get(token)).toBe('tok');
+      expect(await s.storesUnprotectedSecrets()).toBe(true);
+
+      await s.remove(token);
+      expect(await s.storesUnprotectedSecrets()).toBe(false);
     });
 
     it('never reports the web store, where no keychain exists', async () => {

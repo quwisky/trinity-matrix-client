@@ -55,6 +55,8 @@ export interface SecureStorageBackend {
   readonly isSecure: boolean;
   /** The web store standing in for a keychain this host has but could not use. */
   readonly withoutKeychain: boolean;
+  /** Entries the keychain handed over although it was refused, so it does not protect them. */
+  readonly openedUnprotected?: ReadonlySet<string>;
   get(key: string): Promise<string | null>;
   read(key: string): Promise<SecureStorageRead>;
   set(key: string, value: string): Promise<void>;
@@ -79,34 +81,42 @@ const WEB_PREFIX = 'secure.';
  * defenses are the CSP (`script-src 'self'`, no inline) plus DOMPurify sanitization.
  *
  * `withoutKeychain` marks the fallback on a host that has a keychain it could not reach.
- * `keychain` is a desktop's: it cannot be opened, but it can say whether it holds an entry and
- * delete one. An older copy left there would win over the value stored here on the next launch
- * that opens it.
+ * `keychain` is a desktop's: it was refused, but it can say whether it holds an entry, delete
+ * one, and open one saved under Electron's fixed key. An older copy left there would win over
+ * the value stored here on the next launch that opens it.
  */
 function createWebBackend(
   withoutKeychain = false,
   keychain?: DesktopSecureStore,
 ): SecureStorageBackend {
-  const get = async (key: string): Promise<string | null> =>
-    (await Preferences.get({ key: WEB_PREFIX + key })).value ?? null;
+  const openedUnprotected = new Set<string>();
+  const read = async (key: string): Promise<SecureStorageRead> => {
+    const { value } = await Preferences.get({ key: WEB_PREFIX + key });
+    if (value !== null) return { kind: 'present', value };
+    if (!keychain) return ABSENT;
+    if (!keychain.read) return UNAVAILABLE;
+    const held = parseRead(await keychain.read(key));
+    if (held.kind === 'present') openedUnprotected.add(key);
+    return held;
+  };
   return {
     kind: 'web',
     isSecure: false,
     withoutKeychain,
-    get,
-    async read(key) {
-      const value = await get(key);
-      if (value !== null) return { kind: 'present', value };
-      if (!keychain) return ABSENT;
-      const held = keychain.read && parseRead(await keychain.read(key));
-      return held?.kind === 'absent' ? ABSENT : UNAVAILABLE;
+    openedUnprotected,
+    async get(key) {
+      const held = await read(key);
+      return held.kind === 'present' ? held.value : null;
     },
+    read,
     async set(key, value) {
       await keychain?.delete(key);
+      openedUnprotected.delete(key);
       await Preferences.set({ key: WEB_PREFIX + key, value });
     },
     async remove(key) {
       await keychain?.delete(key);
+      openedUnprotected.delete(key);
       await Preferences.remove({ key: WEB_PREFIX + key });
     },
   };
@@ -237,7 +247,8 @@ export class SecureStorageService {
     if (!getTrinityDesktopBridge() && !Capacitor.isNativePlatform()) {
       return false;
     }
-    await this.resolve().catch(() => undefined);
+    const backend = await this.resolve().catch(() => undefined);
+    if (backend?.openedUnprotected?.size) return true;
     const { keys } = await Preferences.keys();
     return keys.some((key) => key.startsWith(WEB_PREFIX));
   }

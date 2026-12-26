@@ -64,7 +64,7 @@ const PIN_UNREADABLE: HostUserPresenceSupport = {
   system: { kind: 'unavailable', reason: 'not-supported' },
   pin: { kind: 'unavailable', reason: 'secure-storage-unavailable' },
 };
-/** No PIN store: the web, or a desktop without usable encryption (Linux `basic_text`). */
+/** No PIN store: the web, or a desktop without usable encryption (Linux without a keyring). */
 const NO_PIN_STORE: HostUserPresenceSupport = {
   system: { kind: 'unavailable', reason: 'not-supported' },
   pin: { kind: 'unavailable', reason: 'not-supported' },

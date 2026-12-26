@@ -93,8 +93,13 @@ export class CryptoStoreKeyService {
       return stored.kind === 'absent' ? MISSING : UNAVAILABLE;
     }
     try {
-      if (await this.secure.isSecure()) {
-        return { kind: 'present', key: fromBase64(stored.value) };
+      const key = fromBase64(stored.value);
+      // A desktop shell can hand over a raw key without its keychain. A wrapped one is longer.
+      if (
+        (await this.secure.isSecure()) ||
+        key.byteLength === STORE_KEY_BYTES
+      ) {
+        return { kind: 'present', key };
       }
     } catch {
       return UNAVAILABLE;

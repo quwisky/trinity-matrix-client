@@ -54,6 +54,9 @@ function sealed(plain: string, prefix = CURRENT): string {
   ).toString('base64');
 }
 
+/** What Electron writes on Linux without a keyring, under a key that is the same everywhere. */
+const FIXED = 'v10';
+
 /** The plaintext of a fake ciphertext, in either format. */
 function unseal(cipher: Buffer): { result: string; shouldReEncrypt: boolean } {
   const text = cipher.toString();
@@ -67,19 +70,25 @@ function unseal(cipher: Buffer): { result: string; shouldReEncrypt: boolean } {
 }
 
 /** Async-only, so a call to a deprecated sync method fails the test. */
-function fakeSafeStorage(backend = 'gnome_libsecret') {
+function fakeSafeStorage(keyring = true) {
   return {
     isAsyncEncryptionAvailable: async () => {
       await yieldTurn();
       return true;
     },
-    getSelectedStorageBackend: () => backend,
     encryptStringAsync: async (plain: string) => {
       await yieldTurn();
-      return Buffer.from(`${CURRENT}${Buffer.from(plain).toString('base64')}`);
+      const tag = keyring ? CURRENT : FIXED;
+      return Buffer.from(`${tag}${Buffer.from(plain).toString('base64')}`);
     },
     decryptStringAsync: async (cipher: Buffer) => {
       await yieldTurn();
+      const text = cipher.toString();
+      if (text.startsWith(FIXED)) {
+        const body = Buffer.from(text.slice(FIXED.length), 'base64');
+        return { result: body.toString(), shouldReEncrypt: keyring };
+      }
+      if (!keyring) throw new Error('decrypt failed');
       return unseal(cipher);
     },
   };
@@ -214,7 +223,7 @@ describe('PinVerifier', () => {
   it('has no PIN store without real encryption, and refuses to set one', async () => {
     setPlatform('linux');
     const io = memoryIo();
-    const pins = verifier(io, fakeSafeStorage('basic_text'));
+    const pins = verifier(io, fakeSafeStorage(false));
     expect(await pins.status()).toEqual({ kind: 'not-supported' });
     await expect(pins.set('482913')).resolves.toBe('unavailable');
     await expect(pins.verify('482913')).resolves.toEqual({
@@ -239,10 +248,14 @@ describe('PinVerifier', () => {
       string,
       ReturnType<typeof fakeSafeStorage>,
     ])[] = [
-      ['Linux basic_text', fakeSafeStorage('basic_text')],
+      ['Linux without a keyring', fakeSafeStorage(false)],
       [
         'no encryption at all',
-        { ...fakeSafeStorage(), isAsyncEncryptionAvailable: async () => false },
+        {
+          ...fakeSafeStorage(),
+          isAsyncEncryptionAvailable: async () => false,
+          decryptStringAsync: () => Promise.reject(new Error('no key')),
+        },
       ],
     ];
 
@@ -280,6 +293,24 @@ describe('PinVerifier', () => {
         });
       },
     );
+  });
+
+  it('keeps a PIN saved under the fixed key working without a keyring, but sets no new one', async () => {
+    setPlatform('linux');
+    const io = memoryIo();
+    const safeStorage = fakeSafeStorage(false);
+    const cipher = await safeStorage.encryptStringAsync(
+      encodePinRecord(await createPinRecord('482913', FAST)),
+    );
+    io.files.set(file, cipher.toString('base64'));
+    const pins = verifier(io, safeStorage);
+
+    expect(await pins.status()).toMatchObject({ kind: 'ready', set: true });
+    await expect(pins.verify('135790')).resolves.toMatchObject({
+      kind: 'failed',
+    });
+    await expect(pins.verify('482913')).resolves.toEqual({ kind: 'verified' });
+    await expect(pins.set('135790')).resolves.toBe('unavailable');
   });
 
   it('answers verify with no PIN set as unavailable, never verified', async () => {

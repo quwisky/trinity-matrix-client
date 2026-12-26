@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SafeStorage } from 'electron';
 import {
   atomicWriteFile,
@@ -19,6 +19,8 @@ const FILE = '/virtual/trinity-secure-store.json';
 const LEGACY = 'enc:';
 /** What `encryptStringAsync` writes. */
 const CURRENT = 'enc2:';
+/** What Electron writes on Linux without a keyring, under a key that is the same everywhere. */
+const FIXED = 'v10';
 
 /** Let other queued work run, as a real keychain or keyring call does. */
 const yieldTurn = (): Promise<void> =>
@@ -28,25 +30,27 @@ const yieldTurn = (): Promise<void> =>
  * A fake async `safeStorage` with a reversible round-trip. It decrypts both the current
  * prefix and the legacy one, the way `decryptStringAsync` reads `encryptString` output,
  * and asks for a legacy value to be re-encrypted. It throws on anything else, as a failed
- * decrypt does. It has no sync methods, so a call to one fails the test.
+ * decrypt does. It has no sync methods, so a call to one fails the test. Without a `keyring`
+ * it encrypts under the fixed key and opens nothing else, as Electron does.
  */
-function makeSafeStorage(
-  available = true,
-  backend = 'gnome_libsecret',
-): SafeStorage {
+function makeSafeStorage(available = true, keyring = true): SafeStorage {
   return {
     isAsyncEncryptionAvailable: async () => {
       await yieldTurn();
       return available;
     },
-    getSelectedStorageBackend: () => backend,
     encryptStringAsync: async (plain: string) => {
       await yieldTurn();
-      return Buffer.from(CURRENT + plain, 'utf8');
+      return Buffer.from((keyring ? CURRENT : FIXED) + plain, 'utf8');
     },
     decryptStringAsync: async (buf: Buffer) => {
       await yieldTurn();
+      if (!available) throw new Error('decrypt failed');
       const text = buf.toString('utf8');
+      if (text.startsWith(FIXED)) {
+        return { result: text.slice(FIXED.length), shouldReEncrypt: keyring };
+      }
+      if (!keyring) throw new Error('decrypt failed');
       if (text.startsWith(CURRENT)) {
         return { result: text.slice(CURRENT.length), shouldReEncrypt: false };
       }
@@ -368,13 +372,6 @@ describe('atomicWriteFile', () => {
   });
 });
 
-/**
- * On Linux with no OS password manager, Electron selects the `basic_text` backend,
- * which "encrypts" with a hardcoded key — obfuscation, not encryption — while
- * isEncryptionAvailable() still returns true. Storing a Matrix access token (and the
- * cross-signing keys) under that is a false promise, so refuse it and let the caller
- * fall back to unprotected storage, which it asks consent for and warns about.
- */
 describe('secureStoreRead', () => {
   /** A store holding one encrypted `token` entry. */
   async function storeWithToken(): Promise<SecureStoreIo> {
@@ -462,7 +459,7 @@ describe('secureStoreRead', () => {
   });
 });
 
-describe('secureStorageUsable (Linux backend gate)', () => {
+describe('a Linux launch that cannot reach the keyring', () => {
   const realPlatform = process.platform;
   const setPlatform = (platform: NodeJS.Platform): void => {
     Object.defineProperty(process, 'platform', {
@@ -470,39 +467,60 @@ describe('secureStorageUsable (Linux backend gate)', () => {
       configurable: true,
     });
   };
+  beforeEach(() => setPlatform('linux'));
   afterEach(() => setPlatform(realPlatform));
 
-  it('refuses the obfuscation-only basic_text backend on Linux', async () => {
-    setPlatform('linux');
-    expect(await secureStorageUsable(makeSafeStorage(true, 'basic_text'))).toBe(
-      false,
-    );
+  const fixedKeyEntry = (plain: string): string =>
+    Buffer.from(FIXED + plain, 'utf8').toString('base64');
+
+  it('is refused, although Electron says it can encrypt', async () => {
+    const { io, files } = makeIo();
+    const safeStorage = makeSafeStorage(true, false);
+
+    expect(await secureStorageUsable(safeStorage)).toBe(false);
+    expect(await secureStoreSet(safeStorage, FILE, 'a', 'A', io)).toBe(false);
+    expect(files.size).toBe(0);
   });
 
-  it('refuses an unknown Linux backend', async () => {
-    setPlatform('linux');
-    expect(await secureStorageUsable(makeSafeStorage(true, 'unknown'))).toBe(
-      false,
-    );
+  it('is usable with a keyring, whatever the desktop is called', async () => {
+    expect(await secureStorageUsable(makeSafeStorage(true))).toBe(true);
   });
 
-  it('accepts a real Linux keyring', async () => {
-    setPlatform('linux');
-    expect(
-      await secureStorageUsable(makeSafeStorage(true, 'gnome_libsecret')),
-    ).toBe(true);
-  });
+  it('is refused when encryption is unavailable at all, and undecided when the trial fails', async () => {
+    const failing = {
+      ...makeSafeStorage(true),
+      encryptStringAsync: () => Promise.reject(new Error('keyring gone')),
+    } as unknown as SafeStorage;
 
-  it('does not consult the backend off Linux, where the keychain is real', async () => {
-    setPlatform('darwin');
-    expect(await secureStorageUsable(makeSafeStorage(true, 'basic_text'))).toBe(
-      true,
-    );
-  });
-
-  it('still refuses when encryption is unavailable at all', async () => {
-    setPlatform('linux');
     expect(await secureStorageUsable(makeSafeStorage(false))).toBe(false);
+    await expect(secureStorageUsable(failing)).rejects.toThrow('keyring gone');
+  });
+
+  it('does not judge the tag off Linux, where the keychain itself writes v10', async () => {
+    setPlatform('darwin');
+    expect(await secureStorageUsable(makeSafeStorage(true, false))).toBe(true);
+  });
+
+  it('still opens an entry saved under the fixed key, but none the keyring holds', async () => {
+    const { io, files } = makeIo();
+    const safeStorage = makeSafeStorage(true, false);
+    files.set(
+      FILE,
+      JSON.stringify({
+        fixed: fixedKeyEntry('sekret'),
+        held: Buffer.from(`${CURRENT}other`).toString('base64'),
+      }),
+    );
+
+    expect(await secureStoreRead(safeStorage, FILE, 'fixed', io)).toEqual({
+      kind: 'present',
+      value: 'sekret',
+    });
+    expect(await secureStoreGet(safeStorage, FILE, 'fixed', io)).toBe('sekret');
+    expect(await secureStoreRead(safeStorage, FILE, 'held', io)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(await secureStoreGet(safeStorage, FILE, 'held', io)).toBeNull();
   });
 });
 
@@ -613,6 +631,7 @@ describe('secure store on the async safeStorage api', () => {
     const safeStorage = {
       ...makeSafeStorage(true),
       isAsyncEncryptionAvailable: () => Promise.reject(new Error('no ready')),
+      decryptStringAsync: () => Promise.reject(new Error('no ready')),
     } as unknown as SafeStorage;
     const { io, files } = makeIo();
     files.set(FILE, JSON.stringify({ token: legacyEntry('sekret') }));

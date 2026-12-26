@@ -168,6 +168,17 @@ describe('CryptoStoreKeyService', () => {
       });
     });
 
+    it('uses a raw key a desktop keychain still hands over', async () => {
+      const { keys, store } = setup(false);
+      const raw = crypto.getRandomValues(new Uint8Array(32));
+      store.set('matrix.cryptoStoreKey:trinity-crypto:a', base64(raw));
+
+      expect(await keys.read('trinity-crypto:a')).toEqual({
+        kind: 'present',
+        key: raw,
+      });
+    });
+
     it('refuses to replace a key held in a keychain it cannot open', async () => {
       const { keys, secure } = setup(false);
       vi.mocked(secure.read).mockResolvedValue({ kind: 'unavailable' });
