@@ -233,8 +233,11 @@ export class TrustVerificationService {
     unbind: (client) =>
       client.off(CryptoEvent.VerificationRequestReceived, this.onIncoming),
     // Adopt a request that predates the listener (e.g. started on another device during
-    // a reload). Runs on connect only, since nothing above schedules a rebuild.
+    // a reload). Runs on connect and on a retry, which must not replace a live request.
     rebuild: (client) => {
+      if (this.request && !this.isTerminal(this.request)) {
+        return;
+      }
       const inProgress = this.inProgressRequest(client);
       if (inProgress) {
         this.adopt(inProgress);
@@ -242,8 +245,7 @@ export class TrustVerificationService {
     },
     reset: () => {
       this.stopStartup.next();
-      this.clearRequest();
-      this._active.set(null);
+      this.abandonRequest();
     },
   });
 
@@ -254,8 +256,7 @@ export class TrustVerificationService {
         this.stopStartup.next();
         // A locally-started verification can exist before the projection attaches, so the
         // projection reset is not sufficient on its own.
-        this.clearRequest();
-        this._active.set(null);
+        this.abandonRequest();
       }),
     );
   }
@@ -549,6 +550,19 @@ export class TrustVerificationService {
     this._active.set(null);
   }
 
+  /**
+   * Drop the request because its Account is leaving the screen. The verification cannot be
+   * picked up again, so the other side is told; a request nobody answered yet still can be.
+   */
+  private abandonRequest(): void {
+    const request = this.request;
+    if (request && (request.initiatedByMe || !this.isUnanswered(request))) {
+      // An unsent cancel leaves the request to time out on the other side.
+      this.cancel().subscribe({ error: () => undefined });
+    }
+    this.dismiss();
+  }
+
   private sendUserVerification(
     client: TrustMatrixClient,
     crypto: TrustCryptoApi,
@@ -788,6 +802,13 @@ export class TrustVerificationService {
     );
   }
 
+  private isUnanswered(req: VerificationRequest): boolean {
+    return (
+      req.phase === VerificationPhase.Unsent ||
+      req.phase === VerificationPhase.Requested
+    );
+  }
+
   private inProgressRequest(
     client: TrustMatrixClient,
   ): VerificationRequest | null {
@@ -796,7 +817,18 @@ export class TrustVerificationService {
     if (!crypto || !userId) {
       return null;
     }
-    return crypto.getVerificationRequestsToDeviceInProgress(userId)[0] ?? null;
+    for (const request of crypto.getVerificationRequestsToDeviceInProgress(
+      userId,
+    )) {
+      try {
+        if (!this.isTerminal(request)) return request;
+      } catch {
+        // The SDK cannot read the phase of a request whose method was already chosen
+        // through an earlier copy of it. It cannot be continued, only ended.
+        void request.cancel().catch(() => undefined);
+      }
+    }
+    return null;
   }
 
   private requireCurrentCrypto(

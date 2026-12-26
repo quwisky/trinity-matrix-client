@@ -10,7 +10,7 @@ import {
   throwError,
   defer,
 } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CryptoEvent,
   VerificationPhase,
@@ -21,6 +21,7 @@ import { TrustVerificationService } from './trust-verification.service';
 import { TrustDevicesService, type DeviceInfo } from './trust-devices.service';
 import { TrustHealthService } from './trust-health.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { ProjectionRuntime } from '@trinity/runtime/projection';
 import { fakeEmitter } from '@trinity/testing';
 
 function fakeSas(
@@ -1125,6 +1126,96 @@ describe('TrustVerificationService', () => {
       }),
     );
     expect(svc.active()?.otherUserId).toBe('@new:hs');
+  });
+
+  describe('when the active account changes', () => {
+    function switchAccount(matrix: MatrixClientService): void {
+      ngMocks.stubMember(matrix, 'instance', {
+        ...fakeEmitter(),
+        getCrypto: () => ({
+          getVerificationRequestsToDeviceInProgress: vi.fn(() => []),
+        }),
+        getUserId: () => '@b:hs',
+      } as unknown as MatrixClient);
+      activeUserId.set('@b:hs');
+      TestBed.inject(ApplicationRef).tick();
+    }
+
+    beforeEach(() => activeUserId.set('@a:hs'));
+    afterEach(() => activeUserId.set(null));
+
+    it('tells the other device that a verification under way has stopped', () => {
+      const { svc, client, matrix } = setup();
+      svc.runProjection().subscribe();
+      TestBed.inject(ApplicationRef).tick();
+      const verifier = fakeVerifier();
+      const req = fakeRequest();
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+      req.attachVerifier(verifier);
+      req.setPhase(VerificationPhase.Started);
+
+      switchAccount(matrix);
+
+      expect(verifier.cancel).toHaveBeenCalledOnce();
+      expect(req.cancel).toHaveBeenCalledOnce();
+      expect(svc.active()).toBeNull();
+    });
+
+    it('does not answer a request the user has not answered', () => {
+      const { svc, client, matrix } = setup();
+      svc.runProjection().subscribe();
+      TestBed.inject(ApplicationRef).tick();
+      const req = fakeRequest();
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+      switchAccount(matrix);
+
+      expect(req.cancel).not.toHaveBeenCalled();
+      expect(svc.active()).toBeNull();
+    });
+  });
+
+  it('cancels a request it can no longer continue, and still takes the next one', async () => {
+    const unreadable = fakeRequest();
+    Object.defineProperty(unreadable, 'phase', {
+      get: () => {
+        throw new Error('no verifier');
+      },
+    });
+    const { svc, client } = setup({ inProgress: unreadable });
+    const failed = vi.fn();
+    svc.runProjection().subscribe({ error: failed });
+
+    await expect(
+      firstValueFrom(
+        TestBed.inject(ProjectionRuntime).waitFor({ kind: 'active-account' }),
+      ),
+    ).resolves.toBeDefined();
+    expect(failed).not.toHaveBeenCalled();
+    expect(unreadable.cancel).toHaveBeenCalledOnce();
+    expect(svc.active()).toBeNull();
+
+    client.emit(
+      CryptoEvent.VerificationRequestReceived,
+      fakeRequest({ otherDeviceId: 'PHONE' }),
+    );
+    expect(svc.active()?.otherDeviceId).toBe('PHONE');
+  });
+
+  it('keeps the verification under way when its projection is retried', async () => {
+    const { svc, client, crypto } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ phase: VerificationPhase.Ready });
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+    const before = svc.active()?.requestId;
+    crypto.getVerificationRequestsToDeviceInProgress.mockReturnValue([
+      fakeRequest({ phase: VerificationPhase.Ready }),
+    ]);
+
+    svc.retryProjection();
+    await Promise.resolve();
+
+    expect(svc.active()?.requestId).toBe(before);
   });
 
   describe('a request from another of the user’s own sessions', () => {
