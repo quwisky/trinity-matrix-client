@@ -1,16 +1,19 @@
 import { Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   LocalDataWipeService,
   SessionStorageService,
 } from '@trinity/platform-native';
 import {
+  EMPTY,
   Observable,
   catchError,
   concatMap,
   defer,
   from,
   map,
+  mergeMap,
   of,
   reduce,
   switchMap,
@@ -50,6 +53,15 @@ export class AccountLifecycleAdapter {
   private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
   private readonly installationReset = inject(InstallationResetWorkflow);
   private readonly signOutRetry = inject(AccountSignOutRetryWorkflow);
+
+  constructor() {
+    this.matrix.endedByServer
+      .pipe(
+        mergeMap((accountId) => this.forgetEndedAccount(accountId)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+  }
 
   signOutAccount(accountId: string): Observable<AccountSignOutOutcome> {
     return defer(() => {
@@ -240,6 +252,19 @@ export class AccountLifecycleAdapter {
     issues: readonly AccountCleanupIssue[],
   ): Observable<InstallationResetOutcome> {
     return this.installationReset.retry(issues);
+  }
+
+  /**
+   * Delete what this device keeps for an account outside its Matrix client, which has already
+   * wiped its stores and record. Best effort: one failed step never skips another.
+   */
+  private forgetEndedAccount(accountId: string): Observable<unknown> {
+    return from<Observable<unknown>[]>([
+      defer(() => of(this.lifecycle.clearDrafts(accountId))),
+      defer(() => this.lifecycle.forgetPushHandoff(accountId)),
+      defer(() => this.lifecycle.forgetMentionHistory(accountId)),
+      defer(() => this.wipe.wipeSharedFiles()),
+    ]).pipe(mergeMap((step) => step.pipe(catchError(() => EMPTY))));
   }
 
   private runSignOut(

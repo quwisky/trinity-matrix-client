@@ -31,6 +31,11 @@ export interface ComposerDraftsPorts {
     get(roomId: string): string;
     set(roomId: string, text: string): void;
   };
+  /**
+   * Whether an account's text may still be stored. False once the account is gone from this
+   * device: its drafts were deleted, and leaving its conversation must not bring one back.
+   */
+  readonly keepsDraftsOf: (accountId: string | null) => boolean;
   /** Report a typed change of a Conversation-owned draft. */
   readonly emitDraft: (draft: string) => void;
   /** The room changed: drop what belonged to the old one. `prev` is undefined on mount. */
@@ -59,6 +64,7 @@ export class ComposerDrafts {
   private wasEditing = false;
   private wasEditTargetId: string | null = null;
   private wasRoomId: string | null | undefined = undefined;
+  private wasAccountId: string | null = null;
   private wasConversation: string | undefined = undefined;
   private reported: string | null = null;
 
@@ -82,7 +88,9 @@ export class ComposerDrafts {
       const conversation = conversationOf(accountId(), id);
       if (conversation !== this.wasConversation) {
         const prev = this.wasRoomId;
+        const prevAccountId = this.wasAccountId;
         this.wasRoomId = id;
+        this.wasAccountId = accountId();
         this.wasConversation = conversation;
         this.reported = null;
         untracked(() => {
@@ -93,7 +101,12 @@ export class ComposerDrafts {
             // `editing()` can already be false in the pass that ends an edit and switches room
             // together; `wasEditing` (updated by the prefill effect, later in this pass) still
             // says `text` holds the edit body, which is not the old room's draft.
-            if (managedDraft === null && prev != null && !this.wasEditing) {
+            if (
+              managedDraft === null &&
+              prev != null &&
+              !this.wasEditing &&
+              ports.keepsDraftsOf(prevAccountId)
+            ) {
               store.set(prev, text());
             }
             text.set(managedDraft ?? (id != null ? store.get(id) : ''));

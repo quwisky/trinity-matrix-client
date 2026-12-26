@@ -146,6 +146,46 @@ describe('MatrixAccountRuntimeAdapter', () => {
     });
   });
 
+  describe('when the homeserver ended a session for good', () => {
+    it("deletes that account's data and no other account's", () => {
+      const { lifecycle, endedByServer, wipe } = setup('@survivor:hs');
+
+      endedByServer.next('@ended:hs');
+
+      for (const forget of [
+        lifecycle.clearDrafts,
+        lifecycle.forgetPushHandoff,
+        lifecycle.forgetMentionHistory,
+      ]) {
+        expect(forget).toHaveBeenCalledExactlyOnceWith('@ended:hs');
+      }
+      expect(wipe.wipeSharedFiles).toHaveBeenCalledOnce();
+      expect(lifecycle.forgetAccountPreferences).not.toHaveBeenCalled();
+      expect(lifecycle.unregisterNotifications).not.toHaveBeenCalled();
+    });
+
+    it('goes on when one step fails, for this account and the next', () => {
+      const { lifecycle, endedByServer } = setup('@survivor:hs');
+      vi.mocked(lifecycle.forgetPushHandoff).mockReturnValue(
+        throwError(() => new Error('keychain locked')),
+      );
+      vi.mocked(lifecycle.forgetMentionHistory).mockImplementationOnce(() => {
+        throw new Error('no store');
+      });
+
+      endedByServer.next('@first:hs');
+      endedByServer.next('@second:hs');
+
+      expect(vi.mocked(lifecycle.clearDrafts).mock.calls).toEqual([
+        ['@first:hs'],
+        ['@second:hs'],
+      ]);
+      expect(lifecycle.forgetMentionHistory).toHaveBeenLastCalledWith(
+        '@second:hs',
+      );
+    });
+  });
+
   it('signs out one explicit Account while keeping the surviving Account active', async () => {
     const { adapter, matrix, storage, lifecycle, active, wipe } =
       setup('@outgoing:hs');

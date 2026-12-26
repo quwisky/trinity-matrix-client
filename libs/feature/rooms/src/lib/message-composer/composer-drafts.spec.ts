@@ -18,6 +18,7 @@ function setup(
     draft: signal(''),
     composeDraft: signal<string | null>(null),
   };
+  const removedAccounts = new Set<string | null>();
   const text = signal(initial.text ?? '');
   const saved = new Map<string, string>(initial.stored ? [initial.stored] : []);
   const calls: string[] = [];
@@ -31,6 +32,7 @@ function setup(
           get: (id) => saved.get(id) ?? '',
           set: (id, value) => saved.set(id, value),
         },
+        keepsDraftsOf: (accountId) => !removedAccounts.has(accountId),
         emitDraft: (draft) => emitted.push(draft),
         leaveRoom: (prev) => calls.push(`leave:${String(prev)}`),
         leavePreview: () => calls.push('preview'),
@@ -39,7 +41,7 @@ function setup(
       }),
   );
   TestBed.tick();
-  return { ...inputs, drafts, text, saved, calls, emitted };
+  return { ...inputs, drafts, text, saved, calls, emitted, removedAccounts };
 }
 
 describe('ComposerDrafts', () => {
@@ -71,6 +73,21 @@ describe('ComposerDrafts', () => {
     TestBed.tick();
 
     expect(s.calls).toEqual(['leave:!a']);
+  });
+
+  it('does not save the draft it leaves for an account that is gone from this device', () => {
+    const s = setup({ roomId: '!a' });
+    s.accountId.set('@gone:hs');
+    s.text.set('typed as the removed account');
+    TestBed.tick();
+    s.removedAccounts.add('@gone:hs');
+    s.saved.clear();
+
+    s.accountId.set('@b:hs');
+    s.roomId.set('!b');
+    TestBed.tick();
+
+    expect([...s.saved]).toEqual([['!b', '']]);
   });
 
   it('leaves the text alone on a room switch while editing', () => {

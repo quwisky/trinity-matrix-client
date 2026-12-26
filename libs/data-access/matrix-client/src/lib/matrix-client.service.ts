@@ -367,6 +367,15 @@ export class MatrixClientService {
   readonly cryptoLost: Observable<CryptoLostOutcome> =
     this._cryptoLost.asObservable();
 
+  private readonly _endedByServer = new Subject<string>();
+  /**
+   * Accounts whose homeserver ended their session for good, each once its client is gone, its
+   * stores are being wiped and its record is being dropped. Account Runtime deletes what else
+   * this device keeps for the account. Hot; never replays.
+   */
+  readonly endedByServer: Observable<string> =
+    this._endedByServer.asObservable();
+
   /**
    * In-flight background store wipes started by {@link remove}, keyed by
    * user id. Re-adding that account awaits its wipe first: the sync and Rust-crypto
@@ -1704,6 +1713,7 @@ export class MatrixClientService {
       // The device is gone server-side: wipe locally and forget the account.
       this.removeInternal(userId, true);
       this.storage.remove(userId).subscribe({ error: () => undefined });
+      this._endedByServer.next(userId);
     }
     // removeInternal repoints in memory by Map order, storage.remove by array order; without
     // this a restart could restore a different account than the UI shows.

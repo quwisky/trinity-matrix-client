@@ -2,7 +2,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
@@ -48,6 +48,7 @@ export function setup(activeAccountId: string | null = '@old:hs') {
   const softLoggedOut = signal<readonly string[]>([]);
   const accountIds = signal<readonly string[]>([]);
   const reauthTargets = signal<readonly string[]>([]);
+  const endedByServer = new Subject<string>();
   const wipeAdapter = {
     beginIndexedDbWipe: vi.fn(() => indexedDbWipe()),
     wipeSecureStorage: vi.fn(() => Promise.resolve(true)),
@@ -80,6 +81,7 @@ export function setup(activeAccountId: string | null = '@old:hs') {
         accountIds: accountIds.asReadonly(),
         softLoggedOut: softLoggedOut.asReadonly(),
         reauthTargets: reauthTargets.asReadonly(),
+        endedByServer,
         clientFor: vi.fn(() => ({}) as never),
         rollbackAccountStart: vi.fn(() => of(void 0)),
       }),
@@ -113,6 +115,7 @@ export function setup(activeAccountId: string | null = '@old:hs') {
     accountIds,
     softLoggedOut,
     reauthTargets,
+    endedByServer,
   };
 }
 

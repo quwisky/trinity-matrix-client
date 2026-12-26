@@ -1358,8 +1358,12 @@ describe('MatrixClientService', () => {
     const { svc, storage } = setup(client);
     vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
     await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    const ended = vi.fn();
+    svc.endedByServer.subscribe(ended);
 
     loggedOutHandler(client)({ data: { soft_logout: true } });
+
+    expect(ended).not.toHaveBeenCalled();
 
     expect(client.stopClient).toHaveBeenCalled();
     expect(client.clearStores).not.toHaveBeenCalled(); // stores preserved for re-auth
@@ -1391,8 +1395,18 @@ describe('MatrixClientService', () => {
     const { svc, storage } = setup(client);
     vi.mocked(storage.remove).mockReturnValue(of(undefined));
     await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    const ended: { accountId: string; stillLive: boolean }[] = [];
+    svc.endedByServer.subscribe((accountId) =>
+      ended.push({
+        accountId,
+        stillLive: svc.accountIds().includes(accountId),
+      }),
+    );
 
     loggedOutHandler(client)({ data: { soft_logout: false } });
+
+    // Whoever clears the account's other data must find its client gone.
+    expect(ended).toEqual([{ accountId: '@me:hs', stillLive: false }]);
 
     expect(client.stopClient).toHaveBeenCalled();
     expect(client.clearStores).toHaveBeenCalledOnce(); // wiped
