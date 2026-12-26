@@ -104,6 +104,41 @@ test.describe('Voice messages', () => {
     await expect(player.locator('audio')).toHaveCount(0);
     expect(await isBlobAlive(page, clip, 'audio')).toBe(false);
   });
+
+  test('keeps a voice message whose upload failed, and sends it on Retry', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const runId = `${testResourceId('run')}vof`;
+    const user = `vof-${runId}`;
+    const pass = `${user}-pass`;
+    const roomName = `Voice ${runId}`;
+    await registerUser(request, user, pass);
+    const { accessToken } = await apiLogin(request, hs, user, pass);
+    await createRoom(request, hs, { accessToken }, roomName);
+    await login(page, { available: true, hs, user, pass } as HomeserverSession);
+    await openRoom(page, roomName);
+
+    const upload = '**/_matrix/media/v3/upload**';
+    await page.route(upload, (route) =>
+      route.request().method() === 'POST' ? route.abort() : route.fallback(),
+    );
+    await page.getByTestId('composer-insert').click();
+    await page.getByTestId('insert-voice').click();
+    await expect(page.getByTestId('composer-voice-recording')).toBeVisible();
+    await page.waitForTimeout(1200);
+    await page.getByTestId('composer-voice-send').click();
+
+    const retry = page.getByRole('button', { name: /^Retry/ });
+    await expect(retry).toBeVisible({ timeout: 30_000 });
+    await page.unroute(upload);
+    await retry.click();
+    await expect(page.getByTestId('voice-message')).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(retry).toHaveCount(0);
+  });
 });
 
 // Dropped from the profile: `use({ defaultBrowserType })` inside a describe forces a new worker.
