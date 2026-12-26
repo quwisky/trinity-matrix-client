@@ -143,10 +143,22 @@ describe('installMatrixCors', () => {
       'GET, POST, PUT, DELETE, PATCH, OPTIONS',
     ]);
     // Authorization must be listed explicitly — `*` never covers it.
+    // The two conditions carry QR sign-in's rendezvous requests.
     expect(pick(headers, 'Access-Control-Allow-Headers')).toEqual([
-      'Authorization, Content-Type',
+      'Authorization, Content-Type, If-Match, If-None-Match',
     ]);
     expect(pick(headers, 'Access-Control-Max-Age')).toEqual(['86400']);
+  });
+
+  it('lets the renderer read ETag, which QR sign-in polls with, beside what the server exposes', () => {
+    const headers = s.run({
+      method: 'GET',
+      responseHeaders: { 'Access-Control-Expose-Headers': ['X-Trace'] },
+    });
+    expect(pick(headers, 'Access-Control-Expose-Headers')).toEqual([
+      'X-Trace',
+      'ETag',
+    ]);
   });
 
   it('replaces server-supplied CORS headers instead of duplicating them', () => {

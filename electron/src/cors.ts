@@ -52,6 +52,7 @@ const ACAM = 'access-control-allow-methods';
 const ACAH = 'access-control-allow-headers';
 const ACMA = 'access-control-max-age';
 const ACAC = 'access-control-allow-credentials';
+const ACEH = 'access-control-expose-headers';
 
 // The CORS keys we own: any the server already sent are stripped before we set ours, since
 // Chromium rejects a response carrying two ACAO values. ACAC is managed and never re-set,
@@ -217,17 +218,25 @@ function corsHeaders(
     ...(details.responseHeaders ?? {}),
   };
 
-  deleteHeaders(responseHeaders, MANAGED);
+  // The QR sign-in rendezvous needs its ETag back; what the server exposes stays readable.
+  const exposed = Object.keys(responseHeaders)
+    .filter((key) => key.toLowerCase() === ACEH)
+    .flatMap((key) => responseHeaders[key]);
+
+  deleteHeaders(responseHeaders, [...MANAGED, ACEH]);
+  responseHeaders[ACEH] = [...exposed, 'ETag'];
 
   // Exact origin, never `*`.
   responseHeaders[ACAO] = [APP_ORIGIN];
 
   // Preflight: `Authorization` must be listed explicitly, as the `*` wildcard never
-  // covers it. onHeadersReceived details carry no request headers to echo; this
-  // allow-list suffices since matrix-js-sdk only sends Authorization + Content-Type.
+  // covers it. onHeadersReceived details carry no request headers to echo, so this lists
+  // what matrix-js-sdk sends; the two conditions are QR sign-in's rendezvous requests.
   if (details.method === 'OPTIONS') {
     responseHeaders[ACAM] = ['GET, POST, PUT, DELETE, PATCH, OPTIONS'];
-    responseHeaders[ACAH] = ['Authorization, Content-Type'];
+    responseHeaders[ACAH] = [
+      'Authorization, Content-Type, If-Match, If-None-Match',
+    ];
     responseHeaders[ACMA] = ['86400'];
   }
   return responseHeaders;
