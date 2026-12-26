@@ -418,6 +418,36 @@ describe('MediaPipeline', () => {
     });
   });
 
+  it.each([
+    ['', { body: 'Voice message' }],
+    ['listen', { body: 'listen', filename: 'secret.png' }],
+  ])(
+    'sends a staged voice clip as a voice message, caption %j',
+    async (caption, text) => {
+      const { pipeline, client } = setup();
+      const staged = pipeline.stage(
+        new File([new Uint8Array([1])], 'voice-message.webm', {
+          type: 'audio/webm',
+        }),
+        { voice: { durationMs: 1500, waveform: [1, 2] } },
+      );
+      if (staged.kind !== 'staged') throw new Error('not staged');
+
+      await lastValueFrom(
+        pipeline.transfer({ key: KEY, media: staged.media, caption }),
+      );
+
+      expect(client.sendMessage.mock.lastCall?.[1]).toMatchObject({
+        msgtype: 'm.audio',
+        ...text,
+        file: { url: 'mxc://example.org/ciphertext' },
+        info: { duration: 1500 },
+        'org.matrix.msc3245.voice': {},
+        'org.matrix.msc1767.audio': { duration: 1500, waveform: [1, 2] },
+      });
+    },
+  );
+
   it('still sends a staged file after the view resources are released', async () => {
     const { pipeline } = setup();
     const staged = pipeline.stage(

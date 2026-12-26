@@ -167,7 +167,11 @@ export class ComposerAttachmentsService {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.clearStaged());
-    this.voice = new ComposerVoiceRecording(() => this.host);
+    this.voice = new ComposerVoiceRecording(
+      () => this.host,
+      (file, voice) =>
+        this.markFailed(this.stageAll([file], { voice }).map(({ id }) => id)),
+    );
     this.recordingVoice = this.voice.recordingVoice;
     this.voiceTimeLabel = this.voice.voiceTimeLabel;
   }

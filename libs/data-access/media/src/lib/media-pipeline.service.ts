@@ -22,6 +22,7 @@ import {
   mediaCaptionFields,
   whenMarkdownReady,
   resendAtEnd,
+  voiceMessageContent,
   type EncryptedFileInfo,
   type MediaPayload,
   type Mention,
@@ -35,6 +36,7 @@ import type {
   MediaTransferRequest,
   PresentedMediaReference,
   StagedMediaReference,
+  VoiceHints,
 } from './media-pipeline.models';
 
 interface CachedUpload {
@@ -271,6 +273,7 @@ export class MediaPipeline {
           }
           const content = this.eventContent(
             cached.media,
+            request.media.hints?.voice,
             request.caption,
             request.mentions,
           );
@@ -525,9 +528,26 @@ export class MediaPipeline {
 
   private eventContent(
     media: UploadedMedia,
+    voice: VoiceHints | undefined,
     caption: string,
     mentions?: readonly Mention[],
   ): object {
+    if (voice) {
+      return {
+        ...voiceMessageContent(
+          {
+            mxc: media.mxc,
+            file: media.file,
+            mimeType: media.info.mimetype,
+            size: media.info.size,
+          },
+          voice.durationMs,
+          [...voice.waveform],
+        ),
+        ...(caption.trim() &&
+          mediaCaptionFields(media.body, caption, mentions)),
+      };
+    }
     return {
       msgtype: media.msgtype,
       ...mediaCaptionFields(media.body, caption, mentions),

@@ -13,7 +13,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnToastService } from '@trinity/components/overlay';
 import { AppLockService } from '@trinity/data-access/app-lock';
 import { VoiceRecorderService } from '@trinity/platform-native';
-import { TimelineActionsService } from '@trinity/data-access/timeline';
+import { type VoiceHints } from '@trinity/data-access/media';
+import {
+  TimelineActionsService,
+  VoiceNotUploadedError,
+} from '@trinity/data-access/timeline';
 import type { ComposerAttachmentsHost } from './composer-attachments.service';
 import { conversationOf } from './composer-drafts';
 
@@ -48,7 +52,11 @@ export class ComposerVoiceRecording {
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   });
 
-  constructor(private readonly host: () => ComposerAttachmentsHost) {
+  constructor(
+    private readonly host: () => ComposerAttachmentsHost,
+    /** Hold a clip whose upload failed, so it can be sent again. */
+    private readonly keepClip: (file: File, voice: VoiceHints) => void,
+  ) {
     // Stop a running recording timer (and release the mic) if torn down mid-record.
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
@@ -129,6 +137,7 @@ export class ComposerVoiceRecording {
     // A voice message is standalone: drop any active reply, as media does, now, while the reply
     // on screen is still this conversation's.
     this.host().endReply();
+    const recordedIn = this.conversation();
     const clip = this.voiceRecorder.stop().catch(() => {
       this.toast.show(this.translate('composer.recording.finishFailed'), {
         duration: 4000,
@@ -141,11 +150,19 @@ export class ComposerVoiceRecording {
       .sendVoiceMessage(clip)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        error: () =>
+        error: (error: unknown) => {
+          // Another conversation's composer never gets the clip, as with a picked file.
+          if (
+            error instanceof VoiceNotUploadedError &&
+            this.conversation() === recordedIn
+          ) {
+            this.keepClip(error.file, error.voice);
+          }
           this.toast.show(this.translate('composer.recording.sendFailed'), {
             duration: 4000,
             variant: 'danger',
-          }),
+          });
+        },
       });
   }
 

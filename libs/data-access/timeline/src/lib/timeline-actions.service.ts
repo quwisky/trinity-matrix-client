@@ -6,8 +6,21 @@ import {
   M_POLL_START,
   MsgType,
 } from 'matrix-js-sdk';
-import { Observable, defer, from, map, of, switchMap, throwError } from 'rxjs';
-import { MediaService, type ImagePackImage } from '@trinity/data-access/media';
+import {
+  Observable,
+  catchError,
+  defer,
+  from,
+  map,
+  of,
+  switchMap,
+  throwError,
+} from 'rxjs';
+import {
+  MediaService,
+  type ImagePackImage,
+  type VoiceHints,
+} from '@trinity/data-access/media';
 import { type VoiceRecording } from '@trinity/platform-native';
 import {
   MSC1767_AUDIO,
@@ -162,6 +175,19 @@ function forwardedContent(
   return forwarded;
 }
 
+/** A recorded clip whose upload failed, so that no message holds it. */
+export class VoiceNotUploadedError extends Error {
+  readonly voice: VoiceHints;
+
+  constructor(
+    readonly file: File,
+    { durationMs, waveform }: VoiceHints,
+  ) {
+    super('The voice message could not be uploaded.');
+    this.voice = { durationMs, waveform };
+  }
+}
+
 /** File extension for a recorded voice clip's MIME type (best-effort, default webm). */
 function voiceExtension(mimeType: string): string {
   if (mimeType.includes('ogg')) {
@@ -236,6 +262,7 @@ export class TimelineActionsService {
    * with the voice marker + waveform), encrypting the bytes first in an E2EE room.
    * Cold — runs on subscribe. The conversation is resolved on subscribe, so a clip still being
    * encoded goes to the conversation it was recorded in even if the user switches meanwhile.
+   * Fails with a {@link VoiceNotUploadedError} while there is no message to retry yet.
    */
   sendVoiceMessage(
     recording: VoiceRecording | PromiseLike<VoiceRecording | null>,
@@ -271,6 +298,9 @@ export class TimelineActionsService {
                 client,
               );
             }),
+            catchError(() =>
+              throwError(() => new VoiceNotUploadedError(file, clip)),
+            ),
             switchMap((media) =>
               from(
                 client.sendMessage(

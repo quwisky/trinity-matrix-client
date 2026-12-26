@@ -107,4 +107,11 @@ export interface MediaHints {
   readonly height?: number;
   readonly durationMs?: number;
   readonly thumbnail?: MediaThumbnail;
+  /** Set for a recorded clip, which goes out as a voice message (MSC3245). */
+  readonly voice?: VoiceHints;
+}
+
+export interface VoiceHints {
+  readonly durationMs: number;
+  readonly waveform: readonly number[];
 }

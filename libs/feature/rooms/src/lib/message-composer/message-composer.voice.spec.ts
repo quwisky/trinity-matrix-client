@@ -6,7 +6,10 @@ import { MockProvider } from 'ng-mocks';
 import { from, map, tap, throwError } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { TrnToastService } from '@trinity/components/overlay';
-import { TimelineActionsService } from '@trinity/data-access/timeline';
+import {
+  TimelineActionsService,
+  VoiceNotUploadedError,
+} from '@trinity/data-access/timeline';
 import {
   VoiceRecorderService,
   type VoiceRecording,
@@ -194,6 +197,49 @@ describe('MessageComposerComponent — voice recording', () => {
 
       expect(dangerToasts('Could not send that voice message.')).toBe(1);
       expect(dangerToasts('Could not finish that voice recording.')).toBe(0);
+    });
+
+    describe('when the clip cannot be uploaded', () => {
+      const voice = { durationMs: 1000, waveform: [3] };
+      const failUpload = async (switchAccount: boolean) => {
+        const file = new File(['clip'], 'voice-message.webm', {
+          type: 'audio/webm',
+        });
+        sendVoiceMessage.mockImplementationOnce((clip) =>
+          from(clip).pipe(
+            map(() => {
+              throw new VoiceNotUploadedError(file, voice);
+            }),
+          ),
+        );
+        const { fixture } = await renderComposer(conversation, providers());
+        const cmp = fixture.componentInstance;
+        await cmp.startVoiceRecording();
+        cmp.stopVoiceRecording();
+        if (switchAccount) {
+          fixture.componentRef.setInput('accountId', '@b:hs');
+          fixture.detectChanges();
+        }
+        finish(recording);
+        await settle();
+        return { staged: cmp['attachments'].staged(), file };
+      };
+
+      it('keeps it in the composer, ready to retry as a voice message', async () => {
+        const { staged, file } = await failUpload(false);
+
+        expect(staged).toMatchObject([
+          { file, failed: true, media: { hints: { voice } } },
+        ]);
+        expect(dangerToasts('Could not send that voice message.')).toBe(1);
+      });
+
+      it('does not offer it in another conversation', async () => {
+        const { staged } = await failUpload(true);
+
+        expect(staged).toEqual([]);
+        expect(dangerToasts('Could not send that voice message.')).toBe(1);
+      });
     });
 
     it('sends nothing when the composer is destroyed mid-encode', async () => {

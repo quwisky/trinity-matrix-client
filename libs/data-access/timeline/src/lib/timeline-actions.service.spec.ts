@@ -1,10 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { Subject, firstValueFrom, of } from 'rxjs';
+import { Subject, firstValueFrom, of, throwError } from 'rxjs';
 import type { MatrixClient, Room } from 'matrix-js-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MediaService } from '@trinity/data-access/media';
 import { ConversationActionContextService } from './conversation-action-context.service';
-import { TimelineActionsService } from './timeline-actions.service';
+import {
+  TimelineActionsService,
+  VoiceNotUploadedError,
+} from './timeline-actions.service';
 import {
   emoteMessageContent,
   loadMarkdownRenderer,
@@ -883,5 +886,38 @@ describe('TimelineActionsService voice clips', () => {
     ).rejects.toThrow();
     expect(uploadMedia).not.toHaveBeenCalled();
     expect(client.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('hands back a clip that could not be uploaded', async () => {
+    const { svc, uploadMedia, client } = setupVoice({
+      isEncryptionEnabledInRoom: () => Promise.resolve(false),
+    });
+    uploadMedia.mockReturnValueOnce(throwError(() => new Error('offline')));
+
+    const error = await firstValueFrom(svc.sendVoiceMessage(recording)).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(VoiceNotUploadedError);
+    const { file, voice } = error as VoiceNotUploadedError;
+    expect(file.size).toBe(recording.blob.size);
+    expect(voice).toEqual({
+      durationMs: recording.durationMs,
+      waveform: recording.waveform,
+    });
+    expect(client.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps no clip once its message exists, which has its own Retry', async () => {
+    const { svc, client } = setupVoice({
+      isEncryptionEnabledInRoom: () => Promise.resolve(false),
+    });
+    client.sendMessage.mockRejectedValueOnce(new Error('offline'));
+
+    const error = await firstValueFrom(svc.sendVoiceMessage(recording)).catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toEqual(new Error('offline'));
   });
 });
