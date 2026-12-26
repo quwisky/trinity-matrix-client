@@ -24,12 +24,17 @@ export const QR_SIGN_IN_FAILURE_MESSAGES: Readonly<
   unknown: 'Something went wrong. Try again or sign in another way.',
 };
 
+/** `expiresAt` ends the whole sign-in, not only the scan: the server drops the session then. */
 export type NewDeviceState =
   | { kind: 'creating' }
   | { kind: 'showing-code'; qr: Uint8Array; expiresAt: number }
   /** `enter` takes the number the other device shows; a wrong one ends the sign-in. */
-  | { kind: 'enter-check-code'; enter: (typed: string) => void }
-  | { kind: 'waiting-for-approval'; userCode: string }
+  | {
+      kind: 'enter-check-code';
+      enter: (typed: string) => void;
+      expiresAt: number;
+    }
+  | { kind: 'waiting-for-approval'; userCode: string; expiresAt: number }
   | { kind: 'signing-in' }
   | { kind: 'done'; verified: boolean }
   | { kind: 'failed'; reason: QrSignInFailure };

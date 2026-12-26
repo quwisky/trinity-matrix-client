@@ -79,6 +79,7 @@
     "scanHint": "Olyan eszközön használd a Trinityt, amelyen már be vagy jelentkezve.",
     "codeAlt": "QR-kód az ezen az eszközön történő bejelentkezéshez",
     "expires": "A kód lejár ekkor: {time}.",
+    "finishBy": "Fejezd be eddig: {time}, különben új kódra lesz szükséged.",
     "signingInHeading": "Bejelentkezés",
     "signingIn": "Bejelentkezés…",
     "signedInHeading": "Bejelentkezve",
@@ -99,6 +100,7 @@
     "otherWay": "Bejelentkezés más módon",
     "failure": {
       "expired": "A kód lejárt.",
+      "expiredAfterScan": "A bejelentkezés túl sokáig tartott. Jeleníts meg új kódot, és fejezd be, mielőtt lejár.",
       "declined": "A bejelentkezést megszakították a másik eszközön.",
       "insecure": "A kódok nem egyeztek, ezért semmi sem lett megosztva.",
       "unsupported": "A kiszolgálód nem támogatja a QR-kódos bejelentkezést.",

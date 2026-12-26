@@ -248,7 +248,9 @@ The signed-in device also needs your cross-signing keys: if Settings › Devices
 **Link a new device**, verify that device first.
 
 **On the new device.** On the sign-in page, choose your server, then **Sign in with QR code**.
-Trinity shows a QR code and the time it expires. **Sign in another way** takes you back to the
+Trinity shows a QR code and the time it expires. Finish every step before then, approval
+included: on Synapse you have about a minute, so it helps to be signed in on your server's page
+already. **Sign in another way** takes you back to the
 other sign-in options at any step.
 
 **On the signed-in device.** Open Settings › Devices and choose **Link a new device**, then
@@ -265,8 +267,10 @@ the new device opens your rooms.
 
 **If it doesn't work.**
 
-- **"The code expired."** The code wasn't scanned in time. On the new device, choose
-  **Show a new code** and scan again.
+- **"The code expired."** or **"The sign-in took too long."** The code wasn't scanned, or the
+  new device wasn't approved, before the time the new device shows. On the new device, choose
+  **Show a new code** and scan again. The signed-in device may only say "Something went wrong.
+  Try again or sign in another way."
 - **"The codes didn't match, so nothing was shared."** On the new device: the number you typed
   isn't the one the other device showed. On the signed-in device: you chose
   **The number didn't work**, the devices couldn't agree on a secure connection, or the approval page

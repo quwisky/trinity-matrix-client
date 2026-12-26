@@ -246,8 +246,13 @@ describe('QrSignInService.signInByShowingCode', () => {
         qr: new Uint8Array([1, 2, 3]),
         expiresAt: 61_000,
       },
-      { kind: 'enter-check-code', enter: expect.any(Function) },
-      { kind: 'waiting-for-approval', userCode: 'ABCD' },
+      // The code's time limit covers these steps too, so they still carry it.
+      {
+        kind: 'enter-check-code',
+        enter: expect.any(Function),
+        expiresAt: 61_000,
+      },
+      { kind: 'waiting-for-approval', userCode: 'ABCD', expiresAt: 61_000 },
       { kind: 'signing-in' },
       { kind: 'done', verified: true },
     ]);

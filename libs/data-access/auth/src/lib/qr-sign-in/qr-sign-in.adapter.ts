@@ -142,10 +142,11 @@ export class QrSignInAdapter {
           this.completion.deviceGrantClientId(metadata, homeserverUrl),
         );
         await run.step(flow.generateCode());
+        const expiresAt = codeExpiry(expires);
         run.emit({
           kind: 'showing-code',
           qr: required(flow.code),
-          expiresAt: codeExpiry(expires),
+          expiresAt,
         });
         const reported = await run.step(flow.negotiateProtocols());
         // The other device's account must be on the server entered before any grant is asked for.
@@ -167,6 +168,7 @@ export class QrSignInAdapter {
         run.emit({
           kind: 'enter-check-code',
           enter: (typed) => run.answer(typed === checkCode),
+          expiresAt,
         });
         if (!(await run.step(matches))) {
           await flow
@@ -203,6 +205,7 @@ export class QrSignInAdapter {
         run.emit({
           kind: 'waiting-for-approval',
           userCode: required(userCode),
+          expiresAt,
         });
         // The SDK polls for the tokens until the grant expires and cannot be stopped, so
         // tokens that arrive after a cancel are revoked instead of left as a live session.

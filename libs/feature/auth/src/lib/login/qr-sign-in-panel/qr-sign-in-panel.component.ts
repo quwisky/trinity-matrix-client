@@ -96,6 +96,8 @@ export class QrSignInPanelComponent implements OnInit {
     pattern(path.number, /^\d{2}$/);
   });
   private readonly checkSubmitted = signal(false);
+  /** The other device scanned this code; a later expiry is about time, not about scanning. */
+  private readonly codeScanned = signal(false);
   readonly canSubmitCheckCode = computed(
     () =>
       !this.checkSubmitted() &&
@@ -104,7 +106,6 @@ export class QrSignInPanelComponent implements OnInit {
   );
   /** What the live region says; written after each render, never on insertion. */
   readonly announcement = signal('');
-  readonly failureKeys = FAILURE_KEYS;
   readonly finalFailures = FINAL_FAILURES;
 
   constructor() {
@@ -134,6 +135,7 @@ export class QrSignInPanelComponent implements OnInit {
     this.qrUrl.set(null);
     this.checkModel.set({ number: '' });
     this.checkSubmitted.set(false);
+    this.codeScanned.set(false);
     this.flow = this.qrSignIn
       .signInByShowingCode(this.homeserverUrl(), this.serverName())
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -141,6 +143,12 @@ export class QrSignInPanelComponent implements OnInit {
         next: (state) => this.apply(state),
         error: () => this.state.set({ kind: 'failed', reason: 'unknown' }),
       });
+  }
+
+  protected failureKey(reason: QrSignInFailure) {
+    return reason === 'expired' && this.codeScanned()
+      ? 'auth.qr.failure.expiredAfterScan'
+      : FAILURE_KEYS[reason];
   }
 
   submitCheckCode(enter: (typed: string) => void): void {
@@ -197,6 +205,8 @@ export class QrSignInPanelComponent implements OnInit {
             this.state.set({ kind: 'failed', reason: 'unknown' });
           }
         });
+    } else if (state.kind === 'enter-check-code') {
+      this.codeScanned.set(true);
     } else if (state.kind === 'done') {
       this.signedIn.emit({ verified: state.verified });
     }

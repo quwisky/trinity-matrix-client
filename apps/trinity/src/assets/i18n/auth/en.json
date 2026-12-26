@@ -79,6 +79,7 @@
     "scanHint": "Use Trinity on a device where you're already signed in.",
     "codeAlt": "QR code to sign in on this device",
     "expires": "The code expires at {time}.",
+    "finishBy": "Finish by {time}, or you'll need a new code.",
     "signingInHeading": "Signing in",
     "signingIn": "Signing in…",
     "signedInHeading": "Signed in",
@@ -99,6 +100,7 @@
     "otherWay": "Sign in another way",
     "failure": {
       "expired": "The code expired.",
+      "expiredAfterScan": "The sign-in took too long. Show a new code and finish before it expires.",
       "declined": "Sign-in was cancelled on the other device.",
       "insecure": "The codes didn't match, so nothing was shared.",
       "unsupported": "Your server doesn't support QR sign-in.",
