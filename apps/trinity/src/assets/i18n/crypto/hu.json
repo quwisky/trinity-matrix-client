@@ -214,6 +214,9 @@
       "timedOut": "Az ellenőrzés időtúllépés miatt megszakadt.",
       "cancelled": "Az ellenőrzés megszakadt."
     },
+    "pick": {
+      "heading": "Melyik munkamenetet szeretnéd ellenőrizni?"
+    },
     "start": {
       "heading": "Ellenőrzés másik eszközzel",
       "lead": "Igazold, hogy valóban te vagy az: olvass be egy QR-kódot, vagy hasonlíts össze emodzsikat egy másik, már bejelentkezett munkamenettel — ez a helyreállítási kulcs alternatívája.",

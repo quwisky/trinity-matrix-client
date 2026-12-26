@@ -214,6 +214,9 @@
       "timedOut": "The verification timed out.",
       "cancelled": "The verification was cancelled."
     },
+    "pick": {
+      "heading": "Which session do you want to verify?"
+    },
     "start": {
       "heading": "Verify with another device",
       "lead": "Confirm this is really you by scanning a QR code or comparing emoji with another session that's already signed in — an alternative to your recovery key.",

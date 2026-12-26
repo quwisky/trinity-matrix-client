@@ -259,14 +259,23 @@ export class TrustVerificationService {
     this.projection.schedule();
   }
 
-  /** Send a verification request to our other devices (emoji SAS). */
-  startSelfVerification(): Observable<void> {
+  /**
+   * Send a verification request (emoji SAS) to one of our sessions, or, without `deviceId`,
+   * to whichever can verify this device. The SDK sends the latter to verified devices when
+   * there are any, so it never reaches an unverified one: a verified device must name it.
+   */
+  startSelfVerification(deviceId?: string): Observable<void> {
     return defer(() =>
       from(
         (async (): Promise<void> => {
           const { client, crypto: active } = this.cryptoPort.active();
           const crypto = this.requireCrypto(active);
-          const request = await crypto.requestOwnUserVerification();
+          const request = await (deviceId
+            ? crypto.requestDeviceVerification(
+                client.getUserId() ?? '',
+                deviceId,
+              )
+            : crypto.requestOwnUserVerification());
           try {
             this.requireCurrentCrypto(client, crypto);
           } catch (error) {

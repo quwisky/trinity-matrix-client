@@ -24,9 +24,10 @@ import {
   TrnDialogRef,
   TrnDialogShellComponent,
 } from '@trinity/components/overlay';
-import { Observable } from 'rxjs';
+import { EMPTY, Observable, switchMap } from 'rxjs';
 import {
   MANAGE_IDENTITY,
+  TrustDevicesService,
   TrustService,
   TrustUsersService,
   TrustVerificationService,
@@ -43,7 +44,7 @@ import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { QrScannerComponent } from '@trinity/components/controls';
 import { DateTimeFormatService, QrCodeService } from '@trinity/platform-native';
 import { SasCompareComponent } from './sas-compare.component';
-import { errorText } from '@trinity/util/matrix';
+import { displayText, errorText } from '@trinity/util/matrix';
 
 /**
  * Drives an interactive device verification (emoji SAS) against
@@ -74,6 +75,7 @@ export class DeviceVerificationPage {
   private readonly verification = inject(TrustVerificationService);
   private readonly trust = inject(TrustService);
   private readonly users = inject(TrustUsersService);
+  private readonly devices = inject(TrustDevicesService);
   private readonly qrCode = inject(QrCodeService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -95,6 +97,10 @@ export class DeviceVerificationPage {
   readonly active = this.verification.active;
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  /** The unverified sessions to pick from, once there turned out to be several. */
+  protected readonly sessions = signal<
+    readonly { id: string; shownId: string | null; name: string | null }[]
+  >([]);
   private readonly scannerRequestId = signal<number | null>(null);
   private readonly stageHeading =
     viewChild<ElementRef<HTMLHeadingElement>>('stageHeading');
@@ -193,8 +199,33 @@ export class DeviceVerificationPage {
   readonly canOpenSecuritySettings = input(false);
   readonly closed = output<void>();
 
+  /** A verified device asks an unverified session; any other asks whoever can verify it. */
   start(): void {
-    this.run(this.verification.startSelfVerification());
+    if (!this.trust.thisDeviceVerified()) {
+      this.run(this.verification.startSelfVerification());
+      return;
+    }
+    this.run(
+      this.devices.list().pipe(
+        switchMap((devices) => {
+          const unverified = devices.filter((device) => !device.isVerified);
+          if (unverified.length > 1) {
+            this.sessions.set(
+              unverified.map(({ id, displayName }) => ({
+                id,
+                shownId: displayText(id),
+                name: displayName === id ? null : displayText(displayName),
+              })),
+            );
+            return EMPTY;
+          }
+          return this.verification.startSelfVerification(unverified[0]?.id);
+        }),
+      ),
+    );
+  }
+  verifySession(deviceId: string): void {
+    this.run(this.verification.startSelfVerification(deviceId));
   }
   accept(): void {
     this.run(this.verification.accept());
@@ -258,7 +289,8 @@ export class DeviceVerificationPage {
   private focusView(): string {
     const active = this.active();
     const taker = this.initialFocus() ? 'answer' : 'heading';
-    return `${active?.requestId ?? 'idle'}:${active?.stage ?? 'idle'}:${this.scanning()}:${taker}`;
+    const stage = active?.stage ?? (this.sessions().length ? 'pick' : 'idle');
+    return `${active?.requestId ?? 'idle'}:${stage}:${this.scanning()}:${taker}`;
   }
 
   /** Drop the sensitive code and any render still in flight. */

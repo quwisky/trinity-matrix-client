@@ -201,6 +201,23 @@ describe('TrustUsersService', () => {
     lifetime.unsubscribe();
   });
 
+  it('reads everyone again when the own identity changes, which names nobody else', async () => {
+    let own = status(true, true);
+    const { svc, client } = setup(fakeClient(async () => own));
+    const lifetime = svc.runProjection().subscribe();
+    const trust = svc.userTrust(ALICE);
+    await settle();
+    expect(trust()).toBe('verified');
+
+    own = status(false, true);
+    for (const [event, listener] of client.on.mock.calls) {
+      if (event === CryptoEvent.KeysChanged) (listener as () => void)();
+    }
+
+    await vi.waitFor(() => expect(trust()).toBe('verified-identity-changed'));
+    lifetime.unsubscribe();
+  });
+
   it('discards a slower earlier read once a newer status has arrived', async () => {
     let resolveFirst: (s: Status) => void = () => undefined;
     const { svc, client } = setup(

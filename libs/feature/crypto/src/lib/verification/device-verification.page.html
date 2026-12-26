@@ -453,6 +453,28 @@
             </div>
           }
         }
+      } @else if (sessions().length) {
+        <h2 #stageHeading class="heading" tabindex="-1">
+          {{ t('pick.heading') }}
+        </h2>
+        @for (session of sessions(); track session.id) {
+          <button
+            trnBtn
+            presentation="outline"
+            shape="row"
+            class="mt-2"
+            data-testid="verify-session"
+            [disabled]="busy()"
+            (click)="verifySession(session.id)"
+          >
+            <span class="min-w-0 wrap-anywhere">
+              @if (session.name) {
+                <bdi>{{ session.name }}</bdi>&ngsp;
+              }
+              <code>{{ session.shownId }}</code>
+            </span>
+          </button>
+        }
       } @else {
         <h2 #stageHeading class="heading" tabindex="-1">
           {{ t('start.heading') }}

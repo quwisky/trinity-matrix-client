@@ -160,6 +160,8 @@ export class TrustUsersService {
    */
   private readonly projection = this.cryptoPort.project({
     id: 'crypto.users',
+    // An own-identity change alters what every other person counts as, but names none of them.
+    events: [CryptoEvent.KeysChanged],
     bind: (client) => {
       client.on(CryptoEvent.UserTrustStatusChanged, this.onTrustChanged);
       client.on(CryptoEvent.DevicesUpdated, this.onDevicesUpdated);

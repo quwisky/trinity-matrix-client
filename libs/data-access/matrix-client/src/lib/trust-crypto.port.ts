@@ -34,6 +34,7 @@ export type TrustCryptoApi = Pick<
   | 'isSecretStorageReady'
   | 'loadSessionBackupPrivateKeyFromSecretStorage'
   | 'pinCurrentUserIdentity'
+  | 'requestDeviceVerification'
   | 'requestOwnUserVerification'
   | 'requestVerificationDM'
   | 'resetEncryption'
