@@ -24,12 +24,14 @@ const directives = new Map(
 describe('the bundled Element Call page', () => {
   it('carries its script policy ahead of every script', () => {
     expect(meta, 'patches/@element-hq__element-call-embedded').not.toBeNull();
-    expect(meta.index).toBeLessThan(page.search(/<(?:script|link|body)/));
+    expect(meta.index).toBeLessThan(page.search(/<(?:script|link|body)/i));
   });
 
   // Its address can name an analytics host, whose script would run as Trinity.
   it('runs only its own files and its own inline scripts', () => {
-    const inline = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    const inline = [
+      ...page.matchAll(/<script>([\s\S]*?)<\/script\b[^>]*>/gi),
+    ].map(
       ([, code]) =>
         `'sha256-${createHash('sha256').update(code).digest('base64')}'`,
     );
