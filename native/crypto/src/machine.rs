@@ -109,7 +109,8 @@ impl OpenMachine {
 }
 
 /// A device's slot. The machine mutex is held for a whole call, so calls for one device
-/// never interleave; `None` means not open (never opened, closed, or dropped after a panic).
+/// never interleave; `None` means not open (never opened, closed, or dropped after a panic or a
+/// sync input the store could not save).
 /// The event queue outlives a panic (its events are still delivered) but not a `close`.
 #[derive(Default)]
 struct Device {
@@ -291,7 +292,7 @@ pub async fn dispatch(request: Request) -> CallResult {
     }
     let mut guard = DropOnPanic(lock_slot(&key, &slot).await, &slot);
     let open = guard.0.as_mut().ok_or_else(unknown_machine)?;
-    let _lease = open
+    let lease = open
         .enter(&key, &slot, PATIENT_METHODS.contains(&method))
         .await?;
     let mut found = verification::Found::default();
@@ -315,7 +316,20 @@ pub async fn dispatch(request: Request) -> CallResult {
         queue.watches.add(found);
     })
     .await;
+    if unsaved_sync_input(method, &result) {
+        drop(lease);
+        *guard.0 = None;
+        events(&slot).watches.clear();
+    }
     result
+}
+
+/// Decrypting to-device messages moves their Olm sessions in memory before anything is saved.
+/// A machine whose store then failed can never read those messages again, so it goes, and the
+/// next `init` reloads one that can.
+fn unsaved_sync_input(method: &str, result: &CallResult) -> bool {
+    matches!(method, "receiveSyncChanges" | "receiveSyncChangesMsc4186")
+        && matches!(result, Err(error) if error.code == "StoreError")
 }
 
 async fn run(

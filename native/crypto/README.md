@@ -96,7 +96,9 @@ names the store itself (see "iOS").
 The response is `{ "result": … }` or `{ "error": { "code", "message", "details"? } }`. A panic
 inside a call comes back as the error code `Panic`; one failing item in a batch does not stop
 the others. A store that fails to read or write (a full disk) is `StoreError`, also inside the
-sync inputs, whose other failures are `CryptoError`; such a call may have stopped halfway. One
+sync inputs, whose other failures are `CryptoError`; such a call may have stopped halfway. A
+sync input that ends in `StoreError` also drops the machine, as a panic does: its memory is ahead
+of the store. The next call answers `UnknownMachine`, and after `init` the same input works. One
 exception: a store failure while a room key is shared or an event encrypted (`shareRoomKey`,
 `encryptRoomEvent`) still comes back as `CryptoError`, as all of upstream's Megolm errors do.
 

@@ -2501,6 +2501,7 @@ dependencies = [
  "matrix-sdk-common",
  "matrix-sdk-crypto",
  "matrix-sdk-sqlite",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",

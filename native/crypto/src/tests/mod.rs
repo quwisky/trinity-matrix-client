@@ -214,6 +214,11 @@ pub(super) fn two_devices_sharing_a_room(
 ) -> Value {
     ok(alice, "ALICE", "init", json!({}));
     ok(bob, "BOB", "init", json!({}));
+    share_a_room(server, alice, bob, room)
+}
+
+/// The same for two devices whose machines are open.
+fn share_a_room(server: &mut Homeserver, alice: &str, bob: &str, room: &str) -> Value {
     server.send_outgoing(alice, "ALICE");
     server.send_outgoing(bob, "BOB");
 
@@ -578,6 +583,67 @@ pub(crate) mod hooks {
         {
             queued.send(()).unwrap();
         }
+    }
+}
+
+/// Decrypting a to-device message moves its Olm session in memory before anything is saved, so
+/// the open machine cannot read the same message again; the store still can.
+#[test]
+fn a_sync_input_the_store_could_not_save_is_read_again_after_init() {
+    const FILLED: [&str; 3] = ["session", "inbound_group_session", "kv"];
+    for method in ["receiveSyncChanges", "receiveSyncChangesMsc4186"] {
+        let (alice, bob) = (unique_user("alice"), unique_user("bob"));
+        let (dir, key) = temp_store("unsaved", 6);
+        let params = json!({ "storePath": dir, "storeKey": key });
+        ok(&alice, "ALICE", "init", json!({}));
+        ok(&bob, "BOB", "init", params.clone());
+        let mut server = Homeserver::default();
+        share_a_room(&mut server, &alice, &bob, "!first:localhost");
+        let fail_then_reload = |server: &mut Homeserver| {
+            let events = server.inbox.remove(&format!("{bob}|BOB")).unwrap();
+            let sync = json!({
+                "toDeviceEvents": Value::from(Vec::from(events)).to_string(),
+                "changedDevices": { "changed": [], "left": [] },
+                "oneTimeKeysCounts": { "signed_curve25519": 50 },
+            });
+            let database =
+                rusqlite::Connection::open(dir.join("matrix-sdk-crypto.sqlite3")).unwrap();
+            for table in FILLED {
+                let full = format!(
+                    "CREATE TRIGGER full_{table} BEFORE INSERT ON {table}
+                     BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
+                );
+                database.execute_batch(&full).unwrap();
+            }
+            let failed = invoke(&bob, "BOB", method, sync.clone());
+            assert_eq!(failed["error"]["code"], json!("StoreError"), "{failed}");
+            for table in FILLED {
+                database
+                    .execute_batch(&format!("DROP TRIGGER full_{table}"))
+                    .unwrap();
+            }
+
+            let after = invoke(&bob, "BOB", "identityKeys", json!({}));
+            assert_eq!(after["error"]["code"], json!("UnknownMachine"), "{after}");
+            ok(&bob, "BOB", "init", params.clone());
+            let again = ok(&bob, "BOB", method, sync);
+            assert_eq!(again[0]["type"], json!(0), "{again}");
+        };
+
+        // The first message makes the Olm session, the next one uses it.
+        fail_then_reload(&mut server);
+        let shares = ok(
+            &alice,
+            "ALICE",
+            "shareRoomKey",
+            json!({ "roomId": "!second:localhost", "users": [alice, bob], "encryptionSettings": {} }),
+        );
+        for share in shares.as_array().unwrap() {
+            server.send(&alice, "ALICE", share);
+        }
+        fail_then_reload(&mut server);
+        ok(&bob, "BOB", "close", json!({}));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
