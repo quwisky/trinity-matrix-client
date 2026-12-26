@@ -9,6 +9,17 @@
         <p class="m-0 text-sm text-muted-foreground">
           {{ t('ready') }}
         </p>
+        <!-- A lost key can only be replaced by the reset, which the unlock screen owns. -->
+        <button
+          trnBtn
+          variant="danger"
+          presentation="ghost"
+          size="sm"
+          (click)="resetRecovery.emit()"
+          data-testid="security-reset-recovery"
+        >
+          {{ t('lostRecoveryKey') }}
+        </button>
       }
       @case ('needs-setup') {
         @if (setupElsewhere()) {

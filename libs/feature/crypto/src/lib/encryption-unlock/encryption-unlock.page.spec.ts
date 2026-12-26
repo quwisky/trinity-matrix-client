@@ -46,6 +46,8 @@ interface RenderOptions {
   account?: string | null;
   /** This device is already verified, so the key is only fetching its missing keys. */
   verified?: boolean;
+  /** This device holds the keys that sign other people. */
+  canSign?: boolean;
 }
 
 /** Renders the page with mocked DI and returns the fixture + mocked deps. */
@@ -66,6 +68,7 @@ async function renderPage(options: RenderOptions = {}) {
     requestedAccountId,
     account = null,
     verified = false,
+    canSign = false,
   } = options;
   // The type-to-confirm gate and the password prompt both go through prompt$(); the
   // first call is the gate, any later one is the password.
@@ -90,6 +93,7 @@ async function renderPage(options: RenderOptions = {}) {
         recoverySetupElsewhere: liveSetupElsewhere.asReadonly(),
         activeAccountId: activeAccountId.asReadonly(),
         thisDeviceVerified: signal(verified),
+        canSignUsers: signal(canSign),
       }),
       MockProvider(Router),
       MockProvider(ActivatedRoute, {
@@ -1177,6 +1181,20 @@ describe('EncryptionUnlockPage', () => {
       'This device was verified by another device, so it doesn’t have all the keys. Enter your recovery key once to fetch them.',
     );
     expect(text).not.toContain('isn’t trusted yet');
+  });
+
+  it('tells a device that has every key how to replace a lost recovery key', async () => {
+    const { container } = await renderPage({
+      status: 'ready',
+      verified: true,
+      canSign: true,
+    });
+
+    const text = (container.textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain(
+      'This device already has your keys. If you’ve lost your recovery key, reset your identity to get a new one.',
+    );
+    expect(text).not.toContain('doesn’t have all the keys');
   });
 
   describe('a recovery that does not hold the keys', () => {

@@ -41,6 +41,7 @@
     },
     "heading": "Add meg a helyreállítási kulcsod",
     "leadVerified": "Ezt az eszközt egy másik eszköz ellenőrizte, ezért nincs meg rajta minden kulcs. A lekérésükhöz add meg egyszer a helyreállítási kulcsod.",
+    "leadHasKeys": "Ezen az eszközön már megvannak a kulcsaid. Ha elvesztetted a helyreállítási kulcsodat, állítsd alaphelyzetbe a személyazonosságodat, hogy újat kapj.",
     "leadUntrusted": "Ez az eszköz még nem megbízható. Add meg a titkosítás beállításakor elmentett helyreállítási kulcsot, hogy itt is feloldd a titkosított üzeneteidet.",
     "keyLabel": "Helyreállítási kulcs",
     "keyHint": "Illeszd be a beállításkor elmentett kulcsot. A szóközök nem számítanak.",

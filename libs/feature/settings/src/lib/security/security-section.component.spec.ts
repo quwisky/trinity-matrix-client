@@ -312,14 +312,22 @@ describe('SecuritySectionComponent', () => {
     });
   });
 
-  it('shows the secured state when encryption is ready (no fix action)', async () => {
-    const { container } = await build({ status: 'ready' });
+  it('shows the secured state when encryption is ready, with only the lost-key way out', async () => {
+    const { container, open } = await build({ status: 'ready' });
     expect(container.textContent).toContain('secured with end-to-end');
     expect(container.querySelector('[data-testid=security-setup]')).toBeNull();
     expect(container.querySelector('[data-testid=security-unlock]')).toBeNull();
-    expect(
-      container.querySelector('[data-testid=security-reset-recovery]'),
-    ).toBeNull();
+
+    click(container, 'security-reset-recovery');
+
+    expect(open).toHaveBeenCalledWith({
+      surface: { kind: 'trust', flow: 'unlock' },
+      context: {
+        returnTo: { kind: 'settings', section: 'security' },
+        accountId: '@me:hs',
+        offerReset: true,
+      },
+    });
   });
 
   it('offers session verification when this session is unverified', async () => {
@@ -379,6 +387,15 @@ describe('SecuritySectionComponent', () => {
     ).toContain(
       'Key backup is off — set up recovery to back up your message keys.',
     );
+  });
+
+  it('points a ready device without a key backup to the export, since setup is done', async () => {
+    const { container } = await build({ status: 'ready', backup: false });
+    const backup = container.querySelector(
+      '[data-testid=security-backup]',
+    )?.textContent;
+    expect(backup).toContain('Use Export room keys below to keep a copy.');
+    expect(backup).not.toContain('set up recovery');
   });
 
   it('points key backup to the original device when the identity lives elsewhere', async () => {

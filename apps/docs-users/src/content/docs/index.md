@@ -399,6 +399,12 @@ person another way first.
 
 People you haven't verified still receive your messages on all their sessions.
 
+## Replace a lost recovery key {#lost-recovery-key}
+
+If you've lost your recovery key but still have a working device, open Settings › Security there
+and choose **I've lost my recovery key**. This resets your identity: you get a new recovery key,
+the message backup on your server is replaced, and your other devices must be verified again.
+
 ## Messages sent while you were signed out {#signed-out-messages}
 
 When you set up recovery, enter your recovery key or reset your identity, Trinity asks your

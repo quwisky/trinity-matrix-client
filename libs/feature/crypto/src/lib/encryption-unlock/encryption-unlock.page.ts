@@ -192,6 +192,12 @@ export class EncryptionUnlockPage {
   protected readonly alreadyVerified =
     this.crypto.thisDeviceVerified() === true;
 
+  /** Nothing to fetch: opened from a working device, whose recovery key may be lost. */
+  protected readonly alreadyHasKeys =
+    this.alreadyVerified &&
+    this.crypto.status() === 'ready' &&
+    this.crypto.canSignUsers() === true;
+
   readonly progressKey = computed(() =>
     this.resetting() ? 'crypto.unlock.resetting' : 'crypto.unlock.unlocking',
   );

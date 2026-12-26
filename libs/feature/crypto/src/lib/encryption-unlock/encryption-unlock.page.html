@@ -69,7 +69,9 @@
       } @else {
         <h2 class="heading">{{ t('heading') }}</h2>
         <p class="lead">
-          @if (alreadyVerified) {
+          @if (alreadyHasKeys) {
+            {{ t('leadHasKeys') }}
+          } @else if (alreadyVerified) {
             {{ t('leadVerified') }}
           } @else {
             {{ t('leadUntrusted') }}

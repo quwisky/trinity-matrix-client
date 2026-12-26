@@ -41,6 +41,7 @@
     },
     "heading": "Enter your recovery key",
     "leadVerified": "This device was verified by another device, so it doesn’t have all the keys. Enter your recovery key once to fetch them.",
+    "leadHasKeys": "This device already has your keys. If you’ve lost your recovery key, reset your identity to get a new one.",
     "leadUntrusted": "This device isn’t trusted yet. Enter the recovery key you saved when you set up encryption to unlock your encrypted messages here.",
     "keyLabel": "Recovery key",
     "keyHint": "Paste the key you saved during setup. Spaces don’t matter.",

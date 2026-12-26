@@ -443,6 +443,7 @@
     "keyBackupOn": "Az üzenetkulcsaidról biztonsági mentés készül a kiszolgálóra.",
     "keyBackupOffElsewhere": "A kulcsmentés ki van kapcsolva. Állítsd be a helyreállítást azon az eszközön, amelyen először beállítottad a titkosítást.",
     "keyBackupOff": "A kulcsmentés ki van kapcsolva – állítsd be a helyreállítást, hogy mentés készüljön az üzenetkulcsaidról.",
+    "keyBackupOffReady": "A kulcsmentés ki van kapcsolva, ezért az üzenetkulcsaid nincsenek mentve a kiszolgálón. Az alábbi Szobakulcsok exportálása gombbal készíthetsz róluk másolatot.",
     "keyBackupUnavailable": "A kulcsmentés jelenlegi állapota nem érhető el.",
     "noKeyring": "Nincs kulcstartó ezen az eszközön",
     "noKeyringBody": "A Trinity nem tud kulcstartót használni ezen az eszközön, ezért a bejelentkezési és titkosítási kulcsaid védelem nélkül tárolódnak a lemezen. Bárki, aki olvasni tudja a fájljaidat, felhasználhatja őket az üzeneteid elolvasására.",
