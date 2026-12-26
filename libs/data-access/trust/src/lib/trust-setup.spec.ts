@@ -482,9 +482,9 @@ describe('setUp', () => {
 
       await firstValueFrom(svc.setUp(async () => 'pw'));
 
-      expect(
-        crypto.bootstrapCrossSigning.mock.calls[0][0].setupNewCrossSigning,
-      ).toBeUndefined();
+      // It could only try to read the copy secret storage still lists, which nothing may open.
+      expect(crypto.bootstrapCrossSigning).not.toHaveBeenCalled();
+      expect(crypto.bootstrapSecretStorage).toHaveBeenCalledOnce();
     });
 
     it('fails closed when the server cannot say whether the identity was published', async () => {
@@ -824,7 +824,7 @@ describe('setUp failures', () => {
 
     await firstValueFrom(svc.setUp(prompt));
 
-    expect(prompt).toHaveBeenCalledWith('@me:hs', true);
+    expect(prompt).toHaveBeenCalledWith('@me:hs');
   });
 });
 

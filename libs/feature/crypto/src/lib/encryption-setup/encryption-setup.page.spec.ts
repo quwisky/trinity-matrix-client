@@ -97,7 +97,7 @@ describe('EncryptionSetupPage', () => {
     vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
     fixture.componentInstance.setUp();
 
-    await vi.mocked(crypto.setUp).mock.calls[0][0]('@alice:example.org', true);
+    await vi.mocked(crypto.setUp).mock.calls[0][0]('@alice:example.org');
 
     expect(prompt.mock.calls[0][0].message).toBe(
       'Enter the password for @alice:example.org to set up encryption.',
@@ -115,7 +115,7 @@ describe('EncryptionSetupPage', () => {
         .mockReturnValue(new Subject<string | null>());
       vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
       fixture.componentInstance.setUp();
-      void vi.mocked(crypto.setUp).mock.calls[0][0]('@me:hs', true);
+      void vi.mocked(crypto.setUp).mock.calls[0][0]('@me:hs');
       let withdrawn = false;
       (prompt.mock.calls[0][0].closeWhen as Observable<unknown>).subscribe(
         () => (withdrawn = true),
@@ -133,7 +133,7 @@ describe('EncryptionSetupPage', () => {
         .mockReturnValue(new Subject<string | null>());
       vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
       fixture.componentInstance.setUp();
-      void vi.mocked(crypto.setUp).mock.calls[0][0]('@me:hs', true);
+      void vi.mocked(crypto.setUp).mock.calls[0][0]('@me:hs');
       let withdrawn = false;
       (prompt.mock.calls[0][0].closeWhen as Observable<unknown>).subscribe(
         () => (withdrawn = true),

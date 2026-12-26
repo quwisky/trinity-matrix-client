@@ -25,11 +25,7 @@ export class UiaUnsupportedError extends Error {
   }
 }
 
-/**
- * Thrown when the password was rejected {@link MAX_ATTEMPTS} times. Distinct so a caller
- * authenticating ahead of an irreversible action can tell "the user did not get in" from
- * "the request itself failed"; only the former should stop it.
- */
+/** Thrown when the password was rejected {@link MAX_ATTEMPTS} times. */
 export class UiaAttemptsExceededError extends Error {
   constructor() {
     super('Too many password attempts.');
@@ -37,31 +33,8 @@ export class UiaAttemptsExceededError extends Error {
   }
 }
 
-/**
- * Whether `err` is the UIA flow reporting that the user was *not* authenticated —
- * cancelled, refused by the server, or out of attempts — as opposed to the underlying
- * request failing for its own reasons.
- */
-export function isUiaRefusal(err: unknown): boolean {
-  return (
-    err instanceof UiaCancelledError ||
-    err instanceof UiaUnsupportedError ||
-    err instanceof UiaAttemptsExceededError
-  );
-}
-
-/** Max password attempts the *user* gets before we give up on a UIA flow. */
+/** Max password attempts the user gets before we give up on a UIA flow. */
 const MAX_ATTEMPTS = 3;
-
-/** Tuning for {@link runPasswordUia}. */
-export interface PasswordUiaOptions {
-  /**
-   * How many of the prompt's first answers are a replayed, previously accepted password
-   * rather than the user's. They get their own budget on top of {@link MAX_ATTEMPTS}, so a
-   * rejected replay (password changed in between) does not cost the human a try.
-   */
-  readonly replayedAttempts?: number;
-}
 
 /** The subset of a UIA 401 body we read. */
 interface UiaData {
@@ -100,7 +73,6 @@ export interface UiaStages {
     readonly prompt: UiaPasswordPrompt;
   };
   readonly fallback?: UiaFallback;
-  readonly replayedAttempts?: number;
 }
 
 const PASSWORD_STAGE = 'm.login.password';
@@ -125,14 +97,13 @@ export async function driveUia<T>(
     challenge = probe;
   }
 
-  const passwordLimit = MAX_ATTEMPTS + (stages.replayedAttempts ?? 0);
   let passwordAttempts = 0;
   let password: string | null = null;
   let submitted: string | null = null;
   for (;;) {
     if (
       submitted === PASSWORD_STAGE &&
-      passwordAttempts >= passwordLimit &&
+      passwordAttempts >= MAX_ATTEMPTS &&
       !(challenge.completed ?? []).includes(PASSWORD_STAGE)
     ) {
       throw new UiaAttemptsExceededError();
@@ -186,39 +157,16 @@ export async function driveUia<T>(
  * Throws {@link UiaCancelledError} if the prompt is cancelled, and
  * {@link UiaUnsupportedError} when the server requires a stage Trinity can't satisfy
  * (rather than looping to the attempt cap).
- *
- * Pass {@link PasswordUiaOptions.replayedAttempts} when `promptPassword` answers its first
- * calls from a stored password, so the human still gets the full {@link MAX_ATTEMPTS}.
  */
 export async function runPasswordUia<T>(
   makeRequest: (auth: AuthDict | null) => Promise<T>,
   promptPassword: PasswordPrompt,
   userId: string,
-  options?: PasswordUiaOptions,
 ): Promise<T> {
   const { result } = await driveUia(makeRequest, {
     password: { user: userId, prompt: () => promptPassword() },
-    replayedAttempts: options?.replayedAttempts,
   });
   return result;
-}
-
-/**
- * Run the same flow for its *authentication* rather than its result, against a harmless
- * request, and report the accepted password (null if none was asked for).
- *
- * An irreversible action uses this to prove the user can authenticate *before* it starts;
- * the password can then be replayed into the real request's challenge.
- */
-export async function completePasswordUia(
-  makeRequest: (auth: AuthDict | null) => Promise<unknown>,
-  promptPassword: PasswordPrompt,
-  userId: string,
-): Promise<string | null> {
-  const { password } = await driveUia(makeRequest, {
-    password: { user: userId, prompt: () => promptPassword() },
-  });
-  return password;
 }
 
 /** A UIA 401 carries `flows` + a `session`; return its data, or null. */

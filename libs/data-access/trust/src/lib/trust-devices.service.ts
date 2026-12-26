@@ -6,7 +6,7 @@ import {
   TrustCryptoPort,
   type TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
-import { DEHYDRATED_DEVICE_PREFIX, withTimeout } from './recovery-reset';
+import { withTimeout } from './with-timeout';
 import {
   TrustOperationError,
   recoverTrustOperation,
@@ -20,6 +20,10 @@ import {
   runPasswordUia,
   type PasswordPrompt,
 } from '@trinity/util/matrix';
+
+/** Dehydrated devices (MSC3814) are still unstable-prefixed in Synapse and the SDK. */
+const DEHYDRATED_DEVICE_PREFIX =
+  '/_matrix/client/unstable/org.matrix.msc3814.v1';
 
 /** A signed-in device (session) for the current user. */
 export interface DeviceInfo {

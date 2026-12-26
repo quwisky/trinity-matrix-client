@@ -2,7 +2,7 @@ import type {
   TrustCryptoApi,
   TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
-import { withTimeout } from './recovery-reset';
+import { withTimeout } from './with-timeout';
 import type { TrustHealthSnapshot } from './trust-health.service';
 
 /**

@@ -71,9 +71,9 @@ test.describe('Recovery reset on an SSO account', () => {
     const masterKeyBefore = await masterKey(request, hs, account);
     expect(masterKeyBefore).toBeTruthy();
 
-    // …and something to lose. `resetEncryption` deletes every key-backup version before
-    // it reaches the upload that needs auth, so a reset that merely *reports* the failure
-    // still costs the user their backup on the way past. That is what this pins.
+    // …and something to lose. The reset deletes every key-backup version, so one that
+    // did so before the upload that needs auth would cost the user their backup and then
+    // report a refusal. That is what this pins.
     const backupBefore = await ensureKeyBackup(request, hs, account);
     expect(backupBefore).toBeTruthy();
 

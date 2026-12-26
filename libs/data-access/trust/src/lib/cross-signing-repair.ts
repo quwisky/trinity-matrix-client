@@ -4,11 +4,11 @@ import type {
   TrustCryptoApi,
   TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
-import { withTimeout } from './recovery-reset';
 import {
   holdsCrossSigningIdentity,
   readThisDeviceVerified,
 } from './trust-snapshot';
+import { withTimeout } from './with-timeout';
 
 /**
  * The cross-signing seeds, keyed by their field name in the SDK's secrets bundle and

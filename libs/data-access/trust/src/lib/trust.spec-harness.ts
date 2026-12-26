@@ -107,6 +107,13 @@ function masterKeyFor(userId: string) {
 
 export function setup(opts: CryptoOpts = {}) {
   let backups = opts.serverBackups ?? [];
+  /** The upload of a new identity, as the server gates it: a password challenge, then accepted. */
+  const uploadIdentity = vi.fn(async (auth: unknown): Promise<unknown> => {
+    if (!auth) {
+      throw uiaError('upload');
+    }
+    return {};
+  });
   const crypto = {
     isCrossSigningReady: vi
       .fn()
@@ -128,6 +135,15 @@ export function setup(opts: CryptoOpts = {}) {
     ),
     bootstrapCrossSigning: vi.fn().mockResolvedValue(undefined),
     bootstrapSecretStorage: vi.fn().mockResolvedValue(undefined),
+    resetEncryption: vi.fn(
+      async (
+        authorize: (
+          upload: (auth: unknown) => Promise<unknown>,
+        ) => Promise<unknown>,
+      ): Promise<void> => {
+        await authorize(uploadIdentity);
+      },
+    ),
     getKeyBackupInfo: vi
       .fn()
       .mockResolvedValue(
@@ -212,21 +228,6 @@ export function setup(opts: CryptoOpts = {}) {
         ? { master_keys: { [userIds[0]]: masterKeyFor(userIds[0]) } }
         : {},
     ),
-    // The request the reset authenticates against. A real Synapse answers it unauthed
-    // with a UIA 401 listing the stages THIS user can complete, then accepts the retry
-    // that carries an auth dict — deleting nothing, because the list is empty.
-    deleteMultipleDevices: vi.fn(async (_devices: string[], auth?: unknown) => {
-      if (!auth) {
-        throw uiaError('probe');
-      }
-      return {};
-    }),
-    // Waits for the /sync echo (client.js:1291-1310)...
-    setAccountData: vi.fn().mockResolvedValue({}),
-    // ...unlike this one, a bare authed PUT that resolves on the HTTP response.
-    setAccountDataRaw: vi.fn().mockResolvedValue({}),
-    // The reset deletes the dehydrated device directly over the unstable MSC3814 API;
-    // the CryptoApi interface does not expose it.
     http: {
       authedRequest: vi.fn(
         async (_method: string, path: string): Promise<unknown> => {
@@ -296,6 +297,7 @@ export function setup(opts: CryptoOpts = {}) {
     },
     keys: holder,
     crypto,
+    uploadIdentity,
     secretStorage,
     client,
     matrix,

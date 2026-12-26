@@ -4,13 +4,16 @@ import type {
   TrustCryptoApi,
   TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
-import { DEFAULT_KEY_EVENT, withTimeout } from './recovery-reset';
 import { TrustOperationError } from './trust-operation-error';
 import {
   holdsCrossSigningIdentity,
   readPublishedMasterKey,
   readThisDeviceVerified,
 } from './trust-snapshot';
+import { withTimeout } from './with-timeout';
+
+/** The account-data key every device reads to find the current 4S key. */
+const DEFAULT_KEY_EVENT = 'm.secret_storage.default_key';
 
 /**
  * Refuse first-device setup on an account that already has a 4S key.
@@ -22,9 +25,8 @@ import {
  *
  * `needs-setup` is derived from `secretStorage.getDefaultKeyId()`, which after initial
  * sync answers from this client's LOCAL store, so it goes stale for as long as a /sync
- * echo is missing — up to the ~110s the sync loop takes to notice a dead long-poll. That
- * is exactly the window a rolled-back recovery reset opens, so the local view cannot be
- * the check here. Ask the server.
+ * echo is missing — up to the ~110s the sync loop takes to notice a dead long-poll. So the
+ * local view cannot be the check here. Ask the server.
  *
  * **Fails open on purpose.** Only a pointer the server positively reports stops the setup;
  * an unreachable or unhappy server does not. This exists to block a known-destructive

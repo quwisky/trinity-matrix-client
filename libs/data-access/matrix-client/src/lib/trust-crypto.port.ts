@@ -36,6 +36,7 @@ export type TrustCryptoApi = Pick<
   | 'pinCurrentUserIdentity'
   | 'requestOwnUserVerification'
   | 'requestVerificationDM'
+  | 'resetEncryption'
   | 'startDehydration'
   | 'userHasCrossSigningKeys'
   | 'withdrawVerificationRequirement'
@@ -45,14 +46,12 @@ export type TrustCryptoApi = Pick<
 export type TrustMatrixClient = Pick<
   MatrixClient,
   | 'deleteDevice'
-  | 'deleteMultipleDevices'
   | 'downloadKeysForUsers'
   | 'getDeviceId'
   | 'getDevices'
   | 'getUserId'
   | 'off'
   | 'on'
-  | 'setAccountDataRaw'
   | 'setDeviceDetails'
 > & {
   readonly http: Pick<MatrixClient['http'], 'authedRequest'>;

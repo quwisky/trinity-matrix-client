@@ -80,15 +80,11 @@ const SETUP_WITHDRAWN_MESSAGE =
 /**
  * Asks for the password of `accountId`, the Account the operation captured when it started
  * (null = cancelled). The prompt must name that Account: it can outlive an Account switch.
- *
- * `closeOnSwitch` is true while the operation has changed nothing: its answer is dropped
- * unsent once another Account is on screen, so the prompt should close as cancelled then.
- * When false the operation is under way and a cancel would abandon it part-way: the prompt
- * stays open.
+ * Nothing has changed while it is open, and its answer is dropped unsent once another Account
+ * is on screen, so the prompt should close as cancelled then.
  */
 export type AccountPasswordPrompt = (
   accountId: string,
-  closeOnSwitch: boolean,
 ) => Promise<string | null>;
 
 /**
@@ -211,18 +207,22 @@ export class TrustService {
               );
             }
           };
-          await crypto.bootstrapCrossSigning({
-            authUploadDeviceSigningKeys: this.passwordUia(async () => {
-              requireOnScreen();
-              const password = await promptPassword(userId, true);
-              requireOnScreen();
-              return password;
-            }, userId),
-            // Keys this device made and never uploaded: bootstrapping without this does
-            // nothing, so the 4S set up next would hold keys no server has. The server has
-            // no identity, so new keys replace nothing.
-            ...(identity === 'unpublished' && { setupNewCrossSigning: true }),
-          });
+          // With the identity already here, bootstrapping could only try to read the copy
+          // secret storage still lists, which nothing may open any more.
+          if (identity !== 'held') {
+            await crypto.bootstrapCrossSigning({
+              authUploadDeviceSigningKeys: this.passwordUia(async () => {
+                requireOnScreen();
+                const password = await promptPassword(userId);
+                requireOnScreen();
+                return password;
+              }, userId),
+              // Keys this device made and never uploaded: bootstrapping without this does
+              // nothing, so the 4S set up next would hold keys no server has. The server has
+              // no identity, so new keys replace nothing.
+              ...(identity === 'unpublished' && { setupNewCrossSigning: true }),
+            });
+          }
           await signThisDevice(client, crypto);
           try {
             // On a retry the SDK finds the default key the first try wrote and does not
@@ -274,11 +274,11 @@ export class TrustService {
    *
    * Emits the new recovery key, exactly as {@link setUp} does, so the same shown-once
    * display can present it. **This destroys data and cannot be undone** — see
-   * {@link runRecoveryReset}, which owns the ordering that makes a refused reset free.
+   * {@link runRecoveryReset}, which says why a refused reset is free.
    *
    * `accountId` is the Account whose screen asked. The reset is refused unless that
-   * Account is still the one on screen, when it starts and around its first password
-   * prompt, so no caller can reset an Account the user is not looking at.
+   * Account is still the one on screen, when it starts and around its password prompt,
+   * so no caller can reset an Account the user is not looking at.
    */
   resetRecovery(
     accountId: string,
@@ -288,7 +288,7 @@ export class TrustService {
       const stillRequested = (): boolean =>
         accountId === this.cryptoPort.activeAccountId();
       // Captured once: the reset spans several awaits, and an account switch mid-flight
-      // must not retarget the rollback (or the UIA user id) onto a different account.
+      // must not retarget it onto a different account.
       if (!stillRequested()) {
         throw new ResetWithdrawnError();
       }
@@ -309,12 +309,11 @@ export class TrustService {
           {
             crypto: this.requireCrypto('reset-recovery', context.crypto),
             client,
-            storage: client.secretStorage,
             userId: accountId,
             stillRequested,
             refreshStatus: () => this.healthRuntime.reconcile(),
           },
-          (closeOnSwitch) => promptPassword(accountId, closeOnSwitch),
+          () => promptPassword(accountId),
         ),
       ).pipe(tap(() => void this.dehydration.start(client, 'new-key')));
     }).pipe(
