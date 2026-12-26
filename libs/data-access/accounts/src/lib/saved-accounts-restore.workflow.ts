@@ -99,7 +99,7 @@ export class SavedAccountsRestoreWorkflow {
               background: null,
             });
           }
-          activeAccountId = snapshot.activeAccountId;
+          activeAccountId = activeAccountOf(snapshot);
           totalAccounts = snapshot.accountIds.length;
           this.publishProgress(
             publish,
@@ -107,7 +107,20 @@ export class SavedAccountsRestoreWorkflow {
             totalAccounts,
             outcomes,
           );
-          return this.restoreActive(snapshot, outcomes, publish);
+          return this.restoreActive(
+            { ...snapshot, activeAccountId },
+            outcomes,
+            publish,
+          ).pipe(
+            switchMap((restored) =>
+              restored.result.kind === 'restored' &&
+              restored.result.activeAccountId !== snapshot.activeAccountId
+                ? this.rememberActive(restored.result.activeAccountId).pipe(
+                    map(() => restored),
+                  )
+                : of(restored),
+            ),
+          );
         }),
         // Without a background run, still restoring, so no sign-in can start until the sweep
         // has read its list.
@@ -174,7 +187,6 @@ export class SavedAccountsRestoreWorkflow {
     const activeAccountId = snapshot.activeAccountId;
     if (
       !activeAccountId ||
-      !snapshot.accountIds.includes(activeAccountId) ||
       new Set(snapshot.accountIds).size !== snapshot.accountIds.length
     ) {
       return of({
@@ -284,6 +296,16 @@ export class SavedAccountsRestoreWorkflow {
       .subscribe();
   }
 
+  /** Best effort: when it fails, the next start picks the same Account again. */
+  private rememberActive(accountId: string): Observable<unknown> {
+    return defer(() => this.adapter.commitActiveAccount(accountId)).pipe(
+      catchError((error: unknown) => {
+        this.errors.handleError(error);
+        return of(void 0);
+      }),
+    );
+  }
+
   private restoreOne(
     accountId: string,
     role: AccountRestoreRole,
@@ -309,4 +331,18 @@ export class SavedAccountsRestoreWorkflow {
       outcomes: [...outcomes.values()],
     });
   }
+}
+
+/**
+ * The saved Active Account, or the first saved one when none is named. A sign-in saves its
+ * Account before starting it and names it active only afterwards, so one cut short in between
+ * leaves a saved Account that nothing points to.
+ */
+function activeAccountOf({
+  activeAccountId,
+  accountIds,
+}: Extract<SavedAccountsSnapshot, { kind: 'available' }>): string | null {
+  return activeAccountId && accountIds.includes(activeAccountId)
+    ? activeAccountId
+    : (accountIds[0] ?? null);
 }
