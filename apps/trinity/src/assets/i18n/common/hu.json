@@ -569,6 +569,7 @@
     "unreadCount": "{count} olvasatlan",
     "someone": "Valaki",
     "callStarted": "Hívás indult",
+    "invited": "{kind, select, space {Meghívott egy térbe} dm {Beszélgetésre hívott} other {Meghívott egy szobába}}",
     "reacted": "{others, plural, =0 {{name}} one {{name} és # másik személy} other {{name} és # másik személy}} reagált: {keys}",
     "yourMessage": "{hasBody, select, true {Az üzeneted: {body}} other {Az üzeneted}}",
     "messagesChannel": {

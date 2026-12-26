@@ -162,6 +162,9 @@ Votes in polls and live-location updates don't alert you on your phone, unless *
 When Trinity can't be sure who sent an encrypted message, its notification says **New message**
 instead of the text. The message itself has a warning mark in the conversation.
 
+An invitation raises a notification too, unless **When I'm invited to a room** is off in
+**Settings › Notifications**. Choose it to open the room list, where you can accept the invitation.
+
 The inbox refreshes when you open it and when you choose its refresh button, not while it's open.
 
 **Settings › Notifications** has two switches. They apply to every account on this device, and

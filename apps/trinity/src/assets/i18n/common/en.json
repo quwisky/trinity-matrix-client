@@ -569,6 +569,7 @@
     "unreadCount": "{count} unread",
     "someone": "Someone",
     "callStarted": "Call started",
+    "invited": "{kind, select, space {Invited you to a space} dm {Invited you to chat} other {Invited you to a room}}",
     "reacted": "{others, plural, =0 {{name}} one {{name} and # other} other {{name} and # others}} reacted {keys}",
     "yourMessage": "{hasBody, select, true {Your message: {body}} other {Your message}}",
     "messagesChannel": {

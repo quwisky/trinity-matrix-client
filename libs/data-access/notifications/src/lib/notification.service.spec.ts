@@ -135,6 +135,8 @@ function setup(
   const accountIds = signal<readonly string[]>(accounts);
   const activeUserId = signal<string | null>(active);
   const timeline = { openRoomId: null as string | null };
+  // Whether the whole room list has arrived from the homeserver.
+  const synced = { current: true };
   TestBed.configureTestingModule({
     providers: [
       provideI18nTesting(),
@@ -153,6 +155,7 @@ function setup(
         activeUserId: activeUserId.asReadonly(),
         clientFor: (id: string) =>
           (clients.get(id) as unknown as MatrixClient) ?? null,
+        serverSynced: () => synced.current,
       }),
       {
         provide: NOTIFICATION_VISIBILITY,
@@ -219,6 +222,7 @@ function setup(
     // connect() and flush the reconcile effect via ApplicationRef.tick().
     accountIds,
     timeline,
+    synced,
     activations,
     health,
     healthFacts,
@@ -336,6 +340,7 @@ function event(
 const room = {
   roomId: '!r:hs',
   name: 'General',
+  getMyMembership: () => 'join',
   hasEncryptionStateEvent: () => false,
 };
 const live = { liveEvent: true };
@@ -1136,7 +1141,7 @@ describe('NotificationService', () => {
     expect(health.at(-1)).toBe('notification-presentation-ready');
     // The account-data copy stays bound across the release; delivery binds Sync +
     // Timeline + Decrypted on each of the two attaches.
-    expect(client.on).toHaveBeenCalledTimes(7);
+    expect(client.on).toHaveBeenCalledTimes(9);
   });
 
   it('reports disabled permission without attaching or ending the session', () => {
@@ -1587,6 +1592,171 @@ describe('NotificationService', () => {
     });
   });
 
+  describe('an invitation', () => {
+    const member = (membership: string, over: Record<string, unknown> = {}) =>
+      new MatrixEvent({
+        type: 'm.room.member',
+        state_key: '@me:hs',
+        sender: '@alice:hs',
+        room_id: '!r:hs',
+        content: { membership },
+        ...over,
+      });
+    const invited = (over: Record<string, unknown> = {}) => ({
+      ...room,
+      getMember: () => ({ name: 'Alice' }),
+      getMyMembership: () => 'invite',
+      isSpaceRoom: () => false,
+      ...over,
+    });
+    const start = (roomOver: Record<string, unknown> = {}) => {
+      const run = setup();
+      run.svc.connect();
+      run.client.getRoom.mockReturnValue(invited(roomOver) as never);
+      const call = run.client.on.mock.calls.find(
+        (c) => c[0] === ClientEvent.Event,
+      );
+      return { ...run, receive: call?.[1] as (event: MatrixEvent) => void };
+    };
+
+    it.each([
+      ['a room', {}, {}, 'Alice · General', 'Invited you to a room'],
+      [
+        'a space',
+        { isSpaceRoom: () => true },
+        {},
+        'Alice · General',
+        'Invited you to a space',
+      ],
+      [
+        'a direct chat',
+        { name: 'Alice' },
+        { is_direct: true },
+        'Alice',
+        'Invited you to chat',
+      ],
+    ])(
+      'to %s raises a notification',
+      (_kind, roomOver, content, title, body) => {
+        const { receive, activations } = start(roomOver);
+
+        receive(
+          member('invite', { content: { membership: 'invite', ...content } }),
+        );
+
+        expect(MockNotification.instances).toHaveLength(1);
+        expect(MockNotification.instances[0]).toMatchObject({
+          title,
+          options: { body },
+        });
+        expect(activations).toEqual([]);
+      },
+    );
+
+    it('notifies once, and again after it was answered', () => {
+      let membership = 'invite';
+      const { receive } = start({ getMyMembership: () => membership });
+
+      receive(member('invite'));
+      receive(member('invite'));
+      expect(MockNotification.instances).toHaveLength(1);
+
+      membership = 'leave';
+      receive(member('leave'));
+      membership = 'invite';
+      receive(member('invite'));
+      expect(MockNotification.instances).toHaveLength(2);
+    });
+
+    it.each([
+      ['someone else', { state_key: '@bob:hs' }],
+      [
+        'another part of the room, its name',
+        { type: 'm.room.name', state_key: '' },
+      ],
+    ])('ignores the event of %s', (_who, over) => {
+      const { receive } = start();
+
+      receive(member('invite', over));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet when the rule is off', () => {
+      const { receive, client } = start();
+      client.getPushActionsForEvent.mockReturnValue({
+        notify: false,
+        tweaks: {},
+      });
+
+      receive(member('invite'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet for a person the account ignores', () => {
+      const { receive, client } = start();
+      Object.assign(client, {
+        isUserIgnored: (id: string) => id === '@alice:hs',
+      });
+
+      receive(member('invite'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet for one that was already answered elsewhere', () => {
+      const { receive } = start({ getMyMembership: () => 'join' });
+
+      receive(member('invite'));
+      receive(member('join'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet for one that was already waiting at the start, also when it is sent again', () => {
+      const { receive, synced } = start();
+      synced.current = false;
+      receive(member('invite'));
+
+      synced.current = true;
+      receive(member('invite'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet for one from before notifications were on, when it is sent again', () => {
+      const { svc, client } = setup();
+      client.getRooms.mockReturnValue([invited()]);
+      client.getRoom.mockReturnValue(invited() as never);
+      svc.connect();
+      const call = client.on.mock.calls.find((c) => c[0] === ClientEvent.Event);
+
+      (call?.[1] as (event: MatrixEvent) => void)(member('invite'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('remembers one after many message notifications', () => {
+      const { receive, client } = start();
+      receive(member('invite'));
+      for (let i = 0; i <= 500; i++) {
+        timelineHandler(client)(
+          event({ id: `$m${i}` }),
+          room,
+          false,
+          false,
+          live,
+        );
+      }
+      MockNotification.instances = [];
+
+      receive(member('invite'));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+  });
+
   describe('retired account data', () => {
     it('copies legacy-only account data when the notifier is built, without settings', () => {
       const stored: Record<string, unknown> = {
@@ -1935,7 +2105,7 @@ describe('NotificationService', () => {
         RoomEvent.Timeline,
         expect.any(Function),
       );
-      expect(fresh.on).toHaveBeenCalledTimes(4); // AccountData copy + Sync + Timeline + Decrypted
+      expect(fresh.on).toHaveBeenCalledTimes(5); // AccountData copy + Sync + Timeline + Decrypted + Event
 
       timelineHandler(fresh)(event(), room, false, false, live);
 
@@ -1960,7 +2130,7 @@ describe('NotificationService', () => {
       accountIds.set(['@next:hs']);
       TestBed.inject(ApplicationRef).tick();
 
-      expect(next.on).toHaveBeenCalledTimes(4);
+      expect(next.on).toHaveBeenCalledTimes(5);
     });
 
     it('does not negotiate Web permission until the session has an account', () => {
@@ -1996,7 +2166,7 @@ describe('NotificationService', () => {
       TestBed.inject(ApplicationRef).tick();
 
       // Attached exactly once: the account-data copy + Sync + Timeline + Decrypted.
-      expect(bg.on).toHaveBeenCalledTimes(4);
+      expect(bg.on).toHaveBeenCalledTimes(5);
       expect(bg.on).toHaveBeenCalledWith(
         RoomEvent.Timeline,
         expect.any(Function),

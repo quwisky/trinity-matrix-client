@@ -38,6 +38,7 @@ import { Observable, Subscriber, Subscription, take, timeout } from 'rxjs';
 import {
   callNotice,
   directRoomIds,
+  normalizeInvitation,
   normalizeNotificationEvent,
 } from './matrix-notification-event.adapter';
 import { textIsAuthentic } from './notification-authenticity';
@@ -62,6 +63,7 @@ import { RoomNotificationsService } from './room-notifications.service';
 import type {
   NotificationEvent,
   NotificationIntent,
+  NotificationPolicyDecision,
   ReactionNotificationEvent,
 } from './notification-intent';
 
@@ -77,6 +79,8 @@ interface AccountNotifier {
     data?: IRoomTimelineData,
   ) => void;
   readonly onDecrypted: (event: MatrixEvent) => void;
+  /** Every event the client receives; an invitation never reaches a timeline. */
+  readonly onEvent: (event: MatrixEvent) => void;
   readonly onSync: (
     state: SyncState,
     prevState?: SyncState | null,
@@ -429,6 +433,13 @@ export class NotificationService {
     // A room counts as encrypted by its state OR by the crypto store. The store's answer is
     // async, so ask it once per room up front; a room first seen later is covered next sync.
     const encryption = new RoomEncryptionFlags();
+    // Filled with the invitations already waiting: the server may send them again later.
+    const invitedRooms = new Set(
+      client
+        .getRooms()
+        .filter((room) => room.getMyMembership() === 'invite')
+        .map(({ roomId }) => roomId),
+    );
     const reactions = new ReactionNotificationBatch({
       accountId: userId,
       client,
@@ -504,6 +515,18 @@ export class NotificationService {
           /* a notification failure is non-fatal */
         }
       },
+      onEvent: (event): void => {
+        try {
+          if (
+            event.getType() === EventType.RoomMember &&
+            event.getStateKey() === userId
+          ) {
+            this.onOwnMembership(userId, client, event, invitedRooms);
+          }
+        } catch {
+          /* a notification failure is non-fatal */
+        }
+      },
       onDecrypted: (event): void => {
         // Also runs inside the SDK's emit loop — never let a throw escape.
         try {
@@ -543,6 +566,7 @@ export class NotificationService {
     notifier.client.on(ClientEvent.Sync, notifier.onSync);
     notifier.client.on(RoomEvent.Timeline, notifier.onTimeline);
     notifier.client.on(MatrixEventEvent.Decrypted, notifier.onDecrypted);
+    notifier.client.on(ClientEvent.Event, notifier.onEvent);
   }
 
   private detach(notifier: AccountNotifier): void {
@@ -550,6 +574,7 @@ export class NotificationService {
     notifier.client.off(ClientEvent.Sync, notifier.onSync);
     notifier.client.off(RoomEvent.Timeline, notifier.onTimeline);
     notifier.client.off(MatrixEventEvent.Decrypted, notifier.onDecrypted);
+    notifier.client.off(ClientEvent.Event, notifier.onEvent);
   }
 
   private forgetAccount(userId: string): void {
@@ -594,19 +619,13 @@ export class NotificationService {
     const key = this.key(userId, normalized.eventId);
     const notify =
       client.getPushActionsForEvent(event, forceRecalculate)?.notify === true;
-    const decide = (shown: NotificationEvent, duplicate: boolean) =>
-      this.policy.decide({
-        event: shown,
-        viewerId: client.getUserId() ?? userId,
-        rules: { notify, silent: !this.sound.isOn(userId) },
-        visibility: this.visibility.snapshot(),
-        backgroundDelivery: this.push.backgroundDeliveryFor(userId),
-        duplicate,
-        textMode: this.text?.mode() ?? 'show',
-        appName: this.appName,
-        translate: this.translate,
-      });
-    const decision = decide(normalized, this.notified.has(key));
+    const decision = this.decide(
+      userId,
+      client,
+      normalized,
+      notify,
+      this.notified.has(key),
+    );
     if (decision.kind === 'suppress') return;
     this.notified.add(key);
     this.evictOldest(this.notified, NotificationService.NOTIFIED_CAP);
@@ -629,13 +648,64 @@ export class NotificationService {
         ) {
           return;
         }
-        const checked = decide(
+        const checked = this.decide(
+          userId,
+          client,
           authentic ? normalized : { ...normalized, body: null },
-          false,
+          notify,
         );
         if (checked.kind === 'present') this.presentIntent(checked.intent);
       })
       .catch(() => undefined); // a notification failure is non-fatal
+  }
+
+  /** Notifies of an invitation; any other membership of ours lets a later one notify again. */
+  private onOwnMembership(
+    userId: string,
+    client: MatrixClient,
+    event: MatrixEvent,
+    invitedRooms: Set<string>,
+  ): void {
+    const roomId = event.getRoomId() ?? '';
+    const room = client.getRoom(roomId);
+    // The room, not the event: a catch-up can bring an invitation together with its answer.
+    if (room?.getMyMembership() !== 'invite') {
+      invitedRooms.delete(roomId);
+      return;
+    }
+    if (event.getContent()['membership'] !== 'invite') return;
+    const known = invitedRooms.has(roomId);
+    invitedRooms.add(roomId);
+    // Until the whole room list has arrived, an invitation may have been waiting for days.
+    if (known || !this.matrix.serverSynced(userId)) return;
+    if (client.isUserIgnored?.(event.getSender() ?? '') === true) return;
+    const decision = this.decide(
+      userId,
+      client,
+      normalizeInvitation(userId, event, room, this.translate),
+      client.getPushActionsForEvent(event)?.notify === true,
+    );
+    if (decision.kind === 'present') this.presentIntent(decision.intent);
+  }
+
+  private decide(
+    userId: string,
+    client: MatrixClient,
+    event: NotificationEvent,
+    notify: boolean,
+    duplicate = false,
+  ): NotificationPolicyDecision {
+    return this.policy.decide({
+      event,
+      viewerId: client.getUserId() ?? userId,
+      rules: { notify, silent: !this.sound.isOn(userId) },
+      visibility: this.visibility.snapshot(),
+      backgroundDelivery: this.push.backgroundDeliveryFor(userId),
+      duplicate,
+      textMode: this.text?.mode() ?? 'show',
+      appName: this.appName,
+      translate: this.translate,
+    });
   }
 
   private presentReaction(
@@ -646,17 +716,7 @@ export class NotificationService {
     if (!this.reactionAllowed(userId, client, event.roomId, event.senderId)) {
       return;
     }
-    const decision = this.policy.decide({
-      event,
-      viewerId: client.getUserId() ?? userId,
-      rules: { notify: true, silent: !this.sound.isOn(userId) },
-      visibility: this.visibility.snapshot(),
-      backgroundDelivery: this.push.backgroundDeliveryFor(userId),
-      duplicate: false,
-      textMode: this.text?.mode() ?? 'show',
-      appName: this.appName,
-      translate: this.translate,
-    });
+    const decision = this.decide(userId, client, event, true);
     if (decision.kind === 'suppress') return;
     this.presentIntent(decision.intent);
   }

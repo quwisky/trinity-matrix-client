@@ -7,10 +7,12 @@ import {
   type AppLockStatus,
   type NotificationText,
 } from '@trinity/data-access/app-lock';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   NativePushLifetime,
   NotificationService,
   PushHandoffService,
+  invitationEventId,
   type NativePushLifetimeEvent,
   type NotificationRuntimeEvent,
 } from '@trinity/data-access/notifications';
@@ -80,6 +82,7 @@ describe('NotificationSessionService', () => {
     options: {
       status?: AppLockStatus;
       text?: NotificationText;
+      membership?: string;
       writeNotificationText?: (mode: NotificationText) => Observable<void>;
       notificationTextLost?: Observable<void>;
       beforeRun?: (
@@ -115,6 +118,14 @@ describe('NotificationSessionService', () => {
       providers: [
         provideI18nTesting(),
         NotificationSessionService,
+        MockProvider(MatrixClientService, {
+          clientFor: () =>
+            ({
+              getRoom: () => ({
+                getMyMembership: () => options.membership ?? 'join',
+              }),
+            }) as never,
+        }),
         MockProvider(NotificationService, {
           run: () => notifications as never,
         }),
@@ -148,10 +159,10 @@ describe('NotificationSessionService', () => {
     };
     lifetime = TestBed.inject(NotificationSessionService).run().subscribe();
     TestBed.tick();
-    const tap = (roomId: string): void =>
+    const tap = (roomId: string, eventId = '$e'): void =>
       notifications.next({
         kind: 'activated',
-        destination: { accountId: '@me:hs', roomId, eventId: '$e' },
+        destination: { accountId: '@me:hs', roomId, eventId },
       });
     return {
       focused,
@@ -434,6 +445,29 @@ describe('NotificationSessionService', () => {
   });
 
   describe('while App lock covers the app', () => {
+    it('opens the room list for a room the account is only invited to', () => {
+      const { navigate, tap } = setup({ membership: 'invite' });
+
+      tap('!r:hs');
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({
+        kind: 'account',
+        accountId: '@me:hs',
+      });
+    });
+
+    it('opens the room of an invitation that was accepted meanwhile', () => {
+      const { navigate, tap } = setup({ membership: 'join' });
+
+      tap('!r:hs', invitationEventId('!r:hs'));
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({
+        kind: 'notification',
+        accountId: '@me:hs',
+        roomId: '!r:hs',
+      });
+    });
+
     it('opens a tapped notification only once App lock is unlocked', () => {
       const { appLock, navigate, bringForward, tap } = setup({
         status: 'locked',
