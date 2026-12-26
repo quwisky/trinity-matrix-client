@@ -124,15 +124,30 @@ describe('electron-builder config by release channel', () => {
     expect(config.win?.icon).toBe('build/next/icon.png');
   });
 
-  it("names each app in macOS's camera prompt", () => {
-    expect(stable().mac?.extendInfo).toEqual({
-      NSCameraUsageDescription:
-        'Trinity uses the camera to scan QR codes for device verification and linking new devices.',
+  it("names each app in macOS's camera and microphone prompts", () => {
+    const prompts = (app: string) => ({
+      NSCameraUsageDescription: `${app} uses the camera for video calls and to scan QR codes for device verification and linking new devices.`,
+      NSMicrophoneUsageDescription: `${app} uses the microphone for calls and to record voice messages.`,
     });
-    expect(next().mac?.extendInfo).toEqual({
-      NSCameraUsageDescription:
-        'Trinity Next uses the camera to scan QR codes for device verification and linking new devices.',
-    });
+    expect(stable().mac?.extendInfo).toEqual(prompts('Trinity'));
+    expect(next().mac?.extendInfo).toEqual(prompts('Trinity Next'));
+  });
+
+  it('signs the macOS app and its helpers with the devices its prompts name', () => {
+    for (const { mac } of [stable(), next()]) {
+      expect(mac?.entitlementsInherit).toBe(mac?.entitlements);
+      const plist = readFileSync(
+        join(electronRoot, mac!.entitlements!),
+        'utf8',
+      );
+      for (const device of ['camera', 'audio-input']) {
+        expect(plist).toMatch(
+          new RegExp(
+            `<key>com\\.apple\\.security\\.device\\.${device}</key>\\s*<true/>`,
+          ),
+        );
+      }
+    }
   });
 
   it("names Trinity Next's data folder, lock and keychain item through the packaged package.json", () => {

@@ -59,7 +59,8 @@ appImage:
 mac:
   icon: build/next/Trinity.icon
   extendInfo:
-    NSCameraUsageDescription: Trinity Next uses the camera to scan QR codes for device verification and linking new devices.
+    NSCameraUsageDescription: Trinity Next uses the camera for video calls and to scan QR codes for device verification and linking new devices.
+    NSMicrophoneUsageDescription: Trinity Next uses the microphone for calls and to record voice messages.
   # The zip's name; the dmg has its own below.
   artifactName: Trinity-${version}-${arch}-mac.${ext}
 dmg:
