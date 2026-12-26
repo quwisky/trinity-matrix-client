@@ -25,7 +25,7 @@ class PushRenderRulesTest {
         for (index in 0 until cases.length()) {
             val case = cases.getJSONObject(index)
             val storedRoom = case.optJSONObject("storedRoom")?.let {
-                HandoffRoom(it.getString("name"), it.getBoolean("direct"), it.optBoolean("encrypted", true))
+                HandoffRoom(it.getString("name"), it.opt("directUserId") as? String, it.optBoolean("encrypted", true))
             }
             val expected = case.getJSONObject("expected")
             if (expected.has("silent")) {
@@ -69,7 +69,7 @@ class PushRenderRulesTest {
             RenderedNotification("", "", "New message"),
             PushRenderRules.render(
                 event,
-                HandoffRoom("Team", false),
+                HandoffRoom("Team", null),
                 "Team",
                 "Alice",
                 false,
@@ -96,7 +96,7 @@ class PushRenderRulesTest {
             val event = JSONObject().put("type", "m.room.message").put("content", content)
             assertEquals(
                 "Spoiler",
-                PushRenderRules.render(event, HandoffRoom("Team", false, false), null, "Alice", text = PushText.ENGLISH).body,
+                PushRenderRules.render(event, HandoffRoom("Team", null, false), null, "Alice", text = PushText.ENGLISH).body,
             )
         }
     }

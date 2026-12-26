@@ -137,14 +137,18 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
         var parsed: [String: HandoffRoom] = [:]
         for room in rooms {
             guard let roomId = room["roomId"] as? String,
-                  let name = room["name"] as? String,
-                  let direct = room["direct"] as? Bool
+                  let name = room["name"] as? String
             else {
-                call.reject("Rooms must carry roomId, name and direct")
+                call.reject("Rooms must carry roomId and name")
                 return
             }
-            // A room the app sent without the flag counts as encrypted.
-            parsed[roomId] = HandoffRoom(name: name, direct: direct, encrypted: room["encrypted"] as? Bool ?? true)
+            // A room the app sent without the flag counts as encrypted, and only a direct chat of
+            // two carries the contact's ID.
+            parsed[roomId] = HandoffRoom(
+                name: name,
+                directUserId: room["directUserId"] as? String,
+                encrypted: room["encrypted"] as? Bool ?? true
+            )
         }
         do {
             try store.mergeRooms(parsed, for: userId)

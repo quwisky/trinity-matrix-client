@@ -165,7 +165,7 @@ final class PushContentResolverTests: XCTestCase {
     }
 
     func testUnauthorizedFetchKeepsTheStoredRoomName() async {
-        let store = FakeStore(accounts: ["@alice:hs": alice], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]])
+        let store = FakeStore(accounts: ["@alice:hs": alice], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil)]])
         let resolution = await PushContentResolver(store: store, api: FakeAPI(event: nil)).resolve(payload())
 
         XCTAssertEqual(resolution, .rendered(RenderedNotification(title: "Team", subtitle: "", body: "New message"), sound: true))
@@ -178,7 +178,7 @@ final class PushContentResolverTests: XCTestCase {
             sound: true,
             accessTokenExpiresAt: Date(timeIntervalSince1970: 1_000)
         )
-        let store = FakeStore(accounts: ["@alice:hs": expired], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]])
+        let store = FakeStore(accounts: ["@alice:hs": expired], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil)]])
         let api = FakeAPI(event: message(), memberName: "Carol", roomName: "Lobby")
         let resolver = PushContentResolver(store: store, api: api, now: { Date(timeIntervalSince1970: 1_000) })
         let expected = RenderedNotification(title: "Team", subtitle: "", body: "Open Trinity to read this message")
@@ -213,7 +213,7 @@ final class PushContentResolverTests: XCTestCase {
             sound: true,
             accessTokenExpiresAt: Date(timeIntervalSince1970: 1_001)
         )
-        let store = FakeStore(accounts: ["@alice:hs": fresh], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false, encrypted: false)]])
+        let store = FakeStore(accounts: ["@alice:hs": fresh], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil, encrypted: false)]])
         let api = FakeAPI(event: message(), memberName: "Carol")
 
         let resolution = await PushContentResolver(store: store, api: api, now: { Date(timeIntervalSince1970: 1_000) }).resolve(payload())
@@ -223,7 +223,7 @@ final class PushContentResolverTests: XCTestCase {
     }
 
     func testFallbackUsesTheStoredRoomNameBeforeAnyFetch() {
-        let store = FakeStore(accounts: ["@alice:hs": alice], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]])
+        let store = FakeStore(accounts: ["@alice:hs": alice], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil)]])
 
         XCTAssertEqual(
             PushContentResolver(store: store, api: FakeAPI()).fallback(for: payload()),
@@ -254,7 +254,7 @@ final class PushContentResolverTests: XCTestCase {
     }
 
     func testDirectMessageHasNoSubtitle() async {
-        let store = FakeStore(accounts: ["@alice:hs": alice], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Bob", direct: true, encrypted: false)]])
+        let store = FakeStore(accounts: ["@alice:hs": alice], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Bob", directUserId: "@bob:hs", encrypted: false)]])
         let api = FakeAPI(event: message(sender: "@bob:hs", body: "hi"), memberName: "Bob")
 
         let resolution = await PushContentResolver(store: store, api: api).resolve(payload())
@@ -262,8 +262,17 @@ final class PushContentResolverTests: XCTestCase {
         XCTAssertEqual(resolution, .rendered(RenderedNotification(title: "Bob", subtitle: "", body: "hi"), sound: true))
     }
 
+    func testAMessageInADirectChatFromSomeoneElseIsNotShownAsTheContacts() async {
+        let store = FakeStore(accounts: ["@alice:hs": alice], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Bob", directUserId: "@bob:hs", encrypted: false)]])
+        let api = FakeAPI(event: message(sender: "@bob2:hs", body: "hi"), memberName: "Bob")
+
+        let resolution = await PushContentResolver(store: store, api: api).resolve(payload())
+
+        XCTAssertEqual(resolution, .rendered(RenderedNotification(title: "Bob", subtitle: "@bob2:hs", body: "hi"), sound: true))
+    }
+
     func testEncryptedEventShowsRoomAndSender() async {
-        let store = FakeStore(accounts: ["@alice:hs": alice], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Secret", direct: false)]])
+        let store = FakeStore(accounts: ["@alice:hs": alice], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Secret", directUserId: nil)]])
         let encrypted: [String: Any] = ["type": "m.room.encrypted", "sender": "@carol:hs", "content": [String: Any]()]
 
         let resolution = await PushContentResolver(store: store, api: FakeAPI(event: encrypted, memberName: "Carol")).resolve(payload())
@@ -280,7 +289,7 @@ final class PushContentResolverTests: XCTestCase {
             homeserverUrl: "https://a.example", accessToken: "token-a", sound: true,
             cryptoDeviceId: onNative ? "DEVICE" : nil)
         let store = FakeStore(
-            accounts: ["@alice:hs": account], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]],
+            accounts: ["@alice:hs": account], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil)]],
             text: mode)
         let encrypted: [String: Any] = ["type": "m.room.encrypted", "sender": "@carol:hs", "content": [String: Any]()]
         let api = FakeAPI(event: event ?? encrypted, memberName: memberName)
@@ -295,7 +304,7 @@ final class PushContentResolverTests: XCTestCase {
         let account = HandoffAccount(
             homeserverUrl: "https://a.example", accessToken: "token-a", sound: true, cryptoDeviceId: "DEVICE")
         let store = FakeStore(
-            accounts: ["@alice:hs": account], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]])
+            accounts: ["@alice:hs": account], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil)]])
         let encrypted: [String: Any] = ["type": "m.room.encrypted", "sender": "@carol:hs", "content": [String: Any]()]
         let api = FakeAPI(event: encrypted, memberName: "Carol")
         let decryptor = FakeDecryptor(["type": type, "sender": "@carol:hs", "content": ["m.relates_to": ["rel_type": "m.reference"]]])
@@ -434,8 +443,8 @@ final class PushContentResolverTests: XCTestCase {
         let store = FakeStore(
             accounts: ["@alice:hs": alice, "@bob:hs": bob],
             rooms: [
-                "@alice:hs": ["!r:hs": HandoffRoom(name: "Alice's room", direct: false, encrypted: false)],
-                "@bob:hs": ["!r:hs": HandoffRoom(name: "Bob's room", direct: false, encrypted: false)],
+                "@alice:hs": ["!r:hs": HandoffRoom(name: "Alice's room", directUserId: nil, encrypted: false)],
+                "@bob:hs": ["!r:hs": HandoffRoom(name: "Bob's room", directUserId: nil, encrypted: false)],
             ]
         )
 
@@ -448,7 +457,7 @@ final class PushContentResolverTests: XCTestCase {
 
     // MARK: Tokens
 
-    private let team = ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false, encrypted: false)]]
+    private let team = ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil, encrypted: false)]]
     private let longPast = Date(timeIntervalSince1970: 1_000)
 
     private func entry(token: String = "old", expired: Bool) -> HandoffAccount {
@@ -724,7 +733,7 @@ final class PushRenderTests: XCTestCase {
     }
 
     func testStartsFromTheRoomFallbackAndResolvesToTheMessage() async throws {
-        let store = FakeStore(accounts: ["@bob:hs": bob], rooms: ["@bob:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false, encrypted: false)]])
+        let store = FakeStore(accounts: ["@bob:hs": bob], rooms: ["@bob:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil, encrypted: false)]])
         let api = FakeAPI(event: ["type": "m.room.message", "sender": "@carol:hs", "content": ["msgtype": "m.text", "body": "hello"]], memberName: "Carol")
 
         let render = try XCTUnwrap(PushRender(userInfo: userInfo(), store: store, api: api))
@@ -747,7 +756,7 @@ final class PushRenderTests: XCTestCase {
             sound: false,
             accessTokenExpiresAt: Date(timeIntervalSince1970: 0)
         )
-        let store = FakeStore(accounts: ["@bob:hs": expired], rooms: ["@bob:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]])
+        let store = FakeStore(accounts: ["@bob:hs": expired], rooms: ["@bob:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil)]])
         let api = FakeAPI(event: ["type": "m.room.message", "sender": "@carol:hs", "content": ["msgtype": "m.text", "body": "hello"]], memberName: "Carol")
         let expected = PushNotificationContent(
             title: "Team",
@@ -769,7 +778,7 @@ final class PushRenderTests: XCTestCase {
         let expired = HandoffAccount(
             homeserverUrl: "https://b.example", accessToken: "old", sound: false,
             accessTokenExpiresAt: Date(timeIntervalSince1970: 0))
-        let store = FakeStore(accounts: ["@bob:hs": expired], rooms: ["@bob:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false, encrypted: false)]])
+        let store = FakeStore(accounts: ["@bob:hs": expired], rooms: ["@bob:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil, encrypted: false)]])
         let api = FakeAPI(event: ["type": "m.room.message", "sender": "@carol:hs", "content": ["msgtype": "m.text", "body": "hello"]], memberName: "Carol")
         let tokens = FakeTokens(answer: .rotated(tokenRecord(accessToken: "new"), unsaved: false))
 
@@ -784,7 +793,7 @@ final class PushRenderTests: XCTestCase {
     func testResolvesAnEncryptedEventThroughItsDecryptor() async throws {
         let onNative = HandoffAccount(
             homeserverUrl: "https://b.example", accessToken: "token-b", sound: false, cryptoDeviceId: "DEVICE")
-        let store = FakeStore(accounts: ["@bob:hs": onNative], rooms: ["@bob:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]])
+        let store = FakeStore(accounts: ["@bob:hs": onNative], rooms: ["@bob:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil)]])
         let api = FakeAPI(event: ["type": "m.room.encrypted", "sender": "@carol:hs", "content": [String: Any]()], memberName: "Carol")
         let decryptor = FakeDecryptor(["type": "m.room.message", "content": ["msgtype": "m.text", "body": "hello"]])
 

@@ -64,7 +64,7 @@ private struct FileHandoff: HandoffReading {
     }
 
     func room(_ userId: String, _ roomId: String) -> HandoffRoom? {
-        HandoffRoom(name: "Team", direct: false, encrypted: false)
+        HandoffRoom(name: "Team", directUserId: nil, encrypted: false)
     }
 
     func notificationText() -> NotificationTextMode { .show }

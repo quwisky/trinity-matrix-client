@@ -31,7 +31,7 @@ object NotificationTextMode {
 /**
  * The push handoff store: per account its homeserver URL, access token (with its expiry,
  * when it has one), sound choice and native crypto device ID (never a key), its room names
- * and DM flags, and App lock's Notification text; an OAuth account's token and expiry come
+ * and DM contacts, and App lock's Notification text; an OAuth account's token and expiry come
  * from the token vault instead. Written by PushHandoffPlugin, read by TrinityMessagingService
  * while the app is closed.
  *
@@ -72,7 +72,7 @@ class PushHandoffStore internal constructor(
             for ((roomId, room) in rooms) {
                 stored.put(
                     roomId,
-                    JSONObject().put("name", room.name).put("direct", room.direct).put("encrypted", room.encrypted),
+                    JSONObject().put("name", room.name).put("directUserId", room.directUserId).put("encrypted", room.encrypted),
                 )
             }
             write(roomsKey(userId), stored)
@@ -131,7 +131,7 @@ class PushHandoffStore internal constructor(
     override fun room(userId: String, roomId: String): HandoffRoom? {
         val room = read(roomsKey(userId))?.optJSONObject(roomId) ?: return null
         val name = PushRenderRules.stringOrNull(room, "name") ?: return null
-        return HandoffRoom(name, room.optBoolean("direct", false), room.optBoolean("encrypted", true))
+        return HandoffRoom(name, PushRenderRules.stringOrNull(room, "directUserId"), room.optBoolean("encrypted", true))
     }
 
     private fun write(key: String, value: JSONObject): Boolean = try {

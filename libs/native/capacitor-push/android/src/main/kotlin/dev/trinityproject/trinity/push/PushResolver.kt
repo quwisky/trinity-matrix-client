@@ -199,7 +199,7 @@ class PushResolver(
                 decrypted = readable != null,
                 text = text,
             ),
-            direct = storedRoom?.direct == true,
+            direct = storedRoom?.namesSenderOf(event) == true,
             sound = account.sound,
         )
     }
@@ -276,7 +276,7 @@ class PushResolver(
             roomId,
             eventId,
             PushRenderRules.render(null, storedRoom, null, null, tokenExpired = tokenExpired, text = text),
-            direct = storedRoom?.direct == true,
+            direct = storedRoom?.namesSenderOf(null) == true,
             sound = account.sound,
         )
     }

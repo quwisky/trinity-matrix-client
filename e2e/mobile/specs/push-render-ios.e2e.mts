@@ -43,7 +43,10 @@ type StoredRooms = Partial<
   Record<
     string,
     Partial<
-      Record<string, { name: string; direct: boolean; encrypted?: boolean }>
+      Record<
+        string,
+        { name: string; directUserId?: string; encrypted?: boolean }
+      >
     >
   >
 >;
@@ -134,9 +137,9 @@ describe('device-rendered push on iOS', () => {
       async () => {
         const stored = (await storedRooms(rooms))[room.userId];
         return (
-          stored?.[room.roomId]?.direct === false &&
-          stored[room.roomId]?.encrypted === false &&
-          stored[dmId]?.direct === true &&
+          stored?.[room.roomId]?.encrypted === false &&
+          stored[room.roomId]?.directUserId === undefined &&
+          stored[dmId]?.directUserId === room.senderId &&
           stored[dmId]?.encrypted === false
         );
       },

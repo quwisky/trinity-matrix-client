@@ -6,6 +6,7 @@ import {
   SyncState,
   type MatrixClient,
   type MatrixEvent,
+  type Room,
 } from 'matrix-js-sdk';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { RoomEncryptionFlags } from '@trinity/util/matrix';
@@ -34,7 +35,7 @@ import {
   timeout,
 } from 'rxjs';
 import type { NotificationTextMode } from './notification-text.port';
-import { directRoomIds } from './matrix-notification-event.adapter';
+import { directContacts } from './matrix-notification-event.adapter';
 import {
   LEGACY_NOTIFICATION_SOUND_EVENT,
   NOTIFICATION_SOUND_EVENT,
@@ -395,7 +396,7 @@ export class PushHandoffService {
   private writeRooms(userId: string): void {
     const binding = this.bindings.get(userId);
     if (!binding || this.isRetired(userId, binding.client)) return;
-    const direct = directRoomIds(binding.client);
+    const contacts = directContacts(binding.client);
     const { encryption } = binding;
     const changed: PushHandoffRoom[] = [];
     const unanswered: string[] = [];
@@ -403,15 +404,20 @@ export class PushHandoffService {
       if (room.getMyMembership() !== 'join') continue;
       const answered = encryption.answered(room.roomId);
       if (!answered) unanswered.push(room.roomId);
+      const directUserId = onlyContact(
+        room,
+        contacts.get(room.roomId) ?? [],
+        userId,
+      );
       const entry = {
         roomId: room.roomId,
         name: room.name,
-        direct: direct.has(room.roomId),
+        ...(directUserId ? { directUserId } : {}),
         // Until the crypto store answers, the room may be encrypted without saying so in its
         // state; the renderers would show unencrypted text from it as a member's message.
         encrypted: !answered || encryption.isEncrypted(room),
       };
-      const key = `${entry.encrypted ? 1 : 0}\u0000${entry.direct ? 1 : 0}\u0000${entry.name}`;
+      const key = `${entry.encrypted ? 1 : 0}\u0000${directUserId ?? ''}\u0000${entry.name}`;
       if (binding.written.get(entry.roomId) === key) continue;
       binding.written.set(entry.roomId, key);
       changed.push(entry);
@@ -501,6 +507,21 @@ export class PushHandoffService {
     this.tail = next.catch(() => undefined);
     return next;
   }
+}
+
+/** The one of `contacts` who shares `room` with `userId` and nobody else. */
+function onlyContact(
+  room: Room,
+  contacts: readonly string[],
+  userId: string,
+): string | undefined {
+  if (room.getInvitedAndJoinedMemberCount() !== 2) return undefined;
+  return contacts.find((contact) => {
+    const membership = room.getMember(contact)?.membership;
+    return (
+      contact !== userId && (membership === 'join' || membership === 'invite')
+    );
+  });
 }
 
 function canSaveTokens(granted: BackgroundWork): boolean {

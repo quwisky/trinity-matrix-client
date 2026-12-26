@@ -86,14 +86,16 @@ public class PushHandoffPlugin extends Plugin {
         try {
             for (int index = 0; index < rooms.length(); index++) {
                 JSONObject room = rooms.getJSONObject(index);
+                // Only a direct chat of two carries the contact's ID.
+                String directUserId = room.isNull("directUserId") ? null : room.getString("directUserId");
                 // A room the app sent without the flag counts as encrypted.
                 parsed.put(
                     room.getString("roomId"),
-                    new HandoffRoom(room.getString("name"), room.getBoolean("direct"), room.optBoolean("encrypted", true))
+                    new HandoffRoom(room.getString("name"), directUserId, room.optBoolean("encrypted", true))
                 );
             }
         } catch (JSONException error) {
-            call.reject("Rooms must carry roomId, name and direct");
+            call.reject("Rooms must carry roomId and name");
             return;
         }
         if (store.mergeRooms(userId, parsed)) {

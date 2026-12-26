@@ -25,14 +25,14 @@ export interface PushHandoffAccount {
 }
 
 /**
- * A joined room's display name as the SDK computes it, whether it is a DM, and whether it
- * counts as encrypted. The renderers show unencrypted text only for a room stored with
- * `encrypted: false`.
+ * A joined room's display name as the SDK computes it, the other person when it is a direct chat
+ * of two, and whether it counts as encrypted. The renderers leave the sender out only for a message
+ * of `directUserId`, and show unencrypted text only for a room stored with `encrypted: false`.
  */
 export interface PushHandoffRoom {
   readonly roomId: string;
   readonly name: string;
-  readonly direct: boolean;
+  readonly directUserId?: string;
   readonly encrypted: boolean;
 }
 

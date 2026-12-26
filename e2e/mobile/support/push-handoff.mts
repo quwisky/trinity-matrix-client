@@ -300,7 +300,7 @@ export async function storeExpiredOAuthAccount(
         });
         await handoff.setRooms({
           userId: id,
-          rooms: [{ ...stored, direct: false, encrypted: false }],
+          rooms: [{ ...stored, encrypted: false }],
         });
         return null;
       } catch (error: unknown) {

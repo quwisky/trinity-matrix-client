@@ -387,8 +387,10 @@ Nothing is decrypted under Always hide. A message that decrypts with
 a red shield (a device this phone does not know, a device its cross-signing owner did not sign, a
 sender its session does not belong to, an identity that changed after it was verified; not a device
 of an owner for whom this phone holds no cross-signing identity, which has nothing to be signed
-with) shows "Encrypted message" too: the app shows a warning there, and a notification has none. The
-machine's room key requests are switched off first, so a missing key asks nothing of the user's
+with) shows "Encrypted message" too: the app shows a warning there, and a notification has none. So
+does one with a grey shield, whose room key was imported (from the key backup for one) and so says
+nothing about its sender; it counts as a missing key, and the catch-up may bring the sender's own
+copy. The machine's room key requests are switched off first, so a missing key asks nothing of the user's
 other devices. Neither the key nor the decrypted text reaches a log or an error message.
 
 **Android's to-device catch-up reads once and acknowledges nothing.** The room key of a message sent
@@ -462,7 +464,8 @@ device ID (`cryptoDeviceId`, from `MatrixClientService.nativeDevice`), which nam
 account's native crypto store: both platforms store it. Both renderers decrypt only for an entry that
 has one. The store also holds App lock's effective Notification text (`setNotificationText`;
 iOS app-group `push-handoff/settings.json`, Android `settings:notification-text`; missing reads as
-Show and unreadable as Always hide), room display names, DM flags and whether each room counts
+Show and unreadable as Always hide), room display names, the contact of each direct chat of two (whose messages show no sender; anyone
+else's there show the sender's Matrix ID) and whether each room counts
 as encrypted (`RoomEncryptionFlags`; unknown until the crypto store answers, which counts as
 encrypted) written in one batch per sync or rename. An OAuth account moved to the vault has an entry holding only its homeserver URL, sound choice and that device ID. Its tokens are in the token
 vault beside the store (iOS keychain service `dev.trinityproject.trinity.push-tokens`, Android the
