@@ -57,17 +57,15 @@ export function confirmResetIntent(
 }
 
 /**
- * Password prompt for the reset's UIA stages. It names the Account being reset, because it
- * can still be open after another Account came on screen. `switchedAccount` closes it as
- * cancelled only while the reset has changed nothing; later a cancel would abandon the
- * reset part-way, so the prompt stays open.
+ * Password prompt for the reset's UIA stages. It names the Account being reset, and
+ * `switchedAccount` closes it as cancelled: the reset has changed nothing while it is open.
  */
 export function resetPasswordPrompt(
   alert: TrnAlertService,
   text: CryptoText,
   switchedAccount: Observable<unknown>,
 ): AccountPasswordPrompt {
-  return (accountId, closeOnSwitch) =>
+  return (accountId) =>
     firstValueFrom(
       alert.prompt$({
         header: text('crypto.reset.password.header'),
@@ -78,7 +76,7 @@ export function resetPasswordPrompt(
         confirmText: text('crypto.reset.password.confirm'),
         cancelText: text('crypto.reset.cancel'),
         inputType: 'password',
-        ...(closeOnSwitch ? { closeWhen: switchedAccount } : {}),
+        closeWhen: switchedAccount,
       }),
     );
 }

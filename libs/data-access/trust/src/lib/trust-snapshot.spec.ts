@@ -15,6 +15,8 @@ interface AccountState {
   backupVersion?: string | null;
   defaultKeyId?: string | null;
   deviceVerified?: boolean;
+  /** Whether the key stored here opens the active backup; false when it is another's. */
+  opensBackup?: boolean;
   publicKeysOnDevice?: boolean;
   keysInSecretStorage?: boolean;
   privates?: { master: boolean; selfSigning: boolean; userSigning: boolean };
@@ -32,6 +34,11 @@ function account(state: AccountState = {}) {
     getActiveSessionBackupVersion: vi.fn(
       async () => state.backupVersion ?? null,
     ),
+    getKeyBackupInfo: vi.fn(async () => ({ version: state.backupVersion })),
+    isKeyBackupTrusted: vi.fn(async () => ({
+      trusted: true,
+      matchesDecryptionKey: state.opensBackup ?? true,
+    })),
     getDeviceVerificationStatus: vi.fn(async () => ({
       crossSigningVerified: state.deviceVerified ?? false,
     })),
@@ -80,6 +87,31 @@ describe('readTrustSnapshot', () => {
     });
   });
 
+  it.each([
+    ['is not signed by the identity it holds', { deviceVerified: false }],
+    ['lacks the key to the active backup', { opensBackup: false }],
+  ])('needs recovery while this device %s', async (_what, lack) => {
+    const { client, crypto } = account({
+      crossSigningReady: true,
+      secretStorageReady: true,
+      backupVersion: '3',
+      deviceVerified: true,
+      defaultKeyId: 'k',
+      ...lack,
+    });
+
+    await expect(readTrustSnapshot(client, crypto)).resolves.toMatchObject({
+      status: 'needs-recovery',
+    });
+  });
+
+  // Asking for the backup would send a request, and this read has to work offline.
+  it('does not ask about a backup that is not active', async () => {
+    const { client, crypto } = account({ defaultKeyId: 'k' });
+    await readTrustSnapshot(client, crypto);
+    expect(crypto.getKeyBackupInfo).not.toHaveBeenCalled();
+  });
+
   // A default key with no cross-signing secrets behind it: the recovery key is refused.
   it('says whether the recovery key can supply the cross-signing keys', async () => {
     const complete = account({ defaultKeyId: 'k', keysInSecretStorage: true });
@@ -105,6 +137,7 @@ describe('readTrustSnapshot', () => {
     const ready = account({
       crossSigningReady: true,
       secretStorageReady: true,
+      deviceVerified: true,
       defaultKeyId: 'k',
     });
     const holder = account({

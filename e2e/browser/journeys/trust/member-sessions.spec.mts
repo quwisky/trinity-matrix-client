@@ -122,13 +122,13 @@ test.describe('Sessions on a member card', () => {
     await addUnsignedSession(request, hs, bob.user, bob.pass, SPARE_SESSION);
     await secondaryApp.activatePrimary();
 
-    // Not verified: the sessions by name, nothing about each, and the prompt in his room name.
+    // Not verified: the sessions by name, a mark on the one Bob never signed, and the prompt in his room name.
     await openNamedRoom(page, roomName);
     await openMemberCard(page, bobName);
     const toggle = page.getByTestId('member-info-sessions-toggle');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByTestId('member-info-sessions-count')).toHaveText(
-      '2 sessions',
+      '2 sessions · 1 not verified',
       { timeout: 30_000 },
     );
     await toggle.click();
@@ -137,7 +137,8 @@ test.describe('Sessions on a member card', () => {
     await expect(sessions.filter({ hasText: SPARE_SESSION })).toHaveCount(1, {
       timeout: 30_000,
     });
-    await expect(page.getByTestId('member-info-session-state')).toHaveCount(0);
+    await expect(page.getByTestId('member-info-session-state')).toHaveCount(1);
+    await expect(page.getByTestId('unsigned-sessions-banner')).toHaveCount(0);
     await expect(page.getByTestId('member-info-sessions-prompt')).toHaveText(
       `Verify ${bobName} to check their sessions`,
     );
@@ -178,6 +179,10 @@ test.describe('Sessions on a member card', () => {
 
     // Verified: his cross-signed session reads Verified, and the spare is flagged, first.
     await openNamedRoom(page, roomName);
+    await expect(page.getByTestId('unsigned-sessions-banner')).toContainText(
+      `${bobName} has a session they haven’t verified.`,
+      { timeout: 30_000 },
+    );
     await openMemberCard(page, bobName);
     await expect(page.getByTestId('member-info-trust')).toHaveText(/Verified/, {
       timeout: 30_000,

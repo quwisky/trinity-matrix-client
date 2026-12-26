@@ -8,17 +8,19 @@ import { DateTimeFormatService, QrCodeService } from '@trinity/platform-native';
 import { fireEvent, render, screen, within } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import {
+  TrustDevicesService,
   TrustService,
   TrustUsersService,
   TrustVerificationService,
   MANAGE_IDENTITY,
+  type DeviceInfo,
   type NewSessionDetails,
   type TrustStatus,
   type UserTrust,
   type VerificationView,
   type VerifyBlock,
 } from '@trinity/data-access/trust';
-import { config, of, Subject, throwError } from 'rxjs';
+import { config, of, type Observable, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { DeviceVerificationPage } from './device-verification.page';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -51,6 +53,7 @@ async function renderPage(
     userTrust?: WritableSignal<UserTrust | null>;
     canSignUsers?: boolean | null;
     verifyBlock?: VerifyBlock | null;
+    devices?: Observable<DeviceInfo[]>;
   } = {},
 ) {
   const {
@@ -61,6 +64,7 @@ async function renderPage(
     userTrust = signal<UserTrust | null>(null),
     canSignUsers = true,
     verifyBlock = null,
+    devices = of([]),
   } = options;
   const close = vi.fn();
   const result = await render(DeviceVerificationPage, {
@@ -79,6 +83,7 @@ async function renderPage(
         verifyBlock: signal(verifyBlock),
         activeAccountId: signal<string | null>('@me:hs'),
       }),
+      MockProvider(TrustDevicesService, { list: () => devices }),
       MockProvider(TrustUsersService, { userTrust: () => userTrust }),
       MockProvider(QrCodeService, {
         cameraSupported: true,
@@ -143,7 +148,80 @@ describe('DeviceVerificationPage', () => {
 
     fireEvent.click(button(container, 'Start verification'));
 
-    expect(svc.startSelfVerification).toHaveBeenCalledOnce();
+    expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  describe('starting on a verified device', () => {
+    const device = (
+      id: string,
+      over: Partial<DeviceInfo> = {},
+    ): DeviceInfo => ({
+      id,
+      displayName: id,
+      lastSeenTs: null,
+      lastSeenIp: null,
+      isCurrent: false,
+      isVerified: false,
+      ...over,
+    });
+    const PHONE = device('PHONE', { isCurrent: true, isVerified: true });
+    const LAPTOP = device('LAPTOP', { isVerified: true });
+    const TABLET = device('TABLET', { displayName: 'My \u202Etablet' });
+
+    it('asks the only unverified session, not the other verified ones', async () => {
+      const { svc, container } = await renderPage(signal(null), {
+        devices: of([PHONE, LAPTOP, TABLET]),
+      });
+
+      fireEvent.click(button(container, 'Start verification'));
+
+      expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith(
+        'TABLET',
+      );
+    });
+
+    it('lets the user pick when several sessions are unverified', async () => {
+      const { svc, container, fixture } = await renderPage(signal(null), {
+        devices: of([PHONE, TABLET, device('TV')]),
+      });
+
+      fireEvent.click(button(container, 'Start verification'));
+      fixture.detectChanges();
+
+      expect(svc.startSelfVerification).not.toHaveBeenCalled();
+      const choices = screen.getAllByTestId('verify-session');
+      expect(choices.map((choice) => normalized(choice).trim())).toEqual([
+        'My tablet TABLET',
+        'TV',
+      ]);
+
+      fireEvent.click(choices[1]);
+
+      expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith('TV');
+    });
+
+    it('asks every session that can verify it from a device that is not verified', async () => {
+      const { svc, container } = await renderPage(signal(null), {
+        devices: of([{ ...PHONE, isVerified: false }, LAPTOP, TABLET]),
+      });
+
+      fireEvent.click(button(container, 'Start verification'));
+
+      expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith();
+    });
+
+    it('sends nothing when the sessions cannot be read', async () => {
+      const { svc, container, fixture } = await renderPage(signal(null), {
+        devices: throwError(() => new Error('offline')),
+      });
+
+      fireEvent.click(button(container, 'Start verification'));
+      fixture.detectChanges();
+
+      expect(svc.startSelfVerification).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(button(container, 'Start verification')).toBeEnabled();
+    });
   });
 
   // Accepting would run the emoji flow to "done" and sign nobody.

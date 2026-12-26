@@ -1,6 +1,7 @@
 {
   "setup": {
     "title": "Set up encryption",
+    "close": "Close",
     "saveKey": {
       "heading": "Save your recovery key",
       "intro": "This key restores your encrypted messages on a new device. Store it somewhere safe, like a password manager.",
@@ -212,6 +213,9 @@
       "mismatchedSas": "The emoji did not match — verification was stopped.",
       "timedOut": "The verification timed out.",
       "cancelled": "The verification was cancelled."
+    },
+    "pick": {
+      "heading": "Which session do you want to verify?"
     },
     "start": {
       "heading": "Verify with another device",

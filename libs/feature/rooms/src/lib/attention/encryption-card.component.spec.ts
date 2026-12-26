@@ -82,7 +82,7 @@ describe('EncryptionCardComponent', () => {
     expect(frame.hasAttribute('data-forecast')).toBe(true);
     expect(frame.getAttribute('aria-hidden')).toBe('true');
     expect(frame.hasAttribute('inert')).toBe(true);
-    expect(frame.textContent).toContain('This device isn’t verified');
+    expect(frame.textContent).toContain('Unlock your encrypted messages');
     expect(
       screen.queryByRole('button', { name: 'Use recovery key' }),
     ).toBeNull();
@@ -183,7 +183,7 @@ describe('EncryptionCardComponent', () => {
     pressed.set(false);
     fixture.detectChanges();
     expect(card(container)!.textContent).toContain(
-      'This device isn’t verified',
+      'Unlock your encrypted messages',
     );
     expect(card(container)!.hasAttribute('inert')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Use recovery key' }));

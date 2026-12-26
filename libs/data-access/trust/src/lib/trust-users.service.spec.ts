@@ -35,8 +35,10 @@ interface FakeDevice {
 const deviceStatus = (
   crossSigningVerified: boolean,
   localVerified = false,
+  signedByOwner = crossSigningVerified,
 ) => ({
   crossSigningVerified,
+  signedByOwner,
   localVerified,
   isVerified: () => localVerified || crossSigningVerified,
 });
@@ -198,6 +200,23 @@ describe('TrustUsersService', () => {
     trustHandler(client)(ALICE, status(true, true));
     await settle();
     expect(trust()).toBe('verified');
+    lifetime.unsubscribe();
+  });
+
+  it('reads everyone again when the own identity changes, which names nobody else', async () => {
+    let own = status(true, true);
+    const { svc, client } = setup(fakeClient(async () => own));
+    const lifetime = svc.runProjection().subscribe();
+    const trust = svc.userTrust(ALICE);
+    await settle();
+    expect(trust()).toBe('verified');
+
+    own = status(false, true);
+    for (const [event, listener] of client.on.mock.calls) {
+      if (event === CryptoEvent.KeysChanged) (listener as () => void)();
+    }
+
+    await vi.waitFor(() => expect(trust()).toBe('verified-identity-changed'));
     lifetime.unsubscribe();
   });
 
@@ -1027,6 +1046,44 @@ describe('TrustUsersService', () => {
           lifetime.unsubscribe();
         },
       );
+
+      it('marks a session an unverified member never signed, first, when they signed another', async () => {
+        const client = fakeClient(async () => status(false, false), true, {
+          devices: async () => deviceMap(ALICE, [LAPTOP, PHONE]),
+          device: async (_userId, deviceId) =>
+            deviceStatus(false, false, deviceId === 'LAPTOP'),
+        });
+        const { sessions, lifetime } = start(client);
+        await settle();
+
+        expect(sessions()).toEqual({
+          kind: 'unchecked',
+          sessions: [
+            {
+              deviceId: 'PHONE',
+              shownId: 'PHONE',
+              name: 'Phone',
+              verified: false,
+            },
+            { deviceId: 'LAPTOP', shownId: 'LAPTOP', name: 'Laptop' },
+          ],
+        });
+        lifetime.unsubscribe();
+      });
+
+      it('marks nothing for a member who signed none of their sessions', async () => {
+        const client = fakeClient(async () => status(false, false), true, {
+          devices: async () => deviceMap(ALICE, [PHONE]),
+        });
+        const { sessions, lifetime } = start(client);
+        await settle();
+
+        expect(sessions()).toEqual({
+          kind: 'unchecked',
+          sessions: [{ deviceId: 'PHONE', shownId: 'PHONE', name: 'Phone' }],
+        });
+        lifetime.unsubscribe();
+      });
 
       it('drops the states as soon as a verified member stops being verified', async () => {
         const reads = deviceStatus(true, true);

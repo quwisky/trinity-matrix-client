@@ -102,14 +102,14 @@ describe('AttentionListComponent', () => {
       screen.getByRole('heading', { name: 'Needs attention' }),
     ).toBeTruthy();
     expect(cardTitles()).toEqual([
-      'This device isn’t verified',
+      'Unlock your encrypted messages',
       'Sign in again',
       'Faster sync stopped',
       'Some features are limited',
     ]);
     expect(
       screen.getByText(
-        'This device isn’t verified yet — unlock your encrypted messages.',
+        'This device needs your recovery key to read all your encrypted messages.',
       ),
     ).toBeTruthy();
     expect(

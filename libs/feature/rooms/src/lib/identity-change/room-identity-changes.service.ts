@@ -30,6 +30,24 @@ export class RoomIdentityChangesService {
   private readonly members = inject(RoomMembersService);
   private readonly trustUsers = inject(TrustUsersService);
 
+  /**
+   * Whether the Account's own identity was replaced since this device verified it, which stops
+   * messages in every encrypted room until this device is verified again.
+   */
+  ownChanged(
+    key: { readonly accountId: string; readonly roomId: string } | null,
+  ): boolean {
+    if (!key || key.accountId !== this.workspace.activeAccountId())
+      return false;
+    if (!this.rooms.rooms().find((r) => r.id === key.roomId)?.encrypted) {
+      return false;
+    }
+    return (
+      untracked(() => this.trustUsers.userTrust(key.accountId))() ===
+      'verified-identity-changed'
+    );
+  }
+
   changes(
     key: { readonly accountId: string; readonly roomId: string } | null,
   ): readonly IdentityChange[] {
@@ -38,6 +56,8 @@ export class RoomIdentityChangesService {
     if (!room?.encrypted) return [];
     // shortcut: reads every member's trust once on open (cached and event-driven after), as
     // Element does; batch or cap it if very large rooms open slowly.
+    // shortcut: counts invited members where the room's history starts at joining, so the notice
+    // can come before they join; read the room's history visibility if that confuses people.
     const people = [
       ...this.members.membersFor(key.roomId)(),
       ...this.members.invitedFor(key.roomId)(),

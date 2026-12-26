@@ -37,7 +37,7 @@
   "encryption": {
     "full": {
       "setupElsewhere": "Set up recovery on the device where you first set up encryption.",
-      "needsRecovery": "This device isn’t verified yet — unlock your encrypted messages.",
+      "needsRecovery": "This device needs your recovery key to read all your encrypted messages.",
       "needsVerification": "This device isn’t verified yet — verify it with one of your other devices.",
       "needsSetup": "Set up encryption to secure your messages."
     },
@@ -79,6 +79,7 @@
     "encryption": {
       "needsSetup": "Encryption isn’t set up",
       "unverified": "This device isn’t verified",
+      "needsRecovery": "Unlock your encrypted messages",
       "setupElsewhere": "Recovery isn’t set up"
     },
     "signInAgain": "Sign in again",

@@ -8,6 +8,7 @@ export function encryptionTitleKey(prompt: SlotForecast): string {
     case 'setup-elsewhere':
       return 'rooms.attention.encryption.setupElsewhere';
     case 'needs-recovery':
+      return 'rooms.attention.encryption.needsRecovery';
     case 'needs-verification':
       return 'rooms.attention.encryption.unverified';
     case 'needs-setup':

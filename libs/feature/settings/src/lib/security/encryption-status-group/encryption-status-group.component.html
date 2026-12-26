@@ -42,6 +42,18 @@
           >
             {{ t('setUpRecovery') }}
           </button>
+          <!-- Setup refuses to replace a key backup this device cannot open and points
+             here, so the way out has to be here. -->
+          <button
+            trnBtn
+            variant="danger"
+            presentation="ghost"
+            size="sm"
+            (click)="resetRecovery.emit()"
+            data-testid="security-reset-identity"
+          >
+            {{ t('resetIdentity') }}
+          </button>
         }
       }
       @case ('needs-recovery') {

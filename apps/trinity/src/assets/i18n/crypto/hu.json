@@ -1,6 +1,7 @@
 {
   "setup": {
     "title": "Titkosítás beállítása",
+    "close": "Bezárás",
     "saveKey": {
       "heading": "Mentsd el a helyreállítási kulcsod",
       "intro": "Ez a kulcs állítja vissza a titkosított üzeneteidet egy új eszközön. Tárold biztonságos helyen, például egy jelszókezelőben.",
@@ -212,6 +213,9 @@
       "mismatchedSas": "Az emodzsik nem egyeztek — az ellenőrzés leállt.",
       "timedOut": "Az ellenőrzés időtúllépés miatt megszakadt.",
       "cancelled": "Az ellenőrzés megszakadt."
+    },
+    "pick": {
+      "heading": "Melyik munkamenetet szeretnéd ellenőrizni?"
     },
     "start": {
       "heading": "Ellenőrzés másik eszközzel",

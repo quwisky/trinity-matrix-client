@@ -2,7 +2,7 @@ import type {
   TrustCryptoApi,
   TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
-import { withTimeout } from './recovery-reset';
+import { withTimeout } from './with-timeout';
 import type { TrustHealthSnapshot } from './trust-health.service';
 
 /**
@@ -38,7 +38,13 @@ export async function readTrustSnapshot(
     crypto.getCrossSigningStatus(),
   ]);
   const thisDeviceVerified = await readThisDeviceVerified(client, crypto);
-  const ready = crossSigningReady && secretStorageReady;
+  // The SDK's two checks can pass on a device whose signature never reached the homeserver, or
+  // that never got the key to the backup. The recovery key supplies both.
+  const ready =
+    crossSigningReady &&
+    secretStorageReady &&
+    thisDeviceVerified &&
+    (backupVersion === null || (await opensActiveBackup(crypto)));
   // Only asked where there is no recovery: with secret storage the privates are
   // reachable through the recovery key, and a ready device needs nothing.
   const identityElsewhere =
@@ -60,6 +66,20 @@ export async function readTrustSnapshot(
     recoveryHoldsKeys: crossSigning.privateKeysInSecretStorage,
     status,
   };
+}
+
+/**
+ * Whether the key stored on this device opens the backup it is using. The backup can be active
+ * without it: the Account's identity signed it, which is enough to add keys, not to read them.
+ *
+ * Call it only while a backup is active: then the SDK answers from memory, without a request.
+ */
+async function opensActiveBackup(
+  crypto: Pick<TrustCryptoApi, 'getKeyBackupInfo' | 'isKeyBackupTrusted'>,
+): Promise<boolean> {
+  const info = await crypto.getKeyBackupInfo();
+  // Null when a later check failed, which says nothing about the key.
+  return !info || (await crypto.isKeyBackupTrusted(info)).matchesDecryptionKey;
 }
 
 /**

@@ -12,11 +12,17 @@ import {
   type IEvent,
   type MatrixClient,
 } from 'matrix-js-sdk';
+import {
+  DeviceVerificationStatus,
+  UserVerificationStatus,
+} from 'matrix-js-sdk/lib/crypto-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RawCallEvent } from './call-transport';
 import { matrixCallTransport } from './matrix-call-transport';
 
 const ROOM = '!r:hs';
+const VERIFIED = '@verified:hs';
+const KEYS = 'io.element.call.encryption_keys';
 
 function matrixEvent(fields: Partial<IEvent>): MatrixEvent {
   return new MatrixEvent({
@@ -38,6 +44,20 @@ function setup() {
           eventType: 'm.room.encrypted',
           batch: [devices, payload],
         }),
+    ),
+    getUserVerificationStatus: vi.fn((userId: string) =>
+      Promise.resolve(
+        new UserVerificationStatus(userId === VERIFIED, false, true),
+      ),
+    ),
+    getDeviceVerificationStatus: vi.fn((_userId: string, deviceId: string) =>
+      Promise.resolve(
+        deviceId
+          ? new DeviceVerificationStatus({
+              signedByOwner: deviceId !== 'GHOST',
+            })
+          : null,
+      ),
     ),
   };
   const timeline = [
@@ -243,6 +263,22 @@ describe('matrixCallTransport', () => {
       eventType: 'm.room.encrypted',
       batch: [[{ userId: '@a:hs', deviceId: 'A2' }], { k: 2 }],
     });
+  });
+
+  it('keeps the media key from a device a verified person never signed', async () => {
+    const { crypto, transport } = setup();
+    await transport.sendToDevice(KEYS, true, {
+      [VERIFIED]: { PHONE: { k: 1 }, GHOST: { k: 1 } },
+      '@stranger:hs': { GHOST: { k: 1 } },
+    });
+    expect(crypto.encryptToDeviceMessages).toHaveBeenCalledExactlyOnceWith(
+      KEYS,
+      [
+        { userId: VERIFIED, deviceId: 'PHONE' },
+        { userId: '@stranger:hs', deviceId: 'GHOST' },
+      ],
+      { k: 1 },
+    );
   });
 
   it('queues clear to-device messages without encrypting them', async () => {
@@ -632,6 +668,50 @@ describe('matrixCallTransport', () => {
 
     subscription.unsubscribe();
     expect(emitter.listenerCount(MatrixEventEvent.Decrypted)).toBe(0);
+  });
+
+  it.each([
+    ['from a signed device', VERIFIED, 'PHONE', 'PHONE', true],
+    ['from a device they never signed', VERIFIED, 'GHOST', 'GHOST', false],
+    ['from a device the SDK cannot name', VERIFIED, undefined, 'PHONE', false],
+    ['under another device id', '@stranger:hs', 'GHOST', 'PHONE', false],
+    ['from a stranger', '@stranger:hs', 'GHOST', 'GHOST', true],
+  ])(
+    'passes on a media key %s only if it can be theirs',
+    async (_case, sender, senderDevice, claimed, passed) => {
+      const { emitter, transport } = setup();
+      const { values } = collect(transport.toDevice());
+      const send = (type: string, content: object) =>
+        emitter.emit(ClientEvent.ReceivedToDeviceMessage, {
+          message: { type, sender, content },
+          encryptionInfo: { sender, senderDevice },
+        });
+      for (const type of [KEYS, 'm.rtc.encryption_key']) {
+        send(type, { member: { claimed_device_id: claimed } });
+      }
+      send('last', {});
+      await vi.waitFor(() =>
+        expect(values.at(-1)).toMatchObject({ type: 'last' }),
+      );
+      expect(values).toHaveLength(passed ? 3 : 1);
+    },
+  );
+
+  it('drops a media key without content and keeps receiving', async () => {
+    const { emitter, transport } = setup();
+    const { values } = collect(transport.toDevice());
+    const send = (type: string, content: object | null) =>
+      emitter.emit(ClientEvent.ReceivedToDeviceMessage, {
+        message: { type, sender: '@bob:hs', content },
+        encryptionInfo: { sender: '@bob:hs', senderDevice: 'BOB' },
+      });
+
+    send(KEYS, null);
+    send('last', {});
+
+    await vi.waitFor(() =>
+      expect(values).toEqual([expect.objectContaining({ type: 'last' })]),
+    );
   });
 
   it('emits received to-device messages until unsubscribed', () => {

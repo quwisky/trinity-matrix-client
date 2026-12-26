@@ -97,6 +97,15 @@ describe('RoomIdentityChangesService', () => {
     ]);
   });
 
+  it("reports the Account's own replaced identity, in encrypted rooms only", () => {
+    const service = TestBed.inject(RoomIdentityChangesService);
+    expect(service.ownChanged(KEY)).toBe(false);
+    trust.get('@me:hs')?.set('verified-identity-changed');
+    expect(service.ownChanged(KEY)).toBe(true);
+    encrypted.set(false);
+    expect(service.ownChanged(KEY)).toBe(false);
+  });
+
   it('drops a member once their identity is acknowledged', () => {
     changes();
     trust.get('@alice:hs')?.set('identity-changed');

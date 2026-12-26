@@ -44,6 +44,11 @@ interface CryptoOpts {
   keyInfo?: Record<string, unknown>;
   checkKey?: boolean;
   backupInfo?: { version: string } | null;
+  /**
+   * The key backup versions the homeserver holds, newest first, none by default. It only ever
+   * reports the newest. `opensHere`: whether this device has its decryption key.
+   */
+  serverBackups?: { version: string; count: number; opensHere: boolean }[];
   hasCrypto?: boolean;
   recoveryKey?: { encodedPrivateKey?: string; privateKey: Uint8Array };
   exportedKeys?: string;
@@ -101,6 +106,14 @@ function masterKeyFor(userId: string) {
 }
 
 export function setup(opts: CryptoOpts = {}) {
+  let backups = opts.serverBackups ?? [];
+  /** The upload of a new identity, as the server gates it: a password challenge, then accepted. */
+  const uploadIdentity = vi.fn(async (auth: unknown): Promise<unknown> => {
+    if (!auth) {
+      throw uiaError('upload');
+    }
+    return {};
+  });
   const crypto = {
     isCrossSigningReady: vi
       .fn()
@@ -122,15 +135,40 @@ export function setup(opts: CryptoOpts = {}) {
     ),
     bootstrapCrossSigning: vi.fn().mockResolvedValue(undefined),
     bootstrapSecretStorage: vi.fn().mockResolvedValue(undefined),
+    resetEncryption: vi.fn(
+      async (
+        authorize: (
+          upload: (auth: unknown) => Promise<unknown>,
+        ) => Promise<unknown>,
+      ): Promise<void> => {
+        await authorize(uploadIdentity);
+      },
+    ),
     getKeyBackupInfo: vi
       .fn()
       .mockResolvedValue(
-        'backupInfo' in opts ? opts.backupInfo : { version: '1' },
+        'backupInfo' in opts
+          ? opts.backupInfo
+          : { version: '1', opensHere: true },
       ),
     loadSessionBackupPrivateKeyFromSecretStorage: vi
       .fn()
       .mockResolvedValue(undefined),
-    checkKeyBackupAndEnable: vi.fn().mockResolvedValue(null),
+    checkKeyBackupAndEnable: vi.fn(async () =>
+      backups.length
+        ? {
+            backupInfo: backups[0],
+            trustInfo: { matchesDecryptionKey: backups[0].opensHere },
+          }
+        : null,
+    ),
+    isKeyBackupTrusted: vi.fn(async (info: { opensHere?: boolean }) => ({
+      trusted: false,
+      matchesDecryptionKey: info.opensHere ?? false,
+    })),
+    deleteKeyBackupVersion: vi.fn(async (version: string) => {
+      backups = backups.filter((backup) => backup.version !== version);
+    }),
     isDehydrationSupported: vi.fn().mockResolvedValue(true),
     startDehydration: vi.fn().mockResolvedValue(undefined),
     exportRoomKeysAsJson: vi.fn().mockResolvedValue(opts.exportedKeys ?? '[]'),
@@ -190,22 +228,15 @@ export function setup(opts: CryptoOpts = {}) {
         ? { master_keys: { [userIds[0]]: masterKeyFor(userIds[0]) } }
         : {},
     ),
-    // The request the reset authenticates against. A real Synapse answers it unauthed
-    // with a UIA 401 listing the stages THIS user can complete, then accepts the retry
-    // that carries an auth dict — deleting nothing, because the list is empty.
-    deleteMultipleDevices: vi.fn(async (_devices: string[], auth?: unknown) => {
-      if (!auth) {
-        throw uiaError('probe');
-      }
-      return {};
-    }),
-    // Waits for the /sync echo (client.js:1291-1310)...
-    setAccountData: vi.fn().mockResolvedValue({}),
-    // ...unlike this one, a bare authed PUT that resolves on the HTTP response.
-    setAccountDataRaw: vi.fn().mockResolvedValue({}),
-    // The reset deletes the dehydrated device directly over the unstable MSC3814 API;
-    // the CryptoApi interface does not expose it.
-    http: { authedRequest: vi.fn().mockResolvedValue({}) },
+    http: {
+      authedRequest: vi.fn(
+        async (_method: string, path: string): Promise<unknown> => {
+          if (path !== '/room_keys/version') return {};
+          if (backups.length) return backups[0];
+          throw new MatrixError({ errcode: 'M_NOT_FOUND' }, 404);
+        },
+      ),
+    },
     on: vi.fn((event: string, fn: () => void) => {
       const set = listeners.get(event) ?? new Set<() => void>();
       listeners.set(event, set.add(fn));
@@ -255,8 +286,18 @@ export function setup(opts: CryptoOpts = {}) {
 
   return {
     svc: TestBed.inject(TrustService),
+    /** Answer only the read of the Account's recovery-key pointer. */
+    onPointerRead: (answer: () => Promise<unknown>) => {
+      const others = client.http.authedRequest.getMockImplementation();
+      client.http.authedRequest.mockImplementation(async (method, path) =>
+        path.endsWith('m.secret_storage.default_key')
+          ? answer()
+          : others?.(method, path),
+      );
+    },
     keys: holder,
     crypto,
+    uploadIdentity,
     secretStorage,
     client,
     matrix,

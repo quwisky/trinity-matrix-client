@@ -58,6 +58,7 @@ import {
 import { ServerRailComponent } from '../server-rail/server-rail.component';
 import { TombstoneBannerComponent } from '../tombstone-banner/tombstone-banner.component';
 import { IdentityChangeBannerComponent } from '../identity-change/identity-change-banner.component';
+import { UnsignedSessionsBannerComponent } from '../unsigned-sessions-banner/unsigned-sessions-banner.component';
 import { JoinRequestsBannerComponent } from '../join-requests-banner/join-requests-banner.component';
 import { AccountRoutingService } from './account-routing.service';
 import { InviteActionsService } from './invite-actions.service';
@@ -285,6 +286,7 @@ function buildPage() {
         ShellStatusBarComponent,
         TombstoneBannerComponent,
         IdentityChangeBannerComponent,
+        UnsignedSessionsBannerComponent,
         JoinRequestsBannerComponent,
       ],
     },
@@ -342,6 +344,7 @@ function buildPage() {
         MockComponent(ShellStatusBarComponent),
         MockComponent(TombstoneBannerComponent),
         MockComponent(IdentityChangeBannerComponent),
+        MockComponent(UnsignedSessionsBannerComponent),
         MockComponent(JoinRequestsBannerComponent),
       ],
     },

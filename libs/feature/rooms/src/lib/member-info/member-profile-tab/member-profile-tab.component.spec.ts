@@ -350,6 +350,14 @@ describe('MemberProfileTabComponent', () => {
         'Sessions 2 sessions · 1 not verified',
       ],
       [
+        'an unverified person never signed one of two',
+        {
+          kind: 'unchecked',
+          sessions: [{ ...PHONE, verified: false }, LAPTOP],
+        },
+        'Sessions 2 sessions · 1 not verified',
+      ],
+      [
         'all verified',
         {
           kind: 'checked',

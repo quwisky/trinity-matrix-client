@@ -121,10 +121,13 @@ export class MemberProfileTabComponent {
     }
     const total = sessions.sessions.length;
     if (total === 0) return null;
-    return sessions.kind === 'checked' && sessions.notVerified > 0
+    const notVerified = sessions.sessions.filter(
+      (session) => session.verified === false,
+    ).length;
+    return notVerified > 0
       ? this.translate()('roomSettings.memberInfo.sessionsCountUnverified', {
           count: total,
-          notVerified: sessions.notVerified,
+          notVerified,
         })
       : this.translate()('roomSettings.memberInfo.sessionsCount', {
           count: total,

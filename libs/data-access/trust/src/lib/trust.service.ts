@@ -25,9 +25,11 @@ import {
   runPasswordUia,
   type PasswordPrompt,
 } from '@trinity/util/matrix';
+import { unlockKeyBackup } from './backup-unlock';
 import {
   hasStrandedCrossSigning,
   repairStaleCrossSigning,
+  signThisDevice,
 } from './cross-signing-repair';
 import {
   PartialRecoveryResetError,
@@ -50,6 +52,7 @@ import {
   assertNoRecoveryOnAccount,
   isAnotherKeyDefault,
   keyReplacedError,
+  needsNewKeyBackup,
 } from './setup-guards';
 import { TrustHealthService } from './trust-health.service';
 import { TrustDehydrationService } from './trust-dehydration';
@@ -77,15 +80,11 @@ const SETUP_WITHDRAWN_MESSAGE =
 /**
  * Asks for the password of `accountId`, the Account the operation captured when it started
  * (null = cancelled). The prompt must name that Account: it can outlive an Account switch.
- *
- * `closeOnSwitch` is true while the operation has changed nothing: its answer is dropped
- * unsent once another Account is on screen, so the prompt should close as cancelled then.
- * When false the operation is under way and a cancel would abandon it part-way: the prompt
- * stays open.
+ * Nothing has changed while it is open, and its answer is dropped unsent once another Account
+ * is on screen, so the prompt should close as cancelled then.
  */
 export type AccountPasswordPrompt = (
   accountId: string,
-  closeOnSwitch: boolean,
 ) => Promise<string | null>;
 
 /**
@@ -132,14 +131,14 @@ export class TrustService {
 
   /**
    * First-device setup: create a recovery key, bootstrap cross-signing, secret storage
-   * and a new key backup. Emits the encoded recovery key string for the user to save — it
-   * is shown once and never persisted. Needs UIA (the user's password) to upload the new
-   * device-signing keys.
+   * and, when the account has none, a key backup. Emits the encoded recovery key string for
+   * the user to save — it is shown once and never persisted. Needs UIA (the user's
+   * password) to upload the new device-signing keys.
    *
    * The key is generated randomly (no passphrase), so accounts onboarded here are
    * recovered via {@link recoverWithKey}.
    *
-   * Two guards run first, both of which ask the server before trusting this device's view:
+   * Three guards run first, all of which ask the server before trusting this device's view:
    * - {@link assertNoRecoveryOnAccount} refuses an account that already has a 4S key.
    *   It fails open: an unreachable server must not block genuine first-run setup.
    * - {@link assertNoIdentityElsewhere} refuses an account whose cross-signing identity
@@ -147,6 +146,8 @@ export class TrustService {
    *   the published identity first, then checks the keys held locally against it. It fails
    *   closed: the upload that follows needs the same server, and a wrong "no identity"
    *   is the destructive answer.
+   * - {@link needsNewKeyBackup} keeps a key backup this device can open, and refuses an
+   *   account whose backup it cannot open. It fails closed too.
    *
    * When this device holds an identity the server never received (a first setup cancelled
    * or failed before its upload), setup creates and uploads new keys rather than storing
@@ -180,6 +181,7 @@ export class TrustService {
             throw err;
           });
           const identity = await assertNoIdentityElsewhere(client, crypto);
+          const setupNewKeyBackup = await needsNewKeyBackup(client, crypto);
           const recoveryKey: GeneratedSecretStorageKey = unfinished
             ? {
                 ...unfinished,
@@ -205,23 +207,28 @@ export class TrustService {
               );
             }
           };
-          await crypto.bootstrapCrossSigning({
-            authUploadDeviceSigningKeys: this.passwordUia(async () => {
-              requireOnScreen();
-              const password = await promptPassword(userId, true);
-              requireOnScreen();
-              return password;
-            }, userId),
-            // Keys this device made and never uploaded: bootstrapping without this does
-            // nothing, so the 4S set up next would hold keys no server has. The server has
-            // no identity, so new keys replace nothing.
-            ...(identity === 'unpublished' && { setupNewCrossSigning: true }),
-          });
+          // With the identity already here, bootstrapping could only try to read the copy
+          // secret storage still lists, which nothing may open any more.
+          if (identity !== 'held') {
+            await crypto.bootstrapCrossSigning({
+              authUploadDeviceSigningKeys: this.passwordUia(async () => {
+                requireOnScreen();
+                const password = await promptPassword(userId);
+                requireOnScreen();
+                return password;
+              }, userId),
+              // Keys this device made and never uploaded: bootstrapping without this does
+              // nothing, so the 4S set up next would hold keys no server has. The server has
+              // no identity, so new keys replace nothing.
+              ...(identity === 'unpublished' && { setupNewCrossSigning: true }),
+            });
+          }
+          await signThisDevice(client, crypto);
           try {
             // On a retry the SDK finds the default key the first try wrote and does not
             // call createSecretStorageKey; it only stores what is missing and the backup.
             await crypto.bootstrapSecretStorage({
-              setupNewKeyBackup: true,
+              setupNewKeyBackup,
               createSecretStorageKey: async () => recoveryKey,
             });
           } catch (cause) {
@@ -267,11 +274,11 @@ export class TrustService {
    *
    * Emits the new recovery key, exactly as {@link setUp} does, so the same shown-once
    * display can present it. **This destroys data and cannot be undone** — see
-   * {@link runRecoveryReset}, which owns the ordering that makes a refused reset free.
+   * {@link runRecoveryReset}, which says why a refused reset is free.
    *
    * `accountId` is the Account whose screen asked. The reset is refused unless that
-   * Account is still the one on screen, when it starts and around its first password
-   * prompt, so no caller can reset an Account the user is not looking at.
+   * Account is still the one on screen, when it starts and around its password prompt,
+   * so no caller can reset an Account the user is not looking at.
    */
   resetRecovery(
     accountId: string,
@@ -281,7 +288,7 @@ export class TrustService {
       const stillRequested = (): boolean =>
         accountId === this.cryptoPort.activeAccountId();
       // Captured once: the reset spans several awaits, and an account switch mid-flight
-      // must not retarget the rollback (or the UIA user id) onto a different account.
+      // must not retarget it onto a different account.
       if (!stillRequested()) {
         throw new ResetWithdrawnError();
       }
@@ -302,12 +309,11 @@ export class TrustService {
           {
             crypto: this.requireCrypto('reset-recovery', context.crypto),
             client,
-            storage: client.secretStorage,
             userId: accountId,
             stillRequested,
             refreshStatus: () => this.healthRuntime.reconcile(),
           },
-          (closeOnSwitch) => promptPassword(accountId, closeOnSwitch),
+          () => promptPassword(accountId),
         ),
       ).pipe(tap(() => void this.dehydration.start(client, 'new-key')));
     }).pipe(
@@ -403,7 +409,7 @@ export class TrustService {
   /**
    * Recovery body: decode the recovery key,
    * verify it against the stored key info, cache it for the SDK callbacks, import
-   * cross-signing from 4S so this device becomes trusted, and enable key backup.
+   * cross-signing from 4S so this device becomes trusted, and open the key backup.
    * History decrypts lazily from the backup once enabled, so the (potentially
    * huge) bulk `restoreKeyBackup()` is intentionally skipped.
    */
@@ -478,21 +484,13 @@ export class TrustService {
             secretStorage,
             client.getDeviceId(),
           );
+          await signThisDevice(client, crypto);
 
-          // Enable key backup if one exists. The device is already trusted at this
-          // point, so a missing/stale backup key in 4S must not fail the recovery —
-          // backup can self-enable later via the crypto event listeners.
-          try {
-            if (await crypto.getKeyBackupInfo()) {
-              await crypto.loadSessionBackupPrivateKeyFromSecretStorage();
-              await crypto.checkKeyBackupAndEnable();
-            }
-          } catch {
-            // best effort; status still reflects the (successful) device trust below
-          }
+          const stillLocked = await unlockKeyBackup(client, crypto);
           // Rehydrates: picks up the keys sent while no device was signed in.
           void this.dehydration.start(client, 'unlocked');
           await this.healthRuntime.reconcile();
+          if (stillLocked) throw stillLocked;
         })(),
       ),
     ).pipe(recoverTrustOperation('recover'));

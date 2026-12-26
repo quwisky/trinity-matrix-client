@@ -1012,10 +1012,41 @@ index dee9d00ca53b5b623b13e07aa3165a51b3c37fd7..74756797a6e2ad5638522ffdac5f14a1
        expiry: response.expires_in ? new Date(requestStart + response.expires_in * 1000) : undefined
      };
 diff --git a/lib/rust-crypto/DehydratedDeviceManager.js b/lib/rust-crypto/DehydratedDeviceManager.js
-index 8c57f5087f89ee08ea14ae774a86eca2b3637675..d9359496b2e5e7ac2c1f45e7a676d7bd08d7afa2 100644
+index 8c57f5087f89ee08ea14ae774a86eca2b3637675..3fe745bb9a8e76cb3284c7b8cd76b16f1fcfabe2 100644
 --- a/lib/rust-crypto/DehydratedDeviceManager.js
 +++ b/lib/rust-crypto/DehydratedDeviceManager.js
-@@ -245,20 +245,39 @@ export class DehydratedDeviceManager extends TypedEventEmitter {
+@@ -141,10 +141,11 @@ export class DehydratedDeviceManager extends TypedEventEmitter {
+       try {
+         await this.rehydrateDeviceIfAvailable();
+       } catch (e) {
+-        // If rehydration fails, there isn't much we can do about it.  Log
+-        // the error, and create a new device.
+         this.logger.info("dehydration: Error rehydrating device:", e);
+         this.emit(CryptoEvent.RehydrationError, e.message);
++        // trinity: a new device makes the server delete this one with the keys not fetched
++        // yet, so leave it for the caller to try again.
++        throw e;
+       }
+     }
+     if (opts.createNewKey) {
+@@ -236,7 +237,15 @@ export class DehydratedDeviceManager extends TypedEventEmitter {
+     }
+     this.logger.info("dehydration: dehydrated device found");
+     this.emit(CryptoEvent.RehydrationStarted);
+-    const rehydratedDevice = await this.withDehydratedDevices(devices => devices.rehydrate(key, new RustSdkCryptoJs.DeviceId(dehydratedDeviceResp.device_id), JSON.stringify(dehydratedDeviceResp.device_data)));
++    let rehydratedDevice;
++    try {
++      rehydratedDevice = await this.withDehydratedDevices(devices => devices.rehydrate(key, new RustSdkCryptoJs.DeviceId(dehydratedDeviceResp.device_id), JSON.stringify(dehydratedDeviceResp.device_data)));
++    } catch (e) {
++      // trinity: this key will never open the device, so trying again can't help: replace it.
++      this.logger.info("dehydration: Error rehydrating device:", e);
++      this.emit(CryptoEvent.RehydrationError, e.message);
++      return false;
++    }
+     this.logger.info("dehydration: device rehydrated");
+     let nextBatch = undefined;
+     let toDeviceCount = 0;
+@@ -245,20 +254,39 @@ export class DehydratedDeviceManager extends TypedEventEmitter {
        $device_id: dehydratedDeviceResp.device_id
      });
      try {
@@ -2613,10 +2644,53 @@ index e858c9ca70bd154f40cdee6d505faa6617a45b60..c441d375cb49aaa0b17508a55e93f98b
              expiry: response.expires_in ? new Date(requestStart + response.expires_in * 1000) : undefined,
          } satisfies AccessTokens;
 diff --git a/src/rust-crypto/DehydratedDeviceManager.ts b/src/rust-crypto/DehydratedDeviceManager.ts
-index 5e052e343d42e7947b1bede5c9eca6c00a1ab1f4..0c16e531c8ebf85ab7badb137d25b3823236e0a8 100644
+index 5e052e343d42e7947b1bede5c9eca6c00a1ab1f4..84a1d831e3c7ddf47fc0efd3c88265a617c2e7e3 100644
 --- a/src/rust-crypto/DehydratedDeviceManager.ts
 +++ b/src/rust-crypto/DehydratedDeviceManager.ts
-@@ -287,19 +287,41 @@ export class DehydratedDeviceManager extends TypedEventEmitter<DehydratedDevices
+@@ -165,10 +165,11 @@ export class DehydratedDeviceManager extends TypedEventEmitter<DehydratedDevices
+             try {
+                 await this.rehydrateDeviceIfAvailable();
+             } catch (e) {
+-                // If rehydration fails, there isn't much we can do about it.  Log
+-                // the error, and create a new device.
+                 this.logger.info("dehydration: Error rehydrating device:", e);
+                 this.emit(CryptoEvent.RehydrationError, (e as Error).message);
++                // trinity: a new device makes the server delete this one with the keys not fetched
++                // yet, so leave it for the caller to try again.
++                throw e;
+             }
+         }
+         if (opts.createNewKey) {
+@@ -269,13 +270,21 @@ export class DehydratedDeviceManager extends TypedEventEmitter<DehydratedDevices
+         this.logger.info("dehydration: dehydrated device found");
+         this.emit(CryptoEvent.RehydrationStarted);
+ 
+-        const rehydratedDevice = await this.withDehydratedDevices((devices) =>
+-            devices.rehydrate(
+-                key,
+-                new RustSdkCryptoJs.DeviceId(dehydratedDeviceResp.device_id),
+-                JSON.stringify(dehydratedDeviceResp.device_data),
+-            ),
+-        );
++        let rehydratedDevice: RustSdkCryptoJs.RehydratedDevice;
++        try {
++            rehydratedDevice = await this.withDehydratedDevices((devices) =>
++                devices.rehydrate(
++                    key,
++                    new RustSdkCryptoJs.DeviceId(dehydratedDeviceResp.device_id),
++                    JSON.stringify(dehydratedDeviceResp.device_data),
++                ),
++            );
++        } catch (e) {
++            // trinity: this key will never open the device, so trying again can't help: replace it.
++            this.logger.info("dehydration: Error rehydrating device:", e);
++            this.emit(CryptoEvent.RehydrationError, (e as Error).message);
++            return false;
++        }
+ 
+         this.logger.info("dehydration: device rehydrated");
+ 
+@@ -287,19 +296,41 @@ export class DehydratedDeviceManager extends TypedEventEmitter<DehydratedDevices
          });
  
          try {
@@ -2668,7 +2742,7 @@ index 5e052e343d42e7947b1bede5c9eca6c00a1ab1f4..0c16e531c8ebf85ab7badb137d25b382
  
                  if (eventResp.events.length > 0) {
                      const roomKeyInfos = await rehydratedDevice.receiveEvents(JSON.stringify(eventResp.events));
-@@ -307,7 +329,7 @@ export class DehydratedDeviceManager extends TypedEventEmitter<DehydratedDevices
+@@ -307,7 +338,7 @@ export class DehydratedDeviceManager extends TypedEventEmitter<DehydratedDevices
  
                      this.emit(CryptoEvent.RehydrationProgress, roomKeyCount, toDeviceCount);
                  }

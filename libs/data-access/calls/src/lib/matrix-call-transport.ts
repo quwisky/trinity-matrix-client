@@ -16,7 +16,9 @@ import {
   type ReceivedToDeviceMessage,
   type Room,
 } from 'matrix-js-sdk';
-import { Observable } from 'rxjs';
+import { Observable, concatMap, filter, from, map, of } from 'rxjs';
+import { isWithheldDevice } from '@trinity/util/matrix';
+import { MEDIA_KEY_TYPES } from './call-capabilities';
 import type {
   CallToDevice,
   CallTransport,
@@ -169,7 +171,13 @@ export function matrixCallTransport(
       if (!crypto) throw new Error('Encryption is not available');
       // encryptToDeviceMessages takes one payload for many devices.
       const groups = new Map<string, ToDeviceMessage[]>();
-      for (const message of batch) {
+      // The page addresses every device a call membership names, and nobody signs those.
+      const withheld = await Promise.all(
+        batch.map(({ userId, deviceId }) =>
+          isWithheldDevice(crypto, userId, deviceId),
+        ),
+      );
+      for (const message of batch.filter((_, index) => !withheld[index])) {
         const key = JSON.stringify(message.payload);
         groups.set(key, [...(groups.get(key) ?? []), message]);
       }
@@ -353,22 +361,52 @@ export function matrixCallTransport(
     },
 
     toDevice() {
-      return new Observable<CallToDevice>((subscriber) => {
-        const onMessage = ({
-          message,
-          encryptionInfo,
-        }: ReceivedToDeviceMessage) =>
-          subscriber.next({
-            type: message.type,
-            sender: message.sender,
-            content: message.content,
-            encrypted: encryptionInfo !== null,
-          });
+      return new Observable<ReceivedToDeviceMessage>((subscriber) => {
+        const onMessage = (received: ReceivedToDeviceMessage) =>
+          subscriber.next(received);
         client.on(ClientEvent.ReceivedToDeviceMessage, onMessage);
         return () => client.off(ClientEvent.ReceivedToDeviceMessage, onMessage);
-      });
+      }).pipe(
+        // One at a time: a sender's newer key must not arrive before its older one.
+        concatMap((received) =>
+          MEDIA_KEY_TYPES.includes(received.message.type) &&
+          received.encryptionInfo
+            ? from(isSendersOwnKey(client, received)).pipe(
+                filter(Boolean),
+                map(() => received),
+              )
+            : of(received),
+        ),
+        map(({ message, encryptionInfo }): CallToDevice => ({
+          type: message.type,
+          sender: message.sender,
+          content: message.content,
+          encrypted: encryptionInfo !== null,
+        })),
+      );
     },
   };
+}
+
+/**
+ * Whether a call's media key may be used: its sending device is the one it claims to be for,
+ * and not one that keys are withheld from. The page sees only the claim.
+ */
+async function isSendersOwnKey(
+  client: MatrixClient,
+  { message, encryptionInfo }: ReceivedToDeviceMessage,
+): Promise<boolean> {
+  const crypto = client.getCrypto();
+  if (!crypto || !encryptionInfo) return false;
+  const { senderDevice } = encryptionInfo;
+  const claimed: unknown = message.content?.['member']?.claimed_device_id;
+  if (senderDevice && claimed !== senderDevice) return false;
+  // An unnamed device reads as unknown, which is withheld for a verified person.
+  return !(await isWithheldDevice(
+    crypto,
+    message.sender,
+    senderDevice ?? '',
+  ).catch(() => true));
 }
 
 /** `promise`'s value, or undefined once `ms` pass without one. */

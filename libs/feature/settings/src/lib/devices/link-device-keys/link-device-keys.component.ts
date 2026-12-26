@@ -14,6 +14,7 @@ import {
 import { FormField, disabled, form } from '@angular/forms/signals';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrustOperationError, TrustService } from '@trinity/data-access/trust';
+import { catchError, of, throwError } from 'rxjs';
 import {
   TrnButton,
   TrnFieldImports,
@@ -96,7 +97,15 @@ export class LinkDeviceKeysComponent {
       return;
     }
     runWithBusy(
-      this.trust.recoverWithKey(key),
+      this.trust.recoverWithKey(key).pipe(
+        // Linking needs only the signing keys, which are here; no try brings the backup key.
+        catchError((error: unknown) =>
+          error instanceof TrustOperationError &&
+          error.messageKey === 'trust.backupKeyUnusable'
+            ? of(undefined)
+            : throwError(() => error),
+        ),
+      ),
       { busy: this.busy, error: this.error, destroyRef: this.destroyRef },
       {
         formatError: (error) =>

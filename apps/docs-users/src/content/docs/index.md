@@ -378,6 +378,25 @@ screen offers **Retry**, the system prompt where you have one, and
 **Erase all data on this device**. Unlock your keyring, then choose **Restart Trinity**.
 The desktop app offers that button next to **Retry**.
 
+## Sessions nobody verified {#unverified-sessions}
+
+Once you have verified a person, Trinity sends the keys to your messages and calls only to the
+sessions that person has verified. The same goes for your own account on a device you have
+verified. A session that isn't verified can't read what you send from then on, and a notice in
+the room names whose session it is. If it is yours, choose **Review sessions**, then verify it
+or sign it out. If it is someone else's, ask them to verify it on one of their other devices:
+it can read new messages after that. During a call, it also has to leave and join again.
+
+If a person you verified gets a new encryption identity, for example because they reset it,
+Trinity stops sending messages in the encrypted rooms you share until you verify them again or
+withdraw the verification. If your own identity changed, it stops in all encrypted rooms until
+you verify this device. A notice in the room says so. In a call, you and that person can't hear
+or see each other until then. After you reset your own identity, people you had verified count
+as changed too, so verify them again or withdraw. If you didn't expect the change, ask the
+person another way first.
+
+People you haven't verified still receive your messages on all their sessions.
+
 ## Messages sent while you were signed out {#signed-out-messages}
 
 When you set up recovery, enter your recovery key or reset your identity, Trinity asks your

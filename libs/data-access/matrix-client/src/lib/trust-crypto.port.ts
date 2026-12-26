@@ -13,6 +13,8 @@ export type TrustCryptoApi = Pick<
   | 'bootstrapCrossSigning'
   | 'bootstrapSecretStorage'
   | 'checkKeyBackupAndEnable'
+  | 'deleteKeyBackupVersion'
+  | 'isKeyBackupTrusted'
   | 'createRecoveryKeyFromPassphrase'
   | 'crossSignDevice'
   | 'exportRoomKeysAsJson'
@@ -32,8 +34,10 @@ export type TrustCryptoApi = Pick<
   | 'isSecretStorageReady'
   | 'loadSessionBackupPrivateKeyFromSecretStorage'
   | 'pinCurrentUserIdentity'
+  | 'requestDeviceVerification'
   | 'requestOwnUserVerification'
   | 'requestVerificationDM'
+  | 'resetEncryption'
   | 'startDehydration'
   | 'userHasCrossSigningKeys'
   | 'withdrawVerificationRequirement'
@@ -43,14 +47,12 @@ export type TrustCryptoApi = Pick<
 export type TrustMatrixClient = Pick<
   MatrixClient,
   | 'deleteDevice'
-  | 'deleteMultipleDevices'
   | 'downloadKeysForUsers'
   | 'getDeviceId'
   | 'getDevices'
   | 'getUserId'
   | 'off'
   | 'on'
-  | 'setAccountDataRaw'
   | 'setDeviceDetails'
 > & {
   readonly http: Pick<MatrixClient['http'], 'authedRequest'>;

@@ -60,6 +60,12 @@ describe('TrnPasswordInputComponent', () => {
     ).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('keeps the field from a browser’s cloud spell check, which reads shown text', async () => {
+    const { container } = await render(HostComponent);
+
+    expect(field(container)).toHaveAttribute('spellcheck', 'false');
+  });
+
   it('names the button after what the field holds', async () => {
     const { fixture } = await render(PinHostComponent);
 

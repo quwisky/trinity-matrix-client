@@ -93,6 +93,10 @@ import {
   type PersistedAccountStartOutcome,
 } from './account-start-failure';
 import type { CryptoLostOutcome } from './native-crypto-start';
+import {
+  IdentityChangedError,
+  withholdFromUnsignedDevices,
+} from './unsigned-device-withholding';
 import { OAuthTokenOwner, type AccessTokenRotation } from './oauth-token-owner';
 
 export type { PersistedAccountStartOutcome } from './account-start-failure';
@@ -111,9 +115,18 @@ export const MATRIX_REQUEST_TIMEOUT_MS = 30_000;
  * The send queue of an account client. A dropped connection fails a send at once instead of
  * the SDK's default half a minute of retries: Trinity shows a text message as waiting and
  * sends it again itself when the connection returns, and reports any other send as failed.
+ * A send refused over a changed identity fails at once too: it waits for a person.
  */
 export function sendScheduler(): MatrixScheduler {
-  return new MatrixScheduler(MatrixScheduler.RETRY_BACKOFF_RATELIMIT);
+  return new MatrixScheduler((event, attempts, error: unknown) =>
+    error instanceof IdentityChangedError
+      ? -1
+      : MatrixScheduler.RETRY_BACKOFF_RATELIMIT(
+          event,
+          attempts,
+          error as MatrixError,
+        ),
+  );
 }
 
 /** Sync states that mean the homeserver could not be reached. */
@@ -1466,12 +1479,13 @@ export class MatrixClientService {
     cryptoDatabasePrefix: string | undefined,
     storageKey: Uint8Array | null,
   ): Promise<void> {
-    const result = this.cryptoInitializationQueue.then(() =>
-      client.initRustCrypto({
+    const result = this.cryptoInitializationQueue.then(async () => {
+      await client.initRustCrypto({
         cryptoDatabasePrefix,
         ...(storageKey ? { storageKey } : {}),
-      }),
-    );
+      });
+      withholdFromUnsignedDevices(client);
+    });
     this.cryptoInitializationQueue = result.then(
       () => undefined,
       () => undefined,

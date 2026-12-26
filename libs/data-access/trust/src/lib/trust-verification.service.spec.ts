@@ -136,6 +136,7 @@ function setup(
     })),
     userHasCrossSigningKeys: vi.fn().mockResolvedValue(true),
     requestOwnUserVerification: vi.fn(),
+    requestDeviceVerification: vi.fn(),
     requestVerificationDM: vi.fn(),
     getVerificationRequestsToDeviceInProgress: vi.fn(() =>
       opts.inProgress ? [opts.inProgress] : [],
@@ -305,6 +306,24 @@ describe('TrustVerificationService', () => {
       defaultValue: undefined,
     });
     expect(svc.active()?.isSelfVerification).toBe(true);
+  });
+
+  it('sends the request to one session when it is named', async () => {
+    const { svc, crypto } = setup();
+    crypto.requestDeviceVerification.mockResolvedValue(
+      fakeRequest({ initiatedByMe: true, isSelfVerification: true }),
+    );
+
+    await firstValueFrom(svc.startSelfVerification('TABLET'), {
+      defaultValue: undefined,
+    });
+
+    expect(crypto.requestDeviceVerification).toHaveBeenCalledWith(
+      '@me:hs',
+      'TABLET',
+    );
+    expect(crypto.requestOwnUserVerification).not.toHaveBeenCalled();
+    expect(svc.active()).toMatchObject({ stage: 'requested', incoming: false });
   });
 
   it('waits for the counterpart identity before sending and presenting verification', async () => {

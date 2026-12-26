@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { render, screen, within } from '@trinity/testing';
+import { fireEvent, render, screen, within } from '@trinity/testing';
 import {
   TrustOperationError,
   TrustService,
@@ -388,7 +388,29 @@ describe('EncryptionUnlockPage', () => {
     );
   });
 
-  it('renders a Close control only in modal mode', async () => {
+  it('leaves the routed page for where it was opened from, without a key', async () => {
+    const { crypto, router } = await renderPage({
+      returnTo: '/encryption/confirm',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/encryption/confirm', {
+      replaceUrl: true,
+    });
+    expect(crypto.recoverWithKey).not.toHaveBeenCalled();
+  });
+
+  it('keeps the recovery key from a browser’s cloud spell check', async () => {
+    await renderPage();
+
+    expect(screen.getByTestId('recovery-key-input')).toHaveAttribute(
+      'spellcheck',
+      'false',
+    );
+  });
+
+  it('renders the dialog’s Close control only in modal mode', async () => {
     const { fixture, container } = await renderPage();
     expect(closeButton()).toBeNull();
 
@@ -481,8 +503,8 @@ describe('EncryptionUnlockPage', () => {
       expect(withdrawn).toBe(true);
     });
 
-    it('resets the account the screen was opened for, and names it in a password prompt that outlives a switch', async () => {
-      const { fixture, crypto, prompt, activeAccountId } = await renderPage({
+    it('resets the account the screen was opened for, and names it in the password prompt', async () => {
+      const { fixture, crypto, prompt } = await renderPage({
         typed: 'RESET',
         reset: new Observable<string>(() => undefined),
       });
@@ -492,27 +514,22 @@ describe('EncryptionUnlockPage', () => {
         '@me:hs',
         expect.any(Function),
       );
-      // The reset is under way when the switch lands; its key upload then asks again.
-      activeAccountId.set('@other:hs');
-      fixture.detectChanges();
       const askPassword = vi.mocked(crypto.resetRecovery).mock.calls[0][1];
-      await askPassword('@me:hs', false);
+      await askPassword('@me:hs');
 
       expect(prompt.mock.calls[1][0].message).toBe(
         'Enter the password for @me:hs to reset your identity.',
       );
-      // Cancelling here would abandon a reset part-way, so a switch must not close it.
-      expect(prompt.mock.calls[1][0].closeWhen).toBeUndefined();
     });
 
-    it('closes the first password prompt when another account becomes active', async () => {
+    it('closes the password prompt when another account becomes active', async () => {
       const { fixture, crypto, prompt, activeAccountId } = await renderPage({
         typed: 'RESET',
         reset: new Observable<string>(() => undefined),
       });
       fixture.componentInstance.resetRecovery();
       prompt.mockReturnValue(new Subject<string | null>());
-      void vi.mocked(crypto.resetRecovery).mock.calls[0][1]('@me:hs', true);
+      void vi.mocked(crypto.resetRecovery).mock.calls[0][1]('@me:hs');
       let withdrawn = false;
       (prompt.mock.calls[1][0].closeWhen as Observable<unknown>).subscribe(
         () => (withdrawn = true),
@@ -988,6 +1005,14 @@ describe('EncryptionUnlockPage', () => {
         expect(crypto.resetRecovery).not.toHaveBeenCalled();
       },
     );
+
+    // This device's view of secret storage can lag: setup may just have said a key exists.
+    it('keeps the key form, beside the reset, for an Account that needs setup', async () => {
+      await renderPage({ status: 'needs-setup' });
+
+      expect(screen.getByTestId('recovery-key-input')).toBeTruthy();
+      expect(screen.getByTestId('reset-recovery')).toBeTruthy();
+    });
 
     it('keeps the key form while a reset moves the live status', async () => {
       // Mid-reset the 4S pointer is parked and a new identity published, so the live

@@ -73,7 +73,10 @@ export class TrnPasswordInputComponent {
     effect(() => {
       const element = this.field()?.nativeElement as
         HTMLInputElement | undefined;
-      if (element) element.type = this.visible() ? 'text' : 'password';
+      if (!element) return;
+      element.type = this.visible() ? 'text' : 'password';
+      // A browser's cloud spell check would send the shown password to its vendor.
+      element.setAttribute('spellcheck', 'false');
     });
   }
 }

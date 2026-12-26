@@ -393,6 +393,36 @@ describe('DevicesSectionComponent', () => {
       expect(linkerForActiveAccount).toHaveBeenCalledOnce();
     });
 
+    it('links although the recovery key does not open the key backup', async () => {
+      recoverWithKey.mockReturnValue(
+        throwError(
+          () =>
+            new TrustOperationError(
+              'recover',
+              'stale-state',
+              'verify-another-device',
+              'Older messages stay locked here.',
+              'trust.backupKeyUnusable',
+              true,
+            ),
+        ),
+      );
+      const { fixture } = await renderSection();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Link a new device' }),
+      );
+      fixture.detectChanges();
+      fireEvent.input(screen.getByLabelText('Recovery key'), {
+        target: { value: 'EsTx 1234' },
+      });
+      fixture.detectChanges();
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fixture.detectChanges();
+
+      expect(refreshCanShareSecrets).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
     it('says so when the recovery key still leaves a key missing', async () => {
       refreshCanShareSecrets.mockReturnValue(of(false));
       const { fixture } = await renderSection();

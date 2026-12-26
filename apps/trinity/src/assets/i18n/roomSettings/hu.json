@@ -666,9 +666,12 @@
     "statusChanged": "A személyazonosság megváltozott",
     "statusVerifiedChanged": "Az ellenőrzött személyazonosság megváltozott",
     "changed": "{name} személyazonossága megváltozott.",
-    "verifiedChanged": "{name} ellenőrzött személyazonossága megváltozott.",
+    "verifiedChanged": "{name} ellenőrzött személyazonossága megváltozott. Az itteni üzenetek nem mennek el, amíg újra nem ellenőrzöd, vagy vissza nem vonod az ellenőrzést.",
     "review": "Áttekintés",
     "peopleChanged": "{count, plural, one {Ebben a szobában # személy személyazonossága megváltozott.} other {Ebben a szobában # személy személyazonossága megváltozott.}}",
+    "peopleChangedStopped": "{count, plural, one {Ebben a szobában # személy személyazonossága megváltozott.} other {Ebben a szobában # személy személyazonossága megváltozott.}} Az itteni üzenetek nem mennek el, amíg át nem tekinted őket.",
+    "ownChanged": "A saját titkosítási személyazonosságod megváltozott. A titkosított szobákban az üzenetek nem mennek el, amíg nem ellenőrzöd ezt az eszközt.",
+    "openSecurity": "Biztonság megnyitása",
     "reviewTitle": "Megváltozott személyazonosságok",
     "reviewNote": "A titkosítási személyazonosságuk új. Ha nem számítottál erre, egyeztess velük más úton, mielőtt megbízol benne.",
     "acknowledgeNamed": "{name} új személyazonosságának tudomásul vétele",
@@ -688,6 +691,14 @@
     "startFailed": "Nem sikerült elindítani az ellenőrzést.",
     "close": "Bezárás",
     "cancel": "Mégse"
+  },
+  "unsignedSessions": {
+    "own": "{count, plural, one {Az egyik munkameneted nincs ellenőrizve. Nem tudja olvasni az új üzeneteket.} other {# munkameneted nincs ellenőrizve. Nem tudják olvasni az új üzeneteket.}}",
+    "person": "{count, plural, one {{name} egyik munkamenete nincs ellenőrizve. Nem tudja olvasni az új üzeneteket.} other {{name} # munkamenete nincs ellenőrizve. Nem tudják olvasni az új üzeneteket.}}",
+    "people": "{count, plural, one {# személynek van nem ellenőrzött munkamenete. Ezek nem tudják olvasni az új üzeneteket.} other {# személynek van nem ellenőrzött munkamenete. Ezek nem tudják olvasni az új üzeneteket.}}",
+    "reviewOwn": "Munkamenetek áttekintése",
+    "view": "{name} megtekintése",
+    "hide": "Elrejtés"
   },
   "memberList": {
     "title": "Tagok",

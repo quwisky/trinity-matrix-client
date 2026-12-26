@@ -1,6 +1,14 @@
 import type { SecretsBundleJson } from 'matrix-js-sdk/lib/@types/secrets-bundle';
 import type { ServerSideSecretStorage } from 'matrix-js-sdk/lib/secret-storage';
-import type { TrustCryptoApi } from '@trinity/data-access/matrix-client';
+import type {
+  TrustCryptoApi,
+  TrustMatrixClient,
+} from '@trinity/data-access/matrix-client';
+import {
+  holdsCrossSigningIdentity,
+  readThisDeviceVerified,
+} from './trust-snapshot';
+import { withTimeout } from './with-timeout';
 
 /**
  * The cross-signing seeds, keyed by their field name in the SDK's secrets bundle and
@@ -85,6 +93,35 @@ export async function repairStaleCrossSigning(
     // were just evicted — the same signature `bootstrapCrossSigning` would have uploaded.
     await crypto.crossSignDevice(deviceId);
   }
+}
+
+/**
+ * Sign this device when it holds the identity but was never signed by it.
+ *
+ * `bootstrapCrossSigning` signs only in the call that brings the keys here. When that one
+ * request is lost, every later call finds the keys in place and does nothing.
+ */
+export async function signThisDevice(
+  client: Pick<TrustMatrixClient, 'getDeviceId' | 'getUserId'>,
+  crypto: TrustCryptoApi,
+): Promise<void> {
+  if (await readThisDeviceVerified(client, crypto)) return;
+  // Re-reads the own devices: a signature sent just now shows only after that. Should it fail,
+  // signing twice does no harm.
+  const reread = () =>
+    withTimeout(crypto.userHasCrossSigningKeys(undefined, true)).catch(
+      () => undefined,
+    );
+  await reread();
+  const deviceId = client.getDeviceId();
+  if (!deviceId || (await readThisDeviceVerified(client, crypto))) return;
+  const [status, ready] = await Promise.all([
+    crypto.getCrossSigningStatus(),
+    crypto.isCrossSigningReady(),
+  ]);
+  if (!holdsCrossSigningIdentity(status, ready)) return;
+  await crypto.crossSignDevice(deviceId);
+  await reread();
 }
 
 /** The three seeds, or null unless 4S holds all of them. */

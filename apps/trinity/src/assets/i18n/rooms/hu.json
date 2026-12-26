@@ -37,7 +37,7 @@
   "encryption": {
     "full": {
       "setupElsewhere": "Állítsd be a helyreállítást azon az eszközön, amelyen először beállítottad a titkosítást.",
-      "needsRecovery": "Ez az eszköz még nincs ellenőrizve — oldd fel a titkosított üzeneteidet.",
+      "needsRecovery": "Ennek az eszköznek szüksége van a helyreállítási kulcsodra, hogy minden titkosított üzenetedet el tudja olvasni.",
       "needsVerification": "Ez az eszköz még nincs ellenőrizve — ellenőrizd egy másik eszközöddel.",
       "needsSetup": "Állítsd be a titkosítást, hogy biztonságban legyenek az üzeneteid."
     },
@@ -79,6 +79,7 @@
     "encryption": {
       "needsSetup": "A titkosítás nincs beállítva",
       "unverified": "Ez az eszköz nincs ellenőrizve",
+      "needsRecovery": "Oldd fel a titkosított üzeneteidet",
       "setupElsewhere": "A helyreállítás nincs beállítva"
     },
     "signInAgain": "Újbóli bejelentkezés",

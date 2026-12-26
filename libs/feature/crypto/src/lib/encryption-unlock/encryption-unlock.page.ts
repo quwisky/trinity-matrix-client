@@ -420,7 +420,8 @@ export class EncryptionUnlockPage {
     this.unlockForm().reset({ recoveryKey: '' });
   }
 
-  private leave(): void {
+  /** On the routed page the route's guard asks before anything is lost. */
+  protected leave(): void {
     if (this.asModal()) {
       // @Outputs aren't bound on dialog-created components, so close the dialog ourselves;
       // `closed` stays for any @Output-bound host.

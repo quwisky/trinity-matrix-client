@@ -112,9 +112,9 @@ test.describe('The new-device check in the app', () => {
     await fillLabeledInput(page, 'Password', pass);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await settleSignIn(page, 'forbid');
-    // Settled: the status is known (the card asks to verify), and no check came.
+    // Settled: the status is known (the card asks to verify or unlock), and no check came.
     await expect(confirmedEncryptionCard(page)).toContainText(
-      'This device isn’t verified',
+      /This device isn’t verified|Unlock your encrypted messages/,
       { timeout: 30_000 },
     );
     expect(new URL(page.url()).pathname).toBe('/rooms');

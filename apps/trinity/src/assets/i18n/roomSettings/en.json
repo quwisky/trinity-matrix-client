@@ -666,9 +666,12 @@
     "statusChanged": "Identity changed",
     "statusVerifiedChanged": "Verified identity changed",
     "changed": "{name}'s identity changed.",
-    "verifiedChanged": "{name}'s verified identity changed.",
+    "verifiedChanged": "{name}'s verified identity changed. Messages here won't send until you verify them again or withdraw the verification.",
     "review": "Review",
     "peopleChanged": "{count, plural, one {# person in this room changed identity.} other {# people in this room changed identity.}}",
+    "peopleChangedStopped": "{count, plural, one {# person in this room changed identity.} other {# people in this room changed identity.}} Messages here won't send until you review them.",
+    "ownChanged": "Your own encryption identity changed. Messages in encrypted rooms won't send until you verify this device.",
+    "openSecurity": "Open Security",
     "reviewTitle": "Changed identities",
     "reviewNote": "Their encryption identity is new. If you didn't expect this, check with them another way before you trust it.",
     "acknowledgeNamed": "Acknowledge {name}’s new identity",
@@ -688,6 +691,14 @@
     "startFailed": "Could not start verification.",
     "close": "Close",
     "cancel": "Cancel"
+  },
+  "unsignedSessions": {
+    "own": "{count, plural, one {One of your sessions isn’t verified. It can’t read new messages.} other {# of your sessions aren’t verified. They can’t read new messages.}}",
+    "person": "{count, plural, one {{name} has a session they haven’t verified. It can’t read new messages.} other {{name} has # sessions they haven’t verified. They can’t read new messages.}}",
+    "people": "{count, plural, one {# person has sessions they haven’t verified. These can’t read new messages.} other {# people have sessions they haven’t verified. These can’t read new messages.}}",
+    "reviewOwn": "Review sessions",
+    "view": "View {name}",
+    "hide": "Hide"
   },
   "memberList": {
     "title": "Members",

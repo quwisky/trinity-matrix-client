@@ -208,6 +208,24 @@ describe('SecuritySectionComponent', () => {
     });
   });
 
+  it('offers the reset beside setup, which a key backup kept elsewhere can refuse', async () => {
+    const { container, open } = await build({ status: 'needs-setup' });
+
+    expect(
+      container.querySelector('[data-testid=security-setup]'),
+    ).not.toBeNull();
+    click(container, 'security-reset-identity');
+
+    expect(open).toHaveBeenLastCalledWith({
+      surface: { kind: 'trust', flow: 'unlock' },
+      context: {
+        returnTo: { kind: 'settings', section: 'security' },
+        accountId: '@me:hs',
+        offerReset: true,
+      },
+    });
+  });
+
   it('points a verified device without the keys to the other device instead of setup', async () => {
     const { container, open } = await build({
       status: 'needs-setup',

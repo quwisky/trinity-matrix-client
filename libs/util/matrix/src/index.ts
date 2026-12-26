@@ -42,6 +42,7 @@ export * from './lib/room-state';
 export * from './lib/crypto-wasm-loader';
 export * from './lib/room-url';
 export * from './lib/room-encryption';
+export * from './lib/withheld-device';
 export * from './lib/oidc-issuer-discovery';
 export * from './lib/resend-echo';
 export * from './lib/server-input';

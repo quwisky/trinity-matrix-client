@@ -110,7 +110,7 @@ or from the `Trinity-Web-X.Y.Z.zip` attached to each
 | Voice/video calls (1:1)           | 🟡 (mobile not device-tested)   | ✅                  | ❌        | ❌         | ❌    |
 | Voice/video calls (Jitsi)         | 🟡 (opens in your browser)      | ✅                  | ❌        | ❌         | ❌    |
 | Voice/video calls (MatrixRTC)     | 🟡 (iOS not device-tested)      | ✅                  | ✅        | ✅         | ✅    |
-| Invisible cryptography (MSC4153)  | ❌                              | 🟡                  | 🟡        | 🟡         | ❌    |
+| Invisible cryptography (MSC4153)  | 🟡                              | 🟡                  | 🟡        | 🟡         | ❌    |
 | Simplified sliding sync (MSC4186) | 🟡 (experimental switch)        | 🟡                  | ✅        | ❌         | ❌    |
 | Multi-language interface          | 🟡 (English and Hungarian)      | ✅                  | ✅        | ✅         | ❌    |
 

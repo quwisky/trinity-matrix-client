@@ -1,5 +1,15 @@
 <ng-container *transloco="let t; prefix: 'crypto.setup'">
-  <trn-page-header [title]="t('title')" />
+  <trn-page-header [title]="t('title')">
+    <button
+      trnHeaderActions
+      trnBtn
+      presentation="ghost"
+      size="sm"
+      (click)="leave()"
+    >
+      {{ t('close') }}
+    </button>
+  </trn-page-header>
 
   <main class="crypto-route">
     <section class="crypto-surface" trnCard variant="muted" size="md">
