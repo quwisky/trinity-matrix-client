@@ -37,7 +37,10 @@ import {
 } from '@trinity/components/overlay';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { AppLockService } from '@trinity/data-access/app-lock';
-import { SessionLockService } from '@trinity/platform-native';
+import {
+  getTrinityDesktopBridge,
+  SessionLockService,
+} from '@trinity/platform-native';
 import { LocaleService } from '@trinity/runtime/i18n';
 import { markRoutedPage } from '@trinity/util/ui';
 import { filter, finalize, map, take } from 'rxjs';
@@ -165,15 +168,30 @@ export class ApplicationRootComponent {
     const state = this.state();
     return state.phase === 'blocked' ? state : null;
   });
+  /**
+   * The desktop shell keeps its first keyring answer until it quits, so a retry can't open a
+   * keyring that was locked at launch.
+   */
+  private readonly keychainNeedsRestart = computed(
+    () =>
+      this.blocked()?.failure.diagnostic.code ===
+        'account-secure-storage-unavailable' && !!getTrinityDesktopBridge(),
+  );
   readonly sessionNotice = computed(() =>
     sessionLockNotice(this.state(), this.sessionLock.state()),
   );
-  readonly recoveryAction = computed(() =>
-    recoveryAction(
+  readonly recoveryAction = computed(() => {
+    const action = recoveryAction(
       this.blocked()?.failure.recovery ?? 'retry-startup',
       this.blocked()?.failure.diagnostic.code,
-    ),
-  );
+    );
+    return this.keychainNeedsRestart()
+      ? {
+          label: 'startup.recovery.restart',
+          detail: 'startup.detail.keychainRestart',
+        }
+      : action;
+  });
 
   protected readonly markRoutedPage = markRoutedPage;
   protected readonly t = commonTranslator();
@@ -231,6 +249,10 @@ export class ApplicationRootComponent {
   readonly secondaryLabel = secondaryRecoveryLabel;
 
   recover(choice?: ApplicationStartupRecovery): void {
+    if (!choice && this.keychainNeedsRestart()) {
+      getTrinityDesktopBridge()?.capabilities.titleBar.relaunch();
+      return;
+    }
     const recovery = choice ?? this.blocked()?.failure.recovery;
     if (!recovery) return;
     this.recovery

@@ -14,6 +14,7 @@ import {
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { runsFromAppImage } from './appimage-menu-entry';
 import { appChannel, appIdentity } from './app-identity';
 import { t } from './i18n';
 import { showMessage } from './message-box';
@@ -156,21 +157,6 @@ export function onChannel(channel: ReleaseChannel, version: string): boolean {
   } catch {
     return false;
   }
-}
-
-/**
- * Whether this process runs from inside a mounted AppImage. APPIMAGE alone is not proof: a
- * .deb install started from another app's AppImage inherits that variable.
- */
-export function runsFromAppImage(
-  env: NodeJS.ProcessEnv,
-  execPath: string,
-): boolean {
-  return (
-    !!env['APPIMAGE'] &&
-    !!env['APPDIR'] &&
-    execPath.startsWith(`${env['APPDIR']}/`)
-  );
 }
 
 function writable(folder: string): boolean {

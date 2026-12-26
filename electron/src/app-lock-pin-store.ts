@@ -114,8 +114,9 @@ const NO_STORE = { kind: 'not-supported' } as const;
  * it: the full reset, turning the lock off, and Settings, which the renderer allows only
  * while App lock is readably off or after a fresh system-prompt check (`AppLockService`
  * `clearUnreadablePin` and `changePin`). Without usable
- * encryption (none at all, or Linux `basic_text`) and with no file, there is no PIN store
- * (`not-supported`), so a lock that cannot be read does not ask for a PIN never set.
+ * encryption (none at all, or Linux without a keyring) and with no file, there is no PIN store
+ * (`not-supported`), so a lock that cannot be read does not ask for a PIN never set. A record
+ * already saved under Linux's fixed key still opens the lock, but no new PIN is set there.
  *
  * `set` and `verify` run one at a time, and each saves its record before it answers, so
  * two quick submits cannot both pass a wait and a crash cannot forget a failure.
@@ -134,14 +135,15 @@ export class PinVerifier {
 
   async status(): Promise<PinStatus> {
     const generation = this.generation;
-    if (!(await this.usable()))
-      return this.exists() === false ? NO_STORE : UNAVAILABLE;
+    const encrypts = await this.encrypts();
     const stored = await this.read();
     // A reset landed while the keyring answered: report what it left.
     if (generation !== this.generation) return this.status();
     if (stored === 'unreadable') return UNAVAILABLE;
     if (stored === null)
-      return { kind: 'ready', set: false, nextAttemptAt: null };
+      return encrypts
+        ? { kind: 'ready', set: false, nextAttemptAt: null }
+        : NO_STORE;
     const { record } = stored;
     try {
       return {
@@ -162,7 +164,7 @@ export class PinVerifier {
     const generation = this.generation;
     return this.serial(async () => {
       if (!isValidPin(pin)) return 'invalid';
-      if (!(await this.usable()) || generation !== this.generation)
+      if (!(await this.encrypts()) || generation !== this.generation)
         return 'unavailable';
       if ((await this.read()) === 'unreadable') return 'unavailable';
       let record: PinRecord;
@@ -180,8 +182,7 @@ export class PinVerifier {
   verify(pin: unknown): Promise<PinCheck | { readonly kind: 'unavailable' }> {
     const generation = this.generation;
     return this.serial(async () => {
-      if (!(await this.usable()) || generation !== this.generation)
-        return UNAVAILABLE;
+      if (generation !== this.generation) return UNAVAILABLE;
       const stored = await this.read();
       if (stored === null || stored === 'unreadable') return UNAVAILABLE;
       const { record, stale } = stored;
@@ -214,17 +215,8 @@ export class PinVerifier {
     }
   }
 
-  private usable(): Promise<boolean> {
+  private encrypts(): Promise<boolean> {
     return secureStorageUsable(this.deps.safeStorage).catch(() => false);
-  }
-
-  /** Whether a record file is on disk, without decrypting it; null when that is unknown. */
-  private exists(): boolean | null {
-    try {
-      return this.io.read(this.deps.file) !== null;
-    } catch {
-      return null;
-    }
   }
 
   /** `stale`: encrypted under a key safeStorage asks to replace, such as the sync API's. */

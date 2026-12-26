@@ -201,9 +201,15 @@ describe('SecureStorageService', () => {
 
     it('says unavailable, not absent, when a desktop keychain fell back to the web store', async () => {
       // The keychain may hold the entry; it just cannot be reached this session.
-      desktopReading({ kind: 'present', value: 'v' }, false);
+      desktopReading({ kind: 'unavailable' }, false);
 
       expect(await service().read('missing')).toEqual({ kind: 'unavailable' });
+    });
+
+    it('says absent on a desktop without a usable keychain that never held the entry', async () => {
+      desktopReading({ kind: 'absent' }, false);
+
+      expect(await service().read('missing')).toEqual({ kind: 'absent' });
     });
 
     it('says unavailable when no backend can be selected yet', async () => {
@@ -234,6 +240,9 @@ describe('SecureStorageService', () => {
             ? { kind: 'present', value: held[key] }
             : { kind: 'absent' },
         ),
+        delete: vi.fn(async (key: string) => {
+          delete held[key];
+        }),
       };
       (globalThis as { trinityDesktop?: unknown }).trinityDesktop =
         desktopBridgeFixture({
@@ -268,6 +277,19 @@ describe('SecureStorageService', () => {
 
       await s.set('matrix.accessToken:@me:hs', 'tok');
       expect(await s.storesUnprotectedSecrets()).toBe(true);
+    });
+
+    it('reads a secret the shell can open without its keychain, and warns until it is gone', async () => {
+      const token = 'matrix.accessToken:@me:hs';
+      desktop(false, undefined, { [token]: 'tok' });
+      const s = service();
+
+      expect(await s.read(token)).toEqual({ kind: 'present', value: 'tok' });
+      expect(await s.get(token)).toBe('tok');
+      expect(await s.storesUnprotectedSecrets()).toBe(true);
+
+      await s.remove(token);
+      expect(await s.storesUnprotectedSecrets()).toBe(false);
     });
 
     it('never reports the web store, where no keychain exists', async () => {
@@ -327,6 +349,45 @@ describe('SecureStorageService', () => {
 
       expect(store.set).not.toHaveBeenCalled();
       expect(prefs.size).toBe(0);
+    });
+
+    it('leaves no older copy in the keychain when a secret is replaced without it', async () => {
+      const held = { token: 'of the old device', other: 'kept' };
+      desktop(false, undefined, held);
+      await service().set('token', 'of the new device');
+      expect(held).toEqual({ other: 'kept' });
+
+      // The next launch has its keychain back.
+      TestBed.resetTestingModule();
+      const store = desktop(true, undefined, held);
+      await service().isSecure();
+      expect(store.set).toHaveBeenCalledExactlyOnceWith(
+        'token',
+        'of the new device',
+      );
+    });
+
+    it('removes a secret from the keychain it cannot open too', async () => {
+      const held = { token: 'tok' };
+      prefs.set('secure.token', 'tok');
+      desktop(false, undefined, held);
+
+      await service().remove('token');
+
+      expect(held).toEqual({});
+      expect(prefs.size).toBe(0);
+    });
+
+    it('stores and removes nothing when the keychain keeps its copy', async () => {
+      prefs.set('secure.token', 'before');
+      desktop(false, undefined, { token: 'old' }).delete.mockRejectedValue(
+        new Error('nothing deleted'),
+      );
+      const s = service();
+
+      await expect(s.set('token', 'new')).rejects.toThrow();
+      await expect(s.remove('token')).rejects.toThrow();
+      expect(prefs.get('secure.token')).toBe('before');
     });
 
     it('drops a wrapped store key whose wrapping key is gone, so no warning stays', async () => {
@@ -515,7 +576,8 @@ describe('SecureStorageService', () => {
 
       expect(prefs.get('secure.accessToken')).toBe('tok');
       expect(await s.withoutKeychain()).toBe(true);
-      expect(await s.removesByNameOnly()).toBe(false);
+      // Its keychain may still hold entries only the registry can name.
+      expect(await s.removesByNameOnly()).toBe(true);
       expect(await s.awaitingHost()).toBe(false);
     });
 

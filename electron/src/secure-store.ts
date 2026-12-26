@@ -11,18 +11,33 @@ import * as fs from 'node:fs';
 import type { SafeStorage } from 'electron';
 
 /**
+ * Whether `cipher` was written on Linux without a keyring. Electron then encrypts under a
+ * fixed key that is the same on every computer and marks the result `v10`; with a keyring
+ * the mark is `v11`. Elsewhere `v10` marks the keychain's own encryption. The marks are not
+ * documented, so check them on the real binary when Electron is upgraded.
+ */
+function underFixedKey(cipher: Buffer): boolean {
+  return (
+    process.platform === 'linux' &&
+    cipher.subarray(0, 3).toString('latin1') === 'v10'
+  );
+}
+
+/**
  * Whether safeStorage gives real encryption, not merely whether it accepts a string.
  *
- * On Linux, when no OS password manager can be determined, Electron selects the
- * `basic_text` backend, which "encrypts" with a hardcoded key. That is obfuscation:
- * anything running as the user recovers the Matrix access token and the crypto-store key,
- * and with that key the store holding the cross-signing keys. `isAsyncEncryptionAvailable()`
- * does not distinguish it, so a token would be stored under a false promise while
- * `isSecure()` reported true.
+ * On Linux without a reachable keyring, Electron still says it can encrypt and uses its
+ * fixed key (see {@link underFixedKey}). That is obfuscation: anything that can read the
+ * file recovers the Matrix access token and the crypto-store key, and with that key the
+ * store holding the cross-signing keys. Only a trial encryption tells: the selected backend
+ * names the desktop, not whether its keyring answered.
  *
  * Refusing it makes the renderer fall back to unprotected web storage, which it asks the
  * person to accept before a sign-in stores anything and then warns about in Security
- * settings, rather than silently pretending the secret is protected.
+ * settings, rather than silently pretending the secret is protected. Reads do not ask: an
+ * entry already under the fixed key still opens, and one under a keyring's key fails to.
+ *
+ * Rejects when the trial fails, which says nothing about the keyring.
  */
 export async function secureStorageUsable(
   safeStorage: SafeStorage,
@@ -34,12 +49,10 @@ export async function secureStorageUsable(
   } catch {
     return false;
   }
-  if (process.platform !== 'linux') {
-    return true;
-  }
-  // Guarded: getSelectedStorageBackend is Linux-only and absent on older Electron.
-  const backend = safeStorage.getSelectedStorageBackend?.();
-  return backend !== 'basic_text' && backend !== 'unknown';
+  return (
+    process.platform !== 'linux' ||
+    !underFixedKey(await safeStorage.encryptStringAsync('probe'))
+  );
 }
 
 /** 0600: readable and writable only by the owning user. */
@@ -227,9 +240,6 @@ export function secureStoreRead(
     if (!store[key]) {
       return { kind: 'absent' };
     }
-    if (!(await secureStorageUsable(safeStorage))) {
-      return { kind: 'unavailable' };
-    }
     try {
       return {
         kind: 'present',
@@ -254,7 +264,7 @@ export function secureStoreGet(
 ): Promise<string | null> {
   return serial(filePath, async () => {
     const store = readSecureStore(filePath, io);
-    if (!store[key] || !(await secureStorageUsable(safeStorage))) {
+    if (!store[key]) {
       return null;
     }
     try {

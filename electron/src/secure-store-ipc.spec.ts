@@ -26,7 +26,6 @@ vi.mock('electron', () => ({
       await tick();
       return encryption.available;
     },
-    getSelectedStorageBackend: () => 'gnome_libsecret',
     encryptStringAsync: async (plain: string) => {
       await tick();
       return Buffer.from(`enc:${plain}`);

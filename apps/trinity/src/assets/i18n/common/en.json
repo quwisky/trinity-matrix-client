@@ -31,6 +31,7 @@
     },
     "detail": {
       "keychain": "Your system keychain is locked or unavailable. Unlock it and try again.",
+      "keychainRestart": "Your system keychain is locked or unavailable. Unlock it, then restart Trinity.",
       "localState": "Trinity could not read its saved data on this device. Try again before removing anything.",
       "reauthenticate": "The required account session is unavailable. Remove it and return to sign in.",
       "reset-installation": "Required local application data is unavailable. Erase it and return to sign in.",
@@ -39,6 +40,7 @@
     },
     "recovery": {
       "retry-startup": "Retry startup",
+      "restart": "Restart Trinity",
       "reset-preferences": "Reset preferences",
       "reauthenticate": "Sign in again",
       "reset-installation": "Reset this installation"
@@ -83,6 +85,7 @@
     "unlock": "Unlock",
     "unreadable": "{appName} can’t read your PIN right now. Try again, or unlock another way.",
     "retry": "Retry",
+    "restart": "Restart {appName}",
     "backToPin": "Back to PIN",
     "eraseAll": "Erase all data on this device",
     "forgotPin": "Forgot PIN?",

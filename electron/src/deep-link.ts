@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import * as path from 'node:path';
 import { appIdentity } from './app-identity';
+import { writeAppImageMenuEntry } from './appimage-menu-entry';
 import { focusMainWindow, getMainWindow } from './window';
 
 // OS-level deep-link scheme for the SSO callback and app links: this release channel's own
@@ -72,7 +73,7 @@ export function deliverDeepLink(url: string | undefined): void {
  * Register this app as the OS handler for its own scheme. An unpackaged dev run
  * (`process.defaultApp`) must register the Electron binary plus the resolved path to our
  * entry point so the OS re-launches us with the right arguments; a packaged build
- * registers itself with a plain call. Safe to call before `app.whenReady()`.
+ * registers itself with a plain call, which on Linux needs a desktop entry to select. Safe to call before `app.whenReady()`.
  */
 export function registerDeepLinkProtocol(): void {
   const scheme = appIdentity().deepLinkScheme;
@@ -83,6 +84,12 @@ export function registerDeepLinkProtocol(): void {
       ]);
     }
   } else {
+    if (process.platform === 'linux') {
+      writeAppImageMenuEntry(appIdentity(), {
+        env: process.env,
+        execPath: process.execPath,
+      });
+    }
     app.setAsDefaultProtocolClient(scheme);
   }
 }

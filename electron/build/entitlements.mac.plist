@@ -7,7 +7,8 @@
   under the hardened runtime it needs the JIT / unsigned-executable-memory /
   disable-library-validation exceptions or it crashes on launch once signed.
   network.client lets the renderer reach arbitrary Matrix homeservers over
-  HTTPS/WSS. Referenced from electron-builder.yml (`mac.entitlements` +
+  HTTPS/WSS. macOS gives a hardened app only the devices listed here: the camera and
+  the microphone, for calls, voice messages and QR codes. Referenced from electron-builder.yml (`mac.entitlements` +
   `mac.entitlementsInherit`); only applied when a Developer ID identity is used.
 -->
 <plist version="1.0">
@@ -21,6 +22,8 @@
     <key>com.apple.security.network.client</key>
     <true/>
     <key>com.apple.security.device.camera</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
     <true/>
   </dict>
 </plist>

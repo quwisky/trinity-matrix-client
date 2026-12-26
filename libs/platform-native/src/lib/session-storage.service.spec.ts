@@ -505,31 +505,24 @@ describe('SessionStorageService', () => {
     expect(await firstValueFrom(svc.record('@nobody:hs'))).toBeNull();
   });
 
-  // A locked iPhone refuses a read of its when-unlocked items: that is not a signed-out
-  // account, so it must not come back as "no session" and ask for a sign-in.
-  it('rejects a load whose token the keychain refuses to read right now', async () => {
-    const { svc } = setup();
-    await firstValueFrom(save(svc, ALICE));
-    const secure = TestBed.inject(SecureStorageService);
-    vi.mocked(secure.get).mockRejectedValue(
-      new Error('errSecInteractionNotAllowed'),
-    );
+  // A locked iPhone or desktop keyring is not a signed-out account, so it must not come back
+  // as "no session" and ask for a sign-in.
+  it.each(['matrix.accessToken:@alice:hs', 'matrix.refreshToken:@alice:hs'])(
+    'rejects a load whose %s the keychain has but cannot open',
+    async (locked) => {
+      const { svc } = setup();
+      await firstValueFrom(save(svc, ALICE));
+      const secure = TestBed.inject(SecureStorageService);
+      const read = vi.mocked(secure.read).getMockImplementation()!;
+      vi.mocked(secure.read).mockImplementation(async (key) =>
+        key === locked ? { kind: 'unavailable' } : read(key),
+      );
 
-    await expect(firstValueFrom(svc.load('@alice:hs'))).rejects.toBeInstanceOf(
-      SecureStorageUnavailableError,
-    );
-  });
-
-  // The keyring-less desktop fallback reports any missing secret as unavailable, so a
-  // password login, which keeps no refresh token, must still load on what `get` finds.
-  it('loads an account whose missing refresh token only reads as unavailable', async () => {
-    const { svc } = setup();
-    await firstValueFrom(save(svc, ALICE));
-    const secure = TestBed.inject(SecureStorageService);
-    vi.mocked(secure.read).mockResolvedValue({ kind: 'unavailable' });
-
-    expect(await firstValueFrom(svc.load('@alice:hs'))).toEqual(ALICE_STORED);
-  });
+      await expect(
+        firstValueFrom(svc.load('@alice:hs')),
+      ).rejects.toBeInstanceOf(SecureStorageUnavailableError);
+    },
+  );
 
   it('invalidateToken drops the token but keeps the record (re-auth on same store)', async () => {
     const { svc, secure } = setup();

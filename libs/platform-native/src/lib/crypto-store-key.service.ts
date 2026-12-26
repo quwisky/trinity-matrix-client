@@ -49,12 +49,7 @@ export class CryptoStoreKeyService {
    */
   async create(cryptoPrefix: string): Promise<Uint8Array> {
     const existing = await this.secure.read(STORE_KEY_PREFIX + cryptoPrefix);
-    // Plain storage stands in for a missing keychain and reports an absent key as
-    // unavailable; it never writes to the keychain, so it cannot replace a key held there.
-    if (
-      existing.kind === 'present' ||
-      (existing.kind === 'unavailable' && (await this.secure.isSecure()))
-    ) {
+    if (existing.kind !== 'absent') {
       throw new Error(`The crypto store ${cryptoPrefix} already has a key.`);
     }
     const key = crypto.getRandomValues(new Uint8Array(STORE_KEY_BYTES));
@@ -98,8 +93,13 @@ export class CryptoStoreKeyService {
       return stored.kind === 'absent' ? MISSING : UNAVAILABLE;
     }
     try {
-      if (await this.secure.isSecure()) {
-        return { kind: 'present', key: fromBase64(stored.value) };
+      const key = fromBase64(stored.value);
+      // A desktop shell can hand over a raw key without its keychain. A wrapped one is longer.
+      if (
+        (await this.secure.isSecure()) ||
+        key.byteLength === STORE_KEY_BYTES
+      ) {
+        return { kind: 'present', key };
       }
     } catch {
       return UNAVAILABLE;

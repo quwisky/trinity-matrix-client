@@ -41,7 +41,13 @@ import {
 } from '@trinity/runtime/host';
 import { LocaleService } from '@trinity/runtime/i18n';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { render, screen, TIMERS, within } from '@trinity/testing';
+import {
+  desktopBridgeFixture,
+  render,
+  screen,
+  TIMERS,
+  within,
+} from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { EMPTY, NEVER, Observable, firstValueFrom, of } from 'rxjs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -138,7 +144,10 @@ describe('ApplicationRootComponent', () => {
       this.removeAttribute('open');
     };
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   async function setup(
     initial: ApplicationRuntimeState,
@@ -687,6 +696,34 @@ describe('ApplicationRootComponent', () => {
     expect(getByTestId('app-startup-recovery').textContent).toContain(
       'Retry startup',
     );
+  });
+
+  // The desktop shell keeps its first keyring answer until it quits, and closing its window
+  // only hides it, so a retry there could never succeed.
+  it('restarts the desktop app when the keychain blocks startup', async () => {
+    const relaunch = vi.fn();
+    vi.stubGlobal(
+      'trinityDesktop',
+      desktopBridgeFixture({ capabilities: { titleBar: { relaunch } } }),
+    );
+    const { getByTestId, recover } = await setup(
+      blocked({
+        stage: 'account-restoration',
+        recovery: 'retry-startup',
+        secondaryRecovery: 'reauthenticate',
+        diagnostic: { code: 'account-secure-storage-unavailable' },
+      }),
+    );
+
+    expect(getByTestId('app-startup-blocked').textContent).toContain(
+      'Your system keychain is locked or unavailable. Unlock it, then restart Trinity.',
+    );
+    const restart = getByTestId('app-startup-recovery');
+    expect(restart.textContent).toContain('Restart Trinity');
+    restart.click();
+
+    expect(relaunch).toHaveBeenCalledOnce();
+    expect(recover).not.toHaveBeenCalled();
   });
 
   it('offers account removal behind a confirm when the keychain blocks startup', async () => {

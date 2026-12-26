@@ -316,13 +316,15 @@ describe('user presence IPC with the real verifier', () => {
   let encryption = true;
   const safeStorage = {
     isAsyncEncryptionAvailable: async () => encryption,
-    getSelectedStorageBackend: () => 'gnome_libsecret',
     encryptStringAsync: async (plain: string) =>
       Buffer.from(`enc:${Buffer.from(plain).toString('base64')}`),
-    decryptStringAsync: async (cipher: Buffer) => ({
-      result: Buffer.from(cipher.toString().slice(4), 'base64').toString(),
-      shouldReEncrypt: false,
-    }),
+    decryptStringAsync: async (cipher: Buffer) => {
+      if (!encryption) throw new Error('no key');
+      return {
+        result: Buffer.from(cipher.toString().slice(4), 'base64').toString(),
+        shouldReEncrypt: false,
+      };
+    },
   };
 
   beforeEach(() => {
@@ -407,7 +409,6 @@ describe('user presence IPC on Windows without a loadable Hello addon', () => {
   const files = new Map<string, string>();
   const safeStorage = {
     isAsyncEncryptionAvailable: async () => true,
-    getSelectedStorageBackend: () => 'dpapi',
     encryptStringAsync: async (plain: string) =>
       Buffer.from(`enc:${Buffer.from(plain).toString('base64')}`),
     decryptStringAsync: async (cipher: Buffer) => ({

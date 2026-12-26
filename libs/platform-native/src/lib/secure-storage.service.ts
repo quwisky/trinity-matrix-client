@@ -55,6 +55,8 @@ export interface SecureStorageBackend {
   readonly isSecure: boolean;
   /** The web store standing in for a keychain this host has but could not use. */
   readonly withoutKeychain: boolean;
+  /** Entries the keychain handed over although it was refused, so it does not protect them. */
+  readonly openedUnprotected?: ReadonlySet<string>;
   get(key: string): Promise<string | null>;
   read(key: string): Promise<SecureStorageRead>;
   set(key: string, value: string): Promise<void>;
@@ -68,6 +70,8 @@ export interface SecureStorageBackend {
   clear?(): Promise<void>;
 }
 
+type DesktopSecureStore = TrinityDesktopBridge['capabilities']['secureStore'];
+
 /** Namespace the web fallback's keys so they don't collide with other Preferences. */
 const WEB_PREFIX = 'secure.';
 
@@ -76,26 +80,43 @@ const WEB_PREFIX = 'secure.';
  * Capacitor Preferences (localStorage on web); `isSecure` is false. The real web
  * defenses are the CSP (`script-src 'self'`, no inline) plus DOMPurify sanitization.
  *
- * `degraded` marks the fallback on a host that has a keychain it could not reach: a secret
- * missing here may still sit in that keychain, so it reads as unavailable, not absent.
+ * `withoutKeychain` marks the fallback on a host that has a keychain it could not reach.
+ * `keychain` is a desktop's: it was refused, but it can say whether it holds an entry, delete
+ * one, and open one saved under Electron's fixed key. An older copy left there would win over
+ * the value stored here on the next launch that opens it.
  */
-function createWebBackend(degraded = false): SecureStorageBackend {
-  const get = async (key: string): Promise<string | null> =>
-    (await Preferences.get({ key: WEB_PREFIX + key })).value ?? null;
+function createWebBackend(
+  withoutKeychain = false,
+  keychain?: DesktopSecureStore,
+): SecureStorageBackend {
+  const openedUnprotected = new Set<string>();
+  const read = async (key: string): Promise<SecureStorageRead> => {
+    const { value } = await Preferences.get({ key: WEB_PREFIX + key });
+    if (value !== null) return { kind: 'present', value };
+    if (!keychain) return ABSENT;
+    if (!keychain.read) return UNAVAILABLE;
+    const held = parseRead(await keychain.read(key));
+    if (held.kind === 'present') openedUnprotected.add(key);
+    return held;
+  };
   return {
     kind: 'web',
     isSecure: false,
-    withoutKeychain: degraded,
-    get,
-    async read(key) {
-      const value = await get(key);
-      if (value !== null) return { kind: 'present', value };
-      return degraded ? UNAVAILABLE : ABSENT;
+    withoutKeychain,
+    openedUnprotected,
+    async get(key) {
+      const held = await read(key);
+      return held.kind === 'present' ? held.value : null;
     },
+    read,
     async set(key, value) {
+      await keychain?.delete(key);
+      openedUnprotected.delete(key);
       await Preferences.set({ key: WEB_PREFIX + key, value });
     },
     async remove(key) {
+      await keychain?.delete(key);
+      openedUnprotected.delete(key);
       await Preferences.remove({ key: WEB_PREFIX + key });
     },
   };
@@ -106,7 +127,7 @@ function createWebBackend(degraded = false): SecureStorageBackend {
  * the renderer never touches the keyring or the on-disk ciphertext directly.
  */
 function createElectronBackend(
-  store: TrinityDesktopBridge['capabilities']['secureStore'],
+  store: DesktopSecureStore,
 ): SecureStorageBackend {
   return {
     kind: 'electron',
@@ -226,7 +247,8 @@ export class SecureStorageService {
     if (!getTrinityDesktopBridge() && !Capacitor.isNativePlatform()) {
       return false;
     }
-    await this.resolve().catch(() => undefined);
+    const backend = await this.resolve().catch(() => undefined);
+    if (backend?.openedUnprotected?.size) return true;
     const { keys } = await Preferences.keys();
     return keys.some((key) => key.startsWith(WEB_PREFIX));
   }
@@ -286,13 +308,14 @@ export class SecureStorageService {
   }
 
   /**
-   * Whether secrets here can be removed only by name: the desktop keychain, which has no
-   * sweep and keeps nothing in Preferences. Then the account registry naming them must
-   * outlive a removal that failed. False when the backend cannot be selected.
+   * Whether secrets here can be removed only by name: a desktop's keychain, which has no
+   * sweep and may hold entries even when it cannot be opened. Then the account registry
+   * naming them must outlive a removal that failed. False when the backend cannot be selected.
    */
   async removesByNameOnly(): Promise<boolean> {
     try {
-      return (await this.resolve()).kind === 'electron';
+      await this.resolve();
+      return !!getTrinityDesktopBridge();
     } catch {
       return false;
     }
@@ -350,7 +373,7 @@ export class SecureStorageService {
           'clear it, or investigate the keyring on this machine.',
       );
     }
-    return createWebBackend(degraded);
+    return createWebBackend(degraded, electronStore);
   }
 }
 

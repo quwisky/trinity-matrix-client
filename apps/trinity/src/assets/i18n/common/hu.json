@@ -31,6 +31,7 @@
     },
     "detail": {
       "keychain": "A rendszer kulcstartója zárolva van vagy nem érhető el. Oldd fel, és próbáld újra.",
+      "keychainRestart": "A rendszer kulcstartója zárolva van vagy nem érhető el. Oldd fel, majd indítsd újra a Trinityt.",
       "localState": "A Trinity nem tudta beolvasni az eszközön mentett adatait. Próbáld újra, mielőtt bármit eltávolítanál.",
       "reauthenticate": "A szükséges fiókmunkamenet nem érhető el. Távolítsd el, és térj vissza a bejelentkezéshez.",
       "reset-installation": "A szükséges helyi alkalmazásadatok nem érhetők el. Töröld őket, és térj vissza a bejelentkezéshez.",
@@ -39,6 +40,7 @@
     },
     "recovery": {
       "retry-startup": "Újraindítás",
+      "restart": "A Trinity újraindítása",
       "reset-preferences": "Beállítások alaphelyzetbe állítása",
       "reauthenticate": "Újbóli bejelentkezés",
       "reset-installation": "A telepítés alaphelyzetbe állítása"
@@ -83,6 +85,7 @@
     "unlock": "Feloldás",
     "unreadable": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra, vagy oldd fel más módon.",
     "retry": "Újra",
+    "restart": "A {appName} újraindítása",
     "backToPin": "Vissza a PIN-kódhoz",
     "eraseAll": "Minden adat törlése erről az eszközről",
     "forgotPin": "Elfelejtetted a PIN-kódod?",

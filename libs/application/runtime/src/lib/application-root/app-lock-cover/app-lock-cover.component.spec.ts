@@ -1258,6 +1258,21 @@ describe('AppLockCoverComponent', () => {
       ).toHaveAccessibleDescription(/Trinity can’t read your PIN right now\./);
     });
 
+    it('offers a restart on desktop, which reads the keyring only once per run', async () => {
+      const relaunch = vi.fn();
+      (globalThis as { trinityDesktop?: unknown }).trinityDesktop =
+        desktopBridgeFixture({
+          capabilities: { titleBar: { relaunch } as never },
+        });
+      try {
+        await setup({ support: UNREADABLE_ONLY });
+        await click(screen.getByRole('button', { name: 'Restart Trinity' }));
+        expect(relaunch).toHaveBeenCalledOnce();
+      } finally {
+        delete (globalThis as { trinityDesktop?: unknown }).trinityDesktop;
+      }
+    });
+
     it('names Trinity Next when it is the app running', async () => {
       await setup({ support: UNREADABLE_ONLY, appName: 'Trinity Next' });
       expect(
