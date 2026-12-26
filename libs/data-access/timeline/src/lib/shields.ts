@@ -249,6 +249,9 @@ export async function resolveShieldsInto(
     while (!stopped && next < todo.length) {
       const event = todo[next++];
       try {
+        // Read before asking: the key may arrive while the answer is on its way.
+        const decrypted =
+          event.getClearContent() !== null && !event.isDecryptionFailure();
         let shield: MessageShield | null = null;
         try {
           shield = toShield(await crypto.getEncryptionInfoForEvent(event));
@@ -266,12 +269,13 @@ export async function resolveShieldsInto(
         if (opts.canWrite && !opts.canWrite(event)) {
           continue;
         }
-        // A trusted (null) result is kept once the event is decrypted, so a pending edit can be
-        // told from a checked one (see shownSubject). Before decryption it stays absent and is
-        // asked again.
-        const record = shields.has(event)
-          ? shieldKey(shields.get(event) ?? null) !== shieldKey(shield)
-          : shield !== null || event.getClearContent() !== null;
+        // A trusted (null) result is kept only for an event that was decrypted when asked about,
+        // so a pending edit can be told from a checked one (see shownSubject). For any other it
+        // means "not known": it stays out and is asked again after decryption.
+        const record =
+          (shield !== null || decrypted) &&
+          (!shields.has(event) ||
+            shieldKey(shields.get(event) ?? null) !== shieldKey(shield));
         if (record) {
           shields.set(event, shield);
           changed = true;
