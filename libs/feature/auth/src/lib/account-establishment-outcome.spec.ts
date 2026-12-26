@@ -1,9 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
-import type { SignInOutcome } from '@trinity/data-access/auth';
+import {
+  AccountNotOnServerError,
+  type SignInOutcome,
+} from '@trinity/data-access/auth';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { accountEstablishmentError } from './account-establishment-outcome';
+import {
+  accountEstablishmentError,
+  knownSignInError,
+} from './account-establishment-outcome';
+import type { AuthMessage } from './auth-message';
 
 describe('accountEstablishmentError', () => {
   beforeEach(() => {
@@ -13,7 +20,10 @@ describe('accountEstablishmentError', () => {
   });
 
   function errorText(outcome: SignInOutcome): string | null {
-    const message = accountEstablishmentError(outcome);
+    return translated(accountEstablishmentError(outcome));
+  }
+
+  function translated(message: AuthMessage | null): string | null {
     if (message === null || 'text' in message) return message?.text ?? null;
     return TestBed.inject(TranslocoService).translate(
       message.key,
@@ -44,6 +54,18 @@ describe('accountEstablishmentError', () => {
       }),
     ).toBe(
       'This device can no longer unlock this account’s stored keys. Sign in again to set it up as a new session.',
+    );
+  });
+
+  it('names both servers when the typed account is on another one', () => {
+    expect(
+      translated(
+        knownSignInError(
+          new AccountNotOnServerError('@alice:example.org', 'other.example'),
+        ),
+      ),
+    ).toBe(
+      '@alice:example.org is not an account on other.example. Your password was not sent. Go back and enter that account’s own server.',
     );
   });
 });

@@ -308,7 +308,7 @@ export class MatrixClientService {
 
   private readonly _reauthTargets = signal<readonly string[]>([]);
   /**
-   * The OAuth accounts in {@link softLoggedOut} a sign-in can restore on the same device, in
+   * The accounts in {@link softLoggedOut} a sign-in can restore on the same device, in
    * the order they ended. Consumers read the first.
    */
   readonly reauthTargets = this._reauthTargets.asReadonly();
@@ -679,8 +679,7 @@ export class MatrixClientService {
               ) {
                 this.requireReauthentication(
                   session.userId,
-                  error.failure === 'reauthentication-required' &&
-                    !!session.oidc,
+                  error.failure === 'reauthentication-required',
                 );
               }
               return of({ kind: 'failed' as const, failure: error.failure });
@@ -693,10 +692,13 @@ export class MatrixClientService {
     );
   }
 
-  /** Keep legacy reauthentication surfaces coherent during the Account Runtime migration. */
-  requireReauthentication(userId: string, oauth = false): void {
+  /**
+   * List an account that must sign in again. `sameDevice`: its record is kept and a sign-in can
+   * restore it on the device it had, which its own re-auth page offers.
+   */
+  requireReauthentication(userId: string, sameDevice: boolean): void {
     this.markSoftLoggedOut(userId);
-    if (oauth && !this._reauthTargets().includes(userId)) {
+    if (sameDevice && !this._reauthTargets().includes(userId)) {
       this._reauthTargets.set([...this._reauthTargets(), userId]);
     }
   }
@@ -1683,7 +1685,7 @@ export class MatrixClientService {
       this.storage
         .invalidateToken(userId)
         .subscribe({ error: () => undefined });
-      this.requireReauthentication(userId, oauth);
+      this.requireReauthentication(userId, true);
     } else {
       // The device is gone server-side: wipe locally and forget the account.
       this.removeInternal(userId, true);

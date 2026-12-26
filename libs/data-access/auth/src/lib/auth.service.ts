@@ -41,7 +41,11 @@ import {
   type OidcGrant,
   type OidcGrantContext,
 } from './oidc-client.service';
-import { ReauthAccountMismatchError } from './account-errors';
+import {
+  AccountNotOnServerError,
+  ReauthAccountMismatchError,
+  UnacceptableAccountError,
+} from './account-errors';
 import {
   accountEstablishment,
   verifyAccountServer,
@@ -114,6 +118,8 @@ export class AuthService implements QrSignInCompletion {
    * needed. Re-auth also passes `expectedUserId`: a login that returns anyone else is
    * refused before anything is persisted. `serverName` is the server the person entered,
    * which the returned account may belong to without a well-known lookup.
+   *
+   * A full Matrix ID on another server is refused before the password is sent to this one.
    */
   loginWithPassword(
     baseUrl: string,
@@ -124,8 +130,11 @@ export class AuthService implements QrSignInCompletion {
     expectedUserId?: string,
     serverName?: string,
   ): Observable<SignInOutcome> {
-    return defer(() =>
-      from(
+    const confirmed$ = expectedUserId
+      ? of(undefined)
+      : this.confirmTypedServer(baseUrl, user, serverName);
+    return confirmed$.pipe(
+      switchMap(() =>
         createClient({ baseUrl }).loginRequest({
           type: 'm.login.password',
           identifier: { type: 'm.id.user', user: this.localpart(user) },
@@ -134,7 +143,6 @@ export class AuthService implements QrSignInCompletion {
           ...(deviceId ? { device_id: deviceId } : {}),
         }),
       ),
-    ).pipe(
       switchMap((res) =>
         this.establish(
           baseUrl,
@@ -607,6 +615,35 @@ export class AuthService implements QrSignInCompletion {
         } else if (device.isNew && outcome.kind === 'failed') {
           this.guard.signOutUnsavedDevice(baseUrl, response);
         }
+      }),
+    );
+  }
+
+  /** Passes a bare user name, which says nothing about its server. */
+  private confirmTypedServer(
+    baseUrl: string,
+    user: string,
+    serverName: string | undefined,
+  ): Observable<void> {
+    const userId = `@${user.trim().replace(/^@/, '')}`;
+    if (!userId.includes(':')) {
+      return of(undefined);
+    }
+    return defer(() =>
+      verifyAccountServer(baseUrl, userId, this.discovery, serverName),
+    ).pipe(
+      catchError((error: unknown) => {
+        const elsewhere =
+          error instanceof UnacceptableAccountError &&
+          error.reason === 'other-server';
+        return throwError(() =>
+          elsewhere
+            ? new AccountNotOnServerError(
+                userId,
+                serverName ?? new URL(baseUrl).host,
+              )
+            : error,
+        );
       }),
     );
   }

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ErrorHandler, computed, signal } from '@angular/core';
+import { MATRIX_REQUEST_TIMEOUT_MS } from '@trinity/data-access/matrix-client';
 import { ProjectionRuntime } from '@trinity/runtime/projection';
 import {
   NEVER,
@@ -1420,10 +1421,10 @@ describe('AccountRuntimeService', () => {
     expect(corrupt.kind).toBe('local-state-unavailable');
   });
 
-  it('treats a missing or duplicate Active Account pointer as corrupt state', async () => {
+  it('treats duplicate saved Accounts as corrupt state', async () => {
     const test = testAdapter({
       kind: 'available',
-      activeAccountId: '@missing:hs',
+      activeAccountId: '@same:hs',
       accountIds: ['@same:hs', '@same:hs'],
     });
 
@@ -1431,6 +1432,68 @@ describe('AccountRuntimeService', () => {
 
     expect(result.kind).toBe('local-state-unavailable');
     expect(test.restoreAccount).not.toHaveBeenCalled();
+  });
+
+  // What a first sign-in leaves when it is cut short after saving its Account.
+  describe.each([
+    ['no Active Account', null],
+    ['an Active Account that is not saved', '@gone:hs'],
+  ])('when the saved state names %s', (_name, activeAccountId) => {
+    const saved: SavedAccountsSnapshot = {
+      kind: 'available',
+      activeAccountId,
+      accountIds: ['@first:hs', '@second:hs'],
+    };
+
+    it('starts with the first saved Account and remembers it', async () => {
+      const test = testAdapter(saved);
+
+      const result = await firstValueFrom(setup(test).restoreSavedAccounts());
+
+      expect(result).toMatchObject({
+        kind: 'restored',
+        activeAccountId: '@first:hs',
+      });
+      expect(test.restoreAccount).toHaveBeenCalledWith('@first:hs', 'active');
+      expect(test.commitActiveAccount).toHaveBeenCalledExactlyOnceWith(
+        '@first:hs',
+      );
+    });
+
+    it('starts although it cannot be remembered', async () => {
+      const test = testAdapter(saved);
+      test.commitActiveAccount.mockReturnValue(
+        throwError(() => new Error('disk full')),
+      );
+
+      await expect(
+        firstValueFrom(setup(test).restoreSavedAccounts()),
+      ).resolves.toMatchObject({ kind: 'restored' });
+    });
+
+    it('remembers nothing while that Account does not start', async () => {
+      const test = testAdapter(saved, () =>
+        of({ kind: 'failed', failure: 'transient-network' }),
+      );
+
+      const result = await firstValueFrom(setup(test).restoreSavedAccounts());
+
+      expect(result.kind).toBe('active-account-unavailable');
+      expect(test.commitActiveAccount).not.toHaveBeenCalled();
+    });
+  });
+
+  it('leaves a valid Active Account pointer alone', async () => {
+    const test = testAdapter({
+      kind: 'available',
+      activeAccountId: '@second:hs',
+      accountIds: ['@first:hs', '@second:hs'],
+    });
+
+    await firstValueFrom(setup(test).restoreSavedAccounts());
+
+    expect(test.restoreAccount).toHaveBeenCalledWith('@second:hs', 'active');
+    expect(test.commitActiveAccount).not.toHaveBeenCalled();
   });
 
   describe('sweeping native tokens at the start', () => {
@@ -1526,8 +1589,8 @@ describe('AccountRuntimeService', () => {
     it('an inconsistent registry sweeps nothing', async () => {
       const test = testAdapter({
         kind: 'available',
-        activeAccountId: '@missing:hs',
-        accountIds: ['@me:hs'],
+        activeAccountId: '@me:hs',
+        accountIds: ['@me:hs', '@me:hs'],
       });
 
       await firstValueFrom(setup(test).restoreSavedAccounts());
@@ -1545,6 +1608,12 @@ describe('AccountRuntimeService', () => {
 
       expect(result.kind).toBe('restored');
     });
+  });
+
+  it('gives a restore longer than one unanswered request takes', () => {
+    expect(TestBed.inject(ACCOUNT_RESTORE_POLICY).timeoutMs).toBeGreaterThan(
+      MATRIX_REQUEST_TIMEOUT_MS,
+    );
   });
 
   it('bounds every Account with one terminal timeout outcome', async () => {

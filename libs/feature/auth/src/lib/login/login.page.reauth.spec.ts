@@ -327,6 +327,23 @@ describe('LoginPage', () => {
       ).toBeNull();
     });
 
+    it('names the account on a single sign-on re-auth, which has no username field', async () => {
+      const { fixture } = await renderLogin(
+        {
+          getSupportedFlows: vi.fn(() => of(['m.login.sso'])),
+          getDelegatedAuthConfig: vi.fn(() => of(null)),
+        } as unknown as Partial<AuthService>,
+        { reauth: '@bob:hs', record: { ...OIDC_RECORD, oidc: undefined } },
+      );
+      fixture.detectChanges();
+
+      expect(
+        fixture.nativeElement
+          .querySelector('[data-testid="reauth-account"]')
+          ?.textContent?.trim(),
+      ).toBe('@bob:hs');
+    });
+
     it('offers Remove this account on an OAuth re-auth', async () => {
       const { fixture } = await renderLogin(OIDC_AUTH, {
         reauth: '@bob:hs',
@@ -351,7 +368,7 @@ describe('LoginPage', () => {
       expect(removeButton(fixture)?.disabled).toBe(false);
     });
 
-    it('does not offer it for a password re-auth or a plain login', async () => {
+    it('offers it on a password re-auth, but not on a plain login', async () => {
       const auth = {
         getSupportedFlows: vi.fn(() => of(['m.login.password'])),
         getDelegatedAuthConfig: vi.fn(() => of(null)),
@@ -360,7 +377,7 @@ describe('LoginPage', () => {
         reauth: '@bob:hs',
         record: { ...OIDC_RECORD, oidc: undefined },
       });
-      expect(removeButton(reauth.fixture)).toBeNull();
+      expect(removeButton(reauth.fixture)).not.toBeNull();
       TestBed.resetTestingModule();
 
       const plain = await renderLogin(auth);

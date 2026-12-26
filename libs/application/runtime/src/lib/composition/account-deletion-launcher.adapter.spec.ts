@@ -53,6 +53,7 @@ function setup(
   } = {},
 ) {
   const onTokenDied: (() => void)[] = [];
+  const onSignedInAgain: (() => void)[] = [];
   let held = true;
   const release = vi.fn();
   const late = new Subject<AccountDeletionResult>();
@@ -77,8 +78,13 @@ function setup(
       }),
       MockProvider(MatrixClientService, {
         holdServerLogout: vi.fn(
-          (_id: string, hooks?: { onTokenDied?: () => void }) => {
+          (
+            _id: string,
+            hooks?: { onTokenDied?: () => void; onSignedInAgain?: () => void },
+          ) => {
             if (hooks?.onTokenDied) onTokenDied.push(hooks.onTokenDied);
+            if (hooks?.onSignedInAgain)
+              onSignedInAgain.push(hooks.onSignedInAgain);
             held = true;
             return { tokenDied: () => false, isHeld: () => held, release };
           },
@@ -106,13 +112,17 @@ function setup(
     release,
     late,
     tokenDies: () => onTokenDied.forEach((hook) => hook()),
+    signsInAgain: () => onSignedInAgain.forEach((hook) => hook()),
     wipeHolds: () => {
       held = false;
     },
   };
 }
 
-afterEach(() => TestBed.resetTestingModule());
+afterEach(() => {
+  TestBed.resetTestingModule();
+  vi.useRealTimers();
+});
 
 describe('AccountDeletionLauncherAdapter', () => {
   describe('plan', () => {
@@ -315,6 +325,68 @@ describe('AccountDeletionLauncherAdapter', () => {
       await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
 
       expect(test.matrix.holdServerLogout).toHaveBeenCalledTimes(2);
+    });
+
+    describe('stops reading a dead token as a deletion', () => {
+      const KEPT = { deleted: false };
+
+      it('once Check now says the account still exists', async () => {
+        const test = setup({
+          result: { kind: 'kept', accountId: ALICE, reason: 'still-active' },
+        });
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+
+        await firstValueFrom(test.launcher.checkDeletion(ALICE));
+
+        expect(test.release).toHaveBeenCalledExactlyOnceWith(KEPT);
+      });
+
+      it('but not when Check now could not tell', async () => {
+        const test = setup({
+          result: { kind: 'unconfirmed', accountId: ALICE },
+        });
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+
+        await firstValueFrom(test.launcher.checkDeletion(ALICE));
+
+        expect(test.release).not.toHaveBeenCalled();
+      });
+
+      it('once the account signed in again', async () => {
+        const test = setup();
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+
+        test.signsInAgain();
+
+        expect(test.release).toHaveBeenCalledExactlyOnceWith(KEPT);
+      });
+
+      it('15 minutes after the page was last opened', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: 0 });
+        const test = setup();
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+        vi.setSystemTime(10 * 60_000);
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+
+        vi.setSystemTime(26 * 60_000);
+        test.tokenDies();
+
+        expect(test.workflow.removeDeleted).not.toHaveBeenCalled();
+        expect(test.release).toHaveBeenCalledExactlyOnceWith(KEPT);
+      });
+
+      it('but not while the last opening is recent', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: 0 });
+        const test = setup();
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+        vi.setSystemTime(10 * 60_000);
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+
+        vi.setSystemTime(24 * 60_000);
+        test.tokenDies();
+
+        expect(test.workflow.removeDeleted).toHaveBeenCalledOnce();
+      });
     });
 
     it('finishes once when Check now and the dead token both notice', async () => {

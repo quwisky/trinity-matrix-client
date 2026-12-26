@@ -3,7 +3,6 @@ import { NativeTokenBridge } from '@trinity/platform-native';
 import type { MatrixSession } from '@trinity/util/matrix';
 import { firstValueFrom, from, map, of, switchMap } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ACCOUNT_RESTORE_POLICY } from './account-runtime.adapter';
 import { restoreAccountWithinPolicy } from './account-restore-attempt';
 import { setup } from './matrix-account-runtime.spec-harness';
 
@@ -84,7 +83,7 @@ describe('restoring an account behind a very slow native plugin', () => {
     const outcome = firstValueFrom(
       restoreAccountWithinPolicy(
         test.adapter,
-        TestBed.inject(ACCOUNT_RESTORE_POLICY),
+        { timeoutMs: 30_000, concurrency: 4 },
         SESSION.userId,
         'active',
       ),

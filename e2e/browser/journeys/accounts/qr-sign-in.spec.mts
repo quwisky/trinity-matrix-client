@@ -106,7 +106,7 @@ async function approve(
 }
 
 /**
- * Sign `page` in by showing a code to the Node device, which scans it, matches the check code,
+ * Sign `page` in by showing a code to the Node device, which scans it, gives the check number,
  * approves in `provider` and shares its secrets. Returns the new device's ID.
  */
 async function linkFromNode(
@@ -123,11 +123,7 @@ async function linkFromNode(
   const flow = await device.scan(
     await readQrBytes(await showCode(page, account.hs)),
   );
-  // The person compares the two check codes before anything is shared.
-  await expect(page.getByTestId('qr-sign-in-check-code')).toHaveText(
-    flow.checkCode!,
-    { timeout: 30_000 },
-  );
+  await enterCheckNumber(page, flow.checkCode!);
   const { verificationUri } = await flow.deviceAuthorizationGrant();
   const userCode = await userCodeOn(page);
   const shared = flow.shareSecrets();
@@ -151,20 +147,31 @@ async function openLinkDevice(page: Page): Promise<void> {
   await page.getByTestId('link-device').click({ timeout: 30_000 });
 }
 
-/** Scan the new device's code with the existing one; both then show the same check code. */
+/** Type the number the existing device shows on the new one, which asks for nothing before. */
+async function enterCheckNumber(
+  newDevice: Page,
+  number: string,
+): Promise<void> {
+  await newDevice
+    .getByTestId('qr-sign-in-check-number')
+    .fill(number, { timeout: 30_000 });
+  await newDevice.getByRole('button', { name: 'Continue' }).click();
+}
+
+/** Scan the new device's code with the existing one, and return the number that one shows. */
 async function scanToCheckCode(
   existing: Page,
   code: Locator,
   newDevice: Page,
-): Promise<void> {
+): Promise<string> {
   await showOnCamera(existing, (await code.getAttribute('src'))!);
   await openLinkDevice(existing);
   const shown = existing.getByTestId('link-device-check-code');
   await expect(shown).toHaveText(/^\d{2}$/, { timeout: 60_000 });
-  await expect(newDevice.getByTestId('qr-sign-in-check-code')).toHaveText(
-    (await shown.textContent())!,
-    { timeout: 30_000 },
-  );
+  await expect(newDevice.getByTestId('qr-sign-in-check-number')).toBeVisible({
+    timeout: 30_000,
+  });
+  return (await shown.textContent())!.trim();
 }
 
 async function evidence(page: Page, name: string): Promise<void> {
@@ -298,10 +305,11 @@ for (const server of servers) {
 
       const newDevice = await secondaryApp.launch();
       const code = await showCode(newDevice, account.hs);
-      await scanToCheckCode(page, code, newDevice);
+      const number = await scanToCheckCode(page, code, newDevice);
       await evidence(page, 'existing-device-check-code');
-      await evidence(newDevice, 'new-device-check-code');
-      await page.getByRole('button', { name: 'They match' }).click();
+      await evidence(newDevice, 'new-device-check-number');
+      await enterCheckNumber(newDevice, number);
+      await page.getByRole('button', { name: 'Continue' }).click();
 
       await expect(page.getByTestId('link-device-approval-link')).not.toBeEmpty(
         { timeout: 30_000 },
@@ -342,7 +350,7 @@ for (const server of servers) {
       await evidence(newDevice, 'new-device-reads-history');
     });
 
-    test('stops on both devices when the check codes differ', async ({
+    test('stops on both devices when the number is refused', async ({
       page,
       request,
       authPlatform,
@@ -357,18 +365,22 @@ for (const server of servers) {
         'qr-mismatch',
       );
       const newDevice = await secondaryApp.launch();
-      await scanToCheckCode(
+      const number = await scanToCheckCode(
         page,
         await showCode(newDevice, account.hs),
         newDevice,
       );
-      await page.getByRole('button', { name: "They don't match" }).click();
+      await page
+        .getByRole('button', { name: "The number didn't work" })
+        .click();
 
       await expect(page.getByRole('alert')).toHaveText(
         QR_SIGN_IN_FAILURE_MESSAGES.insecure,
         { timeout: 30_000 },
       );
       await evidence(page, 'existing-device-mismatch');
+      // The new device contacts the other one again only once a number is entered.
+      await enterCheckNumber(newDevice, number);
       // MSC4108 has no "insecure" message, so the existing device declines and ends the
       // session. The SDK sends that decline with a stale ETag, which the server refuses, so
       // the new device usually sees only the session end (accepted in Task 3).

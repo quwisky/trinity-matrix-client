@@ -58,7 +58,7 @@
           {{ addMode ? t('signInToAdd') : t('signInToYours') }}
         }
       </p>
-      @if (reauthRemovable()) {
+      @if (reauthRemovable() && !passwordSupported()) {
         <p
           class="login-card__subtitle [overflow-wrap:anywhere]"
           data-testid="reauth-account"

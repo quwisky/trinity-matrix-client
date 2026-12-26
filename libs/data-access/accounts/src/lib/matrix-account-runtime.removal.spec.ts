@@ -493,6 +493,21 @@ describe('MatrixAccountRuntimeAdapter', () => {
       );
     });
 
+    it('marks a token-less password record for the prefilled re-auth too', async () => {
+      const { adapter, matrix, storage } = setup(null);
+      vi.mocked(storage.load).mockReturnValue(of(null));
+      vi.mocked(storage.record).mockReturnValue(
+        of({ ...(OIDC_RECORD as object), oidc: undefined } as never),
+      );
+
+      await firstValueFrom(adapter.restoreAccount('@oidc:hs', 'active'));
+
+      expect(matrix.requireReauthentication).toHaveBeenCalledExactlyOnceWith(
+        '@oidc:hs',
+        true,
+      );
+    });
+
     it('still requires a sign-in when the record cannot be read', async () => {
       const { adapter, matrix, storage } = setup(null);
       vi.mocked(storage.load).mockReturnValue(of(null));

@@ -133,6 +133,18 @@ describe('TrinityApplicationRuntimeAdapter Workspace restoration with the real r
     expect(router.url).toBe('/login');
   });
 
+  it('opens the page a history step reached before the first start', async () => {
+    const { adapter, router, health } = setUp('/login');
+    signedIn.set(true);
+    await router.navigateByUrl('/');
+
+    await expect(firstValueFrom(adapter.restoreWorkspace())).resolves.toEqual({
+      kind: 'ready',
+    });
+    expect(router.url).toBe('/');
+    expect(health.incidents()).toEqual([]);
+  });
+
   it('ends a retried start with no account on the sign-in page', async () => {
     const { adapter, router, health } = setUp('/');
     await firstValueFrom(adapter.restoreWorkspace());

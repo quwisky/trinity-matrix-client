@@ -19,6 +19,7 @@ import { APPLICATION_STARTUP_PRODUCER_POLICIES } from '../application-startup.po
 import { AppearanceEffects } from '@trinity/application/appearance';
 import {
   AccountRuntimeService,
+  type AccountRestoreFailure,
   type AccountRestoreResult,
 } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -265,6 +266,17 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
                   recovery: 'retry-startup',
                   secondaryRecovery: 'reauthenticate',
                   diagnostic: { code: 'account-local-state-unavailable' },
+                } as const;
+              // The session may be fine: a homeserver that did not answer in time ends here.
+              case 'timed-out':
+              case 'transient-network':
+              case 'crypto-failure':
+              case 'unexpected':
+                return {
+                  kind: 'blocked',
+                  recovery: 'retry-startup',
+                  secondaryRecovery: 'reauthenticate',
+                  diagnostic: { code: 'active-account-unavailable' },
                 } as const;
             }
             // Its sign-in page brings it back with its keys; a removal blocker would not.
@@ -655,9 +667,19 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
               event instanceof NavigationSkipped,
           ),
         )
-        .subscribe(subscriber);
+        .subscribe((navigated) => {
+          subscriber.next(navigated);
+          subscriber.complete();
+        });
       try {
         this.router.initialNavigation();
+        // It does nothing after a Back or Forward made before this, while another tab ran Trinity.
+        if (this.router.currentNavigation() === null) {
+          events.unsubscribe();
+          return this.navigateWorkspace(
+            this.location.path(true) || '/',
+          ).subscribe(subscriber);
+        }
       } catch {
         subscriber.next(false);
         subscriber.complete();
@@ -697,7 +719,10 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
 }
 
 /** The active Account's restore failure, when it failed. */
-function activeFailure(result: AccountRestoreResult): string | null {
+function activeFailure(
+  result: AccountRestoreResult,
+): AccountRestoreFailure | 'timed-out' | null {
   const active = result.accounts.find((account) => account.role === 'active');
+  if (active?.kind === 'timed-out') return 'timed-out';
   return active?.kind === 'failed' ? active.failure : null;
 }

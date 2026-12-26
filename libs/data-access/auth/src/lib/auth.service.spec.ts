@@ -32,6 +32,7 @@ import { qrSignInFailureOf } from './qr-sign-in/qr-sign-in.model';
 import { deletionLink } from './account-server-api';
 import {
   ReauthAccountMismatchError,
+  AccountNotOnServerError,
   UnacceptableAccountError,
 } from './account-errors';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
@@ -619,7 +620,7 @@ describe('AuthService', () => {
         const accounts = TestBed.inject(AccountRuntimeService);
 
         const attempt = firstValueFrom(
-          auth.loginWithPassword(baseUrl, userId, 'pw'),
+          auth.loginWithPassword(baseUrl, 'x', 'pw'),
         );
 
         await expect(attempt).rejects.toBeInstanceOf(UnacceptableAccountError);
@@ -628,6 +629,60 @@ describe('AuthService', () => {
         expect(logout).toHaveBeenCalledWith(true);
       },
     );
+
+    describe('when the person types a full Matrix ID', () => {
+      const signIn = (serverName?: string, expectedUserId?: string) =>
+        firstValueFrom(
+          auth.loginWithPassword(
+            'https://hs.example',
+            ' @alice:example.org ',
+            'pw',
+            'replace',
+            undefined,
+            expectedUserId,
+            serverName,
+          ),
+        );
+      const sent = () => createClientMock.mock.calls.length > 0;
+
+      beforeEach(() => createClientMock.mockClear());
+
+      it('sends no password to a server that is not the account’s', async () => {
+        answer('@alice:hs.example');
+        vi.mocked(discovery().lookUp).mockReturnValue(
+          of({ domain: 'example.org', baseUrl: 'https://matrix.example.org' }),
+        );
+
+        await expect(signIn('hs.example')).rejects.toEqual(
+          new AccountNotOnServerError('@alice:example.org', 'hs.example'),
+        );
+        expect(sent()).toBe(false);
+      });
+
+      it('sends no password when the account’s server cannot be looked up', async () => {
+        answer('@alice:example.org');
+
+        await expect(signIn()).rejects.toMatchObject({ reason: 'unconfirmed' });
+        expect(sent()).toBe(false);
+      });
+
+      it('signs in when that server names this homeserver', async () => {
+        answer('@alice:example.org');
+        vi.mocked(discovery().lookUp).mockReturnValue(
+          of({ domain: 'example.org', baseUrl: 'https://hs.example' }),
+        );
+
+        await expect(signIn()).resolves.toMatchObject({ kind: 'ready' });
+      });
+
+      it('does not look up the account it signs in to again', async () => {
+        answer('@alice:example.org');
+
+        await signIn(undefined, '@alice:example.org').catch(() => undefined);
+
+        expect(sent()).toBe(true);
+      });
+    });
 
     it('says it could not confirm the server when the lookup finds nothing', async () => {
       answer('@x:example.com');

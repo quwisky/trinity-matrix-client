@@ -1,5 +1,6 @@
 import { InjectionToken, Signal, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { MATRIX_REQUEST_TIMEOUT_MS } from '@trinity/data-access/matrix-client';
 import { MatrixAccountRuntimeAdapter } from './matrix-account-runtime.adapter';
 import type { AuthenticatedAccountGrant } from './authenticated-account-grant';
 import type {
@@ -92,6 +93,11 @@ export const ACCOUNT_RESTORE_POLICY = new InjectionToken<AccountRestorePolicy>(
   'account-runtime.restore-policy',
   {
     providedIn: 'root',
-    factory: () => ({ timeoutMs: 30_000, concurrency: 4 }),
+    // Longer than one request may take: a start waits for the homeserver's first answer, and
+    // goes on without it once that request gives up.
+    factory: () => ({
+      timeoutMs: MATRIX_REQUEST_TIMEOUT_MS + 10_000,
+      concurrency: 4,
+    }),
   },
 );

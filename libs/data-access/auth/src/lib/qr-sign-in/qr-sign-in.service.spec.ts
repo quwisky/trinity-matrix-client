@@ -8,7 +8,7 @@ import {
   MSC4108FailureReason,
   RendezvousError,
 } from 'matrix-js-sdk/lib/rendezvous';
-import { Observable, from, of, throwError, type Subscription } from 'rxjs';
+import { Observable, from, of, tap, throwError, type Subscription } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   QrRendezvousFactory,
@@ -204,16 +204,31 @@ function record<T extends { kind: string }>(
   };
 }
 
+/** A new device whose person types the number the other device shows: the fake's '42'. */
+function recordSignIn(service: QrSignInService) {
+  return recordAnswered(service.signInByShowingCode('https://hs', 'hs'));
+}
+
+function recordAnswered(state$: Observable<NewDeviceState>) {
+  return record(
+    state$.pipe(
+      tap((state) => {
+        if (state.kind === 'enter-check-code') state.enter('42');
+      }),
+    ),
+  );
+}
+
 const sdkReasons = [
   ...Object.values(MSC4108FailureReason),
   ...Object.values(ClientRendezvousFailureReason),
 ];
 
 describe('QrSignInService.signInByShowingCode', () => {
-  it('runs creating → showing-code → confirm-check-code → waiting-for-approval → signing-in → done', async () => {
+  it('runs creating → showing-code → enter-check-code → waiting-for-approval → signing-in → done', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(1_000);
     const { service, flows, completion, order } = setup();
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
 
     expect(run.states).toEqual<NewDeviceState[]>([
@@ -223,7 +238,7 @@ describe('QrSignInService.signInByShowingCode', () => {
         qr: new Uint8Array([1, 2, 3]),
         expiresAt: 61_000,
       },
-      { kind: 'confirm-check-code', code: '42' },
+      { kind: 'enter-check-code', enter: expect.any(Function) },
       { kind: 'waiting-for-approval', userCode: 'ABCD' },
       { kind: 'signing-in' },
       { kind: 'done', verified: true },
@@ -265,6 +280,57 @@ describe('QrSignInService.signInByShowingCode', () => {
     vi.restoreAllMocks();
   });
 
+  describe('the check number', () => {
+    async function atCheckNumber() {
+      const ctx = setup();
+      const run = record(ctx.service.signInByShowingCode('https://hs', 'hs'));
+      await settle();
+      const asked = run.states.at(-1);
+      if (asked?.kind !== 'enter-check-code') {
+        throw new Error(`Expected the check number, got ${asked?.kind}`);
+      }
+      return { ...ctx, run, asked, flow: ctx.flows[0] };
+    }
+
+    it('asks for no grant until the number on the other device is typed', async () => {
+      const { run, asked, flow } = await atCheckNumber();
+      expect(flow.deviceAuthorizationGrant).not.toHaveBeenCalled();
+
+      asked.enter('42');
+      await settle();
+
+      expect(flow.deviceAuthorizationGrant).toHaveBeenCalledOnce();
+      expect(run.states.at(-1)).toEqual({ kind: 'done', verified: true });
+    });
+
+    it('ends the sign-in as insecure when another number is typed', async () => {
+      const { run, asked, flow, completion } = await atCheckNumber();
+
+      asked.enter('24');
+      await settle();
+
+      expect(run.states.at(-1)).toEqual({ kind: 'failed', reason: 'insecure' });
+      expect(flow.calls.slice(-2)).toEqual([
+        'cancel:insecure_channel_detected',
+        'close',
+      ]);
+      asked.enter('42');
+      await settle();
+      expect(flow.deviceAuthorizationGrant).not.toHaveBeenCalled();
+      expect(completion.completeDeviceGrant).not.toHaveBeenCalled();
+    });
+
+    it('cancels when the person leaves instead of typing it', async () => {
+      const { run, flow } = await atCheckNumber();
+
+      run.subscription.unsubscribe();
+      await settle();
+
+      expect(flow.calls.slice(-2)).toEqual(['cancel:user_cancelled', 'close']);
+      expect(flow.deviceAuthorizationGrant).not.toHaveBeenCalled();
+    });
+  });
+
   describe('a client id the provider rejects', () => {
     // What the SDK throws when the device endpoint answers with an OAuth error.
     const rejected = () => new Error('Invalid device authorization response');
@@ -276,7 +342,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       completion.deviceGrantClientId
         .mockReturnValueOnce(of('stale-id'))
         .mockReturnValueOnce(of('fresh-id'));
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
 
       expect(run.states.at(-1)).toEqual({ kind: 'done', verified: true });
@@ -299,7 +365,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       const { service, flows, completion } = setup((flow) =>
         flow.failures.set('deviceAuthorizationGrant', rejected()),
       );
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
 
       expect(run.states.at(-1)).toEqual({
@@ -317,7 +383,7 @@ describe('QrSignInService.signInByShowingCode', () => {
           new Error('Channel closed'),
         ),
       );
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
 
       expect(run.states.at(-1)).toEqual({ kind: 'failed', reason: 'unknown' });
@@ -332,7 +398,7 @@ describe('QrSignInService.signInByShowingCode', () => {
           new TypeError('Failed to fetch'),
         ),
       );
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
 
       expect(run.states.at(-1)).toEqual({ kind: 'failed', reason: 'network' });
@@ -379,7 +445,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       ctx.completion.deviceGrantMetadata.mockImplementation((m) =>
         from(verifiedDeviceGrantMetadata(m)),
       );
-      const run = record(ctx.service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(ctx.service);
       await vi.waitFor(() =>
         expect(['done', 'failed']).toContain(run.states.at(-1)?.kind),
       );
@@ -452,14 +518,14 @@ describe('QrSignInService.signInByShowingCode', () => {
       'refuses %s before any grant or account sign-in',
       async (_name, serverName) => {
         const { service, flows, completion } = reporting(serverName);
-        const run = record(service.signInByShowingCode('https://hs', 'hs'));
+        const run = recordSignIn(service);
         await settle();
 
         expect(run.states.at(-1)).toEqual({
           kind: 'failed',
           reason: 'other-server',
         });
-        expect(run.kinds()).not.toContain('confirm-check-code');
+        expect(run.kinds()).not.toContain('enter-check-code');
         expect(flows[0].deviceAuthorizationGrant).not.toHaveBeenCalled();
         expect(flows[0].completeLoginOnNewDevice).not.toHaveBeenCalled();
         expect(completion.completeDeviceGrant).not.toHaveBeenCalled();
@@ -474,7 +540,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       'accepts %s for the server name hs',
       async (serverName) => {
         const { service, discovery } = reporting(serverName);
-        const run = record(service.signInByShowingCode('https://hs', 'hs'));
+        const run = recordSignIn(service);
         await settle();
 
         expect(run.states.at(-1)).toEqual({ kind: 'done', verified: true });
@@ -495,7 +561,9 @@ describe('QrSignInService.signInByShowingCode', () => {
       async (_name, serverName, homeserverUrl) => {
         const { service, discovery } = reporting(serverName);
         const entered = `//${new URL(homeserverUrl).host}`;
-        const run = record(service.signInByShowingCode(homeserverUrl, entered));
+        const run = recordAnswered(
+          service.signInByShowingCode(homeserverUrl, entered),
+        );
         await settle();
 
         expect(run.states.at(-1)).toEqual({ kind: 'done', verified: true });
@@ -512,7 +580,9 @@ describe('QrSignInService.signInByShowingCode', () => {
       async (_name, serverName, homeserverUrl) => {
         const { service, flows } = reporting(serverName);
         const entered = `//${new URL(homeserverUrl).host}`;
-        const run = record(service.signInByShowingCode(homeserverUrl, entered));
+        const run = recordAnswered(
+          service.signInByShowingCode(homeserverUrl, entered),
+        );
         await settle();
 
         expect(run.states.at(-1)).toEqual({
@@ -525,7 +595,7 @@ describe('QrSignInService.signInByShowingCode', () => {
 
     it('accepts a server name whose subdomain is the homeserver name entered', async () => {
       const { service, discovery } = reporting('example.org');
-      const run = record(
+      const run = recordAnswered(
         service.signInByShowingCode(
           'https://matrix.example.org',
           'matrix.example.org',
@@ -544,7 +614,7 @@ describe('QrSignInService.signInByShowingCode', () => {
         discovery.lookUp.mockReturnValue(
           of({ domain: serverName, baseUrl: 'https://matrix.example.org' }),
         );
-        const run = record(
+        const run = recordAnswered(
           service.signInByShowingCode(
             'https://matrix.example.org',
             '//matrix.example.org',
@@ -563,7 +633,9 @@ describe('QrSignInService.signInByShowingCode', () => {
       discovery.lookUp.mockReturnValue(
         of({ domain: 'example.org', baseUrl: 'https://matrix.example.org' }),
       );
-      const run = record(service.signInByShowingCode('https://hs', '//hs'));
+      const run = recordAnswered(
+        service.signInByShowingCode('https://hs', '//hs'),
+      );
       await settle();
 
       expect(run.states.at(-1)).toEqual({
@@ -588,7 +660,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       const call = pending();
       const { service, completion } = setup();
       completion.completeDeviceGrant.mockReturnValue(call.source as never);
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
       expect(run.kinds().at(-1)).toBe('signing-in');
 
@@ -603,7 +675,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       const { service, completion, flows } = setup((flow) =>
         flow.hang.add('completeLoginOnNewDevice'),
       );
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
       expect(run.kinds().at(-1)).toBe('waiting-for-approval');
 
@@ -624,7 +696,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       const call = pending();
       const { service, completion } = setup();
       completion.importLinkedSecrets.mockReturnValue(call.source as never);
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
       expect(completion.importLinkedSecrets).toHaveBeenCalled();
 
@@ -647,7 +719,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       ...(await created(url, onFailure)),
       expires: new Date(now + 10 * 60_000).toUTCString(),
     }));
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
 
     expect(run.states.at(-1)).toEqual(
@@ -669,7 +741,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       ...(await created(url, onFailure)),
       expires: 'not a date',
     }));
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
 
     expect(run.states.at(-1)).toEqual(
@@ -686,7 +758,7 @@ describe('QrSignInService.signInByShowingCode', () => {
           new RendezvousError('failed', MSC4108FailureReason.UserCancelled),
         ),
       );
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
 
       expect(run.states.at(-1)).toEqual({ kind: 'done', verified: false });
@@ -697,7 +769,7 @@ describe('QrSignInService.signInByShowingCode', () => {
 
     it('ends done but unverified when the other device cancels while secrets are shared', async () => {
       const { service, flows } = setup((flow) => flow.hang.add('shareSecrets'));
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
 
       flows[0].failSession(MSC4108FailureReason.UserCancelled);
@@ -712,7 +784,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       completion.importLinkedSecrets.mockReturnValue(
         throwError(() => new Error('import failed')),
       );
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
 
       expect(run.states.at(-1)).toEqual({ kind: 'done', verified: false });
@@ -724,7 +796,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       completion.completeDeviceGrant.mockReturnValue(
         throwError(() => new Error('store failed')),
       );
-      const run = record(service.signInByShowingCode('https://hs', 'hs'));
+      const run = recordSignIn(service);
       await settle();
 
       expect(run.states.at(-1)).toEqual({ kind: 'failed', reason: 'unknown' });
@@ -735,7 +807,7 @@ describe('QrSignInService.signInByShowingCode', () => {
     const { service, completion } = setup((flow) =>
       flow.shareSecrets.mockResolvedValue({} as never),
     );
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
     expect(run.states.at(-1)).toEqual({ kind: 'done', verified: false });
     expect(completion.importLinkedSecrets).not.toHaveBeenCalled();
@@ -751,12 +823,12 @@ describe('QrSignInService.signInByShowingCode', () => {
   it.each<[NewDeviceState['kind'], Step]>([
     ['creating', 'generateCode'],
     ['showing-code', 'negotiateProtocols'],
-    ['confirm-check-code', 'deviceAuthorizationGrant'],
+    ['enter-check-code', 'deviceAuthorizationGrant'],
     ['waiting-for-approval', 'completeLoginOnNewDevice'],
     ['signing-in', 'shareSecrets'],
   ])('unsubscribing at %s cancels and closes', async (kind, hung) => {
     const { service, flows } = setup((flow) => flow.hang.add(hung));
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
     expect(run.states.at(-1)?.kind).toBe(kind);
 
@@ -776,7 +848,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       await new Promise<void>((resolve) => (release = resolve));
       return created(url, onFailure);
     });
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
     run.subscription.unsubscribe();
     release();
@@ -791,7 +863,7 @@ describe('QrSignInService.signInByShowingCode', () => {
         new RendezvousError('failed', reason),
       ),
     );
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
     expect(run.states.at(-1)).toEqual({
       kind: 'failed',
@@ -804,7 +876,7 @@ describe('QrSignInService.signInByShowingCode', () => {
     const { service } = setup((flow) =>
       flow.failures.set('generateCode', new TypeError('Failed to fetch')),
     );
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
     expect(run.states.at(-1)).toEqual({ kind: 'failed', reason: 'network' });
   });
@@ -813,7 +885,7 @@ describe('QrSignInService.signInByShowingCode', () => {
     const { service, flows, factory } = setup((flow) =>
       flow.hang.add('negotiateProtocols'),
     );
-    const first = record(service.signInByShowingCode('https://hs', 'hs'));
+    const first = recordSignIn(service);
     await settle();
     expect(first.states.at(-1)?.kind).toBe('showing-code');
 
@@ -822,7 +894,7 @@ describe('QrSignInService.signInByShowingCode', () => {
     expect(first.states.at(-1)).toEqual({ kind: 'failed', reason: 'expired' });
     expect(first.completed()).toBe(true);
 
-    const second = record(service.signInByShowingCode('https://hs', 'hs'));
+    const second = recordSignIn(service);
     await settle();
     expect(factory.newDevice).toHaveBeenCalledTimes(2);
     expect(flows[1].generateCode).toHaveBeenCalled();
@@ -837,7 +909,7 @@ describe('QrSignInService.signInByShowingCode', () => {
         new RendezvousError('Failed', MSC4108FailureReason.UserCancelled),
       ),
     );
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
     expect(run.states.at(-1)).toEqual({ kind: 'failed', reason: 'declined' });
   });
@@ -845,7 +917,7 @@ describe('QrSignInService.signInByShowingCode', () => {
   it('reports a server without a rendezvous endpoint as unsupported', async () => {
     const { service, factory } = setup();
     factory.newDevice.mockRejectedValue(new Error('Invalid rendezvous URI'));
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
     expect(run.states.at(-1)).toEqual({
       kind: 'failed',
@@ -862,7 +934,7 @@ describe('QrSignInService.signInByShowingCode', () => {
       onFailure(ClientRendezvousFailureReason.Unknown);
       return result;
     });
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
     expect(run.kinds()).toEqual(['creating', 'failed']);
     expect(run.states.at(-1)).toEqual({ kind: 'failed', reason: 'unknown' });
@@ -873,7 +945,7 @@ describe('QrSignInService.signInByShowingCode', () => {
     const { service, flows } = setup((flow) =>
       flow.hang.add('negotiateProtocols'),
     );
-    const run = record(service.signInByShowingCode('https://hs', 'hs'));
+    const run = recordSignIn(service);
     await settle();
     flows[0].failSession(ClientRendezvousFailureReason.Expired);
     flows[0].failSession(ClientRendezvousFailureReason.Unknown);

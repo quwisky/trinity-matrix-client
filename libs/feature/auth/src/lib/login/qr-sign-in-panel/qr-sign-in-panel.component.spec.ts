@@ -83,7 +83,7 @@ describe('QrSignInPanelComponent', () => {
     );
   });
 
-  it('announces the check code digit by digit in a live region that already exists', async () => {
+  it('announces each step in a live region that already exists', async () => {
     const { emit } = await renderPanel();
     const region = screen.getByTestId('qr-sign-in-announcement');
     expect(region.getAttribute('aria-live')).toBe('polite');
@@ -91,31 +91,69 @@ describe('QrSignInPanelComponent', () => {
       expect(region.textContent?.trim()).toBe('Creating a code…'),
     );
 
-    await emit({ kind: 'confirm-check-code', code: '07' });
+    await emit({ kind: 'enter-check-code', enter: vi.fn() });
 
     // The same node, so the change is announced rather than a new region's content.
     expect(screen.getByTestId('qr-sign-in-announcement')).toBe(region);
     await waitFor(() =>
-      expect(region.textContent?.trim()).toBe('Check code: 0 7'),
+      expect(region.textContent?.trim()).toBe(
+        'Enter the number your other device shows.',
+      ),
     );
-    const digits = screen.getByTestId('qr-sign-in-check-code');
-    expect(digits.textContent?.trim()).toBe('07');
-    expect(digits.getAttribute('aria-hidden')).toBe('true');
-    expect(digits.parentElement?.textContent).toContain('0 7');
   });
 
-  it('keeps the check code beside the user code while it waits for approval', async () => {
-    const { emit } = await renderPanel();
+  describe('the check number', () => {
+    async function atCheckNumber() {
+      const panel = await renderPanel();
+      const enter = vi.fn();
+      await panel.emit({ kind: 'enter-check-code', enter });
+      const type = (value: string) => {
+        fireEvent.input(screen.getByLabelText('Number'), {
+          target: { value },
+        });
+        panel.fixture.detectChanges();
+      };
+      const submit = () =>
+        screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' });
+      return { ...panel, enter, type, submit };
+    }
 
-    await emit({ kind: 'confirm-check-code', code: '42' });
-    await emit({ kind: 'waiting-for-approval', userCode: 'ABCD-1234' });
+    it('passes on the number typed, once', async () => {
+      const { enter, type, submit, fixture } = await atCheckNumber();
 
-    expect(
-      screen.getByTestId('qr-sign-in-check-code').textContent?.trim(),
-    ).toBe('42');
-    expect(screen.getByTestId('qr-sign-in-user-code').textContent).toContain(
-      'ABCD-1234',
-    );
+      type('07');
+      fireEvent.click(submit());
+      fixture.detectChanges();
+
+      expect(enter).toHaveBeenCalledExactlyOnceWith('07');
+      expect(submit().disabled).toBe(true);
+    });
+
+    it.each(['', '4', 'ab', '123'])('does not pass on "%s"', async (typed) => {
+      const { enter, type, submit, fixture } = await atCheckNumber();
+
+      type(typed);
+
+      expect(submit().disabled).toBe(true);
+      fireEvent.submit(
+        (fixture.nativeElement as HTMLElement).querySelector('form')!,
+      );
+      expect(enter).not.toHaveBeenCalled();
+    });
+
+    it('starts empty for the next code', async () => {
+      const { emit, type, submit, fixture } = await atCheckNumber();
+      type('07');
+      fireEvent.click(submit());
+      await emit({ kind: 'failed', reason: 'insecure' });
+      fireEvent.click(screen.getByRole('button', { name: 'Show a new code' }));
+      fixture.detectChanges();
+      await emit({ kind: 'enter-check-code', enter: vi.fn() });
+
+      expect(screen.getByLabelText<HTMLInputElement>('Number').value).toBe('');
+      type('42');
+      expect(submit().disabled).toBe(false);
+    });
   });
 
   it('shows the user code on its own, emphasised, after the sentence that asks for it', async () => {
@@ -159,10 +197,15 @@ describe('QrSignInPanelComponent', () => {
       ),
     );
 
-    await emit({ kind: 'confirm-check-code', code: '42' });
+    await emit({ kind: 'enter-check-code', enter: vi.fn() });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText('Number')),
+    );
+
+    await emit({ kind: 'waiting-for-approval', userCode: 'ABCD' });
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain(
-        'Check the code on your other device',
+        'Approve the sign-in on your other device',
       ),
     );
   });
@@ -238,7 +281,7 @@ describe('QrSignInPanelComponent', () => {
   it('offers another way to sign in at every step', async () => {
     const { emit, back, current } = await renderPanel();
 
-    await emit({ kind: 'confirm-check-code', code: '42' });
+    await emit({ kind: 'enter-check-code', enter: vi.fn() });
     fireEvent.click(
       screen.getByRole('button', { name: 'Sign in another way' }),
     );

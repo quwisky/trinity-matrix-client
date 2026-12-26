@@ -1014,6 +1014,34 @@ describe('TrinityApplicationRuntimeAdapter', () => {
     });
   });
 
+  it.each([
+    ['takes too long to start', { kind: 'timed-out' }],
+    ['has no connection', { kind: 'failed', failure: 'transient-network' }],
+    [
+      'cannot load its encryption',
+      { kind: 'failed', failure: 'crypto-failure' },
+    ],
+    ['fails unexpectedly', { kind: 'failed', failure: 'unexpected' }],
+  ] as const)(
+    'offers a retry before removal when the active account %s',
+    async (_title, outcome) => {
+      restoreAccounts.mockReturnValueOnce(
+        of<AccountRestoreResult>({
+          kind: 'active-account-unavailable',
+          activeAccountId: '@me:hs',
+          accounts: [{ ...outcome, accountId: '@me:hs', role: 'active' }],
+        }),
+      );
+
+      await expect(firstValueFrom(adapter.restoreAccounts())).resolves.toEqual({
+        kind: 'blocked',
+        recovery: 'retry-startup',
+        secondaryRecovery: 'reauthenticate',
+        diagnostic: { code: 'active-account-unavailable' },
+      });
+    },
+  );
+
   describe('an active account that cannot start', () => {
     function restored(
       account:
@@ -1039,7 +1067,7 @@ describe('TrinityApplicationRuntimeAdapter', () => {
       diagnostic: { code: 'active-account-unavailable' },
     };
 
-    it('opens routed content for an OAuth account that must sign in again', async () => {
+    it('opens routed content for an account that must sign in again', async () => {
       const matrix = TestBed.inject(MatrixClientService);
       matrix.requireReauthentication('@other:hs', true);
       matrix.requireReauthentication('@me:hs', true);
@@ -1049,7 +1077,7 @@ describe('TrinityApplicationRuntimeAdapter', () => {
       });
     });
 
-    it('keeps the removal blocker for a password account', async () => {
+    it('keeps the removal blocker for an account no sign-in can bring back', async () => {
       await expect(restored(MUST_SIGN_IN)).resolves.toEqual(REMOVAL_BLOCKER);
     });
 

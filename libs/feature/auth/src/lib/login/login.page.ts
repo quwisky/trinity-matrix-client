@@ -210,7 +210,7 @@ export class LoginPage {
   readonly reauthUserId = signal<string | null>(
     this.route.snapshot.queryParamMap.get('reauth'),
   );
-  /** An OAuth re-auth may be the only page left with no live account: it offers removal. */
+  /** A re-auth may be the only page left with no live account: it offers removal. */
   readonly reauthRemovable = signal(false);
   readonly removing = signal(false);
   /** Cancel opens `/rooms`, and with no live account the guard sends a re-auth straight back. */
@@ -292,7 +292,7 @@ export class LoginPage {
             }
             this.baseUrl.set(record.baseUrl);
             this.reauthBinding = record.oidc ?? null;
-            this.reauthRemovable.set(!!record.oidc);
+            this.reauthRemovable.set(true);
             // Reuse the device unless its stored keys can no longer be unlocked here:
             // then only a new device, with a new store and key, can sign back in.
             const reusable = this.reauthAsNewDevice()
