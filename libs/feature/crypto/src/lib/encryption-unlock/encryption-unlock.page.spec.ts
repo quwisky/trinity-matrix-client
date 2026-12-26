@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { render, screen, within } from '@trinity/testing';
+import { fireEvent, render, screen, within } from '@trinity/testing';
 import {
   TrustOperationError,
   TrustService,
@@ -388,7 +388,29 @@ describe('EncryptionUnlockPage', () => {
     );
   });
 
-  it('renders a Close control only in modal mode', async () => {
+  it('leaves the routed page for where it was opened from, without a key', async () => {
+    const { crypto, router } = await renderPage({
+      returnTo: '/encryption/confirm',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/encryption/confirm', {
+      replaceUrl: true,
+    });
+    expect(crypto.recoverWithKey).not.toHaveBeenCalled();
+  });
+
+  it('keeps the recovery key from a browser’s cloud spell check', async () => {
+    await renderPage();
+
+    expect(screen.getByTestId('recovery-key-input')).toHaveAttribute(
+      'spellcheck',
+      'false',
+    );
+  });
+
+  it('renders the dialog’s Close control only in modal mode', async () => {
     const { fixture, container } = await renderPage();
     expect(closeButton()).toBeNull();
 

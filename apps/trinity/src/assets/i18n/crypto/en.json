@@ -1,6 +1,7 @@
 {
   "setup": {
     "title": "Set up encryption",
+    "close": "Close",
     "saveKey": {
       "heading": "Save your recovery key",
       "intro": "This key restores your encrypted messages on a new device. Store it somewhere safe, like a password manager.",

@@ -27,7 +27,7 @@ import {
   type AccountPasswordPrompt,
   type TrustRecovery,
 } from '@trinity/data-access/trust';
-import { runWithBusy } from '@trinity/util/ui';
+import { resolveInternalReturnTo, runWithBusy } from '@trinity/util/ui';
 import {
   PageHeaderComponent,
   TrnCardImports,
@@ -62,6 +62,7 @@ import { errorText } from '@trinity/util/matrix';
 })
 export class EncryptionSetupPage {
   private readonly crypto = inject(TrustService);
+  private readonly params = inject(ActivatedRoute).snapshot.queryParamMap;
   private readonly router = inject(Router);
   private readonly alert = inject(TrnAlertService);
   private readonly text = cryptoText();
@@ -102,8 +103,7 @@ export class EncryptionSetupPage {
    * one, nor show that Account's recovery key as this one's.
    */
   readonly accountId =
-    inject(ActivatedRoute).snapshot.queryParamMap.get('account') ||
-    this.crypto.activeAccountId();
+    this.params.get('account') || this.crypto.activeAccountId();
 
   /** The generated recovery key — shown once, never persisted. */
   readonly recoveryKey = signal<string | null>(null);
@@ -150,6 +150,14 @@ export class EncryptionSetupPage {
   /** Go to Security settings, where verifying this device and the reset both live. */
   openSecuritySettings(): void {
     void this.router.navigateByUrl('/settings/security');
+  }
+
+  /** Go back without setting up; the route's guard asks before anything is lost. */
+  protected leave(): void {
+    void this.router.navigateByUrl(
+      resolveInternalReturnTo(this.params.get('returnTo')),
+      { replaceUrl: true },
+    );
   }
 
   /** Leave for the app once the user has saved their recovery key. */

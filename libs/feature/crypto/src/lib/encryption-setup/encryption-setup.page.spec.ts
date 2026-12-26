@@ -1,7 +1,7 @@
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { render, screen } from '@trinity/testing';
+import { fireEvent, render, screen } from '@trinity/testing';
 import {
   TrustOperationError,
   TrustService,
@@ -21,6 +21,8 @@ interface SetupOptions {
   confirmLeave?: boolean;
   /** The Account the opener named: `account` query param. */
   account?: string;
+  /** Where the opener wants to come back to: `returnTo` query param. */
+  returnTo?: string;
 }
 
 async function setup(options: SetupOptions = {}): Promise<{
@@ -44,7 +46,7 @@ async function setup(options: SetupOptions = {}): Promise<{
         snapshot: {
           queryParamMap: {
             get: (key: string) =>
-              key === 'account' ? (options.account ?? null) : null,
+              options[key as 'account' | 'returnTo'] ?? null,
           },
         },
       } as never),
@@ -236,6 +238,24 @@ describe('EncryptionSetupPage', () => {
       replaceUrl: true,
     });
   });
+
+  it.each([
+    ['/settings/security', '/settings/security'],
+    ['https://elsewhere.example', '/rooms'],
+    [undefined, '/rooms'],
+  ])(
+    'closes without setting anything up, opened with returnTo %s',
+    async (returnTo, expected) => {
+      const { crypto, router } = await setup({ returnTo });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+      expect(router.navigateByUrl).toHaveBeenCalledWith(expected, {
+        replaceUrl: true,
+      });
+      expect(crypto.setUp).not.toHaveBeenCalled();
+    },
+  );
 
   describe('leaving while the key is on screen', () => {
     it('asks first — the browser back button would drop it silently', async () => {

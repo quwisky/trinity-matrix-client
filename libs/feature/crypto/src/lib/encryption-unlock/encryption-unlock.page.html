@@ -9,7 +9,17 @@
       <ng-container [ngTemplateOutlet]="body" />
     </trn-dialog-shell>
   } @else {
-    <trn-page-header [title]="titleKey() | transloco" />
+    <trn-page-header [title]="titleKey() | transloco">
+      <button
+        trnHeaderActions
+        trnBtn
+        presentation="ghost"
+        size="sm"
+        (click)="leave()"
+      >
+        {{ t('close') }}
+      </button>
+    </trn-page-header>
 
     <main class="crypto-route">
       <section class="crypto-surface" trnCard variant="muted" size="md">
@@ -79,6 +89,7 @@
               autocapitalize="off"
               autocorrect="off"
               autocomplete="off"
+              spellcheck="false"
               placeholder="EsTx xxxx xxxx …"
               data-testid="recovery-key-input"
               [formField]="unlockForm.recoveryKey"
