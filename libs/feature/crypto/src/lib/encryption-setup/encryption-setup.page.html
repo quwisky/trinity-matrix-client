@@ -22,6 +22,7 @@
             [intro]="t('saveKey.intro')"
             [warning]="t('saveKey.warning')"
             [confirmLabel]="t('saveKey.confirm')"
+            [busy]="busy()"
             (confirmed)="finish()"
           />
         } @else {

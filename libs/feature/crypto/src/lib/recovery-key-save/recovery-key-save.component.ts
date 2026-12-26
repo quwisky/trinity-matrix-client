@@ -43,6 +43,8 @@ export class RecoveryKeySaveComponent {
   readonly intro = input<string | null>(null);
   readonly warning = input.required<string>();
   readonly confirmLabel = input.required<string>();
+  /** The setup this key belongs to is still running, so leaving would cut it short. */
+  readonly busy = input(false);
   /** Test hook for the confirm button; each surface keeps its own id. */
   readonly confirmTestId = input<string | null>(null);
 

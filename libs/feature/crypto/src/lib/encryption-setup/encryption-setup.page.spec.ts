@@ -425,6 +425,29 @@ describe('EncryptionSetupPage', () => {
       expect(fixture.nativeElement.textContent).toContain(KEY);
     });
 
+    it('holds Continue back while the retry is running', async () => {
+      const { fixture, crypto } = await setup();
+      vi.mocked(crypto.setUp).mockReturnValue(throwError(partial));
+      fixture.componentInstance.setUp();
+      fixture.detectChanges();
+      const retry = new Subject<string>();
+      vi.mocked(crypto.setUp).mockReturnValue(retry);
+      const continueButton = () =>
+        screen.getByRole<HTMLButtonElement>('button', {
+          name: 'Continue to Trinity',
+        });
+
+      screen.getByRole('button', { name: 'Try again' }).click();
+      fireEvent.click(screen.getByRole('checkbox'));
+      fixture.detectChanges();
+      expect(continueButton().disabled).toBe(true);
+
+      retry.next(KEY);
+      retry.complete();
+      fixture.detectChanges();
+      expect(continueButton().disabled).toBe(false);
+    });
+
     it('keeps Try again when the retry fails for a reason a retry answers', async () => {
       const { fixture, crypto } = await setup();
       vi.mocked(crypto.setUp).mockReturnValue(throwError(partial));
