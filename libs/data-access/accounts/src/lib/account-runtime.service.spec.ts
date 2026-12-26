@@ -9,6 +9,7 @@ import {
   defer,
   firstValueFrom,
   of,
+  switchMap,
   tap,
   throwError,
 } from 'rxjs';
@@ -765,6 +766,36 @@ describe('AccountRuntimeService', () => {
         runtime.establishAuthenticatedAccount(grant(), activeIntent),
       ),
     ).resolves.toMatchObject({ kind: 'ready' });
+  });
+
+  it('tells a waiting sign-in once the inactive Accounts are restored', async () => {
+    const inactive = new Subject<AdapterAccountRestoreOutcome>();
+    const runtime = setup(
+      testAdapter(
+        {
+          kind: 'available',
+          activeAccountId: '@active:hs',
+          accountIds: ['@active:hs', '@slow:hs'],
+        },
+        (accountId) =>
+          accountId === '@slow:hs' ? inactive : of({ kind: 'ready' }),
+      ),
+    );
+    await firstValueFrom(runtime.restoreSavedAccounts());
+
+    const signIn = firstValueFrom(
+      runtime
+        .whenRestored()
+        .pipe(
+          switchMap(() =>
+            runtime.establishAuthenticatedAccount(grant(), activeIntent),
+          ),
+        ),
+    );
+    inactive.next({ kind: 'ready' });
+    inactive.complete();
+
+    await expect(signIn).resolves.toMatchObject({ kind: 'ready' });
   });
 
   it('records a crashed background restore as a retryable failure and releases the block', async () => {

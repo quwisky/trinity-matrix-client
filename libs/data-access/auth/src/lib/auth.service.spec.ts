@@ -64,6 +64,7 @@ describe('AuthService', () => {
       providers: [
         AuthService,
         MockProvider(AccountRuntimeService, {
+          whenRestored: vi.fn(() => of(undefined)),
           establishAuthenticatedAccount: vi.fn(() =>
             of({
               kind: 'ready' as const,

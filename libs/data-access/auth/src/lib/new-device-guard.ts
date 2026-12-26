@@ -5,6 +5,7 @@ import {
   catchError,
   defaultIfEmpty,
   defer,
+  delayWhen,
   finalize,
   from,
   map,
@@ -19,6 +20,7 @@ import {
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   ACCOUNT_LIFECYCLE_PORT,
+  AccountRuntimeService,
   UnprotectedStorageGate,
 } from '@trinity/data-access/accounts';
 import {
@@ -67,6 +69,7 @@ export interface NewDeviceCheck {
  */
 export class NewDeviceGuard {
   private readonly matrix = inject(MatrixClientService);
+  private readonly accounts = inject(AccountRuntimeService);
   private readonly storage = inject(SessionStorageService);
   private readonly oidc = inject(OidcClientService);
   private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
@@ -197,6 +200,9 @@ export class NewDeviceGuard {
         device.isNew =
           !requestedDeviceId && record?.deviceId !== response.device_id;
       }),
+      // After `isNew`, so leaving during the wait signs a new device out. Before the question,
+      // so a stored account that was still starting can say what its backup holds.
+      delayWhen(() => this.accounts.whenRestored()),
       switchMap((record) =>
         // A stored account on another server is not replaced: saving refuses the sign-in.
         !record ||

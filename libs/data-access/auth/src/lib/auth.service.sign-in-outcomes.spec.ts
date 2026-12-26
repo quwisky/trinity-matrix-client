@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { NEVER, firstValueFrom, of, throwError } from 'rxjs';
+import { NEVER, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Stub the SDK client constructor while keeping every other real export.
@@ -41,6 +41,7 @@ describe('AuthService', () => {
       providers: [
         AuthService,
         MockProvider(AccountRuntimeService, {
+          whenRestored: vi.fn(() => of(undefined)),
           establishAuthenticatedAccount: vi.fn(() =>
             of({
               kind: 'ready' as const,
@@ -81,6 +82,48 @@ describe('AuthService', () => {
     vi.mocked(TestBed.inject(SessionStorageService).record).mockReturnValue(
       of(null),
     );
+  });
+
+  describe('a sign-in that returns while saved accounts are still restoring', () => {
+    const logout = vi.fn().mockResolvedValue({});
+
+    function arrange() {
+      createClientMock.mockReturnValue({
+        loginRequest: vi.fn().mockResolvedValue({
+          user_id: '@me:hs',
+          device_id: 'NEW',
+          access_token: 'new-tok',
+        }),
+        logout,
+      } as never);
+      const restored = new Subject<void>();
+      const accounts = TestBed.inject(AccountRuntimeService);
+      vi.mocked(accounts.whenRestored).mockReturnValue(restored);
+      return { accounts, restored };
+    }
+
+    it('waits for them, then goes ahead', async () => {
+      const { accounts, restored } = arrange();
+
+      const signIn = firstValueFrom(auth.completeSsoLogin('https://hs', 'tok'));
+      await vi.waitFor(() => expect(restored.observed).toBe(true));
+      expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
+      restored.next();
+
+      await expect(signIn).resolves.toMatchObject({ kind: 'ready' });
+      expect(logout).not.toHaveBeenCalled();
+    });
+
+    it('signs the new device out when the page is left meanwhile', async () => {
+      const { accounts, restored } = arrange();
+
+      const signIn = auth.completeSsoLogin('https://hs', 'tok').subscribe();
+      await vi.waitFor(() => expect(restored.observed).toBe(true));
+      signIn.unsubscribe();
+
+      expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
+      expect(logout).toHaveBeenCalledWith(true);
+    });
   });
 
   describe('a sign-in that the account runtime refuses', () => {
