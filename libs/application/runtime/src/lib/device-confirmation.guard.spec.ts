@@ -1,8 +1,10 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   Router,
   UrlTree,
   provideRouter,
+  type NavigationBehaviorOptions,
   type ActivatedRouteSnapshot,
   type RouterStateSnapshot,
 } from '@angular/router';
@@ -11,12 +13,15 @@ import {
   NEVER,
   Subject,
   firstValueFrom,
+  map,
   of,
   throwError,
+  timer,
   type Observable,
 } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  CONTINUE_WITHOUT_CHECK,
   DEVICE_CONFIRMATION_SETTLE_MS,
   TrustDeviceConfirmationService,
   TrustSlotForecastService,
@@ -129,6 +134,67 @@ describe('deviceConfirmationGuard', () => {
     expect(settled).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
     expect(settled).toBe(true);
+  });
+
+  describe('when the person continues without the check', () => {
+    async function continueWith(
+      gate: DeviceConfirmationGate,
+      extras: NavigationBehaviorOptions,
+    ) {
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      });
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            {
+              path: 'rooms',
+              canActivate: [deviceConfirmationGuard],
+              children: [],
+            },
+            { path: 'encryption/confirm', children: [] },
+          ]),
+          MockProvider(TrustDeviceConfirmationService, {
+            gate: signal(gate),
+            settledGate: () =>
+              gate.kind === 'pending'
+                ? timer(DEVICE_CONFIRMATION_SETTLE_MS).pipe(
+                    map(() => ({ kind: 'not-required' as const })),
+                  )
+                : of(gate),
+            confirmRequired: () => of(true),
+          }),
+          MockProvider(TrustSlotForecastService, {
+            hydrateActive: () => of(undefined),
+          }),
+        ],
+      });
+      const router = TestBed.inject(Router);
+      void router.navigateByUrl('/rooms', extras);
+      await vi.advanceTimersByTimeAsync(0);
+      return router;
+    }
+
+    it('opens Rooms at once while the status is still loading', async () => {
+      const router = await continueWith(
+        { kind: 'pending' },
+        { info: CONTINUE_WITHOUT_CHECK },
+      );
+      expect(router.url).toBe('/rooms');
+    });
+
+    it('still sends a device known to need verifying to the check', async () => {
+      const router = await continueWith(
+        { kind: 'required', status: 'needs-recovery' },
+        { info: CONTINUE_WITHOUT_CHECK },
+      );
+      expect(router.url).toBe('/encryption/confirm');
+    });
+
+    it('waits for the status on every other navigation', async () => {
+      const router = await continueWith({ kind: 'pending' }, {});
+      expect(router.url).toBe('/');
+    });
   });
 
   it('loads the active Account’s banner forecast before letting Rooms through', async () => {

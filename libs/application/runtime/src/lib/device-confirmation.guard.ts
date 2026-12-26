@@ -15,6 +15,7 @@ import {
   timeout,
 } from 'rxjs';
 import {
+  CONTINUE_WITHOUT_CHECK,
   DEVICE_CONFIRMATION_SETTLE_MS,
   TrustDeviceConfirmationService,
   TrustSlotForecastService,
@@ -56,7 +57,8 @@ export function showsAccountContent(url: string): boolean {
  * Settings section but Security closed while the active Account's new device still needs
  * verifying. Waits at most `DEVICE_CONFIRMATION_SETTLE_MS` for the first status read, then
  * lets the route through;
- * the session coordinator redirects if the check turns out to be required later. A
+ * the session coordinator redirects if the check turns out to be required later. A person
+ * who already waited that long on the check (`CONTINUE_WITHOUT_CHECK`) does not wait again. A
  * `required` gate is confirmed with a fresh read of that exact Account, because just after
  * an Account switch it can still reflect the previous Account's status. A failed read, or
  * one that takes longer than the settle time, lets the route through too. Meanwhile it
@@ -93,5 +95,12 @@ export function deviceConfirmationGuard(
     ),
     catchError(() => of(true)),
   );
+  if (router.currentNavigation()?.extras.info === CONTINUE_WITHOUT_CHECK) {
+    return forecastRead.pipe(
+      switchMap(() =>
+        confirmation.gate().kind === 'pending' ? of(true) : decision,
+      ),
+    );
+  }
   return forkJoin([forecastRead, decision]).pipe(map(([, result]) => result));
 }
