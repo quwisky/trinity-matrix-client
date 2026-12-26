@@ -10,6 +10,7 @@ import {
   type BatchItem,
   type BatchOutcome,
   type BatchProgress,
+  type MediaBatch,
 } from '../shared/send-media-batch';
 
 /** Adds a caption to one conversation's draft. */
@@ -28,11 +29,7 @@ export interface ComposerBatchPorts {
   /** The composer's text, which a send empties and a lost caption restores. */
   readonly text: WritableSignal<string>;
   /** Hand a batch to the owner, which performs the upload. */
-  readonly send: (event: {
-    items: readonly BatchItem[];
-    caption: string;
-    onOutcomes: (outcomes: readonly BatchOutcome[]) => void;
-  }) => void;
+  readonly send: (event: MediaBatch) => void;
   /** Post a batch caption as its own message. */
   readonly sendCaption: (event: { text: string; mentions: Mention[] }) => void;
   /** Take a delivered file out of the strip. */
@@ -176,6 +173,7 @@ export class ComposerBatchSender {
         withdrawn: withdrawals.get(item.id)?.signal,
       })),
       caption,
+      mentions,
       onOutcomes: (outcomes) =>
         this.reconcile(outcomes, caption, mentions, generation, {
           conversation: conversationAtDispatch,

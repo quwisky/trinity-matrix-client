@@ -135,22 +135,20 @@ function applyMentionPills(html: string, mentions: Mention[]): string {
 export function mediaCaptionFields(
   filename: string,
   caption: string,
+  mentions: readonly Mention[] = [],
 ): Record<string, unknown> {
   const text = caption.trim();
   if (!text) {
     return { body: filename };
   }
-  const md = renderMarkdown(text);
-  return {
-    body: text,
-    filename,
-    ...(md.formatted
-      ? { format: 'org.matrix.custom.html', formatted_body: md.html }
-      : {}),
-    // An MSC2530 caption replaces the filename as the body, so a push rule matches on it like
-    // on a plain message.
-    ...mentionsBlock([], mentionsRoom(text)),
-  };
+  // An MSC2530 caption replaces the filename as the body, so a push rule matches on it like on a
+  // plain message.
+  const { msgtype: _msgtype, ...fields } = textMessageContent(
+    text,
+    renderMarkdown(text),
+    [...mentions],
+  );
+  return { ...fields, filename };
 }
 
 /**

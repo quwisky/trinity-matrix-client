@@ -73,6 +73,7 @@ export interface ConversationThreadMedia {
   send(
     media: StagedMediaReference,
     caption: string,
+    mentions?: readonly Mention[],
   ): Observable<MediaTransferEvent>;
 }
 

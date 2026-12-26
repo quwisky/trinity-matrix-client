@@ -1661,6 +1661,24 @@ describe('ThreadViewComponent members', () => {
       expect(replyInThread).not.toHaveBeenCalled();
     });
 
+    it('hands a single file its caption and mentions', async () => {
+      const { fixture, sendMediaToThread } = await build();
+      const mentions = [{ userId: '@bob:hs', display: '@Bob' }];
+
+      fixture.componentInstance.onSendMedia({
+        items: [{ id: 'a', file: png(), media: staged('a') }],
+        caption: '@Bob look',
+        mentions,
+        onOutcomes: () => undefined,
+      });
+
+      expect(sendMediaToThread).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        '@Bob look',
+        mentions,
+      );
+    });
+
     it('clears upload progress and ignores the old batch afterwards', async () => {
       const { fixture, sendMediaToThread } = await build();
       const cmp = fixture.componentInstance;

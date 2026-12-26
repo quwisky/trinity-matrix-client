@@ -16,9 +16,8 @@ import {
   batchFailureToast,
   sendMediaBatch,
   sendViaCapability,
-  type BatchItem,
-  type BatchOutcome,
   type BatchProgress,
+  type MediaBatch,
 } from '../shared/send-media-batch';
 
 /**
@@ -154,15 +153,7 @@ export class ThreadCommands implements MessageListCommands {
   }
 
   /** The thread's half of the batch send — see `MessageSendActions.onSendMedia`. */
-  sendMedia({
-    items,
-    caption,
-    onOutcomes,
-  }: {
-    items: readonly BatchItem[];
-    caption: string;
-    onOutcomes: (outcomes: readonly BatchOutcome[]) => void;
-  }): void {
+  sendMedia({ items, caption, mentions, onOutcomes }: MediaBatch): void {
     const token = this.uploads.next();
     const reportProgress = (progress: BatchProgress | null): void => {
       if (!this.uploads.isCurrent(token)) {
@@ -187,7 +178,7 @@ export class ThreadCommands implements MessageListCommands {
           return throwError(() => new Error('thread changed mid-batch'));
         }
         return sendViaCapability(
-          pinnedThread.media.send(media, itemCaption),
+          pinnedThread.media.send(media, itemCaption, mentions),
           progress,
           (failure) => {
             if (failure === 'conversation-unavailable') abandoned++;

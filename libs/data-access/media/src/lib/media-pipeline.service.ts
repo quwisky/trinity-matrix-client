@@ -24,6 +24,7 @@ import {
   resendAtEnd,
   type EncryptedFileInfo,
   type MediaPayload,
+  type Mention,
 } from '@trinity/util/matrix';
 import { MediaService, type UploadedMedia } from './media.service';
 import type {
@@ -42,6 +43,7 @@ interface CachedUpload {
   readonly imageMetadata: ImageMetadataPolicy;
   txnId: string;
   pendingEvent: MatrixEvent | null;
+  /** The caption and its mentions the pending event was built with. */
   pendingCaption: string | null;
 }
 
@@ -246,6 +248,11 @@ export class MediaPipeline {
           cached.txnId = client.makeTxnId();
         };
 
+        const requestCaption = JSON.stringify([
+          request.caption,
+          request.mentions ?? [],
+        ]);
+
         const send = (cached: CachedUpload): void => {
           activeUpload = cached;
           forgetCancelled(cached);
@@ -255,14 +262,18 @@ export class MediaPipeline {
               inFlight();
               return;
             }
-            if (cached.pendingCaption !== request.caption) {
+            if (cached.pendingCaption !== requestCaption) {
               if (!withdraw(pending)) return;
               cached.pendingEvent = null;
               cached.pendingCaption = null;
               cached.txnId = client.makeTxnId();
             }
           }
-          const content = this.eventContent(cached.media, request.caption);
+          const content = this.eventContent(
+            cached.media,
+            request.caption,
+            request.mentions,
+          );
           const attemptEventId =
             cached.pendingEvent?.getId() ?? `~${room.roomId}:${cached.txnId}`;
           localEventId = attemptEventId;
@@ -284,7 +295,7 @@ export class MediaPipeline {
             // event if the request rejects: a retry must resend it because the Room
             // forbids adding another pending event with the same transaction id.
             cached.pendingEvent = room.findEventById(attemptEventId) ?? null;
-            if (cached.pendingEvent) cached.pendingCaption = request.caption;
+            if (cached.pendingEvent) cached.pendingCaption = requestCaption;
             return attempt;
           }).subscribe({
             next: ({ event_id }) => {
@@ -295,7 +306,7 @@ export class MediaPipeline {
                   : null;
                 cached.pendingEvent = pending?.status ? pending : null;
                 cached.pendingCaption = cached.pendingEvent
-                  ? request.caption
+                  ? requestCaption
                   : null;
                 subscriber.next({
                   kind: 'indeterminate',
@@ -314,7 +325,7 @@ export class MediaPipeline {
               if (!cached.pendingEvent && localEventId) {
                 cached.pendingEvent = room.findEventById(localEventId) ?? null;
               }
-              if (cached.pendingEvent) cached.pendingCaption = request.caption;
+              if (cached.pendingEvent) cached.pendingCaption = requestCaption;
               reject('send-rejected', true);
             },
           });
@@ -512,10 +523,14 @@ export class MediaPipeline {
       : undefined;
   }
 
-  private eventContent(media: UploadedMedia, caption: string): object {
+  private eventContent(
+    media: UploadedMedia,
+    caption: string,
+    mentions?: readonly Mention[],
+  ): object {
     return {
       msgtype: media.msgtype,
-      ...mediaCaptionFields(media.body, caption),
+      ...mediaCaptionFields(media.body, caption, mentions),
       info: media.info,
       ...(media.file ? { file: media.file } : { url: media.mxc }),
     };

@@ -159,10 +159,10 @@ export function focusedCompose(focused: Focused): ConversationCompose {
 
 export function focusedMedia(focused: Focused): ConversationMedia {
   return {
-    send: (media, caption) =>
+    send: (media, caption, mentions) =>
       defer(
         () =>
-          focused()?.media.send(media, caption) ??
+          focused()?.media.send(media, caption, mentions) ??
           of({
             kind: 'rejected' as const,
             failure: 'conversation-unavailable' as const,

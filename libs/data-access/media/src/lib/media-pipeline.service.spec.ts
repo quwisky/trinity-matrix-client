@@ -394,6 +394,30 @@ describe('MediaPipeline', () => {
     },
   );
 
+  it('sends the mentions of a caption, also when a retry adds them', async () => {
+    const { pipeline, client } = setup();
+    const staged = pipeline.stage(
+      new File([new Uint8Array([1])], 'photo.png', { type: 'image/png' }),
+    );
+    if (staged.kind !== 'staged') throw new Error('not staged');
+    const request = { key: KEY, media: staged.media, caption: '@Bob look' };
+    client.sendMessage.mockRejectedValueOnce(new Error('offline'));
+
+    await lastValueFrom(pipeline.transfer(request));
+    await lastValueFrom(
+      pipeline.transfer({
+        ...request,
+        mentions: [{ userId: '@bob:hs', display: '@Bob' }],
+      }),
+    );
+
+    expect(client.resendEvent).not.toHaveBeenCalled();
+    expect(client.sendMessage.mock.lastCall?.[1]).toMatchObject({
+      body: '@Bob look',
+      'm.mentions': { user_ids: ['@bob:hs'] },
+    });
+  });
+
   it('still sends a staged file after the view resources are released', async () => {
     const { pipeline } = setup();
     const staged = pipeline.stage(

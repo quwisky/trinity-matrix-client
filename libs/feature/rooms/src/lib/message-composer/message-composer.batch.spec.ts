@@ -16,7 +16,11 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { MockProvider } from 'ng-mocks';
 import { DraftStoreService } from '@trinity/platform-native';
 import { type ComposerSubmit } from './message-composer.component';
-import { type BatchItem, type BatchOutcome } from '../shared/send-media-batch';
+import {
+  type BatchItem,
+  type BatchOutcome,
+  type MediaBatch,
+} from '../shared/send-media-batch';
 
 describe('MessageComposerComponent — sending a batch and reconciling its outcomes', () => {
   beforeEach(() => stubObjectUrls());
@@ -371,6 +375,37 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
     cmp.submit();
 
     expect(carried?.text).toBe('over to @Alice');
+    expect(carried?.mentions).toEqual([
+      { userId: '@alice:hs', display: '@Alice' },
+    ]);
+  });
+
+  it('carries the mentions typed into the caption of a single file', async () => {
+    const { fixture, container } = await renderComposer({
+      members: [
+        {
+          userId: '@alice:hs',
+          roomDisplayName: 'Alice',
+          roomAvatarMxc: null,
+          roomInitial: 'A',
+        },
+      ],
+    });
+    const cmp = fixture.componentInstance;
+    let carried: MediaBatch | undefined;
+    cmp.submitMedia.subscribe((batch) => (carried = batch));
+    pickFiles(cmp, [png('one.png')]);
+
+    const ta = container.querySelector('textarea') as HTMLTextAreaElement;
+    ta.value = 'over to @al';
+    ta.selectionStart = ta.selectionEnd = 11;
+    cmp.onInput({ target: ta } as unknown as Event);
+    ta.selectionStart = 11;
+    cmp.menus.acceptMention();
+
+    cmp.submit();
+
+    expect(carried?.caption).toBe('over to @Alice');
     expect(carried?.mentions).toEqual([
       { userId: '@alice:hs', display: '@Alice' },
     ]);

@@ -52,9 +52,8 @@ import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directi
 import { ComposerAttachmentsService } from './composer-attachments.service';
 import { SharedFilesInbox } from '../share-target/shared-files-inbox';
 import {
-  type BatchItem,
-  type BatchOutcome,
   type BatchProgress,
+  type MediaBatch,
 } from '../shared/send-media-batch';
 import { ComposerTextField } from './composer-text-field';
 import { type KeepCaption, ComposerBatchSender } from './composer-batch-sender';
@@ -236,11 +235,7 @@ export class MessageComposerComponent {
    * progress is observable, and a signal input, written only at change detection and skipped
    * when the value is `Object.is`-equal, never sees it move.
    */
-  readonly submitMedia = output<{
-    items: readonly BatchItem[];
-    caption: string;
-    onOutcomes: (outcomes: readonly BatchOutcome[]) => void;
-  }>();
+  readonly submitMedia = output<MediaBatch>();
   readonly cancelEdit = output<void>();
   readonly cancelReply = output<void>();
   readonly editLast = output<void>();

@@ -21,6 +21,7 @@ import {
   type MediaTransferEvent,
   type StagedMediaReference,
 } from '@trinity/data-access/media';
+import type { Mention } from '@trinity/util/matrix';
 import type { RoomsTranslate } from './rooms-translator';
 
 /** One file in a batch, carrying the id the composer knows it by. */
@@ -47,6 +48,19 @@ export interface BatchOutcome {
   readonly failed: boolean;
   /** Not sent because the person took it back, which is not a failure. */
   readonly withdrawn?: true;
+}
+
+/** Files going out together, as the composer hands them to its host. */
+export interface MediaBatch {
+  readonly items: readonly BatchItem[];
+  readonly caption: string;
+  /** Who the caption mentions. */
+  readonly mentions?: readonly Mention[];
+  /**
+   * Tells the composer which files failed, so they stay staged, and lets it send again. The host
+   * MUST call it when the batch settles.
+   */
+  readonly onOutcomes: (outcomes: readonly BatchOutcome[]) => void;
 }
 
 type MediaTransferPhase = Extract<

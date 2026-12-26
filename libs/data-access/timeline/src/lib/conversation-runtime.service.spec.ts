@@ -1084,13 +1084,15 @@ describe('ConversationRuntime', () => {
       previewUrl: null,
     }) as StagedMediaReference;
 
-    const command = handle.media.send(media, 'classified');
+    const mentions = [{ userId: '@bob:example.org', display: '@Bob' }];
+    const command = handle.media.send(media, 'classified', mentions);
     expect(mediaPipeline.transfer).not.toHaveBeenCalled();
     const outcome = firstValueFrom(command);
     expect(mediaPipeline.transfer).toHaveBeenCalledWith({
       key: handle.key,
       media,
       caption: 'classified',
+      mentions,
       imageMetadata: 'strip',
     });
     mediaEvents.next({ kind: 'sent', eventId: '$media' });
@@ -1499,13 +1501,17 @@ describe('ConversationRuntime', () => {
       previewUrl: null,
     }) as StagedMediaReference;
 
-    const subscription = thread.media.send(staged, 'caption').subscribe();
+    const mentions = [{ userId: '@bob:example.org', display: '@Bob' }];
+    const subscription = thread.media
+      .send(staged, 'caption', mentions)
+      .subscribe();
 
     expect(mediaPipeline.transfer).toHaveBeenCalledWith({
       key: conversation.key,
       threadRootId: '$root',
       media: staged,
       caption: 'caption',
+      mentions,
       imageMetadata: 'strip',
     });
     subscription.unsubscribe();

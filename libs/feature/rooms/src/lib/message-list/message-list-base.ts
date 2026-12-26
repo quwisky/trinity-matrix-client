@@ -48,9 +48,8 @@ import { MessageRowModel, newestMessageReaders } from './message-row-model';
 import { TrnFileDropDirective } from '../shared/file-drop.directive';
 import { delayedBusy } from '@trinity/util/ui';
 import {
-  type BatchItem,
-  type BatchOutcome,
   type BatchProgress,
+  type MediaBatch,
 } from '../shared/send-media-batch';
 import {
   buildRowCapsMap,
@@ -277,11 +276,7 @@ export abstract class MessageListBase {
    * Send a batch of staged attachments. The sender MUST call `onOutcomes`: it lets the composer
    * keep failed items staged and also releases the one-at-a-time send latch.
    */
-  readonly sendMedia = output<{
-    items: readonly BatchItem[];
-    caption: string;
-    onOutcomes: (outcomes: readonly BatchOutcome[]) => void;
-  }>();
+  readonly sendMedia = output<MediaBatch>();
   readonly retry = output<string>();
   readonly cancelSend = output<string>();
   /** Put a failed message back into the composer. */

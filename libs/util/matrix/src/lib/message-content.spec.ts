@@ -257,6 +257,31 @@ describe('slashCommandContent', () => {
     );
   });
 
+  it.each([
+    [
+      '/shrug sorry @Bob',
+      `sorry <a href="https://matrix.to/#/@bob:hs">@Bob</a> ¯\\_(ツ)_/¯`,
+    ],
+    [
+      '/plain **hi** @Bob',
+      `**hi** <a href="https://matrix.to/#/@bob:hs">@Bob</a>`,
+    ],
+    [
+      '/spoiler @Bob did it',
+      `<span data-mx-spoiler=""><a href="https://matrix.to/#/@bob:hs">@Bob</a> did it</span>`,
+    ],
+  ])('notifies who is mentioned in %s', (text, html) => {
+    expect(
+      slashCommandContent(text, renderMarkdown, [
+        { userId: '@bob:hs', display: '@Bob' },
+      ]),
+    ).toMatchObject({
+      msgtype: 'm.text',
+      formatted_body: html,
+      'm.mentions': { user_ids: ['@bob:hs'] },
+    });
+  });
+
   it('returns null for a non-command (send it literally)', () => {
     expect(slashCommandContent('just a message', render)).toBeNull();
   });
@@ -301,6 +326,22 @@ describe('mediaCaptionFields', () => {
     expect(fields['filename']).toBe('pic.png');
     expect(fields['format']).toBe('org.matrix.custom.html');
     expect(fields['formatted_body']).toContain('<strong>bold</strong>');
+  });
+
+  it('notifies who is mentioned in a caption and shows them as a pill', () => {
+    expect(
+      mediaCaptionFields('pic.png', '@Bob look at this', [
+        { userId: '@bob:hs', display: '@Bob' },
+      ]),
+    ).toEqual({
+      body: '@Bob look at this',
+      filename: 'pic.png',
+      format: 'org.matrix.custom.html',
+      formatted_body: expect.stringContaining(
+        '<a href="https://matrix.to/#/@bob:hs">@Bob</a> look at this',
+      ),
+      'm.mentions': { user_ids: ['@bob:hs'] },
+    });
   });
 
   it('omits format for a caption with no markdown formatting', () => {

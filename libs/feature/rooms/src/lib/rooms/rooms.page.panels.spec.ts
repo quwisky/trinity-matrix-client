@@ -990,7 +990,7 @@ describe('RoomsPage panels, pins and media', () => {
     expect(shell.messages.uploadProgress()).toBeNull();
   });
 
-  it('hands a single file its caption, and a batch none', () => {
+  it('hands a single file its caption and mentions, and a batch no caption', () => {
     // Every other host fixture sends `caption: ''`, so nothing checked that the caption
     // survives the host at all — and a caption swallowed here is destroyed outright, since
     // the composer emptied the box at dispatch and only restores it when NOTHING landed.
@@ -1000,10 +1000,14 @@ describe('RoomsPage panels, pins and media', () => {
 
     shell.messages.onSendMedia({
       items: [item('a')],
-      caption: "here's the receipt",
+      caption: "@Bob here's the receipt",
+      mentions: [{ userId: '@bob:hs', display: '@Bob' }],
       onOutcomes: () => undefined,
     });
-    expect(mediaSend.mock.calls[0]?.[1]).toBe("here's the receipt");
+    expect(mediaSend.mock.calls[0]?.slice(1)).toEqual([
+      "@Bob here's the receipt",
+      [{ userId: '@bob:hs', display: '@Bob' }],
+    ]);
 
     mediaSend.mockClear();
     shell.messages.onSendMedia({

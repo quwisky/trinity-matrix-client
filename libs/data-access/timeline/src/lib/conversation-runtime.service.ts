@@ -36,6 +36,7 @@ import {
   type ConversationMessageOutcome,
   type ConversationMessages,
 } from './conversation-messages';
+import type { Mention } from '@trinity/util/matrix';
 import type { ConversationThreads } from './conversation-threads';
 import { isEditableMessage } from './message-presentation';
 import type {
@@ -92,6 +93,7 @@ export interface ConversationMedia {
   send(
     media: StagedMediaReference,
     caption: string,
+    mentions?: readonly Mention[],
   ): Observable<MediaTransferEvent>;
 }
 
@@ -621,12 +623,17 @@ export class ConversationRuntime {
       compose: composeController.compose,
       messages,
       media: Object.freeze({
-        send: (media: StagedMediaReference, caption: string) =>
+        send: (
+          media: StagedMediaReference,
+          caption: string,
+          mentions?: readonly Mention[],
+        ) =>
           defer(() =>
             this.transferMedia({
               key: immutableKey,
               media,
               caption,
+              mentions,
             }),
           ),
       }),
