@@ -14,6 +14,16 @@ export class ReauthAccountMismatchError extends Error {
   }
 }
 
+/** The Matrix ID the person typed belongs to another server, so nothing was sent to this one. */
+export class AccountNotOnServerError extends Error {
+  constructor(
+    readonly userId: string,
+    readonly serverName: string,
+  ) {
+    super(`${userId} is not an account on ${serverName}.`);
+  }
+}
+
 const UNACCEPTABLE_ACCOUNT_MESSAGES = {
   malformed: () =>
     "The server returned an account Trinity can't use. Nothing was saved.",

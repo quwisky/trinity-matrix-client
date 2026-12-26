@@ -1,4 +1,5 @@
 import {
+  AccountNotOnServerError,
   NewDeviceSignInCancelledError,
   ReauthAccountMismatchError,
   UnacceptableAccountError,
@@ -64,6 +65,12 @@ export function knownSignInError(error: unknown): AuthMessage | null {
         actualUserId: error.actualUserId,
         expectedUserId: error.expectedUserId,
       },
+    };
+  }
+  if (error instanceof AccountNotOnServerError) {
+    return {
+      key: 'auth.account.notOnServer',
+      params: { userId: error.userId, serverName: error.serverName },
     };
   }
   if (error instanceof UnacceptableAccountError) {

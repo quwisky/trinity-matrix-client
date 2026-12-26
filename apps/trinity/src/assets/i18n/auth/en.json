@@ -3,6 +3,7 @@
     "reauthMismatch": "The server signed you in as {actualUserId}, not {expectedUserId}. Sign in to that account instead.",
     "unusable": "The server returned an account Trinity can't use. Nothing was saved.",
     "otherServer": "The server signed you in as {userId}, an account on a different server. Sign in through that account's own server instead.",
+    "notOnServer": "{userId} is not an account on {serverName}. Your password was not sent. Go back and enter that account’s own server.",
     "unconfirmed": "Trinity couldn't confirm that {userId} belongs to this server. Try again later, or sign in through that account's own server.",
     "newDeviceCancelled": "Sign-in cancelled. {userId} stays on this device with its keys.",
     "nothingStored": "Sign-in cancelled. Nothing was stored on this device.",

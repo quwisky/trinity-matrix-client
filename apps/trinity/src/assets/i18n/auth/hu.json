@@ -3,6 +3,7 @@
     "reauthMismatch": "A kiszolgáló nem ezzel a fiókkal léptetett be: {expectedUserId}, hanem ezzel: {actualUserId}. Inkább abba a fiókba jelentkezz be.",
     "unusable": "A kiszolgáló olyan fiókot adott vissza, amelyet a Trinity nem tud használni. Semmi sem lett elmentve.",
     "otherServer": "A kiszolgáló ezzel a fiókkal léptetett be: {userId}, amely egy másik kiszolgálón van. Inkább a fiók saját kiszolgálóján keresztül jelentkezz be.",
+    "notOnServer": "Ez a fiók nem ezen a kiszolgálón van ({serverName}): {userId}. A jelszavadat nem küldtük el. Lépj vissza, és add meg a fiók saját kiszolgálóját.",
     "unconfirmed": "A Trinity nem tudta megerősíteni, hogy ez a fiók ehhez a kiszolgálóhoz tartozik: {userId}. Próbáld újra később, vagy jelentkezz be a fiók saját kiszolgálóján keresztül.",
     "newDeviceCancelled": "A bejelentkezés megszakítva. Ez a fiók a kulcsaival együtt az eszközön marad: {userId}.",
     "nothingStored": "A bejelentkezés megszakítva. Semmi sem lett eltárolva ezen az eszközön.",
