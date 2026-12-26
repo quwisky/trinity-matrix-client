@@ -2474,11 +2474,10 @@ describe('MatrixClientService', () => {
     });
   });
 
-  describe('wiping an account that has no live client', () => {
-    // L2. remove() is documented as "stop it + wipe its stores", and the account with
-    // nothing to stop — soft-logged-out, or a failed background warm-up — is exactly the
-    // one whose crypto store would be orphaned: logout deletes the registry record that
-    // carries its cryptoPrefix moments later, and then nothing can name the store.
+  describe('wiping an account by database name', () => {
+    // An account with nothing to stop (soft-logged-out, or a failed background warm-up) still
+    // has a crypto store: removing the account deletes the registry record that carries its
+    // cryptoPrefix moments later, and then nothing can name the store.
 
     /** A minimal IDBFactory that records deletes and reports each as a success. */
     function fakeIndexedDb(deleted: string[]) {
@@ -2516,6 +2515,20 @@ describe('MatrixClientService', () => {
         'trinity-crypto:@ghost:hs::matrix-sdk-crypto-meta',
         slidingSyncSnapshotDbName('@ghost:hs'),
       ]);
+    });
+
+    it('deletes the sync cache of a live account whose store no longer reaches it', async () => {
+      // A store whose worker died continues in memory, so clearStores() deletes nothing on disk.
+      const deleted: string[] = [];
+      vi.stubGlobal('indexedDB', fakeIndexedDb(deleted));
+      const client = fakeClient();
+      const { svc } = setup(client);
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      await firstValueFrom(svc.remove(SESSION.userId));
+
+      expect(client.clearStores).toHaveBeenCalledOnce();
+      expect(deleted).toContain('matrix-js-sdk:trinity-sync:@me:hs');
     });
 
     it('leaves the SDK-default crypto pair alone when no record names it', async () => {

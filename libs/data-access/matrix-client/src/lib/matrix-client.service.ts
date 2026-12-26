@@ -1597,6 +1597,7 @@ export class MatrixClientService {
       const native = deleteNativeCryptoStore(account);
       // Its pending writes are moot: the database goes.
       account.snapshotStore?.close();
+      const idb = globalThis.indexedDB;
       this.trackWipe(
         userId,
         Promise.all([
@@ -1604,6 +1605,10 @@ export class MatrixClientService {
             .clearStores({ cryptoDatabasePrefix: account.cryptoPrefix })
             .catch(() => undefined),
           native,
+          // By name too: a store whose worker died continues in memory and clears only that.
+          typeof idb === 'undefined'
+            ? null
+            : deleteDatabase(idb, syncStoreIndexedDbName(userId)),
           deleteSnapshotDatabase(userId),
         ]).finally(() => this.closeStore(store)),
       );
