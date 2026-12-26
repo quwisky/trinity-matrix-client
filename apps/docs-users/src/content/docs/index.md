@@ -59,6 +59,8 @@ chmod +x Trinity-0.8.0.AppImage
 Trinity keeps your sign-in and encryption keys in your desktop's keyring (GNOME Keyring or
 KWallet). Without one, it asks before signing in, because it would have to store them
 unprotected on disk, and Security settings warns about it for as long as that lasts.
+If the keyring is locked when Trinity starts, Trinity says so: unlock it, then choose
+**Restart Trinity**. Your account and its keys stay on the device.
 
 ## Desktop updates {#updates}
 

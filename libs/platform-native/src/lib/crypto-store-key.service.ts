@@ -49,12 +49,7 @@ export class CryptoStoreKeyService {
    */
   async create(cryptoPrefix: string): Promise<Uint8Array> {
     const existing = await this.secure.read(STORE_KEY_PREFIX + cryptoPrefix);
-    // Plain storage stands in for a missing keychain and reports an absent key as
-    // unavailable; it never writes to the keychain, so it cannot replace a key held there.
-    if (
-      existing.kind === 'present' ||
-      (existing.kind === 'unavailable' && (await this.secure.isSecure()))
-    ) {
+    if (existing.kind !== 'absent') {
       throw new Error(`The crypto store ${cryptoPrefix} already has a key.`);
     }
     const key = crypto.getRandomValues(new Uint8Array(STORE_KEY_BYTES));
