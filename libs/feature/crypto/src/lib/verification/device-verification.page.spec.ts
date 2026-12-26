@@ -53,7 +53,7 @@ async function renderPage(
     userTrust?: WritableSignal<UserTrust | null>;
     canSignUsers?: boolean | null;
     verifyBlock?: VerifyBlock | null;
-    verified?: boolean;
+    verified?: boolean | null;
     devices?: Observable<DeviceInfo[]>;
   } = {},
 ) {
@@ -68,6 +68,7 @@ async function renderPage(
     verified = false,
     devices = of([]),
   } = options;
+  const thisDeviceVerified = signal(verified);
   const close = vi.fn();
   const result = await render(DeviceVerificationPage, {
     inputs: {
@@ -83,7 +84,11 @@ async function renderPage(
         status: signal(status),
         canSignUsers: signal(canSignUsers),
         verifyBlock: signal(verifyBlock),
-        thisDeviceVerified: signal(verified),
+        thisDeviceVerified,
+        refresh: () => {
+          thisDeviceVerified.set(true);
+          return of(undefined);
+        },
         activeAccountId: signal<string | null>('@me:hs'),
       }),
       MockProvider(TrustDevicesService, { list: () => devices }),
@@ -203,6 +208,19 @@ describe('DeviceVerificationPage', () => {
       fireEvent.click(choices[1]);
 
       expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith('TV');
+    });
+
+    it('first reads whether this device is verified when that is not known yet', async () => {
+      const { svc, container } = await renderPage(signal(null), {
+        verified: null,
+        devices: of([PHONE, TABLET]),
+      });
+
+      fireEvent.click(button(container, 'Start verification'));
+
+      expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith(
+        'TABLET',
+      );
     });
 
     it('sends nothing when the sessions cannot be read', async () => {

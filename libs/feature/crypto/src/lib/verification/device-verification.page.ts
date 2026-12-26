@@ -24,7 +24,7 @@ import {
   TrnDialogRef,
   TrnDialogShellComponent,
 } from '@trinity/components/overlay';
-import { EMPTY, Observable, switchMap } from 'rxjs';
+import { EMPTY, Observable, of, switchMap } from 'rxjs';
 import {
   MANAGE_IDENTITY,
   TrustDevicesService,
@@ -201,26 +201,18 @@ export class DeviceVerificationPage {
 
   /** A verified device asks an unverified session; any other asks whoever can verify it. */
   start(): void {
-    if (!this.trust.thisDeviceVerified()) {
-      this.run(this.verification.startSelfVerification());
-      return;
-    }
+    // Just after a page load this device's own state may not have been read yet.
+    const known =
+      this.trust.thisDeviceVerified() === null
+        ? this.trust.refresh()
+        : of(undefined);
     this.run(
-      this.devices.list().pipe(
-        switchMap((devices) => {
-          const unverified = devices.filter((device) => !device.isVerified);
-          if (unverified.length > 1) {
-            this.sessions.set(
-              unverified.map(({ id, displayName }) => ({
-                id,
-                shownId: displayText(id),
-                name: displayName === id ? null : displayText(displayName),
-              })),
-            );
-            return EMPTY;
-          }
-          return this.verification.startSelfVerification(unverified[0]?.id);
-        }),
+      known.pipe(
+        switchMap(() =>
+          this.trust.thisDeviceVerified()
+            ? this.startWithUnverifiedSession()
+            : this.verification.startSelfVerification(),
+        ),
       ),
     );
   }
@@ -383,6 +375,25 @@ export class DeviceVerificationPage {
     void this.router.navigateByUrl(resolveInternalReturnTo(returnTo), {
       replaceUrl: true,
     });
+  }
+
+  private startWithUnverifiedSession(): Observable<void> {
+    return this.devices.list().pipe(
+      switchMap((devices) => {
+        const unverified = devices.filter((device) => !device.isVerified);
+        if (unverified.length > 1) {
+          this.sessions.set(
+            unverified.map(({ id, displayName }) => ({
+              id,
+              shownId: displayText(id),
+              name: displayName === id ? null : displayText(displayName),
+            })),
+          );
+          return EMPTY;
+        }
+        return this.verification.startSelfVerification(unverified[0]?.id);
+      }),
+    );
   }
 
   private run(action: Observable<void>): void {
