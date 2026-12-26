@@ -237,6 +237,29 @@ describe('renderMaths (real KaTeX)', () => {
     expect(fragment.querySelector('[style]')).not.toBeNull();
   });
 
+  it.each([
+    '\\def\\a{x}\\a',
+    '\\gdef\\a{x}\\a',
+    '\\edef\\a{x}\\a',
+    '\\xdef\\a{x}\\a',
+    '\\global\\def\\a{x}\\a',
+    '\\let\\a=x\\a',
+    '\\futurelet\\a xx',
+    '\\newcommand{\\a}{x}\\a',
+    '\\renewcommand{\\vec}{x}\\vec',
+    '\\providecommand{\\a}{x}\\a',
+  ])('shows the source for %s, which defines a macro', (latex) => {
+    // One long macro used under the expansion limit is minutes of work on the main thread.
+    expect(renderMaths(latex, false).kind).toBe('source');
+  });
+
+  it.each(['a\\\\def', '\\text{let}', '\\left(x\\right)'])(
+    'renders %s, which defines nothing',
+    (latex) => {
+      expect(renderMaths(latex, true).kind).toBe('rendered');
+    },
+  );
+
   it('shows the source for a macro expansion bomb', () => {
     const bomb =
       '\\def\\a{\\b\\b}\\def\\b{\\c\\c}\\def\\c{\\d\\d}\\def\\d{\\e\\e}' +
@@ -316,17 +339,6 @@ describe('renderMaths (real KaTeX)', () => {
 
   it('shows the source for LaTeX KaTeX cannot parse', () => {
     expect(renderMaths('\\frac{1}{', false).kind).toBe('source');
-  });
-
-  it('does not let a \\gdef leak into the next expression', () => {
-    renderMaths('\\gdef\\leak{42}\\leak', false);
-
-    // An undefined macro renders as red command text (throwOnError: false), not as an error
-    // node, so check what the next expression shows: never the leaked definition.
-    const next = renderMaths('\\leak', false);
-    expect(
-      next.kind === 'rendered' ? next.fragment.textContent : '',
-    ).not.toContain('42');
   });
 
   it.each([
