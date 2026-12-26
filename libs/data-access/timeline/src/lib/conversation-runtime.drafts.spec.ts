@@ -395,6 +395,72 @@ describe('ConversationRuntime', () => {
       expect(held.compose.draft()).toBe('caption');
     });
 
+    it.each([
+      ['succeeds', { kind: 'accepted', eventId: '$sent' }],
+      ['is queued offline', { kind: 'queued' }],
+      ['leaves a failed message', { kind: 'failed' }],
+    ] as const)(
+      'ends a reply when its send %s, keeping what was typed meanwhile as a new message',
+      async (_case, delivery) => {
+        const { runtime, sender, sends } = setup(2, undefined, [
+          message('$target'),
+        ]);
+        const held = runtime.focus(KEY);
+        held.messages.beginReply('$target');
+        held.compose.setDraft('reply');
+        const outcome = firstValueFrom(held.compose.submit());
+
+        held.compose.setDraft('next message');
+        sends.next(delivery);
+        await outcome;
+
+        expect(held.compose.intent()).toEqual({ kind: 'message' });
+        expect(held.compose.draft()).toBe('next message');
+        held.compose.submit().subscribe();
+        expect(sender.send).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            body: 'next message',
+            intent: { kind: 'message' },
+          }),
+        );
+      },
+    );
+
+    it('keeps a reply to the same message that was started while one is sent', async () => {
+      const { runtime, sends } = setup(2, undefined, [message('$target')]);
+      const held = runtime.focus(KEY);
+      held.messages.beginReply('$target');
+      held.compose.setDraft('reply');
+      const outcome = firstValueFrom(held.compose.submit());
+
+      held.messages.beginReply('$target');
+      sends.next({ kind: 'accepted', eventId: '$sent' });
+      await outcome;
+
+      expect(held.compose.intent()).toEqual({
+        kind: 'reply',
+        eventId: '$target',
+      });
+    });
+
+    it('keeps an edit open whose text changed while it was saved', async () => {
+      const { runtime, sends } = setup(2, undefined, [message('$target')]);
+      const held = runtime.focus(KEY);
+      held.messages.beginEdit('$target', 'original');
+      held.compose.setDraft('edited');
+      const outcome = firstValueFrom(held.compose.submit());
+
+      held.compose.setDraft('edited again');
+      sends.next({ kind: 'accepted', eventId: '$sent' });
+      await outcome;
+
+      expect(held.compose.intent()).toEqual({
+        kind: 'edit',
+        eventId: '$target',
+      });
+      expect(held.compose.draft()).toBe('edited again');
+    });
+
     it('does not keep an edit open after it is saved', async () => {
       const { runtime, sends } = setup(2, undefined, [message('$target')]);
       const held = runtime.focus(KEY);

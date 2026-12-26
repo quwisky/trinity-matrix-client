@@ -191,6 +191,16 @@ export class ConversationComposeController {
     this.finishIntent();
   }
 
+  /**
+   * End the reply or edit that was sent, unless another has begun since. Text typed since goes on
+   * as a new message; in an edit it is part of that message, so the edit stays open.
+   */
+  private finishSent(sent: ConversationComposeIntent, draft: string): void {
+    if (this.intentState() !== sent) return;
+    if (sent.kind === 'edit' && this.editDraftState() !== draft) return;
+    this.finishIntent();
+  }
+
   private finishIntent(): void {
     this.editDraftState.set('');
     this.intentState.set(MESSAGE_INTENT);
@@ -255,10 +265,10 @@ export class ConversationComposeController {
               settled = true;
               if (outcome.kind === 'failed') {
                 // Its failed echo holds the text and the reply now, not this draft.
-                if (this.revision === revision) this.finishIntent();
+                this.finishSent(intent, draft);
                 subscriber.next(this.rejected('send-rejected', true));
               } else if (outcome.kind !== 'rejected') {
-                if (this.revision === revision) this.finishIntent();
+                this.finishSent(intent, draft);
                 subscriber.next(
                   outcome.kind === 'queued'
                     ? outcome
