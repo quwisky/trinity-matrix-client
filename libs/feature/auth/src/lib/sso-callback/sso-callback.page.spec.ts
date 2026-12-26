@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, type ParamMap } from '@angular/router';
-import { render } from '@trinity/testing';
+import { render, screen } from '@trinity/testing';
 import {
   ReauthAccountMismatchError,
   AuthService,
@@ -15,7 +15,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { KeyedError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
-import { from, of, throwError } from 'rxjs';
+import { NEVER, from, of, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 import {
   SsoCallbackPage,
@@ -285,6 +285,30 @@ describe('SsoCallbackPage', () => {
         replaceUrl: true,
       });
     });
+  });
+
+  it('says a page opened without a sign-in answer has nothing to complete', async () => {
+    const { cmp } = await renderPage({ auth: {} });
+
+    expect(cmp.error()).toBe(
+      'This sign-in could not be completed. Please sign in again.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Back to sign in' }),
+    ).toBeTruthy();
+  });
+
+  it('offers no way back while the exchange runs', async () => {
+    await renderPage({
+      auth: { completeSsoLogin: vi.fn(() => NEVER) },
+      paramsSequence: [
+        { loginToken: 't', sso_state: 'other' },
+        { loginToken: 't', sso_state: 's' },
+      ],
+      ssoStash: { state: 's', baseUrl: 'https://hs' },
+    });
+
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('renders its page title as the first and only heading', async () => {
@@ -661,6 +685,9 @@ describe('SsoCallbackPage', () => {
         vi.advanceTimersByTime(UNMATCHED_CALLBACK_WAIT_MS * 10);
 
         expect(cmp.error()).toBeNull();
+        expect(
+          screen.getByRole('button', { name: 'Back to sign in' }),
+        ).toBeTruthy();
       } finally {
         vi.useRealTimers();
       }
