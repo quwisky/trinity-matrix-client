@@ -632,7 +632,8 @@ Messages this device cannot decrypt are exported marked as undecryptable; Trinit
 a few seconds for their keys, as those from your key backup arrive after the messages. A
 deleted event in an encrypted room is marked as a deleted event, because nothing left of it
 says whether it was a message, a reaction or an edit; it does not count toward a number of
-newest messages. Reactions, attachments and notices such as someone joining are not
+newest messages. A message that carries a warning mark in the conversation, such as **Not
+encrypted**, carries the same warning in the file. Reactions, attachments and notices such as someone joining are not
 exported; a photo or file appears by its name only, without its address or key. One export
 holds up to 50,000 messages, counted back from the newest.
 

@@ -10,7 +10,13 @@ import {
   unencryptedMarkFor,
   validReplacement,
 } from '@trinity/util/matrix';
-import { shownContent, shownSubject, showsEdit } from './shields';
+import {
+  shieldKey,
+  shownContent,
+  shownShield,
+  shownSubject,
+  showsEdit,
+} from './shields';
 
 /**
  * Each content object's JSON, kept while the object lives, so a row re-checked for another
@@ -145,7 +151,7 @@ function receiptSignature(
  * Signature of a reply's quoted target for {@link eventRevision}: empty when the event
  * isn't a reply, `'n'` while the target isn't loaded, else its redaction, body and the
  * quoted sender's resolved name + avatar, so the preview re-projects when the quoted
- * member's profile arrives late (lazy loading), and the not-encrypted mark its text carries.
+ * member's profile arrives late (lazy loading), and the mark its text carries.
  */
 function replyTargetSignature(
   room: Room,
@@ -171,6 +177,7 @@ function replyTargetSignature(
     (!target.isRedacted() &&
       unencryptedMarkFor(room, roomEncrypted)(target, shownSubject(target))) ||
       '',
+    shieldKey(shownShield(shownSubject(target))),
   ].join('\x02');
 }
 

@@ -11,7 +11,11 @@ import {
 } from 'matrix-js-sdk';
 import { Observable, defer, throwError } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { isDisplayableMessage, validReplacement } from '@trinity/util/matrix';
+import {
+  RoomEncryptionFlags,
+  isDisplayableMessage,
+  validReplacement,
+} from '@trinity/util/matrix';
 import type { ConversationKey } from './conversation-messages';
 import {
   decryptBundledEdits,
@@ -21,6 +25,8 @@ import {
   keepNewer,
   type HistoryEvents,
 } from './history-pages';
+import type { MessageShield } from './message-presentation';
+import { checkShields, rowShieldFor } from './shields';
 
 /**
  * The most messages one export holds: they are all in memory until the file is written. A
@@ -71,6 +77,8 @@ export interface ExportedMessage {
    * no relation; a thread's fallback reply is not an answer and is left out.
    */
   readonly replyTo?: string;
+  /** The warning mark of its timeline row; null for none, or when `content` is. */
+  readonly shield: MessageShield | null;
 }
 
 export type ExportStep =
@@ -113,6 +121,7 @@ function withoutMediaSources(value: unknown, depth = 0): unknown {
 
 function exportedMessage(
   room: Room,
+  roomEncrypted: boolean,
   event: MatrixEvent,
   edit: MatrixEvent | undefined,
 ): ExportedMessage | null {
@@ -136,6 +145,7 @@ function exportedMessage(
           ? 'deleted-event'
           : 'redacted',
       content: null,
+      shield: null,
     };
   }
   const replacement =
@@ -155,6 +165,7 @@ function exportedMessage(
         ? replacement.getOriginalContent()['m.new_content']
         : event.getOriginalContent(),
     ) as Record<string, unknown>,
+    shield: rowShieldFor(room, roomEncrypted)(event, replacement ?? event),
   };
 }
 
@@ -252,6 +263,9 @@ export function exportHistory(
     const since = range.kind === 'since' ? range.ts : -Infinity;
     const cancelled = (): boolean => subscriber.closed;
     const read = async (): Promise<void> => {
+      const encryption = new RoomEncryptionFlags();
+      await encryption.refresh(client.getCrypto?.(), room.roomId);
+      const roomEncrypted = encryption.isEncrypted(room);
       /** Newest first. An event is held while it, or an edit of it, may still decrypt. */
       const slots: (ExportedMessage | MatrixEvent)[] = [];
       /** Edits met before the message they replace, by that message's id. */
@@ -271,6 +285,7 @@ export function exportHistory(
           cancelled,
         );
         await decryptBundledEdits(client, page.events);
+        await checkShields(client, page.events);
         if (cancelled()) return;
         // Timestamps are each server's own, so one old one does not mean the range is over.
         pastStart =
@@ -301,7 +316,12 @@ export function exportHistory(
             counted++;
             continue;
           }
-          const message = exportedMessage(room, event, edits.get(id));
+          const message = exportedMessage(
+            room,
+            roomEncrypted,
+            event,
+            edits.get(id),
+          );
           edits.delete(id);
           if (!message) continue;
           slots.push(message);
@@ -329,6 +349,7 @@ export function exportHistory(
           ),
         ),
       );
+      await checkShields(client, [...held, ...undecryptedEdits]);
       if (cancelled()) return;
       for (const edit of undecryptedEdits) {
         if (!edit.isDecryptionFailure()) keepNewer(edits, edit);
@@ -336,7 +357,12 @@ export function exportHistory(
       const messages = slots
         .map((slot) =>
           slot instanceof MatrixEvent
-            ? exportedMessage(room, slot, edits.get(slot.getId() ?? ''))
+            ? exportedMessage(
+                room,
+                roomEncrypted,
+                slot,
+                edits.get(slot.getId() ?? ''),
+              )
             : slot,
         )
         .filter((message): message is ExportedMessage => message !== null);

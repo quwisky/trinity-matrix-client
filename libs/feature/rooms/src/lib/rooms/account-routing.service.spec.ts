@@ -455,6 +455,7 @@ describe('AccountRoutingService.openInboxRow', () => {
     roomId: '!r:hs',
     eventId: '$e',
     threadRootId: null,
+    origin: null,
   };
   const listedRoom = {
     id: '!r:hs',

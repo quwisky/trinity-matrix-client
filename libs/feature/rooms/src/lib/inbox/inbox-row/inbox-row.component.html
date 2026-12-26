@@ -28,6 +28,9 @@
         r.preview.kind !== 'text' && r.preview.kind !== 'call'
       "
     >
+      @if (shield(); as mark) {
+        <trn-unencrypted-mark [shield]="mark" />&ngsp;
+      }
       @if (r.senderName; as sender) {
         <span class="row__sender" dir="auto">{{ sender }}:</span>&ngsp;
       }

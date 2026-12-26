@@ -16,9 +16,9 @@ import {
   KeyedError,
 } from '@trinity/util/matrix';
 import type { MessageShield } from './message-presentation';
-import { unencryptedShieldFor } from './shields';
+import { checkShields, rowShieldFor } from './shields';
 
-/** One version of a message, with the unencrypted mark for its own text. */
+/** One version of a message, with the mark for its own text. */
 export interface EditRevisionView extends MessageRevisionView {
   shield: MessageShield | null;
 }
@@ -117,8 +117,9 @@ export class EditHistoryService {
     const room = client.getRoom(roomId);
     const encryption = new RoomEncryptionFlags();
     await encryption.refresh(client.getCrypto?.(), roomId);
-    const unencryptedShield = room
-      ? unencryptedShieldFor(room, encryption.isEncrypted(room))
+    await checkShields(client, [original, ...edits]);
+    const rowShield = room
+      ? rowShieldFor(room, encryption.isEncrypted(room))
       : () => null;
     const sources = new Map<string, MatrixEvent>();
     for (const event of [original, ...edits]) {
@@ -133,7 +134,7 @@ export class EditHistoryService {
       ).map((revision) => {
         const source = sources.get(revision.id);
         // Each version is judged by its own encryption, not the message's latest edit.
-        const shield = source ? unencryptedShield(source, source) : null;
+        const shield = source ? rowShield(source, source) : null;
         return { ...revision, shield };
       }),
       truncated: !!from,

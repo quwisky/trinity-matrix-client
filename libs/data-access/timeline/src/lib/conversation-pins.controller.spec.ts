@@ -23,6 +23,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 function setup({
   roomEncrypted = false,
+  firstIsState = false,
   first = { body: 'First pinned message' } as Record<string, unknown>,
 } = {}) {
   let pinned: unknown = ['$one'];
@@ -37,7 +38,7 @@ function setup({
         isDecryptionFailure: () => false,
         isRedacted: () => false,
         isEncrypted: () => false,
-        isState: () => false,
+        isState: () => firstIsState,
         replacingEvent: () => null,
         status: null,
       },
@@ -52,6 +53,7 @@ function setup({
         getTs: () => 20,
         isDecryptionFailure: () => false,
         isRedacted: () => false,
+        isState: () => false,
       },
     ],
   ]);
@@ -104,6 +106,7 @@ function setup({
       isEncrypted: () => encrypted,
       isDecryptionFailure: () => false,
       isRedacted: () => raw['redacted'] === true,
+      isState: () => false,
       decrypt: () => {
         clear = { body: raw['clear_body'] };
       },
@@ -200,6 +203,12 @@ describe('ConversationPinsController', () => {
         reasonKey: 'timeline.shield.unencrypted.reason',
       },
     });
+  });
+
+  it('lists no pinned state event, which is never shown as a message', () => {
+    const { controller } = setup({ roomEncrypted: true, firstIsState: true });
+
+    expect(controller.messages()).toEqual([]);
   });
 
   it('reconciles remote state and late timeline resolution from the SDK', async () => {

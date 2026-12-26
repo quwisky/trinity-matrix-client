@@ -55,6 +55,7 @@ describe('per-message authenticity shields', () => {
     const room = {
       roomId: '!r:hs',
       hasEncryptionStateEvent: () => roomEncrypted,
+      getThreads: () => [],
       loadMembersIfNeeded: () => Promise.resolve(true),
       getLiveTimeline: () => ({
         getEvents: () => events,

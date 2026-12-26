@@ -57,6 +57,7 @@ describe('exportHistory', () => {
     expect(done.truncated).toBe(false);
     expect(done.messages[0]).toEqual({
       eventId: '$m1',
+      shield: null,
       sender: '@alice:hs',
       senderName: 'Alice',
       ts: 10,

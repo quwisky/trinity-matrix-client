@@ -502,9 +502,12 @@ export function exportAsHtml(
         // The user ID and time first, as in the text format: the name is the sender's own
         // choice, and could imitate what follows it.
         const name = shownName(message);
+        const warning = message.shield
+          ? note(labels.warning(message.shield.reasonKey))
+          : '';
         const who = `<b class="id">${shownId(message.sender)}</b> ${iso === '?' ? '<time>?</time>' : `<time datetime="${iso}">${iso.slice(11, 16)}</time>`}${name ? ` <span class="name">(${isolated(name)})</span>` : ''}`;
         articles.push(
-          `${heading}<article id="m${index}"><header>${who}</header>${reply}<div class="msg">${bodyHtml(message, labels)}</div></article>\n`,
+          `${heading}<article id="m${index}"><header>${who}</header>${reply}<div class="msg">${warning}${bodyHtml(message, labels)}</div></article>\n`,
         );
       }
       const exported = isoTime(exportedAt);

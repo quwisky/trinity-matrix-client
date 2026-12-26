@@ -13,6 +13,32 @@ import katex from 'katex';
 /** Characters of LaTeX one expression may have; past it the source is shown. */
 export const MAX_MATHS_SOURCE_LENGTH = 2_000;
 
+/** The commands that define a macro; see {@link definesMacro}. */
+const MACRO_DEFINITIONS: ReadonlySet<string> = new Set([
+  'def',
+  'gdef',
+  'edef',
+  'xdef',
+  'let',
+  'futurelet',
+  'newcommand',
+  'renewcommand',
+  'providecommand',
+]);
+
+// One command as KaTeX reads it, so `\\def` is a line break and a word. A fixed pattern.
+const COMMAND = /\\([a-zA-Z@]+|[^])/g;
+
+/**
+ * Whether `latex` defines a macro. `maxExpand` counts expansions, not what they produce, so a macro
+ * can make a short source into very much markup; without one, the markup follows the source's length.
+ */
+function definesMacro(latex: string): boolean {
+  return [...latex.matchAll(COMMAND)].some(([, name]) =>
+    MACRO_DEFINITIONS.has(name),
+  );
+}
+
 /** What became of one expression: KaTeX's sanitized markup, or "show the source". */
 export type MathsOutcome =
   | { readonly kind: 'rendered'; readonly fragment: DocumentFragment }
@@ -252,14 +278,19 @@ export function sanitizeMathsMarkup(markup: string): DocumentFragment | null {
  * Render one expression. KaTeX's options: no trusted commands (`\href`, `\url`, `\includegraphics`,
  * `\html*`), sizes up to 10em, at most 100 macro expansions, warnings ignored (console output must
  * never hold message content), and a fresh macro table per call seeded
- * with {@link NEUTRALISED_MACROS}, so a `\gdef` cannot leak into the next expression or message.
- * Anything KaTeX rejects, an expression over {@link MAX_MATHS_SOURCE_LENGTH}, anything painted in
+ * with {@link NEUTRALISED_MACROS}.
+ * Anything KaTeX rejects, an expression over {@link MAX_MATHS_SOURCE_LENGTH}, one that defines a
+ * macro (see {@link definesMacro}), anything painted in
  * KaTeX's error colour (an unknown command, or one `trust: false` refuses such as `\href`; red text
  * below 3:1 on dark themes would hide the command's content), and any length moving content further
  * than it may (see {@link oversized}) becomes `{ kind: 'source' }`.
  */
 export function renderMaths(latex: string, displayMode: boolean): MathsOutcome {
-  if (latex.length === 0 || latex.length > MAX_MATHS_SOURCE_LENGTH) {
+  if (
+    latex.length === 0 ||
+    latex.length > MAX_MATHS_SOURCE_LENGTH ||
+    definesMacro(latex)
+  ) {
     return { kind: 'source' };
   }
   let markup: string;
@@ -273,7 +304,7 @@ export function renderMaths(latex: string, displayMode: boolean): MathsOutcome {
       strict: 'ignore',
       output: 'htmlAndMathml',
       errorColor: ERROR_COLOUR,
-      // A fresh table per call, so a `\gdef` cannot leak into the next expression.
+      // A fresh table per call: KaTeX's own commands, such as `\tag`, write to it.
       macros: { ...NEUTRALISED_MACROS },
     });
   } catch {

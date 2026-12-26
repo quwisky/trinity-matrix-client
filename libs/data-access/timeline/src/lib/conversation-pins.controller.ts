@@ -1,4 +1,11 @@
-import { Injectable, InjectionToken, inject, signal } from '@angular/core';
+import {
+  Injectable,
+  InjectionToken,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import {
   EventType,
   MatrixEventEvent,
@@ -18,7 +25,12 @@ import {
   RoomEncryptionFlags,
 } from '@trinity/util/matrix';
 import { SPOILER_LABEL } from '@trinity/runtime/i18n';
-import { unencryptedShieldFor } from './shields';
+import {
+  checkShields,
+  rowShieldFor,
+  shieldChanges,
+  shownContent,
+} from './shields';
 import type { ConversationKey } from './conversation-messages';
 import type {
   ConversationPinOperation,
@@ -102,6 +114,15 @@ export class ConversationPinsController implements ConversationPins {
       this.scheduleResolve.schedule();
     }
   };
+
+  constructor() {
+    effect(() => {
+      shieldChanges();
+      untracked(() => {
+        if (this.room) this.scheduleResolve.schedule();
+      });
+    });
+  }
 
   attach(key: ConversationKey, client: MatrixClient): void {
     if (
@@ -288,10 +309,8 @@ export class ConversationPinsController implements ConversationPins {
       return;
     }
     const views: PinnedMessageView[] = [];
-    const unencryptedShield = unencryptedShieldFor(
-      room,
-      this.encryption.isEncrypted(room),
-    );
+    const rowShield = rowShieldFor(room, this.encryption.isEncrypted(room));
+    const shown: MatrixEvent[] = [];
     for (const id of this.pinnedEventIds()) {
       let event = room.findEventById(id);
       if (!event && !this.fetched.has(id)) {
@@ -312,7 +331,9 @@ export class ConversationPinsController implements ConversationPins {
         }
         event = fetched.event;
       }
-      if (event.isRedacted()) continue;
+      // No row shows a state event's text, so a pin must not either.
+      if (event.isRedacted() || event.isState()) continue;
+      shown.push(event);
       const sender = event.getSender() ?? '';
       views.push(
         Object.freeze({
@@ -321,14 +342,15 @@ export class ConversationPinsController implements ConversationPins {
           sender,
           senderName: room.getMember(sender)?.name ?? sender,
           senderAvatarMxc: room.getMember(sender)?.getMxcAvatarUrl() ?? null,
-          // The pin's shield marks unencrypted text, so the text itself stays readable.
-          body: messagePreview(event, undefined, this.spoiler),
+          // The pin's shield marks doubtful text, so the text itself stays readable.
+          body: messagePreview(event, shownContent(event), this.spoiler),
           ts: event.getTs(),
-          shield: unencryptedShield(event),
+          shield: rowShield(event),
         }),
       );
     }
     this.pinnedMessages.set(Object.freeze(views));
+    if (this.client) void checkShields(this.client, shown);
   }
 
   private placeholder(

@@ -174,7 +174,9 @@ describe('RoomLinkPreviewComponent', () => {
     });
 
     expect(container.textContent).toContain('Linked room');
-    expect(container.textContent).toContain('#canonical:hs');
+    // The address the person followed, not the one the room gives itself.
+    expect(container.textContent).toContain('#linked:hs');
+    expect(container.textContent).not.toContain('#canonical:hs');
     expect(container.textContent).toContain('12');
     expect(container.textContent).toContain('Encrypted');
     expect(container.textContent).toContain('Anyone can join');

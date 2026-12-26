@@ -17,6 +17,7 @@ import {
   type HistoryPage,
   type HistoryRecord,
 } from './history-pages';
+import { checkShields } from './shields';
 
 export type ScanState = 'idle' | 'scanning' | 'stopped' | 'done' | 'failed';
 
@@ -218,7 +219,7 @@ export class HistoryScan {
 
   /** Takes in live messages; one still decrypting or undecryptable waits for its key. */
   private receive(events: readonly MatrixEvent[]): void {
-    const records: (HistoryRecord | null)[] = [];
+    const readable: MatrixEvent[] = [];
     for (const event of events) {
       // A local echo carries a temporary id; it joins once the server has it.
       if (event.status !== null || event.isRedacted()) continue;
@@ -229,10 +230,10 @@ export class HistoryScan {
       ) {
         this.wait(event);
       } else {
-        records.push(recordOf(this.room, event));
+        readable.push(event);
       }
     }
-    this.add(records);
+    this.addNow(readable);
     this.countUnreadable();
   }
 
@@ -259,6 +260,32 @@ export class HistoryScan {
       }
     }
     return ids;
+  }
+
+  /** Appends messages at once, then marks them when the crypto engine has answered. */
+  private addNow(events: readonly MatrixEvent[], edit?: MatrixEvent): void {
+    if (!events.length) return;
+    const read = () => events.map((event) => recordOf(this.room, event, edit));
+    const records = read();
+    this.add(records);
+    void checkShields(this.client, edit ? [...events, edit] : events).then(
+      () => {
+        const marked = new Map(
+          read().flatMap((record, index) =>
+            record && record.shield !== records[index]?.shield
+              ? [[record.eventId, record.shield] as const]
+              : [],
+          ),
+        );
+        if (this.disposed || !marked.size) return;
+        this.recordsSignal.update((held) =>
+          held.map((record) => {
+            const shield = marked.get(record.eventId);
+            return shield ? { ...record, shield } : record;
+          }),
+        );
+      },
+    );
   }
 
   /** Appends the records whose id is new, as one new array. */
@@ -314,7 +341,7 @@ export class HistoryScan {
     const id = event.getId() ?? '';
     const edit = this.edits.get(id);
     this.edits.delete(id);
-    this.add([recordOf(this.room, event, edit)]);
+    this.addNow([event], edit);
   };
 
   // The room emits RoomEvent.Redaction only for an event it holds; scanned ones it does not.

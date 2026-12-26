@@ -25,6 +25,8 @@ export function timelineEvent(over: {
   ts?: number;
   /** A local echo's send status. */
   status?: string;
+  /** A state event, whatever its type. */
+  state?: boolean;
   /** An edit attached to the message by someone else: the text it would show. */
   editedByOther?: string;
   /** The sender's own edit of the message. */
@@ -61,7 +63,7 @@ export function timelineEvent(over: {
     isDecryptionFailure: () => over.decryptionFailure ?? false,
     isEncrypted: () => over.encrypted ?? false,
     isRelation: () => false,
-    isState: () => false,
+    isState: () => over.state ?? false,
     status: over.status ?? null,
   };
 }

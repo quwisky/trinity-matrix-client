@@ -20,6 +20,7 @@ const MESSAGE: ExportedMessage = {
   type: 'm.room.message',
   state: 'sent',
   content: { msgtype: 'm.text', body: 'hello' },
+  shield: null,
 };
 
 async function open(encrypted = true, saved = 'completed') {

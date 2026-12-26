@@ -592,6 +592,7 @@ describe('RoomsPage mobile navigation', () => {
       roomId: '!r:hs',
       eventId: '$e',
       threadRootId: null,
+      origin: null,
     };
 
     function buildWithInbox(showInbox = signal(true)) {

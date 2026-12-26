@@ -19,6 +19,7 @@ const ROW: InboxRow = {
   preview: { kind: 'text', text: 'can you sign off?' },
   unread: false,
   threadRootId: null,
+  origin: null,
 };
 
 const renderRow = (
@@ -38,6 +39,18 @@ describe('InboxRowComponent', () => {
     expect(button.getAttribute('data-testid')).toBe('inbox-row');
     expect(button).toHaveAccessibleName(
       /^Design review,\s*Marek: can you sign off\?,\s*\S.*$/,
+    );
+  });
+
+  it('marks a message the crypto engine doubts, also in the name of the button', async () => {
+    await renderRow({
+      // The SDK's numbers for red and for an unknown device.
+      origin: { shieldColour: 2, shieldReason: 3 },
+    });
+
+    expect(screen.getByTestId('unencrypted-mark-red')).toBeTruthy();
+    expect(screen.getByRole('button')).toHaveAccessibleName(
+      /unknown or deleted device.*Marek: can you sign off\?/i,
     );
   });
 

@@ -36,6 +36,7 @@ const row = (eventId: string, extra: Partial<InboxRow> = {}): InboxRow => ({
   preview: { kind: 'text', text: `Text ${eventId}` },
   unread: false,
   threadRootId: null,
+  origin: null,
   ...extra,
 });
 

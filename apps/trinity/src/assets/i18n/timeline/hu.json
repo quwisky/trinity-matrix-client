@@ -332,7 +332,7 @@
     "resultsMore": "{count}+ találat",
     "searchAll": "Keresés az összes üzenetben",
     "retry": "Próbáld újra",
-    "allRoomsNote": "A titkosított szobák nincsenek benne: a Matrix-kiszolgálód nem tudja olvasni őket.",
+    "allRoomsNote": "A titkosított üzenetek nincsenek benne: a Matrix-kiszolgálód nem tudja olvasni őket.",
     "showMore": "Több",
     "loadMore": "További találatok betöltése",
     "back": "Vissza a kereséshez",
@@ -347,7 +347,7 @@
       "soFarLoadMore": "Az eddig átnézett üzenetek között nincs találat. A régebbiek átnézéséhez tölts be többet.",
       "noResults": "Nincs találat",
       "room": "Ebben a szobában nincs találat erre: „{term}”. Próbálkozz más szavakkal.",
-      "allRooms": "Azokban a szobákban, amelyekben a Matrix-kiszolgálód keresni tud, nincs találat erre: „{term}”. A titkosított szobákban csak a saját paneljükön lehet keresni."
+      "allRooms": "Azokban a szobákban, amelyekben a Matrix-kiszolgálód keresni tud, nincs találat erre: „{term}”. A titkosított üzenetek kereséséhez nyisd meg a szobájukat."
     },
     "day": {
       "today": "Ma",

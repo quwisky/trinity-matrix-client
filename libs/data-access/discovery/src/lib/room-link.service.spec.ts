@@ -242,12 +242,12 @@ describe('RoomLinkService', () => {
     ).rejects.toThrow('Account unavailable.');
   });
 
-  it('finds a local invite by alias and maps it to Accept', async () => {
-    const room = localRoom({
-      membership: 'invite',
-      alias: '#invited:hs',
+  it('finds a local invite by the room its address leads to and maps it to Accept', async () => {
+    const room = localRoom({ membership: 'invite' });
+    const { service, getRoomIdForAlias, authedRequest } = setup({
+      rooms: [room],
+      alias: { room_id: room.roomId, servers: ['hs'] },
     });
-    const { service, getRoomSummary, authedRequest } = setup({ rooms: [room] });
 
     const preview = await firstValueFrom(
       service.preview({ kind: 'room', roomIdOrAlias: '#invited:hs' }),
@@ -258,10 +258,31 @@ describe('RoomLinkService', () => {
       requestedAddress: '#invited:hs',
       membership: 'invite',
       action: 'accept',
+      via: ['hs'],
     });
-    expect(getRoomSummary).not.toHaveBeenCalled();
+    expect(getRoomIdForAlias).toHaveBeenCalledExactlyOnceWith('#invited:hs');
     expect(authedRequest).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['its address', { alias: '#linked:remote' }],
+    ['an alternative address', { altAliases: ['#linked:remote'] }],
+  ])(
+    'previews the room the address leads to, not one listing it as %s',
+    async (_as, addresses) => {
+      const other = localRoom({ membership: 'invite', ...addresses });
+      const { service } = setup({ rooms: [other] });
+
+      const preview = await firstValueFrom(
+        service.preview({ kind: 'room', roomIdOrAlias: '#linked:remote' }),
+      );
+
+      expect(preview).toMatchObject({
+        roomId: '!remote:remote',
+        action: 'join',
+      });
+    },
+  );
 
   it('resolves an unknown federated room with via hints and maps every field', async () => {
     const { service, getRoomSummary, authedRequest } = setup({});

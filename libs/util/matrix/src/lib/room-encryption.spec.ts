@@ -412,10 +412,16 @@ describe('unencryptedMarkFor', () => {
     },
   );
 
-  it('skips state events and redacted messages', () => {
+  // A server can send a message's type and text as a state event in a member's name.
+  it('marks a state event like any other unencrypted event', () => {
+    expect(at(1_000)(sent('$state', { state: true, ts: 2_000 }))).toBe(
+      'unencrypted',
+    );
+  });
+
+  it('skips redacted messages', () => {
     const lookup = at(1_000);
 
-    expect(lookup(sent('$topic', { state: true, ts: 2_000 }))).toBeNull();
     expect(lookup(sent('$gone', { redacted: true, ts: 2_000 }))).toBeNull();
   });
 

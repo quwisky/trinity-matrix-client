@@ -1,4 +1,4 @@
-import { computed, inject, signal } from '@angular/core';
+import { computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   MatrixEventEvent,
   RoomEvent,
@@ -12,7 +12,7 @@ import {
 } from 'matrix-js-sdk';
 import { RoomEncryptionFlags } from '@trinity/util/matrix';
 import { SPOILER_LABEL } from '@trinity/runtime/i18n';
-import { unencryptedShieldFor } from './shields';
+import { checkShields, rowShieldFor, shieldChanges } from './shields';
 import type { ThreadSummary } from './conversation-threads';
 import { summaryFor, threadSummaryRevision } from './thread-summary';
 
@@ -88,6 +88,13 @@ export class ThreadSummariesProjection {
       this.refreshSummaries();
     }
   };
+
+  constructor() {
+    effect(() => {
+      shieldChanges();
+      untracked(this.onSummariesChanged);
+    });
+  }
 
   /** The exact Account client {@link attach} bound, or null. */
   get client(): MatrixClient | null {
@@ -179,7 +186,7 @@ export class ThreadSummariesProjection {
     const summaries: Record<string, ThreadSummary> = {};
     const seen = new Set<string>();
     const encrypted = this.summariesEncryption.isEncrypted(room);
-    const unencryptedShield = unencryptedShieldFor(room, encrypted);
+    const rowShield = rowShieldFor(room, encrypted);
     for (const thread of room.getThreads()) {
       const id = thread.id;
       seen.add(id);
@@ -191,13 +198,7 @@ export class ThreadSummariesProjection {
         summaries[id] = cached.summary;
         continue;
       }
-      const summary = summaryFor(
-        client,
-        room,
-        thread,
-        unencryptedShield,
-        this.spoiler,
-      );
+      const summary = summaryFor(client, room, thread, rowShield, this.spoiler);
       this.summaryCache.set(id, { rev, summary });
       summaries[id] = summary;
     }
@@ -208,5 +209,12 @@ export class ThreadSummariesProjection {
       }
     }
     this._summaries.set(summaries);
+    void checkShields(
+      client,
+      room
+        .getThreads()
+        .flatMap((thread) => [thread.rootEvent, thread.replyToEvent])
+        .filter((event): event is MatrixEvent => !!event),
+    );
   }
 }

@@ -1222,12 +1222,13 @@ export class MessageComposerComponent {
     }
   }
 
-  /** Drop the staged attachment (× button, Escape, or after it's sent). */
+  /** Take a file out of the strip (its × button), and out of the batch if it is going out. */
   removeStaged(id: string): void {
+    this.batches.withdraw(id);
     this.attachments.removeStaged(id);
-    // Whatever removed the row (its × or a send), the focused element is about to be destroyed,
-    // which drops focus to <body> and strands a keyboard user at the top of the page. Queued,
-    // like the staging path's own focus call: the row is in the DOM until change detection runs.
+    // The focused × is about to be destroyed, which drops focus to <body> and strands a keyboard
+    // user at the top of the page. Queued, like the staging path's own focus call: the row is in
+    // the DOM until change detection runs.
     queueMicrotask(() => this.field.focus());
   }
 

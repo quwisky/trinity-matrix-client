@@ -1,14 +1,18 @@
 import {
+  NEVER,
   Observable,
   catchError,
   concatMap,
+  defaultIfEmpty,
   filter,
   finalize,
   from,
+  fromEvent,
   map,
   mergeMap,
   of,
   take,
+  takeUntil,
   tap,
   throwError,
   toArray,
@@ -24,6 +28,8 @@ export interface BatchItem {
   readonly id: string;
   readonly file: File;
   readonly media: StagedMediaReference;
+  /** Aborts when the person takes the file out of the composer while its batch is going out. */
+  readonly withdrawn?: AbortSignal;
 }
 
 /** What the composer shows while a batch is going out: "2 of 5", plus that file's fraction. */
@@ -39,13 +45,20 @@ export interface BatchProgress {
 export interface BatchOutcome {
   readonly id: string;
   readonly failed: boolean;
+  /** Not sent because the person took it back, which is not a failure. */
+  readonly withdrawn?: true;
 }
+
+type MediaTransferPhase = Extract<
+  MediaTransferEvent,
+  { kind: 'progress' }
+>['phase'];
 
 /** Sends one file through either a Conversation or exact-thread media capability. */
 export type SendOneMedia = (
   file: File,
   caption: string,
-  progress: (fraction: number) => void,
+  progress: (fraction: number, phase: MediaTransferPhase) => void,
   media: StagedMediaReference,
 ) => Observable<void>;
 
@@ -65,6 +78,9 @@ export type SendOneMedia = (
  *
  * One item failing does not stop the rest: its outcome is recorded, so a batch of five with a bad
  * third delivers four and leaves one to retry.
+ *
+ * A withdrawn item ends its own upload, or never starts it. Once its event is with the SDK the
+ * cancel is no longer certain, so that one finishes.
  */
 export function sendMediaBatch(
   items: readonly BatchItem[],
@@ -75,18 +91,33 @@ export function sendMediaBatch(
   // No `defer` wrapper: `from(array)` is cold and every side effect lives inside `concatMap`'s projection.
   return from(items).pipe(
     concatMap((item, position) => {
+      const { id, withdrawn } = item;
+      const takenBack: BatchOutcome = { id, failed: false, withdrawn: true };
+      if (withdrawn?.aborted) return of(takenBack);
       const index = position + 1;
+      let sending = false;
       onProgress({ index, total: items.length, fraction: 0 });
       // The caption rides the media event only for exactly one file; a batch sends it as its own message afterwards (the caller's job).
       return send(
         item.file,
         items.length === 1 ? caption : '',
-        (fraction) => onProgress({ index, total: items.length, fraction }),
+        (fraction, phase) => {
+          sending = phase === 'sending';
+          onProgress({ index, total: items.length, fraction });
+        },
         item.media,
       ).pipe(
-        map(() => ({ id: item.id, failed: false })),
+        map((): BatchOutcome => ({ id, failed: false })),
+        takeUntil(
+          withdrawn
+            ? fromEvent(withdrawn, 'abort').pipe(filter(() => !sending))
+            : NEVER,
+        ),
+        defaultIfEmpty(takenBack),
         // Per item, so one failure is recorded and the rest still go (`save-fields.ts` does the same with `forkJoin`).
-        catchError(() => of({ id: item.id, failed: true })),
+        catchError(() =>
+          of(withdrawn?.aborted ? takenBack : { id, failed: true }),
+        ),
       );
     }),
     toArray(),
@@ -101,12 +132,14 @@ export function sendMediaBatch(
  */
 export function sendViaCapability(
   events: Observable<MediaTransferEvent>,
-  progress?: (fraction: number) => void,
+  progress?: (fraction: number, phase: MediaTransferPhase) => void,
   onFailure?: (failure: string) => void,
 ): Observable<void> {
   return events.pipe(
     tap((event) => {
-      if (event.kind === 'progress') progress?.(event.fraction);
+      if (event.kind === 'progress') {
+        progress?.(event.fraction, event.phase);
+      }
     }),
     filter((event) => event.kind !== 'progress'),
     take(1),

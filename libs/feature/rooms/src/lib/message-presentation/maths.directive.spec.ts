@@ -6,6 +6,7 @@ import { SpoilerRevealDirective } from '../spoiler/spoiler-reveal.directive';
 import { MathsLoader, type MathsRenderer } from './maths-loader';
 import {
   MAX_MATHS_PER_MESSAGE,
+  MAX_MATHS_SOURCE_PER_MESSAGE,
   MathsDirective,
   WIDE_MATHS,
 } from './maths.directive';
@@ -357,6 +358,18 @@ describe('MathsDirective', () => {
     await waitForCount(fixture, host, '.katex', MAX_MATHS_PER_MESSAGE);
 
     expect(MAX_MATHS_PER_MESSAGE).toBe(50);
+    expect(host.querySelectorAll('code.mx-maths-source')).toHaveLength(2);
+  });
+
+  it('renders long expressions only up to the per-message source limit', async () => {
+    // Each is under the limit for one expression; together they would hold up the app.
+    const long = 'x'.repeat(MAX_MATHS_SOURCE_PER_MESSAGE / 5);
+    const { fixture, host } = render(
+      Array(7).fill(`<span data-mx-maths="${long}">x</span>`).join(' '),
+    );
+
+    await waitForCount(fixture, host, '.katex', 5);
+
     expect(host.querySelectorAll('code.mx-maths-source')).toHaveLength(2);
   });
 

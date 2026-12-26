@@ -50,6 +50,7 @@ function fakeRoom(
         room.timeline.map((id) => ({
           getId: () => id,
           getType: () => 'm.room.message',
+          isState: () => false,
         })),
     }),
     hasUserReadEvent: (_userId: string, eventId: string) =>

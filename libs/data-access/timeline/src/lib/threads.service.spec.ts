@@ -152,6 +152,46 @@ describe('ThreadsService', () => {
     });
   });
 
+  it('shows no text of a state event as a thread’s root or latest reply', () => {
+    const root = fakeEvent({
+      id: '$root',
+      sender: '@a:hs',
+      body: 'forged root',
+      stateKey: 'x',
+    });
+    const reply = fakeEvent({
+      id: '$r1',
+      sender: '@b:hs',
+      body: 'forged reply',
+      ts: 1000,
+      stateKey: 'y',
+    });
+    const { svc } = setup(
+      [
+        fakeThread({
+          id: '$root',
+          rootEvent: root,
+          events: [root, reply],
+          replyToEvent: reply,
+          length: 1,
+        }),
+      ],
+      [],
+      {},
+      [],
+      true,
+      undefined,
+      true,
+    );
+
+    expect(svc.summaries()['$root']).toMatchObject({
+      rootPreview: null,
+      latestReplyPreview: null,
+    });
+    svc.attachThreadRoot('$root');
+    expect(svc.threadMessages()).toEqual([]);
+  });
+
   it("marks an unencrypted root and latest reply while their encrypted edits' shields are pending", () => {
     const sealedEdit = (id: string) => ({
       ...fakeEdit(id, true),

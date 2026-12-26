@@ -17,7 +17,7 @@ import {
   validReplacement,
 } from '@trinity/util/matrix';
 import type { MessageShield } from './message-presentation';
-import { unencryptedShieldFor } from './shields';
+import { checkShields, rowShieldFor } from './shields';
 
 const HISTORY_PAGE_SIZE = 100;
 const CONTEXT_LIMIT = 40;
@@ -142,7 +142,8 @@ export function recordOf(
     ts: event.getTs(),
     body: typeof body === 'string' ? body : '',
     ...(spoilerHtml !== null && { spoilerHtml }),
-    shield: unencryptedShieldFor(room, room.hasEncryptionStateEvent())(event),
+    // Only an encrypted room's history is scanned, also one only the crypto store knows as such.
+    shield: rowShieldFor(room, true)(event, replacement ?? event),
     threadRootId: isThreadReply(event, room)
       ? (event.threadRootId ?? null)
       : null,
@@ -207,6 +208,7 @@ export async function readHistoryPage(
     Direction.Backward,
   );
   await decryptBundledEdits(client, events);
+  await checkShields(client, events);
   const pending: MatrixEvent[] = [];
   const edits = new Map<string, MatrixEvent>();
   const messages: MatrixEvent[] = [];

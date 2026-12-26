@@ -15,6 +15,9 @@ import type { MathsOutcome } from './maths-render';
 /** Expressions one message may render; the rest show their LaTeX source. */
 export const MAX_MATHS_PER_MESSAGE = 50;
 
+/** Characters of LaTeX one message may render, over all its expressions. */
+export const MAX_MATHS_SOURCE_PER_MESSAGE = 10_000;
+
 /**
  * Inline maths with a run wider than its body (KaTeX never wraps inside a run): the stylesheet
  * makes it its own sideways scroller instead of letting it overflow the body.
@@ -33,8 +36,8 @@ const outermost = (element: Element): boolean =>
  * body whose only maths is hidden costs no download); then {@link MathsLoader} fetches the KaTeX
  * chunk and stylesheet once (the sender's fallback shows until both load). Each expression is
  * rendered from the LaTeX re-read in the sanitized string, parsed once per body and paired with
- * the live elements in document order. At most {@link MAX_MATHS_PER_MESSAGE} render; the rest,
- * and anything KaTeX rejects, show their source as code. Inline maths too wide for the body is
+ * the live elements in document order. At most {@link MAX_MATHS_PER_MESSAGE} and
+ * {@link MAX_MATHS_SOURCE_PER_MESSAGE} characters of them render; the rest, and anything KaTeX rejects, show their source as code. Inline maths too wide for the body is
  * marked {@link WIDE_MATHS}, re-checked when the body resizes or fonts finish loading.
  */
 @Directive({ selector: '[trnMaths]' })
@@ -74,13 +77,15 @@ export class MathsDirective {
           .parseFromString(source, 'text/html')
           .querySelectorAll('.mx-maths'),
       ].filter(outermost);
+      let sourceLeft = MAX_MATHS_SOURCE_PER_MESSAGE;
       live.forEach((element, index) => {
         const latex = declared[index]?.getAttribute('data-mx-maths') ?? '';
         if (!latex) {
           return;
         }
+        sourceLeft -= latex.length;
         const outcome: MathsOutcome =
-          index < MAX_MATHS_PER_MESSAGE
+          index < MAX_MATHS_PER_MESSAGE && sourceLeft >= 0
             ? render(latex, element.nodeName === 'DIV')
             : { kind: 'source' };
         show(element, outcome, latex);

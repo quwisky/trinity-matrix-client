@@ -145,14 +145,14 @@ export function shieldSubject(event: MatrixEvent): MatrixEvent {
 /**
  * Whether the text `event` shows (that of `subject`) arrived unencrypted. In an encrypted
  * room that text may come from any server taking part in the room, not from the member it
- * names. Local echoes, state events and redactions never count.
+ * names. Local echoes and redactions never count. A state event does: a server can send a
+ * message's type and text as one, and a caller that expects state has to leave it out itself.
  */
 export function arrivedInClear(
   event: MatrixEvent,
   subject: MatrixEvent = shieldSubject(event),
 ): boolean {
-  const settled = (e: MatrixEvent): boolean =>
-    !e.status && !e.isState() && !e.isRedacted();
+  const settled = (e: MatrixEvent): boolean => !e.status && !e.isRedacted();
   return settled(event) && settled(subject) && !subject.isEncrypted();
 }
 
@@ -162,8 +162,8 @@ export type UnencryptedMark = 'unencrypted' | 'unencrypted-history';
 /**
  * A lookup that marks each message whose text arrived in the clear in an encrypted room,
  * and returns null for everything else (encrypted messages keep their crypto-derived
- * shield). Local echoes, state events and redactions are never marked. Needs no crypto
- * call, so it is synchronous; build it once per projection pass.
+ * shield). Local echoes and redactions are never marked; state events are, like any other
+ * (see {@link arrivedInClear}). Needs no crypto call, so it is synchronous; build it once per projection pass.
  *
  * Every such message is marked, whatever its date. The date only picks the tone: a message
  * dated at or after the room's current `m.room.encryption` event gets `'unencrypted'`, an

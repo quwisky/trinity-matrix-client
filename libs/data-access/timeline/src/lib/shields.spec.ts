@@ -1,8 +1,9 @@
-import { type MatrixEvent, type Room } from 'matrix-js-sdk';
+import { MatrixEvent, type Room } from 'matrix-js-sdk';
 import {
   EventShieldColour,
   EventShieldReason,
 } from 'matrix-js-sdk/lib/crypto-api';
+import { type CryptoBackend } from 'matrix-js-sdk/lib/common-crypto/CryptoBackend';
 import { type MessageShield } from './message-presentation';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -173,6 +174,87 @@ describe('toShield', () => {
 });
 
 describe('resolveShieldsInto', () => {
+  describe('on a message whose key arrives after it', () => {
+    const RED = {
+      shieldColour: EventShieldColour.RED,
+      shieldReason: EventShieldReason.UNSIGNED_DEVICE,
+    };
+
+    /** A real event, since the SDK gives a failed decryption clear content of its own. */
+    async function undecryptable() {
+      const message = new MatrixEvent({
+        type: 'm.room.encrypted',
+        event_id: '$late',
+        room_id: '!r:hs',
+        sender: '@bob:hs',
+        content: { algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'x' },
+      });
+      const decryptEvent = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('no key yet'))
+        .mockResolvedValue({
+          clearEvent: { type: 'm.room.message', content: { body: 'hi' } },
+        });
+      const decrypt = () =>
+        message.attemptDecryption(
+          { decryptEvent } as unknown as CryptoBackend,
+          {
+            isRetry: true,
+          },
+        );
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await decrypt();
+      expect(message.isDecryptionFailure()).toBe(true);
+      return { message, decrypt };
+    }
+
+    it('asks again once the message decrypts', async () => {
+      const { message, decrypt } = await undecryptable();
+      const shields = new Map<MatrixEvent, MessageShield | null>();
+      const crypto = {
+        getEncryptionInfoForEvent: vi.fn(async (e: MatrixEvent) =>
+          e.isDecryptionFailure() ? null : (RED as never),
+        ),
+      };
+
+      await resolveShieldsInto(crypto, [message], shields, NOT_STALE);
+      expect(shields.has(message)).toBe(false);
+
+      await decrypt();
+      await resolveShieldsInto(crypto, [message], shields, NOT_STALE);
+      expect(shields.get(message)).toMatchObject({ level: 'red' });
+    });
+
+    it('drops an answer given before the message decrypted', async () => {
+      const { message, decrypt } = await undecryptable();
+      const shields = new Map<MatrixEvent, MessageShield | null>();
+      const crypto = {
+        getEncryptionInfoForEvent: vi.fn(async () => {
+          await decrypt();
+          return null;
+        }),
+      };
+
+      await resolveShieldsInto(crypto, [message], shields, NOT_STALE);
+
+      expect(message.isDecryptionFailure()).toBe(false);
+      expect(shields.has(message)).toBe(false);
+    });
+
+    it('keeps a mark it already has while the message is unreadable', async () => {
+      const { message } = await undecryptable();
+      const shields = new Map([[message, shield('grey', 'unknown')]]);
+      const crypto = { getEncryptionInfoForEvent: async () => null };
+
+      await resolveShieldsInto(crypto, [message], shields, {
+        ...NOT_STALE,
+        force: true,
+      });
+
+      expect(shields.get(message)).toMatchObject({ level: 'grey' });
+    });
+  });
+
   it('stores the resolved shield and reports a change', async () => {
     const shields = new Map<MatrixEvent, MessageShield | null>();
     const crypto = {

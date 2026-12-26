@@ -17,6 +17,10 @@ import {
   type IEvent,
   type MatrixClient,
 } from 'matrix-js-sdk';
+import {
+  EventShieldColour,
+  EventShieldReason,
+} from 'matrix-js-sdk/lib/crypto-api';
 import { MockProvider } from 'ng-mocks';
 import { defer, firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -730,5 +734,52 @@ describe('NotificationInboxService against the real SDK', () => {
       '$root',
     ]);
     client.stopClient();
+  });
+});
+
+describe('where the crypto engine says a message came from', () => {
+  const RED = {
+    shieldColour: EventShieldColour.RED,
+    shieldReason: EventShieldReason.UNKNOWN_DEVICE,
+  };
+  const NONE = { shieldColour: EventShieldColour.NONE, shieldReason: null };
+  const encrypted = (id: string, ts: number) =>
+    message(id, ts, { type: 'm.room.encrypted', content: ciphertext() });
+
+  it('goes with each decrypted row, and an engine that fails counts as unsure', async () => {
+    const { client } = realClient([
+      entry(encrypted('$red', 4)),
+      entry(editedOriginal()),
+      entry(encrypted('$ok', 3)),
+      entry(encrypted('$failed', 2)),
+      entry(message('$clear', 0.5)),
+    ]);
+    decryptWith(client, {
+      $red: { body: 'one' },
+      $o: { body: 'before' },
+      $edit: EDIT_TEXT,
+      $ok: { body: 'two' },
+      $failed: { body: 'three' },
+    });
+    const getEncryptionInfoForEvent = vi.fn(async (event: MatrixEvent) => {
+      if (event.getId() === '$failed') throw new Error('store closed');
+      return ['$red', '$edit'].includes(event.getId() ?? '') ? RED : NONE;
+    });
+    vi.mocked(client.getCrypto).mockReturnValue({
+      isEncryptionEnabledInRoom: () => Promise.resolve(true),
+      getEncryptionInfoForEvent,
+    } as never);
+    const { inbox, open } = setup(client);
+
+    await open();
+
+    expect(inbox.all().map((row) => [row.eventId, row.origin])).toEqual([
+      ['$red', RED],
+      ['$ok', NONE],
+      ['$failed', { shieldColour: EventShieldColour.GREY, shieldReason: null }],
+      // Its text is the edit's, so the edit is what counts.
+      ['$o', RED],
+      ['$clear', null],
+    ]);
   });
 });

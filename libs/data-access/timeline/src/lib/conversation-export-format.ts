@@ -10,6 +10,8 @@ export interface ExportTextLabels {
   readonly undecryptable: string;
   /** Follows the body of an edited message. */
   readonly edited: string;
+  /** What a message's warning mark says, from its reason's translation key. */
+  readonly warning: (reasonKey: string) => string;
 }
 
 export interface ExportedRoom {
@@ -71,7 +73,13 @@ function textBody(message: ExportedMessage, labels: ExportTextLabels): string {
   if (message.state === 'undecryptable') return labels.undecryptable;
   const body = message.content?.['body'];
   const shown = typeof body === 'string' ? block(body) : `[${message.type}]`;
-  return message.state === 'edited' ? `${shown} ${labels.edited}` : shown;
+  return [
+    shown,
+    ...(message.state === 'edited' ? [labels.edited] : []),
+    ...(message.shield
+      ? [`[${labels.warning(message.shield.reasonKey)}]`]
+      : []),
+  ].join(' ');
 }
 
 /**
@@ -110,6 +118,7 @@ export function exportAsJson(
         origin_server_ts: message.ts,
         type: message.type,
         state: message.state,
+        warning: message.shield?.level ?? null,
         content: message.content,
       })),
     },

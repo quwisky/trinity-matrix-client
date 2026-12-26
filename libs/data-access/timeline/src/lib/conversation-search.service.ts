@@ -1,6 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
 import {
+  EventType,
+  MatrixEvent,
   SearchOrderBy,
+  type IRoomEvent,
   type ISearchRequestBody,
   type ISearchResponse,
   type MatrixClient,
@@ -9,7 +12,6 @@ import {
 import { Observable, defer } from 'rxjs';
 import {
   RoomEncryptionFlags,
-  displayContent,
   isDisplayableMessage,
   isRoomEncrypted,
   type SpoilerLabel,
@@ -17,7 +19,13 @@ import {
 } from '@trinity/util/matrix';
 import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import type { MessageShield } from './message-presentation';
-import { unencryptedShieldFor } from './shields';
+import {
+  checkShields,
+  rowShieldFor,
+  shieldChanges,
+  shownContent,
+  unencryptedShieldFor,
+} from './shields';
 import type { ConversationKey } from './conversation-messages';
 import type { ScanState } from './history-scan';
 import { OlderMessageScan } from './older-message-search';
@@ -34,7 +42,7 @@ export interface MessageHit {
   readonly body: string;
   readonly ts: number;
   readonly snippet: string;
-  /** The unencrypted mark for the message's text, as its timeline row carries it. */
+  /** The mark for the message's text, as its timeline row carries it. */
   readonly shield: MessageShield | null;
   /** The thread the message is in, for an older message; null for the others. */
   readonly threadRootId: string | null;
@@ -60,7 +68,7 @@ export interface OlderMessageSearch {
 
 /**
  * Narrows a search. `all-rooms` asks the homeserver across every joined room it can index,
- * which leaves out encrypted rooms; `sender` keeps one author's messages.
+ * which cannot find an encrypted message; `sender` keeps one author's messages.
  */
 export interface MessageSearchFilter {
   readonly scope?: 'room' | 'all-rooms';
@@ -119,6 +127,7 @@ export class ConversationSearchController {
     sender: string | null = null,
   ): LoadedMessageSearch {
     this.encryptionAnswered();
+    shieldChanges();
     const empty: LoadedMessageSearch = {
       hits: [],
       scanned: 0,
@@ -137,7 +146,8 @@ export class ConversationSearchController {
     const encrypted = this.encryption.isEncrypted(room);
     const qLower = query.trim().toLowerCase();
     const hits: MessageHit[] = [];
-    const unencryptedShield = unencryptedShieldFor(room, encrypted);
+    const rowShield = rowShieldFor(room, encrypted);
+    const found: MatrixEvent[] = [];
     let scanned = 0;
     for (const event of room.getLiveTimeline().getEvents()) {
       if (
@@ -148,22 +158,24 @@ export class ConversationSearchController {
         continue;
       }
       scanned++;
-      const body = searchedText(displayContent(event), this.spoiler);
+      const body = searchedText(shownContent(event), this.spoiler);
       const from = event.getSender() ?? '';
       if (!matches(body, from, qLower, sender)) {
         continue;
       }
+      found.push(event);
       hits.push(
         hitOf(room, qLower, {
           eventId: event.getId() ?? '',
           sender: from,
           body,
           ts: event.getTs(),
-          shield: unencryptedShield(event),
+          shield: rowShield(event),
           threadRootId: null,
         }),
       );
     }
+    void checkShields(client, found);
     hits.sort((a, b) => b.ts - a.ts);
     return { hits, scanned, encrypted, serverAvailable: !encrypted };
   }
@@ -266,13 +278,43 @@ export class ConversationSearchController {
       const response = await client.search(
         nextBatch ? { body, next_batch: nextBatch } : { body },
       );
+      // A hit may lie in a room that is encrypted now, or that the homeserver only claims.
+      const found = response.search_categories.room_events.results ?? [];
+      await this.encryption.refreshAll(
+        client.getCrypto?.(),
+        new Set(found.map((entry) => entry.result.room_id)),
+      );
       return mapServerResponse(
         (roomId) => client.getRoom(roomId)?.name ?? roomId,
+        (event) => this.serverHitShield(client, event),
         trimmed,
         response,
         this.spoiler,
       );
     });
+  }
+
+  /** What the homeserver can read was not encrypted, whatever type it says the event has. */
+  private serverHitShield(
+    client: MatrixClient,
+    event: IRoomEvent,
+  ): MessageShield | null {
+    const room = client.getRoom(event.room_id);
+    if (!room) return null;
+    const { event_id, room_id, sender, origin_server_ts, content } = event;
+    return unencryptedShieldFor(
+      room,
+      this.encryption.isEncrypted(room),
+    )(
+      new MatrixEvent({
+        event_id,
+        room_id,
+        sender,
+        origin_server_ts,
+        content,
+        type: EventType.RoomMessage,
+      }),
+    );
   }
 
   private context(): {
@@ -338,6 +380,7 @@ function hitOf(
 
 function mapServerResponse(
   roomName: (roomId: string) => string,
+  shieldOf: (event: IRoomEvent) => MessageShield | null,
   term: string,
   response: ISearchResponse,
   spoiler: SpoilerLabel,
@@ -371,8 +414,7 @@ function mapServerResponse(
       body,
       ts: event.origin_server_ts,
       snippet: buildSnippet(body, qLower),
-      // The homeserver indexes only unencrypted rooms.
-      shield: null,
+      shield: shieldOf(event),
       threadRootId: null,
     };
   });

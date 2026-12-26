@@ -332,7 +332,7 @@
     "resultsMore": "{count}+ results",
     "searchAll": "Search all messages",
     "retry": "Try again",
-    "allRoomsNote": "Encrypted rooms aren’t included: your homeserver can’t read them.",
+    "allRoomsNote": "Encrypted messages aren’t included: your homeserver can’t read them.",
     "showMore": "Show more",
     "loadMore": "Load more results",
     "back": "Back to search",
@@ -347,7 +347,7 @@
       "soFarLoadMore": "None of the messages searched so far match. Load more to search older ones.",
       "noResults": "No results",
       "room": "Nothing in this room matches “{term}”. Try other words.",
-      "allRooms": "Nothing in the rooms your homeserver can search matches “{term}”. Encrypted rooms are searched only in their own panel."
+      "allRooms": "Nothing in the rooms your homeserver can search matches “{term}”. To search encrypted messages, open their room."
     },
     "day": {
       "today": "Today",
