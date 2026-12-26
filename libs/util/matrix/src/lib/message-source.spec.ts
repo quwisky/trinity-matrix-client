@@ -1,12 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadMarkdownRenderer, renderMarkdown } from './markdown-render';
-import { textMessageContent } from './message-content';
-import {
-  isLeftAsTyped,
-  pillMentions,
-  renderEdit,
-  unformattedText,
-} from './message-source';
+import { pillMentions, textMessageContent } from './message-content';
+import { isLeftAsTyped, renderEdit, unformattedText } from './message-source';
 import { slashCommandContent } from './slash-commands';
 
 const NONE = new Map<string, string>();
@@ -30,6 +25,17 @@ describe('what a sent message was written as', () => {
   it('reads back the members it mentions', () => {
     expect(pillMentions(sent('hi @Alice'))).toEqual([ALICE]);
     expect(pillMentions(sent('hi @Alice', []))).toEqual([]);
+  });
+
+  it('reads a percent-encoded pill', () => {
+    expect(
+      pillMentions({
+        body: 'hi @Alice',
+        formatted_body:
+          'hi <a href="https://matrix.to/#/%40alice%3Ahs">@Alice</a>',
+        'm.mentions': { user_ids: ['@alice:hs'] },
+      }),
+    ).toEqual([ALICE]);
   });
 
   it.each([

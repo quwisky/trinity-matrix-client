@@ -428,6 +428,40 @@ describe('mentions in content builders', () => {
     );
   });
 
+  it.each([
+    ['@room lunch', '@room lunhc', { room: true }, {}, { room: true }],
+    ['@room lunch', 'lunch', {}, { room: true }, { room: true }],
+    ['lunch', '@room lunch', { room: true }, {}, {}],
+    ['lunch', 'lunhc', { room: true }, {}, { room: true }],
+  ])(
+    'an edit to %j of %j mentioning %o notifies %o',
+    (text, body, original, notified, current) => {
+      const content = editMessageContent('$m', text, renderMarkdown(text), [], {
+        body,
+        'm.mentions': original,
+      }) as Record<string, unknown>;
+
+      expect(content['m.mentions']).toEqual(notified);
+      expect(content['m.new_content']).toHaveProperty(['m.mentions'], current);
+    },
+  );
+
+  it('keeps whom a message mentions without a pill, and drops a removed pill', () => {
+    const pill = (href: string, name: string) =>
+      `<a href="${href}">${name}</a>`;
+    const content = editMessageContent('$m', 'hi', renderMarkdown('hi'), [], {
+      body: '> <@author:hs> hey\n\nhi @Alice @Bob',
+      formatted_body:
+        `<mx-reply>${pill('https://matrix.to/#/@author:hs', '@author:hs')}</mx-reply>` +
+        `hi ${pill('https://matrix.to/#/@alice:hs', '@Alice')} ` +
+        pill('https://matrix.to/#/%40bob%3Ahs', '@Bob'),
+      'm.mentions': { user_ids: ['@author:hs', '@alice:hs', '@bob:hs'] },
+    }) as Record<string, unknown>;
+
+    expect(content['m.mentions']).toEqual({});
+    expect(mentionIds(content['m.new_content'])).toEqual(['@author:hs']);
+  });
+
   it('notifies only the members an edit adds', () => {
     const text = 'fixed @Alice and @Bob';
     const content = editMessageContent(

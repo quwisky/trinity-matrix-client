@@ -1,6 +1,6 @@
 import { renderMarkdown, type RenderedMarkdown } from './markdown-render';
 import {
-  mentionedUsers,
+  pillMentions,
   textMessageContent,
   type Mention,
 } from './message-content';
@@ -9,27 +9,6 @@ import {
   stripReplyFallbackHtml,
   stripReplyFallbackText,
 } from './reply-fallback';
-
-/**
- * The mentions of a sent or held message: each pill in its HTML whose user `m.mentions` names. A
- * reply's quote links its target's author, whom the reply builder mentions by itself.
- */
-export function pillMentions(content: Record<string, unknown>): Mention[] {
-  const html: unknown = content['formatted_body'];
-  const notified = mentionedUsers(content);
-  if (typeof html !== 'string' || notified.length === 0) return [];
-  const parsed = new DOMParser().parseFromString(html, 'text/html');
-  parsed.querySelectorAll('mx-reply').forEach((quote) => quote.remove());
-  const pills = parsed.querySelectorAll('a[href^="https://matrix.to/#/"]');
-  return [...pills]
-    .map((pill) => ({
-      userId: (pill.getAttribute('href') ?? '').slice(
-        'https://matrix.to/#/'.length,
-      ),
-      display: pill.textContent ?? '',
-    }))
-    .filter((mention) => mention.display && notified.includes(mention.userId));
-}
 
 /** `text` kept as typed, for a builder that takes rendered markdown. */
 export function renderAsTyped(text: string): RenderedMarkdown {
