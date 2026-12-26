@@ -24,6 +24,8 @@ export interface SlidingSyncSnapshot {
   readonly starts: readonly SyncStartRecord[];
 }
 
+/** The object stores' layout. Raising it makes the open wait for tabs that hold the old one. */
+const DATABASE_VERSION = 1;
 const META_KEY = 'current';
 const MAX_STARTS = 20;
 
@@ -80,7 +82,7 @@ const oldestFirst = (starts: unknown[]): SyncStartRecord[] =>
 
 function openDatabase(idb: IDBFactory, name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = idb.open(name, SNAPSHOT_SCHEMA_VERSION);
+    const request = idb.open(name, DATABASE_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       db.createObjectStore('meta');

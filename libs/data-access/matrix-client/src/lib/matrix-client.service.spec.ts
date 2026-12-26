@@ -289,9 +289,10 @@ describe('MatrixClientService', () => {
         };
 
         function roomArrival(client: ReturnType<typeof fakeClient>) {
-          const call = client.on.mock.calls.find(
-            ([event]) => event === ClientEvent.Room,
-          );
+          // The newest listener is the one waiting for the room.
+          const call = client.on.mock.calls
+            .filter(([event]) => event === ClientEvent.Room)
+            .at(-1);
           return call?.[1] as (room: unknown) => void;
         }
 

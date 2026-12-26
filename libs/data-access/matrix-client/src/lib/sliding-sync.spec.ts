@@ -74,6 +74,11 @@ describe('createSlidingSync', () => {
       expect.arrayContaining([
         ['m.room.topic', ''],
         ['m.room.power_levels', ''],
+        // Rewritten as a whole by the app, so a missing one erases what others set.
+        ['m.room.pinned_events', ''],
+        ['m.room.server_acl', ''],
+        ['m.room.history_visibility', ''],
+        ['m.room.guest_access', ''],
         ['m.room.member', '$ME'],
         ['m.policy.rule.user', '*'],
         ['m.room.rule.user', '*'],
@@ -185,6 +190,27 @@ describe('focusRoom', () => {
 });
 
 describe('sliding sync requests', () => {
+  it('names the open room in every request, so its state keeps arriving', async () => {
+    const { client, requests } = fakeServer([
+      listReply('1', 5),
+      listReply('2', 5),
+    ]);
+    const { slidingSync: ss } = createSlidingSync(client);
+    focusRoom(ss, '!a:x', true);
+    void ss.start();
+    await sent(requests, 3);
+    focusRoom(ss, null, false);
+    await sent(requests, 4);
+    ss.stop();
+
+    for (const request of requests.slice(0, 3)) {
+      expect(request.room_subscriptions?.['!a:x']?.required_state).toEqual([
+        ['*', '*'],
+      ]);
+    }
+    expect(requests[3].room_subscriptions).toBeUndefined();
+  });
+
   it('subscribes only the last room opened before the server answers', async () => {
     const { client, requests } = fakeServer([]);
     const { slidingSync: ss } = createSlidingSync(client);
@@ -219,7 +245,7 @@ describe('sliding sync requests', () => {
 
     const [first, second, , afterReset] = requests;
     expect(first.room_subscriptions).toHaveProperty(['!a:x']);
-    expect(second.room_subscriptions).toBeUndefined();
+    expect(second.room_subscriptions).toHaveProperty(['!a:x']);
     expect(afterReset.pos).toBeUndefined();
     expect(afterReset.lists?.['all_rooms']?.ranges).toEqual([[0, 219]]);
     expect(Object.keys(afterReset.room_subscriptions ?? {})).toEqual(['!a:x']);

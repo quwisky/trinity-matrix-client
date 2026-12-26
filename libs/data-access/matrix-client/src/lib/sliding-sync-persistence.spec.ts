@@ -18,7 +18,11 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSlidingSync } from './sliding-sync';
 import { persistSlidingSync } from './sliding-sync-persistence';
-import type { SnapshotDelta, SnapshotRoom } from './sliding-sync-snapshot';
+import {
+  SNAPSHOT_SCHEMA_VERSION,
+  type SnapshotDelta,
+  type SnapshotRoom,
+} from './sliding-sync-snapshot';
 import type { SlidingSyncSnapshot } from './sliding-sync-snapshot-store';
 
 const room = (roomId: string): SnapshotRoom => ({
@@ -34,7 +38,7 @@ const snapshotOf = (
   toDeviceSince: string | null = 'td0',
 ): SlidingSyncSnapshot => ({
   meta: {
-    version: 1,
+    version: SNAPSHOT_SCHEMA_VERSION,
     homeserver: 'https://hs.example',
     pos: 'p0',
     rangeEnd: 19,
@@ -175,7 +179,7 @@ describe('persistSlidingSync', () => {
     });
     const delta = lastDelta(write);
     expect(delta.meta).toEqual({
-      version: 1,
+      version: SNAPSHOT_SCHEMA_VERSION,
       homeserver: 'https://hs.example',
       pos: 'p9',
       rangeEnd: 19,
