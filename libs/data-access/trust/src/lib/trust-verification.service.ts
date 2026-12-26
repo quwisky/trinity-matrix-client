@@ -201,7 +201,12 @@ export class TrustVerificationService {
 
   /** The other device's signature can arrive after its side of the verification is done. */
   private readonly onSignaturesChanged = (): void => {
-    if (this.request) void this.readOwnDevicesVerified(this.request);
+    const request = this.request;
+    if (!request) return;
+    // Only good news: until the keys are read again, a missing signature says nothing.
+    void this.areOwnDevicesVerified(request).then((verified) => {
+      if (verified) this.publishOwnDevicesVerified(request, true);
+    });
   };
 
   private readonly onShowSas = (sas: ShowSasCallbacks): void => {
@@ -777,21 +782,24 @@ export class TrustVerificationService {
         () => undefined,
       );
     }
-    await this.readOwnDevicesVerified(request);
+    this.publishOwnDevicesVerified(
+      request,
+      await this.areOwnDevicesVerified(request),
+    );
   }
 
-  private async readOwnDevicesVerified(
+  private async areOwnDevicesVerified(
     request: VerificationRequest,
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (
       request !== this.request ||
       !request.isSelfVerification ||
       request.phase !== VerificationPhase.Done
     ) {
-      return;
+      return false;
     }
     const { client, crypto } = this.cryptoPort.active();
-    const verified =
+    return (
       !!crypto &&
       (await Promise.all([
         readThisDeviceVerified(client, crypto),
@@ -799,7 +807,14 @@ export class TrustVerificationService {
       ]).then(
         (devices) => devices.every(Boolean),
         () => false,
-      ));
+      ))
+    );
+  }
+
+  private publishOwnDevicesVerified(
+    request: VerificationRequest,
+    verified: boolean,
+  ): void {
     // Once confirmed it stays so: an older read can still answer after a newer one.
     if (request === this.request && !this.ownDevicesVerified) {
       this.ownDevicesVerified = verified;

@@ -1191,6 +1191,30 @@ describe('TrustVerificationService', () => {
       },
     );
 
+    it('says nothing until the keys are read again, whatever changes meanwhile', async () => {
+      const signedDevices = new Set<string>();
+      const { svc, client, crypto } = setup({ signedDevices });
+      svc.runProjection().subscribe();
+      let answer!: (has: boolean) => void;
+      crypto.userHasCrossSigningKeys.mockReturnValue(
+        new Promise<boolean>((resolve) => (answer = resolve)),
+      );
+      const req = fakeRequest({ otherDeviceId: 'PHONE' });
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+      req.setPhase(VerificationPhase.Done);
+
+      client.emit(CryptoEvent.DevicesUpdated, ['@me:hs']);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(crypto.getDeviceVerificationStatus).toHaveBeenCalled();
+      expect(svc.active()?.ownDevicesVerified).toBeNull();
+
+      signedDevices.add('THIS').add('PHONE');
+      answer(true);
+      await vi.waitFor(() =>
+        expect(svc.active()?.ownDevicesVerified).toBe(true),
+      );
+    });
+
     it('does not confirm it when the devices cannot be read', async () => {
       const { svc, client, crypto } = setup();
       svc.runProjection().subscribe();
