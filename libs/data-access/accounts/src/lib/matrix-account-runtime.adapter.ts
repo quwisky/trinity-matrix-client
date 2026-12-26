@@ -396,6 +396,13 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
     return this.lifecycleAdapter.retrySignOutCleanup(accountId, issues);
   }
 
+  retrySignOutLeftovers(
+    accountId: string,
+    issues: readonly AccountCleanupIssue[],
+  ): Observable<AccountSignOutOutcome> {
+    return this.lifecycleAdapter.retrySignOutLeftovers(accountId, issues);
+  }
+
   resetInstallation(): Observable<InstallationResetOutcome> {
     return this.lifecycleAdapter.resetInstallation();
   }

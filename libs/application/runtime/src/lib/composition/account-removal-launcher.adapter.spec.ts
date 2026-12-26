@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { MockProvider } from 'ng-mocks';
@@ -11,6 +12,7 @@ import {
 import {
   ACCOUNT_LIFECYCLE_PORT,
   AccountRuntimeService,
+  type AccountLifecycleState,
   type AccountSignOutOutcome,
 } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -33,7 +35,19 @@ const LAST_ACCOUNT: AccountSignOutOutcome = {
   remainingAccountIds: [],
 };
 
+const STILL_SIGNED_IN =
+  '@me:hs was removed from this device, but signing out on its server didn’t finish, so this device may still be signed in there. Try again before you close Trinity, or sign this device out from another device.';
+
+/** Removed here, while the homeserver could not be told. */
+const SIGN_OUT_LEFT_OVER: AccountSignOutOutcome = {
+  ...LAST_ACCOUNT,
+  kind: 'partial-cleanup',
+  issues: [{ scope: 'matrix-session', recovery: 'retry-sign-out' }],
+};
+
 interface Options {
+  /** The answers to each retry of what a removal left over. */
+  readonly retries?: AccountSignOutOutcome[];
   readonly confirm?: boolean[];
   readonly choice?: TrnAlertChoice;
   readonly backedUp?: boolean | null;
@@ -53,6 +67,10 @@ function setup(options: Options = {}) {
   const signOutAccount = vi.fn(
     () => options.signOut$ ?? of(options.signOut ?? LAST_ACCOUNT),
   );
+  const retries = [...(options.retries ?? [])];
+  const retrySignOut = vi.fn(() => of(retries.shift() ?? LAST_ACCOUNT));
+  const lifecycle = signal<AccountLifecycleState>({ phase: 'idle' });
+  const lifecycleBusy = signal(false);
   const roomKeysBackedUp = vi.fn(() =>
     of(options.backedUp === undefined ? true : options.backedUp),
   );
@@ -67,7 +85,12 @@ function setup(options: Options = {}) {
       MockProvider(TrnAlertService, { confirm$: confirm, choose$: choose }),
       MockProvider(TrnToastService, { show }),
       MockProvider(Router, { navigateByUrl }),
-      MockProvider(AccountRuntimeService, { signOutAccount }),
+      MockProvider(AccountRuntimeService, {
+        signOutAccount,
+        retrySignOut,
+        lifecycle,
+        lifecycleBusy,
+      }),
       MockProvider(MatrixClientService, { roomKeysBackedUp }),
     ],
   });
@@ -78,6 +101,11 @@ function setup(options: Options = {}) {
     show,
     navigateByUrl,
     signOutAccount,
+    retrySignOut,
+    lifecycle,
+    lifecycleBusy,
+    /** Press the button of the latest message that has one. */
+    pressRetry: () => show.mock.lastCall?.[1].action.onClick() as unknown,
     roomKeysBackedUp,
     hasMentionHistory,
   };
@@ -262,12 +290,114 @@ describe('AccountRemovalLauncherAdapter', () => {
       await expect(
         firstValueFrom(test.launcher.remove('@me:hs')),
       ).resolves.toEqual({ kind: 'removed', remainingAccountIds: [] });
-      expect(test.show).toHaveBeenCalledWith(message, {
-        duration: 4000,
-        variant: 'danger',
-      });
+      expect(test.show).toHaveBeenCalledWith(
+        message,
+        recovery === 'retry-sign-out'
+          ? {
+              duration: 0,
+              variant: 'danger',
+              action: { label: 'Try again', onClick: expect.any(Function) },
+            }
+          : { duration: 4000, variant: 'danger' },
+      );
     },
   );
+
+  it('says the device may still be signed in, and finishes the sign-out from the message', async () => {
+    const test = setup({
+      signOut: SIGN_OUT_LEFT_OVER,
+      retries: [SIGN_OUT_LEFT_OVER, LAST_ACCOUNT],
+    });
+    await firstValueFrom(test.launcher.remove('@me:hs'));
+    expect(test.show).toHaveBeenLastCalledWith(
+      STILL_SIGNED_IN,
+      expect.objectContaining({ duration: 0 }),
+    );
+
+    test.pressRetry(); // still offline: offered again
+    expect(test.show).toHaveBeenCalledTimes(2);
+    expect(test.show).toHaveBeenLastCalledWith(
+      STILL_SIGNED_IN,
+      expect.objectContaining({ duration: 0 }),
+    );
+
+    test.pressRetry();
+    expect(test.show).toHaveBeenLastCalledWith('Account removal is complete.', {
+      variant: 'success',
+    });
+    expect(test.retrySignOut.mock.calls).toEqual([['@me:hs'], ['@me:hs']]);
+    expect(test.signOutAccount).toHaveBeenCalledOnce();
+  });
+
+  it('offers the retry again when another operation was in the way', async () => {
+    const test = setup({
+      signOut: SIGN_OUT_LEFT_OVER,
+      retries: [
+        {
+          kind: 'transition-in-progress',
+          accountId: '@me:hs',
+          operation: 'establishing-account',
+        },
+      ],
+    });
+    await firstValueFrom(test.launcher.remove('@me:hs'));
+
+    test.pressRetry();
+
+    expect(test.show).toHaveBeenCalledTimes(2);
+    expect(test.show).toHaveBeenLastCalledWith(
+      STILL_SIGNED_IN,
+      expect.objectContaining({ duration: 0 }),
+    );
+  });
+
+  it('says nothing more once the account was signed in again', async () => {
+    const test = setup({
+      signOut: SIGN_OUT_LEFT_OVER,
+      retries: [
+        {
+          kind: 'failed',
+          accountId: '@me:hs',
+          failure: 'account-unavailable',
+          recovery: 'retry-sign-out',
+        },
+      ],
+    });
+    await firstValueFrom(test.launcher.remove('@me:hs'));
+
+    test.pressRetry();
+
+    expect(test.show).toHaveBeenCalledOnce();
+  });
+
+  it('reports what a slow removal left over once it has settled', async () => {
+    const running = {
+      kind: 'uncertain-cleanup',
+      accountId: '@me:hs',
+      issues: [],
+      pending: [],
+    } as const;
+    const test = setup({ signOut: running });
+    test.lifecycleBusy.set(true);
+    await firstValueFrom(test.launcher.remove('@me:hs'));
+    TestBed.tick();
+    expect(test.show).toHaveBeenCalledOnce();
+
+    test.lifecycle.set({
+      phase: 'settled',
+      attempt: 1,
+      operation: 'signing-out-account',
+      outcome: SIGN_OUT_LEFT_OVER,
+    });
+    test.lifecycleBusy.set(false);
+    TestBed.tick();
+
+    expect(test.show).toHaveBeenCalledTimes(2);
+    expect(test.show).toHaveBeenLastCalledWith(
+      STILL_SIGNED_IN,
+      expect.objectContaining({ duration: 0 }),
+    );
+  });
 
   it('says when removal is still running', async () => {
     const test = setup({
@@ -332,7 +462,7 @@ describe('AccountRemovalLauncherAdapter', () => {
 
     expect(test.show).toHaveBeenCalledWith(
       'Account removal finished with some cleanup incomplete. Retry it to run only safe remaining work.',
-      { duration: 4000, variant: 'danger' },
+      expect.objectContaining({ duration: 0, variant: 'danger' }),
     );
     expect(test.navigateByUrl).toHaveBeenCalledWith('/login', {
       replaceUrl: true,

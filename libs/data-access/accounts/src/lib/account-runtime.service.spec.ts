@@ -92,6 +92,15 @@ function testAdapter(
       remainingAccountIds: ['@survivor:hs'],
     }),
   );
+  const retrySignOutLeftovers = vi.fn(
+    (accountId: string): Observable<AccountSignOutOutcome> =>
+      of({
+        kind: 'ready',
+        accountId,
+        activeAccountId: '@survivor:hs',
+        remainingAccountIds: ['@survivor:hs'],
+      }),
+  );
   const removeDeletedAccount = vi.fn((accountId: string) =>
     of({
       kind: 'ready' as const,
@@ -123,6 +132,7 @@ function testAdapter(
       commitActiveAccount,
       signOutAccount,
       retrySignOutCleanup,
+      retrySignOutLeftovers,
       removeDeletedAccount,
       resetInstallation,
       retryInstallationCleanup,
@@ -504,6 +514,59 @@ describe('AccountRuntimeService', () => {
       '@outgoing:hs',
       [{ scope: 'notifications', recovery: 'retry-sign-out' }],
     );
+  });
+
+  describe('retrying what a removal left over', () => {
+    const leftover = {
+      scope: 'matrix-session',
+      recovery: 'retry-sign-out',
+    } as const;
+
+    it('runs the leftovers and never a removal', async () => {
+      const test = testAdapter({
+        kind: 'available',
+        activeAccountId: '@outgoing:hs',
+        accountIds: ['@outgoing:hs', '@survivor:hs'],
+      });
+      vi.mocked(test.adapter.signOutAccount).mockReturnValueOnce(
+        of({
+          kind: 'partial-cleanup',
+          accountId: '@outgoing:hs',
+          activeAccountId: '@survivor:hs',
+          remainingAccountIds: ['@survivor:hs'],
+          issues: [leftover],
+        }),
+      );
+      const runtime = setup(test);
+      await firstValueFrom(runtime.signOutAccount('@outgoing:hs'));
+
+      await expect(
+        firstValueFrom(runtime.retrySignOut('@outgoing:hs')),
+      ).resolves.toMatchObject({ kind: 'ready' });
+
+      expect(
+        test.adapter.retrySignOutLeftovers,
+      ).toHaveBeenCalledExactlyOnceWith('@outgoing:hs', [leftover]);
+      expect(test.adapter.signOutAccount).toHaveBeenCalledOnce();
+    });
+
+    it('does nothing for an account no removal left anything of', async () => {
+      const test = testAdapter({
+        kind: 'available',
+        activeAccountId: '@live:hs',
+        accountIds: ['@live:hs'],
+      });
+      const runtime = setup(test);
+
+      await expect(
+        firstValueFrom(runtime.retrySignOut('@live:hs')),
+      ).resolves.toMatchObject({
+        kind: 'failed',
+        failure: 'account-unavailable',
+      });
+      expect(test.adapter.signOutAccount).not.toHaveBeenCalled();
+      expect(test.adapter.retrySignOutLeftovers).not.toHaveBeenCalled();
+    });
   });
 
   describe('removing a deleted account', () => {

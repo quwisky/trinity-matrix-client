@@ -70,6 +70,11 @@ export interface AccountRuntimeAdapter {
     accountId: string,
     issues: readonly AccountCleanupIssue[],
   ): Observable<AccountSignOutOutcome>;
+  /** Like {@link retrySignOutCleanup}, but fails instead of removing an account signed in since. */
+  retrySignOutLeftovers(
+    accountId: string,
+    issues: readonly AccountCleanupIssue[],
+  ): Observable<AccountSignOutOutcome>;
   /** Remove an account its homeserver has deleted, without contacting that server. */
   removeDeletedAccount(accountId: string): Observable<AccountSignOutOutcome>;
   resetInstallation(): Observable<InstallationResetOutcome>;

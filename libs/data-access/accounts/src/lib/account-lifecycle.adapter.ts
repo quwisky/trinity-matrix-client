@@ -27,6 +27,7 @@ import { ACCOUNT_CLEANUP_STEP_BUDGET_MS } from './account-cleanup-policy';
 import { ACCOUNT_LIFECYCLE_PORT } from './account-lifecycle.port';
 import {
   accountSignOutSettlement,
+  accountUnavailable,
   survivingActiveAccount,
 } from './account-sign-out-outcome';
 import {
@@ -247,6 +248,18 @@ export class AccountLifecycleAdapter {
       }
       return this.signOutRetry.retry(accountId, issues);
     });
+  }
+
+  /** Retry residue alone: an account signed in again since is never removed by it. */
+  retrySignOutLeftovers(
+    accountId: string,
+    issues: readonly AccountCleanupIssue[],
+  ): Observable<AccountSignOutOutcome> {
+    return defer(() =>
+      this.matrix.accountIds().includes(accountId)
+        ? of(accountUnavailable(accountId))
+        : this.signOutRetry.retry(accountId, issues),
+    );
   }
 
   resetInstallation(): Observable<InstallationResetOutcome> {

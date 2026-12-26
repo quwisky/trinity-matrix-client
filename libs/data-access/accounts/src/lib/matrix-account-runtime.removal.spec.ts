@@ -1332,6 +1332,11 @@ describe('MatrixAccountRuntimeAdapter', () => {
     accountIds.set(['@a:hs', '@x:hs']);
 
     await expect(
+      firstValueFrom(adapter.retrySignOutLeftovers('@x:hs', issues)),
+    ).resolves.toMatchObject({ kind: 'failed' });
+    expect(storage.remove).toHaveBeenCalledOnce();
+
+    await expect(
       firstValueFrom(adapter.retrySignOutCleanup('@x:hs', issues)),
     ).resolves.toMatchObject({ kind: 'ready', accountId: '@x:hs' });
     expect(matrix.remove).toHaveBeenCalledTimes(2);
@@ -1391,6 +1396,16 @@ describe('MatrixAccountRuntimeAdapter', () => {
     // Its homeserver then ended the session: the record stays, without a client.
     vi.mocked(matrix.clientFor).mockReturnValue(null);
     accountIds.set(['@a:hs']);
+
+    // A retry of the earlier leftovers alone must not touch the account signed in since.
+    await expect(
+      firstValueFrom(adapter.retrySignOutLeftovers('@x:hs', issues)),
+    ).resolves.toMatchObject({
+      kind: 'failed',
+      failure: 'account-unavailable',
+    });
+    expect(matrix.remove).toHaveBeenCalledOnce();
+    expect(storage.remove).toHaveBeenCalledOnce();
 
     await expect(
       firstValueFrom(adapter.retrySignOutCleanup('@x:hs', issues)),

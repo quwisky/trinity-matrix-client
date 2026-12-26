@@ -11,6 +11,7 @@ import {
   timer,
 } from 'rxjs';
 import { ACCOUNT_RUNTIME_ADAPTER } from './account-runtime.adapter';
+import { accountUnavailable } from './account-sign-out-outcome';
 import type {
   AccountLifecycleOperation,
   AccountLifecycleState,
@@ -89,7 +90,29 @@ export class AccountLifecycleWorkflow {
           ? this.observe<AccountSignOutOutcome>(this.attempt)
           : of(this.signOutTransition(accountId, this.operation!));
       }
-      const attempt = this.startSignOut(accountId);
+      const residue = this.signOutSettlements.get(accountId);
+      const attempt = this.startSignOut(accountId, () =>
+        residue
+          ? this.adapter.retrySignOutCleanup(accountId, residue.issues)
+          : this.adapter.signOutAccount(accountId),
+      );
+      return this.observe<AccountSignOutOutcome>(attempt);
+    });
+  }
+
+  /** Run only what a settled removal left over; never removes an account signed in since. */
+  retrySignOut(
+    accountId: string,
+    blocking: BlockingOperation | null,
+  ): Observable<AccountSignOutOutcome> {
+    return defer(() => {
+      const operation = blocking ?? this.operation;
+      if (operation) return of(this.signOutTransition(accountId, operation));
+      const residue = this.signOutSettlements.get(accountId);
+      if (!residue) return of(accountUnavailable(accountId));
+      const attempt = this.startSignOut(accountId, () =>
+        this.adapter.retrySignOutLeftovers(accountId, residue.issues),
+      );
       return this.observe<AccountSignOutOutcome>(attempt);
     });
   }
@@ -159,6 +182,7 @@ export class AccountLifecycleWorkflow {
 
   private startSignOut(
     accountId: string,
+    run: () => Observable<AccountSignOutOutcome>,
   ): Extract<InFlightLifecycle, { readonly kind: 'sign-out' }> {
     const attempt = {
       id: ++this.nextAttempt,
@@ -171,15 +195,7 @@ export class AccountLifecycleWorkflow {
     };
     this.attempt = attempt;
     this.busyState.set(true);
-    const residue = this.signOutSettlements.get(accountId);
-    this.own(
-      attempt,
-      defer(() =>
-        residue
-          ? this.adapter.retrySignOutCleanup(accountId, residue.issues)
-          : this.adapter.signOutAccount(accountId),
-      ),
-    );
+    this.own(attempt, defer(run));
     return attempt;
   }
 

@@ -23,6 +23,7 @@ import { ACCOUNT_CLEANUP_STEP_BUDGET_MS } from './account-cleanup-policy';
 import { ACCOUNT_LIFECYCLE_PORT } from './account-lifecycle.port';
 import {
   accountSignOutSettlement,
+  accountUnavailable,
   survivingActiveAccount,
 } from './account-sign-out-outcome';
 import type {
@@ -147,12 +148,7 @@ export class AccountSignOutRetryWorkflow {
     return defer(() => {
       const context = this.residue.get(accountId);
       if (!context) {
-        return of({
-          kind: 'failed' as const,
-          accountId,
-          failure: 'account-unavailable' as const,
-          recovery: 'retry-sign-out' as const,
-        });
+        return of(accountUnavailable(accountId));
       }
       return runDetachedCleanupAttempt<AccountSignOutOutcome>(
         (settled, pending) => ({

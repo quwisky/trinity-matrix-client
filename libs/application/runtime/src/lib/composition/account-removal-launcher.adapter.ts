@@ -1,4 +1,5 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, computed, inject } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { TranslocoService } from '@jsverse/transloco';
 import { Router } from '@angular/router';
 import {
@@ -7,6 +8,7 @@ import {
   ReplaySubject,
   defaultIfEmpty,
   defer,
+  filter,
   finalize,
   map,
   of,
@@ -21,6 +23,7 @@ import {
 import {
   ACCOUNT_LIFECYCLE_PORT,
   AccountRuntimeService,
+  type AccountCleanupIssue,
   type AccountSignOutOutcome,
 } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -28,6 +31,11 @@ import type {
   AccountRemovalLauncher,
   AccountRemovalOutcome,
 } from '@trinity/platform-native';
+
+type PartialRemoval = Extract<
+  AccountSignOutOutcome,
+  { readonly kind: 'partial-cleanup' }
+>;
 
 const KEPT: AccountRemovalOutcome = Object.freeze({ kind: 'kept' });
 const EXPORT_KEYS: AccountRemovalOutcome = Object.freeze({
@@ -37,6 +45,17 @@ const STILL_RUNNING: AccountRemovalOutcome = Object.freeze({
   kind: 'still-running',
 });
 const FAILED: AccountRemovalOutcome = Object.freeze({ kind: 'failed' });
+
+/** The homeserver or identity provider was not told, so the device may still be signed in there. */
+function isUnfinishedSignOut({
+  scope,
+  recovery,
+}: AccountCleanupIssue): boolean {
+  return (
+    recovery === 'retry-sign-out' &&
+    (scope === 'matrix-session' || scope === 'provider-session')
+  );
+}
 
 /**
  * `ACCOUNT_REMOVAL_LAUNCHER`: the one "Remove account from this device" flow, for the
@@ -56,6 +75,7 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
   private readonly alert = inject(TrnAlertService);
   private readonly toast = inject(TrnToastService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
   private reading = false;
 
   remove(accountId: string): Observable<AccountRemovalOutcome> {
@@ -162,18 +182,7 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
     switch (outcome.kind) {
       case 'ready':
       case 'partial-cleanup':
-        if (outcome.kind === 'partial-cleanup') {
-          const restartRequired = outcome.issues.some(
-            ({ recovery }) => recovery === 'restart-application',
-          );
-          this.showError(
-            this.transloco.translate(
-              restartRequired
-                ? 'accountRemoval.incompleteRestart'
-                : 'accountRemoval.incompleteRetry',
-            ),
-          );
-        }
+        if (outcome.kind === 'partial-cleanup') this.reportLeftovers(outcome);
         if (outcome.remainingAccountIds.length === 0) {
           void this.router.navigateByUrl('/login', { replaceUrl: true });
         }
@@ -182,7 +191,7 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
           remainingAccountIds: outcome.remainingAccountIds,
         };
       case 'uncertain-cleanup':
-        this.showError(this.transloco.translate('accountRemoval.stillRunning'));
+        this.reportStillRunning(outcome.accountId);
         return STILL_RUNNING;
       case 'failed':
       case 'transition-in-progress':
@@ -193,6 +202,89 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
         return FAILED;
       }
     }
+  }
+
+  private reportLeftovers(outcome: PartialRemoval): void {
+    const { accountId, issues } = outcome;
+    if (issues.some(isUnfinishedSignOut)) {
+      this.offerRetry(
+        this.transloco.translate('accountRemoval.stillSignedIn', { accountId }),
+        outcome,
+      );
+    } else if (
+      issues.some(({ recovery }) => recovery === 'restart-application')
+    ) {
+      this.showError(
+        this.transloco.translate('accountRemoval.incompleteRestart'),
+      );
+    } else {
+      this.offerRetry(
+        this.transloco.translate('accountRemoval.incompleteRetry'),
+        outcome,
+      );
+    }
+  }
+
+  /** The account is no longer listed, so this message is the only place to retry from. */
+  private offerRetry(message: string, leftovers: PartialRemoval): void {
+    this.toast.show(message, {
+      duration: 0,
+      variant: 'danger',
+      action: {
+        label: this.transloco.translate('accountRemoval.retry'),
+        onClick: () => this.retry(leftovers),
+      },
+    });
+  }
+
+  private retry(leftovers: PartialRemoval): void {
+    this.accounts.retrySignOut(leftovers.accountId).subscribe((outcome) => {
+      switch (outcome.kind) {
+        case 'ready':
+          this.toast.show(this.transloco.translate('accountRemoval.complete'), {
+            variant: 'success',
+          });
+          return;
+        case 'partial-cleanup':
+          this.reportLeftovers(outcome);
+          return;
+        case 'uncertain-cleanup':
+          this.reportStillRunning(outcome.accountId);
+          return;
+        case 'failed':
+          // Signed in again since: nothing of that removal is left to finish.
+          if (outcome.failure === 'account-unavailable') return;
+          this.reportLeftovers(leftovers);
+          return;
+        case 'transition-in-progress':
+          this.reportLeftovers(leftovers);
+      }
+    });
+  }
+
+  /** Nobody observes a removal past its bound, so what it leaves over is reported here. */
+  private reportStillRunning(accountId: string): void {
+    this.showError(this.transloco.translate('accountRemoval.stillRunning'));
+    toObservable(
+      computed(() =>
+        this.accounts.lifecycleBusy() ? null : this.accounts.lifecycle(),
+      ),
+      { injector: this.injector },
+    )
+      .pipe(
+        filter((state) => state !== null),
+        take(1),
+      )
+      .subscribe((state) => {
+        if (
+          state.phase === 'settled' &&
+          state.outcome.kind === 'partial-cleanup' &&
+          'accountId' in state.outcome &&
+          state.outcome.accountId === accountId
+        ) {
+          this.reportLeftovers(state.outcome);
+        }
+      });
   }
 
   private accountLine(accountId: string): string {
