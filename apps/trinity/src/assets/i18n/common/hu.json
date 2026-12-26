@@ -668,6 +668,11 @@
       }
     }
   },
+  "verificationWaiting": {
+    "message": "Ellenőrzési kérés vár erre a fiókra: {accountId}. A válaszhoz válts át rá.",
+    "switch": "Fiókváltás",
+    "switchFailed": "Nem sikerült fiókot váltani. Próbáld újra."
+  },
   "verifyBlock": {
     "enterRecoveryKey": {
       "reason": "Ezen az eszközön még nincs meg minden kulcs. Mások ellenőrzéséhez add meg a helyreállítási kulcsod.",

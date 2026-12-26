@@ -56,6 +56,7 @@ import {
   TrustAccountStatusService,
   TrustLifetime,
   TrustUsersService,
+  TrustVerificationRequestsService,
   type TrustCapabilityHealth,
   type TrustLifetimeEvent,
 } from '@trinity/data-access/trust';
@@ -202,6 +203,7 @@ function setup({
         recover: recoverTrust,
       }),
       MockProvider(TrustAccountStatusService, { run: () => EMPTY }),
+      MockProvider(TrustVerificationRequestsService, { run: () => EMPTY }),
       MockProvider(TrustUsersService, { runProjection: () => EMPTY }),
       MockProvider(DeviceConfirmationCoordinator, { run: () => EMPTY }),
       MockProvider(IdentityLifetime, { run: () => identity }),
@@ -576,6 +578,21 @@ describe('TrinityApplicationSessionAdapter', () => {
 
     lifetime.unsubscribe();
     expect(accountTrust.observed).toBe(false);
+  });
+
+  it('watches every account for verification requests for the whole session', () => {
+    const test = setup();
+    const requests = new Subject<never>();
+    vi.spyOn(
+      TestBed.inject(TrustVerificationRequestsService),
+      'run',
+    ).mockReturnValue(requests);
+
+    lifetime = test.adapter.run(new Subject<void>()).subscribe();
+    expect(requests.observed).toBe(true);
+
+    lifetime.unsubscribe();
+    expect(requests.observed).toBe(false);
   });
 
   it("retains other users' trust for the whole session", () => {

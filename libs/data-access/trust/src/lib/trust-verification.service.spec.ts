@@ -18,6 +18,7 @@ import {
   VerifierEvent,
 } from 'matrix-js-sdk/lib/crypto-api';
 import { TrustVerificationService } from './trust-verification.service';
+import { TrustVerificationRequestsService } from './trust-verification-requests.service';
 import { TrustDevicesService, type DeviceInfo } from './trust-devices.service';
 import { TrustHealthService } from './trust-health.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -490,7 +491,12 @@ describe('TrustVerificationService', () => {
     crypto.getCrossSigningStatus.mockReturnValue(
       new Promise((resolve) => {
         answer = () =>
-          resolve({ privateKeysCachedLocally: { userSigningKey: true } });
+          resolve({
+            privateKeysCachedLocally: {
+              userSigningKey: true,
+              selfSigningKey: true,
+            },
+          });
       }),
     );
     const directRoom = new Subject<string>();
@@ -522,7 +528,12 @@ describe('TrustVerificationService', () => {
     crypto.getCrossSigningStatus.mockReturnValue(
       new Promise((resolve) => {
         answer = () =>
-          resolve({ privateKeysCachedLocally: { userSigningKey: true } });
+          resolve({
+            privateKeysCachedLocally: {
+              userSigningKey: true,
+              selfSigningKey: true,
+            },
+          });
       }),
     );
     const outcome = firstValueFrom(svc.accept()).catch(
@@ -1277,6 +1288,27 @@ describe('TrustVerificationService', () => {
 
       expect(req.cancel).not.toHaveBeenCalled();
       expect(svc.active()).toBeNull();
+    });
+  });
+
+  it('presents a request the account received before it came on screen', () => {
+    const req = fakeRequest({
+      otherUserId: '@bob:hs',
+      isSelfVerification: false,
+    });
+    const { svc } = setup();
+    ngMocks.stubMember(
+      TestBed.inject(TrustVerificationRequestsService),
+      'unanswered',
+      (accountId: string) => (accountId === '@me:hs' ? (req as never) : null),
+    );
+
+    svc.runProjection().subscribe();
+
+    expect(svc.active()).toMatchObject({
+      stage: 'requested',
+      otherUserId: '@bob:hs',
+      incoming: true,
     });
   });
 

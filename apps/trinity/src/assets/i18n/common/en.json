@@ -668,6 +668,11 @@
       }
     }
   },
+  "verificationWaiting": {
+    "message": "{accountId} has a verification request waiting. Switch to that account to answer it.",
+    "switch": "Switch account",
+    "switchFailed": "Couldn’t switch accounts. Try again."
+  },
   "verifyBlock": {
     "enterRecoveryKey": {
       "reason": "This device doesn’t have all its keys yet. Enter your recovery key to verify people.",

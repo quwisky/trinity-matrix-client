@@ -38,6 +38,10 @@ import {
   TrustOperationError,
   recoverTrustOperation,
 } from './trust-operation-error';
+import {
+  TrustVerificationRequestsService,
+  awaitsAnswer,
+} from './trust-verification-requests.service';
 import { readThisDeviceVerified } from './trust-snapshot';
 import { withTimeout } from './with-timeout';
 
@@ -133,6 +137,7 @@ export class TrustVerificationService {
   private readonly cryptoPort = inject(TrustCryptoPort);
   private readonly health = inject(TrustHealthService);
   private readonly devices = inject(TrustDevicesService);
+  private readonly requests = inject(TrustVerificationRequestsService);
   private readonly stopStartup = new Subject<void>();
   private request: VerificationRequest | null = null;
   private verifier: Verifier | null = null;
@@ -254,12 +259,14 @@ export class TrustVerificationService {
       client.off(CryptoEvent.UserTrustStatusChanged, this.onSignaturesChanged);
     },
     // Adopt a request that predates the listener (e.g. started on another device during
-    // a reload). Runs on connect and on a retry, which must not replace a live request.
+    // a reload, or received while another Account was on screen). Runs on connect and on a retry, which must not replace a live request.
     rebuild: (client) => {
       if (this.request && !this.isTerminal(this.request)) {
         return;
       }
-      const inProgress = this.inProgressRequest(client);
+      const inProgress =
+        this.requests.unanswered(client.getUserId() ?? '') ??
+        this.inProgressRequest(client);
       if (inProgress) {
         this.adopt(inProgress);
       }
@@ -590,7 +597,7 @@ export class TrustVerificationService {
    */
   private abandonRequest(): void {
     const request = this.request;
-    if (request && (request.initiatedByMe || !this.isUnanswered(request))) {
+    if (request && !awaitsAnswer(request)) {
       // An unsent cancel leaves the request to time out on the other side.
       this.cancel().subscribe({ error: () => undefined });
     }
@@ -886,13 +893,6 @@ export class TrustVerificationService {
     return (
       req.phase === VerificationPhase.Done ||
       req.phase === VerificationPhase.Cancelled
-    );
-  }
-
-  private isUnanswered(req: VerificationRequest): boolean {
-    return (
-      req.phase === VerificationPhase.Unsent ||
-      req.phase === VerificationPhase.Requested
     );
   }
 

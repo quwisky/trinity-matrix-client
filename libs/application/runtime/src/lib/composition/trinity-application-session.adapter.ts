@@ -25,6 +25,7 @@ import {
   TrustAccountStatusService,
   TrustLifetime,
   TrustUsersService,
+  TrustVerificationRequestsService,
 } from '@trinity/data-access/trust';
 import { LiveTimelineTrimmer } from '@trinity/data-access/timeline';
 import { HostLifecycleService } from '@trinity/runtime/host';
@@ -80,6 +81,9 @@ export class TrinityApplicationSessionAdapter {
   private readonly roomLibrary = inject(RoomLibraryLifetime);
   private readonly trust = inject(TrustLifetime);
   private readonly accountTrust = inject(TrustAccountStatusService);
+  private readonly verificationRequests = inject(
+    TrustVerificationRequestsService,
+  );
   private readonly userTrust = inject(TrustUsersService);
   private readonly deviceConfirmation = inject(DeviceConfirmationCoordinator);
   private readonly identity = inject(IdentityLifetime);
@@ -167,6 +171,7 @@ export class TrinityApplicationSessionAdapter {
         ),
       );
       observeOptional(this.accountTrust.run());
+      observeOptional(this.verificationRequests.run());
       observeOptional(this.userTrust.runProjection());
       observeOptional(this.deviceConfirmation.run());
       observeOptional(

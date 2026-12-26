@@ -175,6 +175,33 @@
         </button>
       }
     }
+    @if (waitingVerification.accountId(); as accountId) {
+      <trn-banner variant="neutral" data-testid="verification-waiting">
+        <span role="status">{{
+          t('verificationWaiting.message', { accountId })
+        }}</span>
+        <span trnBannerActions>
+          <button
+            trnBtn
+            presentation="outline"
+            size="sm"
+            type="button"
+            (click)="waitingVerification.switchAccount(accountId)"
+          >
+            {{ t('verificationWaiting.switch') }}
+          </button>
+          <button
+            trnBtn
+            presentation="ghost"
+            size="sm"
+            type="button"
+            (click)="waitingVerification.dismiss(accountId)"
+          >
+            {{ t('status.dismiss') }}
+          </button>
+        </span>
+      </trn-banner>
+    }
     <router-outlet #outlet (activate)="markRoutedPage(outlet)" />
     <trn-verification-host />
   }
