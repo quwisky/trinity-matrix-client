@@ -56,6 +56,9 @@ chmod +x Trinity-0.8.0.AppImage
 ./Trinity-0.8.0.AppImage
 ```
 
+The AppImage adds a hidden entry to `~/.local/share/applications` each time it starts, so your
+browser can return to Trinity after you sign in there.
+
 Trinity keeps your sign-in and encryption keys in your desktop's keyring (GNOME Keyring or
 KWallet). Without one, it asks before signing in, because it would have to store them
 unprotected on disk, and Security settings warns about it for as long as that lasts.

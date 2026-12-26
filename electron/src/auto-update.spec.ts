@@ -327,7 +327,7 @@ describe('runsFromAppImage', () => {
       false,
     ],
   ])('%s', async (_name, env, execPath, expected) => {
-    const { runsFromAppImage } = await import('./auto-update');
+    const { runsFromAppImage } = await import('./appimage-menu-entry');
     expect(runsFromAppImage(env, execPath)).toBe(expected);
   });
 });

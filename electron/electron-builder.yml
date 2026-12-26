@@ -84,6 +84,11 @@ linux:
   synopsis: Trinity Matrix client
   maintainer: Trinity <quwisky@qwky.eu>
 
+# electron-builder's default is --no-sandbox. The image's start script already adds that where
+# the sandbox cannot run.
+appImage:
+  executableArgs: []
+
 # ---------------------------------------------------------------------------
 # macOS
 # ---------------------------------------------------------------------------

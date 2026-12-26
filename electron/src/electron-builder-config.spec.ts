@@ -228,6 +228,15 @@ describe('electron-builder config by release channel', () => {
   );
 
   it.each([STABLE_VERSION, NEXT_VERSION])(
+    "keeps Chromium's sandbox on in the AppImage's menu entry for %s",
+    (version) => {
+      expect(builderConfigFor(version).config.appImage?.executableArgs).toEqual(
+        [],
+      );
+    },
+  );
+
+  it.each([STABLE_VERSION, NEXT_VERSION])(
     'is a valid electron-builder configuration for %s',
     async (version) => {
       await validate(builderConfigFor(version).config);
