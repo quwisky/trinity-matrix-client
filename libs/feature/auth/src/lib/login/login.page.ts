@@ -201,8 +201,13 @@ export class LoginPage {
   readonly passwordReset =
     this.router.currentNavigation()?.extras.state?.['passwordReset'] === true;
 
-  /** `/login?add` — add a second account instead of replacing the current one. */
-  readonly addMode = this.route.snapshot.queryParamMap.has('add');
+  /**
+   * `/login?add`, or plain `/login` opened by someone already signed in: add an account
+   * instead of replacing the current one.
+   */
+  readonly addMode =
+    this.route.snapshot.queryParamMap.has('add') ||
+    this.accounts.hasActiveAccount();
   /** Report a bug needs the app's launcher; a host without one leaves it out. */
   readonly canReportBug = this.bugReport !== null;
   /** `/login?reauth=<userId>` — re-authenticate a soft-logged-out account (add mode,
@@ -356,7 +361,7 @@ export class LoginPage {
     });
   }
 
-  /** Re-auth and add both keep the other accounts; a plain login replaces them. */
+  /** Re-auth and add both keep the other accounts; a first sign-in has none to keep. */
   private loginMode(): LoginMode {
     return this.addMode || this.reauthUserId() ? 'add' : 'replace';
   }

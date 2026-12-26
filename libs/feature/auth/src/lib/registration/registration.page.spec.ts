@@ -7,6 +7,7 @@ import {
   RegistrationService,
   type RegistrationStage,
 } from '@trinity/data-access/auth';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { ExternalBrowserService } from '@trinity/platform-native';
 import { fireEvent, render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -27,7 +28,11 @@ describe('RegistrationPage', () => {
   });
 
   async function renderPage(
-    options: { add?: boolean; homeserver?: string } = {},
+    options: {
+      add?: boolean;
+      homeserver?: string;
+      liveAccount?: boolean;
+    } = {},
   ) {
     const queryParamMap = {
       get: (key: string) =>
@@ -64,6 +69,9 @@ describe('RegistrationPage', () => {
           },
         },
         { provide: RegistrationService, useValue: registration },
+        MockProvider(AccountRuntimeService, {
+          hasActiveAccount: signal(options.liveAccount ?? false).asReadonly(),
+        }),
         MockProvider(ExternalBrowserService, {
           open: vi.fn(() => of(true)),
         }),
@@ -119,6 +127,23 @@ describe('RegistrationPage', () => {
 
     expect(input?.type).toBe('text');
     expect(toggle?.getAttribute('aria-label')).toBe('Hide password');
+  });
+
+  it('adds the new account when someone already signed in opens plain /register', async () => {
+    const { cmp, registration } = await renderPage({ liveAccount: true });
+    cmp.credentialsForm.username().value.set('alice');
+    cmp.credentialsForm.password().value.set('secret');
+    cmp.credentialsForm.confirmPassword().value.set('secret');
+
+    cmp.createAccount();
+
+    expect(registration.begin).toHaveBeenCalledWith(
+      'https://hs.example',
+      'alice',
+      'secret',
+      'example.org',
+      'add',
+    );
   });
 
   it('does not start registration when password confirmation differs', async () => {

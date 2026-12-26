@@ -37,6 +37,7 @@ import {
   type RegistrationError,
   type RegistrationPolicy,
 } from '@trinity/data-access/auth';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { ExternalBrowserService } from '@trinity/platform-native';
 import { serverNameOfInput } from '@trinity/util/matrix';
 import { isImeKeydown, shownError } from '@trinity/util/ui';
@@ -107,7 +108,10 @@ export class RegistrationPage implements OnDestroy {
 
   private readonly homeserverInput =
     this.route.snapshot.queryParamMap.get('homeserver')?.trim() ?? '';
-  readonly addMode = this.route.snapshot.queryParamMap.has('add');
+  /** Also for someone already signed in who opens plain `/register`: their accounts stay. */
+  readonly addMode =
+    this.route.snapshot.queryParamMap.has('add') ||
+    inject(AccountRuntimeService).hasActiveAccount();
   private readonly mode: LoginMode = this.addMode ? 'add' : 'replace';
 
   private readonly translate = authTranslator();

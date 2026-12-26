@@ -175,6 +175,33 @@ describe('LoginPage', () => {
     expect(cmp.registrationAvailability()).toBe('unknown');
   });
 
+  it('adds an account when someone already signed in opens plain /login', async () => {
+    const loginWithPassword = vi.fn(() => of(READY_OUTCOME));
+    const { cmp, fixture } = await renderLogin(
+      {
+        getSupportedFlows: vi.fn(() => of(['m.login.password'])),
+        getDelegatedAuthConfig: vi.fn(() => of(null)),
+        loginWithPassword,
+      } as unknown as Partial<AuthService>,
+      { liveAccount: true },
+    );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+
+    cmp.discover();
+    await fixture.whenStable();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(loginWithPassword).toHaveBeenCalledWith(
+      'https://matrix.org',
+      '',
+      '',
+      'add',
+      undefined,
+      undefined,
+      'matrix.org',
+    );
+  });
+
   it('carries the selected homeserver and add-account mode into registration', async () => {
     const { cmp, router } = await renderLogin(
       {} as unknown as Partial<AuthService>,
