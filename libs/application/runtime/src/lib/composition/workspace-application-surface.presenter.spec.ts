@@ -563,6 +563,34 @@ describe('Workspace application-surface composition adapter', () => {
     expect(restoreFocus).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { outcome: 'closes Settings once setup has opened', accepted: true },
+    { outcome: 'keeps Settings open when setup did not open', accepted: false },
+  ])('$outcome', async ({ accepted }) => {
+    let settle!: (accepted: boolean) => void;
+    navigate.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => (settle = resolve)),
+    );
+    await firstValueFrom(
+      presenter().present({ surface: { kind: 'settings', section: null } }),
+    );
+
+    const opened = firstValueFrom(
+      presenter().present({
+        surface: { kind: 'trust', flow: 'setup' },
+        context: {
+          placement: 'nested',
+          returnTo: { kind: 'settings', section: 'security' },
+        },
+      }),
+    );
+    expect(close).not.toHaveBeenCalled();
+    settle(accepted);
+
+    expect((await opened).kind).toBe(accepted ? 'presented' : 'unavailable');
+    expect(close).toHaveBeenCalledTimes(accepted ? 1 : 0);
+  });
+
   it('does not restore the owner when a dialog closes after a navigation started', async () => {
     const restoreFocus = vi.fn();
     const request = {

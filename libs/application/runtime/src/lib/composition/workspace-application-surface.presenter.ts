@@ -38,6 +38,7 @@ import {
   switchMap,
   take,
   takeUntil,
+  tap,
 } from 'rxjs';
 
 interface ActiveApplicationDialog {
@@ -115,7 +116,7 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
         this.navigationStarts.next();
         navigation.unsubscribe();
         unregister();
-        for (const active of this.active()) active.ref.close();
+        this.closeDialogs();
         this.active.set([]);
         this.pending = null;
       };
@@ -285,11 +286,19 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
           : {}),
       }),
     ).pipe(
+      tap((accepted) => {
+        // Settings asked from a dialog: left open, it would cover the page just reached.
+        if (accepted) this.closeDialogs();
+      }),
       map((accepted) => ({
         kind: accepted ? ('presented' as const) : ('unavailable' as const),
         surface: request.surface,
       })),
     );
+  }
+
+  private closeDialogs(): void {
+    for (const active of this.active()) active.ref.close();
   }
 
   private dismiss(
