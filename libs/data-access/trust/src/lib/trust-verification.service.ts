@@ -597,9 +597,11 @@ export class TrustVerificationService {
    * that arrived meanwhile.
    */
   dismiss(): void {
+    const ended = this.request;
     this.clearRequest();
     const next = this.requests.unanswered(
       this.cryptoPort.activeAccountId() ?? '',
+      ended,
     );
     if (next) this.adopt(next);
     else this._active.set(null);

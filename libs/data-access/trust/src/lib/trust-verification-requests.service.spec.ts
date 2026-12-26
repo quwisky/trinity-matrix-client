@@ -66,7 +66,8 @@ function fakeAccount(
   return {
     context: { client, crypto } as unknown as ActiveTrustCrypto,
     receive: (request: FakeRequest) =>
-      client.emit(CryptoEvent.VerificationRequestReceived, request),
+      // The SDK passes a crypto event on with its source as one more argument.
+      client.emit(CryptoEvent.VerificationRequestReceived, request, crypto),
   };
 }
 
@@ -246,6 +247,30 @@ describe('TrustVerificationRequestsService', () => {
 
     b.receive(fakeRequest());
     expect(service.waiting()?.accountId).toBe('@b:hs');
+  });
+
+  it('does not offer a request of someone ignored since it arrived', () => {
+    const ignored: string[] = [];
+    const b = fakeAccount('@b:hs', [], ignored);
+    const { service } = setup({ '@b:hs': b });
+    b.receive(fromBob());
+
+    ignored.push('@bob:hs');
+
+    expect(service.unanswered('@b:hs')).toBeNull();
+  });
+
+  it('does not offer another copy of the request that just ended', () => {
+    const b = fakeAccount('@b:hs');
+    const { service } = setup({ '@b:hs': b });
+    const held = fakeRequest();
+    b.receive(held);
+    const copy = fakeRequest(VerificationPhase.Cancelled, {
+      transactionId: held.transactionId,
+    });
+
+    expect(service.unanswered('@b:hs', asRequest(copy))).toBeNull();
+    expect(service.unanswered('@b:hs')).toBe(asRequest(held));
   });
 
   it.each(['accepting', 'declining'] as const)(

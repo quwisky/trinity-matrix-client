@@ -7,6 +7,7 @@ import {
   webNavigate,
 } from '../../../support/app.mts';
 import { masterKey, passwordLogin } from '../../../support/account.mts';
+import { addAccountViaUi } from '../../support/multi-account-journey.mts';
 import {
   answerUiaIfAsked,
   freshAccount,
@@ -197,6 +198,41 @@ test.describe('The new-device check', () => {
           ? 'verifying delivered the backup key: no card, key backup on'
           : `verifying did not deliver everything: encryption ${trust.ready ? 'ready' : 'still needs recovery (card offers it)'}, key backup ${trust.backup}`,
     });
+  });
+
+  test('an account in the background is told that its new device asks', async ({
+    page,
+    secondaryApp,
+    request,
+  }) => {
+    test.slow();
+    const hs = session.hs as string;
+    const { asSession, user, pass } = await freshAccount(
+      request,
+      hs,
+      'dc-back',
+    );
+    const front = await freshAccount(request, hs, 'dc-front');
+    await login(page, asSession, webNavigate, 'forbid');
+    await setUpEncryption(page, pass);
+    await addAccountViaUi(page, hs, front.user, front.pass);
+    await expect(page.locator('.userbar__handle')).toContainText(front.user);
+
+    const deviceB = await secondaryApp.launch();
+    await login(deviceB, asSession, webNavigate, 'expect');
+    await deviceB.getByTestId('device-confirmation-other-device').click();
+    await deviceB.getByTestId('verify-start').click();
+
+    await secondaryApp.activatePrimary();
+    const waiting = page.getByTestId('verification-waiting');
+    await expect(waiting).toContainText('Another of your devices', {
+      timeout: STAGE_TIMEOUT,
+    });
+    await expect(waiting).toContainText(user);
+    await waiting.getByRole('button', { name: 'Switch account' }).click();
+    await waitForStage(page, ['requested']);
+    await expect(page.locator('.userbar__handle')).toContainText(user);
+    await expect(waiting).toHaveCount(0);
   });
 
   test('resetting the identity is the way out without a key or another device', async ({

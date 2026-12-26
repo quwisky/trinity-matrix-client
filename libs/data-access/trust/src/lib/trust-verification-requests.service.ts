@@ -107,10 +107,22 @@ export class TrustVerificationRequestsService {
     );
   }
 
-  /** The request to answer next: the one the notice would name, else a dismissed one. */
-  unanswered(accountId: string): VerificationRequest | null {
+  /**
+   * The request to answer next: the one the notice would name, else a dismissed one. Never
+   * another copy of `ended`, whose end the SDK may not show on every copy yet.
+   */
+  unanswered(
+    accountId: string,
+    ended: VerificationRequest | null = null,
+  ): VerificationRequest | null {
+    const client = this.cryptoPort.forAccount(accountId)?.client;
+    if (!client) return null;
     const open = this.held().filter(
-      (held) => held.accountId === accountId && awaitsAnswer(held.request),
+      ({ accountId: owner, request }) =>
+        owner === accountId &&
+        awaitsAnswer(request) &&
+        !isFromIgnoredUser(client, request) &&
+        !(ended && isSameFlow(request, ended)),
     );
     const next =
       ownDeviceFirst(open.filter(({ dismissed }) => !dismissed)) ??
@@ -137,6 +149,8 @@ export class TrustVerificationRequestsService {
           client.on(CryptoEvent.VerificationRequestReceived, handler),
         (handler) =>
           client.off(CryptoEvent.VerificationRequestReceived, handler),
+        // The SDK adds the event's source as a second argument, which would make this an array.
+        (request: VerificationRequest) => request,
       );
       const held = this.held().filter((entry) => entry.accountId === accountId);
       const earlier = held.length
@@ -180,11 +194,7 @@ export class TrustVerificationRequestsService {
     );
     if (
       alike.length >= MAX_HELD ||
-      alike.some(
-        (entry) =>
-          entry.request.otherUserId === request.otherUserId &&
-          entry.request.transactionId === request.transactionId,
-      )
+      alike.some((entry) => isSameFlow(entry.request, request))
     ) {
       return false;
     }
@@ -205,6 +215,10 @@ export class TrustVerificationRequestsService {
   private keep(wanted: (held: UnansweredRequest) => boolean): void {
     this.held.update((current) => current.filter(wanted));
   }
+}
+
+function isSameFlow(a: VerificationRequest, b: VerificationRequest): boolean {
+  return a.otherUserId === b.otherUserId && a.transactionId === b.transactionId;
 }
 
 function ownDeviceFirst(
