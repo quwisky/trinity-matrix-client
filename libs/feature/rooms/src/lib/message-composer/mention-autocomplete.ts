@@ -1,4 +1,5 @@
 import { computed, signal, type Signal } from '@angular/core';
+import { mergeMentions } from '@trinity/data-access/timeline';
 import { placeMentions, type Mention } from '@trinity/util/matrix';
 import { type CaretReplacement } from './caret-replacement';
 
@@ -8,6 +9,12 @@ export interface MentionMember {
   roomDisplayName: string;
   roomAvatarMxc: string | null;
   roomInitial: string;
+}
+
+/** The members picked for the text in the box, wherever its draft is kept. */
+export interface PickedMentions {
+  get(): readonly Mention[];
+  set(mentions: readonly Mention[]): void;
 }
 
 /**
@@ -22,8 +29,8 @@ const MENTION_SUGGESTION_LIMIT = 8;
  * The composer's `@mention` autocomplete.
  *
  * Owns the trigger regex, the filtered member list, the highlighted index, the caret splice an
- * acceptance resolves to, and the members actually chosen so far (what `m.mentions` is built
- * from on submit): everything except the textarea. It reads the member list straight off the
+ * acceptance resolves to, and which chosen members the text still names (what `m.mentions` is
+ * built from on submit): everything except the textarea and the draft the choices belong to. It reads the member list straight off the
  * composer's `members` input signal so a membership change is visible in the same tick a
  * keystroke sees it; copying the list into injectable state would not preserve that.
  */
@@ -66,10 +73,10 @@ export class MentionAutocomplete {
   /** Index of the highlighted member suggestion. */
   readonly activeIndex = signal(0);
 
-  /** Users chosen via the mention menu, for `m.mentions` + pills on submit. */
-  private readonly chosen = signal<Mention[]>([]);
-
-  constructor(private readonly members: Signal<readonly MentionMember[]>) {}
+  constructor(
+    private readonly members: Signal<readonly MentionMember[]>,
+    private readonly chosen: PickedMentions,
+  ) {}
 
   /** Recompute the menu from the `@query` under the caret. */
   sync(text: string, caret: number): void {
@@ -97,11 +104,9 @@ export class MentionAutocomplete {
    */
   choose(member: MentionMember): string {
     const display = `@${member.roomDisplayName}`;
-    // The newest pick owns its text: an earlier, deleted pick with the same name must not ride along.
-    this.chosen.update((list) => [
-      ...list.filter((mention) => mention.display !== display),
-      { userId: member.userId, display },
-    ]);
+    this.chosen.set(
+      mergeMentions(this.chosen.get(), [{ userId: member.userId, display }]),
+    );
     return `${display} `;
   }
 
@@ -119,21 +124,16 @@ export class MentionAutocomplete {
   /** Chosen mentions still present in the text (deleted ones dropped), deduped. */
   active(text: string): Mention[] {
     const present = new Set(
-      placeMentions(text, this.chosen()).map(({ mention }) => mention),
+      placeMentions(text, this.chosen.get()).map(({ mention }) => mention),
     );
     const seen = new Set<string>();
     const out: Mention[] = [];
-    for (const mention of this.chosen()) {
+    for (const mention of this.chosen.get()) {
       if (present.has(mention) && !seen.has(mention.userId)) {
         seen.add(mention.userId);
         out.push(mention);
       }
     }
     return out;
-  }
-
-  /** Forget the tracked mentions — they belonged to the message or room just left. */
-  clearChosen(): void {
-    this.chosen.set([]);
   }
 }

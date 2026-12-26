@@ -208,7 +208,7 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
       const accountIds = signal<readonly string[]>(['@a:hs', '@b:hs']);
       const kept: [unknown, string][] = [];
       const runtime = {
-        compose: { draft: signal('') },
+        compose: { draft: signal(''), mentions: signal([]), setMentions() {} },
         keepDraft: (key: unknown, text: string) => kept.push([key, text]),
       };
       const { fixture } = await renderComposer(
@@ -249,7 +249,7 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
     it('keeps a lost caption in the message draft when an edit began in the same room', async () => {
       const kept: [unknown, string][] = [];
       const runtime = {
-        compose: { draft: signal('') },
+        compose: { draft: signal(''), mentions: signal([]), setMentions() {} },
         keepDraft: (key: unknown, text: string) => kept.push([key, text]),
       };
       const { fixture } = await renderComposer(

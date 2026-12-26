@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
+import { type Mention } from '@trinity/util/matrix';
 import { ComposerDrafts } from './composer-drafts';
 
 function setup(
@@ -21,6 +22,8 @@ function setup(
   const removedAccounts = new Set<string | null>();
   const text = signal(initial.text ?? '');
   const saved = new Map<string, string>(initial.stored ? [initial.stored] : []);
+  const mentions = signal<readonly Mention[]>([]);
+  const savedMentions = new Map<string, readonly Mention[]>();
   const calls: string[] = [];
   const emitted: string[] = [];
   const drafts = TestBed.runInInjectionContext(
@@ -28,9 +31,14 @@ function setup(
       new ComposerDrafts({
         ...inputs,
         text,
+        mentions,
         store: {
           get: (id) => saved.get(id) ?? '',
-          set: (id, value) => saved.set(id, value),
+          mentions: (id) => savedMentions.get(id) ?? [],
+          set: (id, value, picked) => {
+            saved.set(id, value);
+            savedMentions.set(id, picked);
+          },
         },
         keepsDraftsOf: (accountId) => !removedAccounts.has(accountId),
         emitDraft: (draft) => emitted.push(draft),
@@ -41,7 +49,16 @@ function setup(
       }),
   );
   TestBed.tick();
-  return { ...inputs, drafts, text, saved, calls, emitted, removedAccounts };
+  return {
+    ...inputs,
+    drafts,
+    text,
+    mentions,
+    saved,
+    calls,
+    emitted,
+    removedAccounts,
+  };
 }
 
 describe('ComposerDrafts', () => {
@@ -63,6 +80,31 @@ describe('ComposerDrafts', () => {
     expect(s.saved.get('!a')).toBe('typed in A');
     expect(s.text()).toBe('draft B');
     expect(s.calls).toContain('leave:!a');
+  });
+
+  it('keeps the members picked for a draft with it, apart from an edit', () => {
+    const alice = [{ userId: '@alice:hs', display: '@Alice' }];
+    const s = setup({ roomId: '!a' });
+    s.mentions.set(alice);
+    s.text.set('hi @Alice');
+    TestBed.tick();
+
+    s.editing.set(true);
+    s.editTargetId.set('$m');
+    TestBed.tick();
+    expect(s.mentions()).toEqual([]);
+    s.editing.set(false);
+    s.editTargetId.set(null);
+    TestBed.tick();
+    expect(s.mentions()).toEqual(alice);
+
+    s.roomId.set('!b');
+    TestBed.tick();
+    expect(s.mentions()).toEqual([]);
+    s.roomId.set('!a');
+    TestBed.tick();
+    expect(s.text()).toBe('hi @Alice');
+    expect(s.mentions()).toEqual(alice);
   });
 
   it('treats the same room under another account as a room change', () => {

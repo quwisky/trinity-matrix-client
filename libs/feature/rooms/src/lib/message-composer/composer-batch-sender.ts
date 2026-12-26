@@ -5,7 +5,8 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { type Mention } from '@trinity/util/matrix';
-import { appendDraft } from '@trinity/data-access/timeline';
+import { appendDraft, mergeMentions } from '@trinity/data-access/timeline';
+import { type PickedMentions } from './mention-autocomplete';
 import {
   type BatchItem,
   type BatchOutcome,
@@ -13,8 +14,11 @@ import {
   type MediaBatch,
 } from '../shared/send-media-batch';
 
-/** Adds a caption to one conversation's draft. */
-export type KeepCaption = (caption: string) => void;
+/** Adds a caption, and who it mentions, to one conversation's draft. */
+export type KeepCaption = (
+  caption: string,
+  mentions: readonly Mention[],
+) => void;
 
 /** What the sender needs from the composer around it. */
 export interface ComposerBatchPorts {
@@ -28,6 +32,8 @@ export interface ComposerBatchPorts {
   readonly conversation: Signal<string>;
   /** The composer's text, which a send empties and a lost caption restores. */
   readonly text: WritableSignal<string>;
+  /** The members picked for {@link text}, restored with a lost caption. */
+  readonly mentions: PickedMentions;
   /** Hand a batch to the owner, which performs the upload. */
   readonly send: (event: MediaBatch) => void;
   /** Post a batch caption as its own message. */
@@ -230,7 +236,7 @@ export class ComposerBatchSender {
       // room-change effect prevents. Park them as the draft of their own conversation instead,
       // unless a single file already carried them in its media event.
       const carried = delivered > 0 && outcomes.length === 1;
-      if (!carried) atDispatch.draft?.(caption);
+      if (!carried) atDispatch.draft?.(caption, mentions);
       return;
     }
     if (delivered && outcomes.length > 1) {
@@ -246,8 +252,11 @@ export class ComposerBatchSender {
       // the box on dispatch, so put it back after anything typed since. An edit's box holds that
       // message's body, so the caption waits in the draft the edit's end restores.
       if (this.ports.editing()) {
-        atDispatch.draft?.(caption);
+        atDispatch.draft?.(caption, mentions);
       } else {
+        this.ports.mentions.set(
+          mergeMentions(this.ports.mentions.get(), mentions),
+        );
         this.ports.text.set(appendDraft(this.ports.text(), caption));
         this.ports.regrow();
       }

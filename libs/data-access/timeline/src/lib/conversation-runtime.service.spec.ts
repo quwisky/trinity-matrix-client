@@ -1056,7 +1056,7 @@ describe('ConversationRuntime', () => {
     expect(sender.send).toHaveBeenCalledWith(request);
     expect(handle.compose.sending()).toBe(true);
     // The text leaves the stored draft with the send, not when it settles.
-    expect(persist).toHaveBeenCalledExactlyOnceWith(expect.any(String), '');
+    expect(persist).toHaveBeenCalledExactlyOnceWith(expect.any(String), '', []);
     sends.next({ kind: 'accepted', eventId: '$local-echo' });
     sends.complete();
 

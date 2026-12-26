@@ -1,3 +1,4 @@
+import { type Mention } from '@trinity/util/matrix';
 import {
   effect,
   untracked,
@@ -26,10 +27,13 @@ export interface ComposerDraftsPorts {
   readonly composeDraft: Signal<string | null>;
   /** The composer's text, which every effect here reads or replaces. */
   readonly text: WritableSignal<string>;
+  /** The members picked for {@link text} while the per-room store keeps the draft. */
+  readonly mentions: WritableSignal<readonly Mention[]>;
   /** Per-room draft storage. */
   readonly store: {
     get(roomId: string): string;
-    set(roomId: string, text: string): void;
+    mentions(roomId: string): readonly Mention[];
+    set(roomId: string, text: string, mentions: readonly Mention[]): void;
   };
   /**
    * Whether an account's text may still be stored. False once the account is gone from this
@@ -77,8 +81,13 @@ export class ComposerDrafts {
       draft,
       composeDraft,
       text,
+      mentions,
       store,
     } = ports;
+    const loadStored = (id: string | null, managedDraft: string | null) => {
+      text.set(managedDraft ?? (id != null ? store.get(id) : ''));
+      mentions.set(id != null ? store.mentions(id) : []);
+    };
 
     // On a room, thread or account change, drop what belonged to the old one and swap drafts.
     // The composer instance is reused across rooms, so otherwise a half-typed message leaks into
@@ -107,9 +116,9 @@ export class ComposerDrafts {
               !this.wasEditing &&
               ports.keepsDraftsOf(prevAccountId)
             ) {
-              store.set(prev, text());
+              store.set(prev, text(), mentions());
             }
-            text.set(managedDraft ?? (id != null ? store.get(id) : ''));
+            loadStored(id, managedDraft);
             queueMicrotask(() => ports.autoGrow());
           }
         });
@@ -131,6 +140,7 @@ export class ComposerDrafts {
         // A managed edit draft starts as the message's body and keeps what was typed since,
         // so returning to a room mid-edit must not start over from the body.
         text.set(untracked(() => composeDraft() ?? draft()));
+        mentions.set([]);
         // The text is replaced wholesale, so an open preview would show stale content, and the
         // focus() below cannot land on a hidden textarea, leaving edit mode unresponsive.
         ports.leavePreview();
@@ -142,7 +152,7 @@ export class ComposerDrafts {
         // Restore the compose draft so an edit interlude doesn't discard a half-typed message.
         const id = untracked(() => roomId());
         const managedDraft = untracked(() => composeDraft());
-        text.set(managedDraft ?? (id != null ? store.get(id) : ''));
+        loadStored(id, managedDraft);
         ports.leavePreview();
         queueMicrotask(() => ports.autoGrow());
       }
@@ -154,11 +164,12 @@ export class ComposerDrafts {
     // conversation so a room switch's load never cross-saves; sending blanks the field.
     effect(() => {
       const value = text();
+      const picked = mentions();
       const id = roomId();
       untracked(() => {
         if (id != null && id === this.wasRoomId) {
           if (composeDraft() === null && !editing()) {
-            if (ports.keepsDraftsOf(accountId())) store.set(id, value);
+            if (ports.keepsDraftsOf(accountId())) store.set(id, value, picked);
           } else if (composeDraft() !== null) {
             this.report(value);
           }

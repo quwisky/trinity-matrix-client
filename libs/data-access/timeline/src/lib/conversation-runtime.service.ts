@@ -53,7 +53,7 @@ import {
   type ConversationTimelineController,
 } from './conversation-timeline-factory';
 import { conversationDraftKey } from './conversation-draft-key';
-import { appendDraft } from './draft-text';
+import { appendDraft, mergeMentions, type ComposeDraft } from './draft-text';
 import {
   focusedCompose,
   focusedMedia,
@@ -283,28 +283,33 @@ export class ConversationRuntime {
   }
 
   /**
-   * Add `text` to the Account-and-Room message draft: in the handle holding the room, if one
+   * Add `text`, and who it mentions, to the Account-and-Room message draft: in the handle holding the room, if one
    * does, else in the stored draft its next handle reads.
    */
-  keepDraft(key: ConversationKey, text: string): void {
+  keepDraft(
+    key: ConversationKey,
+    text: string,
+    mentions: readonly Mention[] = [],
+  ): void {
     const entry = this.entry(key);
     if (entry) {
-      entry.composeController.keepMessageDraft(text);
+      entry.composeController.keepMessageDraft(text, mentions);
       return;
     }
-    this.storeDraft(
-      key,
-      appendDraft(this.drafts.get(conversationDraftKey(key)), text),
-    );
+    const saved = this.savedDraft(conversationDraftKey(key));
+    this.storeDraft(key, {
+      text: appendDraft(saved.text, text),
+      mentions: mergeMentions(saved.mentions, mentions),
+    });
   }
 
   /**
    * Every draft write goes through here: an open room outlives its Account's sign-out, and a
    * send that fails afterwards must not put that Account's text back on disk.
    */
-  private storeDraft(key: ConversationKey, draft: string): void {
+  private storeDraft(key: ConversationKey, draft: ComposeDraft): void {
     if (this.matrix.keepsDraftsOf(key.accountId)) {
-      this.drafts.set(conversationDraftKey(key), draft);
+      this.drafts.set(conversationDraftKey(key), draft.text, draft.mentions);
     }
   }
 
@@ -449,10 +454,11 @@ export class ConversationRuntime {
         const live = this.entry(immutableKey);
         if (live) live.composeController.putBack(unsent);
         else {
-          this.storeDraft(
-            immutableKey,
-            appendDraft(unsent, this.drafts.get(draftKey)),
-          );
+          const saved = this.savedDraft(draftKey);
+          this.storeDraft(immutableKey, {
+            text: appendDraft(unsent.text, saved.text),
+            mentions: mergeMentions(unsent.mentions, saved.mentions),
+          });
         }
       },
       persistSnapshot: (snapshot) =>
@@ -558,7 +564,10 @@ export class ConversationRuntime {
                 if (outcome.kind !== 'applied') return;
                 this.drafts.releaseWaiting(draftKey, txnId);
                 if (!holdsText(composeController.compose.draft(), held.body)) {
-                  composeController.putBack(held.body);
+                  composeController.putBack({
+                    text: held.body,
+                    mentions: held.mentions ?? [],
+                  });
                 }
                 // The reply the text was written for wins over one begun since.
                 if (held.replyTo) composeController.beginReply(held.replyTo);
@@ -683,17 +692,24 @@ export class ConversationRuntime {
     }
   }
 
-  private initialDraft(key: ConversationKey, draftKey: string): string {
-    const scoped = this.drafts.get(draftKey);
-    if (scoped) return scoped;
+  private savedDraft(draftKey: string): ComposeDraft {
+    return {
+      text: this.drafts.get(draftKey),
+      mentions: this.drafts.mentions(draftKey),
+    };
+  }
+
+  private initialDraft(key: ConversationKey, draftKey: string): ComposeDraft {
+    const scoped = this.savedDraft(draftKey);
+    if (scoped.text) return scoped;
 
     // The first exact Account-and-Room handle claims the legacy Room-only draft, then the
     // ambiguous key is removed so another Account in the same Room cannot inherit it.
     const legacy = this.drafts.get(key.roomId);
-    if (!legacy) return '';
+    if (!legacy) return scoped;
     this.drafts.clear(key.roomId);
     this.drafts.set(draftKey, legacy);
-    return legacy;
+    return { text: legacy, mentions: [] };
   }
 
   private entry(key: ConversationKey): ConversationEntry | null {

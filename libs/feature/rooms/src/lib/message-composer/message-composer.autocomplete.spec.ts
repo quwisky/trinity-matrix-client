@@ -174,6 +174,39 @@ describe('MessageComposerComponent — the @mention and /command autocompletes',
 
       expect(submit?.mentions).toEqual([]); // the old room's tracking was dropped
     });
+
+    it('still mentions the picked member after another room was opened and left', async () => {
+      const { fixture, container } = await renderComposer({
+        roomId: '!a:hs',
+        members: MEMBERS,
+      });
+      const cmp = fixture.componentInstance;
+      const submits: ComposerSubmit[] = [];
+      cmp.submitText.subscribe((e) => submits.push(e));
+
+      const ta = container.querySelector('textarea') as HTMLTextAreaElement;
+      ta.value = '@al';
+      ta.selectionStart = ta.selectionEnd = 3;
+      cmp.onInput({ target: ta } as unknown as Event);
+      ta.selectionStart = 3;
+      cmp.menus.acceptMention();
+      fixture.detectChanges();
+
+      for (const roomId of ['!b:hs', '!a:hs']) {
+        fixture.componentRef.setInput('roomId', roomId);
+        fixture.detectChanges();
+      }
+      expect(cmp.text()).toBe('@Alice ');
+      cmp.onEnter(enter());
+      expect(submits[0]?.mentions).toEqual([
+        { userId: '@alice:hs', display: '@Alice' },
+      ]);
+
+      // They went with that message: the same words typed by hand mention nobody.
+      cmp.text.set('@Alice again');
+      cmp.onEnter(enter());
+      expect(submits[1]?.mentions).toEqual([]);
+    });
   });
 
   describe('slash autocomplete', () => {

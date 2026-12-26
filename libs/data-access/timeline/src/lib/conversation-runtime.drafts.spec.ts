@@ -647,6 +647,78 @@ describe('ConversationRuntime', () => {
     });
   });
 
+  describe('the members picked for a draft', () => {
+    const KEY = { accountId: ALICE, roomId: '!room:example.org' };
+    const bob = { userId: '@bob:example.org', display: '@Bob' };
+    const carol = { userId: '@carol:example.org', display: '@Carol' };
+
+    it('stay with it while another room is open, and are saved with it', () => {
+      const { runtime, drafts } = setup();
+      const compose = runtime.focus(KEY).compose;
+      compose.setMentions([bob]);
+      compose.setDraft('hi @Bob');
+
+      runtime.focus({ accountId: ALICE, roomId: '!other:example.org' });
+      expect(runtime.compose.mentions()).toEqual([]);
+      runtime.focus(KEY);
+
+      expect(runtime.compose.mentions()).toEqual([bob]);
+      expect(drafts.mentions(conversationDraftKey(KEY))).toEqual([bob]);
+    });
+
+    it('are read back with the saved draft', () => {
+      const { runtime, drafts } = setup();
+      drafts.set(conversationDraftKey(KEY), 'hi @Bob', [bob]);
+
+      expect(runtime.focus(KEY).compose.mentions()).toEqual([bob]);
+    });
+
+    it('leave with a message that is sent, and come back with one nothing sent', async () => {
+      const { runtime, sends } = setup();
+      const compose = runtime.focus(KEY).compose;
+      compose.setMentions([bob]);
+      compose.setDraft('hi @Bob');
+      const outcome = firstValueFrom(compose.submit([bob]));
+      expect(compose.mentions()).toEqual([]);
+
+      compose.setMentions([carol]);
+      compose.setDraft('and @Carol');
+      sends.next({ kind: 'rejected', retryable: true });
+      await outcome;
+
+      expect(compose.draft()).toBe('hi @Bob\n\nand @Carol');
+      expect(compose.mentions()).toEqual([bob, carol]);
+    });
+
+    it('stay apart from the ones picked in an edit, which a refused edit keeps', async () => {
+      const { runtime, sends } = setup(2, undefined, [message('$edit')]);
+      const handle = runtime.focus(KEY);
+      const { compose } = handle;
+      compose.setMentions([bob]);
+      compose.setDraft('hi @Bob');
+      handle.messages.beginEdit('$edit', 'original');
+      expect(compose.mentions()).toEqual([]);
+
+      compose.setMentions([carol]);
+      compose.setDraft('@Carol');
+      const outcome = firstValueFrom(compose.submit([carol]));
+      sends.next({ kind: 'rejected', retryable: true });
+      await outcome;
+      expect(compose.mentions()).toEqual([carol]);
+
+      compose.cancelIntent();
+      expect(compose.mentions()).toEqual([bob]);
+    });
+
+    it('come with a caption kept for the conversation', () => {
+      const { runtime, drafts } = setup();
+      runtime.keepDraft(KEY, 'look @Bob', [bob]);
+
+      expect(drafts.mentions(conversationDraftKey(KEY))).toEqual([bob]);
+      expect(runtime.focus(KEY).compose.mentions()).toEqual([bob]);
+    });
+  });
+
   describe('a plain message sent beside what is being composed', () => {
     const ROOM = { accountId: ALICE, roomId: '!room:example.org' };
 

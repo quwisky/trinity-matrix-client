@@ -19,12 +19,20 @@ const WAITING = 'waiting:';
  * an older build reads that record as bodies only and deletes it, but leaves this one alone.
  */
 const PENDING = 'pending:';
+/** Prefixes the draft key of the members picked for that draft, saved beside its text. */
+const MENTIONS = 'mentions:';
 /** `conversationDraftKey`'s prefix. */
 const CONVERSATION = 'conversation:';
 /** The `[account, room or thread root]` in a `conversationDraftKey` or `threadDraftKey`. */
-const KEY_PARTS = /^(?:waiting:|pending:)?(?:conversation|thread):(.+)$/;
+const KEY_PARTS = /^(?:waiting:|pending:|mentions:)?(?:conversation|thread):(.+)$/;
 /** A key that is a message id (`~` local echo, `$` event), not the txn id a resend can reuse. */
 const MESSAGE_ID = /^[~$]/;
+
+/** A member picked for a draft, and the text that stands for them in it. */
+export interface DraftMention {
+  readonly userId: string;
+  readonly display: string;
+}
 
 /**
  * A message the main composer sent and the homeserver does not have yet, kept by its txn id
@@ -35,10 +43,7 @@ export interface PendingMessage {
   readonly body: string;
   readonly content?: Record<string, unknown>;
   readonly replyTo?: string;
-  readonly mentions?: readonly {
-    readonly userId: string;
-    readonly display: string;
-  }[];
+  readonly mentions?: readonly DraftMention[];
 }
 
 /** Where the drafts map is persisted, as one JSON string. */
@@ -124,6 +129,23 @@ function parseRecord(
   }
 }
 
+/** The picked members of a stored draft; none for absent or corrupt data. */
+function parseMentions(value: string | undefined): DraftMention[] {
+  if (!value) return [];
+  try {
+    const stored: unknown = JSON.parse(value);
+    if (!Array.isArray(stored)) return [];
+    return (stored as (Partial<DraftMention> | null)[]).filter(
+      (mention): mention is DraftMention =>
+        typeof mention?.userId === 'string' &&
+        typeof mention.display === 'string' &&
+        mention.display !== '',
+    );
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Whether `draft` already is `text`, or holds it as one of its blank-line-separated paragraphs.
  * Not a substring test: an unsent "ok" must still come back after a draft that says "looks ok".
@@ -196,18 +218,35 @@ export class DraftStoreService implements OnDestroy {
     return this.drafts.get(key) ?? '';
   }
 
-  /** Save the draft for a conversation; a blank draft drops the entry. */
-  set(key: string, text: string): void {
-    if (text.trim().length > 0) {
-      this.drafts.set(key, text);
-    } else {
+  /** The members picked for a conversation's saved draft; none without a draft. */
+  mentions(key: string): readonly DraftMention[] {
+    return this.drafts.has(key)
+      ? parseMentions(this.drafts.get(MENTIONS + key))
+      : [];
+  }
+
+  /**
+   * Save the draft for a conversation, and the members picked for it unless they stay as they
+   * are; a blank draft drops both.
+   */
+  set(key: string, text: string, mentions?: readonly DraftMention[]): void {
+    const blank = text.trim().length === 0;
+    if (blank) {
       this.drafts.delete(key);
+    } else {
+      this.drafts.set(key, text);
+    }
+    if (blank || mentions?.length === 0) {
+      this.drafts.delete(MENTIONS + key);
+    } else if (mentions) {
+      this.drafts.set(MENTIONS + key, JSON.stringify(mentions));
     }
     this.schedulePersist();
   }
 
   /** Drop a conversation's draft (e.g. after its message is sent). */
   clear(key: string): void {
+    this.drafts.delete(MENTIONS + key);
     if (this.drafts.delete(key)) {
       this.schedulePersist();
     }
