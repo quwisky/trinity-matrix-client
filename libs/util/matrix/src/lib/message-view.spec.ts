@@ -796,6 +796,7 @@ describe('isDisplayableMessage for a deleted event', () => {
 describe('replyPreview', () => {
   const roomWith = (
     over: {
+      state?: boolean;
       encrypted?: boolean;
       redacted?: boolean;
       status?: string | null;
@@ -816,7 +817,7 @@ describe('replyPreview', () => {
           getTs: () => over.ts ?? 200,
           isRedacted: () => over.redacted ?? false,
           isEncrypted: () => over.encrypted ?? false,
-          isState: () => false,
+          isState: () => over.state ?? false,
           replacingEvent: () => null,
           status: over.status ?? null,
         }) as unknown as MatrixEvent,
@@ -870,6 +871,13 @@ describe('replyPreview', () => {
     expect(
       replyPreview(roomWith({ redacted: true }), '$t', true),
     ).toMatchObject({ body: '(message deleted)', mark: null });
+  });
+
+  it('quotes no text from a state event, which is never shown as a message', () => {
+    expect(replyPreview(roomWith({ state: true }), '$t', true)).toMatchObject({
+      body: '…',
+      mark: null,
+    });
   });
 
   it('quotes a body that is not text as empty instead of throwing', () => {

@@ -793,6 +793,25 @@ describe('ConversationAttachmentsController', () => {
     expect(c.items()[0].shield).not.toBeNull();
   });
 
+  it('lists no file sent as a state event', async () => {
+    const s = historyServer();
+    s.pages.set(
+      'b:null',
+      page([
+        Object.assign(plain('$s', 11, 'm.image', 'forged.png'), {
+          state_key: 'x',
+        }),
+        plain('$i', 10, 'm.image', 'cat.png'),
+      ]),
+    );
+    const c = setup(s);
+
+    c.open();
+    await finish(c);
+
+    expect(c.items().map((item) => item.eventId)).toEqual(['$i']);
+  });
+
   it('shows an attachment as its newest edit, read a page before it', async () => {
     const s = historyServer();
     cryptoRoom(s, null);

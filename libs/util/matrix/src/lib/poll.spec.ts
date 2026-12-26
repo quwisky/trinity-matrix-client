@@ -575,6 +575,20 @@ describe('buildPollView in an encrypted room', () => {
     expect(view.options.map((o) => o.votes)).toEqual([2, 0]);
   });
 
+  it('counts no vote or end that arrived unencrypted as a state event', () => {
+    const asState = (event: MatrixEvent) =>
+      Object.assign(sent(event, false), { isState: () => true });
+    const view = buildPollView(
+      client,
+      room([asState(response('@b:hs', 'a1', 2))], [asState(endEvent(3))]),
+      startEvent('Q', ['A', 'B']),
+      true,
+    );
+
+    expect(view.totalVotes).toBe(0);
+    expect(view.ended).toBe(false);
+  });
+
   it('keeps the poll open after an end event that arrived unencrypted', () => {
     const view = buildPollView(
       client,

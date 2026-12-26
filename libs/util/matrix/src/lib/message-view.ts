@@ -262,18 +262,24 @@ export function replyPreview(
   // `||` (not `??`) so an empty display name still falls back to the mxid.
   const senderName = member?.name || sender;
   const redacted = target.isRedacted();
-  const raw = redacted
-    ? '(message deleted)'
-    : spoilerSafeText(contentOf(target), spoiler);
+  // No row shows a state event's text, so a quote must not either.
+  const state = target.isState();
+  let raw = '';
+  if (redacted) {
+    raw = '(message deleted)';
+  } else if (!state) {
+    raw = spoilerSafeText(contentOf(target), spoiler);
+  }
   return {
     id: eventId,
     senderName,
     senderInitial: initialOf(senderName),
     senderAvatarMxc: member?.getMxcAvatarUrl() ?? null,
     body: raw.replace(/\s+/g, ' ').trim() || '…',
-    mark: redacted
-      ? null
-      : unencryptedMarkFor(room, roomEncrypted)(target, subjectOf(target)),
+    mark:
+      redacted || state
+        ? null
+        : unencryptedMarkFor(room, roomEncrypted)(target, subjectOf(target)),
   };
 }
 

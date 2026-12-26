@@ -132,7 +132,8 @@ export function summaryFor(
   ) => MessageShield | null,
   spoiler?: SpoilerLabel,
 ): ThreadSummary {
-  const root = thread.rootEvent ?? null;
+  // No row shows a state event's text, so neither preview may.
+  const root = thread.rootEvent?.isState() ? null : (thread.rootEvent ?? null);
   const rootTs = root?.getTs() ?? 0;
   let rootPreview: string | null = null;
   let rootSenderName: string | null = null;
@@ -152,7 +153,7 @@ export function summaryFor(
   let latestReplyShield: MessageShield | null = null;
   // Only treat it as a "latest reply" when it isn't the root itself (the SDK
   // falls back to the root when every reply is redacted).
-  if (latest && latest.getId() !== thread.id) {
+  if (latest && !latest.isState() && latest.getId() !== thread.id) {
     latestReplyTs = latest.getTs();
     latestReplyPreview = messagePreview(latest, shownContent(latest), spoiler);
     latestReplyShield = unencryptedShield(latest, shownSubject(latest));

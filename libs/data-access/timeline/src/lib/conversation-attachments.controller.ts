@@ -574,6 +574,8 @@ export class ConversationAttachmentsController {
     const messages: MatrixEvent[] = [];
     let unreadable = 0;
     for (const event of events) {
+      // No row shows a state event as a message, so it shares no file or link.
+      if (event.isState()) continue;
       const edited = pages.editTarget(event);
       const original = edited && this.sources.get(edited);
       if (event.isRedaction()) {

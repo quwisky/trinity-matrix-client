@@ -840,7 +840,11 @@ export class ThreadsService {
       thread?.rootEvent ??
       thread?.events.find((event) => event.getId() === rootEventId) ??
       room.findEventById(rootEventId);
-    return [...(root ? [root] : []), ...confirmed, ...unconfirmed];
+    return [
+      ...(root && !root.isState() ? [root] : []),
+      ...confirmed,
+      ...unconfirmed,
+    ];
   }
 
   /**

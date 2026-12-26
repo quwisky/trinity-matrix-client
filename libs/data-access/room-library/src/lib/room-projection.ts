@@ -62,8 +62,13 @@ interface ChildEntry {
   name: string;
 }
 
+/** Whether the room list may preview `event`: a server can give a state event a message's type. */
+function isMessage(event: MatrixEvent): boolean {
+  return event.getType() === EventType.RoomMessage && !event.isState();
+}
+
 /**
- * Single-line preview of the room's most recent `m.room.message`, or `''`, and its
+ * Single-line preview of the room's most recent message, or `''`, and its
  * not-encrypted mark. Walked back-to-front to skip state events. `getLiveTimeline` is
  * optional: not every Room stub exposes it. `encrypted` is `undefined` while the crypto store
  * has yet to answer for the room.
@@ -75,7 +80,7 @@ function lastMessageOf(
 ): { text: string; mark: UnencryptedMark | null } {
   const events = room.getLiveTimeline?.()?.getEvents() ?? [];
   for (let i = events.length - 1; i >= 0; i--) {
-    if (events[i].getType() === EventType.RoomMessage) {
+    if (isMessage(events[i])) {
       // Until the store answers, the room may be encrypted without its state saying so.
       if (encrypted === undefined && arrivedInClear(events[i])) {
         return { text: '', mark: null };
@@ -105,7 +110,7 @@ export function decryptionChangesRow(
   const events = room.getLiveTimeline().getEvents();
   for (let i = events.length - 1; i >= 0; i--) {
     if (events[i].getId() === eventId) return true;
-    if (events[i].getType() === EventType.RoomMessage) break;
+    if (isMessage(events[i])) break;
   }
   const userId = client.getUserId();
   if (!userId) return false;

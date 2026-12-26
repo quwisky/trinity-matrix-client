@@ -1739,6 +1739,22 @@ describe('RoomLibraryService', () => {
     expect(byId['!s:hs']).toEqual(['see you', null]);
   });
 
+  it('previews no state event, even one of the message type', () => {
+    const svc = setup([
+      fakeRoom({
+        roomId: '!e:hs',
+        name: 'secret',
+        encrypted: true,
+        events: [
+          timelineEvent({ body: 'genuine', encrypted: true }),
+          timelineEvent({ body: 'forged', state: true }),
+        ],
+      }),
+    ]);
+
+    expect(svc.rooms()[0]?.lastMessage).toBe('genuine');
+  });
+
   it("previews what the sender wrote, not someone else's edit of it", async () => {
     const svc = setup([
       fakeRoom({

@@ -312,7 +312,8 @@ export class ConversationPinsController implements ConversationPins {
         }
         event = fetched.event;
       }
-      if (event.isRedacted()) continue;
+      // No row shows a state event's text, so a pin must not either.
+      if (event.isRedacted() || event.isState()) continue;
       const sender = event.getSender() ?? '';
       views.push(
         Object.freeze({
