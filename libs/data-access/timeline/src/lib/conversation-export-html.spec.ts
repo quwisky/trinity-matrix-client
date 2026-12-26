@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { escapeHtml, policyDisplayText } from '@trinity/util/matrix';
 import type { ExportedMessage } from './conversation-export';
 import { exportAsHtml } from './conversation-export-html';
+import { UNENCRYPTED_SHIELD } from './shields';
 
 const LABELS = {
   lang: 'en',
@@ -19,6 +20,7 @@ const LABELS = {
   deletedEvent: '(deleted event)',
   undecryptable: '(unable to decrypt)',
   edited: '(edited)',
+  warning: (reasonKey: string) => reasonKey,
 };
 const NOON = Date.UTC(2026, 11, 23, 12, 0, 5);
 const ROOM = { id: '!r:hs', name: 'Team plans', encrypted: true };
@@ -32,6 +34,7 @@ function message(over: Partial<ExportedMessage> = {}): ExportedMessage {
     type: 'm.room.message',
     state: 'sent',
     content: { msgtype: 'm.text', body: 'hello' },
+    shield: null,
     ...over,
   };
 }
@@ -93,6 +96,18 @@ function expectInert(doc: Document): void {
 }
 
 describe('exportAsHtml', () => {
+  it('prints what a warning mark says beside the message, outside its own text', async () => {
+    const doc = await page([
+      { ...message(), shield: UNENCRYPTED_SHIELD },
+      message({ eventId: '$2' }),
+    ]);
+    const [marked, plain] = doc.querySelectorAll('article .msg');
+    expect(marked.firstElementChild?.textContent).toBe(
+      'timeline.shield.unencrypted.reason',
+    );
+    expect(plain.textContent).not.toContain('timeline.shield');
+  });
+
   it('opens with the charset, a policy that forbids script, loading and forms, and the room', async () => {
     const html = await write([message()]);
     expect(html.startsWith('<!doctype html>\n<html lang="en">')).toBe(true);

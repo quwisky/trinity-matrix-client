@@ -11,6 +11,7 @@ const LABELS = {
   deletedEvent: '(deleted event)',
   undecryptable: '(unable to decrypt)',
   edited: '(edited)',
+  warning: (reasonKey: string) => reasonKey,
 };
 const NOON = Date.UTC(2026, 11, 23, 12, 0, 5);
 
@@ -23,6 +24,7 @@ function message(over: Partial<ExportedMessage> = {}): ExportedMessage {
     type: 'm.room.message',
     state: 'sent',
     content: { msgtype: 'm.text', body: 'hello' },
+    shield: null,
     ...over,
   };
 }
@@ -124,6 +126,7 @@ describe('exportAsJson', () => {
           origin_server_ts: NOON,
           type: 'm.room.message',
           state: 'sent',
+          warning: null,
           content: { msgtype: 'm.text', body: 'hello' },
         },
         {
@@ -133,6 +136,7 @@ describe('exportAsJson', () => {
           origin_server_ts: NOON,
           type: 'm.room.message',
           state: 'undecryptable',
+          warning: null,
           content: null,
         },
       ],

@@ -44,14 +44,14 @@ import {
   READY_LOAD_STATE,
 } from './conversation-timeline-readiness';
 import {
+  quotedBy,
   resolveShieldsInto,
   resolvedShields,
+  rowShieldFor,
   shieldKey,
   shieldsToCheck,
-  shownShield,
   TrustRechecks,
   shownSubject,
-  unencryptedShieldFor,
 } from './shields';
 import { projectMessage } from './project-message';
 import { isRoomTimelineRow } from './normalize-timeline-event';
@@ -774,7 +774,7 @@ export class TimelineService {
     const liveTimeline = room.getLiveTimeline();
     const loadedEvents = liveTimeline.getEvents();
     const encrypted = this.encryption.isEncrypted(room);
-    const unencryptedShield = unencryptedShieldFor(room, encrypted);
+    const rowShield = rowShieldFor(room, encrypted);
     const events = this.visible
       ? loadedEvents
       : loadedEvents.slice(-RETAINED_EVENT_LIMIT);
@@ -838,7 +838,7 @@ export class TimelineService {
       // re-projects; it belongs to the event supplying the row's text, its latest edit.
       const shown = shownSubject(e);
       const subjectId = shown.getId() ?? '';
-      const shield = unencryptedShield(e, shown) ?? shownShield(shown);
+      const shield = rowShield(e, shown);
       const reused = this.rows.reusable(id, e.replyEventId, shield, subjectId);
       if (reused) {
         if (reused.view) {
@@ -1040,13 +1040,17 @@ export class TimelineService {
     this.shieldsChecked = true;
     if (fresh && pass > 0) this.trust.widen(pass);
     const everyone = fresh || senders === 'all';
-    const encrypted = events
-      .filter(
-        (e) =>
-          isDisplayableMessage(e) &&
-          !isThreadReply(e, room) &&
-          (everyone || senders.has(e.getSender() ?? '')),
-      )
+    const rows = events.filter(
+      (e) => isDisplayableMessage(e) && !isThreadReply(e, room),
+    );
+    const quoted = quotedBy(room, rows);
+    // Also shown here, and checked again only here once trust changes.
+    const replies =
+      pass > 0
+        ? room.getThreads().flatMap((thread) => thread.replyToEvent ?? [])
+        : [];
+    const encrypted = [...rows, ...quoted, ...replies]
+      .filter((e) => everyone || senders.has(e.getSender() ?? ''))
       .flatMap(shieldsToCheck);
     // An ordinary check must not overwrite what a trust pass began since has re-checked.
     const began = this.trust.pass;
@@ -1063,6 +1067,8 @@ export class TimelineService {
       },
     );
     if (changed && this.roomId === room.roomId) {
+      // A quoted message may have no row here to say its mark changed.
+      for (const event of quoted) this.rows.noteEvent(event);
       this.refresh();
     }
   }

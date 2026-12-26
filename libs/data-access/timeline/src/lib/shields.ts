@@ -1,4 +1,5 @@
-import { type MatrixEvent, type Room } from 'matrix-js-sdk';
+import { signal } from '@angular/core';
+import { type MatrixClient, type MatrixEvent, type Room } from 'matrix-js-sdk';
 import {
   EventShieldColour,
   EventShieldReason,
@@ -210,6 +211,59 @@ export function unencryptedShieldFor(
   return (event, subject) => unencryptedShield(markFor(event, subject));
 }
 
+/**
+ * The mark each message's own row shows, for every other view that shows its text: not
+ * encrypted, or of doubtful authenticity. `shown` is the event the text comes from. Read it
+ * after {@link checkShields}, or again when {@link shieldChanges} moves.
+ */
+export function rowShieldFor(
+  room: Room,
+  roomEncrypted: boolean,
+): (event: MatrixEvent, shown?: MatrixEvent) => MessageShield | null {
+  const unencrypted = unencryptedShieldFor(room, roomEncrypted);
+  return (event, shown = shownSubject(event)) =>
+    unencrypted(event, shown) ?? shownShield(shown);
+}
+
+/** The loaded messages that replies among `events` quote. */
+export function quotedBy(
+  room: Room,
+  events: readonly MatrixEvent[],
+): MatrixEvent[] {
+  return events.flatMap((event) => {
+    const id = event.replyEventId;
+    return (id && room.findEventById(id)) || [];
+  });
+}
+
+/**
+ * Asks the crypto engine about the text of `events` that nothing has checked yet, for a view
+ * that shows them outside the timeline. Never replaces an answer: trust changes are the
+ * timeline's to re-check.
+ */
+export async function checkShields(
+  client: Pick<MatrixClient, 'getCrypto'>,
+  events: readonly MatrixEvent[],
+): Promise<void> {
+  const crypto = client.getCrypto?.();
+  if (!crypto) return;
+  await resolveShieldsInto(
+    crypto,
+    events.flatMap(shieldsToCheck),
+    resolvedShields,
+    {
+      force: false,
+      isStale: () => false,
+      canWrite: (event) => !resolvedShields.has(event),
+    },
+  );
+}
+
+const shieldChangeCount = signal(0);
+
+/** Moves whenever a resolved shield changed, so a view outside the timeline re-reads its marks. */
+export const shieldChanges = shieldChangeCount.asReadonly();
+
 /** How many `getEncryptionInfoForEvent` probes run at once. */
 export const SHIELD_PROBES_IN_FLIGHT = 8;
 
@@ -222,7 +276,8 @@ export interface ShieldCrypto {
 
 /**
  * Resolve authenticity shields for `events` (already filtered to encrypted, displayable
- * events) into `shields`, returning true when any entry changed. A benign
+ * events) into `shields`, returning true when any entry changed, also when another check
+ * running beside this one stored the answer first. A benign
  * refresh skips an already-resolved, decrypted event — only a new event, a still-
  * undecryptable one (whose info arrives on decrypt), or `force` (a trust change)
  * re-probes the async crypto API. `isStale` is checked after each await so a caller
@@ -240,7 +295,11 @@ export async function resolveShieldsInto(
   },
 ): Promise<boolean> {
   let changed = false;
+  let wrote = false;
   let stopped = false;
+  /** Null while the event has no answer; '' for a trusted one. */
+  const stored = (event: MatrixEvent): string | null =>
+    shields.has(event) ? shieldKey(shields.get(event) ?? null) : null;
   const todo = events.filter(
     (event) => opts.force || !shields.has(event) || event.isDecryptionFailure(),
   );
@@ -248,6 +307,7 @@ export async function resolveShieldsInto(
   const worker = async (): Promise<void> => {
     while (!stopped && next < todo.length) {
       const event = todo[next++];
+      const before = stored(event);
       try {
         // Read before asking: the key may arrive while the answer is on its way.
         const decrypted =
@@ -267,19 +327,19 @@ export async function resolveShieldsInto(
           return;
         }
         if (opts.canWrite && !opts.canWrite(event)) {
+          changed ||= stored(event) !== before;
           continue;
         }
         // A trusted (null) result is kept only for an event that was decrypted when asked about,
         // so a pending edit can be told from a checked one (see shownSubject). For any other it
         // means "not known": it stays out and is asked again after decryption.
         const record =
-          (shield !== null || decrypted) &&
-          (!shields.has(event) ||
-            shieldKey(shields.get(event) ?? null) !== shieldKey(shield));
+          (shield !== null || decrypted) && stored(event) !== shieldKey(shield);
         if (record) {
           shields.set(event, shield);
-          changed = true;
+          wrote = true;
         }
+        changed ||= stored(event) !== before;
       } catch {
         // One event's bookkeeping failed: drop its result and keep the pass going.
       }
@@ -291,6 +351,7 @@ export async function resolveShieldsInto(
       worker,
     ),
   );
+  if (wrote) shieldChangeCount.update((count) => count + 1);
   return changed;
 }
 

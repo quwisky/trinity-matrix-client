@@ -36,6 +36,7 @@ import type {
 } from './message-presentation';
 import {
   shownContent,
+  shownShield,
   shownSubject,
   showsEdit,
   unencryptedShield,
@@ -269,7 +270,15 @@ function normalizeReply(
   );
   if (!preview) return null;
   const { mark, ...quote } = preview;
-  return Object.freeze({ ...quote, shield: unencryptedShield(mark) });
+  const target = room.findEventById(eventId);
+  return Object.freeze({
+    ...quote,
+    shield:
+      unencryptedShield(mark) ??
+      (target && !target.isRedacted()
+        ? shownShield(shownSubject(target))
+        : null),
+  });
 }
 
 /** How a row is projected: its shield, and whether its valid edit is shown yet. */

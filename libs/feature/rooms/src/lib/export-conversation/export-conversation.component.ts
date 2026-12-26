@@ -282,6 +282,7 @@ export class ExportConversationComponent {
       deletedEvent: t('rooms.exportConversation.labelDeletedEvent'),
       undecryptable: t('rooms.exportConversation.labelUndecryptable'),
       edited: t('rooms.exportConversation.labelEdited'),
+      warning: (reasonKey: string) => t(reasonKey),
     };
     if (format === 'html') {
       return exportAsHtml(

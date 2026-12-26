@@ -39,15 +39,15 @@ import {
 } from '@trinity/util/matrix';
 import { SPOILER_LABEL } from '@trinity/runtime/i18n';
 import {
+  quotedBy,
   resolveShieldsInto,
   editedContent,
   resolvedShields,
+  rowShieldFor,
   shieldKey,
   shieldsToCheck,
   TrustRechecks,
-  shownShield,
   shownSubject,
-  unencryptedShieldFor,
 } from './shields';
 import { eventRevision } from './event-revision';
 import { onWindowFocus, windowHasFocus } from './window-focus';
@@ -737,12 +737,12 @@ export class ThreadsService {
     this.threadRelevantSenders = relevant;
 
     const roomEncrypted = this.threadEncryption.isEncrypted(room);
-    const unencryptedShield = unencryptedShieldFor(room, roomEncrypted);
+    const rowShield = rowShieldFor(room, roomEncrypted);
     this._threadMessages.set(
       ordered.flatMap((e) => {
         const id = e.getId() ?? '';
         const shown = shownSubject(e);
-        const shield = unencryptedShield(e, shown) ?? shownShield(shown);
+        const shield = rowShield(e, shown);
         // The room flag is in the key: it changes how a quoted reply and a poll read.
         const rev = `${eventRevision(client, room, e, roomEncrypted)}\x1f${shieldKey(shield)}\x1f${roomEncrypted}`;
         const cached = this.threadViewCache.get(id);
@@ -878,7 +878,7 @@ export class ThreadsService {
     this.threadShieldsChecked = true;
     if (fresh && pass > 0) this.threadTrust.widen(pass);
     const everyone = fresh || senders === 'all';
-    const encrypted = ordered
+    const encrypted = [...ordered, ...quotedBy(room, ordered)]
       .filter((e) => everyone || senders.has(e.getSender() ?? ''))
       .flatMap(shieldsToCheck);
     // An ordinary check must not overwrite what a trust pass began since has re-checked.

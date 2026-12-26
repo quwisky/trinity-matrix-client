@@ -38,6 +38,7 @@ import { ConversationRuntime, type ConversationHandle } from '../index';
 import type { MessageView, SystemLineCategory } from './message-presentation';
 import { isRoomTimelineRow } from './normalize-timeline-event';
 import { projectMessage } from './project-message';
+import { checkShields, rowShieldFor } from './shields';
 
 export type ContextOutcome =
   | { readonly kind: 'opened' }
@@ -114,7 +115,10 @@ export class ConversationContextController {
       const { handle, client, room } = context;
       this.handle = handle;
       this.encryption = new RoomEncryptionFlags();
-      void this.encryption.refresh(client.getCrypto?.(), room.roomId);
+      const encryption = this.encryption.refresh(
+        client.getCrypto?.(),
+        room.roomId,
+      );
       const token = this.token;
       this.busy.set(true);
       return from(
@@ -122,6 +126,17 @@ export class ConversationContextController {
           .then(({ fetchContextEvents }) =>
             fetchContextEvents(client, room.roomId, eventId),
           )
+          .then(async (result) => {
+            if (typeof result === 'string') return result;
+            // Marked before shown: this may be the only place these messages are read.
+            await encryption;
+            await checkShields(client, [
+              ...result.before,
+              result.target,
+              ...result.after,
+            ]);
+            return result;
+          })
           .catch(() => 'failed' as const),
       ).pipe(
         filter(() => this.current(token)),
@@ -187,9 +202,16 @@ export class ConversationContextController {
       const token = this.token;
       this.busy.set(true);
       return from(
-        loadHistoryPages().then(({ fetchHistoryEvents }) =>
-          fetchHistoryEvents(client, room.roomId, fromToken, direction),
-        ),
+        loadHistoryPages().then(async ({ fetchHistoryEvents }) => {
+          const page = await fetchHistoryEvents(
+            client,
+            room.roomId,
+            fromToken,
+            direction,
+          );
+          await checkShields(client, page.events);
+          return page;
+        }),
       ).pipe(
         filter(() => this.current(token)),
         map(({ events, nextToken }) => {
@@ -254,14 +276,16 @@ export class ConversationContextController {
     room: Room,
     event: MatrixEvent,
   ): ContextRow {
+    const encrypted = this.encryption.isEncrypted(room);
     return {
       event,
       view: projectMessage(
         client,
         room,
         event,
-        null,
-        this.encryption.isEncrypted(room),
+        // A state change is a system line, which carries no mark.
+        event.isState() ? null : rowShieldFor(room, encrypted)(event),
+        encrypted,
         this.mediaPipeline,
         this.spoiler,
       ),
@@ -270,7 +294,8 @@ export class ConversationContextController {
 
   /** History events are mapped without re-emitting, so their Decrypted fires only on them. */
   private watch(client: MatrixClient, room: Room, event: MatrixEvent): void {
-    const onDecrypted = (): void => {
+    const onDecrypted = async (): Promise<void> => {
+      await checkShields(client, [event]);
       const row = this.row(client, room, event);
       this.rows.update((rows) =>
         rows.map((current) => (current.event === event ? row : current)),

@@ -10,7 +10,7 @@ import {
   messagePreview,
   type SpoilerLabel,
 } from '@trinity/util/matrix';
-import { shownContent, shownSubject } from './shields';
+import { shieldKey, shownContent, shownShield, shownSubject } from './shields';
 import type { MessageShield } from './message-presentation';
 import type { ThreadParticipant, ThreadSummary } from './conversation-threads';
 
@@ -20,7 +20,7 @@ const MAX_PARTICIPANTS = 8;
 /**
  * A compact fingerprint of every input {@link summaryFor} reads that can
  * change for a thread: its reply count (also tracks new participants), its root and
- * latest-reply events (id/timestamp/redaction/decryption/body/sender + resolved name, so
+ * latest-reply events (id/timestamp/redaction/decryption/body/sender + resolved name/mark, so
  * edits and redactions are caught) and its unread counts. The summary is rebuilt only
  * when this changes.
  */
@@ -56,6 +56,7 @@ function threadEventSignature(room: Room, event: MatrixEvent | null): string {
     String(shownContent(event)['formatted_body'] ?? ''),
     sender,
     room.getMember(sender)?.name ?? sender,
+    shieldKey(shownShield(shownSubject(event))),
   ].join('\x02');
 }
 
@@ -126,10 +127,7 @@ export function summaryFor(
   client: MatrixClient,
   room: Room,
   thread: Thread,
-  unencryptedShield: (
-    event: MatrixEvent,
-    subject?: MatrixEvent,
-  ) => MessageShield | null,
+  rowShield: (event: MatrixEvent) => MessageShield | null,
   spoiler?: SpoilerLabel,
 ): ThreadSummary {
   // No row shows a state event's text, so neither preview may.
@@ -139,9 +137,9 @@ export function summaryFor(
   let rootSenderName: string | null = null;
   let rootShield: MessageShield | null = null;
   if (root) {
-    // Each preview's shield marks unencrypted text, so the text itself stays readable.
+    // Each preview's shield marks doubtful text, so the text itself stays readable.
     rootPreview = messagePreview(root, shownContent(root), spoiler);
-    rootShield = unencryptedShield(root, shownSubject(root));
+    rootShield = rowShield(root);
     const sender = root.getSender() ?? '';
     rootSenderName = room.getMember(sender)?.name ?? sender;
   }
@@ -156,7 +154,7 @@ export function summaryFor(
   if (latest && !latest.isState() && latest.getId() !== thread.id) {
     latestReplyTs = latest.getTs();
     latestReplyPreview = messagePreview(latest, shownContent(latest), spoiler);
-    latestReplyShield = unencryptedShield(latest, shownSubject(latest));
+    latestReplyShield = rowShield(latest);
     const sender = latest.getSender() ?? '';
     latestReplySenderName = room.getMember(sender)?.name ?? sender;
   }
