@@ -9,6 +9,10 @@ import {
   type MatrixClient,
   type Room,
 } from 'matrix-js-sdk';
+import {
+  EventShieldColour,
+  EventShieldReason,
+} from 'matrix-js-sdk/lib/crypto-api';
 import { MockProvider, ngMocks } from 'ng-mocks';
 import { NEVER, Subject, Subscription, defer, lastValueFrom, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -63,6 +67,24 @@ class MockNotification {
   }
 }
 
+/** Lets crypto answer whether an encrypted message is authentic. */
+const authenticityChecked = () => new Promise((resolve) => setTimeout(resolve));
+
+/** Crypto that finds nothing wrong with a message, unless told otherwise. */
+function fakeCrypto(
+  shieldColour = EventShieldColour.NONE,
+  shieldReason: EventShieldReason | null = null,
+  senderHasIdentity = true,
+) {
+  return {
+    isEncryptionEnabledInRoom: vi.fn().mockResolvedValue(false),
+    getEncryptionInfoForEvent: vi
+      .fn()
+      .mockResolvedValue({ shieldColour, shieldReason }),
+    userHasCrossSigningKeys: vi.fn().mockResolvedValue(senderHasIdentity),
+  };
+}
+
 /** A client shaped like the bits NotificationService reads, keyed to one account. */
 function fakeClient(userId: string, soundEnabled?: boolean) {
   return {
@@ -76,7 +98,7 @@ function fakeClient(userId: string, soundEnabled?: boolean) {
     getPushActionsForEvent: vi.fn(() => ({ notify: true, tweaks: {} })),
     getRoom: vi.fn(() => room),
     getRooms: vi.fn((): unknown[] => []),
-    getCrypto: vi.fn((): unknown => undefined),
+    getCrypto: vi.fn((): unknown => fakeCrypto()),
     getSyncState: vi.fn((): SyncState | null => SyncState.Prepared),
     getSyncStateData: vi.fn((): { fromCache?: boolean } | null => null),
     on: vi.fn(),
@@ -750,7 +772,7 @@ describe('NotificationService', () => {
       expect(MockNotification.instances).toHaveLength(2);
     });
 
-    it('judges an encrypted message by the batch it came in, not by its decryption', () => {
+    it('judges an encrypted message by the batch it came in, not by its decryption', async () => {
       const { client, sync, deliver } = connected();
 
       vi.advanceTimersByTime(10 * MINUTE);
@@ -767,6 +789,7 @@ describe('NotificationService', () => {
       decryptedHandler(client)(
         event({ id: '$recent', decrypted: true, age: 30 * SECOND }),
       );
+      await vi.advanceTimersByTimeAsync(0);
       expect(MockNotification.instances).toHaveLength(1);
     });
 
@@ -1180,7 +1203,7 @@ describe('NotificationService', () => {
       );
     });
 
-    it('does not notify on the ciphertext timeline emit, only on decrypt', () => {
+    it('does not notify on the ciphertext timeline emit, only on decrypt', async () => {
       const { svc, client } = setup();
       svc.connect();
       const enc = event({ id: '$e1', encrypted: true });
@@ -1191,6 +1214,7 @@ describe('NotificationService', () => {
 
       // Now it decrypts — notify, recalculating push rules on the cleartext.
       decryptedHandler(client)(event({ id: '$e1', decrypted: true }));
+      await authenticityChecked();
       expect(MockNotification.instances).toHaveLength(1);
       expect(client.getPushActionsForEvent).toHaveBeenCalledWith(
         expect.anything(),
@@ -1329,7 +1353,7 @@ describe('NotificationService', () => {
       });
     });
 
-    it('still previews a decrypted message in an encrypted room', () => {
+    it('still previews a decrypted message in an encrypted room', async () => {
       const { svc, client } = setup();
       svc.connect();
       const encryptedRoom = { ...room, hasEncryptionStateEvent: () => true };
@@ -1346,13 +1370,14 @@ describe('NotificationService', () => {
         event({ id: '$e5', decrypted: true, body: 'sealed hello' }),
       );
 
+      await authenticityChecked();
       expect(MockNotification.instances).toHaveLength(1);
       expect(MockNotification.instances[0].options).toMatchObject({
         body: 'sealed hello',
       });
     });
 
-    it('previews the original, not a plaintext edit, of a decrypted message in an encrypted room', () => {
+    it('previews the original, not a plaintext edit, of a decrypted message in an encrypted room', async () => {
       const { svc, client } = setup();
       svc.connect();
       const encryptedRoom = { ...room, hasEncryptionStateEvent: () => true };
@@ -1374,12 +1399,13 @@ describe('NotificationService', () => {
         }),
       );
 
+      await authenticityChecked();
       expect(MockNotification.instances[0].options).toMatchObject({
         body: 'sealed hello',
       });
     });
 
-    it('previews an encrypted edit of a decrypted message in an encrypted room', () => {
+    it('previews an encrypted edit of a decrypted message in an encrypted room', async () => {
       const { svc, client } = setup();
       svc.connect();
       const encryptedRoom = { ...room, hasEncryptionStateEvent: () => true };
@@ -1405,12 +1431,148 @@ describe('NotificationService', () => {
         }),
       );
 
+      await authenticityChecked();
       expect(MockNotification.instances[0].options).toMatchObject({
         body: 'sealed edit',
       });
     });
 
-    it('notifies a decrypted event at most once', () => {
+    describe('a message whose sender is in doubt', () => {
+      const { NONE, GREY, RED } = EventShieldColour;
+      const deliver = (
+        crypto: unknown,
+        decrypted: Partial<ReturnType<typeof event>> = {},
+      ) => {
+        const { svc, client } = setup();
+        svc.connect();
+        client.getCrypto.mockReturnValue(crypto);
+        const encryptedRoom = { ...room, hasEncryptionStateEvent: () => true };
+        client.getRoom.mockReturnValue(encryptedRoom);
+        timelineHandler(client)(
+          event({ id: '$doubt', encrypted: true }),
+          encryptedRoom,
+          false,
+          false,
+          live,
+        );
+        decryptedHandler(client)({
+          ...event({ id: '$doubt', decrypted: true, body: 'wire the money' }),
+          ...decrypted,
+        } as ReturnType<typeof event>);
+      };
+      const shown = async () => {
+        await vi.waitFor(() =>
+          expect(MockNotification.instances).toHaveLength(1),
+        );
+        return MockNotification.instances[0].options?.body;
+      };
+
+      it.each([
+        ['nothing', NONE, null, true, 'wire the money'],
+        ['its sender', RED, 'MISMATCHED_SENDER', true, 'New message'],
+        [
+          'a replaced identity',
+          RED,
+          'VERIFICATION_VIOLATION',
+          true,
+          'New message',
+        ],
+        [
+          'a device its owner did not sign',
+          RED,
+          'UNSIGNED_DEVICE',
+          true,
+          'New message',
+        ],
+        // An owner without cross-signing has nothing to sign a device with.
+        [
+          'a device of an owner who cannot sign',
+          RED,
+          'UNSIGNED_DEVICE',
+          false,
+          'wire the money',
+        ],
+        [
+          'who sent it',
+          GREY,
+          'AUTHENTICITY_NOT_GUARANTEED',
+          true,
+          'New message',
+        ],
+      ] as const)(
+        'when crypto doubts %s',
+        async (_doubt, colour, reason, senderHasIdentity, body) => {
+          deliver(
+            fakeCrypto(
+              colour,
+              reason && EventShieldReason[reason],
+              senderHasIdentity,
+            ),
+          );
+
+          expect(await shown()).toBe(body);
+        },
+      );
+
+      it('shows no text when crypto cannot answer', async () => {
+        deliver({
+          ...fakeCrypto(),
+          getEncryptionInfoForEvent: () => Promise.reject(new Error('store')),
+        });
+
+        expect(await shown()).toBe('New message');
+      });
+
+      it('shows nothing for a message deleted while it was checked', async () => {
+        let redacted = false;
+        const crypto = fakeCrypto();
+        crypto.getEncryptionInfoForEvent.mockImplementation(async () => {
+          redacted = true;
+          return { shieldColour: NONE, shieldReason: null };
+        });
+
+        deliver(crypto, { isRedacted: () => redacted });
+        await authenticityChecked();
+
+        expect(crypto.getEncryptionInfoForEvent).toHaveBeenCalledOnce();
+        expect(MockNotification.instances).toHaveLength(0);
+      });
+
+      it('shows nothing for an account that was removed while it was checked', async () => {
+        const { svc, client } = setup();
+        svc.connect();
+        timelineHandler(client)(
+          event({ id: '$gone', encrypted: true }),
+          room,
+          false,
+          false,
+          live,
+        );
+        decryptedHandler(client)(event({ id: '$gone', decrypted: true }));
+        svc.disconnect();
+        await authenticityChecked();
+
+        expect(MockNotification.instances).toHaveLength(0);
+      });
+
+      it('checks the edit whose text it shows', async () => {
+        const crypto = fakeCrypto();
+        const edited = event({
+          id: '$doubt',
+          decrypted: true,
+          editedBy: { sender: '@alice:hs', body: 'edited', encrypted: true },
+        });
+
+        deliver(crypto, edited);
+
+        expect(await shown()).toBe('edited');
+        expect(
+          crypto.getEncryptionInfoForEvent,
+        ).toHaveBeenCalledExactlyOnceWith(edited.replacingEvent());
+      });
+    });
+
+    it('notifies a decrypted event at most once', async () => {
       const { svc, client } = setup();
       svc.connect();
       const enc = event({ id: '$e3', encrypted: true });
@@ -1420,6 +1582,7 @@ describe('NotificationService', () => {
       // A re-decrypt (e.g. retry) must not double-notify.
       decryptedHandler(client)(event({ id: '$e3', decrypted: true }));
 
+      await authenticityChecked();
       expect(MockNotification.instances).toHaveLength(1);
     });
   });

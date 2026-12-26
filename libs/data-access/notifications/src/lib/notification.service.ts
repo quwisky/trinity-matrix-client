@@ -23,7 +23,11 @@ import {
 } from '@trinity/data-access/matrix-client';
 import { injectHostAppName } from '@trinity/runtime/host';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { RoomEncryptionFlags, spoilerLabelOf } from '@trinity/util/matrix';
+import {
+  RoomEncryptionFlags,
+  spoilerLabelOf,
+  validReplacement,
+} from '@trinity/util/matrix';
 import {
   LEGACY_NOTIFICATION_SOUND_EVENT,
   NOTIFICATION_SOUND_EVENT,
@@ -32,9 +36,11 @@ import {
 import { copyLegacyAccountData } from './legacy-account-data';
 import { Observable, Subscriber, Subscription, take, timeout } from 'rxjs';
 import {
+  callNotice,
   directRoomIds,
   normalizeNotificationEvent,
 } from './matrix-notification-event.adapter';
+import { textIsAuthentic } from './notification-authenticity';
 import type { NotificationRuntimeEvent } from './notification-intent';
 import { NotificationPolicy } from './notification-policy';
 import { NotificationPresenterService } from './notification-presenter.service';
@@ -54,6 +60,7 @@ import {
 } from './reaction-notification-settings.service';
 import { RoomNotificationsService } from './room-notifications.service';
 import type {
+  NotificationEvent,
   NotificationIntent,
   ReactionNotificationEvent,
 } from './notification-intent';
@@ -585,26 +592,50 @@ export class NotificationService {
       directRoomIds(client).has(room.roomId),
     );
     const key = this.key(userId, normalized.eventId);
-    const decision = this.policy.decide({
-      event: normalized,
-      viewerId: client.getUserId() ?? userId,
-      rules: {
-        notify:
-          client.getPushActionsForEvent(event, forceRecalculate)?.notify ===
-          true,
-        silent: !this.sound.isOn(userId),
-      },
-      visibility: this.visibility.snapshot(),
-      backgroundDelivery: this.push.backgroundDeliveryFor(userId),
-      duplicate: this.notified.has(key),
-      textMode: this.text?.mode() ?? 'show',
-      appName: this.appName,
-      translate: this.translate,
-    });
+    const notify =
+      client.getPushActionsForEvent(event, forceRecalculate)?.notify === true;
+    const decide = (shown: NotificationEvent, duplicate: boolean) =>
+      this.policy.decide({
+        event: shown,
+        viewerId: client.getUserId() ?? userId,
+        rules: { notify, silent: !this.sound.isOn(userId) },
+        visibility: this.visibility.snapshot(),
+        backgroundDelivery: this.push.backgroundDeliveryFor(userId),
+        duplicate,
+        textMode: this.text?.mode() ?? 'show',
+        appName: this.appName,
+        translate: this.translate,
+      });
+    const decision = decide(normalized, this.notified.has(key));
     if (decision.kind === 'suppress') return;
     this.notified.add(key);
     this.evictOldest(this.notified, NotificationService.NOTIFIED_CAP);
-    this.presentIntent(decision.intent);
+    const source = validReplacement(event) ?? event;
+    if (
+      normalized.body === null ||
+      callNotice(event) !== null ||
+      !source.isEncrypted()
+    ) {
+      this.presentIntent(decision.intent);
+      return;
+    }
+    void textIsAuthentic(client, source)
+      .catch(() => false)
+      .then((authentic) => {
+        // The message may be deleted, or the account gone, by the time crypto answers.
+        if (
+          event.isRedacted() ||
+          this.notifiers.get(userId)?.client !== client
+        ) {
+          return;
+        }
+        const checked = decide(
+          authentic ? normalized : { ...normalized, body: null },
+          false,
+        );
+        if (checked.kind === 'present') this.presentIntent(checked.intent);
+      })
+      .catch(() => undefined); // a notification failure is non-fatal
   }
 
   private presentReaction(
