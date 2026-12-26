@@ -27,7 +27,8 @@ export const QR_SIGN_IN_FAILURE_MESSAGES: Readonly<
 export type NewDeviceState =
   | { kind: 'creating' }
   | { kind: 'showing-code'; qr: Uint8Array; expiresAt: number }
-  | { kind: 'confirm-check-code'; code: string }
+  /** `enter` takes the number the other device shows; a wrong one ends the sign-in. */
+  | { kind: 'enter-check-code'; enter: (typed: string) => void }
   | { kind: 'waiting-for-approval'; userCode: string }
   | { kind: 'signing-in' }
   | { kind: 'done'; verified: boolean }

@@ -15,6 +15,7 @@ import {
   type OnInit,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormField, FormRoot, form, pattern } from '@angular/forms/signals';
 import { TranslocoDirective, TranslocoPipe } from '@jsverse/transloco';
 import type { Subscription } from 'rxjs';
 import {
@@ -23,7 +24,11 @@ import {
   type QrSignInFailure,
 } from '@trinity/data-access/auth';
 import { DateTimeFormatService, QrCodeService } from '@trinity/platform-native';
-import { TrnButton } from '@trinity/components/controls';
+import {
+  TrnButton,
+  TrnFieldImports,
+  TrnInput,
+} from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { authTranslator, type AuthMessage } from '../../auth-message';
 
@@ -52,7 +57,16 @@ const FAILURE_KEYS = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'qr-sign-in-panel.component.html',
   styleUrl: 'qr-sign-in-panel.component.scss',
-  imports: [TranslocoDirective, TranslocoPipe, TrnButton, TrnSpinnerComponent],
+  imports: [
+    TranslocoDirective,
+    TranslocoPipe,
+    FormField,
+    FormRoot,
+    TrnButton,
+    TrnFieldImports,
+    TrnInput,
+    TrnSpinnerComponent,
+  ],
   host: { '(keydown.escape)': 'onEscape($event)' },
 })
 export class QrSignInPanelComponent implements OnInit {
@@ -62,8 +76,8 @@ export class QrSignInPanelComponent implements OnInit {
   protected readonly dateTime = inject(DateTimeFormatService);
   private readonly injector = inject(Injector);
   private readonly translate = authTranslator();
-  private readonly stepHeading =
-    viewChild<ElementRef<HTMLElement>>('stepHeading');
+  /** What each step moves focus to: its heading, or the field it asks to fill. */
+  private readonly stepFocus = viewChild<ElementRef<HTMLElement>>('stepFocus');
   private flow: Subscription | null = null;
   /** Counts flows, so a QR code rendered for an abandoned flow is dropped. */
   private attempt = 0;
@@ -76,17 +90,17 @@ export class QrSignInPanelComponent implements OnInit {
 
   readonly state = signal<NewDeviceState>({ kind: 'creating' });
   readonly qrUrl = signal<string | null>(null);
-  /** Kept through `waiting-for-approval`, which carries no check code of its own. */
-  readonly checkCode = signal<string | null>(null);
-  /** The heading on screen; the check code and the wait for approval share one. */
-  readonly step = computed(() => {
-    const kind = this.state().kind;
-    return kind === 'confirm-check-code' || kind === 'waiting-for-approval'
-      ? 'check'
-      : kind;
+  readonly step = computed(() => this.state().kind);
+  private readonly checkModel = signal({ number: '' });
+  readonly checkForm = form(this.checkModel, (path) => {
+    pattern(path.number, /^\d{2}$/);
   });
-  readonly spokenCheckCode = computed(() =>
-    (this.checkCode() ?? '').split('').join(' '),
+  private readonly checkSubmitted = signal(false);
+  readonly canSubmitCheckCode = computed(
+    () =>
+      !this.checkSubmitted() &&
+      this.checkModel().number !== '' &&
+      this.checkForm().valid(),
   );
   /** What the live region says; written after each render, never on insertion. */
   readonly announcement = signal('');
@@ -96,7 +110,7 @@ export class QrSignInPanelComponent implements OnInit {
   constructor() {
     effect(() => {
       this.step();
-      afterNextRender(() => this.stepHeading()?.nativeElement.focus(), {
+      afterNextRender(() => this.stepFocus()?.nativeElement.focus(), {
         injector: this.injector,
       });
     });
@@ -118,7 +132,8 @@ export class QrSignInPanelComponent implements OnInit {
     this.attempt++;
     this.state.set({ kind: 'creating' });
     this.qrUrl.set(null);
-    this.checkCode.set(null);
+    this.checkModel.set({ number: '' });
+    this.checkSubmitted.set(false);
     this.flow = this.qrSignIn
       .signInByShowingCode(this.homeserverUrl(), this.serverName())
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -126,6 +141,12 @@ export class QrSignInPanelComponent implements OnInit {
         next: (state) => this.apply(state),
         error: () => this.state.set({ kind: 'failed', reason: 'unknown' }),
       });
+  }
+
+  submitCheckCode(enter: (typed: string) => void): void {
+    if (!this.canSubmitCheckCode()) return;
+    this.checkSubmitted.set(true);
+    enter(this.checkModel().number);
   }
 
   /** Escape belongs to this panel, so nothing around it acts on it too. */
@@ -142,16 +163,15 @@ export class QrSignInPanelComponent implements OnInit {
   }
 
   private announcementFor(state: NewDeviceState): AuthMessage {
-    const code = { code: this.spokenCheckCode() };
     switch (state.kind) {
       case 'creating':
         return { key: 'auth.qr.creating' };
       case 'showing-code':
         return { key: 'auth.qr.ready' };
-      case 'confirm-check-code':
-        return { key: 'auth.qr.checkCode', params: code };
+      case 'enter-check-code':
+        return { key: 'auth.qr.checkAnnouncement' };
       case 'waiting-for-approval':
-        return { key: 'auth.qr.checkCodeThenApprove', params: code };
+        return { key: 'auth.qr.approveAnnouncement' };
       case 'signing-in':
         return { key: 'auth.qr.signingIn' };
       case 'done':
@@ -177,8 +197,6 @@ export class QrSignInPanelComponent implements OnInit {
             this.state.set({ kind: 'failed', reason: 'unknown' });
           }
         });
-    } else if (state.kind === 'confirm-check-code') {
-      this.checkCode.set(state.code);
     } else if (state.kind === 'done') {
       this.signedIn.emit({ verified: state.verified });
     }

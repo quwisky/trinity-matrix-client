@@ -160,10 +160,21 @@ export class QrSignInAdapter {
         ) {
           throw new OtherServerError();
         }
+        // Security: anyone who saw the code can have scanned it. Only the number on the
+        // person's own signed-in device shows that it was them, so ask for it, never show it.
+        const checkCode = required(flow.checkCode);
+        const matches = run.awaitAnswer();
         run.emit({
-          kind: 'confirm-check-code',
-          code: required(flow.checkCode),
+          kind: 'enter-check-code',
+          enter: (typed) => run.answer(typed === checkCode),
         });
+        if (!(await run.step(matches))) {
+          await flow
+            .cancel(ClientRendezvousFailureReason.InsecureChannelDetected)
+            .catch(() => undefined);
+          run.fail(ClientRendezvousFailureReason.InsecureChannelDetected, true);
+          return;
+        }
         const deviceId = newDeviceId();
         const grant = () =>
           run.step(

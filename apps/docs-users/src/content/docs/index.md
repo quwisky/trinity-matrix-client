@@ -238,9 +238,11 @@ other sign-in options at any step.
 **On the signed-in device.** Open Settings › Devices and choose **Link a new device**, then
 scan the code on the new device with your camera.
 
-**Compare the codes.** Both devices then show the same two-digit number. If they match, choose
-**They match** on the signed-in device; if not, choose **They don't match**, and nothing is
-shared. Trinity then asks you to approve the new device: choose **Open approval page**, and
+**Type the number.** The signed-in device then shows a two-digit number, and the new device asks
+for it. Type it there and choose **Continue**, then choose **Continue** on the signed-in device.
+If the new device doesn't accept it, choose **The number didn't work**, and nothing is shared. If the
+new device asks for a number but your signed-in device doesn't show one, someone else may have scanned the
+code: don't continue. Trinity then asks you to approve the new device: choose **Open approval page**, and
 approve it on your server's page in the browser. If that page asks for a code, enter the one
 the new device shows. The signed-in device then shares your keys, says "Device linked", and
 the new device opens your rooms.
@@ -249,9 +251,10 @@ the new device opens your rooms.
 
 - **"The code expired."** The code wasn't scanned in time. On the new device, choose
   **Show a new code** and scan again.
-- **"The codes didn't match, so nothing was shared."** Shown on the signed-in device: you chose
-  **They don't match**, the devices couldn't agree on a secure connection, or the approval page
-  the new device asked for isn't on your server. No keys were shared. Start again from the new device; if the numbers differ again, someone else may have
+- **"The codes didn't match, so nothing was shared."** On the new device: the number you typed
+  isn't the one the other device showed. On the signed-in device: you chose
+  **The number didn't work**, the devices couldn't agree on a secure connection, or the approval page
+  the new device asked for isn't on your server. No keys were shared. Start again from the new device; if it fails again, someone else may have
   scanned or shown the code, so don't continue.
 - **"Sign-in was cancelled on the other device."** The other device left the screen or
   cancelled.
@@ -266,13 +269,13 @@ the new device opens your rooms.
 
 **Known limits.**
 
-- When the codes don't match, the new device may show only "Something went wrong. Try again or
-  sign in another way." instead of saying why.
+- When one device ends the sign-in because of the number, the other may show only "Something went
+  wrong. Try again or sign in another way." instead of saying why.
 - Only the new device shows a code. A signed-in device can't show one for a new device to
   scan.
 - Element Web can't scan a code, so it can't link a new Trinity device. Trinity can link a new
   Element Web device (tested with Element Web 1.12.32 on Synapse with MAS); Element Web then <!-- not-trinity-version -->
-  asks you to type the two-digit number instead of showing it.
+  asks you to type the two-digit number too.
 - Only the web app in a desktop browser has been tested. Signing in or scanning on a phone
   (Android or iOS) or in the desktop app hasn't been tested yet, and no Matrix app other than
   Element Web has been tried.

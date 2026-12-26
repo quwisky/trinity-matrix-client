@@ -2,7 +2,7 @@
   @let current = state();
   @switch (current.kind) {
     @case ('showing-code') {
-      <h2 #stepHeading tabindex="-1" class="qr-sign-in__heading">
+      <h2 #stepFocus tabindex="-1" class="qr-sign-in__heading">
         {{ t('scanHeading') }}
       </h2>
       <p class="qr-sign-in__hint text-muted-foreground">
@@ -24,7 +24,7 @@
       </p>
     }
     @case ('signing-in') {
-      <h2 #stepHeading tabindex="-1" class="qr-sign-in__heading">
+      <h2 #stepFocus tabindex="-1" class="qr-sign-in__heading">
         {{ t('signingInHeading') }}
       </h2>
       <div class="qr-sign-in__busy">
@@ -33,12 +33,12 @@
       </div>
     }
     @case ('done') {
-      <h2 #stepHeading tabindex="-1" class="qr-sign-in__heading">
+      <h2 #stepFocus tabindex="-1" class="qr-sign-in__heading">
         {{ t('signedInHeading') }}
       </h2>
     }
     @case ('failed') {
-      <h2 #stepHeading tabindex="-1" class="qr-sign-in__heading">
+      <h2 #stepFocus tabindex="-1" class="qr-sign-in__heading">
         {{ t('failedHeading') }}
       </h2>
       <p class="qr-sign-in__error text-danger" role="alert">
@@ -58,7 +58,7 @@
       }
     }
     @case ('creating') {
-      <h2 #stepHeading tabindex="-1" class="qr-sign-in__heading">
+      <h2 #stepFocus tabindex="-1" class="qr-sign-in__heading">
         {{ t('creatingHeading') }}
       </h2>
       <div class="qr-sign-in__busy">
@@ -66,34 +66,51 @@
         <p class="text-muted-foreground">{{ t('creating') }}</p>
       </div>
     }
-    @default {
-      <!-- The check code and the wait for approval: one step, so focus stays put. -->
-      <h2 #stepHeading tabindex="-1" class="qr-sign-in__heading">
+    @case ('enter-check-code') {
+      <h2 class="qr-sign-in__heading">
         {{ t('checkHeading') }}
       </h2>
-      <div>
-        <p class="qr-sign-in__hint text-muted-foreground">
+      <form [formRoot]="checkForm" (submit)="submitCheckCode(current.enter)">
+        <p id="qr-check-hint" class="qr-sign-in__hint text-muted-foreground">
           {{ t('checkHint') }}
         </p>
-        <!-- Read digit by digit: "4 2", not "forty-two". -->
-        <p class="qr-sign-in__check-code">
-          <span aria-hidden="true" data-testid="qr-sign-in-check-code">{{
-            checkCode()
-          }}</span>
-          <span class="sr-only">{{ spokenCheckCode() }}</span>
-        </p>
-        @if (current.kind === 'waiting-for-approval') {
-          <p
-            class="qr-sign-in__hint text-muted-foreground"
-            data-testid="qr-sign-in-user-code"
-          >
-            {{ t('approve') }}
-            <strong class="qr-sign-in__user-code">{{
-              current.userCode
-            }}</strong>
-          </p>
-        }
-      </div>
+        <trn-field class="qr-sign-in__check-field">
+          <trn-field-label controlId="qr-check-number" emphasis="strong">
+            {{ t('checkLabel') }}
+          </trn-field-label>
+          <input
+            #stepFocus
+            trnInput
+            id="qr-check-number"
+            inputmode="numeric"
+            autocomplete="off"
+            aria-describedby="qr-check-hint"
+            data-testid="qr-sign-in-check-number"
+            [formField]="checkForm.number"
+          />
+        </trn-field>
+        <button
+          trnBtn
+          size="lg"
+          class="qr-sign-in__action w-full"
+          type="submit"
+          [disabled]="!canSubmitCheckCode()"
+        >
+          {{ t('checkContinue') }}
+        </button>
+      </form>
+    }
+    @case ('waiting-for-approval') {
+      <h2 #stepFocus tabindex="-1" class="qr-sign-in__heading">
+        {{ t('approveHeading') }}
+      </h2>
+      <p
+        class="qr-sign-in__hint text-muted-foreground"
+        data-testid="qr-sign-in-user-code"
+      >
+        {{ t('approve') }}
+        <strong class="qr-sign-in__user-code">{{ current.userCode }}</strong>
+      </p>
     }
   }
 

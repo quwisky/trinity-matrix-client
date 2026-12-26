@@ -94,7 +94,7 @@ describe('LinkDeviceComponent', () => {
     expect([...bytes]).toEqual([9, 8, 7]);
   });
 
-  it('asks whether the check codes match and reports the answer', async () => {
+  it('shows the number to type on the new device and reports the answer', async () => {
     const { scan, emit, current } = await renderLink();
     await scan();
     await emit({ kind: 'confirm-check-code', code: '42' });
@@ -104,9 +104,16 @@ describe('LinkDeviceComponent', () => {
     expect(digits.getAttribute('aria-hidden')).toBe('true');
     expect(digits.parentElement?.textContent).toContain('4 2');
 
-    fireEvent.click(screen.getByRole('button', { name: "They don't match" }));
+    expect(
+      screen.getByRole('heading', {
+        name: 'Type this number on your new device',
+      }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: "The number didn't work" }),
+    );
     expect(current().confirmCheckCode).toHaveBeenLastCalledWith(false);
-    fireEvent.click(screen.getByRole('button', { name: 'They match' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(current().confirmCheckCode).toHaveBeenLastCalledWith(true);
   });
 
@@ -232,7 +239,7 @@ describe('LinkDeviceComponent', () => {
 
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain(
-        'Check the code on your new device',
+        'Type this number on your new device',
       ),
     );
   });
