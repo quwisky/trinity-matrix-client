@@ -131,6 +131,11 @@ export class AccountSignOutRetryWorkflow {
     this.residue.set(context.accountId, context);
   }
 
+  has(accountId: string): boolean {
+    return this.residue.has(accountId);
+  }
+
+  /** Also called when a sign-in saves the account again: the residue is not the new session's. */
   clear(accountId: string): void {
     this.residue.delete(accountId);
   }

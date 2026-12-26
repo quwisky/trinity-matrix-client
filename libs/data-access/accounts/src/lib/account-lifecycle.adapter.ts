@@ -229,14 +229,19 @@ export class AccountLifecycleAdapter {
     });
   }
 
-  /** Retry only residue retained by a settled removal attempt. */
+  /**
+   * Retry only residue retained by a settled removal attempt. An account signed in again since
+   * has none of its own left to retry, live or not: it is removed in full.
+   */
   retrySignOutCleanup(
     accountId: string,
     issues: readonly AccountCleanupIssue[],
   ): Observable<AccountSignOutOutcome> {
     return defer(() => {
-      // Signed in again: the leftovers are stale, and the live account needs a full removal.
-      if (this.matrix.accountIds().includes(accountId)) {
+      if (
+        this.matrix.accountIds().includes(accountId) ||
+        !this.signOutRetry.has(accountId)
+      ) {
         this.signOutRetry.clear(accountId);
         return this.signOutAccount(accountId);
       }

@@ -2,6 +2,7 @@ import { MatrixError } from 'matrix-js-sdk';
 import { Subject, defer, firstValueFrom, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { MatrixSession } from '@trinity/util/matrix';
+import { AuthenticatedAccountGrant } from './authenticated-account-grant';
 import type { AccountSignOutOutcome } from './account-runtime.models';
 import { ACCOUNT_CLEANUP_STEP_BUDGET_MS } from './account-cleanup-policy';
 import {
@@ -1339,12 +1340,62 @@ describe('MatrixAccountRuntimeAdapter', () => {
 
     // The old leftovers are gone with it: nothing stale is retried later.
     accountIds.set(['@a:hs']);
+    vi.mocked(storage.list).mockReturnValue(
+      of([{ userId: '@a:hs', baseUrl: 'https://hs', deviceId: 'D0' }]),
+    );
     await expect(
       firstValueFrom(adapter.retrySignOutCleanup('@x:hs', issues)),
     ).resolves.toMatchObject({
       kind: 'failed',
       failure: 'account-unavailable',
     });
+    expect(storage.remove).toHaveBeenCalledTimes(2);
+  });
+
+  it('removes an account in full when it was signed in again and has no live client', async () => {
+    const { adapter, matrix, storage, accountIds } = setup('@a:hs');
+    const signedInAgain = {
+      userId: '@x:hs',
+      baseUrl: 'https://hs',
+      deviceId: 'NEW',
+      accessToken: 'new',
+    };
+    const stored = (...userIds: string[]) =>
+      of(userIds.map((userId) => ({ ...signedInAgain, userId })));
+    vi.mocked(matrix.clientFor).mockReturnValue({
+      logout: vi.fn(() => Promise.reject(new Error('offline'))),
+    } as never);
+    vi.mocked(storage.list).mockReturnValue(stored('@a:hs', '@x:hs'));
+    vi.mocked(storage.load).mockReturnValue(of(null));
+    vi.mocked(storage.record).mockReturnValue(of(null));
+    vi.mocked(matrix.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.setActive).mockReturnValue(of(void 0));
+    const first = await firstValueFrom(adapter.signOutAccount('@x:hs'));
+    const issues = first.kind === 'partial-cleanup' ? first.issues : [];
+    expect(issues).toEqual([
+      { scope: 'matrix-session', recovery: 'retry-sign-out' },
+    ]);
+
+    vi.mocked(storage.persistForEstablishment).mockReturnValue(
+      of(signedInAgain),
+    );
+    vi.mocked(matrix.restorePersisted).mockReturnValue(of({ kind: 'ready' }));
+    await firstValueFrom(
+      adapter.establishAccount(AuthenticatedAccountGrant.issue(signedInAgain), {
+        placement: 'inactive',
+        liveAccounts: 'keep',
+        accountRecord: 'upsert',
+      }),
+    );
+    // Its homeserver then ended the session: the record stays, without a client.
+    vi.mocked(matrix.clientFor).mockReturnValue(null);
+    accountIds.set(['@a:hs']);
+
+    await expect(
+      firstValueFrom(adapter.retrySignOutCleanup('@x:hs', issues)),
+    ).resolves.toMatchObject({ kind: 'ready', accountId: '@x:hs' });
+    expect(matrix.remove).toHaveBeenCalledTimes(2);
     expect(storage.remove).toHaveBeenCalledTimes(2);
   });
 
