@@ -1248,8 +1248,8 @@ export class MessageComposerComponent {
     // keyboard user at the top of the page. Same remedy as `removeStaged`.
     queueMicrotask(() => this.field.focus());
     // A retry is a send: it takes the caption in the box and clears it as `submit()` does,
-    // before dispatching and for the same reason.
-    const taken = this.takeText();
+    // before dispatching and for the same reason. The text of an open edit is no caption.
+    const taken = this.editing() ? null : this.takeText();
     if (
       !this.batches.dispatch(
         [
@@ -1259,11 +1259,11 @@ export class MessageComposerComponent {
             media: attachment.media,
           },
         ],
-        taken.text.trim(),
-        taken.mentions,
+        taken?.text.trim() ?? '',
+        taken?.mentions ?? [],
       )
     ) {
-      taken.putBack();
+      taken?.putBack();
     }
   }
 

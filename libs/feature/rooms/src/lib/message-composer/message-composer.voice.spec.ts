@@ -214,6 +214,7 @@ describe('MessageComposerComponent — voice recording', () => {
         );
         const { fixture } = await renderComposer(conversation, providers());
         const cmp = fixture.componentInstance;
+        const focus = vi.spyOn(cmp['attachments']['host'], 'focusInput');
         await cmp.startVoiceRecording();
         cmp.stopVoiceRecording();
         if (switchAccount) {
@@ -222,15 +223,16 @@ describe('MessageComposerComponent — voice recording', () => {
         }
         finish(recording);
         await settle();
-        return { staged: cmp['attachments'].staged(), file };
+        return { staged: cmp['attachments'].staged(), file, focus };
       };
 
       it('keeps it in the composer, ready to retry as a voice message', async () => {
-        const { staged, file } = await failUpload(false);
+        const { staged, file, focus } = await failUpload(false);
 
         expect(staged).toMatchObject([
           { file, failed: true, media: { hints: { voice } } },
         ]);
+        expect(focus).not.toHaveBeenCalled();
         expect(dangerToasts('Could not send that voice message.')).toBe(1);
       });
 

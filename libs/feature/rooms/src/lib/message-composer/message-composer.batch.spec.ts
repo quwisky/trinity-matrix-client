@@ -507,6 +507,38 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
     expect(captions).toEqual(['', 'trying again']);
   });
 
+  it('retries a file on its own while an edit is open, leaving the edit alone', async () => {
+    const alice = { userId: '@alice:hs', display: '@Alice' };
+    const { fixture } = await renderComposer();
+    const cmp = fixture.componentInstance;
+    const sent: unknown[] = [];
+    cmp.submitMedia.subscribe(({ caption, mentions, items, onOutcomes }) => {
+      sent.push([caption, mentions ?? []]);
+      onOutcomes(items.map((item) => ({ id: item.id, failed: true })));
+    });
+    const edits: unknown[] = [];
+    cmp.submitText.subscribe((event) => edits.push(event));
+    pickFiles(cmp, [png('one.png')]);
+    cmp.submit();
+    fixture.componentRef.setInput('editSource', {
+      mentions: [alice],
+      unformatted: 'hi @Alice',
+    });
+    fixture.componentRef.setInput('draft', 'hi @Alice');
+    fixture.componentRef.setInput('editing', true);
+    fixture.detectChanges();
+
+    cmp['retryStaged'](cmp['attachments'].staged()[0]?.id ?? '');
+
+    expect(sent).toEqual([
+      ['', []],
+      ['', []],
+    ]);
+    expect(cmp.text()).toBe('hi @Alice');
+    cmp.submit();
+    expect(edits).toEqual([{ text: 'hi @Alice', mentions: [alice] }]);
+  });
+
   it('leaves the other failed rows marked when one of them is retried', async () => {
     // The flow the retry button exists for. Reporting one item's outcome must not restate the
     // failure state of files that outcome says nothing about.
