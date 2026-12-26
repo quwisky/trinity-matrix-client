@@ -16,7 +16,7 @@ import { RecoveryKeyDisplayComponent } from '../recovery-key-display/recovery-ke
 /**
  * The shown-once gate, shared by first-run setup and by the reset that mints a
  * replacement key. The contract: the key is displayed exactly once, and the way out is
- * disabled until the user says they have it.
+ * disabled until the user says they have it and its setup has finished.
  *
  * The visible checkbox label is load-bearing for three Playwright specs, which select it
  * by accessible name. It carries no `aria-label`: an override would make the accessible
@@ -43,6 +43,8 @@ export class RecoveryKeySaveComponent {
   readonly intro = input<string | null>(null);
   readonly warning = input.required<string>();
   readonly confirmLabel = input.required<string>();
+  /** The setup this key belongs to is still running; holds the confirm button. */
+  readonly busy = input(false);
   /** Test hook for the confirm button; each surface keeps its own id. */
   readonly confirmTestId = input<string | null>(null);
 

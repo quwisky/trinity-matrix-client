@@ -26,7 +26,7 @@
   <button
     trnBtn
     class="w-full"
-    [disabled]="!saved()"
+    [disabled]="!saved() || busy()"
     [attr.data-testid]="confirmTestId()"
     (click)="confirmed.emit()"
   >
