@@ -7,6 +7,7 @@ import { commonTranslator } from '@trinity/runtime/i18n';
 import { isThreadReply, RoomEncryptionFlags } from '@trinity/util/matrix';
 import type { LatestToken } from '@trinity/util/ui';
 import { KnownMembership, type MatrixClient, type Room } from 'matrix-js-sdk';
+import type { EventEncryptionInfo } from 'matrix-js-sdk/lib/crypto-api';
 import {
   defer,
   from,
@@ -26,6 +27,7 @@ import { inboxPreview, type InboxPreview, type InboxRow } from './inbox-rows';
 import {
   checkInboxEvent,
   hasReadOnDevice,
+  inboxOrigin,
   lookUpIndexedEvent,
   mapInboxEvent,
   withinStepLimit,
@@ -148,6 +150,7 @@ export class InboxJudge {
       threadRootId: string | null = null,
       highlighted = false,
       undecryptable = false,
+      origin: EventEncryptionInfo | null = null,
     ): Judged => {
       if (
         (!room || preview.kind === 'unavailable') &&
@@ -168,6 +171,7 @@ export class InboxJudge {
           senderName,
           ts,
           preview,
+          origin,
           // The server's flag can be stale in a room with threads, so the device has a say too.
           unread: !serverRead && !hasReadOnDevice(room, accountId, eventId, ts),
           threadRootId,
@@ -245,6 +249,8 @@ export class InboxJudge {
         senderName,
         threadRootId,
         check.highlighted,
+        false,
+        await inboxOrigin(client, event),
       );
     } catch {
       return unavailable();

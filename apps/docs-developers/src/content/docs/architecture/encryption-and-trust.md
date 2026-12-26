@@ -62,7 +62,7 @@ A notification has no room for the conversation's warning mark, so before the ru
 
 ## A message's mark follows its text {#message-marks}
 
-Every view that shows a message's text outside its timeline row (a reply's quote, pins, search, a thread's latest reply, edit history, the context view, an export) reads its warning mark from `rowShieldFor` in `shields.ts`, after `checkShields` has asked the crypto engine about events nothing has checked yet. A view that stays open reads its marks again when `shieldChanges` moves. Only the timeline and an open thread re-check answers after a trust change.
+Every view that shows a message's text outside its timeline row (a reply's quote, pins, search, a thread's latest reply, edit history, the context view, an export) reads its warning mark from `rowShieldFor` in `shields.ts`, after `checkShields` has asked the crypto engine about events nothing has checked yet. A view that stays open reads its marks again when `shieldChanges` moves. Only the timeline and an open thread re-check answers after a trust change. The inbox lies outside the timeline library, so its rows carry the engine's answer (`origin`), read again at each refresh, and the row's component turns it into the mark.
 
 ## Every signed-in account shows its trust {#account-trust}
 

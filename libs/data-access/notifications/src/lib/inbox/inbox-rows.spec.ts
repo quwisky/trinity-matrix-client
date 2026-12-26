@@ -12,6 +12,7 @@ const row = (eventId: string, ts: number, roomName = 'Room'): InboxRow => ({
   preview: { kind: 'unavailable' },
   unread: false,
   threadRootId: null,
+  origin: null,
 });
 
 describe('mergeInboxRows', () => {

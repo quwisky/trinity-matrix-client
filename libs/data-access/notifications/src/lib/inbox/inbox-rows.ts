@@ -1,3 +1,4 @@
+import type { EventEncryptionInfo } from 'matrix-js-sdk/lib/crypto-api';
 import { PREVIEW_LIMIT } from '../preview-limit';
 import type { NotificationTextMode } from '../notification-text.port';
 
@@ -22,6 +23,8 @@ export interface InboxRow {
   readonly senderName: string | null;
   readonly ts: number;
   readonly preview: InboxPreview;
+  /** What the crypto engine says of who sent the shown text; null for one it did not decrypt. */
+  readonly origin: EventEncryptionInfo | null;
   readonly unread: boolean;
   /** Null also when the event is the thread's root. */
   readonly threadRootId: string | null;

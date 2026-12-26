@@ -6,6 +6,11 @@ import {
   type MatrixEvent,
   type Room,
 } from 'matrix-js-sdk';
+import {
+  EventShieldColour,
+  type EventEncryptionInfo,
+} from 'matrix-js-sdk/lib/crypto-api';
+import { shieldSubject } from '@trinity/util/matrix';
 import { firstValueFrom, from, timeout } from 'rxjs';
 import { STEP_LIMIT_MS } from './step-limit';
 import {
@@ -138,6 +143,24 @@ async function decrypts(
     return false;
   }
   return !event.isDecryptionFailure() && event.getClearContent() !== null;
+}
+
+/** Unsure when the engine does not answer: a failure must not pass for a trusted sender. */
+export async function inboxOrigin(
+  client: MatrixClient,
+  event: MatrixEvent,
+): Promise<EventEncryptionInfo | null> {
+  const subject = shieldSubject(event);
+  if (!subject.isEncrypted()) return null;
+  const unsure = { shieldColour: EventShieldColour.GREY, shieldReason: null };
+  try {
+    const crypto = client.getCrypto();
+    return crypto
+      ? await withinStepLimit(crypto.getEncryptionInfoForEvent(subject))
+      : unsure;
+  } catch {
+    return unsure;
+  }
 }
 
 export async function checkInboxEvent(

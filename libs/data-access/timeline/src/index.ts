@@ -71,7 +71,7 @@ export type {
   LinkItem,
 } from './lib/conversation-attachments.controller';
 export * from './lib/message-presentation';
-export { unencryptedShield } from './lib/shields';
+export { toShield, unencryptedShield } from './lib/shields';
 export * from './lib/privacy-preferences';
 export * from './lib/search-memory.preference';
 export { SEARCH_MEMORY_LOCKED } from './lib/search-memory-locked.token';
