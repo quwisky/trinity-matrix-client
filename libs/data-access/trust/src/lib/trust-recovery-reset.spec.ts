@@ -44,6 +44,23 @@ describe('resetRecovery', () => {
     });
   });
 
+  it('ends ready: this device sees its new signature only once it reads its keys again', async () => {
+    const { svc, crypto } = setup({ defaultKeyId: 'old-key' });
+    let reread = false;
+    crypto.userHasCrossSigningKeys.mockImplementation(async () => {
+      reread = true;
+      return true;
+    });
+    crypto.getDeviceVerificationStatus.mockImplementation(async () => ({
+      crossSigningVerified: reread,
+    }));
+
+    await firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw'));
+
+    expect(svc.thisDeviceVerified()).toBe(true);
+    expect(crypto.crossSignDevice).not.toHaveBeenCalled();
+  });
+
   // Every write but the upload belongs to the steps after it, so what stops the upload
   // leaves the recovery key and the key backup of every device as they were.
   for (const [label, upload, password, kind, recovery] of [

@@ -135,8 +135,8 @@ async function finishPublishedReset(
     if (err === stalled) throw err;
     await withTimeout(crypto.userHasCrossSigningKeys(userId, true));
     if (!(await crypto.isCrossSigningReady())) throw err;
-    await signThisDevice(client, crypto);
   }
+  await signThisDevice(client, crypto);
 }
 
 /**
