@@ -308,6 +308,8 @@ function standalone(html: string, labels: ExportHtmlLabels): string {
     const target = linkTarget(anchor.getAttribute('href') ?? '', appHost);
     const words = (anchor.textContent ?? '').trim();
     anchor.removeAttribute('target');
+    // The page writes the address after the link instead.
+    anchor.removeAttribute('title');
     // An address reads left to right: letters of a right-to-left script in it or around it
     // would otherwise reorder its parts, and the last could read as the host.
     anchor.setAttribute('dir', 'ltr');

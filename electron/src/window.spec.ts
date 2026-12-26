@@ -17,6 +17,7 @@ vi.mock('./app-identity', () => ({
   appIdentity: () => ({ deepLinkScheme: 'dev.trinityproject.trinity.next' }),
   releaseChannelArgument: () => '--trinity-release-channel=next',
 }));
+vi.mock('./context-menu', () => ({ installContextMenu: vi.fn() }));
 vi.mock('./renderer-recovery', () => ({ watchRendererRecovery: vi.fn() }));
 vi.mock('./window-prefs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./window-prefs')>()),
@@ -31,6 +32,7 @@ import {
   isSystemTitleBarActive,
 } from './window';
 import { deliverDeepLink } from './deep-link';
+import { installContextMenu } from './context-menu';
 import { watchRendererRecovery } from './renderer-recovery';
 import { readWindowPrefs, titleBarOptions } from './window-prefs';
 
@@ -667,7 +669,7 @@ describe('createWindow deep links', () => {
   });
 });
 
-describe('createWindow renderer recovery', () => {
+describe('createWindow helpers', () => {
   it('watches the new window for a crashed or hung renderer', () => {
     const win = fakeWindow();
     vi.mocked(BrowserWindow).mockImplementation(function () {
@@ -676,6 +678,16 @@ describe('createWindow renderer recovery', () => {
     createWindow();
 
     expect(watchRendererRecovery).toHaveBeenCalledExactlyOnceWith(win);
+  });
+
+  it('gives the new window a right-click menu', () => {
+    const win = fakeWindow();
+    vi.mocked(BrowserWindow).mockImplementation(function () {
+      return win;
+    } as never);
+    createWindow();
+
+    expect(installContextMenu).toHaveBeenCalledExactlyOnceWith(win);
   });
 });
 

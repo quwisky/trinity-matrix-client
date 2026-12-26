@@ -21,7 +21,11 @@ import {
   TranslocoDirective,
   TranslocoPipe,
 } from '@jsverse/transloco';
-import { DateTimeFormatService, isMobileOs } from '@trinity/platform-native';
+import {
+  DateTimeFormatService,
+  isElectronRenderer,
+  isMobileOs,
+} from '@trinity/platform-native';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
 import {
@@ -311,7 +315,11 @@ export class MessageRowComponent {
     }
     // A right-click on a link or attachment wants the BROWSER's menu ("Open link in new tab",
     // "Save image as…"), which lives nowhere else. Same reasoning as the selection guard above.
-    if ((event.target as HTMLElement | null)?.closest('a, img, video, audio')) {
+    // The desktop shell draws one for a link or a picture only.
+    const leftToBrowser = isElectronRenderer()
+      ? 'a, img'
+      : 'a, img, video, audio';
+    if ((event.target as HTMLElement | null)?.closest(leftToBrowser)) {
       return;
     }
     // Android fires `contextmenu` at the end of a long press, right after the sheet opened.

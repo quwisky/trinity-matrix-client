@@ -26,6 +26,8 @@
   "recovery.reload": "Újratöltés",
   "recovery.quit": "Kilépés",
   "recovery.keepWaiting": "Várakozás tovább",
+  "contextMenu.copyLink": "Hivatkozás címének másolása",
+  "contextMenu.copyImage": "Kép másolása",
   "certificate.asked": "{server} tanúsítványt kér",
   "certificate.askedDetail": "A tanúsítvány elárulja a kiszolgálónak, hogy ki vagy. Csak akkor küldd el, ha számítottál erre a kérésre.",
   "certificate.decline": "Ne küldje el",

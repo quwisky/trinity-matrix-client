@@ -369,8 +369,9 @@ const URL_TAB_OR_NEWLINE = /[\t\n\r]/g;
 /**
  * Give every link that leaves Trinity `target="_blank"` and `rel="noopener noreferrer"`, so
  * middle-click, modifier-click, context-menu and drag behave like the plain click
- * `MatrixLinkDirective` intercepts. Runs after {@link normaliseMatrixUris}, so `matrix:` links
- * are already permalinks and stay routed in Trinity.
+ * `MatrixLinkDirective` intercepts. Its `title` is its address, unless its text already is.
+ * Runs after {@link normaliseMatrixUris}, so `matrix:` links are already permalinks and stay
+ * routed in Trinity.
  *
  * Render-only: `target` is in neither allowlist, so a sender's own `target` never survives and
  * attributes set here never reach the wire.
@@ -395,6 +396,14 @@ function markExternalLinks(root: ParentNode): void {
     if (isMatrixLinkHref(resolved)) continue;
     anchor.setAttribute('target', '_blank');
     anchor.setAttribute('rel', EXTERNAL_LINK_REL);
+    // The desktop app has no status bar to show where a link leads. Like a browser's, this
+    // leaves out a name before the host, which can pass for the host.
+    const address = new URL(resolved);
+    address.username = '';
+    address.password = '';
+    if (anchor.textContent !== address.href) {
+      anchor.setAttribute('title', address.href);
+    }
   }
 }
 

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { isAppUrl, isCallFrameUrl, START_URL } from './scheme';
 import { processDeepLinkQueue } from './deep-link';
 import { windowIconOptions } from './icons';
+import { installContextMenu } from './context-menu';
 import { watchRendererRecovery } from './renderer-recovery';
 import { releaseChannelArgument } from './app-identity';
 import {
@@ -53,7 +54,7 @@ export function requestQuit(): void {
 }
 
 // The link schemes the message sanitizer keeps that leave the app; matrix: and mxc: stay in-app.
-const EXTERNAL_LINK = /^(?:(?:https?|ftp):\/\/|mailto:|magnet:)/i;
+export const EXTERNAL_LINK = /^(?:(?:https?|ftp):\/\/|mailto:|magnet:)/i;
 
 /** Block in-app navigation and popups to anything that isn't our app origin. */
 export function hardenContents(contents: Electron.WebContents): void {
@@ -205,6 +206,7 @@ export function createWindow(): void {
   }
 
   hardenContents(mainWindow.webContents);
+  installContextMenu(mainWindow);
   // Release builds have no View › Reload; recover a crashed or hung renderer instead.
   watchRendererRecovery(mainWindow);
 

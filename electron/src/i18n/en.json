@@ -26,6 +26,8 @@
   "recovery.reload": "Reload",
   "recovery.quit": "Quit",
   "recovery.keepWaiting": "Keep Waiting",
+  "contextMenu.copyLink": "Copy Link Address",
+  "contextMenu.copyImage": "Copy Image",
   "certificate.asked": "{server} asks for a certificate",
   "certificate.askedDetail": "A certificate tells the server who you are. Send one only if you expect this server to ask.",
   "certificate.decline": "Don’t Send",

@@ -218,3 +218,38 @@ describe('message links that leave Trinity', () => {
     expect(outgoing).not.toContain('rel=');
   });
 });
+
+describe('the address of a link', () => {
+  const title = (html: string): string | null =>
+    firstLink(sanitizeMatrixHtml(html)).getAttribute('title');
+
+  it('is its tooltip when its text says something else', () => {
+    expect(title('<a href="https://example.org/a">the docs</a>')).toBe(
+      'https://example.org/a',
+    );
+    expect(
+      title('<a href="https://example.org/a">https://other.example/</a>'),
+    ).toBe('https://example.org/a');
+  });
+
+  it('leaves out a name written before the host', () => {
+    expect(
+      title('<a href="https://other.example@example.org/a">the docs</a>'),
+    ).toBe('https://example.org/a');
+  });
+
+  it("replaces the sender's own tooltip", () => {
+    expect(
+      title('<a href="https://example.org/a" title="other">the docs</a>'),
+    ).toBe('https://example.org/a');
+  });
+
+  it('is not repeated when the text is the address, nor given to a permalink', () => {
+    expect(
+      title('<a href="https://example.org/a">https://example.org/a</a>'),
+    ).toBeNull();
+    expect(
+      title('<a href="https://matrix.to/#/!room:example.org">a room</a>'),
+    ).toBeNull();
+  });
+});
