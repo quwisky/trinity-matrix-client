@@ -486,6 +486,65 @@ describe('the mark a message carries outside its timeline row', () => {
     });
   });
 
+  it('homeserver search: a hit in an encrypted room is marked, whatever type the server gives it', async () => {
+    const lobby = new Room('!lobby:hs', s.client, ME);
+    // Its state does not say it is encrypted; only the crypto store does.
+    const storeOnly = new Room('!store-only:hs', s.client, ME);
+    s.client.store.storeRoom(lobby);
+    s.client.store.storeRoom(storeOnly);
+    vi.mocked(s.client.getCrypto).mockReturnValue({
+      isEncryptionEnabledInRoom: (id: string) =>
+        Promise.resolve(id !== '!lobby:hs'),
+    } as never);
+    const found = (
+      event_id: string,
+      room_id: string,
+      over: Partial<IRoomEvent> = {},
+    ) => ({
+      rank: 1,
+      context: { events_before: [], events_after: [], profile_info: {} },
+      result: {
+        ...unencrypted(event_id, 3_000, 'account number').wire,
+        room_id,
+        ...over,
+      },
+    });
+    vi.spyOn(s.client, 'search').mockResolvedValue({
+      search_categories: {
+        room_events: {
+          results: [
+            found('$lobby', '!lobby:hs'),
+            found('$new', ROOM),
+            found('$old', ROOM, { origin_server_ts: ENCRYPTED_AT - 1 }),
+            found('$typed', ROOM, { type: 'm.room.encrypted' }),
+            found('$store-only', '!store-only:hs'),
+            found('$unheld', '!unheld:hs'),
+          ],
+        },
+      },
+    } as never);
+    const search = TestBed.runInInjectionContext(
+      () => new ConversationSearchController(),
+    );
+    search.attach({ accountId: ME, roomId: '!lobby:hs' }, s.client);
+
+    const { hits } = await firstValueFrom(
+      search.searchServer('account', undefined, { scope: 'all-rooms' }),
+    );
+
+    expect(
+      Object.fromEntries(hits.map((hit) => [hit.eventId, level(hit.shield)])),
+    ).toEqual({
+      $lobby: 'none',
+      $new: 'unencrypted',
+      $old: 'unencrypted-history',
+      $typed: 'unencrypted',
+      '$store-only': 'unencrypted',
+      // This device knows nothing of the room, so there is nothing to compare with.
+      $unheld: 'none',
+    });
+  });
+
   it('"Search older messages": each hit carries the mark its timeline row would', async () => {
     const search = TestBed.runInInjectionContext(
       () => new ConversationSearchController(),

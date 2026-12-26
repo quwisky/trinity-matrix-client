@@ -1000,7 +1000,7 @@ describe('MessageSearchComponent', () => {
       ).toBe('2+ results');
     });
 
-    it('notes that encrypted rooms are left out of an all-rooms search with results', async () => {
+    it('notes that encrypted messages are left out of an all-rooms search with results', async () => {
       searchServerMessages.mockReturnValue(
         of<ServerMessageSearch>({ hits: [hit()], count: 1, nextBatch: null }),
       );
@@ -1013,7 +1013,7 @@ describe('MessageSearchComponent', () => {
 
       expect(
         container.querySelector('[data-testid="all-rooms-note"]')?.textContent,
-      ).toContain('Encrypted rooms aren’t included');
+      ).toContain('Encrypted messages aren’t included');
     });
 
     it('announces the result count politely, once typing settles', async () => {
