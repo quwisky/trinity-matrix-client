@@ -9,6 +9,7 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.KeyStoreException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -60,11 +61,14 @@ class PushHandoffStore internal constructor(
             .apply { account.cryptoDeviceId?.let { put("cryptoDeviceId", it) } },
     )
 
-    /** Upserts the given rooms; rooms not listed keep their entries. */
+    /**
+     * Upserts the given rooms; rooms not listed keep their entries. A list that cannot be read
+     * right now fails the write; one that can never be opened again starts anew.
+     */
     @Synchronized
     fun mergeRooms(userId: String, rooms: Map<String, HandoffRoom>): Boolean {
-        val stored = read(roomsKey(userId)) ?: JSONObject()
         return try {
+            val stored = storedRooms(userId)
             for ((roomId, room) in rooms) {
                 stored.put(
                     roomId,
@@ -72,8 +76,20 @@ class PushHandoffStore internal constructor(
                 )
             }
             write(roomsKey(userId), stored)
-        } catch (error: JSONException) {
+        } catch (error: Exception) {
             false
+        }
+    }
+
+    private fun storedRooms(userId: String): JSONObject {
+        val sealed = preferences.getString(roomsKey(userId), null) ?: return JSONObject()
+        return try {
+            JSONObject(crypto.decrypt(sealed))
+        } catch (error: AEADBadTagException) {
+            // Sealed under a key that was replaced since.
+            JSONObject()
+        } catch (error: JSONException) {
+            JSONObject()
         }
     }
 
@@ -180,9 +196,10 @@ internal class KeystoreCrypto(
     private val alias: String,
     private val storedKey: (String) -> SecretKey? = { keystoreKey(it) },
     private val newKey: (String) -> SecretKey = { generateKeystoreKey(it) },
+    private val confirmDelayMs: Long = 200,
 ) : ValueCrypto {
     override fun encrypt(plain: String): String {
-        val key = synchronized(KEY_LOCK) { storedKey(alias) ?: newKey(alias) }
+        val key = synchronized(KEY_LOCK) { confirmedKey() ?: newKey(alias) }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val sealed = cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
@@ -190,9 +207,7 @@ internal class KeystoreCrypto(
     }
 
     override fun decrypt(stored: String): String {
-        // A read never generates. A lookup can report a transient Keystore fault as "no such
-        // alias" (getKeyMetadata answers null on any KeyStoreException), and generating then
-        // would replace the key and destroy every value sealed under it.
+        // A read never generates; see [confirmedKey].
         val key = synchronized(KEY_LOCK) { storedKey(alias) } ?: throw KeyStoreException("No sealing key")
         val sealed = Base64.decode(stored, Base64.NO_WRAP)
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -200,7 +215,21 @@ internal class KeystoreCrypto(
         return String(cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES), Charsets.UTF_8)
     }
 
+    /**
+     * A lookup can report a transient Keystore fault as "no such alias" (getKeyMetadata answers
+     * null on any KeyStoreException), and generating then would replace the key and destroy every
+     * value sealed under it. So a missing key is believed only after several lookups.
+     */
+    private fun confirmedKey(): SecretKey? {
+        repeat(CONFIRMATIONS) { lookup ->
+            if (lookup > 0) Thread.sleep(confirmDelayMs)
+            storedKey(alias)?.let { return it }
+        }
+        return null
+    }
+
     private companion object {
+        const val CONFIRMATIONS = 3
         const val KEYSTORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_BYTES = 12
@@ -212,7 +241,8 @@ internal class KeystoreCrypto(
 
         fun keystoreKey(alias: String): SecretKey? {
             val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-            return (keyStore.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.secretKey
+            // Not `getEntry`, which answers null for any Keystore failure.
+            return keyStore.getKey(alias, null) as SecretKey?
         }
 
         fun generateKeystoreKey(alias: String): SecretKey {

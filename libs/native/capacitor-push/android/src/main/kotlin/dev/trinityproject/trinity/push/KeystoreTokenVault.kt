@@ -7,9 +7,8 @@ import org.json.JSONObject
 
 /**
  * Token records in their own private preferences file, so clearing the handoff store never
- * touches them, sealed under their own Keystore key: a lookup fault while sealing replaces that
- * alias's key, and handoff values heal at the next start where these do not. Nothing here logs
- * what it stores.
+ * touches them, sealed under their own Keystore key: when a key is replaced, handoff values heal
+ * at the next start where these do not. Nothing here logs what it stores.
  */
 class KeystoreTokenVault internal constructor(
     private val preferences: SharedPreferences,

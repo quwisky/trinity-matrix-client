@@ -20,6 +20,7 @@ interface SecretEntries {
 
 /** The one AES key that seals every entry. */
 interface SecretKeys {
+    /** Null when the Keystore says there is none, which it can also answer for a key that exists. */
     fun existing(): SecretKey?
     fun create(): SecretKey
     fun delete()
@@ -31,9 +32,14 @@ class SecretStoreException : Exception("Secure storage is unavailable.")
 /**
  * Named secrets sealed with AES-256-GCM, each bound to its name as associated data so a value
  * copied under another name does not open. Entries without their key read as absent: the key
- * is gone for good, and the next write clears them before it makes a new one.
+ * is gone for good, and the next write clears them before it makes a new one. A key counts as
+ * gone only after [CONFIRMATIONS] lookups, so never call this on the main thread.
  */
-class SecretStore(private val entries: SecretEntries, private val keys: SecretKeys) {
+class SecretStore @JvmOverloads constructor(
+    private val entries: SecretEntries,
+    private val keys: SecretKeys,
+    private val confirmDelayMs: Long = 200,
+) {
     fun read(name: String): String? {
         val stored = try {
             entries.get(name)
@@ -41,7 +47,7 @@ class SecretStore(private val entries: SecretEntries, private val keys: SecretKe
             throw SecretStoreException()
         } ?: return null
         try {
-            val key = keys.existing() ?: return null
+            val key = confirmedKey() ?: return null
             val sealed = PinBase64.decode(stored) ?: throw SecretStoreException()
             if (sealed.size < IV_BYTES) throw SecretStoreException()
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -55,7 +61,7 @@ class SecretStore(private val entries: SecretEntries, private val keys: SecretKe
 
     fun write(name: String, value: String) {
         val saved = try {
-            val key = keys.existing() ?: run {
+            val key = confirmedKey() ?: run {
                 if (!entries.clear()) throw SecretStoreException()
                 keys.create()
             }
@@ -94,7 +100,16 @@ class SecretStore(private val entries: SecretEntries, private val keys: SecretKe
         }
     }
 
+    private fun confirmedKey(): SecretKey? {
+        repeat(CONFIRMATIONS) { lookup ->
+            if (lookup > 0) Thread.sleep(confirmDelayMs)
+            keys.existing()?.let { return it }
+        }
+        return null
+    }
+
     private companion object {
+        const val CONFIRMATIONS = 3
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_BYTES = 12
         const val TAG_BITS = 128
@@ -121,7 +136,8 @@ class SharedPreferencesSecretEntries(context: Context) : SecretEntries {
 
 /** A non-exportable Android Keystore key. */
 class KeystoreSecretKeys : SecretKeys {
-    override fun existing(): SecretKey? = (keyStore().getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+    /** `getKey`, not `getEntry`, which answers null for any Keystore failure. */
+    override fun existing(): SecretKey? = keyStore().getKey(ALIAS, null) as SecretKey?
 
     override fun create(): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)

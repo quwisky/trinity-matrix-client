@@ -1,5 +1,6 @@
 package dev.trinityproject.trinity.push
 
+import javax.crypto.AEADBadTagException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -184,6 +185,33 @@ class PushHandoffStoreTest {
 
         assertNull(store.account("@a:hs"))
         assertNull(store.room("@a:hs", "!r:hs"))
+    }
+
+    @Test
+    fun aRoomListThatCannotBeReadNowIsKept() {
+        val preferences = MemoryPreferences()
+        val crypto = FakeCrypto()
+        val store = handoffStore(preferences, crypto)
+        store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", false)))
+
+        crypto.missedReads = 1
+
+        assertFalse(store.mergeRooms("@a:hs", mapOf("!s:hs" to HandoffRoom("Other", false))))
+        assertEquals("Team", store.room("@a:hs", "!r:hs")?.name)
+    }
+
+    @Test
+    fun aRoomListSealedUnderAReplacedKeyStartsAgain() {
+        val preferences = MemoryPreferences()
+        val crypto = FakeCrypto()
+        val store = handoffStore(preferences, crypto)
+        store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", false)))
+
+        crypto.missedReads = 1
+        crypto.readFault = { AEADBadTagException() }
+
+        assertTrue(store.mergeRooms("@a:hs", mapOf("!s:hs" to HandoffRoom("Other", false))))
+        assertEquals("Other", store.room("@a:hs", "!s:hs")?.name)
     }
 
     private val stored = HandoffAccount("https://hs.example", "token", sound = true, accessTokenExpiresAt = 5_000L)

@@ -1,6 +1,7 @@
 package dev.trinityproject.trinity.push
 
 import android.content.SharedPreferences
+import java.security.KeyStoreException
 import java.security.ProviderException
 
 internal class MemoryPreferences : SharedPreferences {
@@ -59,6 +60,10 @@ internal class MemoryPreferences : SharedPreferences {
 }
 
 internal class FakeCrypto(var failing: Boolean = false) : ValueCrypto {
+    /** How many of the next reads fail with [readFault]. */
+    var missedReads = 0
+    var readFault: () -> Exception = { KeyStoreException("No sealing key") }
+
     override fun encrypt(plain: String): String {
         if (failing) throw ProviderException("Keystore key generation failed")
         return plain.reversed()
@@ -66,6 +71,10 @@ internal class FakeCrypto(var failing: Boolean = false) : ValueCrypto {
 
     override fun decrypt(stored: String): String {
         if (failing) throw ProviderException("Keystore operation failed")
+        if (missedReads > 0) {
+            missedReads--
+            throw readFault()
+        }
         return stored.reversed()
     }
 }
