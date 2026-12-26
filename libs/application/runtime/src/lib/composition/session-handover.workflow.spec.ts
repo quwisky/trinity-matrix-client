@@ -19,6 +19,7 @@ import {
   SessionLockService,
   type SessionChannel,
 } from '@trinity/platform-native';
+import { TrustUnfinishedWorkService } from '@trinity/data-access/trust';
 import { MockProvider } from 'ng-mocks';
 import { Subject, defer, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -464,6 +465,43 @@ describe('SessionHandoverWorkflow', () => {
 
     expect(steps).toEqual(HANDED_OVER);
     lifetime.unsubscribe();
+  });
+
+  describe('while recovery is being set up or its new key is not confirmed as saved', () => {
+    it('waits until the key is confirmed as saved, then hands over', async () => {
+      const { steps, requests, lifetime } = setup();
+      const release = TestBed.inject(TrustUnfinishedWorkService).hold(
+        () => true,
+      );
+
+      requests.next();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(steps).toEqual([]);
+
+      release();
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(steps).toEqual(HANDED_OVER);
+      lifetime.unsubscribe();
+    });
+
+    it('keeps the session once the other tab has stopped waiting', async () => {
+      const { steps, requestHandover, lifetime } = setup({ realLock: true });
+      const sessionLock = TestBed.inject(SessionLockService);
+      await firstValueFrom(sessionLock.acquire());
+      const release = TestBed.inject(TrustUnfinishedWorkService).hold(
+        () => true,
+      );
+
+      requestHandover();
+      await vi.advanceTimersByTimeAsync(SESSION_HANDOVER_TIMEOUT_MS + 100);
+      release();
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(steps).toEqual([]);
+      expect(sessionLock.state()).toBe('held');
+      lifetime.unsubscribe();
+    });
   });
 
   describe('while an erase or a sign-out is under way in this tab', () => {

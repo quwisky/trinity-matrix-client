@@ -3,6 +3,7 @@ export * from './lib/trust-lifetime';
 export type { TrustCapabilityHealth } from './lib/trust-health.models';
 export * from './lib/trust-verification.service';
 export { TrustVerificationRequestsService } from './lib/trust-verification-requests.service';
+export { TrustUnfinishedWorkService } from './lib/trust-unfinished-work.service';
 export * from './lib/trust-devices.service';
 export * from './lib/trust-users.service';
 export * from './lib/trust-operation-error';

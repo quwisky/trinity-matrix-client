@@ -29,7 +29,11 @@ import {
   merge,
   take,
 } from 'rxjs';
-import { TrustOperationError, TrustService } from '@trinity/data-access/trust';
+import {
+  TrustOperationError,
+  TrustService,
+  TrustUnfinishedWorkService,
+} from '@trinity/data-access/trust';
 import { ExternalBrowserService } from '@trinity/platform-native';
 import { resolveInternalReturnTo, runWithBusy } from '@trinity/util/ui';
 import {
@@ -238,6 +242,12 @@ export class EncryptionUnlockPage {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.left$.next());
+    // Another tab that asks for this session must not reload the key away.
+    this.destroyRef.onDestroy(
+      inject(TrustUnfinishedWorkService).hold(
+        () => this.newRecoveryKey() !== null,
+      ),
+    );
     this.switchedAccount$.pipe(takeUntilDestroyed()).subscribe(() => {
       // The key was typed for the Account that left the screen.
       this.clearKey();

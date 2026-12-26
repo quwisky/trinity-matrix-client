@@ -3,6 +3,7 @@ import { ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionError } from 'matrix-js-sdk';
+import { TrustUnfinishedWorkService } from './trust-unfinished-work.service';
 import { setup, ssoOnlyUiaError, uiaError } from './trust.spec-harness';
 
 // PBKDF2 (WebCrypto subtle) isn't available in the test environment, so stub the
@@ -42,6 +43,17 @@ describe('resetRecovery', () => {
     await expect(options.createSecretStorageKey()).resolves.toMatchObject({
       encodedPrivateKey: 'EsTAfterReset',
     });
+  });
+
+  it('counts as unfinished work while it runs', async () => {
+    const { svc } = setup({ defaultKeyId: 'old-key' });
+    const unfinished = TestBed.inject(TrustUnfinishedWorkService);
+
+    const reset = firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw'));
+    expect(unfinished.pending()).toBe(true);
+    await reset;
+
+    expect(unfinished.pending()).toBe(false);
   });
 
   it('ends ready: this device sees its new signature only once it reads its keys again', async () => {

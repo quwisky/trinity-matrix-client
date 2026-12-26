@@ -5,6 +5,7 @@ import {
   MatrixClientService,
   type PendingTextMessage,
 } from '@trinity/data-access/matrix-client';
+import { TrustUnfinishedWorkService } from '@trinity/data-access/trust';
 import {
   AppRestartService,
   SESSION_HANDOVER_TIMEOUT_MS,
@@ -35,8 +36,9 @@ export const SESSION_HANDOVER_DRAIN_MS = 5_000;
 const DRAIN_POLL_MS = 250;
 
 /**
- * Hands this tab's session to another tab that chose "Use here": after any erase or sign-out
- * already running here has settled, stop syncing at once, give messages and uploads already
+ * Hands this tab's session to another tab that chose "Use here": after any erase, sign-out
+ * or encryption setup already running here has settled and a new recovery key on screen is
+ * confirmed as saved, stop syncing at once, give messages and uploads already
  * on their way up to five seconds, note the text still not on the server, stop every Matrix
  * client through the ordinary stop path, close dialogs, put that text back in its drafts and
  * reload this page in place, so the fresh document waits for the lock like any other tab and,
@@ -54,6 +56,7 @@ export class SessionHandoverWorkflow {
   private readonly appRestart = inject(AppRestartService);
   private readonly unsentDrafts = inject(UnsentDraftsWriter);
   private readonly accounts = inject(AccountRuntimeService);
+  private readonly unfinishedTrustWork = inject(TrustUnfinishedWorkService);
   private readonly errors = inject(ErrorHandler);
 
   /** For the life of the page: a tab still starting up holds the lock too. */
@@ -74,8 +77,9 @@ export class SessionHandoverWorkflow {
   }
 
   /**
-   * Emits once no sign-out, Account removal, installation reset or Account restore is running
-   * in this tab, so a handover never cuts into one. At once when none is. Completes without
+   * Emits once no sign-out, Account removal, installation reset, Account restore, encryption
+   * setup or identity reset is running in this tab and no new recovery key is waiting to be
+   * saved, so a handover never cuts into one. At once when none is. Completes without
    * emitting, so this request goes unanswered and the other tab offers "Try again", when one is
    * still running after the requester's own timeout (this tab then declines, to answer the next
    * request), or when the erase it waited for succeeded: that erase restarts the app itself, and
@@ -85,7 +89,8 @@ export class SessionHandoverWorkflow {
     const busy = () =>
       this.accounts.lifecycleBusy() ||
       this.accounts.state().phase === 'restoring' ||
-      this.accounts.restoringInBackground();
+      this.accounts.restoringInBackground() ||
+      this.unfinishedTrustWork.pending();
     return defer(() => {
       if (!busy()) return of(undefined);
       return timer(DRAIN_POLL_MS, DRAIN_POLL_MS).pipe(

@@ -5,6 +5,7 @@ import { fireEvent, render, screen, within } from '@trinity/testing';
 import {
   TrustOperationError,
   TrustService,
+  TrustUnfinishedWorkService,
   type TrustStatus,
 } from '@trinity/data-access/trust';
 import { TrnDialogRef, TrnAlertService } from '@trinity/components/overlay';
@@ -158,6 +159,21 @@ function closeButton(): HTMLElement | null {
 }
 
 describe('EncryptionUnlockPage', () => {
+  it('is unfinished work from showing a new recovery key until it is confirmed as saved', async () => {
+    const { fixture } = await renderPage({
+      typed: 'RESET',
+      reset: of('EsTBrandNew'),
+    });
+    const unfinished = TestBed.inject(TrustUnfinishedWorkService);
+    expect(unfinished.pending()).toBe(false);
+
+    fixture.componentInstance.resetRecovery();
+    expect(unfinished.pending()).toBe(true);
+
+    fixture.componentInstance.finishReset();
+    expect(unfinished.pending()).toBe(false);
+  });
+
   beforeEach(() => vi.clearAllMocks());
 
   it('recovers with the trimmed key and navigates to rooms', async () => {

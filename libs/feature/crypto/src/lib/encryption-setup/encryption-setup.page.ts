@@ -24,6 +24,7 @@ import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import {
   TrustOperationError,
   TrustService,
+  TrustUnfinishedWorkService,
   type AccountPasswordPrompt,
   type TrustRecovery,
 } from '@trinity/data-access/trust';
@@ -107,6 +108,11 @@ export class EncryptionSetupPage {
 
   /** The generated recovery key — shown once, never persisted. */
   readonly recoveryKey = signal<string | null>(null);
+
+  /** Another tab that asks for this session must not reload the key away. */
+  private readonly releaseKey = this.destroyRef.onDestroy(
+    inject(TrustUnfinishedWorkService).hold(() => this.recoveryKey() !== null),
+  );
 
   /**
    * A key is on screen and the last failure is one a retry answers; trying again reuses
