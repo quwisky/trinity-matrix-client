@@ -35,8 +35,10 @@ interface FakeDevice {
 const deviceStatus = (
   crossSigningVerified: boolean,
   localVerified = false,
+  signedByOwner = crossSigningVerified,
 ) => ({
   crossSigningVerified,
+  signedByOwner,
   localVerified,
   isVerified: () => localVerified || crossSigningVerified,
 });
@@ -1044,6 +1046,44 @@ describe('TrustUsersService', () => {
           lifetime.unsubscribe();
         },
       );
+
+      it('marks a session an unverified member never signed, first, when they signed another', async () => {
+        const client = fakeClient(async () => status(false, false), true, {
+          devices: async () => deviceMap(ALICE, [LAPTOP, PHONE]),
+          device: async (_userId, deviceId) =>
+            deviceStatus(false, false, deviceId === 'LAPTOP'),
+        });
+        const { sessions, lifetime } = start(client);
+        await settle();
+
+        expect(sessions()).toEqual({
+          kind: 'unchecked',
+          sessions: [
+            {
+              deviceId: 'PHONE',
+              shownId: 'PHONE',
+              name: 'Phone',
+              verified: false,
+            },
+            { deviceId: 'LAPTOP', shownId: 'LAPTOP', name: 'Laptop' },
+          ],
+        });
+        lifetime.unsubscribe();
+      });
+
+      it('marks nothing for a member who signed none of their sessions', async () => {
+        const client = fakeClient(async () => status(false, false), true, {
+          devices: async () => deviceMap(ALICE, [PHONE]),
+        });
+        const { sessions, lifetime } = start(client);
+        await settle();
+
+        expect(sessions()).toEqual({
+          kind: 'unchecked',
+          sessions: [{ deviceId: 'PHONE', shownId: 'PHONE', name: 'Phone' }],
+        });
+        lifetime.unsubscribe();
+      });
 
       it('drops the states as soon as a verified member stops being verified', async () => {
         const reads = deviceStatus(true, true);

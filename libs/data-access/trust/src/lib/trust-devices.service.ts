@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Method } from 'matrix-js-sdk';
+import { Method, type Device } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import { Observable, defer, from, map, tap } from 'rxjs';
 import {
@@ -15,8 +15,10 @@ import {
   holdsCrossSigningIdentity,
   readPublishedMasterKey,
 } from './trust-snapshot';
+import { visibleId } from './trust-display-text';
 import {
   UiaCancelledError,
+  displayText,
   runPasswordUia,
   type PasswordPrompt,
 } from '@trinity/util/matrix';
@@ -142,14 +144,24 @@ export class TrustDevicesService {
     const currentId = client.getDeviceId();
     const crypto = client.getCrypto();
     void this.readCanShareSecrets(client);
-    const [{ devices: listed }, hidden] = await Promise.all([
+    const [{ devices: listed }, dehydratedId, known] = await Promise.all([
       client.getDevices(),
       dehydratedDeviceId(client),
+      knownDevices(crypto, userId),
     ]);
-    const devices = listed.filter((d) => d.device_id !== hidden);
+    const listedIds = new Set(listed.map((d) => d.device_id));
+    // The server's list can leave out a device it added, which could still be sent keys.
+    const unlisted = [...known.values()]
+      .filter((d) => !listedIds.has(d.deviceId))
+      .map((d) => ({
+        device_id: d.deviceId,
+        display_name: displayText(d.displayName) ?? visibleId(d.deviceId),
+        last_seen_ts: undefined,
+        last_seen_ip: undefined,
+      }));
 
-    const result = await Promise.all(
-      devices.map(async (d): Promise<DeviceInfo> => {
+    const read = await Promise.all(
+      [...listed, ...unlisted].map(async (d): Promise<DeviceInfo | null> => {
         // Verification status is decorative — a transient crypto/store error on
         // one device must not fail the whole list, so degrade it to unverified.
         const status = crypto
@@ -157,6 +169,12 @@ export class TrustDevicesService {
               .getDeviceVerificationStatus(userId, d.device_id)
               .catch(() => null)
           : null;
+        const knownDevice = known.get(d.device_id);
+        // The server's word hides a device only until this device has its signed keys.
+        const isDehydrated = knownDevice
+          ? knownDevice.dehydrated && status?.signedByOwner
+          : d.device_id === dehydratedId;
+        if (isDehydrated) return null;
         return {
           id: d.device_id,
           displayName: d.display_name || d.device_id,
@@ -168,6 +186,7 @@ export class TrustDevicesService {
         };
       }),
     );
+    const result = read.filter((device) => device !== null);
     result.sort((a, b) => {
       if (a.isCurrent !== b.isCurrent) {
         return a.isCurrent ? -1 : 1;
@@ -378,6 +397,20 @@ export class TrustDevicesService {
         d.id === deviceId ? { ...d, ...partial } : d,
       ),
     );
+  }
+}
+
+/** The Account's devices as this device's crypto holds them; empty when it cannot say. */
+async function knownDevices(
+  crypto: ReturnType<TrustMatrixClient['getCrypto']>,
+  userId: string,
+): Promise<ReadonlyMap<string, Device>> {
+  try {
+    return (
+      (await crypto?.getUserDeviceInfo([userId]))?.get(userId) ?? new Map()
+    );
+  } catch {
+    return new Map();
   }
 }
 

@@ -57,7 +57,8 @@ export interface UserSession {
 }
 
 export interface UncheckedUserSession extends UserSession {
-  readonly verified?: never;
+  /** Set only for a session the person never signed, though they signed another. */
+  readonly verified?: false;
 }
 
 export interface CheckedUserSession extends UserSession {
@@ -65,9 +66,10 @@ export interface CheckedUserSession extends UserSession {
 }
 
 /**
- * Another person's sessions. `unknown` has nothing to count yet. `unchecked` has no per-session
- * state because this Account does not currently trust the person, so a session has nothing to
- * be verified against. `checked` is only for a person this Account has verified.
+ * Another person's sessions. `unknown` has nothing to count yet. `unchecked` never calls a
+ * session verified because this Account does not currently trust the person; it only marks a
+ * session that stands out by lacking the signature their others have. `checked` is only for a
+ * person this Account has verified.
  */
 export type UserSessions =
   | { readonly kind: 'unknown' | 'loading' | 'failed' }
@@ -83,7 +85,11 @@ export type UserSessions =
 
 type SessionsRead =
   | { readonly kind: 'unknown' | 'loading' | 'failed' }
-  | { readonly kind: 'read'; readonly sessions: readonly CheckedUserSession[] };
+  | { readonly kind: 'read'; readonly sessions: readonly ReadUserSession[] };
+
+interface ReadUserSession extends CheckedUserSession {
+  readonly signedByOwner: boolean;
+}
 
 interface SessionsEntry {
   readonly read: WritableSignal<SessionsRead | null>;
@@ -108,19 +114,40 @@ const toUserSessions = (
   const byNameThenDevice = byName(collator);
   if (read?.kind !== 'read') return read;
   if (trust !== 'verified') {
+    const signsSessions = read.sessions.some(
+      (session) => session.signedByOwner,
+    );
     return {
       kind: 'unchecked',
       sessions: read.sessions
-        .map(({ deviceId, shownId, name }) => ({ deviceId, shownId, name }))
-        .sort(byNameThenDevice),
+        .map(({ deviceId, shownId, name, signedByOwner }) => ({
+          deviceId,
+          shownId,
+          name,
+          ...(signsSessions && !signedByOwner
+            ? { verified: false as const }
+            : {}),
+        }))
+        .sort(
+          (a, b) =>
+            Number(b.verified === false) - Number(a.verified === false) ||
+            byNameThenDevice(a, b),
+        ),
     };
   }
   return {
     kind: 'checked',
-    sessions: [...read.sessions].sort(
-      (a, b) =>
-        Number(a.verified) - Number(b.verified) || byNameThenDevice(a, b),
-    ),
+    sessions: read.sessions
+      .map(({ deviceId, shownId, name, verified }) => ({
+        deviceId,
+        shownId,
+        name,
+        verified,
+      }))
+      .sort(
+        (a, b) =>
+          Number(a.verified) - Number(b.verified) || byNameThenDevice(a, b),
+      ),
     notVerified: read.sessions.filter((session) => !session.verified).length,
   };
 };
@@ -362,17 +389,16 @@ export class TrustUsersService {
             .filter((device) => !device.dehydrated)
             .map(async (device) => {
               const shownId = visibleId(device.deviceId);
+              const status = await crypto
+                .getDeviceVerificationStatus(userId, device.deviceId)
+                .catch(() => null);
               return {
                 deviceId: device.deviceId,
                 shownId,
                 name: displayText(device.displayName) ?? shownId,
                 // Not isVerified(): an emoji check's local trust outlives the owner's identity.
-                verified:
-                  (
-                    await crypto
-                      .getDeviceVerificationStatus(userId, device.deviceId)
-                      .catch(() => null)
-                  )?.crossSigningVerified ?? false,
+                verified: status?.crossSigningVerified ?? false,
+                signedByOwner: status?.signedByOwner ?? false,
               };
             }),
         ),

@@ -230,7 +230,15 @@
             [attr.inert]="panelPage() ? '' : null"
             (goToRoom)="roomActions.onGoToUpgradedRoom($event)"
           />
-          <trn-identity-change-banner [attr.inert]="panelPage() ? '' : null" />
+          <trn-identity-change-banner
+            [attr.inert]="panelPage() ? '' : null"
+            (verifyDevice)="session.goToSettings('security')"
+          />
+          <trn-unsigned-sessions-banner
+            [attr.inert]="panelPage() ? '' : null"
+            (reviewOwnSessions)="session.goToSettings('devices')"
+            (viewMember)="memberActions.onSelectMember($event)"
+          />
           <trn-join-requests-banner
             [attr.inert]="panelPage() ? '' : null"
             (review)="roomActions.onOpenRoomSettings('members')"

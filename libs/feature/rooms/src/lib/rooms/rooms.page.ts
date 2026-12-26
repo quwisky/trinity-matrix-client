@@ -70,6 +70,7 @@ import { EncryptionCardComponent } from '../attention/encryption-card.component'
 import { ShellStatusBarComponent } from '../shell-status-bar/shell-status-bar.component';
 import { TombstoneBannerComponent } from '../tombstone-banner/tombstone-banner.component';
 import { IdentityChangeBannerComponent } from '../identity-change/identity-change-banner.component';
+import { UnsignedSessionsBannerComponent } from '../unsigned-sessions-banner/unsigned-sessions-banner.component';
 import { JoinRequestsBannerComponent } from '../join-requests-banner/join-requests-banner.component';
 import { type SwipeDirection } from '../message-row/message-row.component';
 import { showRoomIntro } from './room-intro';
@@ -161,6 +162,7 @@ const PANEL_DRAWER_PX = 360;
     ShellStatusBarComponent,
     TombstoneBannerComponent,
     IdentityChangeBannerComponent,
+    UnsignedSessionsBannerComponent,
     JoinRequestsBannerComponent,
     CallStageDirective,
     CallCardComponent,

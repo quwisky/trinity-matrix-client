@@ -693,6 +693,79 @@ describe('TrustDevicesService and the dehydrated device', () => {
     );
   });
 
+  /** What this device's own crypto store knows of the Account's devices. */
+  const cryptoKnows = (
+    known: Record<string, { signed: boolean; dehydrated?: boolean }>,
+  ) => ({
+    getCrypto: vi.fn(() => ({
+      getUserDeviceInfo: vi.fn(async () => {
+        const devices = Object.entries(known).map(
+          ([deviceId, { dehydrated }]) =>
+            [
+              deviceId,
+              { deviceId, displayName: `Name of ${deviceId}`, dehydrated },
+            ] as const,
+        );
+        return new Map([['@me:hs', new Map(devices)]]);
+      }),
+      getDeviceVerificationStatus: vi.fn(async (_user: string, id: string) =>
+        known[id]
+          ? {
+              crossSigningVerified: known[id].signed,
+              signedByOwner: known[id].signed,
+            }
+          : null,
+      ),
+    })),
+  });
+
+  it('shows a device that can receive keys though the server leaves it out of the list', async () => {
+    const { svc } = setup({
+      ...cryptoKnows({ A: { signed: true }, GHOST: { signed: false } }),
+      getDevices: withDevices(['A']),
+    });
+
+    expect(await firstValueFrom(svc.list())).toEqual([
+      expect.objectContaining({ id: 'A', isVerified: true }),
+      {
+        id: 'GHOST',
+        displayName: 'Name of GHOST',
+        lastSeenTs: null,
+        lastSeenIp: null,
+        isCurrent: false,
+        isVerified: false,
+      },
+    ]);
+  });
+
+  it('shows a device the server calls dehydrated when the device itself does not say so', async () => {
+    const { svc } = setup({
+      ...cryptoKnows({ A: { signed: true }, GHOST: { signed: false } }),
+      getDevices: withDevices(['A', 'GHOST']),
+      http: dehydrated({ device_id: 'GHOST' }),
+    });
+
+    const devices = await firstValueFrom(svc.list());
+
+    expect(devices.map((d) => d.id)).toEqual(['A', 'GHOST']);
+  });
+
+  it('hides a dehydrated device only when the account signed it', async () => {
+    const { svc } = setup({
+      ...cryptoKnows({
+        A: { signed: true },
+        D1: { signed: true, dehydrated: true },
+        GHOST: { signed: false, dehydrated: true },
+      }),
+      getDevices: withDevices(['A', 'D1']),
+      http: dehydrated({ device_id: 'D1' }),
+    });
+
+    const devices = await firstValueFrom(svc.list());
+
+    expect(devices.map((d) => d.id)).toEqual(['A', 'GHOST']);
+  });
+
   it('shows every device when the account has no dehydrated device', async () => {
     const { svc } = setup({
       getDevices: withDevices(['A', 'B']),

@@ -2,6 +2,11 @@ const CALL_MEMBER = 'org.matrix.msc3401.call.member';
 const ENCRYPTION_KEYS = 'io.element.call.encryption_keys';
 /** To-device only: Element Call sends keys under it to members who joined with `m.rtc.member`. */
 const RTC_ENCRYPTION_KEY = 'm.rtc.encryption_key';
+/** The to-device messages that carry a call's media key. */
+export const MEDIA_KEY_TYPES: readonly string[] = [
+  ENCRYPTION_KEYS,
+  RTC_ENCRYPTION_KEY,
+];
 
 /** Room events Element Call both sends and receives. */
 const ROOM_EVENTS = [
@@ -56,7 +61,7 @@ export function callCapabilities(
     ...RECEIVED_STATE.map(
       (type) => `org.matrix.msc2762.receive.state_event:${type}`,
     ),
-    ...[ENCRYPTION_KEYS, RTC_ENCRYPTION_KEY].flatMap((type) => [
+    ...MEDIA_KEY_TYPES.flatMap((type) => [
       `org.matrix.msc3819.send.to_device:${type}`,
       `org.matrix.msc3819.receive.to_device:${type}`,
     ]),

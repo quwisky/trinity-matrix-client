@@ -2401,6 +2401,8 @@ describe('MatrixClientService', () => {
     async function startWithBackup(version: string | null | Error) {
       const client = fakeClient();
       client.getCrypto.mockReturnValue({
+        encryptEvent: vi.fn(),
+        setDeviceIsolationMode: vi.fn(),
         getActiveSessionBackupVersion: vi.fn(() =>
           version instanceof Error
             ? Promise.reject(version)

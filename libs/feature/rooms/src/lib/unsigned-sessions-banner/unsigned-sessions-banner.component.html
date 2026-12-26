@@ -1,0 +1,41 @@
+<!-- Always-mounted live region: a role="status" node inserted with the banner (via @if)
+     isn't reliably announced, so mirror the message here. -->
+<span class="sr-only" role="status" aria-live="polite">{{ message() }}</span>
+<ng-container *transloco="let t; prefix: 'roomSettings.unsignedSessions'">
+  @if (message(); as message) {
+    <trn-banner variant="accent" data-testid="unsigned-sessions-banner">
+      <trn-icon trnBannerIcon name="shield-alert" />
+      {{ message }}
+      <span trnBannerActions>
+        @if (own()) {
+          <button
+            trnBtn
+            size="sm"
+            type="button"
+            (click)="reviewOwnSessions.emit()"
+          >
+            {{ t('reviewOwn') }}
+          </button>
+        } @else if (onlyMember(); as member) {
+          <button
+            trnBtn
+            size="sm"
+            type="button"
+            (click)="viewMember.emit(member)"
+          >
+            {{ t('view', { name: member.roomDisplayName }) }}
+          </button>
+        }
+        <button
+          trnBtn
+          size="sm"
+          presentation="ghost"
+          type="button"
+          (click)="hide()"
+        >
+          {{ t('hide') }}
+        </button>
+      </span>
+    </trn-banner>
+  }
+</ng-container>
