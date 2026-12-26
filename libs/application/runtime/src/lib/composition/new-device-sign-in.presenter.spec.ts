@@ -22,6 +22,8 @@ const ROOM_KEYS_AT_RISK =
   'You’ll lose access to encrypted messages on this device. Export your room keys first?';
 const ROOM_KEYS_MAY_BE_LOST =
   'You’ll lose access to encrypted messages on this device unless key backup holds their keys.';
+const VERIFY_AGAIN =
+  'This device will need to be verified again. To read older encrypted messages here, you’ll need your recovery key or another signed-in device.';
 
 const REPLACES =
   'Signing in again starts a new session for @me:hs and deletes its old session’s keys from this device.';
@@ -58,26 +60,31 @@ describe('NewDeviceSignInPresenter', () => {
 
   const presenter = () => TestBed.inject(NewDeviceSignInPresenter);
 
-  it('with every key backed up, the question is only about the mention history', async () => {
-    const alert = TestBed.inject(TrnAlertService);
-    vi.mocked(alert.confirm$).mockReturnValue(of(false));
+  it.each([
+    [false, ''],
+    [true, `\n\n${MENTION_HISTORY_LOSS}`],
+  ])(
+    'with every key backed up, says what the new device needs (mention history: %s)',
+    async (hasHistory, historyLoss) => {
+      hasMentionHistory.mockReturnValue(of(hasHistory));
+      const alert = TestBed.inject(TrnAlertService);
+      vi.mocked(alert.confirm$).mockReturnValue(of(false));
 
-    await expect(
-      firstValueFrom(
-        presenter().confirm({ userId: '@me:hs', roomKeysBackedUp: true }),
-      ),
-    ).resolves.toBe(false);
+      await expect(
+        firstValueFrom(
+          presenter().confirm({ userId: '@me:hs', roomKeysBackedUp: true }),
+        ),
+      ).resolves.toBe(false);
 
-    // The caller only asks this variant once it has read the history.
-    expect(hasMentionHistory).not.toHaveBeenCalled();
-    expect(alert.choose$).not.toHaveBeenCalled();
-    expect(alert.confirm$).toHaveBeenCalledExactlyOnceWith({
-      header: "Delete this device's mention history?",
-      message: `${REPLACES}\n\n${MENTION_HISTORY_LOSS}`,
-      confirmText: 'Sign in anyway',
-      variant: 'danger',
-    });
-  });
+      expect(alert.choose$).not.toHaveBeenCalled();
+      expect(alert.confirm$).toHaveBeenCalledExactlyOnceWith({
+        header: 'Sign in as a new device?',
+        message: `${REPLACES}\n\n${VERIFY_AGAIN}${historyLoss}`,
+        confirmText: 'Sign in anyway',
+        variant: 'danger',
+      });
+    },
+  );
 
   it('adds the mention history sentence to either question when the account has any', async () => {
     hasMentionHistory.mockReturnValue(of(true));

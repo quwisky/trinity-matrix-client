@@ -551,7 +551,8 @@
   },
   "newDeviceSignIn": {
     "replaces": "Az újbóli bejelentkezés új munkamenetet indít ({userId}), és törli a régi munkamenet kulcsait erről az eszközről.",
-    "mentionHeader": "Törlöd az eszköz megemlítési előzményeit?",
+    "header": "Bejelentkezel új eszközként?",
+    "verifyAgain": "Ezt az eszközt újra ellenőrizni kell. A régebbi titkosított üzenetek olvasásához itt a helyreállítási kulcsodra vagy egy másik bejelentkezett eszközre lesz szükséged.",
     "confirm": "Bejelentkezés mindenképp",
     "exportKeys": "Kulcsok exportálása"
   },

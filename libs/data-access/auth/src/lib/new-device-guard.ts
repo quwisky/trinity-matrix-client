@@ -19,7 +19,6 @@ import {
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
-  ACCOUNT_LIFECYCLE_PORT,
   AccountRuntimeService,
   UnprotectedStorageGate,
 } from '@trinity/data-access/accounts';
@@ -72,7 +71,6 @@ export class NewDeviceGuard {
   private readonly accounts = inject(AccountRuntimeService);
   private readonly storage = inject(SessionStorageService);
   private readonly oidc = inject(OidcClientService);
-  private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
   private readonly newDeviceSignIn = inject(NEW_DEVICE_SIGN_IN);
   private readonly unprotectedStorage = inject(UnprotectedStorageGate);
 
@@ -154,32 +152,9 @@ export class NewDeviceGuard {
   }
 
   /**
-   * With every room key backed up only the mention history is at stake. A count that can't be
-   * read asks too, since this sign-in deletes whatever is there. A re-auth's page has already
-   * said so.
-   */
-  private confirmMentionHistoryLoss(
-    userId: string,
-    expectedUserId: string | null | undefined,
-  ): Observable<boolean> {
-    return expectedUserId
-      ? of(true)
-      : this.lifecycle.hasMentionHistory(userId, true).pipe(
-          switchMap((hasHistory) =>
-            hasHistory
-              ? this.newDeviceSignIn.confirm({
-                  userId,
-                  roomKeysBackedUp: true,
-                })
-              : of(true),
-          ),
-        );
-  }
-
-  /**
    * A sign-in without the stored device id gets a new device, and persisting it deletes
-   * the stored device's crypto store (`SessionStorageService` upsert). Unless key backup
-   * holds every room key, ask first, while the stored account's client can still answer.
+   * the stored device's crypto store (`SessionStorageService` upsert), so ask first, while
+   * the stored account's client can still say whether key backup holds every room key.
    * Then, on a host whose keychain cannot be used, ask whether to store it unprotected.
    * Whenever the sign-in does not go ahead (cancel, a failed check, or a subscriber that
    * leaves mid-dialog), sign the new device out again and leave the stored account as it was.
@@ -211,8 +186,9 @@ export class NewDeviceGuard {
           ? of(true)
           : this.matrix.roomKeysBackedUp(userId).pipe(
               switchMap((backedUp) =>
-                backedUp
-                  ? this.confirmMentionHistoryLoss(userId, expectedUserId)
+                // A re-auth's page has already said what a new device costs.
+                backedUp && expectedUserId
+                  ? of(true)
                   : this.newDeviceSignIn.confirm({
                       userId,
                       roomKeysBackedUp: backedUp,

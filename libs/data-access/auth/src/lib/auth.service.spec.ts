@@ -20,7 +20,6 @@ import {
   type MatrixClient,
 } from 'matrix-js-sdk';
 import {
-  ACCOUNT_LIFECYCLE_PORT,
   AccountRuntimeService,
   AuthenticatedAccountGrant,
   UnprotectedStorageGate,
@@ -90,10 +89,6 @@ describe('AuthService', () => {
         {
           provide: NEW_DEVICE_SIGN_IN,
           useValue: { confirm: vi.fn(() => of(true)) },
-        },
-        {
-          provide: ACCOUNT_LIFECYCLE_PORT,
-          useValue: { hasMentionHistory: vi.fn(() => of(false)) },
         },
       ],
     });
