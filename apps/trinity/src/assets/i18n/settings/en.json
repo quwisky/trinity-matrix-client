@@ -482,7 +482,7 @@
       "resetIdentity": "Reset my identity",
       "needsSetup": "Set up secure backup so you never lose access to your encrypted messages.",
       "setUpRecovery": "Set up recovery",
-      "needsRecovery": "This device isn’t verified yet. Restore access with your recovery key, or verify with another signed-in session below.",
+      "needsRecovery": "This device needs your recovery key to read all your encrypted messages. You can also verify it with another signed-in session below.",
       "enterRecoveryKey": "Enter recovery key",
       "lostRecoveryKey": "I’ve lost my recovery key",
       "needsVerification": "This account already has encryption set up on another device. Verify this device with that one to read and send encrypted messages here.",

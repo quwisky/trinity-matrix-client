@@ -131,13 +131,20 @@ export function setup(opts: CryptoOpts = {}) {
     getKeyBackupInfo: vi
       .fn()
       .mockResolvedValue(
-        'backupInfo' in opts ? opts.backupInfo : { version: '1' },
+        'backupInfo' in opts
+          ? opts.backupInfo
+          : { version: '1', opensHere: true },
       ),
     loadSessionBackupPrivateKeyFromSecretStorage: vi
       .fn()
       .mockResolvedValue(undefined),
     checkKeyBackupAndEnable: vi.fn(async () =>
-      backups.length ? { backupInfo: backups[0], trustInfo: {} } : null,
+      backups.length
+        ? {
+            backupInfo: backups[0],
+            trustInfo: { matchesDecryptionKey: backups[0].opensHere },
+          }
+        : null,
     ),
     isKeyBackupTrusted: vi.fn(async (info: { opensHere?: boolean }) => ({
       trusted: false,

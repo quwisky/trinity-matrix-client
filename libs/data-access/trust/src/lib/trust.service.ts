@@ -25,9 +25,11 @@ import {
   runPasswordUia,
   type PasswordPrompt,
 } from '@trinity/util/matrix';
+import { unlockKeyBackup } from './backup-unlock';
 import {
   hasStrandedCrossSigning,
   repairStaleCrossSigning,
+  signThisDevice,
 } from './cross-signing-repair';
 import {
   PartialRecoveryResetError,
@@ -221,6 +223,7 @@ export class TrustService {
             // no identity, so new keys replace nothing.
             ...(identity === 'unpublished' && { setupNewCrossSigning: true }),
           });
+          await signThisDevice(client, crypto);
           try {
             // On a retry the SDK finds the default key the first try wrote and does not
             // call createSecretStorageKey; it only stores what is missing and the backup.
@@ -407,7 +410,7 @@ export class TrustService {
   /**
    * Recovery body: decode the recovery key,
    * verify it against the stored key info, cache it for the SDK callbacks, import
-   * cross-signing from 4S so this device becomes trusted, and enable key backup.
+   * cross-signing from 4S so this device becomes trusted, and open the key backup.
    * History decrypts lazily from the backup once enabled, so the (potentially
    * huge) bulk `restoreKeyBackup()` is intentionally skipped.
    */
@@ -482,21 +485,13 @@ export class TrustService {
             secretStorage,
             client.getDeviceId(),
           );
+          await signThisDevice(client, crypto);
 
-          // Enable key backup if one exists. The device is already trusted at this
-          // point, so a missing/stale backup key in 4S must not fail the recovery —
-          // backup can self-enable later via the crypto event listeners.
-          try {
-            if (await crypto.getKeyBackupInfo()) {
-              await crypto.loadSessionBackupPrivateKeyFromSecretStorage();
-              await crypto.checkKeyBackupAndEnable();
-            }
-          } catch {
-            // best effort; status still reflects the (successful) device trust below
-          }
+          const stillLocked = await unlockKeyBackup(client, crypto);
           // Rehydrates: picks up the keys sent while no device was signed in.
           void this.dehydration.start(client, 'unlocked');
           await this.healthRuntime.reconcile();
+          if (stillLocked) throw stillLocked;
         })(),
       ),
     ).pipe(recoverTrustOperation('recover'));

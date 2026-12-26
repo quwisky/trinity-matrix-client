@@ -482,7 +482,7 @@
       "resetIdentity": "Személyazonosságom alaphelyzetbe állítása",
       "needsSetup": "Állíts be biztonsági mentést, hogy soha ne veszítsd el a hozzáférést a titkosított üzeneteidhez.",
       "setUpRecovery": "Helyreállítás beállítása",
-      "needsRecovery": "Ez az eszköz még nincs ellenőrizve. Állítsd vissza a hozzáférést a helyreállítási kulcsoddal, vagy ellenőrizd lent egy másik bejelentkezett munkamenettel.",
+      "needsRecovery": "Ennek az eszköznek szüksége van a helyreállítási kulcsodra, hogy minden titkosított üzenetedet el tudja olvasni. Lent egy másik bejelentkezett munkamenettel is ellenőrizheted.",
       "enterRecoveryKey": "Helyreállítási kulcs megadása",
       "lostRecoveryKey": "Elvesztettem a helyreállítási kulcsom",
       "needsVerification": "Ehhez a fiókhoz egy másik eszközön már be van állítva a titkosítás. Ellenőrizd ezt az eszközt azzal, hogy itt is olvashass és küldhess titkosított üzeneteket.",

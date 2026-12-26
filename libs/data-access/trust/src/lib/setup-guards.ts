@@ -226,7 +226,7 @@ export async function needsNewKeyBackup(
 }
 
 /** The newest key backup version on the homeserver, or null when it says there is none. */
-async function readNewestBackup(
+export async function readNewestBackup(
   client: Pick<TrustMatrixClient, 'http'>,
 ): Promise<KeyBackupInfo | null> {
   try {

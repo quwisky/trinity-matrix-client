@@ -780,6 +780,8 @@
     "noRecoveryKey": "Ennél a fióknál nincs beállítva helyreállítási kulcs.",
     "recoveryKeyIncorrect": "Ez a helyreállítási kulcs helytelen.",
     "incompleteRecovery": "Ez a helyreállítási kulcs helyes, de a fiók helyreállításának beállítása nem fejeződött be, ezért nem tudja ellenőrizni ezt az eszközt. Inkább egy másik eszközzel ellenőrizd ezt az eszközt, vagy ha nem tudod, állítsd alaphelyzetbe a személyazonosságod.",
+    "backupStillLocked": "Ez az eszköz ellenőrizve van, de a régebbi üzeneteid még zárolva vannak, mert a kulcsmentést nem sikerült elérni. Próbáld újra.",
+    "backupKeyUnusable": "Ez az eszköz ellenőrizve van, de a helyreállítási kulcsod nem nyitja meg a fiók kulcsmentését, ezért a régebbi üzenetek itt zárolva maradnak. Ellenőrizd újra ezt az eszközt egy olyan másik eszközzel, amely el tudja olvasni őket.",
     "recoveryKeyInvalid": "Ez nem tűnik érvényes helyreállítási kulcsnak.",
     "cancelled": "A megbízhatósági módosítás megszakadt.",
     "partial": "Lehet, hogy a megbízhatósági módosítás csak részben történt meg. Újrapróbálás előtt nézd át a biztonsági beállításokat.",

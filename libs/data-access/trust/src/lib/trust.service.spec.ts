@@ -15,6 +15,7 @@ import {
 import { ClientEvent, MatrixError } from 'matrix-js-sdk';
 import {
   CryptoEvent,
+  DecryptionKeyDoesNotMatchError,
   encodeRecoveryKey,
   type BootstrapCrossSigningOpts,
 } from 'matrix-js-sdk/lib/crypto-api';
@@ -223,7 +224,8 @@ describe('TrustService', () => {
       const { svc, keys, crypto, secretStorage } = setup({
         defaultKeyId: 'k',
         checkKey: true,
-        storedSecrets: SEEDS,
+        storedSecrets: { ...SEEDS, 'm.megolm_backup.v1': 'backup' },
+        serverBackups: [{ version: '1', count: 3, opensHere: false }],
         crossSigningReady: true,
         secretStorageReady: true,
       });
@@ -236,7 +238,13 @@ describe('TrustService', () => {
       expect(
         crypto.loadSessionBackupPrivateKeyFromSecretStorage,
       ).toHaveBeenCalledOnce();
-      expect(crypto.checkKeyBackupAndEnable).toHaveBeenCalledOnce();
+      // The last check, once the key is here, is the one that enables the backup.
+      expect(
+        crypto.checkKeyBackupAndEnable.mock.invocationCallOrder.at(-1),
+      ).toBeGreaterThan(
+        crypto.loadSessionBackupPrivateKeyFromSecretStorage.mock
+          .invocationCallOrder[0],
+      );
     });
 
     it('caches the key onto the holder captured at recovery start, not a mid-flight one', async () => {
@@ -471,38 +479,156 @@ describe('TrustService', () => {
       });
     });
 
-    it('skips backup steps when no backup exists', async () => {
-      const { svc, crypto } = setup({
+    // The signature is sent once, by the SDK call that imports the keys. When that request is
+    // lost, a second try finds the keys here and does nothing.
+    describe('this device was never signed', () => {
+      const importedButUnsigned = {
         defaultKeyId: 'k',
         checkKey: true,
+        crossSigningReady: true,
+        secretStorageReady: true,
+        privatesCachedLocally: true,
+        identityOnServer: true,
         storedSecrets: SEEDS,
-        backupInfo: null,
+      };
+
+      it('signs it when it holds the identity', async () => {
+        const { svc, crypto } = setup(importedButUnsigned);
+        crypto.crossSignDevice.mockImplementation(async () => {
+          crypto.getDeviceVerificationStatus.mockResolvedValue({
+            crossSigningVerified: true,
+          });
+        });
+
+        await firstValueFrom(svc.recoverWithKey(VALID_KEY));
+
+        expect(crypto.crossSignDevice).toHaveBeenCalledExactlyOnceWith('DEV');
+        expect(svc.status()).toBe('ready');
       });
 
-      await firstValueFrom(svc.recoverWithKey(VALID_KEY));
+      it('does not sign it again when the homeserver has the signature already', async () => {
+        const { svc, crypto } = setup(importedButUnsigned);
+        crypto.userHasCrossSigningKeys.mockImplementation(async () => {
+          crypto.getDeviceVerificationStatus.mockResolvedValue({
+            crossSigningVerified: true,
+          });
+          return true;
+        });
 
-      expect(crypto.bootstrapCrossSigning).toHaveBeenCalledWith({});
-      expect(
-        crypto.loadSessionBackupPrivateKeyFromSecretStorage,
-      ).not.toHaveBeenCalled();
+        await firstValueFrom(svc.recoverWithKey(VALID_KEY));
+
+        expect(crypto.crossSignDevice).not.toHaveBeenCalled();
+        expect(svc.thisDeviceVerified()).toBe(true);
+      });
+
+      it('fails, to be tried again, when the signature cannot be sent', async () => {
+        const { svc, crypto } = setup(importedButUnsigned);
+        crypto.crossSignDevice.mockRejectedValue(new Error('offline'));
+
+        await expect(
+          firstValueFrom(svc.recoverWithKey(VALID_KEY)),
+        ).rejects.toMatchObject({ operation: 'recover', recovery: 'retry' });
+      });
     });
-    it('still completes recovery when enabling key backup fails', async () => {
-      const { svc, keys, crypto } = setup({
+
+    describe('the key to the key backup', () => {
+      const account = {
         defaultKeyId: 'k',
         checkKey: true,
-        storedSecrets: SEEDS,
-      });
-      crypto.loadSessionBackupPrivateKeyFromSecretStorage.mockRejectedValue(
-        new Error('stale backup key in 4S'),
-      );
+        storedSecrets: { ...SEEDS, 'm.megolm_backup.v1': 'backup' },
+        serverBackups: [{ version: '1', count: 3, opensHere: false }],
+      };
 
-      // The device is trusted by bootstrapCrossSigning; a backup failure must not
-      // reject the whole recovery.
-      await expect(
-        firstValueFrom(svc.recoverWithKey(VALID_KEY)),
-      ).resolves.toBeUndefined();
-      expect(keys.hasKey).toBe(true);
-      expect(crypto.bootstrapCrossSigning).toHaveBeenCalledWith({});
+      it('is loaded when the account has a backup', async () => {
+        const { svc, crypto } = setup(account);
+
+        await firstValueFrom(svc.recoverWithKey(VALID_KEY));
+
+        expect(
+          crypto.loadSessionBackupPrivateKeyFromSecretStorage,
+        ).toHaveBeenCalledOnce();
+      });
+
+      it('is left alone when the account has no backup', async () => {
+        const { svc, crypto } = setup({ ...account, serverBackups: [] });
+
+        await firstValueFrom(svc.recoverWithKey(VALID_KEY));
+
+        expect(crypto.bootstrapCrossSigning).toHaveBeenCalledWith({});
+        expect(
+          crypto.loadSessionBackupPrivateKeyFromSecretStorage,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('is left alone when this device has it already', async () => {
+        const { svc, crypto } = setup({
+          ...account,
+          storedSecrets: SEEDS,
+          serverBackups: [{ version: '1', count: 3, opensHere: true }],
+        });
+
+        await firstValueFrom(svc.recoverWithKey(VALID_KEY));
+
+        expect(
+          crypto.loadSessionBackupPrivateKeyFromSecretStorage,
+        ).not.toHaveBeenCalled();
+      });
+
+      // The SDK reports a failed check as "no backup", so an unlock that met one used to
+      // report success and leave the older messages locked.
+      it.each([
+        [
+          'the homeserver does not say whether there is one',
+          (s: ReturnType<typeof setup>) =>
+            s.client.http.authedRequest.mockRejectedValue(new Error('502')),
+        ],
+        [
+          'the SDK cannot check it',
+          (s: ReturnType<typeof setup>) =>
+            s.crypto.checkKeyBackupAndEnable.mockResolvedValue(null),
+        ],
+      ])('is offered another try when %s', async (_when, fail) => {
+        const s = setup({ ...account, deviceVerified: true });
+        fail(s);
+
+        await expect(
+          firstValueFrom(s.svc.recoverWithKey(VALID_KEY)),
+        ).rejects.toMatchObject({
+          recovery: 'retry',
+          messageKey: 'trust.backupStillLocked',
+        });
+        // The rest of the unlock stands.
+        expect(s.keys.hasKey).toBe(true);
+        expect(s.svc.thisDeviceVerified()).toBe(true);
+      });
+
+      it.each([
+        [
+          'belongs to an earlier backup',
+          { ...account },
+          new DecryptionKeyDoesNotMatchError('no match'),
+        ],
+        [
+          'is not in secret storage',
+          { ...account, storedSecrets: SEEDS },
+          new Error('missing decryption key in secret storage'),
+        ],
+      ])(
+        'says another try cannot help when it %s',
+        async (_why, opts, error) => {
+          const { svc, crypto } = setup(opts);
+          crypto.loadSessionBackupPrivateKeyFromSecretStorage.mockRejectedValue(
+            error,
+          );
+
+          await expect(
+            firstValueFrom(svc.recoverWithKey(VALID_KEY)),
+          ).rejects.toMatchObject({
+            recovery: 'verify-another-device',
+            messageKey: 'trust.backupKeyUnusable',
+          });
+        },
+      );
     });
   });
 
@@ -592,6 +718,7 @@ describe('TrustService', () => {
       const { svc, client, crypto } = setup({
         crossSigningReady: true,
         secretStorageReady: false,
+        deviceVerified: true,
         defaultKeyId: 'new-recovery-key',
       });
       const lifetime = svc.runProjection().subscribe();

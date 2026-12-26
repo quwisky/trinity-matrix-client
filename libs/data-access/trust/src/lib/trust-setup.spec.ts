@@ -48,6 +48,18 @@ describe('setUp', () => {
     });
   });
 
+  it('signs this device when an earlier try could not', async () => {
+    const { svc, crypto } = setup({
+      crossSigningReady: true,
+      privatesCachedLocally: true,
+      identityOnServer: true,
+    });
+
+    await firstValueFrom(svc.setUp(async () => 'pw'));
+
+    expect(crypto.crossSignDevice).toHaveBeenCalledExactlyOnceWith('DEV');
+  });
+
   it('asks the SERVER whether the account already has a 4S key', async () => {
     const { svc, client } = setup();
 

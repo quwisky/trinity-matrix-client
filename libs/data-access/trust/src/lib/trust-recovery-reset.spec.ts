@@ -109,6 +109,7 @@ describe('resetRecovery', () => {
 
   it('recomputes status, so the UI stops reporting the old posture', async () => {
     const { svc } = setup({
+      deviceVerified: true,
       crossSigningReady: true,
       secretStorageReady: true,
       defaultKeyId: 'k',
@@ -229,6 +230,7 @@ describe('resetRecovery', () => {
     // still go wrong is the UI going on describing the account it used to be.
     const { svc, crypto } = setup({
       defaultKeyId: 'old-key',
+      deviceVerified: true,
     });
     crypto.bootstrapSecretStorage.mockRejectedValue(new Error('network down'));
     crypto.isCrossSigningReady.mockResolvedValue(true);
@@ -847,6 +849,7 @@ describe('resetRecovery', () => {
     try {
       const { svc, crypto } = setup({
         defaultKeyId: 'old-key',
+        deviceVerified: true,
       });
       crypto.bootstrapSecretStorage.mockReturnValue(
         new Promise(() => undefined),

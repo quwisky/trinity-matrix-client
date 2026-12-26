@@ -22,8 +22,8 @@ export default meta;
 type Story = StoryObj<AttentionCardComponent>;
 
 const encryption = `
-  <trn-attention-card icon="lock" title="This device isn’t verified"
-    body="This device isn’t verified yet — unlock your encrypted messages.">
+  <trn-attention-card icon="lock" title="Unlock your encrypted messages"
+    body="This device needs your recovery key to read all your encrypted messages.">
     <button trnBtn trnAttentionActions size="sm" type="button">Use recovery key</button>
     <button trnBtn trnAttentionActions size="sm" presentation="outline" type="button">
       Verify with another device
