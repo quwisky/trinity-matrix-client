@@ -263,6 +263,25 @@ describe('the address of a link', () => {
     expect(title(`<a href="${href}">https://other.example/</a>`)).toBe(address);
   });
 
+  it('is its tooltip when its text is the address behind a spoiler', () => {
+    expect(
+      title(
+        '<a href="https://example.org/a"><span data-mx-spoiler>https://example.org/a</span></a>',
+      ),
+    ).toBe('https://example.org/a');
+  });
+
+  it('is left out when it is no address', () => {
+    const link = firstLink(
+      sanitizeMatrixHtml(
+        '<a href="ftp://["><img src="mxc://a/b" title="other"></a>',
+      ),
+    );
+
+    expect(link.hasAttribute('title')).toBe(false);
+    expect(link.querySelector('img')?.hasAttribute('title')).toBe(false);
+  });
+
   it('is not repeated when the text is the address, nor given to a permalink', () => {
     expect(
       title(

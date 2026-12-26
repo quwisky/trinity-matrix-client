@@ -383,7 +383,11 @@ function markExternalLinks(root: ParentNode): void {
       .replace(URL_LEADING_CONTROLS, '')
       .replace(URL_TAB_OR_NEWLINE, '');
     if (!EXTERNAL_LINK.test(href)) {
-      if (URL.canParse(href)) showAddress(anchor, href);
+      try {
+        showAddress(anchor, href);
+      } catch {
+        // Not an address, so there is none to show.
+      }
       continue;
     }
     // Write back the URL the browser would open, so `https:\\host` or `http:host` reads as the
@@ -417,7 +421,8 @@ function showAddress(anchor: Element, href: string): void {
   const address = new URL(href);
   address.username = '';
   address.password = '';
-  if (anchor.textContent === address.href) {
+  // Text in an element can be hidden, as a spoiler's is.
+  if (!anchor.childElementCount && anchor.textContent === address.href) {
     anchor.removeAttribute('title');
   } else {
     anchor.setAttribute('title', address.href);
