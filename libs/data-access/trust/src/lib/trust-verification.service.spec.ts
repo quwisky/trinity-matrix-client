@@ -127,14 +127,24 @@ function setup(
     devices?: Observable<DeviceInfo[]>;
     /** Whether this device holds the private user-signing key. */
     userSigningKey?: boolean;
+    /** Whether this device holds the private self-signing key. */
+    selfSigningKey?: boolean;
+    /** Own devices the account has signed; tests may add to it later. */
+    signedDevices?: Set<string>;
   } = {},
 ) {
   const crypto = {
     getCrossSigningStatus: vi.fn(async () => ({
       privateKeysCachedLocally: {
         userSigningKey: opts.userSigningKey ?? true,
+        selfSigningKey: opts.selfSigningKey ?? true,
       },
     })),
+    getDeviceVerificationStatus: vi.fn(
+      async (_userId: string, deviceId: string) => ({
+        crossSigningVerified: opts.signedDevices?.has(deviceId) ?? false,
+      }),
+    ),
     userHasCrossSigningKeys: vi.fn().mockResolvedValue(true),
     requestOwnUserVerification: vi.fn(),
     requestDeviceVerification: vi.fn(),
@@ -147,6 +157,7 @@ function setup(
     ...fakeEmitter(),
     getCrypto: () => crypto,
     getUserId: () => '@me:hs',
+    getDeviceId: () => 'THIS',
   };
 
   // The MatrixClient itself is a matrix-js-sdk object we must never build for real,
@@ -1126,6 +1137,100 @@ describe('TrustVerificationService', () => {
       }),
     );
     expect(svc.active()?.otherUserId).toBe('@new:hs');
+  });
+
+  describe('once a verification between the user’s own devices is done', () => {
+    async function finish(signedDevices: Set<string>) {
+      const result = setup({ signedDevices });
+      result.svc.runProjection().subscribe();
+      const req = fakeRequest({ otherDeviceId: 'PHONE' });
+      result.client.emit(CryptoEvent.VerificationRequestReceived, req);
+      req.setPhase(VerificationPhase.Done);
+      expect(result.svc.active()?.ownDevicesVerified).toBeNull();
+      await vi.waitFor(() =>
+        expect(result.svc.active()?.ownDevicesVerified).not.toBeNull(),
+      );
+      return result;
+    }
+
+    it('confirms it when the account has signed both devices', async () => {
+      const { svc, crypto } = await finish(new Set(['THIS', 'PHONE']));
+
+      expect(svc.active()?.ownDevicesVerified).toBe(true);
+      // A signature sent just now is seen only after the keys are read again.
+      expect(crypto.userHasCrossSigningKeys).toHaveBeenCalledWith(
+        undefined,
+        true,
+      );
+    });
+
+    it.each([['THIS'], ['PHONE']])(
+      'does not confirm it while only %s is signed, until the other one is',
+      async (signed) => {
+        const signedDevices = new Set([signed]);
+        const { svc, client } = await finish(signedDevices);
+        expect(svc.active()?.ownDevicesVerified).toBe(false);
+
+        signedDevices.add('THIS').add('PHONE');
+        client.emit(CryptoEvent.DevicesUpdated, ['@me:hs']);
+
+        await vi.waitFor(() =>
+          expect(svc.active()?.ownDevicesVerified).toBe(true),
+        );
+      },
+    );
+
+    it('does not confirm it when the devices cannot be read', async () => {
+      const { svc, client, crypto } = setup();
+      svc.runProjection().subscribe();
+      crypto.getDeviceVerificationStatus.mockRejectedValue(new Error('store'));
+      const req = fakeRequest();
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+      req.setPhase(VerificationPhase.Done);
+
+      await vi.waitFor(() =>
+        expect(svc.active()?.ownDevicesVerified).toBe(false),
+      );
+    });
+  });
+
+  describe('on a verified device without the key that signs devices', () => {
+    const options = { selfSigningKey: false, userSigningKey: false };
+
+    it('refuses to verify a device that is not verified', async () => {
+      const { svc, client, crypto } = setup({
+        ...options,
+        signedDevices: new Set(['THIS']),
+      });
+      svc.runProjection().subscribe();
+      const req = fakeRequest({ otherDeviceId: 'PHONE' });
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+      await expect(firstValueFrom(svc.accept())).rejects.toMatchObject({
+        operation: 'accept-verification',
+        kind: 'not-ready',
+        messageKey: 'trust.cannotVerifyDevices',
+      });
+      expect(req.accept).not.toHaveBeenCalled();
+      await expect(
+        firstValueFrom(svc.startSelfVerification('PHONE')),
+      ).rejects.toMatchObject({ messageKey: 'trust.cannotVerifyDevices' });
+      expect(crypto.requestDeviceVerification).not.toHaveBeenCalled();
+    });
+
+    it('still answers a verified device, which can send it the keys', async () => {
+      const { svc, client } = setup({
+        ...options,
+        signedDevices: new Set(['THIS', 'PHONE']),
+      });
+      svc.runProjection().subscribe();
+      const req = fakeRequest({ otherDeviceId: 'PHONE' });
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+      await firstValueFrom(svc.accept());
+
+      expect(req.accept).toHaveBeenCalledOnce();
+    });
   });
 
   describe('when the active account changes', () => {

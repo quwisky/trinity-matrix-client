@@ -170,6 +170,22 @@ export class DeviceVerificationPage {
     );
   });
 
+  /** What a finished verification achieved, never judged by its stage alone. */
+  protected readonly doneHeading = computed(() => {
+    const active = this.active();
+    if (!active?.isSelfVerification) {
+      return this.otherUserVerified()
+        ? 'crypto.verify.done.userVerified'
+        : 'crypto.verify.done.emojiMatched';
+    }
+    if (active.ownDevicesVerified === null) {
+      return 'crypto.verify.done.checking';
+    }
+    return active.ownDevicesVerified
+      ? 'crypto.verify.done.deviceVerified'
+      : 'crypto.verify.done.notVerified';
+  });
+
   private readonly synchronizeQrUi = effect(() => {
     if (this.active()?.stage !== 'qr-shown') {
       this.clearQr();

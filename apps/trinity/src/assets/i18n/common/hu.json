@@ -782,6 +782,7 @@
     "accountChanged": "Megváltozott az aktív fiók. Kezdd újra az ellenőrzést.",
     "notReady": "A megbízhatóság ennél a fióknál még nem áll készen.",
     "cannotVerifyOthers": "Ez az eszköz még nem tud másokat ellenőrizni.",
+    "cannotVerifyDevices": "Ezen az eszközön nincsenek meg a másik eszköz ellenőrzéséhez szükséges kulcsok. Használd a helyreállítási kulcsod a másik eszközön, vagy ellenőrizd azzal az eszközzel, amelyen a titkosítást beállítottad.",
     "noVerification": "Nincs folyamatban ellenőrzés.",
     "qrOwnDevicesOnly": "A QR-kódos ellenőrzés csak a saját eszközeid között érhető el.",
     "setupWithdrawn": "Semmi sem lett beállítva: fiókot váltottál, amíg ez nyitva volt.",

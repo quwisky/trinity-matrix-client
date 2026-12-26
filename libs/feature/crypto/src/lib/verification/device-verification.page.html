@@ -392,15 +392,11 @@
           }
           @case ('done') {
             <div class="center" role="status">
-              <div class="result result--ok" aria-hidden="true">✓</div>
+              @if (!v.isSelfVerification || v.ownDevicesVerified) {
+                <div class="result result--ok" aria-hidden="true">✓</div>
+              }
               <h2 #stageHeading class="heading" tabindex="-1">
-                {{
-                  v.isSelfVerification
-                    ? t('done.deviceVerified')
-                    : otherUserVerified()
-                      ? t('done.userVerified')
-                      : t('done.emojiMatched')
-                }}
+                {{ doneHeading() | transloco }}
               </h2>
               <p class="text-muted-foreground">
                 @if (otherUserVerified()) {
@@ -416,6 +412,10 @@
                   @if (cannotSignUsers()) {
                     {{ t('done.needsSetup') }}
                   }
+                } @else if (v.ownDevicesVerified === false) {
+                  {{ t('done.notVerifiedLead') }}
+                } @else if (v.ownDevicesVerified === null) {
+                  <!-- The heading says it is being checked. -->
                 } @else if (v.newSession; as session) {
                   @if (session.displayName) {
                     @let said =

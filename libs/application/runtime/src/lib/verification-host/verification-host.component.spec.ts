@@ -33,6 +33,7 @@ function incoming(): VerificationView {
     incoming: true,
     emoji: null,
     sasConfirmed: false,
+    ownDevicesVerified: null,
     newSession: null,
     qrShowAvailable: false,
     qrScanAvailable: false,

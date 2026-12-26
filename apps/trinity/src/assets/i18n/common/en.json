@@ -782,6 +782,7 @@
     "accountChanged": "The active account changed. Start verification again.",
     "notReady": "Trust is not ready for this account yet.",
     "cannotVerifyOthers": "This device can’t verify other people yet.",
+    "cannotVerifyDevices": "This device doesn’t hold the keys to verify another device. Use your recovery key on the other device, or verify it with the device where you set up encryption.",
     "noVerification": "No verification is in progress.",
     "qrOwnDevicesOnly": "QR verification is only available between your devices.",
     "setupWithdrawn": "Nothing was set up: you switched account while this was open.",

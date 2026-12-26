@@ -197,6 +197,9 @@
     },
     "done": {
       "deviceVerified": "Device verified",
+      "checking": "Checking the result…",
+      "notVerified": "Not verified yet",
+      "notVerifiedLead": "The check matched, but Trinity can’t confirm that both of your devices are verified. This can take a moment. If it doesn’t change, use your recovery key on the device that isn’t verified, or open Security settings there.",
       "userVerified": "User verified",
       "emojiMatched": "Emoji matched",
       "verifiedUser": "You verified {userId}. You’ll be warned if their identity changes.",
