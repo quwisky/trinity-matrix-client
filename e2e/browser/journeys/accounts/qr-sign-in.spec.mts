@@ -365,7 +365,7 @@ for (const server of servers) {
         'qr-mismatch',
       );
       const newDevice = await secondaryApp.launch();
-      await scanToCheckCode(
+      const number = await scanToCheckCode(
         page,
         await showCode(newDevice, account.hs),
         newDevice,
@@ -379,6 +379,8 @@ for (const server of servers) {
         { timeout: 30_000 },
       );
       await evidence(page, 'existing-device-mismatch');
+      // The new device contacts the other one again only once a number is entered.
+      await enterCheckNumber(newDevice, number);
       // MSC4108 has no "insecure" message, so the existing device declines and ends the
       // session. The SDK sends that decline with a stale ETag, which the server refuses, so
       // the new device usually sees only the session end (accepted in Task 3).
