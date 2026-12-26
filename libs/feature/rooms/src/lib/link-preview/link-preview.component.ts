@@ -63,7 +63,10 @@ export class LinkPreviewComponent {
       const allowEncrypted = this.privacy.linkPreviewsInEncrypted();
       const roomId = this.roomId();
       const enabled =
-        this.privacy.linkPreviews() && (!this.encrypted() || allowEncrypted);
+        this.privacy.linkPreviews() &&
+        (!this.encrypted() || allowEncrypted) &&
+        // The message's own link to this origin is not followed; nor may its card be.
+        this.host() !== location.host;
       this.preview.set(null);
       this.imageUrl.set(null);
       if (!enabled) {

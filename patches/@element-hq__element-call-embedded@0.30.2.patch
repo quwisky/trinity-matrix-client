@@ -1,0 +1,10 @@
+diff --git a/dist/index.html b/dist/index.html
+index 55a3f4db796d5eed4500cf39d4c36c8bbbc636e7..eb732b834a3c4cbb55807e435770d76ac5fa1874 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -1,4 +1,4 @@
+-<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="viewport-fit=cover,width=device-width,initial-scale=1,maximum-scale=1"><title>Element Call</title><script>window.global = window;</script><script>if (!Promise.withResolvers) {
++<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pQY0fuQAnnVQH5nQfjo80rzGkQzeN3JeAtAJ+1KcD4k=' 'sha256-3042zLa3JXvrJe/2n8P/XpIKwqBdNTu7fwbLZUNrzZQ=' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' https: wss: data: blob:; object-src 'none'; base-uri 'none'"><meta name="viewport" content="viewport-fit=cover,width=device-width,initial-scale=1,maximum-scale=1"><title>Element Call</title><script>window.global = window;</script><script>if (!Promise.withResolvers) {
+         Promise.withResolvers = function () {
+           var resolve, reject;
+           var promise = new Promise(function (a, b) {

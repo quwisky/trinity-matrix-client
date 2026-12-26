@@ -120,15 +120,14 @@ describe('MatrixLinkDirective', () => {
     open.mockRestore();
   });
 
+  // A message must not open a page on the app's own origin, where it would run as the app.
   it.each([
     '#frag',
     '/path',
     'http://localhost:3000/inside',
-    'http:example.org',
+    'http:element-call/index.html',
     'relative/path',
-    'tel:+123',
-    'mailto:a@example.org',
-  ])('leaves %j to the browser', (href) => {
+  ])('does not follow %j into the app’s own origin', (href) => {
     const { directive, emitted } = setup();
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const event = clickOn(nodeIn(`<a href="${href}">x</a>`, 'a'));
@@ -136,10 +135,26 @@ describe('MatrixLinkDirective', () => {
     directive.onClick(event);
 
     expect(emitted).toHaveLength(0);
-    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(event.preventDefault).toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
     open.mockRestore();
   });
+
+  it.each(['tel:+123', 'mailto:a@example.org'])(
+    'leaves %j to the browser',
+    (href) => {
+      const { directive, emitted } = setup();
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      const event = clickOn(nodeIn(`<a href="${href}">x</a>`, 'a'));
+
+      directive.onClick(event);
+
+      expect(emitted).toHaveLength(0);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+      open.mockRestore();
+    },
+  );
 
   it.each(['javascript:alert(1)', 'data:text/html,x'])(
     'does not open %j',

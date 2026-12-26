@@ -32,7 +32,8 @@ export interface MatrixLinkClick {
  * - a `matrix.to` permalink is routed in-app — the click is swallowed and its parsed
  *   {@link MatrixLinkTarget} is emitted for the host to navigate to;
  * - any other `http(s)` link opens in a new tab with `noopener` rather than replacing
- *   the app (which would blow away a PWA/desktop session).
+ *   the app (which would blow away a PWA/desktop session); one to the app's own origin
+ *   is not followed.
  *
  * A click inside a concealed spoiler is left to {@link SpoilerRevealDirective} (the
  * first click reveals, it doesn't follow the link).
@@ -67,18 +68,17 @@ export class MatrixLinkDirective {
       return;
     }
     // An http(s) link to another origin leaves the app, however the href is spelled (`//host`,
-    // `https:\\host`, `http:host`); same-origin and `#` links keep the browser's default.
+    // `https:\\host`, `http:host`). One to the app's own origin is not followed: its page would
+    // run as the app, and on Android replace it.
     const http = /^https?:$/.test(anchor.protocol);
     const scheme = href.replace(/^[\u0000-\u0020]+|[\t\n\r]/g, '');
     // `javascript:` and `data:` never survive the sanitizer; refuse them here too, and an
     // http(s) href the URL parser rejects.
-    if (
-      http
-        ? anchor.origin !== location.origin
-        : /^(?:https?|javascript|data):/i.test(scheme)
-    ) {
+    if (http || /^(?:https?|javascript|data):/i.test(scheme)) {
       event.preventDefault();
-      if (http) window.open(anchor.href, '_blank', 'noopener,noreferrer');
+      if (http && anchor.origin !== location.origin) {
+        window.open(anchor.href, '_blank', 'noopener,noreferrer');
+      }
     }
   }
 }

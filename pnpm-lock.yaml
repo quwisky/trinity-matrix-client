@@ -187,6 +187,7 @@ overrides:
 patchedDependencies:
   '@capacitor/privacy-screen@3.0.0': af2042b41945ed091a61e6d3a030bbd04b2f26acae2a4a22a7319a3b2a7d7081
   '@ctrl/ngx-emoji-mart@9.3.0': 4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e
+  '@element-hq/element-call-embedded@0.30.2': 67cfb257254928f9c94a6d7c0945e1e5c176a2d7127edd3c2446cc35c0008536
   '@spartan-ng/brain@1.11.3': cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606
   matrix-js-sdk@45.4.0: 973413c01f3dd9b98a5319efdab1481d68018f4cfa72696e6db6b3233b1158b1
   matrix-widget-api@1.20.0: 91cea261f6205a2447b8841d35ae12e99d438546e56e4aeffe6bf8d7acd1a79c
@@ -299,7 +300,7 @@ importers:
         version: 9.3.0(patch_hash=4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e)(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))
       '@element-hq/element-call-embedded':
         specifier: 0.30.2
-        version: 0.30.2
+        version: 0.30.2(patch_hash=67cfb257254928f9c94a6d7c0945e1e5c176a2d7127edd3c2446cc35c0008536)
       '@jsverse/transloco':
         specifier: 8.4.1
         version: 8.4.1(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2)(typescript@6.0.3)
@@ -12517,7 +12518,7 @@ snapshots:
       enabled: 2.0.0
       kuler: 2.0.0
 
-  '@element-hq/element-call-embedded@0.30.2': {}
+  '@element-hq/element-call-embedded@0.30.2(patch_hash=67cfb257254928f9c94a6d7c0945e1e5c176a2d7127edd3c2446cc35c0008536)': {}
 
   '@emmetio/abbreviation@2.3.3':
     dependencies:
