@@ -26,6 +26,7 @@ export type NotificationPresentationHealth = CapabilityHealthFact<
   | 'notification-presentation-not-demanded'
   | 'notification-presentation-unsupported'
   | 'notification-presentation-disabled'
+  | 'notification-permission-undecided'
   | 'notification-presentation-unavailable'
   | 'notification-activation-ownership-released'
   | 'notification-presentation-timeout'

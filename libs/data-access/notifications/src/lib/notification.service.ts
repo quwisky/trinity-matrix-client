@@ -34,7 +34,14 @@ import {
   NotificationSoundService,
 } from './notification-sound.service';
 import { copyLegacyAccountData } from './legacy-account-data';
-import { Observable, Subscriber, Subscription, take, timeout } from 'rxjs';
+import {
+  Observable,
+  Subscriber,
+  Subscription,
+  take,
+  timeout,
+  identity,
+} from 'rxjs';
 import {
   callNotice,
   directRoomIds,
@@ -311,11 +318,13 @@ export class NotificationService {
     }
   }
 
-  private preparePresentation(): void {
+  private preparePresentation(userActivated = false): void {
     if (this.presentationPreparing || !this.connection) return;
     this.presentationPreparing = true;
     this.health.begin();
     const connection = this.connection;
+    // A permission that was not granted leaves its activation listener behind.
+    this.presentationConnection.unsubscribe();
     this.presentationConnection = new Subscription();
     connection.add(this.presentationConnection);
     this.presentationConnection.add(
@@ -353,8 +362,9 @@ export class NotificationService {
             );
             this.presentationConnection.add(
               this.presenter
-                .requestPermission()
-                .pipe(take(1), timeout(10_000))
+                .requestPermission({ userActivated })
+                // A prompt the person opened stays open until they answer it.
+                .pipe(userActivated ? identity : timeout({ first: 10_000 }))
                 .subscribe({
                   next: (outcome) => {
                     this.presentationPreparing = false;
@@ -364,6 +374,10 @@ export class NotificationService {
                         outcome.kind === 'rejected' &&
                         outcome.diagnostic.code ===
                           'notification-permission-denied';
+                      const undecided =
+                        outcome.kind === 'rejected' &&
+                        outcome.diagnostic.code ===
+                          'notification-permission-undecided';
                       const unsupported =
                         outcome.kind === 'unavailable' &&
                         (outcome.reason === 'not-supported' ||
@@ -378,7 +392,9 @@ export class NotificationService {
                           ? 'notification-presentation-disabled'
                           : unsupported
                             ? 'notification-presentation-unsupported'
-                            : 'notification-presentation-unavailable',
+                            : undecided
+                              ? 'notification-permission-undecided'
+                              : 'notification-presentation-unavailable',
                         denied || unsupported ? 'acknowledged' : 'failed',
                         true,
                       );
@@ -785,7 +801,7 @@ export class NotificationService {
   ): Observable<CapabilityRecoveryOutcome> {
     return this.health.recover(context, generation, () => {
       this.releasePresentation();
-      this.preparePresentation();
+      this.preparePresentation(true);
     });
   }
 

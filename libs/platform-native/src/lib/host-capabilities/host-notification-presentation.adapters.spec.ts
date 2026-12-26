@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { SwPush } from '@angular/service-worker';
+import type { HostOperationOutcome } from '@trinity/runtime/host';
 import { Subject, firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -398,13 +399,26 @@ describe('WebNotificationPresentationAdapter', () => {
     expect(generic.close).toHaveBeenCalledTimes(1);
   });
 
+  function setPermission(value: NotificationPermission): void {
+    Object.defineProperty(Notification, 'permission', {
+      value,
+      configurable: true,
+      writable: true,
+    });
+  }
+
   it('returns a typed rejection when the permission prompt is denied', async () => {
-    Object.defineProperty(Notification, 'permission', { value: 'default' });
-    requestPermission.mockResolvedValueOnce('denied');
+    setPermission('default');
+    requestPermission.mockImplementationOnce(async () => {
+      setPermission('denied');
+      return 'denied';
+    });
 
     await expect(
       firstValueFrom(
-        TestBed.inject(WebNotificationPresentationAdapter).requestPermission(),
+        TestBed.inject(WebNotificationPresentationAdapter).requestPermission({
+          userActivated: true,
+        }),
       ),
     ).resolves.toEqual({
       kind: 'rejected',
@@ -413,17 +427,74 @@ describe('WebNotificationPresentationAdapter', () => {
   });
 
   it('returns a typed rejection when the permission prompt fails', async () => {
-    Object.defineProperty(Notification, 'permission', { value: 'default' });
+    setPermission('default');
     requestPermission.mockRejectedValueOnce(new Error('prompt failed'));
 
     await expect(
       firstValueFrom(
-        TestBed.inject(WebNotificationPresentationAdapter).requestPermission(),
+        TestBed.inject(WebNotificationPresentationAdapter).requestPermission({
+          userActivated: true,
+        }),
       ),
     ).resolves.toEqual({
       kind: 'rejected',
       diagnostic: { code: 'notification-permission-failed' },
     });
+  });
+
+  it('reports an undecided permission without asking outside a click', async () => {
+    setPermission('default');
+
+    await expect(
+      firstValueFrom(
+        TestBed.inject(WebNotificationPresentationAdapter).requestPermission({
+          userActivated: false,
+        }),
+      ),
+    ).resolves.toEqual({
+      kind: 'rejected',
+      diagnostic: { code: 'notification-permission-undecided' },
+    });
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
+  it.each(['default', 'denied'] as const)(
+    'keeps a prompt that ends with %s undecided while the permission is',
+    async (answer) => {
+      setPermission('default');
+      requestPermission.mockResolvedValueOnce(answer);
+
+      await expect(
+        firstValueFrom(
+          TestBed.inject(WebNotificationPresentationAdapter).requestPermission({
+            userActivated: true,
+          }),
+        ),
+      ).resolves.toEqual({
+        kind: 'rejected',
+        diagnostic: { code: 'notification-permission-undecided' },
+      });
+    },
+  );
+
+  it('reports an undecided permission again once it is decided elsewhere', async () => {
+    setPermission('default');
+    const status = new EventTarget();
+    vi.stubGlobal('navigator', {
+      permissions: { query: vi.fn(async () => status) },
+    });
+    const outcomes: HostOperationOutcome[] = [];
+    const subscription = TestBed.inject(WebNotificationPresentationAdapter)
+      .requestPermission({ userActivated: false })
+      .subscribe((outcome) => outcomes.push(outcome));
+    await new Promise((resolve) => setTimeout(resolve));
+
+    setPermission('granted');
+    status.dispatchEvent(new Event('change'));
+    subscription.unsubscribe();
+
+    expect(outcomes.at(-1)).toEqual({ kind: 'completed' });
+    expect(outcomes).toHaveLength(2);
   });
 
   it('validates and emits service-worker notification clicks', async () => {

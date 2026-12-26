@@ -81,7 +81,9 @@ state or Workspace ownership.
 
 Application Runtime therefore displays Room-rule and presentation health separately. A failed
 Room-rule projection means its last known setting may be stale, not that alerts stopped. A denied
-permission is disabled and an unsupported host is expected; a lost presentation/activation owner
+permission is disabled and an unsupported host is expected. A browser permission nobody decided is
+recoverable health of its own: Trinity does not ask at launch, because Firefox and Safari only
+prompt from a click, so the **Allow notifications** button in System status asks. A lost presentation/activation owner
 is recoverable health. Failure to show one alert or open one activation is a contextual incident,
 so it does not leave a permanent outage banner or expose its title, body or destination.
 

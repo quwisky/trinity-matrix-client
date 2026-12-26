@@ -15,8 +15,10 @@ import {
   Observable,
   Subject,
   catchError,
+  concat,
   defer,
   from,
+  fromEvent,
   map,
   merge,
   of,
@@ -69,22 +71,50 @@ export class WebNotificationPresentationAdapter implements HostNotificationPrese
     );
   }
 
-  requestPermission(): Observable<HostOperationOutcome> {
+  requestPermission({
+    userActivated,
+  }: Parameters<
+    HostNotificationPresentationOperation['requestPermission']
+  >[0]): Observable<HostOperationOutcome> {
     return defer(() => {
       if (typeof Notification === 'undefined') return of(notSupported());
-      if (Notification.permission === 'granted') return of(completed());
-      if (Notification.permission === 'denied') {
-        return of(rejected('notification-permission-denied'));
-      }
+      if (Notification.permission !== 'default') return of(this.permission());
+      if (!userActivated) return this.undecided();
       return from(Notification.requestPermission()).pipe(
-        map((permission) =>
-          permission === 'granted'
-            ? completed()
-            : rejected('notification-permission-denied'),
+        // The answer can read "denied" for a prompt the browser withheld.
+        switchMap((answer) =>
+          answer === 'granted'
+            ? of(completed())
+            : Notification.permission === 'default'
+              ? this.undecided()
+              : of(this.permission()),
         ),
         catchError(() => of(rejected('notification-permission-failed'))),
       );
     });
+  }
+
+  private permission(): HostOperationOutcome {
+    return Notification.permission === 'granted'
+      ? completed()
+      : rejected(
+          Notification.permission === 'denied'
+            ? 'notification-permission-denied'
+            : 'notification-permission-undecided',
+        );
+  }
+
+  /** Undecided now, then each change made in the browser's own settings or for Web Push. */
+  private undecided(): Observable<HostOperationOutcome> {
+    const changes = defer(() =>
+      from(
+        navigator.permissions?.query({ name: 'notifications' }) ?? EMPTY,
+      ).pipe(switchMap((status) => fromEvent(status, 'change'))),
+    ).pipe(
+      map(() => this.permission()),
+      catchError(() => EMPTY),
+    );
+    return concat(of(this.permission()), changes);
   }
 
   present(

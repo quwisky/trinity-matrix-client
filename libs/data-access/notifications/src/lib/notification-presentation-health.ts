@@ -42,6 +42,16 @@ export class NotificationPresentationHealthTracker {
 
   begin(): void {
     this.generation += 1;
+    // Still waiting for the person, so System status keeps saying what they can do.
+    if (this.current?.code === 'notification-permission-undecided') {
+      this.publish(
+        'waiting-for-precondition',
+        'notification-permission-undecided',
+        'pending',
+        true,
+      );
+      return;
+    }
     this.publish(
       'initializing',
       'notification-presentation-preparing',
@@ -109,6 +119,7 @@ export class NotificationPresentationHealthTracker {
                 fact.context === context &&
                 fact.generation > generation &&
                 fact.condition !== 'initializing' &&
+                fact.condition !== 'waiting-for-precondition' &&
                 fact.condition !== 'recovering',
             ),
             take(1),

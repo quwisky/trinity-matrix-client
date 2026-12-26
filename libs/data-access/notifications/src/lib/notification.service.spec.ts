@@ -14,7 +14,15 @@ import {
   EventShieldReason,
 } from 'matrix-js-sdk/lib/crypto-api';
 import { MockProvider, ngMocks } from 'ng-mocks';
-import { NEVER, Subject, Subscription, defer, lastValueFrom, of } from 'rxjs';
+import {
+  BehaviorSubject,
+  NEVER,
+  Subject,
+  Subscription,
+  defer,
+  lastValueFrom,
+  of,
+} from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationService } from './notification.service';
 import { PushService } from './push.service';
@@ -43,6 +51,7 @@ import {
   HostAuthenticationHandoffService,
   HostNotificationPresentationService,
   type HostCapabilitySupport,
+  type HostOperationOutcome,
 } from '@trinity/runtime/host';
 import { desktopBridgeFixture } from '@trinity/testing';
 import type { NotificationPresentationHealth } from './notification-health.models';
@@ -424,13 +433,17 @@ describe('NotificationService', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('attaches a timeline listener after permission is granted', async () => {
+  it('asks for permission from the click, then attaches a timeline listener', async () => {
     MockNotification.permission = 'default';
-    const { svc, client } = setup();
+    const { svc, client, healthFacts } = setup();
 
     svc.connect();
+    expect(MockNotification.requestPermission).not.toHaveBeenCalled();
+    const { context, generation } = healthFacts.at(-1)!;
+    svc.recoverPresentation(context, generation).subscribe();
 
-    expect(MockNotification.requestPermission).toHaveBeenCalled();
+    // Synchronously, while the click still counts.
+    expect(MockNotification.requestPermission).toHaveBeenCalledOnce();
     await vi.waitFor(() =>
       expect(client.on).toHaveBeenCalledWith(
         RoomEvent.Timeline,
@@ -1163,6 +1176,99 @@ describe('NotificationService', () => {
     expect(health.at(-1)).toBe('notification-presentation-disabled');
     // Only the permission-independent retired account-data copy is bound.
     expect(boundEvents(client)).toEqual([ClientEvent.AccountData]);
+  });
+
+  it('offers an undecided permission as a recovery that asks from the click', async () => {
+    let answer: HostOperationOutcome = {
+      kind: 'rejected',
+      diagnostic: { code: 'notification-permission-undecided' },
+    };
+    const requestPermission = vi.fn(() => of(answer));
+    const { svc, client, health, healthFacts } = setup({
+      hostNotifications: {
+        support: () => of({ kind: 'supported' as const }),
+        activated: NEVER,
+        requestPermission,
+        present: () => of({ kind: 'completed' as const }),
+      },
+    });
+
+    svc.connect();
+
+    expect(requestPermission).toHaveBeenLastCalledWith({
+      userActivated: false,
+    });
+    const undecided = healthFacts.at(-1)!;
+    expect(undecided).toMatchObject({
+      condition: 'degraded',
+      code: 'notification-permission-undecided',
+    });
+
+    answer = { kind: 'completed' };
+    await expect(
+      lastValueFrom(
+        svc.recoverPresentation(undecided.context, undecided.generation),
+      ),
+    ).resolves.toEqual({ kind: 'success' });
+    expect(requestPermission).toHaveBeenLastCalledWith({ userActivated: true });
+    expect(health.at(-1)).toBe('notification-presentation-ready');
+    expect(boundEvents(client)).toContain(RoomEvent.Timeline);
+  });
+
+  it('starts delivering when an undecided permission is granted elsewhere', () => {
+    const outcomes = new BehaviorSubject<HostOperationOutcome>({
+      kind: 'rejected',
+      diagnostic: { code: 'notification-permission-undecided' },
+    });
+    const { svc, client, health } = setup({
+      hostNotifications: {
+        support: () => of({ kind: 'supported' as const }),
+        activated: NEVER,
+        requestPermission: () => outcomes,
+        present: () => of({ kind: 'completed' as const }),
+      },
+    });
+    svc.connect();
+
+    outcomes.next({ kind: 'completed' });
+
+    expect(health.at(-1)).toBe('notification-presentation-ready');
+    expect(boundEvents(client)).toContain(RoomEvent.Timeline);
+  });
+
+  it('waits for the answer to a prompt the person opened', () => {
+    vi.useFakeTimers();
+    try {
+      const prompt = new Subject<HostOperationOutcome>();
+      const { svc, health, healthFacts } = setup({
+        hostNotifications: {
+          support: () => of({ kind: 'supported' as const }),
+          activated: NEVER,
+          requestPermission: ({ userActivated }) =>
+            userActivated
+              ? prompt
+              : of({
+                  kind: 'rejected' as const,
+                  diagnostic: { code: 'notification-permission-undecided' },
+                }),
+          present: () => of({ kind: 'completed' as const }),
+        },
+      });
+      svc.connect();
+      const undecided = healthFacts.at(-1)!;
+      svc
+        .recoverPresentation(undecided.context, undecided.generation)
+        .subscribe();
+
+      vi.advanceTimersByTime(60_000);
+      expect(health.at(-1)).toBe('notification-permission-undecided');
+      expect(healthFacts.at(-1)?.condition).toBe('waiting-for-precondition');
+
+      prompt.next({ kind: 'completed' });
+      expect(health.at(-1)).toBe('notification-presentation-ready');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports a presenter rejection as an incident while keeping activation delivery alive', () => {
@@ -2133,18 +2239,21 @@ describe('NotificationService', () => {
       expect(next.on).toHaveBeenCalledTimes(5);
     });
 
-    it('does not negotiate Web permission until the session has an account', () => {
+    it('does not offer Web permission until the session has an account', () => {
       MockNotification.permission = 'default';
-      const { svc, clients, accountIds } = setup({ accounts: [], active: '' });
+      const { svc, clients, accountIds, health } = setup({
+        accounts: [],
+        active: '',
+      });
 
       svc.connect();
-      expect(MockNotification.requestPermission).not.toHaveBeenCalled();
+      expect(health.at(-1)).toBe('notification-presentation-not-demanded');
 
       clients.set('@next:hs', fakeClient('@next:hs'));
       accountIds.set(['@next:hs']);
       TestBed.inject(ApplicationRef).tick();
 
-      expect(MockNotification.requestPermission).toHaveBeenCalledOnce();
+      expect(health.at(-1)).toBe('notification-permission-undecided');
     });
 
     it('skips a warm-starting account with no client yet, attaching once it appears', () => {

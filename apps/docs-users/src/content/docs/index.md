@@ -162,6 +162,9 @@ Votes in polls and live-location updates don't alert you on your phone, unless *
 When Trinity can't be sure who sent an encrypted message, its notification says **New message**
 instead of the text. The message itself has a warning mark in the conversation.
 
+In a browser, Trinity asks before it shows notifications: choose **Allow notifications** in
+**System status**. If you blocked them, allow them for the site in your browser's settings.
+
 An invitation raises a notification too, unless **When I'm invited to a room** is off in
 **Settings › Notifications**. Choose it to open the room list, where you can accept the invitation.
 

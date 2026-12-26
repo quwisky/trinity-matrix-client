@@ -402,6 +402,13 @@
           "consequence": "New-message alerts may not appear outside Trinity.",
           "fallback": "Messaging and Room notification settings remain usable.",
           "recovery": "Retry notifications"
+        },
+        "permission": {
+          "heading": "Notifications are not turned on",
+          "condition": "You have not allowed notifications for Trinity in this browser yet.",
+          "consequence": "New messages do not alert you outside Trinity.",
+          "fallback": "Messages still arrive here. To stop this reminder, block notifications for this site in your browser.",
+          "recovery": "Allow notifications"
         }
       },
       "push": {

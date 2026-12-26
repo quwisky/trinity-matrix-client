@@ -21,8 +21,10 @@ export class NotificationPresenterService {
     return defer(() => this.host.support());
   }
 
-  requestPermission(): Observable<HostOperationOutcome> {
-    return defer(() => this.host.requestPermission());
+  requestPermission(request: {
+    readonly userActivated: boolean;
+  }): Observable<HostOperationOutcome> {
+    return defer(() => this.host.requestPermission(request));
   }
 
   present(intent: NotificationIntent): Observable<HostOperationOutcome> {

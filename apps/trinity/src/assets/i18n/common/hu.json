@@ -402,6 +402,13 @@
           "consequence": "Az új üzenetekről szóló jelzések a Trinityn kívül nem feltétlenül jelennek meg.",
           "fallback": "Az üzenetküldés és a szobák értesítési beállításai továbbra is használhatók.",
           "recovery": "Értesítések újrapróbálása"
+        },
+        "permission": {
+          "heading": "Az értesítések nincsenek bekapcsolva",
+          "condition": "Ebben a böngészőben még nem engedélyezted a Trinity értesítéseit.",
+          "consequence": "Az új üzenetekről a Trinityn kívül nem kapsz jelzést.",
+          "fallback": "Az üzenetek itt továbbra is megérkeznek. Ha nem kéred ezt az emlékeztetőt, tiltsd le a webhely értesítéseit a böngészőben.",
+          "recovery": "Értesítések engedélyezése"
         }
       },
       "push": {
