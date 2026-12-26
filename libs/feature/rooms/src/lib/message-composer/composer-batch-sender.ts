@@ -61,6 +61,9 @@ export class ComposerBatchSender {
    */
   private readonly sendingItems = signal<readonly BatchItem[]>([]);
 
+  /** Tells the owner of the running batch that one of its files was taken back. */
+  private withdrawals = new Map<string, AbortController>();
+
   /**
    * A media send has been dispatched and its upload has not finished.
    *
@@ -157,6 +160,10 @@ export class ComposerBatchSender {
     }
     this.progressIsForCurrentContext.set(true);
     this.sendingItems.set(items);
+    const withdrawals = new Map(
+      items.map(({ id }) => [id, new AbortController()]),
+    );
+    this.withdrawals = withdrawals;
     const generation = ++this.nextBatchGeneration;
     this.activeBatchGeneration = generation;
     this.sending.set(true);
@@ -164,7 +171,10 @@ export class ComposerBatchSender {
     const conversationAtDispatch = this.ports.conversation();
     const draftAtDispatch = caption ? this.ports.captionDraft() : null;
     this.ports.send({
-      items,
+      items: items.map((item) => ({
+        ...item,
+        withdrawn: withdrawals.get(item.id)?.signal,
+      })),
       caption,
       onOutcomes: (outcomes) =>
         this.reconcile(outcomes, caption, mentions, generation, {
@@ -173,6 +183,11 @@ export class ComposerBatchSender {
         }),
     });
     return true;
+  }
+
+  /** Stop sending a file the person removed. Leaving the room is not that: it lets a file finish. */
+  withdraw(id: string): void {
+    this.withdrawals.get(id)?.abort();
   }
 
   /**
@@ -208,7 +223,9 @@ export class ComposerBatchSender {
     if (!caption) {
       return;
     }
-    const delivered = outcomes.filter((outcome) => !outcome.failed).length;
+    const delivered = outcomes.filter(
+      (outcome) => !outcome.failed && !outcome.withdrawn,
+    ).length;
     if (this.ports.conversation() !== atDispatch.conversation) {
       // The conversation moved on. Posting would put these words in a room they were not
       // written for, and restoring would leave them in that room's composer, the same leak the

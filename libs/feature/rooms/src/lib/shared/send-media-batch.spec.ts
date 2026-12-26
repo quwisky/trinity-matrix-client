@@ -1,9 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
-import { Observable, firstValueFrom, of, throwError, timer } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  firstValueFrom,
+  of,
+  throwError,
+  timer,
+} from 'rxjs';
 import { map } from 'rxjs/operators';
 import { describe, expect, it, vi } from 'vitest';
-import type { StagedMediaReference } from '@trinity/data-access/media';
+import type {
+  MediaTransferEvent,
+  StagedMediaReference,
+} from '@trinity/data-access/media';
 import {
   batchFailureToast,
   sendMediaBatch,
@@ -33,6 +43,96 @@ function scriptedSender(durations: Record<string, number>) {
   });
   return { send, started, finished };
 }
+
+/** A batch of two whose transfers are driven by hand and whose files can be withdrawn. */
+function withdrawableBatch() {
+  const transfers = [
+    new Subject<MediaTransferEvent>(),
+    new Subject<MediaTransferEvent>(),
+  ];
+  const controllers = transfers.map(() => new AbortController());
+  const started: string[] = [];
+  const outcomes = vi.fn();
+  const items = ['one.png', 'two.png'].map((name, index) => ({
+    ...item(name),
+    withdrawn: controllers[index].signal,
+  }));
+  sendMediaBatch(
+    items,
+    '',
+    (file, _caption, progress) => {
+      const transfer = transfers[started.push(file.name) - 1];
+      return sendViaCapability(transfer, progress);
+    },
+    () => undefined,
+  ).subscribe(outcomes);
+  return { transfers, controllers, started, outcomes };
+}
+
+const sent: MediaTransferEvent = { kind: 'sent', eventId: '$sent' };
+const ONE_WITHDRAWN = [
+  { id: 'id-one.png', failed: false, withdrawn: true },
+  { id: 'id-two.png', failed: false },
+];
+
+describe('withdrawing a file from a running batch', () => {
+  it('stops its upload, sends the next file and reports it as withdrawn', () => {
+    const { transfers, controllers, started, outcomes } = withdrawableBatch();
+    transfers[0].next({ kind: 'progress', phase: 'uploading', fraction: 0.5 });
+
+    controllers[0].abort();
+
+    expect(transfers[0].observed).toBe(false);
+    expect(started).toEqual(['one.png', 'two.png']);
+    transfers[1].next(sent);
+    expect(outcomes).toHaveBeenCalledExactlyOnceWith(ONE_WITHDRAWN);
+  });
+
+  it('never starts one that was still waiting', () => {
+    const { transfers, controllers, started, outcomes } = withdrawableBatch();
+
+    controllers[1].abort();
+    transfers[0].next(sent);
+
+    expect(started).toEqual(['one.png']);
+    expect(outcomes).toHaveBeenCalledExactlyOnceWith([
+      { id: 'id-one.png', failed: false },
+      { id: 'id-two.png', failed: false, withdrawn: true },
+    ]);
+  });
+
+  it('lets one finish whose message is already being sent', () => {
+    const { transfers, controllers, started, outcomes } = withdrawableBatch();
+    transfers[0].next({ kind: 'progress', phase: 'sending', fraction: 1 });
+
+    controllers[0].abort();
+
+    expect(transfers[0].observed).toBe(true);
+    expect(started).toEqual(['one.png']);
+    transfers[0].next(sent);
+    transfers[1].next(sent);
+    expect(outcomes).toHaveBeenCalledExactlyOnceWith([
+      { id: 'id-one.png', failed: false },
+      { id: 'id-two.png', failed: false },
+    ]);
+  });
+
+  it('does not report one as failed when its message fails after all', () => {
+    // Its row is gone, so "still in the composer" would be false; the timeline shows the message.
+    const { transfers, controllers, outcomes } = withdrawableBatch();
+    transfers[0].next({ kind: 'progress', phase: 'sending', fraction: 1 });
+    controllers[0].abort();
+
+    transfers[0].next({
+      kind: 'rejected',
+      failure: 'send-rejected',
+      retryable: true,
+    });
+    transfers[1].next(sent);
+
+    expect(outcomes).toHaveBeenCalledExactlyOnceWith(ONE_WITHDRAWN);
+  });
+});
 
 describe('sendMediaBatch', () => {
   it('sends in the order given, even when a later file uploads faster', async () => {
@@ -131,8 +231,12 @@ describe('sendMediaBatch', () => {
   it('reports which file of how many, and clears when the batch ends', async () => {
     const seen: (BatchProgress | null)[] = [];
     const send = vi.fn(
-      (_file: File, _caption: string, progress?: (f: number) => void) => {
-        progress?.(0.5);
+      (
+        _file: File,
+        _caption: string,
+        progress?: (f: number, phase: 'uploading') => void,
+      ) => {
+        progress?.(0.5, 'uploading');
         return of(undefined);
       },
     );

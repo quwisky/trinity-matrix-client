@@ -704,6 +704,43 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
     ]);
   });
 
+  it('tells the batch which file was withdrawn when its × is pressed', async () => {
+    const { fixture, container } = await renderComposer();
+    const cmp = fixture.componentInstance;
+    const batches: (readonly BatchItem[])[] = [];
+    cmp.submitMedia.subscribe(({ items }) => batches.push(items));
+    pickFiles(cmp, [png('one.png'), png('two.png')]);
+    cmp.submit();
+    fixture.detectChanges();
+
+    container
+      .querySelectorAll<HTMLElement>('[data-testid=composer-pending-remove]')[0]
+      ?.click();
+
+    expect(batches[0].map((item) => item.withdrawn?.aborted)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it('puts the caption back when every file of the batch was withdrawn', async () => {
+    const { fixture } = await renderComposer();
+    const cmp = fixture.componentInstance;
+    const captions: string[] = [];
+    cmp.submitBatchCaption.subscribe(({ text }) => captions.push(text));
+    let report: (outcomes: readonly BatchOutcome[]) => void = () => undefined;
+    cmp.submitMedia.subscribe((event) => (report = event.onOutcomes));
+    pickFiles(cmp, [png('one.png'), png('two.png')]);
+    const ids = cmp['attachments'].staged().map((attachment) => attachment.id);
+    cmp.text.set('look');
+    cmp.submit();
+
+    report(ids.map((id) => ({ id, failed: false, withdrawn: true })));
+
+    expect(cmp.text()).toBe('look');
+    expect(captions).toEqual([]);
+  });
+
   it('does not dispatch twice from two presses in the same task', async () => {
     // The case a held Enter key produces, and the one a guard on `uploadProgress` ALONE
     // cannot catch: that is a signal input fed two component layers up, and a signal input is
