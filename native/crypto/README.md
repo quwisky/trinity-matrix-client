@@ -315,8 +315,8 @@ events are described under "Verification" above.
   events move: a call takes it while holding its machine lock, `pollEvents` takes it holding
   none, and nothing waits for another lock while holding it. It is released before the host
   reads the response.
-- The queue keeps 1024 events. When the host falls behind, later events are not queued and
-  `dropped` counts them (and any batch the store's broadcast channel skipped). A non-zero
+- The queue keeps 1024 events. When the host falls behind, later events (except
+  `machineDropped`) are not queued and `dropped` counts them (and any batch the store's broadcast channel skipped). A non-zero
   `dropped` means the host's view is stale: for room keys, retry every undecryptable event.
 - After a panic drops the machine, `pollEvents` still returns what it queued, and `init`
   listens to the reloaded machine. `close` discards the queue: poll before closing.

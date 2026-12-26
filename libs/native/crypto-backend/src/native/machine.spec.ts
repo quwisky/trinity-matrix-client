@@ -713,6 +713,23 @@ describe('a machine dropped during a call this client did not make', () => {
     expect(sent(crate.requests, 'disableBackup')).toBe(0);
   });
 
+  it('keeps the newer of two backup changes when the older one fails', async () => {
+    const { machine, crate } = await open();
+    await machine.enableBackupV1('public-key', '1');
+    crate.failOn.add('enableBackupV1');
+    const older = machine.enableBackupV1('public-key', '2');
+    await Promise.all([
+      expect(older).rejects.toThrow(),
+      machine.disableBackup(),
+    ]);
+    crate.requests.length = 0;
+    crate.events.push({ type: 'machineDropped' });
+    await machine.isBackupEnabled().catch(() => undefined);
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(sent(crate.requests, 'disableBackup')).toBe(1);
+    expect(sent(crate.requests, 'enableBackupV1')).toBe(0);
+  });
+
   it('forgets a backup change that failed', async () => {
     const { machine, crate } = await open();
     crate.failOn.add('enableBackupV1');

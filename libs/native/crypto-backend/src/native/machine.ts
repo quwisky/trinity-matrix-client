@@ -1354,7 +1354,7 @@ export class NativeOlmMachine {
     try {
       await change();
     } catch (error) {
-      this.#backup = before;
+      if (this.#backup === backup) this.#backup = before;
       throw error;
     }
   }
