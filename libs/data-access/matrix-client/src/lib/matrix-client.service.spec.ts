@@ -2624,6 +2624,33 @@ describe('MatrixClientService', () => {
       expect(client.stopClient).not.toHaveBeenCalled(); // both callers wanted it
     });
 
+    it.each([
+      ['another device', { deviceId: 'DEV2', accessToken: 'tok-2' }],
+      ['a renewed session', { accessToken: 'tok-2' }],
+    ])(
+      'starts %s of an account whose start is in flight',
+      async (_case, next) => {
+        const { client: abandoned, release } = clientWithPendingCrypto();
+        const wanted = fakeClient();
+        const { svc } = setup(abandoned, wanted);
+        vi.mocked(createClient).mockClear();
+
+        startAccount(svc, SESSION).subscribe().unsubscribe();
+        const second = firstValueFrom(
+          startAccount(svc, { ...SESSION, ...next }, 'replace'),
+        );
+        release();
+        await second;
+
+        expect(svc.instance).toBe(wanted);
+        expect(createClient).toHaveBeenLastCalledWith(
+          expect.objectContaining(next),
+        );
+        expect(abandoned.stopClient).toHaveBeenCalled();
+        expect(wanted.stopClient).not.toHaveBeenCalled();
+      },
+    );
+
     it('does not replay a FAILED start to the next caller', async () => {
       // The in-flight entry is dropped the moment the chain settles, so the login after a
       // failure gets a real attempt rather than the cached rejection.
