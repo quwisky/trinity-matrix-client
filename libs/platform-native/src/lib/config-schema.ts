@@ -455,6 +455,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
       'Per-device memory of which encryption prompt this device last needed, used only to ' +
       'reserve the banner space at start-up. Another device has its own trust state.',
   },
+  {
+    disposition: 'excluded',
+    key: 'trinity.trust.rehydration-unfinished',
+    owner: 'data-access/trust',
+    reason:
+      'Whether this device has still to fetch the message keys queued while the account had ' +
+      'no device. It describes this device only.',
+  },
 
   // — data-access/identity —
   {

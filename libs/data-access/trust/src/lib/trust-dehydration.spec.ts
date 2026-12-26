@@ -2,6 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrustMatrixClient } from '@trinity/data-access/matrix-client';
 import {
+  PREFERENCE_STORAGE_ADAPTER,
+  type PreferenceStorageAdapter,
+} from '@trinity/runtime/preferences';
+import { of } from 'rxjs';
+import {
   TrustDehydrationService,
   type DehydrationStart,
 } from './trust-dehydration';
@@ -95,6 +100,119 @@ describe('TrustDehydrationService.start', () => {
     expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith({
       onlyIfKeyCached: true,
       rehydrate: false,
+    });
+  });
+
+  describe('a rehydration that did not finish', () => {
+    const REHYDRATES = [{}];
+    const REPLACES = [{ onlyIfKeyCached: true, rehydrate: false }];
+
+    /** A page load on this device: `stored` is what outlives it. */
+    function load(stored = new Map<string, string>()) {
+      TestBed.resetTestingModule();
+      vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: PREFERENCE_STORAGE_ADAPTER,
+            useValue: {
+              read: ({ key }) => {
+                const payload = stored.get(key);
+                return of(
+                  payload === undefined
+                    ? { kind: 'missing' }
+                    : { kind: 'found', payload },
+                );
+              },
+              write: ({ key, payload }) => {
+                stored.set(key, payload);
+                return of({ kind: 'completed' });
+              },
+            } satisfies PreferenceStorageAdapter,
+          },
+        ],
+      });
+      return { ...setup(), stored };
+    }
+
+    it('is taken up when the Account comes back, not replaced', async () => {
+      const { client, crypto } = load();
+      await start(client, 'resume');
+      crypto.startDehydration.mockClear();
+      crypto.startDehydration.mockRejectedValueOnce(new Error('offline'));
+
+      await start(client, 'unlocked');
+      await start(client, 'resume');
+      await start(client, 'resume');
+
+      expect(crypto.startDehydration.mock.calls).toEqual([
+        REHYDRATES,
+        REHYDRATES,
+      ]);
+    });
+
+    it('is taken up when the server could not even be asked', async () => {
+      const { client, crypto } = load();
+      crypto.isDehydrationSupported.mockRejectedValueOnce(new Error('offline'));
+
+      await start(client, 'unlocked');
+      await start(client, 'resume');
+
+      expect(crypto.startDehydration.mock.calls).toEqual([REHYDRATES]);
+    });
+
+    it('is taken up after a reload in the middle of it', async () => {
+      const first = load();
+      first.crypto.startDehydration.mockReturnValue(
+        new Promise<void>(() => undefined),
+      );
+      void start(first.client, 'unlocked');
+      await vi.waitFor(() =>
+        expect(first.crypto.startDehydration).toHaveBeenCalled(),
+      );
+
+      const second = load(first.stored);
+      await start(second.client, 'resume');
+      expect(second.crypto.startDehydration.mock.calls).toEqual([REHYDRATES]);
+
+      const third = load(first.stored);
+      await start(third.client, 'resume');
+      expect(third.crypto.startDehydration.mock.calls).toEqual([REPLACES]);
+    });
+
+    it('is not overtaken by a start for the same client', async () => {
+      const { client, crypto } = load();
+      let finish = (): void => undefined;
+      crypto.startDehydration.mockReturnValueOnce(
+        new Promise<void>((resolve) => (finish = resolve)),
+      );
+
+      const unlocked = start(client, 'unlocked');
+      const resumed = start(client, 'resume');
+      await vi.waitFor(() =>
+        expect(crypto.startDehydration).toHaveBeenCalledOnce(),
+      );
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(crypto.startDehydration).toHaveBeenCalledOnce();
+
+      finish();
+      await Promise.all([unlocked, resumed]);
+      expect(crypto.startDehydration.mock.calls).toEqual([
+        REHYDRATES,
+        REPLACES,
+      ]);
+    });
+
+    it('is forgotten once a reset replaced the device', async () => {
+      const { client, crypto } = load();
+      crypto.startDehydration.mockRejectedValueOnce(new Error('offline'));
+      await start(client, 'unlocked');
+      await start(client, 'new-key');
+      crypto.startDehydration.mockClear();
+
+      await start(client, 'resume');
+
+      expect(crypto.startDehydration.mock.calls).toEqual([REPLACES]);
     });
   });
 });
