@@ -701,6 +701,29 @@ describe('a machine dropped during a call this client did not make', () => {
     expect(sent(crate.requests, 'enableBackupV1')).toBe(1);
     expect(lost).not.toHaveBeenCalled();
   });
+
+  it('keeps a backup change that was on its way when the news arrived', async () => {
+    const { machine, crate } = await open();
+    await machine.disableBackup();
+    crate.requests.length = 0;
+    crate.events.push({ type: 'machineDropped' });
+    await machine.enableBackupV1('public-key', '1');
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(sent(crate.requests, 'init')).toBe(1);
+    expect(sent(crate.requests, 'disableBackup')).toBe(0);
+  });
+
+  it('forgets a backup change that failed', async () => {
+    const { machine, crate } = await open();
+    crate.failOn.add('enableBackupV1');
+    await expect(machine.enableBackupV1('public-key', '1')).rejects.toThrow();
+    crate.requests.length = 0;
+    crate.events.push({ type: 'machineDropped' });
+    await machine.isBackupEnabled().catch(() => undefined);
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(sent(crate.requests, 'init')).toBe(1);
+    expect(sent(crate.requests, 'enableBackupV1')).toBe(0);
+  });
 });
 
 describe('a machine rebuilt after another process wrote to its store', () => {

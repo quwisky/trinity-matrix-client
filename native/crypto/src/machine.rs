@@ -260,7 +260,7 @@ impl Drop for DropOnPanic<'_> {
     fn drop(&mut self) {
         if std::thread::panicking() {
             *self.0 = None;
-            events(self.1).watches.clear();
+            events(self.1).machine_dropped();
         }
     }
 }
@@ -319,11 +319,7 @@ pub async fn dispatch(request: Request) -> CallResult {
     if unsaved_sync_input(method, &result) {
         drop(lease);
         *guard.0 = None;
-        let mut queue = events(&slot);
-        queue.watches.clear();
-        // On Android a push can fail here and the next one reload the machine: this tells the app,
-        // whose own calls would then see nothing wrong.
-        queue.push(json!({ "type": "machineDropped" }));
+        events(&slot).machine_dropped();
     }
     result
 }
@@ -639,7 +635,10 @@ async fn init(key: MachineKey, mut raw: Value) -> CallResult {
                 Ok(description)
             }
             Err(error) => {
-                unregister(&key, &slot).await;
+                // Events left by a dropped machine wait for the `init` that works.
+                if events(&slot).is_empty() {
+                    unregister(&key, &slot).await;
+                }
                 Err(error)
             }
         };

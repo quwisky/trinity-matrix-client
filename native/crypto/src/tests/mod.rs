@@ -549,8 +549,21 @@ fn a_panic_drops_the_machine_until_it_is_initialised_again() {
     let after = invoke(&user, "P", "identityKeys", json!({}));
     assert_eq!(after["error"]["code"], json!("UnknownMachine"), "{after}");
 
+    // A reload that fails keeps the news of the drop for the one that works.
+    let (_, wrong_key) = temp_store("panic", 2);
+    let failed = invoke(
+        &user,
+        "P",
+        "init",
+        json!({ "storePath": dir, "storeKey": wrong_key }),
+    );
+    assert!(failed["error"].is_object(), "{failed}");
     let reopened = ok(&user, "P", "init", params);
     assert_eq!(reopened["identityKeys"], opened["identityKeys"]);
+    assert_eq!(
+        ok(&user, "P", "pollEvents", json!({}))["events"],
+        json!([{ "type": "machineDropped" }])
+    );
     ok(&user, "P", "close", json!({}));
     let _ = std::fs::remove_dir_all(&dir);
 }

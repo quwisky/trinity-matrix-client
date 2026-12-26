@@ -109,6 +109,21 @@ impl Queue {
         });
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.events.is_empty()
+    }
+
+    /// Forgets the dropped machine's verifications and tells the host. On Android the call that
+    /// dropped it can be a push's, and the next push reload it: the app's own calls would then
+    /// see nothing wrong. Queued past `CAPACITY` too, once.
+    pub fn machine_dropped(&mut self) {
+        self.watches.clear();
+        let event = json!({ "type": "machineDropped" });
+        if !self.events.contains(&event) {
+            self.events.push_back(event);
+        }
+    }
+
     pub(crate) fn push(&mut self, event: Value) {
         if self.events.len() < CAPACITY {
             self.events.push_back(event);

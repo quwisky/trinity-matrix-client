@@ -304,8 +304,8 @@ secret received from a verified own device: WASM's callback also gets the value,
 matrix-js-sdk ignores it and reads the inbox, so no secret enters the queue. `machineRebuilt`
 (no fields) says that the machine of a shared store was rebuilt because another process wrote
 to the store (see below), whose changes raised none of these events here. `machineDropped`
-(no fields) says that the machine was dropped after a sync input it could not save, so what the
-host set in memory (the backup, room key requests) must be set again. Verification
+(no fields) says that the machine was dropped, by a panic or a sync input it could not save, so what
+the host set in memory (the backup, room key requests) must be set again. Verification
 events are described under "Verification" above.
 
 - Every call moves the events it caused into the queue before it returns, so a poll right
