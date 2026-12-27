@@ -6,6 +6,7 @@ import { type AccountSwitchOutcome } from '@trinity/data-access/accounts';
 import {
   Observable,
   Subject,
+  delay,
   firstValueFrom,
   from,
   map,
@@ -1778,10 +1779,17 @@ describe('WorkspaceNavigationService', () => {
 
   describe('when an Account switch fails with an error after the address changed', () => {
     const defect = new Error('defect');
+    const refused = {
+      kind: 'failed',
+      accountId: BOB,
+      failure: 'workspace-transition-failed',
+    } satisfies AccountSwitchOutcome;
 
     /** Alice's Room is open; the switch to Bob breaks once `duringSwitch` has run. */
     async function brokenSwitch(
       duringSwitch: (h: ReturnType<typeof harness>) => void = () => undefined,
+      fail: () => Observable<AccountSwitchOutcome> = () =>
+        throwError(() => defect),
     ) {
       const h = harness({ routeAccountId: ALICE, routeRoomId: ROOM });
       await settle();
@@ -1791,8 +1799,10 @@ describe('WorkspaceNavigationService', () => {
         .mockReturnValue();
       h.switchActiveAccount.mockImplementationOnce((_accountId, coordination) =>
         coordination.prepare().pipe(
+          // The address write has settled by the time anything else happens.
+          delay(0),
           tap(() => duringSwitch(h)),
-          switchMap(() => throwError(() => defect)),
+          switchMap(fail),
         ),
       );
       return { ...h, handleError };
@@ -1830,18 +1840,53 @@ describe('WorkspaceNavigationService', () => {
       ).resolves.toMatchObject({ reason: 'account-transition-failed' });
     });
 
-    it('keeps an address Back or a link reached meanwhile', async () => {
-      const h = await brokenSwitch(({ queryParamMap }) =>
-        queryParamMap.next(
-          convertToParamMap({ account: ALICE, view: 'rooms' }),
-        ),
+    it.each([
+      ['an error', () => throwError(() => defect)],
+      ['a refusal', () => of(refused)],
+    ])(
+      'follows an address Back or a link reached before %s',
+      async (_, fail) => {
+        const h = await brokenSwitch(
+          ({ queryParamMap }) =>
+            queryParamMap.next(
+              convertToParamMap({ account: ALICE, view: 'rooms' }),
+            ),
+          fail,
+        );
+
+        await go(h, { kind: 'account', accountId: BOB });
+        await settle();
+
+        expect(h.navigate).toHaveBeenCalledOnce();
+        expect(h.queryParamMap.value.get('view')).toBe('rooms');
+        expect(h.service.view()).toMatchObject({
+          accountId: ALICE,
+          scope: { kind: 'rooms' },
+          roomId: null,
+        });
+      },
+    );
+
+    it('leaves the Conversation unfocused once the person is on another page', async () => {
+      const h = await brokenSwitch(({ locationMode }) =>
+        locationMode.next('outside'),
       );
+      h.conversations.focus.mockClear();
 
       await go(h, { kind: 'account', accountId: BOB });
       await settle();
 
       expect(h.navigate).toHaveBeenCalledOnce();
-      expect(h.queryParamMap.value.get('view')).toBe('rooms');
+      expect(h.conversations.focus).not.toHaveBeenCalled();
+
+      h.paramMap.next(convertToParamMap({ roomId: encodeRoomSegment(ROOM) }));
+      h.queryParamMap.next(convertToParamMap({ account: ALICE }));
+      h.locationMode.next('workspace');
+      await settle();
+      expect(h.conversations.focus).toHaveBeenLastCalledWith({
+        accountId: ALICE,
+        roomId: ROOM,
+      });
     });
 
     it('does not cancel a navigation to another page', async () => {
@@ -1890,6 +1935,122 @@ describe('WorkspaceNavigationService', () => {
       expect(
         h.navigate.mock.calls.map(([, extras]) => extras?.queryParams),
       ).toEqual([{ account: BOB, view: 'home' }, { account: BOB }]);
+    });
+  });
+
+  describe('when the address itself starts an Account switch that fails', () => {
+    const refused = {
+      kind: 'failed',
+      accountId: BOB,
+      failure: 'account-unavailable',
+    } satisfies AccountSwitchOutcome;
+
+    /** Alice's Room is open; the next switch ends as `fail` says. */
+    async function aliceOpen(
+      fail: Parameters<
+        ReturnType<
+          typeof harness
+        >['switchActiveAccount']['mockImplementationOnce']
+      >[0],
+    ) {
+      const h = harness({ routeAccountId: ALICE, routeRoomId: ROOM });
+      await settle();
+      h.navigate.mockClear();
+      h.conversations.focus.mockClear();
+      vi.spyOn(TestBed.inject(ErrorHandler), 'handleError').mockReturnValue();
+      h.switchActiveAccount.mockImplementationOnce(fail);
+      const failures = vi.fn();
+      h.service.addressSwitchFailed.subscribe(failures);
+      return { ...h, failures };
+    }
+
+    const openBob = (h: ReturnType<typeof harness>): void =>
+      h.queryParamMap.next(convertToParamMap({ account: BOB, view: 'rooms' }));
+
+    function expectAliceBack(h: Awaited<ReturnType<typeof aliceOpen>>): void {
+      expect(h.failures).toHaveBeenCalledOnce();
+      expect(h.navigate).toHaveBeenCalledExactlyOnceWith(
+        ['/rooms', encodeRoomSegment(ROOM)],
+        { queryParams: { account: ALICE }, replaceUrl: true },
+      );
+      expect(h.service.view()).toMatchObject({
+        accountId: ALICE,
+        scope: { kind: 'recent' },
+        roomId: ROOM,
+      });
+    }
+
+    it.each<[string, Parameters<typeof aliceOpen>[0]]>([
+      ['refused at once', () => of(refused)],
+      [
+        'refused after preparation',
+        (_accountId, { prepare }) => prepare().pipe(map(() => refused)),
+      ],
+      [
+        'broken by an error',
+        (_accountId, { prepare }) =>
+          prepare().pipe(
+            switchMap(() => throwError(() => new Error('defect'))),
+          ),
+      ],
+    ])('puts the address back and reports it once when %s', async (_, fail) => {
+      const h = await aliceOpen(fail);
+
+      openBob(h);
+      await settle();
+
+      expectAliceBack(h);
+    });
+
+    it('shows the Conversation again when the person came from another page', async () => {
+      const h = await aliceOpen(() => of(refused));
+      h.locationMode.next('outside');
+      await settle();
+
+      h.queryParamMap.next(convertToParamMap({ account: BOB, view: 'rooms' }));
+      h.locationMode.next('workspace');
+      await settle();
+
+      expectAliceBack(h);
+      expect(h.conversations.focus).toHaveBeenLastCalledWith({
+        accountId: ALICE,
+        roomId: ROOM,
+      });
+    });
+
+    it('follows an address reached meanwhile', async () => {
+      const h = await aliceOpen((_accountId, { prepare }) =>
+        prepare().pipe(
+          tap(() =>
+            h.queryParamMap.next(
+              convertToParamMap({ account: ALICE, view: 'home' }),
+            ),
+          ),
+          map(() => refused),
+        ),
+      );
+
+      openBob(h);
+      await settle();
+
+      expect(h.failures).toHaveBeenCalledOnce();
+      expect(h.navigate).not.toHaveBeenCalled();
+      expect(h.queryParamMap.value.get('view')).toBe('home');
+      expect(h.service.view()).toMatchObject({
+        accountId: ALICE,
+        scope: { kind: 'home' },
+      });
+    });
+
+    it('leaves a failed switch the person asked for to its caller', async () => {
+      const h = await aliceOpen((_accountId, { prepare }) =>
+        prepare().pipe(map(() => refused)),
+      );
+
+      await go(h, { kind: 'account', accountId: BOB });
+      await settle();
+
+      expect(h.failures).not.toHaveBeenCalled();
     });
   });
 

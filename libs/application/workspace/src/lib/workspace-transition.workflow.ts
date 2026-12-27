@@ -253,7 +253,7 @@ export class WorkspaceTransitionWorkflow {
   }
 
   /** Whether the address is still `destination`: the person went nowhere else meanwhile. */
-  private addressNames(destination: WorkspaceDestination): boolean {
+  addressNames(destination: WorkspaceDestination): boolean {
     const here = this.location.current(this.accounts.activeAccountId());
     return (
       !this.location.navigating() &&

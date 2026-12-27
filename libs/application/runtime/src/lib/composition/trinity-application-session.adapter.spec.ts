@@ -157,6 +157,7 @@ function setup({
   );
   const activateUpdate = vi.fn().mockResolvedValue(true);
   const showToast = vi.fn();
+  const addressSwitchFailed = new Subject<void>();
   const roomProjectionDemand = signal(true);
   const activeRoomId = signal<string | null>('!room:example.org');
   const recoverTrust = vi.fn(() => of({ kind: 'success' as const }));
@@ -263,6 +264,7 @@ function setup({
         navigate: workspaceNavigate,
         view: signal({}) as never,
         applicationSurfaceOpened: EMPTY,
+        addressSwitchFailed,
         conversationOverList: conversationOverList.asReadonly(),
         panelOverRoom: panelOverRoom.asReadonly(),
         placement: placement.asReadonly(),
@@ -328,6 +330,7 @@ function setup({
     hostUpdateCheck,
     activateUpdate,
     showToast,
+    addressSwitchFailed,
     health: TestBed.inject(CapabilityHealthService),
     recoverTrust,
     recoverPresentation,
@@ -445,6 +448,21 @@ describe('TrinityApplicationSessionAdapter', () => {
     test.backIntents.next({ canGoBack: true });
     expect(test.locationBack).toHaveBeenCalledOnce();
 
+    startupOwner.unsubscribe();
+    sessionOwner.unsubscribe();
+  });
+
+  it('says once that a switch the address asked for failed, from startup on', () => {
+    const test = setup();
+    const startupOwner = test.adapter.runInteractions().subscribe();
+    const sessionOwner = test.adapter.run(of(void 0)).subscribe();
+
+    test.addressSwitchFailed.next();
+
+    expect(test.showToast).toHaveBeenCalledExactlyOnceWith(
+      'Couldn’t switch accounts. Try again.',
+      { duration: 4000, variant: 'danger' },
+    );
     startupOwner.unsubscribe();
     sessionOwner.unsubscribe();
   });

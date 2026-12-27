@@ -35,10 +35,10 @@ import {
 import {
   EMPTY,
   Observable,
+  Subject,
   type Subscription,
   catchError,
   concatMap,
-  concatWith,
   defer,
   filter,
   finalize,
@@ -124,6 +124,13 @@ export class WorkspaceNavigationService {
   private panelRequest: PanelRequest | null = null;
   private panelRunning = false;
 
+  private readonly addressSwitchFailures = new Subject<void>();
+
+  /**
+   * A switch the address itself asked for (browser Back, a link) failed. Nobody called
+   * {@link navigate} for it, so its outcome is reported here.
+   */
+  readonly addressSwitchFailed = this.addressSwitchFailures.asObservable();
   readonly view = this.workspaceView.asReadonly();
   readonly eventTarget = this.eventTargetState.asReadonly();
   /**
@@ -196,10 +203,17 @@ export class WorkspaceNavigationService {
       .changes(() => this.accounts.activeAccountId())
       .pipe(
         // Workspace's own navigation, like any later one, ends the wait for an earlier URL.
+        // A URL reached during a transition is followed once that settles.
         switchMap((location) =>
           this.workflow.projectingLocation
             ? EMPTY
-            : this.whenAccountRestored(location).pipe(map(() => location)),
+            : this.whenFalse(this.workflow.busy).pipe(
+                switchMap(() => this.whenAccountRestored(location)),
+                // A bare address names whichever Account is active by now.
+                map(() =>
+                  this.location.current(this.accounts.activeAccountId()),
+                ),
+              ),
         ),
         concatMap((location) => {
           if (location.kind === 'outside') {
@@ -208,7 +222,8 @@ export class WorkspaceNavigationService {
             return of(null);
           }
           const parsed = location.parsed;
-          if (!parsed.destination) {
+          const { destination } = parsed;
+          if (!destination) {
             this.steppingBack = false;
             this.eventTargetState.set(null);
             return of(null);
@@ -216,16 +231,20 @@ export class WorkspaceNavigationService {
           // The step's restoration reads the flag as it commits; any landing ends the step.
           return this.navigate({
             kind: 'restoration',
-            accountId: parsed.destination.accountId,
-            scope: parsed.destination.scope,
-            roomId: parsed.destination.roomId,
-            pane: parsed.destination.pane,
-            panel: parsed.destination.panel,
+            accountId: destination.accountId,
+            scope: destination.scope,
+            roomId: destination.roomId,
+            pane: destination.pane,
+            panel: destination.panel,
             ...(parsed.eventId ? { eventId: parsed.eventId } : {}),
             canonical: parsed.canonical,
           }).pipe(
             finalize(() => (this.steppingBack = false)),
-            concatWith(defer(() => this.leaveReplacedAccount())),
+            // Only once the attempt has completed can a repair start.
+            last(),
+            switchMap((outcome) =>
+              this.settleRestoration(outcome, destination),
+            ),
             // One failed step must not stop Workspace from following later ones.
             catchError((error: unknown) => {
               this.errors.handleError(error);
@@ -239,11 +258,31 @@ export class WorkspaceNavigationService {
     this.repairUnavailableSpace();
   }
 
-  /** A URL can still name an Account removed since, whose view would then stay. */
-  private leaveReplacedAccount(): Observable<unknown> {
+  /** Bring the address and the view together after the address could not be followed. */
+  private settleRestoration(
+    outcome: WorkspaceNavigationOutcome,
+    destination: WorkspaceDestination,
+  ): Observable<unknown> {
     const view = this.view();
-    return view.accountId && this.spaceRepair.accountReplaced(view.accountId)
-      ? this.repairToRecent(view)
+    const { accountId } = view;
+    if (!accountId) return EMPTY;
+    // A URL can still name an Account removed since, whose view would then stay.
+    if (this.spaceRepair.accountReplaced(accountId)) {
+      return this.repairToRecent(view);
+    }
+    if (
+      outcome.kind === 'ready' ||
+      outcome.reason !== 'account-transition-failed' ||
+      destination.accountId === accountId
+    ) {
+      return EMPTY;
+    }
+    this.addressSwitchFailures.next();
+    return this.workflow.addressNames(destination)
+      ? this.transition(
+          { ...view, accountId },
+          { source: 'repair', history: 'replace' },
+        )
       : EMPTY;
   }
 
@@ -321,6 +360,13 @@ export class WorkspaceNavigationService {
       return this.workflow.run(destination, attemptOptions, this.view(), {
         release: () => this.releaseProjections(),
         restore: (view) => {
+          // The person went to another page meanwhile; their return projects the view.
+          if (
+            this.location.current(this.accounts.activeAccountId()).kind ===
+            'outside'
+          ) {
+            return;
+          }
           this.projectionsActive = true;
           this.hasProjected = true;
           this.project(view);

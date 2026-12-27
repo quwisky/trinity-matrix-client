@@ -320,6 +320,7 @@ describe('TrinityApplicationRuntimeAdapter', () => {
         }),
         MockProvider(WorkspaceNavigationService, {
           navigate: () => of({ kind: 'ready', change: 'committed' }),
+          addressSwitchFailed: EMPTY,
         }),
         MockProvider(NativeNavigationService, { setHistoryGesturesEnabled }),
         MockProvider(HostDeepLinksService, {
