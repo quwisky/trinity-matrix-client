@@ -32,6 +32,7 @@ import { ReactionsDialogService } from '../reactions-dialog/reactions-dialog.ser
 import {
   isEditableMessage,
   ConversationRuntime,
+  EditSourceService,
   type MessageView,
   type ThreadSummary,
   type TimelineLoadState,
@@ -48,9 +49,8 @@ import { MessageRowModel, newestMessageReaders } from './message-row-model';
 import { TrnFileDropDirective } from '../shared/file-drop.directive';
 import { delayedBusy } from '@trinity/util/ui';
 import {
-  type BatchItem,
-  type BatchOutcome,
   type BatchProgress,
+  type MediaBatch,
 } from '../shared/send-media-batch';
 import {
   buildRowCapsMap,
@@ -277,11 +277,7 @@ export abstract class MessageListBase {
    * Send a batch of staged attachments. The sender MUST call `onOutcomes`: it lets the composer
    * keep failed items staged and also releases the one-at-a-time send latch.
    */
-  readonly sendMedia = output<{
-    items: readonly BatchItem[];
-    caption: string;
-    onOutcomes: (outcomes: readonly BatchOutcome[]) => void;
-  }>();
+  readonly sendMedia = output<MediaBatch>();
   readonly retry = output<string>();
   readonly cancelSend = output<string>();
   /** Put a failed message back into the composer. */
@@ -306,9 +302,17 @@ export abstract class MessageListBase {
   protected readonly commands = inject(MESSAGE_LIST_COMMANDS);
   private readonly timeline = inject(ConversationRuntime).timeline;
   readonly editingId = this.commands.editingId;
-  readonly editingDraft = computed(
-    () => this.messages().find((m) => m.id === this.editingId())?.body ?? '',
+  private readonly editedMessage = computed(() =>
+    this.messages().find((m) => m.id === this.editingId()),
   );
+  readonly editingDraft = computed(() => this.editedMessage()?.body ?? '');
+  private readonly editSources = inject(EditSourceService);
+  readonly editSource = computed(() => {
+    const message = this.editedMessage();
+    return message
+      ? this.editSources.of(this.accountId(), this.roomId(), message.id)
+      : null;
+  });
 
   readonly replyingToId = this.commands.replyingToId;
   /** Empty only when no reply is on: the composer reads it as whether one is. */

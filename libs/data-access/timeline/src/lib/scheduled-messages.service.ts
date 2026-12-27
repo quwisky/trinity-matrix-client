@@ -20,6 +20,7 @@ import {
 } from 'rxjs';
 import {
   type Mention,
+  pillMentions,
   placeMentions,
   whenMarkdownReady,
 } from '@trinity/util/matrix';
@@ -33,7 +34,6 @@ import {
   RELATION,
   builtContent,
   contextOf,
-  pillMentions,
   scheduledMessage,
   sourceOf,
   type DelayedItem,

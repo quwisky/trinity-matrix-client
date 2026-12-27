@@ -31,6 +31,7 @@ import {
   isTransientMatrixError,
   isWaitingToSend,
   myReactionIds,
+  pillMentions,
   resendAtEnd,
 } from '@trinity/util/matrix';
 import type {
@@ -211,6 +212,7 @@ class MatrixConversationMessageAdapter implements ConversationMessageAdapter {
           // A waiting echo with no composer text (a notice) still waits; there is just nothing
           // to hold for a reload.
           const text = unsentText(event);
+          const mentions = pillMentions(event.getContent());
           const accountKept = this.matrix.keepsDraftsOf(request.key.accountId);
           const waiting =
             text === null
@@ -220,14 +222,18 @@ class MatrixConversationMessageAdapter implements ConversationMessageAdapter {
                     this.drafts,
                     threadDraftKey(request.key.accountId, request.threadRootId),
                     event,
-                    text,
+                    mentions.length > 0 ? { body: text, mentions } : text,
                     accountKept,
                   )
                 : keepWhileWaiting(
                     this.drafts,
                     conversationDraftKey(request.key),
                     event,
-                    { body: text, content: event.getContent() },
+                    {
+                      body: text,
+                      content: event.getContent(),
+                      ...(mentions.length > 0 ? { mentions } : {}),
+                    },
                     accountKept,
                   );
           return of(

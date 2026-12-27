@@ -422,7 +422,8 @@ export function quoteBlock(body: string): string {
     return '';
   }
   const quoted = body
-    .split('\n')
+    // Every ending a textarea shows as a line break, so no shown line is left unmarked.
+    .split(/\r\n|\r|\n/)
     .map((line) => (line.trim() === '' ? '>' : `${BLOCK_MARKER.quote}${line}`))
     .join('\n');
   return `${quoted}\n\n`;

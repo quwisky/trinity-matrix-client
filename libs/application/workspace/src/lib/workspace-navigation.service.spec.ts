@@ -506,6 +506,42 @@ describe('WorkspaceNavigationService', () => {
       expect(h.service.view()).toMatchObject({ roomId: null, pane: 'list' });
     });
 
+    it('keeps the media of a Room that stays open, and releases it when another opens', async () => {
+      const h = harness({
+        routeAccountId: ALICE,
+        routeRoomId: ROOM,
+        compact: true,
+      });
+      await settle();
+      h.media.releaseAll.mockClear();
+
+      await go(h, {
+        kind: 'scope',
+        accountId: ALICE,
+        scope: { kind: 'home' },
+      });
+      await go(h, { kind: 'list', origin: 'compact-close' });
+      await go(h, {
+        kind: 'room',
+        accountId: ALICE,
+        roomId: ROOM,
+        origin: 'room-list',
+      });
+      expect(h.service.view()).toMatchObject({
+        roomId: ROOM,
+        pane: 'conversation',
+      });
+      expect(h.media.releaseAll).not.toHaveBeenCalled();
+
+      await go(h, {
+        kind: 'room',
+        accountId: BOB,
+        roomId: ROOM,
+        origin: 'room-list',
+      });
+      expect(h.media.releaseAll).toHaveBeenCalled();
+    });
+
     it('derives Account and scope destinations inside Workspace', async () => {
       const spaceId = '!space:example.org';
       const h = harness({

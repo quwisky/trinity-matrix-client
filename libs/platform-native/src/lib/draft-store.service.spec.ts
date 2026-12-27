@@ -162,6 +162,77 @@ describe('DraftStoreService', () => {
     expect(svc.get('!a:hs')).toBe('');
   });
 
+  it('keeps the members picked for a draft with it across a reload', async () => {
+    const alice = { userId: '@alice:hs', display: '@Alice' };
+    const svc = service();
+    await svc.init();
+    svc.set('!a:hs', 'hi @Alice', [alice]);
+    svc.set('!a:hs', 'hi @Alice, lunch?'); // the picks stay as they are
+    await svc.flush();
+    get.mockResolvedValue({ value: set.mock.lastCall?.[0].value });
+    const reloaded = new DraftStoreService();
+    await reloaded.init();
+
+    expect(reloaded.get('!a:hs')).toBe('hi @Alice, lunch?');
+    expect(reloaded.mentions('!a:hs')).toEqual([alice]);
+    expect(reloaded.mentions('!b:hs')).toEqual([]);
+
+    reloaded.set('!a:hs', '');
+    reloaded.set('!a:hs', '@Alice typed by hand');
+    expect(reloaded.mentions('!a:hs')).toEqual([]);
+  });
+
+  it('counts drafts, not their picks, towards the cap, and trims a draft with its picks', async () => {
+    const pick = (i: number) => ({ userId: `@u${i}:hs`, display: `@U${i}` });
+    const svc = service();
+    await svc.init();
+    for (let i = 0; i <= 200; i++) svc.set(`!${i}:hs`, `hi @U${i}`, [pick(i)]);
+    await svc.flush();
+
+    const written = JSON.parse(set.mock.lastCall?.[0].value) as object;
+    expect(written).not.toHaveProperty(['!0:hs']);
+    expect(written).not.toHaveProperty(['mentions:!0:hs']);
+    get.mockResolvedValue({ value: JSON.stringify(written) });
+    const reloaded = new DraftStoreService();
+    await reloaded.init();
+    expect(reloaded.get('!1:hs')).toBe('hi @U1');
+    expect(reloaded.mentions('!1:hs')).toEqual([pick(1)]);
+  });
+
+  it('forgets stored picks whose draft is gone, before a new draft is typed', async () => {
+    get.mockResolvedValue({
+      value: JSON.stringify({
+        'mentions:!a:hs': '[{"userId":"@alice:hs","display":"@Alice"}]',
+      }),
+    });
+    const svc = service();
+    await svc.init();
+
+    svc.set('!a:hs', 'about @Alice');
+
+    expect(svc.mentions('!a:hs')).toEqual([]);
+  });
+
+  it('loads a draft an older build saved, and one whose picks cannot be read', async () => {
+    get.mockResolvedValue({
+      value: JSON.stringify({
+        '!a:hs': 'old',
+        '!b:hs': 'kept',
+        'mentions:!b:hs': '[null, {"userId": 1}',
+        '!c:hs': 'kept too',
+        'mentions:!c:hs': '[null, {"userId": 1}, 3]',
+      }),
+    });
+    const svc = service();
+    await svc.init();
+
+    expect(svc.get('!a:hs')).toBe('old');
+    expect(svc.get('!b:hs')).toBe('kept');
+    expect(
+      ['!a:hs', '!b:hs', '!c:hs'].flatMap((key) => svc.mentions(key)),
+    ).toEqual([]);
+  });
+
   it('clears a draft', () => {
     const svc = service();
     svc.set('!a:hs', 'text');
@@ -222,6 +293,8 @@ describe('DraftStoreService', () => {
     const thread = (accountId: string) =>
       `thread:${JSON.stringify([accountId, '$root'])}`;
 
+    const bob = { userId: '@bob:hs', display: '@Bob' };
+
     /** What the last write put on disk, read as the next launch reads it. */
     async function reload(): Promise<DraftStoreService> {
       get.mockResolvedValue({ value: set.mock.lastCall?.[0].value ?? null });
@@ -234,7 +307,7 @@ describe('DraftStoreService', () => {
       const svc = service();
       await svc.init();
       for (const account of ['@a:hs', '@b:hs']) {
-        svc.set(conversation(account), `room draft of ${account}`);
+        svc.set(conversation(account), `room draft of ${account}`, [bob]);
         svc.set(thread(account), `thread draft of ${account}`);
         svc.holdWaiting(conversation(account), 'txn-1', { body: account });
         svc.holdWaiting(thread(account), 'txn-2', `reply of ${account}`);
@@ -249,6 +322,7 @@ describe('DraftStoreService', () => {
         expect(store.get(thread('@a:hs'))).toBe('');
         expect(store.pendingMessages(conversation('@a:hs')).size).toBe(0);
         expect(store.get(conversation('@b:hs'))).toBe('room draft of @b:hs');
+        expect(store.mentions(conversation('@b:hs'))).toEqual([bob]);
         expect(store.get(thread('@b:hs'))).toContain('thread draft of @b:hs');
         expect([
           ...store.pendingMessages(conversation('@b:hs')).keys(),
@@ -286,11 +360,13 @@ describe('DraftStoreService', () => {
   describe('claim', () => {
     it('moves a draft kept under an older key', () => {
       const svc = service();
-      svc.set('$root', 'older draft');
+      const bob = { userId: '@bob:hs', display: '@Bob' };
+      svc.set('$root', 'older draft', [bob]);
 
       svc.claim('$root', 'thread:["@a:hs","$root"]');
 
       expect(svc.get('thread:["@a:hs","$root"]')).toBe('older draft');
+      expect(svc.mentions('thread:["@a:hs","$root"]')).toEqual([bob]);
       expect(svc.get('$root')).toBe('');
     });
 
@@ -517,6 +593,23 @@ describe('DraftStoreService', () => {
 
       const again = await reload();
       expect(again.get(THREAD)).toBe('sent offline');
+    });
+
+    it('puts the members picked for a thread text back with it', async () => {
+      const alice = { userId: '@alice:hs', display: '@Alice' };
+      const bob = { userId: '@bob:hs', display: '@Bob' };
+      const svc = service();
+      await svc.init();
+      svc.set(THREAD, 'typed @Bob', [bob]);
+      svc.holdWaiting(THREAD, 'txn-1', {
+        body: 'hi @Alice',
+        mentions: [alice],
+      });
+
+      const reloaded = await reload();
+
+      expect(reloaded.get(THREAD)).toBe('typed @Bob\n\nhi @Alice');
+      expect(reloaded.mentions(THREAD)).toEqual([bob, alice]);
     });
 
     it('appends the recovered text after a draft the composer already holds', async () => {

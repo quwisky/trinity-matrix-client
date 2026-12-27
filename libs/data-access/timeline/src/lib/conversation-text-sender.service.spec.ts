@@ -44,6 +44,7 @@ function setup({
   fetched = 'found',
   originalEdit,
   originalMsgtype,
+  originalBody = 'original text',
 }: {
   localEcho?: boolean;
   rejected?: boolean;
@@ -57,11 +58,12 @@ function setup({
   /** An encrypted edit of the original, saying `edited text`. */
   originalEdit?: ReturnType<typeof fakeEdit>;
   originalMsgtype?: string;
+  originalBody?: string;
 } = {}) {
   const original = fakeEvent({
     id: '$original',
     sender: '@alice:example.org',
-    body: 'original text',
+    body: originalBody,
     msgtype: originalMsgtype,
     encrypted: originalEdit !== undefined,
     replacement: originalEdit && {
@@ -370,6 +372,27 @@ describe('MatrixConversationTextSender', () => {
       });
     },
   );
+
+  it('leaves the markdown of an edited message as typed when it was sent that way', async () => {
+    const { sender, client } = setup({ originalBody: '**not bold**' });
+
+    await firstValueFrom(
+      sender.send({
+        key: KEY,
+        body: '**still not bold**',
+        mentions: [],
+        intent: { kind: 'edit', eventId: '$original' },
+      }).outcome,
+    );
+
+    expect(client.sendMessage.mock.calls[0][1]).toMatchObject({
+      'm.new_content': { body: '**still not bold**' },
+    });
+    expect(client.sendMessage.mock.calls[0][1]).not.toHaveProperty([
+      'm.new_content',
+      'formatted_body',
+    ]);
+  });
 
   it('applies a text-art command in a reply, keeping its markdown literal', async () => {
     const { sender, client } = setup();

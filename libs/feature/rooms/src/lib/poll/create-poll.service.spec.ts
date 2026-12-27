@@ -1,6 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { lastValueFrom, type Observable, of, throwError } from 'rxjs';
+import {
+  lastValueFrom,
+  type Observable,
+  of,
+  switchMap,
+  tap,
+  throwError,
+} from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   TrnSurfaceService,
@@ -15,7 +22,12 @@ function setup(
   createResult: Observable<void> = of(undefined),
 ) {
   const openAndWait$ = vi.fn(() => of(result));
-  const createPoll = vi.fn(() => createResult);
+  const written = vi.fn();
+  const createPoll: TimelineActionsService['createPoll'] = (poll) =>
+    poll.pipe(
+      tap(written),
+      switchMap(() => createResult),
+    );
   const show = vi.fn();
   TestBed.configureTestingModule({
     providers: [
@@ -29,7 +41,7 @@ function setup(
   });
   return {
     svc: TestBed.inject(CreatePollService),
-    createPoll,
+    written,
     openAndWait$,
     show,
   };
@@ -37,7 +49,7 @@ function setup(
 
 describe('CreatePollService', () => {
   it('creates the poll returned by the dialog', async () => {
-    const { svc, createPoll, openAndWait$ } = setup({
+    const { svc, written, openAndWait$ } = setup({
       question: 'Best fruit?',
       options: ['Apple', 'Pear'],
       maxSelections: 2,
@@ -49,17 +61,17 @@ describe('CreatePollService', () => {
         autoFocus: '[data-testid=poll-question]',
       }),
     );
-    expect(createPoll).toHaveBeenCalledWith(
-      'Best fruit?',
-      ['Apple', 'Pear'],
-      2,
-    );
+    expect(written).toHaveBeenCalledExactlyOnceWith({
+      question: 'Best fruit?',
+      options: ['Apple', 'Pear'],
+      maxSelections: 2,
+    });
   });
 
-  it('does nothing when the dialog is cancelled', async () => {
-    const { svc, createPoll } = setup(null);
+  it('hands on no poll when the dialog is cancelled', async () => {
+    const { svc, written } = setup(null);
     await lastValueFrom(svc.open$());
-    expect(createPoll).not.toHaveBeenCalled();
+    expect(written).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   it('toasts when creating the poll fails', async () => {

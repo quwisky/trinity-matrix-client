@@ -6,6 +6,7 @@ import type {
   ConversationTimeline,
   TimelineLoadState,
 } from '@trinity/data-access/timeline';
+import type { Mention } from '@trinity/util/matrix';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -23,6 +24,8 @@ export class ConversationComposeStub implements ConversationCompose {
       ? this.editDraftState()
       : this.messageDraftState(),
   );
+  private readonly mentionsState = signal<readonly Mention[]>([]);
+  readonly mentions = this.mentionsState.asReadonly();
   readonly intent = this.intentState.asReadonly();
   readonly sending = this.sendingState.asReadonly();
   readonly setTyping = vi.fn();
@@ -32,6 +35,10 @@ export class ConversationComposeStub implements ConversationCompose {
   readonly sendMessage: ConversationCompose['sendMessage'] = vi.fn(() =>
     of({ kind: 'sent' as const, eventId: '$test' }),
   );
+
+  setMentions(mentions: readonly Mention[]): void {
+    this.mentionsState.set(mentions);
+  }
 
   setDraft(draft: string): void {
     if (this.intentState().kind === 'edit') this.editDraftState.set(draft);

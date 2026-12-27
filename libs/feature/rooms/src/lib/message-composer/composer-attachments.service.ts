@@ -167,7 +167,11 @@ export class ComposerAttachmentsService {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.clearStaged());
-    this.voice = new ComposerVoiceRecording(() => this.host);
+    this.voice = new ComposerVoiceRecording(
+      () => this.host,
+      (file, voice) =>
+        this.markFailed(this.hold([file], { voice }).map(({ id }) => id)),
+    );
     this.recordingVoice = this.voice.recordingVoice;
     this.voiceTimeLabel = this.voice.voiceTimeLabel;
   }
@@ -523,8 +527,18 @@ export class ComposerAttachmentsService {
       });
   }
 
-  /** Hold files for a caption instead of sending; appends, so a second pick adds, not replaces. */
+  /** {@link hold} files the user just chose, with the caret ready for their caption. */
   private stageAll(
+    files: readonly File[],
+    hints?: MediaHints,
+  ): readonly StagedAttachment[] {
+    const added = this.hold(files, hints);
+    if (added.length) this.host.focusInput();
+    return added;
+  }
+
+  /** Hold files for a caption instead of sending; appends, so a second pick adds, not replaces. */
+  private hold(
     files: readonly File[],
     hints?: MediaHints,
   ): readonly StagedAttachment[] {
@@ -544,7 +558,6 @@ export class ComposerAttachmentsService {
       return [];
     }
     this._staged.update((current) => [...current, ...added]);
-    this.host.focusInput();
     return added;
   }
 

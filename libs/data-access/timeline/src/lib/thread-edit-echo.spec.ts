@@ -187,12 +187,12 @@ function bundled(editId: string, ts: number, body: string) {
   return { 'm.relations': { 'm.replace': editRaw(editId, ts, body) } };
 }
 
-describe('a refused edit in a thread', () => {
-  afterEach(() => {
-    Thread.setServerSideSupport(FeatureSupport.None);
-    vi.restoreAllMocks();
-  });
+afterEach(() => {
+  Thread.setServerSideSupport(FeatureSupport.None);
+  vi.restoreAllMocks();
+});
 
+describe('a refused edit in a thread', () => {
   it('leaves the row and the preview on the original text, not marked edited', async () => {
     const { svc, answers, expectShown } = await openThread();
     answers.push(refuse);
@@ -330,5 +330,27 @@ describe('a refused edit in a thread', () => {
     await room.addLiveEvents([map(remote)], { addToState: false });
 
     await expectShown('landed anyway', true);
+  });
+});
+
+describe('an edit in a thread', () => {
+  it.each([
+    ['**as typed**', undefined],
+    ['plain', '<strong>x</strong>'],
+  ])('edits %j as it was sent', async (body, bold) => {
+    const reply = replyRaw();
+    const { client, svc } = await openThread({
+      ...reply,
+      content: { ...reply.content, body },
+    });
+    const send = vi.spyOn(client, 'sendMessage');
+
+    await firstValueFrom(svc.editInThread(REPLY, '**x**'));
+
+    const content = send.mock.calls[0][2] as unknown as {
+      'm.new_content': { formatted_body?: string };
+    };
+    const html = content['m.new_content'].formatted_body;
+    expect(html).toEqual(bold && expect.stringContaining(bold));
   });
 });

@@ -19,12 +19,21 @@ const WAITING = 'waiting:';
  * an older build reads that record as bodies only and deletes it, but leaves this one alone.
  */
 const PENDING = 'pending:';
+/** Prefixes the draft key of the members picked for that draft, saved beside its text. */
+const MENTIONS = 'mentions:';
 /** `conversationDraftKey`'s prefix. */
 const CONVERSATION = 'conversation:';
 /** The `[account, room or thread root]` in a `conversationDraftKey` or `threadDraftKey`. */
-const KEY_PARTS = /^(?:waiting:|pending:)?(?:conversation|thread):(.+)$/;
+const KEY_PARTS =
+  /^(?:waiting:|pending:|mentions:)?(?:conversation|thread):(.+)$/;
 /** A key that is a message id (`~` local echo, `$` event), not the txn id a resend can reuse. */
 const MESSAGE_ID = /^[~$]/;
+
+/** A member picked for a draft, and the text that stands for them in it. */
+export interface DraftMention {
+  readonly userId: string;
+  readonly display: string;
+}
 
 /**
  * A message the main composer sent and the homeserver does not have yet, kept by its txn id
@@ -35,10 +44,7 @@ export interface PendingMessage {
   readonly body: string;
   readonly content?: Record<string, unknown>;
   readonly replyTo?: string;
-  readonly mentions?: readonly {
-    readonly userId: string;
-    readonly display: string;
-  }[];
+  readonly mentions?: readonly DraftMention[];
 }
 
 /** Where the drafts map is persisted, as one JSON string. */
@@ -124,6 +130,26 @@ function parseRecord(
   }
 }
 
+/** The picked members of a stored draft; none for absent or corrupt data. */
+function parseMentions(value: string | undefined): DraftMention[] {
+  if (!value) return [];
+  try {
+    return validMentions(JSON.parse(value));
+  } catch {
+    return [];
+  }
+}
+
+function validMentions(stored: unknown): DraftMention[] {
+  if (!Array.isArray(stored)) return [];
+  return (stored as (Partial<DraftMention> | null)[]).filter(
+    (mention): mention is DraftMention =>
+      typeof mention?.userId === 'string' &&
+      typeof mention.display === 'string' &&
+      mention.display !== '',
+  );
+}
+
 /**
  * Whether `draft` already is `text`, or holds it as one of its blank-line-separated paragraphs.
  * Not a substring test: an unsent "ok" must still come back after a draft that says "looks ok".
@@ -180,10 +206,11 @@ export class DraftStoreService implements OnDestroy {
         ? null
         : await preferencesPersistence.read().catch(() => null);
     this.drafts = new Map([...parseDrafts(legacy), ...parseDrafts(stored)]);
+    this.dropStrayMentions();
     this.initialised = true;
     const recovered = this.recoverWaiting();
     if (legacy !== null) this.legacyCopy = true;
-    if (legacy !== null || recovered) await this.persist();
+    if (legacy !== null || recovered) await this.flush();
   }
 
   /** Whether {@link init} has loaded the stored drafts; before that the map is empty. */
@@ -196,18 +223,35 @@ export class DraftStoreService implements OnDestroy {
     return this.drafts.get(key) ?? '';
   }
 
-  /** Save the draft for a conversation; a blank draft drops the entry. */
-  set(key: string, text: string): void {
-    if (text.trim().length > 0) {
-      this.drafts.set(key, text);
-    } else {
+  /** The members picked for a conversation's saved draft; none without a draft. */
+  mentions(key: string): readonly DraftMention[] {
+    return this.drafts.has(key)
+      ? parseMentions(this.drafts.get(MENTIONS + key))
+      : [];
+  }
+
+  /**
+   * Save the draft for a conversation, and the members picked for it unless they stay as they
+   * are; a blank draft drops both.
+   */
+  set(key: string, text: string, mentions?: readonly DraftMention[]): void {
+    const blank = text.trim().length === 0;
+    if (blank) {
       this.drafts.delete(key);
+    } else {
+      this.drafts.set(key, text);
+    }
+    if (blank || mentions?.length === 0) {
+      this.drafts.delete(MENTIONS + key);
+    } else if (mentions) {
+      this.drafts.set(MENTIONS + key, JSON.stringify(mentions));
     }
     this.schedulePersist();
   }
 
   /** Drop a conversation's draft (e.g. after its message is sent). */
   clear(key: string): void {
+    this.drafts.delete(MENTIONS + key);
     if (this.drafts.delete(key)) {
       this.schedulePersist();
     }
@@ -216,11 +260,15 @@ export class DraftStoreService implements OnDestroy {
   /**
    * Keep a message the homeserver does not have yet until {@link releaseWaiting}, keyed by its
    * txn id. The composer never shows it: the message is in the timeline. A {@link PendingMessage}
-   * outlives a reload, which drops the SDK's echo, so the timeline can show it again; a plain
-   * body (the legacy thread composer) goes back into its draft at the next {@link init}.
+   * of a conversation outlives a reload, which drops the SDK's echo, so the timeline can show it
+   * again; a legacy thread's message goes back into its draft at the next {@link init}, with the
+   * members picked for it.
    */
   holdWaiting(key: string, txnId: string, body: string | PendingMessage): void {
-    const prefix = typeof body === 'string' ? WAITING : PENDING;
+    const prefix =
+      typeof body === 'string' || !key.startsWith(CONVERSATION)
+        ? WAITING
+        : PENDING;
     const record = this.record(prefix, key);
     record.set(txnId, body);
     this.writeRecord(prefix, key, record);
@@ -297,8 +345,8 @@ export class DraftStoreService implements OnDestroy {
   claim(legacyKey: string, key: string): void {
     const legacy = this.get(legacyKey);
     if (legacyKey === key || !legacy || this.get(key)) return;
+    this.set(key, legacy, this.mentions(legacyKey));
     this.clear(legacyKey);
-    this.set(key, legacy);
   }
 
   /**
@@ -310,6 +358,18 @@ export class DraftStoreService implements OnDestroy {
     if (!this.initialised) return Promise.resolve();
     this.cancelPending();
     return this.persist().then(() => undefined);
+  }
+
+  /** Picks whose draft an older build cleared must not join the next draft typed there. */
+  private dropStrayMentions(): void {
+    for (const key of [...this.drafts.keys()]) {
+      if (
+        key.startsWith(MENTIONS) &&
+        !this.drafts.has(key.slice(MENTIONS.length))
+      ) {
+        this.drafts.delete(key);
+      }
+    }
   }
 
   private record(
@@ -346,12 +406,21 @@ export class DraftStoreService implements OnDestroy {
       const key = recordKey.slice(WAITING.length);
       const pending = this.record(PENDING, key);
       let draft = this.get(key).trimEnd();
+      let mentions = this.mentions(key);
       for (const [txnId, held] of parseRecord(value)) {
         const body = typeof held === 'string' ? held : held.body;
         if (key.startsWith(CONVERSATION) && !MESSAGE_ID.test(txnId)) {
           if (!pending.has(txnId)) pending.set(txnId, { body });
         } else if (!holdsText(draft, body)) {
           draft = draft ? `${draft}\n\n${body}` : body;
+          const added =
+            typeof held === 'string' ? [] : validMentions(held.mentions);
+          // As a newer pick does, an added one owns its name.
+          const names = new Set(added.map(({ display }) => display));
+          mentions = [
+            ...mentions.filter(({ display }) => !names.has(display)),
+            ...added,
+          ];
         }
       }
       this.drafts.delete(recordKey);
@@ -363,7 +432,7 @@ export class DraftStoreService implements OnDestroy {
       }
       // Newest last, so the cap in persist() trims older drafts before this one.
       this.drafts.delete(key);
-      if (draft) this.drafts.set(key, draft);
+      this.set(key, draft, mentions);
       recovered = true;
     }
     return recovered;
@@ -404,8 +473,13 @@ export class DraftStoreService implements OnDestroy {
 
   private write(): Promise<boolean> {
     const record: Record<string, string> = {};
-    for (const [key, text] of [...this.drafts.entries()].slice(-MAX_DRAFTS)) {
+    const kept = [...this.drafts]
+      .filter(([key]) => !key.startsWith(MENTIONS))
+      .slice(-MAX_DRAFTS);
+    for (const [key, text] of kept) {
       record[key] = text;
+      const mentions = this.drafts.get(MENTIONS + key);
+      if (mentions !== undefined) record[MENTIONS + key] = mentions;
     }
     // A synchronous throw, or a `.catch` straight onto a non-promise, would escape a timer
     // callback, or reject the queue every later write waits on.

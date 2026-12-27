@@ -1,4 +1,4 @@
-import type { MediaKind } from '@trinity/util/matrix';
+import type { MediaKind, Mention } from '@trinity/util/matrix';
 
 declare const presentedMediaBrand: unique symbol;
 declare const stagedMediaBrand: unique symbol;
@@ -61,6 +61,8 @@ export interface MediaTransferRequest {
   readonly threadRootId?: string;
   readonly media: StagedMediaReference;
   readonly caption: string;
+  /** Who the caption mentions. */
+  readonly mentions?: readonly Mention[];
   /** Absent means `'strip'`. */
   readonly imageMetadata?: ImageMetadataPolicy;
 }
@@ -105,4 +107,11 @@ export interface MediaHints {
   readonly height?: number;
   readonly durationMs?: number;
   readonly thumbnail?: MediaThumbnail;
+  /** Set for a recorded clip, which goes out as a voice message (MSC3245). */
+  readonly voice?: VoiceHints;
+}
+
+export interface VoiceHints {
+  readonly durationMs: number;
+  readonly waveform: readonly number[];
 }

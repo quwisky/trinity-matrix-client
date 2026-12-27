@@ -28,7 +28,7 @@ import { AccountRoutingService } from './account-routing.service';
 import { MemberActionsService } from './member-actions.service';
 import { ShellStatusService } from './shell-status.service';
 import { RoomSurfaceLifecycle } from './room-surface-lifecycle';
-import { type BatchItem, type BatchOutcome } from '../shared/send-media-batch';
+import { type MediaBatch } from '../shared/send-media-batch';
 import { MessageSendActions } from './message-send-actions';
 
 /**
@@ -294,11 +294,7 @@ export class MessageActionsService {
     this.sending.onPollEnd(pollId);
   }
 
-  onSendMedia(batch: {
-    items: readonly BatchItem[];
-    caption: string;
-    onOutcomes: (outcomes: readonly BatchOutcome[]) => void;
-  }): void {
+  onSendMedia(batch: MediaBatch): void {
     this.sending.onSendMedia(batch);
   }
 

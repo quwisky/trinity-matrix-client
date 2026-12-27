@@ -9,6 +9,7 @@ import { EmojiAutocomplete } from './emoji-autocomplete';
 import {
   MentionAutocomplete,
   type MentionMember,
+  type PickedMentions,
 } from './mention-autocomplete';
 import { SlashAutocomplete } from './slash-autocomplete';
 import { type ComposerField } from './composer-field';
@@ -28,6 +29,8 @@ export interface ComposerAutocompletePorts {
    * sends literally.
    */
   readonly commandContext: Signal<SlashCommandContext>;
+  /** The members picked so far, which belong to the draft and not to the menus. */
+  readonly mentions: PickedMentions;
 }
 
 /**
@@ -76,7 +79,7 @@ export class ComposerAutocompletes {
     private readonly ports: ComposerAutocompletePorts,
   ) {
     this.emoji = new EmojiAutocomplete(emojiIndex);
-    this.mention = new MentionAutocomplete(members);
+    this.mention = new MentionAutocomplete(members, this.ports.mentions);
     // Only the commands this mode reads: see `commandContext`.
     this.slash = new SlashAutocomplete(() =>
       slashCommandsFor(this.ports.commandContext()),
@@ -172,22 +175,11 @@ export class ComposerAutocompletes {
     return false;
   }
 
-  /** Close every menu, leaving the chosen mentions alone (a blur is not a send). */
+  /** Close every menu. */
   closeAll(): void {
     this.emojiQuery.set(null);
     this.mentionQuery.set(null);
     this.slash.close();
-  }
-
-  /** Close every menu AND forget the tracked mentions — they belong to the message just sent. */
-  reset(): void {
-    this.closeAll();
-    this.mention.clearChosen();
-  }
-
-  /** Forget the tracked mentions without touching the menus (a room change). */
-  clearChosen(): void {
-    this.mention.clearChosen();
   }
 
   /** Accept a suggestion: swap the `:fragment` under the caret for the emoji. */

@@ -38,6 +38,7 @@ import {
   SHORTCODE_JOINER,
   type Mention,
   parseSlashAction,
+  isLeftAsTyped,
   slashArgumentIsLiteral,
   type SlashCommandContext,
   whenMarkdownReady,
@@ -52,9 +53,8 @@ import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directi
 import { ComposerAttachmentsService } from './composer-attachments.service';
 import { SharedFilesInbox } from '../share-target/shared-files-inbox';
 import {
-  type BatchItem,
-  type BatchOutcome,
   type BatchProgress,
+  type MediaBatch,
 } from '../shared/send-media-batch';
 import { ComposerTextField } from './composer-text-field';
 import { type KeepCaption, ComposerBatchSender } from './composer-batch-sender';
@@ -76,7 +76,10 @@ import {
   type TrnDialogRef,
 } from '@trinity/components/overlay';
 import { TrnEmojiIndex, type TrnEmojiPick } from '@trinity/components/controls';
-import { type MentionMember } from './mention-autocomplete';
+import {
+  type MentionMember,
+  type PickedMentions,
+} from './mention-autocomplete';
 import { ExpressionPickerComponent } from '../expression-picker/expression-picker.component';
 import {
   ExpressionSheetComponent,
@@ -86,6 +89,8 @@ import {
   ComposerExpressionTabPreference,
   ConversationRuntime,
   appendDraft,
+  mergeMentions,
+  type EditSource,
 } from '@trinity/data-access/timeline';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
@@ -160,6 +165,8 @@ export class MessageComposerComponent {
   readonly placeholder = input('');
   readonly editing = input(false);
   readonly draft = input('');
+  /** What the message being edited mentions, and whether it was left as typed. */
+  readonly editSource = input<EditSource | null>(null);
   /**
    * Conversation-owned compose draft. Null keeps the legacy thread-local persistence path
    * until thread state moves behind its Conversation child.
@@ -236,11 +243,7 @@ export class MessageComposerComponent {
    * progress is observable, and a signal input, written only at change detection and skipped
    * when the value is `Object.is`-equal, never sees it move.
    */
-  readonly submitMedia = output<{
-    items: readonly BatchItem[];
-    caption: string;
-    onOutcomes: (outcomes: readonly BatchOutcome[]) => void;
-  }>();
+  readonly submitMedia = output<MediaBatch>();
   readonly cancelEdit = output<void>();
   readonly cancelReply = output<void>();
   readonly editLast = output<void>();
@@ -252,6 +255,16 @@ export class MessageComposerComponent {
   readonly stickerSelect = output<ImagePackImage>();
 
   readonly text = signal('');
+  /** The members picked for {@link text} when no Conversation owns its draft. */
+  private readonly localMentions = signal<readonly Mention[]>([]);
+  private readonly pickedMentions: PickedMentions = {
+    get: () => this.managedCompose()?.mentions() ?? this.localMentions(),
+    set: (mentions) => {
+      const compose = this.managedCompose();
+      if (compose) compose.setMentions(mentions);
+      else this.localMentions.set(mentions);
+    },
+  };
 
   private readonly translate = roomsTranslator('composer');
   /**
@@ -296,6 +309,14 @@ export class MessageComposerComponent {
     { initialValue: false },
   );
 
+  /** Whether this edits a message left as typed: its new text is not read as markdown either. */
+  private readonly editsAsTyped = computed(
+    () =>
+      this.editing() &&
+      this.markdownReady() &&
+      isLeftAsTyped(this.editSource()?.unformatted ?? null),
+  );
+
   /** Whether the preview is showing in place of the input. */
   readonly previewing = signal(false);
 
@@ -306,6 +327,7 @@ export class MessageComposerComponent {
           this.text(),
           untracked(() => this.menus.activeMentions()),
           this.commandContext(),
+          this.editsAsTyped(),
         )
       : { html: '', rich: false },
   );
@@ -437,9 +459,10 @@ export class MessageComposerComponent {
     () => this.flags.richTextComposer() && this.markdownReady(),
   );
   protected readonly richActive = computed(() => !!this.rich());
-  /** For the rich editor: whether a message is a command whose text is not markdown. */
+  /** For the rich editor: whether a message's text is not read as markdown. */
   protected readonly sentAsTyped = computed(() => {
     const context = this.commandContext();
+    if (this.editsAsTyped()) return () => true;
     return (message: string) => slashArgumentIsLiteral(message, context);
   });
   /**
@@ -471,9 +494,13 @@ export class MessageComposerComponent {
   private readonly drafts = inject(DraftStoreService);
   private readonly matrix = inject(MatrixClientService);
   private readonly runtime = inject(ConversationRuntime, { optional: true });
+  /** The focused Conversation's compose, when it owns this composer's draft. */
+  private readonly managedCompose = computed(() =>
+    this.conversationDraft() ? (this.runtime?.compose ?? null) : null,
+  );
   private readonly managedDraft = computed(() =>
     this.conversationDraft()
-      ? (this.runtime?.compose.draft() ?? null)
+      ? (this.managedCompose()?.draft() ?? null)
       : this.composeDraft(),
   );
   protected readonly formatting: ComposerFormatting;
@@ -528,19 +555,20 @@ export class MessageComposerComponent {
     const accountId = this.accountId();
     if (roomId == null) return null;
     if (!this.conversationDraft()) {
-      return (caption) => {
+      return (caption, mentions) => {
         if (this.matrix.keepsDraftsOf(accountId)) {
           this.drafts.set(
             roomId,
             appendDraft(this.drafts.get(roomId), caption),
+            mergeMentions(this.drafts.mentions(roomId), mentions),
           );
         }
       };
     }
     if (accountId == null) return null;
-    return (caption) => {
+    return (caption, mentions) => {
       if (this.matrix.keepsDraftsOf(accountId)) {
-        this.runtime?.keepDraft({ accountId, roomId }, caption);
+        this.runtime?.keepDraft({ accountId, roomId }, caption, mentions);
       }
     };
   }
@@ -584,6 +612,7 @@ export class MessageComposerComponent {
       field: () => this.field,
       insertAtCursor: (text) => this.insertEmoji(text),
       commandContext: this.commandContext,
+      mentions: this.pickedMentions,
     });
     this.batches = new ComposerBatchSender({
       uploadProgress: this.uploadProgress,
@@ -593,6 +622,7 @@ export class MessageComposerComponent {
         conversationOf(this.accountId(), this.roomId()),
       ),
       text: this.text,
+      mentions: this.pickedMentions,
       send: (event) => this.submitMedia.emit(event),
       sendCaption: (event) => this.submitBatchCaption.emit(event),
       removeStaged: (id) => this.attachments.removeStaged(id),
@@ -655,6 +685,8 @@ export class MessageComposerComponent {
       draft: this.draft,
       composeDraft: this.managedDraft,
       text: this.text,
+      mentions: this.localMentions,
+      editMentions: () => this.editSource()?.mentions ?? [],
       store: this.drafts,
       keepsDraftsOf: (accountId) => this.matrix.keepsDraftsOf(accountId),
       emitDraft: (draft) => this.composeDraftChange.emit(draft),
@@ -668,7 +700,6 @@ export class MessageComposerComponent {
         if (this.attachments.recordingVoice()) {
           this.cancelVoiceRecording();
         }
-        this.menus.clearChosen(); // they belong to the old conversation
         // Safe before `formatting` is assigned below: effects first run after construction.
         this.formatting.clearSelection();
         this.previewing.set(false); // the new room opens ready to write, not to read
@@ -887,21 +918,17 @@ export class MessageComposerComponent {
       // Emptied BEFORE the dispatch, not after. A send can settle synchronously (a 0-byte file
       // never reaches the network) and the sender gives the caption back when nothing carried it,
       // so clearing afterwards would wipe what it had just restored.
-      const typed = this.text();
-      // Read BEFORE the box is emptied: `activeMentions()` matches the chosen users against the
-      // current text, so afterwards it matches them against nothing.
-      const mentions = this.menus.activeMentions();
-      this.text.set('');
+      const taken = this.takeText();
       // One batch at a time; the check lives in the sender, so every route to a send is covered.
       // Nothing below runs when it refuses: a blocked send must not clear the composer.
       if (
         !this.batches.dispatch(
           batch.map(({ id, file, media }) => ({ id, file, media })),
-          typed.trim(),
-          mentions,
+          taken.text.trim(),
+          taken.mentions,
         )
       ) {
-        this.text.set(typed); // refused, so nothing went out and nothing was cleared
+        taken.putBack(); // refused, so nothing went out and nothing was cleared
         return;
       }
       // A media send carries no reply relation, so end any active reply, else the banner
@@ -930,6 +957,9 @@ export class MessageComposerComponent {
     this.resetMenus();
     // The saved Aa selection must not be applied to a later draft.
     this.formatting.clearSelection();
+    // An edit keeps its picks as it keeps its text, until it is saved; a Conversation clears
+    // the picks of the draft it owns itself.
+    if (!this.editing()) this.localMentions.set([]);
     if (!this.editing() && this.managedDraft() === null) {
       // Conversation-owned text clears from the authoritative input signal; the legacy thread
       // composer owns its local draft and clears it here.
@@ -953,6 +983,7 @@ export class MessageComposerComponent {
    */
   clearSent(text: string): void {
     if (this.text().trim() !== text) return;
+    this.pickedMentions.set([]);
     this.text.set('');
     this.composerDrafts.reportNow();
     this.field.regrowAfterRender();
@@ -966,9 +997,27 @@ export class MessageComposerComponent {
     });
   }
 
-  /** Close both autocomplete menus and forget the tracked mentions. */
+  /** Empty the box for a send, with a way to put back what it held if the send is refused. */
+  private takeText(): {
+    text: string;
+    mentions: readonly Mention[];
+    putBack: () => void;
+  } {
+    const text = this.text();
+    // Read BEFORE the box is emptied: they are matched against the current text.
+    const mentions = this.menus.activeMentions();
+    this.pickedMentions.set([]);
+    this.text.set('');
+    const putBack = (): void => {
+      this.pickedMentions.set(mentions);
+      this.text.set(text);
+    };
+    return { text, mentions, putBack };
+  }
+
+  /** Close the autocomplete menus, the picker and the preview. */
   private resetMenus(): void {
-    this.menus.reset();
+    this.menus.closeAll();
     // A GIF grid left open across a send is a route to two uploads at once: its items call
     // `sendMedia` directly and are not disabled while an upload runs. The sender refuses it
     // either way; closing the panel means the user does not lose a chosen GIF to that refusal.
@@ -1199,10 +1248,8 @@ export class MessageComposerComponent {
     // keyboard user at the top of the page. Same remedy as `removeStaged`.
     queueMicrotask(() => this.field.focus());
     // A retry is a send: it takes the caption in the box and clears it as `submit()` does,
-    // before dispatching and for the same reason.
-    const typed = this.text();
-    const mentions = this.menus.activeMentions(); // before the box is emptied, as in `submit()`
-    this.text.set('');
+    // before dispatching and for the same reason. The text of an open edit is no caption.
+    const taken = this.editing() ? null : this.takeText();
     if (
       !this.batches.dispatch(
         [
@@ -1212,11 +1259,11 @@ export class MessageComposerComponent {
             media: attachment.media,
           },
         ],
-        typed.trim(),
-        mentions,
+        taken?.text.trim() ?? '',
+        taken?.mentions ?? [],
       )
     ) {
-      this.text.set(typed);
+      taken?.putBack();
     }
   }
 

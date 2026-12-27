@@ -17,6 +17,8 @@ import {
   wholeSpoilerReason,
 } from './spoiler-text';
 import { displayContent } from './replacement';
+import { parseMatrixToLink } from './matrix-to';
+import { stripReplyFallbackText } from './reply-fallback';
 
 /**
  * Send-side content builders shared by the main timeline and the in-thread composer, so both
@@ -135,22 +137,20 @@ function applyMentionPills(html: string, mentions: Mention[]): string {
 export function mediaCaptionFields(
   filename: string,
   caption: string,
+  mentions: readonly Mention[] = [],
 ): Record<string, unknown> {
   const text = caption.trim();
   if (!text) {
     return { body: filename };
   }
-  const md = renderMarkdown(text);
-  return {
-    body: text,
-    filename,
-    ...(md.formatted
-      ? { format: 'org.matrix.custom.html', formatted_body: md.html }
-      : {}),
-    // An MSC2530 caption replaces the filename as the body, so a push rule matches on it like
-    // on a plain message.
-    ...mentionsBlock([], mentionsRoom(text)),
-  };
+  // An MSC2530 caption replaces the filename as the body, so a push rule matches on it like on a
+  // plain message.
+  const { msgtype: _msgtype, ...fields } = textMessageContent(
+    text,
+    renderMarkdown(text),
+    [...mentions],
+  );
+  return { ...fields, filename };
 }
 
 /**
@@ -247,6 +247,8 @@ export function editMessageContent(
       ? markdown
       : { formatted: true, html: spoilerHtml(text, reason) };
   const rich = md.html !== '' && (md.formatted || mentions.length > 0);
+  const userIds = mentions.map((m) => m.userId);
+  const unwritten = unwrittenMentions(original);
   const sent = original['msgtype'];
   const msgtype =
     sent === MsgType.Emote || sent === MsgType.Notice ? sent : MsgType.Text;
@@ -255,10 +257,11 @@ export function editMessageContent(
     body: `* ${text}`,
     // The top-level body is `* <the whole new text>`, and legacy body-matching rules evaluate
     // it before `.m.rule.suppress_edits`. Without this block, fixing a typo in a quote
-    // re-notifies everyone the quote names.
+    // re-notifies everyone the quote names. Whoever the message already mentioned was
+    // notified by it, so only the new content names them again.
     ...mentionsBlock(
-      mentions.map((m) => m.userId),
-      mentionsRoom(text),
+      userIds.filter((userId) => !mentionedUsers(original).includes(userId)),
+      mentionsRoom(text) && !mentionedRoom(original),
     ),
     ...(rich
       ? {
@@ -266,12 +269,77 @@ export function editMessageContent(
           formatted_body: `* ${applyMentionPills(md.html, mentions)}`,
         }
       : {}),
-    'm.new_content': { ...textMessageContent(text, md, mentions), msgtype },
+    'm.new_content': {
+      ...textMessageContent(text, md, mentions),
+      msgtype,
+      ...mentionsBlock(
+        [...userIds, ...unwritten.userIds],
+        mentionsRoom(text) || unwritten.room,
+      ),
+    },
     'm.relates_to': {
       rel_type: RelationType.Replace,
       event_id: messageId,
     },
   };
+}
+
+/** The users `content` says it mentions; empty when it says nothing readable. */
+function mentionedUsers(
+  content: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  const users = (
+    content['m.mentions'] as { user_ids?: unknown } | null | undefined
+  )?.user_ids;
+  return Array.isArray(users)
+    ? users.filter((user): user is string => typeof user === 'string')
+    : [];
+}
+
+function mentionedRoom(content: Readonly<Record<string, unknown>>): boolean {
+  const mentions = content['m.mentions'] as
+    { room?: unknown } | null | undefined;
+  return mentions?.room === true;
+}
+
+/**
+ * What `content` mentions without showing it in its text, such as a reply's author: an edit of
+ * the text neither shows nor removes it.
+ */
+function unwrittenMentions(content: Readonly<Record<string, unknown>>): {
+  userIds: string[];
+  room: boolean;
+} {
+  const pilled = pillMentions(content).map((mention) => mention.userId);
+  return {
+    userIds: mentionedUsers(content).filter((id) => !pilled.includes(id)),
+    room:
+      mentionedRoom(content) &&
+      !mentionsRoom(stripReplyFallbackText(content['body'])),
+  };
+}
+
+/**
+ * The mentions of a sent or held message: each pill in its HTML whose user `m.mentions` names. A
+ * reply's quote links its target's author, whom the reply builder mentions by itself.
+ */
+export function pillMentions(
+  content: Readonly<Record<string, unknown>>,
+): Mention[] {
+  const html: unknown = content['formatted_body'];
+  const notified = mentionedUsers(content);
+  if (typeof html !== 'string' || notified.length === 0) return [];
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  parsed.querySelectorAll('mx-reply').forEach((quote) => quote.remove());
+  return [...parsed.querySelectorAll('a[href]')].flatMap((link) => {
+    const target = parseMatrixToLink(link.getAttribute('href') ?? '');
+    const display = link.textContent ?? '';
+    return target?.kind === 'user' &&
+      display &&
+      notified.includes(target.userId)
+      ? [{ userId: target.userId, display }]
+      : [];
+  });
 }
 
 /**

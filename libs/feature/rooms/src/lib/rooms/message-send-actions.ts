@@ -15,9 +15,8 @@ import {
   batchFailureToast,
   sendMediaBatch,
   sendViaCapability,
-  type BatchItem,
-  type BatchOutcome,
   type BatchProgress,
+  type MediaBatch,
 } from '../shared/send-media-batch';
 import { ShellStatusService } from './shell-status.service';
 
@@ -147,15 +146,7 @@ export class MessageSendActions {
    * and the composer keeps those files staged for a retry; `runAction`'s blanket toast would
    * not say which file failed.
    */
-  onSendMedia({
-    items,
-    caption,
-    onOutcomes,
-  }: {
-    items: readonly BatchItem[];
-    caption: string;
-    onOutcomes: (outcomes: readonly BatchOutcome[]) => void;
-  }): void {
+  onSendMedia({ items, caption, mentions, onOutcomes }: MediaBatch): void {
     const token = this.uploads.next();
     const reportProgress = (progress: BatchProgress | null): void => {
       if (!this.uploads.isCurrent(token)) {
@@ -183,7 +174,7 @@ export class MessageSendActions {
           return throwError(() => new Error('conversation changed mid-batch'));
         }
         return sendViaCapability(
-          pinnedConversation.media.send(media, itemCaption),
+          pinnedConversation.media.send(media, itemCaption, mentions),
           progress,
         );
       },

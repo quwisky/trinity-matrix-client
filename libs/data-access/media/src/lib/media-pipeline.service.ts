@@ -22,8 +22,10 @@ import {
   mediaCaptionFields,
   whenMarkdownReady,
   resendAtEnd,
+  voiceMessageContent,
   type EncryptedFileInfo,
   type MediaPayload,
+  type Mention,
 } from '@trinity/util/matrix';
 import { MediaService, type UploadedMedia } from './media.service';
 import type {
@@ -34,6 +36,7 @@ import type {
   MediaTransferRequest,
   PresentedMediaReference,
   StagedMediaReference,
+  VoiceHints,
 } from './media-pipeline.models';
 
 interface CachedUpload {
@@ -42,6 +45,7 @@ interface CachedUpload {
   readonly imageMetadata: ImageMetadataPolicy;
   txnId: string;
   pendingEvent: MatrixEvent | null;
+  /** The caption and its mentions the pending event was built with. */
   pendingCaption: string | null;
 }
 
@@ -68,7 +72,6 @@ export class MediaPipeline {
   private readonly matrix = inject(MatrixClientService);
   private readonly bytes = inject(MediaService);
   private readonly staged = new WeakMap<StagedMediaReference, StagedEntry>();
-  private readonly liveStaged = new Set<StagedMediaReference>();
   // Retained MessageViews own these references across Workspace switches. Weak keys
   // release their opaque sources with the views, independently of the byte cache.
   private readonly presented = new WeakMap<
@@ -96,7 +99,6 @@ export class MediaPipeline {
       ...(hints ? { hints: Object.freeze({ ...hints }) } : {}),
     }) as StagedMediaReference;
     this.staged.set(reference, { file, uploads: new Map() });
-    this.liveStaged.add(reference);
     return { kind: 'staged', media: reference };
   }
 
@@ -105,9 +107,8 @@ export class MediaPipeline {
   }
 
   releaseStaged(reference: StagedMediaReference): void {
-    if (!this.liveStaged.delete(reference)) return;
+    if (!this.staged.delete(reference)) return;
     if (reference.previewUrl) URL.revokeObjectURL(reference.previewUrl);
-    this.staged.delete(reference);
   }
 
   /** The upload limit of the account's homeserver, or null when unknown. */
@@ -249,6 +250,11 @@ export class MediaPipeline {
           cached.txnId = client.makeTxnId();
         };
 
+        const requestCaption = JSON.stringify([
+          request.caption,
+          request.mentions ?? [],
+        ]);
+
         const send = (cached: CachedUpload): void => {
           activeUpload = cached;
           forgetCancelled(cached);
@@ -258,14 +264,19 @@ export class MediaPipeline {
               inFlight();
               return;
             }
-            if (cached.pendingCaption !== request.caption) {
+            if (cached.pendingCaption !== requestCaption) {
               if (!withdraw(pending)) return;
               cached.pendingEvent = null;
               cached.pendingCaption = null;
               cached.txnId = client.makeTxnId();
             }
           }
-          const content = this.eventContent(cached.media, request.caption);
+          const content = this.eventContent(
+            cached.media,
+            request.media.hints?.voice,
+            request.caption,
+            request.mentions,
+          );
           const attemptEventId =
             cached.pendingEvent?.getId() ?? `~${room.roomId}:${cached.txnId}`;
           localEventId = attemptEventId;
@@ -287,7 +298,7 @@ export class MediaPipeline {
             // event if the request rejects: a retry must resend it because the Room
             // forbids adding another pending event with the same transaction id.
             cached.pendingEvent = room.findEventById(attemptEventId) ?? null;
-            if (cached.pendingEvent) cached.pendingCaption = request.caption;
+            if (cached.pendingEvent) cached.pendingCaption = requestCaption;
             return attempt;
           }).subscribe({
             next: ({ event_id }) => {
@@ -298,7 +309,7 @@ export class MediaPipeline {
                   : null;
                 cached.pendingEvent = pending?.status ? pending : null;
                 cached.pendingCaption = cached.pendingEvent
-                  ? request.caption
+                  ? requestCaption
                   : null;
                 subscriber.next({
                   kind: 'indeterminate',
@@ -317,7 +328,7 @@ export class MediaPipeline {
               if (!cached.pendingEvent && localEventId) {
                 cached.pendingEvent = room.findEventById(localEventId) ?? null;
               }
-              if (cached.pendingEvent) cached.pendingCaption = request.caption;
+              if (cached.pendingEvent) cached.pendingCaption = requestCaption;
               reject('send-rejected', true);
             },
           });
@@ -495,9 +506,11 @@ export class MediaPipeline {
     }
   }
 
-  /** Release view resources without retiring references owned by retained messages. */
+  /**
+   * Release view resources without retiring references owned by retained messages. Staged files
+   * stay: the composer that staged them still offers them, and releases them itself.
+   */
   releaseAll(): void {
-    for (const staged of [...this.liveStaged]) this.releaseStaged(staged);
     this.bytes.releaseAll();
   }
 
@@ -513,10 +526,31 @@ export class MediaPipeline {
       : undefined;
   }
 
-  private eventContent(media: UploadedMedia, caption: string): object {
+  private eventContent(
+    media: UploadedMedia,
+    voice: VoiceHints | undefined,
+    caption: string,
+    mentions?: readonly Mention[],
+  ): object {
+    if (voice) {
+      return {
+        ...voiceMessageContent(
+          {
+            mxc: media.mxc,
+            file: media.file,
+            mimeType: media.info.mimetype,
+            size: media.info.size,
+          },
+          voice.durationMs,
+          [...voice.waveform],
+        ),
+        ...(caption.trim() &&
+          mediaCaptionFields(media.body, caption, mentions)),
+      };
+    }
     return {
       msgtype: media.msgtype,
-      ...mediaCaptionFields(media.body, caption),
+      ...mediaCaptionFields(media.body, caption, mentions),
       info: media.info,
       ...(media.file ? { file: media.file } : { url: media.mxc }),
     };

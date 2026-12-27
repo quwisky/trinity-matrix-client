@@ -4,6 +4,7 @@
 // runtime over the same fake timeline factory, sender and message adapter.
 import { TestBed } from '@angular/core/testing';
 import { ErrorHandler, signal } from '@angular/core';
+import type { fakeEvent } from './timeline.spec-harness';
 import { Subject, of } from 'rxjs';
 import {
   DraftStoreService,
@@ -84,6 +85,7 @@ export function setup(
   retainedPerAccount = 2,
   senderOverride?: ConversationTextSender,
   messages: readonly MessageView[] = [],
+  events: readonly ReturnType<typeof fakeEvent>[] = [],
 ) {
   const controllers = new Map<string, TestConversationTimelineController[]>();
   const sends = new Subject<ConversationTextDelivery>();
@@ -205,6 +207,12 @@ export function setup(
           accountIds: accountIds.asReadonly(),
           keepsDraftsOf: (accountId: string) =>
             accountIds().includes(accountId),
+          clientFor: () => ({
+            getRoom: () => ({
+              findEventById: (id: string) =>
+                events.find((event) => event.getId() === id),
+            }),
+          }),
         },
       },
       { provide: CONVERSATION_TIMELINE_FACTORY, useValue: factory },

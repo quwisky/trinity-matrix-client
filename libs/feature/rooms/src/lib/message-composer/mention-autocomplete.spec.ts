@@ -1,4 +1,5 @@
-import { signal } from '@angular/core';
+import { signal, type Signal } from '@angular/core';
+import { type Mention } from '@trinity/util/matrix';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MentionAutocomplete,
@@ -12,12 +13,20 @@ const member = (name: string, userId = `@${name}:x`): MentionMember => ({
   roomInitial: name[0],
 });
 
+function autocomplete(members: Signal<readonly MentionMember[]>) {
+  const picked = signal<readonly Mention[]>([]);
+  return new MentionAutocomplete(members, {
+    get: picked,
+    set: (mentions) => picked.set(mentions),
+  });
+}
+
 describe('MentionAutocomplete matches', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('lowercases the member names once per member list, not per keystroke', () => {
     const members = signal([member('Alice'), member('Bob'), member('Carol')]);
-    const mentions = new MentionAutocomplete(members);
+    const mentions = autocomplete(members);
     const lower = vi.spyOn(String.prototype, 'toLowerCase');
     mentions.query.set('a');
     mentions.matches();
@@ -37,7 +46,7 @@ describe('MentionAutocomplete matches', () => {
       member('xxa'),
       ...Array.from({ length: 10 }, (_, i) => member(`a${i}`)),
     ]);
-    const mentions = new MentionAutocomplete(members);
+    const mentions = autocomplete(members);
     mentions.query.set('A');
     expect(mentions.matches().map((m) => m.roomDisplayName)).toEqual([
       'ab',
@@ -79,7 +88,7 @@ describe('MentionAutocomplete active mentions', () => {
   };
 
   it('records a member chosen from outside the menu and answers with the text to insert', () => {
-    const mentions = new MentionAutocomplete(signal([]));
+    const mentions = autocomplete(signal([]));
 
     const insert = mentions.choose(member('Bob', '@bob:x'));
 
@@ -90,7 +99,7 @@ describe('MentionAutocomplete active mentions', () => {
   });
 
   it('targets the member picked last when two share a display name', () => {
-    const mentions = new MentionAutocomplete(
+    const mentions = autocomplete(
       signal([member('Alice', '@a1:x'), member('Alice', '@a2:x')]),
     );
     pick(mentions, '', 'Ali', 0); // @a1, then deleted
@@ -102,7 +111,7 @@ describe('MentionAutocomplete active mentions', () => {
   });
 
   it('does not find a deleted shorter name inside a longer one', () => {
-    const mentions = new MentionAutocomplete(
+    const mentions = autocomplete(
       signal([member('Al', '@al:x'), member('Alice', '@alice:x')]),
     );
     pick(mentions, '', 'Al', 0); // Al, then deleted
@@ -114,7 +123,7 @@ describe('MentionAutocomplete active mentions', () => {
   });
 
   it('keeps both a shorter and a longer name that are both in the text', () => {
-    const mentions = new MentionAutocomplete(
+    const mentions = autocomplete(
       signal([member('Al', '@al:x'), member('Alice', '@alice:x')]),
     );
     const text = pick(mentions, pick(mentions, '', 'Ali'), 'Al', 0);
@@ -127,7 +136,7 @@ describe('MentionAutocomplete active mentions', () => {
   });
 
   it('keeps a name and a longer name that starts with it, and drops the shorter once deleted', () => {
-    const mentions = new MentionAutocomplete(
+    const mentions = autocomplete(
       signal([member('Jo Smith', '@js:x'), member('Jo', '@jo:x')]),
     );
     const text = pick(mentions, pick(mentions, '', 'Jo', 0), 'Jo', 1);
@@ -143,7 +152,7 @@ describe('MentionAutocomplete active mentions', () => {
   });
 
   it('drops a deleted name that a hyphenated name starts with', () => {
-    const mentions = new MentionAutocomplete(
+    const mentions = autocomplete(
       signal([member('Al', '@al:x'), member('Al-Rashid', '@alr:x')]),
     );
     pick(mentions, '', 'Al', 0); // Al, then deleted
@@ -153,23 +162,21 @@ describe('MentionAutocomplete active mentions', () => {
   });
 
   it('keeps a mention inside markdown emphasis', () => {
-    const mentions = new MentionAutocomplete(signal([member('Alice')]));
+    const mentions = autocomplete(signal([member('Alice')]));
     const text = pick(mentions, '_thanks ', 'Ali');
 
     expect(mentions.active(`${text.trimEnd()}_`)).toHaveLength(1);
   });
 
   it('keeps a mention followed directly by more letters, as CJK writes it', () => {
-    const mentions = new MentionAutocomplete(signal([member('太郎')]));
+    const mentions = autocomplete(signal([member('太郎')]));
     const text = pick(mentions, '', '太');
 
     expect(mentions.active(`${text.trimEnd()}さん`)).toHaveLength(1);
   });
 
   it('lists a member picked twice once', () => {
-    const mentions = new MentionAutocomplete(
-      signal([member('Alice', '@a1:x')]),
-    );
+    const mentions = autocomplete(signal([member('Alice', '@a1:x')]));
     const text = pick(mentions, pick(mentions, '', 'Ali'), 'Ali');
 
     expect(mentions.active(text)).toEqual([

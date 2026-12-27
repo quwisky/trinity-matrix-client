@@ -1,7 +1,9 @@
-import { MsgType } from 'matrix-js-sdk';
 import type { RenderedMarkdown } from './markdown-render';
-import { emoteMessageContent, type Mention } from './message-content';
-import { mentionsBlock, mentionsRoom } from './mentions-block';
+import {
+  emoteMessageContent,
+  textMessageContent,
+  type Mention,
+} from './message-content';
 import { escapeHtml, escapeInlineText } from './message-linkify';
 import { spoilerHtml } from './spoiler-text';
 
@@ -183,18 +185,6 @@ export function replyTextArt(
   };
 }
 
-/** `m.text` spoiler content (`/spoiler`) — an `<span data-mx-spoiler>` formatted body. */
-function spoilerMessageContent(text: string) {
-  return {
-    msgtype: MsgType.Text,
-    body: text,
-    format: 'org.matrix.custom.html',
-    formatted_body: spoilerHtml(text),
-    // The body is the sender's own text, so it needs the marker like any other.
-    ...mentionsBlock([], mentionsRoom(text)),
-  };
-}
-
 /**
  * Build the message content for a leading slash command, or null when the text isn't a
  * recognized command. Empty-argument `/me`/`/plain`/`/spoiler` also return null, so the raw
@@ -215,31 +205,33 @@ export function slashCommandContent(
   const { command, arg } = parsed;
   const art = TEXT_ART[command];
   if (art) {
-    // Plain text with no HTML twin: the art's `\_` and `_` must not read as markdown. Like
-    // the commands below, it needs the `m.mentions` marker an ordinary message carries.
-    return {
-      msgtype: MsgType.Text,
-      body: arg ? `${arg} ${art}` : art,
-      ...mentionsBlock([], mentionsRoom(arg)),
-    };
+    // As typed: the art's `\_` and `_` must not read as markdown.
+    return literalMessageContent(arg ? `${arg} ${art}` : art, mentions);
   }
   switch (command) {
     case 'me':
       // `/me` carries @-mentions (pills + `m.mentions`) so `/me waves at @bob` notifies Bob.
       return arg ? emoteMessageContent(arg, renderHtml(arg), mentions) : null;
-    // The remaining commands emit a body the sender authored, so they need the same
-    // `m.mentions` marker as an ordinary message (else `/plain > @room …` re-pings the room).
     case 'plain':
-      return arg
-        ? {
-            msgtype: MsgType.Text,
-            body: arg,
-            ...mentionsBlock([], mentionsRoom(arg)),
-          }
-        : null;
+      return arg ? literalMessageContent(arg, mentions) : null;
     case 'spoiler':
-      return arg ? spoilerMessageContent(arg) : null;
+      return arg
+        ? textMessageContent(
+            arg,
+            { formatted: true, html: spoilerHtml(arg) },
+            mentions,
+          )
+        : null;
     default:
       return null;
   }
+}
+
+/** `m.text` content of `text` as typed, never read as markdown: rich only to carry a pill. */
+function literalMessageContent(text: string, mentions: Mention[]) {
+  return textMessageContent(
+    text,
+    { formatted: false, html: escapeInlineText(text) },
+    mentions,
+  );
 }

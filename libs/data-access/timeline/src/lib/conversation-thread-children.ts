@@ -156,6 +156,7 @@ export function createConversationThreadChildren(
           send: (
             media: StagedMediaReference,
             caption: string,
+            mentions?: readonly Mention[],
           ): Observable<MediaTransferEvent> =>
             defer(() =>
               available()
@@ -164,6 +165,7 @@ export function createConversationThreadChildren(
                     threadRootId: rootEventId,
                     media,
                     caption,
+                    mentions,
                   })
                 : of({
                     kind: 'rejected' as const,

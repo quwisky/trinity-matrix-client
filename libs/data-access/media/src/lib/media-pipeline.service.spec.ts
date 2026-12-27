@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { NEVER, firstValueFrom, of, take, toArray } from 'rxjs';
+import { NEVER, firstValueFrom, lastValueFrom, of, take, toArray } from 'rxjs';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -393,6 +393,76 @@ describe('MediaPipeline', () => {
       expect(bytes.downloadMedia).not.toHaveBeenCalled();
     },
   );
+
+  it('sends the mentions of a caption, also when a retry adds them', async () => {
+    const { pipeline, client } = setup();
+    const staged = pipeline.stage(
+      new File([new Uint8Array([1])], 'photo.png', { type: 'image/png' }),
+    );
+    if (staged.kind !== 'staged') throw new Error('not staged');
+    const request = { key: KEY, media: staged.media, caption: '@Bob look' };
+    client.sendMessage.mockRejectedValueOnce(new Error('offline'));
+
+    await lastValueFrom(pipeline.transfer(request));
+    await lastValueFrom(
+      pipeline.transfer({
+        ...request,
+        mentions: [{ userId: '@bob:hs', display: '@Bob' }],
+      }),
+    );
+
+    expect(client.resendEvent).not.toHaveBeenCalled();
+    expect(client.sendMessage.mock.lastCall?.[1]).toMatchObject({
+      body: '@Bob look',
+      'm.mentions': { user_ids: ['@bob:hs'] },
+    });
+  });
+
+  it.each([
+    ['', { body: 'Voice message' }],
+    ['listen', { body: 'listen', filename: 'secret.png' }],
+  ])(
+    'sends a staged voice clip as a voice message, caption %j',
+    async (caption, text) => {
+      const { pipeline, client } = setup();
+      const staged = pipeline.stage(
+        new File([new Uint8Array([1])], 'voice-message.webm', {
+          type: 'audio/webm',
+        }),
+        { voice: { durationMs: 1500, waveform: [1, 2] } },
+      );
+      if (staged.kind !== 'staged') throw new Error('not staged');
+
+      await lastValueFrom(
+        pipeline.transfer({ key: KEY, media: staged.media, caption }),
+      );
+
+      expect(client.sendMessage.mock.lastCall?.[1]).toMatchObject({
+        msgtype: 'm.audio',
+        ...text,
+        file: { url: 'mxc://example.org/ciphertext' },
+        info: { duration: 1500 },
+        'org.matrix.msc3245.voice': {},
+        'org.matrix.msc1767.audio': { duration: 1500, waveform: [1, 2] },
+      });
+    },
+  );
+
+  it('still sends a staged file after the view resources are released', async () => {
+    const { pipeline } = setup();
+    const staged = pipeline.stage(
+      new File([new Uint8Array([1])], 'photo.png', { type: 'image/png' }),
+    );
+    if (staged.kind !== 'staged') throw new Error('not staged');
+
+    pipeline.releaseAll();
+
+    await expect(
+      lastValueFrom(
+        pipeline.transfer({ key: KEY, media: staged.media, caption: '' }),
+      ),
+    ).resolves.toEqual({ kind: 'sent', eventId: '$event' });
+  });
 
   it('keeps media reads bound to their live opening Account after an Active Account switch', async () => {
     const { pipeline, bytes, client, matrix } = setup();

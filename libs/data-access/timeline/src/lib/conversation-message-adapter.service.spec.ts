@@ -370,6 +370,30 @@ describe('MatrixConversationMessageAdapter', () => {
       );
     });
 
+    it.each([undefined, '$root'])(
+      'keeps the members it mentions with its text (thread %s)',
+      async (threadRootId) => {
+        const { drafts } = await retryOffline(
+          {
+            msgtype: 'm.text',
+            body: 'hi Bob',
+            format: 'org.matrix.custom.html',
+            formatted_body: 'hi <a href="https://matrix.to/#/@bob:hs">Bob</a>',
+            'm.mentions': { user_ids: ['@bob:hs'] },
+          },
+          threadRootId,
+        );
+
+        expect(drafts.holdWaiting).toHaveBeenCalledWith(
+          expect.any(String),
+          'txn-1',
+          expect.objectContaining({
+            mentions: [{ userId: '@bob:hs', display: 'Bob' }],
+          }),
+        );
+      },
+    );
+
     it('holds nothing for a waiting echo without composer text', async () => {
       const { outcome, drafts } = await retryOffline({
         msgtype: 'm.notice',

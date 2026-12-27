@@ -49,6 +49,7 @@ import { WorkspaceVisitHistoryService } from './workspace-visit-history.service'
 import {
   RECENT_WORKSPACE_SCOPE,
   sameWorkspaceDestination,
+  sameOpenRoom,
   sameWorkspacePlace,
   type WorkspaceDestination,
   type WorkspaceOpenOptions,
@@ -241,6 +242,7 @@ export class WorkspaceNavigationService {
         commit: (view, committedOptions) => {
           // A panel opening or closing keeps the Room's focus and media.
           const changed = !sameWorkspacePlace(this.view(), view);
+          const roomStays = sameOpenRoom(this.view(), view);
           const needsProjection = changed || !this.projectionsActive;
           this.lastCommitInApp =
             (committedOptions.source !== 'restore' &&
@@ -259,6 +261,7 @@ export class WorkspaceNavigationService {
           if (needsProjection) {
             const initial = !this.hasProjected;
             this.hasProjected = true;
+            if (!initial && !roomStays) this.media.releaseAll();
             this.project(view, initial);
           }
           if (
@@ -549,7 +552,6 @@ export class WorkspaceNavigationService {
 
   private project(view: WorkspaceView, initial = false): void {
     this.markedUnreadWait?.unsubscribe();
-    if (!initial) this.media.releaseAll();
     this.openSpaceLifetime?.unsubscribe();
     this.openSpaceLifetime = this.spaces
       .openSpace(view.scope.kind === 'space' ? view.scope.spaceId : null)

@@ -6,6 +6,7 @@ import type { ConversationTextSender } from './conversation-runtime.service';
 import type { ConversationTextDelivery } from './conversation-compose';
 import { conversationDraftKey } from './conversation-draft-key';
 import type { TimelineLoadState } from './conversation-timeline-readiness';
+import { fakeEvent } from './timeline.spec-harness';
 import {
   ALICE,
   BOB,
@@ -395,6 +396,72 @@ describe('ConversationRuntime', () => {
       expect(held.compose.draft()).toBe('caption');
     });
 
+    it.each([
+      ['succeeds', { kind: 'accepted', eventId: '$sent' }],
+      ['is queued offline', { kind: 'queued' }],
+      ['leaves a failed message', { kind: 'failed' }],
+    ] as const)(
+      'ends a reply when its send %s, keeping what was typed meanwhile as a new message',
+      async (_case, delivery) => {
+        const { runtime, sender, sends } = setup(2, undefined, [
+          message('$target'),
+        ]);
+        const held = runtime.focus(KEY);
+        held.messages.beginReply('$target');
+        held.compose.setDraft('reply');
+        const outcome = firstValueFrom(held.compose.submit());
+
+        held.compose.setDraft('next message');
+        sends.next(delivery);
+        await outcome;
+
+        expect(held.compose.intent()).toEqual({ kind: 'message' });
+        expect(held.compose.draft()).toBe('next message');
+        held.compose.submit().subscribe();
+        expect(sender.send).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            body: 'next message',
+            intent: { kind: 'message' },
+          }),
+        );
+      },
+    );
+
+    it('keeps a reply to the same message that was started while one is sent', async () => {
+      const { runtime, sends } = setup(2, undefined, [message('$target')]);
+      const held = runtime.focus(KEY);
+      held.messages.beginReply('$target');
+      held.compose.setDraft('reply');
+      const outcome = firstValueFrom(held.compose.submit());
+
+      held.messages.beginReply('$target');
+      sends.next({ kind: 'accepted', eventId: '$sent' });
+      await outcome;
+
+      expect(held.compose.intent()).toEqual({
+        kind: 'reply',
+        eventId: '$target',
+      });
+    });
+
+    it('keeps an edit open whose text changed while it was saved', async () => {
+      const { runtime, sends } = setup(2, undefined, [message('$target')]);
+      const held = runtime.focus(KEY);
+      held.messages.beginEdit('$target', 'original');
+      held.compose.setDraft('edited');
+      const outcome = firstValueFrom(held.compose.submit());
+
+      held.compose.setDraft('edited again');
+      sends.next({ kind: 'accepted', eventId: '$sent' });
+      await outcome;
+
+      expect(held.compose.intent()).toEqual({
+        kind: 'edit',
+        eventId: '$target',
+      });
+      expect(held.compose.draft()).toBe('edited again');
+    });
+
     it('does not keep an edit open after it is saved', async () => {
       const { runtime, sends } = setup(2, undefined, [message('$target')]);
       const held = runtime.focus(KEY);
@@ -578,6 +645,98 @@ describe('ConversationRuntime', () => {
       runtime.focus(KEY);
 
       expect(restore).toHaveBeenCalledWith(KEY);
+    });
+  });
+
+  describe('the members picked for a draft', () => {
+    const KEY = { accountId: ALICE, roomId: '!room:example.org' };
+    const bob = { userId: '@bob:example.org', display: '@Bob' };
+    const carol = { userId: '@carol:example.org', display: '@Carol' };
+
+    it('stay with it while another room is open, and are saved with it', () => {
+      const { runtime, drafts } = setup();
+      const compose = runtime.focus(KEY).compose;
+      compose.setMentions([bob]);
+      compose.setDraft('hi @Bob');
+
+      runtime.focus({ accountId: ALICE, roomId: '!other:example.org' });
+      expect(runtime.compose.mentions()).toEqual([]);
+      runtime.focus(KEY);
+
+      expect(runtime.compose.mentions()).toEqual([bob]);
+      expect(drafts.mentions(conversationDraftKey(KEY))).toEqual([bob]);
+    });
+
+    it('are read back with the saved draft', () => {
+      const { runtime, drafts } = setup();
+      drafts.set(conversationDraftKey(KEY), 'hi @Bob', [bob]);
+
+      expect(runtime.focus(KEY).compose.mentions()).toEqual([bob]);
+    });
+
+    it('leave with a message that is sent, and come back with one nothing sent', async () => {
+      const { runtime, sends } = setup();
+      const compose = runtime.focus(KEY).compose;
+      compose.setMentions([bob]);
+      compose.setDraft('hi @Bob');
+      const outcome = firstValueFrom(compose.submit([bob]));
+      expect(compose.mentions()).toEqual([]);
+
+      compose.setMentions([carol]);
+      compose.setDraft('and @Carol');
+      sends.next({ kind: 'rejected', retryable: true });
+      await outcome;
+
+      expect(compose.draft()).toBe('hi @Bob\n\nand @Carol');
+      expect(compose.mentions()).toEqual([bob, carol]);
+    });
+
+    it('stay apart from the ones picked in an edit, which a refused edit keeps', async () => {
+      const { runtime, sends } = setup(2, undefined, [message('$edit')]);
+      const handle = runtime.focus(KEY);
+      const { compose } = handle;
+      compose.setMentions([bob]);
+      compose.setDraft('hi @Bob');
+      handle.messages.beginEdit('$edit', 'original');
+      expect(compose.mentions()).toEqual([]);
+
+      compose.setMentions([carol]);
+      compose.setDraft('@Carol');
+      const outcome = firstValueFrom(compose.submit([carol]));
+      sends.next({ kind: 'rejected', retryable: true });
+      await outcome;
+      expect(compose.mentions()).toEqual([carol]);
+
+      compose.cancelIntent();
+      expect(compose.mentions()).toEqual([bob]);
+    });
+
+    it('start, for an edit, as the ones the message mentions', async () => {
+      const edited = fakeEvent({
+        id: '$edit',
+        sender: ALICE,
+        content: {
+          msgtype: 'm.text',
+          body: 'hi @Bob',
+          formatted_body:
+            'hi <a href="https://matrix.to/#/@bob:example.org">@Bob</a>',
+          'm.mentions': { user_ids: [bob.userId] },
+        },
+      });
+      const { runtime } = setup(2, undefined, [message('$edit')], [edited]);
+      const handle = runtime.focus(KEY);
+
+      handle.messages.beginEdit('$edit', 'hi @Bob');
+
+      expect(handle.compose.mentions()).toEqual([bob]);
+    });
+
+    it('come with a caption kept for the conversation', () => {
+      const { runtime, drafts } = setup();
+      runtime.keepDraft(KEY, 'look @Bob', [bob]);
+
+      expect(drafts.mentions(conversationDraftKey(KEY))).toEqual([bob]);
+      expect(runtime.focus(KEY).compose.mentions()).toEqual([bob]);
     });
   });
 

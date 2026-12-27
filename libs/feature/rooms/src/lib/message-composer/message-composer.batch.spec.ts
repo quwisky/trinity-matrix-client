@@ -16,7 +16,11 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { MockProvider } from 'ng-mocks';
 import { DraftStoreService } from '@trinity/platform-native';
 import { type ComposerSubmit } from './message-composer.component';
-import { type BatchItem, type BatchOutcome } from '../shared/send-media-batch';
+import {
+  type BatchItem,
+  type BatchOutcome,
+  type MediaBatch,
+} from '../shared/send-media-batch';
 
 describe('MessageComposerComponent — sending a batch and reconciling its outcomes', () => {
   beforeEach(() => stubObjectUrls());
@@ -204,7 +208,7 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
       const accountIds = signal<readonly string[]>(['@a:hs', '@b:hs']);
       const kept: [unknown, string][] = [];
       const runtime = {
-        compose: { draft: signal('') },
+        compose: { draft: signal(''), mentions: signal([]), setMentions() {} },
         keepDraft: (key: unknown, text: string) => kept.push([key, text]),
       };
       const { fixture } = await renderComposer(
@@ -245,7 +249,7 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
     it('keeps a lost caption in the message draft when an edit began in the same room', async () => {
       const kept: [unknown, string][] = [];
       const runtime = {
-        compose: { draft: signal('') },
+        compose: { draft: signal(''), mentions: signal([]), setMentions() {} },
         keepDraft: (key: unknown, text: string) => kept.push([key, text]),
       };
       const { fixture } = await renderComposer(
@@ -376,6 +380,37 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
     ]);
   });
 
+  it('carries the mentions typed into the caption of a single file', async () => {
+    const { fixture, container } = await renderComposer({
+      members: [
+        {
+          userId: '@alice:hs',
+          roomDisplayName: 'Alice',
+          roomAvatarMxc: null,
+          roomInitial: 'A',
+        },
+      ],
+    });
+    const cmp = fixture.componentInstance;
+    let carried: MediaBatch | undefined;
+    cmp.submitMedia.subscribe((batch) => (carried = batch));
+    pickFiles(cmp, [png('one.png')]);
+
+    const ta = container.querySelector('textarea') as HTMLTextAreaElement;
+    ta.value = 'over to @al';
+    ta.selectionStart = ta.selectionEnd = 11;
+    cmp.onInput({ target: ta } as unknown as Event);
+    ta.selectionStart = 11;
+    cmp.menus.acceptMention();
+
+    cmp.submit();
+
+    expect(carried?.caption).toBe('over to @Alice');
+    expect(carried?.mentions).toEqual([
+      { userId: '@alice:hs', display: '@Alice' },
+    ]);
+  });
+
   it('gives the caption back when nothing carried it', async () => {
     // `submit()` clears the box as soon as the batch is dispatched. If every file then fails,
     // the caption rode nothing — and destroying what the user typed is a worse outcome than
@@ -470,6 +505,38 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
     cmp['retryStaged'](cmp['attachments'].staged()[0]?.id ?? '');
 
     expect(captions).toEqual(['', 'trying again']);
+  });
+
+  it('retries a file on its own while an edit is open, leaving the edit alone', async () => {
+    const alice = { userId: '@alice:hs', display: '@Alice' };
+    const { fixture } = await renderComposer();
+    const cmp = fixture.componentInstance;
+    const sent: unknown[] = [];
+    cmp.submitMedia.subscribe(({ caption, mentions, items, onOutcomes }) => {
+      sent.push([caption, mentions ?? []]);
+      onOutcomes(items.map((item) => ({ id: item.id, failed: true })));
+    });
+    const edits: unknown[] = [];
+    cmp.submitText.subscribe((event) => edits.push(event));
+    pickFiles(cmp, [png('one.png')]);
+    cmp.submit();
+    fixture.componentRef.setInput('editSource', {
+      mentions: [alice],
+      unformatted: 'hi @Alice',
+    });
+    fixture.componentRef.setInput('draft', 'hi @Alice');
+    fixture.componentRef.setInput('editing', true);
+    fixture.detectChanges();
+
+    cmp['retryStaged'](cmp['attachments'].staged()[0]?.id ?? '');
+
+    expect(sent).toEqual([
+      ['', []],
+      ['', []],
+    ]);
+    expect(cmp.text()).toBe('hi @Alice');
+    cmp.submit();
+    expect(edits).toEqual([{ text: 'hi @Alice', mentions: [alice] }]);
   });
 
   it('leaves the other failed rows marked when one of them is retried', async () => {

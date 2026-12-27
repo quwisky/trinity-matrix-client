@@ -3,7 +3,12 @@ import { Observable, defaultIfEmpty, defer, finalize, of, take } from 'rxjs';
 import { type Mention } from '@trinity/util/matrix';
 import { type ConversationState } from './conversation-runtime.service';
 import { type ConversationKey } from './conversation-messages';
-import { appendDraft } from './draft-text';
+import {
+  EMPTY_DRAFT,
+  appendDraft,
+  mergeMentions,
+  type ComposeDraft,
+} from './draft-text';
 
 export type ConversationComposeIntent =
   | { readonly kind: 'message' }
@@ -55,9 +60,12 @@ export interface ConversationTextSender {
 
 export interface ConversationCompose {
   readonly draft: Signal<string>;
+  /** The members picked for {@link draft}, kept and cleared with it. */
+  readonly mentions: Signal<readonly Mention[]>;
   readonly intent: Signal<ConversationComposeIntent>;
   readonly sending: Signal<boolean>;
   setDraft(draft: string): void;
+  setMentions(mentions: readonly Mention[]): void;
   cancelIntent(): void;
   setTyping(typing: boolean): void;
   submit(
@@ -79,17 +87,17 @@ export interface ConversationComposeSnapshot {
     ConversationComposeIntent,
     { readonly kind: 'message' }
   >;
-  readonly editDraft: string;
+  readonly editDraft: ComposeDraft;
 }
 
 interface ConversationComposePorts {
   readonly key: ConversationKey;
   readonly state: Signal<ConversationState>;
-  readonly initialDraft: string;
+  readonly initialDraft: ComposeDraft;
   readonly initialSnapshot?: ConversationComposeSnapshot;
-  persistDraft(draft: string): void;
+  persistDraft(draft: ComposeDraft): void;
   /** Put an unsent message back once this handle is retired: into a newer live one, or storage. */
-  putBackRetired(unsent: string): void;
+  putBackRetired(unsent: ComposeDraft): void;
   persistSnapshot(snapshot: ConversationComposeSnapshot | null): void;
   setTyping(typing: boolean): void;
   send(request: ConversationTextSendRequest): ConversationTextSendOperation;
@@ -109,6 +117,11 @@ const MESSAGE_INTENT: ConversationComposeIntent = Object.freeze({
 export class ConversationComposeController {
   private readonly messageDraftState;
   private readonly editDraftState;
+  private readonly currentDraft = computed(() =>
+    this.intentState().kind === 'edit'
+      ? this.editDraftState()
+      : this.messageDraftState(),
+  );
   private readonly intentState;
   private readonly sendingState = signal(false);
   private revision = 0;
@@ -117,15 +130,20 @@ export class ConversationComposeController {
 
   constructor(private readonly ports: ConversationComposePorts) {
     this.messageDraftState = signal(ports.initialDraft);
-    this.editDraftState = signal(ports.initialSnapshot?.editDraft ?? '');
+    this.editDraftState = signal(
+      ports.initialSnapshot?.editDraft ?? EMPTY_DRAFT,
+    );
     this.intentState = signal<ConversationComposeIntent>(
       ports.initialSnapshot?.intent ?? MESSAGE_INTENT,
     );
     this.compose = Object.freeze({
-      draft: this.currentDraft(),
+      draft: computed(() => this.currentDraft().text),
+      mentions: computed(() => this.currentDraft().mentions),
       intent: this.intentState.asReadonly(),
       sending: this.sendingState.asReadonly(),
       setDraft: (draft: string) => this.setDraft(draft),
+      setMentions: (mentions: readonly Mention[]) =>
+        this.writeDraft({ ...this.currentDraft(), mentions }),
       cancelIntent: () => this.cancelIntent(),
       setTyping: (typing: boolean) => this.ports.setTyping(typing),
       submit: (mentions: readonly Mention[] = []) => this.submit(mentions),
@@ -142,9 +160,13 @@ export class ConversationComposeController {
     this.setTarget('reply', eventId);
   }
 
-  beginEdit(eventId: string, draft = ''): void {
+  beginEdit(
+    eventId: string,
+    text = '',
+    mentions: readonly Mention[] = [],
+  ): void {
     if (!eventId) return;
-    this.editDraftState.set(draft);
+    this.editDraftState.set({ text, mentions });
     this.setTarget('edit', eventId);
   }
 
@@ -153,30 +175,41 @@ export class ConversationComposeController {
    * Not a user edit, so it leaves {@link revision} alone: a send in flight still settles as
    * it would have.
    */
-  keepMessageDraft(text: string): void {
-    this.writeMessageDraft(appendDraft(this.messageDraftState(), text));
+  keepMessageDraft(text: string, mentions: readonly Mention[] = []): void {
+    const draft = this.messageDraftState();
+    this.writeMessageDraft({
+      text: appendDraft(draft.text, text),
+      mentions: mergeMentions(draft.mentions, mentions),
+    });
   }
 
   /** Put a message nothing sent back in front of the message draft. Not a user edit either. */
-  putBack(unsent: string): void {
-    this.writeMessageDraft(appendDraft(unsent, this.messageDraftState()));
+  putBack(unsent: ComposeDraft): void {
+    const draft = this.messageDraftState();
+    this.writeMessageDraft({
+      text: appendDraft(unsent.text, draft.text),
+      mentions: mergeMentions(unsent.mentions, draft.mentions),
+    });
   }
 
-  private writeMessageDraft(draft: string): void {
-    this.messageDraftState.set(draft);
-    this.ports.persistDraft(draft);
-  }
-
-  private setDraft(draft: string): void {
-    if (this.compose.draft() === draft) return;
-    this.revision += 1;
+  private writeDraft(draft: ComposeDraft): void {
     if (this.intentState().kind === 'edit') {
       this.editDraftState.set(draft);
       this.persistSnapshot();
     } else {
-      this.messageDraftState.set(draft);
-      this.ports.persistDraft(draft);
+      this.writeMessageDraft(draft);
     }
+  }
+
+  private writeMessageDraft(draft: ComposeDraft): void {
+    this.messageDraftState.set(draft);
+    this.ports.persistDraft(draft);
+  }
+
+  private setDraft(text: string): void {
+    if (this.compose.draft() === text) return;
+    this.revision += 1;
+    this.writeDraft({ ...this.currentDraft(), text });
   }
 
   private setTarget(kind: 'reply' | 'edit', eventId: string): void {
@@ -191,8 +224,20 @@ export class ConversationComposeController {
     this.finishIntent();
   }
 
+  /**
+   * End the reply or edit that was sent, unless another has begun since. Text typed since goes on
+   * as a new message; in an edit it is part of that message, so the edit stays open.
+   */
+  private finishSent(sent: ConversationComposeIntent, draft: string): void {
+    if (this.intentState() !== sent) return;
+    if (sent.kind === 'edit' && this.editDraftState().text !== draft) {
+      return;
+    }
+    this.finishIntent();
+  }
+
   private finishIntent(): void {
-    this.editDraftState.set('');
+    this.editDraftState.set(EMPTY_DRAFT);
     this.intentState.set(MESSAGE_INTENT);
     this.ports.persistSnapshot(null);
   }
@@ -203,14 +248,6 @@ export class ConversationComposeController {
       intent.kind === 'message'
         ? null
         : Object.freeze({ intent, editDraft: this.editDraftState() }),
-    );
-  }
-
-  private currentDraft(): Signal<string> {
-    return computed(() =>
-      this.intentState().kind === 'edit'
-        ? this.editDraftState()
-        : this.messageDraftState(),
     );
   }
 
@@ -240,7 +277,7 @@ export class ConversationComposeController {
       });
       this.sendingState.set(true);
       // The text leaves the draft now; until it is on the server the sender keeps it by txn id.
-      if (intent.kind !== 'edit') this.writeMessageDraft('');
+      if (intent.kind !== 'edit') this.writeMessageDraft(EMPTY_DRAFT);
       let settled = false;
 
       return new Observable<ConversationTextSendOutcome>((subscriber) => {
@@ -255,17 +292,17 @@ export class ConversationComposeController {
               settled = true;
               if (outcome.kind === 'failed') {
                 // Its failed echo holds the text and the reply now, not this draft.
-                if (this.revision === revision) this.finishIntent();
+                this.finishSent(intent, draft);
                 subscriber.next(this.rejected('send-rejected', true));
               } else if (outcome.kind !== 'rejected') {
-                if (this.revision === revision) this.finishIntent();
+                this.finishSent(intent, draft);
                 subscriber.next(
                   outcome.kind === 'queued'
                     ? outcome
                     : { kind: 'sent', eventId: outcome.eventId },
                 );
               } else {
-                this.restore(draft, intent, revision);
+                this.restore({ text: draft, mentions }, intent, revision);
                 subscriber.next(
                   this.rejected('send-rejected', outcome.retryable),
                 );
@@ -281,7 +318,7 @@ export class ConversationComposeController {
           });
         return () => {
           if (!settled && operation.cancel()) {
-            this.restore(draft, intent, revision);
+            this.restore({ text: draft, mentions }, intent, revision);
           }
           delivery.unsubscribe();
         };
@@ -303,8 +340,11 @@ export class ConversationComposeController {
         return of(this.rejected('empty-draft', false));
       }
       const keep = () => {
-        if (this.ports.state() === 'retired') this.ports.putBackRetired(body);
-        else this.keepMessageDraft(body);
+        if (this.ports.state() === 'retired') {
+          this.ports.putBackRetired({ text: body, mentions });
+        } else {
+          this.keepMessageDraft(body, mentions);
+        }
       };
       if (this.ports.state() !== 'focused') {
         keep();
@@ -359,7 +399,7 @@ export class ConversationComposeController {
   }
 
   private restore(
-    draft: string,
+    draft: ComposeDraft,
     intent: ConversationComposeIntent,
     revision: number,
   ): void {

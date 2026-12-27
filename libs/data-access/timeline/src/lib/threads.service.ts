@@ -71,6 +71,7 @@ import { keepWhileWaiting } from './waiting-draft';
 import { ThreadSummariesProjection } from './thread-summaries-projection';
 import {
   editMessageContent,
+  renderEdit,
   renderMarkdown,
   whenMarkdownReady,
   slashCommandContent,
@@ -595,7 +596,9 @@ export class ThreadsService {
         // Ensure a local Thread exists (fetching the root if needed) *before*
         // sending, so the threaded echo has a home; a fetch failure aborts the send.
         return this.ensureThread(client, room, threadId).pipe(
-          switchMap(() => this.sendText(client, room, threadId, content, text)),
+          switchMap(() =>
+            this.sendText(client, room, threadId, content, text, mentions),
+          ),
         );
       }),
       map(() => void 0),
@@ -624,12 +627,13 @@ export class ThreadsService {
             : from(requestRoomEvent(client, roomId, messageId))
         ).pipe(
           switchMap((edited) => {
+            const original = editedContent(edited);
             const content = editMessageContent(
               messageId,
               text,
-              renderMarkdown(text, this.packs.emoticons()),
+              renderEdit(text, original, this.packs.emoticons()),
               mentions,
-              editedContent(edited),
+              original,
             );
             const txnId = client.makeTxnId();
             return from(
@@ -669,7 +673,7 @@ export class ThreadsService {
           mentions,
           this.packs.emoticons(),
         );
-        return this.sendText(client, room, threadId, content, text);
+        return this.sendText(client, room, threadId, content, text, mentions);
       }),
       map(() => void 0),
     );
@@ -682,6 +686,7 @@ export class ThreadsService {
     threadId: string,
     content: object,
     body: string,
+    mentions: Mention[],
   ): Observable<unknown> {
     const txnId = client.makeTxnId();
     return from(
@@ -692,7 +697,7 @@ export class ThreadsService {
           this.drafts,
           threadDraftKey(client.getUserId(), threadId),
           room.getEventForTxnId(txnId),
-          body,
+          mentions.length > 0 ? { body, mentions } : body,
           this.matrix.keepsDraftsOf(client.getUserId()),
         )
           ? of(undefined)

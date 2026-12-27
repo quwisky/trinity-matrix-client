@@ -127,11 +127,13 @@ export function focusedAttachments(focused: Focused): ConversationAttachments {
 export function focusedCompose(focused: Focused): ConversationCompose {
   return {
     draft: computed(() => focused()?.compose.draft() ?? ''),
+    mentions: computed(() => focused()?.compose.mentions() ?? []),
     intent: computed(
       () => focused()?.compose.intent() ?? ({ kind: 'message' } as const),
     ),
     sending: computed(() => focused()?.compose.sending() ?? false),
     setDraft: (draft) => focused()?.compose.setDraft(draft),
+    setMentions: (mentions) => focused()?.compose.setMentions(mentions),
     cancelIntent: () => focused()?.compose.cancelIntent(),
     setTyping: (typing) => focused()?.compose.setTyping(typing),
     submit: (mentions) =>
@@ -159,10 +161,10 @@ export function focusedCompose(focused: Focused): ConversationCompose {
 
 export function focusedMedia(focused: Focused): ConversationMedia {
   return {
-    send: (media, caption) =>
+    send: (media, caption, mentions) =>
       defer(
         () =>
-          focused()?.media.send(media, caption) ??
+          focused()?.media.send(media, caption, mentions) ??
           of({
             kind: 'rejected' as const,
             failure: 'conversation-unavailable' as const,
