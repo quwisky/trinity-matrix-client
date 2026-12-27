@@ -149,17 +149,14 @@ export class PushService {
   });
   readonly runtimeStatus = this._runtimeStatus.asReadonly();
   /**
-   * Who shows a notification while the app is in the background. On Android, once every
-   * account's pusher carries this device's token, `push`: TrinityMessagingService renders
-   * background and closed-app pushes itself, so the running app must not show a second
-   * notification for the same message. Everywhere else (iOS, web, desktop, and Android
-   * before registration succeeds or after it fails or is torn down) `app`.
+   * Who shows a notification while the app is in the background. On a phone, once every
+   * account's pusher carries this device's token, `push`: the native side renders background
+   * and closed-app pushes itself, so an app still running there (iOS keeps it alive during a
+   * call) must not show a second notification for the same message. Everywhere else (web,
+   * desktop, and a phone before registration succeeds or after it fails or is torn down) `app`.
    */
   readonly backgroundDelivery = computed<'app' | 'push'>(() =>
-    this.nativePush.platform === 'android' &&
-    this._runtimeStatus().status === 'available'
-      ? 'push'
-      : 'app',
+    this._runtimeStatus().status === 'available' ? 'push' : 'app',
   );
 
   /**
@@ -168,8 +165,7 @@ export class PushService {
    */
   backgroundDeliveryFor(userId: string): 'app' | 'push' {
     const client = this.matrix.clientFor(userId);
-    return this.nativePush.platform === 'android' &&
-      this.currentPushkey !== null &&
+    return this.currentPushkey !== null &&
       client !== null &&
       this.applied.get(client) === this.currentPushkey
       ? 'push'
@@ -178,7 +174,8 @@ export class PushService {
 
   /**
    * Whether the app's own sync is what notifies while it is in the background: on Android
-   * until push delivers there. iOS is suspended in the background and always relies on push.
+   * until push delivers there. iOS suspends the app in the background, except during a call,
+   * and always relies on push.
    */
   readonly notifiesFromBackgroundSync = computed(
     () =>
@@ -573,9 +570,7 @@ export class PushService {
         : null;
 
     return {
-      ...(userId && this.matrix.accountIds().includes(userId)
-        ? { accountId: userId }
-        : {}),
+      ...(userId ? { accountId: userId } : {}),
       ...(roomId ? { roomId } : {}),
       ...(eventId ? { eventId } : {}),
     };

@@ -65,6 +65,44 @@ describe('IndexedDbMentionStore rows', () => {
     ]);
   });
 
+  it('moves rows dated in the future to now with the next mention, losing none', async () => {
+    const later = NOW + 5 * MENTION_MAX_AGE_MS;
+    await store.put('a', mention('$ahead', later), later);
+    await store.put('b', mention('$other', later), later);
+
+    await store.put('a', mention('$first', NOW - 5), NOW);
+    await store.put('a', mention('$second', NOW + 10), NOW + 10);
+
+    const rows = await store.page('a', null, 10, NOW + 10);
+    expect(rows.map(({ eventId, ts }) => [eventId, ts])).toEqual([
+      ['$second', NOW + 10],
+      ['$ahead', NOW],
+      ['$first', NOW - 5],
+    ]);
+    expect(await store.count('b')).toBe(1);
+  });
+
+  it.each([
+    ['an hour', 60 * 60 * 1000],
+    ['days', 5 * 24 * 60 * 60 * 1000],
+  ])(
+    'keeps the dates of its rows while the device clock is %s behind',
+    async (_name, behind) => {
+      await store.put('a', mention('$older', NOW - 20), NOW - 20);
+      await store.put('a', mention('$newer', NOW - 10), NOW - 10);
+
+      // Sent just now, so dated after this clock: the recorder stores the clock's time.
+      const clock = NOW - behind;
+      await store.put('a', mention('$arrived', clock), clock);
+
+      expect(await store.page('a', null, 10, NOW)).toEqual([
+        mention('$newer', NOW - 10),
+        mention('$older', NOW - 20),
+        mention('$arrived', clock),
+      ]);
+    },
+  );
+
   it('keeps each account’s rows apart', async () => {
     await store.put('a', mention('$1', NOW - 2), NOW);
     await store.put('a', mention('$2', NOW - 1), NOW);

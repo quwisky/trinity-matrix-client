@@ -12,12 +12,15 @@ export function signalChanges<T>(
   injector: Injector,
 ): Observable<T> {
   return new Observable<T>((subscriber) => {
-    const ref = effect(
-      () => {
-        const value = read();
-        untracked(() => subscriber.next(value));
-      },
-      { injector },
+    // Untracked: Angular refuses to create an effect while a computed or an effect runs.
+    const ref = untracked(() =>
+      effect(
+        () => {
+          const value = read();
+          untracked(() => subscriber.next(value));
+        },
+        { injector },
+      ),
     );
     return () => ref.destroy();
   });

@@ -225,6 +225,7 @@ function setup(
     clients.set(accounts[0] ?? ME, opts.realClient as never);
   }
   const accountIds = signal<readonly string[]>(accounts);
+  const clientStarted = new Subject<string>();
   const store = new FakeMentionStore();
   const lifecycle = new Subject<{ kind: 'active' | 'background' }>();
   TestBed.resetTestingModule();
@@ -241,6 +242,7 @@ function setup(
         provide: MatrixClientService,
         useValue: {
           accountIds: accountIds.asReadonly(),
+          clientStarted,
           clientFor: (id: string) => clients.get(id) ?? null,
         },
       },
@@ -266,6 +268,14 @@ function setup(
     lifecycle,
     clients,
     accountIds,
+    /** A client going live, before Angular next runs its effects. */
+    startClient: (id: string): FakeClient => {
+      const started = fakeClient(id);
+      clients.set(id, started);
+      accountIds.update((ids) => [...new Set([...ids, id])]);
+      clientStarted.next(id);
+      return started;
+    },
     run,
     client: clients.get(accounts[0] ?? ME) as FakeClient,
     prefs: TestBed.inject(MentionInboxPreferences),
@@ -295,6 +305,39 @@ describe('MentionIndexService', () => {
       'roomId',
       'ts',
     ]);
+  });
+
+  it('dates a mention from the future by when it arrived', async () => {
+    const { client, store, run } = setup();
+    await run();
+    const before = Date.now();
+
+    client.live(message('$ahead', { origin_server_ts: before + 1e9 }));
+    await flush();
+
+    const [row] = store.rows(ME);
+    expect(row.ts).toBeGreaterThanOrEqual(before);
+    expect(row.ts).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('records a mention that arrives before Angular runs its effects', async () => {
+    const { store, run, startClient } = setup({ accounts: [] });
+    await run();
+
+    startClient(ME).live(message('$while-closed'));
+    await flush();
+
+    expect(store.rows(ME).map((row) => row.eventId)).toEqual(['$while-closed']);
+  });
+
+  it('attaches nothing to a client that starts while the record is off', async () => {
+    const { run, startClient } = setup({
+      accounts: [],
+      stored: { [KEEP]: false },
+    });
+    await run();
+
+    expect(startClient(ME).bound(RoomEvent.Timeline)).toBe(0);
   });
 
   it('has no age or sync-state gate on a live event after replay', async () => {
@@ -1171,7 +1214,6 @@ describe('MentionIndexService', () => {
   it('records mentions after a forget whatever time they carry', async () => {
     const { client, store, run, service } = setup();
     await run();
-    // Nothing caps a sender's timestamp.
     client.live(message('$future', { origin_server_ts: TS + 1_000_000 }));
     await flush();
 

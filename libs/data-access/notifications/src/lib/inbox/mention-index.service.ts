@@ -89,7 +89,7 @@ export class MentionIndexService {
 
   constructor() {
     effect(() => {
-      const accountIds = this.recording() ? this.matrix.accountIds() : [];
+      const accountIds = this.accountsToRecord();
       untracked(() => this.reconcile(accountIds));
     });
   }
@@ -108,8 +108,12 @@ export class MentionIndexService {
       const resumed = this.lifecycle.events
         .pipe(filter((event) => event.kind === 'active'))
         .subscribe(() => this.stopped.set(false));
+      const clientStarted = this.matrix.clientStarted.subscribe(() =>
+        this.reconcile(this.accountsToRecord()),
+      );
       return () => {
         resumed.unsubscribe();
+        clientStarted.unsubscribe();
         if (this.session === session) {
           this.halt();
         }
@@ -172,7 +176,7 @@ export class MentionIndexService {
     }
     this.started.set(true);
     // A stop and this start can fall between two effect runs, which then see no change.
-    this.reconcile(this.recording() ? this.matrix.accountIds() : []);
+    this.reconcile(this.accountsToRecord());
     if (this.preferences.recordDeclined() || this.deleteFailedState()) {
       // Also how a delete that failed earlier is retried; `deleteFailed` reports this one.
       await this.wipe().catch(() => undefined);
@@ -253,6 +257,10 @@ export class MentionIndexService {
       () => undefined,
     );
     return result;
+  }
+
+  private accountsToRecord(): readonly string[] {
+    return this.recording() ? this.matrix.accountIds() : [];
   }
 
   private reconcile(accountIds: readonly string[]): void {
@@ -350,7 +358,8 @@ export class MentionIndexService {
     const record: MentionRecord = {
       eventId: event.getId() ?? '',
       roomId: event.getRoomId() ?? '',
-      ts: event.getTs(),
+      // The sender's server chose the time: one in the future would top the inbox and never expire.
+      ts: Math.min(event.getTs(), Date.now()),
     };
     const session = this.session;
     void this.enqueue(() =>

@@ -224,6 +224,7 @@ describe('RoomsPage mixed-account view', () => {
         MockProvider(QuickSwitcherService),
         MockProvider(AccountRuntimeService, {
           activeAccountId: activeUserId.asReadonly(),
+          restoringAccountIds: signal<ReadonlySet<string>>(new Set()),
           switchActiveAccount: switchAccount,
         }),
         MockProvider(TrnSurfaceService),

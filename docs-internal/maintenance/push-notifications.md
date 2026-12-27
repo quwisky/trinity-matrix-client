@@ -32,7 +32,10 @@ room row applies the operation to its contributing accounts and reports a mixed
 result when their modes differ.
 
 Account toggles map to predefined rule aliases, because homeservers can expose
-both legacy and current intentional-mention rules. Keyword rules address their
+both legacy and current intentional-mention rules. A toggle reads on only when its rule
+is enabled and its actions notify, because other clients can silence a rule by emptying
+its actions; switching such a toggle on writes the spec's predefined actions back.
+Keyword rules address their
 rule ID, preserve server-defined rules, and reject `*` and `?`: those characters
 would create a cross-client wildcard notification rule rather than a literal
 keyword.
@@ -79,6 +82,9 @@ and the web adapter uses the browser or controlling service worker. A host resul
 can be unavailable, denied, timed out, or failed without changing Matrix read
 state or Workspace ownership.
 
+A notification shown by the service worker outlives the page. It carries the URL Angular's worker
+opens when no window is left: the room at the message, or the room list for an invitation.
+
 Application Runtime therefore displays Room-rule and presentation health separately. A failed
 Room-rule projection means its last known setting may be stale, not that alerts stopped. A denied
 permission is disabled and an unsupported host is expected. A browser permission nobody decided is
@@ -93,6 +99,20 @@ forwards it to Workspace. Workspace performs the account switch and room-ready
 transition, repairs an unavailable room to a safe destination, and projects the
 location. Do not derive activation authority from a Room component, route
 parameter, or shell store.
+
+An inactive account restores in the background after a start, so a tap that starts Trinity can name
+an account that is not live yet. `NotificationSessionService` holds the tap until that account has
+restored. When the restore fails, or the account is not on this device, the tap reports that the
+message could not be opened; it never opens the room as another account. A push that names no
+account opens only when there is a single one.
+
+A click on a web notification with no window left starts Trinity at a URL instead. Workspace waits
+for the account in it in the same way, on a reload or a shared address too, and gives up when the
+person opens something else meanwhile, Settings over the rooms included.
+
+A room the account is only invited to can't be opened, so its tap shows the room list. When the
+cache does not hold the tapped room yet, the tap waits up to ten seconds for the first sync to tell.
+A waiting tap is dropped once the person has opened something else.
 
 ### Reaction notifications while connected
 
@@ -704,13 +724,23 @@ does not refresh again. These are the results, shared by both renderers through 
 | Entry with no token (signed-out OAuth account) | none                                                                        | "Open Trinity to read this message", no read                                            |
 | Before first unlock (iOS)                      | none                                                                        | The gateway's alert as delivered: the keychain can't be read yet                        |
 
-**Who presents in the background.** Once an account's Android pusher carries the device
+**Who presents in the background.** Once an account's pusher carries the device
 token, `PushService.backgroundDeliveryFor(userId)` is `push` for it, and the notification
 policy stops the running app presenting that account's message notifications while the page
 is hidden (`document.visibilityState === 'hidden'`, not merely unfocused), so
-`TrinityMessagingService` is the only source. An account whose homeserver refused or dropped
-its pusher stays with the app. Opted-in reaction notifications are exempt, because no push carries
-them. A visible app, and iOS, web and desktop, present as before.
+`TrinityMessagingService`, or the iOS extension while a call keeps the app running, is the
+only source. An account whose homeserver refused or dropped
+its pusher stays with the app. So does a message whose ciphertext the rules do not notify for, such
+as a mention in an encrypted "mentions only" room: the server pushed nothing, and only the decrypted
+text notifies. What counts is the page as the message arrived, not as it decrypts. Opted-in reaction notifications are exempt, because no push carries
+them. A visible app, and web and desktop, present as before.
+
+**On the return to the foreground** the first sync brings what push already showed. The app
+raises no second notification for a message or invitation in that batch when it was sent
+before the return, the account's pusher carries the token, and the rules notify for the event
+as it arrived. An encrypted message is judged on its ciphertext, as the server judged it, so a
+mention only the device can read still notifies. A push that never arrived leaves only the
+unread badge.
 
 **Opening a room** clears that account's delivered notifications for it:
 `NotificationSessionService` calls `PushHandoff.clearRoom` once each time a room becomes the

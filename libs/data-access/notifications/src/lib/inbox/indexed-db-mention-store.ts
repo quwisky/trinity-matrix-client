@@ -94,8 +94,17 @@ export class IndexedDbMentionStore implements MentionIndexStore {
         const rows = await request<StoredMention[]>(
           store.index(BY_TIME).getAll(accountTimes(accountId)),
         );
-        for (const eventId of rowsPastLimits(rows, now)) {
-          store.delete([accountId, eventId]);
+        const removed = new Set(rowsPastLimits(rows, now));
+        for (const row of rows) {
+          if (removed.has(row.eventId)) {
+            store.delete([accountId, row.eventId]);
+          } else if (row.ts > now && record.ts < now) {
+            // Earlier versions stored a sender's date as it came. Only a mention dated before now
+            // speaks for this clock: one dated `now` may have been cut to a clock that is behind.
+            // shortcut: an old mention that arrives late passes on such a clock too, and moves the
+            // rows it has not reached yet; compare with the server's time if that is seen.
+            store.put({ ...row, ts: now });
+          }
         }
       } catch (error) {
         // The put's own failure (quota) aborts the transaction; the later request only

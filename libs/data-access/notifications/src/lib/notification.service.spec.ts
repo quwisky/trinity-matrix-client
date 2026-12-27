@@ -144,6 +144,7 @@ function setup(
   const accountIds = signal<readonly string[]>(accounts);
   const activeUserId = signal<string | null>(active);
   const timeline = { openRoomId: null as string | null };
+  const page = { hidden: opts.hidden ?? false };
   // Whether the whole room list has arrived from the homeserver.
   const synced = { current: true };
   TestBed.configureTestingModule({
@@ -171,7 +172,7 @@ function setup(
         useValue: {
           snapshot: () => ({
             foreground: typeof document !== 'undefined' && document.hasFocus(),
-            hidden: opts.hidden ?? false,
+            hidden: page.hidden,
             conversation: timeline.openRoomId
               ? {
                   accountId: activeUserId() ?? '',
@@ -231,6 +232,7 @@ function setup(
     // connect() and flush the reconcile effect via ApplicationRef.tick().
     accountIds,
     timeline,
+    page,
     synced,
     activations,
     health,
@@ -536,7 +538,7 @@ describe('NotificationService', () => {
     });
   });
 
-  describe('once Android push owns the background', () => {
+  describe('once push owns the background', () => {
     it('leaves a hidden-page message to the native push renderer', () => {
       const { svc, client } = setup({
         backgroundDelivery: 'push',
@@ -562,6 +564,66 @@ describe('NotificationService', () => {
       expect(MockNotification.instances).toHaveLength(1);
     });
 
+    // Both hosts that run hidden with push: Android, and an iPhone during a call.
+    it.each([
+      ['notifies a mention the server could not read', false, 1],
+      ['leaves a message the server did push to push', true, 0],
+    ])(
+      '%s in an encrypted room',
+      async (_name, notifiesAsArrived, notifications) => {
+        const { svc, client } = setup({
+          backgroundDelivery: 'push',
+          hidden: true,
+        });
+        client.getPushActionsForEvent = vi.fn(
+          (_event?: unknown, decrypted?: boolean) => ({
+            notify: decrypted === true || notifiesAsArrived,
+            tweaks: {},
+          }),
+        );
+        svc.connect();
+
+        timelineHandler(client)(
+          event({ encrypted: true }),
+          room,
+          false,
+          false,
+          live,
+        );
+        decryptedHandler(client)(event({ decrypted: true }));
+        await authenticityChecked();
+
+        expect(MockNotification.instances).toHaveLength(notifications);
+      },
+    );
+
+    it.each([
+      ['hidden, for push, is not repeated once the page is back', true, 0],
+      ['on screen is still notified once the page is hidden', false, 1],
+    ])(
+      'an encrypted message that arrived %s',
+      async (_name, hiddenAtArrival, notifications) => {
+        const { svc, client, page } = setup({
+          backgroundDelivery: 'push',
+          hidden: hiddenAtArrival,
+        });
+        svc.connect();
+
+        timelineHandler(client)(
+          event({ encrypted: true }),
+          room,
+          false,
+          false,
+          live,
+        );
+        page.hidden = !hiddenAtArrival;
+        decryptedHandler(client)(event({ decrypted: true }));
+        await authenticityChecked();
+
+        expect(MockNotification.instances).toHaveLength(notifications);
+      },
+    );
+
     it('keeps notifying while hidden when push is not registered', () => {
       const { svc, client } = setup({
         backgroundDelivery: 'app',
@@ -570,6 +632,75 @@ describe('NotificationService', () => {
       svc.connect();
 
       timelineHandler(client)(event(), room, false, false, live);
+
+      expect(MockNotification.instances).toHaveLength(1);
+    });
+  });
+
+  describe('messages from while the app was away on a phone', () => {
+    const SECOND = 1_000;
+
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function returned(backgroundDelivery: 'app' | 'push' = 'push') {
+      const run = setup({ backgroundDelivery });
+      run.svc.connect();
+      vi.advanceTimersByTime(60 * SECOND);
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(SECOND);
+      return {
+        ...run,
+        sync: () =>
+          syncHandler(run.client)(SyncState.Syncing, SyncState.Syncing),
+        deliver: (over: Parameters<typeof event>[0]): void =>
+          timelineHandler(run.client)(event(over), room, false, false, live),
+      };
+    }
+
+    it('are not notified again, encrypted or not', () => {
+      const { client, sync, deliver } = returned();
+
+      deliver({ id: '$plain', age: 30 * SECOND });
+      deliver({ id: '$secret', age: 30 * SECOND, encrypted: true });
+      sync();
+      decryptedHandler(client)(event({ id: '$secret', decrypted: true }));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('are notified when push does not deliver for the account', () => {
+      const { deliver } = returned('app');
+
+      deliver({ age: 30 * SECOND });
+
+      expect(MockNotification.instances).toHaveLength(1);
+    });
+
+    it('do not silence one sent after the return, or in a later batch', () => {
+      const { sync, deliver } = returned();
+
+      deliver({ id: '$after', age: 0 });
+      expect(MockNotification.instances).toHaveLength(1);
+
+      sync();
+      deliver({ id: '$slow-federated', age: 30 * SECOND });
+      expect(MockNotification.instances).toHaveLength(2);
+    });
+
+    it('notify a mention the server could not read, so raised no push for', async () => {
+      const { client, deliver } = returned();
+      // The rules match the mention only once the decrypted text is scored.
+      client.getPushActionsForEvent = vi.fn(
+        (_event?: unknown, decrypted?: boolean) => ({
+          notify: decrypted === true,
+          tweaks: {},
+        }),
+      );
+
+      deliver({ age: 30 * SECOND, encrypted: true });
+      decryptedHandler(client)(event({ decrypted: true }));
+      await vi.advanceTimersByTimeAsync(0);
 
       expect(MockNotification.instances).toHaveLength(1);
     });
@@ -1788,6 +1919,28 @@ describe('NotificationService', () => {
       expect(MockNotification.instances).toHaveLength(0);
     });
 
+    it('stays quiet for one push already showed while the app was away', () => {
+      vi.useFakeTimers();
+      try {
+        const { svc, client } = setup({ backgroundDelivery: 'push' });
+        svc.connect();
+        client.getRoom.mockReturnValue(invited() as never);
+        vi.advanceTimersByTime(60_000);
+        document.dispatchEvent(new Event('visibilitychange'));
+
+        const call = client.on.mock.calls.find(
+          (c) => c[0] === ClientEvent.Event,
+        );
+        (call?.[1] as (event: MatrixEvent) => void)(
+          member('invite', { unsigned: { age: 30_000 } }),
+        );
+
+        expect(MockNotification.instances).toHaveLength(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('stays quiet when the rule is off', () => {
       const { receive, client } = start();
       client.getPushActionsForEvent.mockReturnValue({
@@ -2317,11 +2470,11 @@ describe('NotificationService', () => {
       expect(showNotification).toHaveBeenCalledWith('Alice · General', {
         body: 'hello there',
         tag: '@me:hs !r:hs',
-        data: {
+        data: expect.objectContaining({
           accountId: '@me:hs',
           roomId: '!r:hs',
           eventId: '$event',
-        },
+        }),
         // Sound is on unless the account says otherwise, so the default is audible.
         silent: false,
       });

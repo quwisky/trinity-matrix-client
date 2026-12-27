@@ -57,6 +57,15 @@ describe('parseNotificationsPage', () => {
     expect(page.entries.map((e) => e.ts)).toEqual([3, 9]);
   });
 
+  it('dates an event from the future by when the server received it', () => {
+    const page = parseNotificationsPage({
+      notifications: [
+        good('$a', { ts: 9, event: { event_id: '$a', origin_server_ts: 99 } }),
+      ],
+    });
+    expect(page.entries[0].ts).toBe(9);
+  });
+
   it('caps a page at 500 entries', () => {
     const notifications = Array.from({ length: 600 }, (_, i) => good(`$e${i}`));
     expect(parseNotificationsPage({ notifications }).entries).toHaveLength(500);

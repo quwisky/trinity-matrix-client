@@ -1,7 +1,10 @@
 import { signal } from '@angular/core';
+import { liveConsumers } from '@trinity/testing';
 import { TestBed } from '@angular/core/testing';
+import { NavigationEnd, Router, type Event } from '@angular/router';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnToastService } from '@trinity/components/overlay';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import {
   AppLockService,
   type AppLockStatus,
@@ -13,6 +16,7 @@ import {
   NotificationService,
   PushHandoffService,
   invitationEventId,
+  type NativePushActivation,
   type NativePushLifetimeEvent,
   type NotificationRuntimeEvent,
 } from '@trinity/data-access/notifications';
@@ -82,7 +86,11 @@ describe('NotificationSessionService', () => {
     options: {
       status?: AppLockStatus;
       text?: NotificationText;
-      membership?: string;
+      /** The account's own membership in the tapped room; null while its cache lacks the room. */
+      membership?: string | null;
+      /** The accounts with a live client. */
+      live?: readonly string[];
+      restoring?: readonly string[];
       writeNotificationText?: (mode: NotificationText) => Observable<void>;
       notificationTextLost?: Observable<void>;
       beforeRun?: (
@@ -101,11 +109,23 @@ describe('NotificationSessionService', () => {
         ((_mode: NotificationText): Observable<void> => of(void 0)),
     );
     const clearDelivered = vi.fn((): Observable<void> => of(void 0));
+    const view = signal({});
+    const committed = { inApp: false };
+    const routes = new Subject<Event>();
+    const surfaceOpened = new Subject<unknown>();
+    const live = signal(options.live ?? ['@me:hs']);
+    const restoring = signal<ReadonlySet<string>>(new Set(options.restoring));
+    const room = {
+      membership:
+        options.membership === undefined ? 'join' : options.membership,
+    };
+    const serverSynced = signal(false);
     const focused = signal<FocusedConversation | null>(null);
     const navigate = vi.fn((_intent: unknown) =>
       of({ kind: 'ready' as const }),
     );
     const report = vi.fn();
+    const incident = vi.fn();
     const clearRoom = vi.fn(
       (_userId: string, _roomId: string): Observable<void> => of(void 0),
     );
@@ -119,12 +139,20 @@ describe('NotificationSessionService', () => {
         provideI18nTesting(),
         NotificationSessionService,
         MockProvider(MatrixClientService, {
-          clientFor: () =>
-            ({
-              getRoom: () => ({
-                getMyMembership: () => options.membership ?? 'join',
-              }),
-            }) as never,
+          accountIds: live,
+          clientFor: (accountId: string) =>
+            live().includes(accountId)
+              ? ({
+                  getRoom: () =>
+                    room.membership
+                      ? { getMyMembership: () => room.membership }
+                      : null,
+                } as never)
+              : null,
+          serverSynced: () => serverSynced(),
+        }),
+        MockProvider(AccountRuntimeService, {
+          restoringAccountIds: restoring,
         }),
         MockProvider(NotificationService, {
           run: () => notifications as never,
@@ -147,8 +175,14 @@ describe('NotificationSessionService', () => {
         }),
         MockProvider(WorkspaceNavigationService, {
           navigate: navigate as never,
+          view: view as never,
+          applicationSurfaceOpened: surfaceOpened,
+          get committedInApp() {
+            return committed.inApp;
+          },
         }),
-        MockProvider(CapabilityHealthService, { report }),
+        MockProvider(Router, { events: routes }),
+        MockProvider(CapabilityHealthService, { report, incident }),
         MockProvider(TrnToastService),
         appLock.provider,
       ],
@@ -159,6 +193,16 @@ describe('NotificationSessionService', () => {
     };
     lifetime = TestBed.inject(NotificationSessionService).run().subscribe();
     TestBed.tick();
+    /**
+     * Workspace commits a view: one the person opened, or the start restoring its own. The
+     * command that asked for it settles in the same turn, before any effect runs.
+     */
+    const commitView = (by: 'person' | 'start', settle?: () => void): void => {
+      committed.inApp = by === 'person';
+      view.set({});
+      settle?.();
+      TestBed.tick();
+    };
     const tap = (roomId: string, eventId = '$e'): void =>
       notifications.next({
         kind: 'activated',
@@ -178,7 +222,14 @@ describe('NotificationSessionService', () => {
       notifications,
       pushes,
       navigate,
+      restoring,
+      room,
+      serverSynced,
       report,
+      incident,
+      commitView,
+      routes,
+      surfaceOpened,
       bringForward,
       tap,
     };
@@ -442,6 +493,199 @@ describe('NotificationSessionService', () => {
     lifecycle.next({ kind: 'active' });
 
     expect(adoptOnResume).toHaveBeenCalledTimes(2);
+  });
+
+  describe('while saved accounts still restore', () => {
+    it('opens a tapped notification once its account has restored', () => {
+      const { navigate, restoring, bringForward, tap } = setup({
+        restoring: ['@me:hs', '@alt:hs'],
+      });
+
+      tap('!r:hs');
+      TestBed.tick();
+      expect(bringForward).toHaveBeenCalledOnce();
+      expect(navigate).not.toHaveBeenCalled();
+
+      restoring.set(new Set(['@alt:hs']));
+      TestBed.tick();
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({
+        kind: 'notification',
+        accountId: '@me:hs',
+        roomId: '!r:hs',
+        eventId: '$e',
+      });
+    });
+
+    it('opens only the latest notification tapped meanwhile', () => {
+      const { navigate, restoring, tap } = setup({ restoring: ['@me:hs'] });
+
+      tap('!a:hs');
+      tap('!b:hs');
+      restoring.set(new Set());
+      TestBed.tick();
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ roomId: '!b:hs' }),
+      );
+    });
+  });
+
+  describe('a tap that waits while the person opens something else', () => {
+    it.each<[string, (h: ReturnType<typeof setup>) => void, number]>([
+      ['is dropped for another room', (h) => h.commitView('person'), 0],
+      [
+        'is dropped for a page outside the rooms',
+        (h) => h.routes.next(new NavigationEnd(2, '/settings', '/settings')),
+        0,
+      ],
+      [
+        'is dropped for a dialog over the rooms',
+        (h) => h.surfaceOpened.next(null),
+        0,
+      ],
+      [
+        'still opens when it was the start that opened its first view',
+        (h) => {
+          h.routes.next(new NavigationEnd(1, '/', '/rooms'));
+          h.commitView('start');
+        },
+        1,
+      ],
+    ])('%s', (_name, meanwhile, opened) => {
+      const h = setup({ restoring: ['@me:hs'] });
+      h.tap('!r:hs');
+      TestBed.tick();
+
+      meanwhile(h);
+      h.restoring.set(new Set());
+      TestBed.tick();
+
+      expect(h.navigate).toHaveBeenCalledTimes(opened);
+      expect(h.incident).not.toHaveBeenCalled();
+    });
+  });
+
+  it('still opens a later tap that waits while an earlier one opens', () => {
+    const h = setup({ live: ['@me:hs', '@alt:hs'], restoring: ['@alt:hs'] });
+    const earlier = new Subject<{ kind: 'ready' }>();
+    h.navigate.mockReturnValueOnce(earlier);
+    h.tap('!a:hs');
+    h.pushes.next({
+      kind: 'activated',
+      destination: { accountId: '@alt:hs', roomId: '!b:hs' },
+    });
+    TestBed.tick();
+
+    h.commitView('person', () => {
+      earlier.next({ kind: 'ready' });
+      earlier.complete();
+    });
+    h.restoring.set(new Set());
+    TestBed.tick();
+
+    expect(h.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ roomId: '!b:hs' }),
+    );
+  });
+
+  it('stops watching for a tap once it opened', () => {
+    const { restoring, tap } = setup();
+    restoring.set(new Set(['@me:hs']));
+    TestBed.tick();
+    const before = liveConsumers(restoring);
+
+    tap('!r:hs');
+    TestBed.tick();
+    expect(liveConsumers(restoring)).toBeGreaterThan(before);
+    restoring.set(new Set());
+    TestBed.tick();
+
+    expect(liveConsumers(restoring)).toBe(before);
+  });
+
+  describe('a tapped push that names no account to open it in', () => {
+    const push = (destination: NativePushActivation) =>
+      ({ kind: 'activated', destination }) as const;
+
+    it('says it could not be opened when its account is not on this device', () => {
+      const { navigate, incident, pushes } = setup();
+
+      pushes.next(push({ accountId: '@gone:hs', roomId: '!r:hs' }));
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(incident).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ code: 'notification-navigation-rejected' }),
+      );
+    });
+
+    it('opens the room when there is only one account', () => {
+      const { navigate, pushes } = setup();
+
+      pushes.next(push({ roomId: '!r:hs' }));
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({
+        kind: 'notification',
+        roomId: '!r:hs',
+      });
+    });
+
+    it.each([
+      ['live', { live: ['@me:hs', '@alt:hs'] }],
+      ['still starting', { restoring: ['@alt:hs'] }],
+    ])(
+      'says it could not be opened when a second account is %s',
+      (_name, accounts) => {
+        const { navigate, incident, pushes } = setup(accounts);
+
+        pushes.next(push({ roomId: '!r:hs' }));
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(incident).toHaveBeenCalledOnce();
+      },
+    );
+  });
+
+  describe('while the tapped room is not known yet', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('shows the invitation once the first sync brought it', () => {
+      const { navigate, room, serverSynced, tap } = setup({ membership: null });
+
+      tap('!r:hs');
+      TestBed.tick();
+      expect(navigate).not.toHaveBeenCalled();
+
+      room.membership = 'invite';
+      serverSynced.set(true);
+      TestBed.tick();
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({
+        kind: 'account',
+        accountId: '@me:hs',
+      });
+    });
+
+    it('opens the room after ten seconds without a sync', () => {
+      vi.useFakeTimers();
+      const { navigate, tap } = setup({ membership: null });
+
+      tap('!r:hs');
+      vi.advanceTimersByTime(9_999);
+      expect(navigate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ kind: 'notification', roomId: '!r:hs' }),
+      );
+    });
+
+    it('opens the room at once when a sync did not bring it', () => {
+      const { navigate, serverSynced, tap } = setup({ membership: null });
+      serverSynced.set(true);
+
+      tap('!r:hs');
+
+      expect(navigate).toHaveBeenCalledOnce();
+    });
   });
 
   describe('while App lock covers the app', () => {

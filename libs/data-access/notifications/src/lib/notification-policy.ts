@@ -24,12 +24,7 @@ export class NotificationPolicy {
     ) {
       return { kind: 'suppress', reason: 'visible-conversation' };
     }
-    // Push delivers messages only; reactions have no push source and always present.
-    if (
-      visibility.hidden &&
-      input.backgroundDelivery === 'push' &&
-      event.kind !== 'reaction'
-    ) {
+    if (input.takenByPush) {
       return { kind: 'suppress', reason: 'push-owns-background' };
     }
     if (!rules.notify) {

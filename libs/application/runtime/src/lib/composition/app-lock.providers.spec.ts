@@ -485,7 +485,7 @@ describe('notification text before App lock has loaded', () => {
       rules: { notify: true, silent: false },
       visibility: { foreground: false, hidden: false, conversation: null },
       duplicate: false,
-      backgroundDelivery: 'app',
+      takenByPush: false,
       translate: TestBed.runInInjectionContext(commonTranslator),
       textMode: port.mode(),
       appName: appLock.appName,

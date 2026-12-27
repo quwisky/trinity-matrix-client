@@ -1,6 +1,7 @@
 import { Location } from '@angular/common';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { Router } from '@angular/router';
 import {
   SwUpdate,
@@ -162,7 +163,7 @@ function setup({
     providers: [
       provideI18nTesting(),
       TrinityApplicationSessionAdapter,
-      MockProvider(Router, { navigate }),
+      MockProvider(Router, { navigate, events: EMPTY }),
       MockProvider(Location, { back: locationBack }),
       MockProvider(BadgeCoordinator, { run: () => EMPTY }),
       MockProvider(NotificationService, {
@@ -250,6 +251,8 @@ function setup({
       }),
       MockProvider(WorkspaceNavigationService, {
         navigate: workspaceNavigate,
+        view: signal({}) as never,
+        applicationSurfaceOpened: EMPTY,
         conversationOverList: conversationOverList.asReadonly(),
         panelOverRoom: panelOverRoom.asReadonly(),
         placement: placement.asReadonly(),
@@ -276,6 +279,10 @@ function setup({
       }),
     ],
   });
+  // Every account a tap names is live and in its room.
+  vi.spyOn(TestBed.inject(MatrixClientService), 'clientFor').mockReturnValue({
+    getRoom: () => ({ getMyMembership: () => 'join' }),
+  } as never);
   return {
     adapter: TestBed.inject(TrinityApplicationSessionAdapter),
     deepLinks,

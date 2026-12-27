@@ -53,7 +53,7 @@ const entry = (event: Raw, read = false, roomId = ROOM): Raw => ({
   event,
   room_id: roomId,
   read,
-  ts: 1,
+  ts: event['origin_server_ts'],
 });
 
 function fakeRoom(overrides: Raw = {}) {

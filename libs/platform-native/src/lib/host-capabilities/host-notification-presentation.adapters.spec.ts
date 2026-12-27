@@ -371,9 +371,46 @@ describe('WebNotificationPresentationAdapter', () => {
       body: request.body,
       tag: request.tag,
       silent: false,
-      data: destination,
+      data: expect.objectContaining(destination),
     });
   });
+
+  // Angular's service worker opens the app only for this data, and only a closed app needs it.
+  it.each([
+    [
+      'the message',
+      '$event:hs',
+      'rooms/IXJvb206aHM?account=%40me%3Ahs&event=%24event%3Ahs',
+    ],
+    [
+      'the room list for an invitation',
+      'invitation !room:hs',
+      'rooms?account=%40me%3Ahs',
+    ],
+  ])(
+    'opens %s when no window is left to handle the click',
+    async (_name, eventId, url) => {
+      const showNotification = vi.fn();
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: {
+          controller: {},
+          ready: Promise.resolve({ showNotification }),
+        },
+      });
+
+      await firstValueFrom(
+        TestBed.inject(WebNotificationPresentationAdapter).present({
+          ...request,
+          destination: { accountId: '@me:hs', roomId: '!room:hs', eventId },
+        }),
+      );
+
+      expect(showNotification.mock.lastCall?.[1].data.onActionClick).toEqual({
+        default: { operation: 'focusLastFocusedOrOpen', url },
+      });
+    },
+  );
 
   it('closes the generic Web Push notification a push left for the message', async () => {
     const generic = { close: vi.fn() };

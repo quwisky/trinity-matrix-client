@@ -42,9 +42,13 @@ import {
   last,
   map,
   of,
+  pairwise,
+  startWith,
   switchMap,
   take,
+  takeUntil,
 } from 'rxjs';
+import { WorkspaceBackService } from './workspace-back.service';
 import { WorkspaceVisitHistoryService } from './workspace-visit-history.service';
 import {
   RECENT_WORKSPACE_SCOPE,
@@ -57,7 +61,10 @@ import {
   workspaceViewOf,
 } from './workspace.models';
 import { WorkspaceTransitionWorkflow } from './workspace-transition.workflow';
-import { WorkspaceLocationAdapter } from './workspace-location.adapter';
+import {
+  WorkspaceLocationAdapter,
+  type WorkspaceLocation,
+} from './workspace-location.adapter';
 import { WorkspaceAvailability } from './workspace-availability';
 import {
   resolveWorkspaceNavigation,
@@ -76,6 +83,7 @@ import type { WorkspacePanel } from './workspace-surface.models';
 @Injectable({ providedIn: 'root' })
 export class WorkspaceNavigationService {
   private readonly accounts = inject(AccountRuntimeService);
+  private readonly back = inject(WorkspaceBackService);
   private readonly workflow = inject(WorkspaceTransitionWorkflow);
   private readonly location = inject(WorkspaceLocationAdapter);
   private readonly conversations = inject(ConversationRuntime);
@@ -160,11 +168,35 @@ export class WorkspaceNavigationService {
     this.compact() ? this.view().pane : 'split',
   );
 
+  /**
+   * Emits when an application surface such as Settings opens over the rooms after subscribing.
+   * One already open doesn't count, nor does one that is a page of its own, as at a start there.
+   */
+  readonly applicationSurfaceOpened: Observable<unknown> = defer(() => {
+    const open = () => this.back.activeSurface()?.layer === 'application';
+    return signalChanges(open, this.injector).pipe(
+      startWith(untracked(open)),
+      pairwise(),
+      filter(
+        ([before, now]) =>
+          !before &&
+          now &&
+          this.location.current(this.accounts.activeAccountId()).kind ===
+            'workspace',
+      ),
+    );
+  });
+
   constructor() {
     this.location
       .changes(() => this.accounts.activeAccountId())
       .pipe(
-        filter(() => !this.workflow.projectingLocation),
+        // Workspace's own navigation, like any later one, ends the wait for an earlier URL.
+        switchMap((location) =>
+          this.workflow.projectingLocation
+            ? EMPTY
+            : this.whenAccountRestored(location).pipe(map(() => location)),
+        ),
         concatMap((location) => {
           if (location.kind === 'outside') {
             this.steppingBack = false;
@@ -193,6 +225,35 @@ export class WorkspaceNavigationService {
       )
       .subscribe();
     this.repairUnavailableSpace();
+  }
+
+  /**
+   * Emits once the Account a URL names no longer restores after a start: a switch to it is
+   * refused until then. One that failed to restore has settled too. Never, once a dialog opens
+   * over the rooms meanwhile: the account must not change under it.
+   */
+  private whenAccountRestored(
+    location: WorkspaceLocation,
+  ): Observable<unknown> {
+    const accountId =
+      location.kind === 'workspace' && location.parsed.destination?.accountId;
+    if (!accountId) return of(null);
+    const restoring = () => this.accounts.restoringAccountIds().has(accountId);
+    return untracked(restoring)
+      ? this.whenFalse(restoring).pipe(takeUntil(this.applicationSurfaceOpened))
+      : of(null);
+  }
+
+  /** Emits once, at once if `read` is already false. */
+  private whenFalse(read: () => boolean): Observable<unknown> {
+    return defer(() =>
+      untracked(read)
+        ? signalChanges(read, this.injector).pipe(
+            filter((value) => !value),
+            take(1),
+          )
+        : of(null),
+    );
   }
 
   /**
@@ -290,6 +351,12 @@ export class WorkspaceNavigationService {
       if (intent.kind === 'person') return this.navigatePerson(intent);
       if (intent.kind === 'invitation') return this.navigateInvitation(intent);
       if (intent.kind === 'history') return this.navigateHistory(intent);
+      // A tap can arrive as the URL of the same notification is still being opened.
+      if (intent.kind === 'notification' && this.workflow.busy()) {
+        return this.whenFalse(this.workflow.busy).pipe(
+          switchMap(() => this.navigate(intent)),
+        );
+      }
       const resolved = resolveWorkspaceNavigation(intent, this.view(), {
         listBelow: this.location.listBelow(),
         compact: this.compact(),
@@ -400,14 +467,7 @@ export class WorkspaceNavigationService {
    * bounded by the location adapter's settle timeout.
    */
   private applyPanel(request: PanelRequest): Observable<unknown> {
-    return defer(() =>
-      this.workflow.busy()
-        ? signalChanges(this.workflow.busy, this.injector).pipe(
-            filter((busy) => !busy),
-            take(1),
-          )
-        : of(null),
-    ).pipe(
+    return this.whenFalse(this.workflow.busy).pipe(
       switchMap(() => {
         const view = this.view();
         if (

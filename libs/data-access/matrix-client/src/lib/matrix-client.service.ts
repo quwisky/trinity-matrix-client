@@ -327,6 +327,14 @@ export class MatrixClientService {
   /** Every signed-in account's user id (for the account switcher). */
   readonly accountIds = this._accountIds.asReadonly();
 
+  private readonly liveClients = new Subject<string>();
+  /**
+   * The user id of each account as its client goes live, before its first sync answer. For a
+   * listener that must not miss that answer: an effect on {@link accountIds} runs on a timer,
+   * which a browser delays in a background tab.
+   */
+  readonly clientStarted = this.liveClients.asObservable();
+
   private readonly _softLoggedOut = signal<readonly string[]>([]);
   /**
    * Accounts the server soft-logged-out (token revoked, device kept): stopped but
@@ -1456,6 +1464,7 @@ export class MatrixClientService {
             held.died = null;
           }
           this._accountIds.set([...this.clients.keys()]);
+          this.liveClients.next(session.userId);
           this.publishCorsOrigins();
           this.setSlidingSyncLost(session.userId, serverDropped);
           // A successful (re-)start means re-auth restored the account.

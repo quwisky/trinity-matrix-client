@@ -1,10 +1,18 @@
-import { SlidingSyncEvent, type MatrixClient } from 'matrix-js-sdk';
+import {
+  RoomEvent,
+  SlidingSyncEvent,
+  createClient,
+  type MatrixClient,
+} from 'matrix-js-sdk';
+import { logger } from 'matrix-js-sdk/lib/logger';
 import {
   SlidingSyncState,
+  type MSC3575RoomData,
   type MSC3575SlidingSyncRequest,
   type MSC3575SlidingSyncResponse,
   type SlidingSync,
 } from 'matrix-js-sdk/lib/sliding-sync';
+import { SlidingSyncSdk } from 'matrix-js-sdk/lib/sliding-sync-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { createSlidingSync, focusRoom, nextRoomRange } from './sliding-sync';
 
@@ -69,7 +77,7 @@ describe('createSlidingSync', () => {
     const params =
       createSlidingSync(fakeClient).slidingSync.getListParams('all_rooms');
     expect(params?.ranges).toEqual([[0, 19]]);
-    expect(params?.timeline_limit).toBe(1);
+    expect(params?.timeline_limit).toBe(20);
     expect(params?.required_state).toEqual(
       expect.arrayContaining([
         ['m.room.topic', ''],
@@ -91,6 +99,65 @@ describe('createSlidingSync', () => {
         ['org.matrix.mjolnir.rule.room', '*'],
       ]),
     );
+  });
+
+  it('delivers every message of a closed room that came between two polls', async () => {
+    const client = createClient({
+      baseUrl: 'https://hs.example',
+      userId: '@me:hs',
+    });
+    for (const level of ['debug', 'info', 'warn'] as const) {
+      vi.spyOn(logger, level).mockImplementation(() => undefined);
+    }
+    const polls = [['$seen'], ['$mention', '$reply']];
+    let answered = 0;
+    vi.spyOn(client, 'slidingSync').mockImplementation(
+      async (body, _proxy, signal) => {
+        const eventIds = polls[answered];
+        if (!eventIds) {
+          return new Promise((_, reject) =>
+            signal?.addEventListener('abort', () => reject(signal.reason)),
+          );
+        }
+        // As Synapse does: the newest events up to the limit, live only after the first answer.
+        const limit = body.lists?.['all_rooms'].timeline_limit ?? 0;
+        const timeline = eventIds.slice(-limit).map((event_id) => ({
+          event_id,
+          type: 'm.room.message',
+          sender: '@other:hs',
+          origin_server_ts: 1,
+          content: { msgtype: 'm.text', body: 'hello' },
+        }));
+        answered += 1;
+        return {
+          pos: `p${answered}`,
+          lists: { all_rooms: { count: 1 } },
+          rooms: {
+            '!closed:hs': {
+              name: 'Closed',
+              required_state: [],
+              timeline,
+              initial: answered === 1,
+              limited: timeline.length < eventIds.length,
+              num_live: answered === 1 ? 0 : timeline.length,
+            } as unknown as MSC3575RoomData,
+          },
+          extensions: {},
+        };
+      },
+    );
+    const live: (string | undefined)[] = [];
+    client.on(RoomEvent.Timeline, (event, _room, _toStart, _removed, data) => {
+      if (data.liveEvent) live.push(event.getId());
+    });
+    const { slidingSync } = createSlidingSync(client);
+    new SlidingSyncSdk(slidingSync, client, {}, { logger });
+
+    void slidingSync.start();
+    await vi.waitFor(() => expect(client.slidingSync).toHaveBeenCalledTimes(3));
+    slidingSync.stop();
+
+    expect(live).toEqual(['$mention', '$reply']);
   });
 
   it('grows the window on each Complete until every room is covered', () => {

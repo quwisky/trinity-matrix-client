@@ -50,10 +50,18 @@ export function rowsPastLimits(
 ): readonly string[] {
   const oldest = now - MENTION_MAX_AGE_MS;
   const expired = rows.filter((row) => row.ts < oldest);
-  const newestFirst = rows
-    .filter((row) => row.ts >= oldest)
-    .sort((a, b) => b.ts - a.ts || (a.eventId < b.eventId ? 1 : -1));
-  return [...expired, ...newestFirst.slice(MENTION_ROW_LIMIT)].map(
+  const kept = rows.filter((row) => row.ts >= oldest);
+  // Rows dated in the future come from earlier versions: ranked newest, they would push out
+  // every real one.
+  const ranked = [
+    ...kept.filter((row) => row.ts <= now).sort(newestFirst),
+    ...kept.filter((row) => row.ts > now).sort(newestFirst),
+  ];
+  return [...expired, ...ranked.slice(MENTION_ROW_LIMIT)].map(
     (row) => row.eventId,
   );
+}
+
+function newestFirst(a: MentionCursor, b: MentionCursor): number {
+  return b.ts - a.ts || (a.eventId < b.eventId ? 1 : -1);
 }

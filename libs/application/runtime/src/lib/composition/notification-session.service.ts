@@ -1,6 +1,8 @@
 import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
+import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { TrnToastService } from '@trinity/components/overlay';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { AppLockService } from '@trinity/data-access/app-lock';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
@@ -21,7 +23,9 @@ import { HostLifecycleService } from '@trinity/runtime/host';
 import {
   WorkspaceNavigationService,
   type WorkspaceNavigationIntent,
+  type WorkspaceView,
 } from '@trinity/application/workspace';
+import { signalChanges } from '@trinity/util/ui';
 import {
   EMPTY,
   Observable,
@@ -38,6 +42,9 @@ import {
   mergeMap,
   of,
   switchMap,
+  take,
+  takeUntil,
+  timeout,
   timer,
 } from 'rxjs';
 import { CapabilityHealthService } from '../capability-health.service';
@@ -50,11 +57,15 @@ const TEXT_PRIVACY: Readonly<Record<NotificationTextMode, number>> = {
   'always-hide': 2,
 };
 
+/** How long a tap waits for a first sync, which never comes while offline. */
+const FIRST_SYNC_WAIT_MS = 10_000;
+
 /** Owns notification delivery/activation health and contextual navigation incidents. */
 @Injectable({ providedIn: 'root' })
 export class NotificationSessionService {
   private readonly transloco = inject(TranslocoService);
   private readonly matrix = inject(MatrixClientService);
+  private readonly accounts = inject(AccountRuntimeService);
   private readonly notifications = inject(NotificationService);
   private readonly push = inject(NativePushLifetime);
   private readonly handoff = inject(PushHandoffService);
@@ -62,12 +73,15 @@ export class NotificationSessionService {
   private readonly conversations = inject(ConversationRuntime);
   private readonly lifecycle = inject(HostLifecycleService);
   private readonly navigation = inject(WorkspaceNavigationService);
+  private readonly router = inject(Router);
   private readonly health = inject(CapabilityHealthService);
   private readonly toast = inject(TrnToastService);
   private readonly appLock = inject(AppLockService);
   private readonly injector = inject(Injector);
   private readonly navigationContext = Symbol();
   private readonly taps = new Subject<WorkspaceNavigationIntent>();
+  /** The view the latest tap opened. */
+  private tappedView: WorkspaceView | null = null;
 
   run(): Observable<never> {
     return merge(
@@ -289,27 +303,115 @@ export class NotificationSessionService {
   }
 
   /**
-   * Opens tapped destinations in order. While App lock covers the app only the latest tap
-   * waits, and it opens as soon as the lock is off or unlocked.
+   * Opens tapped destinations in order. While App lock covers the app, or the account of the
+   * tap still starts, only the latest tap waits; it opens as soon as it can, unless the person
+   * has opened something else by then.
    */
   private openTaps(): Observable<never> {
     return this.taps.pipe(
       switchMap((intent) =>
-        this.appLock.whenUnlocked().pipe(map(() => this.invitationOr(intent))),
-      ),
-      concatMap((intent) =>
-        this.navigation.navigate(intent).pipe(
-          switchMap((outcome) =>
-            outcome.kind === 'ready'
-              ? EMPTY
-              : this.navigationIncident('notification-navigation-rejected'),
+        this.appLock.whenUnlocked().pipe(
+          switchMap(() =>
+            this.whenRestored(intent).pipe(
+              switchMap(() => this.whenRoomKnown(intent)),
+              takeUntil(this.openedElsewhere()),
+            ),
           ),
-          catchError(() =>
-            this.navigationIncident('notification-navigation-failed'),
-          ),
+          map(() => this.invitationOr(intent)),
         ),
       ),
+      concatMap((intent) =>
+        this.namesAccount(intent)
+          ? this.navigation.navigate(intent).pipe(
+              switchMap((outcome) => {
+                this.tappedView = untracked(this.navigation.view);
+                return outcome.kind === 'ready'
+                  ? EMPTY
+                  : this.navigationIncident('notification-navigation-rejected');
+              }),
+              catchError(() =>
+                this.navigationIncident('notification-navigation-failed'),
+              ),
+            )
+          : this.navigationIncident('notification-navigation-rejected'),
+      ),
     );
+  }
+
+  /**
+   * Emits once the person opens another view, a dialog over it, or a page outside the rooms. What the start opens
+   * by itself (a restored view, the first navigation) and what an earlier tap opened don't count.
+   */
+  private openedElsewhere(): Observable<unknown> {
+    return defer(() => {
+      const current = untracked(this.navigation.view);
+      return merge(
+        this.navigation.applicationSurfaceOpened,
+        signalChanges(this.navigation.view, this.injector).pipe(
+          filter(
+            (view) =>
+              view !== current &&
+              view !== this.tappedView &&
+              this.navigation.committedInApp,
+          ),
+        ),
+        this.router.events.pipe(
+          filter(
+            (event) =>
+              event instanceof NavigationEnd &&
+              event.id > 1 &&
+              !event.urlAfterRedirects.startsWith('/rooms'),
+          ),
+        ),
+      );
+    });
+  }
+
+  /**
+   * Whether it is certain which account the room opens in: a live one, or the only one when the
+   * push names none. A room must never open as another account.
+   */
+  private namesAccount(intent: WorkspaceNavigationIntent): boolean {
+    if (intent.kind !== 'notification' || !intent.roomId) return true;
+    return intent.accountId
+      ? this.matrix.clientFor(intent.accountId) !== null
+      : this.matrix.accountIds().length +
+          this.accounts.restoringAccountIds().size <=
+          1;
+  }
+
+  /**
+   * Emits once the account of `intent` no longer restores after a start: a switch to it is
+   * refused until then. One that failed to restore reports that it couldn't be opened.
+   */
+  private whenRestored(intent: WorkspaceNavigationIntent): Observable<unknown> {
+    if (intent.kind !== 'notification' || !intent.accountId) return of(null);
+    const { accountId } = intent;
+    return this.when(() => !this.accounts.restoringAccountIds().has(accountId));
+  }
+
+  /**
+   * After a start the cache may not hold a room the account was invited to since, so wait for the
+   * first sync to tell an invitation from a room that opens.
+   */
+  private whenRoomKnown(
+    intent: WorkspaceNavigationIntent,
+  ): Observable<unknown> {
+    if (intent.kind !== 'notification' || !intent.accountId || !intent.roomId)
+      return of(null);
+    const { accountId, roomId } = intent;
+    const client = this.matrix.clientFor(accountId);
+    if (!client || client.getRoom(roomId)) return of(null);
+    return this.when(() => this.matrix.serverSynced(accountId)).pipe(
+      timeout({ first: FIRST_SYNC_WAIT_MS, with: () => of(null) }),
+    );
+  }
+
+  /** Emits once, at once if `condition` already holds, else when its signals make it hold. */
+  private when(condition: () => boolean): Observable<unknown> {
+    return untracked(condition)
+      ? of(null)
+      : signalChanges(condition, this.injector).pipe(filter(Boolean), take(1));
   }
 
   /** A room this account is only invited to can't be opened; its invitation is in the room list. */

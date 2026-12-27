@@ -292,15 +292,6 @@ describe('PushService', () => {
       expect(svc.backgroundDelivery()).toBe('push');
     });
 
-    it('keeps the background with the app on iOS even when registered', async () => {
-      const { svc } = setup();
-
-      await registerWithToken(svc);
-
-      expect(svc.runtimeStatus().status).toBe('available');
-      expect(svc.backgroundDelivery()).toBe('app');
-    });
-
     it('keeps the background with the app on Android when permission is denied', async () => {
       h.state.platform = 'android';
       h.state.permission = 'denied';
@@ -363,12 +354,14 @@ describe('PushService', () => {
       expect(svc.backgroundDeliveryFor('@alt:hs')).toBe('app');
     });
 
-    it('keeps every account with the app on iOS', async () => {
+    it('hands the background to native push on iOS too, where a call keeps the app running', async () => {
       const { svc } = setup();
+      expect(svc.backgroundDeliveryFor('@me:hs')).toBe('app');
 
       await registerWithToken(svc);
 
-      expect(svc.backgroundDeliveryFor('@me:hs')).toBe('app');
+      expect(svc.backgroundDeliveryFor('@me:hs')).toBe('push');
+      expect(svc.notifiesFromBackgroundSync()).toBe(false);
     });
 
     it('keeps the background with the app on Android without a gateway', async () => {
@@ -659,24 +652,22 @@ describe('PushService', () => {
     ]);
   });
 
-  it('opens the room but does not switch when the tagged account is gone or already active', async () => {
-    const { svc, activations } = setup({
-      accounts: ['@me:hs', '@alt:hs'],
-      active: '@me:hs',
-    });
+  // Only the session that opens it knows whether the account is starting, gone or live.
+  it('names the tagged account of each tap in the order they came, live or not', async () => {
+    const { svc, activations } = setup({ accounts: ['@me:hs'] });
     await firstValueFrom(svc.register());
 
-    // Tagged with an account signed out since delivery — not in accountIds().
-    h.listeners['pushNotificationActionPerformed']({
-      notification: { data: { trinity_user_id: '@gone:hs', room_id: '!a:hs' } },
-    });
-    // Tagged with the account that is already active — no redundant switch.
-    h.listeners['pushNotificationActionPerformed']({
-      notification: { data: { trinity_user_id: '@me:hs', room_id: '!b:hs' } },
-    });
+    for (const [trinity_user_id, room_id] of [
+      ['@other:hs', '!a:hs'],
+      ['@me:hs', '!b:hs'],
+    ]) {
+      h.listeners['pushNotificationActionPerformed']({
+        notification: { data: { trinity_user_id, room_id } },
+      });
+    }
 
     expect(activations).toEqual([
-      { roomId: '!a:hs' },
+      { accountId: '@other:hs', roomId: '!a:hs' },
       { accountId: '@me:hs', roomId: '!b:hs' },
     ]);
   });
