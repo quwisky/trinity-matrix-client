@@ -36,6 +36,15 @@ const origins = new WeakMap<PMNode, Origin>();
 const MAX_RICH_LENGTH = 20_000;
 const MAX_RICH_PARTS = 1_000;
 
+// The engine looks for the end of each bold, italic or strikethrough in all the text after its
+// start, so its time grows with the square of how many starts there are. One with a backslash
+// counts too: settling the block tries it without.
+const MAX_FORMAT_STARTS = 300;
+const FORMAT_START = /(?<![*~])[*~]+(?=[^\s*~])|(?<!\w)_+(?=[^\s_])/g;
+
+// The editor draws nested quotes and lists by recursion, and overflows the stack near a thousand.
+const MAX_DEPTH = 100;
+
 // How many characters reading a message may render to check its blocks, one render of the whole
 // message for each block that is not written back as its source. Past it a block stays literal.
 const MAX_CHECKED_LENGTH = 1_000_000;
@@ -671,9 +680,10 @@ export function serializeMarkdown(
   const typed = writeDocument(doc, fresh, true);
   if (literal(typed)) return typed;
   const markdown = writeDocument(doc, fresh, false);
-  // The engine's block tokens carry the references the message defines.
+  // The engine's block tokens carry the references the message defines. The label is written as
+  // the engine reads it: anything wider rescans the message from every `[` that opens a line.
   const defines =
-    /^ {0,3}\[[^\]]+\]:/m.test(markdown) &&
+    /^ {0,3}\[(?:\\[\s\S]|[^[\]\\])+\]:/m.test(markdown) &&
     Object.keys((lexMarkdown(markdown) as { links?: object }).links ?? {})
       .length > 0;
   return defines ? writeDocument(doc, fresh, false, true) : markdown;
@@ -720,16 +730,42 @@ export function parseMarkdown(
   text: string,
   literal: (text: string) => boolean = () => false,
 ): PMNode {
-  const tokens =
-    text.length > MAX_RICH_LENGTH || literal(text) ? [] : lexMarkdown(text);
+  if (!isTooLong(text) && !literal(text)) {
+    try {
+      const doc = readBlocks(text);
+      if (doc && depthOf(doc) <= MAX_DEPTH) return doc;
+    } catch (error) {
+      // Thousands of nested quotes or lists overflow the stack, in the engine or here.
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
+  return assemble([{ node: rawBlock(text), source: text, gap: '' }], '');
+}
+
+/** Whether reading the message could take long enough to notice. */
+function isTooLong(text: string): boolean {
+  return (
+    text.length > MAX_RICH_LENGTH ||
+    (text.match(FORMAT_START)?.length ?? 0) > MAX_FORMAT_STARTS
+  );
+}
+
+function depthOf(node: PMNode): number {
+  let deepest = 0;
+  node.forEach((child) => (deepest = Math.max(deepest, depthOf(child))));
+  return deepest + 1;
+}
+
+/** The message block by block, or null when it can only be shown as one literal block. */
+function readBlocks(text: string): PMNode | null {
+  const tokens = lexMarkdown(text);
   // The engine normalises some input (CRLF, whitespace-only lines) before it reads it; then
-  // the tokens no longer add up to the source and the whole message stays literal. So does a
-  // message that is sent as typed.
+  // the tokens no longer add up to the source.
   if (
     tokens.length > MAX_RICH_PARTS ||
     tokens.map((token) => token.raw).join('') !== text
   ) {
-    return assemble([{ node: rawBlock(text), source: text, gap: '' }], '');
+    return null;
   }
   const parts: SourceBlock[] = [];
   let lead = '';
@@ -759,16 +795,15 @@ export function parseMarkdown(
   let checked = 0;
   for (const part of parts) {
     if (part.node.type.name === 'raw_block') continue;
-    const rewritten = serializeMarkdown(doc, part.node);
-    if (rewritten === text) continue;
-    checked += rewritten.length;
-    if (
-      checked > MAX_CHECKED_LENGTH ||
-      renderMarkdown(rewritten).html !== rendered
-    ) {
-      part.node = rawBlock(part.source);
-      demoted = true;
+    if (checked <= MAX_CHECKED_LENGTH) {
+      const rewritten = serializeMarkdown(doc, part.node);
+      const isSource = rewritten === text;
+      // Link definitions have every rewrite read once more, even one that changes nothing.
+      if (!isSource || text.includes(']:')) checked += text.length;
+      if (isSource || renderMarkdown(rewritten).html === rendered) continue;
     }
+    part.node = rawBlock(part.source);
+    demoted = true;
   }
   return demoted ? assemble(parts, lead) : doc;
 }

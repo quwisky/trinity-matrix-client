@@ -956,6 +956,17 @@ describe('a message sent as typed', () => {
   });
 });
 
+describe('link definitions', () => {
+  beforeAll(() => loadMarkdownRenderer());
+
+  it('are found when their name holds an escaped bracket', () => {
+    const definition = parseMarkdown('[a\\]b]: https://example.org').child(0);
+    const doc = schema.node('doc', null, [definition, para('see [x]')]);
+
+    expect(serializeMarkdown(doc)).toContain('see \\[x]');
+  });
+});
+
 describe('pasted content', () => {
   beforeAll(() => loadMarkdownRenderer());
   const pasted = (html: string) => {

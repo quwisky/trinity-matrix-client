@@ -570,8 +570,9 @@ losing a draft. People receive what the editor shows, apart from the limits list
 - A code block or an HTML comment that was never closed takes in what you type below it when
   the draft is opened again, as it does in Markdown mode.
 - A message with Windows line endings, longer than 20,000 characters, or with more than about
-  500 paragraphs is shown as Markdown in one dashed box. In a long message with many formatted
-  paragraphs, the later ones may be shown that way too.
+  500 paragraphs or 300 pieces of bold, italic or strikethrough text, is shown as Markdown in
+  one dashed box. In a long message with many formatted paragraphs, the later ones may be
+  shown that way too.
 - A mention shows as `@Name`, not as a pill, until it's sent.
 - It hasn't been tested on phones or with input methods for Chinese, Japanese or Korean.
 
