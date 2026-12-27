@@ -59,6 +59,7 @@ export * from './lib/host-capabilities/host-call-session.adapters';
 export * from './lib/host-interaction/host-interaction-capabilities';
 export * from './lib/host-network-policy.service';
 export * from './lib/external-browser.service';
+export * from './lib/external-links.service';
 export * from './lib/host-media/file-save.service';
 export * from './lib/host-media/media-picker.service';
 export * from './lib/host-media/track-file-chooser.directive';

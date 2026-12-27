@@ -581,6 +581,7 @@
     "reload": "Újratöltés",
     "notificationShowFailed": "Egy értesítést nem sikerült megjeleníteni.",
     "notificationOpenFailed": "Az értesítés célját nem sikerült megnyitni.",
+    "linkNotOpened": "Ezen az eszközön egyik alkalmazás sem tudja megnyitni ezt a hivatkozást.",
     "hostNavigationFailed": "Egy navigációs műveletet nem sikerült végrehajtani."
   },
   "notification": {

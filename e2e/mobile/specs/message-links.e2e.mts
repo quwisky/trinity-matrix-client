@@ -7,7 +7,14 @@ import {
   sendFormattedMessage,
   uniqueId,
 } from '../support/matrix.mts';
-import { APP_PACKAGE, native, resetApp, webview } from '../support/session.mts';
+import { onlyOn } from '../support/platform.mts';
+import {
+  APP_PACKAGE,
+  native,
+  resetApp,
+  shell,
+  webview,
+} from '../support/session.mts';
 
 /**
  * XCUITest and UiAutomator2 share these `queryAppState` values: 1 not running, 2 suspended
@@ -20,6 +27,8 @@ const RUNNING_BEHIND = [2, 3];
 const LEAVE_TIMEOUT_MS = 30_000;
 
 const SAFARI = 'com.apple.mobilesafari';
+/** The only browser on the managed emulator. */
+const CHROME = 'com.android.chrome';
 
 /** Safari's launch plus its wait for the foreground; a held query can add up to 38 s. */
 const SAFARI_START_MS = 120_000;
@@ -133,6 +142,33 @@ async function waitForSettledTimeline(xpath: string): Promise<void> {
   );
 }
 
+const LINK = '//a[contains(@href,"example.org/trinity-link-check")]';
+
+/** Signed in, in a fresh room whose one message holds {@link LINK}. */
+async function openRoomWithLink(): Promise<void> {
+  await resetApp();
+  const user = uniqueId('message-link');
+  const pass = `${user}-pass`;
+  await registerUser(user, pass);
+  const token = await accessToken(user, pass);
+  const roomName = `Links ${user}`;
+  const roomId = await createRoom(token, roomName);
+  await sendFormattedMessage(
+    token,
+    roomId,
+    'external check https://example.org/trinity-link-check',
+    'external check <a href="https://example.org/trinity-link-check">the external page</a>',
+  );
+
+  await login(user, pass);
+  await tap('[data-testid="rail-rooms"]');
+  const roomButton = `//button[contains(@class,"channel")][contains(.,"${roomName}")]`;
+  await expect($(roomButton)).toBeDisplayed({ wait: 30_000 });
+  await tap(roomButton);
+  await expect($(LINK)).toBeDisplayed({ wait: 30_000 });
+  await waitForSettledTimeline(LINK);
+}
+
 // Owner decision 8 (spec part D): a message link must leave the WebView. The page it
 // opens must never replace Trinity inside the app's own WebView; where it would, the
 // platform sends message links through ExternalBrowserService (the in-app browser sheet).
@@ -149,34 +185,15 @@ describe('message links on a phone', function () {
   // spec's webview() hung for minutes switching into it.
   after(async () => {
     if (browser.isIOS) await browser.terminateApp(SAFARI);
+    // Here, not in the test: this runs after a timeout too.
+    else await shell('pm', ['enable', CHROME]);
   });
 
   it('opens an external message link outside the app’s WebView', async () => {
-    await resetApp();
-    const user = uniqueId('message-link');
-    const pass = `${user}-pass`;
-    await registerUser(user, pass);
-    const token = await accessToken(user, pass);
-    const roomName = `Links ${user}`;
-    const roomId = await createRoom(token, roomName);
-    await sendFormattedMessage(
-      token,
-      roomId,
-      'external check https://example.org/trinity-link-check',
-      'external check <a href="https://example.org/trinity-link-check">the external page</a>',
-    );
-
-    await login(user, pass);
-    await tap('[data-testid="rail-rooms"]');
-    const roomButton = `//button[contains(@class,"channel")][contains(.,"${roomName}")]`;
-    await expect($(roomButton)).toBeDisplayed({ wait: 30_000 });
-    await tap(roomButton);
-    const link = '//a[contains(@href,"example.org/trinity-link-check")]';
-    await expect($(link)).toBeDisplayed({ wait: 30_000 });
-    await waitForSettledTimeline(link);
+    await openRoomWithLink();
     const roomPath = await pathname();
 
-    await tap(link);
+    await tap(LINK);
     await native();
     // The link went to the system browser (spec part D, decision 8). A no-op window.open (or
     // an Android launch with no browser to handle it) leaves Trinity in the foreground; a
@@ -205,5 +222,19 @@ describe('message links on a phone', function () {
 
     // The WebView is back on the room it showed before the tap.
     expect(await pathname()).toBe(roomPath);
+  });
+
+  it('says so when no app can open the link', async function () {
+    onlyOn('android', 'iOS always has a browser').call(this);
+    await openRoomWithLink();
+    await native();
+    await shell('pm', ['disable-user', '--user', '0', CHROME]);
+    await webview();
+    await tap(LINK);
+    await expect(
+      $(
+        '//*[@data-sonner-toast][contains(normalize-space(.),"No app on this device can open that link.")]',
+      ),
+    ).toBeDisplayed({ wait: 30_000 });
   });
 });
