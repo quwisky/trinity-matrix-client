@@ -1246,6 +1246,21 @@ describe('MatrixClientService', () => {
     await expect(start).resolves.toEqual({ kind: 'ready' });
   });
 
+  it('announces a client as it goes live, before the start finishes', async () => {
+    const client = fakeClient();
+    const { svc } = setup(client);
+    let starting = true;
+    const announced: unknown[] = [];
+    svc.clientStarted.subscribe((id) =>
+      announced.push([id, svc.accountIds(), svc.clientFor(id), starting]),
+    );
+
+    await firstValueFrom(startAccount(svc, SESSION));
+    starting = false;
+
+    expect(announced).toEqual([['@me:hs', ['@me:hs'], client, true]]);
+  });
+
   it('activates a fully started Account and can retire the other live runtimes', async () => {
     const a = fakeClient();
     const b = fakeClient();

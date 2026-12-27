@@ -225,6 +225,7 @@ function setup(
     clients.set(accounts[0] ?? ME, opts.realClient as never);
   }
   const accountIds = signal<readonly string[]>(accounts);
+  const clientStarted = new Subject<string>();
   const store = new FakeMentionStore();
   const lifecycle = new Subject<{ kind: 'active' | 'background' }>();
   TestBed.resetTestingModule();
@@ -241,6 +242,7 @@ function setup(
         provide: MatrixClientService,
         useValue: {
           accountIds: accountIds.asReadonly(),
+          clientStarted,
           clientFor: (id: string) => clients.get(id) ?? null,
         },
       },
@@ -266,6 +268,14 @@ function setup(
     lifecycle,
     clients,
     accountIds,
+    /** A client going live, before Angular next runs its effects. */
+    startClient: (id: string): FakeClient => {
+      const started = fakeClient(id);
+      clients.set(id, started);
+      accountIds.update((ids) => [...new Set([...ids, id])]);
+      clientStarted.next(id);
+      return started;
+    },
     run,
     client: clients.get(accounts[0] ?? ME) as FakeClient,
     prefs: TestBed.inject(MentionInboxPreferences),
@@ -308,6 +318,26 @@ describe('MentionIndexService', () => {
     const [row] = store.rows(ME);
     expect(row.ts).toBeGreaterThanOrEqual(before);
     expect(row.ts).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('records a mention that arrives before Angular runs its effects', async () => {
+    const { store, run, startClient } = setup({ accounts: [] });
+    await run();
+
+    startClient(ME).live(message('$while-closed'));
+    await flush();
+
+    expect(store.rows(ME).map((row) => row.eventId)).toEqual(['$while-closed']);
+  });
+
+  it('attaches nothing to a client that starts while the record is off', async () => {
+    const { run, startClient } = setup({
+      accounts: [],
+      stored: { [KEEP]: false },
+    });
+    await run();
+
+    expect(startClient(ME).bound(RoomEvent.Timeline)).toBe(0);
   });
 
   it('has no age or sync-state gate on a live event after replay', async () => {
