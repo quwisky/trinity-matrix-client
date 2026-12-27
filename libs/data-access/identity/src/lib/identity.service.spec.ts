@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IdentityService } from './identity.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { UnsupportedPhotoError } from '@trinity/data-access/media';
 
 /**
  * The fakes here implement only the slice of MatrixClient the service touches, so the
@@ -140,6 +141,16 @@ describe('IdentityService', () => {
     expect(client.uploadContent).toHaveBeenCalledTimes(1);
     expect(client.setAvatarUrl).toHaveBeenCalledWith('mxc://hs/new');
     expect(svc.profile()?.avatarMxc).toBe('mxc://hs/new');
+  });
+
+  it('keeps the old avatar when the picked file cannot be a photo, and says why', async () => {
+    const { svc, client } = setup();
+    const file = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' });
+
+    await expect(firstValueFrom(svc.setAvatar(file))).rejects.toBeInstanceOf(
+      UnsupportedPhotoError,
+    );
+    expect(client.setAvatarUrl).not.toHaveBeenCalled();
   });
 
   it('fetches another user’s profile without touching the own-profile signal', async () => {

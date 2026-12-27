@@ -1,3 +1,4 @@
+import { UnsupportedPhotoError } from '@trinity/data-access/media';
 import { type MonoTypeOperatorFunction, catchError, throwError } from 'rxjs';
 
 export type RoomAdministrationFailure =
@@ -83,7 +84,10 @@ export function recoverRoomAdministrationRequest<T>(
   return (source) =>
     source.pipe(
       catchError((cause: unknown) => {
-        if (cause instanceof RoomAdministrationError && !partial) {
+        const isExplained =
+          cause instanceof RoomAdministrationError ||
+          cause instanceof UnsupportedPhotoError;
+        if (isExplained && !partial) {
           return throwError(() => cause);
         }
         return throwError(

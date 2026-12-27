@@ -1,3 +1,4 @@
+import { UnsupportedPhotoError } from '@trinity/data-access/media';
 import {
   isAccountSuspended,
   type MatrixRequestFailureKey,
@@ -101,7 +102,11 @@ export function recoverIdentityOperation<T>(
   return (source) =>
     source.pipe(
       catchError((cause: unknown) =>
-        throwError(() => identityOperationFailure(operation, cause)),
+        throwError(() =>
+          cause instanceof UnsupportedPhotoError
+            ? cause
+            : identityOperationFailure(operation, cause),
+        ),
       ),
     );
 }

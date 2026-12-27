@@ -307,7 +307,7 @@ export async function encodeBitmap(
 }
 
 /** Scale (w, h) to fit within a max edge, preserving aspect; never upscales. */
-function fitWithin(
+export function fitWithin(
   w: number,
   h: number,
   max: number,

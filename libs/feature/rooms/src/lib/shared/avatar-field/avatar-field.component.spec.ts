@@ -3,6 +3,7 @@ import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { UnsupportedPhotoError } from '@trinity/data-access/media';
 import { RoomSettingsService } from '@trinity/data-access/room-administration';
 import { TrnToastService } from '@trinity/components/overlay';
 import { HostSystemUiService } from '@trinity/runtime/host';
@@ -131,6 +132,22 @@ describe('AvatarFieldComponent', () => {
     expect(toastShow).toHaveBeenCalledWith(
       'Space photo updated.',
       expect.objectContaining({ variant: 'success' }),
+    );
+  });
+
+  it('says what to pick instead of a file that cannot be a photo', async () => {
+    const { cmp, toastShow } = await build(
+      {},
+      { setAvatar: vi.fn(() => throwError(() => new UnsupportedPhotoError())) },
+    );
+
+    cmp.onAvatarPicked(
+      pickEvent(new File(['x'], 'logo.svg', { type: 'image/svg+xml' })),
+    );
+
+    expect(toastShow).toHaveBeenCalledWith(
+      "This image can't be used as a photo. Choose a JPEG, PNG, GIF or WebP image.",
+      expect.objectContaining({ variant: 'danger' }),
     );
   });
 

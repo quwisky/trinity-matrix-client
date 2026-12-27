@@ -14,12 +14,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnTooltip } from '@trinity/components/generic-content';
 import { TrnToastService } from '@trinity/components/overlay';
+import { UnsupportedPhotoError } from '@trinity/data-access/media';
 import { RoomSettingsService } from '@trinity/data-access/room-administration';
 import {
   AvatarComponent,
   type AvatarShape,
 } from '@trinity/components/generic-content';
 import { TrackFileChooserDirective } from '@trinity/platform-native';
+import { errorText } from '@trinity/util/matrix';
 import type { Observable } from 'rxjs';
 import { roomsTranslator } from '../rooms-translator';
 
@@ -146,11 +148,14 @@ export class AvatarFieldComponent {
             variant: 'success',
           });
         },
-        error: () => {
+        error: (error: unknown) => {
           this.savingAvatar.set(false);
-          const message = this.translate()('roomSettings.avatar.updateFailed', {
-            kind: this.kind(),
-          });
+          const message =
+            error instanceof UnsupportedPhotoError
+              ? errorText(error, this.translate())
+              : this.translate()('roomSettings.avatar.updateFailed', {
+                  kind: this.kind(),
+                });
           this.avatarFeedback.set({ tone: 'danger', message });
           this.showError(message);
         },
