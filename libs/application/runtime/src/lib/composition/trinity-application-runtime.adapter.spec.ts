@@ -35,6 +35,7 @@ import {
   type AccountRestoreResult,
   type NewDeviceEstablishment,
 } from '@trinity/data-access/accounts';
+import { SignInRedirectService } from '@trinity/data-access/auth';
 import { GifSettingsService } from '@trinity/data-access/gif';
 import {
   IdentityLifetime,
@@ -268,6 +269,7 @@ describe('TrinityApplicationRuntimeAdapter', () => {
           },
         },
         MockProvider(Location, { path: () => '/rooms', back: vi.fn() }),
+        MockProvider(SignInRedirectService),
         MockProvider(WhatsNewLauncherAdapter, { runPending: () => EMPTY }),
         MockProvider(UnprotectedStorageNotice, {
           runPendingNotice: () => EMPTY,

@@ -10,9 +10,9 @@ import { Subject, firstValueFrom, of, throwError, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { SignInPageNotOpenedError } from './account-errors';
 import { AuthService } from './auth.service';
-import { OidcStateStore } from './oidc-state.store';
+import { OidcStateStore, type OidcStateStash } from './oidc-state.store';
 import { SignInRedirectService } from './sign-in-redirect.service';
-import { SsoStateStore } from './sso-state.store';
+import { SsoStateStore, type SsoStateStash } from './sso-state.store';
 
 const OIDC_REQUEST = {
   url: 'https://op/authorize?client_id=abc&state=STATE1',
@@ -104,6 +104,31 @@ describe('SignInRedirectService', () => {
     await expect(
       firstValueFrom(service.startSso('https://hs.example')),
     ).rejects.toBeInstanceOf(SignInPageNotOpenedError);
+  });
+
+  it.each([
+    ['no sign-in', null, null, false],
+    ['an SSO sign-in', 'S', null, true],
+    ['an OIDC sign-in', null, 'S', true],
+  ])('says whether %s waits for its callback', async (_n, sso, oidc, waits) => {
+    const { service } = setup();
+    vi.spyOn(TestBed.inject(SsoStateStore), 'peek').mockResolvedValue({
+      state: sso,
+    } as SsoStateStash);
+    vi.spyOn(TestBed.inject(OidcStateStore), 'peek').mockResolvedValue({
+      state: oidc,
+    } as OidcStateStash);
+
+    await expect(service.callbackExpected()).resolves.toBe(waits);
+  });
+
+  it('expects a callback when the saved sign-in cannot be read', async () => {
+    const { service } = setup();
+    vi.spyOn(TestBed.inject(SsoStateStore), 'peek').mockRejectedValue(
+      new Error('storage locked'),
+    );
+
+    await expect(service.callbackExpected()).resolves.toBe(true);
   });
 
   it('ends quietly when the person closes the sign-in sheet', async () => {

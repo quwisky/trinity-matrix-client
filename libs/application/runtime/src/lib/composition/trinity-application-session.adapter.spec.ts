@@ -61,6 +61,7 @@ import {
   type TrustCapabilityHealth,
   type TrustLifetimeEvent,
 } from '@trinity/data-access/trust';
+import { SignInRedirectService } from '@trinity/data-access/auth';
 import { NativeNavigationService } from '@trinity/platform-native';
 import {
   HostBackService,
@@ -99,6 +100,8 @@ function setup({
   identity = of({ kind: 'prepared' }),
   notifications = of({ kind: 'prepared' }),
   roomAdministration = of({ kind: 'prepared' }),
+  url = '/login',
+  signInWaiting = true,
 }: {
   readonly push?: Observable<NativePushLifetimeEvent>;
   readonly roomLibrary?: Observable<RoomLibraryLifetimeEvent>;
@@ -106,6 +109,10 @@ function setup({
   readonly identity?: Observable<IdentityLifetimeEvent>;
   readonly notifications?: Observable<NotificationLifetimeEvent>;
   readonly roomAdministration?: Observable<RoomAdministrationLifetimeEvent>;
+  /** The page the app is on. */
+  readonly url?: string;
+  /** Whether a sign-in was sent out and its answer has not come. */
+  readonly signInWaiting?: boolean;
 } = {}) {
   const deepLinks = new Subject<{ readonly url: string }>();
   const backIntents = new Subject<{ readonly canGoBack: boolean }>();
@@ -163,7 +170,10 @@ function setup({
     providers: [
       provideI18nTesting(),
       TrinityApplicationSessionAdapter,
-      MockProvider(Router, { navigate, events: EMPTY }),
+      MockProvider(Router, { navigate, events: EMPTY, url }),
+      MockProvider(SignInRedirectService, {
+        callbackExpected: vi.fn(async () => signInWaiting),
+      }),
       MockProvider(Location, { back: locationBack }),
       MockProvider(BadgeCoordinator, { run: () => EMPTY }),
       MockProvider(NotificationService, {
@@ -805,6 +815,36 @@ describe('TrinityApplicationSessionAdapter', () => {
       queryParams: { code: 'CODE', state: 'STATE' },
     });
     expect(test.closeAuthentication).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a sign-in callback that nothing waits for, away from the sign-in page', async () => {
+    const test = setup({ url: '/rooms/!a:hs', signInWaiting: false });
+    lifetime = test.adapter.run(of(void 0)).subscribe();
+
+    test.deepLinks.next({
+      url: 'dev.trinityproject.trinity:/sso-callback?code=x',
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(test.closeAuthentication).not.toHaveBeenCalled();
+    expect(test.navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a sign-in is waiting', { url: '/rooms/!a:hs', signInWaiting: true }],
+    [
+      'the sign-in page can say that it took too long',
+      { url: '/login?add', signInWaiting: false },
+    ],
+  ])('forwards a callback when %s', async (_name, options) => {
+    const test = setup(options);
+    lifetime = test.adapter.run(of(void 0)).subscribe();
+
+    test.deepLinks.next({
+      url: 'dev.trinityproject.trinity:/sso-callback?code=x',
+    });
+
+    await vi.waitFor(() => expect(test.navigate).toHaveBeenCalledOnce());
   });
 
   it('keeps the provider iss on an OIDC callback', async () => {

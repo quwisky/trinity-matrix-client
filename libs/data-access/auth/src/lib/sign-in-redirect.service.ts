@@ -122,6 +122,18 @@ export class SignInRedirectService {
     return this.oidcCallback().applicationType === 'native';
   }
 
+  /** Whether a sign-in sent out still waits for its callback; true when that can't be read. */
+  async callbackExpected(): Promise<boolean> {
+    try {
+      return (
+        (await this.ssoState.peek()).state !== null ||
+        (await this.oidcState.peek()).state !== null
+      );
+    } catch {
+      return true;
+    }
+  }
+
   private oidcCallback() {
     return this.handoff.callback({
       webUrl: `${window.location.origin}/sso-callback`,

@@ -8,6 +8,7 @@ import {
   WorkspaceBackService,
   WorkspaceNavigationService,
 } from '@trinity/application/workspace';
+import { SignInRedirectService } from '@trinity/data-access/auth';
 import { parseTrinityRoomLink } from '@trinity/util/matrix';
 import {
   TrnSurfaceService,
@@ -27,6 +28,7 @@ import {
   catchError,
   concatMap,
   defer,
+  filter,
   from,
   ignoreElements,
   map,
@@ -54,6 +56,7 @@ export class TrinityHostNavigationAdapter {
   private readonly injector = inject(Injector);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
+  private readonly signInRedirect = inject(SignInRedirectService);
   private readonly toast = inject(TrnToastService);
   private readonly dialog = inject(TrnSurfaceService);
   private readonly workspaceBack = inject(WorkspaceBackService);
@@ -130,7 +133,9 @@ export class TrinityHostNavigationAdapter {
       const value = params.get(key);
       if (value !== null) queryParams[key] = value;
     }
-    return this.hostDeepLinks.closeAuthentication().pipe(
+    return defer(() => this.answersSignIn()).pipe(
+      filter(Boolean),
+      switchMap(() => this.hostDeepLinks.closeAuthentication()),
       tap((outcome) => {
         if (hostOutcomeFailed(outcome))
           this.reportHostIncident(
@@ -149,6 +154,18 @@ export class TrinityHostNavigationAdapter {
       catchError(() =>
         this.hostIncident('deep-links', 'deep-link-navigation-failed'),
       ),
+    );
+  }
+
+  /**
+   * Any app or web page can open a callback link, so one that no sign-in waits for must not
+   * take a person out of their room. The sign-in page passes it on: an answer that came after
+   * its sign-in expired is explained there.
+   */
+  private async answersSignIn(): Promise<boolean> {
+    return (
+      this.router.url.startsWith('/login') ||
+      (await this.signInRedirect.callbackExpected())
     );
   }
 
