@@ -164,6 +164,17 @@ export class ApplicationRecoveryPresenter {
         ),
         { duration: 6000, variant: 'warning' },
       );
+      return;
     }
+    // `not-blocked`: startup went on by itself, and the screen that asked is gone.
+    if (outcome.reason === 'not-blocked') return;
+    this.toast.show(
+      this.transloco.translate(
+        outcome.reason === 'transition-in-progress'
+          ? 'startup.cleanup.busy'
+          : 'startup.cleanup.failed',
+      ),
+      { duration: 6000, variant: 'danger' },
+    );
   }
 }

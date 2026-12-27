@@ -17,6 +17,7 @@ function setup(hasHistory: boolean, accountId: string | null = null) {
   const confirm$ = vi.fn(() => of(true));
   const prompt$ = vi.fn(() => of<string | null>(null));
   const accountToRemove = vi.fn(() => accountId);
+  const show = vi.fn();
   const recover = vi.fn(() => of({ kind: 'accepted' as const }));
   const hasMentionHistory = vi.fn((_accountId?: string, _ifUnknown?: boolean) =>
     of(hasHistory),
@@ -27,7 +28,7 @@ function setup(hasHistory: boolean, accountId: string | null = null) {
       provideI18nTesting(),
       MockProvider(ApplicationRuntimeService, { recover, accountToRemove }),
       MockProvider(TrnAlertService, { confirm$, prompt$ }),
-      MockProvider(TrnToastService),
+      MockProvider(TrnToastService, { show }),
       { provide: ACCOUNT_LIFECYCLE_PORT, useValue: { hasMentionHistory } },
     ],
   });
@@ -37,6 +38,7 @@ function setup(hasHistory: boolean, accountId: string | null = null) {
     prompt$,
     recover,
     accountToRemove,
+    show,
     hasMentionHistory,
   };
 }
@@ -106,6 +108,23 @@ describe('ApplicationRecoveryPresenter', () => {
       reason: 'transition-in-progress',
     });
     expect(recover).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'transition-in-progress',
+      'Another account change is still in progress. Try again in a moment.',
+    ],
+    ['recovery-failed', 'That didn’t finish. Try again.'],
+  ] as const)('says so when a recovery ends as %s', (reason, text) => {
+    const { presenter, show } = setup(false);
+
+    presenter.present({ kind: 'unavailable', reason });
+
+    expect(show).toHaveBeenCalledExactlyOnceWith(text, {
+      duration: 6000,
+      variant: 'danger',
+    });
   });
 
   it('Erase all data is unchanged', () => {

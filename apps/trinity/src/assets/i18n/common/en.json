@@ -58,6 +58,8 @@
     },
     "cleanup": {
       "running": "Cleanup is still running. Leaving this screen does not cancel it; use recovery again to observe the same attempt.",
+      "busy": "Another account change is still in progress. Try again in a moment.",
+      "failed": "That didn’t finish. Try again.",
       "restart": "Cleanup finished with some residue. Restart Trinity before trying recovery again.",
       "residue": "Cleanup finished with residue. Use recovery again to retry only the remaining safe work."
     }

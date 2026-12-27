@@ -58,6 +58,8 @@
     },
     "cleanup": {
       "running": "A takarítás még fut. A képernyő elhagyása nem szakítja meg; ugyanennek a kísérletnek a követéséhez indítsd újra a helyreállítást.",
+      "busy": "Egy másik fiókművelet még folyamatban van. Próbáld újra egy pillanat múlva.",
+      "failed": "Ez nem fejeződött be. Próbáld újra.",
       "restart": "A takarítás befejeződött, de maradtak hátra adatok. Indítsd újra a Trinityt, mielőtt újra megpróbálod a helyreállítást.",
       "residue": "A takarítás befejeződött, de maradtak hátra adatok. Indítsd újra a helyreállítást, hogy csak a hátralévő biztonságos lépések fussanak le."
     }
