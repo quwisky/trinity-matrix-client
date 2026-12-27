@@ -102,6 +102,15 @@ function hasNoVaultRecord(record: AccountRecord | undefined): boolean {
 
 /** The Preferences entry holding the account registry. */
 export const ACCOUNTS_KEY = 'matrix.accounts';
+/**
+ * The registry entry of a device without accounts. Stored where crypto is native: Android reads
+ * an unreadable preferences file as missing values, so only a stored empty list may mean "no
+ * sessions" to the native store sweep.
+ */
+export const EMPTY_REGISTRY = JSON.stringify({
+  activeUserId: null,
+  accounts: [],
+} satisfies AccountRegistry);
 /** Secure-storage key prefixes; the full key is the prefix plus the user id. */
 const TOKEN_KEY_PREFIX = 'matrix.accessToken:';
 const REFRESH_TOKEN_KEY_PREFIX = 'matrix.refreshToken:';
@@ -875,11 +884,8 @@ export class SessionStorageService {
         }
       }
     }
-    // Where crypto is native, written empty, not removed: Android reads an unreadable
-    // preferences file as missing values, so only a stored empty list may mean "no sessions"
-    // to the native store sweep.
     await ((await nativeCryptoHost().catch(() => null))
-      ? this.writeRegistry({ activeUserId: null, accounts: [] })
+      ? Preferences.set({ key: ACCOUNTS_KEY, value: EMPTY_REGISTRY })
       : Preferences.remove({ key: ACCOUNTS_KEY }));
     // Retire any legacy single-slot residue too.
     await Preferences.remove({ key: LEGACY_SESSION_KEY });
