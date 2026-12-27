@@ -108,6 +108,21 @@ describe('SessionStorageService', () => {
       await expect(firstValueFrom(svc.list())).resolves.toHaveLength(1);
     });
 
+    it('keeps the mark over a token save that read the registry before it', async () => {
+      const { svc } = setup();
+      await firstValueFrom(save(svc, ALICE));
+      const [{ lineage }] = await firstValueFrom(svc.list());
+      vi.spyOn(TestBed.inject(SecureStorageService), 'set').mockImplementation(
+        async () => {
+          await firstValueFrom(svc.markErasing());
+        },
+      );
+
+      await firstValueFrom(svc.updateTokens(ALICE.userId, lineage, 'rotated'));
+
+      await expect(firstValueFrom(svc.snapshot())).rejects.toThrow();
+    });
+
     it('keeps the registry when a crypto store key could not be removed, since nothing else names it', async () => {
       const { svc, keys } = setup();
       await firstValueFrom(save(svc, ALICE));

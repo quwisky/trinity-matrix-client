@@ -959,9 +959,13 @@ export class SessionStorageService {
   }
 
   private async writeRegistry(registry: AccountRegistry): Promise<void> {
+    // `markErasing` runs beside the write queue: a write that read the registry before the mark
+    // must not take it off.
+    const { value } = await Preferences.get({ key: ACCOUNTS_KEY });
+    const erasing = registry.erasing || readableRegistry(value)?.erasing;
     await Preferences.set({
       key: ACCOUNTS_KEY,
-      value: JSON.stringify(registry),
+      value: JSON.stringify({ ...registry, erasing }),
     });
   }
 
