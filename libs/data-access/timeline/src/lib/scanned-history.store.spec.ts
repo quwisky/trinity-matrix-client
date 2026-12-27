@@ -244,7 +244,7 @@ describe('ScannedHistoryStore', () => {
       });
 
     client.emit(ClientEvent.Event, edit('!r', '@a:hs'));
-    client.emit(ClientEvent.Event, edit('!s', '@mallory:hs'));
+    client.emit(ClientEvent.Event, edit('!s', '@carol:hs'));
 
     expect(store.take('@me:hs', '!r')?.outdated).toEqual(['$a']);
     expect(store.take('@me:hs', '!s')?.outdated).toBeUndefined();
