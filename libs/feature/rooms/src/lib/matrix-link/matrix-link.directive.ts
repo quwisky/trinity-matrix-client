@@ -35,8 +35,8 @@ export interface MatrixLinkClick {
  *   the app (which would blow away a PWA/desktop session); one to the app's own origin
  *   is not followed.
  *
- * A click inside a concealed spoiler is left to {@link SpoilerRevealDirective} (the
- * first click reveals, it doesn't follow the link).
+ * A click on a concealed spoiler, inside the link or around it, is left to
+ * {@link SpoilerRevealDirective} (the first click reveals, it doesn't follow the link).
  */
 @Directive({
   selector: '[trnMatrixLink]',
@@ -46,6 +46,11 @@ export class MatrixLinkDirective {
   readonly matrixLink = output<MatrixLinkClick>();
 
   onClick(event: Event): void {
+    // The spoiler directive, composed first, consumed this click to reveal: the link may be
+    // around the spoiler, not only inside it.
+    if (event.defaultPrevented) {
+      return;
+    }
     const anchor = (event.target as HTMLElement | null)?.closest('a');
     const href = anchor?.getAttribute('href');
     if (!anchor || !href) {

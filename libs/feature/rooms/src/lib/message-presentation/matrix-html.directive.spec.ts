@@ -65,6 +65,27 @@ describe('MatrixHtmlDirective', () => {
     expect(spoiler.classList.contains('is-revealed')).toBe(true);
   });
 
+  it.each(['https://example.org/x', 'https://matrix.to/#/!room:hs'])(
+    'uncovers a spoiler inside a link to %s before following the link',
+    (href) => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null).mockClear();
+      const { host, component } = render(
+        `<a href="${href}"><span class="mx-spoiler">secret</span></a>`,
+      );
+      const spoiler = host.querySelector<HTMLElement>('.mx-spoiler')!;
+
+      spoiler.click();
+
+      expect(spoiler.classList.contains('is-revealed')).toBe(true);
+      expect(open).not.toHaveBeenCalled();
+      expect(component.followed).toEqual([]);
+
+      spoiler.click();
+
+      expect(open.mock.calls.length + component.followed.length).toBe(1);
+    },
+  );
+
   it('hands a matrix.to link to the host instead of following it', () => {
     const { host, component } = render(
       '<a href="https://matrix.to/#/!room:hs">room</a>',
