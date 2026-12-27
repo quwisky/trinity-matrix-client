@@ -1127,11 +1127,26 @@ describe('ThreadViewComponent', () => {
     fixture.componentRef.setInput('rootEventId', '$other');
     fixture.detectChanges();
 
-    store.set(threadDraftKey('$root'), 'not sent before the handover');
+    store.set(threadDraftKey(null, '$root'), 'not sent before the handover');
     fixture.componentRef.setInput('rootEventId', '$root');
     fixture.detectChanges();
 
     expect(composerOf(fixture).text()).toBe('not sent before the handover');
+  });
+
+  it('takes over a draft an older build kept under the thread root alone', async () => {
+    const { fixture } = await build();
+    const store = TestBed.inject(DraftStoreService);
+    const draftKey = threadDraftKey('@me:hs', '$other');
+    store.set('$other', 'written before the update');
+
+    fixture.componentRef.setInput('accountId', '@me:hs');
+    fixture.componentRef.setInput('rootEventId', '$other');
+    fixture.detectChanges();
+
+    expect(composerOf(fixture).text()).toBe('written before the update');
+    expect(store.get(draftKey)).toBe('written before the update');
+    expect(store.get('$other')).toBe('');
   });
 
   it('quotes a thread message into the thread’s own composer', async () => {

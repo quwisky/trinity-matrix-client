@@ -539,6 +539,10 @@
     "exportKeys": "Kulcsok exportálása",
     "incompleteRestart": "A fiók eltávolítása befejeződött, de a takarítás egy része elmaradt. Indítsd újra a Trinityt, mielőtt újra megpróbálod.",
     "incompleteRetry": "A fiók eltávolítása befejeződött, de a takarítás egy része elmaradt. Próbáld újra, hogy csak a hátralévő biztonságos lépések fussanak le.",
+    "stillSignedIn": "A(z) {accountId} fiók innen el lett távolítva, de ez az eszköz a kiszolgálóján még bejelentkezve maradhatott. Próbáld újra, mielőtt bezárod a Trinityt.",
+    "earlierSession": "A(z) {accountId} fiók korábbi munkamenete ezen az eszközön még bejelentkezve maradhatott a kiszolgálón. Jelentkeztesd ki egy másik eszközről vagy a kiszolgálód fiókoldalán.",
+    "retry": "Próbáld újra",
+    "complete": "A fiók eltávolítása befejeződött.",
     "stillRunning": "A fiók eltávolítása még fut. Az üzenet bezárása nem szakítja meg."
   },
   "accountDeletion": {

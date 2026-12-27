@@ -23,6 +23,7 @@ import { ACCOUNT_CLEANUP_STEP_BUDGET_MS } from './account-cleanup-policy';
 import { ACCOUNT_LIFECYCLE_PORT } from './account-lifecycle.port';
 import {
   accountSignOutSettlement,
+  accountUnavailable,
   survivingActiveAccount,
 } from './account-sign-out-outcome';
 import type {
@@ -131,6 +132,11 @@ export class AccountSignOutRetryWorkflow {
     this.residue.set(context.accountId, context);
   }
 
+  has(accountId: string): boolean {
+    return this.residue.has(accountId);
+  }
+
+  /** Also called when a sign-in saves the account again: the residue is not the new session's. */
   clear(accountId: string): void {
     this.residue.delete(accountId);
   }
@@ -142,12 +148,7 @@ export class AccountSignOutRetryWorkflow {
     return defer(() => {
       const context = this.residue.get(accountId);
       if (!context) {
-        return of({
-          kind: 'failed' as const,
-          accountId,
-          failure: 'account-unavailable' as const,
-          recovery: 'retry-sign-out' as const,
-        });
+        return of(accountUnavailable(accountId));
       }
       return runDetachedCleanupAttempt<AccountSignOutOutcome>(
         (settled, pending) => ({
@@ -199,7 +200,7 @@ export class AccountSignOutRetryWorkflow {
         this.retryStep(
           attempt,
           defer(() => {
-            this.lifecycle.clearDrafts();
+            this.lifecycle.clearDrafts(context.accountId);
             return of(void 0);
           }),
           'drafts',

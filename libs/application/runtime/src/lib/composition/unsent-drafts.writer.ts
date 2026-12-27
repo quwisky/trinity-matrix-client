@@ -13,7 +13,7 @@ import { DraftStoreService, holdsText } from '@trinity/platform-native';
  */
 export function unsentDraftKey(message: PendingTextMessage): string {
   return message.threadRootId !== null
-    ? threadDraftKey(message.threadRootId)
+    ? threadDraftKey(message.accountId, message.threadRootId)
     : conversationDraftKey({
         accountId: message.accountId,
         roomId: message.roomId,

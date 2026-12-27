@@ -28,6 +28,7 @@ import type { MatrixSession } from '@trinity/util/matrix';
 import { ACCOUNT_CLEANUP_STEP_BUDGET_MS } from './account-cleanup-policy';
 import { AccountLifecycleAdapter } from './account-lifecycle.adapter';
 import { ACCOUNT_LIFECYCLE_PORT } from './account-lifecycle.port';
+import { AccountSignOutRetryWorkflow } from './account-sign-out-retry.workflow';
 import type {
   AccountRuntimeAdapter,
   AdapterAccountEstablishmentOutcome,
@@ -60,6 +61,7 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
   private readonly nativeTokens = inject(NativeTokenBridge);
   private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
   private readonly lifecycleAdapter = inject(AccountLifecycleAdapter);
+  private readonly signOutRetry = inject(AccountSignOutRetryWorkflow);
   private readonly unprotectedStorage = inject(UnprotectedStorageGate);
   private readonly pendingNewAccounts = new Map<
     string,
@@ -191,6 +193,7 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
                 ),
               ),
               tap((stored) => {
+                this.signOutRetry.clear(session.userId);
                 if (intent.accountRecord === 'new') {
                   this.pendingNewAccounts.set(session.userId, {
                     grant,
@@ -391,6 +394,13 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
     issues: readonly AccountCleanupIssue[],
   ): Observable<AccountSignOutOutcome> {
     return this.lifecycleAdapter.retrySignOutCleanup(accountId, issues);
+  }
+
+  retrySignOutLeftovers(
+    accountId: string,
+    issues: readonly AccountCleanupIssue[],
+  ): Observable<AccountSignOutOutcome> {
+    return this.lifecycleAdapter.retrySignOutLeftovers(accountId, issues);
   }
 
   resetInstallation(): Observable<InstallationResetOutcome> {

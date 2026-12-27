@@ -39,15 +39,17 @@ export function holdUntilSettled(
 /**
  * When `echo` failed only because it was offline, keep `held` in the saved drafts until the echo
  * is sent or cancelled, and say so. A resend the server refuses keeps it too: the row is then a
- * manual failure.
+ * manual failure. `accountKept` is false once the account is gone from this device: the echo still
+ * counts as waiting, but nothing is stored.
  */
 export function keepWhileWaiting(
   drafts: HoldStore,
   draftKey: string,
   echo: MatrixEvent | undefined,
   held: string | PendingMessage,
+  accountKept: boolean,
 ): boolean {
   if (!echo?.getTxnId() || !isWaitingToSend(echo)) return false;
-  holdUntilSettled(drafts, draftKey, echo, held);
+  if (accountKept) holdUntilSettled(drafts, draftKey, echo, held);
   return true;
 }

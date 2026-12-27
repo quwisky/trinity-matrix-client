@@ -10,7 +10,6 @@ import {
   SyncState,
   createClient,
 } from 'matrix-js-sdk';
-import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import { Subject, firstValueFrom, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -1353,19 +1352,35 @@ describe('MatrixClientService', () => {
     )?.[1] as (err: unknown) => void;
   }
 
+  it('keeps the drafts of an account until it is removed', async () => {
+    const { svc } = setup(fakeClient());
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    expect(svc.keepsDraftsOf('@me:hs')).toBe(true);
+    expect(svc.keepsDraftsOf(null)).toBe(true); // text no account is named for
+
+    await firstValueFrom(svc.remove('@me:hs'));
+
+    expect(svc.keepsDraftsOf('@me:hs')).toBe(false);
+  });
+
   it('soft-logout stops the account without wiping and marks it for re-auth', async () => {
     const client = fakeClient();
     const { svc, storage } = setup(client);
     vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
     await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    const ended = vi.fn();
+    svc.endedByServer.subscribe(ended);
 
     loggedOutHandler(client)({ data: { soft_logout: true } });
+
+    expect(ended).not.toHaveBeenCalled();
 
     expect(client.stopClient).toHaveBeenCalled();
     expect(client.clearStores).not.toHaveBeenCalled(); // stores preserved for re-auth
     expect(storage.remove).not.toHaveBeenCalled(); // registry entry preserved
     expect(storage.invalidateToken).toHaveBeenCalledWith('@me:hs'); // dead token dropped
     expect(svc.softLoggedOut()).toContain('@me:hs');
+    expect(svc.keepsDraftsOf('@me:hs')).toBe(true); // for the sign-in that restores it
     expect(svc.isInitialized).toBe(false); // it was the only account
   });
 
@@ -1391,8 +1406,18 @@ describe('MatrixClientService', () => {
     const { svc, storage } = setup(client);
     vi.mocked(storage.remove).mockReturnValue(of(undefined));
     await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    const ended: { accountId: string; stillLive: boolean }[] = [];
+    svc.endedByServer.subscribe((accountId) =>
+      ended.push({
+        accountId,
+        stillLive: svc.accountIds().includes(accountId),
+      }),
+    );
 
     loggedOutHandler(client)({ data: { soft_logout: false } });
+
+    // Whoever clears the account's other data must find its client gone.
+    expect(ended).toEqual([{ accountId: '@me:hs', stillLive: false }]);
 
     expect(client.stopClient).toHaveBeenCalled();
     expect(client.clearStores).toHaveBeenCalledOnce(); // wiped
@@ -2398,12 +2423,17 @@ describe('MatrixClientService', () => {
   });
 
   describe('roomKeysBackedUp', () => {
-    /** A live client whose crypto reports this backup version (or rejects with it). */
-    async function startWithBackup(version: string | null | Error) {
+    /** A live client with this backup version (or failure) and these keys in its store. */
+    async function startWithBackup(
+      version: string | null | Error,
+      counts = { total: 4, backedUp: 4 },
+    ) {
       const client = fakeClient();
+      const roomKeyCounts = vi.fn(() => Promise.resolve({ ...counts }));
       client.getCrypto.mockReturnValue({
         encryptEvent: vi.fn(),
         setDeviceIsolationMode: vi.fn(),
+        getOlmMachineOrThrow: () => ({ roomKeyCounts }),
         getActiveSessionBackupVersion: vi.fn(() =>
           version instanceof Error
             ? Promise.reject(version)
@@ -2412,26 +2442,13 @@ describe('MatrixClientService', () => {
       });
       const { svc } = setup(client);
       await firstValueFrom(startAccount(svc, SESSION, 'replace'));
-      const keysRemaining = (count: number): void =>
-        (
-          client.on.mock.calls.find(
-            ([evt]) => evt === CryptoEvent.KeyBackupSessionsRemaining,
-          )?.[1] as (remaining: number) => void
-        )(count);
-      return { svc, keysRemaining };
+      return { svc, counts, roomKeyCounts };
     }
 
     it('is true when key backup is active and nothing waits to upload', async () => {
-      const { svc, keysRemaining } = await startWithBackup('3');
-      keysRemaining(0);
-
-      expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(true);
-    });
-
-    it('is not backed up right after start, before the SDK reports what waits to upload', async () => {
       const { svc } = await startWithBackup('3');
 
-      expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(false);
+      expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(true);
     });
 
     it('is false when key backup is off', async () => {
@@ -2440,14 +2457,28 @@ describe('MatrixClientService', () => {
       expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(false);
     });
 
-    it('is false while keys are still waiting to upload', async () => {
-      const { svc, keysRemaining } = await startWithBackup('3');
+    it('is false from the moment a new key arrives until it has been uploaded', async () => {
+      const { svc, counts } = await startWithBackup('3');
+      expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(true);
 
-      keysRemaining(12);
+      counts.total += 1;
       expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(false);
 
-      keysRemaining(0);
+      counts.backedUp += 1;
       expect(await firstValueFrom(svc.roomKeysBackedUp('@me:hs'))).toBe(true);
+    });
+
+    it('is null when a very large store takes too long to count', async () => {
+      const { svc, roomKeyCounts } = await startWithBackup('3');
+      roomKeyCounts.mockReturnValue(new Promise(() => undefined));
+      vi.useFakeTimers();
+      try {
+        const backedUp = firstValueFrom(svc.roomKeysBackedUp('@me:hs'));
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(await backedUp).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('is null when the account is not live or its crypto cannot answer', async () => {
@@ -2460,11 +2491,10 @@ describe('MatrixClientService', () => {
     });
   });
 
-  describe('wiping an account that has no live client', () => {
-    // L2. remove() is documented as "stop it + wipe its stores", and the account with
-    // nothing to stop — soft-logged-out, or a failed background warm-up — is exactly the
-    // one whose crypto store would be orphaned: logout deletes the registry record that
-    // carries its cryptoPrefix moments later, and then nothing can name the store.
+  describe('wiping an account by database name', () => {
+    // An account with nothing to stop (soft-logged-out, or a failed background warm-up) still
+    // has a crypto store: removing the account deletes the registry record that carries its
+    // cryptoPrefix moments later, and then nothing can name the store.
 
     /** A minimal IDBFactory that records deletes and reports each as a success. */
     function fakeIndexedDb(deleted: string[]) {
@@ -2502,6 +2532,20 @@ describe('MatrixClientService', () => {
         'trinity-crypto:@ghost:hs::matrix-sdk-crypto-meta',
         slidingSyncSnapshotDbName('@ghost:hs'),
       ]);
+    });
+
+    it('deletes the sync cache of a live account whose store no longer reaches it', async () => {
+      // A store whose worker died continues in memory, so clearStores() deletes nothing on disk.
+      const deleted: string[] = [];
+      vi.stubGlobal('indexedDB', fakeIndexedDb(deleted));
+      const client = fakeClient();
+      const { svc } = setup(client);
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      await firstValueFrom(svc.remove(SESSION.userId));
+
+      expect(client.clearStores).toHaveBeenCalledOnce();
+      expect(deleted).toContain('matrix-js-sdk:trinity-sync:@me:hs');
     });
 
     it('leaves the SDK-default crypto pair alone when no record names it', async () => {

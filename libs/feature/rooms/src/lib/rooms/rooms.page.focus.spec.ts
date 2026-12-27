@@ -245,6 +245,7 @@ function buildPage({
       MockProvider(MatrixClientService, {
         activeUserId: signal<string | null>('@me:hs'),
         accountIds: signal<readonly string[]>(['@me:hs']),
+        endedByServer: NEVER,
         restarting: signal<ReadonlySet<string>>(new Set()),
         suspended: signal<readonly string[]>([]),
         locked: signal<readonly string[]>([]),

@@ -270,6 +270,20 @@ export class AccountRuntimeService {
     });
   }
 
+  /**
+   * Finish what a removal that settled as `partial-cleanup` left over, such as the sign-out its
+   * homeserver never received. Never removes an account signed in again since: that answers
+   * `account-unavailable`.
+   */
+  retrySignOut(accountId: string): Observable<AccountSignOutOutcome> {
+    return defer(() =>
+      this.lifecycleWorkflow.retrySignOut(
+        accountId,
+        this.blockingLifecycleOperation(),
+      ),
+    );
+  }
+
   /** Remove an account its homeserver deleted, serialized with the other lifecycle commands. */
   removeDeletedAccount(accountId: string): Observable<AccountSignOutOutcome> {
     return defer(() => {

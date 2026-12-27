@@ -30,7 +30,10 @@ import {
   ImagePackEditorService,
   MediaPipeline,
 } from '@trinity/data-access/media';
-import { coalesce } from '@trinity/data-access/matrix-client';
+import {
+  MatrixClientService,
+  coalesce,
+} from '@trinity/data-access/matrix-client';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import {
   collectMessageSenders,
@@ -100,6 +103,7 @@ const FUTURE_TIMESTAMP_TOLERANCE_MS = 5 * 60_000;
 
 @Injectable()
 export class ThreadsService {
+  private readonly matrix = inject(MatrixClientService);
   private readonly mediaPipeline = inject(MediaPipeline);
   private readonly spoiler = inject(SPOILER_LABEL);
   // Its emoticons() map is filled only while the rooms page subscribes run(); else it is empty.
@@ -686,9 +690,10 @@ export class ThreadsService {
       catchError((error: unknown) =>
         keepWhileWaiting(
           this.drafts,
-          threadDraftKey(threadId),
+          threadDraftKey(client.getUserId(), threadId),
           room.getEventForTxnId(txnId),
           body,
+          this.matrix.keepsDraftsOf(client.getUserId()),
         )
           ? of(undefined)
           : throwError(() => error),

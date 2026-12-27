@@ -239,6 +239,45 @@ test.describe('Multiple accounts', () => {
     expect((await storeKeys()).some((key) => key.includes(handleA))).toBe(true);
   });
 
+  test('finishes a sign-out its server could not be reached for', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const userB = `multi-b-${testResourceId('run')}t`;
+    const passB = `${userB}-pass`;
+    await registerUser(request, userB, passB);
+    await login(page, session);
+    await addAccountViaUi(page, hs, userB, passB);
+    await expect(page.locator('.userbar__handle')).toContainText(`@${userB}:`);
+
+    const logout = '**/_matrix/client/v3/logout';
+    await page.route(logout, (route) => route.abort());
+    await page.getByTestId('user-menu-trigger').click();
+    await page.getByTestId('logout').click();
+    await page.getByTestId('alert-confirm').click();
+    await page
+      .getByRole('dialog', { name: 'Room keys are not backed up' })
+      .getByRole('button', { name: 'Remove anyway' })
+      .click();
+
+    // Account A takes over while the message about B stays.
+    await expect(page.locator('.userbar__handle')).toContainText(
+      `@${session.user}:`,
+    );
+    const notice = page.getByText(
+      'this device may still be signed in on its server',
+    );
+    await expect(notice).toBeVisible();
+
+    await page.unroute(logout);
+    const signedOut = page.waitForResponse(logout);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    expect((await signedOut).ok()).toBe(true);
+    await expect(page.getByText('Account removal is complete.')).toBeVisible();
+    await expect(notice).toHaveCount(0);
+  });
+
   test('re-adds a signed-out account without a crypto-store mismatch', async ({
     page,
     request,

@@ -527,14 +527,9 @@ export class MessageComposerComponent {
     const roomId = this.roomId();
     const accountId = this.accountId();
     if (roomId == null) return null;
-    // A soft-logged-out Account keeps its drafts for the sign-in that restores it.
-    const signedIn = () =>
-      accountId == null ||
-      this.matrix.accountIds().includes(accountId) ||
-      this.matrix.softLoggedOut().includes(accountId);
     if (!this.conversationDraft()) {
       return (caption) => {
-        if (signedIn()) {
+        if (this.matrix.keepsDraftsOf(accountId)) {
           this.drafts.set(
             roomId,
             appendDraft(this.drafts.get(roomId), caption),
@@ -544,7 +539,9 @@ export class MessageComposerComponent {
     }
     if (accountId == null) return null;
     return (caption) => {
-      if (signedIn()) this.runtime?.keepDraft({ accountId, roomId }, caption);
+      if (this.matrix.keepsDraftsOf(accountId)) {
+        this.runtime?.keepDraft({ accountId, roomId }, caption);
+      }
     };
   }
   protected readonly readActiveFormats = () => this.field.activeFormats();
@@ -659,6 +656,7 @@ export class MessageComposerComponent {
       composeDraft: this.managedDraft,
       text: this.text,
       store: this.drafts,
+      keepsDraftsOf: (accountId) => this.matrix.keepsDraftsOf(accountId),
       emitDraft: (draft) => this.composeDraftChange.emit(draft),
       leaveRoom: (prev) => {
         this.clearStaged();

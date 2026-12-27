@@ -202,7 +202,6 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
     /** Account A sends one file that will fail, then account B opens the same room. */
     async function sendThenSwitch() {
       const accountIds = signal<readonly string[]>(['@a:hs', '@b:hs']);
-      const softLoggedOut = signal<readonly string[]>([]);
       const kept: [unknown, string][] = [];
       const runtime = {
         compose: { draft: signal('') },
@@ -212,7 +211,9 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
         { ...A, conversationDraft: true },
         [
           { provide: ConversationRuntime, useValue: runtime },
-          MockProvider(MatrixClientService, { accountIds, softLoggedOut }),
+          MockProvider(MatrixClientService, {
+            keepsDraftsOf: (id) => id === null || accountIds().includes(id),
+          }),
         ],
       );
       const cmp = fixture.componentInstance;
@@ -228,7 +229,7 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
 
       fixture.componentRef.setInput('accountId', '@b:hs');
       fixture.detectChanges();
-      return { settle: () => finish[0]?.(), accountIds, softLoggedOut, kept };
+      return { settle: () => finish[0]?.(), accountIds, kept };
     }
 
     it('keeps it as the draft of its own account’s conversation', async () => {
@@ -252,8 +253,7 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
         [
           { provide: ConversationRuntime, useValue: runtime },
           MockProvider(MatrixClientService, {
-            accountIds: signal(['@a:hs']),
-            softLoggedOut: signal([]),
+            keepsDraftsOf: () => true,
           }),
         ],
       );
@@ -287,17 +287,6 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
       settle();
 
       expect(kept).toEqual([]);
-    });
-
-    it('keeps it for an account whose session expired, which keeps its drafts', async () => {
-      const { settle, accountIds, softLoggedOut, kept } =
-        await sendThenSwitch();
-      accountIds.set(['@b:hs']);
-      softLoggedOut.set(['@a:hs']);
-
-      settle();
-
-      expect(kept).toEqual([[A, 'for the room']]);
     });
   });
 

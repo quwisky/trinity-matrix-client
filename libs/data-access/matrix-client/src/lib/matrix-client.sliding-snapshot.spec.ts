@@ -565,6 +565,7 @@ describe('sliding sync dropped by the server mid-session', () => {
     // Still listed while it restarts, and it doesn't count as signed out meanwhile.
     expect(svc.slidingSyncLost()).toEqual([SESSION.userId]);
     expect(svc.restarting()).toEqual(new Set([SESSION.userId]));
+    expect(svc.keepsDraftsOf(SESSION.userId)).toBe(true);
     openRestart(fakeStore(savedSnapshot(null)));
 
     await expect(restarted).resolves.toEqual({ kind: 'ready' });

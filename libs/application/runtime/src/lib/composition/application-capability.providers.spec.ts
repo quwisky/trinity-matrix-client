@@ -67,6 +67,24 @@ function lifecyclePort(
   return { port, revokeStored, revokeTokens };
 }
 
+describe('clearDrafts', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('clears the drafts of the named account alone, and of everyone without a name', () => {
+    const { port } = lifecyclePort('gone');
+    const drafts = TestBed.inject(DraftStoreService);
+
+    port.clearDrafts('@a:hs');
+
+    expect(drafts.clearAccount).toHaveBeenCalledExactlyOnceWith('@a:hs');
+    expect(drafts.clearAll).not.toHaveBeenCalled();
+
+    port.clearDrafts();
+
+    expect(drafts.clearAll).toHaveBeenCalledOnce();
+  });
+});
+
 describe('revokeProviderSession', () => {
   afterEach(() => TestBed.resetTestingModule());
 

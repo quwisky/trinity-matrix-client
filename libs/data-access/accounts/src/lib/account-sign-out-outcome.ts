@@ -40,3 +40,13 @@ export function accountSignOutSettlement(
     ? { kind: 'ready', ...base }
     : { kind: 'partial-cleanup', ...base, issues };
 }
+
+/** There is no such account, or nothing of it, to remove. */
+export function accountUnavailable(accountId: string): AccountSignOutOutcome {
+  return {
+    kind: 'failed',
+    accountId,
+    failure: 'account-unavailable',
+    recovery: 'retry-sign-out',
+  };
+}

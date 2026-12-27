@@ -216,6 +216,96 @@ describe('DraftStoreService', () => {
     });
   });
 
+  describe('clearAccount', () => {
+    const conversation = (accountId: string) =>
+      `conversation:${JSON.stringify([accountId, '!room:hs'])}`;
+    const thread = (accountId: string) =>
+      `thread:${JSON.stringify([accountId, '$root'])}`;
+
+    /** What the last write put on disk, read as the next launch reads it. */
+    async function reload(): Promise<DraftStoreService> {
+      get.mockResolvedValue({ value: set.mock.lastCall?.[0].value ?? null });
+      const next = new DraftStoreService();
+      await next.init();
+      return next;
+    }
+
+    it("deletes one account's drafts and waiting messages and keeps every other account's", async () => {
+      const svc = service();
+      await svc.init();
+      for (const account of ['@a:hs', '@b:hs']) {
+        svc.set(conversation(account), `room draft of ${account}`);
+        svc.set(thread(account), `thread draft of ${account}`);
+        svc.holdWaiting(conversation(account), 'txn-1', { body: account });
+        svc.holdWaiting(thread(account), 'txn-2', `reply of ${account}`);
+      }
+
+      svc.clearAccount('@a:hs');
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(set.mock.lastCall?.[0].value).not.toContain('@a:hs');
+      for (const store of [svc, await reload()]) {
+        expect(store.get(conversation('@a:hs'))).toBe('');
+        expect(store.get(thread('@a:hs'))).toBe('');
+        expect(store.pendingMessages(conversation('@a:hs')).size).toBe(0);
+        expect(store.get(conversation('@b:hs'))).toBe('room draft of @b:hs');
+        expect(store.get(thread('@b:hs'))).toContain('thread draft of @b:hs');
+        expect([
+          ...store.pendingMessages(conversation('@b:hs')).keys(),
+        ]).toEqual(['txn-1']);
+      }
+      expect((await reload()).get(thread('@b:hs'))).toBe(
+        'thread draft of @b:hs\n\nreply of @b:hs',
+      );
+    });
+
+    it('deletes a draft an older build kept without its account', async () => {
+      const svc = service();
+      await svc.init();
+      svc.set('$root', 'whose is this?');
+      svc.set(conversation('@b:hs'), 'kept');
+
+      svc.clearAccount('@a:hs');
+
+      expect(svc.get('$root')).toBe('');
+      expect(svc.get(conversation('@b:hs'))).toBe('kept');
+    });
+
+    it('does not write the cleared drafts back from a pending write', async () => {
+      const svc = service();
+      await svc.init();
+      svc.set(conversation('@a:hs'), 'half a message'); // arms the 400ms debounce
+
+      svc.clearAccount('@a:hs');
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(set.mock.lastCall?.[0].value).toBe('{}');
+    });
+  });
+
+  describe('claim', () => {
+    it('moves a draft kept under an older key', () => {
+      const svc = service();
+      svc.set('$root', 'older draft');
+
+      svc.claim('$root', 'thread:["@a:hs","$root"]');
+
+      expect(svc.get('thread:["@a:hs","$root"]')).toBe('older draft');
+      expect(svc.get('$root')).toBe('');
+    });
+
+    it('leaves the older draft alone while the key has its own', () => {
+      const svc = service();
+      svc.set('$root', 'older draft');
+      svc.set('thread:["@a:hs","$root"]', 'newer draft');
+
+      svc.claim('$root', 'thread:["@a:hs","$root"]');
+
+      expect(svc.get('thread:["@a:hs","$root"]')).toBe('newer draft');
+      expect(svc.get('$root')).toBe('older draft');
+    });
+  });
+
   describe('a message the homeserver does not have yet', () => {
     const ROOM = 'conversation:a';
     const THREAD = '$thread-root';

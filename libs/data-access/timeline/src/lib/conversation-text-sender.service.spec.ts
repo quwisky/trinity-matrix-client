@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ImagePackEditorService } from '@trinity/data-access/media';
-import { NEVER, firstValueFrom, type Observable } from 'rxjs';
+import { NEVER, Subject, firstValueFrom, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ConnectionError,
@@ -141,7 +141,7 @@ function setup({
       { provide: DraftStoreService, useValue: drafts },
       {
         provide: MatrixClientService,
-        useValue: { clientFor: () => client },
+        useValue: { clientFor: () => client, keepsDraftsOf: () => true },
       },
       {
         provide: ImagePackEditorService,
@@ -812,7 +812,10 @@ describe('a sent message, kept by its txn id until the homeserver has it', () =>
         ...(drafts ? [{ provide: DraftStoreService, useValue: drafts }] : []),
         {
           provide: MatrixClientService,
-          useValue: { clientFor: (id: string) => rooms[id]?.client },
+          useValue: {
+            clientFor: (id: string) => rooms[id]?.client,
+            keepsDraftsOf: (id: string) => id in rooms,
+          },
         },
         {
           provide: ImagePackEditorService,
@@ -863,6 +866,39 @@ describe('a sent message, kept by its txn id until the homeserver has it', () =>
 
     sdk.settle.get('txn-1')?.sent();
     await expect(first).resolves.toMatchObject({ kind: 'accepted' });
+    expect(held(store)).toEqual([]);
+  });
+
+  it('stores nothing when its account is removed before the reply target loads', async () => {
+    const sdk = sdkRoom(KEY.accountId);
+    const rooms: Record<string, typeof sdk> = { [KEY.accountId]: sdk };
+    const { sender, store } = await setup(rooms);
+    const target = new Subject<never>();
+    sdk.client.fetchRoomEvent.mockReturnValue(firstValueFrom(target));
+    Object.assign(sdk.client, {
+      getEventMapper: () => (raw: Partial<IEvent>) => new MatrixEvent(raw),
+      decryptEventIfNeeded: () => Promise.resolve(),
+    });
+    sender
+      .send({
+        key: KEY,
+        body: 'late',
+        mentions: [],
+        intent: { kind: 'reply', eventId: '$old' },
+      })
+      .outcome.subscribe();
+    expect(held(store)).toEqual(['txn-1']);
+
+    delete rooms[KEY.accountId];
+    store.clearAccount(KEY.accountId);
+    target.next({
+      event_id: '$old',
+      type: 'm.room.message',
+      sender: BOB,
+      content: { msgtype: 'm.text', body: 'old' },
+    } as never);
+    await vi.waitFor(() => expect(sdk.client.sendMessage).toHaveBeenCalled());
+
     expect(held(store)).toEqual([]);
   });
 

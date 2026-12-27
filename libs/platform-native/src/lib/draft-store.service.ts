@@ -19,8 +19,10 @@ const WAITING = 'waiting:';
  * an older build reads that record as bodies only and deletes it, but leaves this one alone.
  */
 const PENDING = 'pending:';
-/** `conversationDraftKey`'s prefix; a legacy thread composer's key is a bare event id. */
+/** `conversationDraftKey`'s prefix. */
 const CONVERSATION = 'conversation:';
+/** The `[account, room or thread root]` in a `conversationDraftKey` or `threadDraftKey`. */
+const KEY_PARTS = /^(?:waiting:|pending:)?(?:conversation|thread):(.+)$/;
 /** A key that is a message id (`~` local echo, `$` event), not the txn id a resend can reuse. */
 const MESSAGE_ID = /^[~$]/;
 
@@ -80,6 +82,18 @@ const backupExcludedFile: DraftPersistence = {
   remove: () => Filesystem.deleteFile(DRAFTS_FILE),
 };
 
+/** The account a stored key belongs to, or null for an older key that names none. */
+function accountOfKey(key: string): string | null {
+  const parts = KEY_PARTS.exec(key)?.[1];
+  if (!parts) return null;
+  try {
+    const [accountId] = JSON.parse(parts) as unknown[];
+    return typeof accountId === 'string' ? accountId : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The string-valued entries of a stored drafts map; nothing for absent or corrupt data. */
 function parseDrafts(value: string | null): [string, string][] {
   if (!value) return [];
@@ -124,8 +138,8 @@ export function holdsText(draft: string, text: string): boolean {
 
 /**
  * Per-conversation composer drafts, persisted across launches under an opaque conversation
- * key (an Account-and-Room key for the main composer, the root event id for the legacy
- * thread composer). Like the theme and feature flags these are non-secret UI state, so
+ * key (Account and Room for the main composer, Account and root event id for the thread
+ * composer). Like the theme and feature flags these are non-secret UI state, so
  * they live in Capacitor `Preferences` (localStorage on web, native KV on Android), never
  * secure storage; on iOS in a file excluded from backup.
  *
@@ -245,9 +259,7 @@ export class DraftStoreService implements OnDestroy {
    * by whoever next uses the browser profile. The pending write is cancelled first, or it
    * would re-persist the map 400ms after the wipe.
    *
-   * All drafts share one persisted collection and legacy thread keys carry no Account, so
-   * signing one of several accounts out clears all drafts. Losing a draft is recoverable;
-   * leaking one is not.
+   * {@link clearAccount} is for signing out one of several accounts.
    */
   clearAll(): void {
     this.cancelPending();
@@ -264,6 +276,29 @@ export class DraftStoreService implements OnDestroy {
           : Promise.resolve(store.remove())
       ).catch(() => undefined);
     }
+  }
+
+  /**
+   * Drop one account's drafts and waiting messages, in memory and on disk, for the sign-out of
+   * one of several. A draft kept without its account may be this one's, so it is deleted too.
+   */
+  clearAccount(accountId: string): void {
+    for (const key of [...this.drafts.keys()]) {
+      const owner = accountOfKey(key);
+      if (owner === null || owner === accountId) this.drafts.delete(key);
+    }
+    void this.flush();
+  }
+
+  /**
+   * Move a draft an older build kept under `legacyKey`, which names no account, to `key`,
+   * unless `key` has a draft of its own.
+   */
+  claim(legacyKey: string, key: string): void {
+    const legacy = this.get(legacyKey);
+    if (legacyKey === key || !legacy || this.get(key)) return;
+    this.clear(legacyKey);
+    this.set(key, legacy);
   }
 
   /**

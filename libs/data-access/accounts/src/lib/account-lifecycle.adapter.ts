@@ -1,16 +1,19 @@
 import { Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   LocalDataWipeService,
   SessionStorageService,
 } from '@trinity/platform-native';
 import {
+  EMPTY,
   Observable,
   catchError,
   concatMap,
   defer,
   from,
   map,
+  mergeMap,
   of,
   reduce,
   switchMap,
@@ -24,6 +27,7 @@ import { ACCOUNT_CLEANUP_STEP_BUDGET_MS } from './account-cleanup-policy';
 import { ACCOUNT_LIFECYCLE_PORT } from './account-lifecycle.port';
 import {
   accountSignOutSettlement,
+  accountUnavailable,
   survivingActiveAccount,
 } from './account-sign-out-outcome';
 import {
@@ -50,6 +54,15 @@ export class AccountLifecycleAdapter {
   private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
   private readonly installationReset = inject(InstallationResetWorkflow);
   private readonly signOutRetry = inject(AccountSignOutRetryWorkflow);
+
+  constructor() {
+    this.matrix.endedByServer
+      .pipe(
+        mergeMap((accountId) => this.forgetEndedAccount(accountId)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+  }
 
   signOutAccount(accountId: string): Observable<AccountSignOutOutcome> {
     return defer(() => {
@@ -217,19 +230,36 @@ export class AccountLifecycleAdapter {
     });
   }
 
-  /** Retry only residue retained by a settled removal attempt. */
+  /**
+   * Retry only residue retained by a settled removal attempt. An account signed in again since
+   * has none of its own left to retry, live or not: it is removed in full.
+   */
   retrySignOutCleanup(
     accountId: string,
     issues: readonly AccountCleanupIssue[],
   ): Observable<AccountSignOutOutcome> {
     return defer(() => {
-      // Signed in again: the leftovers are stale, and the live account needs a full removal.
-      if (this.matrix.accountIds().includes(accountId)) {
+      if (
+        this.matrix.accountIds().includes(accountId) ||
+        !this.signOutRetry.has(accountId)
+      ) {
         this.signOutRetry.clear(accountId);
         return this.signOutAccount(accountId);
       }
       return this.signOutRetry.retry(accountId, issues);
     });
+  }
+
+  /** Retry residue alone: an account signed in again since is never removed by it. */
+  retrySignOutLeftovers(
+    accountId: string,
+    issues: readonly AccountCleanupIssue[],
+  ): Observable<AccountSignOutOutcome> {
+    return defer(() =>
+      this.matrix.accountIds().includes(accountId)
+        ? of(accountUnavailable(accountId))
+        : this.signOutRetry.retry(accountId, issues),
+    );
   }
 
   resetInstallation(): Observable<InstallationResetOutcome> {
@@ -240,6 +270,19 @@ export class AccountLifecycleAdapter {
     issues: readonly AccountCleanupIssue[],
   ): Observable<InstallationResetOutcome> {
     return this.installationReset.retry(issues);
+  }
+
+  /**
+   * Delete what this device keeps for an account outside its Matrix client, which has already
+   * wiped its stores and record. Best effort: one failed step never skips another.
+   */
+  private forgetEndedAccount(accountId: string): Observable<unknown> {
+    return from<Observable<unknown>[]>([
+      defer(() => of(this.lifecycle.clearDrafts(accountId))),
+      defer(() => this.lifecycle.forgetPushHandoff(accountId)),
+      defer(() => this.lifecycle.forgetMentionHistory(accountId)),
+      defer(() => this.wipe.wipeSharedFiles()),
+    ]).pipe(mergeMap((step) => step.pipe(catchError(() => EMPTY))));
   }
 
   private runSignOut(
@@ -419,7 +462,7 @@ export class AccountLifecycleAdapter {
       .pipe(
         // After the client stops, so no late write follows; the next start's sweep covers a failure.
         concatMap(() => this.forgetMentionHistory(attempt, accountId)),
-        tap(() => this.clearDrafts(attempt)),
+        tap(() => this.clearDrafts(attempt, accountId)),
         concatMap(() => sharedFilesWipe(attempt, this.wipe)),
         concatMap(() =>
           attempt.capture(
@@ -472,9 +515,10 @@ export class AccountLifecycleAdapter {
 
   private clearDrafts(
     attempt: AccountCleanupAttempt<AccountSignOutOutcome>,
+    accountId?: string,
   ): void {
     try {
-      this.lifecycle.clearDrafts();
+      this.lifecycle.clearDrafts(accountId);
     } catch {
       attempt.addIssue('drafts', 'retry-sign-out');
     }

@@ -95,6 +95,7 @@ function setup(
     sendEvent: vi.fn(action),
   };
   const drafts = { holdWaiting: vi.fn(), releaseWaiting: vi.fn() };
+  const keepsDraftsOf = vi.fn((_accountId: string | null) => true);
   const policy: ConversationMessagePolicy = options.policy ?? {
     canRedactOthers: () => true,
     canSendMessages: () => true,
@@ -107,6 +108,7 @@ function setup(
         useValue: {
           clientFor: (accountId: string) =>
             accountId === KEY.accountId ? client : alternateClient,
+          keepsDraftsOf,
         },
       },
       {
@@ -123,6 +125,7 @@ function setup(
     adapter: TestBed.inject(CONVERSATION_MESSAGE_ADAPTER),
     client,
     drafts,
+    keepsDraftsOf,
     alternateClient,
     event,
     newer,
@@ -273,6 +276,7 @@ describe('MatrixConversationMessageAdapter', () => {
     async function retryOffline(
       content: Record<string, unknown>,
       threadRootId?: string,
+      removed = false,
     ) {
       const echo = new MatrixEvent({
         event_id: '~!shared:hs:txn-1',
@@ -281,7 +285,8 @@ describe('MatrixConversationMessageAdapter', () => {
       });
       echo.setTxnId('txn-1');
       echo.setStatus(EventStatus.NOT_SENT);
-      const { adapter, client, drafts } = setup({ echo });
+      const { adapter, client, drafts, keepsDraftsOf } = setup({ echo });
+      keepsDraftsOf.mockReturnValue(!removed);
       client.resendEvent.mockImplementation(() => {
         echo.error = new ConnectionError('offline') as never;
         echo.setStatus(EventStatus.NOT_SENT);
@@ -323,6 +328,20 @@ describe('MatrixConversationMessageAdapter', () => {
       );
     });
 
+    it.each([undefined, '$root'])(
+      'stores nothing once its account was removed (thread %s)',
+      async (threadRootId) => {
+        const { outcome, drafts } = await retryOffline(
+          { msgtype: 'm.text', body: 'hello' },
+          threadRootId,
+          true,
+        );
+
+        expect(outcome).toEqual({ kind: 'applied', operation: 'retry' });
+        expect(drafts.holdWaiting).not.toHaveBeenCalled();
+      },
+    );
+
     it('lets its text go when the waiting echo is cancelled', async () => {
       const { echo, drafts } = await retryOffline({
         msgtype: 'm.text',
@@ -345,7 +364,7 @@ describe('MatrixConversationMessageAdapter', () => {
 
       expect(outcome).toEqual({ kind: 'applied', operation: 'retry' });
       expect(drafts.holdWaiting).toHaveBeenCalledWith(
-        threadDraftKey('$root'),
+        threadDraftKey(KEY.accountId, '$root'),
         'txn-1',
         'hello',
       );
