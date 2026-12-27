@@ -21,6 +21,8 @@ const plugin = vi.hoisted(() => ({
   verifyPin: vi.fn(),
   clearPin: vi.fn(),
   dismissPresented: vi.fn(),
+  setReturnHold: vi.fn(),
+  releaseReturnHold: vi.fn(),
 }));
 vi.mock('@capacitor/core', () => ({
   Capacitor: {
@@ -235,6 +237,29 @@ describe('AppLockPinBridge', () => {
     }
   });
 
+  it('passes on the return hold and its release, and never fails the caller', async () => {
+    const pins = bridge();
+    plugin.setReturnHold.mockResolvedValueOnce(undefined);
+    await expect(firstValueFrom(pins.setReturnHold(true))).resolves.toBe(
+      'completed',
+    );
+    expect(plugin.setReturnHold).toHaveBeenCalledExactlyOnceWith({
+      enabled: true,
+    });
+    plugin.releaseReturnHold.mockResolvedValueOnce(undefined);
+    await expect(firstValueFrom(pins.releaseReturnHold())).resolves.toBe(
+      'completed',
+    );
+    plugin.setReturnHold.mockRejectedValueOnce(new Error('bridge gone'));
+    await expect(firstValueFrom(pins.setReturnHold(false))).resolves.toBe(
+      'unavailable',
+    );
+    plugin.releaseReturnHold.mockRejectedValueOnce(new Error('bridge gone'));
+    await expect(firstValueFrom(pins.releaseReturnHold())).resolves.toBe(
+      'unavailable',
+    );
+  });
+
   it('is not supported off native', async () => {
     (Capacitor.isNativePlatform as unknown as Mock).mockReturnValue(false);
     await expect(firstValueFrom(bridge().status())).resolves.toEqual({
@@ -262,6 +287,14 @@ describe('AppLockPinBridge', () => {
       'unavailable',
     );
     expect(plugin.dismissPresented).not.toHaveBeenCalled();
+    await expect(firstValueFrom(pins.setReturnHold(true))).resolves.toBe(
+      'unavailable',
+    );
+    await expect(firstValueFrom(pins.releaseReturnHold())).resolves.toBe(
+      'unavailable',
+    );
+    expect(plugin.setReturnHold).not.toHaveBeenCalled();
+    expect(plugin.releaseReturnHold).not.toHaveBeenCalled();
     (Capacitor.isPluginAvailable as unknown as Mock).mockReturnValue(true);
   });
 });

@@ -22,9 +22,79 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "verifyPin", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearPin", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dismissPresented", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setReturnHold", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "releaseReturnHold", returnType: CAPPluginReturnPromise),
     ]
     private let verifier = PinVerifier(store: KeychainPinStore())
     private let work = DispatchQueue(label: "dev.trinityproject.trinity.app-lock.plugin", qos: .userInitiated)
+
+    /// Long enough for a slow page to lock and paint; past it the app must not stay covered.
+    private static let returnHoldSeconds = 3.0
+    // Main thread only.
+    private var holdEnabled = false
+    private var hold: UIView?
+    private var holdTimeout: DispatchWorkItem?
+
+    override public func load() {
+        let center = NotificationCenter.default
+        center.addObserver(
+            self, selector: #selector(didEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(
+            self, selector: #selector(willEnterForeground),
+            name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    /// The web view keeps its last frame while suspended and shows it on return, before the page
+    /// can lock. A plain view put over it now is in the first frame back; the page releases it.
+    @objc private func didEnterBackground() {
+        holdTimeout?.cancel()
+        guard holdEnabled, hold == nil, let webView else { return }
+        let view = UIView(frame: webView.bounds)
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground
+        webView.addSubview(view)
+        hold = view
+    }
+
+    /// A page that crashed won't release the hold.
+    @objc private func willEnterForeground() {
+        guard let hold else { return }
+        holdTimeout?.cancel()
+        let timeout = DispatchWorkItem { [weak self] in
+            // Under the full-screen photo gallery the page doesn't paint, so it can't be ready yet.
+            if hold.window == nil {
+                self?.willEnterForeground()
+            } else {
+                self?.removeHold()
+            }
+        }
+        holdTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnHoldSeconds, execute: timeout)
+    }
+
+    @objc func setReturnHold(_ call: CAPPluginCall) {
+        let enabled = call.getBool("enabled") ?? false
+        DispatchQueue.main.async {
+            self.holdEnabled = enabled
+            if !enabled { self.removeHold() }
+            call.resolve()
+        }
+    }
+
+    /// Ignored in the background: that release belongs to an earlier return.
+    @objc func releaseReturnHold(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if UIApplication.shared.applicationState != .background { self.removeHold() }
+            call.resolve()
+        }
+    }
+
+    private func removeHold() {
+        holdTimeout?.cancel()
+        hold?.removeFromSuperview()
+        hold = nil
+    }
 
     @objc func pinStatus(_ call: CAPPluginCall) {
         work.async {

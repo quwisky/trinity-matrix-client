@@ -266,11 +266,11 @@ export interface HostLockState {
   readonly accelerator: string | null;
 }
 
-/** The desktop shell's part of App lock. Only Electron implements it. */
+/** The shell's part of App lock. Phones only hold the screen on return; they never request a lock. */
 export interface HostLockIntegrationOperation {
   readonly requests: Observable<HostLockRequest>;
   setState(state: HostLockState): Observable<HostOperationOutcome>;
-  /** The cover has painted; a window held hidden for it may be shown. */
+  /** The cover has painted; a window held hidden, or a phone's screen held covered, may be shown. */
   coverPainted(): Observable<HostOperationOutcome>;
 }
 

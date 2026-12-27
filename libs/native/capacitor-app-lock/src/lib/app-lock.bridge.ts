@@ -155,9 +155,24 @@ export class AppLockPinBridge {
   }
 
   clear(): Observable<'completed' | 'unavailable'> {
+    return this.completes(() => appLock.clearPin());
+  }
+
+  /** Whether coming back from the background waits, covered, for {@link releaseReturnHold}. */
+  setReturnHold(enabled: boolean): Observable<'completed' | 'unavailable'> {
+    return this.completes(() => appLock.setReturnHold({ enabled }));
+  }
+
+  releaseReturnHold(): Observable<'completed' | 'unavailable'> {
+    return this.completes(() => appLock.releaseReturnHold());
+  }
+
+  private completes(
+    call: () => Promise<void>,
+  ): Observable<'completed' | 'unavailable'> {
     return defer(() => {
       if (!this.available) return of('unavailable' as const);
-      return from(appLock.clearPin()).pipe(
+      return from(call()).pipe(
         map(() => 'completed' as const),
         catchError(() => of('unavailable' as const)),
       );

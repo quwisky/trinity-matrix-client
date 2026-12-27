@@ -1,4 +1,6 @@
 import { Injectable, Provider, inject } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import { AppLockPinBridge } from '@trinity/capacitor-app-lock';
 import {
   HOST_LOCK_INTEGRATION_OPERATION,
   HostCapabilitiesService,
@@ -79,11 +81,37 @@ export class ElectronLockIntegrationAdapter implements HostLockIntegrationOperat
   }
 }
 
-/** Only Electron has lock integration; other hosts provide null. */
+/** A phone's part of App lock: the hold over the web view on return from the background. */
+@Injectable({ providedIn: 'root' })
+export class CapacitorLockIntegrationAdapter implements HostLockIntegrationOperation {
+  private readonly appLock = inject(AppLockPinBridge);
+
+  readonly requests = EMPTY;
+
+  setState({ enabled }: HostLockState): Observable<HostOperationOutcome> {
+    return this.appLock.setReturnHold(enabled).pipe(map(holdOutcome));
+  }
+
+  coverPainted(): Observable<HostOperationOutcome> {
+    return this.appLock.releaseReturnHold().pipe(map(holdOutcome));
+  }
+}
+
+function holdOutcome(
+  answer: 'completed' | 'unavailable',
+): HostOperationOutcome {
+  return answer === 'completed' ? { kind: 'completed' } : NOT_SUPPORTED;
+}
+
+/** Null in the web app, which has no App lock. */
 export function lockIntegrationProvider(): Provider {
   return {
     provide: HOST_LOCK_INTEGRATION_OPERATION,
     useFactory: (): HostLockIntegrationOperation | null =>
-      getTrinityDesktopBridge() ? inject(ElectronLockIntegrationAdapter) : null,
+      getTrinityDesktopBridge()
+        ? inject(ElectronLockIntegrationAdapter)
+        : Capacitor.isNativePlatform()
+          ? inject(CapacitorLockIntegrationAdapter)
+          : null,
   };
 }

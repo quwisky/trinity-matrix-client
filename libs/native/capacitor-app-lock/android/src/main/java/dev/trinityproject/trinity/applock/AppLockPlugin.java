@@ -1,5 +1,11 @@
 package dev.trinityproject.trinity.applock;
 
+import android.app.Activity;
+import android.content.res.TypedArray;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -27,6 +33,15 @@ public class AppLockPlugin extends Plugin {
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private PinVerifier verifier;
 
+    /** Long enough for a slow page to lock and paint; past it the app must not stay covered. */
+    private static final long RETURN_HOLD_MS = 3_000;
+    // Main thread only, like the lifecycle callbacks.
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable removeHold = this::removeHold;
+    private boolean holdEnabled;
+    private boolean stopped;
+    private View hold;
+
     @Override
     public void load() {
         verifier = new PinVerifier(new KeystorePinStore(getContext()));
@@ -36,6 +51,62 @@ public class AppLockPlugin extends Plugin {
     protected void handleOnDestroy() {
         // Calls already queued still finish and save their record.
         work.shutdown();
+        main.removeCallbacks(removeHold);
+    }
+
+    /**
+     * The web view keeps its last frame while stopped and shows it on return, before the page can
+     * lock. A plain view put over it now is in the first frame back; the page releases it.
+     */
+    @Override
+    protected void handleOnStop() {
+        stopped = true;
+        main.removeCallbacks(removeHold);
+        if (!holdEnabled || hold != null) return;
+        Activity activity = getActivity();
+        hold = new View(activity);
+        TypedArray theme = activity.obtainStyledAttributes(new int[] { android.R.attr.windowBackground });
+        hold.setBackground(theme.getDrawable(0));
+        theme.recycle();
+        // Takes the touches meant for what it covers.
+        hold.setClickable(true);
+        activity.addContentView(
+            hold,
+            new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        );
+    }
+
+    @Override
+    protected void handleOnStart() {
+        stopped = false;
+        // A page that crashed, or was never told of a short stop, won't release it.
+        if (hold != null) main.postDelayed(removeHold, RETURN_HOLD_MS);
+    }
+
+    @PluginMethod
+    public void setReturnHold(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", false);
+        main.post(() -> {
+            holdEnabled = enabled;
+            if (!enabled) removeHold();
+            call.resolve();
+        });
+    }
+
+    /** Ignored while stopped: that release belongs to an earlier return. */
+    @PluginMethod
+    public void releaseReturnHold(PluginCall call) {
+        main.post(() -> {
+            if (!stopped) removeHold();
+            call.resolve();
+        });
+    }
+
+    private void removeHold() {
+        main.removeCallbacks(removeHold);
+        if (hold == null) return;
+        ((ViewGroup) hold.getParent()).removeView(hold);
+        hold = null;
     }
 
     @PluginMethod

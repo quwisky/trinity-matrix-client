@@ -343,6 +343,9 @@ picker stays open over the lock screen, and shows only your own photos. On Andro
 page open in its browser, though Android 10 and later don't allow that once Trinity is in the
 background.
 
+In the Android and iOS apps, a plain background shows for a moment when you come back to Trinity,
+while it checks whether to lock.
+
 **Lock now.** Choose **Lock Trinity** from the account menu (select your name at the bottom of
 the sidebar), or, on a computer, from the **File** menu. You can also give it a shortcut in
 Settings › Keyboard shortcuts; it has none until you choose one.

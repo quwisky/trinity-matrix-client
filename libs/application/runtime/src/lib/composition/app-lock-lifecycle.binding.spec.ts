@@ -541,6 +541,20 @@ describe('AppLockLifecycleBinding', () => {
     shortcuts.resetAll();
   });
 
+  it('reveals a phone held on return at once when nothing is due, and leaves it to the lock screen when a lock is', () => {
+    const { lifecycle, locked, coverPainted, skipClock } = setup();
+    lifecycle.next({ kind: 'background' });
+    skipClock(30_000);
+    lifecycle.next({ kind: 'active' });
+    expect(coverPainted).toHaveBeenCalledOnce();
+
+    lifecycle.next({ kind: 'background' });
+    skipClock(60_000);
+    lifecycle.next({ kind: 'active' });
+    expect(locked()).toBe(true);
+    expect(coverPainted).toHaveBeenCalledOnce();
+  });
+
   it('tells the shell again when the window reports it is shown after an earlier focus', () => {
     // A restore whose DOM focus arrives before main has started the reveal: main ignores that
     // first signal, so the shown report must send it again rather than wait for the timeout.

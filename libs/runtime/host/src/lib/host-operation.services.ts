@@ -57,7 +57,7 @@ export const HOST_UPDATES_OPERATION = new InjectionToken<HostUpdatesOperation>(
 );
 export const HOST_USER_PRESENCE_OPERATION =
   new InjectionToken<HostUserPresenceOperation>('HOST_USER_PRESENCE_OPERATION');
-/** Null where the host has no lock integration (everything but Electron). */
+/** Null where the host has no lock integration (the web app). */
 export const HOST_LOCK_INTEGRATION_OPERATION =
   new InjectionToken<HostLockIntegrationOperation | null>(
     'HOST_LOCK_INTEGRATION_OPERATION',
