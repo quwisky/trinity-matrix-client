@@ -144,6 +144,7 @@ function setup(
   const accountIds = signal<readonly string[]>(accounts);
   const activeUserId = signal<string | null>(active);
   const timeline = { openRoomId: null as string | null };
+  const page = { hidden: opts.hidden ?? false };
   // Whether the whole room list has arrived from the homeserver.
   const synced = { current: true };
   TestBed.configureTestingModule({
@@ -171,7 +172,7 @@ function setup(
         useValue: {
           snapshot: () => ({
             foreground: typeof document !== 'undefined' && document.hasFocus(),
-            hidden: opts.hidden ?? false,
+            hidden: page.hidden,
             conversation: timeline.openRoomId
               ? {
                   accountId: activeUserId() ?? '',
@@ -231,6 +232,7 @@ function setup(
     // connect() and flush the reconcile effect via ApplicationRef.tick().
     accountIds,
     timeline,
+    page,
     synced,
     activations,
     health,
@@ -588,6 +590,33 @@ describe('NotificationService', () => {
           false,
           live,
         );
+        decryptedHandler(client)(event({ decrypted: true }));
+        await authenticityChecked();
+
+        expect(MockNotification.instances).toHaveLength(notifications);
+      },
+    );
+
+    it.each([
+      ['hidden, for push, is not repeated once the page is back', true, 0],
+      ['on screen is still notified once the page is hidden', false, 1],
+    ])(
+      'an encrypted message that arrived %s',
+      async (_name, hiddenAtArrival, notifications) => {
+        const { svc, client, page } = setup({
+          backgroundDelivery: 'push',
+          hidden: hiddenAtArrival,
+        });
+        svc.connect();
+
+        timelineHandler(client)(
+          event({ encrypted: true }),
+          room,
+          false,
+          false,
+          live,
+        );
+        page.hidden = !hiddenAtArrival;
         decryptedHandler(client)(event({ decrypted: true }));
         await authenticityChecked();
 

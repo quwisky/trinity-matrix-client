@@ -180,8 +180,8 @@ export class NotificationService {
   private readonly health = new NotificationPresentationHealthTracker();
 
   /**
-   * Live events only, so scrollback that later decrypts never notifies. Each with whether the
-   * rules notify for its ciphertext, which is all the server had to decide a push on.
+   * Live events only, so scrollback that later decrypts never notifies. Each with whether push
+   * took it as it arrived; the page can be shown or hidden before it decrypts.
    */
   private readonly pendingDecryption = new Map<string, boolean>();
 
@@ -549,7 +549,10 @@ export class NotificationService {
             if (id) {
               this.pendingDecryption.set(
                 this.key(userId, id),
-                client.getPushActionsForEvent(event)?.notify === true,
+                this.takenByPush(
+                  userId,
+                  client.getPushActionsForEvent(event)?.notify === true,
+                ),
               );
               this.evictOldest(
                 this.pendingDecryption,
@@ -589,8 +592,8 @@ export class NotificationService {
             return;
           }
           const key = this.key(userId, id);
-          const pushed = this.pendingDecryption.get(key);
-          if (pushed === undefined) {
+          const takenByPush = this.pendingDecryption.get(key);
+          if (takenByPush === undefined) {
             return;
           }
           if (event.isDecryptionFailure()) {
@@ -602,7 +605,14 @@ export class NotificationService {
             reactions.add(event, room);
             return;
           }
-          this.maybeNotify(userId, client, event, room, encryption, pushed);
+          this.maybeNotify(
+            userId,
+            client,
+            event,
+            room,
+            encryption,
+            takenByPush,
+          );
         } catch {
           /* a notification failure is non-fatal */
         }
@@ -649,8 +659,8 @@ export class NotificationService {
     event: MatrixEvent,
     room: Room | undefined,
     encryption: RoomEncryptionFlags,
-    /** For an event that has just decrypted: whether the server pushed its ciphertext. */
-    pushedEncrypted?: boolean,
+    /** For an event that has just decrypted: whether push took its ciphertext. */
+    takenEncrypted?: boolean,
   ): void {
     // A decrypt outlasting the deletion puts the deleted text back on the event.
     if (!room || event.isRedacted()) {
@@ -667,15 +677,15 @@ export class NotificationService {
     const key = this.key(userId, normalized.eventId);
     // Recalculated once decrypted: the rules score the cleartext, not a cached ciphertext result.
     const notify =
-      client.getPushActionsForEvent(event, pushedEncrypted !== undefined)
+      client.getPushActionsForEvent(event, takenEncrypted !== undefined)
         ?.notify === true;
-    const pushed = pushedEncrypted ?? notify;
+    const takenByPush = takenEncrypted ?? this.takenByPush(userId, notify);
     const decision = this.decide(
       userId,
       client,
       normalized,
       notify,
-      pushed,
+      takenByPush,
       this.notified.has(key),
     );
     if (decision.kind === 'suppress') return;
@@ -705,7 +715,7 @@ export class NotificationService {
           client,
           authentic ? normalized : { ...normalized, body: null },
           notify,
-          pushed,
+          takenByPush,
         );
         if (checked.kind === 'present') this.presentIntent(checked.intent);
       })
@@ -733,13 +743,24 @@ export class NotificationService {
     // Until the whole room list has arrived, an invitation may have been waiting for days.
     if (known || shownByPush || !this.matrix.serverSynced(userId)) return;
     if (client.isUserIgnored?.(event.getSender() ?? '') === true) return;
+    const notify = client.getPushActionsForEvent(event)?.notify === true;
     const decision = this.decide(
       userId,
       client,
       normalizeInvitation(userId, event, room, this.translate),
-      client.getPushActionsForEvent(event)?.notify === true,
+      notify,
+      this.takenByPush(userId, notify),
     );
     if (decision.kind === 'present') this.presentIntent(decision.intent);
+  }
+
+  /** Whether push presents what arrives now: the server pushed it, and the page is hidden. */
+  private takenByPush(userId: string, notifiesAsArrived: boolean): boolean {
+    return (
+      notifiesAsArrived &&
+      this.visibility.snapshot().hidden &&
+      this.push.backgroundDeliveryFor(userId) === 'push'
+    );
   }
 
   private decide(
@@ -747,7 +768,7 @@ export class NotificationService {
     client: MatrixClient,
     event: NotificationEvent,
     notify: boolean,
-    pushed = notify,
+    takenByPush: boolean,
     duplicate = false,
   ): NotificationPolicyDecision {
     return this.policy.decide({
@@ -755,9 +776,7 @@ export class NotificationService {
       viewerId: client.getUserId() ?? userId,
       rules: { notify, silent: !this.sound.isOn(userId) },
       visibility: this.visibility.snapshot(),
-      backgroundDelivery: pushed
-        ? this.push.backgroundDeliveryFor(userId)
-        : 'app',
+      takenByPush,
       duplicate,
       textMode: this.text?.mode() ?? 'show',
       appName: this.appName,
@@ -773,7 +792,8 @@ export class NotificationService {
     if (!this.reactionAllowed(userId, client, event.roomId, event.senderId)) {
       return;
     }
-    const decision = this.decide(userId, client, event, true);
+    // No push carries a reaction.
+    const decision = this.decide(userId, client, event, true, false);
     if (decision.kind === 'suppress') return;
     this.presentIntent(decision.intent);
   }

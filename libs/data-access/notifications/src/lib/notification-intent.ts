@@ -78,11 +78,8 @@ export interface NotificationPolicyInput {
     } | null;
   };
   readonly duplicate: boolean;
-  /**
-   * Who presents message notifications while the page is hidden: this policy (`app`), or
-   * the native push renderer (`push`, Android once push is registered; see PushService).
-   */
-  readonly backgroundDelivery: 'app' | 'push';
+  /** The native push renderer presents this event: it arrived while the page was hidden. */
+  readonly takenByPush: boolean;
   /** App lock's Notification text; Show when absent. */
   readonly textMode?: NotificationTextMode;
   /** The running app's name, the title of a generic notification; "Trinity" when absent. */
