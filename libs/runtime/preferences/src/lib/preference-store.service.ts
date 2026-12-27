@@ -62,8 +62,11 @@ export class PreferenceStoreService {
     optional: true,
   });
   private readonly cells = new Map<string, PreferenceCell>();
-  /** Values being saved, which a retry must not write over. */
-  private readonly saving = new Set<PreferenceCell>();
+  /** The latest choice being saved for each cell, which a retry must not write over. */
+  private readonly saving = new Map<
+    PreferenceCell,
+    { readonly value: PreferenceValue }
+  >();
   private readonly cellOwners = new Map<
     string,
     {
@@ -273,7 +276,8 @@ export class PreferenceStoreService {
       }
       const request = preferenceStorageRequest(descriptor, context);
       const cell = this.cell(descriptor, context);
-      this.saving.add(cell);
+      const choice = { value: validation.value };
+      this.saving.set(cell, choice);
       return writePreferenceStorage(this.adapter, {
         ...request,
         payload: encodeStoredPreference(
@@ -291,7 +295,9 @@ export class PreferenceStoreService {
           }
           return preferenceStorageCommandFailure(outcome);
         }),
-        finalize(() => this.saving.delete(cell)),
+        finalize(() => {
+          if (this.saving.get(cell) === choice) this.saving.delete(cell);
+        }),
       );
     });
   }
@@ -455,7 +461,11 @@ export class PreferenceStoreService {
         if (current.kind === 'ready' && result.failure) return of(null);
         // Saved during this read, which may have written an older value back while migrating it.
         if (current.kind === 'ready' && current !== before) {
-          return this.save(descriptor, context, current.value);
+          return this.save(
+            descriptor,
+            context,
+            (this.saving.get(cell) ?? current).value,
+          );
         }
         cell.set(result.state);
         return of(result.failure);

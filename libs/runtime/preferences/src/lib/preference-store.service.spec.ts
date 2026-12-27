@@ -18,6 +18,7 @@ import {
   type PreferenceStorageReadOutcome,
   type PreferenceStorageRemoveRequest,
   type PreferenceStorageRequest,
+  type PreferenceStorageWriteOutcome,
 } from './preference-storage';
 import { PreferenceStoreService } from './preference-store.service';
 
@@ -435,7 +436,11 @@ describe('PreferenceStoreService', () => {
   /** A retry whose read and the person's write answer when the test says so. */
   function slowRetry() {
     const reads: Subject<PreferenceStorageReadOutcome>[] = [];
-    const writes: { payload: string; done: () => void }[] = [];
+    const writes: {
+      payload: string;
+      done: () => void;
+      fail: () => void;
+    }[] = [];
     const descriptor = booleanPreference();
     const store = setup([descriptor], {
       read: () => {
@@ -444,11 +449,18 @@ describe('PreferenceStoreService', () => {
         return answer;
       },
       write: ({ payload }) => {
-        const answer = new Subject<{ kind: 'completed' }>();
+        const answer = new Subject<PreferenceStorageWriteOutcome>();
         writes.push({
           payload,
           done: () => {
             answer.next({ kind: 'completed' });
+            answer.complete();
+          },
+          fail: () => {
+            answer.next({
+              kind: 'unavailable',
+              diagnostic: { code: 'storage-down' },
+            });
             answer.complete();
           },
         });
@@ -477,8 +489,11 @@ describe('PreferenceStoreService', () => {
         },
       ])
       .subscribe();
-    store.set(descriptor.id, context, false).subscribe();
+    const choose = (value: boolean) =>
+      store.set(descriptor.id, context, value).subscribe();
+    choose(false);
     return {
+      choose,
       answerRetry: (payload: string) =>
         answerRead(1, { kind: 'found', payload }),
       writes,
@@ -506,6 +521,29 @@ describe('PreferenceStoreService', () => {
 
     expect(retry.value()).toBe(false);
     expect(retry.writes).toHaveLength(1);
+  });
+
+  it('saves the latest of two choices again, not the one saved first', () => {
+    const retry = slowRetry();
+    retry.choose(true);
+    retry.writes[0].done();
+    retry.answerRetry('{"version":1,"value":false}');
+    retry.writes[1].done();
+    retry.writes[2].done();
+
+    expect(retry.value()).toBe(true);
+    expect(retry.writes.at(-1)?.payload).toBe('{"version":1,"value":true}');
+  });
+
+  it('writes no default over the latest of two choices when saving the first failed', () => {
+    const retry = slowRetry();
+    retry.choose(true);
+    retry.writes[0].fail();
+    retry.answerRetry('{"version":1,"value":"bad"}');
+
+    expect(retry.writes).toHaveLength(2);
+    retry.writes[1].done();
+    expect(retry.value()).toBe(true);
   });
 
   it('saves a choice again when the retry migrated an older value over it', () => {
