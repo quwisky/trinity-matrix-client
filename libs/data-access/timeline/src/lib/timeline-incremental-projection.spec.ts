@@ -1007,6 +1007,11 @@ describe('TimelineService incremental projection', () => {
 
       expect(row(id(6))?.shield?.level).toBe('unencrypted-history');
       expect(row(id(6))?.previewEncrypted).toBe(true);
+
+      // The date is the sending server's word; the message came after encryption.
+      await receive(live('$late', { origin_server_ts: T0 }));
+
+      expect(row('$late')?.shield?.level).toBe('unencrypted');
     });
 
     it('marks the quoted clear message of an encrypted reply once the crypto store reports the room encrypted', async () => {

@@ -471,6 +471,22 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
       'Whether this device has still to fetch the message keys queued while the account had ' +
       'no device. It describes this device only.',
   },
+  {
+    disposition: 'excluded',
+    key: 'trinity.trust.dehydration-key-owed',
+    owner: 'data-access/trust',
+    reason:
+      'Whether this device has still to store a new key for the device that receives message ' +
+      'keys while the account is signed out. It describes this device only.',
+  },
+  {
+    disposition: 'excluded',
+    key: 'trinity.trust.keys-at-own-reset',
+    owner: 'data-access/trust',
+    reason:
+      'Whom the account had verified, and with which key, when its identity was reset on ' +
+      'this device. A config file must not change what a verification notice says.',
+  },
 
   // — data-access/identity —
   {

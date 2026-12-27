@@ -4,7 +4,11 @@ import type {
   TrustCryptoApi,
   TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
-import { runPasswordUia, type PasswordPrompt } from '@trinity/util/matrix';
+import {
+  driveUia,
+  type PasswordPrompt,
+  type UiaFallback,
+} from '@trinity/util/matrix';
 import { signThisDevice } from './cross-signing-repair';
 import { withTimeout } from './with-timeout';
 
@@ -51,8 +55,13 @@ export interface RecoveryResetContext {
   readonly crypto: TrustCryptoApi;
   readonly client: TrustMatrixClient;
   readonly userId: string;
-  /** Whether this Account is still the one on screen. Read around the password prompt only. */
+  /** Whether this Account is still the one on screen. Read around the prompts only. */
   readonly stillRequested: () => boolean;
+  /**
+   * Runs once the server has the new identity and before this device takes it on, so what it
+   * saves holds whichever later step fails. Must not reject.
+   */
+  readonly onPublished: () => Promise<void>;
   /** Recompute the caller's status signals; must not reject. */
   readonly refreshStatus: () => Promise<void>;
 }
@@ -69,7 +78,7 @@ export interface RecoveryResetContext {
  * signed in, and lose only cross-signing trust. Anything not already decryptable
  * somewhere is gone. Callers must say so before calling this.
  *
- * `resetEncryption` uploads the new identity first, the one request that needs the password,
+ * `resetEncryption` uploads the new identity first, the one request that needs the person to confirm,
  * and deletes the old secret storage, dehydrated device and backups only once it is accepted.
  * So a reset refused, interrupted or offline before that has written nothing, here or on the
  * server, and there is nothing to roll back. An SDK update must keep that order.
@@ -77,20 +86,24 @@ export interface RecoveryResetContext {
 export async function runRecoveryReset(
   ctx: RecoveryResetContext,
   promptPassword: PasswordPrompt,
+  confirmInBrowser: UiaFallback,
 ): Promise<string> {
   let markPublished!: () => void;
   const published = new Promise<void>((resolve) => (markPublished = resolve));
   const authorize: UIAuthCallback<void> = async (upload) => {
-    await runPasswordUia(
-      upload,
-      whileRequested(ctx, promptPassword),
-      ctx.userId,
-    );
+    await driveUia(upload, {
+      password: {
+        user: ctx.userId,
+        prompt: () => whileRequested(ctx, promptPassword),
+      },
+      fallback: (step) => whileRequested(ctx, () => confirmInBrowser(step)),
+    });
+    await ctx.onPublished();
     markPublished();
   };
   const reset = ctx.crypto.resetEncryption(authorize);
   // Rejects only when the reset ended before the upload was accepted. The wait has no limit:
-  // a person is typing a password.
+  // a person is confirming the reset.
   await Promise.race([published, reset]);
 
   // The old identity is gone, so every failure from here is a partial reset.
@@ -140,24 +153,22 @@ async function finishPublishedReset(
 }
 
 /**
- * The prompt, refused once another Account is on screen: before it is shown, and again once
- * it is answered, so a password typed over that Account's screen is dropped unsent.
+ * Ask the person, refused once another Account is on screen: before the question, and again
+ * once it is answered, so a password typed over that Account's screen is dropped unsent.
  */
-function whileRequested(
+async function whileRequested<T>(
   { stillRequested }: RecoveryResetContext,
-  promptPassword: PasswordPrompt,
-): PasswordPrompt {
+  ask: () => Promise<T>,
+): Promise<T> {
   const requireRequested = (): void => {
     if (!stillRequested()) {
       throw new ResetWithdrawnError();
     }
   };
-  return async () => {
-    requireRequested();
-    const password = await promptPassword();
-    requireRequested();
-    return password;
-  };
+  requireRequested();
+  const answer = await ask();
+  requireRequested();
+  return answer;
 }
 
 /** The encoded recovery key to show the user, or a clear failure if there isn't one. */

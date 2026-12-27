@@ -236,6 +236,7 @@ export function fakeEvent(o: {
     getTs: () => o.ts ?? 0,
     isState: () => o.state ?? o.stateKey !== undefined,
     getStateKey: () => o.stateKey,
+    getUnsigned: () => ({}),
     getPrevContent: () => o.prevContent ?? {},
     // As the SDK does: an attached edit's m.new_content, checked or not.
     getContent: () => {
@@ -299,6 +300,7 @@ export function fakeRoom(
     // the SDK's deprecated `currentState` aliased).
     loadMembersIfNeeded: () => Promise.resolve(true),
     getLiveTimeline: () => ({
+      getNeighbouringTimeline: () => null,
       getEvents: () => events,
       removeEvent: (id: string) => {
         const at = events.findIndex((e) => e.getId() === id);

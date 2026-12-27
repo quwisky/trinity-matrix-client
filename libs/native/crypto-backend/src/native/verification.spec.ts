@@ -870,6 +870,18 @@ describe('an incoming request the machine could not read', () => {
     await sync(olm);
     expect(olm.getVerificationRequest(bob(), FLOW)).toBeDefined();
   });
+
+  it('is not read again on the next sync input when the machine refused it for good', async () => {
+    const { olm, crate } = await machine({
+      getVerificationRequest: () => ({
+        error: { code: 'InvalidRequest', message: 'invalid user ID' },
+      }),
+    });
+    await olm.receiveVerificationEvent(inRoomRequest, room());
+    await sync(olm);
+    await sync(olm);
+    expect(sent(crate, 'getVerificationRequest')).toHaveLength(1);
+  });
 });
 
 describe('secrets bundles', () => {

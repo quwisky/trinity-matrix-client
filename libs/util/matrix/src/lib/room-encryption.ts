@@ -1,11 +1,11 @@
 import {
+  Direction,
   EventType,
   MatrixEvent,
   type IContent,
   type Room,
 } from 'matrix-js-sdk';
 import { validReplacement } from './replacement';
-import { liveRoomState } from './room-state';
 
 /** The crypto-store half of the SDK's own "encrypt this send?" test. */
 interface RoomEncryptionProbe {
@@ -160,16 +160,56 @@ export function arrivedInClear(
 export type UnencryptedMark = 'unencrypted' | 'unencrypted-history';
 
 /**
+ * The loaded messages that came before the room turned encryption on, and when it did. Null
+ * unless the first `m.room.encryption` event is loaded: a later one, as a new setting sends,
+ * says nothing about the messages before it.
+ */
+function historyBeforeEncryption(
+  room: Room,
+): { ids: ReadonlySet<string>; until: number } | null {
+  let timeline = room.getLiveTimeline();
+  for (
+    let older = timeline.getNeighbouringTimeline(Direction.Backward);
+    older;
+    older = older.getNeighbouringTimeline(Direction.Backward)
+  ) {
+    timeline = older;
+  }
+  const ids = new Set<string>();
+  for (
+    let next: typeof timeline | null = timeline;
+    next;
+    next = next.getNeighbouringTimeline(Direction.Forward)
+  ) {
+    for (const event of next.getEvents()) {
+      if (
+        event.getType() === EventType.RoomEncryption &&
+        event.getStateKey() === ''
+      ) {
+        const { prev_content, replaces_state } = event.getUnsigned();
+        return prev_content || replaces_state
+          ? null
+          : { ids, until: event.getTs() };
+      }
+      const id = event.getId();
+      if (id) ids.add(id);
+    }
+  }
+  return null;
+}
+
+/**
  * A lookup that marks each message whose text arrived in the clear in an encrypted room,
  * and returns null for everything else (encrypted messages keep their crypto-derived
  * shield). Local echoes and redactions are never marked; state events are, like any other
  * (see {@link arrivedInClear}). Needs no crypto call, so it is synchronous; build it once per projection pass.
  *
- * Every such message is marked, whatever its date. The date only picks the tone: a message
- * dated at or after the room's current `m.room.encryption` event gets `'unencrypted'`, an
- * earlier one the quieter `'unencrypted-history'`. A room with no such event (only the
- * crypto store says it is encrypted) has nothing to compare against, so every message gets
- * the first.
+ * Every such message is marked. Its place only picks the tone: one loaded ahead of the event
+ * that turned encryption on, and dated before it, gets the quieter `'unencrypted-history'`.
+ * Everything else gets `'unencrypted'`. The date alone is not enough, since the sending server
+ * writes it. So a message shown without its place gets `'unencrypted'` too: a thread reply, and
+ * whatever the timeline has not loaded among pins, search results, a searched history, a
+ * message opened in its context and an export.
  *
  * The lookup judges the text of the event's latest edit unless given the `subject` whose
  * text is shown, such as one version in an edit history.
@@ -181,20 +221,18 @@ export function unencryptedMarkFor(
   if (!roomEncrypted) {
     return () => null;
   }
-  const encryptedAt =
-    liveRoomState(room)
-      ?.getStateEvents(EventType.RoomEncryption, '')
-      ?.getTs() ?? null;
+  let history: ReturnType<typeof historyBeforeEncryption> | undefined;
   return (event, subject = shieldSubject(event)) => {
     if (!arrivedInClear(event, subject)) {
       return null;
     }
+    // Read only when a clear message is met: most encrypted rooms show none.
+    if (history === undefined) history = historyBeforeEncryption(room);
     const ts = subject.getTs();
     // Only a real, earlier date earns the quieter mark; a missing or zero date stays red.
-    return encryptedAt !== null &&
-      Number.isFinite(ts) &&
+    return history?.ids.has(subject.getId() ?? '') &&
       ts > 0 &&
-      ts < encryptedAt
+      ts < history.until
       ? 'unencrypted-history'
       : 'unencrypted';
   };

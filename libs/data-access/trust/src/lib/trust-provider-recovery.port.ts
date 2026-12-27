@@ -7,6 +7,39 @@ export interface TrustProviderManagement {
   readonly actionsSupported: readonly string[];
 }
 
+/**
+ * The provider's page for the first of `actions` it supports, or null when it supports none or
+ * gives no usable address.
+ */
+export function providerActionUrl(
+  management: TrustProviderManagement,
+  actions: readonly string[],
+  params: Readonly<Record<string, string>> = {},
+): string | null {
+  const action = actions.find((name) =>
+    management.actionsSupported.includes(name),
+  );
+  if (!action || !URL.canParse(management.url)) return null;
+  const url = new URL(management.url);
+  url.searchParams.set('action', action);
+  for (const [name, value] of Object.entries(params)) {
+    url.searchParams.set(name, value);
+  }
+  return url.toString();
+}
+
+/** A page where the person confirms a Trust change for an account without a password. */
+export interface TrustBrowserStep {
+  readonly url: string;
+  /** The server still waits for it after the person said they finished. */
+  readonly pending: boolean;
+}
+
+/** Resolves true once the person says they confirmed, false to cancel. */
+export type TrustBrowserConfirmation = (
+  step: TrustBrowserStep,
+) => Promise<boolean>;
+
 /** App-composed Accounts integration; Trust never imports authentication lifecycle code. */
 export interface TrustProviderRecoveryPort {
   accountManagement(): Observable<TrustProviderManagement | null>;

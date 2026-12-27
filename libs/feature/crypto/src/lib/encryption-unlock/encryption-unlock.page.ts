@@ -20,15 +20,7 @@ import {
 } from '@jsverse/transloco';
 import { cryptoText } from '../crypto-text';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import {
-  Observable,
-  Subject,
-  filter,
-  finalize,
-  firstValueFrom,
-  merge,
-  take,
-} from 'rxjs';
+import { Observable, Subject, filter, finalize, merge, take } from 'rxjs';
 import {
   TrustOperationError,
   TrustService,
@@ -61,6 +53,7 @@ import {
   RESET_CONFIRMATION_WORD,
   confirmResetIntent,
   describeResetFailure,
+  resetBrowserConfirmation,
   resetPasswordPrompt,
 } from './recovery-reset';
 import { errorText } from '@trinity/util/matrix';
@@ -145,21 +138,6 @@ export class EncryptionUnlockPage {
     () => this.keyModel().recoveryKey.trim().length > 0,
   );
   readonly error = signal<string | null>(null);
-
-  /**
-   * The identity provider's own reset page, when a refused reset can point at one.
-   *
-   * Rendered as a link, not only handed to `Browser.open`: by the time it is known the
-   * user's click is long over, so the browser blocks the popup.
-   *
-   * Linked to {@link error} so it cannot outlive the message it belongs to: every action
-   * clears `error` first, and a surviving link would contradict an unrelated failure.
-   * New actions get the clearing for free.
-   */
-  readonly providerResetUrl = linkedSignal<string | null, string | null>({
-    source: this.error,
-    computation: () => null,
-  });
 
   /**
    * The Account's identity lives on another device and no secret storage backs it, so
@@ -344,6 +322,13 @@ export class EncryptionUnlockPage {
       .resetRecovery(
         accountId,
         resetPasswordPrompt(this.alert, this.text, this.gone$),
+        resetBrowserConfirmation(
+          this.alert,
+          this.externalBrowser,
+          this.text,
+          accountId,
+          this.gone$,
+        ),
       )
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -357,16 +342,13 @@ export class EncryptionUnlockPage {
           this.clearKey();
           this.newRecoveryKey.set(key);
         },
-        error: (err: unknown) => void this.onResetFailed(err, accountId),
+        error: (err: unknown) => this.onResetFailed(err),
       });
   }
 
-  /** Say what went wrong, and open the provider's page when that is the answer. */
-  private async onResetFailed(err: unknown, accountId: string): Promise<void> {
-    const failure = await describeResetFailure(err, this.text, () =>
-      firstValueFrom(this.crypto.providerResetLink(accountId)),
-    );
-    if (!failure) {
+  private onResetFailed(err: unknown): void {
+    const message = describeResetFailure(err, this.text);
+    if (message === null) {
       return;
     }
     if (err instanceof TrustOperationError && err.recoveryKey) {
@@ -374,16 +356,7 @@ export class EncryptionUnlockPage {
       this.clearKey();
       this.newRecoveryKey.set(err.recoveryKey);
     }
-    // Order matters: providerResetUrl is linked to error and clears when it changes.
-    this.error.set(failure.message);
-    if (failure.providerUrl) {
-      // Also rendered as a link (see providerResetUrl); native has no popup blocker.
-      this.providerResetUrl.set(failure.providerUrl);
-      this.externalBrowser
-        .open(failure.providerUrl)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe();
-    }
+    this.error.set(message);
   }
 
   finishReset(): void {

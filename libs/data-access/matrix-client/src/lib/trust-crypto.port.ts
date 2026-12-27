@@ -24,6 +24,7 @@ export type TrustCryptoApi = Pick<
   | 'getCrossSigningStatus'
   | 'getDeviceVerificationStatus'
   | 'getKeyBackupInfo'
+  | 'getUserCrossSigningKeys'
   | 'getUserDeviceInfo'
   | 'getUserVerificationStatus'
   | 'getVerificationRequestsToDeviceInProgress'
@@ -48,8 +49,10 @@ export type TrustMatrixClient = Pick<
   MatrixClient,
   | 'deleteDevice'
   | 'downloadKeysForUsers'
+  | 'getAccountData'
   | 'getDeviceId'
   | 'getDevices'
+  | 'getFallbackAuthUrl'
   | 'getUserId'
   | 'isUserIgnored'
   | 'off'

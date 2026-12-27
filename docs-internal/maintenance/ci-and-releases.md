@@ -1401,6 +1401,10 @@ built into this client", and `client.matrixRTC` is undefined. Legacy 1:1 calls r
 `webrtc/` code to one client on demand (see [Calls](../../apps/docs-developers/src/content/docs/architecture/matrix-integration.md#calls)).
 `scripts/lazy-vendor-imports.spec.mjs` fails if a refreshed patch loses either removal.
 
+`patches/@matrix-org__matrix-sdk-crypto-wasm@19.3.1.patch`, carried forward the same way, lets the
+browser download the encryption module again after a failed download. A test in
+`libs/native/crypto-backend/src/matrix-sdk-crypto-wasm.spec.ts` fails without it.
+
 ## Source of truth
 
 The executable contracts are [`ci.yml`](../../.github/workflows/ci.yml),

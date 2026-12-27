@@ -149,6 +149,17 @@ const isResponse = (value: unknown): value is NativeResponse =>
   ('result' in value || 'error' in value);
 
 /**
+ * A call's JSON. Half a surrogate pair goes out as U+FFFD, as WASM's bindings pass it: the
+ * crate's parser refuses a text that holds one, and with it every call of the batch.
+ */
+function wireText(request: NativeRequest): string {
+  return JSON.stringify(request).replace(
+    /\\(?:\\|ud[89a-f][\da-f]{2})/g,
+    (escape) => (escape === '\\\\' ? escape : '\\ufffd'),
+  );
+}
+
+/**
  * Coalesces the calls made in one JavaScript task into batches for the bridge, sent one at a
  * time in call order (per machine when the bridge runs machines concurrently). Each batch also polls the events of every machine it called, and those
  * events reach their listener before any call of the batch settles: WASM runs its callbacks
@@ -178,7 +189,7 @@ export class CallQueue {
     return new Promise((resolve, reject) => {
       this.queued.push({
         request,
-        line: JSON.stringify(request),
+        line: wireText(request),
         resolve,
         reject,
       });

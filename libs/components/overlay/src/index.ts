@@ -11,6 +11,7 @@ export * from './lib/dialog-shell/trn-dialog-shell.component';
 export * from './lib/dialog-shell/trn-dialog-dismiss';
 export * from './lib/surface-service/trn-surface.service';
 export * from './lib/alert/trn-alert.service';
+export * from './lib/alert/confirm-in-browser';
 export * from './lib/alert/trn-alert-dialog.component';
 export type * from './lib/action-sheet/trn-action-list.component';
 export * from './lib/inset-group/trn-inset-group';

@@ -1,0 +1,18 @@
+diff --git a/index.mjs b/index.mjs
+index cf58971c707abe3aceec4bafa9a35004a436194c..d78bfd371a967d6564342775d9fbb775ec264e05 100644
+--- a/index.mjs
++++ b/index.mjs
+@@ -75,7 +75,12 @@ async function loadModuleAsync(url) {
+  * @returns {Promise<void>}
+  */
+ export async function initAsync(url = defaultURL) {
+-    if (!modPromise) modPromise = loadModuleAsync(url);
++    if (!modPromise)
++        modPromise = loadModuleAsync(url).catch((error) => {
++            // Trinity patch: a failed download must not be kept, or no later call could load the module.
++            modPromise = null;
++            throw error;
++        });
+     await modPromise;
+ }
+ 

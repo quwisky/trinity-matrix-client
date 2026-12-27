@@ -197,6 +197,7 @@
       "password": "Jelszó",
       "passwordTitle": "Add meg a jelszavad",
       "openPage": "Megerősítő oldal megnyitása",
+      "openFailed": "A Trinity nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
       "browserTitle": "Erősítsd meg a böngésződben",
       "browserBody": "{server} azt kéri, hogy ezt a böngésződben erősítsd meg. Ha végeztél, gyere vissza ide.",
       "browserPending": "{server} még nem kapta meg a megerősítésedet. Fejezd be a böngésződben, majd próbáld újra."
@@ -595,6 +596,9 @@
     "signOutTitle": "Eszköz kijelentkeztetése",
     "signOutBody": "„{name}” ki lesz jelentkeztetve, és elveszíti a hozzáférést a fiókodhoz.",
     "signOut": "Kijelentkeztetés",
+    "browserDone": "Ha megerősítetted a böngésződben, válaszd a Kijelentkeztetés lehetőséget.",
+    "providerBody": "A fiók eszközeit az azonosítószolgáltatód kezeli. Jelentkeztesd ki ott az eszközt, és eltűnik ebből a listából.",
+    "openProvider": "Azonosítószolgáltatóm megnyitása",
     "passwordTitle": "Erősítsd meg a jelszavad",
     "passwordBody": "Az eszköz kijelentkeztetéséhez add meg ennek a fióknak a jelszavát: {accountId}.",
     "password": "Jelszó",

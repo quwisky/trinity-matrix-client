@@ -403,9 +403,10 @@ If a person you verified gets a new encryption identity, for example because the
 Trinity stops sending messages in the encrypted rooms you share until you verify them again or
 withdraw the verification. If your own identity changed, it stops in all encrypted rooms until
 you verify this device. A notice in the room says so. In a call, you and that person can't hear
-or see each other until then. After you reset your own identity, people you had verified count
-as changed too, so verify them again or withdraw. If you didn't expect the change, ask the
-person another way first.
+or see each other until then. After you reset your own identity, people you had verified need
+to be verified again too. The notice says so on the device where you reset it. On your other
+devices it says that their identity changed. If you didn't expect the change, ask the person
+another way first.
 
 People you haven't verified still receive your messages on all their sessions.
 
@@ -414,6 +415,9 @@ People you haven't verified still receive your messages on all their sessions.
 If you've lost your recovery key but still have a working device, open Settings › Security there
 and choose **I've lost my recovery key**. This resets your identity: you get a new recovery key,
 the message backup on your server is replaced, and your other devices must be verified again.
+If your account has no password, because you sign in through a provider, Trinity opens a page in
+your browser to confirm the reset. When you have finished there, come back and choose **Reset
+identity**.
 
 ## Messages sent while you were signed out {#signed-out-messages}
 

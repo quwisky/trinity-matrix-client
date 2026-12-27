@@ -70,12 +70,15 @@ test.describe('Recovery reset', () => {
 
     // The consequences must arrive as separate lines. HTML collapses newlines unless the
     // paragraph says otherwise, and `innerText` reflects what actually rendered — so this
-    // fails if the three points run together into one sentence, which on the last screen
+    // fails if the points run together into one sentence, which on the last screen
     // before an irreversible deletion is the same as not being read at all.
     const spelledOut = await gate.locator('p').first().innerText();
     expect(
       spelledOut.split('\n').filter((line) => line.trim().length > 0),
-    ).toHaveLength(5);
+    ).toHaveLength(6);
+    expect(spelledOut).toContain(
+      'People you verified must be verified again too.',
+    );
     // The first line says whose identity goes: the gate can outlive an account switch.
     expect(spelledOut).toContain('This resets the identity of @');
     // …and it has to say which word, since the placeholder vanishes on the first keystroke.

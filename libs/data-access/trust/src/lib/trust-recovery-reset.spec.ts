@@ -2,9 +2,16 @@ import { TestBed } from '@angular/core/testing';
 import { ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConnectionError } from 'matrix-js-sdk';
+import { ConnectionError, MatrixError } from 'matrix-js-sdk';
+import { keysAtOwnReset } from '@trinity/util/matrix';
+import { TrustDehydrationService } from './trust-dehydration';
 import { TrustUnfinishedWorkService } from './trust-unfinished-work.service';
-import { setup, ssoOnlyUiaError, uiaError } from './trust.spec-harness';
+import {
+  savedPreferences,
+  setup,
+  ssoOnlyUiaError,
+  uiaError,
+} from './trust.spec-harness';
 
 // PBKDF2 (WebCrypto subtle) isn't available in the test environment, so stub the
 // passphrase derivation while keeping the real encode/decode + CryptoEvent.
@@ -16,6 +23,9 @@ vi.mock('matrix-js-sdk/lib/crypto-api', async (importOriginal) => {
     deriveRecoveryKeyFromPassphrase: vi.fn(async () => new Uint8Array(32)),
   };
 });
+
+/** For a reset that must not need the browser, or whose person cancels there. */
+const NO_BROWSER = async () => false;
 
 beforeEach(() => TestBed.resetTestingModule());
 
@@ -30,7 +40,7 @@ describe('resetRecovery', () => {
     });
 
     const shown = await firstValueFrom(
-      svc.resetRecovery('@me:hs', async () => 'pw'),
+      svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER),
     );
 
     expect(shown).toBe('EsTAfterReset');
@@ -49,7 +59,9 @@ describe('resetRecovery', () => {
     const { svc } = setup({ defaultKeyId: 'old-key' });
     const unfinished = TestBed.inject(TrustUnfinishedWorkService);
 
-    const reset = firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw'));
+    const reset = firstValueFrom(
+      svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER),
+    );
     expect(unfinished.pending()).toBe(true);
     await reset;
 
@@ -67,7 +79,9 @@ describe('resetRecovery', () => {
       crossSigningVerified: reread,
     }));
 
-    await firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw'));
+    await firstValueFrom(
+      svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER),
+    );
 
     expect(svc.thisDeviceVerified()).toBe(true);
     expect(crypto.crossSignDevice).not.toHaveBeenCalled();
@@ -84,11 +98,11 @@ describe('resetRecovery', () => {
       'none',
     ],
     [
-      'the server will not take a password',
+      'the user cancels the confirmation in the browser',
       ssoOnlyUiaError(),
       'pw',
-      'provider-action-required',
-      'open-provider',
+      'cancelled',
+      'none',
     ],
     [
       'the password is wrong every time',
@@ -112,7 +126,9 @@ describe('resetRecovery', () => {
       uploadIdentity.mockRejectedValue(upload);
 
       await expect(
-        firstValueFrom(svc.resetRecovery('@me:hs', async () => password)),
+        firstValueFrom(
+          svc.resetRecovery('@me:hs', async () => password, NO_BROWSER),
+        ),
       ).rejects.toMatchObject({
         operation: 'reset-recovery',
         kind,
@@ -134,7 +150,7 @@ describe('resetRecovery', () => {
     const { svc, uploadIdentity } = setup();
     const prompt = vi.fn().mockResolvedValue('s3cret');
 
-    await firstValueFrom(svc.resetRecovery('@me:hs', prompt));
+    await firstValueFrom(svc.resetRecovery('@me:hs', prompt, NO_BROWSER));
     expect(prompt).toHaveBeenCalledExactlyOnceWith('@me:hs');
     expect(uploadIdentity).toHaveBeenLastCalledWith(
       expect.objectContaining({ password: 's3cret', session: 'upload' }),
@@ -143,7 +159,7 @@ describe('resetRecovery', () => {
     prompt.mockClear();
     uploadIdentity.mockRejectedValue(uiaError('upload'));
     await expect(
-      firstValueFrom(svc.resetRecovery('@me:hs', prompt)),
+      firstValueFrom(svc.resetRecovery('@me:hs', prompt, NO_BROWSER)),
     ).rejects.toThrow();
     expect(prompt).toHaveBeenCalledTimes(3);
   });
@@ -157,6 +173,7 @@ describe('resetRecovery', () => {
           '@me:hs',
           () =>
             new Promise((resolve) => setTimeout(() => resolve('pw'), 600_000)),
+          NO_BROWSER,
         ),
       );
       const assertion = expect(shown).resolves.toBe('EsTRecoveryKey');
@@ -181,7 +198,7 @@ describe('resetRecovery', () => {
     });
 
     await expect(
-      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw')),
+      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER)),
     ).resolves.toBe('EsTRecoveryKey');
 
     expect(crypto.crossSignDevice).toHaveBeenCalledExactlyOnceWith('DEV');
@@ -199,7 +216,7 @@ describe('resetRecovery', () => {
     });
 
     await expect(
-      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw')),
+      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER)),
     ).rejects.toMatchObject({
       kind: 'partial-update',
       partial: true,
@@ -218,7 +235,9 @@ describe('resetRecovery', () => {
       });
 
       const assertion = expect(
-        firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw')),
+        firstValueFrom(
+          svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER),
+        ),
       ).rejects.toMatchObject({
         kind: 'partial-update',
         recovery: 'review-security-settings',
@@ -242,7 +261,9 @@ describe('resetRecovery', () => {
       defaultKeyId: 'k',
     });
 
-    await firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw'));
+    await firstValueFrom(
+      svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER),
+    );
 
     expect(svc.status()).toBe('ready');
   });
@@ -259,7 +280,7 @@ describe('resetRecovery', () => {
     crypto.isSecretStorageReady.mockResolvedValue(true);
 
     await expect(
-      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw')),
+      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER)),
     ).rejects.toMatchObject({
       operation: 'reset-recovery',
       kind: 'partial-update',
@@ -273,12 +294,67 @@ describe('resetRecovery', () => {
     expect(svc.status()).toBe('ready'); // recomputed, not left stale at 'unknown'
   });
 
+  it('makes a new dehydration key on the next start when the tail fails', async () => {
+    // The key saved here is gone from the new secret storage, so a device made with it would
+    // collect message keys that the new recovery key can never reach.
+    TestBed.configureTestingModule({ providers: [savedPreferences()] });
+    const { svc, crypto, client } = setup({ defaultKeyId: 'old-key' });
+    crypto.bootstrapSecretStorage.mockRejectedValue(new Error('network down'));
+    await expect(
+      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER)),
+    ).rejects.toMatchObject({ partial: true });
+    expect(crypto.startDehydration).not.toHaveBeenCalled();
+
+    await TestBed.inject(TrustDehydrationService).start(
+      client as never,
+      'resume',
+    );
+
+    expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith({
+      createNewKey: true,
+      rehydrate: false,
+    });
+  });
+
+  it.each([
+    ['published', true],
+    ['refused', false],
+  ])(
+    'remembers whom the Account had verified only once the reset is %s',
+    async (_case, accepted) => {
+      const { svc, crypto, client, uploadIdentity } = setup();
+      client.getAccountData.mockReturnValue({
+        getContent: () => ({ '@bob:hs': ['!dm:hs'], '@carol:hs': ['!c:hs'] }),
+      });
+      let identity = 'old';
+      crypto.getUserVerificationStatus.mockImplementation(
+        async (userId: string) => ({
+          isCrossSigningVerified: () =>
+            identity === 'old' && userId === '@bob:hs',
+        }),
+      );
+      if (!accepted) uploadIdentity.mockRejectedValue(new Error('refused'));
+      crypto.resetEncryption.mockImplementation(async (authorize) => {
+        await authorize(uploadIdentity);
+        identity = 'new';
+      });
+
+      await firstValueFrom(
+        svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER),
+      ).catch(() => undefined);
+
+      expect((await keysAtOwnReset(crypto)) ?? {}).toEqual(
+        accepted ? { '@bob:hs': 'KEY-@bob:hs' } : {},
+      );
+    },
+  );
+
   it('has no key to hand over when the tail fails before minting one', async () => {
     const { svc, crypto } = setup({ defaultKeyId: 'old-key' });
     crypto.createRecoveryKeyFromPassphrase.mockRejectedValue(new Error('boom'));
 
     await expect(
-      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw')),
+      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER)),
     ).rejects.toMatchObject({
       kind: 'partial-update',
       partial: true,
@@ -304,7 +380,7 @@ describe('resetRecovery', () => {
       crypto.isSecretStorageReady.mockResolvedValue(true);
 
       const failure = firstValueFrom(
-        svc.resetRecovery('@me:hs', async () => 'pw'),
+        svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER),
       );
       // Not "timed out": a timeout here cannot undo anything the tail already did, so
       // the user has to be told where to look rather than just that it failed.
@@ -335,7 +411,7 @@ describe('resetRecovery', () => {
       );
 
       const shown = firstValueFrom(
-        svc.resetRecovery('@me:hs', async () => 'pw'),
+        svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER),
       );
       const assertion = expect(shown).resolves.toBe('EsTRecoveryKey');
       await vi.advanceTimersByTimeAsync(200_000);
@@ -343,6 +419,82 @@ describe('resetRecovery', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('resetRecovery for an account without a password', () => {
+  const oauthError = () =>
+    new MatrixError({ flows: [{ stages: ['m.oauth'] }], session: 's' }, 401);
+
+  it('goes on once the person confirmed it on the page of the homeserver', async () => {
+    const { svc, uploadIdentity } = setup({ defaultKeyId: 'old-key' });
+    uploadIdentity
+      .mockRejectedValueOnce(ssoOnlyUiaError())
+      .mockRejectedValueOnce(ssoOnlyUiaError()); // said done too early
+    const prompt = vi.fn();
+    const confirm = vi.fn().mockResolvedValue(true);
+
+    await expect(
+      firstValueFrom(svc.resetRecovery('@me:hs', prompt, confirm)),
+    ).resolves.toBe('EsTRecoveryKey');
+
+    const url = 'https://hs/auth/m.login.sso/fallback/web?session=s';
+    expect(confirm.mock.calls).toEqual([
+      [{ url, pending: false }],
+      [{ url, pending: true }],
+    ]);
+    expect(uploadIdentity).toHaveBeenLastCalledWith({ session: 's' });
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('asks for approval on the page of the OAuth provider, then goes on', async () => {
+    const { svc, uploadIdentity } = setup({
+      providerManagement: {
+        url: 'https://auth.example/account',
+        actionsSupported: ['org.matrix.cross_signing_reset'],
+      },
+    });
+    uploadIdentity.mockRejectedValueOnce(oauthError());
+    const confirm = vi.fn().mockResolvedValue(true);
+
+    await expect(
+      firstValueFrom(svc.resetRecovery('@me:hs', vi.fn(), confirm)),
+    ).resolves.toBe('EsTRecoveryKey');
+
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({
+      url: 'https://auth.example/account?action=org.matrix.cross_signing_reset',
+      pending: false,
+    });
+  });
+
+  it('changes nothing when the OAuth provider has no page for it', async () => {
+    const { svc, crypto, uploadIdentity } = setup();
+    uploadIdentity.mockRejectedValue(oauthError());
+    const confirm = vi.fn();
+
+    await expect(
+      firstValueFrom(svc.resetRecovery('@me:hs', vi.fn(), confirm)),
+    ).rejects.toMatchObject({
+      kind: 'provider-action-required',
+      recovery: 'open-provider',
+    });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(crypto.bootstrapSecretStorage).not.toHaveBeenCalled();
+  });
+
+  it('discards a confirmation given after another account came on screen', async () => {
+    const { svc, activeUserId, uploadIdentity } = setup();
+    uploadIdentity.mockRejectedValue(ssoOnlyUiaError());
+
+    await expect(
+      firstValueFrom(
+        svc.resetRecovery('@me:hs', vi.fn(), async () => {
+          activeUserId.set('@b:hs');
+          return true;
+        }),
+      ),
+    ).rejects.toMatchObject({ kind: 'stale-state' });
+    expect(uploadIdentity).toHaveBeenCalledExactlyOnceWith(null);
   });
 });
 
@@ -359,7 +511,7 @@ describe('resetRecovery when another account becomes active', () => {
     activeUserId.set('@b:hs');
 
     await expect(
-      firstValueFrom(svc.resetRecovery('@me:hs', prompt)),
+      firstValueFrom(svc.resetRecovery('@me:hs', prompt, NO_BROWSER)),
     ).rejects.toMatchObject(SWITCHED);
 
     expect(prompt).not.toHaveBeenCalled();
@@ -375,7 +527,7 @@ describe('resetRecovery when another account becomes active', () => {
     });
 
     await expect(
-      firstValueFrom(svc.resetRecovery('@me:hs', prompt)),
+      firstValueFrom(svc.resetRecovery('@me:hs', prompt, NO_BROWSER)),
     ).rejects.toMatchObject(SWITCHED);
 
     expect(prompt).not.toHaveBeenCalled();
@@ -387,10 +539,14 @@ describe('resetRecovery when another account becomes active', () => {
 
     await expect(
       firstValueFrom(
-        svc.resetRecovery('@me:hs', async () => {
-          activeUserId.set('@b:hs');
-          return 'password-of-b';
-        }),
+        svc.resetRecovery(
+          '@me:hs',
+          async () => {
+            activeUserId.set('@b:hs');
+            return 'password-of-b';
+          },
+          NO_BROWSER,
+        ),
       ),
     ).rejects.toMatchObject(SWITCHED);
 
@@ -408,7 +564,7 @@ describe('resetRecovery when another account becomes active', () => {
     });
 
     await expect(
-      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw')),
+      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER)),
     ).resolves.toBe('EsTRecoveryKey');
     expect(crypto.bootstrapSecretStorage).toHaveBeenCalledOnce();
   });
@@ -419,7 +575,7 @@ describe('resetRecovery when another account becomes active', () => {
     const prompt = vi.fn().mockResolvedValue('pw');
 
     await expect(
-      firstValueFrom(svc.resetRecovery('@me:hs', prompt)),
+      firstValueFrom(svc.resetRecovery('@me:hs', prompt, NO_BROWSER)),
     ).rejects.toMatchObject({
       operation: 'reset-recovery',
       kind: 'not-ready',
@@ -442,7 +598,9 @@ describe('resetRecovery and the dehydrated device', () => {
       async () => void order.push('dehydration'),
     );
 
-    await firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw'));
+    await firstValueFrom(
+      svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER),
+    );
 
     await vi.waitFor(() =>
       expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith({
@@ -458,7 +616,7 @@ describe('resetRecovery and the dehydrated device', () => {
     crypto.bootstrapSecretStorage.mockRejectedValue(new Error('network down'));
 
     await expect(
-      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw')),
+      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER)),
     ).rejects.toThrow();
     await new Promise((resolve) => setTimeout(resolve));
 

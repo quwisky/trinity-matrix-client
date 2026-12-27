@@ -3,11 +3,13 @@ import { type MatrixClient, type MatrixEvent, type Room } from 'matrix-js-sdk';
 import {
   EventShieldColour,
   EventShieldReason,
+  type CryptoApi,
   type EventEncryptionInfo,
 } from 'matrix-js-sdk/lib/crypto-api';
 import {
   displayContent,
   hasSpoiler,
+  lostVerificationToOwnReset,
   shieldSubject,
   unencryptedMarkFor,
   type UnencryptedMark,
@@ -267,8 +269,29 @@ export const shieldChanges = shieldChangeCount.asReadonly();
 /** How many `getEncryptionInfoForEvent` probes run at once. */
 export const SHIELD_PROBES_IN_FLIGHT = 8;
 
+/** Says why a verified person's messages are marked when only the Account's own reset did it. */
+const OWN_RESET_COPY = {
+  reasonKey: 'timeline.shield.ownIdentityReset.reason',
+  explanationKey: 'timeline.shield.ownIdentityReset.explanation',
+} as const;
+
+/** A failed read keeps the stricter wording. */
+const endedByOwnReset = (
+  crypto: ShieldCrypto,
+  event: MatrixEvent,
+): Promise<boolean> => {
+  const sender = event.getSender() ?? '';
+  return crypto
+    .getUserVerificationStatus(sender)
+    .then((person) => lostVerificationToOwnReset(crypto, sender, person))
+    .catch(() => false);
+};
+
 /** The slice of the crypto API the shield resolver needs. */
-export interface ShieldCrypto {
+export interface ShieldCrypto extends Pick<
+  CryptoApi,
+  'getUserVerificationStatus' | 'getUserCrossSigningKeys'
+> {
   getEncryptionInfoForEvent(
     event: MatrixEvent,
   ): Promise<EventEncryptionInfo | null>;
@@ -314,7 +337,15 @@ export async function resolveShieldsInto(
           event.getClearContent() !== null && !event.isDecryptionFailure();
         let shield: MessageShield | null = null;
         try {
-          shield = toShield(await crypto.getEncryptionInfoForEvent(event));
+          const info = await crypto.getEncryptionInfoForEvent(event);
+          shield = toShield(info);
+          if (
+            shield &&
+            info?.shieldReason === EventShieldReason.VERIFICATION_VIOLATION &&
+            (await endedByOwnReset(crypto, event))
+          ) {
+            shield = { ...shield, ...OWN_RESET_COPY };
+          }
         } catch {
           // Fail CLOSED. `events` is already filtered to encrypted events, and null renders as NO
           // shield, visually identical to a fully authenticated message. A transient crypto/store

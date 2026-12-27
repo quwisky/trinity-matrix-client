@@ -263,20 +263,26 @@ export class ConversationContextController {
     room: Room,
     events: readonly MatrixEvent[],
   ): ContextRow[] {
+    const rowShield = this.rowShieldIn(room);
     return events
       .filter((event) => isRoomTimelineRow(event, room))
       .map((event) => {
         if (event.isDecryptionFailure()) this.watch(client, room, event);
-        return this.row(client, room, event);
+        return this.row(client, room, event, rowShield);
       });
+  }
+
+  /** Build it once for the events shown together. */
+  private rowShieldIn(room: Room): ReturnType<typeof rowShieldFor> {
+    return rowShieldFor(room, this.encryption.isEncrypted(room));
   }
 
   private row(
     client: MatrixClient,
     room: Room,
     event: MatrixEvent,
+    rowShield = this.rowShieldIn(room),
   ): ContextRow {
-    const encrypted = this.encryption.isEncrypted(room);
     return {
       event,
       view: projectMessage(
@@ -284,8 +290,8 @@ export class ConversationContextController {
         room,
         event,
         // A state change is a system line, which carries no mark.
-        event.isState() ? null : rowShieldFor(room, encrypted)(event),
-        encrypted,
+        event.isState() ? null : rowShield(event),
+        this.encryption.isEncrypted(room),
         this.mediaPipeline,
         this.spoiler,
       ),

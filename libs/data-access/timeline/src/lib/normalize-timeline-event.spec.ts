@@ -20,6 +20,8 @@ const room = {
   findEventById: (eventId: string) => (eventId === '$parent' ? event() : null),
   hasEncryptionStateEvent: () => true,
   getLiveTimeline: () => ({
+    getNeighbouringTimeline: () => null,
+    getEvents: () => [],
     getState: () => ({ getStateEvents: () => null }),
   }),
   getUnfilteredTimelineSet: () => ({ relations: undefined }),

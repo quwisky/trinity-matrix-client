@@ -158,6 +158,7 @@ describe('MatrixAccountRuntimeAdapter', () => {
         lifecycle.clearDrafts,
         lifecycle.forgetPushHandoff,
         lifecycle.forgetMentionHistory,
+        lifecycle.forgetVerifiedKeys,
       ]) {
         expect(forget).toHaveBeenCalledExactlyOnceWith('@ended:hs');
       }
@@ -343,7 +344,36 @@ describe('MatrixAccountRuntimeAdapter', () => {
       expect(
         test.lifecycle.forgetMentionHistory,
       ).toHaveBeenCalledExactlyOnceWith('@out:hs');
+      expect(test.lifecycle.forgetVerifiedKeys).toHaveBeenCalledExactlyOnceWith(
+        '@out:hs',
+      );
       expect(order).toEqual(['remove', 'forget']);
+    });
+
+    it('goes on when the verified keys cannot be read', async () => {
+      vi.useFakeTimers();
+      try {
+        const test = signingOut(['@out:hs', '@other:hs']);
+        vi.mocked(test.matrix.remove).mockReturnValue(of(void 0));
+        vi.mocked(test.lifecycle.forgetVerifiedKeys).mockReturnValue(NEVER);
+        const outcome = vi.fn();
+
+        test.adapter.signOutAccount('@out:hs').subscribe(outcome);
+        await vi.advanceTimersByTimeAsync(
+          ACCOUNT_CLEANUP_STEP_BUDGET_MS.preferencesWipe,
+        );
+
+        expect(outcome).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            kind: 'uncertain-cleanup',
+            pending: [{ scope: 'preferences', recovery: 'retry-sign-out' }],
+          }),
+        );
+        expect(test.lifecycle.forgetMentionHistory).toHaveBeenCalledOnce();
+        expect(test.storage.remove).toHaveBeenCalledWith('@out:hs');
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('reports a failed forget as an indexed-db issue that asks for a restart', async () => {

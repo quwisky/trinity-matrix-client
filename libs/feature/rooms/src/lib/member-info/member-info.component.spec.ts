@@ -485,6 +485,7 @@ describe('MemberInfoComponent', () => {
     { trust: 'verified', badge: 'Verified' },
     { trust: 'identity-changed', badge: 'Identity changed' },
     { trust: 'verified-identity-changed', badge: 'Verified identity changed' },
+    { trust: 'needs-reverification', badge: 'Verify again' },
     { trust: 'unverified', badge: null },
     { trust: null, badge: null },
   ] as const)(

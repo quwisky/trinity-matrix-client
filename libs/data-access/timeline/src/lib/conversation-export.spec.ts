@@ -68,6 +68,21 @@ describe('exportHistory', () => {
     expect(s.room.getLiveTimeline().getEvents()).toHaveLength(0);
   });
 
+  it('looks up what came before encryption once, not for every clear message', async () => {
+    const s = historyServer();
+    s.pages.set('b:null', page([text('$m3', 30), text('$m2', 20)], 'p2'));
+    s.pages.set('b:p2', page([text('$m1', 10)]));
+    vi.spyOn(s.room, 'hasEncryptionStateEvent').mockReturnValue(true);
+    const timeline = vi.spyOn(s.room, 'getLiveTimeline');
+    const { done } = await run(s, { kind: 'all' });
+    expect(done.messages.map(({ shield }) => shield?.level)).toEqual([
+      'unencrypted',
+      'unencrypted',
+      'unencrypted',
+    ]);
+    expect(timeline).toHaveBeenCalledOnce();
+  });
+
   it('filters by the start date and stops at the first page wholly before it', async () => {
     const s = historyServer();
     // $old carries an old timestamp among newer messages, as another server's clock can.

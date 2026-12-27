@@ -49,7 +49,6 @@
     "busyReason": "Várd meg, amíg ez a lépés befejeződik",
     "resetting": "Személyazonosság alaphelyzetbe állítása…",
     "unlocking": "Titkosított üzenetek feloldása…",
-    "openProvider": "Azonosítószolgáltatóm megnyitása",
     "lostKey": "Elvesztettem a helyreállítási kulcsom",
     "nothingUnlocked": "Semmi sem lett feloldva: fiókot váltottál, amíg ez nyitva volt.",
     "nothingReset": "Semmi sem lett alaphelyzetbe állítva: fiókot váltottál, amíg ez nyitva volt.",
@@ -60,7 +59,7 @@
   "reset": {
     "header": "Személyazonosság alaphelyzetbe állítása",
     "account": "Ez a következő fiók személyazonosságát állítja alaphelyzetbe: {accountId}.",
-    "consequences": "A kiszolgálón lévő üzenetmentésed törlődik. Azok az üzenetek, amelyeket az eszközeid most sem tudnak elolvasni, olvashatatlanok maradnak — örökre.\n\nA többi eszközöd elveszíti az ellenőrzött állapotát, és újra ellenőrizni kell őket. Bejelentkezve maradnak.\n\nÚj helyreállítási kulcsot kapsz. Mentsd el.",
+    "consequences": "A kiszolgálón lévő üzenetmentésed törlődik. Azok az üzenetek, amelyeket az eszközeid most sem tudnak elolvasni, olvashatatlanok maradnak — örökre.\n\nA többi eszközöd elveszíti az ellenőrzött állapotát, és újra ellenőrizni kell őket. Bejelentkezve maradnak.\n\nAz általad ellenőrzött személyeket is újra ellenőrizni kell. Addig a velük közös titkosított szobákban nem mennek el az üzeneteid.\n\nÚj helyreállítási kulcsot kapsz. Mentsd el.",
     "typeToConfirm": "A megerősítéshez írd be: {word}.",
     "inputLabel": "A megerősítéshez írd be: {word}",
     "confirm": "Személyazonosság alaphelyzetbe állítása",
@@ -72,8 +71,15 @@
       "placeholder": "Jelszó",
       "confirm": "Megerősítés"
     },
-    "providerOnly": "Ennél a fióknál az azonosítószolgáltatódnak kell alaphelyzetbe állítania a személyazonosságod. A Trinity ezt itt nem tudja megtenni.",
-    "providerPage": "Ezt az azonosítószolgáltatód kezeli. Fejezd be ott az alaphelyzetbe állítást, majd térj vissza, és jelentkezz be újra."
+    "browser": {
+      "header": "Erősítsd meg a böngésződben",
+      "message": "A(z) {accountId} fiók személyazonosságának alaphelyzetbe állítását a böngésződben kell megerősítened. Ha végeztél, gyere vissza ide.",
+      "open": "Megerősítő oldal megnyitása",
+      "openFailed": "A Trinity nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
+      "done": "Ha megerősítetted a böngésződben, válaszd a Személyazonosság alaphelyzetbe állítása lehetőséget.",
+      "pending": "A megerősítésed még nem érkezett meg. Fejezd be a böngésződben, majd próbáld újra."
+    },
+    "providerOnly": "Ennél a fióknál az azonosítószolgáltatódnak kell alaphelyzetbe állítania a személyazonosságod. A Trinity ezt itt nem tudja megtenni."
   },
   "leave": {
     "unsavedKey": {

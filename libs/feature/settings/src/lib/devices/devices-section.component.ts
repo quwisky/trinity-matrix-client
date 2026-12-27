@@ -27,25 +27,40 @@ import { TrnTooltip } from '@trinity/components/generic-content';
 import { runWithBusy } from '@trinity/util/ui';
 import {
   TrustDevicesService,
+  TrustOperationError,
   TrustService,
   type DeviceInfo,
+  type TrustBrowserConfirmation,
 } from '@trinity/data-access/trust';
 import { TrnIconComponent } from '@trinity/components/foundations';
-import { filter, firstValueFrom, merge, Subject, type Observable } from 'rxjs';
+import { ExternalBrowserService } from '@trinity/platform-native';
 import {
+  catchError,
+  filter,
+  firstValueFrom,
+  map,
+  merge,
+  Subject,
+  switchMap,
+  throwError,
+  type Observable,
+} from 'rxjs';
+import {
+  confirmInBrowser$,
   TrnAlertService,
   TrnSettingsGroupComponent,
   TrnSettingsRowComponent,
 } from '@trinity/components/overlay';
 import { settingsTranslator } from '../shared/settings-translator';
+import { serverNameOf } from '../account/delete-account/delete-account.copy';
 import { LinkDeviceComponent } from './link-device/link-device.component';
 import { LinkDeviceKeysComponent } from './link-device-keys/link-device-keys.component';
 import { errorText } from '@trinity/util/matrix';
 
 /**
  * Device-management section of the Settings page: lists the user's sessions with
- * verified/current badges, renames them, and signs them out (driving the password
- * UIA when the homeserver requires it). "Verify a device" links to the existing
+ * verified/current badges, renames them, and signs them out (asking for what
+ * the homeserver requires to confirm it). "Verify a device" links to the existing
  * SAS verification page.
  */
 @Component({
@@ -73,6 +88,7 @@ export class DevicesSectionComponent {
   );
   private readonly qrSignIn = inject(QrSignInService);
   private readonly trust = inject(TrustService);
+  private readonly browser = inject(ExternalBrowserService);
   private readonly activeAccountId = inject(MatrixClientService).activeUserId;
   private readonly activeAccount$ = toObservable(this.activeAccountId);
   private readonly destroyRef = inject(DestroyRef);
@@ -238,7 +254,7 @@ export class DevicesSectionComponent {
       .subscribe((name) => this.applyRename(accountId, device.id, name));
   }
 
-  /** Confirm, then sign the device out (password UIA handled by the service). */
+  /** Confirm, then sign the device out (the service drives the server's own confirmation). */
   remove(device: DeviceInfo): void {
     this.error.set(null);
     const accountId = this.activeAccountId();
@@ -298,9 +314,21 @@ export class DevicesSectionComponent {
 
   private applyRemove(accountId: string, id: string): void {
     runWithBusy(
-      this.devicesSvc.delete(accountId, id, () =>
-        this.promptPassword(accountId),
-      ),
+      this.devicesSvc
+        .delete(
+          accountId,
+          id,
+          () => this.promptPassword(accountId),
+          (step) => this.confirmInBrowser(accountId, step),
+        )
+        .pipe(
+          catchError((error: unknown) =>
+            error instanceof TrustOperationError &&
+            error.recovery === 'open-provider'
+              ? this.signOutAtProvider(accountId, id, error)
+              : throwError(() => error),
+          ),
+        ),
       {
         busy: this.busy,
         error: this.error,
@@ -328,6 +356,66 @@ export class DevicesSectionComponent {
         cancelText: this.translate()('settings.devices.cancel'),
         inputType: 'password',
         closeWhen: this.switchedFrom(accountId),
+      }),
+    );
+  }
+
+  /**
+   * Confirm a sign-out on the server's page, for an account without a password: opens it, then
+   * waits for the person to say they are done there.
+   */
+  private confirmInBrowser(
+    accountId: string,
+    { url, pending }: Parameters<TrustBrowserConfirmation>[0],
+  ): Promise<boolean> {
+    const text = this.translate();
+    const server = serverNameOf(accountId);
+    return firstValueFrom(
+      confirmInBrowser$(
+        this.alert,
+        {
+          header: text('settings.account.reauth.browserTitle'),
+          body: text('settings.account.reauth.browserBody', { server }),
+          openPage: text('settings.account.reauth.openPage'),
+          openFailed: text('settings.account.reauth.openFailed'),
+          done: text('settings.devices.browserDone'),
+          pending: text('settings.account.reauth.browserPending', { server }),
+          confirmText: text('settings.devices.signOut'),
+          cancelText: text('settings.devices.cancel'),
+        },
+        {
+          pending,
+          open: () => this.browser.open(url),
+          closeWhen: this.switchedFrom(accountId),
+        },
+      ),
+    );
+  }
+
+  /** The account's provider manages its devices: offer its page, or say so when it has none. */
+  private signOutAtProvider(
+    accountId: string,
+    id: string,
+    refused: TrustOperationError,
+  ): Observable<void> {
+    return this.devicesSvc.providerPage(accountId, id).pipe(
+      switchMap((url) => {
+        if (!url) return throwError(() => refused);
+        return this.alert
+          .confirm$({
+            header: this.translate()('settings.devices.signOutTitle'),
+            message: this.translate()('settings.devices.providerBody'),
+            confirmText: this.translate()('settings.devices.openProvider'),
+            cancelText: this.translate()('settings.devices.cancel'),
+            closeWhen: this.switchedFrom(accountId),
+          })
+          .pipe(
+            filter(Boolean),
+            switchMap(() => this.browser.open(url)),
+            map((opened) => {
+              if (!opened) throw refused;
+            }),
+          );
       }),
     );
   }

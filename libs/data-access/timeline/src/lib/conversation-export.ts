@@ -122,7 +122,7 @@ function withoutMediaSources(value: unknown, depth = 0): unknown {
 
 function exportedMessage(
   room: Room,
-  roomEncrypted: boolean,
+  rowShield: ReturnType<typeof rowShieldFor>,
   event: MatrixEvent,
   edit: MatrixEvent | undefined,
 ): ExportedMessage | null {
@@ -166,7 +166,7 @@ function exportedMessage(
         ? replacement.getOriginalContent()['m.new_content']
         : event.getOriginalContent(),
     ) as Record<string, unknown>,
-    shield: rowShieldFor(room, roomEncrypted)(event, replacement ?? event),
+    shield: rowShield(event, replacement ?? event),
   };
 }
 
@@ -266,7 +266,7 @@ export function exportHistory(
     const read = async (): Promise<void> => {
       const encryption = new RoomEncryptionFlags();
       await encryption.refresh(client.getCrypto?.(), room.roomId);
-      const roomEncrypted = encryption.isEncrypted(room);
+      const rowShield = rowShieldFor(room, encryption.isEncrypted(room));
       /** Newest first. An event is held while it, or an edit of it, may still decrypt. */
       const slots: (ExportedMessage | MatrixEvent)[] = [];
       /** Edits met before the message they replace, by `editKey`. */
@@ -320,7 +320,7 @@ export function exportHistory(
           const key = editKey(id, event.getSender());
           const message = exportedMessage(
             room,
-            roomEncrypted,
+            rowShield,
             event,
             edits.get(key),
           );
@@ -361,7 +361,7 @@ export function exportHistory(
           slot instanceof MatrixEvent
             ? exportedMessage(
                 room,
-                roomEncrypted,
+                rowShield,
                 slot,
                 edits.get(editKey(slot.getId(), slot.getSender())),
               )

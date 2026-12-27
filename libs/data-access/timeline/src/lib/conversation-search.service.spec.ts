@@ -72,6 +72,7 @@ function room(options: {
     roomId: '!r:hs',
     hasEncryptionStateEvent: () => options.encrypted ?? false,
     getLiveTimeline: () => ({
+      getNeighbouringTimeline: () => null,
       getEvents: () => options.events ?? [],
       getState: () => undefined,
     }),

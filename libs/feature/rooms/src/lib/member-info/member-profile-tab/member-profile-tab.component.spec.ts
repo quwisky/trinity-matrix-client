@@ -168,6 +168,7 @@ describe('MemberProfileTabComponent', () => {
   it.each([
     ['identity-changed', ['Acknowledge']],
     ['verified-identity-changed', ['Verify again', 'Withdraw verification']],
+    ['needs-reverification', ['Verify again', 'Withdraw verification']],
   ] as const)(
     'answers a %s identity in place of Verify',
     async (trust, labels) => {

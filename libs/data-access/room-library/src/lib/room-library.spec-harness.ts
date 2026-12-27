@@ -40,6 +40,7 @@ export function timelineEvent(over: {
   const edit = (over.editedByOther !== undefined || over.edit) && {
     getSender: () => sender,
     getType: () => 'm.room.message',
+    getId: () => '$edit',
     getTs: () => over.edit?.ts ?? 1,
     getRelation: () => ({ rel_type: 'm.replace', event_id: '$e' }),
     getContent: () => editContent,
@@ -64,6 +65,8 @@ export function timelineEvent(over: {
     isEncrypted: () => over.encrypted ?? false,
     isRelation: () => false,
     isState: () => over.state ?? false,
+    getStateKey: () => (over.state ? '' : undefined),
+    getUnsigned: () => ({}),
     status: over.status ?? null,
   };
 }
@@ -82,8 +85,6 @@ export function fakeRoom(opts: {
   highlight?: number;
   activity?: number;
   encrypted?: boolean;
-  /** When the room's `m.room.encryption` state event was sent. */
-  encryptedAt?: number;
   favourite?: boolean;
   lowPriority?: boolean;
   /** Widened past `timelineEvent`: markRead also reads an event's id and send status. */
@@ -171,12 +172,10 @@ export function fakeRoom(opts: {
     // Room state hangs off the live timeline (what liveRoomState() reads, and what
     // the SDK's deprecated `currentState` aliased).
     getLiveTimeline: () => ({
+      getNeighbouringTimeline: () => null,
       getEvents: () => opts.events ?? [],
       getState: () => ({
         getStateEvents: (type: string, stateKey?: string) => {
-          if (type === 'm.room.encryption' && opts.encryptedAt !== undefined) {
-            return { getTs: () => opts.encryptedAt };
-          }
           if (
             type === 'org.matrix.msc3401.call.member' &&
             stateKey === undefined

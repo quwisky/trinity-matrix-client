@@ -49,7 +49,6 @@
     "busyReason": "Wait for this step to finish",
     "resetting": "Resetting your identity…",
     "unlocking": "Unlocking your encrypted messages…",
-    "openProvider": "Open my identity provider",
     "lostKey": "I’ve lost my recovery key",
     "nothingUnlocked": "Nothing was unlocked: you switched account while this was open.",
     "nothingReset": "Nothing was reset: you switched account while this was open.",
@@ -60,7 +59,7 @@
   "reset": {
     "header": "Reset your identity",
     "account": "This resets the identity of {accountId}.",
-    "consequences": "Your message backup on the server is deleted. Messages your devices cannot already read stay unreadable — forever.\n\nYour other devices lose their verified status and must be verified again. They stay signed in.\n\nYou get a new recovery key. Save it.",
+    "consequences": "Your message backup on the server is deleted. Messages your devices cannot already read stay unreadable — forever.\n\nYour other devices lose their verified status and must be verified again. They stay signed in.\n\nPeople you verified must be verified again too. Until then, your messages in encrypted rooms with them won't send.\n\nYou get a new recovery key. Save it.",
     "typeToConfirm": "Type {word} to confirm.",
     "inputLabel": "Type {word} to confirm",
     "confirm": "Reset identity",
@@ -72,8 +71,15 @@
       "placeholder": "Password",
       "confirm": "Confirm"
     },
-    "providerOnly": "Your identity provider has to reset your identity for this account. Trinity cannot do it here.",
-    "providerPage": "Your identity provider handles this. Finish the reset there, then come back and sign in again."
+    "browser": {
+      "header": "Confirm in your browser",
+      "message": "The reset of {accountId} has to be confirmed in your browser. When you have finished, come back here.",
+      "open": "Open confirmation page",
+      "openFailed": "Trinity couldn’t open the page in your browser. Try again.",
+      "done": "When you have confirmed in your browser, select Reset identity.",
+      "pending": "Your confirmation hasn’t arrived yet. Finish it in your browser, then try again."
+    },
+    "providerOnly": "Your identity provider has to reset your identity for this account. Trinity cannot do it here."
   },
   "leave": {
     "unsavedKey": {

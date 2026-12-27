@@ -117,12 +117,14 @@ export async function fetchHistoryEvents(
 
 /**
  * The record search keeps for `event`, read as `searchLoaded` reads a loaded message. `edit`
- * is a later edit found apart from it; a valid bundled edit wins over it.
+ * is a later edit found apart from it; a valid bundled edit wins over it. Only an
+ * encrypted room's history is scanned; build `rowShield` once for messages read together.
  */
 export function recordOf(
   room: Room,
   event: MatrixEvent,
   edit?: MatrixEvent,
+  rowShield = rowShieldFor(room, true),
 ): HistoryRecord | null {
   if (
     !isDisplayableMessage(event) ||
@@ -147,8 +149,7 @@ export function recordOf(
     ts: event.getTs(),
     body: typeof body === 'string' ? body : '',
     ...(spoilerHtml !== null && { spoilerHtml }),
-    // Only an encrypted room's history is scanned, also one only the crypto store knows as such.
-    shield: rowShieldFor(room, true)(event, replacement ?? event),
+    shield: rowShield(event, replacement ?? event),
     threadRootId: isThreadReply(event, room)
       ? (event.threadRootId ?? null)
       : null,
@@ -235,12 +236,14 @@ export async function readHistoryPage(
   }
   const known = new Map(newer);
   for (const edit of edits) keepNewer(known, edit);
+  const rowShield = rowShieldFor(room, true);
   const records = messages
     .map((event) =>
       recordOf(
         room,
         event,
         known.get(editKey(event.getId(), event.getSender())),
+        rowShield,
       ),
     )
     .filter((record): record is HistoryRecord => record !== null);

@@ -87,7 +87,11 @@ function setup({
   const room = {
     roomId: KEY.roomId,
     hasEncryptionStateEvent: () => roomEncrypted,
-    getLiveTimeline: () => ({ getState: () => state }),
+    getLiveTimeline: () => ({
+      getNeighbouringTimeline: () => null,
+      getEvents: () => [],
+      getState: () => state,
+    }),
     findEventById: (eventId: string) => events.get(eventId),
     getMember: (userId: string) => ({
       name: userId === '@bob:example.org' ? 'Bob' : 'Carol',

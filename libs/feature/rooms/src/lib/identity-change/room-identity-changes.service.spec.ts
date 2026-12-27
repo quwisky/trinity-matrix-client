@@ -106,6 +106,15 @@ describe('RoomIdentityChangesService', () => {
     expect(service.ownChanged(KEY)).toBe(false);
   });
 
+  it('lists a member whose verification ended with the own reset', () => {
+    changes();
+    trust.get('@bob:hs')?.set('needs-reverification');
+
+    expect(changes().map(({ userId, trust }) => [userId, trust])).toEqual([
+      ['@bob:hs', 'needs-reverification'],
+    ]);
+  });
+
   it('drops a member once their identity is acknowledged', () => {
     changes();
     trust.get('@alice:hs')?.set('identity-changed');

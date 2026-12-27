@@ -33,6 +33,25 @@ const call = (queue: CallQueue, method: string, value?: unknown) =>
   queue.call({ method, ...alice, params: { value } });
 
 describe('CallQueue', () => {
+  it('sends half a character as the replacement character, as WASM does', async () => {
+    const { batches, bridge } = fakeBridge(echo);
+    const lines: string[] = [];
+    const queue = new CallQueue({
+      ...bridge,
+      call: (line) => {
+        lines.push(line);
+        return bridge.call(line);
+      },
+    });
+    const text = 'a\ud800b \udc00\udfff \\ud800 "\\\ud83d" 😀';
+    await call(queue, 'getVerificationRequest', text);
+    // serde_json refuses a text with an unpaired surrogate escape, and the batch with it.
+    expect(lines[0]).not.toMatch(/(?<!\\)(\\\\)*\\ud[89a-f]/);
+    expect(batches[0][0].params).toEqual({
+      value: 'a\ufffdb \ufffd\ufffd \\ud800 "\\\ufffd" 😀',
+    });
+  });
+
   it('traces methods and event states only, never parameters or answers', async () => {
     const lines: string[] = [];
     const { bridge } = fakeBridge((request) =>

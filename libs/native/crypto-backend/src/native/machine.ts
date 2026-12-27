@@ -692,18 +692,14 @@ export class NativeOlmMachine {
       ).content;
       const sessionId = content?.['session_id'];
       if (typeof sessionId !== 'string') return;
-      const senderKey = content?.['sender_key'];
       const key = sessionKey(roomId, sessionId);
       this.#undecryptable.delete(key);
       this.#undecryptable.set(key, {
         algorithm: EncryptionAlgorithm.MegolmV1AesSha2,
         roomId,
         sessionId,
-        // matrix-js-sdk only logs it; the field is deprecated and may be missing.
-        senderKey:
-          typeof senderKey === 'string'
-            ? senderKey
-            : this.#description.identityKeys.curve25519,
+        // matrix-js-sdk only logs it, and the event's own may be missing or no key at all.
+        senderKey: this.#description.identityKeys.curve25519,
       });
       if (this.#undecryptable.size > UNDECRYPTABLE_LIMIT) {
         this.#undecryptable.delete(this.#undecryptable.keys().next().value!);
@@ -731,6 +727,14 @@ export class NativeOlmMachine {
           `native crypto getVerificationRequest failed: ${describeError(error)}`,
         );
         if (this.#lost) return;
+        // Refused for what it says (a malformed user ID, say): no later read can succeed.
+        if (
+          error instanceof NativeCryptoError &&
+          error.code === 'InvalidRequest'
+        ) {
+          this.#unfetched.delete(key);
+          return;
+        }
       }
     }
     if (!this.#unfetched.has(key)) this.#context.onEventsDropped?.(undefined);

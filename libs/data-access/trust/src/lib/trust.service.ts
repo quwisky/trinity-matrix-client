@@ -9,6 +9,7 @@ import {
   Observable,
   catchError,
   defer,
+  firstValueFrom,
   from,
   map,
   of,
@@ -22,6 +23,7 @@ import {
 import {
   decryptMegolmKeyFile,
   encryptMegolmKeyFile,
+  UiaUnsupportedError,
   runPasswordUia,
   type PasswordPrompt,
 } from '@trinity/util/matrix';
@@ -45,7 +47,8 @@ import {
 } from './trust-operation-error';
 import {
   TRUST_PROVIDER_RECOVERY,
-  type TrustProviderManagement,
+  providerActionUrl,
+  type TrustBrowserConfirmation,
 } from './trust-provider-recovery.port';
 import {
   assertNoIdentityElsewhere,
@@ -56,6 +59,7 @@ import {
 } from './setup-guards';
 import { TrustHealthService } from './trust-health.service';
 import { TrustDehydrationService } from './trust-dehydration';
+import { TrustOwnResetService } from './trust-own-reset';
 import { TrustUnfinishedWorkService } from './trust-unfinished-work.service';
 
 export type {
@@ -65,6 +69,12 @@ export type {
 } from './trust-health.service';
 
 const CROSS_SIGNING_RESET_ACTION = 'org.matrix.cross_signing_reset';
+
+/** Stages the OAuth provider's own page completes, not the homeserver's fallback page. */
+const PROVIDER_RESET_STAGES: readonly string[] = [
+  'm.oauth',
+  CROSS_SIGNING_RESET_ACTION,
+];
 
 const PARTIAL_SETUP_MESSAGE =
   'Encryption setup didn’t finish. Save this recovery key now, because your account may already use it. Then try again to finish setting up key backup.';
@@ -100,6 +110,7 @@ export class TrustService {
   private readonly providerRecovery = inject(TRUST_PROVIDER_RECOVERY);
   private readonly healthRuntime = inject(TrustHealthService);
   private readonly dehydration = inject(TrustDehydrationService);
+  private readonly ownReset = inject(TrustOwnResetService);
   private readonly unfinishedWork = inject(TrustUnfinishedWorkService);
 
   /** Atomic Trust state; no caller can observe a status assembled across generations. */
@@ -279,12 +290,13 @@ export class TrustService {
    * {@link runRecoveryReset}, which says why a refused reset is free.
    *
    * `accountId` is the Account whose screen asked. The reset is refused unless that
-   * Account is still the one on screen, when it starts and around its password prompt,
+   * Account is still the one on screen, when it starts and around its prompts,
    * so no caller can reset an Account the user is not looking at.
    */
   resetRecovery(
     accountId: string,
     promptPassword: AccountPasswordPrompt,
+    confirmInBrowser: TrustBrowserConfirmation,
   ): Observable<string> {
     return defer(() => {
       const stillRequested = (): boolean =>
@@ -307,18 +319,30 @@ export class TrustService {
       }
       const client = context.client;
       return from(
-        this.unfinishedWork.during(() =>
-          runRecoveryReset(
+        this.unfinishedWork.during(async () => {
+          const verifiedKeys = await this.ownReset.verifiedKeys(client);
+          return runRecoveryReset(
             {
               crypto: this.requireCrypto('reset-recovery', context.crypto),
               client,
               userId: accountId,
               stillRequested,
+              onPublished: async () => {
+                await this.dehydration.oweNewKey(client);
+                await this.ownReset.record(client, verifiedKeys);
+              },
               refreshStatus: () => this.healthRuntime.reconcile(),
             },
             () => promptPassword(accountId),
-          ),
-        ),
+            async ({ stage, session, pending }) => {
+              const url = PROVIDER_RESET_STAGES.includes(stage)
+                ? await firstValueFrom(this.providerResetLink(accountId))
+                : client.getFallbackAuthUrl(stage, session);
+              if (!url) throw new UiaUnsupportedError();
+              return confirmInBrowser({ url, pending });
+            },
+          );
+        }),
       ).pipe(tap(() => void this.dehydration.start(client, 'new-key')));
     }).pipe(
       catchError((cause: unknown) =>
@@ -342,9 +366,9 @@ export class TrustService {
   }
 
   /**
-   * Provider-hosted cross-signing reset link, resolved only after a typed refusal. The
+   * Provider-hosted cross-signing reset link, for a reset the provider has to approve. The
    * provider is read for the Account on screen, so the link is null unless `accountId`,
-   * the Account that was refused, is that Account before and after the read.
+   * the Account being reset, is that Account before and after the read.
    */
   providerResetLink(accountId: string): Observable<string | null> {
     const onScreen = (): boolean =>
@@ -353,7 +377,9 @@ export class TrustService {
       onScreen() ? this.providerRecovery.accountManagement() : of(null),
     ).pipe(
       map((management) =>
-        management && onScreen() ? crossSigningResetUrl(management) : null,
+        management && onScreen()
+          ? providerActionUrl(management, [CROSS_SIGNING_RESET_ACTION])
+          : null,
       ),
       catchError(() => of(null)),
     );
@@ -572,21 +598,5 @@ export class TrustService {
         'trust.recoveryKeyInvalid',
       );
     }
-  }
-}
-
-/** A validated provider deep link for MSC2965 cross-signing reset. */
-function crossSigningResetUrl(
-  management: TrustProviderManagement,
-): string | null {
-  if (!management.actionsSupported.includes(CROSS_SIGNING_RESET_ACTION)) {
-    return null;
-  }
-  try {
-    const url = new URL(management.url);
-    url.searchParams.set('action', CROSS_SIGNING_RESET_ACTION);
-    return url.toString();
-  } catch {
-    return null;
   }
 }

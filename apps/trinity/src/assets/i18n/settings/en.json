@@ -197,6 +197,7 @@
       "password": "Password",
       "passwordTitle": "Enter your password",
       "openPage": "Open confirmation page",
+      "openFailed": "Trinity couldn’t open the page in your browser. Try again.",
       "browserTitle": "Confirm in your browser",
       "browserBody": "{server} needs you to confirm this in your browser. When you have finished, come back here.",
       "browserPending": "{server} hasn’t received your confirmation yet. Finish it in your browser, then try again."
@@ -597,6 +598,9 @@
     "signOut": "Sign out",
     "passwordTitle": "Confirm your password",
     "passwordBody": "Enter the password for {accountId} to sign out this device.",
+    "browserDone": "When you have confirmed in your browser, select Sign out.",
+    "providerBody": "Your identity provider manages the devices of this account. Sign the device out there, and it disappears from this list.",
+    "openProvider": "Open my identity provider",
     "password": "Password",
     "confirm": "Confirm",
     "cancel": "Cancel",

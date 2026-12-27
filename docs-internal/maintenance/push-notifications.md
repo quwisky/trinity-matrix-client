@@ -430,7 +430,9 @@ Olm-encrypted to-device message that only the app's client reads, not the machin
 decrypts it during the catch-up, and the client's own copy is then a replay it cannot read. The
 known case is a call's media key (`io.element.call.encryption_keys`, or `m.rtc.encryption_key`
 for a member who joined with `m.rtc.member`); room keys, forwarded keys,
-withheld codes and sent secrets are the machine's own and are stored by the first delivery. The
+withheld codes and sent secrets are the machine's own and are stored by the first delivery. So is
+the key bundle an inviter shares, but only matrix-js-sdk fetches its file: the repository's patch
+looks for a stored bundle whenever a message from the inviter comes back undecryptable. The
 loss costs nothing outside a call: keys are sent again when the app's device joins one. While a
 call's foreground service runs there is no catch-up, because `processInForeground()` is true for it.
 Who shows the push is a separate question: `pagesOnScreen` counts Trinity's started activities, the

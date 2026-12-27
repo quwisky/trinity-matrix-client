@@ -33,6 +33,8 @@ export interface AccountLifecyclePort {
   releaseSharedCaches(): void;
   /** Delete one account's drafts and messages waiting to send, or everyone's without an id. */
   clearDrafts(accountId?: string): void;
+  /** Forget whom an account had verified, after its client has stopped. Best effort: never errors. */
+  forgetVerifiedKeys(accountId: string): Observable<void>;
   /** Forget a deleted account's account- and conversation-scoped device preferences. */
   forgetAccountPreferences(accountId: string): Observable<void>;
 }
@@ -48,6 +50,7 @@ const NOOP_ACCOUNT_LIFECYCLE_PORT: AccountLifecyclePort = {
   stopMentionIndex: () => of(void 0),
   releaseSharedCaches: () => undefined,
   clearDrafts: () => undefined,
+  forgetVerifiedKeys: () => of(void 0),
   forgetAccountPreferences: () => of(void 0),
 };
 

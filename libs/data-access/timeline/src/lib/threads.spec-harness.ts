@@ -84,6 +84,8 @@ export function fakeEvent(o: {
     getTs: () => o.ts ?? 0,
     getType: () => type,
     isState: () => o.stateKey !== undefined,
+    getStateKey: () => o.stateKey,
+    getUnsigned: () => ({}),
     getRoomId: () => '!r:hs',
     // As the SDK does: an attached edit's m.new_content, checked or not.
     getContent: () => {
@@ -163,7 +165,6 @@ export function setup(
   getEncryptionInfoForEvent?: Mock,
   roomEncrypted = false,
   storeEncrypted = false,
-  encryptionTs?: number,
 ) {
   const all = [
     ...extraEvents,
@@ -181,17 +182,9 @@ export function setup(
   const room = {
     roomId: '!r:hs',
     getLiveTimeline: () => ({
+      getNeighbouringTimeline: () => null,
       getEvents: () => mainTimeline,
-      // The room's current `m.room.encryption` state event, dated `encryptionTs`.
-      getState: () =>
-        encryptionTs === undefined
-          ? undefined
-          : {
-              getStateEvents: (type: string) =>
-                type === 'm.room.encryption'
-                  ? { getTs: () => encryptionTs }
-                  : null,
-            },
+      getState: () => undefined,
     }),
     getThreads: () => threads,
     // Every fake thread event is a thread message, unless a test says otherwise.

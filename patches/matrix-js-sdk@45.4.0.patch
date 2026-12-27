@@ -1111,7 +1111,7 @@ index cd12a80a9d6962fa154b871d476236f23993d09e..5ce5bd4ae79a508d40547361475f01d9
      this.importKeyBackup({
        rooms: {
 diff --git a/lib/rust-crypto/rust-crypto.js b/lib/rust-crypto/rust-crypto.js
-index 3fe72f050886e6ecb3cae09e3698ea91fadb48e9..91c941e27f005f8c49db145e9f39fe103bca5f28 100644
+index 3fe72f050886e6ecb3cae09e3698ea91fadb48e9..fef6e5963add2e28f544536007a9d2559a26c80d 100644
 --- a/lib/rust-crypto/rust-crypto.js
 +++ b/lib/rust-crypto/rust-crypto.js
 @@ -235,7 +235,8 @@ export class RustCrypto extends TypedEventEmitter {
@@ -1174,7 +1174,57 @@ index 3fe72f050886e6ecb3cae09e3698ea91fadb48e9..91c941e27f005f8c49db145e9f39fe10
      await this.outgoingRequestProcessor.makeOutgoingRequest(req);
  
      // 5. Establish Olm sessions with all of the recipient's devices.
-@@ -1817,7 +1823,8 @@ export class RustCrypto extends TypedEventEmitter {
+@@ -1403,6 +1409,7 @@ export class RustCrypto extends TypedEventEmitter {
+     // v2) versus unchanged (sliding sync).
+     const processed = useMsc4186 ? await this.olmMachine.receiveSyncChangesMsc4186(events, devices, counts, fallbackKeys) : await this.olmMachine.receiveSyncChanges(events, devices, counts, fallbackKeys);
+     const received = [];
++    const undecryptableSenders = new Set();
+     for (const message of processed) {
+       const parsedMessage = JSON.parse(message.rawEvent);
+ 
+@@ -1463,15 +1470,41 @@ export class RustCrypto extends TypedEventEmitter {
+           }
+         case RustSdkCryptoJs.ProcessedToDeviceEventType.UnableToDecrypt:
+           // ignore messages we cannot decrypt
++          undecryptableSenders.add(parsedMessage.sender);
+           break;
+         case RustSdkCryptoJs.ProcessedToDeviceEventType.Invalid:
+           // ignore invalid messages
+           break;
+       }
+     }
++    if (undecryptableSenders.size > 0) {
++      // Not awaited: this is called from inside the `/sync` loop.
++      this.acceptKeyBundlesReadElsewhere(undecryptableSenders).catch(err => {
++        this.logger.error("Error checking for key bundles read elsewhere", err);
++      });
++    }
+     return received;
+   }
+ 
++  /**
++   * Trinity patch: another reader of the crypto store (a push notification) may have decrypted an inviter's key
++   * bundle message first. Our copy of it is then a replay we cannot decrypt, but the store holds the bundle.
++   *
++   * @param senders - the senders of the to-device messages we could not decrypt
++   */
++  async acceptKeyBundlesReadElsewhere(senders) {
++    for (const pendingDetails of await this.olmMachine.getAllRoomsPendingKeyBundles()) {
++      const inviter = pendingDetails.inviterId.toString();
++      if (!senders.has(inviter) || Date.now() - pendingDetails.inviteAcceptedAtMillis > MAX_INVITE_ACCEPTANCE_MS_FOR_KEY_BUNDLE) {
++        continue;
++      }
++      const roomId = pendingDetails.roomId.toString();
++      await this.maybeAcceptKeyBundle(roomId, inviter).catch(err => {
++        this.logger.error(`Error attempting to download key bundle for room ${roomId}`, err);
++      });
++    }
++  }
++
+   /** called by the sync loop on m.room.encryption events
+    *
+    * @param room - in which the event was received
+@@ -1817,7 +1850,8 @@ export class RustCrypto extends TypedEventEmitter {
        // will immediately abort verification. So we explicitly fetch it
        // from /keys/query and wait for that request to complete before we
        // call receiveVerificationEvent.
@@ -2784,7 +2834,7 @@ index fafda0324ba5b5fd24ef0ba33a1767422579a6e3..cc27021baf277fe3d2b559fe131927f2
          });
      }
 diff --git a/src/rust-crypto/rust-crypto.ts b/src/rust-crypto/rust-crypto.ts
-index 4371ce72b5d6eadad17806e8e145b22fbda1233f..90055f0ea01adc858132e77feb34e1442e5bb803 100644
+index 4371ce72b5d6eadad17806e8e145b22fbda1233f..aec28cf89cfddff6ebba6b0159080e153ba2f8a4 100644
 --- a/src/rust-crypto/rust-crypto.ts
 +++ b/src/rust-crypto/rust-crypto.ts
 @@ -357,7 +357,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
@@ -2847,7 +2897,62 @@ index 4371ce72b5d6eadad17806e8e145b22fbda1233f..90055f0ea01adc858132e77feb34e144
          await this.outgoingRequestProcessor.makeOutgoingRequest(req);
  
          // 5. Establish Olm sessions with all of the recipient's devices.
-@@ -2232,7 +2238,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+@@ -1754,6 +1760,7 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+             : await this.olmMachine.receiveSyncChanges(events, devices, counts, fallbackKeys);
+ 
+         const received: ReceivedToDeviceMessage[] = [];
++        const undecryptableSenders = new Set<string>();
+ 
+         for (const message of processed) {
+             const parsedMessage: IToDeviceEvent = JSON.parse(message.rawEvent);
+@@ -1824,6 +1831,7 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+                 }
+                 case RustSdkCryptoJs.ProcessedToDeviceEventType.UnableToDecrypt:
+                     // ignore messages we cannot decrypt
++                    undecryptableSenders.add(parsedMessage.sender);
+                     break;
+                 case RustSdkCryptoJs.ProcessedToDeviceEventType.Invalid:
+                     // ignore invalid messages
+@@ -1831,9 +1839,38 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+             }
+         }
+ 
++        if (undecryptableSenders.size > 0) {
++            // Not awaited: this is called from inside the `/sync` loop.
++            this.acceptKeyBundlesReadElsewhere(undecryptableSenders).catch((err) => {
++                this.logger.error("Error checking for key bundles read elsewhere", err);
++            });
++        }
++
+         return received;
+     }
+ 
++    /**
++     * Trinity patch: another reader of the crypto store (a push notification) may have decrypted an inviter's key
++     * bundle message first. Our copy of it is then a replay we cannot decrypt, but the store holds the bundle.
++     *
++     * @param senders - the senders of the to-device messages we could not decrypt
++     */
++    private async acceptKeyBundlesReadElsewhere(senders: ReadonlySet<string>): Promise<void> {
++        for (const pendingDetails of await this.olmMachine.getAllRoomsPendingKeyBundles()) {
++            const inviter = pendingDetails.inviterId.toString();
++            if (
++                !senders.has(inviter) ||
++                Date.now() - pendingDetails.inviteAcceptedAtMillis > MAX_INVITE_ACCEPTANCE_MS_FOR_KEY_BUNDLE
++            ) {
++                continue;
++            }
++            const roomId = pendingDetails.roomId.toString();
++            await this.maybeAcceptKeyBundle(roomId, inviter).catch((err) => {
++                this.logger.error(`Error attempting to download key bundle for room ${roomId}`, err);
++            });
++        }
++    }
++
+     /** called by the sync loop on m.room.encryption events
+      *
+      * @param room - in which the event was received
+@@ -2232,7 +2269,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
              // will immediately abort verification. So we explicitly fetch it
              // from /keys/query and wait for that request to complete before we
              // call receiveVerificationEvent.

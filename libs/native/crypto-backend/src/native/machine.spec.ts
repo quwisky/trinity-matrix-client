@@ -776,6 +776,49 @@ describe('a machine rebuilt after another process wrote to its store', () => {
     expect(lost).not.toHaveBeenCalled();
   });
 
+  it('retries them although an event names a sender key that is no key, and reports the rest', async () => {
+    const { machine, crate } = await open();
+    const retried = vi.fn();
+    const secret = vi.fn();
+    const devices = vi.fn();
+    machine.registerRoomKeyUpdatedCallback(retried);
+    machine.registerReceiveSecretCallback(secret);
+    machine.registerDevicesUpdatedCallback(devices);
+    for (const [session_id, sender_key] of [
+      ['session-1', description.identityKeys.curve25519],
+      ['session-2', 'not a key'],
+    ]) {
+      crate.script['decryptRoomEvent'] = [
+        {
+          error: {
+            code: 'MegolmDecryptionError',
+            message: 'missing key',
+            details: { code: 0, description: 'missing' },
+          },
+        },
+      ];
+      await expect(
+        machine.decryptRoomEvent(
+          JSON.stringify({ content: { session_id, sender_key } }),
+          room,
+          new real.DecryptionSettings(real.TrustRequirement.Untrusted),
+        ),
+      ).rejects.toBeInstanceOf(real.MegolmDecryptionError);
+    }
+    crate.events.push(
+      { type: 'machineRebuilt' },
+      { type: 'devicesUpdated', userIds: ['@bob:example.org'] },
+    );
+    await machine.isBackupEnabled().catch(() => undefined);
+    const [[keys]] = retried.mock.calls as [[real.RoomKeyInfo[]]];
+    expect(keys.map((key) => key.sessionId)).toEqual([
+      'session-1',
+      'session-2',
+    ]);
+    expect(secret).toHaveBeenCalledWith('m.megolm_backup.v1', '');
+    expect(devices).toHaveBeenCalledWith(['@bob:example.org']);
+  });
+
   it('has matrix-js-sdk read the backup key another process put in the secrets inbox', async () => {
     const { machine, crate } = await open();
     const secret = vi.fn();

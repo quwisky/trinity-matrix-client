@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Method, type Device } from 'matrix-js-sdk';
+import { MatrixError, Method, type Device } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
-import { Observable, defer, from, map, tap } from 'rxjs';
+import { Observable, catchError, defer, from, map, of, tap } from 'rxjs';
 import {
   TrustCryptoPort,
   type TrustMatrixClient,
@@ -17,15 +17,27 @@ import {
 } from './trust-snapshot';
 import { visibleId } from './trust-display-text';
 import {
+  TRUST_PROVIDER_RECOVERY,
+  providerActionUrl,
+  type TrustBrowserConfirmation,
+} from './trust-provider-recovery.port';
+import {
   UiaCancelledError,
+  UiaUnsupportedError,
   displayText,
-  runPasswordUia,
+  driveUia,
   type PasswordPrompt,
 } from '@trinity/util/matrix';
 
 /** Dehydrated devices (MSC3814) are still unstable-prefixed in Synapse and the SDK. */
 const DEHYDRATED_DEVICE_PREFIX =
   '/_matrix/client/unstable/org.matrix.msc3814.v1';
+
+/** How a provider names its sign-out page for one device: MSC4191's name, then its older one. */
+const DEVICE_SIGN_OUT_ACTIONS = [
+  'org.matrix.device_delete',
+  'org.matrix.session_end',
+];
 
 /** A signed-in device (session) for the current user. */
 export interface DeviceInfo {
@@ -50,6 +62,7 @@ export interface DeviceInfo {
 @Injectable({ providedIn: 'root' })
 export class TrustDevicesService {
   private readonly cryptoPort = inject(TrustCryptoPort);
+  private readonly providerRecovery = inject(TRUST_PROVIDER_RECOVERY);
 
   private readonly _devices = signal<DeviceInfo[]>([]);
   readonly devices = this._devices.asReadonly();
@@ -297,24 +310,55 @@ export class TrustDevicesService {
   }
 
   /**
-   * Delete (sign out) a device of `accountId`, driving the password UIA when the homeserver
-   * requires it — `promptPassword` is asked for the account password and may be
-   * re-asked on a wrong password. A cancelled prompt aborts.
+   * Delete (sign out) a device of `accountId`, driving the UIA when the homeserver requires
+   * it: `promptPassword` is asked for the account password and may be re-asked on a wrong
+   * one; `confirmInBrowser` answers for an account without a password. Cancelling aborts.
    */
   delete(
     accountId: string,
     deviceId: string,
     promptPassword: PasswordPrompt,
+    confirmInBrowser: TrustBrowserConfirmation,
   ): Observable<void> {
     return defer(() =>
-      from(this.deleteWithUia(accountId, deviceId, promptPassword)),
+      from(
+        this.deleteWithUia(
+          accountId,
+          deviceId,
+          promptPassword,
+          confirmInBrowser,
+        ),
+      ),
     ).pipe(recoverTrustOperation('delete-device'));
+  }
+
+  /**
+   * The identity provider's page for signing out a device, when it manages the devices of
+   * `accountId`: the device's own page, or else its account page. Null without a provider, or
+   * once another Account is on screen, whose provider the lookup reads.
+   */
+  providerPage(accountId: string, deviceId: string): Observable<string | null> {
+    return defer(() =>
+      this.shows(accountId)
+        ? this.providerRecovery.accountManagement()
+        : of(null),
+    ).pipe(
+      map((management) =>
+        management && this.shows(accountId)
+          ? (providerActionUrl(management, DEVICE_SIGN_OUT_ACTIONS, {
+              device_id: deviceId,
+            }) ?? management.url)
+          : null,
+      ),
+      catchError(() => of(null)),
+    );
   }
 
   private async deleteWithUia(
     accountId: string,
     deviceId: string,
     promptPassword: PasswordPrompt,
+    confirmInBrowser: TrustBrowserConfirmation,
   ): Promise<void> {
     const client = this.pinned(
       accountId,
@@ -332,22 +376,35 @@ export class TrustDevicesService {
         'trust.signOutCurrentDevice',
       );
     }
+    // A prompt can outlive a switch: a password typed over another Account's screen is dropped
+    // here, unsent.
+    const asked = async <T>(ask: () => Promise<T>): Promise<T> => {
+      this.pinned(accountId, 'delete-device', 'Device not signed out');
+      const answer = await ask();
+      this.pinned(accountId, 'delete-device', 'Device not signed out');
+      return answer;
+    };
     try {
-      await runPasswordUia(
+      await driveUia(
         (auth) => client.deleteDevice(deviceId, auth ?? undefined),
-        async () => {
-          this.pinned(accountId, 'delete-device', 'Device not signed out');
-          const password = await promptPassword();
-          // The prompt can outlive a switch: a password typed over another Account's
-          // screen is dropped here, unsent.
-          this.pinned(accountId, 'delete-device', 'Device not signed out');
-          return password;
+        {
+          password: { user: accountId, prompt: () => asked(promptPassword) },
+          fallback: ({ stage, session, pending }) =>
+            asked(() =>
+              confirmInBrowser({
+                url: client.getFallbackAuthUrl(stage, session),
+                pending,
+              }),
+            ),
         },
-        accountId,
       );
     } catch (err) {
       if (err instanceof UiaCancelledError) {
-        return; // user cancelled the password prompt — a silent no-op
+        return; // user cancelled the prompt — a silent no-op
+      }
+      // A server that leaves devices to its OAuth provider doesn't serve this request.
+      if (err instanceof MatrixError && err.errcode === 'M_UNRECOGNIZED') {
+        throw new UiaUnsupportedError();
       }
       throw err;
     }

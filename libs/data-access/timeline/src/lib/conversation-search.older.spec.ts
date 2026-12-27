@@ -97,6 +97,7 @@ function room(roomId: string, encrypted = true, events: unknown[] = []) {
     name: 'Room',
     hasEncryptionStateEvent: () => encrypted,
     getLiveTimeline: () => ({
+      getNeighbouringTimeline: () => null,
       getEvents: () => events,
       getState: () => undefined,
     }),

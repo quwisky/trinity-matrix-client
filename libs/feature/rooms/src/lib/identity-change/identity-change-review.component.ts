@@ -13,7 +13,10 @@ import {
   TrnDialogShellComponent,
 } from '@trinity/components/overlay';
 import { IdentityChangeActionsComponent } from './identity-change-actions.component';
-import { identityChangeStatus } from './identity-change-copy';
+import {
+  anyIdentityChanged,
+  identityChangeStatus,
+} from './identity-change-copy';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import {
   RoomIdentityChangesService,
@@ -41,6 +44,9 @@ export class IdentityChangeReviewComponent {
 
   protected readonly changes = computed(() =>
     this.changesService.changes(this.roomKey()),
+  );
+  protected readonly anyChanged = computed(() =>
+    anyIdentityChanged(this.changes()),
   );
   private readonly translate = injectRoomsTranslate();
 
