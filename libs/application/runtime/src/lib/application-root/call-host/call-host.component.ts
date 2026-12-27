@@ -17,9 +17,11 @@ import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
+import { TrnToastService } from '@trinity/components/overlay';
 import { CallService, CallStageService } from '@trinity/data-access/calls';
 import { LegacyCallViewComponent } from './legacy-call-view/legacy-call-view.component';
 import { commonTranslator } from '@trinity/runtime/i18n';
+import { catchError, map, of } from 'rxjs';
 
 interface Rect {
   readonly top: number;
@@ -100,6 +102,7 @@ const hasArea = (rect: Rect | null): rect is Rect =>
 export class CallHostComponent {
   private readonly calls = inject(CallService);
   private readonly workspace = inject(WorkspaceNavigationService);
+  private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly frame =
     viewChild<ElementRef<HTMLIFrameElement>>('callFrame');
@@ -178,8 +181,19 @@ export class CallHostComponent {
         roomId: call.roomId,
         origin: 'room-action',
       })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe();
+      .pipe(
+        map((outcome) => outcome.kind === 'ready'),
+        catchError(() => of(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((returned) => {
+        if (!returned) {
+          this.toast.show(this.t('call.returnFailed'), {
+            duration: 4000,
+            variant: 'danger',
+          });
+        }
+      });
   }
 
   protected hangUp(): void {

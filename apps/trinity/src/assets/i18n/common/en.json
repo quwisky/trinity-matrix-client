@@ -506,6 +506,7 @@
     "close": "Close",
     "inRoom": "Call in {room}",
     "return": "Return",
+    "returnFailed": "Couldn’t return to the call. Try again.",
     "hangUp": "Hang up",
     "joining": "Joining the call",
     "mute": "Mute microphone",

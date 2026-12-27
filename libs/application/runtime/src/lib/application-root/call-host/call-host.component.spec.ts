@@ -1,6 +1,10 @@
 import { signal } from '@angular/core';
-import { WorkspaceNavigationService } from '@trinity/application/workspace';
+import {
+  type WorkspaceNavigationOutcome,
+  WorkspaceNavigationService,
+} from '@trinity/application/workspace';
 import { provideTrnIcons } from '@trinity/components/foundations';
+import { TrnToastService } from '@trinity/components/overlay';
 import {
   CallService,
   CallStageService,
@@ -9,7 +13,7 @@ import {
 } from '@trinity/data-access/calls';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { NEVER, Observable, of } from 'rxjs';
+import { NEVER, Observable, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { CallHostComponent } from './call-host.component';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -53,9 +57,10 @@ async function build(
       }),
   );
   const participants = vi.fn(() => of(2));
-  const navigate = vi.fn(() =>
-    of({ kind: 'ready' as const, change: 'committed' as const }),
+  const navigate = vi.fn<WorkspaceNavigationService['navigate']>(() =>
+    of({ kind: 'ready', change: 'committed' }),
   );
+  const showToast = vi.fn();
   const result = await render(CallHostComponent, {
     providers: [
       provideI18nTesting(),
@@ -68,6 +73,7 @@ async function build(
         activeCallParticipants: participants,
       }),
       MockProvider(WorkspaceNavigationService, { navigate }),
+      MockProvider(TrnToastService, { show: showToast }),
       {
         provide: CallStageService,
         useFactory: () => {
@@ -92,6 +98,7 @@ async function build(
     attach,
     hangUp,
     navigate,
+    showToast,
     participants,
     stage,
     iframe,
@@ -220,7 +227,7 @@ describe('CallHostComponent', () => {
   });
 
   it('returns to the call room', async () => {
-    const { navigate } = await build();
+    const { navigate, showToast } = await build();
     screen.getByRole('button', { name: 'Return' }).click();
     expect(navigate).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -228,6 +235,25 @@ describe('CallHostComponent', () => {
         accountId: CALL.accountId,
         roomId: CALL.roomId,
       }),
+    );
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Observable<WorkspaceNavigationOutcome>]>([
+    [
+      'is unavailable',
+      of({ kind: 'unavailable', reason: 'account-transition-failed' }),
+    ],
+    ['breaks', throwError(() => new Error('defect'))],
+  ])('says so when the call room %s', async (_, outcome) => {
+    const { navigate, showToast } = await build();
+    navigate.mockReturnValue(outcome);
+
+    screen.getByRole('button', { name: 'Return' }).click();
+
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(
+      'Couldn’t return to the call. Try again.',
+      { duration: 4000, variant: 'danger' },
     );
   });
 
