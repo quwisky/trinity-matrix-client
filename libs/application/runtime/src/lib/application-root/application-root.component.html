@@ -90,6 +90,11 @@
       <p class="max-w-md text-sm text-[var(--trinity-text-muted)]">
         {{ t(recoveryAction().detail) }}
       </p>
+      @if (removableAccount(); as accountId) {
+        <p class="max-w-md text-sm break-words">
+          {{ t('accountRemoval.account', { accountId }) }}
+        </p>
+      }
       <div class="flex flex-wrap justify-center gap-2">
         <button
           trnBtn

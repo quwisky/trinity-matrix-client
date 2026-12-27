@@ -11,6 +11,7 @@ import {
   setup,
 } from './session-storage.spec-harness';
 import { TestBed } from '@angular/core/testing';
+import { Preferences } from '@capacitor/preferences';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -78,6 +79,48 @@ describe('SessionStorageService', () => {
         activeAccountId: null,
         accounts: [],
       });
+    });
+
+    it('still removes everything when full storage refuses the mark', async () => {
+      const { svc, secure } = setup();
+      await firstValueFrom(save(svc, ALICE));
+      vi.spyOn(Preferences, 'set').mockRejectedValueOnce(
+        new Error('storage full'),
+      );
+
+      await firstValueFrom(svc.clearAll());
+
+      expect(secure.store.size).toBe(0);
+      expect(prefs.has('matrix.accounts')).toBe(false);
+    });
+
+    it('marks a registry left behind so it restores nothing, and says when there is none', async () => {
+      const { svc } = setup();
+      expect(await firstValueFrom(svc.markErasing())).toBe(false);
+      prefs.set('matrix.accounts', '{');
+      expect(await firstValueFrom(svc.markErasing())).toBe(false);
+      prefs.delete('matrix.accounts');
+      await firstValueFrom(save(svc, ALICE));
+
+      expect(await firstValueFrom(svc.markErasing())).toBe(true);
+
+      await expect(firstValueFrom(svc.snapshot())).rejects.toThrow();
+      await expect(firstValueFrom(svc.list())).resolves.toHaveLength(1);
+    });
+
+    it('keeps the mark over a token save that read the registry before it', async () => {
+      const { svc } = setup();
+      await firstValueFrom(save(svc, ALICE));
+      const [{ lineage }] = await firstValueFrom(svc.list());
+      vi.spyOn(TestBed.inject(SecureStorageService), 'set').mockImplementation(
+        async () => {
+          await firstValueFrom(svc.markErasing());
+        },
+      );
+
+      await firstValueFrom(svc.updateTokens(ALICE.userId, lineage, 'rotated'));
+
+      await expect(firstValueFrom(svc.snapshot())).rejects.toThrow();
     });
 
     it('keeps the registry when a crypto store key could not be removed, since nothing else names it', async () => {
@@ -288,6 +331,19 @@ describe('SessionStorageService', () => {
       'alice-token-xyz',
     );
     expect(deleteDatabase).not.toHaveBeenCalled();
+  });
+
+  it('leaves no token behind when a first sign-in cannot save its account', async () => {
+    const { svc, secure } = setup();
+    vi.spyOn(Preferences, 'set').mockRejectedValueOnce(
+      new Error('storage full'),
+    );
+
+    await expect(firstValueFrom(save(svc, CAROL))).rejects.toThrow(
+      'storage full',
+    );
+
+    expect([...secure.store.keys()]).toEqual([]);
   });
 
   describe('a sign-in for an account saved under another server', () => {
@@ -579,6 +635,33 @@ describe('SessionStorageService', () => {
         refreshToken: 'carol-refresh',
         accessTokenExpiresAt: 1234567890,
         oidc: OIDC_BINDING,
+      });
+    });
+
+    it('saves the new refresh token first, so a rotation cut short can still refresh', async () => {
+      const { svc, secure } = setup();
+      const { lineage } = await firstValueFrom(save(svc, CAROL));
+      vi.spyOn(TestBed.inject(SecureStorageService), 'set')
+        .mockImplementationOnce(async (key, value) => {
+          secure.store.set(key, value);
+        })
+        .mockRejectedValueOnce(new Error('keychain write failed'));
+
+      await expect(
+        firstValueFrom(
+          svc.updateTokens(
+            '@carol:hs',
+            lineage,
+            'new-access',
+            'new-refresh',
+            2,
+          ),
+        ),
+      ).rejects.toThrow('keychain write failed');
+
+      expect(await firstValueFrom(svc.load('@carol:hs'))).toMatchObject({
+        accessToken: 'carol-access',
+        refreshToken: 'new-refresh',
       });
     });
 

@@ -30,6 +30,7 @@ import {
 } from '@trinity/util/matrix';
 import { checkIssuer, checkSavedEndpoints } from './oidc-issuer-check';
 import { OidcRevocation } from './oidc-revocation';
+import { requestDeadline, signInDeadline } from './request-deadline';
 
 /** Stable https identifier for the app (dynamic-registration `client_uri`). */
 const CLIENT_URI = 'https://trinity.trinityproject.dev';
@@ -172,7 +173,10 @@ export class OidcClientService {
       params.metadata,
       params.applicationType,
       [params.redirectUri],
-    ).pipe(switchMap((clientId) => from(this.buildUrl(params, clientId))));
+    ).pipe(
+      requestDeadline(),
+      switchMap((clientId) => from(this.buildUrl(params, clientId))),
+    );
   }
 
   /**
@@ -197,6 +201,7 @@ export class OidcClientService {
             accessToken: token.access_token,
           }).whoami(),
         ).pipe(
+          signInDeadline(),
           map((who) => {
             if (!who.device_id) {
               throw new KeyedError(
@@ -263,9 +268,11 @@ export class OidcClientService {
     endpoints: VerifiedEndpoints;
     requestedAt: number;
   }> {
-    const metadata = await createClient({
-      baseUrl: context.baseUrl,
-    }).getAuthMetadata();
+    const metadata = await firstValueFrom(
+      from(createClient({ baseUrl: context.baseUrl }).getAuthMetadata()).pipe(
+        signInDeadline(),
+      ),
+    );
     // Check that the sign-in response comes from the provider it started with before the
     // code or the verifier is sent anywhere.
     checkIssuer(metadata, context);
@@ -291,9 +298,10 @@ export class OidcClientService {
     // Stamped BEFORE the POST: `expires_in` is relative to when the provider issued the
     // token, so measuring from after a slow round-trip would over-state the lifetime.
     const requestedAt = Date.now();
-    const token = await auth.completeAuthorizationCodeGrant(
-      code,
-      context.redirectUri,
+    const token = await firstValueFrom(
+      from(auth.completeAuthorizationCodeGrant(code, context.redirectUri)).pipe(
+        signInDeadline(),
+      ),
     );
     return { token, metadata, endpoints, requestedAt };
   }

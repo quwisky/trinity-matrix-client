@@ -326,9 +326,9 @@ export class PushService {
    * the gateway stops delivering.
    *
    * The clients it covers are left out of every later pusher round, so an account that is
-   * signing out or being replaced cannot get its pusher back while its client is still
-   * live. After a full teardown {@link register} takes the surviving clients back (an
-   * abandoned replacing sign-in); a single account's sign-out is final.
+   * signing out cannot get its pusher back while its client is still live. After a full
+   * teardown {@link register} takes the surviving clients back; a single account's sign-out
+   * is final.
    */
   unregister(userId?: string): Observable<void> {
     return defer(async () => {

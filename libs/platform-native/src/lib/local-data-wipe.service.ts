@@ -14,7 +14,11 @@ import { nativeCryptoHost } from './native-crypto';
 import { firstValueFrom } from 'rxjs';
 import { beginDatabaseDeletion, listDatabaseNames } from './indexed-db-wipe';
 import { SecureStorageService } from './secure-storage.service';
-import { ACCOUNTS_KEY, type AccountRecord } from './session-storage.service';
+import {
+  ACCOUNTS_KEY,
+  type AccountRecord,
+  EMPTY_REGISTRY,
+} from './session-storage.service';
 
 /** What a wipe managed to do. Reported rather than thrown — see {@link LocalDataWipeService}. */
 export interface WipeReport {
@@ -184,7 +188,7 @@ export class LocalDataWipeService {
   }
 
   /** Whether only the account registry can name the secrets to remove (the desktop keychain). */
-  secretsRemovedByNameOnly(): Promise<boolean> {
+  secretsRemovedByNameOnly(): boolean {
     return this.secure.removesByNameOnly();
   }
 
@@ -203,12 +207,19 @@ export class LocalDataWipeService {
    * localStorage keys on web/Electron, the app-private group file on Android, prefixed
    * `UserDefaults` keys on iOS.
    *
-   * `keepRegistry` leaves the account registry entry and nothing else, for an erase that
-   * still needs it to name keychain entries.
+   * Where crypto is native an empty account registry is written back, so the next start
+   * sweeps the stores a failed native wipe left. `keepRegistry` leaves the account registry
+   * entry and nothing else, for an erase that still needs it to name keychain entries.
    */
   wipePreferences(keepRegistry = false): Promise<boolean> {
     return attemptAsync(async () => {
-      if (!keepRegistry) return Preferences.clear();
+      if (!keepRegistry) {
+        await Preferences.clear();
+        if (await nativeCryptoHost().catch(() => true)) {
+          await Preferences.set({ key: ACCOUNTS_KEY, value: EMPTY_REGISTRY });
+        }
+        return;
+      }
       const { keys } = await Preferences.keys();
       await Promise.all(
         keys

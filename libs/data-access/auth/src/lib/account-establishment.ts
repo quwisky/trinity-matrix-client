@@ -127,9 +127,6 @@ export function accountEstablishment(
     grant: AuthenticatedAccountGrant.issue(session),
     intent: {
       placement: 'active',
-      // Never `replace`: an Account can be live with none active, while the saved active one
-      // waits to be signed in again.
-      liveAccounts: 'keep',
       accountRecord,
       ...(placementWanted ? { placementWanted } : {}),
     },

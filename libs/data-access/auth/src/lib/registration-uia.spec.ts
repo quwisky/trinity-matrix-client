@@ -256,6 +256,23 @@ describe('authenticatedRegistrationResponse', () => {
     });
   });
 
+  it('compares names the same way whatever the language of the device', () => {
+    // In Turkish, "I" lowercases to a dotless "ı".
+    vi.spyOn(String.prototype, 'toLocaleLowerCase').mockImplementation(
+      function (this: string) {
+        return String(this).replaceAll('I', 'ı').toLowerCase();
+      },
+    );
+
+    expect(() =>
+      authenticatedRegistrationResponse(
+        response({ user_id: '@irina:example.org' }),
+        { ...expected, localpart: 'Irina' },
+      ),
+    ).not.toThrow();
+    vi.restoreAllMocks();
+  });
+
   it('keeps a refresh token and turns the token lifetime into an expiry time', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000_000);

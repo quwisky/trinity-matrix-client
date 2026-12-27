@@ -203,6 +203,11 @@ export class ApplicationRuntimeService {
     });
   }
 
+  /** The account the `reauthenticate` recovery would remove now, if there is one. */
+  accountToRemove(): string | null {
+    return this.adapter.accountToRemove();
+  }
+
   stop(): Observable<ApplicationStopOutcome> {
     return defer(() => {
       const stop = this.activeStop;

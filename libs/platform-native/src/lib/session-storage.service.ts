@@ -34,7 +34,22 @@ import { deleteNativeCryptoStore, nativeCryptoHost } from './native-crypto';
  * live in {@link SecureStorageService}, and on a phone the native token vault holds the
  * OIDC pair too; everything else is kept here.
  */
-export type AccountRecord = Omit<MatrixSession, 'accessToken' | 'refreshToken'>;
+export type AccountRecord = Omit<
+  MatrixSession,
+  'accessToken' | 'refreshToken'
+> & {
+  /** The sign-in whose removal began: its lineage, or true without one. */
+  readonly removing?: string | true;
+};
+
+/**
+ * Whether the account's removal began: no start restores it, and the next one finishes a removal
+ * cut short. Only for the sign-in that was marked: an older version signs in over the record and
+ * keeps the mark, which it does not know.
+ */
+export function removalBegan({ removing, lineage }: AccountRecord): boolean {
+  return removing === (lineage ?? true);
+}
 
 /** A new-account flow attempted to claim an MXID already owned by local state. */
 export class AccountAlreadyStoredError extends Error {
@@ -102,6 +117,15 @@ function hasNoVaultRecord(record: AccountRecord | undefined): boolean {
 
 /** The Preferences entry holding the account registry. */
 export const ACCOUNTS_KEY = 'matrix.accounts';
+/**
+ * The registry entry of a device without accounts. Stored where crypto is native: Android reads
+ * an unreadable preferences file as missing values, so only a stored empty list may mean "no
+ * sessions" to the native store sweep.
+ */
+export const EMPTY_REGISTRY = JSON.stringify({
+  activeUserId: null,
+  accounts: [],
+} satisfies AccountRegistry);
 /** Secure-storage key prefixes; the full key is the prefix plus the user id. */
 const TOKEN_KEY_PREFIX = 'matrix.accessToken:';
 const REFRESH_TOKEN_KEY_PREFIX = 'matrix.refreshToken:';
@@ -206,16 +230,24 @@ export class SessionStorageService {
 
   /**
    * Read the Account inventory and Active Account pointer in one consistent snapshot.
-   * Rejects for the registry of an unfinished erase, so a start restores nothing from it.
+   * Rejects for the registry of an unfinished erase, so a start restores nothing from it, and
+   * leaves out an account whose removal began.
    */
   snapshot(): Observable<AccountRegistrySnapshot> {
     return defer(() =>
       from(
         this.readRegistry().then((registry) => {
           if (registry.erasing) throw new InterruptedEraseError();
+          const accounts = registry.accounts.filter((a) => !removalBegan(a));
+          const active = registry.accounts.find(
+            (a) => a.userId === registry.activeUserId,
+          );
           return {
-            activeAccountId: registry.activeUserId,
-            accounts: registry.accounts,
+            activeAccountId:
+              active && removalBegan(active)
+                ? (accounts[0]?.userId ?? null)
+                : registry.activeUserId,
+            accounts,
           };
         }),
       ),
@@ -303,6 +335,25 @@ export class SessionStorageService {
   setActive(userId: string): Observable<void> {
     return defer(() =>
       from(this.serialize(() => this.setActiveInternal(userId))),
+    );
+  }
+
+  /**
+   * Record that an account's removal began, ahead of what ends its session for good: a start
+   * that finds the mark finishes the removal instead of opening an account that can't work.
+   */
+  markRemoving(userId: string): Observable<void> {
+    return defer(() =>
+      from(
+        this.serialize(async () => {
+          const registry = await this.readRegistry();
+          if (!registry.accounts.some((a) => a.userId === userId)) return;
+          registry.accounts = registry.accounts.map((a) =>
+            a.userId === userId ? { ...a, removing: a.lineage ?? true } : a,
+          );
+          await this.writeRegistry(registry);
+        }),
+      ),
     );
   }
 
@@ -505,6 +556,23 @@ export class SessionStorageService {
   }
 
   /**
+   * Mark a registry that an unfinished erase leaves behind, so no start restores from it.
+   * False when there is none to leave: it names no account, or is not a registry. Rejects when
+   * the mark could not be written. Off the write queue, which the unfinished clear may hold.
+   */
+  markErasing(): Observable<boolean> {
+    return defer(async () => {
+      const { value } = await Preferences.get({ key: ACCOUNTS_KEY });
+      const registry = readableRegistry(value);
+      if (!registry?.accounts.length) return false;
+      if (!registry.erasing) {
+        await this.writeRegistry({ ...registry, erasing: true });
+      }
+      return true;
+    });
+  }
+
+  /**
    * Delete every `…::matrix-sdk-crypto[-meta]` IndexedDB not owned by a registered
    * account. Meant to run once at startup: a fresh page load holds no connection to a
    * prior session's stores, so `deleteDatabase` won't block. Best-effort; a no-op where
@@ -658,6 +726,13 @@ export class SessionStorageService {
       if (createsKey && !native) {
         await this.storeKeys.remove(newPrefix).catch(() => undefined);
       }
+      if (!existing) {
+        // No record names these tokens, so nothing later would remove them.
+        await Promise.allSettled([
+          this.secure.remove(this.tokenKey(incoming.userId)),
+          this.secure.remove(this.refreshTokenKey(incoming.userId)),
+        ]);
+      }
       if (replaced) {
         // A signed-out record had no tokens: put that back too. The refresh half follows
         // only a restored access half, so the pair stays one device's.
@@ -700,13 +775,15 @@ export class SessionStorageService {
     if (record.lineage !== undefined && record.lineage !== lineage) {
       return; // signed in again mid-refresh — these tokens belong to the old sign-in
     }
-    await this.secure.set(this.tokenKey(userId), accessToken);
+    // The refresh token first: cut short between the two, an old access token beside it just
+    // refreshes at the next start, while an old refresh token may already be spent.
     // Truthiness, not `!== undefined`: a provider that rotated nothing may answer
     // `refresh_token: ''` (which the SDK accepts), and writing that would destroy a
     // still-valid credential no restart could recover.
     if (refreshToken) {
       await this.secure.set(this.refreshTokenKey(userId), refreshToken);
     }
+    await this.secure.set(this.tokenKey(userId), accessToken);
     record.accessTokenExpiresAt = accessTokenExpiresAt;
     await this.writeRegistry(registry);
   }
@@ -841,8 +918,9 @@ export class SessionStorageService {
     const erase = vault === 'everything';
     if (erase && registry.accounts.length > 0 && !registry.erasing) {
       // Before any removal: whatever a failure below leaves must not restore an account.
+      // Full storage may refuse the longer entry but not the removals, which end without it.
       registry.erasing = true;
-      await this.writeRegistry(registry);
+      await this.writeRegistry(registry).catch(() => undefined);
     }
     const removals: Promise<void>[] = [];
     for (const account of registry.accounts) {
@@ -866,11 +944,8 @@ export class SessionStorageService {
         }
       }
     }
-    // Where crypto is native, written empty, not removed: Android reads an unreadable
-    // preferences file as missing values, so only a stored empty list may mean "no sessions"
-    // to the native store sweep.
     await ((await nativeCryptoHost().catch(() => null))
-      ? this.writeRegistry({ activeUserId: null, accounts: [] })
+      ? Preferences.set({ key: ACCOUNTS_KEY, value: EMPTY_REGISTRY })
       : Preferences.remove({ key: ACCOUNTS_KEY }));
     // Retire any legacy single-slot residue too.
     await Preferences.remove({ key: LEGACY_SESSION_KEY });
@@ -884,9 +959,13 @@ export class SessionStorageService {
   }
 
   private async writeRegistry(registry: AccountRegistry): Promise<void> {
+    // `markErasing` runs beside the write queue: a write that read the registry before the mark
+    // must not take it off.
+    const { value } = await Preferences.get({ key: ACCOUNTS_KEY });
+    const erasing = registry.erasing || readableRegistry(value)?.erasing;
     await Preferences.set({
       key: ACCOUNTS_KEY,
-      value: JSON.stringify(registry),
+      value: JSON.stringify({ ...registry, erasing }),
     });
   }
 
@@ -953,6 +1032,14 @@ function parseRegistry(value: string): AccountRegistry {
     activeUserId:
       typeof parsed?.activeUserId === 'string' ? parsed.activeUserId : null,
   };
+}
+
+function readableRegistry(value: string | null): AccountRegistry | null {
+  try {
+    return value ? parseRegistry(value) : null;
+  } catch {
+    return null;
+  }
 }
 
 function isAccountRecord(value: unknown): value is AccountRecord {

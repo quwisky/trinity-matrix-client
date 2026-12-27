@@ -47,3 +47,17 @@ export class UnacceptableAccountError extends Error {
     super(UNACCEPTABLE_ACCOUNT_MESSAGES[reason](userId));
   }
 }
+
+/** This device could not open the page of the server or provider to sign in on. */
+export class SignInPageNotOpenedError extends Error {
+  constructor() {
+    super('The sign-in page could not be opened.');
+  }
+}
+
+/** The server never answered a sign-in, which may still have gone through there. */
+export class SignInTimedOutError extends Error {
+  constructor() {
+    super('The server took too long to answer the sign-in.');
+  }
+}

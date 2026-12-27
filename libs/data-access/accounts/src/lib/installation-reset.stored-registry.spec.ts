@@ -2,17 +2,21 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom, of } from 'rxjs';
+import { NEVER, firstValueFrom, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // In-memory @capacitor/preferences, hoisted so the vi.mock factory can see it.
-const { prefs } = vi.hoisted(() => ({ prefs: new Map<string, string>() }));
+const { prefs, storageFull } = vi.hoisted(() => ({
+  prefs: new Map<string, string>(),
+  storageFull: { value: false },
+}));
 vi.mock('@capacitor/preferences', () => ({
   Preferences: {
     get: async ({ key }: { key: string }) => ({
       value: prefs.get(key) ?? null,
     }),
     set: async ({ key, value }: { key: string; value: string }) => {
+      if (storageFull.value) throw new Error('storage full');
       prefs.set(key, value);
     },
     remove: async ({ key }: { key: string }) => {
@@ -34,6 +38,10 @@ import { indexedDbWipe } from './matrix-account-runtime.spec-harness';
 const ACCOUNTS_KEY = 'matrix.accounts';
 const REGISTRY = {
   scope: 'account-registry',
+  recovery: 'retry-installation-reset',
+} as const;
+const SECURE_STORAGE = {
+  scope: 'secure-storage',
   recovery: 'retry-installation-reset',
 } as const;
 const PREFERENCES = {
@@ -70,9 +78,7 @@ function setup(options: { desktopKeychain?: boolean } = {}) {
         beginIndexedDbWipe: vi.fn(() => indexedDbWipe()),
         wipeSecureStorage: vi.fn(() => Promise.resolve(true)),
         keychainAwaitingHost: vi.fn(() => Promise.resolve(false)),
-        secretsRemovedByNameOnly: vi.fn(() =>
-          Promise.resolve(!!options.desktopKeychain),
-        ),
+        secretsRemovedByNameOnly: vi.fn(() => !!options.desktopKeychain),
         wipeSharedFiles: vi.fn(() => Promise.resolve(true)),
         wipePreferences,
         wipeWebStorage: vi.fn(() => Promise.resolve(true)),
@@ -100,7 +106,10 @@ function setup(options: { desktopKeychain?: boolean } = {}) {
   };
 }
 
-beforeEach(() => prefs.clear());
+beforeEach(() => {
+  prefs.clear();
+  storageFull.value = false;
+});
 
 describe('an erase over a stored registry that is not a registry', () => {
   it.each([
@@ -160,6 +169,53 @@ describe('an erase whose keychain removal fails on the desktop keychain', () => 
       activeAccountId: null,
       accounts: [],
     });
+  });
+
+  it('marks a list whose clear has not begun before the App lock goes', async () => {
+    vi.useFakeTimers();
+    try {
+      const { workflow, storage, wipe } = setup({ desktopKeychain: true });
+      prefs.set(ACCOUNTS_KEY, STORED);
+      prefs.set('trinity.app-lock', 'on');
+      // The clear waits behind an earlier write that does not answer.
+      vi.spyOn(storage, 'clearAll').mockReturnValue(NEVER);
+
+      workflow.reset().subscribe();
+      await vi.runAllTimersAsync();
+
+      expect(wipe.wipeSecureStorage).toHaveBeenCalledOnce();
+      expect([...prefs.keys()]).toEqual([ACCOUNTS_KEY]);
+      await expect(firstValueFrom(storage.snapshot())).rejects.toThrow();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the App lock with a list that could not be marked, and finishes on the next try', async () => {
+    const { workflow, secure, wipe, wipePreferences } = setup({
+      desktopKeychain: true,
+    });
+    prefs.set(ACCOUNTS_KEY, STORED);
+    prefs.set('trinity.app-lock', 'on');
+    vi.mocked(secure.remove).mockRejectedValue(new Error('store file locked'));
+    storageFull.value = true;
+
+    const outcome = await firstValueFrom(workflow.reset());
+
+    expect(outcome).toEqual({
+      kind: 'partial-cleanup',
+      issues: [SECURE_STORAGE, REGISTRY, PREFERENCES],
+    });
+    expect(wipe.wipeSecureStorage).not.toHaveBeenCalled();
+    expect(wipePreferences).not.toHaveBeenCalled();
+    expect(prefs.get('trinity.app-lock')).toBe('on');
+
+    vi.mocked(secure.remove).mockResolvedValue();
+    storageFull.value = false;
+    await expect(
+      firstValueFrom(workflow.retry([REGISTRY, SECURE_STORAGE, PREFERENCES])),
+    ).resolves.toEqual({ kind: 'ready' });
+    expect([...prefs.keys()]).toEqual([]);
   });
 
   it('finishes from a restart too, reading the kept registry for the names', async () => {

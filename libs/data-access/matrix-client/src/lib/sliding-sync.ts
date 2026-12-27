@@ -1,4 +1,9 @@
-import { EventType, SlidingSyncEvent, type MatrixClient } from 'matrix-js-sdk';
+import {
+  EventType,
+  SlidingSyncEvent,
+  type MatrixClient,
+  type MatrixError,
+} from 'matrix-js-sdk';
 import { POLICY_RULE_EVENT_TYPES } from '@trinity/util/matrix';
 import {
   MSC3575_STATE_KEY_LAZY,
@@ -72,6 +77,41 @@ export function nextRoomRange(
 }
 
 /**
+ * The SDK's loop reports only a failure that has an HTTP status, so without this a lost
+ * connection would leave the client's sync state at `SYNCING`. Only an answer clears that state,
+ * so after a failure each request asks for one at once instead of a long poll.
+ */
+function reportingLostConnection(
+  client: MatrixClient,
+  report: (error: Error) => void,
+): MatrixClient {
+  let failed = false;
+  const request: MatrixClient['slidingSync'] = async (
+    body,
+    proxyUrl,
+    signal,
+  ) => {
+    try {
+      const response = await client.slidingSync(
+        failed ? { ...body, timeout: 0 } : body,
+        proxyUrl,
+        signal,
+      );
+      failed = false;
+      return response;
+    } catch (error) {
+      if (!signal?.aborted) {
+        failed = true;
+        if (!(error as MatrixError).httpStatus) report(error as Error);
+      }
+      throw error;
+    }
+  };
+  // The loop calls nothing else on its client.
+  return { slidingSync: request } as MatrixClient;
+}
+
+/**
  * `listCovered` is true while the latest response arrived for a window that already held
  * every room, so the client knows the whole list rather than its first page. `rangeEnd` starts
  * the window where a saved one ended, so a resumed connection keeps its range.
@@ -90,11 +130,18 @@ export function createSlidingSync(
     timeline_limit: LIST_TIMELINE_LIMIT,
     required_state: LIST_REQUIRED_STATE,
   };
-  const slidingSync = new SlidingSync(
+  const slidingSync: SlidingSync = new SlidingSync(
     client.baseUrl,
     new Map([[LIST_KEY, list]]),
     { timeline_limit: ROOM_TIMELINE_LIMIT, required_state: [] },
-    client,
+    reportingLostConnection(client, (error) =>
+      slidingSync.emit(
+        SlidingSyncEvent.Lifecycle,
+        SlidingSyncState.RequestFinished,
+        null,
+        error,
+      ),
+    ),
     POLL_TIMEOUT_MS,
   );
   slidingSync.addCustomSubscription('encrypted', {

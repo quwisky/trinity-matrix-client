@@ -82,6 +82,8 @@ export class SsoCallbackPage implements OnInit {
   private inFlight: Promise<void> = Promise.resolve();
   /** The account whose reused device proved its store key lost: Back signs it in anew. */
   private newDeviceFor: string | null = null;
+  /** The account the claimed callback was to sign in again; null when adding one. */
+  private reauthFor: string | null = null;
 
   ngOnInit(): void {
     this.route.queryParamMap
@@ -144,6 +146,7 @@ export class SsoCallbackPage implements OnInit {
       return;
     }
     this.claimed = true;
+    this.reauthFor = stash.expectedUserId;
     this.waiting.set(false);
     // A genuine callback is in charge: drop any message an earlier straggler left.
     this.errorMessage.set(null);
@@ -185,6 +188,7 @@ export class SsoCallbackPage implements OnInit {
       return;
     }
     this.claimed = true;
+    this.reauthFor = stash.expectedUserId;
     this.waiting.set(false);
     // A genuine callback is in charge: drop any message an earlier straggler left.
     this.errorMessage.set(null);
@@ -309,11 +313,12 @@ export class SsoCallbackPage implements OnInit {
   back(): void {
     // Someone adding an account beside a live one keeps adding, and isn't sent to another
     // account's re-auth.
-    const target = this.matrix.reauthTargets()[0];
+    const adding = !this.reauthFor && this.matrix.activeUserId();
+    const target = this.reauthFor ?? this.matrix.reauthTargets()[0];
     let url = '/login';
     if (this.newDeviceFor) {
       url = `/login?reauth=${encodeURIComponent(this.newDeviceFor)}&device=new`;
-    } else if (this.matrix.activeUserId()) url = '/login?add';
+    } else if (adding) url = '/login?add';
     else if (target) url = `/login?reauth=${encodeURIComponent(target)}`;
     this.router.navigateByUrl(url, { replaceUrl: true });
   }

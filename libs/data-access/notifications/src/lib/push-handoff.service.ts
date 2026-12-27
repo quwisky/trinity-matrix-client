@@ -116,8 +116,8 @@ export class PushHandoffService {
   private readonly rotatedAt = new Map<string, number>();
   private tail: Promise<void> = Promise.resolve();
   /**
-   * The Notification text last mirrored, written again after the store is emptied (a sign-in
-   * replacing every account, App lock still on): a missing mirror would read as Show.
+   * The Notification text last mirrored, written again after the store is emptied: a missing
+   * mirror would read as Show.
    */
   private notificationText: NotificationTextMode | null = null;
   private readonly mirrorLost = new Subject<void>();
@@ -156,29 +156,15 @@ export class PushHandoffService {
 
   /**
    * Remove one account's entry (its sign-out's first step), or empty the store when no
-   * account is given (clear-all-data, or replacing every live account). Cold; errors when
+   * account is given (clear-all-data). Cold; errors when
    * the native store refused, so the cleanup that called it can record the residue.
    */
   forget(userId?: string): Observable<void> {
-    return this.forgetEntries(userId);
-  }
-
-  /**
-   * Empty the store but for `keep`, whose entry is written again once emptied: a sign-in
-   * that replaced every other live account. Cold; errors as {@link forget} does.
-   */
-  forgetAllBut(keep: string): Observable<void> {
-    return this.forgetEntries(undefined, keep);
-  }
-
-  private forgetEntries(userId?: string, keep?: string): Observable<void> {
     return defer(() => {
       if (!this.bridge.available) return of(void 0);
       const ids = userId
         ? [userId]
-        : [...this.bindings.keys(), ...this.matrix.accountIds()].filter(
-            (id) => id !== keep,
-          );
+        : [...this.bindings.keys(), ...this.matrix.accountIds()];
       for (const id of ids) {
         const clients = new Set<MatrixClient>();
         const bound = this.bindings.get(id)?.client;
@@ -198,12 +184,6 @@ export class PushHandoffService {
         void this.schedule(() => this.bridge.setNotificationText(text)).catch(
           () => this.mirrorLost.next(),
         );
-      }
-      if (keep) {
-        // Queued after the clear. An account not bound yet is written when it binds.
-        this.bindings.get(keep)?.written.clear();
-        this.writeAccount(keep);
-        this.writeRooms(keep);
       }
       return from(emptied);
     });

@@ -51,6 +51,7 @@ import {
   type AccountEstablishmentOutcome,
 } from '@trinity/data-access/accounts';
 import { UnacceptableAccountError } from './account-errors';
+import { requestDeadline } from './request-deadline';
 import {
   accountEstablishment,
   verifyAccountServer,
@@ -111,6 +112,7 @@ export class RegistrationService {
       const client = createClient({ baseUrl });
       return from(client.isUsernameAvailable(registrationProbeLocalpart()));
     }).pipe(
+      requestDeadline(),
       map(() => 'open' as const),
       catchError((error: unknown) =>
         of(

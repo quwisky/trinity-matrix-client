@@ -269,8 +269,8 @@ export class SecureStorageService {
   }
 
   /**
-   * Best-effort bulk wipe. Resolves `true` only when the backend actually swept itself;
-   * only the native keychain/keystore backend can.
+   * Bulk wipe. Resolves `true` when the backend swept itself, `false` when it has no sweep
+   * (only the native keychain/keystore backend does), and rejects when the sweep failed.
    *
    * This is NOT how the factory reset clears secrets. It removes each account's keys by
    * name first (`SessionStorageService.clearAll`), which covers Electron (no bulk clear)
@@ -284,12 +284,8 @@ export class SecureStorageService {
     if (!backend.clear) {
       return false;
     }
-    try {
-      await backend.clear();
-      return true;
-    } catch {
-      return false;
-    }
+    await backend.clear();
+    return true;
   }
 
   /**
@@ -310,15 +306,11 @@ export class SecureStorageService {
   /**
    * Whether secrets here can be removed only by name: a desktop's keychain, which has no
    * sweep and may hold entries even when it cannot be opened. Then the account registry
-   * naming them must outlive a removal that failed. False when the backend cannot be selected.
+   * naming them must outlive a removal that failed. Does not ask the keychain, which may be
+   * waiting for its unlock prompt.
    */
-  async removesByNameOnly(): Promise<boolean> {
-    try {
-      await this.resolve();
-      return !!getTrinityDesktopBridge();
-    } catch {
-      return false;
-    }
+  removesByNameOnly(): boolean {
+    return !!getTrinityDesktopBridge();
   }
 
   /**

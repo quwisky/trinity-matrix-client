@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
 import { Observable, defer, map, switchMap, take } from 'rxjs';
 import type { ValidatedAuthMetadata } from 'matrix-js-sdk';
+import { SignInPageNotOpenedError } from './account-errors';
 import { AuthService } from './auth.service';
 import { OidcStateStore } from './oidc-state.store';
 import { SsoStateStore } from './sso-state.store';
@@ -121,6 +122,18 @@ export class SignInRedirectService {
     return this.oidcCallback().applicationType === 'native';
   }
 
+  /** Whether a sign-in sent out still waits for its callback; true when that can't be read. */
+  async callbackExpected(): Promise<boolean> {
+    try {
+      return (
+        (await this.ssoState.peek()).state !== null ||
+        (await this.oidcState.peek()).state !== null
+      );
+    } catch {
+      return true;
+    }
+  }
+
   private oidcCallback() {
     return this.handoff.callback({
       webUrl: `${window.location.origin}/sso-callback`,
@@ -134,7 +147,14 @@ export class SignInRedirectService {
   }): Observable<void> {
     return this.handoff.open(request).pipe(
       take(1),
-      map(() => undefined),
+      map((outcome) => {
+        const closedByPerson =
+          outcome.kind === 'rejected' &&
+          outcome.diagnostic.code === 'authentication-cancelled';
+        if (outcome.kind !== 'completed' && !closedByPerson) {
+          throw new SignInPageNotOpenedError();
+        }
+      }),
     );
   }
 }

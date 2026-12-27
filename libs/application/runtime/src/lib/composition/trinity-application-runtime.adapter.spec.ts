@@ -35,6 +35,7 @@ import {
   type AccountRestoreResult,
   type NewDeviceEstablishment,
 } from '@trinity/data-access/accounts';
+import { SignInRedirectService } from '@trinity/data-access/auth';
 import { GifSettingsService } from '@trinity/data-access/gif';
 import {
   IdentityLifetime,
@@ -268,6 +269,7 @@ describe('TrinityApplicationRuntimeAdapter', () => {
           },
         },
         MockProvider(Location, { path: () => '/rooms', back: vi.fn() }),
+        MockProvider(SignInRedirectService),
         MockProvider(WhatsNewLauncherAdapter, { runPending: () => EMPTY }),
         MockProvider(UnprotectedStorageNotice, {
           runPendingNotice: () => EMPTY,
@@ -944,6 +946,7 @@ describe('TrinityApplicationRuntimeAdapter', () => {
     expect(JSON.stringify(blocked)).not.toContain('@secret:example.org');
 
     activeAccountId.set(null);
+    expect(adapter.accountToRemove()).toBe('@secret:example.org');
     await firstValueFrom(adapter.recover('reauthenticate'));
     expect(signOutAccount).toHaveBeenCalledWith('@secret:example.org');
 

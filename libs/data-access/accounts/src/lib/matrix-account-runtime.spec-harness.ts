@@ -31,7 +31,6 @@ export const session = {
 
 export const activeIntent = {
   placement: 'active',
-  liveAccounts: 'replace',
   accountRecord: 'upsert',
 } satisfies AccountEstablishmentIntent;
 
@@ -53,7 +52,7 @@ export function setup(activeAccountId: string | null = '@old:hs') {
     beginIndexedDbWipe: vi.fn(() => indexedDbWipe()),
     wipeSecureStorage: vi.fn(() => Promise.resolve(true)),
     keychainAwaitingHost: vi.fn(() => Promise.resolve(false)),
-    secretsRemovedByNameOnly: vi.fn(() => Promise.resolve(false)),
+    secretsRemovedByNameOnly: vi.fn(() => false),
     wipeSharedFiles: vi.fn(() => Promise.resolve(true)),
     wipePreferences: vi.fn(() => Promise.resolve(true)),
     wipeWebStorage: vi.fn(() => Promise.resolve(true)),
@@ -62,7 +61,6 @@ export function setup(activeAccountId: string | null = '@old:hs') {
   };
   const lifecycle: AccountLifecyclePort = {
     forgetPushHandoff: vi.fn(() => of(void 0)),
-    forgetOtherPushHandoffs: vi.fn(() => of(void 0)),
     registerNotifications: vi.fn(() => of(void 0)),
     unregisterNotifications: vi.fn(() => of(void 0)),
     revokeProviderSession: vi.fn(() => of(void 0)),

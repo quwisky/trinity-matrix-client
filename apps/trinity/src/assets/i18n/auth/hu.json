@@ -16,7 +16,9 @@
     "transientNetwork": "A fiók nem tudott kapcsolódni. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "cryptoFailure": "A titkosított fióktárolót nem sikerült megnyitni. Próbáld újra.",
     "secureStorageUnavailable": "A rendszer kulcstartója zárolva van vagy nem érhető el. Oldd fel, és próbáld újra.",
-    "cryptoStoreKeyLost": "Ez az eszköz már nem tudja feloldani a fiók tárolt kulcsait. Jelentkezz be újra, hogy új munkamenetként állítsd be."
+    "cryptoStoreKeyLost": "Ez az eszköz már nem tudja feloldani a fiók tárolt kulcsait. Jelentkezz be újra, hogy új munkamenetként állítsd be.",
+    "signInPageNotOpened": "A Trinity nem tudta megnyitni a bejelentkezési oldalt. Ellenőrizd, hogy van-e az eszközön használható böngésző, majd próbáld újra.",
+    "signInTimedOut": "A kiszolgáló túl sokáig nem válaszolt. Próbáld újra. Lehet, hogy ez a próbálkozás új eszközt adott a fiókodhoz; ha igen, a Beállítások › Eszközök alatt kijelentkeztetheted."
   },
   "login": {
     "title": "Bejelentkezés a Trinitybe",

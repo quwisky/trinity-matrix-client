@@ -71,7 +71,7 @@ describe('a session whose token exchanges a host makes', () => {
     vi.mocked(ctx.storage.remove).mockReturnValue(of(undefined));
     vi.mocked(ctx.storage.invalidateToken).mockReturnValue(of(undefined));
     vi.mocked(ctx.storage.setActive).mockReturnValue(of(undefined));
-    await firstValueFrom(startAccount(ctx.svc, session, 'replace'));
+    await firstValueFrom(startAccount(ctx.svc, session));
     const client = ctx.svc.instance;
     const loggedOut = vi.fn();
     client.on(HttpApiEvent.SessionLoggedOut, loggedOut);

@@ -1,4 +1,4 @@
-import { signal, type WritableSignal } from '@angular/core';
+import { ErrorHandler, signal, type WritableSignal } from '@angular/core';
 import { liveConsumers } from '@trinity/testing';
 import { TestBed } from '@angular/core/testing';
 import { convertToParamMap } from '@angular/router';
@@ -12,6 +12,7 @@ import {
   of,
   switchMap,
   tap,
+  throwError,
 } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeRoomSegment } from '@trinity/util/matrix';
@@ -109,6 +110,22 @@ describe('WorkspaceNavigationService', () => {
       }),
     );
     expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps following the address bar after an Account switch fails with an error', async () => {
+    const h = harness({ routeAccountId: ALICE, routeRoomId: ROOM });
+    const handleError = vi
+      .spyOn(TestBed.inject(ErrorHandler), 'handleError')
+      .mockReturnValue();
+    const defect = new Error('defect');
+    h.switchActiveAccount.mockReturnValueOnce(throwError(() => defect));
+
+    h.queryParamMap.next(convertToParamMap({ account: BOB }));
+    await settle();
+    expect(handleError).toHaveBeenCalledExactlyOnceWith(defect);
+
+    h.queryParamMap.next(convertToParamMap({ account: BOB, view: 'rooms' }));
+    await vi.waitFor(() => expect(h.service.view().accountId).toBe(BOB));
   });
 
   it('opens an inactive notification destination and publishes its event anchor after repair', async () => {

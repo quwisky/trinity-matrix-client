@@ -273,6 +273,19 @@ describe('LocalDataWipeService', () => {
       expect(prefs.size).toBe(0);
     });
 
+    it('leaves an empty account list where crypto is native, so the next start sweeps its stores', async () => {
+      prefs.set('trinity.theme', 'dark');
+      prefs.set('matrix.accounts', JSON.stringify({ accounts: [ALICE] }));
+
+      await expect(
+        setup({} as NativeCryptoHost).wipePreferences(),
+      ).resolves.toBe(true);
+
+      expect([...prefs]).toEqual([
+        ['matrix.accounts', '{"activeUserId":null,"accounts":[]}'],
+      ]);
+    });
+
     it('can leave the account registry, and only that, for an erase that still needs its names', async () => {
       prefs.set('trinity.app-lock', 'on');
       prefs.set('matrix.accounts', '{"accounts":[]}');

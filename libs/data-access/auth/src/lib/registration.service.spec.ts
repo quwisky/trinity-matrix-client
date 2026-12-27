@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegistrationService } from './registration.service';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
+import { MATRIX_REQUEST_TIMEOUT_MS } from '@trinity/data-access/matrix-client';
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
 import {
   SessionStorageService,
@@ -142,6 +143,24 @@ describe('RegistrationService', () => {
         firstValueFrom(service.getAvailability('https://offline')),
       ).resolves.toBe('unknown');
     });
+
+    it('gives up on a server that never answers', async () => {
+      vi.useFakeTimers();
+      try {
+        createClientMock.mockReturnValue(
+          client({
+            isUsernameAvailable: () => new Promise(() => undefined),
+          }) as never,
+        );
+        const availability = firstValueFrom(
+          service.getAvailability('https://hs'),
+        );
+        await vi.advanceTimersByTimeAsync(MATRIX_REQUEST_TIMEOUT_MS);
+        await expect(availability).resolves.toBe('unknown');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('does not ask for a refresh token, which only an OAuth session can use', async () => {
@@ -182,7 +201,6 @@ describe('RegistrationService', () => {
       expect.anything(),
       {
         placement: 'active',
-        liveAccounts: 'keep',
         accountRecord: 'new',
         placementWanted: expect.any(Function),
       },

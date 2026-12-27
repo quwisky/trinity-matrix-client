@@ -74,6 +74,7 @@ describe('ApplicationRuntimeService', () => {
       restoreWorkspace: stage('workspace-restoration'),
       awaitReadiness: stage('readiness'),
       recover: vi.fn(() => of({ kind: 'ready' as const })),
+      accountToRemove: vi.fn(() => null),
       runPreferenceLifetime: vi.fn<() => Observable<never>>(
         () =>
           new Observable<never>((subscriber) => {

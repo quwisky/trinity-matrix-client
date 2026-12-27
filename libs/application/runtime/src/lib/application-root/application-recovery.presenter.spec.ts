@@ -13,9 +13,11 @@ const ACCOUNT_REMOVAL_CONSEQUENCES =
 const MENTION_HISTORY_LOSS =
   "This also deletes this account's mention history on this device.";
 
-function setup(hasHistory: boolean) {
+function setup(hasHistory: boolean, accountId: string | null = null) {
   const confirm$ = vi.fn(() => of(true));
   const prompt$ = vi.fn(() => of<string | null>(null));
+  const accountToRemove = vi.fn(() => accountId);
+  const show = vi.fn();
   const recover = vi.fn(() => of({ kind: 'accepted' as const }));
   const hasMentionHistory = vi.fn((_accountId?: string, _ifUnknown?: boolean) =>
     of(hasHistory),
@@ -24,9 +26,9 @@ function setup(hasHistory: boolean) {
   TestBed.configureTestingModule({
     providers: [
       provideI18nTesting(),
-      MockProvider(ApplicationRuntimeService, { recover }),
+      MockProvider(ApplicationRuntimeService, { recover, accountToRemove }),
       MockProvider(TrnAlertService, { confirm$, prompt$ }),
-      MockProvider(TrnToastService),
+      MockProvider(TrnToastService, { show }),
       { provide: ACCOUNT_LIFECYCLE_PORT, useValue: { hasMentionHistory } },
     ],
   });
@@ -35,6 +37,8 @@ function setup(hasHistory: boolean) {
     confirm$,
     prompt$,
     recover,
+    accountToRemove,
+    show,
     hasMentionHistory,
   };
 }
@@ -45,7 +49,7 @@ describe('ApplicationRecoveryPresenter', () => {
 
     await firstValueFrom(presenter.confirmAndRecover('reauthenticate'));
 
-    // No account ID is exposed here, so it asks about the whole device. True on an unread count.
+    // Without a named account it asks about the whole device. True on an unread count.
     expect(hasMentionHistory).toHaveBeenCalledExactlyOnceWith(undefined, true);
     expect(confirm$).toHaveBeenCalledExactlyOnceWith({
       header: 'Remove account and sign in again',
@@ -65,6 +69,62 @@ describe('ApplicationRecoveryPresenter', () => {
     expect(confirm$).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ message: ACCOUNT_REMOVAL_CONSEQUENCES }),
     );
+  });
+
+  it('names the account it is about to remove', async () => {
+    const { presenter, confirm$, recover, hasMentionHistory } = setup(
+      false,
+      '@alice:example.org',
+    );
+
+    await firstValueFrom(presenter.confirmAndRecover('reauthenticate'));
+
+    expect(hasMentionHistory).toHaveBeenCalledExactlyOnceWith(
+      '@alice:example.org',
+      true,
+    );
+    expect(confirm$).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: `Account @alice:example.org\n\n${ACCOUNT_REMOVAL_CONSEQUENCES}`,
+      }),
+    );
+    expect(recover).toHaveBeenCalledOnce();
+  });
+
+  it('removes nothing when another account took its place meanwhile', async () => {
+    const { presenter, confirm$, recover, accountToRemove } = setup(
+      false,
+      '@alice:example.org',
+    );
+    confirm$.mockImplementation(() => {
+      accountToRemove.mockReturnValue('@bob:example.org');
+      return of(true);
+    });
+
+    await expect(
+      firstValueFrom(presenter.confirmAndRecover('reauthenticate')),
+    ).resolves.toEqual({
+      kind: 'unavailable',
+      reason: 'transition-in-progress',
+    });
+    expect(recover).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'transition-in-progress',
+      'Another account change is still in progress. Try again in a moment.',
+    ],
+    ['recovery-failed', 'That didn’t finish. Try again.'],
+  ] as const)('says so when a recovery ends as %s', (reason, text) => {
+    const { presenter, show } = setup(false);
+
+    presenter.present({ kind: 'unavailable', reason });
+
+    expect(show).toHaveBeenCalledExactlyOnceWith(text, {
+      duration: 6000,
+      variant: 'danger',
+    });
   });
 
   it('Erase all data is unchanged', () => {

@@ -214,6 +214,44 @@ describe('SsoCallbackPage', () => {
       });
     });
 
+    it.each<{
+      flow: string;
+      params: Record<string, string>;
+      stash: Pick<
+        NonNullable<Parameters<typeof renderPage>[0]>,
+        'ssoStash' | 'oidcStash'
+      >;
+    }>([
+      {
+        flow: 'SSO',
+        params: { loginToken: 't', sso_state: 's' },
+        stash: { ssoStash: { state: 's', expectedUserId: '@b:hs' } },
+      },
+      {
+        flow: 'OIDC',
+        params: { error: 'access_denied', state: 's' },
+        stash: { oidcStash: { state: 's', expectedUserId: '@b:hs' } },
+      },
+    ])(
+      'returns to the account whose sign-in again failed, with another live ($flow)',
+      async ({ params, stash }) => {
+        const { cmp, navigateByUrl } = await renderPage({
+          auth: {},
+          params,
+          ...stash,
+          activeUserId: '@live:hs',
+          reauthTargets: ['@other:hs', '@b:hs'],
+        });
+
+        cmp.back();
+
+        expect(navigateByUrl).toHaveBeenCalledExactlyOnceWith(
+          '/login?reauth=%40b%3Ahs',
+          { replaceUrl: true },
+        );
+      },
+    );
+
     const KEY_LOST = {
       kind: 'failed' as const,
       accountId: '@me:hs',

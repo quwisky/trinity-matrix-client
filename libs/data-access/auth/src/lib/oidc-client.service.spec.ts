@@ -34,6 +34,8 @@ import {
   isValidAuthMetadata,
 } from 'matrix-js-sdk';
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
+import { MATRIX_REQUEST_TIMEOUT_MS } from '@trinity/data-access/matrix-client';
+import { SignInTimedOutError } from './account-errors';
 import { AUTH_METADATA } from './auth-metadata.fixture';
 import {
   OidcClientService,
@@ -233,6 +235,21 @@ describe('OidcClientService', () => {
         application_type: 'web',
         redirect_uris: [REDIRECT_URI],
       });
+    });
+
+    it('gives up on a provider that never answers the registration', async () => {
+      vi.useFakeTimers();
+      try {
+        stubFetch({ registration: () => new Promise(() => undefined) });
+        const error = vi.fn();
+        svc.buildAuthorizationRequest(PARAMS).subscribe({ error });
+        await vi.advanceTimersByTimeAsync(MATRIX_REQUEST_TIMEOUT_MS);
+        expect(error).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ name: 'TimeoutError' }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('hands back the PKCE context bound to the URL it generated', async () => {
@@ -449,6 +466,67 @@ describe('OidcClientService', () => {
       expires_in: 300, // seconds, relative — v42 responses carry no expires_at
       scope: 'urn:matrix:client:api:*',
     };
+
+    const silent = () => new Promise<never>(() => undefined);
+
+    async function timedOut(): Promise<unknown> {
+      const error = vi.fn();
+      svc.completeGrant('CODE', CONTEXT).subscribe({ error });
+      await vi.advanceTimersByTimeAsync(MATRIX_REQUEST_TIMEOUT_MS);
+      return error.mock.calls[0]?.[0];
+    }
+
+    it('ends an exchange the provider never answers', async () => {
+      vi.useFakeTimers();
+      try {
+        stubClient({ whoami: WHOAMI });
+        stubFetch({ token: silent });
+        expect(await timedOut()).toBeInstanceOf(SignInTimedOutError);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('never redeems the code once the homeserver kept the sign-in waiting', async () => {
+      vi.useFakeTimers();
+      try {
+        let answer!: (metadata: unknown) => void;
+        createClientMock.mockReturnValue({
+          getAuthMetadata: () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            }),
+        } as never);
+        const fetchMock = stubFetch({ token: () => jsonResponse(TOKEN) });
+
+        expect(await timedOut()).toBeInstanceOf(SignInTimedOutError);
+        answer(AUTH_METADATA);
+        await vi.runAllTimersAsync();
+        expect(tokenPosts(fetchMock)).toHaveLength(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('revokes the new tokens when the homeserver never says whose they are', async () => {
+      vi.useFakeTimers();
+      try {
+        createClientMock.mockReturnValue({
+          getAuthMetadata: async () => AUTH_METADATA,
+          whoami: silent,
+        } as never);
+        const fetchMock = stubFetch({
+          token: () => jsonResponse(TOKEN),
+          revocation: () => jsonResponse({}),
+        });
+
+        expect(await timedOut()).toBeInstanceOf(SignInTimedOutError);
+        await vi.runAllTimersAsync();
+        expect(revocationPosts(fetchMock).length).toBeGreaterThan(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
 
     it('replays the stashed verifier, resolves identity via whoami, and builds the binding', async () => {
       stubClient({ whoami: WHOAMI });

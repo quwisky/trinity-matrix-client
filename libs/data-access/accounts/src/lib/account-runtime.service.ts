@@ -491,7 +491,6 @@ export class AccountRuntimeService {
   ): boolean {
     return (
       left.placement === right.placement &&
-      left.liveAccounts === right.liveAccounts &&
       left.accountRecord === right.accountRecord
     );
   }
