@@ -231,16 +231,18 @@ describe('AuthService', () => {
       'registration_endpoint',
       'revocation_endpoint',
       'device_authorization_endpoint',
-    ])('resolves null when its %s uses plain http', async (endpoint) => {
+    ])('says so when its %s uses plain http', async (endpoint) => {
       const getAuthMetadata = vi.fn().mockResolvedValue({
         ...AUTH_METADATA,
         [endpoint]: 'http://op.example/x',
       });
       createClientMock.mockReturnValue({ getAuthMetadata } as never);
 
-      expect(
-        await firstValueFrom(auth.getDelegatedAuthConfig('https://hs')),
-      ).toBeNull();
+      await expect(
+        firstValueFrom(auth.getDelegatedAuthConfig('https://hs')),
+      ).rejects.toMatchObject({
+        messageKey: 'requestFailure.insecureProvider',
+      });
     });
 
     it('passes on a request that got no answer', async () => {

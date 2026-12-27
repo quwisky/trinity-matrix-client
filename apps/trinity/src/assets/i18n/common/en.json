@@ -738,6 +738,7 @@
     "accountLocked": "Your account is locked. Contact your server's administrator.",
     "accountSuspended": "Your account is suspended, so you can't do that. Contact your server's administrator.",
     "insecureServer": "This server doesn't use a secure (https) connection, so you can't sign in to it. Contact its administrator.",
+    "insecureProvider": "This server's sign-in page doesn't use a secure (https) connection, so you can't sign in with it. Contact the server's administrator.",
     "unexpected": "Something went wrong. Try again.",
     "notSignedIn": "Not signed in.",
     "accountUnavailable": "Account unavailable."

@@ -110,16 +110,23 @@ export class AuthService implements QrSignInCompletion {
 
   /**
    * Discover a homeserver's delegated OIDC (MSC2965) provider config, or `null` when it
-   * doesn't delegate authentication, which `getAuthMetadata()` reports by throwing, or names
-   * a provider address that isn't secure. Errors when the homeserver did not answer, so that
-   * is not taken for "doesn't delegate".
+   * doesn't delegate authentication, which `getAuthMetadata()` reports by throwing. Errors
+   * when the homeserver did not answer, or when its provider isn't reached over https, so
+   * that neither is taken for "doesn't delegate".
    */
   getDelegatedAuthConfig(
     baseUrl: string,
   ): Observable<ValidatedAuthMetadata | null> {
     return defer(() => from(createClient({ baseUrl }).getAuthMetadata())).pipe(
       requestDeadline(),
-      map((metadata) => (hasSecureEndpoints(metadata) ? metadata : null)),
+      tap((metadata) => {
+        if (!hasSecureEndpoints(metadata)) {
+          throw new KeyedError(
+            'The sign-in provider is not reached over https.',
+            'requestFailure.insecureProvider',
+          );
+        }
+      }),
       catchError((error: unknown) =>
         offersNoOAuthSignIn(error) ? of(null) : throwError(() => error),
       ),
