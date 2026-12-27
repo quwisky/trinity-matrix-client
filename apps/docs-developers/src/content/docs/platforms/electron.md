@@ -97,6 +97,8 @@ The desktop app stores its data in a folder named after the app under the operat
 
 Packaged builds look for a newer release on their own channel shortly after launch and then daily. Trinity and Trinity Next are separate apps, so each follows only its own releases: stable builds read GitHub's latest release and its `latest-mac.yml` / `latest-linux.yml`, and `-next` builds read the newest `-next` prerelease and its `next-mac.yml` / `next-linux.yml`. `auto-update.ts` sets `allowPrerelease` from the channel and refuses any offered version of the other channel. Set `TRINITY_DISABLE_UPDATE_CHECK=1` to turn the background check off; unpackaged development runs never check.
 
+The shell leaves Chromium's spell checker at its defaults, so on Windows and Linux it downloads the Hunspell dictionary for the system language from Chromium's host (`redirector.gvt1.com`), usually at the first start, and checks text locally. macOS uses the system's checker. Tell users about any change here: the user guide says which host is contacted.
+
 What happens with a newer release depends on the install (`selfUpdates` in `electron/src/auto-update.ts`):
 
 | Install                                                                                 | Behaviour                                  |
