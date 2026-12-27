@@ -673,7 +673,8 @@ clear text sent into a room held as encrypted still shows "New message". The fix
 the 22 s, waits up to 3 s for the store's lease, and has no limit after that. Password and SSO tokens carry no expiry and are always read. The renderers
 never log tokens, expiries, IDs, room names or message text. Android posts
 one `MessagingStyle` notification per room on `messages` and cancels it when a push without
-`event_id` arrives for that room. What shows depends on App lock's Notification text, which
+`event_id` arrives for that room. The notification carries the IDs of its last 50 events in its
+extras, so a push the homeserver sends twice shows and sounds once. What shows depends on App lock's Notification text, which
 only applies while App lock is on. Show leaves the lock screen to the system's preview settings.
 Hide on the lock screen adds the `trinity.message.private` category on iOS, which shows "New
 message" while Show Previews hides previews, and `VISIBILITY_PRIVATE` with a generic public

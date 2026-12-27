@@ -1,6 +1,7 @@
 package dev.trinityproject.trinity.push
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DeliveredPushesTest {
@@ -43,6 +44,19 @@ class DeliveredPushesTest {
             ),
             deliveredPushesToCancel(delivered, null),
         )
+    }
+
+    @Test
+    fun aPushSentAgainIsNotShownAgain() {
+        assertEquals(listOf("\$a", "\$b"), eventsShownWith("\$b", listOf("\$a")))
+        assertNull(eventsShownWith("\$a", listOf("\$a", "\$b")))
+    }
+
+    @Test
+    fun aNotificationRemembersOnlyItsLatestEvents() {
+        val full = List(REMEMBERED_EVENTS) { "\$$it" }
+
+        assertEquals(full.drop(1) + "\$new", eventsShownWith("\$new", full))
     }
 
     @Test

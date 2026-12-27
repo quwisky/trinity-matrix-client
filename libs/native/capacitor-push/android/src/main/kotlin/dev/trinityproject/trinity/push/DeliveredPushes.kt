@@ -8,6 +8,16 @@ import androidx.core.app.NotificationManagerCompat
 /** One notification NotificationManager reports as delivered; `channelId` is null below API 26. */
 data class DeliveredNotification(val tag: String?, val id: Int, val channelId: String?)
 
+/** How many events a room's notification remembers, which bounds what it carries. */
+const val REMEMBERED_EVENTS = 50
+
+/**
+ * The events a room's notification stands for once [eventId] joins those it already [shown], or
+ * null when it is one of them: a homeserver sends a push again when the gateway answered late.
+ */
+fun eventsShownWith(eventId: String, shown: List<String>): List<String>? =
+    if (eventId in shown) null else (shown + eventId).takeLast(REMEMBERED_EVENTS)
+
 /**
  * The device-rendered pushes among [delivered] that belong to [accountId], or every one of them
  * when [accountId] is null. A device-rendered push is tagged (room or event ID) on the `messages`
