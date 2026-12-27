@@ -39,6 +39,9 @@ const LIST_REQUIRED_STATE: RequiredState = [
   [EventType.SpaceChild, MSC3575_WILDCARD],
   [EventType.SpaceParent, MSC3575_WILDCARD],
   [EventType.RoomMember, MSC3575_STATE_KEY_ME],
+  // Senders in the timeline, and member changes while there is no gap: a caller held as having
+  // left does not ring.
+  [EventType.RoomMember, MSC3575_STATE_KEY_LAZY],
   [EventType.RoomTopic, ''],
   [EventType.RoomPowerLevels, ''],
   // The app writes these back as a whole: one it does not hold is erased for everyone.
