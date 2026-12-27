@@ -95,7 +95,7 @@
               placeholder="EsTx xxxx xxxx …"
               data-testid="recovery-key-input"
               [formField]="unlockForm.recoveryKey"
-              (keyup.enter)="unlock()"
+              (keydown.enter)="submitsOnEnter($event) && unlock()"
             />
             <!-- eslint-enable no-restricted-syntax -->
           </trn-field-lock>

@@ -217,6 +217,24 @@ describe('EncryptionUnlockPage', () => {
     expect(crypto.recoverWithKey).not.toHaveBeenCalled();
   });
 
+  it('submits on Enter once, but not on the Enter that confirms an input method', async () => {
+    const { crypto, fixture } = await renderPage({ recover: new Subject() });
+    const input = screen.getByTestId('recovery-key-input');
+    fireEvent.input(input, { target: { value: 'EsTc key' } });
+    await fixture.whenStable();
+
+    // WebKit's order: the confirming keydown carries keyCode 229, then a plain keyup.
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyUp(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+    expect(crypto.recoverWithKey).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyUp(input, { key: 'Enter' });
+    expect(crypto.recoverWithKey).toHaveBeenCalledExactlyOnceWith('EsTc key');
+  });
+
   it('surfaces an incorrect-key error and stays on the page', async () => {
     const { fixture, router } = await renderPage({
       recover: throwError(() => new Error('That recovery key is incorrect.')),

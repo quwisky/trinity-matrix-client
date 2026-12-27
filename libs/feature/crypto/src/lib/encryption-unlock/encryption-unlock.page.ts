@@ -27,7 +27,11 @@ import {
   TrustUnfinishedWorkService,
 } from '@trinity/data-access/trust';
 import { ExternalBrowserService } from '@trinity/platform-native';
-import { resolveInternalReturnTo, runWithBusy } from '@trinity/util/ui';
+import {
+  isImeKeydown,
+  resolveInternalReturnTo,
+  runWithBusy,
+} from '@trinity/util/ui';
 import {
   PageHeaderComponent,
   TrnCardImports,
@@ -251,6 +255,11 @@ export class EncryptionUnlockPage {
         this.resetRecovery();
       }
     });
+  }
+
+  /** Enter submits, but not the Enter that confirms an IME candidate, nor a held key. */
+  protected submitsOnEnter(event: Event): boolean {
+    return !isImeKeydown(event) && !(event as KeyboardEvent).repeat;
   }
 
   /** Unlock this device from the entered recovery key. */
