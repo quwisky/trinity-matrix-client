@@ -22,6 +22,7 @@ import {
   type ThirdPartyGroup,
   type ThirdPartyLicences,
 } from './third-party-licences';
+import { pageOpenFailure } from '../shared/page-open-failure';
 import { settingsTranslator } from '../shared/settings-translator';
 import { AutoUpdateRowComponent } from './auto-update-row.component';
 
@@ -58,6 +59,7 @@ interface LicenceGroup {
 })
 export class AboutSectionComponent {
   private readonly licences = inject(ThirdPartyLicencesService);
+  private readonly sayPageNotOpened = pageOpenFailure();
   private readonly build = inject(BUILD_INFO);
   private readonly externalBrowser = inject(ExternalBrowserService);
   private readonly destroyRef = inject(DestroyRef);
@@ -177,7 +179,9 @@ export class AboutSectionComponent {
     this.externalBrowser
       .open(url)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe();
+      .subscribe((opened) => {
+        if (!opened) this.sayPageNotOpened();
+      });
   }
 
   private async load(): Promise<void> {

@@ -153,6 +153,21 @@ describe('AccountSectionComponent', () => {
     );
   });
 
+  it('says so when no browser could open the account page', async () => {
+    const { cmp, externalBrowser, toast } = await renderSection({
+      kind: 'oauth',
+      management: { url: 'https://op.example/account', actionsSupported: [] },
+    });
+    vi.mocked(externalBrowser.open).mockReturnValue(of(false));
+
+    cmp.openAccountManagement();
+
+    expect(toast.show).toHaveBeenCalledWith(
+      'Trinity couldn’t open the page in your browser. Try again.',
+      expect.objectContaining({ variant: 'danger' }),
+    );
+  });
+
   it('offers no account controls until the server can be asked, then tries again', async () => {
     const { auth } = await renderSection({ kind: 'unknown' });
 

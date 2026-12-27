@@ -1,0 +1,13 @@
+diff --git a/android/src/main/java/com/capacitorjs/plugins/browser/BrowserPlugin.java b/android/src/main/java/com/capacitorjs/plugins/browser/BrowserPlugin.java
+index 639bfa0c3526c7ecea774dc39e9ab2e12f6f9d9b..169e2c962e0a74c4eae8fee09e857da280b1637b 100644
+--- a/android/src/main/java/com/capacitorjs/plugins/browser/BrowserPlugin.java
++++ b/android/src/main/java/com/capacitorjs/plugins/browser/BrowserPlugin.java
+@@ -74,6 +74,8 @@ public class BrowserPlugin extends Plugin {
+                 call.resolve();
+             } catch (ActivityNotFoundException ex) {
+                 Logger.error(getLogTag(), ex.getLocalizedMessage(), null);
++                // Without a browser no result comes back to close this translucent activity.
++                activity.finish();
+                 call.reject("Unable to display URL");
+             }
+         });

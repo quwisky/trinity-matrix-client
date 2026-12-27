@@ -387,6 +387,27 @@ describe('AccountDeletionLauncherAdapter', () => {
         expect(test.release).not.toHaveBeenCalled();
       });
 
+      it('when no browser could open the page', async () => {
+        const test = setup();
+        vi.mocked(test.browser.open).mockReturnValue(of(false));
+
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+
+        expect(test.release).toHaveBeenCalledExactlyOnceWith(KEPT);
+      });
+
+      it('but not when only a second opening failed', async () => {
+        const test = setup();
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+        vi.mocked(test.browser.open).mockReturnValue(of(false));
+
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+        test.tokenDies();
+
+        expect(test.release).not.toHaveBeenCalledWith(KEPT);
+        expect(test.workflow.removeDeleted).toHaveBeenCalledOnce();
+      });
+
       it('once the account signed in again', async () => {
         const test = setup();
         await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));

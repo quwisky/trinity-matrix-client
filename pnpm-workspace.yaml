@@ -65,6 +65,7 @@ overrides:
   '@matrix-org/matrix-sdk-crypto-wasm': link:libs/native/crypto-backend
 
 patchedDependencies:
+  '@capacitor/browser@9.0.2': patches/@capacitor__browser@9.0.2.patch
   '@capacitor/privacy-screen@3.0.0': patches/@capacitor__privacy-screen@3.0.0.patch
   '@ctrl/ngx-emoji-mart@9.3.0': patches/@ctrl__ngx-emoji-mart@9.3.0.patch
   '@element-hq/element-call-embedded@0.30.2': patches/@element-hq__element-call-embedded@0.30.2.patch

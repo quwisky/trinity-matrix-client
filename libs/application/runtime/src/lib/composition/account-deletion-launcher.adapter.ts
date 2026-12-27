@@ -102,15 +102,24 @@ export class AccountDeletionLauncherAdapter implements AccountDeletionLauncher {
 
   openProvider(accountId: string, url: string): Observable<boolean> {
     return defer(() => {
-      const current = this.providerHolds.get(accountId)?.hold;
-      const hold = current?.isHeld()
-        ? current
+      const previous = this.providerHolds.get(accountId);
+      const hold = previous?.hold.isHeld()
+        ? previous.hold
         : this.matrix.holdServerLogout(accountId, {
             onTokenDied: () => this.finishAtProvider(accountId),
             onSignedInAgain: () => this.expectNoDeletion(accountId),
           });
       this.providerHolds.set(accountId, { hold, openedAt: Date.now() });
-      return this.browser.open(url);
+      return this.browser.open(url).pipe(
+        tap((opened) => {
+          if (opened) return;
+          if (previous?.hold === hold) {
+            this.providerHolds.set(accountId, previous);
+          } else {
+            this.expectNoDeletion(accountId);
+          }
+        }),
+      );
     });
   }
 

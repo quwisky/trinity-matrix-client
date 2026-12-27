@@ -12,6 +12,7 @@ import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnDialogActions } from '@trinity/components/overlay';
 import { ExternalBrowserService } from '@trinity/platform-native';
+import { pageOpenFailure } from '../../shared/page-open-failure';
 
 /** A dialog step that completes re-authentication on the server's page in the browser. */
 @Component({
@@ -24,6 +25,7 @@ import { ExternalBrowserService } from '@trinity/platform-native';
 export class ReauthBrowserStepComponent {
   private readonly browser = inject(ExternalBrowserService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly sayPageNotOpened = pageOpenFailure();
 
   /** Prefixes the ids and test ids, so a dialog keeps its own. */
   readonly testIdPrefix = input.required<string>();
@@ -42,10 +44,12 @@ export class ReauthBrowserStepComponent {
   protected readonly opened = linkedSignal(() => this.pending());
 
   protected open(): void {
-    this.opened.set(true);
     this.browser
       .open(this.url())
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe();
+      .subscribe((opened) => {
+        if (opened) this.opened.set(true);
+        else this.sayPageNotOpened();
+      });
   }
 }

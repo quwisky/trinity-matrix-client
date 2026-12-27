@@ -185,6 +185,7 @@ overrides:
   '@matrix-org/matrix-sdk-crypto-wasm': link:libs/native/crypto-backend
 
 patchedDependencies:
+  '@capacitor/browser@9.0.2': 8dd977f93d341b6925add9747a583f405bb7f4c2cb82788060d31f59b4aff42b
   '@capacitor/privacy-screen@3.0.0': af2042b41945ed091a61e6d3a030bbd04b2f26acae2a4a22a7319a3b2a7d7081
   '@ctrl/ngx-emoji-mart@9.3.0': 4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e
   '@element-hq/element-call-embedded@0.30.2': 67cfb257254928f9c94a6d7c0945e1e5c176a2d7127edd3c2446cc35c0008536
@@ -229,7 +230,7 @@ importers:
         version: 9.0.2(@capacitor/core@9.2.0)
       '@capacitor/browser':
         specifier: ^9.0.0
-        version: 9.0.2(@capacitor/core@9.2.0)
+        version: 9.0.2(patch_hash=8dd977f93d341b6925add9747a583f405bb7f4c2cb82788060d31f59b4aff42b)(@capacitor/core@9.2.0)
       '@capacitor/camera':
         specifier: ^9.0.0
         version: 9.0.1(@capacitor/core@9.2.0)
@@ -12087,7 +12088,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.2.0
 
-  '@capacitor/browser@9.0.2(@capacitor/core@9.2.0)':
+  '@capacitor/browser@9.0.2(patch_hash=8dd977f93d341b6925add9747a583f405bb7f4c2cb82788060d31f59b4aff42b)(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
 

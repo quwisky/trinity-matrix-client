@@ -26,6 +26,7 @@ import {
   type AccountDeletionOutcome,
 } from '@trinity/platform-native';
 import { DeleteAccountDialogComponent } from './delete-account-dialog.component';
+import { pageOpenFailure } from '../../shared/page-open-failure';
 import { settingsTranslator } from '../../shared/settings-translator';
 import { refusalMessage, serverNameOf } from './delete-account.copy';
 
@@ -52,6 +53,7 @@ export class DeleteAccountGroupComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly retries = new Subject<void>();
   private readonly translate = settingsTranslator();
+  private readonly sayPageNotOpened = pageOpenFailure();
   /** What a screen reader hears about Try again; the visible text alone isn't announced. */
   protected readonly announcement = signal('');
 
@@ -125,7 +127,6 @@ export class DeleteAccountGroupComponent {
   openProvider(): void {
     const plan = this.plan();
     if (plan?.kind !== 'provider' || !plan.url) return;
-    this.providerOpened.set(true);
     // True on an unread count: removing the deleted account deletes whatever is there.
     this.lifecycle
       .hasMentionHistory(this.accountId(), true)
@@ -134,7 +135,10 @@ export class DeleteAccountGroupComponent {
     this.launcher
       .openProvider(this.accountId(), plan.url)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe();
+      .subscribe((opened) => {
+        if (opened) this.providerOpened.set(true);
+        else this.sayPageNotOpened();
+      });
   }
 
   checkNow(): void {

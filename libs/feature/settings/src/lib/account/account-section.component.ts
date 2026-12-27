@@ -40,6 +40,7 @@ import {
   TrnSettingsRowComponent,
   TrnToastService,
 } from '@trinity/components/overlay';
+import { pageOpenFailure } from '../shared/page-open-failure';
 import { settingsTranslator } from '../shared/settings-translator';
 import { errorText } from '@trinity/util/matrix';
 
@@ -120,6 +121,7 @@ export class AccountSectionComponent {
   private readonly auth = inject(AuthService);
   private readonly externalBrowser = inject(ExternalBrowserService);
   private readonly toast = inject(TrnToastService);
+  private readonly sayPageNotOpened = pageOpenFailure();
   private readonly destroyRef = inject(DestroyRef);
   private readonly retries = new Subject<void>();
   private readonly translate = settingsTranslator();
@@ -191,7 +193,9 @@ export class AccountSectionComponent {
       this.externalBrowser
         .open(management.url)
         .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe();
+        .subscribe((opened) => {
+          if (!opened) this.sayPageNotOpened();
+        });
     }
   }
 
