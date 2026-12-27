@@ -214,7 +214,14 @@ describe('SsoCallbackPage', () => {
       });
     });
 
-    it.each([
+    it.each<{
+      flow: string;
+      params: Record<string, string>;
+      stash: Pick<
+        NonNullable<Parameters<typeof renderPage>[0]>,
+        'ssoStash' | 'oidcStash'
+      >;
+    }>([
       {
         flow: 'SSO',
         params: { loginToken: 't', sso_state: 's' },

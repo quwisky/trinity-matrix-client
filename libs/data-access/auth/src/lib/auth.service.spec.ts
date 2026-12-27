@@ -1,7 +1,14 @@
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { EMPTY, NEVER, firstValueFrom, of, throwError } from 'rxjs';
+import {
+  EMPTY,
+  NEVER,
+  type Observable,
+  firstValueFrom,
+  of,
+  throwError,
+} from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Stub the SDK client constructor while keeping every other real export.
@@ -175,7 +182,7 @@ describe('AuthService', () => {
       );
     });
 
-    it.each([
+    it.each<[string, () => Observable<unknown>]>([
       ['login flows', () => auth.getSupportedFlows('https://hs')],
       ['sign-in provider', () => auth.getDelegatedAuthConfig('https://hs')],
     ])('ends the lookup of its %s', async (_name, lookUp) => {
