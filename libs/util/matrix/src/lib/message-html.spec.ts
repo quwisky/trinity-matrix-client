@@ -62,11 +62,22 @@ describe('trailing URL punctuation', () => {
       rest: '!).;:,]}?',
     },
     {
-      // Unchanged behaviour: the URL's own closing parenthesis goes with the outer one.
-      name: 'a URL ending in ) inside parentheses',
+      name: 'the outer ) of a URL ending in ) inside parentheses',
       text: '(https://en.wikipedia.org/wiki/Foo_(bar))',
-      url: 'https://en.wikipedia.org/wiki/Foo_(bar',
-      rest: '))',
+      url: 'https://en.wikipedia.org/wiki/Foo_(bar)',
+      rest: ')',
+    },
+    {
+      name: 'nothing of a URL whose own brackets end it',
+      text: 'https://en.wikipedia.org/wiki/Foo_(bar)',
+      url: 'https://en.wikipedia.org/wiki/Foo_(bar)',
+      rest: '',
+    },
+    {
+      name: 'the full stop after a URL whose own brackets end it',
+      text: 'https://example.com/a[1]{2}.',
+      url: 'https://example.com/a[1]{2}',
+      rest: '.',
     },
   ];
 
