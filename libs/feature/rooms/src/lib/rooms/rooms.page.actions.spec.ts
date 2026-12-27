@@ -162,6 +162,7 @@ describe('RoomsPage space actions', () => {
         MockProvider(QuickSwitcherService),
         MockProvider(AccountRuntimeService, {
           activeAccountId: activeAccountId.asReadonly(),
+          restoringAccountIds: signal<ReadonlySet<string>>(new Set()),
           signOutAccount: vi.fn((accountId: string) =>
             of({
               kind: 'ready' as const,

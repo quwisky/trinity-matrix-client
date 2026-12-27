@@ -106,6 +106,10 @@ the device, and `NotificationSessionService` holds the tap until that account ha
 restore fails, the tap reports that the message could not be opened; it never opens the room as
 another account.
 
+A click on a web notification with no window left starts Trinity at a URL instead. Workspace waits
+for the account in it in the same way, on a reload or a shared address too, and gives up when the
+person opens something else meanwhile.
+
 A room the account is only invited to can't be opened, so its tap shows the room list. When the
 cache does not hold the tapped room yet, the tap waits up to ten seconds for the first sync to tell.
 

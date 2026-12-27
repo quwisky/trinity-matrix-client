@@ -7,6 +7,7 @@ import {
   Observable,
   Subject,
   firstValueFrom,
+  from,
   map,
   of,
   switchMap,
@@ -284,6 +285,97 @@ describe('WorkspaceNavigationService', () => {
       roomId: ROOM,
     });
     expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  describe('a URL naming an Account that still restores after the start', () => {
+    const start = () =>
+      harness({
+        routeAccountId: BOB,
+        routeRoomId: ROOM,
+        routeEventId: '$event',
+        restoring: [BOB],
+      });
+
+    it('opens once the Account has restored', async () => {
+      const h = start();
+      await settle();
+      expect(h.service.view().accountId).toBe(ALICE);
+
+      h.restoring.set(new Set());
+      await settle();
+
+      expect(h.service.view()).toMatchObject({ accountId: BOB, roomId: ROOM });
+      expect(h.service.eventTarget()).toEqual({ eventId: '$event' });
+    });
+
+    it('is given up when the person opens something else meanwhile', async () => {
+      const h = start();
+      await settle();
+
+      await go(h, {
+        kind: 'room',
+        accountId: ALICE,
+        roomId: ROOM,
+        origin: 'shortcut',
+      });
+      h.restoring.set(new Set());
+      await settle();
+
+      expect(h.service.view()).toMatchObject({
+        accountId: ALICE,
+        roomId: ROOM,
+      });
+      expect(h.switchActiveAccount).not.toHaveBeenCalled();
+    });
+
+    it('leaves the active Account usable when the Account fails to restore', async () => {
+      const h = harness({
+        routeAccountId: BOB,
+        rooms: { [ALICE]: [ROOM] },
+        restoring: [BOB],
+      });
+      h.restoring.set(new Set());
+      await settle();
+
+      await go(h, {
+        kind: 'room',
+        accountId: ALICE,
+        roomId: ROOM,
+        origin: 'shortcut',
+      });
+
+      expect(h.service.view()).toMatchObject({
+        accountId: ALICE,
+        roomId: ROOM,
+      });
+    });
+
+    it('lets a notification tapped at that moment open too', async () => {
+      const h = start();
+      await settle();
+      let resolve: (navigated: boolean) => void = () => undefined;
+      h.restoring.set(new Set());
+      const prepared = new Promise<boolean>((done) => (resolve = done));
+      const switchAccount = h.switchActiveAccount.getMockImplementation()!;
+      h.switchActiveAccount.mockImplementationOnce((accountId, coordination) =>
+        from(prepared).pipe(
+          switchMap(() => switchAccount(accountId, coordination)),
+        ),
+      );
+      TestBed.tick();
+
+      const tapped = go(h, {
+        kind: 'notification',
+        accountId: BOB,
+        roomId: ROOM,
+        eventId: '$event',
+      });
+      resolve(true);
+      await settle();
+
+      expect((await tapped).kind).toBe('ready');
+      expect(h.service.view()).toMatchObject({ accountId: BOB, roomId: ROOM });
+    });
   });
 
   it('keeps the view unchanged until a user URL push succeeds', async () => {

@@ -56,7 +56,10 @@ import {
   workspaceViewOf,
 } from './workspace.models';
 import { WorkspaceTransitionWorkflow } from './workspace-transition.workflow';
-import { WorkspaceLocationAdapter } from './workspace-location.adapter';
+import {
+  WorkspaceLocationAdapter,
+  type WorkspaceLocation,
+} from './workspace-location.adapter';
 import { WorkspaceAvailability } from './workspace-availability';
 import {
   resolveWorkspaceNavigation,
@@ -163,7 +166,12 @@ export class WorkspaceNavigationService {
     this.location
       .changes(() => this.accounts.activeAccountId())
       .pipe(
-        filter(() => !this.workflow.projectingLocation),
+        // Workspace's own navigation, like any later one, ends the wait for an earlier URL.
+        switchMap((location) =>
+          this.workflow.projectingLocation
+            ? EMPTY
+            : this.whenAccountRestored(location).pipe(map(() => location)),
+        ),
         concatMap((location) => {
           if (location.kind === 'outside') {
             this.steppingBack = false;
@@ -192,6 +200,32 @@ export class WorkspaceNavigationService {
       )
       .subscribe();
     this.repairUnavailableSpace();
+  }
+
+  /**
+   * Emits once the Account a URL names no longer restores after a start: a switch to it is
+   * refused until then. One that failed to restore has settled too.
+   */
+  private whenAccountRestored(
+    location: WorkspaceLocation,
+  ): Observable<unknown> {
+    const accountId =
+      location.kind === 'workspace' && location.parsed.destination?.accountId;
+    return accountId
+      ? this.whenFalse(() => this.accounts.restoringAccountIds().has(accountId))
+      : of(null);
+  }
+
+  /** Emits once, at once if `read` is already false. */
+  private whenFalse(read: () => boolean): Observable<unknown> {
+    return defer(() =>
+      untracked(read)
+        ? signalChanges(read, this.injector).pipe(
+            filter((value) => !value),
+            take(1),
+          )
+        : of(null),
+    );
   }
 
   /**
@@ -287,6 +321,12 @@ export class WorkspaceNavigationService {
       if (intent.kind === 'person') return this.navigatePerson(intent);
       if (intent.kind === 'invitation') return this.navigateInvitation(intent);
       if (intent.kind === 'history') return this.navigateHistory(intent);
+      // A tap can arrive as the URL of the same notification is still being opened.
+      if (intent.kind === 'notification' && this.workflow.busy()) {
+        return this.whenFalse(this.workflow.busy).pipe(
+          switchMap(() => this.navigate(intent)),
+        );
+      }
       const resolved = resolveWorkspaceNavigation(intent, this.view(), {
         listBelow: this.location.listBelow(),
         compact: this.compact(),
@@ -397,14 +437,7 @@ export class WorkspaceNavigationService {
    * bounded by the location adapter's settle timeout.
    */
   private applyPanel(request: PanelRequest): Observable<unknown> {
-    return defer(() =>
-      this.workflow.busy()
-        ? signalChanges(this.workflow.busy, this.injector).pipe(
-            filter((busy) => !busy),
-            take(1),
-          )
-        : of(null),
-    ).pipe(
+    return this.whenFalse(this.workflow.busy).pipe(
       switchMap(() => {
         const view = this.view();
         if (

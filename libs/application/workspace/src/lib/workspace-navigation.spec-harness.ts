@@ -68,6 +68,8 @@ export interface HarnessOptions {
   readonly attentive?: WritableSignal<boolean>;
   /** Accounts whose client has synced with its homeserver; every live one unless named. */
   readonly synced?: readonly string[];
+  /** Inactive Accounts still restoring after the start: a switch to one is refused. */
+  readonly restoring?: readonly string[];
   /** Whether the device shows the Inbox; on unless named. */
   readonly inboxShown?: boolean;
 }
@@ -114,6 +116,7 @@ export function harness(options: HarnessOptions = {}) {
   const synced = signal<ReadonlySet<string>>(
     new Set(options.synced ?? clients.keys()),
   );
+  const restoring = signal<ReadonlySet<string>>(new Set(options.restoring));
   const mixed = signal(options.mixed ?? null);
   const inboxShown = signal(options.inboxShown ?? true);
   const leaving = signal<ReadonlySet<string>>(new Set());
@@ -133,8 +136,15 @@ export function harness(options: HarnessOptions = {}) {
       accountId: string,
       coordination: AccountSwitchCoordination,
     ) => Observable<AccountSwitchOutcome>
-  >((accountId: string, coordination: AccountSwitchCoordination) =>
-    coordination.prepare().pipe(
+  >((accountId: string, coordination: AccountSwitchCoordination) => {
+    if (restoring().has(accountId)) {
+      return of({
+        kind: 'transition-in-progress' as const,
+        accountId,
+        operation: 'restoring-accounts' as const,
+      });
+    }
+    return coordination.prepare().pipe(
       tap(() => coordination.onCommitStarted?.()),
       tap(() => activeAccountId.set(accountId)),
       switchMap(() =>
@@ -149,8 +159,8 @@ export function harness(options: HarnessOptions = {}) {
               failure: 'account-unavailable' as const,
             }),
       ),
-    ),
-  );
+    );
+  });
   const conversations = {
     focus: vi.fn(),
     blur: vi.fn(),
@@ -292,6 +302,7 @@ export function harness(options: HarnessOptions = {}) {
         provide: AccountRuntimeService,
         useValue: {
           activeAccountId: activeAccountId.asReadonly(),
+          restoringAccountIds: restoring.asReadonly(),
           switchActiveAccount,
         },
       },
@@ -343,6 +354,7 @@ export function harness(options: HarnessOptions = {}) {
     acceptInvite,
     held,
     synced,
+    restoring,
     mixed,
     leaving,
     routerNavigating,
