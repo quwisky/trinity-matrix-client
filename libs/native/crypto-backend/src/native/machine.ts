@@ -727,6 +727,14 @@ export class NativeOlmMachine {
           `native crypto getVerificationRequest failed: ${describeError(error)}`,
         );
         if (this.#lost) return;
+        // Refused for what it says (a malformed user ID, say): no later read can succeed.
+        if (
+          error instanceof NativeCryptoError &&
+          error.code === 'InvalidRequest'
+        ) {
+          this.#unfetched.delete(key);
+          return;
+        }
       }
     }
     if (!this.#unfetched.has(key)) this.#context.onEventsDropped?.(undefined);
