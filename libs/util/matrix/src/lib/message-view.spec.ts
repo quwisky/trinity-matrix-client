@@ -805,32 +805,38 @@ describe('replyPreview', () => {
       body?: unknown;
       formatted_body?: string;
     } = {},
-  ) =>
-    ({
-      findEventById: () =>
-        ({
-          getSender: () => '@a:hs',
-          getOriginalContent: () => ({
-            body: over.body ?? 'sign in here',
-            formatted_body: over.formatted_body,
-          }),
-          getTs: () => over.ts ?? 200,
-          isRedacted: () => over.redacted ?? false,
-          isEncrypted: () => over.encrypted ?? false,
-          isState: () => over.state ?? false,
-          replacingEvent: () => null,
-          status: over.status ?? null,
-        }) as unknown as MatrixEvent,
+  ) => {
+    const quoted = {
+      getId: () => '$t',
+      getType: () => 'm.room.message',
+      getSender: () => '@a:hs',
+      getOriginalContent: () => ({
+        body: over.body ?? 'sign in here',
+        formatted_body: over.formatted_body,
+      }),
+      getTs: () => over.ts ?? 200,
+      isRedacted: () => over.redacted ?? false,
+      isEncrypted: () => over.encrypted ?? false,
+      isState: () => over.state ?? false,
+      replacingEvent: () => null,
+      status: over.status ?? null,
+    } as unknown as MatrixEvent;
+    const encryption = {
+      getType: () => 'm.room.encryption',
+      getStateKey: () => '',
+      getUnsigned: () => ({}),
+      getTs: () => over.encryptedAt,
+    };
+    return {
+      findEventById: () => quoted,
       getMember: () => null,
       getLiveTimeline: () => ({
-        getState: () => ({
-          getStateEvents: () =>
-            over.encryptedAt === undefined
-              ? null
-              : { getTs: () => over.encryptedAt },
-        }),
+        getEvents: () =>
+          over.encryptedAt === undefined ? [quoted] : [quoted, encryption],
+        getNeighbouringTimeline: () => null,
       }),
-    }) as unknown as Room;
+    } as unknown as Room;
+  };
 
   it('covers a spoiler in the quoted message', () => {
     const room = roomWith({

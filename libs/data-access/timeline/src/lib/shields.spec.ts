@@ -571,32 +571,30 @@ const GREY = {
   explanationKey: 'timeline.shield.unencryptedHistory.explanation',
 };
 
-/**
- * A room as the lookup reads it: `encryptedAt` is the `origin_server_ts` of its current
- * `m.room.encryption` state event, or null for a room with no such event.
- */
-function roomEncryptedAt(encryptedAt: number | null): Room {
-  return {
-    getLiveTimeline: () => ({
-      getState: () => ({
-        getStateEvents: (type: string, key: string) =>
-          type === 'm.room.encryption' && key === '' && encryptedAt !== null
-            ? { getTs: () => encryptedAt }
-            : null,
-      }),
-    }),
-  } as unknown as Room;
-}
-
 describe('unencryptedShieldFor', () => {
-  const lookup = unencryptedShieldFor(roomEncryptedAt(1_000), true);
+  const older = sent('$older', { ts: 999 });
+  const encryption = {
+    getType: () => 'm.room.encryption',
+    getStateKey: () => '',
+    getUnsigned: () => ({}),
+    getTs: () => 1_000,
+  };
+  const lookup = unencryptedShieldFor(
+    {
+      getLiveTimeline: () => ({
+        getEvents: () => [older, encryption],
+        getNeighbouringTimeline: () => null,
+      }),
+    } as unknown as Room,
+    true,
+  );
 
   it('maps the unencrypted mark to the red shield', () => {
     expect(lookup(sent('$later', { ts: 2_000 }))).toEqual(RED);
   });
 
   it('maps the unencrypted-history mark to the quieter grey shield', () => {
-    expect(lookup(sent('$older', { ts: 999 }))).toEqual(GREY);
+    expect(lookup(older)).toEqual(GREY);
   });
 
   it('gives an unmarked message no shield', () => {

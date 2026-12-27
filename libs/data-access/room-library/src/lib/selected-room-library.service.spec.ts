@@ -70,6 +70,7 @@ function fakeRoom(id: string, options: FakeRoomOptions = {}) {
       options.read?.includes(eventId) ?? false,
     _unstable_getStickyEvents: () => [],
     getLiveTimeline: () => ({
+      getNeighbouringTimeline: () => null,
       getEvents: () =>
         options.message === undefined
           ? []

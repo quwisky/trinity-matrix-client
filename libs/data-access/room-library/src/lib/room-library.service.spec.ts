@@ -480,6 +480,7 @@ describe('RoomLibraryService', () => {
     let timeline = {
       getEvents: () => [timelineEvent({ body: 'before' })],
       getState,
+      getNeighbouringTimeline: () => null,
     };
     room.getLiveTimeline = () => timeline;
     let reads = 0;
@@ -504,7 +505,7 @@ describe('RoomLibraryService', () => {
 
     // Rewound: the list rebuilds on the sync while the new timeline is still empty.
     const paged: ReturnType<typeof timelineEvent>[] = [];
-    timeline = { getEvents: () => paged, getState };
+    timeline = { ...timeline, getEvents: () => paged };
     handlers.get(RoomEvent.TimelineReset)?.(room);
     handlers.get(ClientEvent.Sync)?.();
     await Promise.resolve();
@@ -1779,14 +1780,19 @@ describe('RoomLibraryService', () => {
     );
   });
 
+  const encryptionEvent = timelineEvent({
+    type: 'm.room.encryption',
+    state: true,
+    ts: 100,
+  });
+
   it('marks a message from before the room turned encryption on with the quieter history mark', () => {
     const svc = setup([
       fakeRoom({
         roomId: '!e:hs',
         name: 'secret',
         encrypted: true,
-        encryptedAt: 100,
-        events: [timelineEvent({ body: 'old news', ts: 50 })],
+        events: [timelineEvent({ body: 'old news', ts: 50 }), encryptionEvent],
       }),
     ]);
     expect(svc.rooms()[0].lastMessage).toBe('old news');
@@ -1800,8 +1806,7 @@ describe('RoomLibraryService', () => {
           roomId: '!e:hs',
           name: 'secret',
           encrypted: true,
-          encryptedAt: 100,
-          events: [event],
+          events: [event, encryptionEvent],
         }),
       ]).rooms();
       return [row.lastMessage, row.lastMessageMark];

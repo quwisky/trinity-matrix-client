@@ -537,7 +537,8 @@ describe('the mark a message carries outside its timeline row', () => {
     ).toEqual({
       $lobby: 'none',
       $new: 'unencrypted',
-      $old: 'unencrypted-history',
+      // Its place in the room is not loaded, and its date proves nothing.
+      $old: 'unencrypted',
       $typed: 'unencrypted',
       '$store-only': 'unencrypted',
       // This device knows nothing of the room, so there is nothing to compare with.

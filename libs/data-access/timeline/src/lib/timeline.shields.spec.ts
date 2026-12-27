@@ -49,7 +49,6 @@ describe('per-message authenticity shields', () => {
     getEncryptionInfoForEvent: Mock,
     roomEncrypted = false,
     storeEncrypted = false,
-    encryptionTs?: number,
   ) {
     const handlers = new Map<string, (...args: unknown[]) => void>();
     const room = {
@@ -58,18 +57,10 @@ describe('per-message authenticity shields', () => {
       getThreads: () => [],
       loadMembersIfNeeded: () => Promise.resolve(true),
       getLiveTimeline: () => ({
+        getNeighbouringTimeline: () => null,
         getEvents: () => events,
         getPaginationToken: () => null,
-        // The room's current `m.room.encryption` state event, dated `encryptionTs`.
-        getState: () =>
-          encryptionTs === undefined
-            ? undefined
-            : {
-                getStateEvents: (type: string) =>
-                  type === 'm.room.encryption'
-                    ? { getTs: () => encryptionTs }
-                    : null,
-              },
+        getState: () => undefined,
       }),
       getMember: () => ({ name: 'A', getMxcAvatarUrl: () => null }),
       getMembers: () => [],
@@ -112,7 +103,6 @@ describe('per-message authenticity shields', () => {
     events: ReturnType<typeof fakeEvent>[],
     roomEncrypted: boolean,
     storeEncrypted = false,
-    encryptionTs?: number,
   ) {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     const client = shieldClient(
@@ -120,7 +110,6 @@ describe('per-message authenticity shields', () => {
       getEncryptionInfoForEvent,
       roomEncrypted,
       storeEncrypted,
-      encryptionTs,
     );
     TestBed.configureTestingModule({
       providers: [TimelineService, matrixProvider(client)],
@@ -166,8 +155,9 @@ describe('per-message authenticity shields', () => {
   });
 
   describe('in a room with encryption enabled', () => {
-    const encryptionEvent = () =>
+    const encryptionEvent = (ts?: number) =>
       fakeEvent({
+        ts,
         id: '$enc',
         sender: '@a:hs',
         type: 'm.room.encryption',
@@ -250,19 +240,17 @@ describe('per-message authenticity shields', () => {
       ).toBeNull();
     });
 
-    // Every plaintext message is marked. The room's encryption event dates the change: a
-    // message dated before it gets the quieter grey mark, one at or after it the red mark.
-    it('marks a message dated before encryption grey and one dated after it red', () => {
+    // Every plaintext message is marked; only one from before the encryption event gets the
+    // quieter grey mark.
+    it('marks a message from before encryption grey and one from after it red', () => {
       const { svc } = openWithEvents(
         vi.fn(),
         [
           fakeEvent({ id: '$old', sender: '@a:hs', body: 'before', ts: 500 }),
-          encryptionEvent(),
+          encryptionEvent(1000),
           fakeEvent({ id: '$new', sender: '@a:hs', body: 'after', ts: 1500 }),
         ],
         true,
-        false,
-        1000,
       );
 
       const shieldOf = (id: string) =>

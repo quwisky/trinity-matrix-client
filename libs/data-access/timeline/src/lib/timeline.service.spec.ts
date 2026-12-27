@@ -448,6 +448,7 @@ describe('TimelineService', () => {
       roomId: '!r:hs',
       loadMembersIfNeeded: () => Promise.resolve(true),
       getLiveTimeline: () => ({
+        getNeighbouringTimeline: () => null,
         getEvents: () => events,
         getPaginationToken: () => null,
         getState: () => undefined,
@@ -786,6 +787,7 @@ describe('TimelineService', () => {
     const room = {
       ...fakeRoom([]),
       getLiveTimeline: () => ({
+        getNeighbouringTimeline: () => null,
         getEvents: () => [],
         getPaginationToken: () => 'tok',
         getState: () => undefined,
@@ -968,6 +970,7 @@ describe('TimelineService', () => {
     const room = {
       ...fakeRoom(events),
       getLiveTimeline: () => ({
+        getNeighbouringTimeline: () => null,
         getEvents: () => {
           scans++;
           return events;
@@ -1064,6 +1067,7 @@ describe('TimelineService', () => {
         roomId: '!r:hs',
         loadMembersIfNeeded: () => Promise.resolve(true),
         getLiveTimeline: () => ({
+          getNeighbouringTimeline: () => null,
           getEvents: () => events,
           getPaginationToken: () => null,
           getState: () => undefined,
@@ -1122,6 +1126,7 @@ describe('TimelineService', () => {
         // the SDK's deprecated `currentState` aliased).
         loadMembersIfNeeded: () => Promise.resolve(true),
         getLiveTimeline: () => ({
+          getNeighbouringTimeline: () => null,
           getEvents: () => events,
           getPaginationToken: () => null,
           getState: () => ({

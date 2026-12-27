@@ -40,7 +40,7 @@ export type SystemLineCategory = 'membership' | 'profile' | 'room' | 'call';
 export interface MessageShield {
   /**
    * `unencrypted`: text sent in the clear into an encrypted room (rendered like `red`).
-   * `unencrypted-history`: the same, but dated before the room turned encryption on
+   * `unencrypted-history`: the same, but from before the room turned encryption on
    * (rendered like `grey`).
    */
   readonly level: 'grey' | 'red' | 'unencrypted' | 'unencrypted-history';

@@ -106,7 +106,11 @@ function setup(
       roomId: '!r:hs',
       findEventById: () => opts.timelineCopy ?? opts.roomEvent ?? null,
       hasEncryptionStateEvent: () => opts.roomEncrypted ?? false,
-      getLiveTimeline: () => ({ getState: () => undefined }),
+      getLiveTimeline: () => ({
+        getNeighbouringTimeline: () => null,
+        getEvents: () => [],
+        getState: () => undefined,
+      }),
     }),
     getCrypto: () => null,
   };

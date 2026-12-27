@@ -320,6 +320,7 @@ function sent(
     getId: () => id,
     getSender: () => '@a:hs',
     getType: () => 'm.room.message',
+    getStateKey: () => (o.state ? '' : undefined),
     isRelation: () => false,
     getTs: () => o.ts ?? 0,
     isState: () => o.state ?? false,
@@ -330,26 +331,40 @@ function sent(
   } as unknown as MatrixEvent;
 }
 
-/**
- * A room as the lookup reads it: `encryptedAt` is the `origin_server_ts` of its current
- * `m.room.encryption` state event, or null for a room with no such event.
- */
-function roomEncryptedAt(encryptedAt: number | null): Room {
+const encryptionEvent = (ts: number, unsigned = {}) =>
+  ({
+    getId: () => `$encryption-${ts}`,
+    getType: () => 'm.room.encryption',
+    getStateKey: () => '',
+    getUnsigned: () => unsigned,
+    getTs: () => ts,
+  }) as unknown as MatrixEvent;
+
+/** A room as the lookup reads it: its loaded timelines, oldest first, the last one live. */
+function roomWith(...timelines: MatrixEvent[][]): Room {
+  const chain = timelines.map((events, i) => ({
+    getEvents: () => events,
+    getNeighbouringTimeline: (direction: string) =>
+      chain[direction === 'b' ? i - 1 : i + 1] ?? null,
+  }));
   return {
-    getLiveTimeline: () => ({
-      getState: () => ({
-        getStateEvents: (type: string, key: string) =>
-          type === 'm.room.encryption' && key === '' && encryptedAt !== null
-            ? { getTs: () => encryptedAt }
-            : null,
-      }),
-    }),
+    getLiveTimeline: () => chain[chain.length - 1],
   } as unknown as Room;
 }
 
 describe('unencryptedMarkFor', () => {
-  const at = (encryptedAt: number | null, roomEncrypted = true) =>
-    unencryptedMarkFor(roomEncryptedAt(encryptedAt), roomEncrypted);
+  /** Judges a message (or its shown edit) placed ahead of an encryption event of this date. */
+  const at =
+    (encryptedAt: number | null, roomEncrypted = true) =>
+    (event: MatrixEvent, subject?: MatrixEvent) => {
+      const edit = event.replacingEvent();
+      const room = roomWith([
+        event,
+        ...(edit ? [edit] : []),
+        ...(encryptedAt === null ? [] : [encryptionEvent(encryptedAt)]),
+      ]);
+      return unencryptedMarkFor(room, roomEncrypted)(event, subject);
+    };
 
   it('marks a message dated at or after the encryption event as unencrypted', () => {
     const lookup = at(1_000);
@@ -361,6 +376,52 @@ describe('unencryptedMarkFor', () => {
   it('marks a message dated before the encryption event as unencrypted-history', () => {
     expect(at(1_000)(sent('$older', { ts: 999 }))).toBe('unencrypted-history');
   });
+
+  // The sending server writes the date, so the date alone earns nothing.
+  it('marks an old-dated message that came after the encryption event as unencrypted', () => {
+    const late = sent('$late', { ts: 1 });
+    const lookup = unencryptedMarkFor(
+      roomWith([encryptionEvent(1_000), late]),
+      true,
+    );
+
+    expect(lookup(late)).toBe('unencrypted');
+  });
+
+  it('marks an old-dated message whose place is not loaded as unencrypted', () => {
+    const lookup = unencryptedMarkFor(roomWith([encryptionEvent(1_000)]), true);
+
+    expect(lookup(sent('$elsewhere', { ts: 1 }))).toBe('unencrypted');
+  });
+
+  it('finds the place across every loaded timeline', () => {
+    const before = sent('$before', { ts: 1 });
+    const between = sent('$between', { ts: 1 });
+    const lookup = unencryptedMarkFor(
+      roomWith(
+        [before],
+        [encryptionEvent(1_000), between],
+        [encryptionEvent(3_000, { prev_content: { algorithm: 'x' } })],
+      ),
+      true,
+    );
+
+    expect(lookup(before)).toBe('unencrypted-history');
+    expect(lookup(between)).toBe('unencrypted');
+  });
+
+  it.each([{ prev_content: { algorithm: 'x' } }, { replaces_state: '$first' }])(
+    'does not take a later encryption event for the first one (%o)',
+    (unsigned) => {
+      const between = sent('$between', { ts: 1 });
+      const lookup = unencryptedMarkFor(
+        roomWith([between, encryptionEvent(3_000, unsigned)]),
+        true,
+      );
+
+      expect(lookup(between)).toBe('unencrypted');
+    },
+  );
 
   it('keeps a message with a zero or missing date as unencrypted', () => {
     const lookup = at(1_000);
@@ -374,8 +435,7 @@ describe('unencryptedMarkFor', () => {
     ).toBe('unencrypted');
   });
 
-  it('marks every message as unencrypted when the room has no encryption state event', () => {
-    // Only the crypto store says the room is encrypted, so there is no date to compare to.
+  it('marks every message as unencrypted when no encryption event is loaded', () => {
     const lookup = at(null);
 
     expect(lookup(sent('$old', { ts: 1 }))).toBe('unencrypted');

@@ -830,11 +830,9 @@ describe('ThreadsService', () => {
       {
         stateEncrypted = true,
         storeEncrypted = false,
-        encryptionTs,
       }: {
         stateEncrypted?: boolean;
         storeEncrypted?: boolean;
-        encryptionTs?: number;
       } = {},
     ) {
       const root = fakeEvent({
@@ -858,7 +856,6 @@ describe('ThreadsService', () => {
         getInfo,
         stateEncrypted,
         storeEncrypted,
-        encryptionTs,
       );
       made.svc.attachThreadRoot('$root');
       return { ...made, getInfo };
@@ -904,21 +901,14 @@ describe('ThreadsService', () => {
       );
     });
 
-    it('marks a reply dated before encryption grey and one dated after it red', () => {
-      const { svc } = openEncryptedThread(
-        [
-          fakeEvent({ id: '$old', sender: '@a:hs', body: 'one', ts: 500 }),
-          fakeEvent({ id: '$new', sender: '@a:hs', body: 'two', ts: 1500 }),
-        ],
-        vi.fn(),
-        { encryptionTs: 1000 },
-      );
+    // A thread's replies have no place in the room's timeline, and their date proves nothing.
+    it('marks every plaintext reply red, whatever its date', () => {
+      const { svc } = openEncryptedThread([
+        fakeEvent({ id: '$old', sender: '@a:hs', body: 'one', ts: 500 }),
+        fakeEvent({ id: '$new', sender: '@a:hs', body: 'two', ts: 1500 }),
+      ]);
 
-      expect(shieldOf(svc, '$old')).toEqual({
-        level: 'unencrypted-history',
-        reasonKey: 'timeline.shield.unencrypted.reason',
-        explanationKey: 'timeline.shield.unencryptedHistory.explanation',
-      });
+      expect(shieldOf(svc, '$old')).toMatchObject({ level: 'unencrypted' });
       expect(shieldOf(svc, '$new')).toMatchObject({ level: 'unencrypted' });
     });
 
