@@ -652,16 +652,16 @@ describe('SecureStorageService', () => {
       expect(prefs.get('secure.accessToken')).toBe('tok'); // untouched by this call
     });
 
-    it('reports false rather than throwing when the keychain sweep fails', async () => {
-      // A factory reset must not abort because the OS keyring refused; the caller's
-      // per-key removals still stand.
+    it('fails when the keychain refuses the sweep', async () => {
       vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
       vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(true);
       vi.spyOn(secureStoragePlugin, 'clear').mockRejectedValueOnce({
         code: 'storage-unavailable',
       });
 
-      await expect(service().clearAll()).resolves.toBe(false);
+      await expect(service().clearAll()).rejects.toEqual({
+        code: 'storage-unavailable',
+      });
     });
   });
 });
