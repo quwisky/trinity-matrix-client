@@ -56,6 +56,7 @@ describe('NativeCallSessionAdapter', () => {
     isNative.mockReturnValue(true);
     isAvailable.mockReturnValue(true);
     const host = adapter();
+    plugin.end.mockClear();
 
     await host.begin({ roomName: 'General' });
     await host.end();
@@ -65,6 +66,19 @@ describe('NativeCallSessionAdapter', () => {
       roomName: 'General',
     });
     expect(plugin.end).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends what a call before a page reload left, ahead of the next call', async () => {
+    isNative.mockReturnValue(true);
+    isAvailable.mockReturnValue(true);
+    plugin.end.mockRejectedValue(new Error('unavailable'));
+
+    await adapter().begin({ roomName: 'General' });
+
+    expect(plugin.end).toHaveBeenCalledTimes(1);
+    expect(plugin.end.mock.invocationCallOrder[0]).toBeLessThan(
+      plugin.begin.mock.invocationCallOrder[0],
+    );
   });
 
   it("passes on the notification's Hang up and removes the listener", async () => {

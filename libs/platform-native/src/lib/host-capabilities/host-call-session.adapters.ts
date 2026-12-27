@@ -41,6 +41,11 @@ export class NativeCallSessionAdapter {
       })
     : EMPTY;
 
+  constructor() {
+    // No call outlives a page reload, but the host's session does.
+    this.end().catch(() => undefined);
+  }
+
   async begin(info: { roomName: string }): Promise<void> {
     if (this.available) await callSession.begin({ roomName: info.roomName });
   }
