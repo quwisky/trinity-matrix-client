@@ -1,7 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
-import { HostBrowserSheetService } from '@trinity/runtime/host';
+import {
+  HostBrowserSheetService,
+  isSafeExternalUrl,
+} from '@trinity/runtime/host';
 import { Observable, catchError, defer, from, map, of, tap } from 'rxjs';
 import { browserSheetClosed } from './browser-sheet-closed';
 
@@ -44,15 +47,6 @@ export class ExternalBrowserService {
         return of(false);
       }),
     );
-  }
-}
-
-function isSafeExternalUrl(value: string): boolean {
-  try {
-    const protocol = new URL(value).protocol;
-    return protocol === 'http:' || protocol === 'https:';
-  } catch {
-    return false;
   }
 }
 
