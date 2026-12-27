@@ -2408,11 +2408,11 @@ describe('NotificationService', () => {
       expect(showNotification).toHaveBeenCalledWith('Alice · General', {
         body: 'hello there',
         tag: '@me:hs !r:hs',
-        data: {
+        data: expect.objectContaining({
           accountId: '@me:hs',
           roomId: '!r:hs',
           eventId: '$event',
-        },
+        }),
         // Sound is on unless the account says otherwise, so the default is audible.
         silent: false,
       });

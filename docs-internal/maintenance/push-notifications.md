@@ -82,6 +82,9 @@ and the web adapter uses the browser or controlling service worker. A host resul
 can be unavailable, denied, timed out, or failed without changing Matrix read
 state or Workspace ownership.
 
+A notification shown by the service worker outlives the page. It carries the URL Angular's worker
+opens when no window is left: the room at the message, or the room list for an invitation.
+
 Application Runtime therefore displays Room-rule and presentation health separately. A failed
 Room-rule projection means its last known setting may be stale, not that alerts stopped. A denied
 permission is disabled and an unsupported host is expected. A browser permission nobody decided is

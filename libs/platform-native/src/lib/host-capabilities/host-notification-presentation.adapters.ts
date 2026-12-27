@@ -10,6 +10,7 @@ import {
   type HostOperationOutcome,
 } from '@trinity/runtime/host';
 import { commonTranslator } from '@trinity/runtime/i18n';
+import { encodeRoomSegment } from '@trinity/util/matrix';
 import {
   EMPTY,
   Observable,
@@ -131,7 +132,16 @@ export class WebNotificationPresentationAdapter implements HostNotificationPrese
         body: request.body,
         tag: request.tag,
         silent: request.silent,
-        data: request.destination,
+        data: {
+          ...request.destination,
+          // Angular's service worker opens the app for this when no window is left.
+          onActionClick: {
+            default: {
+              operation: 'focusLastFocusedOrOpen',
+              url: workspaceUrl(request.destination),
+            },
+          },
+        },
       };
       if (navigator.serviceWorker?.controller) {
         return from(navigator.serviceWorker.ready).pipe(
@@ -167,6 +177,21 @@ export class WebNotificationPresentationAdapter implements HostNotificationPrese
       return of(rejected('notification-presentation-failed'));
     }
   }
+}
+
+/** Relative, so the service worker resolves it against the path the app is served from. */
+function workspaceUrl({
+  accountId,
+  roomId,
+  eventId,
+}: Parameters<
+  HostNotificationPresentationOperation['present']
+>[0]['destination']): string {
+  const account = `account=${encodeURIComponent(accountId)}`;
+  // An invitation carries no event ID, and its room can't be opened: it is in the room list.
+  return eventId.startsWith('$')
+    ? `rooms/${encodeRoomSegment(roomId)}?${account}&event=${encodeURIComponent(eventId)}`
+    : `rooms?${account}`;
 }
 
 @Injectable({ providedIn: 'root' })
