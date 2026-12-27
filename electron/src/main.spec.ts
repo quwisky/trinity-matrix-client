@@ -47,6 +47,7 @@ vi.mock('./scheme', () => ({
   registerPrivilegedScheme: vi.fn(),
   registerAppProtocol: vi.fn(),
 }));
+vi.mock('./spell-check', () => ({ startSpellCheck: vi.fn() }));
 vi.mock('./cors', () => ({ installMatrixCors: vi.fn() }));
 vi.mock('./screen-share', () => ({ installScreenShare: vi.fn() }));
 vi.mock('./client-certificate', () => ({
@@ -97,6 +98,7 @@ vi.mock('./app-identity', () => ({
 import { app, dialog, powerMonitor, session } from 'electron';
 import { registerAppProtocol, registerPrivilegedScheme } from './scheme';
 import { installMatrixCors } from './cors';
+import { startSpellCheck } from './spell-check';
 import { installScreenShare } from './screen-share';
 import { registerClientCertificatePrompt } from './client-certificate';
 import { buildMenu } from './menu';
@@ -160,6 +162,12 @@ describe('main bootstrap', () => {
   it('installs the CORS shim on session.defaultSession', () => {
     expect(installMatrixCors).toHaveBeenCalledTimes(1);
     expect(installMatrixCors).toHaveBeenCalledWith(session.defaultSession);
+  });
+
+  it('settles spell checking before the menu shows it and the window loads', () => {
+    const settled = firstOrder(vi.mocked(startSpellCheck));
+    expect(settled).toBeLessThan(firstOrder(vi.mocked(buildMenu)));
+    expect(settled).toBeLessThan(firstOrder(vi.mocked(createWindow)));
   });
 
   it('installs screen sharing on session.defaultSession before creating the window', () => {

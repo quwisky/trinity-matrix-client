@@ -2,6 +2,7 @@
   "menu.file": "Fájl",
   "menu.lock": "{app} zárolása",
   "menu.edit": "Szerkesztés",
+  "menu.checkSpelling": "Helyesírás-ellenőrzés",
   "menu.view": "Nézet",
   "menu.checkForUpdates": "Frissítések keresése…",
   "menu.restartToUpdate": "Újraindítás a frissítéshez",

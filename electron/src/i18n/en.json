@@ -2,6 +2,7 @@
   "menu.file": "File",
   "menu.lock": "Lock {app}",
   "menu.edit": "Edit",
+  "menu.checkSpelling": "Check Spelling",
   "menu.view": "View",
   "menu.checkForUpdates": "Check for Updates…",
   "menu.restartToUpdate": "Restart to Update",

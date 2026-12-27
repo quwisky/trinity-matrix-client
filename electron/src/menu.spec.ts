@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   productName: { current: 'Trinity' },
   updateReady: { current: false },
   restartToUpdate: vi.fn(),
+  setChecksSpelling: vi.fn(),
 }));
 vi.mock('electron', () => ({
   app: { getLocale: () => 'en-US' },
@@ -23,6 +24,10 @@ vi.mock('./auto-update', () => ({
   RESTART_TO_UPDATE_MENU_ID: 'restart-to-update',
   restartToUpdate: mocks.restartToUpdate,
   updateReady: () => mocks.updateReady.current,
+}));
+vi.mock('./spell-check', () => ({
+  checksSpelling: () => true,
+  setChecksSpelling: mocks.setChecksSpelling,
 }));
 vi.mock('./app-identity', () => ({
   appIdentity: () => ({ productName: mocks.productName.current }),
@@ -84,6 +89,22 @@ describe('application menu', () => {
     );
     item?.click?.({} as never, undefined, {} as never);
     expect(mocks.checkForUpdatesFromMenu).toHaveBeenCalledOnce();
+  });
+
+  it('switches spell checking from Edit, except on macOS', () => {
+    const item = () =>
+      (
+        template().find((entry) => entry.label === 'Edit')
+          ?.submenu as MenuItemConstructorOptions[]
+      ).find((entry) => entry.label === 'Check Spelling');
+
+    setPlatform('win32');
+    expect(item()).toMatchObject({ type: 'checkbox', checked: true });
+    item()?.click?.({ checked: false } as never, undefined, {} as never);
+    expect(mocks.setChecksSpelling).toHaveBeenCalledExactlyOnceWith(false);
+
+    setPlatform('darwin');
+    expect(item()).toBeUndefined();
   });
 
   it('keeps Restart to Update hidden until an update is downloaded', () => {
@@ -167,6 +188,7 @@ describe('application menu', () => {
         'paste',
         'separator',
         'selectAll',
+        ...(platform === 'darwin' ? [] : ['separator', 'checkbox']),
       ]);
     }
   });
