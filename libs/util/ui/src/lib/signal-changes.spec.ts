@@ -1,4 +1,4 @@
-import { Injector, signal } from '@angular/core';
+import { Injector, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { liveConsumers } from '@trinity/testing';
 import { describe, expect, it } from 'vitest';
@@ -25,5 +25,20 @@ describe('signalChanges', () => {
 
     expect(seen).toEqual([1, 2]);
     expect(liveConsumers(source)).toBe(0);
+  });
+
+  it('can start while a computed is read, as when that creates the service using it', () => {
+    const source = signal(1);
+    const seen: number[] = [];
+    const injector = TestBed.inject(Injector);
+    const reader = computed(() =>
+      signalChanges(source, injector).subscribe((value) => seen.push(value)),
+    );
+
+    const subscription = reader();
+    TestBed.tick();
+
+    expect(seen).toEqual([1]);
+    subscription.unsubscribe();
   });
 });
