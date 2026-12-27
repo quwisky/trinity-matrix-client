@@ -32,7 +32,10 @@ room row applies the operation to its contributing accounts and reports a mixed
 result when their modes differ.
 
 Account toggles map to predefined rule aliases, because homeservers can expose
-both legacy and current intentional-mention rules. Keyword rules address their
+both legacy and current intentional-mention rules. A toggle reads on only when its rule
+is enabled and its actions notify, because other clients can silence a rule by emptying
+its actions; switching such a toggle on writes the spec's predefined actions back.
+Keyword rules address their
 rule ID, preserve server-defined rules, and reject `*` and `?`: those characters
 would create a cross-client wildcard notification rule rather than a literal
 keyword.

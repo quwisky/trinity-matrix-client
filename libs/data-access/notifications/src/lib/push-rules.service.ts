@@ -2,13 +2,16 @@ import { Injectable, inject, signal } from '@angular/core';
 import {
   ClientEvent,
   EventType,
+  PushRuleActionName,
   PushRuleKind,
+  TweakName,
   type MatrixEvent,
   RuleId,
   type IPushRule,
   type IPushRules,
+  type PushRuleAction,
 } from 'matrix-js-sdk';
-import { Observable, defer, forkJoin, from, map, throwError } from 'rxjs';
+import { Observable, defer, forkJoin, map, throwError } from 'rxjs';
 import {
   MatrixClientService,
   projectFromClient,
@@ -28,7 +31,13 @@ export interface PushRuleToggle {
   readonly labelKey: `settings.notifications.rule.${string}`;
   readonly invert?: boolean;
   readonly aliases?: readonly RuleId[];
+  /** What the spec predefines for the rule; absent for one that never notifies (the master). */
+  readonly actions?: readonly PushRuleAction[];
 }
+
+const { Notify } = PushRuleActionName;
+const DEFAULT_SOUND = { set_tweak: TweakName.Sound, value: 'default' } as const;
+const HIGHLIGHT = { set_tweak: TweakName.Highlight } as const;
 
 /** The predefined rules surfaced in the global Notifications settings, in display order. */
 const TOGGLES: readonly PushRuleToggle[] = [
@@ -42,6 +51,7 @@ const TOGGLES: readonly PushRuleToggle[] = [
     id: RuleId.InviteToSelf,
     kind: PushRuleKind.Override,
     labelKey: 'settings.notifications.rule.invite',
+    actions: [Notify, DEFAULT_SOUND],
   },
   {
     // Intentional mentions (MSC3952) replaced `.m.rule.contains_display_name` with
@@ -49,38 +59,45 @@ const TOGGLES: readonly PushRuleToggle[] = [
     id: RuleId.IsUserMention,
     kind: PushRuleKind.Override,
     labelKey: 'settings.notifications.rule.userMention',
+    actions: [Notify, DEFAULT_SOUND, HIGHLIGHT],
     aliases: [RuleId.ContainsDisplayName],
   },
   {
     id: RuleId.IsRoomMention,
     kind: PushRuleKind.Override,
     labelKey: 'settings.notifications.rule.roomMention',
+    actions: [Notify, HIGHLIGHT],
     aliases: [RuleId.AtRoomNotification],
   },
   {
     id: RuleId.IncomingCall,
     kind: PushRuleKind.Underride,
     labelKey: 'settings.notifications.rule.call',
+    actions: [Notify, { set_tweak: TweakName.Sound, value: 'ring' }],
   },
   {
     id: RuleId.DM,
     kind: PushRuleKind.Underride,
     labelKey: 'settings.notifications.rule.directMessages',
+    actions: [Notify, DEFAULT_SOUND],
   },
   {
     id: RuleId.EncryptedDM,
     kind: PushRuleKind.Underride,
     labelKey: 'settings.notifications.rule.encryptedDirectMessages',
+    actions: [Notify, DEFAULT_SOUND],
   },
   {
     id: RuleId.Message,
     kind: PushRuleKind.Underride,
     labelKey: 'settings.notifications.rule.roomMessages',
+    actions: [Notify],
   },
   {
     id: RuleId.EncryptedMessage,
     kind: PushRuleKind.Underride,
     labelKey: 'settings.notifications.rule.encryptedRoomMessages',
+    actions: [Notify],
   },
 ];
 
@@ -89,6 +106,8 @@ interface ResolvedRule {
   readonly id: RuleId;
   readonly kind: PushRuleKind;
   readonly enabled: boolean;
+  /** An enabled rule can still be silent: other clients turn one off by emptying its actions. */
+  readonly notifies: boolean;
 }
 
 /**
@@ -142,8 +161,10 @@ export class PushRulesService {
 
   /** Whether the toggle is "on" from the user's perspective (accounting for `invert`). */
   isOn(toggle: PushRuleToggle): boolean {
-    const enabled = this.resolveRules(toggle).some((rule) => rule.enabled);
-    return toggle.invert ? !enabled : enabled;
+    const rules = this.resolveRules(toggle);
+    return toggle.invert
+      ? !rules.some((rule) => rule.enabled)
+      : rules.some((rule) => rule.enabled && rule.notifies);
   }
 
   /** Apply a toggle's on/off state to its push rule(s). Cold — runs on subscribe. */
@@ -155,20 +176,21 @@ export class PushRulesService {
       }
       const present = this.resolveRules(toggle);
       // Fall back to the canonical id/kind only if the server exposes none of them.
-      const targets: ReadonlyArray<Pick<ResolvedRule, 'id' | 'kind'>> =
-        present.length > 0 ? present : [{ id: toggle.id, kind: toggle.kind }];
-      return forkJoin(
-        targets.map((target) =>
-          from(
-            this.matrix.instance.setPushRuleEnabled(
-              'global',
-              target.kind,
-              target.id,
-              enabled,
-            ),
-          ),
-        ),
-      ).pipe(map(() => void 0));
+      const targets: ReadonlyArray<Omit<ResolvedRule, 'enabled'>> =
+        present.length > 0
+          ? present
+          : [{ id: toggle.id, kind: toggle.kind, notifies: true }];
+      const client = this.matrix.instance;
+      const writeRule = async (rule: (typeof targets)[number]) => {
+        // First, so a failure between the two writes leaves the rule reading off.
+        if (on && !rule.notifies && toggle.actions) {
+          await client.setPushRuleActions('global', rule.kind, rule.id, [
+            ...toggle.actions,
+          ]);
+        }
+        await client.setPushRuleEnabled('global', rule.kind, rule.id, enabled);
+      };
+      return forkJoin(targets.map(writeRule)).pipe(map(() => void 0));
     });
   }
 
@@ -186,7 +208,12 @@ export class PushRulesService {
     for (const id of [toggle.id, ...(toggle.aliases ?? [])]) {
       const entry = this.findRuleEntry(rules, id);
       if (entry) {
-        resolved.push({ id, kind: entry.kind, enabled: entry.rule.enabled });
+        resolved.push({
+          id,
+          kind: entry.kind,
+          enabled: entry.rule.enabled,
+          notifies: entry.rule.actions.includes(Notify),
+        });
       }
     }
     return resolved;

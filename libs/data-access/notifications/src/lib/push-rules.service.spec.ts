@@ -4,31 +4,40 @@ import { firstValueFrom } from 'rxjs';
 import {
   ClientEvent,
   EventType,
+  PushRuleActionName,
   RuleId,
   type MatrixEvent,
+  type PushRuleAction,
 } from 'matrix-js-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { PushRulesService, type PushRuleToggle } from './push-rules.service';
 
-function setup(
-  rules: {
-    override?: { rule_id: string; enabled: boolean }[];
-    underride?: { rule_id: string; enabled: boolean }[];
-  } = {},
-) {
+interface FakeRule {
+  rule_id: string;
+  enabled: boolean;
+  /** Defaults to a rule that notifies. */
+  actions?: PushRuleAction[];
+}
+
+const withActions = (rules: FakeRule[] = []) =>
+  rules.map((rule) => ({ actions: [PushRuleActionName.Notify], ...rule }));
+
+function setup(rules: { override?: FakeRule[]; underride?: FakeRule[] } = {}) {
   const setPushRuleEnabled = vi.fn().mockResolvedValue({});
+  const setPushRuleActions = vi.fn().mockResolvedValue({});
   const instance = {
     pushRules: {
       global: {
-        override: rules.override ?? [],
+        override: withActions(rules.override),
         content: [],
         room: [],
         sender: [],
-        underride: rules.underride ?? [],
+        underride: withActions(rules.underride),
       },
     },
     setPushRuleEnabled,
+    setPushRuleActions,
     on: vi.fn(),
     off: vi.fn(),
   };
@@ -44,6 +53,7 @@ function setup(
   return {
     svc: TestBed.inject(PushRulesService),
     setPushRuleEnabled,
+    setPushRuleActions,
     instance,
   };
 }
@@ -137,6 +147,60 @@ describe('PushRulesService', () => {
       RuleId.Master,
       true,
     );
+  });
+
+  describe.each([
+    ['no actions', []],
+    ['the retired dont_notify action', [PushRuleActionName.DontNotify]],
+  ])('an enabled rule another client silenced with %s', (_name, actions) => {
+    const silenced = () =>
+      setup({
+        underride: [{ rule_id: RuleId.Message, enabled: true, actions }],
+      });
+
+    it('reads as off', () => {
+      const { svc } = silenced();
+      expect(svc.isOn(toggleFor(svc, RuleId.Message))).toBe(false);
+    });
+
+    it('notifies again once switched on', async () => {
+      const { svc, setPushRuleActions, setPushRuleEnabled } = silenced();
+
+      await firstValueFrom(svc.setOn(toggleFor(svc, RuleId.Message), true));
+
+      expect(setPushRuleActions).toHaveBeenCalledExactlyOnceWith(
+        'global',
+        'underride',
+        RuleId.Message,
+        [PushRuleActionName.Notify],
+      );
+      expect(setPushRuleEnabled).toHaveBeenCalledWith(
+        'global',
+        'underride',
+        RuleId.Message,
+        true,
+      );
+    });
+
+    it('fails when its actions could not be written', async () => {
+      const { svc, setPushRuleActions, setPushRuleEnabled } = silenced();
+      setPushRuleActions.mockRejectedValue(new Error('offline'));
+
+      await expect(
+        firstValueFrom(svc.setOn(toggleFor(svc, RuleId.Message), true)),
+      ).rejects.toThrow('offline');
+      expect(setPushRuleEnabled).not.toHaveBeenCalled();
+    });
+  });
+
+  it('leaves the actions of a rule that notifies as they are', async () => {
+    const { svc, setPushRuleActions } = setup({
+      underride: [{ rule_id: RuleId.Message, enabled: false }],
+    });
+
+    await firstValueFrom(svc.setOn(toggleFor(svc, RuleId.Message), true));
+
+    expect(setPushRuleActions).not.toHaveBeenCalled();
   });
 
   // A rule like "mentions my name" exists under different ids across homeservers:
