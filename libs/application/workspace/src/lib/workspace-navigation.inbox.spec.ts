@@ -303,14 +303,4 @@ describe('the Inbox scope', () => {
       expect(h.service.view().scope).toEqual({ kind: 'recent' });
     });
   });
-
-  it('does not repair another Account while a switch is under way', async () => {
-    const h = harness({ routeAccountId: ALICE, routeView: 'inbox' });
-    await settle();
-    h.activeAccountId.set(BOB);
-    h.inboxShown.set(false);
-    await settle();
-
-    expect(h.service.view().scope).toEqual(inbox);
-  });
 });

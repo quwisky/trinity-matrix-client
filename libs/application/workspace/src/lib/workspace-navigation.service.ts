@@ -36,6 +36,7 @@ import {
   Observable,
   type Subscription,
   concatMap,
+  concatWith,
   defer,
   filter,
   finalize,
@@ -186,7 +187,10 @@ export class WorkspaceNavigationService {
             panel: parsed.destination.panel,
             ...(parsed.eventId ? { eventId: parsed.eventId } : {}),
             canonical: parsed.canonical,
-          }).pipe(finalize(() => (this.steppingBack = false)));
+          }).pipe(
+            finalize(() => (this.steppingBack = false)),
+            concatWith(defer(() => this.leaveReplacedAccount())),
+          );
         }),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -194,29 +198,42 @@ export class WorkspaceNavigationService {
     this.repairUnavailableSpace();
   }
 
+  /** A URL can still name an Account removed since, whose view would then stay. */
+  private leaveReplacedAccount(): Observable<unknown> {
+    const view = this.view();
+    return view.accountId && this.spaceRepair.accountReplaced(view.accountId)
+      ? this.repairToRecent(view)
+      : EMPTY;
+  }
+
   /**
    * Return the selected Space to Recent once it is unavailable ({@link WorkspaceSpaceRepair}),
-   * keeping the open Room, which Recent lists and the transition judges on its own. Outside
+   * keeping the open Room, which Recent lists and the transition judges on its own; once its
+   * Account is gone, open the active one's Recent instead. Outside
    * Workspace nothing is repaired here; the return restores through the same repair.
    */
   private repairUnavailableSpace(): void {
     this.spaceRepair
       .run(this.view, (view) =>
-        this.projectionsActive && this.view() === view && view.accountId
-          ? this.transition(
-              {
-                accountId: view.accountId,
-                scope: RECENT_WORKSPACE_SCOPE,
-                roomId: view.roomId,
-                pane: view.pane,
-                panel: view.panel,
-              },
-              { source: 'repair', history: 'replace' },
-            )
+        this.projectionsActive && this.view() === view
+          ? this.repairToRecent(view)
           : EMPTY,
       )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe();
+  }
+
+  private repairToRecent(view: WorkspaceView): Observable<unknown> {
+    const accountId = this.accounts.activeAccountId();
+    if (!accountId) return EMPTY;
+    const kept =
+      view.accountId === accountId
+        ? { roomId: view.roomId, pane: view.pane, panel: view.panel }
+        : { roomId: null, pane: 'list' as const, panel: null };
+    return this.transition(
+      { accountId, scope: RECENT_WORKSPACE_SCOPE, ...kept },
+      { source: 'repair', history: 'replace' },
+    );
   }
 
   private publishEventTarget(eventId: string | null): void {

@@ -24,13 +24,15 @@ import { WorkspaceLocationAdapter } from './workspace-location.adapter';
 import { WorkspaceTransitionWorkflow } from './workspace-transition.workflow';
 
 /**
- * Package-internal: which committed views need their Space, or the Inbox once switched off, repaired to Recent.
+ * Package-internal: which committed views need their Account, their Space, or the Inbox once
+ * switched off, repaired to Recent.
  *
- * A view qualifies once its Space is unavailable: the Account has synced without it,
- * or it disappeared (removed, left elsewhere, or its holder unticked in the mixed view).
+ * A view qualifies once its Account is no longer the active one without a switch, as after its
+ * removal, or once its Space is unavailable: the Account has synced without it, or it
+ * disappeared (removed, left elsewhere, or its holder unticked in the mixed view).
  * Nothing qualifies while a transition owns the view, while any Router navigation is in
  * flight, while this app's own leave of the Space is in flight (that flow navigates itself),
- * or while the view's Account is not the active one (a switch or sign-out is under way).
+ * while the view's Account restarts, or while no Account is active.
  */
 @Injectable({ providedIn: 'root' })
 export class WorkspaceSpaceRepair {
@@ -42,7 +44,7 @@ export class WorkspaceSpaceRepair {
   private readonly injector = inject(Injector);
 
   /**
-   * Each committed view whose Space has become unavailable, once per view: a view whose
+   * Each committed view whose Account or Space has become unavailable, once per view: a view whose
    * repair was rejected is not offered again, even if its Space comes back and goes again
    * before another view commits. The caller still checks the view is current before acting.
    */
@@ -50,19 +52,16 @@ export class WorkspaceSpaceRepair {
     const unavailable = computed(() => {
       const current = view();
       const scope = current.scope;
-      if (
-        (scope.kind !== 'space' && scope.kind !== 'inbox') ||
-        !current.accountId
-      ) {
-        return null;
-      }
+      if (!current.accountId) return null;
       // A transition owns the view; a Router navigation in flight may be the person
       // leaving for another page, which a repair would cancel. Check again once it settles.
       if (this.workflow.busy() || this.location.navigating()) return null;
+      if (this.accountReplaced(current.accountId)) return current;
       if (current.accountId !== this.accounts.activeAccountId()) return null;
       if (scope.kind === 'inbox') {
         return this.availability.inboxShown() ? null : current;
       }
+      if (scope.kind !== 'space') return null;
       if (this.spaces.isLeaving(current.accountId, scope.spaceId)) {
         return null;
       }
@@ -74,6 +73,19 @@ export class WorkspaceSpaceRepair {
     return toObservable(unavailable, { injector: this.injector }).pipe(
       filter((current): current is WorkspaceView => current !== null),
       distinctUntilChanged(),
+    );
+  }
+
+  /**
+   * Whether another Account is active now. One that restarts may come back, so it is not
+   * replaced until its restart ends.
+   */
+  accountReplaced(accountId: string): boolean {
+    const active = this.accounts.activeAccountId();
+    return (
+      active !== null &&
+      active !== accountId &&
+      !this.accounts.restoringAccountIds().has(accountId)
     );
   }
 
