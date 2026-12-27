@@ -214,7 +214,8 @@ device (below).
 
 Each phone pusher includes `data.trinity_user_id`. Despite its name it holds the
 account's push tag, not its Matrix user ID: the random ID storage gives each sign-in
-(`pushTag`), so a new sign-in changes it. The gateway must forward that exact field into
+(`pushTag`), so a new sign-in changes it. A web session from before those IDs existed sends
+no tag until the account signs in again. The gateway must forward that exact field into
 the delivered payload's `data` alongside the destination identifiers.
 
 The app hands each account's tag to the renderers with `PushHandoff.setAccount`. They
@@ -776,7 +777,8 @@ keeps each account's last count in the App Group (`push-handoff/unread`, a file 
 their sum (`PushHandoffStore.badge`). A push without a count, or of an account it can't find,
 leaves the icon and the counts as they are. `NotificationSessionService` writes the app's own
 counts with `PushHandoff.setUnread` on each change, once an account has caught up after a start
-or a resume, and as the app leaves; `BadgeCoordinator` then sets the total again too. Removing an
+or a resume, and as the app leaves. `BadgeCoordinator` sets the total on each change, and again
+once an account has caught up. Removing an
 account removes its count, and one that must sign in again counts as 0. Android's renderer sets
 no badge. Two limits:
 

@@ -19,7 +19,7 @@ export class BadgeCoordinator {
 
   /**
    * Application Runtime owns this cold stream for one restartable session. Writes each new
-   * total, and the same one again once every account has caught up: while a phone kept the app
+   * total, and the same one again once an account has caught up: while a phone kept the app
    * suspended, pushes changed the icon.
    */
   run(): Observable<HostOperationOutcome> {
@@ -40,13 +40,16 @@ export class BadgeCoordinator {
         )
         .subscribe(subscriber);
       let written: number | null = null;
+      let current: readonly string[] = [];
       const unreadEffect = effect(
         () => {
           const total = this.unread.totalUnread();
-          const current = this.matrix
+          const before = current;
+          current = this.matrix
             .accountIds()
-            .every((userId) => this.matrix.roomsCurrent(userId));
-          if (total === written && !current) return;
+            .filter((userId) => this.matrix.roomsCurrent(userId));
+          const caughtUp = current.some((userId) => !before.includes(userId));
+          if (total === written && !caughtUp) return;
           written = total;
           // Synchronous sink outcomes must not add their consumers' health
           // signals to the unread effect and feed writes back into themselves.

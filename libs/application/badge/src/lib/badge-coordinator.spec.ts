@@ -29,8 +29,8 @@ function setup(
       {
         provide: MatrixClientService,
         useValue: {
-          accountIds: () => ['@me:hs'],
-          roomsCurrent: () => current(),
+          accountIds: () => ['@me:hs', '@down:hs'],
+          roomsCurrent: (id: string) => id === '@me:hs' && current(),
         },
       },
       { provide: BADGE_SINK, useValue: { write } },
@@ -56,7 +56,7 @@ describe('BadgeCoordinator', () => {
     lifetime.unsubscribe();
   });
 
-  it('writes the same total again only once the accounts caught up after a resume', () => {
+  it('writes the same total again only once an account caught up after a resume, whatever the others do', () => {
     const { current, coordinator, write, flush } = setup(3);
     const lifetime = coordinator.run().subscribe();
     flush();
