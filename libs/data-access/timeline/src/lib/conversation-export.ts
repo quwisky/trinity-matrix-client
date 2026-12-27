@@ -19,12 +19,12 @@ import {
 import type { ConversationKey } from './conversation-messages';
 import {
   decryptBundledEdits,
-  editTarget,
   fetchHistoryEvents,
   isReaction,
   keepNewer,
   type HistoryEvents,
 } from './history-pages';
+import { editTarget } from './event-target';
 import type { MessageShield } from './message-presentation';
 import { checkShields, rowShieldFor } from './shields';
 

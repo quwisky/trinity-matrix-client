@@ -12,7 +12,8 @@ import {
 // Through the barrel, as `conversation-context.controller` does: importing startup modules
 // directly splits the startup chunks, which grows the startup bundle.
 import { SEARCH_MEMORY_LOCKED, SEARCH_MEMORY_PREFERENCE } from '../index';
-import { editTarget, redactionTarget, withoutText } from './history-pages';
+import { editTarget, redactionTarget } from './event-target';
+import { withoutText } from './history-pages';
 import type { HeldScan } from './history-scan';
 
 interface AccountScans {

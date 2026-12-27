@@ -11,15 +11,14 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import {
-  editTarget,
   keepNewer,
   readHistoryPage,
   recordOf,
-  redactionTarget,
   withoutText,
   type HistoryPage,
   type HistoryRecord,
 } from './history-pages';
+import { editTarget, redactionTarget } from './event-target';
 import { requestRoomEvent } from './conversation-text-sender.service';
 import { checkShields } from './shields';
 

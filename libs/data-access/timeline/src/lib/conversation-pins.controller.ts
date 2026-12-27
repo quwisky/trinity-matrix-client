@@ -10,7 +10,6 @@ import {
   ClientEvent,
   EventType,
   MatrixEventEvent,
-  RelationType,
   RoomEvent,
   RoomStateEvent,
   type EventTimelineSet,
@@ -34,6 +33,7 @@ import {
   shieldChanges,
   shownContent,
 } from './shields';
+import { editTarget, redactionTarget } from './event-target';
 import { requestRoomEvent } from './conversation-text-sender.service';
 import type { ConversationKey } from './conversation-messages';
 import type {
@@ -125,11 +125,9 @@ export class ConversationPinsController implements ConversationPins {
   // not hold in no timeline, and applies it to no copy fetched apart from one.
   private readonly onEvent = (event: MatrixEvent): void => {
     if (event.getRoomId() !== this.key?.roomId) return;
-    const isEdit = event.isRelation(RelationType.Replace);
-    const changed = isEdit
-      ? event.getRelation()?.event_id
-      : event.isRedaction() &&
-        (event.getAssociatedId() ?? event.getContent()['redacts']);
+    const redacted = redactionTarget(event);
+    const isEdit = redacted === undefined;
+    const changed = redacted ?? editTarget(event);
     if (!changed) return;
     for (const id of this.pinnedEventIds()) {
       const pin = this.fetched.get(id);

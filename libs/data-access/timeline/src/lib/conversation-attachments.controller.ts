@@ -28,6 +28,7 @@ import {
   validReplacement,
 } from '@trinity/util/matrix';
 import { SPOILER_LABEL } from '@trinity/runtime/i18n';
+import { editTarget } from './event-target';
 import type { ConversationKey } from './conversation-messages';
 import type { MessageShield } from './message-presentation';
 import { projectMessage } from './project-message';
@@ -540,7 +541,7 @@ export class ConversationAttachmentsController {
     // message with its edit bundled.
     // shortcut: an edit that gives a message its first link is left out until the list is
     // read afresh, upgrade if links added by edits are missed in practice.
-    const edited = reading.pages.editTarget(event);
+    const edited = editTarget(event);
     if (edited && !this.held().some((item) => item.eventId === edited)) {
       if (
         this.catching ||
@@ -576,7 +577,7 @@ export class ConversationAttachmentsController {
     for (const event of events) {
       // No row shows a state event as a message, so it shares no file or link.
       if (event.isState()) continue;
-      const edited = pages.editTarget(event);
+      const edited = editTarget(event);
       const original = edited && this.sources.get(edited);
       if (event.isRedaction()) {
         const redacted: unknown =

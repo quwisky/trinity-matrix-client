@@ -266,6 +266,24 @@ describe('a pinned message fetched from the homeserver, read by the SDK', () => 
     expect(shown()).toEqual([]);
   });
 
+  it('drops its text at once when the deletion also relates to another event', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+
+    s.events.set('$pin', deleted);
+    sync(s, {
+      ...deletion('$pin'),
+      content: {
+        redacts: '$pin',
+        'm.relates_to': { rel_type: 'm.replace', event_id: '$other' },
+      },
+    });
+    await settled();
+
+    expect(shown()).toEqual([]);
+  });
+
   it('keeps no text a request brought from before the deletion', async () => {
     const s = historyServer();
     const before = held();
