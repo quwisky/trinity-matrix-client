@@ -71,6 +71,7 @@ import {
 import { TrnAlertService } from '@trinity/components/overlay';
 import {
   HTTPError,
+  KeyedError,
   MatrixError,
   describeMatrixRequestFailure,
   type OidcSessionBinding,
@@ -110,6 +111,9 @@ function describeSignInError(error: unknown, fallbackKey: string): AuthMessage {
   }
   if (error instanceof MatrixError && error.errcode === 'M_USER_DEACTIVATED') {
     return { key: 'auth.login.error.accountDeleted' };
+  }
+  if (error instanceof KeyedError) {
+    return { key: error.messageKey, params: error.messageParams };
   }
   const failure = describeMatrixRequestFailure(error);
   if (

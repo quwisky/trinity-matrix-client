@@ -401,6 +401,36 @@ describe('AccountRemovalLauncherAdapter', () => {
     );
   });
 
+  it('keeps the message and its button when a retry was refused', () => {
+    const test = setup({
+      retries: [
+        {
+          kind: 'transition-in-progress',
+          accountId: '@me:hs',
+          operation: 'establishing-account',
+        },
+      ],
+    });
+    test.launcher.offerRetry('Some data is left.', {
+      ...LAST_ACCOUNT,
+      kind: 'partial-cleanup',
+      issues: [
+        { scope: 'preferences', recovery: 'retry-sign-out' },
+        { scope: 'indexed-db', recovery: 'restart-application' },
+      ],
+    });
+
+    test.pressRetry();
+
+    expect(test.show).toHaveBeenCalledTimes(2);
+    expect(test.show).toHaveBeenLastCalledWith(
+      'Some data is left.',
+      expect.objectContaining({
+        action: { label: 'Try again', onClick: expect.any(Function) },
+      }),
+    );
+  });
+
   it('says where to sign the earlier session out once the account was signed in again', async () => {
     const test = setup({
       signOut: SIGN_OUT_LEFT_OVER,
@@ -474,6 +504,40 @@ describe('AccountRemovalLauncherAdapter', () => {
     expect(test.show).toHaveBeenLastCalledWith(
       STILL_SIGNED_IN,
       expect.objectContaining({ duration: 0 }),
+    );
+  });
+
+  it('offers the retry for a slow cleanup that also needs a restart', () => {
+    const test = setup();
+    test.lifecycleBusy.set(true);
+    TestBed.tick();
+    test.launcher.reportStillRunning('@me:hs', 'Still cleaning up.');
+    expect(test.show).toHaveBeenLastCalledWith(
+      'Still cleaning up.',
+      expect.anything(),
+    );
+
+    test.lifecycle.set({
+      phase: 'settled',
+      attempt: 1,
+      operation: 'signing-out-account',
+      outcome: {
+        ...LAST_ACCOUNT,
+        kind: 'partial-cleanup',
+        issues: [
+          { scope: 'crypto-and-cache', recovery: 'restart-application' },
+          { scope: 'preferences', recovery: 'retry-sign-out' },
+        ],
+      },
+    });
+    test.lifecycleBusy.set(false);
+    TestBed.tick();
+
+    expect(test.show).toHaveBeenLastCalledWith(
+      'Account removal finished with some cleanup incomplete. Retry it to run only safe remaining work.',
+      expect.objectContaining({
+        action: { label: 'Try again', onClick: expect.any(Function) },
+      }),
     );
   });
 

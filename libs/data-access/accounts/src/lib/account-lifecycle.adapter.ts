@@ -129,26 +129,15 @@ export class AccountLifecycleAdapter {
                   providerExpected:
                     Boolean(record.oidc) &&
                     !this.matrix.reauthTargets().includes(accountId),
+                  forgetsPreferences: false,
                   session: null,
                 };
                 return this.runSignOut(attempt, retryContext);
               }),
             ),
-        (attempt) => {
-          if (terminalOverride) return terminalOverride;
-          const issues = attempt.settledIssues();
-          const outcome = accountSignOutSettlement(
-            this.matrix.activeUserId(),
-            { accountId, remainingAccountIds },
-            issues,
-          );
-          if (issues.length === 0) {
-            this.signOutRetry.clear(accountId);
-            return outcome;
-          }
-          if (retryContext) this.signOutRetry.retain(retryContext);
-          return outcome;
-        },
+        (attempt) =>
+          terminalOverride ??
+          this.settle(attempt, accountId, remainingAccountIds, retryContext),
         () => ({
           kind: 'failed',
           accountId,
@@ -167,6 +156,7 @@ export class AccountLifecycleAdapter {
   removeDeletedAccount(accountId: string): Observable<AccountSignOutOutcome> {
     return defer(() => {
       let terminalOverride: AccountSignOutOutcome | null = null;
+      let retryContext: SignOutRetryContext | null = null;
       let remainingAccountIds: readonly string[] = [];
       return runDetachedCleanupAttempt<AccountSignOutOutcome>(
         (issues, pending) => ({
@@ -191,10 +181,13 @@ export class AccountLifecycleAdapter {
             )
             .pipe(
               switchMap((registry) => {
-                if (
-                  registry.kind === 'unavailable' ||
-                  !registry.accounts.some((entry) => entry.userId === accountId)
-                ) {
+                const record =
+                  registry.kind === 'available'
+                    ? registry.accounts.find(
+                        (entry) => entry.userId === accountId,
+                      )
+                    : undefined;
+                if (registry.kind === 'unavailable' || !record) {
                   terminalOverride = {
                     kind: 'failed',
                     accountId,
@@ -209,6 +202,16 @@ export class AccountLifecycleAdapter {
                 remainingAccountIds = registry.accounts
                   .map((entry) => entry.userId)
                   .filter((id) => id !== accountId);
+                retryContext = {
+                  accountId,
+                  lineage: record.lineage,
+                  remainingAccountIds,
+                  // Its sessions ended with it, so a retry has nothing to log out.
+                  client: null,
+                  providerExpected: false,
+                  forgetsPreferences: true,
+                  session: null,
+                };
                 return this.runDeletedRemoval(
                   attempt,
                   accountId,
@@ -218,11 +221,7 @@ export class AccountLifecycleAdapter {
             ),
         (attempt) =>
           terminalOverride ??
-          accountSignOutSettlement(
-            this.matrix.activeUserId(),
-            { accountId, remainingAccountIds },
-            attempt.settledIssues(),
-          ),
+          this.settle(attempt, accountId, remainingAccountIds, retryContext),
         () => ({
           kind: 'failed',
           accountId,
@@ -438,6 +437,23 @@ export class AccountLifecycleAdapter {
             : this.removeOneAccount(attempt, accountId, remainingAccountIds),
         ),
       );
+  }
+
+  /** The outcome of a removal that has settled; what it left can then be retried. */
+  private settle(
+    attempt: AccountCleanupAttempt<AccountSignOutOutcome>,
+    accountId: string,
+    remainingAccountIds: readonly string[],
+    retryContext: SignOutRetryContext | null,
+  ): AccountSignOutOutcome {
+    const issues = attempt.settledIssues();
+    if (issues.length === 0) this.signOutRetry.clear(accountId);
+    else if (retryContext) this.signOutRetry.retain(retryContext);
+    return accountSignOutSettlement(
+      this.matrix.activeUserId(),
+      { accountId, remainingAccountIds },
+      issues,
+    );
   }
 
   private runDeletedRemoval(

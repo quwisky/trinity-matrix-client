@@ -2,7 +2,11 @@ import { Injectable, inject } from '@angular/core';
 import { AutoDiscovery } from 'matrix-js-sdk';
 import { Observable, defer, from, map } from 'rxjs';
 import { HostNetworkPolicyService } from '@trinity/platform-native';
-import { serverNameOfInput } from '@trinity/util/matrix';
+import {
+  KeyedError,
+  isSecureAddress,
+  serverNameOfInput,
+} from '@trinity/util/matrix';
 
 /** Discovery result for a user-entered Matrix homeserver or MXID. */
 export interface HomeserverDiscoveryResult {
@@ -80,6 +84,13 @@ export class HomeserverDiscoveryService {
     }).pipe(
       map((config) => {
         const homeserver = config['m.homeserver'];
+        // Before the state: the page's CSP blocks the SDK's own request there, so it reads as failed.
+        if (homeserver.base_url && !isSecureAddress(homeserver.base_url)) {
+          throw new KeyedError(
+            `The homeserver of "${domain}" is not reached over https.`,
+            'requestFailure.insecureServer',
+          );
+        }
         if (
           homeserver.state === AutoDiscovery.FAIL_PROMPT ||
           homeserver.state === AutoDiscovery.FAIL_ERROR

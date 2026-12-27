@@ -109,6 +109,24 @@ describe('MatrixAccountRuntimeAdapter', () => {
       expect(test.storage.remove).toHaveBeenCalledWith('@deleted:hs');
     });
 
+    it('forgets them when the cleanup is retried', async () => {
+      const test = deletedAccount(['@deleted:hs', '@survivor:hs']);
+      vi.mocked(test.lifecycle.forgetAccountPreferences).mockReturnValueOnce(
+        throwError(() => new Error('disk full')),
+      );
+      const first = await firstValueFrom(
+        test.adapter.removeDeletedAccount('@deleted:hs'),
+      );
+      const issues = first.kind === 'partial-cleanup' ? first.issues : [];
+      vi.mocked(test.storage.list).mockReturnValue(of([]));
+
+      await expect(
+        firstValueFrom(test.adapter.retrySignOutCleanup('@deleted:hs', issues)),
+      ).resolves.toMatchObject({ kind: 'ready' });
+      expect(test.lifecycle.forgetAccountPreferences).toHaveBeenCalledTimes(2);
+      expect(test.client.logout).not.toHaveBeenCalled();
+    });
+
     it('forgets its mention history after its client stops', async () => {
       const test = deletedAccount(['@deleted:hs', '@survivor:hs']);
       const order: string[] = [];
@@ -390,6 +408,27 @@ describe('MatrixAccountRuntimeAdapter', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('forgets the verified keys on a retry, and keeps the preferences a sign-out keeps', async () => {
+      const test = signingOut(['@out:hs', '@other:hs']);
+      vi.mocked(test.matrix.remove).mockReturnValue(of(void 0));
+      vi.mocked(test.lifecycle.forgetVerifiedKeys).mockReturnValueOnce(
+        throwError(() => new Error('disk full')),
+      );
+      const first = await firstValueFrom(
+        test.adapter.signOutAccount('@out:hs'),
+      );
+      const issues = first.kind === 'partial-cleanup' ? first.issues : [];
+      expect(issues).toEqual([
+        { scope: 'preferences', recovery: 'retry-sign-out' },
+      ]);
+
+      await expect(
+        firstValueFrom(test.adapter.retrySignOutCleanup('@out:hs', issues)),
+      ).resolves.toMatchObject({ kind: 'ready' });
+      expect(test.lifecycle.forgetVerifiedKeys).toHaveBeenCalledTimes(2);
+      expect(test.lifecycle.forgetAccountPreferences).not.toHaveBeenCalled();
     });
 
     it('reports a failed forget as an indexed-db issue that asks for a restart', async () => {

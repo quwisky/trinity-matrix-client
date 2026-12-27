@@ -549,6 +549,7 @@
   },
   "accountDeletion": {
     "nowUsing": "{accountId} was deleted. You’re now using {next}.",
+    "stillRemoving": "{accountId} was deleted. Its data is still being removed from this device.",
     "incomplete": "{accountId} was deleted. Some of its data couldn’t be removed from this device."
   },
   "newDeviceSignIn": {
@@ -737,6 +738,8 @@
     "server": "The homeserver is unavailable. Try again.",
     "accountLocked": "Your account is locked. Contact your server's administrator.",
     "accountSuspended": "Your account is suspended, so you can't do that. Contact your server's administrator.",
+    "insecureServer": "This server doesn't use a secure (https) connection, so you can't sign in to it. Contact its administrator.",
+    "insecureProvider": "This server's sign-in page doesn't use a secure (https) connection, so you can't sign in with it. Contact the server's administrator.",
     "unexpected": "Something went wrong. Try again.",
     "notSignedIn": "Not signed in.",
     "accountUnavailable": "Account unavailable."

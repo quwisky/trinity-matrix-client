@@ -32,7 +32,7 @@ import type {
   AccountRemovalOutcome,
 } from '@trinity/platform-native';
 
-type PartialRemoval = Extract<
+export type PartialRemoval = Extract<
   AccountSignOutOutcome,
   { readonly kind: 'partial-cleanup' }
 >;
@@ -247,7 +247,7 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
         outcome,
       );
     } else if (
-      issues.some(({ recovery }) => recovery === 'restart-application')
+      issues.every(({ recovery }) => recovery === 'restart-application')
     ) {
       this.showError(
         this.transloco.translate('accountRemoval.incompleteRestart'),
@@ -261,7 +261,7 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
   }
 
   /** The account is no longer listed, so this message is the only place to retry from. */
-  private offerRetry(message: string, leftovers: PartialRemoval): void {
+  offerRetry(message: string, leftovers: PartialRemoval): void {
     let pressed = false;
     this.toast.show(message, {
       duration: 0,
@@ -272,13 +272,13 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
           // The button still takes a second press while the message animates out.
           if (pressed) return;
           pressed = true;
-          this.retry(leftovers);
+          this.retry(message, leftovers);
         },
       },
     });
   }
 
-  private retry(leftovers: PartialRemoval): void {
+  private retry(message: string, leftovers: PartialRemoval): void {
     this.accounts.retrySignOut(leftovers.accountId).subscribe((outcome) => {
       switch (outcome.kind) {
         case 'ready':
@@ -296,11 +296,11 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
           if (outcome.failure === 'account-unavailable') {
             this.reportEarlierSession(leftovers);
           } else {
-            this.reportLeftovers(leftovers);
+            this.offerRetry(message, leftovers);
           }
           return;
         case 'transition-in-progress':
-          this.reportLeftovers(leftovers);
+          this.offerRetry(message, leftovers);
       }
     });
   }
@@ -317,9 +317,13 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
     );
   }
 
-  private reportStillRunning(accountId: string): void {
+  /** Say so now, and report what the cleanup leaves over once it settles. */
+  reportStillRunning(
+    accountId: string,
+    message = this.transloco.translate('accountRemoval.stillRunning'),
+  ): void {
     this.stillRunning = accountId;
-    this.showError(this.transloco.translate('accountRemoval.stillRunning'));
+    this.showError(message);
   }
 
   private reportLateLeftovers(state: AccountLifecycleState): void {

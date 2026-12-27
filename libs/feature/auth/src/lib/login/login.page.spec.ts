@@ -26,7 +26,7 @@ vi.mock('@trinity/platform-native', async (importOriginal) => ({
   nativeCryptoHost: async () =>
     nativeKey.lost ? { keyLost: nativeKey.lost } : null,
 }));
-import { ConnectionError, MatrixError } from '@trinity/util/matrix';
+import { ConnectionError, KeyedError, MatrixError } from '@trinity/util/matrix';
 
 describe('LoginPage', () => {
   it('renders the homeserver through the public field contract', async () => {
@@ -430,6 +430,51 @@ describe('LoginPage', () => {
     expect(root.querySelector('trn-field')?.contains(described ?? null)).toBe(
       true,
     );
+  });
+
+  it('says when the homeserver is not reached over https', async () => {
+    const { cmp } = await renderLogin({
+      discoverHomeserver: vi.fn(() =>
+        throwError(
+          () => new KeyedError('Not https.', 'requestFailure.insecureServer'),
+        ),
+      ),
+      getSupportedFlows: vi.fn(),
+    } as unknown as Partial<AuthService>);
+
+    cmp.discover();
+
+    expect(cmp.homeserverError()).toContain('secure (https) connection');
+  });
+
+  describe('when the sign-in provider is not reached over https', () => {
+    const discoverWith = async (flows: string[]) => {
+      const { cmp } = await renderLogin({
+        discoverHomeserver: vi.fn(() => of('https://hs.example')),
+        getSupportedFlows: vi.fn(() => of(flows)),
+        getDelegatedAuthConfig: vi.fn(() =>
+          throwError(
+            () =>
+              new KeyedError('Not https.', 'requestFailure.insecureProvider'),
+          ),
+        ),
+      } as unknown as Partial<AuthService>);
+      cmp.discover();
+      return cmp;
+    };
+
+    it('says so when nothing else is offered', async () => {
+      const cmp = await discoverWith([]);
+
+      expect(cmp.homeserverError()).toContain('sign-in page');
+    });
+
+    it('still offers a password sign-in', async () => {
+      const cmp = await discoverWith(['m.login.password']);
+
+      expect(cmp.passwordSupported()).toBe(true);
+      expect(cmp.homeserverError()).toBeNull();
+    });
   });
 
   it('says the homeserver is unreachable when discovery hits a network error', async () => {

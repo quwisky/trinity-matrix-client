@@ -8,8 +8,10 @@ import {
 } from '@trinity/platform-native';
 import type { MatrixSession } from '@trinity/util/matrix';
 import {
+  EMPTY,
   Observable,
   catchError,
+  concat,
   concatMap,
   defer,
   from,
@@ -40,6 +42,8 @@ export interface SignOutRetryContext {
   readonly remainingAccountIds: readonly string[];
   readonly client: ReturnType<MatrixClientService['clientFor']>;
   readonly providerExpected: boolean;
+  /** Set for a deleted account: a sign-out keeps the account's preferences on this device. */
+  readonly forgetsPreferences: boolean;
   session: MatrixSession | null;
 }
 
@@ -213,6 +217,21 @@ export class AccountSignOutRetryWorkflow {
           }),
           'drafts',
           ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryWrite,
+        ),
+      );
+    }
+    if (retryable.has('preferences')) {
+      operations.push(
+        this.retryStep(
+          attempt,
+          concat(
+            this.lifecycle.forgetVerifiedKeys(context.accountId),
+            context.forgetsPreferences
+              ? this.lifecycle.forgetAccountPreferences(context.accountId)
+              : EMPTY,
+          ).pipe(reduce(() => undefined, undefined)),
+          'preferences',
+          ACCOUNT_CLEANUP_STEP_BUDGET_MS.preferencesWipe,
         ),
       );
     }

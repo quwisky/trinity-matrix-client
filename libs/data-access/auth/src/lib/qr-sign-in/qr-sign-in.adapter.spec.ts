@@ -61,6 +61,14 @@ describe('QrSignInAdapter.isAvailable', () => {
     expect(await adapter().isAvailable('https://hs')).toBe(false);
   });
 
+  it('is false when a provider address uses plain http', async () => {
+    fakeClient(async () => ({
+      ...deviceGrant,
+      token_endpoint: 'http://op.example/token',
+    }));
+    expect(await adapter().isAvailable('https://hs')).toBe(false);
+  });
+
   it('is false without the MSC4108 feature', async () => {
     fakeClient(async () => deviceGrant, false);
     expect(await adapter().isAvailable('https://hs')).toBe(false);

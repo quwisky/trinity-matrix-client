@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { MockProvider } from 'ng-mocks';
@@ -19,6 +20,7 @@ import {
   type AccountDeletionPrompts,
 } from '@trinity/platform-native';
 import { AccountDeletionLauncherAdapter } from './account-deletion-launcher.adapter';
+import { AccountRemovalLauncherAdapter } from './account-removal-launcher.adapter';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const ALICE = '@alice:example.org';
@@ -77,6 +79,7 @@ function setup(
         ),
       }),
       MockProvider(MatrixClientService, {
+        accountIds: signal([ALICE, BOB]),
         holdServerLogout: vi.fn(
           (
             _id: string,
@@ -91,6 +94,10 @@ function setup(
         ),
       }),
       MockProvider(ExternalBrowserService, { open: vi.fn(() => of(true)) }),
+      MockProvider(AccountRemovalLauncherAdapter, {
+        offerRetry: vi.fn(),
+        reportStillRunning: vi.fn(),
+      }),
       MockProvider(TrnToastService, { show: vi.fn() }),
       MockProvider(TrnSurfaceService, { closeAll: vi.fn() }),
       MockProvider(Router, { navigateByUrl: vi.fn(async () => true) }),
@@ -105,6 +112,7 @@ function setup(
     workflow: TestBed.inject(AccountDeletionWorkflow),
     matrix: TestBed.inject(MatrixClientService),
     browser: TestBed.inject(ExternalBrowserService),
+    removal: TestBed.inject(AccountRemovalLauncherAdapter),
     toast: TestBed.inject(TrnToastService),
     surfaces: TestBed.inject(TrnSurfaceService),
     router: TestBed.inject(Router),
@@ -229,8 +237,34 @@ describe('AccountDeletionLauncherAdapter', () => {
     expect(test.launcher.deletedNotice()).toBeNull();
   });
 
-  it('reports leftover local data without calling the deletion failed', async () => {
-    const test = setup({ result: deleted(cleanup([BOB], 'partial-cleanup')) });
+  it('leaves a slow cleanup to the removal flow, which reports what it leaves over', async () => {
+    const test = setup({
+      result: deleted({
+        kind: 'uncertain-cleanup',
+        accountId: ALICE,
+        issues: [],
+        pending: [],
+      }),
+    });
+
+    await firstValueFrom(
+      test.launcher.delete({
+        accountId: ALICE,
+        erase: true,
+        prompts: test.prompts,
+      }),
+    );
+
+    expect(test.removal.reportStillRunning).toHaveBeenCalledWith(
+      ALICE,
+      `${ALICE} was deleted. Its data is still being removed from this device.`,
+    );
+    expect(test.toast.show).not.toHaveBeenCalled();
+  });
+
+  it('reports leftover local data with a retry, without calling the deletion failed', async () => {
+    const leftovers = cleanup([BOB], 'partial-cleanup');
+    const test = setup({ result: deleted(leftovers) });
 
     await expect(
       firstValueFrom(
@@ -241,10 +275,11 @@ describe('AccountDeletionLauncherAdapter', () => {
         }),
       ),
     ).resolves.toEqual({ kind: 'deleted' });
-    expect(test.toast.show).toHaveBeenCalledWith(
+    expect(test.removal.offerRetry).toHaveBeenCalledWith(
       `${ALICE} was deleted. Some of its data couldn’t be removed from this device.`,
-      { duration: 8000, variant: 'danger' },
+      leftovers,
     );
+    expect(test.toast.show).not.toHaveBeenCalled();
   });
 
   it.each([
