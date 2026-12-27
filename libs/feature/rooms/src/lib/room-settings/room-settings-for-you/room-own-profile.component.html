@@ -35,7 +35,7 @@
           data-testid="room-own-profile-name"
           aria-labelledby="room-own-profile-name-label"
           aria-describedby="room-own-profile-name-help"
-          (keydown.enter)="saveName()"
+          (keydown.enter)="saveNameOnEnter($event)"
         />
         <button
           trnBtn

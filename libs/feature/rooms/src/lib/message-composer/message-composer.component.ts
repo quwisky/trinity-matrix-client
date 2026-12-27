@@ -143,6 +143,7 @@ let nextPickerId = 0;
   // without the textarea holding focus (the expression panel's own trigger, for one). The panel
   // renders in the overlay container, outside this host, and asks to be dismissed through its
   // own output. Bound once: a second binding on the textarea would close two things per press.
+  // An input method's own Escape never gets here: see `provideImeKeydownGuard`.
   host: { '(keydown.escape)': 'onEscape()' },
   templateUrl: './message-composer.component.html',
   styleUrl: './message-composer.component.scss',

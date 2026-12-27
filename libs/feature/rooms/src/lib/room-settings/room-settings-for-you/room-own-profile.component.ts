@@ -17,6 +17,7 @@ import {
   RoomOwnProfileService,
 } from '@trinity/data-access/room-administration';
 import { initialOf } from '@trinity/util/matrix';
+import { isImeKeydown } from '@trinity/util/ui';
 import { type Observable, defer, finalize } from 'rxjs';
 import { AvatarFieldComponent } from '../../shared/avatar-field/avatar-field.component';
 import { roomsTranslator } from '../../shared/rooms-translator';
@@ -94,6 +95,10 @@ export class RoomOwnProfileComponent {
 
   discardName(): void {
     this.nameModel.set({ name: this.savedName() });
+  }
+
+  protected saveNameOnEnter(event: Event): void {
+    if (!isImeKeydown(event)) this.saveName();
   }
 
   protected saveName(): void {
