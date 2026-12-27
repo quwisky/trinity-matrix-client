@@ -226,29 +226,77 @@ describe('FileSaveService host adapter', () => {
         expect(share).not.toHaveBeenCalled();
       });
 
-      it('is written in full before the next save sweeps earlier files', async () => {
-        const steps: string[] = [];
-        rmdir.mockImplementation(async () => void steps.push('sweep'));
-        writeFile.mockImplementation(async () => {
-          steps.push('write');
-          return { uri: 'file:///cache/clip.mp4' };
+      it('leaves nothing on the device when a part could not be written', async () => {
+        appendFile.mockRejectedValue(new Error('No space left on device'));
+
+        await firstValueFrom(
+          build().save(new Blob([large()]), 'clip.mp4'),
+        ).catch(() => undefined);
+
+        const folder = writeFile.mock.calls[0][0].path.replace('/clip.mp4', '');
+        expect(folder).toMatch(/^trinity-shared\/[^/]+$/);
+        expect(rmdir).toHaveBeenLastCalledWith({
+          path: folder,
+          directory: 'CACHE',
+          recursive: true,
         });
-        appendFile.mockImplementation(async () => void steps.push('append'));
+      });
+
+      it('is neither written further nor shared once shared files are cleared', async () => {
         const svc = build();
+        appendFile.mockImplementationOnce(() => svc.clearShared());
 
-        await Promise.all([
+        await expect(
           firstValueFrom(svc.save(new Blob([large()]), 'clip.mp4')),
-          firstValueFrom(svc.save(new Blob(['x']), 'pic.png')),
-        ]);
+        ).rejects.toThrow();
 
-        expect(steps).toEqual([
-          'sweep',
-          'write',
-          'append',
-          'append',
-          'sweep',
-          'write',
-        ]);
+        expect(appendFile).toHaveBeenCalledOnce();
+        expect(share).not.toHaveBeenCalled();
+        // The write under way may have put the folder back after the clear.
+        expect(rmdir.mock.lastCall?.[0].path).toMatch(/^trinity-shared\/.+/);
+      });
+    });
+
+    describe('while another save is under way', () => {
+      const sweeps = () =>
+        rmdir.mock.calls.filter(([{ path }]) => path === 'trinity-shared');
+      const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+      it('keeps the file that is still in the share sheet', async () => {
+        const svc = build();
+        let closeSheet!: () => void;
+        share.mockReturnValueOnce(
+          new Promise<void>((resolve) => (closeSheet = resolve)),
+        );
+        const first = firstValueFrom(svc.save(new Blob(['x']), 'one.png'));
+        await flush();
+        expect(share).toHaveBeenCalledOnce();
+
+        await firstValueFrom(svc.save(new Blob(['y']), 'two.png'));
+        expect(sweeps()).toHaveLength(1);
+
+        closeSheet();
+        await first;
+        await firstValueFrom(svc.save(new Blob(['z']), 'three.png'));
+        expect(sweeps()).toHaveLength(2);
+      });
+
+      it('waits for the sweep the other one started', async () => {
+        const svc = build();
+        let finishSweep!: () => void;
+        rmdir.mockReturnValueOnce(
+          new Promise<void>((resolve) => (finishSweep = resolve)),
+        );
+        const saves = ['one.png', 'two.png'].map((name) =>
+          firstValueFrom(svc.save(new Blob(['x']), name)),
+        );
+        await flush();
+        expect(writeFile).not.toHaveBeenCalled();
+
+        finishSweep();
+        await Promise.all(saves);
+        expect(sweeps()).toHaveLength(1);
+        expect(writeFile).toHaveBeenCalledTimes(2);
       });
     });
 

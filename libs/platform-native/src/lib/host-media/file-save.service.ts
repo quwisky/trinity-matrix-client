@@ -22,8 +22,12 @@ export class FileSaveService {
     Capacitor.isPluginAvailable('Filesystem') &&
     Capacitor.isPluginAvailable('Share');
 
-  /** Settles once the last native write has; the next one sweeps the folder it wrote to. */
-  private lastWrite: Promise<unknown> = Promise.resolve();
+  /** Native saves under way, each until its share sheet closes. */
+  private activeSaves = 0;
+  /** The last sweep of earlier files, which every save waits for before it writes. */
+  private sweep: Promise<void> = Promise.resolve();
+  /** How often the shared files were cleared; a save that began before the last time stops. */
+  private clears = 0;
 
   /** Save (native: write + share sheet; web: download link) a blob under its name. */
   save(blob: Blob, filename: string): Observable<FileSaveResult> {
@@ -41,6 +45,7 @@ export class FileSaveService {
    * else removes the last share until the next save. Rejects when the files are still there.
    */
   clearShared(): Promise<void> {
+    this.clears++;
     return this.nativeAvailable ? sweepShareDir() : Promise.resolve();
   }
 
@@ -49,10 +54,23 @@ export class FileSaveService {
     blob: Blob,
     filename: string,
   ): Promise<FileSaveResult> {
-    const write = this.lastWrite.then(() => writeForShare(blob, filename));
-    this.lastWrite = write.catch(() => undefined);
-    const uri = await write;
+    const clears = this.clears;
+    const assertNotCleared = (): void => {
+      if (this.clears !== clears) throw new Error('Shared files were cleared');
+    };
+    // The receiving app reads a content:// URI asynchronously; on Android share() resolves
+    // before that finishes, so deleting now can truncate the share (same on iOS). Each share
+    // gets its own cache subfolder (so the target sees a clean filename) and earlier shares
+    // are swept first: by the next save the earlier receiver has long finished reading, so
+    // plaintext never lingers and the delete can't race it. Not while another save is under
+    // way, whose file is still needed. Best-effort: a failed sweep must not block this save,
+    // and the next one repeats it.
+    if (this.activeSaves++ === 0) {
+      this.sweep = sweepShareDir().catch(() => undefined);
+    }
     try {
+      await this.sweep;
+      const uri = await writeForShare(blob, filename, assertNotCleared);
       await Share.share({ files: [uri], dialogTitle: 'Save or share' });
       return 'saved';
     } catch (err) {
@@ -61,6 +79,8 @@ export class FileSaveService {
         return 'cancelled';
       }
       throw err;
+    } finally {
+      this.activeSaves--;
     }
   }
 
@@ -88,32 +108,42 @@ const PART_BYTES = 3 * 1024 * 1024;
 /**
  * Write the blob to a cache folder of its own and return its URI. It goes in parts: the host
  * holds each call in memory several times over, and a large video at once would close the app.
+ * `assertWanted` throws once the file must not be on the device any more.
  */
-async function writeForShare(blob: Blob, filename: string): Promise<string> {
-  // The receiving app reads a content:// URI asynchronously; on Android share() resolves
-  // before that finishes, so deleting now can truncate the share (same on iOS). Each share
-  // gets its own cache subfolder (so the target sees a clean filename) and earlier shares
-  // are swept first: by the next save the earlier receiver has long finished reading, so
-  // plaintext never lingers and the delete can't race it. Best-effort: a failed sweep
-  // must not block this save, and the next one repeats it.
-  await sweepShareDir().catch(() => undefined);
-  const file = {
-    path: `${SHARE_DIR}/${uniqueToken()}/${safeName(filename)}`,
+async function writeForShare(
+  blob: Blob,
+  filename: string,
+  assertWanted: () => void,
+): Promise<string> {
+  const folder = {
+    path: `${SHARE_DIR}/${uniqueToken()}`,
     directory: Directory.Cache,
   };
-  const { uri } = await Filesystem.writeFile({
-    ...file,
-    data: await blobToBase64(blob.slice(0, PART_BYTES)),
-    recursive: true,
-  });
-  for (let at = PART_BYTES; at < blob.size; at += PART_BYTES) {
-    // Not `recursive`: when sign-out swept the folder meanwhile, the save must fail.
-    await Filesystem.appendFile({
+  const file = { ...folder, path: `${folder.path}/${safeName(filename)}` };
+  const readPart = async (at: number): Promise<string> => {
+    const data = await blobToBase64(blob.slice(at, at + PART_BYTES));
+    assertWanted();
+    return data;
+  };
+  try {
+    const { uri } = await Filesystem.writeFile({
       ...file,
-      data: await blobToBase64(blob.slice(at, at + PART_BYTES)),
+      data: await readPart(0),
+      recursive: true,
     });
+    for (let at = PART_BYTES; at < blob.size; at += PART_BYTES) {
+      await Filesystem.appendFile({ ...file, data: await readPart(at) });
+    }
+    assertWanted();
+    return uri;
+  } catch (error) {
+    // Decrypted parts must not stay behind; a write that was under way during a clear may even
+    // have put the folder back.
+    await Filesystem.rmdir({ ...folder, recursive: true }).catch(
+      () => undefined,
+    );
+    throw error;
   }
-  return uri;
 }
 
 /**
