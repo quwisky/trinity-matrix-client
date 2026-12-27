@@ -1,6 +1,9 @@
 import {
+  ClientEvent,
+  ConnectionError,
   RoomEvent,
   SlidingSyncEvent,
+  SyncState,
   createClient,
   type MatrixClient,
 } from 'matrix-js-sdk';
@@ -160,6 +163,56 @@ describe('createSlidingSync', () => {
     slidingSync.stop();
 
     expect(live).toEqual(['$mention', '$reply']);
+  });
+
+  /** The sync states of a client that syncs once and whose next request ends as `fail` says. */
+  async function statesAfter(
+    fail: (signal: AbortSignal | undefined) => Promise<never>,
+  ) {
+    const client = createClient({
+      baseUrl: 'https://hs.example',
+      userId: '@me:hs',
+    });
+    for (const level of ['debug', 'info', 'warn', 'error'] as const) {
+      vi.spyOn(logger, level).mockImplementation(() => undefined);
+    }
+    const request = vi
+      .spyOn(client, 'slidingSync')
+      .mockResolvedValueOnce(listReply('p1', 1))
+      .mockImplementation((_body, _proxy, signal) => fail(signal));
+    const states: string[] = [];
+    client.on(ClientEvent.Sync, (state) => states.push(state));
+    const { slidingSync } = createSlidingSync(client);
+    new SlidingSyncSdk(slidingSync, client, {}, { logger });
+    void slidingSync.start();
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    return { slidingSync, states };
+  }
+
+  it('reports a lost connection, which carries no status', async () => {
+    const { slidingSync, states } = await statesAfter(() =>
+      Promise.reject(new ConnectionError('fetch failed')),
+    );
+
+    await vi.waitFor(() => expect(states.at(-1)).toBe(SyncState.Reconnecting));
+    slidingSync.stop();
+  });
+
+  it('does not take a request it cancelled itself for a lost connection', async () => {
+    const { slidingSync, states } = await statesAfter(
+      (signal) =>
+        new Promise((_, reject) =>
+          signal?.addEventListener('abort', () =>
+            reject(new ConnectionError('fetch failed')),
+          ),
+        ),
+    );
+
+    slidingSync.resend();
+    slidingSync.stop();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(states).not.toContain(SyncState.Reconnecting);
   });
 
   it('grows the window on each Complete until every room is covered', () => {

@@ -72,6 +72,23 @@ export function nextRoomRange(
 }
 
 /**
+ * The SDK's loop reports only a failure that has an HTTP status, so without this a lost
+ * connection would leave the client's sync state at `SYNCING`.
+ */
+function reportingLostConnection(
+  client: MatrixClient,
+  report: (error: Error) => void,
+): MatrixClient {
+  const request: MatrixClient['slidingSync'] = (body, proxyUrl, signal) =>
+    client.slidingSync(body, proxyUrl, signal).catch((error) => {
+      if (!signal?.aborted && !error.httpStatus) report(error);
+      throw error;
+    });
+  // The loop calls nothing else on its client.
+  return { slidingSync: request } as MatrixClient;
+}
+
+/**
  * `listCovered` is true while the latest response arrived for a window that already held
  * every room, so the client knows the whole list rather than its first page. `rangeEnd` starts
  * the window where a saved one ended, so a resumed connection keeps its range.
@@ -90,11 +107,18 @@ export function createSlidingSync(
     timeline_limit: LIST_TIMELINE_LIMIT,
     required_state: LIST_REQUIRED_STATE,
   };
-  const slidingSync = new SlidingSync(
+  const slidingSync: SlidingSync = new SlidingSync(
     client.baseUrl,
     new Map([[LIST_KEY, list]]),
     { timeline_limit: ROOM_TIMELINE_LIMIT, required_state: [] },
-    client,
+    reportingLostConnection(client, (error) =>
+      slidingSync.emit(
+        SlidingSyncEvent.Lifecycle,
+        SlidingSyncState.RequestFinished,
+        null,
+        error,
+      ),
+    ),
     POLL_TIMEOUT_MS,
   );
   slidingSync.addCustomSubscription('encrypted', {
