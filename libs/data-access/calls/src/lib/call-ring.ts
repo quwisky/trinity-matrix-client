@@ -36,6 +36,18 @@ function fieldsOf(content: unknown): Record<string, unknown> | null {
     : null;
 }
 
+/**
+ * Epoch ms when a ring of any kind ends. The sender picks both values, so it is never more than
+ * two minutes from now.
+ */
+export function ringEnd(
+  sentAtMs: number,
+  lifetimeMs: number,
+  nowMs: number,
+): number {
+  return Math.min(sentAtMs, nowMs) + Math.min(lifetimeMs, MAX_LIFETIME_MS);
+}
+
 /** Epoch ms when the ring stops being valid, or null when it is not a live ring. */
 export function ringExpiry(event: RingEvent, nowMs: number): number | null {
   const fields = fieldsOf(event.content);
@@ -45,6 +57,6 @@ export function ringExpiry(event: RingEvent, nowMs: number): number | null {
   const lifetime = fields['lifetime'] ?? DEFAULT_LIFETIME_MS;
   if (typeof sentAt !== 'number' || typeof lifetime !== 'number') return null;
   const base = sentAt <= nowMs ? sentAt : event.originServerTs;
-  const expiresAt = base + Math.min(lifetime, MAX_LIFETIME_MS);
+  const expiresAt = ringEnd(base, lifetime, nowMs);
   return expiresAt > nowMs ? expiresAt : null;
 }

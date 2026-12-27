@@ -23,6 +23,7 @@ import { callParticipants } from './call-intent';
 import {
   DECLINE_EVENT_TYPE,
   RING_EVENT_TYPES,
+  ringEnd,
   ringExpiry,
   ringVideo,
   type IncomingRing,
@@ -143,6 +144,12 @@ export class CallRingService implements OnDestroy {
 
   dismiss(): void {
     this.clear();
+  }
+
+  private show(ring: IncomingRing, now: number): void {
+    this.clear();
+    this.ring.set(ring);
+    this.timer = setTimeout(() => this.clear(), ring.expiresAt - now);
   }
 
   private clear(): void {
@@ -286,22 +293,21 @@ export class CallRingService implements OnDestroy {
       this.awaitCaller(userId, client, event, expiresAt - now);
       return;
     }
-    this.clear();
     // An older ring still waiting for its caller would replace this one.
     this.bindings.get(userId)?.stopWaiting?.();
-    this.ring.set({
-      kind: 'rtc',
-      id,
-      roomId,
-      accountId: userId,
-      callerId: sender,
-      callerName: room?.getMember(sender)?.name ?? sender,
-      video: ringVideo(event.getContent()),
-      expiresAt,
-    });
-    this.timer = setTimeout(() => {
-      if (this.ring()?.id === id) this.clear();
-    }, expiresAt - now);
+    this.show(
+      {
+        kind: 'rtc',
+        id,
+        roomId,
+        accountId: userId,
+        callerId: sender,
+        callerName: room?.getMember(sender)?.name ?? sender,
+        video: ringVideo(event.getContent()),
+        expiresAt,
+      },
+      now,
+    );
     // Sticky memberships change, and expire, without a state event; the client does not
     // re-emit a room's sticky updates.
     const onSticky = guard(() => {
@@ -375,12 +381,13 @@ export class CallRingService implements OnDestroy {
     if (
       event.getSender() === userId ||
       client.getRoom(roomId)?.getJoinedMemberCount() !== 2 ||
-      typeof lifetime !== 'number' ||
-      !(event.getLocalAge() < lifetime)
+      typeof lifetime !== 'number'
     ) {
       return;
     }
+    // Kept even when too old to ring: a started runtime reports its call all the same.
     binding.calls.set(callId, { at, events: [event, ...buffered] });
+    if (ringEnd(now - event.getLocalAge(), lifetime, now) <= now) return;
     if (started) {
       this.listen(userId, binding, started);
       if (decryptedLate) this.feedLate(client, started, event, callId);
@@ -442,20 +449,28 @@ export class CallRingService implements OnDestroy {
     const invite = first?.getType() === CALL_INVITE_TYPE ? first : undefined;
     binding.calls.delete(call.callId);
     const lifetime = invite?.getContent()['lifetime'];
-    this.clear();
-    this.ring.set({
-      kind: 'legacy',
-      id: call.callId,
-      roomId: call.roomId,
-      accountId: userId,
-      callerId: caller.userId,
-      callerName: caller.name,
-      video: legacy.video(),
-      expiresAt:
-        (invite?.getTs() ?? Date.now()) +
-        (typeof lifetime === 'number' ? lifetime : LEGACY_LIFETIME_MS),
-      legacy,
-    });
+    const now = Date.now();
+    // The invite's age, as the SDK counts it: the homeserver's clock may differ from this one.
+    const expiresAt = ringEnd(
+      now - (invite?.getLocalAge() ?? 0),
+      typeof lifetime === 'number' ? lifetime : LEGACY_LIFETIME_MS,
+      now,
+    );
+    if (expiresAt <= now) return;
+    this.show(
+      {
+        kind: 'legacy',
+        id: call.callId,
+        roomId: call.roomId,
+        accountId: userId,
+        callerId: caller.userId,
+        callerName: caller.name,
+        video: legacy.video(),
+        expiresAt,
+        legacy,
+      },
+      now,
+    );
   }
 
   private isInCall(

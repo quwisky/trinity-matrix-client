@@ -34,7 +34,7 @@ interface Fake {
   failed?: boolean;
   clear?: boolean;
 }
-const ev = (f: Fake) => ({
+const ev = (f: Fake, receivedAt = Date.now()) => ({
   getType: () => f.type,
   getId: () => f.id,
   getSender: () => f.sender,
@@ -42,7 +42,7 @@ const ev = (f: Fake) => ({
   getStateKey: () => undefined,
   getContent: () => f.content,
   getTs: () => f.ts ?? NOW,
-  getLocalAge: () => f.age ?? 0,
+  getLocalAge: () => (f.age ?? 0) + Date.now() - receivedAt,
   isDecryptionFailure: () => f.failed === true,
   isEncrypted: () => !f.clear,
 });
@@ -582,7 +582,7 @@ describe('CallRingService', () => {
       } as never);
     });
 
-    const ringing = async () => {
+    const ringing = async (over: Partial<Fake> = {}) => {
       const c = clients['@me:hs'];
       live(c, { ...invite(), type: 'm.room.encrypted', content: {} });
       live(c, {
@@ -592,7 +592,7 @@ describe('CallRingService', () => {
         room: '!dm:hs',
         content: { call_id: 'c1' },
       });
-      c.emit('Event.decrypted', ev(invite()));
+      c.emit('Event.decrypted', ev(invite(over)));
       await vi.waitFor(() => expect(feed).toHaveBeenCalled());
       const call = fakeCall();
       incoming.next(call);
@@ -613,6 +613,42 @@ describe('CallRingService', () => {
       });
       const fed = feed.mock.calls[0][0] as { getId(): string }[];
       expect(fed.map((e) => e.getId())).toEqual(['$invite', '$cand']);
+    });
+
+    it('stops ringing after two minutes when the invite asks for longer', async () => {
+      const call = await ringing({
+        content: { call_id: 'c1', lifetime: 2_147_483_647, version: 1 },
+      });
+      vi.advanceTimersByTime(119_000);
+      expect(service.incomingRing()).not.toBeNull();
+      vi.advanceTimersByTime(1_000);
+      expect(service.incomingRing()).toBeNull();
+      expect(call.reject).not.toHaveBeenCalled();
+    });
+
+    it("rings for the full lifetime when the homeserver's clock is behind", async () => {
+      await ringing({ ts: NOW - 600_000 });
+      vi.advanceTimersByTime(59_000);
+      expect(service.incomingRing()).not.toBeNull();
+    });
+
+    it('does not ring for an old call a started runtime reports', () => {
+      vi.mocked(startedLegacyRuntime).mockReturnValue({
+        feed,
+        incoming,
+      } as never);
+      live(clients['@me:hs'], invite());
+      incoming.next(Object.assign(fakeCall(), { callId: 'other' }));
+      service.dismiss();
+      live(
+        clients['@me:hs'],
+        invite({
+          age: 3_600_000,
+          content: { call_id: 'c1', lifetime: 2_147_483_647 },
+        }),
+      );
+      incoming.next(fakeCall());
+      expect(service.incomingRing()).toBeNull();
     });
 
     it('stops ringing when the caller hangs up', async () => {
@@ -695,6 +731,10 @@ describe('CallRingService', () => {
 
     it.each([
       ['expired', { age: 60_000 }],
+      [
+        'older than any ring lasts',
+        { age: 120_000, content: { call_id: 'c1', lifetime: 600_000 } },
+      ],
       ['without a lifetime', { content: { call_id: 'c1' } }],
     ])('does not load the runtime for an invite %s', (_, over) => {
       live(clients['@me:hs'], invite(over));
