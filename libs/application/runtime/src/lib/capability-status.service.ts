@@ -14,6 +14,7 @@ import {
   isNativeIos,
 } from '@trinity/platform-native';
 import type { CapabilityRecoveryOutcome } from '@trinity/runtime/projection';
+import { initialOf } from '@trinity/util/matrix';
 import { take } from 'rxjs';
 import { ApplicationRuntimeService } from './application-runtime.service';
 import { AttentionNotices } from './attention-notices';
@@ -302,7 +303,7 @@ export class CapabilityStatusService {
             id: identity.userId,
             name: identity.displayName,
             avatarMxc: identity.avatarMxc,
-            initial: identity.displayName.trim().charAt(0).toUpperCase() || '?',
+            initial: initialOf(identity.displayName),
           }
         : null,
       recovery:

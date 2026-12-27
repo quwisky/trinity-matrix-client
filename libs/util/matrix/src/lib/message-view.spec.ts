@@ -12,6 +12,7 @@ import {
 import {
   UNDECRYPTABLE_BODY,
   collectMessageSenders,
+  initialOf,
   isDisplayableMessage,
   mapStatus,
   normalizeMediaPayload,
@@ -913,6 +914,18 @@ describe('replyPreview', () => {
       replyPreview(roomWith(), '$t', true, undefined, () => encryptedEdit)
         ?.mark,
     ).toBeNull();
+  });
+});
+
+describe('initialOf', () => {
+  it.each([
+    ['#general', 'G'],
+    ['@éva:hs', 'É'],
+    ['🎉 Party room', '🎉'],
+    ['𝔊othic', '𝔊'],
+    ['  ', '?'],
+  ])('of %s is %s', (name, initial) => {
+    expect(initialOf(name)).toBe(initial);
   });
 });
 

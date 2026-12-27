@@ -706,5 +706,6 @@ export function asEncryptedFile(value: unknown): EncryptedFileInfo | null {
 /** First visible character (sans leading sigil), uppercased, for fallback avatars. */
 export function initialOf(name: string): string {
   const stripped = name.replace(/^[#@!]+/, '').trim();
-  return (stripped[0] ?? '?').toUpperCase();
+  // By code point: an emoji is two UTF-16 units, and half of one draws as a broken character.
+  return (/^./u.exec(stripped)?.[0] ?? '?').toUpperCase();
 }
