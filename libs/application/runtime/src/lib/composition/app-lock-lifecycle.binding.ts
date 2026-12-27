@@ -306,6 +306,12 @@ export class AppLockLifecycleBinding {
         ) {
           this.appLock.lockNow();
         }
+        if (away) {
+          begin(
+            ended?.floorMs ?? 0,
+            ended?.since ?? systemUiSince ?? this.focusSeenAt,
+          );
+        }
         reveal?.unsubscribe();
         reveal = undefined;
         // The shell holds a window only while App lock is on and only after hiding it, so a
@@ -336,7 +342,9 @@ export class AppLockLifecycleBinding {
               this.visitEvents.next('away');
               return;
             case 'shown':
-              away = false;
+              // A desktop window shown again without the focus is still not in use.
+              away =
+                this.surface === 'desktop' && !this.window?.document.hasFocus();
               back(true);
               this.visitEvents.next('front');
               return;

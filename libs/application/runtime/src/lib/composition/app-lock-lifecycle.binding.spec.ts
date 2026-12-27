@@ -344,6 +344,31 @@ describe('AppLockLifecycleBinding', () => {
     });
   });
 
+  it('keeps counting time away when a window is shown again without the focus', () => {
+    const { lifecycle, lockNow, advance } = setup({ desktop: true });
+    const { seen, visits } = recordVisits();
+    setWindowFocus(false);
+    lifecycle.next({ kind: 'background' });
+    advance(30_000);
+    lifecycle.next({ kind: 'active' });
+    advance(29_000);
+    expect(lockNow).not.toHaveBeenCalled();
+    advance(1_000);
+    expect(lockNow).toHaveBeenCalledOnce();
+    expect(seen).toEqual(['away', 'away', 'front']);
+    visits.unsubscribe();
+  });
+
+  it('stops counting once a window shown without the focus gets it', () => {
+    const { lifecycle, lockNow, advance } = setup({ desktop: true });
+    setWindowFocus(false);
+    lifecycle.next({ kind: 'background' });
+    lifecycle.next({ kind: 'active' });
+    setWindowFocus(true);
+    advance(120_000);
+    expect(lockNow).not.toHaveBeenCalled();
+  });
+
   it('counts from the first moment away when a blurred window is then minimised', () => {
     const { lifecycle, lockNow, advance } = setup({ desktop: true });
     setWindowFocus(false);
