@@ -32,8 +32,6 @@ export interface NativePushActivation {
 /** Pusher `data` key carrying the owning account's {@link pushTag} (see docs-internal/maintenance/push-notifications.md).
  * The gateway must forward it from `devices[].data` into the push payload so a tap can switch account. */
 const ACCOUNT_DATA_KEY = 'trinity_user_id';
-/** The account's user id, set by the device's own renderer. The gateway never forwards this key. */
-const ACCOUNT_ID_KEY = 'trinity_account_id';
 /** Pusher `data` key choosing the gateway's render mode (see the gateway README). */
 const RENDER_DATA_KEY = 'trinity_render';
 /** Data-only on Android, mutable-content on iOS: the device fetches and renders the event. */
@@ -564,7 +562,6 @@ export class PushService {
       const value = data?.[key];
       return typeof value === 'string' ? value : null;
     };
-    const accountId = text(ACCOUNT_ID_KEY);
     const tag = text(ACCOUNT_DATA_KEY);
     const roomId = text('room_id');
     const eventId = text('event_id');
@@ -572,9 +569,7 @@ export class PushService {
       ...(roomId ? { roomId } : {}),
       ...(eventId && /^\$./.test(eventId) ? { eventId } : {}),
     };
-    if (accountId) return of({ accountId, ...destination });
     if (!tag) return of({});
-    // The device did not render this push, so nothing has looked its account up yet.
     return this.storage.snapshot().pipe(
       map(({ accounts }) => accounts.find((a) => pushTag(a) === tag)),
       catchError(() => of(undefined)),

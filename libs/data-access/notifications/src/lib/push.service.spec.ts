@@ -651,7 +651,7 @@ describe('PushService', () => {
     h.listeners['pushNotificationActionPerformed']({
       notification: {
         data: {
-          trinity_account_id: '@alt:hs',
+          trinity_user_id: 'tag-@alt:hs',
           room_id: '!r:hs',
           event_id: '$event',
         },
@@ -663,40 +663,43 @@ describe('PushService', () => {
     ]);
   });
 
-  it('finds the account of a push the device did not render by its tag alone', async () => {
+  it('finds the account of a push by its tag alone', async () => {
     const { svc, activations } = setup({ accounts: ['@me:hs', '@alt:hs'] });
     await firstValueFrom(svc.register());
 
-    for (const trinity_user_id of [
-      'tag-@alt:hs',
-      '@alt:hs',
-      'tag-@gone:hs',
-      undefined,
+    for (const account of [
+      { trinity_user_id: 'tag-@alt:hs' },
+      { trinity_user_id: 'tag-@alt:hs', trinity_account_id: '@me:hs' },
+      { trinity_user_id: '@alt:hs' },
+      { trinity_user_id: 'tag-@gone:hs' },
+      { trinity_account_id: '@alt:hs' },
+      {},
     ]) {
       h.listeners['pushNotificationActionPerformed']({
-        notification: { data: { trinity_user_id, room_id: '!r:hs' } },
+        notification: { data: { ...account, room_id: '!r:hs' } },
       });
     }
 
     expect(activations).toEqual([
       { accountId: '@alt:hs', roomId: '!r:hs' },
+      { accountId: '@alt:hs', roomId: '!r:hs' },
+      {},
       {},
       {},
       {},
     ]);
   });
 
-  // Only the session that opens it knows whether the account is starting, gone or live.
-  it('names the tagged account of each tap in the order they came, live or not', async () => {
-    const { svc, activations } = setup({ accounts: ['@me:hs'] });
+  it('names the tagged account of each tap in the order they came', async () => {
+    const { svc, activations } = setup({ accounts: ['@me:hs', '@other:hs'] });
     await firstValueFrom(svc.register());
 
-    for (const [trinity_account_id, room_id] of [
-      ['@other:hs', '!a:hs'],
-      ['@me:hs', '!b:hs'],
+    for (const [trinity_user_id, room_id] of [
+      ['tag-@other:hs', '!a:hs'],
+      ['tag-@me:hs', '!b:hs'],
     ]) {
       h.listeners['pushNotificationActionPerformed']({
-        notification: { data: { trinity_account_id, room_id } },
+        notification: { data: { trinity_user_id, room_id } },
       });
     }
 

@@ -19,23 +19,23 @@ class PushTapTest {
         assertEquals(
             mapOf(
                 "google.message_id" to "fcm-1",
-                "trinity_account_id" to "@a:hs",
+                "trinity_user_id" to "tag-a",
                 "room_id" to "!r:hs",
                 "event_id" to "\$e",
             ),
-            pushTapExtras(outcome, "fcm-1"),
+            pushTapExtras(outcome, "tag-a", "fcm-1"),
         )
     }
 
     @Test
     fun tapOfAPushWithoutAnAccountOnlyOpensTheApp() {
-        assertEquals(mapOf("google.message_id" to "fcm-1"), pushTapExtras(outcome.copy(accountId = null), "fcm-1"))
+        assertEquals(mapOf("google.message_id" to "fcm-1"), pushTapExtras(outcome.copy(accountId = null), "tag-a", "fcm-1"))
     }
 
     @Test
     fun tapStillCarriesAMessageIdWithoutOneFromFirebase() {
         // PushNotificationsPlugin.handleOnNewIntent ignores an intent without it.
-        assertEquals("\$e", pushTapExtras(outcome, null)["google.message_id"])
+        assertEquals("\$e", pushTapExtras(outcome, "tag-a", null)["google.message_id"])
     }
 
     @Test
