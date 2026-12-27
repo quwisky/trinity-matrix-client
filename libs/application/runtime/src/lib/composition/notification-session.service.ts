@@ -339,13 +339,14 @@ export class NotificationSessionService {
   }
 
   /**
-   * Emits once the person opens another view, or a page outside the rooms. What the start opens
+   * Emits once the person opens another view, a dialog over it, or a page outside the rooms. What the start opens
    * by itself (a restored view, the first navigation) and what an earlier tap opened don't count.
    */
   private openedElsewhere(): Observable<unknown> {
     return defer(() => {
       const current = untracked(this.navigation.view);
       return merge(
+        this.navigation.applicationSurfaceOpened,
         signalChanges(this.navigation.view, this.injector).pipe(
           filter(
             (view) =>

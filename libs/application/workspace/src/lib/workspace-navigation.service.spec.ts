@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { signal, type WritableSignal } from '@angular/core';
 import { liveConsumers } from '@trinity/testing';
 import { TestBed } from '@angular/core/testing';
 import { convertToParamMap } from '@angular/router';
@@ -288,8 +288,9 @@ describe('WorkspaceNavigationService', () => {
   });
 
   describe('a URL naming an Account that still restores after the start', () => {
-    const start = () =>
+    const start = (settingsOpen?: WritableSignal<boolean>) =>
       harness({
+        settingsOpen,
         routeAccountId: BOB,
         routeRoomId: ROOM,
         routeEventId: '$event',
@@ -326,6 +327,22 @@ describe('WorkspaceNavigationService', () => {
         roomId: ROOM,
       });
       expect(h.switchActiveAccount).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['is given up when Settings opens over the rooms meanwhile', false, 0],
+      ['still opens when Settings was open before', true, 1],
+    ])('%s', async (_name, openBefore, switches) => {
+      const settings = signal(openBefore);
+      const h = start(settings);
+      await settle();
+
+      settings.set(true);
+      await settle();
+      h.restoring.set(new Set());
+      await settle();
+
+      expect(h.switchActiveAccount).toHaveBeenCalledTimes(switches);
     });
 
     it('leaves the active Account usable when the Account fails to restore', async () => {

@@ -112,6 +112,7 @@ describe('NotificationSessionService', () => {
     const view = signal({});
     const committed = { inApp: false };
     const routes = new Subject<Event>();
+    const surfaceOpened = new Subject<unknown>();
     const live = signal(options.live ?? ['@me:hs']);
     const restoring = signal<ReadonlySet<string>>(new Set(options.restoring));
     const room = {
@@ -175,6 +176,7 @@ describe('NotificationSessionService', () => {
         MockProvider(WorkspaceNavigationService, {
           navigate: navigate as never,
           view: view as never,
+          applicationSurfaceOpened: surfaceOpened,
           get committedInApp() {
             return committed.inApp;
           },
@@ -227,6 +229,7 @@ describe('NotificationSessionService', () => {
       incident,
       commitView,
       routes,
+      surfaceOpened,
       bringForward,
       tap,
     };
@@ -533,6 +536,11 @@ describe('NotificationSessionService', () => {
       [
         'is dropped for a page outside the rooms',
         (h) => h.routes.next(new NavigationEnd(2, '/settings', '/settings')),
+        0,
+      ],
+      [
+        'is dropped for a dialog over the rooms',
+        (h) => h.surfaceOpened.next(null),
         0,
       ],
       [

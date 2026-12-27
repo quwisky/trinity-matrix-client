@@ -42,9 +42,13 @@ import {
   last,
   map,
   of,
+  pairwise,
+  startWith,
   switchMap,
   take,
+  takeUntil,
 } from 'rxjs';
+import { WorkspaceBackService } from './workspace-back.service';
 import { WorkspaceVisitHistoryService } from './workspace-visit-history.service';
 import {
   RECENT_WORKSPACE_SCOPE,
@@ -78,6 +82,7 @@ import type { WorkspacePanel } from './workspace-surface.models';
 @Injectable({ providedIn: 'root' })
 export class WorkspaceNavigationService {
   private readonly accounts = inject(AccountRuntimeService);
+  private readonly back = inject(WorkspaceBackService);
   private readonly workflow = inject(WorkspaceTransitionWorkflow);
   private readonly location = inject(WorkspaceLocationAdapter);
   private readonly conversations = inject(ConversationRuntime);
@@ -162,6 +167,25 @@ export class WorkspaceNavigationService {
     this.compact() ? this.view().pane : 'split',
   );
 
+  /**
+   * Emits when an application surface such as Settings opens over the rooms after subscribing.
+   * One already open doesn't count, nor does one that is a page of its own, as at a start there.
+   */
+  readonly applicationSurfaceOpened: Observable<unknown> = defer(() => {
+    const open = () => this.back.activeSurface()?.layer === 'application';
+    return signalChanges(open, this.injector).pipe(
+      startWith(untracked(open)),
+      pairwise(),
+      filter(
+        ([before, now]) =>
+          !before &&
+          now &&
+          this.location.current(this.accounts.activeAccountId()).kind ===
+            'workspace',
+      ),
+    );
+  });
+
   constructor() {
     this.location
       .changes(() => this.accounts.activeAccountId())
@@ -204,15 +228,18 @@ export class WorkspaceNavigationService {
 
   /**
    * Emits once the Account a URL names no longer restores after a start: a switch to it is
-   * refused until then. One that failed to restore has settled too.
+   * refused until then. One that failed to restore has settled too. Never, once a dialog opens
+   * over the rooms meanwhile: the account must not change under it.
    */
   private whenAccountRestored(
     location: WorkspaceLocation,
   ): Observable<unknown> {
     const accountId =
       location.kind === 'workspace' && location.parsed.destination?.accountId;
-    return accountId
-      ? this.whenFalse(() => this.accounts.restoringAccountIds().has(accountId))
+    if (!accountId) return of(null);
+    const restoring = () => this.accounts.restoringAccountIds().has(accountId);
+    return untracked(restoring)
+      ? this.whenFalse(restoring).pipe(takeUntil(this.applicationSurfaceOpened))
       : of(null);
   }
 

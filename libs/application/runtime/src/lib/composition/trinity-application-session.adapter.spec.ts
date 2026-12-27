@@ -252,6 +252,7 @@ function setup({
       MockProvider(WorkspaceNavigationService, {
         navigate: workspaceNavigate,
         view: signal({}) as never,
+        applicationSurfaceOpened: EMPTY,
         conversationOverList: conversationOverList.asReadonly(),
         panelOverRoom: panelOverRoom.asReadonly(),
         placement: placement.asReadonly(),

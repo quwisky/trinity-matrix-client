@@ -108,7 +108,7 @@ account opens only when there is a single one.
 
 A click on a web notification with no window left starts Trinity at a URL instead. Workspace waits
 for the account in it in the same way, on a reload or a shared address too, and gives up when the
-person opens something else meanwhile.
+person opens something else meanwhile, Settings over the rooms included.
 
 A room the account is only invited to can't be opened, so its tap shows the room list. When the
 cache does not hold the tapped room yet, the tap waits up to ten seconds for the first sync to tell.

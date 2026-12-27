@@ -40,6 +40,7 @@ import {
 import { vi } from 'vitest';
 import { encodeRoomSegment } from '@trinity/util/matrix';
 import { WorkspaceNavigationService } from './workspace-navigation.service';
+import { WorkspaceBackService } from './workspace-back.service';
 import { WorkspaceTransitionWorkflow } from './workspace-transition.workflow';
 import { WorkspaceLocationAdapter } from './workspace-location.adapter';
 import { parseWorkspaceUrl, workspaceUrlOf } from './workspace-url';
@@ -70,6 +71,8 @@ export interface HarnessOptions {
   readonly synced?: readonly string[];
   /** Inactive Accounts still restoring after the start: a switch to one is refused. */
   readonly restoring?: readonly string[];
+  /** Whether Settings is open as a dialog over the rooms. */
+  readonly settingsOpen?: WritableSignal<boolean>;
   /** Whether the device shows the Inbox; on unless named. */
   readonly inboxShown?: boolean;
 }
@@ -329,6 +332,13 @@ export function harness(options: HarnessOptions = {}) {
           ]
         : []),
     ],
+  });
+  TestBed.inject(WorkspaceBackService).register({
+    surface: () =>
+      options.settingsOpen?.()
+        ? { layer: 'application', surface: { kind: 'settings', section: null } }
+        : null,
+    dismiss: () => of('dismissed'),
   });
   const service = TestBed.inject(WorkspaceNavigationService);
   TestBed.tick();
