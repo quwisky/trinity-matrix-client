@@ -2,6 +2,7 @@ import { ErrorHandler, Injectable, Injector, inject } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import {
   ClientEvent,
+  Direction,
   EventType,
   KnownMembership,
   SyncState,
@@ -19,8 +20,10 @@ import {
   concatWith,
   defer,
   finalize,
+  from,
   ignoreElements,
   merge,
+  of,
   switchMap,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -57,6 +60,10 @@ const REFILL_PAGE = 30;
  * Not bounded: a focused room whose view is scrolled back keeps what it holds until the view
  * returns to the newest messages, its handle retires or the app restarts. A trim also keeps the
  * event the composer replies to or edits, and everything after it.
+ *
+ * shortcut: under sliding sync a room is only cut where a page of history was fetched, so one
+ * that just receives live events keeps them all; record each response's `prev_batch` as a cut
+ * when sliding sync becomes the default.
  */
 @Injectable({ providedIn: 'root' })
 export class LiveTimelineTrimmer {
@@ -93,31 +100,48 @@ export class LiveTimelineTrimmer {
       if (room.getMyMembership() !== KnownMembership.Join) continue;
       const held = this.conversations.holds(accountId, room.roomId);
       if (!held && !userIds.some((userId) => room.getMember(userId))) continue;
-      try {
-        const depth = room.getLiveTimeline().getEvents().length;
-        const counted = heldEventIds(room);
-        rewindLiveTimeline(room, syncToken);
-        const release = holdUnreadCounts(client, room, counted);
-        const refill = held
-          ? this.conversations.refillHeld(accountId, room.roomId, depth)
-          : defer(() => scrollbackLive(client, room, REFILL_PAGE));
-        refills.add(
-          refill
-            .pipe(
-              // A failed page still waits for the pages before it to decrypt.
-              catchError((error: unknown) => {
-                this.errors.handleError(error);
-                return EMPTY;
-              }),
-              concatWith(defer(() => decrypted(room))),
-              finalize(release),
-            )
-            .subscribe(),
-        );
-      } catch (error: unknown) {
-        this.errors.handleError(error);
-      }
+      const position = this.matrix.slidingSyncFor(accountId)
+        ? historyEnd(client, room)
+        : of(syncToken);
+      refills.add(
+        position
+          .pipe(
+            switchMap((start) =>
+              this.rewindRoom(client, accountId, room, start),
+            ),
+            catchError((error: unknown) => {
+              this.errors.handleError(error);
+              return EMPTY;
+            }),
+          )
+          .subscribe(),
+      );
     }
+  }
+
+  /** Empties the room's live timeline and pages it back in from `token`. */
+  private rewindRoom(
+    client: MatrixClient,
+    accountId: string,
+    room: Room,
+    token: string,
+  ): Observable<unknown> {
+    const depth = room.getLiveTimeline().getEvents().length;
+    const counted = heldEventIds(room);
+    rewindLiveTimeline(room, token);
+    const release = holdUnreadCounts(client, room, counted);
+    const refill = this.conversations.holds(accountId, room.roomId)
+      ? this.conversations.refillHeld(accountId, room.roomId, depth)
+      : defer(() => scrollbackLive(client, room, REFILL_PAGE));
+    return refill.pipe(
+      // A failed page still waits for the pages before it to decrypt.
+      catchError((error: unknown) => {
+        this.errors.handleError(error);
+        return EMPTY;
+      }),
+      concatWith(defer(() => decrypted(room))),
+      finalize(release),
+    );
   }
 
   private bound(accountId: string): Observable<never> {
@@ -168,6 +192,8 @@ export class LiveTimelineTrimmer {
           data?: SyncStateData,
         ): void => {
           const token = data?.nextSyncToken;
+          // Sliding sync reports its connection's position, which `/messages` does not accept.
+          const pagesBack = !this.matrix.slidingSyncFor(accountId);
           if (
             !token ||
             (state !== SyncState.Syncing && state !== SyncState.Prepared)
@@ -183,7 +209,7 @@ export class LiveTimelineTrimmer {
             try {
               const timeline = room.getLiveTimeline();
               if (sameAs(seen.get(timeline), timeline)) continue;
-              noteSyncPosition(room, token);
+              if (pagesBack) noteSyncPosition(room, token);
               if (!this.conversations.holds(accountId, room.roomId)) {
                 if (timeline.getEvents().length > TRIM_HIGH_WATER) {
                   trimLiveTimeline(room, accountId);
@@ -225,6 +251,26 @@ export class LiveTimelineTrimmer {
       });
     });
   }
+}
+
+/** A token that pages back from everything the room holds now. */
+function historyEnd(client: MatrixClient, room: Room): Observable<string> {
+  return defer(() => {
+    const before = room.getLiveTimeline();
+    const mark = markOf(before);
+    return from(
+      client.createMessagesRequest(room.roomId, null, 1, Direction.Backward),
+    ).pipe(
+      switchMap(({ start }) => {
+        // A message that came meanwhile may lie after the token, so nothing would bring it back.
+        const now = room.getLiveTimeline();
+        if (now !== before || !sameAs(mark, now)) {
+          return historyEnd(client, room);
+        }
+        return typeof start === 'string' ? of(start) : EMPTY;
+      }),
+    );
+  });
 }
 
 function ignoredIn(event: MatrixEvent): Set<string> {

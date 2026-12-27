@@ -35,8 +35,11 @@ function message(roomId: string, n: number): MatrixEvent {
   });
 }
 
-/** A real SDK client whose rooms receive events in syncs of ten, as `/sync` would deliver. */
-function setup() {
+/**
+ * A real SDK client whose rooms receive events in syncs of ten, as `/sync` would deliver.
+ * Under sliding sync the SDK reports the connection's position as the sync token.
+ */
+function setup({ sliding = false } = {}) {
   const client = createClient({
     baseUrl: 'https://hs',
     userId: ALICE,
@@ -66,6 +69,7 @@ function setup() {
         useValue: {
           accountIds: accountIds.asReadonly(),
           clientFor: (id: string) => live.get(id) ?? null,
+          slidingSyncFor: () => (sliding ? {} : null),
         },
       },
       {
@@ -95,7 +99,9 @@ function setup() {
     }
     received += 10;
     target.emit(ClientEvent.Sync, SyncState.Syncing, SyncState.Syncing, {
-      nextSyncToken: `s${received}`,
+      nextSyncToken: sliding
+        ? `${received}/s${received}_1_2_3`
+        : `s${received}`,
     });
   };
   const loaded = (roomId: string) =>
@@ -138,6 +144,19 @@ describe('LiveTimelineTrimmer', () => {
     expect(loaded('!busy:hs')).toBeGreaterThanOrEqual(TRIM_KEEP);
     expect(loaded('!open:hs')).toBe(1000);
     expect(loaded('!quiet:hs')).toBe(0);
+    running.unsubscribe();
+  });
+
+  it('never cuts a room at a sliding sync position, which cannot page back', async () => {
+    const { client, trimmer, accountIds, sync } = setup({ sliding: true });
+    const running = trimmer.run().subscribe();
+    accountIds.set([ALICE]);
+    TestBed.tick();
+
+    for (let i = 0; i < 30; i++) await sync();
+
+    const timeline = client.getRoom('!busy:hs')!.getLiveTimeline();
+    expect(timeline.getPaginationToken(Direction.Backward)).toBe('start');
     running.unsubscribe();
   });
 
@@ -309,8 +328,8 @@ describe('LiveTimelineTrimmer', () => {
         },
       });
 
-    function started() {
-      const context = setup();
+    function started(options?: { sliding: boolean }) {
+      const context = setup(options);
       const { client, trimmer, accountIds } = context;
       const busy = client.getRoom('!busy:hs')!;
       busy.currentState.setStateEvents([
@@ -366,6 +385,69 @@ describe('LiveTimelineTrimmer', () => {
       await sync();
       expect(page).toHaveBeenCalledOnce();
       expect(refillHeld).toHaveBeenCalledOnce();
+      running.unsubscribe();
+    });
+
+    it('pages a sliding sync room back from a history position the server gave', async () => {
+      const { client, held, page, running, sync, loaded } = started({
+        sliding: true,
+      });
+      held.clear();
+      await sync();
+      page.mockResolvedValue({ chunk: [], start: 't20' });
+      client.emit(ClientEvent.AccountData, ignoring(), ignoring(MALLORY));
+
+      await sync();
+      await vi.waitFor(() => expect(page).toHaveBeenCalledTimes(2));
+
+      expect(page.mock.calls).toEqual([
+        ['!busy:hs', null, 1, Direction.Backward],
+        ['!busy:hs', 't20', 30, Direction.Backward],
+      ]);
+      expect(loaded('!busy:hs')).toBe(0);
+      running.unsubscribe();
+    });
+
+    it('asks for the position again when a message arrives meanwhile', async () => {
+      const { client, held, page, running, sync } = started({ sliding: true });
+      held.clear();
+      await sync();
+      let answer!: (response: { chunk: []; start: string }) => void;
+      page
+        .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+        .mockResolvedValue({ chunk: [], start: 't30' });
+      client.emit(ClientEvent.AccountData, ignoring(), ignoring(MALLORY));
+      await sync();
+
+      await sync();
+      answer({ chunk: [], start: 't20' });
+      await vi.waitFor(() => expect(page).toHaveBeenCalledTimes(3));
+
+      expect(page.mock.calls[2]).toEqual([
+        '!busy:hs',
+        't30',
+        30,
+        Direction.Backward,
+      ]);
+      running.unsubscribe();
+    });
+
+    it('leaves a sliding sync room as it is when its position cannot be read', async () => {
+      const { client, errors, held, page, running, sync, loaded } = started({
+        sliding: true,
+      });
+      held.clear();
+      await sync();
+      const failure = new Error('offline');
+      page.mockRejectedValue(failure);
+      client.emit(ClientEvent.AccountData, ignoring(), ignoring(MALLORY));
+
+      await sync();
+      await vi.waitFor(() =>
+        expect(errors.handleError).toHaveBeenCalledExactlyOnceWith(failure),
+      );
+
+      expect(loaded('!busy:hs')).toBe(20);
       running.unsubscribe();
     });
 
