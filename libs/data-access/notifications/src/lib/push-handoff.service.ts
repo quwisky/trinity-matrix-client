@@ -208,6 +208,21 @@ export class PushHandoffService {
     });
   }
 
+  /**
+   * Cold. Record accounts' unread counts for the app icon badge a push sets, queued after earlier
+   * writes. An account that is signing out is left out. Best effort: never errors.
+   */
+  writeUnread(counts: ReadonlyMap<string, number>): Observable<void> {
+    return defer(() => {
+      const accounts = [...counts]
+        .filter(([userId]) => !this.retired.has(userId))
+        .map(([userId, count]) => ({ userId, count }));
+      return this.bridge.available && accounts.length > 0
+        ? from(this.schedule(() => this.bridge.setUnread(accounts)))
+        : of(void 0);
+    }).pipe(catchError(() => of(void 0)));
+  }
+
   /** Cold. Remove every delivered Trinity notification, queued after earlier writes. */
   clearDelivered(): Observable<void> {
     return defer(() =>

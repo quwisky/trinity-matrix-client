@@ -530,6 +530,16 @@ export class MatrixClientService {
   }
 
   /**
+   * Whether `userId`'s rooms are as its homeserver last sent them: not from before its first sync,
+   * nor from before the app was suspended.
+   */
+  roomsCurrent(userId: string): boolean {
+    this._accountIds();
+    const account = this.clients.get(userId);
+    return !!account && account.serverSynced() && !account.catchingUp();
+  }
+
+  /**
    * Whether `userId`'s live client has prepared its rooms at least once: from the sync it
    * replays from its IndexedDB cache, or from its homeserver. False while the client is
    * still loading even its cache, and when no client is live for the account. Unlike

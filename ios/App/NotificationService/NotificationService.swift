@@ -7,9 +7,10 @@ import UserNotifications
 /// sender and the message text, read through the push handoff store the app keeps, refreshing an
 /// OAuth account's token when it has expired or is rejected. An encrypted message shows its text
 /// when the account's native crypto store holds its key, or gets it from the to-device messages
-/// one sync returns. It edits a copy of the delivered content, so the gateway's badge stays, and
-/// adds the account under `pushAccountKey`, which `PushHandoff` reads to clear notifications. Each
-/// request has its own delivery, since iOS may hand one instance overlapping requests. Logs nothing.
+/// one sync returns. It edits a copy of the delivered content: the badge, which the gateway sends
+/// as one account's count, becomes the total of all accounts, and the account is added under
+/// `pushAccountKey`, which `PushHandoff` reads to clear notifications. Each request has its own
+/// delivery, since iOS may hand one instance overlapping requests. Logs nothing.
 final class NotificationService: UNNotificationServiceExtension {
     private let deliveries = PushDeliveries<UNMutableNotificationContent>()
 
@@ -24,6 +25,10 @@ final class NotificationService: UNNotificationServiceExtension {
         let store = PushHandoffStore.fromMainBundle()
         let payload = PushPayload(userInfo: request.content.userInfo, store: store)
         content.userInfo[pushAccountKey] = payload?.accountId
+        if let store {
+            content.badge = store.badge(after: content.badge?.intValue, for: payload?.accountId)
+                .map { NSNumber(value: $0) }
+        }
         let present: (UNMutableNotificationContent) -> Void =
             PushRenderRules.presenting(store: store, handler: contentHandler)
         guard PushRenderRules.rendersMessage(store: store),

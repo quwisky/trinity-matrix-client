@@ -9,7 +9,8 @@ import UserNotifications
 /**
  * Writes the push handoff store the NotificationService extension reads: each account's
  * homeserver, sound choice and, for a password account, access token (with its expiry, when it
- * has one), the device ID of its native crypto store when it has one, and its room names; an
+ * has one), the device ID of its native crypto store when it has one, its room names and its
+ * unread count; an
  * OAuth account's token lives in the token vault.
  * PushHandoffService in data-access/notifications is the only caller of those (debug
  * builds add renderProbe for the e2e suite), and it also holds background run time through it
@@ -34,6 +35,7 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
         var methods: [CAPPluginMethod] = [
             CAPPluginMethod(name: "setAccount", returnType: CAPPluginReturnPromise),
             CAPPluginMethod(name: "setRooms", returnType: CAPPluginReturnPromise),
+            CAPPluginMethod(name: "setUnread", returnType: CAPPluginReturnPromise),
             CAPPluginMethod(name: "removeAccount", returnType: CAPPluginReturnPromise),
             CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
             CAPPluginMethod(name: "clearRoom", returnType: CAPPluginReturnPromise),
@@ -157,6 +159,31 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve()
         } catch {
             call.reject("Could not store the push rooms")
+        }
+    }
+
+    /// The accounts' unread counts as the app knows them, for the extension to add up. The app's
+    /// own badge is the Badge plugin's.
+    @objc func setUnread(_ call: CAPPluginCall) {
+        guard let store else {
+            call.reject("Push handoff storage is unavailable")
+            return
+        }
+        guard let accounts = call.getArray("accounts", JSObject.self) else {
+            call.reject("Must provide accounts")
+            return
+        }
+        do {
+            for account in accounts {
+                guard let userId = account["userId"] as? String, let count = account["count"] as? Int else {
+                    call.reject("Accounts must carry userId and count")
+                    return
+                }
+                try store.setUnread(count, for: userId)
+            }
+            call.resolve()
+        } catch {
+            call.reject("Could not store the unread counts")
         }
     }
 

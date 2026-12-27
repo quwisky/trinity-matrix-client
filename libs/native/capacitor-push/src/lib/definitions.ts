@@ -38,6 +38,12 @@ export interface PushHandoffRoom {
   readonly encrypted: boolean;
 }
 
+/** One account's part of the app icon badge. */
+export interface PushHandoffUnread {
+  readonly userId: string;
+  readonly count: number;
+}
+
 /** Background run time the OS granted, and whether a token refresh begun now can be saved. */
 export interface BackgroundWork {
   /** What to pass to `endBackgroundWork`. */
@@ -64,6 +70,11 @@ export interface PushHandoffPlugin {
     userId: string;
     rooms: PushHandoffRoom[];
   }): Promise<void>;
+  /**
+   * Records the given accounts' unread counts; accounts not listed keep theirs. iOS only: its
+   * extension shows their sum on the app icon. Android does nothing.
+   */
+  setUnread(options: { accounts: PushHandoffUnread[] }): Promise<void>;
   removeAccount(options: { userId: string }): Promise<void>;
   clear(): Promise<void>;
   /** Removes the account's delivered notifications for one room. */

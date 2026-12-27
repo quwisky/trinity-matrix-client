@@ -492,7 +492,7 @@ target, the manifest `tools:node="remove"` of the push plugin's `MessagingServic
 app-owned `push_notification_appearance.xml` notification icon and accent.
 
 **Push handoff store.** `PushHandoffService` (data-access/notifications) keeps a native
-store current through the `PushHandoff` plugin (`setAccount`, `setRooms`, `removeAccount`,
+store current through the `PushHandoff` plugin (`setAccount`, `setRooms`, `setUnread`, `removeAccount`,
 `clear`, `clearRoom`, `setNotificationText`, `clearDelivered`). Per signed-in account it holds
 the homeserver URL, the access token (rewritten when the SDK refreshes it; an OAuth account's lives in the token vault instead, below), the token's expiry when the account signed in through
 OAuth 2.0 and its server gave the token a lifetime (MAS defaults to five minutes;
@@ -768,6 +768,24 @@ before the return, the account's pusher carries the token, and the rules notify 
 as it arrived. An encrypted message is judged on its ciphertext, as the server judged it, so a
 mention only the device can read still notifies. A push that never arrived leaves only the
 unread badge.
+
+**The app icon badge on iOS** is the total of all accounts. While the app runs,
+`BadgeCoordinator` sets it from `UnreadAggregatorService` through the Badge plugin. A push's
+`aps.badge` and `unread` hold only `counts.unread` of the account it was for, so the extension
+keeps each account's last count in the App Group (`push-handoff/unread`, a file each) and shows
+their sum (`PushHandoffStore.badge`). A push without a count, or of an account it can't find,
+leaves the icon and the counts as they are. `NotificationSessionService` writes the app's own
+counts with `PushHandoff.setUnread` on each change, once an account has caught up after a start
+or a resume, and as the app leaves; `BadgeCoordinator` then sets the total again too. Removing an
+account removes its count, and one that must sign in again counts as 0. Android's renderer sets
+no badge. Two limits:
+
+- A push for a count that only changed (a room read on another device) has no alert, so iOS
+  applies its badge without running the extension: the icon shows that one account's count until
+  the next message or until Trinity is opened. Only the gateway can change that.
+- The homeserver decides what `counts.unread` counts. Synapse counts rooms unless
+  `push.group_unread_count_by_room` is off, while the app counts messages, so a push can lower
+  the total until Trinity is opened.
 
 **Opening a room** clears that account's delivered notifications for it:
 `NotificationSessionService` calls `PushHandoff.clearRoom` once each time a room becomes the

@@ -201,7 +201,7 @@ public final class AppGroupTokenLease: TokenLease {
     /// A taker killed between writing its candidate and claiming leaves it. One that old can't be
     /// in use: no take lasts longer than a lease. The wall clock is enough for tidying.
     private func removeOrphanedCandidates(_ account: String) {
-        let prefix = Self.hash(account) + ".lease."
+        let prefix = accountHash(account) + ".lease."
         let cutoff = Date().addingTimeInterval(-TokenBudgets.longestLifetime)
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         for name in names where name.hasPrefix(prefix) {
@@ -215,7 +215,7 @@ public final class AppGroupTokenLease: TokenLease {
 
     /// The account's lease numbers, empty when there are none; nil when the directory can't be listed.
     private func generations(_ account: String) -> [UInt64]? {
-        let prefix = Self.hash(account) + "."
+        let prefix = accountHash(account) + "."
         let names: [String]
         do {
             names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
@@ -231,7 +231,7 @@ public final class AppGroupTokenLease: TokenLease {
     }
 
     private func writeCandidate(_ body: Body, for account: String) -> Candidate? {
-        let url = directory.appendingPathComponent(Self.hash(account) + ".lease." + UUID().uuidString)
+        let url = directory.appendingPathComponent(accountHash(account) + ".lease." + UUID().uuidString)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             var excluded = directory
@@ -274,10 +274,11 @@ public final class AppGroupTokenLease: TokenLease {
     }
 
     private func leaseURL(_ account: String, _ generation: UInt64) -> URL {
-        directory.appendingPathComponent("\(Self.hash(account)).\(generation).lease")
+        directory.appendingPathComponent("\(accountHash(account)).\(generation).lease")
     }
+}
 
-    private static func hash(_ account: String) -> String {
-        SHA256.hash(data: Data(account.utf8)).map { String(format: "%02x", $0) }.joined()
-    }
+/// Names an account's file: a user ID can be too long for one and holds characters it can't.
+func accountHash(_ account: String) -> String {
+    SHA256.hash(data: Data(account.utf8)).map { String(format: "%02x", $0) }.joined()
 }

@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **87 Nx projects** and **381 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **382 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -129,7 +129,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | Nx project                          | Root                                     | Architecture metadata                           | Direct dependencies |
 | ----------------------------------- | ---------------------------------------- | ----------------------------------------------- | ------------------: |
 | `application-appearance`            | `libs/application/appearance`            | role:application; capability:design-system      |                   5 |
-| `application-badge`                 | `libs/application/badge`                 | role:application; capability:badge              |                   2 |
+| `application-badge`                 | `libs/application/badge`                 | role:application; capability:badge              |                   3 |
 | `application-runtime`               | `libs/application/runtime`               | role:application; capability:runtime            |                  33 |
 | `application-search`                | `libs/application/search`                | role:application; capability:search             |                   5 |
 | `application-workspace`             | `libs/application/workspace`             | role:application; capability:workspace          |                   9 |

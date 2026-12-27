@@ -20,6 +20,7 @@ import {
   type NativePushLifetimeEvent,
   type NotificationRuntimeEvent,
 } from '@trinity/data-access/notifications';
+import { UnreadAggregatorService } from '@trinity/data-access/room-library';
 import { ConversationRuntime } from '@trinity/data-access/timeline';
 import { HostLifecycleService } from '@trinity/runtime/host';
 import { MockProvider } from 'ng-mocks';
@@ -120,6 +121,12 @@ describe('NotificationSessionService', () => {
         options.membership === undefined ? 'join' : options.membership,
     };
     const serverSynced = signal(false);
+    const current = signal<ReadonlySet<string>>(new Set());
+    const softLoggedOut = signal<readonly string[]>([]);
+    const unread = signal<ReadonlyMap<string, number>>(new Map());
+    const writeUnread = vi.fn(
+      (_counts: ReadonlyMap<string, number>): Observable<void> => of(void 0),
+    );
     const focused = signal<FocusedConversation | null>(null);
     const navigate = vi.fn((_intent: unknown) =>
       of({ kind: 'ready' as const }),
@@ -150,6 +157,8 @@ describe('NotificationSessionService', () => {
                 } as never)
               : null,
           serverSynced: () => serverSynced(),
+          roomsCurrent: (id) => current().has(id),
+          softLoggedOut: softLoggedOut.asReadonly(),
         }),
         MockProvider(AccountRuntimeService, {
           restoringAccountIds: restoring,
@@ -164,8 +173,12 @@ describe('NotificationSessionService', () => {
           refreshBeforeBackground,
           adoptOnResume,
           writeNotificationText,
+          writeUnread,
           clearDelivered,
           notificationTextLost: options.notificationTextLost ?? EMPTY,
+        }),
+        MockProvider(UnreadAggregatorService, {
+          unreadByAccount: unread.asReadonly(),
         }),
         MockProvider(ConversationRuntime, {
           focused: focused.asReadonly() as never,
@@ -218,6 +231,10 @@ describe('NotificationSessionService', () => {
       lifetime,
       appLock,
       writeNotificationText,
+      current,
+      softLoggedOut,
+      unread,
+      writeUnread,
       clearDelivered,
       notifications,
       pushes,
@@ -234,6 +251,58 @@ describe('NotificationSessionService', () => {
       tap,
     };
   }
+
+  describe('the unread count mirror', () => {
+    const last = (h: ReturnType<typeof setup>) =>
+      Object.fromEntries(h.writeUnread.mock.lastCall?.[0] ?? []);
+
+    it('writes the count of each account once its rooms are current', () => {
+      const h = setup();
+      h.unread.set(
+        new Map([
+          ['@me:hs', 3],
+          ['@b:hs', 1],
+        ]),
+      );
+      TestBed.tick();
+      expect(last(h)).toEqual({});
+
+      h.current.set(new Set(['@me:hs']));
+      TestBed.tick();
+      expect(last(h)).toEqual({ '@me:hs': 3 });
+
+      h.current.set(new Set(['@me:hs', '@b:hs']));
+      TestBed.tick();
+      expect(last(h)).toEqual({ '@me:hs': 3, '@b:hs': 1 });
+    });
+
+    it('corrects an unchanged count after a resume and as the app leaves', () => {
+      const h = setup();
+      h.unread.set(new Map([['@me:hs', 3]]));
+      h.current.set(new Set(['@me:hs']));
+      TestBed.tick();
+
+      h.current.set(new Set());
+      TestBed.tick();
+      h.lifecycle.next({ kind: 'background' });
+      expect(last(h)).toEqual({});
+
+      h.current.set(new Set(['@me:hs']));
+      TestBed.tick();
+      expect(last(h)).toEqual({ '@me:hs': 3 });
+
+      h.writeUnread.mockClear();
+      h.lifecycle.next({ kind: 'background' });
+      expect(last(h)).toEqual({ '@me:hs': 3 });
+    });
+
+    it('counts nothing for an account that must sign in again', () => {
+      const h = setup();
+      h.softLoggedOut.set(['@me:hs']);
+      TestBed.tick();
+      expect(last(h)).toEqual({ '@me:hs': 0 });
+    });
+  });
 
   describe('the notification text mirror', () => {
     it('mirrors the notification text and clears notifications only when it gets more private', () => {

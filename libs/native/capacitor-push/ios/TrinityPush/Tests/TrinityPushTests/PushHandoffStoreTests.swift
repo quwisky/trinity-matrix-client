@@ -127,6 +127,50 @@ final class PushHandoffStoreTests: XCTestCase {
         XCTAssertNil(store.room("@u:hs", "!a:hs"))
     }
 
+    func testAPushAddsItsAccountsCountToTheLastCountOfTheOthers() throws {
+        let accounts = ["@a:hs", "@b:hs", "@new:hs"]
+        try store.setUnread(3, for: "@a:hs")
+        try store.setUnread(2, for: "@b:hs")
+
+        XCTAssertEqual(store.badge(after: 1, for: "@b:hs", among: accounts), 4)
+        XCTAssertEqual(store.badge(after: 0, for: "@a:hs", among: accounts), 1)
+        XCTAssertEqual(store.badge(after: 5, for: "@new:hs", among: accounts), 6)
+        XCTAssertEqual(store.badge(after: 0, for: "@b:hs", among: ["@b:hs"]), 0)
+    }
+
+    func testAPushOfAnUnknownAccountOrWithoutACountLeavesTheBadgeAndTheCounts() throws {
+        let accounts = ["@a:hs", "@b:hs"]
+        try store.setUnread(3, for: "@a:hs")
+
+        XCTAssertNil(store.badge(after: 9, for: nil, among: accounts))
+        XCTAssertNil(store.badge(after: 9, for: "@gone:hs", among: accounts))
+        XCTAssertNil(store.badge(after: nil, for: "@a:hs", among: accounts))
+
+        XCTAssertEqual(store.badge(after: 1, for: "@b:hs", among: accounts), 4)
+    }
+
+    func testARemovedAccountsCountIsGone() throws {
+        try store.setUnread(3, for: "@a:hs")
+        try store.setUnread(2, for: "@b:hs")
+
+        _ = try? store.removeAccount("@a:hs")
+        XCTAssertEqual(store.badge(after: 2, for: "@b:hs", among: ["@a:hs", "@b:hs"]), 2)
+
+        _ = try? store.clear()
+        XCTAssertEqual(store.badge(after: 1, for: "@a:hs", among: ["@a:hs", "@b:hs"]), 1)
+    }
+
+    func testACountOutOfRangeOrADamagedOneCannotBreakTheSum() throws {
+        let accounts = ["@a:hs", "@b:hs"]
+        try store.setUnread(Int.max, for: "@a:hs")
+        XCTAssertEqual(store.badge(after: Int.max, for: "@b:hs", among: accounts), 2 * Int(Int32.max))
+        XCTAssertEqual(store.badge(after: -4, for: "@b:hs", among: accounts), Int(Int32.max))
+
+        let file = container.appendingPathComponent("push-handoff/unread/\(accountHash("@a:hs"))")
+        try Data("not a number".utf8).write(to: file)
+        XCTAssertEqual(store.badge(after: 1, for: "@b:hs", among: accounts), 1)
+    }
+
     func testAnAccountThatWasNeverStoredReadsAsNoAccount() {
         XCTAssertNil(store.account("@never-stored:hs"))
     }

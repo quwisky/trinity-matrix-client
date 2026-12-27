@@ -11,6 +11,7 @@ import {
   type PushHandoffNotificationText,
   type PushHandoffPlugin,
   type PushHandoffRoom,
+  type PushHandoffUnread,
 } from './definitions';
 
 const pushHandoff = registerPlugin<PushHandoffPlugin>(PUSH_HANDOFF_PLUGIN_NAME);
@@ -46,7 +47,16 @@ export class PushHandoffBridge {
     );
   }
 
-  /** Cold. Deletes one account and its rooms. */
+  /** Cold. Records accounts' unread counts, for the app icon badge a push sets on iOS. */
+  setUnread(accounts: readonly PushHandoffUnread[]): Observable<void> {
+    return this.call(() =>
+      pushHandoff.setUnread({
+        accounts: accounts.map((account) => ({ ...account })),
+      }),
+    );
+  }
+
+  /** Cold. Deletes one account, its rooms and its unread count. */
   removeAccount(userId: string): Observable<void> {
     return this.call(() => pushHandoff.removeAccount({ userId }));
   }

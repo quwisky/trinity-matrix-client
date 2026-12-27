@@ -1,4 +1,11 @@
-import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
+import {
+  Injectable,
+  Injector,
+  computed,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { TrnToastService } from '@trinity/components/overlay';
@@ -18,6 +25,7 @@ import {
   type NotificationRuntimeEvent,
   type NotificationTextMode,
 } from '@trinity/data-access/notifications';
+import { UnreadAggregatorService } from '@trinity/data-access/room-library';
 import { ConversationRuntime } from '@trinity/data-access/timeline';
 import { HostLifecycleService } from '@trinity/runtime/host';
 import {
@@ -70,6 +78,7 @@ export class NotificationSessionService {
   private readonly push = inject(NativePushLifetime);
   private readonly handoff = inject(PushHandoffService);
   private readonly webPush = inject(WebPushService);
+  private readonly unread = inject(UnreadAggregatorService);
   private readonly conversations = inject(ConversationRuntime);
   private readonly lifecycle = inject(HostLifecycleService);
   private readonly navigation = inject(WorkspaceNavigationService);
@@ -98,6 +107,35 @@ export class NotificationSessionService {
       this.clearOpenedRooms(),
       this.clearResumedRoom(),
       this.mirrorNotificationText(),
+      this.mirrorUnread(),
+    );
+  }
+
+  /**
+   * Give the push renderers each account's unread count: on each change, once an account has
+   * caught up after a start or a resume, and as the app leaves, since a push that came while it
+   * was in front left the homeserver's count. Counts older than that are never written: a push may
+   * have brought a newer one. An account that must sign in again counts for nothing, as in the
+   * app's own badge.
+   */
+  private mirrorUnread(): Observable<never> {
+    const counts = computed(
+      () =>
+        new Map([
+          ...this.matrix.softLoggedOut().map((id) => [id, 0] as const),
+          ...[...this.unread.unreadByAccount()].filter(([id]) =>
+            this.matrix.roomsCurrent(id),
+          ),
+        ]),
+    );
+    return merge(
+      signalChanges(counts, this.injector),
+      this.lifecycle.events.pipe(
+        filter((event) => event.kind === 'background'),
+      ),
+    ).pipe(
+      concatMap(() => this.handoff.writeUnread(untracked(counts))),
+      ignoreElements(),
     );
   }
 
