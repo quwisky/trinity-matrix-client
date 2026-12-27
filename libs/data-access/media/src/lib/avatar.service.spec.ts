@@ -87,6 +87,27 @@ describe('AvatarService', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['image/jpeg', 'PXL_20261224_153012345.jpg', 'photo.jpg'],
+    ['image/png', 'Screenshot 2026-12-24 at 15.30.12.PNG', 'photo.png'],
+    ['image/gif', 'Ada Lovelace.gif', 'photo.gif'],
+    ['image/webp', 'contract.webp', 'photo.webp'],
+  ])(
+    'uploads a %s avatar under a name that says nothing about it',
+    async (type, picked, uploaded) => {
+      const uploadContent = vi
+        .fn()
+        .mockResolvedValue({ content_uri: 'mxc://hs/new' });
+      const { svc } = setup({ uploadContent });
+
+      await firstValueFrom(
+        svc.upload(new File(['x'], picked, { type }), '@me:hs'),
+      );
+
+      expect(uploadContent.mock.calls[0][1]).toEqual({ name: uploaded, type });
+    },
+  );
+
   it('uploads avatar bytes through the owning Account media client', async () => {
     const uploadContent = vi
       .fn()
@@ -100,7 +121,7 @@ describe('AvatarService', () => {
       'mxc://hs/new',
     );
     expect(uploadContent).toHaveBeenCalledWith(file, {
-      name: 'me.png',
+      name: 'photo.png',
       type: 'image/png',
     });
   });
@@ -118,7 +139,7 @@ describe('AvatarService', () => {
 
     const [body, opts] = uploadContent.mock.calls[0] as [File, unknown];
     expect(body).not.toBe(photo);
-    expect(opts).toEqual({ name: 'me.jpg', type: 'image/jpeg' });
+    expect(opts).toEqual({ name: 'photo.jpg', type: 'image/jpeg' });
     const sent = new Uint8Array(await body.arrayBuffer());
     expect(containsAscii(sent, '52.5200')).toBe(false);
     expect(containsAscii(sent, 'Canon')).toBe(false);

@@ -101,12 +101,14 @@ describe('Identity production boundary', () => {
       'libs/data-access/identity/src/lib/identity.service.ts',
     );
     const media = source('libs/data-access/media/src/lib/avatar.service.ts');
+    const upload = source('libs/data-access/media/src/lib/photo-upload.ts');
 
     expect(profile).toContain('inject(AvatarService)');
     expect(profile).toContain('this.avatars.upload(');
     expect(profile).not.toContain('uploadContent');
     expect(media).toContain('upload(file: File, accountId: string)');
-    expect(media).toContain('client.uploadContent(');
+    expect(media).toContain('uploadPhoto(client, file)');
+    expect(upload).toContain('client.uploadContent(');
     expect(identity).toContain('return defer(() =>');
     expect(identity).toContain("'offline'");
     expect(identity).toContain("'unavailable'");

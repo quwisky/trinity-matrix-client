@@ -322,7 +322,9 @@ describe('RoomSettingsService', () => {
       0xff,
       0xd9,
     );
-    const photo = new File([jpeg], 'photo.jpg', { type: 'image/jpeg' });
+    const photo = new File([jpeg], 'PXL_20261224_153012345.jpg', {
+      type: 'image/jpeg',
+    });
 
     await firstValueFrom(svc.setAvatar('!r:hs', photo));
 

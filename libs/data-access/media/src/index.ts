@@ -12,3 +12,4 @@ export * from './lib/recent-emoji.service';
 export * from './lib/image-pack-target';
 export * from './lib/image-pack-editor.service';
 export * from './lib/image-pack-image-error';
+export * from './lib/photo-upload';

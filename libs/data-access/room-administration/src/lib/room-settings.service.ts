@@ -34,6 +34,7 @@ import {
   throwError,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { uploadPhoto } from '@trinity/data-access/media';
 import type { RoomJoinRulesEventContent } from 'matrix-js-sdk/lib/@types/state_events';
 import { isRoomEncrypted, liveRoomState } from '@trinity/util/matrix';
 import {
@@ -52,7 +53,6 @@ import {
 } from './room-access-policy';
 import { roomAdvancedInfo, type RoomAdvancedInfo } from './room-advanced-info';
 import { roomBridges, type RoomBridges } from './room-bridges';
-import { uploadImage } from './room-image-upload';
 import {
   RoomOwnProfileService,
   type OwnRoomProfile,
@@ -208,10 +208,8 @@ export class RoomSettingsService {
       }
       this.permissions.assert(context.permissions.avatar);
       const { client, roomId } = context;
-      // A room photo is visible to everyone who can see the room, so it leaves without
-      // its location, camera and capture time, like any other photo.
-      return uploadImage(client, file).pipe(
-        switchMap((res) =>
+      return uploadPhoto(client, file).pipe(
+        switchMap((url) =>
           defer(() => {
             if (this.clientFor(target) !== client) {
               throw new Error(
@@ -220,12 +218,7 @@ export class RoomSettingsService {
             }
             this.permissions.assert(this.permissionsFor(target).avatar);
             return from(
-              client.sendStateEvent(
-                roomId,
-                EventType.RoomAvatar,
-                { url: res.content_uri },
-                '',
-              ),
+              client.sendStateEvent(roomId, EventType.RoomAvatar, { url }, ''),
             );
           }).pipe(
             recoverRoomAdministrationRequest('set-avatar', {
