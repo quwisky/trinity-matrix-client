@@ -112,24 +112,25 @@ test.describe('Offline resend', () => {
 
     await login(page, room.reader);
     await openNamedRoom(page, room.roomName);
-    await page.route(sendRoute, (route) =>
-      route.fulfill({ status: 503, body: 'unavailable for the test' }),
-    );
+    let attempts = 0;
+    await page.route(sendRoute, (route) => {
+      attempts++;
+      return route.fulfill({ status: 503, body: 'unavailable for the test' });
+    });
     await sendComposerLines(page, [text]);
     const sent = page.locator('.msg', { hasText: text });
-    // The SDK first tries again itself, for about half a minute.
-    await expect(sent.getByText('Waiting to send')).toBeVisible({
-      timeout: 60_000,
-    });
+    // The SDK tries five times, for about half a minute, then gives up. "Waiting to send" then
+    // shows only until the next sync, which can be at once, so count the attempts instead.
+    await expect
+      .poll(() => attempts, { timeout: 60_000 })
+      .toBeGreaterThanOrEqual(5);
     expect(await room.bodies()).toEqual([]);
 
     await page.unroute(sendRoute);
 
-    await expect(page.getByText('Waiting to send')).toHaveCount(0, {
-      timeout: 90_000,
-    });
+    await expect.poll(room.bodies, { timeout: 90_000 }).toEqual([text]);
+    await expect(page.getByText('Waiting to send')).toHaveCount(0);
     await expect(sent).toHaveCount(1);
-    await expect.poll(room.bodies, { timeout: 30_000 }).toEqual([text]);
   });
 
   test('a refused message stays out of the box and survives a reload, then Retry sends it once, Delete asks first and Edit takes it back', async ({
