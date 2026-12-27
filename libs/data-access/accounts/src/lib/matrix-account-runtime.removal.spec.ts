@@ -9,6 +9,7 @@ import {
   OIDC_RECORD,
   OIDC_STORED,
   setup,
+  type AdapterTest,
 } from './matrix-account-runtime.spec-harness';
 
 describe('MatrixAccountRuntimeAdapter', () => {
@@ -1415,6 +1416,9 @@ describe('MatrixAccountRuntimeAdapter', () => {
   });
 
   describe('after an incomplete removal', () => {
+    const REGISTRY_ISSUES = [
+      { scope: 'account-registry', recovery: 'retry-sign-out' },
+    ] as const;
     const account = (userId: string, lineage: string) => ({
       userId,
       baseUrl: 'https://hs',
@@ -1446,8 +1450,10 @@ describe('MatrixAccountRuntimeAdapter', () => {
       return { ...test, issues };
     }
 
-    it('removes an account in full when its next sign-in was left during the save', async () => {
-      const { adapter, storage, issues } = await removeIncompletely();
+    async function leaveSignInDuringSave(
+      adapter: AdapterTest['adapter'],
+      storage: AdapterTest['storage'],
+    ) {
       vi.mocked(storage.persistForEstablishment).mockReturnValue(NEVER);
       const signIn = adapter
         .establishAccount(
@@ -1468,11 +1474,52 @@ describe('MatrixAccountRuntimeAdapter', () => {
       vi.mocked(storage.list).mockReturnValue(
         of([account('@a:hs', 'a'), account('@x:hs', 'new')]),
       );
+    }
+
+    it('removes an account in full when its next sign-in was left during the save', async () => {
+      const { adapter, storage, issues } = await removeIncompletely();
+      await leaveSignInDuringSave(adapter, storage);
 
       await expect(
         firstValueFrom(adapter.retrySignOutCleanup('@x:hs', issues)),
       ).resolves.toMatchObject({ kind: 'ready', accountId: '@x:hs' });
 
+      expect(storage.remove).toHaveBeenCalledExactlyOnceWith('@x:hs');
+    });
+
+    it('never removes that newer account by retrying the leftovers', async () => {
+      const { adapter, storage, lifecycle } = await removeIncompletely();
+      await leaveSignInDuringSave(adapter, storage);
+      vi.mocked(lifecycle.unregisterNotifications).mockClear();
+
+      await expect(
+        firstValueFrom(adapter.retrySignOutLeftovers('@x:hs', REGISTRY_ISSUES)),
+      ).resolves.toMatchObject({
+        kind: 'failed',
+        failure: 'account-unavailable',
+      });
+
+      expect(storage.remove).not.toHaveBeenCalled();
+      expect(lifecycle.unregisterNotifications).not.toHaveBeenCalled();
+    });
+
+    it('retries the leftovers only once the registry can be read', async () => {
+      const { adapter, storage } = await removeIncompletely();
+      vi.mocked(storage.list).mockReturnValueOnce(
+        throwError(() => new Error('locked')),
+      );
+
+      await expect(
+        firstValueFrom(adapter.retrySignOutLeftovers('@x:hs', REGISTRY_ISSUES)),
+      ).resolves.toMatchObject({
+        kind: 'failed',
+        failure: 'local-state-unavailable',
+      });
+      expect(storage.remove).not.toHaveBeenCalled();
+
+      await expect(
+        firstValueFrom(adapter.retrySignOutLeftovers('@x:hs', REGISTRY_ISSUES)),
+      ).resolves.toMatchObject({ kind: 'ready' });
       expect(storage.remove).toHaveBeenCalledExactlyOnceWith('@x:hs');
     });
 

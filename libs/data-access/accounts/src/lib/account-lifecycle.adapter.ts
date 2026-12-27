@@ -261,16 +261,37 @@ export class AccountLifecycleAdapter {
     });
   }
 
-  /** Retry residue alone: an account signed in again since is never removed by it. */
+  /**
+   * Retry residue alone: an account signed in again since is never removed by it, so nothing
+   * is retried while the registry cannot say whether there is one.
+   */
   retrySignOutLeftovers(
     accountId: string,
     issues: readonly AccountCleanupIssue[],
   ): Observable<AccountSignOutOutcome> {
-    return defer(() =>
-      this.matrix.accountIds().includes(accountId)
-        ? of(accountUnavailable(accountId))
-        : this.signOutRetry.retry(accountId, issues),
-    );
+    return defer(() => {
+      if (this.matrix.accountIds().includes(accountId)) {
+        return of(accountUnavailable(accountId));
+      }
+      return this.storage.list().pipe(
+        timeout(ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryRead),
+        catchError(() => of(null)),
+        switchMap((accounts): Observable<AccountSignOutOutcome> => {
+          if (!accounts) {
+            return of({
+              kind: 'failed',
+              accountId,
+              failure: 'local-state-unavailable',
+              recovery: 'retry-sign-out',
+            });
+          }
+          const record = accounts.find((entry) => entry.userId === accountId);
+          return record && !this.signOutRetry.isFrom(record)
+            ? of(accountUnavailable(accountId))
+            : this.signOutRetry.retry(accountId, issues);
+        }),
+      );
+    });
   }
 
   resetInstallation(): Observable<InstallationResetOutcome> {
