@@ -16,6 +16,12 @@ const NOW = Date.parse('2026-11-27T12:00:00Z');
 const RING = 'org.matrix.msc4075.rtc.notification';
 const MEMBER = 'org.matrix.msc3401.call.member';
 const DECLINE = 'org.matrix.msc4310.rtc.decline';
+const JOINED = {
+  application: 'm.call',
+  call_id: '',
+  device_id: 'B',
+  focus_active: { type: 'livekit' },
+};
 
 interface Fake {
   type: string;
@@ -64,14 +70,15 @@ function makeClient() {
       id: '$caller',
       sender: '@bob:hs',
       room: '!dm:hs',
-      content: { memberships: [{ application: 'm.call' }] },
+      content: JOINED,
     }),
   ];
   const sticky: unknown[] = [];
+  const bob = { name: 'Bob', membership: 'join' };
   const room = Object.assign(new EventEmitter(), {
     getJoinedMemberCount: () => 2,
     roomId: '!dm:hs',
-    getMember: () => ({ name: 'Bob' }),
+    getMember: () => bob,
     hasEncryptionStateEvent: () => false,
     getLiveTimeline: () => ({
       getState: () => ({ getStateEvents: () => members }),
@@ -84,6 +91,7 @@ function makeClient() {
     getCrypto: () => ({ isEncryptionEnabledInRoom }),
     members,
     sticky,
+    bob,
     room,
     sendEvent: vi.fn().mockResolvedValue({}),
     getAccountData: () => ({
@@ -195,9 +203,29 @@ describe('CallRingService', () => {
     live(c, ringEv({ sender: '@me:hs' }));
     live(c, ringEv({ room: '!group:hs' }));
     live(c, ringEv(), false);
-    c.members.push(
-      memberEv('@me:hs', { memberships: [{ application: 'm.call' }] }),
-    );
+    c.members.push(memberEv('@me:hs', JOINED));
+    live(c, ringEv());
+    expect(service.incomingRing()).toBeNull();
+  });
+
+  it('rings when an older client left a call state event of this user behind', () => {
+    const c = clients['@me:hs'];
+    c.members.push(memberEv('@me:hs', { 'm.calls': [] }));
+    c.members.push(memberEv('@me:hs', { memberships: [JOINED] }));
+    live(c, ringEv());
+    expect(service.incomingRing()?.id).toBe('$ring');
+  });
+
+  it('rings for a caller whose join has not arrived yet', () => {
+    const c = clients['@me:hs'];
+    c.bob.membership = 'invite';
+    live(c, ringEv());
+    expect(service.incomingRing()?.id).toBe('$ring');
+  });
+
+  it('does not ring for a caller who is no longer in the room', () => {
+    const c = clients['@me:hs'];
+    c.bob.membership = 'leave';
     live(c, ringEv());
     expect(service.incomingRing()).toBeNull();
   });
@@ -261,9 +289,7 @@ describe('CallRingService', () => {
   it('rings when the caller membership and the ring arrive in one batch', () => {
     const c = clients['@me:hs'];
     c.members.length = 0;
-    c.members.push(
-      memberEv('@bob:hs', { memberships: [{ application: 'm.call' }] }),
-    );
+    c.members.push(memberEv('@bob:hs', JOINED));
     c.emit('RoomState.events', c.members[0]);
     live(c, ringEv());
     expect(service.incomingRing()?.id).toBe('$ring');
@@ -294,9 +320,9 @@ describe('CallRingService', () => {
   it('clears when own membership appears, here or on another device', () => {
     const c = clients['@me:hs'];
     live(c, ringEv());
-    c.emit('RoomState.events', memberEv('@bob:hs', { memberships: [{}] }));
+    c.emit('RoomState.events', memberEv('@bob:hs', JOINED));
     expect(service.incomingRing()).not.toBeNull();
-    c.emit('RoomState.events', memberEv('@me:hs', { memberships: [{}] }));
+    c.emit('RoomState.events', memberEv('@me:hs', JOINED));
     expect(service.incomingRing()).toBeNull();
   });
 

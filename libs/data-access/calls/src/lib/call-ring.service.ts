@@ -7,9 +7,8 @@ import {
   signal,
 } from '@angular/core';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { isRoomEncrypted } from '@trinity/util/matrix';
+import { isRoomEncrypted, roomCallMemberEvents } from '@trinity/util/matrix';
 import {
-  EventTimeline,
   EventType,
   MatrixEventEvent,
   RoomEvent,
@@ -466,13 +465,7 @@ export class CallRingService implements OnDestroy {
     now: number,
   ): boolean {
     const room = client.getRoom(roomId);
-    const members: MatrixEvent[] = [
-      ...(room
-        ?.getLiveTimeline()
-        .getState(EventTimeline.FORWARDS)
-        ?.getStateEvents(CALL_MEMBER_TYPE) ?? []),
-      ...(room?._unstable_getStickyEvents() ?? []),
-    ];
+    const members = room ? roomCallMemberEvents(room) : [];
     return (
       callParticipants(
         members.filter((m) => m.getSender() === who).map(raw),

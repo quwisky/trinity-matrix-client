@@ -31,6 +31,17 @@ function decryptedEvent(id: string) {
   return { getId: () => id, getRoomId: () => '!a:hs', threadRootId: undefined };
 }
 
+/** The content of a call membership in room state that lasts `expires` ms. */
+function joinedFor(expires: number) {
+  return {
+    application: 'm.call',
+    call_id: '',
+    device_id: 'A',
+    focus_active: { type: 'livekit' },
+    expires,
+  };
+}
+
 describe('RoomLibraryService', () => {
   function setup(rooms: ReturnType<typeof fakeRoom>[]) {
     const client = {
@@ -430,9 +441,7 @@ describe('RoomLibraryService', () => {
       const marked = () =>
         svc.rooms().find((r) => r.id === '!a:hs')?.callActive;
 
-      calls['!a:hs'] = [
-        { ts: Date.now(), content: { expires_ts: Date.now() + 1e6 } },
-      ];
+      calls['!a:hs'] = [{ ts: Date.now(), content: joinedFor(1e6) }];
       emit(RoomStateEvent.Events, memberEvent, { roomId: '!a:hs' });
       expect(await endSync()).toEqual(['!a:hs']);
       expect(marked()).toBe(true);
@@ -514,7 +523,7 @@ describe('RoomLibraryService', () => {
   describe('call in progress', () => {
     const live = {
       ts: Date.now(),
-      content: { expires_ts: Date.now() + 3.6e6 },
+      content: joinedFor(3.6e6),
     };
 
     it('is set by a live call member', () => {
@@ -531,7 +540,7 @@ describe('RoomLibraryService', () => {
           roomId: '!a:hs',
           name: 'A',
           callMembers: [
-            { ts: 1, content: { expires_ts: 2 } },
+            { ts: 1, content: joinedFor(1) },
             { ts: 1, content: {} },
           ],
         }),
@@ -627,8 +636,8 @@ describe('RoomLibraryService', () => {
             roomId: '!r:hs',
             name: 'R',
             callMembers: [
-              { ts: now, content: { expires_ts: now + 5_000 } },
-              { ts: now, content: { expires_ts: now + 2 ** 33 } },
+              { ts: now, content: joinedFor(5_000) },
+              { ts: now, content: joinedFor(2 ** 33) },
             ],
           }),
         ],
@@ -658,7 +667,7 @@ describe('RoomLibraryService', () => {
         fakeRoom({
           roomId: '!r:hs',
           name: 'R',
-          callMembers: [{ ts: now, content: { expires_ts: now + 60_000 } }],
+          callMembers: [{ ts: now, content: joinedFor(60_000) }],
         }),
         fakeRoom({ roomId: '!s:hs', name: 'S' }),
       ];
@@ -691,7 +700,7 @@ describe('RoomLibraryService', () => {
         fakeRoom({
           roomId: '!r:hs',
           name: 'R',
-          callMembers: [{ ts: now, content: { expires_ts: now + 5_000 } }],
+          callMembers: [{ ts: now, content: joinedFor(5_000) }],
         }),
       ]);
       expect(svc.rooms()[0].callActive).toBe(true);

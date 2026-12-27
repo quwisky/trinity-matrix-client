@@ -43,8 +43,8 @@ import { legacyRuntimeFor, retainLegacyRuntimes } from './legacy-call-loader';
 import { matrixCallTransport } from './matrix-call-transport';
 import {
   callMemberChanges,
+  isOwnDevice,
   ownMembershipLost,
-  readCallMembers,
 } from './own-membership';
 
 interface ActiveCallBase {
@@ -238,7 +238,11 @@ export class CallService {
     if (!accountId || !client) return;
     this.end();
     const transport = matrixCallTransport(client, roomId);
-    const ongoing = hasOngoingCall(readCallMembers(transport), Date.now());
+    // This device is in no call now: a membership of its own is one whose leave has yet to arrive.
+    const others = transport
+      .readCallMembers()
+      .filter((event) => !isOwnDevice(event, transport));
+    const ongoing = hasOngoingCall(others, Date.now());
     const widgetUrl = callWidgetUrl({
       appOrigin: location.origin,
       widgetId: CALL_WIDGET_ID,
@@ -357,7 +361,7 @@ export class CallService {
         defer(() => {
           const now = Date.now();
           const { count, nextExpiryMs } = callParticipants(
-            readCallMembers(transport),
+            transport.readCallMembers(),
             now,
           );
           // Expiry is inclusive, so recheck just after the boundary.

@@ -15,10 +15,17 @@ import {
   type MatrixEvent,
   type ReceivedToDeviceMessage,
   type Room,
+  type RoomMember,
+  type RoomState,
 } from 'matrix-js-sdk';
 import { Observable, concatMap, filter, from, map, of } from 'rxjs';
-import { isWithheldDevice } from '@trinity/util/matrix';
+import {
+  isWithheldDevice,
+  liveRoomState,
+  roomCallMemberEvents,
+} from '@trinity/util/matrix';
 import { MEDIA_KEY_TYPES } from './call-capabilities';
+import { CALL_MEMBER_TYPE } from './own-membership';
 import type {
   CallToDevice,
   CallTransport,
@@ -211,6 +218,11 @@ export function matrixCallTransport(
       return readable(room()?._unstable_getStickyEvents() ?? []);
     },
 
+    readCallMembers() {
+      const callRoom = room();
+      return callRoom ? readable(roomCallMemberEvents(callRoom)) : [];
+    },
+
     async readRelations(
       eventId,
       { relType, eventType, from, limit, direction },
@@ -357,6 +369,33 @@ export function matrixCallTransport(
         const onUpdate = () => subscriber.next();
         stickyRoom?.on(RoomStickyEventsEvent.Update, onUpdate);
         return () => stickyRoom?.off(RoomStickyEventsEvent.Update, onUpdate);
+      });
+    },
+
+    callerUpdates() {
+      return new Observable<void>((subscriber) => {
+        // Loading a large room's members emits once for each of them.
+        const onMember = (
+          _event: MatrixEvent,
+          state: RoomState,
+          member: RoomMember,
+        ) => {
+          if (state.roomId !== roomId) return;
+          const callRoom = room();
+          const isTheirs = (event: MatrixEvent) =>
+            event.getSender() === member.userId;
+          if (
+            callRoom &&
+            (liveRoomState(callRoom)
+              ?.getStateEvents(CALL_MEMBER_TYPE)
+              .some(isTheirs) ||
+              [...callRoom._unstable_getStickyEvents()].some(isTheirs))
+          ) {
+            subscriber.next();
+          }
+        };
+        client.on(RoomStateEvent.Members, onMember);
+        return () => client.off(RoomStateEvent.Members, onMember);
       });
     },
 

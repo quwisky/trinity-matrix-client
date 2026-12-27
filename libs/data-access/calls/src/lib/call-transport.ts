@@ -60,6 +60,8 @@ export interface CallTransport {
   /** Newest first; `limit` 0 means no limit. */
   readTimeline(type: string, limit: number): RawCallEvent[];
   readStickyEvents(): RawCallEvent[];
+  /** The call memberships, state and sticky, of people who have not left the room. */
+  readCallMembers(): RawCallEvent[];
   readRelations(
     eventId: string,
     opts: {
@@ -86,6 +88,8 @@ export interface CallTransport {
   roomEvents(): Observable<RawCallEvent>;
   /** Emits when the room's sticky events are added, replaced or expire. */
   stickyUpdates(): Observable<void>;
+  /** Emits when the room membership of someone with a call membership may have changed. */
+  callerUpdates(): Observable<void>;
   /** Decrypted, all types; the runtime filters. */
   toDevice(): Observable<CallToDevice>;
 }

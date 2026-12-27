@@ -166,8 +166,12 @@ class ActiveCallSession implements CallSession {
 
   hangUp(): void {
     if (this.finished) return;
+    if (!this.joinedCall) {
+      // A loading page or the lobby never answers, and left loaded it could still join and ring.
+      this.finish('ended');
+      return;
+    }
     this.hungUp = true;
-    clearTimeout(this.loadTimer);
     // A widget that cannot answer cannot leave either, so end at once.
     this.api.transport.send(HANGUP_ACTION, {}).then(
       () => this.awaitLeave(),

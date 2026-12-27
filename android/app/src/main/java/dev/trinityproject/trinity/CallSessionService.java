@@ -33,15 +33,25 @@ public class CallSessionService extends Service {
     private static int pendingStarts = 0;
     /** end() came while a start was pending: stop once startForeground has been called. */
     private static boolean stopRequested = false;
+    /** The room of the call from begin() to end(), also while Android refuses its start. */
+    private static String hostedRoomName = null;
 
     /** Throws what startForegroundService throws (ForegroundServiceStartNotAllowedException). */
     static void begin(Context context, String roomName) {
         Intent intent = new Intent(context, CallSessionService.class)
             .putExtra(EXTRA_ROOM_NAME, roomName);
         synchronized (lock) {
+            hostedRoomName = roomName;
             ContextCompat.startForegroundService(context, intent);
             pendingStarts++;
             stopRequested = false;
+        }
+    }
+
+    /** Starts a call's service again: with the types granted by now, or after a refused start. */
+    static void refresh(Context context) {
+        synchronized (lock) {
+            if (hostedRoomName != null) begin(context, hostedRoomName);
         }
     }
 
@@ -51,6 +61,7 @@ public class CallSessionService extends Service {
      */
     static void end(Context context) {
         synchronized (lock) {
+            hostedRoomName = null;
             if (pendingStarts > 0) {
                 stopRequested = true;
             } else {

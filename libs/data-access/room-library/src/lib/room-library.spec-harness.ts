@@ -114,6 +114,7 @@ export function fakeRoom(opts: {
   const stickyListeners = new Set<() => void>();
   return {
     roomId: opts.roomId,
+    getMember: () => null,
     on: (_event: string, listener: () => void) => stickyListeners.add(listener),
     off: (_event: string, listener: () => void) =>
       stickyListeners.delete(listener),

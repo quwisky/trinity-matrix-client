@@ -49,6 +49,19 @@ public class CallSessionPlugin extends Plugin {
         );
     }
 
+    /**
+     * Android's permission prompt pauses Trinity, so a microphone or camera first allowed during
+     * the call is granted by now. Its service type can only be declared from the foreground.
+     */
+    @Override
+    protected void handleOnResume() {
+        try {
+            CallSessionService.refresh(getContext());
+        } catch (RuntimeException error) {
+            // As in begin(): the call goes on with the types the service already has.
+        }
+    }
+
     @Override
     protected void handleOnDestroy() {
         getContext().unregisterReceiver(hangUpReceiver);
@@ -65,7 +78,7 @@ public class CallSessionPlugin extends Plugin {
             result.put("started", true);
         } catch (RuntimeException error) {
             // ForegroundServiceStartNotAllowedException (Android 12+, from the background) and
-            // SecurityException: the call goes on without the service.
+            // SecurityException: the call goes on without the service until handleOnResume().
             result.put("started", false);
             result.put("reason", error.getClass().getSimpleName());
         }

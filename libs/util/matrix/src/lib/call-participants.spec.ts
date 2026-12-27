@@ -1,5 +1,16 @@
 import { callParticipants, type CallMemberEvent } from './call-participants';
 
+/** A membership in room state, as Element Call and Element X write it. */
+const joined = {
+  application: 'm.call',
+  call_id: '',
+  device_id: 'A',
+  focus_active: { type: 'livekit', focus_selection: 'oldest_membership' },
+  foci_preferred: [],
+};
+
+const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+
 describe('callParticipants', () => {
   const member = (
     content: Record<string, unknown>,
@@ -91,7 +102,7 @@ describe('callParticipants', () => {
 
     it('counts a device once when it is in both forms', () => {
       const state = (device: string, stateKey: string): CallMemberEvent => ({
-        ...member({ device_id: device, application: 'm.call' }),
+        ...member({ ...joined, device_id: device }),
         sender: '@a:hs',
         state_key: stateKey,
       });
@@ -105,7 +116,7 @@ describe('callParticipants', () => {
 
     it('drops the state event a sticky event shares its key with, as the SDK does', () => {
       const state: CallMemberEvent = {
-        ...member({ device_id: 'A' }),
+        ...member(joined),
         sender: '@a:hs',
         state_key: 'id-A',
       };
@@ -116,7 +127,10 @@ describe('callParticipants', () => {
   it('counts live members and reports the earliest expiry', () => {
     expect(
       callParticipants(
-        [member({ expires_ts: 9000 }), member({ expires_ts: 7000 })],
+        [
+          member({ ...joined, expires: 8000 }),
+          member({ ...joined, device_id: 'B', expires: 6000 }),
+        ],
         5000,
       ),
     ).toEqual({ count: 2, nextExpiryMs: 7000 });
@@ -127,37 +141,54 @@ describe('callParticipants', () => {
       callParticipants(
         [
           member({}),
-          member({ expires_ts: 4000 }),
-          member({ expires_ts: 8000 }),
+          member({ ...joined, expires: 3000 }),
+          member({ ...joined, expires: 7000 }),
         ],
         5000,
       ),
     ).toEqual({ count: 1, nextExpiryMs: 8000 });
   });
 
-  it('resolves a relative expires from origin_server_ts', () => {
-    expect(callParticipants([member({ expires: 5000 }, 1000)], 5000)).toEqual({
+  it('counts the lifetime from the join, not from the latest update', () => {
+    const updated = member(
+      { ...joined, created_ts: 1000, expires: 5000 },
+      4000,
+    );
+    expect(callParticipants([updated], 5000)).toEqual({
       count: 1,
       nextExpiryMs: 6000,
     });
+    expect(callParticipants([updated], 6001).count).toBe(0);
   });
 
-  it('counts every entry of a legacy memberships array without expiry', () => {
-    expect(callParticipants([member({ memberships: [{}, {}] })], 5000)).toEqual(
-      { count: 2, nextExpiryMs: null },
+  it('expires a member without a lifetime after four hours', () => {
+    expect(callParticipants([member(joined)], 5000)).toEqual({
+      count: 1,
+      nextExpiryMs: 1000 + FOUR_HOURS_MS,
+    });
+    expect(callParticipants([member(joined)], 1001 + FOUR_HOURS_MS).count).toBe(
+      0,
     );
-    expect(callParticipants([member({ memberships: [] })], 5000).count).toBe(0);
   });
 
-  it('counts a member without expiry fields', () => {
-    expect(callParticipants([member({ application: 'm.call' })], 5000)).toEqual(
-      { count: 1, nextExpiryMs: null },
-    );
+  it.each([
+    ['an empty list of an early group call', { 'm.calls': [] }],
+    ['a list of memberships', { memberships: [joined] }],
+    ['another application', { ...joined, application: 'm.other' }],
+    ['another call of the room', { ...joined, call_id: 'other' }],
+    ['no device', { ...joined, device_id: undefined }],
+    ['no focus', { ...joined, focus_active: undefined }],
+    ['a malformed join time', { ...joined, created_ts: '1' }],
+  ])('skips a state event with %s', (_, content) => {
+    expect(callParticipants([member(content)], 5000)).toEqual({
+      count: 0,
+      nextExpiryMs: null,
+    });
   });
 
   it('ignores other event types', () => {
     expect(
-      callParticipants([{ ...member({ a: 1 }), type: 'm.room.member' }], 5000),
+      callParticipants([{ ...member(joined), type: 'm.room.member' }], 5000),
     ).toEqual({ count: 0, nextExpiryMs: null });
   });
 });

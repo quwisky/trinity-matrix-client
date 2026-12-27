@@ -26,6 +26,7 @@ const runtime = vi.hoisted(() => ({
   members: [] as unknown[],
   sticky: [] as unknown[],
   stickyUpdates: new Set<() => void>(),
+  callerUpdates: new Set<() => void>(),
   gate: null as Promise<void> | null,
   listeners: new Set<(event: unknown) => void>(),
   advertisedRtcTransports: vi.fn(),
@@ -88,11 +89,16 @@ vi.mock('./matrix-call-transport', () => ({
     userId: '@me:hs',
     deviceId: 'DEV',
     homeserverUrl: 'https://hs',
-    readState: () => {
+    readCallMembers: () => {
       runtime.reads++;
-      return runtime.members;
+      return [...runtime.members, ...runtime.sticky];
     },
-    readStickyEvents: () => runtime.sticky,
+    callerUpdates: () =>
+      new Observable<void>((subscriber) => {
+        const listener = () => subscriber.next();
+        runtime.callerUpdates.add(listener);
+        return () => runtime.callerUpdates.delete(listener);
+      }),
     stickyUpdates: () =>
       new Observable<void>((subscriber) => {
         const listener = () => subscriber.next();
@@ -111,6 +117,22 @@ vi.mock('./matrix-call-transport', () => ({
 
 const widgetUrl = (call: ActiveCall | null): string =>
   call?.kind === 'rtc' ? call.widgetUrl : '';
+
+/** The content of a membership in room state. */
+const joinedAs = (device: string) => ({
+  application: 'm.call',
+  call_id: '',
+  device_id: device,
+  focus_active: { type: 'livekit' },
+});
+
+const ownState = (device: string) => ({
+  type: 'org.matrix.msc3401.call.member',
+  sender: '@me:hs',
+  state_key: `_@me:hs_${device}_m.call`,
+  origin_server_ts: Date.now(),
+  content: joinedAs(device),
+});
 
 /** A sticky membership of the room's call, or the replacement a leaving device publishes. */
 const stickyMember = (sender: string, device: string, leave = false) => ({
@@ -152,6 +174,7 @@ describe('CallService', () => {
     runtime.members = [];
     runtime.sticky = [];
     runtime.stickyUpdates.clear();
+    runtime.callerUpdates.clear();
     runtime.listeners.clear();
     runtime.reads = 0;
     runtime.advertisedRtcTransports.mockReset();
@@ -212,8 +235,8 @@ describe('CallService', () => {
     runtime.members = [
       {
         type: 'org.matrix.msc3401.call.member',
-        origin_server_ts: 0,
-        content: { memberships: [{}] },
+        origin_server_ts: Date.now(),
+        content: joinedAs('B'),
       },
     ];
     const service = TestBed.inject(CallService);
@@ -225,6 +248,31 @@ describe('CallService', () => {
 
   it('joins an existing call when a live sticky member exists', () => {
     runtime.sticky = [stickyMember('@bob:hs', 'B')];
+    const service = TestBed.inject(CallService);
+    service.start('!r', opts);
+    expect(
+      new URL(widgetUrl(service.activeCall())).searchParams.get('intent'),
+    ).toBe('join_existing');
+  });
+
+  it.each([
+    ['in room state', { members: [ownState('DEV')], sticky: [] }],
+    ['sticky', { members: [], sticky: [stickyMember('@me:hs', 'DEV')] }],
+  ])(
+    "starts a call when only this device's last membership is left, %s",
+    (_, { members, sticky }) => {
+      runtime.members = members;
+      runtime.sticky = sticky;
+      const service = TestBed.inject(CallService);
+      service.start('!r', opts);
+      expect(
+        new URL(widgetUrl(service.activeCall())).searchParams.get('intent'),
+      ).toBe('start_call');
+    },
+  );
+
+  it("joins an existing call of this user's other device", () => {
+    runtime.members = [ownState('DEV'), ownState('OTHER')];
     const service = TestBed.inject(CallService);
     service.start('!r', opts);
     expect(
@@ -310,6 +358,26 @@ describe('CallService', () => {
     expect(service.activeCall()).toMatchObject({ id, state: 'ending' });
     runtime.sessions[0].onEnded();
     expect(service.activeCall()).toBeNull();
+  });
+
+  it('starts another call at once when the previous one ends as it is hung up', async () => {
+    const service = TestBed.inject(CallService);
+    service.start('!A', opts);
+    service.attach(iframe).subscribe();
+    await loaded();
+    const [session] = runtime.sessions;
+    session.hangUp.mockImplementation(() => {
+      session.state.set('ended');
+      session.onEnded();
+    });
+    service.start('!B', opts);
+    expect(service.activeCall()).toMatchObject({
+      roomId: '!B',
+      state: 'loading',
+    });
+    service.attach(iframe).subscribe();
+    await loaded();
+    expect(runtime.sessions).toHaveLength(2);
   });
 
   it('starts only the latest call queued behind an ending one', async () => {
@@ -515,14 +583,14 @@ describe('CallService', () => {
       type: 'org.matrix.msc3401.call.member',
       sender,
       state_key: stateKey,
-      origin_server_ts: 0,
+      origin_server_ts: Date.now(),
       content,
     });
     const own = (content: Record<string, unknown>) =>
       member('@me:hs', '_@me:hs_DEV_m.call', content);
-    const live = own({ device_id: 'DEV', application: 'm.call' });
+    const live = own(joinedAs('DEV'));
     const left = own({});
-    const bob = member('@bob:hs', '_@bob:hs_B_m.call', { device_id: 'B' });
+    const bob = member('@bob:hs', '_@bob:hs_B_m.call', joinedAs('B'));
     const myOtherDevice = (content: Record<string, unknown>) =>
       member('@me:hs', '_@me:hs_OTHER_m.call', content);
     const publish = (members: unknown[]) => {
@@ -605,28 +673,11 @@ describe('CallService', () => {
     });
 
     it("keeps the call when only the user's other device leaves", async () => {
-      const service = await joined([
-        live,
-        myOtherDevice({ device_id: 'OTHER' }),
-      ]);
+      const service = await joined([live, myOtherDevice(joinedAs('OTHER'))]);
       publish([live, myOtherDevice({})]);
       vi.advanceTimersByTime(60_000);
       expect(hangUps()).toBe(0);
 
-      publish([left]);
-      endsAfterAloneGrace(service);
-    });
-
-    it('reads the device from the legacy memberships list', async () => {
-      const legacy = (memberships: unknown[]) =>
-        member('@me:hs', '@me:hs', { memberships });
-      const service = await joined([legacy([{ device_id: 'DEV' }])]);
-      publish([legacy([])]);
-      endsAfterAloneGrace(service);
-    });
-
-    it('reads the device from the nested member field', async () => {
-      const service = await joined([own({ member: { device_id: 'DEV' } })]);
       publish([left]);
       endsAfterAloneGrace(service);
     });
@@ -699,10 +750,11 @@ describe('CallService', () => {
   });
 
   describe('participants', () => {
-    const member = (content: Record<string, unknown>) => ({
+    /** A member who joined at the epoch, so `expires` is the time the membership ends. */
+    const member = (expires: number, device = 'A') => ({
       type: 'org.matrix.msc3401.call.member',
       origin_server_ts: 0,
-      content,
+      content: { ...joinedAs(device), expires },
     });
     const emit = (event: unknown) =>
       runtime.listeners.forEach((listener) => listener(event));
@@ -710,17 +762,14 @@ describe('CallService', () => {
     it('tracks joins and expiries', () => {
       vi.useFakeTimers({ now: 1_000 });
       try {
-        runtime.members = [member({ expires_ts: 5_000 })];
+        runtime.members = [member(5_000)];
         const counts: number[] = [];
         const subscription = TestBed.inject(CallService)
           .participants('@me:hs', '!r')
           .subscribe((count) => counts.push(count));
         expect(counts).toEqual([1]);
-        runtime.members = [
-          member({ expires_ts: 5_000 }),
-          member({ expires_ts: 60_000 }),
-        ];
-        emit(member({ expires_ts: 60_000 }));
+        runtime.members = [member(5_000), member(60_000, 'B')];
+        emit(member(60_000, 'B'));
         expect(counts).toEqual([1, 2]);
         vi.advanceTimersByTime(4_001);
         expect(counts).toEqual([1, 2, 1]);
@@ -733,7 +782,7 @@ describe('CallService', () => {
 
     it('tracks sticky joins, leaves and expiries, counting a device in both forms once', () => {
       runtime.members = [
-        { ...member({ device_id: 'A' }), sender: '@a:hs', state_key: 'a' },
+        { ...member(Date.now() + 60_000), sender: '@a:hs', state_key: 'a' },
       ];
       runtime.sticky = [stickyMember('@a:hs', 'A')];
       const counts: number[] = [];
@@ -752,10 +801,23 @@ describe('CallService', () => {
       expect(runtime.stickyUpdates.size).toBe(0);
     });
 
+    it('recounts when someone in the call leaves the room', () => {
+      runtime.members = [member(Date.now() + 60_000)];
+      const counts: number[] = [];
+      const subscription = TestBed.inject(CallService)
+        .participants('@me:hs', '!r')
+        .subscribe((count) => counts.push(count));
+      runtime.members = [];
+      runtime.callerUpdates.forEach((listener) => listener());
+      expect(counts).toEqual([1, 0]);
+      subscription.unsubscribe();
+      expect(runtime.callerUpdates.size).toBe(0);
+    });
+
     it('does not spin on an expiry beyond the timer limit', () => {
       vi.useFakeTimers({ now: 1_000 });
       try {
-        runtime.members = [member({ expires_ts: Date.now() + 3e10 })];
+        runtime.members = [member(Date.now() + 3e10)];
         const counts: number[] = [];
         const subscription = TestBed.inject(CallService)
           .participants('@me:hs', '!r')
@@ -770,7 +832,7 @@ describe('CallService', () => {
     });
 
     it('ignores other event types', () => {
-      runtime.members = [member({ expires_ts: Date.now() + 60_000 })];
+      runtime.members = [member(Date.now() + 60_000)];
       const counts: number[] = [];
       TestBed.inject(CallService)
         .participants('@me:hs', '!r')
@@ -800,7 +862,7 @@ describe('CallService', () => {
         {
           type: 'org.matrix.msc3401.call.member',
           origin_server_ts: 0,
-          content: { expires_ts: Date.now() + 60_000 },
+          content: { ...joinedAs('B'), expires: Date.now() + 60_000 },
         },
       ];
       const service = TestBed.inject(CallService);
