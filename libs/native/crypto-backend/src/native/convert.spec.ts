@@ -126,6 +126,17 @@ describe('settings to the crate', () => {
     });
   });
 
+  it('keeps a rotation limit past what a JSON number holds within 64 bits', () => {
+    const settings = new real.EncryptionSettings();
+    // What matrix-js-sdk passes on for a room that asks for -1; WASM wraps it to 2^64 - 1.
+    settings.rotationPeriod = BigInt(-1000);
+    settings.rotationPeriodMessages = BigInt(-1);
+    expect(encryptionSettingsJson(settings)).toMatchObject({
+      rotationPeriod: Number.MAX_SAFE_INTEGER,
+      rotationPeriodMessages: Number.MAX_SAFE_INTEGER,
+    });
+  });
+
   it('round-trips room settings through real RoomSettings objects', () => {
     const json = {
       algorithm: real.EncryptionAlgorithm.MegolmV1AesSha2,
