@@ -609,7 +609,8 @@ export class ConversationAttachmentsController {
     }
     for (const event of messages) {
       const id = event.getId() ?? '';
-      const edit = this.edits.get(id);
+      const key = pages.editKey(id, event.getSender());
+      const edit = this.edits.get(key);
       // A valid bundled edit wins, as in `recordOf`. An event the room holds keeps the
       // edits the room gave it: it is the object the timeline shows.
       if (
@@ -620,7 +621,7 @@ export class ConversationAttachmentsController {
       ) {
         event.makeReplaced(edit);
       }
-      this.edits.delete(id);
+      this.edits.delete(key);
     }
     // Only what carries a file or may link, and what is held, which an edit may have left
     // with neither: a shield costs a crypto call per message, a text one rendering.
@@ -730,8 +731,8 @@ export class ConversationAttachmentsController {
    * it, now without it. An earlier edit of that message was not kept, so it shows as sent.
    */
   private unedit(room: Room, editId: string): MatrixEvent | undefined {
-    for (const [target, edit] of this.edits) {
-      if (edit.getId() === editId) this.edits.delete(target);
+    for (const [key, edit] of this.edits) {
+      if (edit.getId() === editId) this.edits.delete(key);
     }
     for (const [id, source] of this.sources) {
       if (

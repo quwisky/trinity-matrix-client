@@ -877,6 +877,31 @@ describe('ConversationAttachmentsController', () => {
     expect(names(c)).toEqual(['report.pdf']);
   });
 
+  it("shows an attachment as its sender's edit, though someone else sent a later one", async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    const replaces = {
+      'm.relates_to': { rel_type: 'm.replace', event_id: '$f' },
+    };
+    s.clear.set('$f', attachment('m.file', 'draft.pdf'));
+    s.clear.set('$e', editedTo('final.pdf'));
+    s.clear.set('$x', editedTo('not-theirs.pdf'));
+    s.pages.set(
+      'b:null',
+      page([
+        encrypted('$x', 30, replaces, '@carol:hs'),
+        encrypted('$e', 20, replaces),
+        encrypted('$f', 10),
+      ]),
+    );
+    const c = setup(s);
+
+    c.open();
+    await finish(c);
+
+    expect(names(c)).toEqual(['final.pdf']);
+  });
+
   it('carries the authenticity shield the timeline row would show', async () => {
     const s = historyServer();
     cryptoRoom(s, {

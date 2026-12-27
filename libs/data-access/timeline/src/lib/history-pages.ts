@@ -44,7 +44,7 @@ export interface HistoryRecord {
   readonly editId?: string;
 }
 
-/** Edits by the id of the message they replace. */
+/** Edits by {@link editKey}. */
 export type HistoryEdits = ReadonlyMap<string, MatrixEvent>;
 
 export interface HistoryPage {
@@ -161,15 +161,27 @@ export function withoutText(record: HistoryRecord): HistoryRecord {
   return { ...record, body: '', spoilerHtml: undefined, editId: undefined };
 }
 
-/** Keeps `edit` for its target unless `edits` holds a newer one. */
+/**
+ * What kept edits are found by: the message and its sender. Any member can send an edit that
+ * names the message, and a later one must not take the place of its sender's.
+ */
+export function editKey(
+  messageId: string | undefined,
+  sender: string | undefined,
+): string {
+  return `${sender} ${messageId}`;
+}
+
+/** Keeps `edit` for its target unless `edits` holds a newer one by the same sender. */
 export function keepNewer(
   edits: Map<string, MatrixEvent>,
   edit: MatrixEvent,
 ): void {
   const target = editTarget(edit);
   if (!target) return;
-  const known = edits.get(target);
-  if (!known || known.getTs() < edit.getTs()) edits.set(target, edit);
+  const key = editKey(target, edit.getSender());
+  const known = edits.get(key);
+  if (!known || known.getTs() < edit.getTs()) edits.set(key, edit);
 }
 
 export function isReaction(event: MatrixEvent): boolean {
@@ -224,7 +236,13 @@ export async function readHistoryPage(
   const known = new Map(newer);
   for (const edit of edits) keepNewer(known, edit);
   const records = messages
-    .map((event) => recordOf(room, event, known.get(event.getId() ?? '')))
+    .map((event) =>
+      recordOf(
+        room,
+        event,
+        known.get(editKey(event.getId(), event.getSender())),
+      ),
+    )
     .filter((record): record is HistoryRecord => record !== null);
   const redactedIds = events.flatMap((event) => redactionTarget(event) ?? []);
   return { records, pending, edits, redactedIds, nextToken };

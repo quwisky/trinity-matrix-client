@@ -725,6 +725,43 @@ describe('HistoryScan', () => {
         expect(bodies(scan)).toEqual(['secret $m2', 'secret $m0', 'corrected']);
       });
 
+      it("reads the sender's edit first, though someone else sent a later one", async () => {
+        const s = historyServer();
+        const latest = edit('$e', 30, '$m1', 'corrected');
+        const other = edit('$x', 35, '$m1', 'not theirs', '@carol:hs');
+        s.clear.set('$e', latest.clear);
+        s.clear.set('$x', other.clear);
+        // This server sends no edit along with a page's messages.
+        s.pages.set('b:t0', page([other.wire, latest.wire], 't1'));
+        s.pages.set('b:t1', page([encrypted('$m1', 10)]));
+        const scan = new HistoryScan(s.client, s.room);
+
+        scan.start();
+        await finish(scan);
+
+        expect(bodies(scan)).toEqual(['corrected']);
+      });
+
+      it("reads the sender's edit once the key of the message arrives, not a later one by someone else", async () => {
+        const s = historyServer();
+        const latest = edit('$e', 30, '$m1', 'corrected');
+        const other = edit('$x', 35, '$m1', 'not theirs', '@carol:hs');
+        s.clear.set('$e', latest.clear);
+        s.clear.set('$x', other.clear);
+        lock(s, '$m1');
+        s.pages.set(
+          'b:t0',
+          page([other.wire, latest.wire, encrypted('$m1', 10)]),
+        );
+        const scan = new HistoryScan(s.client, s.room);
+        scan.start();
+        await finish(scan);
+
+        await unlock(s, '$m1');
+
+        expect(bodies(scan)).toEqual(['corrected']);
+      });
+
       it("reads the sender's edit in a gap, not a later one by someone else", async () => {
         const s = historyServer();
         const scan = await finished(s);

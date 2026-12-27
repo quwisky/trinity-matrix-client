@@ -11,6 +11,7 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import {
+  editKey,
   keepNewer,
   readHistoryPage,
   recordOf,
@@ -55,7 +56,7 @@ export class HistoryScan {
   private readonly unreadableSignal = signal(0);
   private readonly reachedSignal = signal<number | null>(null);
   private readonly ids = new Set<string>();
-  /** Edits whose original is not read yet, by original id. */
+  /** Edits whose original is not read yet, by {@link editKey}. */
   private readonly edits = new Map<string, MatrixEvent>();
   private readonly pending = new Set<MatrixEvent>();
   /** Ids of {@link pending}: a page or the live timeline can bring the same message again. */
@@ -227,7 +228,9 @@ export class HistoryScan {
     }
     for (const id of page.redactedIds) this.forget(id);
     for (const edit of page.edits) this.keepEdit(edit);
-    for (const record of page.records) this.edits.delete(record.eventId);
+    for (const { eventId, sender } of page.records) {
+      this.edits.delete(editKey(eventId, sender));
+    }
     this.add(page.records);
     for (const event of page.pending) this.wait(event);
     this.countUnreadable();
@@ -330,8 +333,8 @@ export class HistoryScan {
     for (const held of this.pending) {
       if (held.getId() === id) this.release(held);
     }
-    for (const [target, edit] of this.edits) {
-      if (edit.getId() === id) this.edits.delete(target);
+    for (const [key, edit] of this.edits) {
+      if (edit.getId() === id) this.edits.delete(key);
     }
     if (this.heldUnreadable.delete(id)) this.countUnreadable();
     if (this.ids.delete(id)) {
@@ -453,9 +456,9 @@ export class HistoryScan {
       this.keepEdit(event);
       return;
     }
-    const id = event.getId() ?? '';
-    const edit = this.edits.get(id);
-    this.edits.delete(id);
+    const key = editKey(event.getId(), event.getSender());
+    const edit = this.edits.get(key);
+    this.edits.delete(key);
     this.addNow([event], edit);
   };
 
