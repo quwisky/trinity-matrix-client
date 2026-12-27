@@ -31,9 +31,18 @@ interface Origin {
  */
 const origins = new WeakMap<PMNode, Origin>();
 
-// shortcut: a longer message is one literal block, because the check below renders the
-// message once per block. Raise it if long drafts need formatting.
+// shortcut: a message with more characters or more parts (blocks, and the gaps between them) is
+// one literal block, so that reading it stays quick. Raise them if long drafts need formatting.
 const MAX_RICH_LENGTH = 20_000;
+const MAX_RICH_PARTS = 1_000;
+
+// How many characters reading a message may render to check its blocks, one render of the whole
+// message for each block that is not written back as its source. Past it a block stays literal.
+const MAX_CHECKED_LENGTH = 1_000_000;
+
+// Each try reads the whole block again. A block that needs more keeps some backslashes it could
+// do without, which only the message's plain-text body and the plain composer show.
+const MAX_DROP_TRIES = 100;
 
 /** Whether to backslash the `index`th character of a block that markdown could read as syntax. */
 type EscapePlan = (index: number) => boolean;
@@ -497,14 +506,15 @@ function leastEscaped(node: PMNode): Written {
     // needed backslash is read a few times and not once per character. The later half goes
     // first, so the backslash that stays is the one that opens a pair: `\*x*`.
     //
-    // shortcut: a block is settled again from nothing on each edit in it, so one where many
-    // backslashes are needed (thirty lines that each start with `#`) or that fits no form
-    // takes a few hundred milliseconds per keystroke. Start from the last result if such
-    // blocks turn out to be written.
+    // shortcut: a block is settled again from nothing on each edit in it, so a long one where
+    // many backslashes are needed, or that fits no form, takes a few hundred milliseconds per
+    // keystroke. Start from the last result if such blocks turn out to be written.
     const dropped = new Set<number>();
     const escape: EscapePlan = (index) =>
       !bare.has(index) && !dropped.has(index);
+    let tries = 0;
     const drop = (from: number, to: number): void => {
+      if (++tries > MAX_DROP_TRIES) return;
       for (let i = from; i < to; i++) dropped.add(i);
       if (reads(render(node, escape))) return;
       for (let i = from; i < to; i++) dropped.delete(i);
@@ -715,7 +725,10 @@ export function parseMarkdown(
   // The engine normalises some input (CRLF, whitespace-only lines) before it reads it; then
   // the tokens no longer add up to the source and the whole message stays literal. So does a
   // message that is sent as typed.
-  if (tokens.map((token) => token.raw).join('') !== text) {
+  if (
+    tokens.length > MAX_RICH_PARTS ||
+    tokens.map((token) => token.raw).join('') !== text
+  ) {
     return assemble([{ node: rawBlock(text), source: text, gap: '' }], '');
   }
   const parts: SourceBlock[] = [];
@@ -743,9 +756,16 @@ export function parseMarkdown(
   const doc = assemble(parts, lead);
   const rendered = renderMarkdown(text).html;
   let demoted = false;
+  let checked = 0;
   for (const part of parts) {
     if (part.node.type.name === 'raw_block') continue;
-    if (renderMarkdown(serializeMarkdown(doc, part.node)).html !== rendered) {
+    const rewritten = serializeMarkdown(doc, part.node);
+    if (rewritten === text) continue;
+    checked += rewritten.length;
+    if (
+      checked > MAX_CHECKED_LENGTH ||
+      renderMarkdown(rewritten).html !== rendered
+    ) {
       part.node = rawBlock(part.source);
       demoted = true;
     }
