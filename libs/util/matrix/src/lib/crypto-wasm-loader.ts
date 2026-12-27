@@ -9,7 +9,7 @@ import { Observable, defer, from, map, shareReplay } from 'rxjs';
  * promise, so `initRustCrypto()` later reuses this instance.
  *
  * Must run before `MatrixClient.initRustCrypto()`. Safe to call repeatedly: `shareReplay(1)`
- * runs `initAsync` once.
+ * runs `initAsync` once, and again only after it failed (which needs the package's patch).
  *
  * The bindings are imported on demand: a static import would put them in the initial bundle.
  */

@@ -86,4 +86,34 @@ describe('crypto backend facade', () => {
     );
     expect(exportTarget(realDir, browser)).toBe(join(realDir, 'index.mjs'));
   });
+
+  it('downloads the module again after a failed download, in the browser entry', async () => {
+    const realDir = realpathSync(
+      here('../node_modules/@matrix-org/matrix-sdk-crypto-wasm-real'),
+    );
+    const { initAsync } = (await import(
+      /* @vite-ignore */ join(realDir, 'index.mjs')
+    )) as typeof real;
+    const wasm = readFileSync(
+      join(realDir, 'pkg/matrix_sdk_crypto_wasm_bg.wasm'),
+    );
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockImplementation(
+        async () =>
+          new Response(new Uint8Array(wasm), {
+            headers: { 'Content-Type': 'application/wasm' },
+          }),
+      );
+    try {
+      const url = new URL('https://trinity.example.org/crypto.wasm');
+      await expect(initAsync(url)).rejects.toThrow('Failed to fetch');
+      await expect(initAsync(url)).resolves.toBeUndefined();
+      await initAsync(url);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      fetch.mockRestore();
+    }
+  });
 });
