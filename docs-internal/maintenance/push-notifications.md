@@ -301,7 +301,8 @@ push shows one notification titled "New message" (tag `trinity-web-push`, so a l
 replaces it), with "N unread" as its body when the payload has a positive integer `unread`.
 The two strings are translated by the page, which writes them to the Cache API
 (`trinity-web-push` / `/trinity-web-push-settings`) at each start; the worker falls back to
-English. The notification's `data` holds only the room, event and account ids, for the tap.
+English. The notification's `data` holds only the room and event ids and the push tag, for
+the tap.
 
 - **Duplicates:** the worker shows nothing while any window of the app is visible, since
   that window notifies by itself. A hidden but running tab also notifies by itself. When
@@ -317,9 +318,15 @@ English. The notification's `data` holds only the room, event and account ids, f
   the account the push was for, so with several accounts the latest push's count shows.
 - **Taps:** left to Angular's `notificationclick` handler through `data.onActionClick`
   (`focusLastFocusedOrOpen`). A running window is focused and receives the ids through
-  `SwPush.notificationClicks`, the same path as the app's own notifications. Otherwise
-  the app opens at `rooms/<base64url room id>`, or at its start page when the payload has
-  no `room_id`; a new window opens in the active account.
+  `SwPush.notificationClicks`, the same path as the app's own notifications, whose adapter
+  finds the account by the tag. Otherwise the app opens at
+  `rooms/<base64url room id>?push=<push tag>`, or at its start page when the payload lacks
+  `room_id` or the tag. `pushAccountGuard` replaces that address with the account's own
+  (`?account=`), which Workspace opens. The worker can't read the accounts, so it never
+  resolves the tag. A tag no account has only opens the app, never the room in another
+  account.
+- **Removing an account:** its generic notification goes too, as does one whose tag no
+  account has any more.
 - Angular's own `push` handler is stopped (`stopImmediatePropagation`), because it would
   show a payload's `notification` object as sent.
 
@@ -327,17 +334,17 @@ English. The notification's `data` holds only the room, event and account ids, f
 
 The shape is Sygnal's `webpush` pushkin, so it can be mirrored:
 
-| Pusher field           | Value                                                                    |
-| ---------------------- | ------------------------------------------------------------------------ |
-| `kind`                 | `http`                                                                   |
-| `app_id`               | `<appId>.web`, by default `dev.trinityproject.trinity.web`               |
-| `pushkey`              | the subscription's `p256dh` key, base64url without padding               |
-| `data.url`             | the gateway's notify URL (`PushConfig.gatewayUrl`)                       |
-| `data.format`          | `event_id_only`                                                          |
-| `data.endpoint`        | the subscription's endpoint URL                                          |
-| `data.auth`            | the subscription's `auth` secret, base64url without padding              |
-| `data.events_only`     | `true`: send nothing for a notify without an `event_id`                  |
-| `data.default_payload` | `{ "trinity_user_id": "<the account's user id>" }`, copied into the push |
+| Pusher field           | Value                                                                     |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `kind`                 | `http`                                                                    |
+| `app_id`               | `<appId>.web`, by default `dev.trinityproject.trinity.web`                |
+| `pushkey`              | the subscription's `p256dh` key, base64url without padding                |
+| `data.url`             | the gateway's notify URL (`PushConfig.gatewayUrl`)                        |
+| `data.format`          | `event_id_only`                                                           |
+| `data.endpoint`        | the subscription's endpoint URL                                           |
+| `data.auth`            | the subscription's `auth` secret, base64url without padding               |
+| `data.events_only`     | `true`: send nothing for a notify without an `event_id`                   |
+| `data.default_payload` | `{ "trinity_user_id": "<the account's push tag>" }`, copied into the push |
 
 For each `POST /_matrix/push/v1/notify` device with that `app_id`, the gateway sends one
 Web Push message (RFC 8291 `aes128gcm`, VAPID-signed with the private key matching

@@ -43,7 +43,10 @@ export class WebPushService {
 
   /** Clients whose sign-out removed their pusher. Never given one again. */
   private readonly signingOut = new WeakSet<object>();
-  /** The pushkey each client's pusher was last set with, so a round posts only what is missing. */
+  /**
+   * The pushkey each client's pusher was last set with, so a round posts only what is missing.
+   * A new sign-in, which changes the push tag, has a new client.
+   */
   private applied = new WeakMap<object, string>();
   /** One change at a time: a sign-out removes only after the round in flight. */
   private queue: Promise<void> = Promise.resolve();
@@ -220,7 +223,7 @@ export class WebPushService {
    * the one a replaced subscription left behind. Rejects with the first homeserver error.
    *
    * `default_payload` is what a Sygnal-style gateway copies into each push: the account's
-   * user id, so a tap can open the room in the right account.
+   * push tag, so a tap can open the room in the right account.
    */
   private async setPushers(
     subscription: WebPushSubscription,
@@ -245,7 +248,9 @@ export class WebPushService {
         auth: subscription.auth,
         // No push for a notify without an event (an unread count that only went down).
         events_only: true,
-        default_payload: { trinity_user_id: account.userId },
+        default_payload: {
+          trinity_user_id: this.matrix.pushTag(account.userId),
+        },
       };
       await client
         .setPusher({

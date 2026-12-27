@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import {
   authGuard,
   deviceConfirmationGuard,
+  pushAccountGuard,
   workspaceBrowserBackGuard,
 } from '@trinity/application/runtime';
 import { resolveI18nScopes } from '@trinity/runtime/i18n';
@@ -63,6 +64,7 @@ export const routes: Routes = [
     canActivate: [
       authGuard,
       workspaceBrowserBackGuard,
+      pushAccountGuard,
       deviceConfirmationGuard,
     ],
     canDeactivate: [workspaceBrowserBackGuard],

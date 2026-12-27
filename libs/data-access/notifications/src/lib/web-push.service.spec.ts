@@ -49,6 +49,8 @@ function setup(
   const ids = opts.accounts ?? ['@me:hs'];
   const clients = new Map(ids.map((id) => [id, makeClient()]));
   const accountIds = signal<readonly string[]>(ids);
+  /** Push tags that differ from `tag-<user ID>`, as after a new sign-in. */
+  const tags = new Map<string, string>();
   let stored: string | null = opts.stored ?? null;
   const browser = {
     support: vi.fn((): WebPushSupport => opts.support ?? 'supported'),
@@ -75,6 +77,7 @@ function setup(
               .filter(([userId]) => accountIds().includes(userId))
               .map(([userId, client]) => ({ userId, client })),
           clientFor: (id: string) => clients.get(id) ?? null,
+          pushTag: (id: string) => tags.get(id) ?? `tag-${id}`,
         },
       },
       { provide: WebPushSubscriptionService, useValue: browser },
@@ -97,6 +100,7 @@ function setup(
     clients,
     client: clients.get(ids[0])!,
     accountIds,
+    tags,
     stored: () => stored,
     start,
   };
@@ -164,7 +168,7 @@ describe('WebPushService', () => {
             endpoint: FIRST.endpoint,
             auth: 'auth-1',
             events_only: true,
-            default_payload: { trinity_user_id: userId },
+            default_payload: { trinity_user_id: `tag-${userId}` },
           },
         });
       }
@@ -255,6 +259,26 @@ describe('WebPushService', () => {
 
       expect(clients.get('@new:hs')!.setPusher).toHaveBeenCalledTimes(1);
       expect(clients.get('@me:hs')!.setPusher).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the new sign-in once an account signed in again', async () => {
+      const { clients, accountIds, tags, start } = setup({ stored: 'key-1' });
+      await start();
+
+      const renewed = makeClient();
+      clients.set('@me:hs', renewed);
+      tags.set('@me:hs', 'second-sign-in');
+      accountIds.set(['@me:hs']);
+      await settle();
+
+      expect(renewed.setPusher).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          pushkey: 'key-1',
+          data: expect.objectContaining({
+            default_payload: { trinity_user_id: 'second-sign-in' },
+          }),
+        }),
+      );
     });
 
     it('switches off without prompting when permission was withdrawn', async () => {

@@ -99,7 +99,9 @@ async function showPush(event) {
     });
     return;
   }
-  const accountId = text(payload.trinity_user_id);
+  // The account's push tag, despite the field's name. Only the page can tell whose it is:
+  // it holds the accounts, and opens no room for a tag none of them has.
+  const pushTag = text(payload.trinity_user_id);
   const unread =
     Number.isInteger(payload.unread) && payload.unread > 0
       ? payload.unread
@@ -113,12 +115,16 @@ async function showPush(event) {
     tag: PUSH_TAG,
     renotify: true,
     data: {
-      // The destination a running app opens (isNotificationDestination); ids only.
-      ...(roomId && eventId && accountId ? { accountId, roomId, eventId } : {}),
+      // The destination a running app opens (isWebPushDestination); ids only.
+      ...(roomId && eventId && pushTag ? { pushTag, roomId, eventId } : {}),
       onActionClick: {
         default: {
           operation: 'focusLastFocusedOrOpen',
-          url: roomId ? `rooms/${roomSegment(roomId)}` : '',
+          // Read by pushAccountGuard.
+          url:
+            roomId && pushTag
+              ? `rooms/${roomSegment(roomId)}?push=${encodeURIComponent(pushTag)}`
+              : '',
         },
       },
     },

@@ -9,13 +9,11 @@ import {
   ignoreElements,
   map,
   mergeMap,
-  of,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   NativePushRegistrationService,
   SessionStorageService,
-  pushTag,
   type NativePushRegistrationEvent,
 } from '@trinity/platform-native';
 import { DEFAULT_APP_ID, PUSH_CONFIG } from './push-config';
@@ -29,7 +27,7 @@ export interface NativePushActivation {
   readonly eventId?: string;
 }
 
-/** Pusher `data` key carrying the owning account's {@link pushTag} (see docs-internal/maintenance/push-notifications.md).
+/** Pusher `data` key carrying the owning account's push tag (see docs-internal/maintenance/push-notifications.md).
  * The gateway must forward it from `devices[].data` into the push payload so a tap can switch account. */
 const ACCOUNT_DATA_KEY = 'trinity_user_id';
 /** Pusher `data` key choosing the gateway's render mode (see the gateway README). */
@@ -569,12 +567,10 @@ export class PushService {
       ...(roomId ? { roomId } : {}),
       ...(eventId && /^\$./.test(eventId) ? { eventId } : {}),
     };
-    return this.storage.snapshot().pipe(
-      map(({ accounts }) => accounts.find((a) => pushTag(a) === tag)),
-      catchError(() => of(undefined)),
-      map((account) =>
-        account ? { accountId: account.userId, ...destination } : {},
-      ),
-    );
+    return this.storage
+      .accountTagged(tag)
+      .pipe(
+        map((accountId) => (accountId ? { accountId, ...destination } : {})),
+      );
   }
 }

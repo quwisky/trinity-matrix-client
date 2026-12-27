@@ -115,15 +115,8 @@ function setup(
         pushTag: (id: string) => `tag-${id}`,
       }),
       MockProvider(SessionStorageService, {
-        snapshot: () =>
-          from(
-            Promise.resolve({
-              activeAccountId: active,
-              accounts: ids.map(
-                (userId) => ({ userId, lineage: `tag-${userId}` }) as never,
-              ),
-            }),
-          ),
+        accountTagged: (tag) =>
+          from(Promise.resolve(ids.find((id) => `tag-${id}` === tag) ?? null)),
       }),
       {
         provide: PUSH_CONFIG,

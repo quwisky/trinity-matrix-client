@@ -3,6 +3,7 @@ import { Preferences } from '@capacitor/preferences';
 import { PushHandoffBridge } from '@trinity/capacitor-push';
 import {
   Observable,
+  catchError,
   defer,
   firstValueFrom,
   from,
@@ -54,8 +55,8 @@ export function removalBegan({ removing, lineage }: AccountRecord): boolean {
 /**
  * What stands for the account in its pushes, instead of its user ID.
  *
- * shortcut: a session saved before lineages existed uses its user ID. Phones, the
- * only hosts with pushes the device renders, have no such session.
+ * shortcut: a web session saved before lineages existed uses its user ID, until the
+ * account signs in again.
  */
 export function pushTag({
   userId,
@@ -264,6 +265,20 @@ export class SessionStorageService {
           };
         }),
       ),
+    );
+  }
+
+  /**
+   * The user ID of the account whose pushes carry `tag` ({@link pushTag}). Null when no account
+   * here has it, or the accounts can't be read: such a push names nobody.
+   */
+  accountTagged(tag: string | null): Observable<string | null> {
+    return this.snapshot().pipe(
+      map(
+        ({ accounts }) =>
+          accounts.find((account) => pushTag(account) === tag)?.userId ?? null,
+      ),
+      catchError(() => of(null)),
     );
   }
 

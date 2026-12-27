@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AccountHomeserverMismatchError,
   SessionStorageService,
+  pushTag,
 } from './session-storage.service';
 import {
   SecureStorageService,
@@ -1120,6 +1121,25 @@ describe('SessionStorageService', () => {
     // The last one placed is active; both are independently loadable.
     expect(await firstValueFrom(svc.load())).toEqual(BOB_STORED);
     expect(await firstValueFrom(svc.load('@alice:hs'))).toEqual(ALICE_STORED);
+  });
+
+  it('finds an account by the tag its pushes carry until its removal begins', async () => {
+    const { svc } = setup();
+    await firstValueFrom(save(svc, ALICE));
+    await firstValueFrom(save(svc, BOB));
+    const { accounts } = await firstValueFrom(svc.snapshot());
+    const tag = pushTag(accounts[1]);
+    const find = (value: string | null) =>
+      firstValueFrom(svc.accountTagged(value));
+
+    expect(await find(tag)).toBe('@bob:other');
+    expect(await find('@bob:other')).toBeNull();
+    expect(await find(null)).toBeNull();
+
+    await firstValueFrom(svc.markRemoving('@bob:other'));
+    expect(await find(tag)).toBeNull();
+    prefs.set('matrix.accounts', '{');
+    expect(await find(pushTag(accounts[0]))).toBeNull();
   });
 
   it('snapshots the secret-free Account inventory with its Active Account pointer', async () => {

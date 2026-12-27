@@ -10,6 +10,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import {
   authGuard,
   deviceConfirmationGuard,
+  pushAccountGuard,
   workspaceBrowserBackGuard,
 } from '@trinity/application/runtime';
 import { describe, expect, it } from 'vitest';
@@ -164,6 +165,7 @@ describe('app route guards', () => {
     expect(rooms?.canActivate).toEqual([
       authGuard,
       workspaceBrowserBackGuard,
+      pushAccountGuard,
       deviceConfirmationGuard,
     ]);
     expect(settings?.canActivate).toEqual([authGuard]);
