@@ -4,6 +4,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   LocalDataWipeService,
   SessionStorageService,
+  removalBegan,
 } from '@trinity/platform-native';
 import {
   EMPTY,
@@ -303,7 +304,7 @@ export class AccountLifecycleAdapter {
   finishInterruptedRemovals(): Observable<void> {
     return defer(() => this.storage.list()).pipe(
       concatMap((accounts) =>
-        from(accounts.filter(({ removing }) => removing)).pipe(
+        from(accounts.filter(removalBegan)).pipe(
           concatMap(({ userId }) => this.finishRemoval(userId)),
         ),
       ),

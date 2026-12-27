@@ -38,9 +38,18 @@ export type AccountRecord = Omit<
   MatrixSession,
   'accessToken' | 'refreshToken'
 > & {
-  /** Its removal began: no start restores it, and the next one finishes a removal cut short. */
-  readonly removing?: true;
+  /** The sign-in whose removal began: its lineage, or true without one. */
+  readonly removing?: string | true;
 };
+
+/**
+ * Whether the account's removal began: no start restores it, and the next one finishes a removal
+ * cut short. Only for the sign-in that was marked: an older version signs in over the record and
+ * keeps the mark, which it does not know.
+ */
+export function removalBegan({ removing, lineage }: AccountRecord): boolean {
+  return removing === (lineage ?? true);
+}
 
 /** A new-account flow attempted to claim an MXID already owned by local state. */
 export class AccountAlreadyStoredError extends Error {
@@ -229,14 +238,15 @@ export class SessionStorageService {
       from(
         this.readRegistry().then((registry) => {
           if (registry.erasing) throw new InterruptedEraseError();
-          const accounts = registry.accounts.filter((a) => !a.removing);
+          const accounts = registry.accounts.filter((a) => !removalBegan(a));
           const active = registry.accounts.find(
             (a) => a.userId === registry.activeUserId,
           );
           return {
-            activeAccountId: active?.removing
-              ? (accounts[0]?.userId ?? null)
-              : registry.activeUserId,
+            activeAccountId:
+              active && removalBegan(active)
+                ? (accounts[0]?.userId ?? null)
+                : registry.activeUserId,
             accounts,
           };
         }),
@@ -339,7 +349,7 @@ export class SessionStorageService {
           const registry = await this.readRegistry();
           if (!registry.accounts.some((a) => a.userId === userId)) return;
           registry.accounts = registry.accounts.map((a) =>
-            a.userId === userId ? { ...a, removing: true } : a,
+            a.userId === userId ? { ...a, removing: a.lineage ?? true } : a,
           );
           await this.writeRegistry(registry);
         }),
@@ -646,7 +656,6 @@ export class SessionStorageService {
             accessTokenExpiresAt: incoming.accessTokenExpiresAt,
             oidc: incoming.oidc,
             lineage,
-            removing: undefined,
           }
         : // A new account, or one whose device changed, binds a crypto store scoped to THIS
           // device. Reusing an earlier device's store under a new device makes the Rust

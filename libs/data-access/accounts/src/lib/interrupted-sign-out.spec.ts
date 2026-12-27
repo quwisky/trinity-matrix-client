@@ -208,6 +208,31 @@ describe('a sign-out cut short by a reload', () => {
     expect(secrets.size).toBe(1);
   });
 
+  it.each([
+    ['with a sign-in id', { lineage: 'first' }],
+    ['saved before sign-ins had an id', {}],
+  ])(
+    'does not touch an account an older version signed in again: %s',
+    async (_name, saved) => {
+      store(ALICE);
+      const rewrite = (change: object) => {
+        const registry = JSON.parse(prefs.get('matrix.accounts') ?? '');
+        Object.assign(registry.accounts[0], change);
+        prefs.set('matrix.accounts', JSON.stringify(registry));
+      };
+      rewrite(saved);
+      await firstValueFrom(start().storage.markRemoving(ALICE));
+      // It keeps the fields it does not know and gives the record a new sign-in id.
+      rewrite({ lineage: 'second' });
+
+      await expect(savedAccounts(start().adapter)).resolves.toMatchObject({
+        activeAccountId: ALICE,
+        accountIds: [ALICE],
+      });
+      expect(secrets.size).toBe(1);
+    },
+  );
+
   it('does not touch an account signed in again on the same device', async () => {
     store(ALICE);
     const { storage } = start();
