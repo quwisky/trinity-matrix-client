@@ -316,7 +316,8 @@ export async function resendWaitingEchoes(
   let stopped = false;
   await Promise.all(
     client.getRooms().map(async (room) => {
-      for (const event of localEchoes(room).filter(isWaitingToSend)) {
+      const waiting = localEchoes(room).filter(isWaitingToSend);
+      for (const [i, event] of waiting.entries()) {
         if (!live()) return;
         if (!isWaitingToSend(event)) continue;
         if (!mayGoByItself(event, room)) {
@@ -346,7 +347,12 @@ export async function resendWaitingEchoes(
           }
         }
         try {
-          await resendAtEnd(client, event, room);
+          await resendAtEnd(
+            client,
+            event,
+            room,
+            waiting.slice(i + 1).filter(isWaitingToSend),
+          );
         } catch (error: unknown) {
           if (isTemporarySendError(error)) {
             stopped = true;
