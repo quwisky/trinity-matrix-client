@@ -65,6 +65,7 @@ class DevicePushHandler(
         TokenRefresher.fromContext(context),
         decryptor = NativePushDecryptor(context),
         text = text,
+        shownRooms = { accountId -> deliveredRooms(context, accountId) },
         mayCatchUp = { !processInForeground() },
     ),
 ) {
@@ -72,11 +73,10 @@ class DevicePushHandler(
         val compat = NotificationManagerCompat.from(context)
         when (val outcome = resolver.resolve(data)) {
             is PushOutcome.Post -> post(compat, outcome, messageId)
-            is PushOutcome.CancelRoom -> {
-                val key = roomNotificationKey(outcome.accountId, outcome.roomId)
+            is PushOutcome.CancelRooms -> for (roomId in outcome.roomIds) {
+                val key = roomNotificationKey(outcome.accountId, roomId)
                 compat.cancel(key.tag, key.id)
             }
-            is PushOutcome.CancelAccount -> cancelDeliveredPushes(context, outcome.accountId)
             PushOutcome.Ignore -> Unit
         }
     }

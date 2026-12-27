@@ -672,9 +672,17 @@ clear text sent into a room held as encrypted still shows "New message". The fix
 `decrypted` key carries this. iOS's read of the store has no budget of its own and is not measured: it comes on top of
 the 22 s, waits up to 3 s for the store's lease, and has no limit after that. Password and SSO tokens carry no expiry and are always read. The renderers
 never log tokens, expiries, IDs, room names or message text. Android posts
-one `MessagingStyle` notification per room on `messages` and cancels it when a push without
-`event_id` arrives for that room. The notification carries the IDs of its last 50 events in its
-extras, so a push the homeserver sends twice shows and sounds once. What shows depends on App lock's Notification text, which
+one `MessagingStyle` notification per room on `messages`. A push without `event_id` says that
+something was read. The push names no room, so Trinity asks the account's homeserver which rooms
+are read: one sync without `since` that answers for the rooms shown only, though Synapse still works
+through every joined room for it (roughly 1.3 s at 400 rooms), so it gets about 3 s. The rooms the
+answer calls read lose their notification. Without an answer (no network, or an expired token it
+may not refresh) every notification stays, and so does one for a room the answer leaves out, such as
+a room the account has left: it goes when it is tapped or swiped away, or with the account's
+sign-out. The sync's filter leaves out a random, made-up room, because Synapse repeats its answer to
+an identical sync for two minutes. The notification carries the IDs of its last 50 events in its
+extras, so a push the homeserver sends twice shows and sounds once. What shows depends on App lock's
+Notification text, which
 only applies while App lock is on. Show leaves the lock screen to the system's preview settings.
 Hide on the lock screen adds the `trinity.message.private` category on iOS, which shows "New
 message" while Show Previews hides previews, and `VISIBILITY_PRIVATE` with a generic public

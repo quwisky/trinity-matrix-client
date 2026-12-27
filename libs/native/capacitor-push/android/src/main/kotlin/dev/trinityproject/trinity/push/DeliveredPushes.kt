@@ -31,23 +31,33 @@ fun deliveredPushesToCancel(delivered: List<DeliveredNotification>, accountId: S
         .mapNotNull { notification -> notification.tag?.let { RoomNotificationKey(it, notification.id) } }
 }
 
+/** The rooms with a delivered device-rendered push of [accountId]; none when they cannot be listed. */
+fun deliveredRooms(context: Context, accountId: String): Set<String> = try {
+    deliveredPushesToCancel(deliveredNotifications(context), accountId)
+        // A push without a room is tagged with its event ID.
+        .mapNotNullTo(mutableSetOf()) { key -> key.tag.takeIf { it.startsWith("!") } }
+} catch (_: RuntimeException) {
+    emptySet()
+}
+
+private fun deliveredNotifications(context: Context): List<DeliveredNotification> =
+    context.getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty().map {
+        DeliveredNotification(
+            it.tag,
+            it.id,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) it.notification.channelId else null,
+        )
+    }
+
 /**
- * Cancel the delivered device-rendered pushes of one account (a read badge push, or its
- * sign-out), or of every account when [accountId] is null (clear-all-data). Best effort: a
- * notification manager that cannot list or cancel leaves them, and never throws.
+ * Cancel the delivered device-rendered pushes of one account (its sign-out), or of every account
+ * when [accountId] is null (clear-all-data). Best effort: a notification manager that cannot list
+ * or cancel leaves them, and never throws.
  */
 fun cancelDeliveredPushes(context: Context, accountId: String?) {
     try {
-        val active = context.getSystemService(NotificationManager::class.java)?.activeNotifications ?: return
-        val delivered = active.map {
-            DeliveredNotification(
-                it.tag,
-                it.id,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) it.notification.channelId else null,
-            )
-        }
         val compat = NotificationManagerCompat.from(context)
-        for (key in deliveredPushesToCancel(delivered, accountId)) compat.cancel(key.tag, key.id)
+        for (key in deliveredPushesToCancel(deliveredNotifications(context), accountId)) compat.cancel(key.tag, key.id)
     } catch (_: RuntimeException) {
         // Leaving a notification behind must not fail the sign-out that asked.
     }
