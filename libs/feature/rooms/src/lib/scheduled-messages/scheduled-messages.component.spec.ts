@@ -286,6 +286,53 @@ describe('scheduled messages bar', () => {
     expect(service.refresh).toHaveBeenCalledWith(KEY);
   });
 
+  describe('while a due message is still in the list', () => {
+    /** The homeserver's clock is behind, or it sends late: each read brings the same message. */
+    async function overdue() {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      const message = (delayId: string, sendAt: number) => ({
+        delayId,
+        body: delayId,
+        sendAt,
+        unencrypted: false,
+        ...EDITABLE,
+      });
+      const late = message('late', Date.now() - 1000);
+      const { service, messages, fixture } = await bar([late]);
+      service.refresh.mockImplementation(() => {
+        messages.update((held) => [...held]);
+        return of(true);
+      });
+      service.refresh.mockClear();
+      const pass = (seconds: number) => {
+        for (let i = 0; i < seconds; i++) {
+          vi.advanceTimersByTime(1000);
+          fixture.detectChanges();
+        }
+        const reads = service.refresh.mock.calls.length;
+        service.refresh.mockClear();
+        return reads;
+      };
+      return { messages, message, pass };
+    }
+
+    it('reads the list ever less often, but at least twice a minute', async () => {
+      const { pass } = await overdue();
+      expect(pass(3)).toBe(2);
+      expect(pass(57)).toBeLessThan(5);
+      expect(pass(600)).toBe(20);
+    });
+
+    it('is quick again for the next message', async () => {
+      const { messages, message, pass } = await overdue();
+      pass(600);
+      messages.set([message('next', Date.now() + 5000)]);
+      expect(pass(5)).toBe(0);
+      expect(pass(1)).toBe(1);
+      expect(pass(1)).toBe(1);
+    });
+  });
+
   it('opens the schedule dialog on the message to edit it, then gives the list toggle focus', async () => {
     const message = {
       delayId: 'a',

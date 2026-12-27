@@ -42,6 +42,9 @@ import { ScheduleMessageService } from './schedule-message.service';
 /** How long after a failed read of the list it is read again; doubles with each retry. */
 const RETRY_MS = 5000;
 const RETRIES = 3;
+/** How long after a message was due the list is read; doubles while the message stays in it. */
+const OVERDUE_MS = 1000;
+const MAX_OVERDUE_MS = 30_000;
 /** The longest `setTimeout` takes before it fires at once. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 let nextList = 0;
@@ -100,6 +103,8 @@ export class ScheduledMessagesComponent {
   private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
   /** Every reason to read the list; a newer one, or another room, drops the read under way. */
   private readonly reads = new Subject<ConversationKey>();
+  /** The message found overdue last, and how long that read was waited for. */
+  private overdue: { delayId: string; waitMs: number } | null = null;
   /** The message a send-now or cancel is running for. */
   protected readonly busy = signal<string | null>(null);
 
@@ -134,10 +139,26 @@ export class ScheduledMessagesComponent {
       if (!key || !next) return;
       const timer = setTimeout(
         () => this.refresh(key),
-        Math.min(Math.max(next.sendAt - Date.now(), 0) + 1000, MAX_TIMEOUT_MS),
+        Math.min(this.untilSent(next), MAX_TIMEOUT_MS),
       );
       onCleanup(() => clearTimeout(timer));
     });
+  }
+
+  /**
+   * How long until `message` is likely sent. `sendAt` is the homeserver's time: by a clock that
+   * runs ahead of it, a message is overdue for as long as the two differ.
+   */
+  private untilSent(message: ScheduledMessage): number {
+    const { delayId, sendAt } = message;
+    const dueIn = sendAt - Date.now();
+    if (dueIn > 0) return dueIn + OVERDUE_MS;
+    const waitMs =
+      this.overdue?.delayId === delayId
+        ? Math.min(this.overdue.waitMs * 2, MAX_OVERDUE_MS)
+        : OVERDUE_MS;
+    this.overdue = { delayId, waitMs };
+    return waitMs;
   }
 
   protected sendNow(message: ScheduledMessage): void {
