@@ -30,9 +30,13 @@ public struct PinRecord: Codable, Equatable {
     public var failures: Int
     public var failureAtMs: Double?
     public var failureUptimeS: Double?
+    public var failureBootId: String?
 
     var failureState: PinFailureState {
-        PinFailureState(failures: failures, failureAtMs: failureAtMs, failureUptimeS: failureUptimeS)
+        PinFailureState(
+            failures: failures, failureAtMs: failureAtMs,
+            failureUptimeS: failureUptimeS, failureBootId: failureBootId
+        )
     }
 }
 
@@ -43,6 +47,7 @@ extension PinRecord: CustomStringConvertible, CustomDebugStringConvertible, Cust
         "PinRecord(v: \(v), kdf: \(kdf), iterations: \(iterations), failures: \(failures), "
             + "failureAtMs: \(failureAtMs.map { String($0) } ?? "nil"), "
             + "failureUptimeS: \(failureUptimeS.map { String($0) } ?? "nil"), "
+            + "failureBootId: \(failureBootId ?? "nil"), "
             + "salt: <redacted>, hash: <redacted>)"
     }
 
@@ -58,6 +63,7 @@ extension PinRecord: CustomStringConvertible, CustomDebugStringConvertible, Cust
                 "failures": failures,
                 "failureAtMs": failureAtMs as Any,
                 "failureUptimeS": failureUptimeS as Any,
+                "failureBootId": failureBootId as Any,
                 "salt": "<redacted>",
                 "hash": "<redacted>",
             ],
@@ -130,8 +136,19 @@ public final class PinVerifier {
     public static func systemClock() -> PinClockReading {
         PinClockReading(
             nowMs: Date().timeIntervalSince1970 * 1000,
-            uptimeS: Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
+            uptimeS: Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000,
+            bootId: readBootId()
         )
+    }
+
+    /// The kernel's own id for this boot, or nil when the system does not let the app read it.
+    static func readBootId() -> String? {
+        var size = 0
+        guard sysctlbyname("kern.bootsessionuuid", nil, &size, nil, 0) == 0, size > 1 else { return nil }
+        var value = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("kern.bootsessionuuid", &value, &size, nil, 0) == 0 else { return nil }
+        let id = String(cString: value)
+        return id.isEmpty ? nil : id
     }
 
     public func status() -> PinStatus {
@@ -160,7 +177,7 @@ public final class PinVerifier {
                 let record = PinRecord(
                     v: 1, kdf: "pbkdf2-sha256", iterations: iterations,
                     salt: salt.base64EncodedString(), hash: hash.base64EncodedString(),
-                    failures: 0, failureAtMs: nil, failureUptimeS: nil
+                    failures: 0, failureAtMs: nil, failureUptimeS: nil, failureBootId: nil
                 )
                 try store.write(JSONEncoder().encode(record))
                 return .completed
@@ -189,11 +206,13 @@ public final class PinVerifier {
                 record.failures = 0
                 record.failureAtMs = nil
                 record.failureUptimeS = nil
+                record.failureBootId = nil
                 return save(record) ? .verified : .unavailable
             }
             record.failures += 1
             record.failureAtMs = now.nowMs
             record.failureUptimeS = now.uptimeS
+            record.failureBootId = now.bootId
             // An attempt the record cannot keep is not answered: a failure must be counted.
             guard save(record) else { return .unavailable }
             return .failed(nextAttemptAt: PinPolicy.nextAttemptAt(record.failureState, at: now))

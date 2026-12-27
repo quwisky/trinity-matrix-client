@@ -47,14 +47,18 @@ final class PinPolicyTests: XCTestCase {
             let rebooted = try XCTUnwrap(row["rebooted"] as? Bool)
             let allowed = try XCTUnwrap(row["allowed"] as? Bool)
             let retryIn = try XCTUnwrap(row["retryInSeconds"] as? Double)
+            let uptimeAtFailure = row["failureUptimeSeconds"] as? Double ?? Self.failureUptime
+            let bootIdChanged = row["bootIdChanged"] as? Bool
             let state = PinFailureState(
                 failures: failures,
                 failureAtMs: failures > 0 ? Self.failureAt : nil,
-                failureUptimeS: failures > 0 ? Self.failureUptime : nil
+                failureUptimeS: failures > 0 ? uptimeAtFailure : nil,
+                failureBootId: bootIdChanged == nil ? nil : "boot-1"
             )
             let clock = PinClockReading(
                 nowMs: Self.failureAt + wall * 1000,
-                uptimeS: (rebooted ? 0 : Self.failureUptime) + uptime
+                uptimeS: (rebooted ? 0 : uptimeAtFailure) + uptime,
+                bootId: bootIdChanged == true ? "boot-2" : "boot-1"
             )
             XCTAssertEqual(
                 PinPolicy.nextAttemptAt(state, at: clock),
@@ -72,6 +76,7 @@ final class PinPolicyTests: XCTestCase {
         let reading = PinVerifier.systemClock()
         XCTAssertEqual(reading.uptimeS, continuous, accuracy: 0.05)
         XCTAssertEqual(reading.nowMs, Date().timeIntervalSince1970 * 1000, accuracy: 1000)
+        XCTAssertEqual(reading.bootId, PinVerifier.systemClock().bootId)
     }
 
     /// The repository's shared fixture, found by walking up from this file.

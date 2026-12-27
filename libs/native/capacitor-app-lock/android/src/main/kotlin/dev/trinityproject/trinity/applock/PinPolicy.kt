@@ -2,14 +2,22 @@ package dev.trinityproject.trinity.applock
 
 import kotlin.math.ceil
 
-/** Wall-clock epoch milliseconds and seconds since boot, deep sleep included. */
-data class PinClockReading(val nowMs: Double, val uptimeS: Double)
+/**
+ * Wall-clock epoch milliseconds, seconds since boot (deep sleep included) and which boot it is:
+ * `bootId` differs for every boot and is null where it cannot be read.
+ */
+data class PinClockReading(val nowMs: Double, val uptimeS: Double, val bootId: String?)
 
 /**
- * A record's failure count and the two instants of its latest failure. The count is a Long
+ * A record's failure count, and the two instants and the boot of its latest failure. The count is a Long
  * because Electron and Swift bound it by Number.MAX_SAFE_INTEGER, not by 32 bits.
  */
-data class PinFailureState(val failures: Long, val failureAtMs: Double?, val failureUptimeS: Double?)
+data class PinFailureState(
+    val failures: Long,
+    val failureAtMs: Double?,
+    val failureUptimeS: Double?,
+    val failureBootId: String?,
+)
 
 /**
  * Trinity's PIN rules, mirrored by electron/src/app-lock-pin.ts and the Swift `PinPolicy`.
@@ -34,9 +42,9 @@ object PinPolicy {
     /**
      * When the running wait ends, on the wall clock's scale; null when an attempt is allowed.
      * Time since boot decides, so moving the wall clock neither ends a wait early nor
-     * lengthens it. A reboot shows only while uptime is lower than at the failure: then the
-     * wall clock can end the wait too. Later in that boot it cannot be told apart from a
-     * clock set forward, so uptime alone counts. A failure count without its
+     * lengthens it. While uptime is lower than at the failure, the wall clock can end the
+     * wait too. Later in that boot uptime alone counts: all of it when the boot id tells of a
+     * reboot, else only what passed the failure's uptime. A failure count without its
      * instants is refused when the record is decoded (PinRecord), as Electron's
      * decodePinRecord does, so it never gets here.
      */
@@ -45,11 +53,14 @@ object PinPolicy {
         val failureAt = state.failureAtMs
         val failureUptime = state.failureUptimeS
         if (wait == 0.0 || failureAt == null || failureUptime == null) return null
-        val rebooted = clock.uptimeS < failureUptime
+        val uptimeIsLower = clock.uptimeS < failureUptime
+        val bootIdChanged =
+            state.failureBootId != null && clock.bootId != null && state.failureBootId != clock.bootId
+        val rebooted = uptimeIsLower || bootIdChanged
         val elapsedS = clock.uptimeS - (if (rebooted) 0.0 else failureUptime)
         val uptimeLeftMs = ceil((wait - elapsedS) * 1000)
         val wallLeftMs = failureAt + wait * 1000 - clock.nowMs
-        val leftMs = if (rebooted) minOf(uptimeLeftMs, wallLeftMs) else uptimeLeftMs
+        val leftMs = if (uptimeIsLower) minOf(uptimeLeftMs, wallLeftMs) else uptimeLeftMs
         return if (leftMs > 0) clock.nowMs + leftMs else null
     }
 }

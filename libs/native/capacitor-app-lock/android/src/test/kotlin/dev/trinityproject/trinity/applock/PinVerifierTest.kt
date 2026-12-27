@@ -50,11 +50,12 @@ private class MemoryStore : PinRecordStore {
 class PinVerifierTest {
     private var now = 1_700_000_000_000.0
     private var uptime = 5_000.0
+    private var bootId: String? = null
     private val derivations = AtomicInteger()
 
     private fun verifier(store: MemoryStore, iterations: Int = 1_000) = PinVerifier(
         store,
-        { PinClockReading(now, uptime) },
+        { PinClockReading(now, uptime, bootId) },
         iterations,
         { pin, salt, rounds ->
             derivations.incrementAndGet()
@@ -149,6 +150,31 @@ class PinVerifierTest {
         assertEquals(PinCheck.Delayed(1_700_000_030_000.0), verifier(store).verify(PIN))
         now += 20_000
         assertEquals(PinCheck.Verified, verifier(store).verify(PIN))
+    }
+
+    /** Uptime past the failure's does not restart the wait once the boot id tells of a reboot. */
+    @Test
+    fun aNewBootIdCountsItsWholeUptime() {
+        val store = MemoryStore()
+        bootId = "boot-1"
+        assertEquals(PinSetResult.COMPLETED, verifier(store).set(PIN))
+        repeat(5) { verifier(store).verify(WRONG) }
+        assertEquals("boot-1", JSONObject(checkNotNull(store.text)).getString("failureBootId"))
+        uptime += 1
+        assertEquals(PinCheck.Delayed(now + 29_000), verifier(store).verify(PIN))
+        bootId = "boot-2"
+        assertEquals(PinCheck.Verified, verifier(store).verify(PIN))
+        assertTrue(JSONObject(checkNotNull(store.text)).isNull("failureBootId"))
+    }
+
+    @Test
+    fun anUnknownBootIdKeepsTheUptimeRule() {
+        val store = MemoryStore()
+        assertEquals(PinSetResult.COMPLETED, verifier(store).set(PIN))
+        repeat(5) { verifier(store).verify(WRONG) }
+        bootId = "boot-2"
+        uptime += 1
+        assertEquals(PinCheck.Delayed(now + 29_000), verifier(store).verify(PIN))
     }
 
     @Test
@@ -263,7 +289,7 @@ class PinVerifierTest {
         val before = store.text
         val failingKdf = PinVerifier(
             store,
-            { PinClockReading(now, uptime) },
+            { PinClockReading(now, uptime, bootId) },
             1_000,
             { _, _, _ -> throw GeneralSecurityException("kdf") },
         )

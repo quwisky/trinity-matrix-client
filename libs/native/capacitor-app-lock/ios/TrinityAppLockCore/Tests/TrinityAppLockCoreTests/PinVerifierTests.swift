@@ -21,11 +21,12 @@ private final class MemoryStore: PinRecordStore {
 final class PinVerifierTests: XCTestCase {
     private var now: Double = 1_700_000_000_000
     private var uptime: Double = 5_000
+    private var bootId: String?
 
     private func verifier(_ store: MemoryStore) -> PinVerifier {
         PinVerifier(
             store: store,
-            clock: { [unowned self] in PinClockReading(nowMs: self.now, uptimeS: self.uptime) },
+            clock: { [unowned self] in PinClockReading(nowMs: self.now, uptimeS: self.uptime, bootId: self.bootId) },
             iterations: 1_000
         )
     }
@@ -81,6 +82,27 @@ final class PinVerifierTests: XCTestCase {
         XCTAssertEqual(verifier(store).status(), .ready(set: true, nextAttemptAt: now + 20_000))
         uptime += 20
         XCTAssertEqual(verifier(store).verify("482913"), .verified)
+    }
+
+    /// Uptime past the failure's does not restart the wait once the boot id tells of a reboot.
+    func testANewBootIdCountsItsWholeUptime() {
+        let store = MemoryStore()
+        bootId = "boot-1"
+        XCTAssertEqual(verifier(store).set("482913"), .completed)
+        for _ in 0..<5 { _ = verifier(store).verify("000000") }
+        uptime += 1
+        XCTAssertEqual(verifier(store).verify("482913"), .delayed(nextAttemptAt: now + 29_000))
+        bootId = "boot-2"
+        XCTAssertEqual(verifier(store).verify("482913"), .verified)
+    }
+
+    func testAnUnknownBootIdKeepsTheUptimeRule() {
+        let store = MemoryStore()
+        XCTAssertEqual(verifier(store).set("482913"), .completed)
+        for _ in 0..<5 { _ = verifier(store).verify("000000") }
+        bootId = "boot-2"
+        uptime += 1
+        XCTAssertEqual(verifier(store).verify("482913"), .delayed(nextAttemptAt: now + 29_000))
     }
 
     func testRefusesAMalformedPinWithoutCountingIt() {

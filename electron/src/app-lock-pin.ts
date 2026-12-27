@@ -22,24 +22,27 @@ export function waitSecondsAfter(failures: number): number {
   return WAITS_FROM_FIFTH[failures - 5] ?? LONGEST_WAIT;
 }
 
-/** Wall-clock epoch milliseconds and seconds since boot (sleep included). */
+/** Wall-clock epoch milliseconds, seconds since boot (sleep included) and which boot it is. */
 export interface PinClock {
   readonly nowMs: number;
   readonly uptimeS: number;
+  /** Differs for every boot; null where the host has none to read. */
+  readonly bootId: string | null;
 }
 
 export interface PinFailureState {
   readonly failures: number;
   readonly failureAtMs: number | null;
   readonly failureUptimeS: number | null;
+  readonly failureBootId: string | null;
 }
 
 /**
  * When the running wait ends, on the wall clock's scale; null when an attempt is allowed.
  * Time since boot decides, so moving the wall clock neither ends a wait early nor lengthens
- * it. A reboot shows only while uptime is lower than at the failure: then the wall clock can
- * end the wait too, because a reboot needed the device's own login. Later in that boot it
- * cannot be told apart from a clock set forward, so uptime alone counts.
+ * it. While uptime is lower than at the failure, the wall clock can end the wait too, because
+ * a reboot needed the device's own login. Later in that boot uptime alone counts: all of it
+ * when the boot id tells of a reboot, else only what passed the failure's uptime.
  */
 export function nextAttemptAt(
   state: PinFailureState,
@@ -53,11 +56,18 @@ export function nextAttemptAt(
   ) {
     return null;
   }
-  const rebooted = clock.uptimeS < state.failureUptimeS;
+  const uptimeIsLower = clock.uptimeS < state.failureUptimeS;
+  const bootIdChanged =
+    state.failureBootId !== null &&
+    clock.bootId !== null &&
+    state.failureBootId !== clock.bootId;
+  const rebooted = uptimeIsLower || bootIdChanged;
   const elapsedS = clock.uptimeS - (rebooted ? 0 : state.failureUptimeS);
   const uptimeLeftMs = Math.ceil((wait - elapsedS) * 1000);
   const wallLeftMs = state.failureAtMs + wait * 1000 - clock.nowMs;
-  const leftMs = rebooted ? Math.min(uptimeLeftMs, wallLeftMs) : uptimeLeftMs;
+  const leftMs = uptimeIsLower
+    ? Math.min(uptimeLeftMs, wallLeftMs)
+    : uptimeLeftMs;
   return leftMs > 0 ? clock.nowMs + leftMs : null;
 }
 
@@ -130,6 +140,7 @@ export async function createPinRecord(
     failures: 0,
     failureAtMs: null,
     failureUptimeS: null,
+    failureBootId: null,
   };
 }
 
@@ -158,6 +169,7 @@ export async function checkPin(
         failures: 0,
         failureAtMs: null,
         failureUptimeS: null,
+        failureBootId: null,
       },
     };
   }
@@ -166,6 +178,7 @@ export async function checkPin(
     failures: record.failures + 1,
     failureAtMs: clock.nowMs,
     failureUptimeS: clock.uptimeS,
+    failureBootId: clock.bootId,
   };
   return {
     check: { kind: 'failed', nextAttemptAt: nextAttemptAt(failed, clock) },
@@ -217,6 +230,7 @@ function isScryptParams(value: unknown): value is ScryptParams {
 /**
  * The stored record, or null for anything damaged; never throws. A failure count and its
  * two instants exist together or not at all, so a damaged record cannot end a wait early.
+ * The boot id is null in a record stored before it existed.
  */
 export function decodePinRecord(text: string): PinRecord | null {
   let raw: unknown;
@@ -228,6 +242,7 @@ export function decodePinRecord(text: string): PinRecord | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const { params, salt, hash, failures, failureAtMs, failureUptimeS } = r;
+  const failureBootId = r['failureBootId'] ?? null;
   if (
     r['v'] !== 1 ||
     r['kdf'] !== 'scrypt' ||
@@ -239,6 +254,7 @@ export function decodePinRecord(text: string): PinRecord | null {
     !isCount(failures) ||
     !isInstant(failureAtMs) ||
     !isInstant(failureUptimeS) ||
+    (failureBootId !== null && typeof failureBootId !== 'string') ||
     (failures === 0) !== (failureAtMs === null) ||
     (failures === 0) !== (failureUptimeS === null)
   ) {
@@ -253,5 +269,6 @@ export function decodePinRecord(text: string): PinRecord | null {
     failures,
     failureAtMs,
     failureUptimeS,
+    failureBootId,
   };
 }

@@ -75,14 +75,18 @@ class PinPolicyTest {
     fun sharedAttempts() {
         for (row in rows("attempts")) {
             val failures = row.getLong("failures")
+            val uptimeAtFailure = row.optDouble("failureUptimeSeconds", failureUptime)
+            val bootIdKnown = row.has("bootIdChanged")
             val state = PinFailureState(
                 failures,
                 if (failures > 0) failureAt else null,
-                if (failures > 0) failureUptime else null,
+                if (failures > 0) uptimeAtFailure else null,
+                if (bootIdKnown) "boot-1" else null,
             )
             val clock = PinClockReading(
                 failureAt + row.getDouble("wallElapsedSeconds") * 1000,
-                (if (row.getBoolean("rebooted")) 0.0 else failureUptime) + row.getDouble("uptimeElapsedSeconds"),
+                (if (row.getBoolean("rebooted")) 0.0 else uptimeAtFailure) + row.getDouble("uptimeElapsedSeconds"),
+                if (row.optBoolean("bootIdChanged")) "boot-2" else "boot-1",
             )
             val expected = if (row.getBoolean("allowed")) null else clock.nowMs + row.getDouble("retryInSeconds") * 1000
             assertEquals(row.getString("name"), expected, PinPolicy.nextAttemptAt(state, clock))

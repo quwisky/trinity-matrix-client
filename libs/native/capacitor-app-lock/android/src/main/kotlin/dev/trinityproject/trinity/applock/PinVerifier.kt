@@ -1,6 +1,7 @@
 package dev.trinityproject.trinity.applock
 
 import android.os.SystemClock
+import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -99,7 +100,7 @@ class PinVerifier internal constructor(
             return try {
                 val salt = ByteArray(PinRecord.SALT_BYTES).also { SecureRandom().nextBytes(it) }
                 val hash = kdf(pin, salt, iterations)
-                val record = PinRecord(iterations, PinBase64.encode(salt), PinBase64.encode(hash), 0, null, null)
+                val record = PinRecord(iterations, PinBase64.encode(salt), PinBase64.encode(hash), 0, null, null, null)
                 store.write(record.encode())
                 PinSetResult.COMPLETED
             } catch (error: Exception) {
@@ -125,10 +126,16 @@ class PinVerifier internal constructor(
                 return PinCheck.Unavailable
             }
             if (matches) {
-                val reset = record.copy(failures = 0, failureAtMs = null, failureUptimeS = null)
+                val reset =
+                    record.copy(failures = 0, failureAtMs = null, failureUptimeS = null, failureBootId = null)
                 return if (save(reset)) PinCheck.Verified else PinCheck.Unavailable
             }
-            val failed = record.copy(failures = record.failures + 1, failureAtMs = now.nowMs, failureUptimeS = now.uptimeS)
+            val failed = record.copy(
+                failures = record.failures + 1,
+                failureAtMs = now.nowMs,
+                failureUptimeS = now.uptimeS,
+                failureBootId = now.bootId,
+            )
             // An attempt the record cannot keep is not answered: a failure must be counted.
             return if (save(failed)) PinCheck.Failed(PinPolicy.nextAttemptAt(failed.failureState, now)) else PinCheck.Unavailable
         }
@@ -191,6 +198,20 @@ class PinVerifier internal constructor(
          */
         @JvmStatic
         fun systemClock(): PinClockReading =
-            PinClockReading(System.currentTimeMillis().toDouble(), SystemClock.elapsedRealtime() / 1000.0)
+            PinClockReading(
+                System.currentTimeMillis().toDouble(),
+                SystemClock.elapsedRealtime() / 1000.0,
+                readBootId(),
+            )
+
+        /**
+         * The kernel's own id for this boot. `Settings.Global.BOOT_COUNT` will not do: it also
+         * rises when only the Android framework restarts, while `elapsedRealtime()` runs on.
+         */
+        private fun readBootId(): String? = try {
+            File("/proc/sys/kernel/random/boot_id").readText().trim().ifEmpty { null }
+        } catch (error: Exception) {
+            null
+        }
     }
 }
