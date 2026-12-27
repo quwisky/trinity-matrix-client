@@ -1668,6 +1668,49 @@ describe('MessageRowComponent', () => {
       },
     );
 
+    const DESKTOP = 'Mozilla/5.0 Electron/45.8.2';
+    const BROWSER = 'Mozilla/5.0';
+    const image = (naturalWidth: number): HTMLImageElement => {
+      const img = document.createElement('img');
+      Object.defineProperty(img, 'naturalWidth', { value: naturalWidth });
+      return img;
+    };
+    const inLink = (img: HTMLImageElement): HTMLImageElement => {
+      const link = document.createElement('a');
+      link.href = 'https://example.org/';
+      link.append(img);
+      return img;
+    };
+    it.each([
+      ['a loaded picture', DESKTOP, () => image(40), false],
+      ['a picture with nothing to copy', DESKTOP, () => image(0), true],
+      ['such a picture in a link', DESKTOP, () => inLink(image(0)), false],
+      ['such a picture in a browser', BROWSER, () => image(0), false],
+    ])(
+      'decides who answers a right-click on %s',
+      async (_what, userAgent, create, opens) => {
+        const agent = vi
+          .spyOn(navigator, 'userAgent', 'get')
+          .mockReturnValue(userAgent);
+        try {
+          const { container } = await renderRow({ row: row(), caps: caps() });
+          const img = create();
+          container.querySelector('.msg')?.append(img.closest('a') ?? img);
+
+          const event = new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+          });
+          img.dispatchEvent(event);
+
+          expect(event.defaultPrevented).toBe(opens);
+          await waitFor(() => expect(menuOpen()).toBe(opens));
+        } finally {
+          agent.mockRestore();
+        }
+      },
+    );
+
     it('does not fire at the end of a scroll', async () => {
       // A press that travels is a flick, and a timeline is mostly flicked. Without this the
       // menu would appear every time a scroll happened to start on a message.
