@@ -135,7 +135,7 @@ describe('passOnRequestsInHistory', () => {
     const { page, passedOn } = setup();
 
     page(
-      answer('$forged', '@carol:hs', EventType.KeyVerificationCancel),
+      answer('$other', '@carol:hs', EventType.KeyVerificationCancel),
       request('$request'),
     );
 
