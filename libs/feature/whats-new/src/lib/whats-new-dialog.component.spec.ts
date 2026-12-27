@@ -1,5 +1,5 @@
 import { BUG_REPORT_CONFIG } from '@trinity/platform-native';
-import { TrnDialogRef } from '@trinity/components/overlay';
+import { TrnDialogRef, TrnToastService } from '@trinity/components/overlay';
 import type { ReleaseNote } from '@trinity/data-access/whats-new';
 import { ExternalBrowserService } from '@trinity/platform-native';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -29,16 +29,18 @@ async function setup(
 ) {
   const open = vi.fn(() => of(true));
   const close = vi.fn();
+  const show = vi.fn();
   const rendered = await render(WhatsNewDialogComponent, {
     inputs: { releases },
     providers: [
       provideI18nTesting(),
       MockProvider(ExternalBrowserService, { open }),
       MockProvider(TrnDialogRef, { close }),
+      MockProvider(TrnToastService, { show }),
       { provide: BUG_REPORT_CONFIG, useValue: { issueRepositoryUrl } },
     ],
   });
-  return { ...rendered, open, close };
+  return { ...rendered, open, close, show };
 }
 
 describe('WhatsNewDialogComponent', () => {
@@ -85,6 +87,18 @@ describe('WhatsNewDialogComponent', () => {
 
     expect(open).toHaveBeenCalledWith(
       'https://github.com/quwisky/trinity-matrix-client/releases/tag/v0.5.0-next.3',
+    );
+  });
+
+  it('says so when no browser could open the release page', async () => {
+    const { open, show } = await setup();
+    open.mockReturnValue(of(false));
+
+    screen.getByRole('button', { name: 'Full release notes' }).click();
+
+    expect(show).toHaveBeenCalledWith(
+      'Trinity couldn’t open the page in your browser. Try again.',
+      expect.objectContaining({ variant: 'danger' }),
     );
   });
 

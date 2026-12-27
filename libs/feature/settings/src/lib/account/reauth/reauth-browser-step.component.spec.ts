@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { TrnToastService } from '@trinity/components/overlay';
 import { ExternalBrowserService } from '@trinity/platform-native';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -24,6 +25,7 @@ async function setup(pending = false, variant?: 'danger' | 'primary') {
     providers: [
       provideI18nTesting(['common', 'settings']),
       MockProvider(ExternalBrowserService, { open: vi.fn(() => of(true)) }),
+      MockProvider(TrnToastService, { show: vi.fn() }),
     ],
   });
   return { ...rendered, done, back };
@@ -58,6 +60,25 @@ describe('ReauthBrowserStepComponent', () => {
     expect(confirm.disabled).toBe(false);
     fireEvent.click(confirm);
     expect(test.done).toHaveBeenCalled();
+  });
+
+  it('says so and keeps Done disabled when no browser could open the page', async () => {
+    const test = await setup();
+    vi.mocked(TestBed.inject(ExternalBrowserService).open).mockReturnValue(
+      of(false),
+    );
+
+    fireEvent.click(screen.getByTestId('add-email-open-page'));
+    await test.fixture.whenStable();
+
+    expect(TestBed.inject(TrnToastService).show).toHaveBeenCalledWith(
+      'Trinity couldn’t open the page in your browser. Try again.',
+      expect.objectContaining({ variant: 'danger' }),
+    );
+    expect(
+      (screen.getByTestId('add-email-browser-confirm') as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
   });
 
   it('says the server has not seen the confirmation and keeps Done enabled when pending', async () => {

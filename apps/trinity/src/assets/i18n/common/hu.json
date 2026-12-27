@@ -603,6 +603,7 @@
     "closeLabel": "Újdonságok bezárása",
     "close": "Bezárás",
     "fullNotes": "Teljes kiadási megjegyzések",
+    "openFailed": "A Trinity nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
     "sections": {
       "added": "Új",
       "fixed": "Javítva",

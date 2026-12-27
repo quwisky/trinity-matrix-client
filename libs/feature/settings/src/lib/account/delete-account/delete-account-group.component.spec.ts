@@ -2,7 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { NEVER, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { TrnSurfaceService } from '@trinity/components/overlay';
+import {
+  TrnSurfaceService,
+  TrnToastService,
+} from '@trinity/components/overlay';
 import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import {
   ACCOUNT_DELETION_LAUNCHER,
@@ -40,6 +43,7 @@ async function setup(
       { provide: ACCOUNT_DELETION_LAUNCHER, useValue: launcher },
       { provide: ACCOUNT_LIFECYCLE_PORT, useValue: { hasMentionHistory } },
       MockProvider(TrnSurfaceService, { open: vi.fn() }),
+      MockProvider(TrnToastService, { show: vi.fn() }),
     ],
   });
   return {
@@ -110,6 +114,23 @@ describe('DeleteAccountGroupComponent', () => {
         'After you delete your account there, come back to Trinity. It removes the account from this device when it notices.',
       ),
     ).toBeTruthy();
+  });
+
+  it('says so when no browser could open the provider page', async () => {
+    const test = await setup({
+      kind: 'provider',
+      url: 'https://auth.example.org/account/',
+    });
+    vi.mocked(test.launcher.openProvider!).mockReturnValue(of(false));
+
+    fireEvent.click(screen.getByTestId('delete-account-provider'));
+    await test.fixture.whenStable();
+
+    expect(TestBed.inject(TrnToastService).show).toHaveBeenCalledWith(
+      'Trinity couldn’t open the page in your browser. Try again.',
+      expect.objectContaining({ variant: 'danger' }),
+    );
+    expect(screen.queryByTestId('delete-account-check-now')).toBeNull();
   });
 
   it('at the provider, says the mention history goes too, with history or an unread count', async () => {

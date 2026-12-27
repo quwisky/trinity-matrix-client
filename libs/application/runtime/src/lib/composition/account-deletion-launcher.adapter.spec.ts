@@ -387,6 +387,56 @@ describe('AccountDeletionLauncherAdapter', () => {
         expect(test.release).not.toHaveBeenCalled();
       });
 
+      it('when no browser could open the page', async () => {
+        const test = setup();
+        vi.mocked(test.browser.open).mockReturnValue(of(false));
+
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+
+        expect(test.release).toHaveBeenCalledExactlyOnceWith(KEPT);
+      });
+
+      it('but not when only a second opening failed', async () => {
+        const test = setup();
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+        vi.mocked(test.browser.open).mockReturnValue(of(false));
+
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+        test.tokenDies();
+
+        expect(test.release).not.toHaveBeenCalledWith(KEPT);
+        expect(test.workflow.removeDeleted).toHaveBeenCalledOnce();
+      });
+
+      it('15 minutes after the last opening that worked', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: 0 });
+        const test = setup();
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+        vi.mocked(test.browser.open).mockReturnValue(of(false));
+        vi.setSystemTime(10 * 60_000);
+        await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));
+
+        vi.setSystemTime(16 * 60_000);
+        test.tokenDies();
+
+        expect(test.workflow.removeDeleted).not.toHaveBeenCalled();
+        expect(test.release).toHaveBeenCalledExactlyOnceWith(KEPT);
+      });
+
+      it('when the page fails to open after Settings has closed', () => {
+        const test = setup();
+        const opening = new Subject<boolean>();
+        vi.mocked(test.browser.open).mockReturnValue(opening);
+        test.launcher
+          .openProvider(ALICE, 'https://a/')
+          .subscribe()
+          .unsubscribe();
+
+        opening.next(false);
+
+        expect(test.release).toHaveBeenCalledExactlyOnceWith(KEPT);
+      });
+
       it('once the account signed in again', async () => {
         const test = setup();
         await firstValueFrom(test.launcher.openProvider(ALICE, 'https://a/'));

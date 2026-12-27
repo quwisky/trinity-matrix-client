@@ -40,7 +40,7 @@ Calls embed the bundled Element Call from `trinity://app/element-call/`. `scheme
 
 On macOS 15 and later, `useSystemPicker` shows the system picker and Electron does not call the handler, so its frame check does not run there: the `display-capture` permission gate in `window.ts` is the only control, and audio is whatever the system picker offers. `screen-share.electron.spec.mts`, in the smoke suite, stands in for the native menu, which Playwright can't drive, and checks a pick, a dismissal and refusals from the main frame and a remote frame.
 
-Electron draws no right-click menu. `context-menu.ts` opens one on a link (copy its address), a picture (copy it), selected text and text fields, wherever the page opens none of its own. A message's video or audio player opens the message's menu instead.
+Electron draws no right-click menu. `context-menu.ts` opens one on a link (copy its address), a picture (copy it), selected text and text fields, wherever the page opens none of its own. A message's video or audio player, or a picture that is still loading or failed to load, opens the message's menu instead.
 
 A server that asks for a client certificate gets one only after the person picks it: `client-certificate.ts` lists the certificates that fit in a message box whose default is not to send, and keeps the answer per server until Trinity quits.
 

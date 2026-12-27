@@ -313,13 +313,7 @@ export class MessageRowComponent {
     if (this.hasTextSelection()) {
       return;
     }
-    // A right-click on a link or attachment wants the BROWSER's menu ("Open link in new tab",
-    // "Save image as…"), which lives nowhere else. Same reasoning as the selection guard above.
-    // The desktop shell draws one for a link or a picture only.
-    const leftToBrowser = isElectronRenderer()
-      ? 'a, img'
-      : 'a, img, video, audio';
-    if ((event.target as HTMLElement | null)?.closest(leftToBrowser)) {
+    if (this.hostDrawsMenu(event.target as HTMLElement | null)) {
       return;
     }
     // Android fires `contextmenu` at the end of a long press, right after the sheet opened.
@@ -354,6 +348,22 @@ export class MessageRowComponent {
     afterNextRender(() => this.toolbar()?.openMoreMenu(options), {
       injector: this.injector,
     });
+  }
+
+  /**
+   * A right-click on a link or attachment wants the BROWSER's menu ("Open link in new tab",
+   * "Save image as…"), which lives nowhere else. The desktop shell (`context-menu.ts`) draws one
+   * only for a link, or for a picture that has contents to copy.
+   */
+  private hostDrawsMenu(target: HTMLElement | null): boolean {
+    if (!isElectronRenderer()) {
+      return !!target?.closest('a, img, video, audio');
+    }
+    if (target?.closest('a[href]')) {
+      return true;
+    }
+    // Not `complete`: the shell can already copy a picture that is still arriving.
+    return (target?.closest('img')?.naturalWidth ?? 0) > 0;
   }
 
   /** Touch has no right-click, so a long press stands in for it with the same actions. */

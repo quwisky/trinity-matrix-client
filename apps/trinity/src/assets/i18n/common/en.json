@@ -603,6 +603,7 @@
     "closeLabel": "Close What's new",
     "close": "Close",
     "fullNotes": "Full release notes",
+    "openFailed": "Trinity couldn’t open the page in your browser. Try again.",
     "sections": {
       "added": "Added",
       "fixed": "Fixed",

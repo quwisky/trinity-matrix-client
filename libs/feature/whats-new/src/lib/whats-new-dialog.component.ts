@@ -6,13 +6,14 @@ import {
   input,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslocoDirective } from '@jsverse/transloco';
+import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnDialogActions,
   TrnDialogDismiss,
   TrnDialogRef,
   TrnDialogShellComponent,
+  TrnToastService,
 } from '@trinity/components/overlay';
 import {
   BUG_REPORT_CONFIG,
@@ -39,6 +40,8 @@ export class WhatsNewDialogComponent {
   private readonly dialogRef = inject<TrnDialogRef<void>>(TrnDialogRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly dateTime = inject(DateTimeFormatService);
+  private readonly toast = inject(TrnToastService);
+  private readonly transloco = inject(TranslocoService);
 
   readonly repositoryUrl = inject(BUG_REPORT_CONFIG).issueRepositoryUrl;
   readonly releases = input.required<readonly ReleaseNote[]>();
@@ -54,7 +57,14 @@ export class WhatsNewDialogComponent {
     this.browser
       .open(`${this.repositoryUrl}/releases/tag/v${this.releases()[0].version}`)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe();
+      .subscribe((opened) => {
+        if (!opened) {
+          this.toast.show(this.transloco.translate('whatsNew.openFailed'), {
+            duration: 4000,
+            variant: 'danger',
+          });
+        }
+      });
   }
 
   close(): void {

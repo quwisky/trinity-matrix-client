@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import {
   BUILD_INFO,
   ExternalBrowserService,
@@ -5,6 +6,7 @@ import {
 } from '@trinity/platform-native';
 import { of, type Observable } from 'rxjs';
 import { provideTrnIcons } from '@trinity/components/foundations';
+import { TrnToastService } from '@trinity/components/overlay';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -369,6 +371,27 @@ describe('AboutSectionComponent', () => {
     expect(group.hasAttribute('aria-disabled')).toBe(false);
     expect(group.getAttribute('aria-expanded')).toBe('false');
     expect(rows()).toEqual([]);
+  });
+
+  it('says so when no browser could open the source', async () => {
+    const { settle } = await renderSection({
+      load: async () => ({
+        kind: 'loaded',
+        components: [SERDE],
+        appIncluded: true,
+      }),
+      openExternal: () => of(false),
+    });
+    const show = vi.spyOn(TestBed.inject(TrnToastService), 'show');
+    fireEvent.click(screen.getByTestId('licence-row'));
+    await settle();
+
+    fireEvent.click(screen.getByTestId('licence-source'));
+
+    expect(show).toHaveBeenCalledWith(
+      'Trinity couldn’t open the page in your browser. Try again.',
+      expect.objectContaining({ variant: 'danger' }),
+    );
   });
 
   it('opens the source of an open row in the external browser', async () => {
