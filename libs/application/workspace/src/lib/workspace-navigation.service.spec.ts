@@ -2039,6 +2039,23 @@ describe('WorkspaceNavigationService', () => {
       });
     });
 
+    it('leaves a person who goes to another page during a start there', async () => {
+      const h = harness({ accountId: null });
+      await settle();
+      h.switchActiveAccount.mockReturnValueOnce(of(refused));
+      h.activeAccountId.set(ALICE);
+      h.navigate.mockClear();
+
+      h.routerNavigating.set(true);
+      openBob(h);
+      await settle();
+      h.locationMode.next('outside');
+      h.routerNavigating.set(false);
+      await settle();
+
+      expect(h.navigate).not.toHaveBeenCalled();
+    });
+
     it('shows the Conversation again when the person came from another page', async () => {
       const h = await aliceOpen(() => of(refused));
       h.locationMode.next('outside');
