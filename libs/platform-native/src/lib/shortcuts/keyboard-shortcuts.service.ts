@@ -384,7 +384,8 @@ function desktopShortcut(event: KeyboardEvent): ShortcutHit | null {
  * The bindings out of an untrusted set that this build will honour.
  *
  * Drops unknown shortcuts, non-rebindable ones, non-chord values, and chords with no
- * modifier, which would fire while the user typed. `null` survives: it is an explicitly unset shortcut.
+ * modifier, which would fire while the user typed. `null` survives: it is an explicitly
+ * unset shortcut.
  */
 function acceptedOverrides(value: unknown): Record<string, Chord | null> {
   const accepted: Record<string, Chord | null> = {};
@@ -398,7 +399,9 @@ function acceptedOverrides(value: unknown): Record<string, Chord | null> {
     }
     if (binding === null) {
       accepted[id] = null;
-    } else if (isChord(binding) && hasModifier(binding)) {
+    } else if (isShiftOnly(binding) && def.category !== 'formatting') {
+      accepted[id] = null;
+    } else if (isChord(binding) && (hasModifier(binding) || binding.shift)) {
       // Copied field by field so nothing extra rides along into storage.
       accepted[id] = {
         accel: binding.accel,
@@ -409,6 +412,14 @@ function acceptedOverrides(value: unknown): Record<string, Chord | null> {
     }
   }
   return accepted;
+}
+
+/**
+ * An earlier version could save one. The composer still runs it for a format; every other
+ * shortcut needs Ctrl, Cmd or Alt, so it never fired and is listed as unset.
+ */
+function isShiftOnly(binding: unknown): boolean {
+  return isChord(binding) && binding.shift && !hasModifier(binding);
 }
 
 /**
@@ -424,13 +435,19 @@ function claimsChord(
   def: ShortcutDef,
   chord: Chord,
 ): boolean {
+  return hasDesktopKeys(def, chord) || sameEffective(svc, def.id, chord);
+}
+
+/** Whether binding `id` to `chord` takes the fixed desktop keys of another shortcut. */
+export function replacesDesktopKeys(id: string, chord: Chord): boolean {
+  return SHORTCUTS.some((def) => def.id !== id && hasDesktopKeys(def, chord));
+}
+
+function hasDesktopKeys(def: ShortcutDef, chord: Chord): boolean {
   if (def.family === 'digit') {
     return chord.accel && !chord.alt && /^[1-9]$/.test(chord.key);
   }
-  return (
-    sameEffective(svc, def.id, chord) ||
-    (def.desktopAlias !== undefined && sameChord(def.desktopAlias, chord))
-  );
+  return def.desktopAlias !== undefined && sameChord(def.desktopAlias, chord);
 }
 
 /** Whether shortcut `id`'s effective binding equals `chord` (helper for steal detection). */

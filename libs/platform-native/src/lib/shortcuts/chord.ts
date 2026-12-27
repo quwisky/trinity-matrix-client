@@ -120,9 +120,9 @@ export function withQuoteKey(chord: Chord): Chord {
     : chord;
 }
 
-/** Whether a chord carries any modifier — a rebind must, or it would fire while typing. */
+/** Whether a chord has Ctrl, Cmd or Alt: a rebind must, or it would fire while typing. */
 export function hasModifier(chord: Chord): boolean {
-  return chord.accel || chord.alt || chord.shift;
+  return chord.accel || chord.alt;
 }
 
 /** Human labels for a key, for readable key-caps and the chord format. */

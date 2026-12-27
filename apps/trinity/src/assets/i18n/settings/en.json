@@ -1213,10 +1213,13 @@
       "tooLong": "this is longer than {max} characters, so it is not a value this setting takes",
       "notShortcutBindings": "{value} is not a set of shortcut bindings (expected an object of shortcut id to binding)",
       "notAChord": "the binding for {id} is not a keyboard chord (expected accel, alt and shift as true or false, and a key)",
-      "noModifier": "the binding for {id} has no Ctrl/Cmd, Alt or Shift, so it would fire while you type",
+      "noModifier": "the binding for {id} has no Ctrl/Cmd or Alt, so it would fire while you type",
       "unknownShortcuts": "{count, plural, one {{ids} is not a shortcut this version of Trinity has, so it will not be applied} other {{ids} are not shortcuts this version of Trinity has, so they will not be applied}}",
       "fixedShortcuts": "{count, plural, one {{ids} cannot be rebound, so it will not be applied} other {{ids} cannot be rebound, so they will not be applied}}",
       "browserReservedShortcuts": "{count, plural, one {the binding for {ids} is one the browser keeps for itself, so it will only work in the desktop app} other {the bindings for {ids} are ones the browser keeps for itself, so they will only work in the desktop app}}",
+      "shiftOnlyShortcuts": "{count, plural, one {the binding for {ids} has no Ctrl/Cmd or Alt, so it will be left without a shortcut} other {the bindings for {ids} have no Ctrl/Cmd or Alt, so they will be left without a shortcut}}",
+      "replacedDesktopKeys": "{count, plural, one {{ids} uses fixed keys of the desktop app, so it will replace what they do there} other {{ids} use fixed keys of the desktop app, so they will replace what those do there}}",
+      "shadowedShortcuts": "{count, plural, one {{ids} has the same keys as another shortcut, so it will not work} other {{ids} have the same keys as other shortcuts, so they will not work}}",
       "retiredGifProvider": "{retired} is no longer a GIF provider Trinity can talk to, so this was read as {replacement}. Your old key will not work with it — paste a new one in Settings › GIFs."
     },
     "leavesOut": {

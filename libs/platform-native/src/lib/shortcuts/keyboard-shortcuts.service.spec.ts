@@ -442,6 +442,25 @@ describe('KeyboardShortcutsService', () => {
     );
   });
 
+  it('keeps a saved Shift-only format, and unsets the others, which never fired', async () => {
+    get.mockResolvedValue({
+      value: JSON.stringify({
+        'format.bold': chord({ shift: true, key: 'F8' }),
+        'switcher.open': chord({ shift: true, key: 'F9' }),
+      }),
+    });
+    const svc = build();
+    await svc.init();
+
+    expect(svc.resolve(keydown({ key: 'F8', shiftKey: true }))).toEqual({
+      id: 'format.bold',
+    });
+    expect(svc.list().find((s) => s.id === 'switcher.open')).toMatchObject({
+      isUnset: true,
+      isDefault: false,
+    });
+  });
+
   describe('setOverrides', () => {
     it('replaces the whole set and persists it', () => {
       const svc = build();
