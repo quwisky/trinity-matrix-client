@@ -84,6 +84,11 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Locking: native UI Trinity presented over the web view (share sheet, browser sheet,
     /// camera) is not under the web lock screen, so take it down. Always resolves.
     ///
+    /// The photo gallery stays up: it shows the device's photos and nothing of Trinity's, and
+    /// @capacitor/camera offers no way to close it from outside. Dismissed behind its back, it
+    /// would never answer its call and would present the next gallery on the one that is gone.
+    /// Closing it leads to the lock screen.
+    ///
     /// While Trinity is inactive, @capacitor/privacy-screen's app-switcher cover sits on top of
     /// the presented stack. Dismissing the stack takes the cover with it, so it goes back up at
     /// once if Trinity is still inactive; that plugin still holds it and takes it down on
@@ -96,20 +101,22 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
     /// `browserFinished`. That dismissal is a no-op here only because the presented stack is
     /// already gone, so the call must stay before the cover is presented again; after it, the
     /// handler would take the cover down and leave the app-switcher snapshot uncovered.
+    ///
+    /// The camera's delegate likewise hears `imagePickerControllerDidCancel`, as after Cancel:
+    /// @capacitor/camera then rejects its call as cancelled and can open again.
     @objc func dismissPresented(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let root = self.bridge?.viewController,
-                  let presented = root.presentedViewController else {
+                  let presented = root.presentedViewController,
+                  !Self.isPhotoGallery(presented) else {
                 call.resolve()
                 return
             }
+            var stack = [presented]
             var top = presented
-            var browserSheets = [presented].compactMap { $0 as? SFSafariViewController }
             while let next = top.presentedViewController {
+                stack.append(next)
                 top = next
-                if let sheet = next as? SFSafariViewController {
-                    browserSheets.append(sheet)
-                }
             }
             let cover = Self.isPrivacyCover(top) ? top : nil
             if cover === presented {
@@ -117,9 +124,7 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             root.dismiss(animated: false) {
-                for sheet in browserSheets {
-                    sheet.delegate?.safariViewControllerDidFinish?(sheet)
-                }
+                stack.forEach(Self.tellDismissed)
                 // Only while still inactive: once didBecomeActive has run, that plugin has let go
                 // of the cover, and putting it back would leave it over a running Trinity.
                 guard let cover, root.presentedViewController == nil,
@@ -130,6 +135,21 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
                 root.present(cover, animated: false) { call.resolve() }
             }
         }
+    }
+
+    private static func tellDismissed(_ controller: UIViewController) {
+        if let sheet = controller as? SFSafariViewController {
+            sheet.delegate?.safariViewControllerDidFinish?(sheet)
+        } else if let camera = controller as? UIImagePickerController {
+            camera.delegate?.imagePickerControllerDidCancel?(camera)
+        }
+    }
+
+    /// @capacitor/camera's gallery: a plain full-screen navigation controller around its own
+    /// photo grid. The camera is a subclass, so it doesn't match.
+    private static func isPhotoGallery(_ controller: UIViewController) -> Bool {
+        type(of: controller) == UINavigationController.self
+            && controller.modalPresentationStyle == .fullScreen
     }
 
     /// The privacy screen plugin's cover: a plain full-screen controller it presents itself.

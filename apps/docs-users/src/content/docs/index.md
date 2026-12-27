@@ -338,9 +338,10 @@ of your conversations. On iPad, the start screen may also show over Trinity in S
 the other app. On Android, Trinity's preview in recent apps is blank, and screenshots, screen
 recording and screen sharing can't capture Trinity; Settings › Security says so. Turning App
 lock off brings all of these back. If Trinity locks while one of its own sheets is still open,
-on iPhone and iPad it closes it: the share sheet, the camera or a page in its browser. On
-Android it closes a page open in its browser, though Android 10 and later don't allow that once
-Trinity is in the background.
+on iPhone and iPad it closes it: the share sheet, the camera or a page in its browser. The photo
+picker stays open over the lock screen, and shows only your own photos. On Android it closes a
+page open in its browser, though Android 10 and later don't allow that once Trinity is in the
+background.
 
 **Lock now.** Choose **Lock Trinity** from the account menu (select your name at the bottom of
 the sidebar), or, on a computer, from the **File** menu. You can also give it a shortcut in
