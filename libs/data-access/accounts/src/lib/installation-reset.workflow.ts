@@ -512,15 +512,11 @@ export class InstallationResetWorkflow {
         .settledIssues()
         .some(({ scope }) => scope === 'account-registry');
       if (!running && !failed) return of(false);
-      return from(this.wipe.secretsRemovedByNameOnly()).pipe(
-        concatMap((byNameOnly) => {
-          if (!byNameOnly) return of(false);
-          if (records) return of(records.length > 0);
-          // The clear still running holds the registry; a read would queue behind it.
-          if (running) return of(true);
-          return this.storage.list().pipe(map((read) => read.length > 0));
-        }),
-      );
+      if (!this.wipe.secretsRemovedByNameOnly()) return of(false);
+      if (records) return of(records.length > 0);
+      // The clear still running holds the registry; a read would queue behind it.
+      if (running) return of(true);
+      return this.storage.list().pipe(map((read) => read.length > 0));
     }).pipe(
       take(1),
       // Unknown in time wipes: the erase must always be able to finish.

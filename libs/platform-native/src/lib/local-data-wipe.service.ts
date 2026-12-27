@@ -188,7 +188,7 @@ export class LocalDataWipeService {
   }
 
   /** Whether only the account registry can name the secrets to remove (the desktop keychain). */
-  secretsRemovedByNameOnly(): Promise<boolean> {
+  secretsRemovedByNameOnly(): boolean {
     return this.secure.removesByNameOnly();
   }
 

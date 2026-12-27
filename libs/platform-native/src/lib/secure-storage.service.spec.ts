@@ -553,7 +553,6 @@ describe('SecureStorageService', () => {
       await expect(s.get('accessToken')).rejects.toThrow();
       await expect(s.set('accessToken', 'new')).rejects.toThrow();
       expect(await s.read('accessToken')).toEqual({ kind: 'unavailable' });
-      expect(await s.removesByNameOnly()).toBe(false);
       expect(prefs.size).toBe(0);
 
       granted = true;
@@ -562,7 +561,6 @@ describe('SecureStorageService', () => {
 
       expect(await s.get('accessToken')).toBe('tok');
       expect(await s.isSecure()).toBe(true);
-      expect(await s.removesByNameOnly()).toBe(true);
     });
 
     it('still falls back, with its warning signal, on a desktop the host says has no keyring', async () => {
@@ -577,7 +575,7 @@ describe('SecureStorageService', () => {
       expect(prefs.get('secure.accessToken')).toBe('tok');
       expect(await s.withoutKeychain()).toBe(true);
       // Its keychain may still hold entries only the registry can name.
-      expect(await s.removesByNameOnly()).toBe(true);
+      expect(s.removesByNameOnly()).toBe(true);
       expect(await s.awaitingHost()).toBe(false);
     });
 
@@ -609,6 +607,15 @@ describe('SecureStorageService', () => {
       expect(await s.awaitingHost()).toBe(true);
       expect(await s.awaitingHost()).toBe(false);
       expect(negotiate).toHaveBeenCalledTimes(3);
+    });
+
+    it('knows its secrets go by name only while the keyring prompt is still open', () => {
+      const { s } = desktop(
+        () => new Promise<boolean>(() => undefined),
+        () => of(unavailableHostManifest('not-supported')),
+      );
+
+      expect(s.removesByNameOnly()).toBe(true);
     });
 
     it('stops waiting for a host that does not answer', async () => {

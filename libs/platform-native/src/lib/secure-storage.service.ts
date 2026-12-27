@@ -306,15 +306,11 @@ export class SecureStorageService {
   /**
    * Whether secrets here can be removed only by name: a desktop's keychain, which has no
    * sweep and may hold entries even when it cannot be opened. Then the account registry
-   * naming them must outlive a removal that failed. False when the backend cannot be selected.
+   * naming them must outlive a removal that failed. Does not ask the keychain, which may be
+   * waiting for its unlock prompt.
    */
-  async removesByNameOnly(): Promise<boolean> {
-    try {
-      await this.resolve();
-      return !!getTrinityDesktopBridge();
-    } catch {
-      return false;
-    }
+  removesByNameOnly(): boolean {
+    return !!getTrinityDesktopBridge();
   }
 
   /**

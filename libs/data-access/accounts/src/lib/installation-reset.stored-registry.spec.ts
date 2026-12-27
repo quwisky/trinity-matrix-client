@@ -70,9 +70,7 @@ function setup(options: { desktopKeychain?: boolean } = {}) {
         beginIndexedDbWipe: vi.fn(() => indexedDbWipe()),
         wipeSecureStorage: vi.fn(() => Promise.resolve(true)),
         keychainAwaitingHost: vi.fn(() => Promise.resolve(false)),
-        secretsRemovedByNameOnly: vi.fn(() =>
-          Promise.resolve(!!options.desktopKeychain),
-        ),
+        secretsRemovedByNameOnly: vi.fn(() => !!options.desktopKeychain),
         wipeSharedFiles: vi.fn(() => Promise.resolve(true)),
         wipePreferences,
         wipeWebStorage: vi.fn(() => Promise.resolve(true)),

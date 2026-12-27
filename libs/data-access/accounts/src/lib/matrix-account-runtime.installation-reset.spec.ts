@@ -318,7 +318,7 @@ describe('a registry clear that fails', () => {
   function desktopKeychain(records: AccountRecord[]): AdapterTest {
     const test = setup();
     prepareSuccessfulReset(test, records);
-    vi.mocked(test.wipe.secretsRemovedByNameOnly).mockResolvedValue(true);
+    vi.mocked(test.wipe.secretsRemovedByNameOnly).mockReturnValue(true);
     return test;
   }
 
@@ -456,37 +456,6 @@ describe('a registry clear that fails', () => {
       expect(outcomes.at(-1)).toEqual({
         kind: 'partial-cleanup',
         issues: expect.arrayContaining([REGISTRY, PREFERENCES]),
-      });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('wipes everything when the backend does not say in time whether the registry is the only map', async () => {
-    vi.useFakeTimers();
-    try {
-      const test = desktopKeychain([RECORD] as AccountRecord[]);
-      vi.mocked(test.storage.clearAll).mockReturnValue(failing());
-      vi.mocked(test.wipe.secretsRemovedByNameOnly).mockReturnValue(
-        new Promise<boolean>(() => undefined),
-      );
-      const outcomes: InstallationResetOutcome[] = [];
-
-      test.adapter
-        .resetInstallation()
-        .subscribe((outcome) => outcomes.push(outcome));
-      await vi.advanceTimersByTimeAsync(
-        ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryRead - 1,
-      );
-      expect(test.wipe.wipePreferences).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
-      await vi.runAllTimersAsync();
-
-      // The erase must always be able to finish.
-      expect(test.wipe.wipePreferences).toHaveBeenCalledExactlyOnceWith(false);
-      expect(outcomes.at(-1)).toEqual({
-        kind: 'partial-cleanup',
-        issues: [REGISTRY],
       });
     } finally {
       vi.useRealTimers();
