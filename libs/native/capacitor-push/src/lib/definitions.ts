@@ -4,6 +4,8 @@ export const PUSH_HANDOFF_PLUGIN_NAME = 'PushHandoff';
 /** What the native push renderer needs to fetch one account's events. */
 export interface PushHandoffAccount {
   readonly userId: string;
+  /** What the account's pusher sends instead of its user ID; the renderers find the account by it. */
+  readonly pushTag: string;
   readonly homeserverUrl: string;
   /** Absent for an account whose token lives in the native token vault. */
   readonly accessToken?: string;

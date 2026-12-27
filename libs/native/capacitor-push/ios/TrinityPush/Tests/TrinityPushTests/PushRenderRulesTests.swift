@@ -111,6 +111,7 @@ final class PushRenderRulesTests: XCTestCase {
 
     private struct FixedReader: HandoffReading {
         let mode: NotificationTextMode
+        func accountTagged(_ tag: String) -> String? { nil }
         func account(_ userId: String) -> HandoffAccount? { nil }
         func room(_ userId: String, _ roomId: String) -> HandoffRoom? { nil }
         func notificationText() -> NotificationTextMode { mode }
@@ -127,6 +128,7 @@ final class PushRenderRulesTests: XCTestCase {
         var mode: NotificationTextMode
         var accounts: [String: HandoffAccount] = [:]
         init(_ mode: NotificationTextMode) { self.mode = mode }
+        func accountTagged(_ tag: String) -> String? { nil }
         func account(_ userId: String) -> HandoffAccount? { accounts[userId] }
         func room(_ userId: String, _ roomId: String) -> HandoffRoom? { nil }
         func notificationText() -> NotificationTextMode { mode }

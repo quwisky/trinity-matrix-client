@@ -5,7 +5,7 @@ import {
   nativeCryptoStoresCommand,
   parseNativeCryptoStores,
 } from './android-shell.mts';
-import { pluginCall } from './push-handoff.mts';
+import { pluginCall, REGISTRY_KEY } from './push-handoff.mts';
 import {
   APP_PACKAGE,
   keyboardShown,
@@ -16,7 +16,6 @@ import {
 
 /** The app registers this on Android, and MAS redirects to it with the code. */
 const REDIRECT_URI = 'dev.trinityproject.trinity:/sso-callback';
-export const REGISTRY_KEY = 'matrix.accounts';
 const refreshTokenKey = (userId: string): string =>
   `matrix.refreshToken:${userId}`;
 

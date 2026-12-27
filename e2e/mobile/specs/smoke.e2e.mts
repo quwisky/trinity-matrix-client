@@ -7,11 +7,8 @@ import {
   uniqueId,
 } from '../support/matrix.mts';
 import { login } from '../support/app.mts';
-import {
-  nativeCryptoBuild,
-  nativeKeyStatus,
-  REGISTRY_KEY,
-} from '../support/mas.mts';
+import { nativeCryptoBuild, nativeKeyStatus } from '../support/mas.mts';
+import { REGISTRY_KEY } from '../support/push-handoff.mts';
 
 describe('mobile smoke', () => {
   beforeEach(resetApp);

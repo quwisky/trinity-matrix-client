@@ -14,16 +14,19 @@ public struct HandoffAccount: Codable, Equatable {
     /// The Matrix device ID that names the account's native crypto store; nil for an account
     /// without one, and for items stored before this field existed.
     public let cryptoDeviceId: String?
+    /// What the account's pushes carry instead of its user ID; without one it gets none.
+    public let pushTag: String?
 
     public init(
         homeserverUrl: String, accessToken: String, sound: Bool, accessTokenExpiresAt: Date? = nil,
-        cryptoDeviceId: String? = nil
+        cryptoDeviceId: String? = nil, pushTag: String? = nil
     ) {
         self.homeserverUrl = homeserverUrl
         self.accessToken = accessToken
         self.sound = sound
         self.accessTokenExpiresAt = accessTokenExpiresAt
         self.cryptoDeviceId = cryptoDeviceId
+        self.pushTag = pushTag
     }
 
     /// The expiry for a value the app sent as epoch milliseconds. Nil for anything that is
@@ -43,7 +46,7 @@ public struct HandoffAccount: Codable, Equatable {
     public func with(record: TokenRecord) -> HandoffAccount {
         HandoffAccount(
             homeserverUrl: homeserverUrl, accessToken: record.accessToken, sound: sound,
-            accessTokenExpiresAt: record.expiresAt, cryptoDeviceId: cryptoDeviceId)
+            accessTokenExpiresAt: record.expiresAt, cryptoDeviceId: cryptoDeviceId, pushTag: pushTag)
     }
 
     /// The account as the vault says it is. A record replaces the stored token and expiry. With none,
@@ -53,7 +56,7 @@ public struct HandoffAccount: Codable, Equatable {
         guard accessToken.isEmpty else { return self }
         return HandoffAccount(
             homeserverUrl: homeserverUrl, accessToken: accessToken, sound: sound,
-            accessTokenExpiresAt: Date(timeIntervalSince1970: 1), cryptoDeviceId: cryptoDeviceId)
+            accessTokenExpiresAt: Date(timeIntervalSince1970: 1), cryptoDeviceId: cryptoDeviceId, pushTag: pushTag)
     }
 
     /// Whether the token had expired at `now`. A token without an expiry never has.
@@ -78,6 +81,8 @@ private struct HandoffSettings: Codable {
 
 /// Read side of the push handoff store.
 public protocol HandoffReading {
+    /// The user ID of the account whose pushes carry `tag`; nil when no account has it.
+    func accountTagged(_ tag: String) -> String?
     func account(_ userId: String) -> HandoffAccount?
     func room(_ userId: String, _ roomId: String) -> HandoffRoom?
     /// What a rendered push may show; see ``NotificationTextMode``. No default: every reader,
@@ -198,6 +203,23 @@ public final class PushHandoffStore: HandoffReading {
     public func account(_ userId: String) -> HandoffAccount? {
         // The vault read takes the queue too, so it runs after the entry's read has left it.
         storedAccount(userId)?.overlaid(by: read(userId))
+    }
+
+    public func accountTagged(_ tag: String) -> String? {
+        storedAccounts().first { storedAccount($0)?.pushTag == tag }
+    }
+
+    private func storedAccounts() -> [String] {
+        queue.sync {
+            var query = baseQuery(nil)
+            query[kSecReturnAttributes as String] = true
+            query[kSecMatchLimit as String] = kSecMatchLimitAll
+            var result: CFTypeRef?
+            guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+                  let items = result as? [[String: Any]]
+            else { return [] }
+            return items.compactMap { $0[kSecAttrAccount as String] as? String }
+        }
     }
 
     private func storedAccount(_ userId: String) -> HandoffAccount? {

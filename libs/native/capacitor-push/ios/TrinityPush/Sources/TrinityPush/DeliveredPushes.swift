@@ -4,7 +4,7 @@ import Foundation
 public struct DeliveredPush: Equatable {
     public let identifier: String
     public let threadIdentifier: String
-    /// The gateway's `trinity_user_id`, which the extension keeps in the content's userInfo.
+    /// What the extension wrote under ``pushAccountKey``.
     public let accountId: String?
     /// Whether a push delivered it (`UNPushNotificationTrigger`), not the running app.
     public let fromPush: Bool
@@ -20,7 +20,7 @@ public struct DeliveredPush: Equatable {
 public enum DeliveredPushes {
     /// Identifiers of the delivered notifications for one account's room. Trinity's pushes
     /// carry the room as `threadIdentifier` (the extension sets it; the gateway sends it as
-    /// `thread-id` too) and the account as `trinity_user_id`; a notification without that tag
+    /// `thread-id` too) and the account under ``pushAccountKey``; a notification without it
     /// matches on the room alone. A room's quiet notification (a poll vote or position) goes too.
     public static func identifiers(in delivered: [DeliveredPush], accountId: String, roomId: String) -> [String] {
         delivered
@@ -32,7 +32,7 @@ public enum DeliveredPushes {
     }
 
     /// Identifiers of the delivered pushes for one account that signed out: they carry its
-    /// message text. Only pushes carry `trinity_user_id`, so the app's own notifications stay.
+    /// message text. Only pushes carry ``pushAccountKey``, so the app's own notifications stay.
     public static func identifiers(in delivered: [DeliveredPush], accountId: String) -> [String] {
         delivered.filter { $0.accountId == accountId }.map(\.identifier)
     }

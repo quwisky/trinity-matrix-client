@@ -73,6 +73,7 @@ describe('PushHandoffBridge', () => {
     await firstValueFrom(
       handoff.setAccount({
         userId: '@me:hs',
+        pushTag: 'tag',
         homeserverUrl: 'https://hs',
         accessToken: 't',
         sound: true,
@@ -101,6 +102,7 @@ describe('PushHandoffBridge', () => {
     await firstValueFrom(
       bridge().setAccount({
         userId: '@me:hs',
+        pushTag: 'tag',
         homeserverUrl: 'https://hs',
         accessToken: 't',
         sound: true,
@@ -110,6 +112,7 @@ describe('PushHandoffBridge', () => {
 
     expect(plugin.setAccount).toHaveBeenCalledWith({
       userId: '@me:hs',
+      pushTag: 'tag',
       homeserverUrl: 'https://hs',
       accessToken: 't',
       sound: true,
@@ -133,6 +136,7 @@ describe('PushHandoffBridge', () => {
     await firstValueFrom(
       handoff.setAccount({
         userId: '@me:hs',
+        pushTag: 'tag',
         homeserverUrl: 'https://hs',
         accessToken: 't',
         sound: false,
@@ -146,6 +150,7 @@ describe('PushHandoffBridge', () => {
     expect(isAvailable).toHaveBeenCalledWith('PushHandoff');
     expect(plugin.setAccount).toHaveBeenCalledWith({
       userId: '@me:hs',
+      pushTag: 'tag',
       homeserverUrl: 'https://hs',
       accessToken: 't',
       sound: false,

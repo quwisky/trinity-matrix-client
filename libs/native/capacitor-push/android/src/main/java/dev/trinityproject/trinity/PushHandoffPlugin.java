@@ -54,19 +54,27 @@ public class PushHandoffPlugin extends Plugin {
     @PluginMethod
     public void setAccount(PluginCall call) {
         String userId = call.getString("userId");
+        String pushTag = call.getString("pushTag");
         String homeserverUrl = call.getString("homeserverUrl");
         // Absent for an account whose token lives in the token vault.
         String accessToken = call.getString("accessToken", "");
         Boolean sound = call.getBoolean("sound");
-        if (userId == null || homeserverUrl == null || sound == null) {
-            call.reject("Must provide userId, homeserverUrl and sound");
+        if (userId == null || pushTag == null || homeserverUrl == null || sound == null) {
+            call.reject("Must provide userId, pushTag, homeserverUrl and sound");
             return;
         }
         // Epoch milliseconds; absent for a token that does not expire on a schedule.
         Long accessTokenExpiresAt = PushHandoffStoreKt.accessTokenExpiryFrom(call.getData().opt("accessTokenExpiresAt"));
         // Present only for an account on the native crypto backend.
         String cryptoDeviceId = call.getString("cryptoDeviceId");
-        HandoffAccount account = new HandoffAccount(homeserverUrl, accessToken, sound, accessTokenExpiresAt, cryptoDeviceId);
+        HandoffAccount account = new HandoffAccount(
+            homeserverUrl,
+            accessToken,
+            sound,
+            accessTokenExpiresAt,
+            cryptoDeviceId,
+            pushTag
+        );
         if (store.setAccount(userId, account)) {
             call.resolve();
         } else {
@@ -167,8 +175,11 @@ public class PushHandoffPlugin extends Plugin {
             call.reject("Must provide userId and roomId");
             return;
         }
-        RoomNotificationKey key = PushTapKt.roomNotificationKey(userId, roomId);
-        NotificationManagerCompat.from(getContext()).cancel(key.getTag(), key.getId());
+        // A push that matched no account was posted without one.
+        for (String accountId : new String[] { userId, null }) {
+            RoomNotificationKey key = PushTapKt.roomNotificationKey(accountId, roomId);
+            NotificationManagerCompat.from(getContext()).cancel(key.getTag(), key.getId());
+        }
         call.resolve();
     }
 

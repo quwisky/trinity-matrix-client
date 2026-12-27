@@ -51,6 +51,19 @@ export function removalBegan({ removing, lineage }: AccountRecord): boolean {
   return removing === (lineage ?? true);
 }
 
+/**
+ * What stands for the account in its pushes, instead of its user ID.
+ *
+ * shortcut: a session saved before lineages existed uses its user ID. Phones, the
+ * only hosts with pushes the device renders, have no such session.
+ */
+export function pushTag({
+  userId,
+  lineage,
+}: Pick<MatrixSession, 'userId' | 'lineage'>): string {
+  return lineage ?? userId;
+}
+
 /** A new-account flow attempted to claim an MXID already owned by local state. */
 export class AccountAlreadyStoredError extends Error {
   constructor(readonly userId: string) {

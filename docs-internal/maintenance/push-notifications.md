@@ -212,12 +212,19 @@ device (below).
 
 ### Preserve account attribution
 
-Each pusher includes `data.trinity_user_id` containing its owning Matrix user ID.
-The gateway must forward that exact field into the delivered payload's `data`
-alongside the destination identifiers. Trinity reads `trinity_user_id` when
-admitting a notification activation; a gateway that drops it prevents reliable
-account attribution. Check the gateway's forwarding behavior explicitly rather
-than assuming arbitrary pusher metadata survives delivery.
+Each phone pusher includes `data.trinity_user_id`. Despite its name it holds the
+account's push tag, not its Matrix user ID: the random ID storage gives each sign-in
+(`pushTag`), so a new sign-in changes it. The gateway must forward that exact field into
+the delivered payload's `data` alongside the destination identifiers.
+
+The app hands each account's tag to the renderers with `PushHandoff.setAccount`. They
+look the account up by it and pass its user ID on as `trinity_account_id`, in Android's
+tap intent and in the iOS notification's `userInfo`. That field is the device's own, so
+the gateway must never forward one of that name. A push whose tag no account has shows
+"New message" and only opens the app. A push the device did not render is looked up when
+it is tapped. A gateway that drops the tag prevents account attribution. Check the
+gateway's forwarding behavior explicitly rather than assuming arbitrary pusher metadata
+survives delivery.
 
 ### Registration lifetime
 
@@ -759,7 +766,7 @@ unread badge.
 focused Conversation, and again for the focused room when the app returns to the foreground
 (pushes for it were shown natively while the app was hidden). Android cancels the notification tagged with the room ID for that
 account; iOS removes notifications whose `threadIdentifier` is the room and whose
-`trinity_user_id` is that account, or absent.
+`trinity_account_id` is that account, or absent.
 
 ## Device checks for refreshing in the renderers
 

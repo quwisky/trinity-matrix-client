@@ -14,7 +14,7 @@ import {
   sendMessage,
   uniqueId,
 } from '../support/matrix.mts';
-import { nativeKeyStatus, REGISTRY_KEY } from '../support/mas.mts';
+import { nativeKeyStatus } from '../support/mas.mts';
 import {
   APP_PACKAGE,
   native,
@@ -28,9 +28,11 @@ import {
   passwordAccountToken,
   pluginCall,
   type PushStub,
+  REGISTRY_KEY,
   startPushStub,
   storeExpiredOAuthAccount,
   storeExpiredPushAccount,
+  storedPushTag,
   storeStubPushAccount,
   tokenAnswersForUnknownAccount,
   tokenRoundTrip,
@@ -87,7 +89,7 @@ async function handoffHoldsRooms(userId: string): Promise<void> {
 
 /** Hand the renderer a push for the event through its probe receiver, as FCM would. */
 async function deliverPush(
-  userId: string,
+  pushTag: string,
   roomId: string,
   eventId: string,
 ): Promise<void> {
@@ -98,7 +100,7 @@ async function deliverPush(
     PROBE,
     '--es',
     'trinity_user_id',
-    quoted(userId),
+    quoted(pushTag),
     '--es',
     'room_id',
     quoted(roomId),
@@ -110,7 +112,11 @@ async function deliverPush(
 }
 
 /** The signed-in account, whose device must keep its crypto store in the native crate. */
-async function nativeAccount(): Promise<{ userId: string; deviceId: string }> {
+async function nativeAccount(): Promise<{
+  userId: string;
+  deviceId: string;
+  pushTag: string;
+}> {
   const { value } = (await pluginCall('Preferences', 'get', {
     key: REGISTRY_KEY,
   })) as { value: string };
@@ -121,7 +127,7 @@ async function nativeAccount(): Promise<{ userId: string; deviceId: string }> {
   ).accounts[0];
   if (!account) throw new Error('the app has no stored account');
   expect(await nativeKeyStatus(account)).toBe('present');
-  return account;
+  return { ...account, pushTag: await storedPushTag(account.userId) };
 }
 
 type EncryptingUser = Awaited<ReturnType<typeof startEncryptingUser>>;
@@ -129,7 +135,7 @@ type EncryptingUser = Awaited<ReturnType<typeof startEncryptingUser>>;
 interface LateKeyRoom {
   readonly client: EncryptingUser;
   readonly crypto: NonNullable<ReturnType<EncryptingUser['getCrypto']>>;
-  readonly account: { userId: string; deviceId: string };
+  readonly account: Awaited<ReturnType<typeof nativeAccount>>;
   /** The app device's own token: only it reads that device's to-device messages. */
   readonly token: string;
   readonly roomId: string;
@@ -277,7 +283,7 @@ async function closedAppPushShows(
     await storeStubPushAccount(stub, account.userId, account.deviceId);
     await native();
     await browser.terminateApp(APP_PACKAGE);
-    await deliverPush(account.userId, roomId, eventId);
+    await deliverPush(account.pushTag, roomId, eventId);
 
     await browser.execute('mobile: openNotifications');
     await expect(
@@ -309,6 +315,7 @@ describe('device-rendered push on Android', () => {
     await tap('[data-testid="rail-rooms"]');
     await expect(roomButton(room.roomName)).toBeDisplayed({ wait: 30_000 });
     await handoffHoldsRooms(room.userId);
+    const pushTag = await storedPushTag(room.userId);
 
     await native();
     await browser.terminateApp(APP_PACKAGE);
@@ -317,7 +324,7 @@ describe('device-rendered push on Android', () => {
       room.roomId,
       `closed ${uniqueId('msg')}`,
     );
-    await deliverPush(room.userId, room.roomId, eventId);
+    await deliverPush(pushTag, room.roomId, eventId);
 
     await browser.execute('mobile: openNotifications');
     // Native code does not trust this run's Caddy CA, so the fetch fails and the renderer
@@ -358,6 +365,7 @@ describe('device-rendered push on Android', () => {
     await expect(roomButton(room.roomName)).toBeDisplayed({ wait: 30_000 });
     await handoffHoldsRooms(room.userId);
     await storeExpiredPushAccount(room.userId);
+    const pushTag = await storedPushTag(room.userId);
 
     await native();
     await browser.terminateApp(APP_PACKAGE);
@@ -366,7 +374,7 @@ describe('device-rendered push on Android', () => {
       room.roomId,
       `expired ${uniqueId('msg')}`,
     );
-    await deliverPush(room.userId, room.roomId, eventId);
+    await deliverPush(pushTag, room.roomId, eventId);
 
     await browser.execute('mobile: openNotifications');
     // No network is involved, so unlike the test above this needs no trusted CA. The title
@@ -399,6 +407,7 @@ describe('device-rendered push on Android', () => {
 
       await native();
       await browser.terminateApp(APP_PACKAGE);
+      // This account's tag is its ID.
       await deliverPush(userId, room.roomId, '$stub-event');
 
       await browser.execute('mobile: openNotifications');
@@ -473,7 +482,7 @@ describe('device-rendered push on Android', () => {
             eventId,
           );
           expect(toDevice.length).toBeGreaterThan(0);
-          await deliverPush(account.userId, roomId, eventId);
+          await deliverPush(account.pushTag, roomId, eventId);
 
           await browser.execute('mobile: openNotifications');
           await expect(
@@ -572,7 +581,7 @@ describe('device-rendered push on Android', () => {
               text,
             );
             await serveFromHomeserver(stub, token, roomId, eventId);
-            await deliverPush(account.userId, roomId, eventId);
+            await deliverPush(account.pushTag, roomId, eventId);
 
             await browser.execute('mobile: openNotifications');
             await expect(

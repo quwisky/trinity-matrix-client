@@ -19,12 +19,17 @@ class PushTapTest {
         assertEquals(
             mapOf(
                 "google.message_id" to "fcm-1",
-                "trinity_user_id" to "@a:hs",
+                "trinity_account_id" to "@a:hs",
                 "room_id" to "!r:hs",
                 "event_id" to "\$e",
             ),
             pushTapExtras(outcome, "fcm-1"),
         )
+    }
+
+    @Test
+    fun tapOfAPushWithoutAnAccountOnlyOpensTheApp() {
+        assertEquals(mapOf("google.message_id" to "fcm-1"), pushTapExtras(outcome.copy(accountId = null), "fcm-1"))
     }
 
     @Test
