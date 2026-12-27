@@ -19,6 +19,18 @@ export function lacksAuthMetadata(err: unknown): boolean {
   );
 }
 
+// The message of the SDK's OAuth2Error.OpSupport, thrown for metadata that fails validation.
+const INVALID_AUTH_METADATA =
+  'Configured OAuth2 OP does not support required functions';
+
+/** {@link lacksAuthMetadata}, or the server's metadata is unusable, so it can't sign anyone in. */
+export function offersNoOAuthSignIn(err: unknown): boolean {
+  return (
+    lacksAuthMetadata(err) ||
+    (err instanceof Error && err.message === INVALID_AUTH_METADATA)
+  );
+}
+
 /**
  * The URL comes from homeserver-controlled metadata, so it is validated as https before
  * it is surfaced; a non-https value is rejected, not opened.

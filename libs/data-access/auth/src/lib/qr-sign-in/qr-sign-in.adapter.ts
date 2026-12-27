@@ -17,7 +17,7 @@ import {
 import { preloadCryptoWasm } from '@trinity/util/matrix';
 import { Observable, firstValueFrom } from 'rxjs';
 import { verifyAccountServer } from '../account-establishment';
-import { lacksAuthMetadata } from '../account-server-api-lookup';
+import { offersNoOAuthSignIn } from '../account-server-api-lookup';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from '../homeserver-discovery.port';
 import {
   QR_LINK_IDENTITY_CHECK,
@@ -31,10 +31,6 @@ import {
 } from './qr-sign-in.model';
 import type { ExistingDeviceLink } from './existing-device-link';
 import { FlowRun } from './qr-flow-run';
-
-// The message of the SDK's OAuth2Error.OpSupport, thrown for metadata that fails validation.
-const INVALID_AUTH_METADATA =
-  'Configured OAuth2 OP does not support required functions';
 
 // Synapse keeps a rendezvous session for 60 s; used when the server sends no Expires header.
 const CODE_LIFETIME_MS = 60_000;
@@ -354,12 +350,7 @@ export class QrSignInAdapter {
       const metadata = await client
         .getAuthMetadata()
         .catch((error: unknown) => {
-          if (
-            lacksAuthMetadata(error) ||
-            (error instanceof Error && error.message === INVALID_AUTH_METADATA)
-          ) {
-            return null;
-          }
+          if (offersNoOAuthSignIn(error)) return null;
           throw error;
         });
       if (!metadata) return false;

@@ -799,7 +799,8 @@ message can be scheduled.
 If your server stops accepting an account's session, for example because sessions on it
 expire, Trinity keeps the account and its encryption keys on this device and shows the
 sign-in page with the message "Sign in again to reconnect this account". Sign in again to
-carry on. You can also remove the account from that page. If another account is signed in,
+carry on. Without a connection the page can't tell how to sign in: it tries again when the
+connection returns, or choose **Try again**. You can also remove the account from that page. If another account is signed in,
 you stay in your rooms instead, and the account menu lists this account as signed out, with
 **Sign in** beside it.
 

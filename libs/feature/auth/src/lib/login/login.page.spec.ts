@@ -11,7 +11,7 @@ import {
 } from '@trinity/data-access/auth';
 import { TranslocoService } from '@jsverse/transloco';
 import { fireEvent, screen } from '@trinity/testing';
-import { NEVER, Subject, of, throwError } from 'rxjs';
+import { NEVER, Subject, of, throwError, type Observable } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { READY_OUTCOME, renderLogin } from './login-page.spec-harness';
 
@@ -329,6 +329,49 @@ describe('LoginPage', () => {
     expect(cmp.error()).toBe(
       "This homeserver doesn't offer a sign-in method Trinity supports.",
     );
+  });
+
+  describe('when the sign-in methods could not be read', () => {
+    const offline = () => throwError(() => new ConnectionError('offline'));
+    const auth = (
+      flows: () => Observable<string[]>,
+      oidc: () => Observable<unknown>,
+    ) =>
+      ({
+        discoverHomeserver: vi.fn(() => of('https://hs.example')),
+        getSupportedFlows: vi.fn(flows),
+        getDelegatedAuthConfig: vi.fn(oidc),
+      }) as unknown as Partial<AuthService>;
+
+    it.each([
+      ['both requests fail', offline, offline],
+      ['only legacy sign-in answers, with nothing', () => of([]), offline],
+      ['only OAuth answers, with nothing', offline, () => of(null)],
+    ])(
+      'stays on the homeserver step and says why when %s',
+      async (_name, flows, oidc) => {
+        const { cmp } = await renderLogin(auth(flows, oidc));
+
+        cmp.discover();
+
+        expect(cmp.baseUrl()).toBeNull();
+        expect(cmp.homeserverError()).toBe(
+          'Check your connection and try again.',
+        );
+        expect(cmp.error()).toBeNull();
+      },
+    );
+
+    it('keeps password sign-in when only the OAuth request fails', async () => {
+      const { cmp } = await renderLogin(
+        auth(() => of(['m.login.password']), offline),
+      );
+
+      cmp.discover();
+
+      expect(cmp.passwordSupported()).toBe(true);
+      expect(cmp.error()).toBeNull();
+    });
   });
 
   it('still surfaces OIDC when the legacy loginFlows() probe fails', async () => {

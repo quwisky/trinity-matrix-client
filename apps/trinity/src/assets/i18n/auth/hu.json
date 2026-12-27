@@ -42,6 +42,7 @@
     "ssoUnavailable": "A kiszolgáló egyszeri bejelentkezése nem érhető el ebben az alkalmazásban. Jelentkezz be a webes vagy az asztali alkalmazásban.",
     "createAccount": "Fiók létrehozása",
     "otherSite": "A bejelentkezés ezzel a szolgáltatóval történik: {provider}, amely nem része ennek: {homeserver}. Csak akkor folytasd, ha tudod, hogy ez a kiszolgáló ({homeserver}) ezt a szolgáltatót használja.",
+    "tryAgain": "Próbáld újra",
     "cancel": "Mégse",
     "signInWithQr": "Bejelentkezés QR-kóddal",
     "working": "Folyamatban…",

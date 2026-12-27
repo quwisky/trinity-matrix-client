@@ -42,6 +42,7 @@
     "ssoUnavailable": "This server's single sign-on isn't available in this app. Sign in on the web or desktop app.",
     "createAccount": "Create account",
     "otherSite": "You’ll sign in with {provider}, which isn’t part of {homeserver}. Continue only if you expect {homeserver} to use this provider.",
+    "tryAgain": "Try again",
     "cancel": "Cancel",
     "signInWithQr": "Sign in with QR code",
     "working": "Working…",

@@ -322,6 +322,19 @@
     </p>
   }
 
+  @if (reauthRetryable()) {
+    <button
+      trnBtn
+      size="lg"
+      class="w-full"
+      [disabled]="busy() || removing() || erasing()"
+      (click)="retryReauth()"
+      data-testid="reauth-retry"
+    >
+      {{ t('tryAgain') }}
+    </button>
+  }
+
   @if (canCancel()) {
     <button
       trnBtn

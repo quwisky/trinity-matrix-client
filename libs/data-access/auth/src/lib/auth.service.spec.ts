@@ -16,6 +16,7 @@ import {
   ConnectionError,
   HTTPError,
   MatrixError,
+  OAuth2Error,
   createClient,
   type MatrixClient,
 } from 'matrix-js-sdk';
@@ -153,15 +154,59 @@ describe('AuthService', () => {
       ).toBe(AUTH_METADATA);
     });
 
-    it('resolves null when the homeserver is not OIDC-native (getAuthMetadata throws)', async () => {
-      const getAuthMetadata = vi
-        .fn()
-        .mockRejectedValue(new Error('no auth metadata'));
+    it.each([
+      [
+        'answers that it has none',
+        new MatrixError({ errcode: 'M_UNRECOGNIZED' }, 404),
+      ],
+      [
+        'answers with metadata the SDK refuses',
+        new Error(OAuth2Error.OpSupport),
+      ],
+    ])('resolves null when the homeserver %s', async (_name, failure) => {
+      const getAuthMetadata = vi.fn().mockRejectedValue(failure);
       createClientMock.mockReturnValue({ getAuthMetadata } as never);
 
       expect(
         await firstValueFrom(auth.getDelegatedAuthConfig('https://hs')),
       ).toBeNull();
+    });
+
+    it('passes on a request that got no answer', async () => {
+      const failure = new ConnectionError('offline');
+      const getAuthMetadata = vi.fn().mockRejectedValue(failure);
+      createClientMock.mockReturnValue({ getAuthMetadata } as never);
+
+      await expect(
+        firstValueFrom(auth.getDelegatedAuthConfig('https://hs')),
+      ).rejects.toBe(failure);
+    });
+  });
+
+  describe('getSupportedFlows', () => {
+    it('is empty when the homeserver answers that it has no legacy sign-in', async () => {
+      createClientMock.mockReturnValue({
+        loginFlows: vi
+          .fn()
+          .mockRejectedValue(
+            new MatrixError({ errcode: 'M_UNRECOGNIZED' }, 404),
+          ),
+      } as never);
+
+      expect(
+        await firstValueFrom(auth.getSupportedFlows('https://hs')),
+      ).toEqual([]);
+    });
+
+    it('passes on a request that got no answer', async () => {
+      const failure = new ConnectionError('offline');
+      createClientMock.mockReturnValue({
+        loginFlows: vi.fn().mockRejectedValue(failure),
+      } as never);
+
+      await expect(
+        firstValueFrom(auth.getSupportedFlows('https://hs')),
+      ).rejects.toBe(failure);
     });
   });
 

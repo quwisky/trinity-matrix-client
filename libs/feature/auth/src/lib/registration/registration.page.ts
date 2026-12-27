@@ -19,7 +19,7 @@ import {
   validate,
 } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
-import { finalize, forkJoin, map, of, switchMap } from 'rxjs';
+import { catchError, finalize, forkJoin, map, of, switchMap } from 'rxjs';
 import { TrnButton, TrnFieldImports } from '@trinity/components/controls';
 import { AuthCardComponent } from '../auth-card/auth-card.component';
 import { TrnCardImports } from '@trinity/components/navigation-layout';
@@ -309,7 +309,10 @@ export class RegistrationPage implements OnDestroy {
         switchMap(({ baseUrl }) =>
           forkJoin({
             flows: this.auth.getSupportedFlows(baseUrl),
-            oidc: this.auth.getDelegatedAuthConfig(baseUrl),
+            // An unread answer must not stop a password server, which has none to give.
+            oidc: this.auth
+              .getDelegatedAuthConfig(baseUrl)
+              .pipe(catchError(() => of(null))),
           }).pipe(
             switchMap(({ flows, oidc }) => {
               if (oidc) {

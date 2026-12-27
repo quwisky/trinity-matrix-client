@@ -32,6 +32,7 @@ import {
   of,
   switchMap,
   take,
+  tap,
   throwError,
 } from 'rxjs';
 import {
@@ -142,6 +143,7 @@ function hostOf(url: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'login.page.html',
   styleUrl: 'login.page.scss',
+  host: { '(window:online)': 'retryReauth()' },
   providers: [provideTranslocoScope('auth')],
   imports: [
     TranslocoDirective,
@@ -218,6 +220,8 @@ export class LoginPage {
   /** A re-auth may be the only page left with no live account: it offers removal. */
   readonly reauthRemovable = signal(false);
   readonly removing = signal(false);
+  /** The homeserver did not answer, so the same re-auth may work on another try. */
+  readonly reauthRetryable = signal(false);
   /** Cancel opens `/rooms`, and with no live account the guard sends a re-auth straight back. */
   readonly canCancel = computed(
     () =>
@@ -283,53 +287,7 @@ export class LoginPage {
         .hasMentionHistory(reauth, true)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe((has) => this.reauthHasMentionHistory.set(has));
-      this.withBusy(
-        this.storage.record(reauth).pipe(
-          switchMap((record) => {
-            if (!record) {
-              // With no live account there is no Cancel, so this page would offer only Erase.
-              if (!this.accounts.hasActiveAccount()) {
-                this.reauthUserId.set(null);
-                this.credentials.update((c) => ({ ...c, username: '' }));
-                void this.router.navigateByUrl('/login', { replaceUrl: true });
-              }
-              return throwError(() => new AccountNotStoredError());
-            }
-            this.baseUrl.set(record.baseUrl);
-            this.reauthBinding = record.oidc ?? null;
-            this.reauthRemovable.set(true);
-            // Reuse the device unless its stored keys can no longer be unlocked here:
-            // then only a new device, with a new store and key, can sign back in.
-            const reusable = this.reauthAsNewDevice()
-              ? of(null)
-              : this.storage.reusableDeviceId(record).pipe(
-                  // The same device would reopen the same store and fail again, a loop of
-                  // sign-ins, when its native store or key is gone.
-                  switchMap((deviceId) =>
-                    deviceId !== null
-                      ? nativeCryptoHost().then(async (host) =>
-                          (await host?.keyLost(record)) ? null : deviceId,
-                        )
-                      : of(deviceId),
-                  ),
-                );
-            return reusable.pipe(
-              // A read that fails proves nothing, so the device is kept, as an unreachable
-              // key is: only a key known to be gone moves the account to a new device.
-              catchError(() => of(record.deviceId)),
-              switchMap((deviceId) => {
-                this.reauthDeviceId = deviceId;
-                this.reauthMovesDevice.set(deviceId === null);
-                return this.discoverCapabilities(record.baseUrl);
-              }),
-            );
-          }),
-        ),
-        this.errorMessage,
-        DISCOVERY_FALLBACK,
-      ).subscribe(({ flows, oidc, registration }) =>
-        this.applyFlows(flows, oidc, registration),
-      );
+      this.loadReauth(reauth);
     }
 
     effect(() => {
@@ -359,6 +317,68 @@ export class LoginPage {
         });
       }
     });
+  }
+
+  /** Find how the account being re-authenticated can sign in on its known homeserver. */
+  private loadReauth(reauth: string): void {
+    this.reauthRetryable.set(false);
+    this.withBusy(
+      this.storage.record(reauth).pipe(
+        switchMap((record) => {
+          if (!record) {
+            // With no live account there is no Cancel, so this page would offer only Erase.
+            if (!this.accounts.hasActiveAccount()) {
+              this.reauthUserId.set(null);
+              this.credentials.update((c) => ({ ...c, username: '' }));
+              void this.router.navigateByUrl('/login', { replaceUrl: true });
+            }
+            return throwError(() => new AccountNotStoredError());
+          }
+          this.baseUrl.set(record.baseUrl);
+          this.reauthBinding = record.oidc ?? null;
+          this.reauthRemovable.set(true);
+          // Reuse the device unless its stored keys can no longer be unlocked here:
+          // then only a new device, with a new store and key, can sign back in.
+          const reusable = this.reauthAsNewDevice()
+            ? of(null)
+            : this.storage.reusableDeviceId(record).pipe(
+                // The same device would reopen the same store and fail again, a loop of
+                // sign-ins, when its native store or key is gone.
+                switchMap((deviceId) =>
+                  deviceId !== null
+                    ? nativeCryptoHost().then(async (host) =>
+                        (await host?.keyLost(record)) ? null : deviceId,
+                      )
+                    : of(deviceId),
+                ),
+              );
+          return reusable.pipe(
+            // A read that fails proves nothing, so the device is kept, as an unreachable
+            // key is: only a key known to be gone moves the account to a new device.
+            catchError(() => of(record.deviceId)),
+            switchMap((deviceId) => {
+              this.reauthDeviceId = deviceId;
+              this.reauthMovesDevice.set(deviceId === null);
+              return this.discoverCapabilities(record.baseUrl).pipe(
+                tap({ error: () => this.reauthRetryable.set(true) }),
+              );
+            }),
+          );
+        }),
+      ),
+      this.errorMessage,
+      DISCOVERY_FALLBACK,
+    ).subscribe(({ flows, oidc, registration }) =>
+      this.applyFlows(flows, oidc, registration),
+    );
+  }
+
+  /** Try a re-auth that could not be read again: asked for, or on its own once back online. */
+  retryReauth(): void {
+    const reauth = this.reauthUserId();
+    if (!reauth || !this.reauthRetryable() || this.busy()) return;
+    if (this.removing() || this.erasing()) return;
+    this.loadReauth(reauth);
   }
 
   /** Re-auth and add both keep the other accounts; a first sign-in has none to keep. */
@@ -476,22 +496,38 @@ export class LoginPage {
   }
 
   /**
-   * Discover login flows and OIDC config in parallel. A failing `loginFlows()` must not
-   * hide an OIDC provider (an OIDC-native homeserver may not serve legacy `/login`), so
-   * its error degrades to "no flows".
+   * Discover login flows and OIDC config in parallel. One failing must not hide what the
+   * other offers. Errors when nothing was offered and a request failed: only answers can say
+   * that the homeserver has no sign-in method.
    */
   private discoverCapabilities(baseUrl: string): Observable<{
     flows: string[];
     oidc: AuthMetadata | null;
     registration: RegistrationAvailability;
   }> {
+    const failures: unknown[] = [];
+    const orNothing =
+      <T>(nothing: T) =>
+      (error: unknown): Observable<T> => {
+        failures.push(error);
+        return of(nothing);
+      };
     return forkJoin({
       flows: this.auth
         .getSupportedFlows(baseUrl)
-        .pipe(catchError(() => of<string[]>([]))),
-      oidc: this.auth.getDelegatedAuthConfig(baseUrl),
+        .pipe(catchError(orNothing<string[]>([]))),
+      oidc: this.auth
+        .getDelegatedAuthConfig(baseUrl)
+        .pipe(catchError(orNothing<AuthMetadata | null>(null))),
     }).pipe(
       switchMap(({ flows, oidc }) => {
+        const offered =
+          !!oidc ||
+          flows.includes('m.login.password') ||
+          flows.includes('m.login.sso');
+        if (!offered && failures.length > 0) {
+          return throwError(() => failures[0]);
+        }
         // Delegated OIDC owns registration; only a legacy password homeserver needs the
         // availability GET.
         if (oidc || !flows.includes('m.login.password')) {

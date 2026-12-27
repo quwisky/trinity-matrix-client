@@ -55,7 +55,11 @@ import {
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
 import { NewDeviceGuard, type NewDeviceCheck } from './new-device-guard';
 import type { AccountManagement, AccountServerApi } from './account-server-api';
-import { serverApi } from './account-server-api-lookup';
+import {
+  lacksAuthMetadata,
+  offersNoOAuthSignIn,
+  serverApi,
+} from './account-server-api-lookup';
 import type {
   LinkedSecrets,
   QrSignInCompletion,
@@ -90,24 +94,31 @@ export class AuthService implements QrSignInCompletion {
   private readonly discovery = inject(AUTHENTICATION_HOMESERVER_DISCOVERY);
   private readonly guard = new NewDeviceGuard();
 
-  /** Which login flows the homeserver supports (e.g. 'm.login.password', 'm.login.sso'). */
+  /**
+   * Which login flows the homeserver supports (e.g. 'm.login.password', 'm.login.sso'); none
+   * when it answers without any, as an OAuth server may. Errors when it did not answer.
+   */
   getSupportedFlows(baseUrl: string): Observable<string[]> {
     return defer(() => from(createClient({ baseUrl }).loginFlows())).pipe(
       map((res) => res.flows.map((f) => f.type)),
+      catchError((error: unknown) =>
+        lacksAuthMetadata(error) ? of([]) : throwError(() => error),
+      ),
     );
   }
 
   /**
    * Discover a homeserver's delegated OIDC (MSC2965) provider config, or `null` when it
-   * doesn't delegate authentication. `getAuthMetadata()` throws on a non-OIDC homeserver,
-   * mapped to `null` so the login page can probe in parallel with {@link getSupportedFlows}
-   * without slowing or breaking a legacy homeserver.
+   * doesn't delegate authentication, which `getAuthMetadata()` reports by throwing. Errors
+   * when the homeserver did not answer, so that is not taken for "doesn't delegate".
    */
   getDelegatedAuthConfig(
     baseUrl: string,
   ): Observable<ValidatedAuthMetadata | null> {
     return defer(() => from(createClient({ baseUrl }).getAuthMetadata())).pipe(
-      catchError(() => of(null)),
+      catchError((error: unknown) =>
+        offersNoOAuthSignIn(error) ? of(null) : throwError(() => error),
+      ),
     );
   }
 
