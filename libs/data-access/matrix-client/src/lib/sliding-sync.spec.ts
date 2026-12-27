@@ -80,6 +80,8 @@ describe('createSlidingSync', () => {
         ['m.room.history_visibility', ''],
         ['m.room.guest_access', ''],
         ['m.room.member', '$ME'],
+        // A closed room rings, and shows its call, only with its call members at hand.
+        ['org.matrix.msc3401.call.member', '*'],
         ['m.policy.rule.user', '*'],
         ['m.room.rule.user', '*'],
         ['org.matrix.mjolnir.rule.user', '*'],
