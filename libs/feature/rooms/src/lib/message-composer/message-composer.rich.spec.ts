@@ -174,6 +174,50 @@ describe('MessageComposerComponent — experimental rich text', () => {
     ]);
   });
 
+  it('mentions a member whose name holds markdown characters', async () => {
+    const { fixture } = await renderRich({
+      members: [{ ...MEMBERS[0], roomDisplayName: 'M*A*S*H' }],
+    });
+    const cmp = fixture.componentInstance;
+    const sent: ComposerSubmit[] = [];
+    cmp.submitText.subscribe((submit) => sent.push(submit));
+
+    typeRich(fixture, 'hey @M');
+    press(fixture, { key: 'Enter' });
+    expect(fieldOf(fixture).text()).toBe('hey @M*A*S*H ');
+    press(fixture, { key: 'Enter' });
+
+    expect(sent[0]?.mentions).toEqual([
+      { userId: '@alice:hs', display: '@M*A*S*H' },
+    ]);
+  });
+
+  it.each([
+    ['the markdown editor', '@_bob_ hello'],
+    ['this editor', '@\\_bob_ hello'],
+  ])(
+    'keeps such a mention in an edit of a message from %s',
+    async (_l, body) => {
+      const bob = { userId: '@bob:hs', display: '@_bob_' };
+      const { fixture } = await renderRich({
+        editing: true,
+        draft: body,
+        editSource: { mentions: [bob], unformatted: null },
+      });
+      const cmp = fixture.componentInstance;
+      const sent: ComposerSubmit[] = [];
+      cmp.submitText.subscribe((submit) => sent.push(submit));
+      expect(fieldOf(fixture).text()).toBe('@_bob_ hello');
+      expect(cmp.text()).toBe(body);
+
+      typeRich(fixture, '!');
+      press(fixture, { key: 'Enter' });
+
+      expect(sent[0]?.mentions).toEqual([bob]);
+      expect(sent[0]?.text).toMatch(/^@\\?_bob\\?_ hello!$/);
+    },
+  );
+
   it('lists the members a name composed with an input method matches', async () => {
     const { fixture } = await renderRich({ members: MEMBERS });
     const cmp = fixture.componentInstance;

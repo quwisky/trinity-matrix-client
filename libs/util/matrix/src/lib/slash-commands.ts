@@ -1,9 +1,6 @@
 import type { RenderedMarkdown } from './markdown-render';
-import {
-  emoteMessageContent,
-  textMessageContent,
-  type Mention,
-} from './message-content';
+import { emoteMessageContent, textMessageContent } from './message-content';
+import type { Mention } from './mention-text';
 import { escapeHtml, escapeInlineText } from './message-linkify';
 import { spoilerHtml } from './spoiler-text';
 

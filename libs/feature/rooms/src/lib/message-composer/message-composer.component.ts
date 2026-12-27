@@ -259,7 +259,7 @@ export class MessageComposerComponent {
   readonly text = signal('');
   /** The members picked for {@link text} when no Conversation owns its draft. */
   private readonly localMentions = signal<readonly Mention[]>([]);
-  private readonly pickedMentions: PickedMentions = {
+  protected readonly pickedMentions: PickedMentions = {
     get: () => this.managedCompose()?.mentions() ?? this.localMentions(),
     set: (mentions) => {
       const compose = this.managedCompose();
@@ -316,7 +316,10 @@ export class MessageComposerComponent {
     () =>
       this.editing() &&
       this.markdownReady() &&
-      isLeftAsTyped(this.editSource()?.unformatted ?? null),
+      isLeftAsTyped(
+        this.editSource()?.unformatted ?? null,
+        this.editSource()?.mentions,
+      ),
   );
 
   /** Whether the preview is showing in place of the input. */

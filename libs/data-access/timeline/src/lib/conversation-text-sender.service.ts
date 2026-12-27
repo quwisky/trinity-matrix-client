@@ -291,7 +291,7 @@ class MatrixConversationTextSender implements ConversationTextSender {
         return editMessageContent(
           request.intent.eventId,
           request.body,
-          renderEdit(request.body, original, emoticons),
+          renderEdit(request.body, original, emoticons, mentions),
           mentions,
           original,
         );
@@ -306,7 +306,7 @@ export function newMessageContent(
   mentions: Mention[],
   emoticons: ReadonlyMap<string, string>,
 ): object {
-  const render = (text: string) => renderMarkdown(text, emoticons);
+  const render = (text: string) => renderMarkdown(text, emoticons, mentions);
   return (
     slashCommandContent(body, render, mentions) ??
     textMessageContent(body, render(body), mentions)
@@ -325,7 +325,7 @@ export function replyContent(
   emoticons: ReadonlyMap<string, string>,
   target?: MatrixEvent,
 ): object {
-  const render = (text: string) => renderMarkdown(text, emoticons);
+  const render = (text: string) => renderMarkdown(text, emoticons, mentions);
   const art = replyTextArt(body, render);
   return replyMessageContent(
     room,

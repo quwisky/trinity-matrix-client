@@ -39,10 +39,12 @@ export function composerPreview(
   if (!text || (context !== 'none' && parseSlashAction(text))) {
     return { html: '', rich: false };
   }
-  const render = asTyped ? renderAsTyped : renderMarkdown;
-  const art = context === 'reply' ? replyTextArt(text, renderMarkdown) : null;
+  const renderSent = (markdown: string) =>
+    renderMarkdown(markdown, undefined, mentions);
+  const render = asTyped ? renderAsTyped : renderSent;
+  const art = context === 'reply' ? replyTextArt(text, renderSent) : null;
   const content = ((context === 'message'
-    ? slashCommandContent(text, renderMarkdown, mentions)
+    ? slashCommandContent(text, renderSent, mentions)
     : null) ??
     textMessageContent(
       art?.text ?? text,

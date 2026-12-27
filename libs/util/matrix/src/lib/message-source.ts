@@ -1,9 +1,6 @@
 import { renderMarkdown, type RenderedMarkdown } from './markdown-render';
-import {
-  pillMentions,
-  textMessageContent,
-  type Mention,
-} from './message-content';
+import type { Mention } from './mention-text';
+import { pillMentions, textMessageContent } from './message-content';
 import { escapeInlineText } from './message-linkify';
 import {
   stripReplyFallbackHtml,
@@ -40,19 +37,27 @@ export function unformattedText(
  * Whether an unformatted message holds markdown that was left as typed, as `/plain`, `/shrug`
  * and other clients' plain text do. Call once the markdown engine has loaded.
  */
-export function isLeftAsTyped(unformatted: string | null): boolean {
-  return unformatted !== null && renderMarkdown(unformatted).formatted;
+export function isLeftAsTyped(
+  unformatted: string | null,
+  mentions: readonly Mention[] = [],
+): boolean {
+  return (
+    unformatted !== null &&
+    renderMarkdown(unformatted, undefined, mentions).formatted
+  );
 }
 
-/** The new text of an edit of `original`: markdown, unless the original was left as typed. */
+/** The new text of an edit of `original`, which mentions `mentions`: markdown, unless the original was left as typed. */
 export function renderEdit(
   text: string,
   original: Record<string, unknown>,
   emoticons: ReadonlyMap<string, string>,
+  mentions: readonly Mention[],
 ): RenderedMarkdown {
-  return isLeftAsTyped(unformattedText(original, pillMentions(original)))
+  const before = pillMentions(original);
+  return isLeftAsTyped(unformattedText(original, before), before)
     ? renderAsTyped(text)
-    : renderMarkdown(text, emoticons);
+    : renderMarkdown(text, emoticons, mentions);
 }
 
 function serialized(html: string): string {

@@ -15,6 +15,14 @@ describe('composerPreview', () => {
     expect(preview.html).toContain('<strong>hi</strong>');
   });
 
+  it('shows a name with markdown characters whole, as it will be sent', () => {
+    const mash = { userId: '@mash:hs', display: '@M*A*S*H' };
+    for (const context of ['message', 'reply', 'none'] as const) {
+      const { html } = composerPreview('@M*A*S*H hi', [mash], context);
+      expect(html).toContain('M*A*S*H</a> hi');
+    }
+  });
+
   it('conceals a spoiler only where the send path parses commands', () => {
     expect(composerPreview('/spoiler x', [], 'message').html).toContain(
       'data-mx-spoiler',

@@ -16,6 +16,7 @@ import { EditorState, Selection, type Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { finalize, take } from 'rxjs';
 import { TrnAlertService } from '@trinity/components/overlay';
+import { escapeMentionNames, type Mention } from '@trinity/util/matrix';
 import { roomsTranslator } from '../../shared/rooms-translator';
 import { type ComposerField } from '../composer-field';
 import {
@@ -76,6 +77,8 @@ export class ComposerRichEditorComponent {
   readonly placeholder = input('');
   /** Whether a message is sent as typed rather than read as markdown (`/plain`). */
   readonly literal = input<(message: string) => boolean>(() => false);
+  /** The members the message mentions; markdown characters in their names are only text. */
+  readonly mentions = input<readonly Mention[]>([]);
   readonly valueChange = output<RichTextChange>();
   /** A key, before the editor acts on it; cancel it to keep it from the editor. */
   readonly key = output<KeyboardEvent>();
@@ -116,8 +119,10 @@ export class ComposerRichEditorComponent {
       const value = this.value();
       untracked(() => {
         if (value === this.written) return;
-        this.written = value;
-        this.view.updateState(this.stateOf(value));
+        this.written = this.literal()(value)
+          ? value
+          : escapeMentionNames(value, this.mentions());
+        this.view.updateState(this.stateOf(this.written));
         this.empty.set(value === '');
       });
     });
