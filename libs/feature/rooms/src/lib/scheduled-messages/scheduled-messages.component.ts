@@ -2,11 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  type ElementRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
   input,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -62,6 +65,9 @@ export class ScheduledMessagesComponent {
   private readonly scheduleDialog = inject(ScheduleMessageService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly host =
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly translate = injectRoomsTranslate();
   protected readonly fmt = inject(DateTimeFormatService);
 
@@ -69,6 +75,11 @@ export class ScheduledMessagesComponent {
   readonly roomId = input<string | null>(null);
   /** Set by a thread's composer: only that thread's messages are listed. */
   readonly threadId = input<string | null>(null);
+  /**
+   * The last message went after Send now or Cancel, and the focused button with it: the host
+   * gives focus to the composer.
+   */
+  readonly listGone = output<void>();
   /** The room's list and a thread's can be open side by side, with the same message in both. */
   protected readonly idPrefix = `scheduled-${nextList++}-`;
 
@@ -175,6 +186,7 @@ export class ScheduledMessagesComponent {
     const key = this.key();
     if (!key || this.busy()) return;
     this.busy.set(message.delayId);
+    const hadFocus = this.host.contains(document.activeElement);
     action(key)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((done) => {
@@ -184,7 +196,20 @@ export class ScheduledMessagesComponent {
             variant: 'danger',
           });
         }
+        if (hadFocus) {
+          afterNextRender(() => this.restoreFocus(), {
+            injector: this.injector,
+          });
+        }
       });
+  }
+
+  /** The pressed button left with its row: without this the next Tab starts at the page's top. */
+  private restoreFocus(): void {
+    if (document.activeElement !== document.body) return;
+    const toggle = this.toggle();
+    if (toggle) toggle.nativeElement.focus();
+    else this.listGone.emit();
   }
 
   private refresh(key: ConversationKey): void {
