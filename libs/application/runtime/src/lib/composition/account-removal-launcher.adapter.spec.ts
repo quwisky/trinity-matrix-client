@@ -507,6 +507,40 @@ describe('AccountRemovalLauncherAdapter', () => {
     );
   });
 
+  it('offers the retry for a slow cleanup that also needs a restart', () => {
+    const test = setup();
+    test.lifecycleBusy.set(true);
+    TestBed.tick();
+    test.launcher.reportStillRunning('@me:hs', 'Still cleaning up.');
+    expect(test.show).toHaveBeenLastCalledWith(
+      'Still cleaning up.',
+      expect.anything(),
+    );
+
+    test.lifecycle.set({
+      phase: 'settled',
+      attempt: 1,
+      operation: 'signing-out-account',
+      outcome: {
+        ...LAST_ACCOUNT,
+        kind: 'partial-cleanup',
+        issues: [
+          { scope: 'crypto-and-cache', recovery: 'restart-application' },
+          { scope: 'preferences', recovery: 'retry-sign-out' },
+        ],
+      },
+    });
+    test.lifecycleBusy.set(false);
+    TestBed.tick();
+
+    expect(test.show).toHaveBeenLastCalledWith(
+      'Account removal finished with some cleanup incomplete. Retry it to run only safe remaining work.',
+      expect.objectContaining({
+        action: { label: 'Try again', onClick: expect.any(Function) },
+      }),
+    );
+  });
+
   it('reports one removal once, however many presses joined it', async () => {
     const running = {
       kind: 'uncertain-cleanup',

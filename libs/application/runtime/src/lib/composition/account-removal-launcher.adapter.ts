@@ -247,7 +247,7 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
         outcome,
       );
     } else if (
-      issues.some(({ recovery }) => recovery === 'restart-application')
+      issues.every(({ recovery }) => recovery === 'restart-application')
     ) {
       this.showError(
         this.transloco.translate('accountRemoval.incompleteRestart'),
@@ -318,9 +318,12 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
   }
 
   /** Say so now, and report what the cleanup leaves over once it settles. */
-  reportStillRunning(accountId: string): void {
+  reportStillRunning(
+    accountId: string,
+    message = this.transloco.translate('accountRemoval.stillRunning'),
+  ): void {
     this.stillRunning = accountId;
-    this.showError(this.transloco.translate('accountRemoval.stillRunning'));
+    this.showError(message);
   }
 
   private reportLateLeftovers(state: AccountLifecycleState): void {

@@ -203,7 +203,10 @@ export class AccountDeletionLauncherAdapter implements AccountDeletionLauncher {
       void this.router.navigateByUrl('/', { replaceUrl: true });
     }
     if (cleanup.kind === 'uncertain-cleanup') {
-      this.removal.reportStillRunning(accountId);
+      this.removal.reportStillRunning(
+        accountId,
+        this.transloco.translate('accountDeletion.incomplete', { accountId }),
+      );
       return;
     }
     if (
