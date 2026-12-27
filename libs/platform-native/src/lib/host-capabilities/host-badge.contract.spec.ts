@@ -227,6 +227,21 @@ describe('host adapter rejection semantics', () => {
     ).resolves.toEqual({ kind: 'unavailable', reason: 'not-supported' });
   });
 
+  it('advertises lock integration only when the native host has the App lock plugin', async () => {
+    const available = vi.spyOn(Capacitor, 'isPluginAvailable');
+    for (const present of [true, false]) {
+      available.mockImplementation(
+        (name) => name !== 'TrinityAppLock' || present,
+      );
+      const { adapter } = capacitorFixture();
+      const { operations } = await firstValueFrom(adapter.manifest());
+      expect(operations['lock-integration'].kind).toBe(
+        present ? 'supported' : 'unavailable',
+      );
+      TestBed.resetTestingModule();
+    }
+  });
+
   it('advertises Android Back while keeping updates explicitly unavailable', async () => {
     const { adapter } = capacitorFixture(true, 'android');
     const value = await firstValueFrom(adapter.manifest());
