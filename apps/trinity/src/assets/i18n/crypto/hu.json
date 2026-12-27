@@ -222,6 +222,7 @@
       "close": "Bezárás",
       "mismatchedSas": "Az emodzsik nem egyeztek — az ellenőrzés leállt.",
       "timedOut": "Az ellenőrzés időtúllépés miatt megszakadt.",
+      "answeredElsewhere": "Egy másik eszközöd már válaszolt erre a kérésre, így itt nincs további teendőd.",
       "cancelled": "Az ellenőrzés megszakadt."
     },
     "pick": {

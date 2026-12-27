@@ -924,6 +924,8 @@ export class TrustVerificationService {
         return 'crypto.verify.stopped.mismatchedSas';
       case 'm.timeout':
         return 'crypto.verify.stopped.timedOut';
+      case 'm.accepted':
+        return 'crypto.verify.stopped.answeredElsewhere';
       default:
         return 'crypto.verify.stopped.cancelled';
     }

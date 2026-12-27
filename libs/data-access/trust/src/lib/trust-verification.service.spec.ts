@@ -1142,6 +1142,19 @@ describe('TrustVerificationService', () => {
     );
   });
 
+  it('says when another of the user’s devices answered the request', () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ cancellationCode: 'm.accepted' });
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+    req.setPhase(VerificationPhase.Cancelled);
+
+    expect(svc.active()?.cancelReasonKey).toBe(
+      'crypto.verify.stopped.answeredElsewhere',
+    );
+  });
+
   it('reflects the done stage and dismiss() clears it', () => {
     const { svc, client } = setup();
     svc.runProjection().subscribe();
