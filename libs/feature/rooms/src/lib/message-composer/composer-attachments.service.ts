@@ -85,6 +85,8 @@ export interface ComposerAttachmentsHost {
   endReply(): void;
   /** Put the caret back in the textarea (a file was just staged for a caption). */
   focusInput(): void;
+  /** The recording bar is about to close by itself: keep focus it holds in the composer. */
+  keepVoiceBarFocus(): void;
   /** Drop out of the preview back to the input. */
   leavePreview(): void;
   /** Close the expression panel — a chosen GIF has arrived and is on its way. */
@@ -145,6 +147,8 @@ export class ComposerAttachmentsService {
   readonly gifDownloading = signal(false);
   /** True while a voice message is being recorded. */
   readonly recordingVoice: WritableSignal<boolean>;
+  /** True once the microphone stopped by itself and its clip waits to be sent. */
+  readonly voiceEnded: Signal<boolean>;
   /** `m:ss` label for the running recording timer. */
   readonly voiceTimeLabel: Signal<string>;
   /** The GIF affordance is offered only once a provider + API key are configured. */
@@ -173,6 +177,7 @@ export class ComposerAttachmentsService {
         this.markFailed(this.hold([file], { voice }).map(({ id }) => id)),
     );
     this.recordingVoice = this.voice.recordingVoice;
+    this.voiceEnded = this.voice.voiceEnded;
     this.voiceTimeLabel = this.voice.voiceTimeLabel;
   }
 

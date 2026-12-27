@@ -79,12 +79,14 @@
     "started": "Voice recording started",
     "cancel": "Cancel voice recording",
     "recording": "Recording {time}",
+    "recorded": "Recorded {time}",
     "send": "Send voice message"
   },
   "recording": {
     "busy": "A voice recording is already in progress.",
     "micFailed": "Could not access the microphone.",
     "finishFailed": "Could not finish that voice recording.",
+    "microphoneEnded": "The microphone stopped. You can still send what was recorded.",
     "sendFailed": "Could not send that voice message."
   },
   "attachments": {

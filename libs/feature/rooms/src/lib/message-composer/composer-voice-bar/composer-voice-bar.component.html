@@ -1,4 +1,4 @@
-<div class="composer__recording" data-testid="composer-voice-recording">
+<div #bar class="composer__recording" data-testid="composer-voice-recording">
   <span class="sr-only" role="status" aria-live="polite">{{
     copy().started
   }}</span>
@@ -13,9 +13,11 @@
   >
     <trn-icon name="trash-2" motion="nudge-down" />
   </button>
-  <span class="composer__recording-dot" aria-hidden="true"></span>
+  @if (!ended()) {
+    <span class="composer__recording-dot" aria-hidden="true"></span>
+  }
   <span class="composer__recording-time" data-testid="composer-voice-time">
-    {{ copy().recording }}
+    {{ copy().time }}
   </span>
   <button
     type="button"

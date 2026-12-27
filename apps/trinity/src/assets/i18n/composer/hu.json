@@ -79,12 +79,14 @@
     "started": "A hangfelvétel elindult",
     "cancel": "Hangfelvétel megszakítása",
     "recording": "Felvétel: {time}",
+    "recorded": "Rögzítve: {time}",
     "send": "Hangüzenet küldése"
   },
   "recording": {
     "busy": "Már folyamatban van egy hangfelvétel.",
     "micFailed": "Nem sikerült hozzáférni a mikrofonhoz.",
     "finishFailed": "Nem sikerült befejezni a hangfelvételt.",
+    "microphoneEnded": "A mikrofon leállt. Az eddigi felvételt még elküldheted.",
     "sendFailed": "Nem sikerült elküldeni a hangüzenetet."
   },
   "attachments": {

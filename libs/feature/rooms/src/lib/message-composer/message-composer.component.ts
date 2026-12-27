@@ -682,6 +682,11 @@ export class MessageComposerComponent {
         }
       },
       focusInput: () => queueMicrotask(() => this.field.focus()),
+      keepVoiceBarFocus: () => {
+        if (this.voiceBar()?.hasFocus()) {
+          this.field.focusAfterRender();
+        }
+      },
       leavePreview: () => this.previewing.set(false),
       closePicker: () => this.pickerOpen.set(false),
       openFileDialog: () => this.fileInput()?.nativeElement.click(),

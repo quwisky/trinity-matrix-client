@@ -44,6 +44,8 @@ export class ComposerVoiceRecording {
 
   /** True while a voice message is being recorded. */
   readonly recordingVoice: WritableSignal<boolean> = signal(false);
+  /** True once the microphone stopped by itself and its clip waits to be sent. */
+  readonly voiceEnded = signal(false);
   /** `m:ss` label for the running recording timer. */
   readonly voiceTimeLabel: Signal<string> = computed(() => {
     const total = this.voiceElapsed();
@@ -96,7 +98,10 @@ export class ComposerVoiceRecording {
     this.voiceStarting = true;
     const conversationAtStart = this.conversation();
     try {
-      await this.voiceRecorder.start();
+      await this.voiceRecorder.start(
+        () => this.recorderFailed(),
+        () => this.microphoneEnded(),
+      );
     } catch {
       this.voiceStarting = false;
       this.toast.show(this.translate('composer.recording.micFailed'), {
@@ -117,6 +122,7 @@ export class ComposerVoiceRecording {
       this.voiceRecorder.cancel();
       return;
     }
+    this.voiceEnded.set(false);
     this.recordingVoice.set(true);
     // Recording replaces the input, so leave preview before the recording controls take over.
     this.host().leavePreview();
@@ -139,10 +145,7 @@ export class ComposerVoiceRecording {
     this.host().endReply();
     const recordedIn = this.conversation();
     const clip = this.voiceRecorder.stop().catch(() => {
-      this.toast.show(this.translate('composer.recording.finishFailed'), {
-        duration: 4000,
-        variant: 'danger',
-      });
+      this.reportUnfinished();
       return null;
     });
     // Subscribed now, while this is still the clip's conversation: the send resolves it on subscribe.
@@ -174,6 +177,30 @@ export class ComposerVoiceRecording {
     this.clearVoiceTimer();
     this.recordingVoice.set(false);
     this.voiceRecorder.cancel();
+  }
+
+  /** The bar stays: what was recorded so far can still be sent or discarded. */
+  private microphoneEnded(): void {
+    this.clearVoiceTimer();
+    this.voiceEnded.set(true);
+    this.toast.show(this.translate('composer.recording.microphoneEnded'), {
+      duration: 4000,
+    });
+  }
+
+  /** The recorder failed: nothing is left to send, so the reply stays. */
+  private recorderFailed(): void {
+    this.host().keepVoiceBarFocus();
+    this.clearVoiceTimer();
+    this.recordingVoice.set(false);
+    this.reportUnfinished();
+  }
+
+  private reportUnfinished(): void {
+    this.toast.show(this.translate('composer.recording.finishFailed'), {
+      duration: 4000,
+      variant: 'danger',
+    });
   }
 
   private conversation(): string {

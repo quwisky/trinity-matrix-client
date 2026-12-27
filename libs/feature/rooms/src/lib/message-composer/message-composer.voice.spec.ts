@@ -5,6 +5,7 @@ import {
 import { MockProvider } from 'ng-mocks';
 import { from, map, tap, throwError } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
+import { screen } from '@trinity/testing';
 import { TrnToastService } from '@trinity/components/overlay';
 import {
   TimelineActionsService,
@@ -19,6 +20,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 describe('MessageComposerComponent — voice recording', () => {
   const track = { stop: vi.fn() };
   let grantMic: () => void;
+  let failRecorder: () => void;
+  let endTrack: () => void;
 
   beforeEach(() => {
     stubObjectUrls();
@@ -28,10 +31,17 @@ describe('MessageComposerComponent — voice recording', () => {
       class {
         state = 'inactive';
         mimeType = 'audio/webm';
-        ondataavailable: unknown = null;
-        onerror: unknown = null;
+        ondataavailable: ((event: { data: Blob }) => void) | null = null;
+        onerror: (() => void) | null = null;
+        onstop: (() => void) | null = null;
         start(): void {
           this.state = 'recording';
+          failRecorder = () => this.onerror?.();
+          endTrack = () => {
+            this.state = 'inactive';
+            this.ondataavailable?.({ data: new Blob(['clip']) });
+            this.onstop?.();
+          };
         }
         stop(): void {
           this.state = 'inactive';
@@ -78,6 +88,104 @@ describe('MessageComposerComponent — voice recording', () => {
 
     expect(cmp['attachments'].recordingVoice()).toBe(false);
     expect(track.stop).toHaveBeenCalled();
+  });
+
+  it('ends the recording, says so and keeps the reply when the recorder fails', async () => {
+    const { fixture } = await renderComposer({
+      ...conversation,
+      replyingTo: 'Alice',
+    });
+    const cmp = fixture.componentInstance;
+    const cancelReply = vi.fn();
+    cmp.cancelReply.subscribe(cancelReply);
+    const starting = cmp.startVoiceRecording();
+    grantMic();
+    await starting;
+
+    failRecorder();
+
+    expect(cmp['attachments'].recordingVoice()).toBe(false);
+    expect(track.stop).toHaveBeenCalled();
+    expect(TestBed.inject(TrnToastService).show).toHaveBeenCalledWith(
+      'Could not finish that voice recording.',
+      expect.objectContaining({ variant: 'danger' }),
+    );
+    expect(cancelReply).not.toHaveBeenCalled();
+  });
+
+  it('returns focus to the message field when the recorder fails, unless it is elsewhere', async () => {
+    const { fixture } = await renderComposer(conversation);
+    const cmp = fixture.componentInstance;
+    const input = screen.getByTestId('composer-input');
+    const record = async () => {
+      const starting = cmp.startVoiceRecording();
+      grantMic();
+      await starting;
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+
+    await record();
+    expect(document.activeElement).toBe(
+      screen.getByTestId('composer-voice-cancel'),
+    );
+    failRecorder();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(input);
+
+    await record();
+    (document.activeElement as HTMLElement).blur();
+    failRecorder();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('starts the next recording as running after one whose microphone went away', async () => {
+    const { fixture } = await renderComposer(conversation);
+    const cmp = fixture.componentInstance;
+    const first = cmp.startVoiceRecording();
+    grantMic();
+    await first;
+    endTrack();
+    cmp.cancelVoiceRecording();
+
+    const second = cmp.startVoiceRecording();
+    grantMic();
+    await second;
+    fixture.detectChanges();
+
+    expect(screen.getByTestId('composer-voice-time').textContent).toContain(
+      'Recording 0:00',
+    );
+  });
+
+  it('stops the timer and keeps the clip to send when the microphone goes away', async () => {
+    const { fixture } = await renderComposer(conversation);
+    const cmp = fixture.componentInstance;
+    vi.useFakeTimers();
+    try {
+      const starting = cmp.startVoiceRecording();
+      grantMic();
+      await starting;
+      vi.advanceTimersByTime(2_000);
+
+      endTrack();
+      vi.advanceTimersByTime(5_000);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    fixture.detectChanges();
+    expect(screen.getByTestId('composer-voice-time').textContent).toContain(
+      'Recorded 0:02',
+    );
+    expect(cmp['attachments'].recordingVoice()).toBe(true);
+    expect(TestBed.inject(TrnToastService).show).toHaveBeenCalledWith(
+      'The microphone stopped. You can still send what was recorded.',
+      expect.anything(),
+    );
   });
 
   describe('after Stop, while the clip is encoded', () => {
