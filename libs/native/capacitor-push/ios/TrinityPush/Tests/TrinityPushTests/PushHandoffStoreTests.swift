@@ -46,19 +46,19 @@ final class PushHandoffStoreTests: XCTestCase {
     }
 
     func testTheNotificationTextIsWrittenBesideTheRooms() throws {
-        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", direct: false)], for: "@u:hs")
+        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", directUserId: nil)], for: "@u:hs")
         try store.setNotificationText(.hideOnLockScreen)
         let stored = try JSONSerialization.jsonObject(with: Data(contentsOf: settingsFile)) as? [String: String]
         XCTAssertEqual(stored, ["notificationText": "hide-on-lock-screen"])
-        XCTAssertEqual(store.room("@u:hs", "!a:hs"), HandoffRoom(name: "A", direct: false))
+        XCTAssertEqual(store.room("@u:hs", "!a:hs"), HandoffRoom(name: "A", directUserId: nil))
     }
 
     func testTheEncryptedFlagIsStoredAndAnEntryWithoutItCountsAsEncrypted() throws {
-        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", direct: false, encrypted: false)], for: "@u:hs")
+        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", directUserId: nil, encrypted: false)], for: "@u:hs")
         XCTAssertEqual(store.room("@u:hs", "!a:hs")?.encrypted, false)
 
-        try Data(#"{"@u:hs":{"!b:hs":{"name":"B","direct":true}}}"#.utf8).write(to: roomsFile)
-        XCTAssertEqual(store.room("@u:hs", "!b:hs"), HandoffRoom(name: "B", direct: true, encrypted: true))
+        try Data(#"{"@u:hs":{"!b:hs":{"name":"B","directUserId":"@bob:hs"}}}"#.utf8).write(to: roomsFile)
+        XCTAssertEqual(store.room("@u:hs", "!b:hs"), HandoffRoom(name: "B", directUserId: "@bob:hs", encrypted: true))
     }
 
     func testClearRemovesTheNotificationText() throws {
@@ -83,34 +83,34 @@ final class PushHandoffStoreTests: XCTestCase {
     }
 
     func testTheHandoffDirectoryIsLeftOutOfBackups() throws {
-        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", direct: false)], for: "@u:hs")
+        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", directUserId: nil)], for: "@u:hs")
         let directory = roomsFile.deletingLastPathComponent()
         XCTAssertEqual(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
     }
 
     func testMergesRoomsPerAccountAndKeepsTheOnesNotListed() throws {
-        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", direct: false), "!b:hs": HandoffRoom(name: "B", direct: true)], for: "@u:hs")
-        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A2", direct: false)], for: "@u:hs")
-        try store.mergeRooms(["!a:hs": HandoffRoom(name: "Other", direct: false)], for: "@v:hs")
+        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", directUserId: nil), "!b:hs": HandoffRoom(name: "B", directUserId: "@bob:hs")], for: "@u:hs")
+        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A2", directUserId: nil)], for: "@u:hs")
+        try store.mergeRooms(["!a:hs": HandoffRoom(name: "Other", directUserId: nil)], for: "@v:hs")
 
-        XCTAssertEqual(store.room("@u:hs", "!a:hs"), HandoffRoom(name: "A2", direct: false))
-        XCTAssertEqual(store.room("@u:hs", "!b:hs"), HandoffRoom(name: "B", direct: true))
-        XCTAssertEqual(store.room("@v:hs", "!a:hs"), HandoffRoom(name: "Other", direct: false))
+        XCTAssertEqual(store.room("@u:hs", "!a:hs"), HandoffRoom(name: "A2", directUserId: nil))
+        XCTAssertEqual(store.room("@u:hs", "!b:hs"), HandoffRoom(name: "B", directUserId: "@bob:hs"))
+        XCTAssertEqual(store.room("@v:hs", "!a:hs"), HandoffRoom(name: "Other", directUserId: nil))
         XCTAssertNil(store.room("@u:hs", "!missing:hs"))
     }
 
     func testRemovingAnAccountDeletesItsRoomsAndOnlyItsRooms() throws {
-        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", direct: false)], for: "@u:hs")
-        try store.mergeRooms(["!a:hs": HandoffRoom(name: "Other", direct: false)], for: "@v:hs")
+        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", directUserId: nil)], for: "@u:hs")
+        try store.mergeRooms(["!a:hs": HandoffRoom(name: "Other", directUserId: nil)], for: "@v:hs")
 
         _ = try? store.removeAccount("@u:hs")
 
         XCTAssertNil(store.room("@u:hs", "!a:hs"))
-        XCTAssertEqual(store.room("@v:hs", "!a:hs"), HandoffRoom(name: "Other", direct: false))
+        XCTAssertEqual(store.room("@v:hs", "!a:hs"), HandoffRoom(name: "Other", directUserId: nil))
     }
 
     func testClearEmptiesTheRoomsFile() throws {
-        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", direct: false)], for: "@u:hs")
+        try store.mergeRooms(["!a:hs": HandoffRoom(name: "A", directUserId: nil)], for: "@u:hs")
 
         _ = try? store.clear()
 

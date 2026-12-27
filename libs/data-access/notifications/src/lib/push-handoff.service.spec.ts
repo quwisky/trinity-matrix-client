@@ -52,6 +52,8 @@ interface FakeRoom {
   membership: string;
   /** Whether the room's state holds `m.room.encryption`. */
   encryptionState?: boolean;
+  /** Everyone joined or invited, the account included. */
+  members?: string[];
 }
 
 /** The parts of one account's MatrixClient the handoff reads, with a real event emitter. */
@@ -80,6 +82,9 @@ function fakeClient(userId: string, rooms: FakeRoom[]) {
         roomId: room.roomId,
         name: room.name,
         getMyMembership: () => room.membership,
+        getInvitedAndJoinedMemberCount: () => room.members?.length ?? 1,
+        getMember: (id: string) =>
+          room.members?.includes(id) ? { membership: 'join' } : null,
         hasEncryptionStateEvent: () => room.encryptionState === true,
       })),
     getCrypto: () => ({
@@ -426,12 +431,17 @@ describe('PushHandoffService', () => {
     });
   });
 
-  it('writes joined room names and DM flags as one batch', async () => {
+  it('writes joined room names and DM contacts as one batch', async () => {
     const h = setup({
       clients: [
         fakeClient('@me:hs', [
           { roomId: '!a:hs', name: 'Team', membership: 'join' },
-          { roomId: '!dm:hs', name: 'Bob', membership: 'join' },
+          {
+            roomId: '!dm:hs',
+            name: 'Bob',
+            membership: 'join',
+            members: ['@me:hs', '@bob:hs'],
+          },
           { roomId: '!inv:hs', name: 'Invite', membership: 'invite' },
         ]),
       ],
@@ -442,8 +452,41 @@ describe('PushHandoffService', () => {
     // Once before the crypto store answered (both encrypted), once after.
     expect(h.bridge.setRooms).toHaveBeenCalledTimes(2);
     expect(h.bridge.setRooms).toHaveBeenLastCalledWith('@me:hs', [
-      { roomId: '!a:hs', name: 'Team', direct: false, encrypted: false },
-      { roomId: '!dm:hs', name: 'Bob', direct: true, encrypted: false },
+      { roomId: '!a:hs', name: 'Team', encrypted: false },
+      {
+        roomId: '!dm:hs',
+        name: 'Bob',
+        directUserId: '@bob:hs',
+        encrypted: false,
+      },
+    ]);
+  });
+
+  it('names the contact only of a direct chat with nobody else in it', async () => {
+    const h = setup({
+      clients: [
+        fakeClient('@me:hs', [
+          {
+            roomId: '!three:hs',
+            name: 'Bob and Eve',
+            membership: 'join',
+            members: ['@me:hs', '@bob:hs', '@eve:hs'],
+          },
+          {
+            roomId: '!other:hs',
+            name: 'Eve',
+            membership: 'join',
+            members: ['@me:hs', '@eve:hs'],
+          },
+        ]),
+      ],
+    });
+    me(h).state.direct = { '@bob:hs': ['!three:hs', '!other:hs'] };
+    await start(h);
+
+    expect(h.bridge.setRooms).toHaveBeenLastCalledWith('@me:hs', [
+      { roomId: '!three:hs', name: 'Bob and Eve', encrypted: false },
+      { roomId: '!other:hs', name: 'Eve', encrypted: false },
     ]);
   });
 
@@ -466,12 +509,12 @@ describe('PushHandoffService', () => {
     await start(h);
 
     expect(h.bridge.setRooms).toHaveBeenNthCalledWith(1, '@me:hs', [
-      { roomId: '!plain:hs', name: 'Plain', direct: false, encrypted: true },
-      { roomId: '!stored:hs', name: 'Stored', direct: false, encrypted: true },
-      { roomId: '!state:hs', name: 'State', direct: false, encrypted: true },
+      { roomId: '!plain:hs', name: 'Plain', encrypted: true },
+      { roomId: '!stored:hs', name: 'Stored', encrypted: true },
+      { roomId: '!state:hs', name: 'State', encrypted: true },
     ]);
     expect(h.bridge.setRooms).toHaveBeenLastCalledWith('@me:hs', [
-      { roomId: '!plain:hs', name: 'Plain', direct: false, encrypted: false },
+      { roomId: '!plain:hs', name: 'Plain', encrypted: false },
     ]);
   });
 
@@ -505,7 +548,6 @@ describe('PushHandoffService', () => {
       Array.from({ length: 5 }, (_, i) => ({
         roomId: `!r${i}:hs`,
         name: `Room ${i}`,
-        direct: false,
         encrypted: false,
       })),
     );
@@ -566,7 +608,7 @@ describe('PushHandoffService', () => {
     const h = setup();
     await start(h);
     expect(h.bridge.setRooms).toHaveBeenLastCalledWith('@me:hs', [
-      { roomId: '!a:hs', name: 'Team', direct: false, encrypted: false },
+      { roomId: '!a:hs', name: 'Team', encrypted: false },
     ]);
     h.bridge.setRooms.mockClear();
 
@@ -576,7 +618,7 @@ describe('PushHandoffService', () => {
 
     expect(h.bridge.setRooms).toHaveBeenCalledOnce();
     expect(h.bridge.setRooms).toHaveBeenLastCalledWith('@me:hs', [
-      { roomId: '!a:hs', name: 'Team', direct: false, encrypted: true },
+      { roomId: '!a:hs', name: 'Team', encrypted: true },
     ]);
   });
 
@@ -593,7 +635,7 @@ describe('PushHandoffService', () => {
     me(h).emit(RoomEvent.Name);
     await flush();
     expect(h.bridge.setRooms).toHaveBeenLastCalledWith('@me:hs', [
-      { roomId: '!a:hs', name: 'Renamed', direct: false, encrypted: false },
+      { roomId: '!a:hs', name: 'Renamed', encrypted: false },
     ]);
 
     me(h).state.rooms.push({
@@ -604,7 +646,7 @@ describe('PushHandoffService', () => {
     me(h).emit(ClientEvent.Sync, SyncState.Syncing);
     await flush();
     expect(h.bridge.setRooms).toHaveBeenLastCalledWith('@me:hs', [
-      { roomId: '!b:hs', name: 'New', direct: false, encrypted: false },
+      { roomId: '!b:hs', name: 'New', encrypted: false },
     ]);
   });
 
@@ -624,7 +666,7 @@ describe('PushHandoffService', () => {
 
     expect(h.bridge.setRooms).toHaveBeenCalledOnce();
     expect(h.bridge.setRooms).toHaveBeenLastCalledWith('@me:hs', [
-      { roomId: '!a:hs', name: 'Renamed', direct: false, encrypted: false },
+      { roomId: '!a:hs', name: 'Renamed', encrypted: false },
     ]);
   });
 
@@ -670,7 +712,7 @@ describe('PushHandoffService', () => {
     await flush();
     expect(h.bridge.setAccount).toHaveBeenCalledOnce();
     expect(h.bridge.setRooms).toHaveBeenLastCalledWith('@me:hs', [
-      { roomId: '!a:hs', name: 'Late rename', direct: false, encrypted: false },
+      { roomId: '!a:hs', name: 'Late rename', encrypted: false },
     ]);
   });
 
@@ -694,7 +736,7 @@ describe('PushHandoffService', () => {
         expect.objectContaining({ userId: '@me:hs' }),
       );
       expect(h.bridge.setRooms).toHaveBeenCalledExactlyOnceWith('@me:hs', [
-        { roomId: '!a:hs', name: 'Team', direct: false, encrypted: false },
+        { roomId: '!a:hs', name: 'Team', encrypted: false },
       ]);
       expect(h.bridge.clear.mock.invocationCallOrder[0]).toBeLessThan(
         h.bridge.setAccount.mock.invocationCallOrder[0],

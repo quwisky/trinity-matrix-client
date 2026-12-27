@@ -6,10 +6,15 @@ import org.json.JSONObject
 data class RenderedNotification(val title: String, val subtitle: String, val body: String)
 
 /**
- * A room as the app stored it in the push handoff. [encrypted] is false only when the app wrote
- * that the room is not encrypted: an entry stored without the flag counts as encrypted.
+ * A room as the app stored it in the push handoff. [directUserId] is the other person of a direct
+ * chat of two, null for any other room. [encrypted] is false only when the app wrote that the
+ * room is not encrypted: an entry stored without the flag counts as encrypted.
  */
-data class HandoffRoom(val name: String, val direct: Boolean, val encrypted: Boolean = true)
+data class HandoffRoom(val name: String, val directUserId: String?, val encrypted: Boolean = true) {
+    /** Whether the chat's name says who sent [event]; null is an event that was not read. */
+    fun namesSenderOf(event: JSONObject?): Boolean =
+        directUserId != null && (event == null || PushRenderRules.stringOrNull(event, "sender") == directUserId)
+}
 
 /**
  * The text of a device-rendered push. The service reads it from the module's string resources
@@ -83,9 +88,11 @@ object PushRenderRules {
         val title = storedRoom?.name?.takeIf(::hasText)
             ?: stateRoomName?.takeIf(::hasText)
             ?: FALLBACK_TITLE
-        val sender = senderName?.takeIf(::hasText)
-            ?: event?.let { stringOrNull(it, "sender") }
-        val subtitle = if (storedRoom?.direct == true || sender == null) "" else sender
+        // In a direct chat a sender who is not the contact is named by ID, which is unique.
+        val namesSender = storedRoom?.namesSenderOf(event) == true
+        val trustedName = if (storedRoom?.directUserId == null || namesSender) senderName?.takeIf(::hasText) else null
+        val sender = trustedName ?: event?.let { stringOrNull(it, "sender") }
+        val subtitle = if (namesSender || sender == null) "" else sender
         return RenderedNotification(
             title,
             subtitle,

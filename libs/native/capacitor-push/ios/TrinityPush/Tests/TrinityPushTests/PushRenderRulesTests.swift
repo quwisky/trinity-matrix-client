@@ -19,7 +19,7 @@ final class PushRenderRulesTests: XCTestCase {
             let storedRoom = (testCase["storedRoom"] as? [String: Any]).map {
                 HandoffRoom(
                     name: $0["name"] as? String ?? "",
-                    direct: $0["direct"] as? Bool ?? false,
+                    directUserId: $0["directUserId"] as? String,
                     encrypted: $0["encrypted"] as? Bool ?? true
                 )
             }
@@ -67,7 +67,7 @@ final class PushRenderRulesTests: XCTestCase {
     func testAlwaysHideNeverReadsTheEvent() {
         let rendered = PushRenderRules.render(
             event: ["type": "m.room.message", "content": ["msgtype": "m.text", "body": "Secret plans"]],
-            storedRoom: HandoffRoom(name: "Team", direct: false),
+            storedRoom: HandoffRoom(name: "Team", directUserId: nil),
             stateRoomName: "Team",
             senderName: "Alice",
             mode: .alwaysHide

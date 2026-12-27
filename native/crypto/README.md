@@ -96,7 +96,9 @@ names the store itself (see "iOS").
 The response is `{ "result": … }` or `{ "error": { "code", "message", "details"? } }`. A panic
 inside a call comes back as the error code `Panic`; one failing item in a batch does not stop
 the others. A store that fails to read or write (a full disk) is `StoreError`, also inside the
-sync inputs, whose other failures are `CryptoError`; such a call may have stopped halfway. One
+sync inputs, whose other failures are `CryptoError`; such a call may have stopped halfway. A
+sync input that ends in `StoreError` also drops the machine, as a panic does: its memory is ahead
+of the store. The next call answers `UnknownMachine`, and after `init` the same input works. One
 exception: a store failure while a room key is shared or an event encrypted (`shareRoomKey`,
 `encryptRoomEvent`) still comes back as `CryptoError`, as all of upstream's Megolm errors do.
 
@@ -301,7 +303,9 @@ list when only identities changed, as in WASM). `secretReceived` carries `name`,
 secret received from a verified own device: WASM's callback also gets the value, but
 matrix-js-sdk ignores it and reads the inbox, so no secret enters the queue. `machineRebuilt`
 (no fields) says that the machine of a shared store was rebuilt because another process wrote
-to the store (see below), whose changes raised none of these events here. Verification
+to the store (see below), whose changes raised none of these events here. `machineDropped`
+(no fields) says that the machine was dropped, by a panic or a sync input it could not save, so what
+the host set in memory (the backup, room key requests) must be set again. Verification
 events are described under "Verification" above.
 
 - Every call moves the events it caused into the queue before it returns, so a poll right
@@ -311,8 +315,8 @@ events are described under "Verification" above.
   events move: a call takes it while holding its machine lock, `pollEvents` takes it holding
   none, and nothing waits for another lock while holding it. It is released before the host
   reads the response.
-- The queue keeps 1024 events. When the host falls behind, later events are not queued and
-  `dropped` counts them (and any batch the store's broadcast channel skipped). A non-zero
+- The queue keeps 1024 events. When the host falls behind, later events (except
+  `machineDropped`) are not queued and `dropped` counts them (and any batch the store's broadcast channel skipped). A non-zero
   `dropped` means the host's view is stale: for room keys, retry every undecryptable event.
 - After a panic drops the machine, `pollEvents` still returns what it queued, and `init`
   listens to the reloaded machine. `close` discards the queue: poll before closing.

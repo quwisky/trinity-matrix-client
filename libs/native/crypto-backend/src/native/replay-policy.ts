@@ -1,7 +1,10 @@
 // What the machine stand-in (machine.ts) does with a call the crate failed: reload and replay,
 // wait and retry, or give the machine up.
 
-/** The crate dropped the machine (a panic, or a call after one): `init` reloads it from the store. */
+/**
+ * The crate dropped the machine (a panic, a sync input its store could not save, or a call after
+ * either): `init` reloads it from the store.
+ */
 export const DROPPED = new Set(['Panic', 'UnknownMachine']);
 
 /**

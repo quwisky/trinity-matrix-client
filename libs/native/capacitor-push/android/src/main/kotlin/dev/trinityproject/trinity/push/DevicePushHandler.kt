@@ -64,6 +64,7 @@ class DevicePushHandler(
         TokenRefresher.fromContext(context),
         decryptor = NativePushDecryptor(context),
         text = text,
+        mayCatchUp = { !processInForeground() },
     ),
 ) {
     fun handle(data: Map<String, String>, messageId: String?) {

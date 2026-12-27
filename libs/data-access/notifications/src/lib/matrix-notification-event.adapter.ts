@@ -96,18 +96,26 @@ export function normalizeInvitation(
   });
 }
 
-/** Room ids the `m.direct` account data lists as DMs. */
-export function directRoomIds(client: MatrixClient): ReadonlySet<string> {
+/** The people the `m.direct` account data lists each room under, by room id. */
+export function directContacts(
+  client: MatrixClient,
+): ReadonlyMap<string, readonly string[]> {
   const map =
     client
       .getAccountData(EventType.Direct)
       ?.getContent<Record<string, unknown>>() ?? {};
-  const ids = new Set<string>();
-  for (const roomIds of Object.values(map)) {
+  const contacts = new Map<string, string[]>();
+  for (const [userId, roomIds] of Object.entries(map)) {
     if (!Array.isArray(roomIds)) continue;
     for (const roomId of roomIds) {
-      if (typeof roomId === 'string') ids.add(roomId);
+      if (typeof roomId !== 'string') continue;
+      contacts.set(roomId, [...(contacts.get(roomId) ?? []), userId]);
     }
   }
-  return ids;
+  return contacts;
+}
+
+/** Room ids the `m.direct` account data lists as DMs. */
+export function directRoomIds(client: MatrixClient): ReadonlySet<string> {
+  return new Set(directContacts(client).keys());
 }

@@ -29,6 +29,22 @@ class KeystoreCryptoTest {
     }
 
     @Test
+    fun aSealKeepsTheKeyWhenALookupMissesIt() {
+        var lookups = 0
+        var generated = 0
+        val crypto = KeystoreCrypto("alias", { if (++lookups < 3) null else key }, {
+            generated++
+            key
+        }, confirmDelayMs = 0)
+
+        // android.util.Base64 is a stub on the JVM, so the seal fails after the key is chosen.
+        runCatching { crypto.encrypt("plain") }
+
+        assertEquals(3, lookups)
+        assertEquals(0, generated)
+    }
+
+    @Test
     fun concurrentFirstSealsOnSeparateInstancesGenerateOneKey() {
         val stored = AtomicReference<SecretKey?>()
         val generated = AtomicInteger()
@@ -41,7 +57,7 @@ class KeystoreCryptoTest {
                     Thread.sleep(50)
                     stored.set(key)
                     key
-                })
+                }, confirmDelayMs = 0)
                 // android.util.Base64 is a stub on the JVM, so the seal fails after the key is chosen.
                 runCatching { crypto.encrypt("plain") }
             }
@@ -71,12 +87,12 @@ class KeystoreCryptoTest {
         }, {
             generated.add(it)
             SecretKeySpec(ByteArray(32) { 1 }, "AES").also { fresh -> keys[it] = fresh }
-        })
+        }, confirmDelayMs = 0)
 
         // android.util.Base64 is a stub on the JVM, so the seal fails after the key is chosen.
         runCatching { faulty.encrypt("plain") }
 
-        assertEquals(listOf(PushHandoffStore.KEY_ALIAS), looked)
+        assertEquals(listOf(PushHandoffStore.KEY_ALIAS), looked.distinct())
         assertEquals(listOf(PushHandoffStore.KEY_ALIAS), generated)
         assertSame(key, keys[KeystoreTokenVault.KEY_ALIAS])
     }

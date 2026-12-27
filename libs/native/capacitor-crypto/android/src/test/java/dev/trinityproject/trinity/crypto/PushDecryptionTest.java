@@ -182,8 +182,16 @@ public class PushDecryptionTest {
         // A device its owner did not sign, or a sender the session does not belong to.
         crate.answer = FakeNative.shielded(0);
         assertNull(decrypt(5000));
+    }
+
+    @Test
+    public void aGreyShieldGivesNoTextAndAsksForTheSendersOwnKey() throws Exception {
+        store();
+        // The room key was imported, from the key backup for one: nobody vouches for its sender.
         crate.answer = FakeNative.shielded(1);
-        assertEquals(DECRYPTED, decrypt(5000));
+        PushDecryption.Reading reading = read(5000);
+        assertNull(reading.event);
+        assertTrue(reading.missingKey);
     }
 
     @Test

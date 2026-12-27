@@ -37,7 +37,10 @@ class SecretStoreTest {
     private class MemoryKeys : SecretKeys {
         var key: SecretKey? = null
 
-        override fun existing(): SecretKey? = key
+        /** How many of the next lookups answer "no key" although there is one, as Android can. */
+        var missedLookups = 0
+
+        override fun existing(): SecretKey? = if (missedLookups-- > 0) null else key
 
         override fun create(): SecretKey =
             KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also { key = it }
@@ -49,7 +52,7 @@ class SecretStoreTest {
 
     private val entries = MemoryEntries()
     private val keys = MemoryKeys()
-    private val store = SecretStore(entries, keys)
+    private val store = SecretStore(entries, keys, confirmDelayMs = 0)
 
     private fun assertRefused(block: () -> Unit) {
         try {
@@ -83,6 +86,22 @@ class SecretStoreTest {
         store.write("other", "1")
         entries.map["x"] = "not base64!"
         assertRefused { store.read("x") }
+    }
+
+    @Test
+    fun readsAnEntryAlthoughALookupMissesItsKey() {
+        store.write("a", "1")
+        keys.missedLookups = 2
+        assertEquals("1", store.read("a"))
+    }
+
+    @Test
+    fun keepsTheOtherEntriesWhenALookupMissesTheKeyDuringAWrite() {
+        store.write("a", "1")
+        keys.missedLookups = 2
+        store.write("b", "2")
+        assertEquals("1", store.read("a"))
+        assertEquals("2", store.read("b"))
     }
 
     @Test

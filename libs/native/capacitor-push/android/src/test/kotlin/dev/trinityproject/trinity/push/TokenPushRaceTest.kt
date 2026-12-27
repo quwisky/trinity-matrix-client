@@ -40,7 +40,7 @@ class TokenPushRaceTest {
     @Before
     fun seedTheHandoffEntry() {
         assertTrue(store.setAccount(user, HandoffAccount(provider.url, "", sound = true, accessTokenExpiresAt = 1L)))
-        assertTrue(store.mergeRooms(user, mapOf("!r:hs" to HandoffRoom("Team", direct = false, encrypted = false))))
+        assertTrue(store.mergeRooms(user, mapOf("!r:hs" to HandoffRoom("Team", directUserId = null, encrypted = false))))
         seed()
     }
 

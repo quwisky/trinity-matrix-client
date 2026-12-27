@@ -626,6 +626,9 @@ export class NativeOlmMachine {
             this.#invoke('secretReceived', 'm.megolm_backup.v1', '');
           },
         };
+      case 'machineDropped':
+        // Android's push renderer uses the same machine, and may have reloaded it since.
+        return { apply: none, run: () => this.#recover('receiveSyncChanges') };
       case 'verificationRequestChanged': {
         const json = checked<RequestSnapshot>(
           'pollEvents',
@@ -1331,13 +1334,29 @@ export class NativeOlmMachine {
     publicKeyBase64: string,
     version: string,
   ): Promise<void> {
-    await this.#call('enableBackupV1', { publicKeyBase64, version });
-    this.#backup = { publicKeyBase64, version };
+    const backup = { publicKeyBase64, version };
+    await this.#changeBackup(backup, () =>
+      this.#call('enableBackupV1', backup),
+    );
   }
 
   public async disableBackup(): Promise<void> {
-    await this.#call('disableBackup');
-    this.#backup = null;
+    await this.#changeBackup(null, () => this.#call('disableBackup'));
+  }
+
+  /** Remembered before the call: a reload that starts while it runs must not undo it. */
+  async #changeBackup(
+    backup: { publicKeyBase64: string; version: string } | null,
+    change: () => Promise<unknown>,
+  ): Promise<void> {
+    const before = this.#backup;
+    this.#backup = backup;
+    try {
+      await change();
+    } catch (error) {
+      if (this.#backup === backup) this.#backup = before;
+      throw error;
+    }
   }
 
   public async verifyBackup(

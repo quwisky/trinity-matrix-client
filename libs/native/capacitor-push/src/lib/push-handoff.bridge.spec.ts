@@ -122,7 +122,12 @@ describe('PushHandoffBridge', () => {
     isAvailable.mockReturnValue(true);
     const handoff = bridge();
     const rooms = [
-      { roomId: '!a:hs', name: 'Team', direct: false, encrypted: false },
+      {
+        roomId: '!a:hs',
+        name: 'Team',
+        directUserId: '@bob:hs',
+        encrypted: false,
+      },
     ] as const;
 
     await firstValueFrom(
@@ -148,7 +153,12 @@ describe('PushHandoffBridge', () => {
     expect(plugin.setRooms).toHaveBeenCalledWith({
       userId: '@me:hs',
       rooms: [
-        { roomId: '!a:hs', name: 'Team', direct: false, encrypted: false },
+        {
+          roomId: '!a:hs',
+          name: 'Team',
+          directUserId: '@bob:hs',
+          encrypted: false,
+        },
       ],
     });
     expect(plugin.removeAccount).toHaveBeenCalledWith({ userId: '@me:hs' });

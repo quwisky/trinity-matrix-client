@@ -13,24 +13,31 @@ public struct RenderedNotification: Equatable {
     }
 }
 
-/// A room as the app stored it in the push handoff. `encrypted` is false only when the app
-/// wrote that the room is not encrypted: an entry stored without the flag counts as encrypted.
+/// A room as the app stored it in the push handoff. `directUserId` is the other person of a
+/// direct chat of two, nil for any other room. `encrypted` is false only when the app wrote
+/// that the room is not encrypted: an entry stored without the flag counts as encrypted.
 public struct HandoffRoom: Codable, Equatable {
     public let name: String
-    public let direct: Bool
+    public let directUserId: String?
     public let encrypted: Bool
 
-    public init(name: String, direct: Bool, encrypted: Bool = true) {
+    public init(name: String, directUserId: String?, encrypted: Bool = true) {
         self.name = name
-        self.direct = direct
+        self.directUserId = directUserId
         self.encrypted = encrypted
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = try container.decode(String.self, forKey: .name)
-        direct = try container.decode(Bool.self, forKey: .direct)
+        directUserId = try container.decodeIfPresent(String.self, forKey: .directUserId)
         encrypted = try container.decodeIfPresent(Bool.self, forKey: .encrypted) ?? true
+    }
+
+    /// Whether the chat's name says who sent `event`; nil is an event that was not read.
+    func namesSender(of event: [String: Any]?) -> Bool {
+        guard let directUserId else { return false }
+        return event == nil || event?["sender"] as? String == directUserId
     }
 }
 
@@ -107,8 +114,11 @@ public enum PushRenderRules {
             return RenderedNotification(title: "", subtitle: "", body: text.newMessage)
         }
         let title = nonBlank(storedRoom?.name) ?? nonBlank(stateRoomName) ?? fallbackTitle
-        let sender = nonBlank(senderName) ?? (event?["sender"] as? String)
-        let subtitle = storedRoom?.direct == true ? "" : (sender ?? "")
+        // In a direct chat a sender who is not the contact is named by ID, which is unique.
+        let namesSender = storedRoom?.namesSender(of: event) == true
+        let trustedName = storedRoom?.directUserId == nil || namesSender ? nonBlank(senderName) : nil
+        let sender = trustedName ?? (event?["sender"] as? String)
+        let subtitle = namesSender ? "" : (sender ?? "")
         return RenderedNotification(
             title: title,
             subtitle: subtitle,

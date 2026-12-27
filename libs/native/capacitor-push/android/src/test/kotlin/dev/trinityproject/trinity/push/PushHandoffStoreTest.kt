@@ -1,5 +1,6 @@
 package dev.trinityproject.trinity.push
 
+import javax.crypto.AEADBadTagException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,10 +78,10 @@ class PushHandoffStoreTest {
         val store = handoffStore(MemoryPreferences(), FakeCrypto())
 
         assertTrue(store.setAccount("@a:hs", account))
-        assertTrue(store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", true))))
+        assertTrue(store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", "@bob:hs"))))
 
         assertEquals(account, store.account("@a:hs"))
-        assertEquals(HandoffRoom("Team", true), store.room("@a:hs", "!r:hs"))
+        assertEquals(HandoffRoom("Team", "@bob:hs"), store.room("@a:hs", "!r:hs"))
     }
 
     @Test
@@ -89,11 +90,11 @@ class PushHandoffStoreTest {
         val crypto = FakeCrypto()
         val store = handoffStore(preferences, crypto)
 
-        assertTrue(store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", false, encrypted = false))))
+        assertTrue(store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", null, encrypted = false))))
         assertEquals(false, store.room("@a:hs", "!r:hs")?.encrypted)
 
-        preferences.values["rooms:@a:hs"] = crypto.encrypt("""{"!b:hs":{"name":"B","direct":true}}""")
-        assertEquals(HandoffRoom("B", true, encrypted = true), store.room("@a:hs", "!b:hs"))
+        preferences.values["rooms:@a:hs"] = crypto.encrypt("""{"!b:hs":{"name":"B","directUserId":"@bob:hs"}}""")
+        assertEquals(HandoffRoom("B", "@bob:hs", encrypted = true), store.room("@a:hs", "!b:hs"))
     }
 
     @Test
@@ -170,7 +171,7 @@ class PushHandoffStoreTest {
         val store = handoffStore(MemoryPreferences(), FakeCrypto(failing = true))
 
         assertFalse(store.setAccount("@a:hs", account))
-        assertFalse(store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", false))))
+        assertFalse(store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", null))))
     }
 
     @Test
@@ -178,12 +179,41 @@ class PushHandoffStoreTest {
         val crypto = FakeCrypto()
         val store = handoffStore(MemoryPreferences(), crypto)
         store.setAccount("@a:hs", account)
-        store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", false)))
+        store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", null)))
 
         crypto.failing = true
 
         assertNull(store.account("@a:hs"))
         assertNull(store.room("@a:hs", "!r:hs"))
+    }
+
+    @Test
+    fun aRoomListThatCannotBeReadNowIsKept() {
+        val preferences = MemoryPreferences()
+        val crypto = FakeCrypto()
+        val store = handoffStore(preferences, crypto)
+        store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", null)))
+
+        crypto.missedReads = 1
+
+        assertFalse(store.mergeRooms("@a:hs", mapOf("!s:hs" to HandoffRoom("Other", null))))
+        assertEquals("Team", store.room("@a:hs", "!r:hs")?.name)
+    }
+
+    @Test
+    fun aRoomListThatCanNeverBeOpenedStartsAgain() {
+        val preferences = MemoryPreferences()
+        val crypto = FakeCrypto()
+        val store = handoffStore(preferences, crypto)
+        store.mergeRooms("@a:hs", mapOf("!r:hs" to HandoffRoom("Team", null)))
+
+        // The second is what Base64 answers for a damaged value.
+        for (fault in listOf(AEADBadTagException(), IllegalArgumentException("bad base-64"))) {
+            crypto.missedReads = 1
+            crypto.readFault = { fault }
+            assertTrue(store.mergeRooms("@a:hs", mapOf("!s:hs" to HandoffRoom("Other", null))))
+            assertEquals("Other", store.room("@a:hs", "!s:hs")?.name)
+        }
     }
 
     private val stored = HandoffAccount("https://hs.example", "token", sound = true, accessTokenExpiresAt = 5_000L)

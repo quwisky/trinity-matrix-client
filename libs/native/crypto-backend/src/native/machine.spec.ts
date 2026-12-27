@@ -166,6 +166,9 @@ const inits = (requests: NativeRequest[]) =>
 
 beforeAll(() => real.initAsync());
 
+const sent = (requests: NativeRequest[], name: string) =>
+  requests.filter(({ method }) => method === name).length;
+
 describe('a machine the crate dropped', () => {
   it('re-runs init with the same store and retries a call that is safe to replay', async () => {
     const { machine, crate, lost } = await open();
@@ -550,8 +553,6 @@ describe('a store another process holds', () => {
   const busy: NativeResponse = {
     error: { code: 'StoreBusy', message: 'another process holds the store' },
   };
-  const sent = (requests: NativeRequest[], name: string) =>
-    requests.filter(({ method }) => method === name).length;
   const decrypt = (machine: real.OlmMachine) =>
     machine.decryptRoomEvent(
       JSON.stringify({ content: { session_id: 'session-1' } }),
@@ -684,6 +685,61 @@ describe('a store another process holds', () => {
     crate.dropped = 1;
     await machine.isBackupEnabled().catch(() => undefined);
     expect(retried).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a machine dropped during a call this client did not make', () => {
+  it('gives the reloaded machine its settings again', async () => {
+    const { machine, crate, lost } = await open();
+    await machine.enableBackupV1('public-key', '1');
+    crate.requests.length = 0;
+    crate.events.push({ type: 'machineDropped' });
+    await machine.isBackupEnabled().catch(() => undefined);
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(sent(crate.requests, 'init')).toBe(1);
+    expect(sent(crate.requests, 'roomKeyRequestsEnabled')).toBe(1);
+    expect(sent(crate.requests, 'enableBackupV1')).toBe(1);
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it('keeps a backup change that was on its way when the news arrived', async () => {
+    const { machine, crate } = await open();
+    await machine.disableBackup();
+    crate.requests.length = 0;
+    crate.events.push({ type: 'machineDropped' });
+    await machine.enableBackupV1('public-key', '1');
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(sent(crate.requests, 'init')).toBe(1);
+    expect(sent(crate.requests, 'disableBackup')).toBe(0);
+  });
+
+  it('keeps the newer of two backup changes when the older one fails', async () => {
+    const { machine, crate } = await open();
+    await machine.enableBackupV1('public-key', '1');
+    crate.failOn.add('enableBackupV1');
+    const older = machine.enableBackupV1('public-key', '2');
+    await Promise.all([
+      expect(older).rejects.toThrow(),
+      machine.disableBackup(),
+    ]);
+    crate.requests.length = 0;
+    crate.events.push({ type: 'machineDropped' });
+    await machine.isBackupEnabled().catch(() => undefined);
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(sent(crate.requests, 'disableBackup')).toBe(1);
+    expect(sent(crate.requests, 'enableBackupV1')).toBe(0);
+  });
+
+  it('forgets a backup change that failed', async () => {
+    const { machine, crate } = await open();
+    crate.failOn.add('enableBackupV1');
+    await expect(machine.enableBackupV1('public-key', '1')).rejects.toThrow();
+    crate.requests.length = 0;
+    crate.events.push({ type: 'machineDropped' });
+    await machine.isBackupEnabled().catch(() => undefined);
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(sent(crate.requests, 'init')).toBe(1);
+    expect(sent(crate.requests, 'enableBackupV1')).toBe(0);
   });
 });
 

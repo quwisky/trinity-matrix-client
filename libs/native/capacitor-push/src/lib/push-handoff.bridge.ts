@@ -33,7 +33,7 @@ export class PushHandoffBridge {
     return this.call(() => pushHandoff.setAccount({ ...account }));
   }
 
-  /** Cold. Upserts room names and DM flags for one account. */
+  /** Cold. Upserts room names and DM contacts for one account. */
   setRooms(
     userId: string,
     rooms: readonly PushHandoffRoom[],

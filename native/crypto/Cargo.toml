@@ -103,3 +103,7 @@ simd_cesu8 = { version = "1.2.0", optional = true }
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "sync"] }
 tokio-stream = { version = "0.1.19", default-features = false, features = ["sync"] }
 zeroize = "1.6.0"
+
+# Only to make a test's store fail; the version matrix-sdk-sqlite builds.
+[dev-dependencies]
+rusqlite = { version = "0.43.0", default-features = false }

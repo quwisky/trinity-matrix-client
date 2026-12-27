@@ -128,7 +128,7 @@ class PushResolverTest {
 
     @Test
     fun unauthorizedFetchKeepsTheStoredRoomName() {
-        val store = FakeStore(mapOf("@alice:hs" to alice), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", false)))
+        val store = FakeStore(mapOf("@alice:hs" to alice), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", null)))
         val outcome = post(PushResolver(store, FakeApi(event = null)).resolve(push()))
 
         assertEquals(RenderedNotification("Team", "", "New message"), outcome.notification)
@@ -137,7 +137,7 @@ class PushResolverTest {
     @Test
     fun expiredTokenShowsTheOpenTrinityTextWithoutAnyRequest() {
         val expired = alice.copy(accessTokenExpiresAt = 2_000L)
-        val store = FakeStore(mapOf("@alice:hs" to expired), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", false)))
+        val store = FakeStore(mapOf("@alice:hs" to expired), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", null)))
         val api = FakeApi(event = message(), memberName = "Carol", roomName = "Lobby")
 
         val outcome = post(PushResolver(store, api, wallClock = { 2_000L }).resolve(push()))
@@ -151,7 +151,7 @@ class PushResolverTest {
     @Test
     fun expiredTokenInADmKeepsTheDmPresentation() {
         val expired = alice.copy(accessTokenExpiresAt = 2_000L)
-        val store = FakeStore(mapOf("@alice:hs" to expired), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Bob", true)))
+        val store = FakeStore(mapOf("@alice:hs" to expired), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Bob", "@bob:hs")))
 
         val outcome = post(PushResolver(store, FakeApi(), wallClock = { 5_000L }).resolve(push()))
 
@@ -174,7 +174,7 @@ class PushResolverTest {
     fun tokenBeforeItsExpiryIsStillUsed() {
         val store = FakeStore(
             mapOf("@alice:hs" to alice.copy(accessTokenExpiresAt = 2_001L)),
-            mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", false, encrypted = false)),
+            mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", null, encrypted = false)),
         )
         val api = FakeApi(event = message(), memberName = "Carol")
 
@@ -209,7 +209,7 @@ class PushResolverTest {
 
     @Test
     fun storedRoomNeedsNoRoomStateRead() {
-        val store = FakeStore(mapOf("@alice:hs" to alice), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", false, encrypted = false)))
+        val store = FakeStore(mapOf("@alice:hs" to alice), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", null, encrypted = false)))
         val api = FakeApi(event = message(), memberName = "Carol")
 
         val outcome = post(PushResolver(store, api).resolve(push()))
@@ -220,7 +220,7 @@ class PushResolverTest {
 
     @Test
     fun directMessageHasNoSubtitle() {
-        val store = FakeStore(mapOf("@alice:hs" to alice), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Bob", true, encrypted = false)))
+        val store = FakeStore(mapOf("@alice:hs" to alice), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Bob", "@bob:hs", encrypted = false)))
         val outcome = post(PushResolver(store, FakeApi(event = message(sender = "@bob:hs", body = "hi"), memberName = "Bob")).resolve(push()))
 
         assertEquals(RenderedNotification("Bob", "", "hi"), outcome.notification)
@@ -228,8 +228,17 @@ class PushResolverTest {
     }
 
     @Test
+    fun aMessageInADirectChatFromSomeoneElseIsNotShownAsTheContacts() {
+        val store = FakeStore(mapOf("@alice:hs" to alice), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Bob", "@bob:hs", encrypted = false)))
+        val outcome = post(PushResolver(store, FakeApi(event = message(sender = "@bob2:hs", body = "hi"), memberName = "Bob")).resolve(push()))
+
+        assertEquals(RenderedNotification("Bob", "@bob2:hs", "hi"), outcome.notification)
+        assertEquals(false, outcome.direct)
+    }
+
+    @Test
     fun encryptedEventShowsRoomAndSender() {
-        val store = FakeStore(mapOf("@alice:hs" to alice), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Secret", false)))
+        val store = FakeStore(mapOf("@alice:hs" to alice), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Secret", null)))
         val encrypted = JSONObject().put("type", "m.room.encrypted").put("sender", "@carol:hs").put("content", JSONObject())
 
         val outcome = post(PushResolver(store, FakeApi(event = encrypted, memberName = "Carol")).resolve(push()))
@@ -242,8 +251,8 @@ class PushResolverTest {
         val store = FakeStore(
             mapOf("@alice:hs" to alice, "@bob:hs" to bob),
             mapOf(
-                ("@alice:hs" to "!r:hs") to HandoffRoom("Alice's name", false),
-                ("@bob:hs" to "!r:hs") to HandoffRoom("Bob's name", false),
+                ("@alice:hs" to "!r:hs") to HandoffRoom("Alice's name", null),
+                ("@bob:hs" to "!r:hs") to HandoffRoom("Bob's name", null),
             ),
         )
         val api = FakeApi(event = message(), memberName = "Carol")
@@ -273,7 +282,7 @@ class PushResolverTest {
         assertEquals(PushOutcome.Ignore, resolver.resolve(push(user = null, room = null, event = null, unread = "0")))
     }
 
-    private val team = mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", false, encrypted = false))
+    private val team = mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", null, encrypted = false))
 
     private fun entry(token: String = "old", expired: Boolean) =
         HandoffAccount("https://a.example", token, sound = true, accessTokenExpiresAt = if (expired) 1_000L else null)
@@ -399,7 +408,7 @@ class PushResolverTest {
         val refresher = TokenRefresher(vault, TokenLeases, client)
         val store = FakeStore(
             mapOf("@burst:hs" to entry(token = "a0", expired = true)),
-            mapOf(("@burst:hs" to "!r:hs") to HandoffRoom("Team", false, encrypted = false)),
+            mapOf(("@burst:hs" to "!r:hs") to HandoffRoom("Team", null, encrypted = false)),
         )
         val readTokens = ConcurrentLinkedQueue<String>()
         val api = object : MatrixApi {
@@ -517,7 +526,7 @@ class PushResolverTest {
     }
 
     private val onNative = alice.copy(cryptoDeviceId = "DEVICE")
-    private val encryptedTeam = mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", false))
+    private val encryptedTeam = mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", null))
     private fun encrypted() = JSONObject()
         .put("type", "m.room.encrypted")
         .put("sender", "@carol:hs")
@@ -551,11 +560,14 @@ class PushResolverTest {
         decryptor: FakeDecryptor,
         pending: PendingToDevice? = someKeys,
         mode: String = NotificationTextMode.SHOW,
+        mayCatchUp: Boolean = true,
         clock: () -> Long = ::monotonicMillis,
     ): CaughtUp {
         val store = FakeStore(mapOf("@alice:hs" to onNative), encryptedTeam, mode)
         val api = FakeApi(event = encrypted(), memberName = "Carol").also { it.pending = pending }
-        val shown = post(PushResolver(store, api, decryptor = decryptor, clock = clock).resolve(push())).notification
+        val resolver =
+            PushResolver(store, api, decryptor = decryptor, mayCatchUp = { mayCatchUp }, clock = clock)
+        val shown = post(resolver.resolve(push())).notification
         return CaughtUp(shown, api)
     }
 
@@ -735,6 +747,16 @@ class PushResolverTest {
         val clock = { if (reads++ == 0) 0L else 6_500L }
 
         val caught = catchUp(decryptor, clock = clock)
+
+        assertEquals("Encrypted message", caught.shown.body)
+        assertEquals(0, caught.api.pendingReads)
+    }
+
+    @Test
+    fun aRunningCallsMediaKeysAreLeftToTheApp() {
+        val decryptor = FakeDecryptor(missingKey, PushReading(message()))
+
+        val caught = catchUp(decryptor, mayCatchUp = false)
 
         assertEquals("Encrypted message", caught.shown.body)
         assertEquals(0, caught.api.pendingReads)

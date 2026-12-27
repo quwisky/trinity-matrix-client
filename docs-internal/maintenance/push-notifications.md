@@ -343,7 +343,7 @@ account keeps its crypto store in the App Group container with the store's key i
 keychain group, and for an `m.room.encrypted` event of such an account the extension opens that
 store as a second process (holder `nse`, under the store's lease) and decrypts that one event
 with the room keys already in it, by Android's rules below: only an existing store whose key the
-Keychain holds, room key requests switched off, no text for a red shield, nothing under Always
+Keychain holds, room key requests switched off, no text for a red or grey shield, nothing under Always
 hide, and neither the key nor the text in a log or an error. `PushDecryption` in
 `TrinityCryptoCore` holds those rules and `TrinityCryptoHost` calls the crate; the
 [native crypto guide](../../apps/docs-developers/src/content/docs/platforms/native-crypto.md)
@@ -387,8 +387,10 @@ Nothing is decrypted under Always hide. A message that decrypts with
 a red shield (a device this phone does not know, a device its cross-signing owner did not sign, a
 sender its session does not belong to, an identity that changed after it was verified; not a device
 of an owner for whom this phone holds no cross-signing identity, which has nothing to be signed
-with) shows "Encrypted message" too: the app shows a warning there, and a notification has none. The
-machine's room key requests are switched off first, so a missing key asks nothing of the user's
+with) shows "Encrypted message" too: the app shows a warning there, and a notification has none. So
+does one with a grey shield, whose room key was imported (from the key backup for one) and so says
+nothing about its sender; it counts as a missing key, and the catch-up may bring the sender's own
+copy. The machine's room key requests are switched off first, so a missing key asks nothing of the user's
 other devices. Neither the key nor the decrypted text reaches a log or an error message.
 
 **Android's to-device catch-up reads once and acknowledges nothing.** The room key of a message sent
@@ -410,10 +412,10 @@ known case is a call's media key (`io.element.call.encryption_keys`, or `m.rtc.e
 for a member who joined with `m.rtc.member`); room keys, forwarded keys,
 withheld codes and sent secrets are the machine's own and are stored by the first delivery. The
 loss costs nothing outside a call: keys are sent again when the app's device joins one. While a
-call's foreground service runs no push reaches the catch-up, because
-`TrinityMessagingService.appInForeground()` is true for a visible activity and for that service, and
-the push then goes to the plugin. Narrowing `appInForeground()` to real visibility would remove that
-cover. A call without the service (`CallSession.begin` answered `started: false`, or the 15 s
+call's foreground service runs there is no catch-up, because `processInForeground()` is true for it.
+Who shows the push is a separate question: `pagesOnScreen` counts Trinity's started activities, the
+push goes to the plugin only while there is one, and `DevicePushHandler` shows it otherwise, also
+during a call in the background. A call without the service (`CallSession.begin` answered `started: false`, or the 15 s
 hang-up fallback stopped it) is not covered: a media key caught up then stays unreadable to the app
 until the next rotation. A backgrounded app with a live WebView is caught up like a closed one. The
 machine refuses the second copy as a replay: it answers "unable to decrypt" for it, queues no
@@ -462,7 +464,8 @@ device ID (`cryptoDeviceId`, from `MatrixClientService.nativeDevice`), which nam
 account's native crypto store: both platforms store it. Both renderers decrypt only for an entry that
 has one. The store also holds App lock's effective Notification text (`setNotificationText`;
 iOS app-group `push-handoff/settings.json`, Android `settings:notification-text`; missing reads as
-Show and unreadable as Always hide), room display names, DM flags and whether each room counts
+Show and unreadable as Always hide), room display names, the contact of each direct chat of two (whose messages show no sender; anyone
+else's there show the sender's Matrix ID) and whether each room counts
 as encrypted (`RoomEncryptionFlags`; unknown until the crypto store answers, which counts as
 encrypted) written in one batch per sync or rename. An OAuth account moved to the vault has an entry holding only its homeserver URL, sound choice and that device ID. Its tokens are in the token
 vault beside the store (iOS keychain service `dev.trinityproject.trinity.push-tokens`, Android the
@@ -601,8 +604,8 @@ refresh can leave three things behind, and a refresh that outlasts a lock a four
   the account is still signed in and syncs.
 
 **Rendering.** iOS runs the `NotificationService` extension; Android replaces the push
-plugin's messaging service with `TrinityMessagingService`, which treats the app as
-foreground, and leaves the notification to the app, while an activity is visible. Both
+plugin's messaging service with `TrinityMessagingService`, which leaves
+the notification to the app while Trinity's page is started. Both
 fetch the event, the sender's member state and, for a room the store does not know, its
 `m.room.name` state, without retries. iOS gives the reads 5 s, and a refresh 8 s of its own (the
 lease wait and the grant together), but never past 13 s after the push arrived: a refresh that
