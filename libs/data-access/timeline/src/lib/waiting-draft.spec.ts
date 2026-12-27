@@ -5,7 +5,7 @@ import {
   MatrixError,
   MatrixEvent,
 } from 'matrix-js-sdk';
-import { keepWhileWaiting } from './waiting-draft';
+import { holdUntilSettled, keepWhileWaiting } from './waiting-draft';
 
 function offlineEcho(): MatrixEvent {
   const echo = new MatrixEvent({
@@ -19,8 +19,31 @@ function offlineEcho(): MatrixEvent {
 }
 
 function drafts() {
-  return { holdWaiting: vi.fn(), releaseWaiting: vi.fn() };
+  return {
+    holdWaiting: vi.fn(),
+    markWaiting: vi.fn(),
+    releaseWaiting: vi.fn(),
+  };
 }
+
+describe('holdUntilSettled', () => {
+  it('marks a message on its way as waiting, until the server refuses it', () => {
+    const store = drafts();
+    const echo = offlineEcho();
+    echo.error = null;
+    echo.setStatus(EventStatus.SENDING);
+
+    holdUntilSettled(store, 'key', echo, { body: 'hello' });
+    expect(store.markWaiting).toHaveBeenLastCalledWith('key', 'txn-1', true);
+
+    echo.error = new MatrixError({ errcode: 'M_FORBIDDEN' }, 403);
+    echo.setStatus(EventStatus.NOT_SENT);
+    expect(store.markWaiting).toHaveBeenLastCalledWith('key', 'txn-1', false);
+
+    echo.setStatus(EventStatus.SENDING);
+    expect(store.markWaiting).toHaveBeenLastCalledWith('key', 'txn-1', true);
+  });
+});
 
 describe('keepWhileWaiting', () => {
   it('holds the text of an echo waiting to send under its transaction id', () => {

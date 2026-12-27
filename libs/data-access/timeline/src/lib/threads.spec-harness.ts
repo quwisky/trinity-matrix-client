@@ -302,7 +302,11 @@ export function setup(
       operation: 'receipt',
     }),
   );
-  const drafts = { holdWaiting: vi.fn(), releaseWaiting: vi.fn() };
+  const drafts = {
+    holdWaiting: vi.fn(),
+    markWaiting: vi.fn(),
+    releaseWaiting: vi.fn(),
+  };
   const keepsDraftsOf = vi.fn((_accountId: string | null) => true);
   TestBed.configureTestingModule({
     providers: [

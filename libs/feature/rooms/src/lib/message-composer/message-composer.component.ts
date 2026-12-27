@@ -74,6 +74,7 @@ import {
   TrnAnchoredOverlayDirective,
   TrnSurfaceService,
   type TrnDialogRef,
+  TrnToastService,
 } from '@trinity/components/overlay';
 import { TrnEmojiIndex, type TrnEmojiPick } from '@trinity/components/controls';
 import {
@@ -269,6 +270,7 @@ export class MessageComposerComponent {
   };
 
   private readonly translate = roomsTranslator('composer');
+  private readonly toast = inject(TrnToastService);
   /**
    * The template's text. Read here rather than through a root `*transloco`, which would
    * withhold the textarea, and with it focus and the measured height, until the scope loads.
@@ -582,16 +584,27 @@ export class MessageComposerComponent {
     caption: string,
     mentions: readonly Mention[],
   ): (wasSent: boolean) => void {
+    const key = this.draftKey();
+    return key !== null && this.matrix.keepsDraftsOf(this.accountId())
+      ? this.drafts.holdCaption(key, caption, mentions)
+      : () => undefined;
+  }
+  /** The stored key of this conversation's draft. */
+  private draftKey(): string | null {
     const roomId = this.roomId();
     const accountId = this.accountId();
-    if (roomId == null || !this.matrix.keepsDraftsOf(accountId)) {
-      return () => undefined;
-    }
-    const key =
-      this.conversationDraft() && accountId != null
-        ? conversationDraftKey({ accountId, roomId })
-        : roomId;
-    return this.drafts.holdCaption(key, caption, mentions);
+    return this.conversationDraft() && accountId != null && roomId != null
+      ? conversationDraftKey({ accountId, roomId })
+      : roomId;
+  }
+  private unsentFileNote(): () => void {
+    const key = this.draftKey();
+    const accountId = this.accountId();
+    return () => {
+      if (key !== null && this.matrix.keepsDraftsOf(accountId)) {
+        this.drafts.noteUnsentFile(key);
+      }
+    };
   }
   protected readonly readActiveFormats = () => this.field.activeFormats();
   protected openFormatSheet(): void {
@@ -650,6 +663,7 @@ export class MessageComposerComponent {
       markFailed: (ids) => this.attachments.markFailed(ids),
       captionDraft: () => this.captionDraft(),
       holdCaption: (caption, mentions) => this.holdCaption(caption, mentions),
+      unsentFileNote: () => this.unsentFileNote(),
       regrow: () => this.field.regrowAfterRender(),
     });
     this.uploadLabel = this.batches.uploadLabel;
@@ -738,6 +752,18 @@ export class MessageComposerComponent {
         this.field.focus();
         this.field.select(end, end);
       },
+    });
+
+    effect(() => {
+      const key = this.draftKey();
+      const unsent = this.translate()('composer.attachments.unsent');
+      // Empty until the translations have loaded.
+      if (key === null || !unsent) return;
+      untracked(() => {
+        if (this.drafts.takeUnsentFile(key)) {
+          this.toast.show(unsent, { duration: 0, variant: 'warning' });
+        }
+      });
     });
 
     // Files another app shared into this conversation: staged here, where the room the

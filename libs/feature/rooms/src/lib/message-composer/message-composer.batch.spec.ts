@@ -18,7 +18,11 @@ import {
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { MockProvider } from 'ng-mocks';
 import { DraftStoreService } from '@trinity/platform-native';
-import { type ComposerSubmit } from './message-composer.component';
+import { TrnToastService } from '@trinity/components/overlay';
+import {
+  MessageComposerComponent,
+  type ComposerSubmit,
+} from './message-composer.component';
 import {
   type BatchItem,
   type BatchOutcome,
@@ -529,6 +533,19 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
       stop(left);
       expect(draft()).toBe(expected);
       expect(release).toHaveBeenCalledExactlyOnceWith(left);
+
+      const reopened = TestBed.createComponent(MessageComposerComponent);
+      reopened.componentRef.setInput('accountId', '@me:hs');
+      reopened.componentRef.setInput('roomId', '!r:hs');
+      reopened.detectChanges();
+      const { show } = TestBed.inject(TrnToastService);
+      if (left) expect(show).not.toHaveBeenCalled();
+      else {
+        expect(show).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining('may not have gone out'),
+          { duration: 0, variant: 'warning' },
+        );
+      }
     });
 
     it.each([

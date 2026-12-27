@@ -1,4 +1,5 @@
 import type { MediaKind, Mention } from '@trinity/util/matrix';
+import type { MatrixEvent } from 'matrix-js-sdk';
 
 declare const presentedMediaBrand: unique symbol;
 declare const stagedMediaBrand: unique symbol;
@@ -65,6 +66,8 @@ export interface MediaTransferRequest {
   readonly mentions?: readonly Mention[];
   /** Absent means `'strip'`. */
   readonly imageMetadata?: ImageMetadataPolicy;
+  /** Told the event's local echo once the SDK has it: it goes out even if the transfer is left. */
+  readonly onEcho?: (echo: MatrixEvent) => void;
 }
 
 export type MediaTransferFailure =

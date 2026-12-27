@@ -92,6 +92,7 @@
   "attachments": {
     "gifFailed": "Could not load that GIF.",
     "empty": "Empty attachments cannot be sent.",
+    "unsent": "A file you sent here may not have gone out. If it isn't in the conversation, attach it again.",
     "galleryFailed": "Could not open the gallery.",
     "noCamera": "This device has no camera.",
     "photoFailed": "Could not take a photo. Try again.",

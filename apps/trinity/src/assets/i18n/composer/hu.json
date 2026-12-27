@@ -92,6 +92,7 @@
   "attachments": {
     "gifFailed": "Nem sikerült betölteni a GIF-et.",
     "empty": "Üres melléklet nem küldhető el.",
+    "unsent": "Egy itt küldött fájl lehet, hogy nem ment el. Ha nincs a beszélgetésben, csatold újra.",
     "galleryFailed": "Nem sikerült megnyitni a galériát.",
     "noCamera": "Ezen az eszközön nincs kamera.",
     "photoFailed": "Nem sikerült fényképet készíteni. Próbáld újra.",

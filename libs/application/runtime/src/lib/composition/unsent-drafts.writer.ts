@@ -22,8 +22,8 @@ export function unsentDraftKey(message: PendingTextMessage): string {
 
 /**
  * Text a handover could not get onto the homeserver is kept for the tab that takes over. A room
- * message stays held by its txn id, which that tab's timeline shows as a failed message with
- * Retry; a thread reply goes back into its composer draft. The plain body is kept; it is the
+ * message stays held by its txn id, and that tab sends it, or shows it as failed with Retry if it
+ * may not go out by itself; a thread reply goes back into its composer draft. The plain body is kept; it is the
  * composer's own markdown source.
  */
 @Injectable({ providedIn: 'root' })

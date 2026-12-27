@@ -23,7 +23,9 @@ import {
 } from 'rxjs';
 import {
   editMessageContent,
+  isRecentSend,
   isWaitingToSend,
+  markKeptWaiting,
   renderEdit,
   renderMarkdown,
   whenMarkdownReady,
@@ -81,6 +83,8 @@ class MatrixConversationTextSender implements ConversationTextSender {
     const kept: PendingMessage = {
       body: request.body,
       sentAt: Date.now(),
+      deviceId: client.getDeviceId() ?? undefined,
+      after: newestEventId(room),
       mentions: [...request.mentions],
       ...(request.intent.kind === 'reply' && {
         replyTo: request.intent.eventId,
@@ -179,8 +183,8 @@ class MatrixConversationTextSender implements ConversationTextSender {
   /**
    * A reload drops the SDK's echoes, so each message still held for the conversation becomes a
    * failed echo again, as the SDK restores its own pending events: Retry resends it under its
-   * txn id, which the homeserver de-duplicates, and Delete cancels it. One the timeline already
-   * shows as sent is let go.
+   * txn id, which the homeserver de-duplicates, and Delete cancels it. One that was on its way or
+   * failed only for now waits to go out by itself again. One the timeline already shows as sent is let go.
    */
   restore(key: ConversationKey): void {
     // Rebuilding a held message renders its markdown. A failed load leaves the messages held
@@ -233,9 +237,13 @@ class MatrixConversationTextSender implements ConversationTextSender {
         event_id: `~${room.roomId}:${txnId}`,
         sender: key.accountId,
         room_id: room.roomId,
-        origin_server_ts: Date.now(),
+        // Not now: its age limits how long it waits, and a restart must not make its room the
+        // most recent one.
+        origin_server_ts: held.sentAt ?? Date.now(),
       });
       echo.setTxnId(txnId);
+      const after = waitingAfter(held, client.getDeviceId());
+      if (after) markKeptWaiting(echo, after);
       echo.setStatus(EventStatus.NOT_SENT);
       room.addPendingEvent(echo, txnId);
       holdUntilSettled(this.drafts, draftKey, echo, held);
@@ -303,6 +311,31 @@ class MatrixConversationTextSender implements ConversationTextSender {
       }
     }
   }
+}
+
+/** The newest event of `room` the homeserver has sent. */
+function newestEventId(room: Room): string | undefined {
+  return room
+    .getLiveTimeline()
+    .getEvents()
+    .filter((event) => event.getId()?.startsWith('$'))
+    .at(-1)
+    ?.getId();
+}
+
+/**
+ * The event to look for `held` after, when it may go out by itself: not when it failed for good,
+ * is too old, or another device sent it, whose txn id the homeserver does not match with this
+ * one's.
+ */
+function waitingAfter(
+  held: PendingMessage,
+  deviceId: string | null,
+): string | undefined {
+  const { waiting, sentAt } = held;
+  if (!waiting || sentAt === undefined || !isRecentSend(sentAt))
+    return undefined;
+  return held.deviceId === deviceId ? held.after : undefined;
 }
 
 /**

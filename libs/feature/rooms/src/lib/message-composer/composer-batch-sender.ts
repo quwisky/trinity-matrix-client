@@ -49,6 +49,8 @@ export interface ComposerBatchPorts {
     caption: string,
     mentions: readonly Mention[],
   ) => (wasSent: boolean) => void;
+  /** What to call if this conversation is left before its files are out, to say so on return. */
+  readonly unsentFileNote: () => () => void;
   /** Re-measure the input after the DOM catches up with a text write. */
   readonly regrow: () => void;
 }
@@ -185,6 +187,7 @@ export class ComposerBatchSender {
     // A batch settles long after it was pressed, by when this composer may show another room.
     const conversationAtDispatch = this.ports.conversation();
     const draftAtDispatch = caption ? this.ports.captionDraft() : null;
+    const noteUnsentFile = this.ports.unsentFileNote();
     const releaseCaption = caption
       ? this.ports.holdCaption(caption, mentions)
       : null;
@@ -206,7 +209,10 @@ export class ComposerBatchSender {
         releaseCaption?.(wasSent);
       },
       onStopped: (captionLeft) => {
-        if (!captionLeft) draftAtDispatch?.(caption, mentions);
+        if (!captionLeft) {
+          draftAtDispatch?.(caption, mentions);
+          noteUnsentFile();
+        }
         releaseCaption?.(captionLeft);
       },
     });

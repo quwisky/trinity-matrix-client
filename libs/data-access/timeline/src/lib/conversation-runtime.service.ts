@@ -10,7 +10,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { EMPTY, Observable, defer, of, tap } from 'rxjs';
+import type { MatrixEvent } from 'matrix-js-sdk';
+import { EMPTY, Observable, defer, finalize, of, tap } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   MediaPipeline,
@@ -52,7 +53,8 @@ import {
   type ConversationTimeline,
   type ConversationTimelineController,
 } from './conversation-timeline-factory';
-import { conversationDraftKey } from './conversation-draft-key';
+import { conversationDraftKey, threadDraftKey } from './conversation-draft-key';
+import { onceSettled } from './waiting-draft';
 import { EditSourceService } from './edit-source.service';
 import { appendDraft, mergeMentions, type ComposeDraft } from './draft-text';
 import {
@@ -677,10 +679,39 @@ export class ConversationRuntime {
   private transferMedia(
     request: MediaTransferRequest,
   ): Observable<MediaTransferEvent> {
-    return this.mediaPipeline.transfer({
-      ...request,
-      imageMetadata: this.privacy.keepPhotoMetadata() ? 'keep' : 'strip',
-    });
+    let echo: MatrixEvent | null = null;
+    let ended = false;
+    return this.mediaPipeline
+      .transfer({
+        ...request,
+        imageMetadata: this.privacy.keepPhotoMetadata() ? 'keep' : 'strip',
+        onEcho: (sending) => (echo = sending),
+      })
+      .pipe(
+        tap((event) => (ended = event.kind !== 'progress')),
+        finalize(() => {
+          if (echo && !ended) this.keepCaption(request, echo);
+        }),
+      );
+  }
+
+  /**
+   * The conversation was left while `echo` was going out, so no composer holds its caption any
+   * more. A reload before the homeserver has it brings the caption back.
+   */
+  private keepCaption(
+    { key, threadRootId, caption, mentions }: MediaTransferRequest,
+    echo: MatrixEvent,
+  ): void {
+    if (!caption || !this.matrix.keepsDraftsOf(key.accountId)) return;
+    const release = this.drafts.holdCaption(
+      threadRootId
+        ? threadDraftKey(key.accountId, threadRootId)
+        : conversationDraftKey(key),
+      caption,
+      mentions ?? [],
+    );
+    onceSettled(echo, () => release(true));
   }
 
   private persistComposeSnapshot(

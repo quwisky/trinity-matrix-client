@@ -142,13 +142,13 @@ in the developer guide.
 ### Use one tab at a time {#one-tab}
 
 In a browser, Trinity runs in one tab at a time so your encrypted messages stay readable. If you
-open it in another tab, that tab shows "Trinity is open in another tab". Choose **Use here** to
-move Trinity to it, or close the first tab and the waiting tab starts by itself. A message that
-is still sending gets up to five seconds to finish before Trinity moves; if it hasn't reached
-your server by then, its text goes back into the message box of its room or thread in the new
-tab, ready to send again. A file that was still uploading isn't sent, so attach it again:
-the text you sent with it is back in the message box.
-Trinity doesn't move while the first tab is setting up encryption or shows a new recovery key:
+open it in another tab, that tab shows "Trinity is open in another tab". Choose **Use here** to move
+Trinity to it, or close the first tab and the waiting tab starts by itself. A message that is still
+sending gets up to five seconds to finish before Trinity moves. If it hasn't reached your server by
+then, the new tab sends a room message by itself, or shows it as failed with **Retry** [when it
+can't](#waiting-to-send), and a thread reply goes back into the thread's message box. A file that
+was still uploading isn't sent, so attach it again: the text you sent with it is back in the message
+box. Trinity doesn't move while the first tab is setting up encryption or shows a new recovery key:
 save the key there, then choose **Try again**.
 
 The web app needs a secure connection: HTTPS, or `localhost`. Opened over plain HTTP on another
@@ -636,6 +636,19 @@ cannot read it, and people who leave before it is sent may still hold its key.
 A message scheduled before a room was encrypted is still sent as plain text after encryption
 is turned on. The list marks it **Will be sent unencrypted**: edit and save it, or cancel it and
 schedule it again.
+
+## Messages waiting to send {#waiting-to-send}
+
+A message you send without a connection shows "Waiting to send" and goes out by itself when you
+are back online, also after you restart Trinity. It stays failed with **Retry** instead if it is
+more than a day old, or if you left the room since, even if you joined it again. After a restart it
+also stays failed if Trinity can't tell whether your server already has it, for example because you
+wrote in the room from another device meanwhile. A thread reply goes back into the thread's message
+box instead.
+
+Files aren't kept. If you close Trinity or a thread before a photo with a caption is out, the
+caption goes back into the message box, and Trinity tells you there to check whether the photo was
+sent.
 
 ## Export a conversation to a file {#export-conversation}
 

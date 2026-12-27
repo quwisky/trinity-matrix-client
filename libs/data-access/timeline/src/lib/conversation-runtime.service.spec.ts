@@ -4,6 +4,7 @@ import { NEVER, firstValueFrom, of, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MediaPipeline,
+  type MediaTransferRequest,
   type StagedMediaReference,
 } from '@trinity/data-access/media';
 import {
@@ -16,7 +17,8 @@ import {
 } from './conversation-timeline-factory';
 import type { ConversationTextSendOutcome } from './conversation-compose';
 import { CONVERSATION_MESSAGE_ADAPTER } from './conversation-message-adapter.service';
-import { conversationDraftKey } from './conversation-draft-key';
+import { conversationDraftKey, threadDraftKey } from './conversation-draft-key';
+import { DraftStoreService } from '@trinity/platform-native';
 import { ConversationTimelineReadiness } from './conversation-timeline-readiness';
 import type { TimelineLoadState } from './conversation-timeline-readiness';
 import { TimelineService } from './timeline.service';
@@ -26,6 +28,7 @@ import { ConversationSearchController } from './conversation-search.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   Direction,
+  EventStatus,
   MatrixEvent,
   Room,
   createClient,
@@ -1094,6 +1097,7 @@ describe('ConversationRuntime', () => {
       caption: 'classified',
       mentions,
       imageMetadata: 'strip',
+      onEcho: expect.any(Function),
     });
     mediaEvents.next({ kind: 'sent', eventId: '$media' });
     mediaEvents.complete();
@@ -1101,6 +1105,51 @@ describe('ConversationRuntime', () => {
     await expect(outcome).resolves.toEqual({
       kind: 'sent',
       eventId: '$media',
+    });
+  });
+
+  describe('a file whose thread is closed while its event is going out', () => {
+    function leave(caption: string, ended = false) {
+      const { runtime, mediaPipeline, mediaEvents } = setup();
+      const drafts = TestBed.inject(DraftStoreService);
+      const release = vi.fn();
+      const hold = vi.spyOn(drafts, 'holdCaption').mockReturnValue(release);
+      const thread = runtime
+        .focus({ accountId: ALICE, roomId: '!room:example.org' })
+        .threads.forRoot('$root')!;
+      const sending = thread.media
+        .send({ id: 'staged' } as StagedMediaReference, caption)
+        .subscribe();
+      const echo = new MatrixEvent({ type: 'm.room.message' });
+      echo.setStatus(EventStatus.SENDING);
+      const [request] = mediaPipeline.transfer.mock.calls[0] as unknown as [
+        MediaTransferRequest,
+      ];
+      request.onEcho?.(echo);
+      if (ended) mediaEvents.next({ kind: 'sent', eventId: '$media' });
+      sending.unsubscribe();
+      return { hold, release, echo };
+    }
+
+    it('keeps its caption for a reload until the homeserver has it', () => {
+      const { hold, release, echo } = leave('caption');
+      expect(hold).toHaveBeenCalledExactlyOnceWith(
+        threadDraftKey(ALICE, '$root'),
+        'caption',
+        [],
+      );
+
+      echo.setStatus(EventStatus.NOT_SENT);
+      expect(release).not.toHaveBeenCalled();
+      echo.setStatus(EventStatus.SENT);
+      expect(release).toHaveBeenCalledExactlyOnceWith(true);
+    });
+
+    it.each([
+      ['it has no caption', '', false],
+      ['it was sent', 'caption', true],
+    ])('keeps nothing when %s', (_, caption, ended) => {
+      expect(leave(caption, ended).hold).not.toHaveBeenCalled();
     });
   });
 
@@ -1513,6 +1562,7 @@ describe('ConversationRuntime', () => {
       caption: 'caption',
       mentions,
       imageMetadata: 'strip',
+      onEcho: expect.any(Function),
     });
     subscription.unsubscribe();
   });

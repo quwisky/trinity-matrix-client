@@ -1,12 +1,17 @@
 import {
+  isRecentSend,
   isTemporarySendError,
   isWaitingToSend,
+  keptAfter,
+  liveRoomState,
   resendAtEnd,
   stripReplyFallbackText,
 } from '@trinity/util/matrix';
 import {
+  Direction,
   EventStatus,
   EventType,
+  KnownMembership,
   MsgType,
   RelationType,
   RoomEvent,
@@ -14,6 +19,8 @@ import {
   type EventTimeline,
   type EventTimelineSet,
   type IContent,
+  type IRoomEvent,
+  type IStateEvent,
   type MatrixClient,
   type MatrixEvent,
   type Room,
@@ -298,7 +305,9 @@ export function waitingEchoCount(client: MatrixClient): number {
  * before its turn, so a manual Retry or Cancel that got there first is never doubled, and
  * nothing more is sent once `live` turns false. Failing for now again, a room stops there
  * and the rest wait for the next pass, keeping their order; an echo the server refuses becomes a manual
- * failure and the next one goes. Resolves whether a room stopped.
+ * failure and the next one goes, as does one {@link mayGoByItself} holds back. One kept over a
+ * restart goes only when the homeserver shows that it has no copy; when that cannot be told, it
+ * becomes a manual failure too. Resolves whether a room stopped.
  */
 export async function resendWaitingEchoes(
   client: MatrixClient,
@@ -307,11 +316,43 @@ export async function resendWaitingEchoes(
   let stopped = false;
   await Promise.all(
     client.getRooms().map(async (room) => {
-      for (const event of localEchoes(room).filter(isWaitingToSend)) {
+      const waiting = localEchoes(room).filter(isWaitingToSend);
+      for (const [i, event] of waiting.entries()) {
         if (!live()) return;
         if (!isWaitingToSend(event)) continue;
+        if (!mayGoByItself(event, room)) {
+          failForGood(event, room);
+          continue;
+        }
+        const after = keptAfter(event);
+        if (after) {
+          const arrived = await hasArrived(client, room, event, after).catch(
+            (error: unknown) =>
+              isTemporarySendError(error) ? ('ask-later' as const) : null,
+          );
+          // Meanwhile a Retry, a Delete or a sync may have settled it.
+          if (!live()) return;
+          if (!isWaitingToSend(event)) continue;
+          if (arrived === 'ask-later') {
+            stopped = true;
+            return;
+          }
+          if (arrived) {
+            client.cancelPendingEvent(event);
+            continue;
+          }
+          if (arrived === null) {
+            failForGood(event, room);
+            continue;
+          }
+        }
         try {
-          await resendAtEnd(client, event, room);
+          await resendAtEnd(
+            client,
+            event,
+            room,
+            waiting.slice(i + 1).filter(isWaitingToSend),
+          );
         } catch (error: unknown) {
           if (isTemporarySendError(error)) {
             stopped = true;
@@ -322,6 +363,103 @@ export async function resendWaitingEchoes(
     }),
   );
   return stopped;
+}
+
+type HistoryPage = Awaited<ReturnType<MatrixClient['createMessagesRequest']>>;
+
+/** Pages of {@link HISTORY_PAGE} events read back at most. */
+const HISTORY_PAGES = 5;
+const HISTORY_PAGE = 100;
+
+/**
+ * Whether a waiting message is still wanted without asking the person: not once it is a day old,
+ * nor in a room they left, joined again since or that was replaced.
+ */
+function mayGoByItself(event: MatrixEvent, room: Room): boolean {
+  if (!isRecentSend(event.getTs())) return false;
+  if (room.getMyMembership() !== KnownMembership.Join) return false;
+  const state = liveRoomState(room);
+  if (!state || state.getStateEvents(EventType.RoomTombstone, '')) return false;
+  // The history read before one kept over a restart is sent shows a later join; the cached room
+  // state may be out of date.
+  if (keptAfter(event)) return true;
+  const own = room.getMember(room.myUserId)?.events.member;
+  return (
+    !own ||
+    // On this device's clock, as the message's own time is.
+    own.localTimestamp < event.getTs() ||
+    own.getPrevContent()['membership'] === KnownMembership.Join
+  );
+}
+
+/**
+ * Whether the homeserver has `event`, kept over a restart: its history, back to `after`, the
+ * newest event from before the message was written, holds the message's txn id or does not. Null
+ * when that cannot be told: `after` was not reached, an own message names no transaction, or the
+ * person was out of the room meanwhile. The txn id alone is not enough: a homeserver
+ * de-duplicates it only for a while.
+ */
+async function hasArrived(
+  client: MatrixClient,
+  room: Room,
+  event: MatrixEvent,
+  after: string,
+): Promise<boolean | null> {
+  const txnId = event.getTxnId();
+  let from: string | null = null;
+  let unsure = false;
+  // shortcut: reads the newest 500 events, upgrade if busy rooms leave messages to Retry.
+  for (let page = 0; page < HISTORY_PAGES; page++) {
+    const { chunk, end }: HistoryPage = await client.createMessagesRequest(
+      room.roomId,
+      from,
+      HISTORY_PAGE,
+      Direction.Backward,
+    );
+    for (const found of chunk) {
+      if (found.event_id === after) return unsure ? null : false;
+      if (found.sender === room.myUserId && SENT_TYPES.has(found.type)) {
+        const foundTxnId = found.unsigned?.transaction_id;
+        if (foundTxnId === txnId) return true;
+        unsure ||= !foundTxnId;
+      }
+      unsure ||= isOwnAbsence(found, room.myUserId);
+    }
+    if (!end) return null;
+    from = end;
+  }
+  return null;
+}
+
+/** What a sent text is in the room's history. */
+const SENT_TYPES: ReadonlySet<string> = new Set([
+  EventType.RoomMessage,
+  EventType.RoomMessageEncrypted,
+]);
+
+/** Whether `found` shows `userId` out of the room: leaving it, removed, or joining it again. */
+function isOwnAbsence(found: IRoomEvent, userId: string): boolean {
+  if (found.type !== EventType.RoomMember) return false;
+  const { state_key: member } = found as Partial<IStateEvent>;
+  return (
+    member === userId &&
+    (found.content['membership'] !== KnownMembership.Join ||
+      found.unsigned?.prev_content?.['membership'] !== KnownMembership.Join)
+  );
+}
+
+/** Leave a waiting echo to a manual Retry. */
+function failForGood(event: MatrixEvent, room: Room): void {
+  event.error = null;
+  event.setStatus(EventStatus.NOT_SENT);
+  // The SDK announces only a change of status, and the count of waiting messages listens to it.
+  room.emit(
+    RoomEvent.LocalEchoUpdated,
+    event,
+    room,
+    event.getId(),
+    EventStatus.NOT_SENT,
+  );
 }
 
 /**

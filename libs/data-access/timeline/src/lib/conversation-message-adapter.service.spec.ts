@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   DraftStoreService,
+  type PendingMessage,
   PrivacySettingsService,
 } from '@trinity/platform-native';
 import {
@@ -94,7 +95,12 @@ function setup(
     getRoom: vi.fn(() => alternateRoom),
     sendEvent: vi.fn(action),
   };
-  const drafts = { holdWaiting: vi.fn(), releaseWaiting: vi.fn() };
+  const drafts = {
+    holdWaiting: vi.fn(),
+    markWaiting: vi.fn(),
+    releaseWaiting: vi.fn(),
+    pendingMessages: vi.fn(() => new Map<string, PendingMessage>()),
+  };
   const keepsDraftsOf = vi.fn((_accountId: string | null) => true);
   const policy: ConversationMessagePolicy = options.policy ?? {
     canRedactOthers: () => true,
@@ -277,6 +283,7 @@ describe('MatrixConversationMessageAdapter', () => {
       content: Record<string, unknown>,
       threadRootId?: string,
       removed = false,
+      kept?: PendingMessage,
     ) {
       const echo = new MatrixEvent({
         event_id: '~!shared:hs:txn-1',
@@ -287,6 +294,8 @@ describe('MatrixConversationMessageAdapter', () => {
       echo.setStatus(EventStatus.NOT_SENT);
       const { adapter, client, drafts, keepsDraftsOf } = setup({ echo });
       keepsDraftsOf.mockReturnValue(!removed);
+      if (kept)
+        drafts.pendingMessages.mockReturnValue(new Map([['txn-1', kept]]));
       client.resendEvent.mockImplementation(() => {
         echo.error = new ConnectionError('offline') as never;
         echo.setStatus(EventStatus.NOT_SENT);
@@ -341,6 +350,22 @@ describe('MatrixConversationMessageAdapter', () => {
         expect(drafts.holdWaiting).not.toHaveBeenCalled();
       },
     );
+
+    it('keeps when and after which event it was first sent', async () => {
+      const kept = { body: 'hello', sentAt: 5, after: '$newest' };
+      const { drafts } = await retryOffline(
+        { msgtype: 'm.text', body: 'hello' },
+        undefined,
+        false,
+        kept,
+      );
+
+      expect(drafts.holdWaiting).toHaveBeenCalledWith(
+        conversationDraftKey(KEY),
+        'txn-1',
+        kept,
+      );
+    });
 
     it('lets its text go when the waiting echo is cancelled', async () => {
       const { echo, drafts } = await retryOffline({

@@ -133,6 +133,60 @@ test.describe('Offline resend', () => {
     await expect(sent).toHaveCount(1);
   });
 
+  test('messages waiting to send go out once, in order, after a reload in another room', async ({
+    page,
+    request,
+  }) => {
+    test.slow();
+    const runId = `${testResourceId('run')}w`;
+    const hs = session.hs as string;
+    const room = await seed(request, hs, runId);
+    const elsewhere = `Elsewhere ${runId}`;
+    const { user, pass } = room.reader;
+    await createRoom(
+      request,
+      hs,
+      await apiLogin(request, hs, user, pass),
+      elsewhere,
+    );
+    const openRoom = page.getByTestId('room-title');
+    const texts = [`first ${runId}`, `second ${runId}`];
+    const sendRoute = '**/_matrix/client/v3/rooms/*/send/**';
+
+    await login(page, room.reader);
+    await openNamedRoom(page, room.roomName);
+    // Only sends fail: a page that is offline could not reload.
+    await page.route(sendRoute, (route) => route.abort());
+    for (const text of texts) {
+      await sendComposerLines(page, [text]);
+      await expect(
+        page.locator('.msg', { hasText: text }).getByText('Waiting to send'),
+      ).toBeVisible({ timeout: 30_000 });
+    }
+
+    // The messages' own room stays closed from here on.
+    await openNamedRoom(page, elsewhere);
+    await expect(openRoom).toContainText(elsewhere);
+
+    await page.reload();
+    await expect(openRoom).toContainText(elsewhere, { timeout: 30_000 });
+    await expect(
+      page.getByTestId('shell-status-bar').filter({
+        hasText: '2 messages waiting to send',
+      }),
+    ).toBeVisible({ timeout: 30_000 });
+    expect(await room.bodies()).toEqual([]);
+    await page.unroute(sendRoute);
+
+    await expect.poll(room.bodies, { timeout: 90_000 }).toEqual(texts);
+    await expect(openRoom).toContainText(elsewhere);
+    await expect(
+      page
+        .getByTestId('shell-status-bar')
+        .filter({ hasText: /waiting to send/ }),
+    ).toHaveCount(0);
+  });
+
   test('a refused message stays out of the box and survives a reload, then Retry sends it once, Delete asks first and Edit takes it back', async ({
     page,
     request,

@@ -21,11 +21,13 @@ const WAITING = 'waiting:';
 const PENDING = 'pending:';
 /** Prefixes the draft key of the members picked for that draft, saved beside its text. */
 const MENTIONS = 'mentions:';
+/** Prefixes the draft key of a conversation left or reloaded before a file sent there went out. */
+const UNSENT_FILE = 'unsent-file:';
 /** `conversationDraftKey`'s prefix. */
 const CONVERSATION = 'conversation:';
 /** The `[account, room or thread root]` in a `conversationDraftKey` or `threadDraftKey`. */
 const KEY_PARTS =
-  /^(?:waiting:|pending:|mentions:)?(?:conversation|thread):(.+)$/;
+  /^(?:waiting:|pending:|mentions:|unsent-file:)?(?:conversation|thread):(.+)$/;
 /** A key that is a message id (`~` local echo, `$` event), not the txn id a resend can reuse. */
 const MESSAGE_ID = /^[~$]/;
 /** Prefixes a held caption's id: read as a {@link MESSAGE_ID}, it goes back into the draft. */
@@ -46,6 +48,12 @@ export interface PendingMessage {
   readonly body: string;
   /** When it was sent, by this device's clock. */
   readonly sentAt?: number;
+  /** The device whose txn id it has. */
+  readonly deviceId?: string;
+  /** The newest event its room had when it was sent. */
+  readonly after?: string;
+  /** It was on its way or failed only for now, so it may go out by itself. */
+  readonly waiting?: boolean;
   readonly content?: Record<string, unknown>;
   readonly replyTo?: string;
   readonly mentions?: readonly DraftMention[];
@@ -282,6 +290,39 @@ export class DraftStoreService implements OnDestroy {
     void this.flush();
   }
 
+  /** Whether a message still held for a conversation may go out by itself after a restart. */
+  markWaiting(key: string, txnId: string, waiting: boolean): void {
+    const record = this.record(PENDING, key);
+    const held = record.get(txnId);
+    // Gone once its account was removed: nothing may be stored again.
+    if (!held || typeof held === 'string') return;
+    if ((held.waiting ?? false) === waiting) return;
+    record.set(txnId, { ...held, waiting });
+    this.writeRecord(PENDING, key, record);
+    void this.flush();
+  }
+
+  /** The rooms holding a message `deviceId` of `accountId` may still send by itself. */
+  waitingRooms(accountId: string, deviceId: string | null): string[] {
+    const prefix = PENDING + CONVERSATION;
+    return [...this.drafts.keys()].flatMap((recordKey) => {
+      if (
+        !recordKey.startsWith(prefix) ||
+        accountOfKey(recordKey) !== accountId
+      ) {
+        return [];
+      }
+      const held = this.pendingMessages(recordKey.slice(PENDING.length));
+      const waits = [...held.values()].some(
+        (message) => message.waiting && message.deviceId === deviceId,
+      );
+      const [, roomId] = JSON.parse(
+        recordKey.slice(prefix.length),
+      ) as unknown[];
+      return waits && typeof roomId === 'string' ? [roomId] : [];
+    });
+  }
+
   /** The message went out, was cancelled or was deleted: forget it. */
   releaseWaiting(key: string, txnId: string): void {
     let released = false;
@@ -320,6 +361,19 @@ export class DraftStoreService implements OnDestroy {
       // back. One nothing carried waits, to go back into the draft in the same write.
       if (wasSent) void this.flush();
     };
+  }
+
+  /** Remember, over a reload too, that a file sent in a conversation may not have gone out. */
+  noteUnsentFile(key: string): void {
+    this.drafts.set(UNSENT_FILE + key, '1');
+    this.schedulePersist();
+  }
+
+  /** Whether {@link noteUnsentFile} was called for a conversation; true once. */
+  takeUnsentFile(key: string): boolean {
+    if (!this.drafts.delete(UNSENT_FILE + key)) return false;
+    this.schedulePersist();
+    return true;
   }
 
   /** The messages held for a conversation by txn id, oldest first. */
@@ -441,6 +495,7 @@ export class DraftStoreService implements OnDestroy {
       let mentions = this.mentions(key);
       for (const [txnId, held] of parseRecord(value)) {
         const body = typeof held === 'string' ? held : held.body;
+        if (txnId.startsWith(CAPTION)) this.noteUnsentFile(key);
         if (key.startsWith(CONVERSATION) && !MESSAGE_ID.test(txnId)) {
           if (!pending.has(txnId)) pending.set(txnId, { body });
         } else if (!holdsText(draft, body)) {
