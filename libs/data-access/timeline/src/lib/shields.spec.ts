@@ -2,6 +2,7 @@ import { MatrixEvent, type Room } from 'matrix-js-sdk';
 import {
   EventShieldColour,
   EventShieldReason,
+  UserVerificationStatus,
 } from 'matrix-js-sdk/lib/crypto-api';
 import { type CryptoBackend } from 'matrix-js-sdk/lib/common-crypto/CryptoBackend';
 import { type MessageShield } from './message-presentation';
@@ -173,7 +174,69 @@ describe('toShield', () => {
   });
 });
 
+/** The other reads of the crypto API: nobody was verified. */
+const KNOWN = {
+  getUserVerificationStatus: async () =>
+    new UserVerificationStatus(false, false, true),
+  isCrossSigningReady: async () => true,
+};
+
 describe('resolveShieldsInto', () => {
+  describe('on a message of a person who no longer counts as verified', () => {
+    const violation = async () =>
+      ({
+        shieldColour: EventShieldColour.RED,
+        shieldReason: EventShieldReason.VERIFICATION_VIOLATION,
+      }) as never;
+    const message = Object.assign(event('$a'), {
+      getSender: () => '@bob:hs',
+    });
+    const resolve = async (
+      person: () => Promise<UserVerificationStatus>,
+    ): Promise<MessageShield | null | undefined> => {
+      const shields = new Map<MatrixEvent, MessageShield | null>();
+      await resolveShieldsInto(
+        {
+          ...KNOWN,
+          getEncryptionInfoForEvent: violation,
+          getUserVerificationStatus: person,
+        },
+        [message],
+        shields,
+        NOT_STALE,
+      );
+      return shields.get(message);
+    };
+
+    it('says so, still in red, when only the own reset did it', async () => {
+      expect(
+        await resolve(
+          async () => new UserVerificationStatus(false, true, true),
+        ),
+      ).toEqual({
+        level: 'red',
+        reasonKey: 'timeline.shield.ownIdentityReset.reason',
+        explanationKey: 'timeline.shield.ownIdentityReset.explanation',
+      });
+    });
+
+    it.each([
+      [
+        'their identity was replaced',
+        async () => new UserVerificationStatus(false, true, true, true),
+      ],
+      [
+        'their status cannot be read',
+        () => Promise.reject(new Error('store closed')),
+      ],
+    ])('says their identity changed when %s', async (_case, person) => {
+      expect(await resolve(person)).toMatchObject({
+        level: 'red',
+        reasonKey: 'timeline.shield.verificationViolation.reason',
+      });
+    });
+  });
+
   describe('on a message whose key arrives after it', () => {
     const RED = {
       shieldColour: EventShieldColour.RED,
@@ -212,6 +275,7 @@ describe('resolveShieldsInto', () => {
       const { message, decrypt } = await undecryptable();
       const shields = new Map<MatrixEvent, MessageShield | null>();
       const crypto = {
+        ...KNOWN,
         getEncryptionInfoForEvent: vi.fn(async (e: MatrixEvent) =>
           e.isDecryptionFailure() ? null : (RED as never),
         ),
@@ -229,6 +293,7 @@ describe('resolveShieldsInto', () => {
       const { message, decrypt } = await undecryptable();
       const shields = new Map<MatrixEvent, MessageShield | null>();
       const crypto = {
+        ...KNOWN,
         getEncryptionInfoForEvent: vi.fn(async () => {
           await decrypt();
           return null;
@@ -244,7 +309,10 @@ describe('resolveShieldsInto', () => {
     it('keeps a mark it already has while the message is unreadable', async () => {
       const { message } = await undecryptable();
       const shields = new Map([[message, shield('grey', 'unknown')]]);
-      const crypto = { getEncryptionInfoForEvent: async () => null };
+      const crypto = {
+        ...KNOWN,
+        getEncryptionInfoForEvent: async () => null,
+      };
 
       await resolveShieldsInto(crypto, [message], shields, {
         ...NOT_STALE,

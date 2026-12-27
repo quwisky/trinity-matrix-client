@@ -60,7 +60,7 @@
   "reset": {
     "header": "Személyazonosság alaphelyzetbe állítása",
     "account": "Ez a következő fiók személyazonosságát állítja alaphelyzetbe: {accountId}.",
-    "consequences": "A kiszolgálón lévő üzenetmentésed törlődik. Azok az üzenetek, amelyeket az eszközeid most sem tudnak elolvasni, olvashatatlanok maradnak — örökre.\n\nA többi eszközöd elveszíti az ellenőrzött állapotát, és újra ellenőrizni kell őket. Bejelentkezve maradnak.\n\nÚj helyreállítási kulcsot kapsz. Mentsd el.",
+    "consequences": "A kiszolgálón lévő üzenetmentésed törlődik. Azok az üzenetek, amelyeket az eszközeid most sem tudnak elolvasni, olvashatatlanok maradnak — örökre.\n\nA többi eszközöd elveszíti az ellenőrzött állapotát, és újra ellenőrizni kell őket. Bejelentkezve maradnak.\n\nAz általad ellenőrzött személyeket is újra ellenőrizni kell. Addig a velük közös titkosított szobákban nem mennek el az üzeneteid.\n\nÚj helyreállítási kulcsot kapsz. Mentsd el.",
     "typeToConfirm": "A megerősítéshez írd be: {word}.",
     "inputLabel": "A megerősítéshez írd be: {word}",
     "confirm": "Személyazonosság alaphelyzetbe állítása",

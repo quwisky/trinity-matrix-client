@@ -153,12 +153,14 @@ export class MemberProfileTabComponent {
       this.trust() === 'unverified',
   );
 
-  /** A changed identity to answer in place of plain Verify, or null. */
+  /** A changed identity, or an ended verification, to answer in place of plain Verify. */
   readonly identityChange = computed(() => {
     const trust = this.trust();
     const accountId = this.trustAccountId();
     if (this.isSelf() || !this.showIdentityActions() || !accountId) return null;
-    return trust === 'identity-changed' || trust === 'verified-identity-changed'
+    return trust === 'identity-changed' ||
+      trust === 'verified-identity-changed' ||
+      trust === 'needs-reverification'
       ? {
           accountId,
           userId: this.member().userId,

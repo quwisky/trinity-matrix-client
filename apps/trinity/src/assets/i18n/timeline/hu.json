@@ -447,6 +447,10 @@
       "reason": "Olyan felhasználó küldte, akinek megváltozott az ellenőrzött személyazonossága.",
       "explanation": "Korábban ellenőrizted ezt a személyt, de a személyazonossága azóta megváltozott. Egyeztess vele más úton, majd ellenőrizd újra, vagy vond vissza az ellenőrzésed a szoba sávján vagy a profilján."
     },
+    "ownIdentityReset": {
+      "reason": "Olyan felhasználó küldte, akit újra ellenőrizned kell.",
+      "explanation": "Korábban ellenőrizted ezt a személyt, de ez megszűnt, amikor a saját személyazonosságodat alaphelyzetbe állították. Ellenőrizd újra, vagy vond vissza az ellenőrzésed a szoba sávján vagy a profilján."
+    },
     "mismatchedSender": {
       "reason": "A feladó nem egyezik az üzenetet titkosító eszközzel.",
       "explanation": "Azt állítja, hogy mástól származik, mint attól a fióktól, amely a titkosítását beállította, ezért ne vedd készpénznek a rajta szereplő nevet."

@@ -75,6 +75,11 @@
                 {{ t('verifiedIdentityChanged') }}</span
               >
             }
+            @case ('needs-reverification') {
+              <span trnBadge variant="warning" data-testid="member-info-trust"
+                ><span aria-hidden="true">⚠</span> {{ t('verifyAgain') }}</span
+              >
+            }
           }
           <span trnBadge data-testid="member-info-role">{{ role() }}</span>
         </div>

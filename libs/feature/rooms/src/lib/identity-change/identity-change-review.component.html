@@ -6,7 +6,7 @@
   (closed)="close()"
 >
   <p class="m-0 mb-3 text-xs text-[var(--trinity-text-muted)]">
-    {{ t('reviewNote') }}
+    {{ anyChanged() ? t('reviewNote') : t('reviewNoteVerifyAgain') }}
   </p>
   <ul
     class="m-0 flex list-none flex-col p-0"

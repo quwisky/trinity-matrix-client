@@ -107,6 +107,41 @@ describe('identity change banner and review', () => {
     expect(withdraw).toHaveBeenCalledOnce();
   });
 
+  it('says a verification ended after the own reset, not that the person changed', async () => {
+    changes.set([change('Bob', 'needs-reverification')]);
+    const { fixture } = await banner();
+    const text = () => screen.getByTestId('identity-change-banner').textContent;
+
+    expect(text()).toContain(
+      "Bob needs to be verified again, because your own identity was reset. Messages here won't send until you verify them again or withdraw the verification.",
+    );
+    expect(screen.getByRole('button', { name: /^Verify again/ })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /^Withdraw verification/ }),
+    ).toBeTruthy();
+
+    changes.set([
+      change('Bob', 'needs-reverification'),
+      change('Carol', 'needs-reverification'),
+    ]);
+    fixture.detectChanges();
+    expect(text()).toContain(
+      "2 people in this room need to be verified again, because your own identity was reset. Messages here won't send until you review them.",
+    );
+  });
+
+  it('counts only the people who changed identity, though messages stop for all', async () => {
+    changes.set([
+      change('Bob', 'needs-reverification'),
+      change('Carol', 'identity-changed'),
+    ]);
+    await banner();
+
+    expect(screen.getByTestId('identity-change-banner').textContent).toContain(
+      "1 person in this room changed identity. Messages here won't send until you review them.",
+    );
+  });
+
   it('sums up several people and opens the Review list for this room', async () => {
     changes.set([
       change('Bob', 'identity-changed'),

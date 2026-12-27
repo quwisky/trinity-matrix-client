@@ -2,7 +2,10 @@ import {
   DeviceVerificationStatus,
   UserVerificationStatus,
 } from 'matrix-js-sdk/lib/crypto-api';
-import { isWithheldDevice } from './withheld-device';
+import {
+  isWithheldDevice,
+  lostVerificationToOwnReset,
+} from './withheld-device';
 
 const reads = (
   verified: boolean,
@@ -35,5 +38,37 @@ describe('isWithheldDevice', () => {
     expect(await isWithheldDevice(reads(false, true, true), '@b:hs', 'D')).toBe(
       true,
     );
+  });
+});
+
+describe('lostVerificationToOwnReset', () => {
+  const ready = { isCrossSigningReady: () => Promise.resolve(true) };
+  const person = (is: boolean, was: boolean, replaced: boolean) =>
+    new UserVerificationStatus(is, was, true, replaced);
+
+  it('is so for a verified person with the same identity, once the own new one is verified', async () => {
+    expect(
+      await lostVerificationToOwnReset(ready, person(false, true, false)),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['their identity was replaced', person(false, true, true)],
+    ['they are verified', person(true, true, false)],
+    ['nobody verified them', person(false, false, false)],
+  ])('is not so when %s', async (_case, status) => {
+    expect(await lostVerificationToOwnReset(ready, status)).toBe(false);
+  });
+
+  it.each([
+    ['is not verified here', () => Promise.resolve(false)],
+    ['cannot be read', () => Promise.reject(new Error('store closed'))],
+  ])('is not so while the own identity %s', async (_case, isReady) => {
+    expect(
+      await lostVerificationToOwnReset(
+        { isCrossSigningReady: isReady },
+        person(false, true, false),
+      ),
+    ).toBe(false);
   });
 });

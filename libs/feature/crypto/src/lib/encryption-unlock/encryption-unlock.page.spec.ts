@@ -402,6 +402,7 @@ describe('EncryptionUnlockPage', () => {
         'This resets the identity of @me:hs.',
         'Your message backup on the server is deleted. Messages your devices cannot already read stay unreadable — forever.',
         'Your other devices lose their verified status and must be verified again. They stay signed in.',
+        "People you verified must be verified again too. Until then, your messages in encrypted rooms with them won't send.",
         'You get a new recovery key. Save it.',
         'Type RESET to confirm.',
       ].join('\n\n'),

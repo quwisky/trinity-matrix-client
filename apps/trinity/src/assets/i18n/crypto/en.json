@@ -60,7 +60,7 @@
   "reset": {
     "header": "Reset your identity",
     "account": "This resets the identity of {accountId}.",
-    "consequences": "Your message backup on the server is deleted. Messages your devices cannot already read stay unreadable — forever.\n\nYour other devices lose their verified status and must be verified again. They stay signed in.\n\nYou get a new recovery key. Save it.",
+    "consequences": "Your message backup on the server is deleted. Messages your devices cannot already read stay unreadable — forever.\n\nYour other devices lose their verified status and must be verified again. They stay signed in.\n\nPeople you verified must be verified again too. Until then, your messages in encrypted rooms with them won't send.\n\nYou get a new recovery key. Save it.",
     "typeToConfirm": "Type {word} to confirm.",
     "inputLabel": "Type {word} to confirm",
     "confirm": "Reset identity",

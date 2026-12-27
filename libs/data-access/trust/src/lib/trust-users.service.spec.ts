@@ -71,6 +71,7 @@ function fakeClient(
   const getDeviceVerificationStatus = vi.fn(
     sessions.device ?? (async () => deviceStatus(false)),
   );
+  const isCrossSigningReady = vi.fn(async () => false);
   const pinCurrentUserIdentity = vi.fn(async (_userId: string) => undefined);
   const withdrawVerificationRequirement = vi.fn(
     async (_userId: string) => undefined,
@@ -85,6 +86,7 @@ function fakeClient(
             getDeviceVerificationStatus,
             pinCurrentUserIdentity,
             withdrawVerificationRequirement,
+            isCrossSigningReady,
           }
         : undefined,
     ),
@@ -93,6 +95,7 @@ function fakeClient(
     getDeviceVerificationStatus,
     pinCurrentUserIdentity,
     withdrawVerificationRequirement,
+    isCrossSigningReady,
     on: vi.fn(),
     off: vi.fn(),
   };
@@ -154,6 +157,23 @@ describe('TrustUsersService', () => {
     const trust = svc.userTrust(ALICE);
     await settle();
     expect(trust()).toBe('verified-identity-changed');
+    lifetime.unsubscribe();
+  });
+
+  it('returns needs-reverification after the own reset, by a read and by the event', async () => {
+    const lost = status(false, true);
+    const client = fakeClient(async () => lost);
+    client.isCrossSigningReady.mockResolvedValue(true);
+    const { svc } = setup(client);
+    const lifetime = svc.runProjection().subscribe();
+    const trust = svc.userTrust(ALICE);
+    await settle();
+    expect(trust()).toBe('needs-reverification');
+
+    trustHandler(client)(ALICE, lost);
+    expect(trust()).toBe('verified-identity-changed');
+    await settle();
+    expect(trust()).toBe('needs-reverification');
     lifetime.unsubscribe();
   });
 

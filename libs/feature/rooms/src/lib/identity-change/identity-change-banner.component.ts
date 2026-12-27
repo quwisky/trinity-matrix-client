@@ -12,7 +12,10 @@ import { BannerComponent } from '@trinity/components/generic-content';
 import { TrnSurfaceService } from '@trinity/components/overlay';
 import { ConversationRuntime } from '@trinity/data-access/timeline';
 import { IdentityChangeActionsComponent } from './identity-change-actions.component';
-import { identityChangeSentence } from './identity-change-copy';
+import {
+  identityChangeSentence,
+  identityChangesSentence,
+} from './identity-change-copy';
 import { IdentityChangeReviewComponent } from './identity-change-review.component';
 import { roomsTranslator } from '../shared/rooms-translator';
 import { RoomIdentityChangesService } from './room-identity-changes.service';
@@ -57,12 +60,7 @@ export class IdentityChangeBannerComponent {
     const [only] = changes;
     return changes.length === 1 && only
       ? identityChangeSentence(only, this.translate())
-      : this.translate()(
-          changes.some(({ trust }) => trust === 'verified-identity-changed')
-            ? 'roomSettings.identity.peopleChangedStopped'
-            : 'roomSettings.identity.peopleChanged',
-          { count: changes.length },
-        );
+      : identityChangesSentence(changes, this.translate());
   });
 
   /** The person's own identity changed: verifying this device settles it. */

@@ -4,7 +4,10 @@ import { RoomMembersService } from '@trinity/data-access/room-administration';
 import { RoomLibraryService } from '@trinity/data-access/room-library';
 import { TrustUsersService, type UserTrust } from '@trinity/data-access/trust';
 
-/** A room member whose cryptographic identity changed and still needs a response. */
+/**
+ * A room member whose identity changed, or whose verification the Account's own reset ended,
+ * and who still needs a response.
+ */
 export interface IdentityChange {
   /** The Account whose view this is; the change is answered only as it. */
   readonly accountId: string;
@@ -12,10 +15,7 @@ export interface IdentityChange {
   readonly name: string;
   readonly initial: string;
   readonly avatarMxc: string | null;
-  readonly trust: Extract<
-    UserTrust,
-    'identity-changed' | 'verified-identity-changed'
-  >;
+  readonly trust: Exclude<UserTrust, 'verified' | 'unverified'>;
 }
 
 /**
@@ -67,7 +67,8 @@ export class RoomIdentityChangesService {
       // untracked: the service may settle its signal synchronously, which a computed forbids.
       const trust = untracked(() => this.trustUsers.userTrust(member.userId))();
       return trust === 'identity-changed' ||
-        trust === 'verified-identity-changed'
+        trust === 'verified-identity-changed' ||
+        trust === 'needs-reverification'
         ? [
             {
               accountId: key.accountId,

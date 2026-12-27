@@ -18,14 +18,15 @@ describe('reset copy', () => {
     const text = consequences();
     expect(text).toContain('backup on the server is deleted');
     expect(text).toContain('verified again');
+    expect(text).toContain('People you verified must be verified again');
     expect(text).toContain('new recovery key');
   });
 
   it('separates them with blank lines, which the dialog now renders', () => {
     // The alert dialog renders `message` with `whitespace-pre-line` precisely so these
-    // read as three separate points. Joined into one run-on sentence they are, in
+    // read as separate points. Joined into one run-on sentence they are, in
     // practice, not read at all — and this is the last screen before deletion.
-    expect(consequences().split('\n\n')).toHaveLength(3);
+    expect(consequences().split('\n\n')).toHaveLength(4);
   });
 
   it('uses a confirmation word that cannot be typed by accident', () => {

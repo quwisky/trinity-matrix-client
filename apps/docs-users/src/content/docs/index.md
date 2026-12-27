@@ -403,8 +403,8 @@ If a person you verified gets a new encryption identity, for example because the
 Trinity stops sending messages in the encrypted rooms you share until you verify them again or
 withdraw the verification. If your own identity changed, it stops in all encrypted rooms until
 you verify this device. A notice in the room says so. In a call, you and that person can't hear
-or see each other until then. After you reset your own identity, people you had verified count
-as changed too, so verify them again or withdraw. If you didn't expect the change, ask the
+or see each other until then. After you reset your own identity, people you had verified need
+to be verified again too, and the notice says so. If you didn't expect the change, ask the
 person another way first.
 
 People you haven't verified still receive your messages on all their sessions.

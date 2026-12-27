@@ -21,16 +21,21 @@ import {
   type TrustOperation,
 } from './trust-operation-error';
 import { injectNameCollator } from '@trinity/runtime/i18n';
-import { displayText } from '@trinity/util/matrix';
+import { displayText, lostVerificationToOwnReset } from '@trinity/util/matrix';
 import { visibleId } from './trust-display-text';
 
 /**
  * Another person's cross-signing identity as this Account sees it. A changed identity is
  * `verified-identity-changed` when this Account had verified the old one, else
- * `identity-changed` until acknowledged.
+ * `identity-changed` until acknowledged. `needs-reverification` is a verified person whose
+ * identity is the same, after this Account's own was reset.
  */
 export type UserTrust =
-  'verified' | 'unverified' | 'identity-changed' | 'verified-identity-changed';
+  | 'verified'
+  | 'unverified'
+  | 'identity-changed'
+  | 'verified-identity-changed'
+  | 'needs-reverification';
 
 const toUserTrust = (
   status: Pick<
@@ -173,7 +178,13 @@ export class TrustUsersService {
     const state = this.states.get(userId);
     if (!state) return;
     this.nextGeneration(userId);
-    state.set(toUserTrust(status));
+    const trust = toUserTrust(status);
+    state.set(trust);
+    // The stricter answer stands until the read below finds that only the own reset did it.
+    const client = this.projection.client();
+    if (client && trust === 'verified-identity-changed') {
+      void this.read(userId, client);
+    }
     this.rereadSessions(userId);
   };
 
@@ -423,7 +434,14 @@ export class TrustUsersService {
       return Promise.resolve();
     }
     return crypto.getUserVerificationStatus(userId).then(
-      (status) => this.settle(userId, generation, toUserTrust(status)),
+      async (status) =>
+        this.settle(
+          userId,
+          generation,
+          (await lostVerificationToOwnReset(crypto, status))
+            ? 'needs-reverification'
+            : toUserTrust(status),
+        ),
       // The card reads trust decoratively; a failed read degrades to unverified.
       () => this.settle(userId, generation, 'unverified'),
     );
