@@ -1,5 +1,5 @@
 import { MatrixError } from 'matrix-js-sdk';
-import { Subject, defer, firstValueFrom, of, throwError } from 'rxjs';
+import { NEVER, Subject, defer, firstValueFrom, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { MatrixSession } from '@trinity/util/matrix';
 import { AuthenticatedAccountGrant } from './authenticated-account-grant';
@@ -1412,6 +1412,83 @@ describe('MatrixAccountRuntimeAdapter', () => {
     ).resolves.toMatchObject({ kind: 'ready', accountId: '@x:hs' });
     expect(matrix.remove).toHaveBeenCalledTimes(2);
     expect(storage.remove).toHaveBeenCalledTimes(2);
+  });
+
+  describe('after an incomplete removal', () => {
+    const account = (userId: string, lineage: string) => ({
+      userId,
+      baseUrl: 'https://hs',
+      // A server may give a new sign-in the same device id again.
+      deviceId: 'DEV',
+      lineage,
+    });
+    async function removeIncompletely() {
+      const test = setup('@a:hs');
+      const { adapter, matrix, storage } = test;
+      vi.mocked(matrix.clientFor).mockReturnValue(null);
+      vi.mocked(matrix.remove).mockReturnValue(of(void 0));
+      vi.mocked(storage.list).mockReturnValue(
+        of([account('@a:hs', 'a'), account('@x:hs', 'old')]),
+      );
+      vi.mocked(storage.load).mockReturnValue(of(null));
+      vi.mocked(storage.record).mockReturnValue(of(null));
+      vi.mocked(storage.remove).mockReturnValue(of(void 0));
+      vi.mocked(storage.setActive).mockReturnValue(of(void 0));
+      vi.mocked(test.lifecycle.unregisterNotifications)
+        .mockReturnValueOnce(throwError(() => new Error('push unavailable')))
+        .mockReturnValue(of(void 0));
+      const first = await firstValueFrom(adapter.signOutAccount('@x:hs'));
+      const issues = first.kind === 'partial-cleanup' ? first.issues : [];
+      expect(issues).toEqual([
+        { scope: 'notifications', recovery: 'retry-sign-out' },
+      ]);
+      vi.mocked(storage.remove).mockClear();
+      return { ...test, issues };
+    }
+
+    it('removes an account in full when its next sign-in was left during the save', async () => {
+      const { adapter, storage, issues } = await removeIncompletely();
+      vi.mocked(storage.persistForEstablishment).mockReturnValue(NEVER);
+      const signIn = adapter
+        .establishAccount(
+          AuthenticatedAccountGrant.issue({
+            userId: '@x:hs',
+            baseUrl: 'https://hs',
+            deviceId: 'DEV',
+            accessToken: 'new',
+          }),
+          { placement: 'active', liveAccounts: 'keep', accountRecord: 'new' },
+        )
+        .subscribe();
+      await vi.waitFor(() =>
+        expect(storage.persistForEstablishment).toHaveBeenCalled(),
+      );
+      signIn.unsubscribe();
+      // The save still ends: nothing can cancel it.
+      vi.mocked(storage.list).mockReturnValue(
+        of([account('@a:hs', 'a'), account('@x:hs', 'new')]),
+      );
+
+      await expect(
+        firstValueFrom(adapter.retrySignOutCleanup('@x:hs', issues)),
+      ).resolves.toMatchObject({ kind: 'ready', accountId: '@x:hs' });
+
+      expect(storage.remove).toHaveBeenCalledExactlyOnceWith('@x:hs');
+    });
+
+    it.each([
+      ['its record is still the removed one', of([account('@x:hs', 'old')])],
+      ['the registry cannot be read', throwError(() => new Error('locked'))],
+    ])('retries only the leftovers when %s', async (_name, list) => {
+      const { adapter, storage, issues } = await removeIncompletely();
+      vi.mocked(storage.list).mockReturnValue(list);
+
+      await expect(
+        firstValueFrom(adapter.retrySignOutCleanup('@x:hs', issues)),
+      ).resolves.toMatchObject({ kind: 'ready' });
+
+      expect(storage.remove).not.toHaveBeenCalled();
+    });
   });
 
   it('retries only settled safe Account-removal residue', async () => {

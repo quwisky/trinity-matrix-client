@@ -18,6 +18,7 @@ import {
   reduce,
   switchMap,
   tap,
+  timeout,
 } from 'rxjs';
 import {
   AccountCleanupAttempt,
@@ -101,9 +102,10 @@ export class AccountLifecycleAdapter {
                   };
                   return of(void 0);
                 }
-                if (
-                  !registry.accounts.some((entry) => entry.userId === accountId)
-                ) {
+                const record = registry.accounts.find(
+                  (entry) => entry.userId === accountId,
+                );
+                if (!record) {
                   terminalOverride = {
                     kind: 'failed',
                     accountId,
@@ -117,15 +119,13 @@ export class AccountLifecycleAdapter {
                   .filter((id) => id !== accountId);
                 retryContext = {
                   accountId,
+                  lineage: record.lineage,
                   remainingAccountIds,
                   client: this.matrix.clientFor(accountId),
                   // A re-auth target's tokens are already gone; a lost store key's are not.
                   providerExpected:
-                    Boolean(
-                      registry.accounts.find(
-                        (entry) => entry.userId === accountId,
-                      )?.oidc,
-                    ) && !this.matrix.reauthTargets().includes(accountId),
+                    Boolean(record.oidc) &&
+                    !this.matrix.reauthTargets().includes(accountId),
                   session: null,
                 };
                 return this.runSignOut(attempt, retryContext);
@@ -232,7 +232,8 @@ export class AccountLifecycleAdapter {
 
   /**
    * Retry only residue retained by a settled removal attempt. An account signed in again since
-   * has none of its own left to retry, live or not: it is removed in full.
+   * has none of its own left to retry, live or not: it is removed in full. The stored record
+   * tells, as a sign-in left while it was being saved never got to forget the residue.
    */
   retrySignOutCleanup(
     accountId: string,
@@ -246,7 +247,17 @@ export class AccountLifecycleAdapter {
         this.signOutRetry.clear(accountId);
         return this.signOutAccount(accountId);
       }
-      return this.signOutRetry.retry(accountId, issues);
+      return this.storage.list().pipe(
+        timeout(ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryRead),
+        // Unread, nothing says the account was signed in again.
+        catchError(() => of([])),
+        switchMap((accounts) => {
+          const record = accounts.find((entry) => entry.userId === accountId);
+          return record && !this.signOutRetry.isFrom(record)
+            ? this.signOutAccount(accountId)
+            : this.signOutRetry.retry(accountId, issues);
+        }),
+      );
     });
   }
 
