@@ -3,6 +3,7 @@ import {
   EnvironmentInjector,
   createEnvironmentInjector,
   signal,
+  type WritableSignal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -29,6 +30,7 @@ import {
 } from '@trinity/components/overlay';
 import {
   AccountRuntimeService,
+  type AccountLifecycleState,
   type AccountRestoreOutcome,
   type AccountRestoreResult,
   type NewDeviceEstablishment,
@@ -64,6 +66,7 @@ import {
 } from '@trinity/data-access/trust';
 import {
   AppConfigService,
+  AppRestartService,
   DateTimeFormatService,
   DraftStoreService,
   FeatureFlagsService,
@@ -150,6 +153,8 @@ describe('TrinityApplicationRuntimeAdapter', () => {
   >;
   let signOutAccount: Mock<AccountRuntimeService['signOutAccount']>;
   let resetInstallation: Mock<AccountRuntimeService['resetInstallation']>;
+  let accountLifecycle: WritableSignal<AccountLifecycleState>;
+  let restart: Mock<AppRestartService['restart']>;
   let resetPreferences: Mock<AppConfigService['resetToDefaults']>;
   let retryResetPreferences: Mock<AppConfigService['retryResetToDefaults']>;
   let activeAccountId: ReturnType<typeof signal<string | null>>;
@@ -204,6 +209,8 @@ describe('TrinityApplicationRuntimeAdapter', () => {
     workspaceActive = signal(false);
     setHistoryGesturesEnabled =
       vi.fn<NativeNavigationService['setHistoryGesturesEnabled']>();
+    accountLifecycle = signal<AccountLifecycleState>({ phase: 'idle' });
+    restart = vi.fn<AppRestartService['restart']>();
     signOutAccount = vi.fn<AccountRuntimeService['signOutAccount']>(() =>
       of({
         kind: 'ready' as const,
@@ -273,8 +280,10 @@ describe('TrinityApplicationRuntimeAdapter', () => {
           activeAccountId,
           signOutAccount,
           resetInstallation,
+          lifecycle: accountLifecycle.asReadonly(),
           newDevices: NEVER,
         }),
+        MockProvider(AppRestartService, { restart }),
         MockProvider(PushService, {
           run: () => EMPTY,
         }),
@@ -1195,11 +1204,15 @@ describe('TrinityApplicationRuntimeAdapter', () => {
       firstValueFrom(adapter.recover('reset-preferences')),
     ).resolves.toEqual({ kind: 'ready' });
     expect(resetPreferences).toHaveBeenCalledOnce();
+  });
 
-    await expect(
-      firstValueFrom(adapter.recover('reset-installation')),
-    ).resolves.toEqual({ kind: 'ready' });
+  it('never resumes startup after an erase, which the restart replaces', () => {
+    const recovered = vi.fn();
+    const recovery = adapter.recover('reset-installation').subscribe(recovered);
+
     expect(resetInstallation).toHaveBeenCalledOnce();
+    expect(recovered).not.toHaveBeenCalled();
+    recovery.unsubscribe();
   });
 
   it('does not turn partial or uncertain destructive cleanup into recovery success', async () => {
@@ -1392,6 +1405,62 @@ describe('TrinityApplicationRuntimeAdapter', () => {
     lifetime.unsubscribe();
     facts.next({ accountId: '@third:example.org', deviceId: 'THIRD' });
     expect(require).toHaveBeenCalledTimes(2);
+  });
+
+  it('restarts once an erase has completed, even after its caller stopped waiting', () => {
+    const lifetime = adapter.runPreferenceLifetime().subscribe();
+    const erase = {
+      attempt: 1,
+      operation: 'resetting-installation',
+    } as const;
+    accountLifecycle.set({
+      ...erase,
+      phase: 'running',
+      outcome: { kind: 'uncertain-cleanup', issues: [], pending: [] },
+    });
+    TestBed.tick();
+    expect(restart).not.toHaveBeenCalled();
+
+    accountLifecycle.set({
+      ...erase,
+      phase: 'settled',
+      outcome: { kind: 'ready' },
+    });
+    TestBed.tick();
+    expect(restart).toHaveBeenCalledOnce();
+    lifetime.unsubscribe();
+  });
+
+  it.each<[string, Extract<AccountLifecycleState, { phase: 'settled' }>]>([
+    [
+      'an erase that left something behind',
+      {
+        phase: 'settled',
+        attempt: 1,
+        operation: 'resetting-installation',
+        outcome: { kind: 'partial-cleanup', issues: [] },
+      },
+    ],
+    [
+      'a sign-out',
+      {
+        phase: 'settled',
+        attempt: 1,
+        operation: 'signing-out-account',
+        outcome: {
+          kind: 'ready',
+          accountId: '@active:example.org',
+          activeAccountId: null,
+          remainingAccountIds: [],
+        },
+      },
+    ],
+  ])('does not restart after %s', (_name, settled) => {
+    const lifetime = adapter.runPreferenceLifetime().subscribe();
+    accountLifecycle.set(settled);
+    TestBed.tick();
+    expect(restart).not.toHaveBeenCalled();
+    lifetime.unsubscribe();
   });
 
   it('runs the mention index for the session and releases it on teardown', () => {

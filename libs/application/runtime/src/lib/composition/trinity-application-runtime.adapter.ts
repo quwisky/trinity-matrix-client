@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { ApplicationRef, Injectable, inject } from '@angular/core';
+import { ApplicationRef, Injectable, Injector, inject } from '@angular/core';
 import {
   NavigationEnd,
   NavigationError,
@@ -29,6 +29,7 @@ import {
 } from '@trinity/data-access/notifications';
 import {
   AppConfigService,
+  AppRestartService,
   DraftStoreService,
   RetiredDiagnosticLogCleanup,
   SESSION_LOCK_REQUIRED,
@@ -44,11 +45,13 @@ import type {
   CapabilityContext,
   CapabilityRecoveryOutcome,
 } from '@trinity/runtime/projection';
+import { signalChanges } from '@trinity/util/ui';
 import {
   Observable,
   Subject,
   TimeoutError,
   EMPTY,
+  NEVER,
   catchError,
   concat,
   defaultIfEmpty,
@@ -107,6 +110,8 @@ const navigationFailed = {
 @Injectable({ providedIn: 'root' })
 export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapter {
   private readonly applicationRef = inject(ApplicationRef);
+  private readonly injector = inject(Injector);
+  private readonly appRestart = inject(AppRestartService);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly host = inject(HostCapabilitiesService);
@@ -488,6 +493,11 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
         });
       case 'reset-installation':
         return this.accounts.resetInstallation().pipe(
+          // `restartAfterErase` replaces this document. Resuming startup here instead would keep
+          // what services read before the erase, an App lock with no PIN among it.
+          switchMap((outcome) =>
+            outcome.kind === 'ready' ? NEVER : of(outcome),
+          ),
           map((outcome): ApplicationRecoveryAdapterOutcome => {
             if (outcome.kind === 'transition-in-progress') {
               return { kind: 'unavailable', reason: 'transition-in-progress' };
@@ -502,15 +512,11 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
                 },
               };
             }
-            if (outcome.kind === 'partial-cleanup') {
-              return {
-                kind: 'unavailable',
-                reason: 'partial-cleanup',
-                cleanup: { issues: outcome.issues },
-              };
-            }
-            this.accountRecoveryId = null;
-            return { kind: 'ready' };
+            return {
+              kind: 'unavailable',
+              reason: 'partial-cleanup',
+              cleanup: { issues: outcome.issues },
+            };
           }),
           catchError(() =>
             of({ kind: 'unavailable', reason: 'recovery-failed' } as const),
@@ -529,6 +535,21 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
       // Here, not with the session's lifetimes: those start after account restoration has
       // started the clients syncing, and a catch-up batch landing first would be lost.
       this.mentionIndex.run(),
+      this.restartAfterErase(),
+    );
+  }
+
+  /** Whoever asked for the erase: one that outlives their wait must still end in a restart. */
+  private restartAfterErase(): Observable<never> {
+    return signalChanges(() => this.accounts.lifecycle(), this.injector).pipe(
+      filter(
+        (state) =>
+          state.phase === 'settled' &&
+          state.operation === 'resetting-installation' &&
+          state.outcome.kind === 'ready',
+      ),
+      tap(() => this.appRestart.restart()),
+      ignoreElements(),
     );
   }
 
