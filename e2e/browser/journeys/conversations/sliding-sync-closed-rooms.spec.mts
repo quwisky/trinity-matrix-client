@@ -12,7 +12,7 @@ import {
 } from '../../support/sliding-sync-journey.mts';
 
 // What a room that is not open still has to deliver on "Faster sync (sliding sync)": only the
-// state a request names arrives, so its call members must arrive without it being opened.
+// state a request names arrives, so its call members and image packs must arrive without it being opened.
 test.describe('Sliding sync, rooms that are not open', () => {
   test.skip(!session.available, 'needs a Matrix homeserver');
 
@@ -108,5 +108,53 @@ test.describe('Sliding sync, rooms that are not open', () => {
         .locator('.channel-row', { hasText: callRoom.name })
         .getByTestId('room-call'),
     ).toBeVisible({ timeout: 30_000 });
+  });
+
+  test('offers stickers added from a room that was never opened', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    await skipUnlessAdvertised(request);
+    const { user, pass, me, rooms } = await registerWithRooms(
+      request,
+      'packs',
+      2,
+    );
+    const [packRoom, chatRoom] = rooms;
+    await sendWithRetry('publish pack', () =>
+      request.put(`${roomApi(packRoom.roomId)}/state/m.room.image_pack/fun`, {
+        headers: me.headers,
+        data: {
+          pack: { display_name: 'Fun pack', usage: ['sticker'] },
+          images: { party: { url: 'mxc://localhost/party' } },
+        },
+      }),
+    );
+    const setAddedPacks = (added: object) =>
+      sendWithRetry('set added packs', () =>
+        request.put(
+          `${hs}/_matrix/client/v3/user/${encodeURIComponent(me.userId)}/account_data/m.image_pack.rooms`,
+          { headers: me.headers, data: { rooms: added } },
+        ),
+      );
+    await setAddedPacks({ [packRoom.roomId]: { fun: {} } });
+
+    await signIn(page, user, pass);
+    await expectRooms(page, [packRoom.name, chatRoom.name], 30_000);
+    await channel(page, chatRoom.name).click();
+    await page.getByTestId('composer-expressions').click();
+    const stickers = page.getByTestId('expression-tab-sticker');
+    await expect(stickers).toBeVisible({ timeout: 30_000 });
+    await stickers.click();
+    await expect(
+      page.getByTestId('sticker-pack').filter({ hasText: 'Fun pack' }),
+    ).toBeVisible();
+
+    // Another device removes the pack while this one runs.
+    await setAddedPacks({});
+    await expect(page.getByTestId('sticker-pack')).toHaveCount(0, {
+      timeout: 30_000,
+    });
   });
 });

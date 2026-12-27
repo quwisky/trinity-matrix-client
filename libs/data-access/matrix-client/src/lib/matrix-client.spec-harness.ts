@@ -73,6 +73,7 @@ export function fakeClient(baseUrl = 'https://hs.example') {
     getCrypto: vi.fn().mockReturnValue(undefined),
     getRooms: vi.fn().mockReturnValue([]),
     getUserId: vi.fn().mockReturnValue(null),
+    getAccountData: vi.fn(),
   };
 }
 

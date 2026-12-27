@@ -414,6 +414,57 @@ describe('MatrixClientService', () => {
         expect(resend).not.toHaveBeenCalled();
       });
 
+      it("keeps each account's image-pack rooms loaded while the open room changes", async () => {
+        const a = fakeClient();
+        const b = fakeClient();
+        const accounts = [
+          { client: a, packRoom: '!packs-a:hs' },
+          { client: b, packRoom: '!packs-b:hs' },
+        ];
+        for (const { client, packRoom } of accounts) {
+          client.getVersions.mockResolvedValue(advertised as never);
+          Object.assign(client, {
+            getRoom: vi
+              .fn()
+              .mockReturnValue({ ...room, getMyMembership: () => 'join' }),
+            getAccountData: () => ({
+              getContent: () => ({ rooms: { [packRoom]: { '': {} } } }),
+            }),
+          });
+        }
+        const { svc } = setup(a, b);
+        TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+        await firstValueFrom(startAccount(svc, SESSION));
+        await firstValueFrom(startAccount(svc, SESSION_B));
+        for (const { client } of accounts) {
+          for (const [event, listener] of client.on.mock.calls) {
+            if (event !== ClientEvent.AccountData) continue;
+            (listener as (e: unknown) => void)({
+              getType: () => 'm.image_pack.rooms',
+              getContent: () => ({}),
+            });
+          }
+        }
+        const roomsOf = (userId: string) =>
+          svc.slidingSyncFor(userId)?.getRoomSubscriptions();
+        svc.setActive(SESSION.userId);
+        svc.focusRoom('!a:hs');
+        svc.setActive(SESSION_B.userId);
+
+        svc.focusRoom('!b:hs');
+
+        expect(roomsOf(SESSION.userId)).toEqual(new Set(['!packs-a:hs']));
+        expect(roomsOf(SESSION_B.userId)).toEqual(
+          new Set(['!packs-b:hs', '!b:hs']),
+        );
+        const resend = vi.spyOn(
+          svc.slidingSyncFor(SESSION.userId) as SlidingSync,
+          'resend',
+        );
+        svc.focusRoom('!c:hs');
+        expect(resend).not.toHaveBeenCalled();
+      });
+
       it('does nothing on a classic account', async () => {
         const { client, svc } = startWith(false, advertised);
         Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
