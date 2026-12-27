@@ -571,9 +571,9 @@
         "mismatch": "A PIN-kódok nem egyeznek.",
         "canRetry": "Most újra próbálkozhatsz.",
         "wrongRetry": "Ez a PIN-kód nem jó. Próbáld újra.",
-        "wrongWait": "Ez a PIN-kód nem jó. Próbáld újra ennyi idő múlva: {wait}.",
+        "wrongWait": "{unit, select, second {Ez a PIN-kód nem jó. Próbáld újra {count} másodperc múlva.} minute {Ez a PIN-kód nem jó. Próbáld újra {count} perc múlva.} other {Ez a PIN-kód nem jó. Próbáld újra {count} óra múlva.}}",
         "tooManyRetry": "Túl sok hibás PIN-kód. Próbáld újra.",
-        "tooManyWait": "Túl sok hibás PIN-kód. Próbáld újra ennyi idő múlva: {wait}.",
+        "tooManyWait": "{unit, select, second {Túl sok hibás PIN-kód. Próbáld újra {count} másodperc múlva.} minute {Túl sok hibás PIN-kód. Próbáld újra {count} perc múlva.} other {Túl sok hibás PIN-kód. Próbáld újra {count} óra múlva.}}",
         "unreadableRetry": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra."
       }
     }

@@ -571,9 +571,9 @@
         "mismatch": "The PINs don’t match.",
         "canRetry": "You can try again now.",
         "wrongRetry": "That PIN isn’t right. Try again.",
-        "wrongWait": "That PIN isn’t right. Try again in {wait}.",
+        "wrongWait": "{unit, select, second {{count, plural, one {That PIN isn’t right. Try again in # second.} other {That PIN isn’t right. Try again in # seconds.}}} minute {{count, plural, one {That PIN isn’t right. Try again in # minute.} other {That PIN isn’t right. Try again in # minutes.}}} other {{count, plural, one {That PIN isn’t right. Try again in # hour.} other {That PIN isn’t right. Try again in # hours.}}}}",
         "tooManyRetry": "Too many wrong PINs. Try again.",
-        "tooManyWait": "Too many wrong PINs. Try again in {wait}.",
+        "tooManyWait": "{unit, select, second {{count, plural, one {Too many wrong PINs. Try again in # second.} other {Too many wrong PINs. Try again in # seconds.}}} minute {{count, plural, one {Too many wrong PINs. Try again in # minute.} other {Too many wrong PINs. Try again in # minutes.}}} other {{count, plural, one {Too many wrong PINs. Try again in # hour.} other {Too many wrong PINs. Try again in # hours.}}}}",
         "unreadableRetry": "{appName} can’t read your PIN right now. Try again."
       }
     }
