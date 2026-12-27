@@ -474,7 +474,11 @@ export function mapStatus(
   event: MatrixEvent,
 ): 'sending' | 'waiting' | 'failed' | null {
   const { status } = event;
-  if (status === EventStatus.SENDING || status === EventStatus.QUEUED) {
+  if (
+    status === EventStatus.ENCRYPTING ||
+    status === EventStatus.SENDING ||
+    status === EventStatus.QUEUED
+  ) {
     return 'sending';
   }
   if (status === EventStatus.NOT_SENT) {

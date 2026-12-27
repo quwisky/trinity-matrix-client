@@ -931,6 +931,15 @@ describe('mapStatus', () => {
     expect(mapStatus(notSent(new ConnectionError('offline')))).toBe('waiting');
   });
 
+  it.each([EventStatus.ENCRYPTING, EventStatus.QUEUED, EventStatus.SENDING])(
+    'is sending for an echo that is %s',
+    (status) => {
+      const event = notSent(null);
+      event.status = status;
+      expect(mapStatus(event)).toBe('sending');
+    },
+  );
+
   it('is failed for every other NOT_SENT echo', () => {
     expect(mapStatus(notSent(new Error('refused')))).toBe('failed');
   });
