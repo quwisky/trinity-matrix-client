@@ -1128,7 +1128,7 @@ describe('SessionStorageService', () => {
     await firstValueFrom(save(svc, ALICE));
     await firstValueFrom(save(svc, BOB));
     const { accounts } = await firstValueFrom(svc.snapshot());
-    const tag = pushTag(accounts[1]);
+    const tag = pushTag(accounts[1]) ?? null;
     const find = (value: string | null) =>
       firstValueFrom(svc.accountTagged(value));
 
@@ -1139,7 +1139,18 @@ describe('SessionStorageService', () => {
     await firstValueFrom(svc.markRemoving('@bob:other'));
     expect(await find(tag)).toBeNull();
     prefs.set('matrix.accounts', '{');
-    expect(await find(pushTag(accounts[0]))).toBeNull();
+    expect(await find(pushTag(accounts[0]) ?? null)).toBeNull();
+  });
+
+  it('finds no account by its user ID when its session has no tag', async () => {
+    const { svc } = setup();
+    await firstValueFrom(save(svc, ALICE));
+    const stored = prefs.get('matrix.accounts') ?? '';
+    prefs.set('matrix.accounts', stored.replace(/,?"lineage":"[^"]*"/, ''));
+
+    const { accounts } = await firstValueFrom(svc.snapshot());
+    expect(accounts[0].lineage).toBeUndefined();
+    expect(await firstValueFrom(svc.accountTagged('@alice:hs'))).toBeNull();
   });
 
   it('snapshots the secret-free Account inventory with its Active Account pointer', async () => {

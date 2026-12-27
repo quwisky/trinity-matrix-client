@@ -189,7 +189,7 @@ interface AccountClient {
   /** `deviceId` where crypto is native. */
   readonly nativeDevice: string | undefined;
   /** See {@link pushTag}. */
-  readonly pushTag: string;
+  readonly pushTag: string | undefined;
   /** The sliding sync this client runs on, or null on classic sync. */
   readonly slidingSync: SlidingSync | null;
   /** The account's persistent sync store, retained so its IndexedDB can be closed. */

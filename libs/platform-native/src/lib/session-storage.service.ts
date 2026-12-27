@@ -53,16 +53,13 @@ export function removalBegan({ removing, lineage }: AccountRecord): boolean {
 }
 
 /**
- * What stands for the account in its pushes, instead of its user ID.
- *
- * shortcut: a web session saved before lineages existed uses its user ID, until the
- * account signs in again.
+ * What stands for the account in its pushes, instead of its user ID. A web session saved
+ * before lineages existed has none until the account signs in again: its pushes only open the app.
  */
 export function pushTag({
-  userId,
   lineage,
-}: Pick<MatrixSession, 'userId' | 'lineage'>): string {
-  return lineage ?? userId;
+}: Pick<MatrixSession, 'lineage'>): string | undefined {
+  return lineage;
 }
 
 /** A new-account flow attempted to claim an MXID already owned by local state. */
