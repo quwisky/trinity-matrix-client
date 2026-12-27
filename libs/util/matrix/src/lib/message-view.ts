@@ -267,6 +267,8 @@ export function replyPreview(
   let raw = '';
   if (redacted) {
     raw = '(message deleted)';
+  } else if (target.isDecryptionFailure()) {
+    raw = UNDECRYPTABLE_BODY;
   } else if (!state) {
     raw = spoilerSafeText(contentOf(target), spoiler);
   }

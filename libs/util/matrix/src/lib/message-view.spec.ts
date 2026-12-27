@@ -10,6 +10,7 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import {
+  UNDECRYPTABLE_BODY,
   collectMessageSenders,
   isDisplayableMessage,
   mapStatus,
@@ -804,6 +805,7 @@ describe('replyPreview', () => {
       encryptedAt?: number;
       body?: unknown;
       formatted_body?: string;
+      undecryptable?: boolean;
     } = {},
   ) => {
     const quoted = {
@@ -816,6 +818,7 @@ describe('replyPreview', () => {
       }),
       getTs: () => over.ts ?? 200,
       isRedacted: () => over.redacted ?? false,
+      isDecryptionFailure: () => over.undecryptable ?? false,
       isEncrypted: () => over.encrypted ?? false,
       isState: () => over.state ?? false,
       replacingEvent: () => null,
@@ -877,6 +880,15 @@ describe('replyPreview', () => {
     expect(
       replyPreview(roomWith({ redacted: true }), '$t', true),
     ).toMatchObject({ body: '(message deleted)', mark: null });
+  });
+
+  it('says that a quoted message cannot be decrypted, not the SDK placeholder', () => {
+    const room = roomWith({
+      encrypted: true,
+      undecryptable: true,
+      body: '** Unable to decrypt: DecryptionError: no key **',
+    });
+    expect(replyPreview(room, '$t', true)?.body).toBe(UNDECRYPTABLE_BODY);
   });
 
   it('quotes no text from a state event, which is never shown as a message', () => {
