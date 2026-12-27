@@ -3,6 +3,8 @@ const CALL_MEMBER_TYPE = 'org.matrix.msc3401.call.member';
 const RTC_MEMBER_TYPE = 'm.rtc.member';
 const CALL_APPLICATION = 'm.call';
 const CALL_SLOT = `${CALL_APPLICATION}#ROOM`;
+/** matrix-js-sdk's `DEFAULT_EXPIRE_DURATION`. */
+const DEFAULT_MEMBERSHIP_LIFETIME_MS = 4 * 60 * 60 * 1000;
 
 /** The fields of a membership event that decide whether a call member is live. */
 export interface CallMemberEvent {
@@ -66,6 +68,40 @@ function rtcMemberDevice(event: CallMemberEvent): string | null {
 }
 
 /**
+ * The device and expiry of a joined `call.member` state event of the room's call, else `null`.
+ * Follows matrix-js-sdk's `checkSessionsMembershipData` and `getAbsoluteExpiry`. The formats of
+ * older clients (`m.calls` and `memberships` lists) fail it: a room's state keeps them for ever.
+ */
+function stateMember(
+  event: CallMemberEvent,
+): { deviceId: string; expiresTs: number } | null {
+  const content: unknown = event.content;
+  if (!isRecord(content)) return null;
+  const {
+    application,
+    call_id: callId,
+    device_id: deviceId,
+    focus_active: focus,
+    created_ts: createdTs = event.origin_server_ts,
+    expires,
+  } = content;
+  // State events name the room's call with an empty id.
+  if (
+    application !== CALL_APPLICATION ||
+    (callId !== '' && callId !== 'ROOM')
+  ) {
+    return null;
+  }
+  if (!isRecord(focus) || typeof focus['type'] !== 'string') return null;
+  if (typeof deviceId !== 'string' || typeof createdTs !== 'number') {
+    return null;
+  }
+  const lifetimeMs =
+    typeof expires === 'number' ? expires : DEFAULT_MEMBERSHIP_LIFETIME_MS;
+  return { deviceId, expiresTs: createdTs + lifetimeMs };
+}
+
+/**
  * Live participants of a call and the earliest expiry, from its `call.member` state events
  * and its sticky `rtc.member` events. Sticky members carry no expiry: the SDK drops an
  * expired one from the room's sticky events.
@@ -91,33 +127,11 @@ export function callParticipants(
     if (event.state_key !== undefined && stickyKeys.has(event.state_key)) {
       continue;
     }
-    const content: unknown = event.content;
-    if (typeof content !== 'object' || content === null) continue;
-    const fields = content as Record<string, unknown>;
-    if (Object.keys(fields).length === 0) continue;
-    const memberships = fields['memberships'];
-    if (Array.isArray(memberships)) {
-      count += memberships.length;
-      continue;
-    }
-    if (
-      typeof fields['device_id'] === 'string' &&
-      stickyDevices.has(`${event.sender} ${fields['device_id']}`)
-    ) {
-      continue;
-    }
-    const expiresTs =
-      typeof fields['expires_ts'] === 'number'
-        ? fields['expires_ts']
-        : typeof fields['expires'] === 'number'
-          ? event.origin_server_ts + fields['expires']
-          : undefined;
-    if (expiresTs !== undefined && expiresTs < nowMs) continue;
+    const member = stateMember(event);
+    if (member === null || member.expiresTs < nowMs) continue;
+    if (stickyDevices.has(`${event.sender} ${member.deviceId}`)) continue;
     count++;
-    if (expiresTs !== undefined) {
-      nextExpiryMs =
-        nextExpiryMs === null ? expiresTs : Math.min(nextExpiryMs, expiresTs);
-    }
+    nextExpiryMs = Math.min(nextExpiryMs ?? Infinity, member.expiresTs);
   }
   return { count, nextExpiryMs };
 }

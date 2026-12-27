@@ -85,14 +85,8 @@ function deviceOf(value: unknown): unknown {
 }
 
 function isOwnDevice(event: RawCallEvent, transport: CallTransport): boolean {
-  if (event.sender !== transport.userId) return false;
-  const memberships = event.content['memberships'];
   return (
-    deviceOf(event.content) === transport.deviceId ||
-    // The legacy format lists every device of the user in one event.
-    (Array.isArray(memberships) &&
-      memberships.some(
-        (membership: unknown) => deviceOf(membership) === transport.deviceId,
-      ))
+    event.sender === transport.userId &&
+    deviceOf(event.content) === transport.deviceId
   );
 }

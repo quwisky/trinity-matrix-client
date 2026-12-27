@@ -23,6 +23,12 @@ describe('callIntent', () => {
 });
 
 describe('hasOngoingCall', () => {
+  const joined = {
+    application: 'm.call',
+    call_id: '',
+    device_id: 'A',
+    focus_active: { type: 'livekit' },
+  };
   const member = (
     content: Record<string, unknown>,
     ts = 1000,
@@ -43,20 +49,19 @@ describe('hasOngoingCall', () => {
     expect(hasOngoingCall([member({}), member({})], 5000)).toBe(false);
   });
 
-  it('is true for a member without expiry', () => {
-    expect(hasOngoingCall([member({ application: 'm.call' })], 5000)).toBe(
+  it('is true for a member until its lifetime has passed', () => {
+    expect(hasOngoingCall([member({ ...joined, expires: 4000 })], 5000)).toBe(
       true,
+    );
+    expect(hasOngoingCall([member({ ...joined, expires: 3999 })], 5000)).toBe(
+      false,
     );
   });
 
-  it('is false once expires_ts has passed', () => {
-    expect(hasOngoingCall([member({ expires_ts: 4000 })], 5000)).toBe(false);
-    expect(hasOngoingCall([member({ expires_ts: 6000 })], 5000)).toBe(true);
-  });
-
-  it('is false once origin_server_ts + expires has passed', () => {
-    expect(hasOngoingCall([member({ expires: 3000 }, 1000)], 5000)).toBe(false);
-    expect(hasOngoingCall([member({ expires: 5000 }, 1000)], 5000)).toBe(true);
+  it('is false for what an older client left behind', () => {
+    expect(hasOngoingCall([member({ memberships: [joined] })], 5000)).toBe(
+      false,
+    );
   });
 
   it('treats malformed content as not ongoing', () => {
@@ -64,26 +69,9 @@ describe('hasOngoingCall', () => {
     expect(hasOngoingCall([bad], 5000)).toBe(false);
   });
 
-  it('ignores non-numeric expiry fields', () => {
-    expect(
-      hasOngoingCall([member({ expires_ts: '1', expires: 'x' })], 5000),
-    ).toBe(true);
-  });
-
-  it('reads the legacy memberships array', () => {
-    expect(hasOngoingCall([member({ memberships: [] })], 5000)).toBe(false);
-    expect(hasOngoingCall([member({ memberships: [{ a: 1 }] })], 5000)).toBe(
-      true,
-    );
-  });
-
-  it('keeps a member whose expiry equals now', () => {
-    expect(hasOngoingCall([member({ expires_ts: 5000 })], 5000)).toBe(true);
-  });
-
   it('ignores other event types', () => {
     expect(
-      hasOngoingCall([{ ...member({ a: 1 }), type: 'm.room.member' }], 5000),
+      hasOngoingCall([{ ...member(joined), type: 'm.room.member' }], 5000),
     ).toBe(false);
   });
 });
