@@ -1,12 +1,20 @@
 import { Injectable, inject } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
-import { filter, map, switchMap, type Observable } from 'rxjs';
+import {
+  catchError,
+  filter,
+  map,
+  of,
+  switchMap,
+  tap,
+  type Observable,
+} from 'rxjs';
 import { AppLockDialogGate } from './app-lock-dialog.gate';
 import {
   WorkspaceApplicationSurfaceService,
   WorkspaceNavigationService,
 } from '@trinity/application/workspace';
-import { TrnAlertService } from '@trinity/components/overlay';
+import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
 import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import type {
   NewDeviceSignIn,
@@ -24,6 +32,7 @@ import type {
 export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
   private readonly transloco = inject(TranslocoService);
   private readonly alert = inject(TrnAlertService);
+  private readonly toast = inject(TrnToastService);
   private readonly workspace = inject(WorkspaceNavigationService);
   private readonly surfaces = inject(WorkspaceApplicationSurfaceService);
   private readonly dialogGate = inject(AppLockDialogGate);
@@ -95,7 +104,17 @@ export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
     this.workspace
       .navigate({ kind: 'account', accountId: userId })
       .pipe(
-        filter((outcome) => outcome.kind === 'ready'),
+        map((outcome) => outcome.kind === 'ready'),
+        catchError(() => of(false)),
+        tap((switched) => {
+          if (!switched) {
+            this.toast.show(
+              this.transloco.translate('verificationWaiting.switchFailed'),
+              { duration: 4000, variant: 'danger' },
+            );
+          }
+        }),
+        filter(Boolean),
         switchMap(() =>
           this.surfaces.open({
             surface: { kind: 'settings', section: 'security' },

@@ -506,6 +506,7 @@
     "close": "Bezárás",
     "inRoom": "Hívás itt: {room}",
     "return": "Vissza",
+    "returnFailed": "Nem sikerült visszatérni a híváshoz. Próbáld újra.",
     "hangUp": "Hívás bontása",
     "joining": "Csatlakozás a híváshoz",
     "mute": "Mikrofon némítása",

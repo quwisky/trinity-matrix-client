@@ -72,6 +72,7 @@ export class TrinityHostNavigationAdapter {
     merge(
       this.runBackIntents().pipe(ignoreElements()),
       this.runNavigationGesturePolicy().pipe(ignoreElements()),
+      this.runFailedAddressSwitches().pipe(ignoreElements()),
     ),
   ).pipe(share());
 
@@ -282,6 +283,18 @@ export class TrinityHostNavigationAdapter {
       duration: 4000,
       variant: 'danger',
     });
+  }
+
+  /** A failed switch that browser Back or a link asked for has no caller to say so. */
+  private runFailedAddressSwitches(): Observable<void> {
+    return this.workspaceNavigation.addressSwitchFailed.pipe(
+      tap(() =>
+        this.toast.show(
+          this.transloco.translate('verificationWaiting.switchFailed'),
+          { duration: 4000, variant: 'danger' },
+        ),
+      ),
+    );
   }
 
   private runNavigationGesturePolicy(): Observable<void> {

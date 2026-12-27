@@ -1,4 +1,12 @@
-import { Observable, catchError, defer, from, of, switchMap } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  defer,
+  from,
+  of,
+  switchMap,
+  timeout,
+} from 'rxjs';
 import { trimTrailing } from '@trinity/util/matrix';
 import type {
   HomeserverCapabilities,
@@ -28,6 +36,9 @@ import type {
  * leaves the block spinning and the "Check again" button disabled indefinitely.
  */
 const TIMEOUT_MS = 8_000;
+
+/** The token to send in place of a refused one, or null when there is no other. */
+type RenewToken = (refused: string) => Promise<string | null>;
 
 /** `GET /_matrix/federation/v1/version` — what the server says it is running. */
 const FEDERATION_VERSION_PATH = '/_matrix/federation/v1/version';
@@ -117,6 +128,7 @@ function fetchFederationVersion(
 export function fetchSpecVersions(
   baseUrl: string,
   accessToken: string | null,
+  renewToken?: RenewToken,
 ): Observable<{
   versions: readonly string[];
   unstableFeatures: readonly string[];
@@ -125,7 +137,7 @@ export function fetchSpecVersions(
   if (!url) {
     return of(null);
   }
-  return getJson(url, accessToken).pipe(
+  return getJson(url, accessToken, renewToken).pipe(
     switchMap((body) => {
       const versions = readStringArray(body, 'versions');
       if (!versions) {
@@ -147,12 +159,13 @@ export function fetchSpecVersions(
 export function fetchCapabilities(
   baseUrl: string,
   accessToken: string | null,
+  renewToken?: RenewToken,
 ): Observable<HomeserverCapabilities | null> {
   const url = clientApiUrl(baseUrl, '/_matrix/client/v3/capabilities');
   if (!url || !accessToken) {
     return of(null);
   }
-  return getJson(url, accessToken).pipe(
+  return getJson(url, accessToken, renewToken).pipe(
     switchMap((body) => of(toCapabilities(body))),
   );
 }
@@ -170,8 +183,29 @@ export function fetchCapabilities(
  * federation hosts are named by data the *server* controls, so no cookie, no token and no
  * redirect may follow the request there. The bearer token is passed only by the two callers
  * that address the account's own base URL.
+ *
+ * A request refused for its token is sent once more when `renewToken` has another one.
  */
-function getJson(url: URL, accessToken?: string | null): Observable<unknown> {
+function getJson(
+  url: URL,
+  accessToken?: string | null,
+  renewToken?: RenewToken,
+): Observable<unknown> {
+  return sendGet(url, accessToken).pipe(
+    switchMap((res) =>
+      res.status === 401 && accessToken && renewToken
+        ? from(renewToken(accessToken)).pipe(
+            timeout(TIMEOUT_MS),
+            switchMap((next) => (next ? sendGet(url, next) : of(res))),
+          )
+        : of(res),
+    ),
+    switchMap((res) => (res.ok ? from(res.json()) : of(null))),
+    catchError(() => of(null)),
+  );
+}
+
+function sendGet(url: URL, accessToken?: string | null): Observable<Response> {
   return defer(() =>
     from(
       fetch(url, {
@@ -188,9 +222,6 @@ function getJson(url: URL, accessToken?: string | null): Observable<unknown> {
           : undefined,
       }),
     ),
-  ).pipe(
-    switchMap((res) => (res.ok ? from(res.json()) : of(null))),
-    catchError(() => of(null)),
   );
 }
 

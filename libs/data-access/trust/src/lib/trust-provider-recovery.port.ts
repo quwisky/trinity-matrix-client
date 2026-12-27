@@ -19,8 +19,13 @@ export function providerActionUrl(
   const action = actions.find((name) =>
     management.actionsSupported.includes(name),
   );
-  if (!action || !URL.canParse(management.url)) return null;
-  const url = new URL(management.url);
+  if (!action) return null;
+  let url: URL;
+  try {
+    url = new URL(management.url);
+  } catch {
+    return null;
+  }
   url.searchParams.set('action', action);
   for (const [name, value] of Object.entries(params)) {
     url.searchParams.set(name, value);

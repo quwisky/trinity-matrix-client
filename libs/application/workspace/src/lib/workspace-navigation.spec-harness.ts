@@ -50,7 +50,8 @@ export const BOB = '@bob:example.org';
 export const ROOM = '!room:example.org';
 
 export interface HarnessOptions {
-  readonly accountId?: string;
+  /** Null before the start has restored any Account. */
+  readonly accountId?: string | null;
   readonly routeAccountId?: string;
   readonly routeRoomId?: string;
   readonly routeView?: string;
@@ -78,7 +79,9 @@ export interface HarnessOptions {
 }
 
 export function harness(options: HarnessOptions = {}) {
-  const activeAccountId = signal<string | null>(options.accountId ?? ALICE);
+  const activeAccountId = signal<string | null>(
+    options.accountId === undefined ? ALICE : options.accountId,
+  );
   const paramMap = new BehaviorSubject<ParamMap>(
     convertToParamMap(
       options.routeRoomId

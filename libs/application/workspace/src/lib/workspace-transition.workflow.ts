@@ -1,4 +1,10 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import {
+  ErrorHandler,
+  Injectable,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   AccountRuntimeService,
   type AccountSwitchOutcome,
@@ -52,6 +58,7 @@ export class WorkspaceTransitionWorkflow {
   private readonly location = inject(WorkspaceLocationAdapter);
   private readonly accounts = inject(AccountRuntimeService);
   private readonly availability = inject(WorkspaceAvailability);
+  private readonly errors = inject(ErrorHandler);
   private readonly attempt = signal<WorkspaceAttempt | null>(null);
 
   /** Whether a transition is in flight; it owns the view until it settles. */
@@ -155,9 +162,25 @@ export class WorkspaceTransitionWorkflow {
         accountCommitStarted = true;
       },
     ).pipe(
-      switchMap((accountOutcome) => {
-        if (accountOutcome.kind !== 'ready') {
-          return this.restoreUrlIfNeeded(previous, routeProjectionStarted).pipe(
+      map((accountOutcome) => accountOutcome.kind === 'ready'),
+      catchError((error: unknown) => {
+        // An Account that became active before the error is not rolled back: Workspace
+        // follows it, and the address already names it.
+        if (
+          error instanceof WorkspaceNavigationRejected ||
+          this.accounts.activeAccountId() === requested.accountId
+        ) {
+          return throwError(() => error);
+        }
+        this.errors.handleError(error);
+        return of(false);
+      }),
+      switchMap((accountReady) => {
+        if (!accountReady) {
+          return this.restoreUrlIfNeeded(
+            previous,
+            routeProjectionStarted && this.addressNames(resolved.destination),
+          ).pipe(
             map((): WorkspaceOpenOutcome => ({
               kind: 'failed',
               destination: requested,
@@ -203,10 +226,7 @@ export class WorkspaceTransitionWorkflow {
       requested,
       source,
       () => accountCommitStarted || committed,
-      () =>
-        this.restoreUrlIfNeeded(previous, routeProjectionStarted).pipe(
-          catchError(() => of(false)),
-        ),
+      () => this.restoreUrlIfNeeded(previous, routeProjectionStarted),
       () => {
         if (this.attempt()?.outcome === outcome) this.attempt.set(null);
       },
@@ -232,21 +252,34 @@ export class WorkspaceTransitionWorkflow {
     });
   }
 
+  /** Whether the address is still `destination`: the person went nowhere else meanwhile. */
+  addressNames(destination: WorkspaceDestination): boolean {
+    const here = this.location.current(this.accounts.activeAccountId());
+    return (
+      !this.location.navigating() &&
+      here.kind === 'workspace' &&
+      here.parsed.destination !== null &&
+      sameWorkspaceDestination(here.parsed.destination, destination)
+    );
+  }
+
   private restoreUrlIfNeeded(
     previous: WorkspaceView,
-    routeProjectionStarted: boolean,
+    needed: boolean,
   ): Observable<boolean> {
-    if (!routeProjectionStarted || !previous.accountId) return of(true);
-    return this.location.project(
-      {
-        accountId: previous.accountId,
-        scope: previous.scope,
-        roomId: previous.roomId,
-        pane: previous.pane,
-        panel: previous.panel,
-      },
-      { history: 'replace' },
-    );
+    if (!needed || !previous.accountId) return of(true);
+    return this.location
+      .project(
+        {
+          accountId: previous.accountId,
+          scope: previous.scope,
+          roomId: previous.roomId,
+          pane: previous.pane,
+          panel: previous.panel,
+        },
+        { history: 'replace' },
+      )
+      .pipe(catchError(() => of(false)));
   }
 
   private resolveDestination(
