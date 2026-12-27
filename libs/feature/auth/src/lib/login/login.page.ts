@@ -380,13 +380,18 @@ export class LoginPage {
 
   /**
    * Try a re-auth that could not be read again: asked for, or on its own once back online,
-   * which leaves focus where the person has it.
+   * which leaves focus where the person has it, unless that is the retry button it removes.
    */
   retryReauth(asked: boolean): void {
     const reauth = this.reauthUserId();
     if (!reauth || !this.reauthRetryable() || this.busy()) return;
     if (this.removing() || this.erasing()) return;
-    this.loadReauth(reauth, asked ? () => this.focusAfterRetry() : undefined);
+    const moveFocus =
+      asked || this.reauthRetryButton()?.nativeElement.matches(':focus');
+    this.loadReauth(
+      reauth,
+      moveFocus ? () => this.focusAfterRetry() : undefined,
+    );
   }
 
   private focusAfterRetry(): void {

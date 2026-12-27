@@ -345,6 +345,38 @@ describe('LoginPage', () => {
       expect(cmp.error()).toBeNull();
     });
 
+    it('moves focus to the step when the connection returns while the retry has it', async () => {
+      const { fixture, connect } = await renderOffline();
+      tryAgain()!.focus();
+
+      connect();
+      window.dispatchEvent(new Event('online'));
+
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(document.activeElement?.textContent?.trim()).toBe(
+          'Sign in again to reconnect this account',
+        );
+      });
+    });
+
+    it('leaves focus elsewhere alone when the connection returns', async () => {
+      const { fixture, cmp, connect } = await renderOffline();
+      const elsewhere = document.body.appendChild(
+        document.createElement('button'),
+      );
+      elsewhere.focus();
+
+      connect();
+      window.dispatchEvent(new Event('online'));
+      await vi.waitFor(() => expect(cmp.passwordSupported()).toBe(true));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(elsewhere);
+      elsewhere.remove();
+    });
+
     it('offers no retry once the homeserver has answered', async () => {
       const { fixture, cmp } = await renderLogin(
         {
