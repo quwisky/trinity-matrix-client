@@ -1,10 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import {
+  EventTimeline,
   EventType,
+  MatrixEvent,
   MatrixEventEvent,
   RoomEvent,
   RoomStateEvent,
+  type IRoomEvent,
 } from 'matrix-js-sdk';
+import type { CryptoApi } from 'matrix-js-sdk/lib/crypto-api';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -13,6 +17,17 @@ import {
 } from './conversation-pins.controller';
 import type { ConversationPinPolicy } from './conversation-pins';
 import { fakeEmitter } from '@trinity/testing';
+import {
+  ALICE,
+  ME,
+  ROOM,
+  edit,
+  encrypted,
+  historyServer,
+  json,
+  settle,
+  type HistoryServer,
+} from './history.spec-harness';
 
 const KEY = {
   accountId: '@alice:example.org',
@@ -161,6 +176,61 @@ function setup({
 }
 
 afterEach(() => TestBed.resetTestingModule());
+
+describe('a pinned message fetched from the homeserver, read by the SDK', () => {
+  const PINNED_KEY = { accountId: ME, roomId: ROOM };
+
+  /** A room that pins `$pin`, an encrypted message its loaded history does not reach. */
+  async function pinned(s: HistoryServer) {
+    vi.spyOn(s.client, 'getCrypto').mockReturnValue({
+      isEncryptionEnabledInRoom: async () => true,
+      getEncryptionInfoForEvent: async () => null,
+    } as Partial<CryptoApi> as CryptoApi);
+    s.room
+      .getLiveTimeline()
+      .getState(EventTimeline.FORWARDS)
+      ?.setStateEvents([
+        new MatrixEvent({
+          event_id: '$pins',
+          room_id: ROOM,
+          type: EventType.RoomPinnedEvents,
+          state_key: '',
+          sender: ALICE,
+          content: { pinned: ['$pin'] },
+        }),
+      ]);
+    TestBed.configureTestingModule({ providers: [ConversationPinsController] });
+    const controller = TestBed.inject(ConversationPinsController);
+    controller.attach(PINNED_KEY, s.client);
+    await settled();
+    return () => controller.messages().map((m) => `${m.status}: ${m.body}`);
+  }
+
+  /** Long enough for the requests and decryptions of a fetched pin. */
+  async function settled(): Promise<void> {
+    for (let i = 0; i < 8; i++) await settle();
+    TestBed.tick();
+    await settle();
+  }
+
+  /** `$pin` as the homeserver returns it, with `latest` bundled as its newest edit. */
+  const answer = (latest?: IRoomEvent) => () =>
+    json({
+      ...encrypted('$pin', 5),
+      unsigned: latest ? { 'm.relations': { 'm.replace': latest } } : {},
+    });
+
+  it('shows the text of its latest encrypted edit', async () => {
+    const s = historyServer();
+    const latest = edit('$edit', 9, '$pin', 'the new text');
+    s.clear.set('$edit', latest.clear);
+    s.events.set('$pin', answer(latest.wire));
+
+    const shown = await pinned(s);
+
+    expect(shown()).toEqual(['loaded: the new text']);
+  });
+});
 
 describe('ConversationPinsController', () => {
   it('projects authoritative pinned state for one exact Conversation', () => {

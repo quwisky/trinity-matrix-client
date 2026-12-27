@@ -31,6 +31,7 @@ import {
   shieldChanges,
   shownContent,
 } from './shields';
+import { requestRoomEvent } from './conversation-text-sender.service';
 import type { ConversationKey } from './conversation-messages';
 import type {
   ConversationPinOperation,
@@ -388,17 +389,10 @@ export class ConversationPinsController implements ConversationPins {
     void (async () => {
       let result: PinFetch;
       try {
-        const raw = await client.fetchRoomEvent(roomId, id);
-        if (raw.room_id && raw.room_id !== roomId) {
-          result = { kind: 'missing' };
-        } else {
-          const event = client.getEventMapper({ decrypt: false })({
-            ...raw,
-            room_id: roomId,
-          });
-          if (event.isEncrypted()) await client.decryptEventIfNeeded(event);
-          result = { kind: 'loaded', event };
-        }
+        const event = await requestRoomEvent(client, roomId, id);
+        // An edit shows only once its shield is known; until then the text before it would.
+        if (event) await checkShields(client, [event]);
+        result = event ? { kind: 'loaded', event } : { kind: 'missing' };
       } catch (error) {
         // The server's "no" (not found / not allowed) is final; anything else is a failure
         // that the next invalidation retries.
