@@ -440,8 +440,13 @@ export class AccountLifecycleAdapter {
     attempt: AccountCleanupAttempt<AccountSignOutOutcome>,
     accountId: string,
   ): Observable<void> {
-    return this.lifecycle
-      .forgetVerifiedKeys(accountId)
+    return attempt
+      .capture(
+        this.lifecycle.forgetVerifiedKeys(accountId),
+        'preferences',
+        'retry-sign-out',
+        ACCOUNT_CLEANUP_STEP_BUDGET_MS.preferencesWipe,
+      )
       .pipe(
         concatMap(() =>
           attempt.capture(
