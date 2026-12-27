@@ -186,7 +186,7 @@ describe('createSlidingSync', () => {
     new SlidingSyncSdk(slidingSync, client, {}, { logger });
     void slidingSync.start();
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-    return { slidingSync, states };
+    return { slidingSync, states, request };
   }
 
   it('reports a lost connection, which carries no status', async () => {
@@ -196,6 +196,31 @@ describe('createSlidingSync', () => {
 
     await vi.waitFor(() => expect(states.at(-1)).toBe(SyncState.Reconnecting));
     slidingSync.stop();
+  });
+
+  it('asks for an answer at once after a failed request, so it says soon that it is back', async () => {
+    vi.useFakeTimers();
+    try {
+      let polls = 0;
+      const { slidingSync, states, request } = await statesAfter((signal) => {
+        polls += 1;
+        return polls === 1
+          ? Promise.reject(new ConnectionError('fetch failed'))
+          : new Promise((_, reject) =>
+              signal?.addEventListener('abort', () => reject(signal.reason)),
+            );
+      });
+      request.mockResolvedValueOnce(listReply('p2', 1));
+      await vi.advanceTimersByTimeAsync(5_000);
+      slidingSync.stop();
+
+      expect(request.mock.calls.map(([body]) => body.timeout)).toEqual([
+        0, 20_000, 0, 20_000,
+      ]);
+      expect(states.at(-1)).toBe(SyncState.Syncing);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not take a request it cancelled itself for a lost connection', async () => {

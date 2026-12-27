@@ -1,4 +1,9 @@
-import { EventType, SlidingSyncEvent, type MatrixClient } from 'matrix-js-sdk';
+import {
+  EventType,
+  SlidingSyncEvent,
+  type MatrixClient,
+  type MatrixError,
+} from 'matrix-js-sdk';
 import { POLICY_RULE_EVENT_TYPES } from '@trinity/util/matrix';
 import {
   MSC3575_STATE_KEY_LAZY,
@@ -73,17 +78,35 @@ export function nextRoomRange(
 
 /**
  * The SDK's loop reports only a failure that has an HTTP status, so without this a lost
- * connection would leave the client's sync state at `SYNCING`.
+ * connection would leave the client's sync state at `SYNCING`. Only an answer clears that state,
+ * so after a failure each request asks for one at once instead of a long poll.
  */
 function reportingLostConnection(
   client: MatrixClient,
   report: (error: Error) => void,
 ): MatrixClient {
-  const request: MatrixClient['slidingSync'] = (body, proxyUrl, signal) =>
-    client.slidingSync(body, proxyUrl, signal).catch((error) => {
-      if (!signal?.aborted && !error.httpStatus) report(error);
+  let failed = false;
+  const request: MatrixClient['slidingSync'] = async (
+    body,
+    proxyUrl,
+    signal,
+  ) => {
+    try {
+      const response = await client.slidingSync(
+        failed ? { ...body, timeout: 0 } : body,
+        proxyUrl,
+        signal,
+      );
+      failed = false;
+      return response;
+    } catch (error) {
+      if (!signal?.aborted) {
+        failed = true;
+        if (!(error as MatrixError).httpStatus) report(error as Error);
+      }
       throw error;
-    });
+    }
+  };
   // The loop calls nothing else on its client.
   return { slidingSync: request } as MatrixClient;
 }
