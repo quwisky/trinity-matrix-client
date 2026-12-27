@@ -6,8 +6,8 @@ import type {
 } from 'matrix-js-sdk';
 import type { MSC3575RoomData } from 'matrix-js-sdk/lib/sliding-sync';
 
-/** Raise it when a resumed sync would lack something older snapshots never asked for. */
-export const SNAPSHOT_SCHEMA_VERSION = 2;
+/** Raise it when a resumed sync would lack or misplace something from older snapshots. */
+export const SNAPSHOT_SCHEMA_VERSION = 3;
 export const TAIL_SOFT_CAP = 50;
 
 export interface SnapshotChunk {
