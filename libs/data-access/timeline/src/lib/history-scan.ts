@@ -459,7 +459,7 @@ export class HistoryScan {
     this.addNow([event], edit);
   };
 
-  // A redaction of this person's own is here before the server has it.
+  // Not a redaction: this has the person's own before the server accepts it, see `onSyncEvent`.
   private readonly onTimeline = (
     event: MatrixEvent,
     _room: Room | undefined,
@@ -467,11 +467,9 @@ export class HistoryScan {
     _removed: boolean,
     data: IRoomTimelineData,
   ): void => {
-    const redacted = redactionTarget(event);
-    if (redacted) this.forget(redacted);
     // Threads re-emit here too; their timelines also take in old replies as live.
     if (
-      !redacted &&
+      !event.isRedaction() &&
       !toStartOfTimeline &&
       data.liveEvent &&
       data.timeline.getTimelineSet() === this.room.getUnfilteredTimelineSet()

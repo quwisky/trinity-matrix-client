@@ -665,6 +665,28 @@ describe('HistoryScan', () => {
         expect(bodies(resumed)).toEqual(['corrected', 'secret $m1']);
       });
 
+      it('keeps a message whose deletion the server refuses', async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+        const echo = new MatrixEvent({
+          event_id: '~local',
+          room_id: ROOM,
+          type: 'm.room.redaction',
+          sender: ME,
+          origin_server_ts: 60,
+          redacts: '$m2',
+          content: {},
+        } as IRoomEvent);
+        echo.setStatus(EventStatus.SENDING);
+        s.room.addPendingEvent(echo, 'txn');
+        await settle();
+
+        s.room.updatePendingEvent(echo, EventStatus.NOT_SENT);
+        s.room.updatePendingEvent(echo, EventStatus.CANCELLED);
+
+        expect(ids(scan)).toEqual(['$m2', '$m1']);
+      });
+
       it.each([
         [
           'the live timeline holds',
