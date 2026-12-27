@@ -848,6 +848,9 @@ describe('mentions in content builders', () => {
       ['`x`', '`x`'],
       ['[x](https://x.test)', '[x](https://x.test)'],
       ['www.x.org', 'www.x.org'],
+      ['M*A*S*H\uE221', 'M*A*S*H\uE221'],
+      ['[x](https://x.test)\uE221', '[x](https://x.test)\uE221'],
+      ['\uE280_x_\uE280\uE27E', '\uE280_x_\uE280\uE27E'],
       ['<b>x</b>&amp;', '&lt;b&gt;x&lt;/b&gt;&amp;amp;'],
     ])('is shown whole in its pill: %s', (name, html) => {
       const content = rendered(`**hi** @${name} *there*`, named(name));
@@ -873,6 +876,12 @@ describe('mentions in content builders', () => {
       expect(
         rendered('*@M*A*S*H* and @M*A*S*H', named('M*A*S*H'))['formatted_body'],
       ).toBe(`<p><em>${pill('@M*A*S*H')}</em> and @M*A*S*H</p>\n`);
+    });
+
+    it('changes no private-use character of the text around it', () => {
+      const text = '\uE221 \uE280\uE22A https://hs.test/\uE221\uE280 @_x_';
+      const { html } = renderMarkdown(text, undefined, [named('_x_')]);
+      expect(html).toBe(renderMarkdown(text.replace('_x_', '\\_x\\_')).html);
     });
 
     it('changes nothing in code or in an address', () => {

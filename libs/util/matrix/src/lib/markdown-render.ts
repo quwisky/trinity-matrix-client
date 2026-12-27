@@ -135,27 +135,41 @@ function restoreSpaceRuns(html: string, runs: readonly number[]): string {
 /**
  * A mentioned name's punctuation, as private-use characters that marked reads as letters: each
  * ASCII character moved up by {@link NAME_SHIELD}. Backslashes would not do, as code and
- * addresses keep them.
+ * addresses keep them. The message's own characters of that range get {@link OWN_CHAR} before
+ * them, so they are told apart.
  */
 const NAME_SHIELD = 0xe200;
-/** A shielded character, or the same one percent-encoded in an address. */
+const OWN_CHAR = '\uE280';
+/** A shielded or own character, as it is or percent-encoded in an address. */
 const SHIELDED_NAME_CHAR =
-  /[\uE221-\uE27E]|%EE%88%[AB][0-9A-F]|%EE%89%[89AB][0-9A-F]/g;
+  /(\uE280|%EE%8A%80)?([\uE221-\uE280]|%EE%88%[AB][0-9A-F]|%EE%89%[89AB][0-9A-F]|%EE%8A%80)/g;
 
 function shieldNames(text: string, mentions: readonly Mention[]): string {
-  if (/[\uE221-\uE27E]/.test(text)) return text;
-  return replaceNamePunctuation(text, mentions, (char) =>
-    String.fromCharCode(char.charCodeAt(0) + NAME_SHIELD),
+  if (!mentions.length) return text;
+  const markOwn = (value: string) =>
+    value.replace(/[\uE221-\uE280]/g, `${OWN_CHAR}$&`);
+  return replaceNamePunctuation(
+    markOwn(text),
+    mentions.map((mention) => ({
+      ...mention,
+      display: markOwn(mention.display),
+    })),
+    (char) => String.fromCharCode(char.charCodeAt(0) + NAME_SHIELD),
   );
 }
 
 function restoreNames(html: string): string {
-  return html.replace(SHIELDED_NAME_CHAR, (found) => {
-    const isEncoded = found.startsWith('%');
-    const shielded = isEncoded ? decodeURIComponent(found) : found;
-    const char = String.fromCharCode(shielded.charCodeAt(0) - NAME_SHIELD);
-    return isEncoded ? encodeURI(char) : escapeHtml(char);
-  });
+  return html.replace(
+    SHIELDED_NAME_CHAR,
+    (_, own: string | undefined, found: string) => {
+      if (own) return found;
+      const isEncoded = found.startsWith('%');
+      const shielded = isEncoded ? decodeURIComponent(found) : found;
+      if (shielded > '\uE27E') return found;
+      const char = String.fromCharCode(shielded.charCodeAt(0) - NAME_SHIELD);
+      return isEncoded ? encodeURI(char) : escapeHtml(char);
+    },
+  );
 }
 
 /** A `:shortcode:` candidate; the closing colon is a lookahead, so it may also open the next. */
