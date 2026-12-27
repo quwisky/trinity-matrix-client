@@ -6,7 +6,6 @@
  */
 import * as fs from 'node:fs';
 import { uptime } from 'node:os';
-import * as path from 'node:path';
 import type { SafeStorage } from 'electron';
 import {
   attemptAllowed,
@@ -21,7 +20,11 @@ import {
   type PinRecord,
   type ScryptParams,
 } from './app-lock-pin';
-import { atomicWriteFile, secureStorageUsable } from './secure-store';
+import {
+  atomicWriteFile,
+  secureStorageUsable,
+  tempFilesOf,
+} from './secure-store';
 
 /** The verifier record's file in `userData`; main-only, never in the secure-store map. */
 export const PIN_FILE_NAME = 'app-lock.bin';
@@ -36,27 +39,16 @@ export interface PinFileIo {
   remove(path: string): void;
 }
 
-/** `atomicWriteFile`'s temp names for `file`: `<file>.<pid>.<ms>.tmp`. */
-function isTempOf(file: string, name: string): boolean {
-  const base = path.basename(file);
-  return (
-    name.startsWith(base) && /^\.\d+\.\d+\.tmp$/.test(name.slice(base.length))
-  );
-}
-
 function removeRecord(file: string): void {
   fs.rmSync(file, { force: true });
-  const dir = path.dirname(file);
-  let names: string[];
+  let temps: string[];
   try {
-    names = fs.readdirSync(dir);
+    temps = tempFilesOf(file);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw error;
   }
-  for (const name of names) {
-    if (isTempOf(file, name)) fs.rmSync(path.join(dir, name), { force: true });
-  }
+  for (const temp of temps) fs.rmSync(temp, { force: true });
 }
 
 const defaultIo: PinFileIo = {

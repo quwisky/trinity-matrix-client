@@ -218,3 +218,78 @@ describe('message links that leave Trinity', () => {
     expect(outgoing).not.toContain('rel=');
   });
 });
+
+describe('the address of a link', () => {
+  const title = (html: string): string | null =>
+    firstLink(sanitizeMatrixHtml(html)).getAttribute('title');
+
+  it('is its tooltip when its text says something else', () => {
+    expect(title('<a href="https://example.org/a">the docs</a>')).toBe(
+      'https://example.org/a',
+    );
+    expect(
+      title('<a href="https://example.org/a">https://other.example/</a>'),
+    ).toBe('https://example.org/a');
+  });
+
+  it('leaves out a name written before the host', () => {
+    expect(
+      title('<a href="https://other.example@example.org/a">the docs</a>'),
+    ).toBe('https://example.org/a');
+  });
+
+  it("replaces the sender's own tooltip", () => {
+    expect(
+      title('<a href="https://example.org/a" title="other">the docs</a>'),
+    ).toBe('https://example.org/a');
+  });
+
+  it('is not covered by the tooltip of a picture in it', () => {
+    const link = firstLink(
+      sanitizeMatrixHtml(
+        '<a href="https://example.org/a"><img src="mxc://a/b" title="other"></a>',
+      ),
+    );
+
+    expect(link.getAttribute('title')).toBe('https://example.org/a');
+    expect(link.querySelector('img')?.hasAttribute('title')).toBe(false);
+  });
+
+  it.each([
+    ['ftp://other.example@example.org/a', 'ftp://example.org/a'],
+    ['mailto:a@example.org?subject=x', 'mailto:a@example.org?subject=x'],
+    ['magnet:?xt=urn:btih:abc', 'magnet:?xt=urn:btih:abc'],
+  ])('is also the tooltip of %s', (href, address) => {
+    expect(title(`<a href="${href}">https://other.example/</a>`)).toBe(address);
+  });
+
+  it('is its tooltip when its text is the address behind a spoiler', () => {
+    expect(
+      title(
+        '<a href="https://example.org/a"><span data-mx-spoiler>https://example.org/a</span></a>',
+      ),
+    ).toBe('https://example.org/a');
+  });
+
+  it('is left out when it is no address', () => {
+    const link = firstLink(
+      sanitizeMatrixHtml(
+        '<a href="ftp://["><img src="mxc://a/b" title="other"></a>',
+      ),
+    );
+
+    expect(link.hasAttribute('title')).toBe(false);
+    expect(link.querySelector('img')?.hasAttribute('title')).toBe(false);
+  });
+
+  it('is not repeated when the text is the address, nor given to a permalink', () => {
+    expect(
+      title(
+        '<a href="https://example.org/a" title="other">https://example.org/a</a>',
+      ),
+    ).toBeNull();
+    expect(
+      title('<a href="https://matrix.to/#/!room:example.org">a room</a>'),
+    ).toBeNull();
+  });
+});

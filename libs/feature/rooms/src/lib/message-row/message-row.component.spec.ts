@@ -1639,6 +1639,35 @@ describe('MessageRowComponent', () => {
       expect(menuOpen()).toBe(false);
     });
 
+    it.each([
+      ['the desktop app', 'Mozilla/5.0 Electron/45.8.2', true],
+      ['a browser', 'Mozilla/5.0', false],
+    ])(
+      'decides who answers a right-click on a player in %s',
+      async (_host, userAgent, opens) => {
+        const agent = vi
+          .spyOn(navigator, 'userAgent', 'get')
+          .mockReturnValue(userAgent);
+        try {
+          const { container } = await renderRow({ row: row(), caps: caps() });
+          const player = document.createElement('video');
+          container.querySelector('.msg')?.append(player);
+
+          const event = new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+          });
+          player.dispatchEvent(event);
+
+          expect(event.defaultPrevented).toBe(opens);
+          // The toolbar mounts on demand, and the menu opens once it has rendered.
+          await waitFor(() => expect(menuOpen()).toBe(opens));
+        } finally {
+          agent.mockRestore();
+        }
+      },
+    );
+
     it('does not fire at the end of a scroll', async () => {
       // A press that travels is a flick, and a timeline is mostly flicked. Without this the
       // menu would appear every time a scroll happened to start on a message.

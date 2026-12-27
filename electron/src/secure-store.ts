@@ -8,6 +8,7 @@
  * `key -> base64(ciphertext)` in a single 0600 file under `userData`.
  */
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import type { SafeStorage } from 'electron';
 
 /**
@@ -74,10 +75,72 @@ const defaultIo: SecureStoreIo = {
   renameFile: (from, to) => fs.renameSync(from, to),
 };
 
+/** {@link atomicWriteFile}'s temp files beside `filePath`: `<file>.<pid>.<ms>.tmp`. */
+export function tempFilesOf(
+  filePath: string,
+  fsImpl: typeof fs = fs,
+): string[] {
+  const dir = path.dirname(filePath);
+  const base = path.basename(filePath);
+  return fsImpl
+    .readdirSync(dir)
+    .filter(
+      (name) =>
+        name.startsWith(base) &&
+        /^\.\d+\.\d+\.tmp$/.test(name.slice(base.length)),
+    )
+    .map((name) => path.join(dir, name));
+}
+
+const RENAME_RETRY_MS = [10, 20, 40, 80, 160, 320];
+
+/**
+ * On Windows a rename fails while another program (a virus scanner, a backup) has either file
+ * open, usually for a moment, so try again.
+ * shortcut: the waits block the main process, up to 0.6 s; make the store's writes async if
+ * files stay held longer.
+ */
+function replaceFile(from: string, to: string, fsImpl: typeof fs): void {
+  for (const wait of RENAME_RETRY_MS) {
+    try {
+      fsImpl.renameSync(from, to);
+      return;
+    } catch (error) {
+      const { code = '' } = error as NodeJS.ErrnoException;
+      if (
+        process.platform !== 'win32' ||
+        !['EPERM', 'EACCES', 'EBUSY'].includes(code)
+      ) {
+        throw error;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
+    }
+  }
+  fsImpl.renameSync(from, to);
+}
+
+/** Best effort: a file still held is left for the next write to remove. */
+function removeTempFiles(filePath: string, fsImpl: typeof fs): void {
+  let temps: string[] = [];
+  try {
+    temps = tempFilesOf(filePath, fsImpl);
+  } catch {
+    // The write's own outcome stands.
+  }
+  for (const temp of temps) {
+    try {
+      fsImpl.rmSync(temp, { force: true });
+    } catch {
+      // Still held.
+    }
+  }
+}
+
 /**
  * Replace `filePath` with `data` so that a crash or a failed write leaves either the old
  * file or the new one, never a truncated mix: write a 0600 temp file in the same
- * directory, flush it to disk, then rename it over the original.
+ * directory, flush it to disk, then rename it over the original. Also removes temp files an
+ * interrupted write left: writes are synchronous in one process, so none is in use.
  */
 export function atomicWriteFile(
   filePath: string,
@@ -96,10 +159,9 @@ export function atomicWriteFile(
     } finally {
       fsImpl.closeSync(fd);
     }
-    fsImpl.renameSync(temp, filePath);
-  } catch (error) {
-    fsImpl.rmSync(temp, { force: true });
-    throw error;
+    replaceFile(temp, filePath, fsImpl);
+  } finally {
+    removeTempFiles(filePath, fsImpl);
   }
 }
 

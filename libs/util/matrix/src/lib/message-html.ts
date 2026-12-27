@@ -369,8 +369,10 @@ const URL_TAB_OR_NEWLINE = /[\t\n\r]/g;
 /**
  * Give every link that leaves Trinity `target="_blank"` and `rel="noopener noreferrer"`, so
  * middle-click, modifier-click, context-menu and drag behave like the plain click
- * `MatrixLinkDirective` intercepts. Runs after {@link normaliseMatrixUris}, so `matrix:` links
- * are already permalinks and stay routed in Trinity.
+ * `MatrixLinkDirective` intercepts. {@link showAddress} gives it, and a `mailto:`, `ftp:` or
+ * `magnet:` link, its tooltip.
+ * Runs after {@link normaliseMatrixUris}, so `matrix:` links are already permalinks and stay
+ * routed in Trinity.
  *
  * Render-only: `target` is in neither allowlist, so a sender's own `target` never survives and
  * attributes set here never reach the wire.
@@ -380,7 +382,14 @@ function markExternalLinks(root: ParentNode): void {
     const href = (anchor.getAttribute('href') ?? '')
       .replace(URL_LEADING_CONTROLS, '')
       .replace(URL_TAB_OR_NEWLINE, '');
-    if (!EXTERNAL_LINK.test(href)) continue;
+    if (!EXTERNAL_LINK.test(href)) {
+      try {
+        showAddress(anchor, href);
+      } catch {
+        // Not an address, so there is none to show.
+      }
+      continue;
+    }
     // Write back the URL the browser would open, so `https:\\host` or `http:host` reads as the
     // external address it is, and Angular's URL check sees it too: a permalink left with a leading
     // control character is marked `unsafe:` and MatrixLinkDirective can't route it.
@@ -395,14 +404,37 @@ function markExternalLinks(root: ParentNode): void {
     if (isMatrixLinkHref(resolved)) continue;
     anchor.setAttribute('target', '_blank');
     anchor.setAttribute('rel', EXTERNAL_LINK_REL);
+    showAddress(anchor, resolved);
+  }
+}
+
+/**
+ * Make a link's address its tooltip, unless its text already is: the desktop app has no status
+ * bar to show where a link leads. Like a browser's, this leaves out a name before the host,
+ * which can pass for the host.
+ */
+function showAddress(anchor: Element, href: string): void {
+  // The innermost tooltip shows, so one inside the link would cover this one.
+  for (const inner of anchor.querySelectorAll('[title]')) {
+    inner.removeAttribute('title');
+  }
+  const address = new URL(href);
+  address.username = '';
+  address.password = '';
+  // Text in an element can be hidden, as a spoiler's is.
+  if (!anchor.childElementCount && anchor.textContent === address.href) {
+    anchor.removeAttribute('title');
+  } else {
+    anchor.setAttribute('title', address.href);
   }
 }
 
 /**
  * {@link linkifyText}, with each link that leaves Trinity marked as {@link markExternalLinks}
- * marks it. `linkifyText` emits exactly `<a href="…">` with an escaped URL, so the fixed pattern
- * matches only its own output. Use it for any plain text shown as a message (body, room topic,
- * composer preview) so its links open alike.
+ * marks it, without a tooltip: its text is its address. `linkifyText` emits exactly
+ * `<a href="…">` with an escaped URL, so the fixed pattern matches only its own output. Use it
+ * for any plain text shown as a message (body, room topic, composer preview) so its links open
+ * alike.
  */
 export function linkifyMessageText(text: string): string | null {
   return (

@@ -370,6 +370,118 @@ describe('atomicWriteFile', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe('{"old":"1"}');
     expect(fs.readdirSync(dir)).toEqual(['store.json']);
   });
+
+  describe('while another program holds the file', () => {
+    const platform = process.platform;
+    afterEach(() =>
+      Object.defineProperty(process, 'platform', { value: platform }),
+    );
+
+    /** A rename that fails `times` times with `code`, then works. */
+    function heldFs(code: string, times: number) {
+      let left = times;
+      return {
+        ...fs,
+        renameSync: vi.fn((from: string, to: string) => {
+          if (left-- > 0) throw Object.assign(new Error(code), { code });
+          fs.renameSync(from, to);
+        }),
+      };
+    }
+
+    it.each(['EPERM', 'EACCES', 'EBUSY'])(
+      'tries again on Windows after %s',
+      (code) => {
+        Object.defineProperty(process, 'platform', { value: 'win32' });
+        const file = path.join(tempDir(), 'store.json');
+
+        atomicWriteFile(file, '{"new":"2"}', heldFs(code, 2) as never);
+
+        expect(fs.readFileSync(file, 'utf8')).toBe('{"new":"2"}');
+      },
+    );
+
+    it('gives up on Windows when the file stays held, keeping the old one', () => {
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      const dir = tempDir();
+      const file = path.join(dir, 'store.json');
+      fs.writeFileSync(file, '{"old":"1"}');
+
+      expect(() =>
+        atomicWriteFile(file, '{"new":"2"}', heldFs('EBUSY', 99) as never),
+      ).toThrow('EBUSY');
+      expect(fs.readFileSync(file, 'utf8')).toBe('{"old":"1"}');
+      expect(fs.readdirSync(dir)).toEqual(['store.json']);
+    });
+
+    it.each([
+      ['win32', 'ENOENT'],
+      ['linux', 'EPERM'],
+    ])('does not try again on %s after %s', (host, code) => {
+      Object.defineProperty(process, 'platform', { value: host });
+      const held = heldFs(code, 1);
+      const file = path.join(tempDir(), 'store.json');
+
+      expect(() => atomicWriteFile(file, '{}', held as never)).toThrow(code);
+      expect(held.renameSync).toHaveBeenCalledOnce();
+    });
+
+    it('reports why the write failed when the temp file cannot be removed either', () => {
+      const file = path.join(tempDir(), 'store.json');
+      const held = {
+        ...heldFs('ENOSPC', 1),
+        rmSync: () => {
+          throw new Error('EBUSY');
+        },
+      };
+
+      expect(() => atomicWriteFile(file, '{}', held as never)).toThrow(
+        'ENOSPC',
+      );
+    });
+
+    it('removes the other temp files when one is still held', () => {
+      const dir = tempDir();
+      const file = path.join(dir, 'store.json');
+      const held = path.join(dir, 'store.json.12.34.tmp');
+      fs.writeFileSync(held, 'x');
+      fs.writeFileSync(path.join(dir, 'store.json.56.78.tmp'), 'x');
+      const holding = {
+        ...fs,
+        rmSync: (target: string) => {
+          if (target === held) throw new Error('EBUSY');
+          fs.rmSync(target);
+        },
+      };
+
+      atomicWriteFile(file, '{}', holding as never);
+
+      expect(fs.readdirSync(dir).sort()).toEqual([
+        'store.json',
+        'store.json.12.34.tmp',
+      ]);
+    });
+
+    it('removes temp files an earlier write left, and nothing else', () => {
+      const dir = tempDir();
+      const file = path.join(dir, 'store.json');
+      for (const name of [
+        'store.json.12.34.tmp',
+        'store.json.corrupt-34',
+        'other.json.12.34.tmp',
+      ]) {
+        fs.writeFileSync(path.join(dir, name), 'x');
+      }
+
+      atomicWriteFile(file, '{}');
+
+      expect(fs.readdirSync(dir).sort()).toEqual([
+        'other.json.12.34.tmp',
+        'store.json',
+        'store.json.corrupt-34',
+      ]);
+    });
+  });
 });
 
 describe('secureStoreRead', () => {

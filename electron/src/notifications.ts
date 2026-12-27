@@ -33,6 +33,16 @@ function resolveNotificationIcon(): Electron.NativeImage | undefined {
   return process.platform === 'linux' ? appIconImage() : undefined;
 }
 
+/** Linux notification services read the body, not the title, as markup, so escape it there. */
+function notificationBody(text: string): string {
+  return process.platform === 'linux'
+    ? text
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+    : text;
+}
+
 /** Outcome of showing an OS notification; showOsNotification() resolves with one. */
 type NotificationHostOutcome =
   | { readonly kind: 'completed' }
@@ -63,7 +73,7 @@ function showOsNotification(
     notification = new Notification({
       // A body-only notification carries the app's name ("Trinity" or "Trinity Next").
       title: payload.title || appIdentity().productName,
-      body: payload.body,
+      body: notificationBody(payload.body),
       silent: payload.silent,
       ...(icon ? { icon } : {}),
     });

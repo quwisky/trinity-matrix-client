@@ -16,7 +16,7 @@ import { focusMainWindow, getMainWindow } from './window';
 export const DEEP_LINK_CHANNEL = 'deep-link';
 
 // URLs that arrived before the renderer could receive them (cold start, or a navigation or
-// reload in flight); flushed on `did-finish-load` / once the app is ready.
+// reload in flight); flushed on `did-stop-loading` / once the app is ready.
 const pendingDeepLinks: string[] = [];
 
 /**
@@ -40,7 +40,7 @@ export function deepLinkFromArgv(argv: readonly string[]): string | undefined {
  *
  * - No-op when the queue is empty, so it never steals focus on a normal load.
  * - Defers (URLs stay buffered) while the app isn't ready (macOS `open-url` can fire before
- *   `ready`) or the renderer is mid-load; `whenReady` / `did-finish-load` retry.
+ *   `ready`) or the renderer is mid-load; `whenReady` / `did-stop-loading` retry.
  */
 export function processDeepLinkQueue(): void {
   if (pendingDeepLinks.length === 0 || !app.isReady()) {
@@ -48,8 +48,10 @@ export function processDeepLinkQueue(): void {
   }
   focusMainWindow(); // also creates the window on cold start
   const contents = getMainWindow()?.webContents;
-  if (!contents || contents.isLoading()) {
-    return; // renderer not up yet — `did-finish-load` retries the flush
+  if (!contents || contents.isLoadingMainFrame()) {
+    // Renderer not up yet; `did-stop-loading` retries the flush. The main frame only: a widget
+    // whose server never finishes answering would hold links back.
+    return;
   }
   for (const url of pendingDeepLinks.splice(0)) {
     contents.send(DEEP_LINK_CHANNEL, url);

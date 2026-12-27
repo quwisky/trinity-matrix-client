@@ -17,6 +17,7 @@ vi.mock('./app-identity', () => ({
   appIdentity: () => ({ deepLinkScheme: 'dev.trinityproject.trinity.next' }),
   releaseChannelArgument: () => '--trinity-release-channel=next',
 }));
+vi.mock('./context-menu', () => ({ installContextMenu: vi.fn() }));
 vi.mock('./renderer-recovery', () => ({ watchRendererRecovery: vi.fn() }));
 vi.mock('./window-prefs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./window-prefs')>()),
@@ -30,6 +31,8 @@ import {
   installPermissionPolicy,
   isSystemTitleBarActive,
 } from './window';
+import { deliverDeepLink } from './deep-link';
+import { installContextMenu } from './context-menu';
 import { watchRendererRecovery } from './renderer-recovery';
 import { readWindowPrefs, titleBarOptions } from './window-prefs';
 
@@ -630,7 +633,43 @@ describe('createWindow close requested by the page', () => {
   });
 });
 
-describe('createWindow renderer recovery', () => {
+describe('createWindow deep links', () => {
+  it('delivers a link that started the app once the page has stopped loading', () => {
+    const url = 'dev.trinityproject.trinity.next:/sso-callback?code=abc';
+    // Electron reports `did-finish-load` while `isLoadingMainFrame()` is still true.
+    let loading = true;
+    const send = vi.fn();
+    const contents = {
+      ...fakeContents(),
+      send,
+      isLoadingMainFrame: () => loading,
+      ipc: { on: vi.fn() },
+    };
+    vi.mocked(BrowserWindow).mockImplementation(function () {
+      return fakeWindow({
+        webContents: contents,
+        isMinimized: () => false,
+        show: vi.fn(),
+        focus: vi.fn(),
+      });
+    } as never);
+    createWindow();
+    vi.mocked(app.isReady).mockReturnValue(true);
+    try {
+      deliverDeepLink(url);
+      contents.emit('did-finish-load');
+      expect(send).not.toHaveBeenCalled();
+
+      loading = false;
+      contents.emit('did-stop-loading');
+      expect(send).toHaveBeenCalledExactlyOnceWith('deep-link', url);
+    } finally {
+      vi.mocked(app.isReady).mockReturnValue(false);
+    }
+  });
+});
+
+describe('createWindow helpers', () => {
   it('watches the new window for a crashed or hung renderer', () => {
     const win = fakeWindow();
     vi.mocked(BrowserWindow).mockImplementation(function () {
@@ -639,6 +678,16 @@ describe('createWindow renderer recovery', () => {
     createWindow();
 
     expect(watchRendererRecovery).toHaveBeenCalledExactlyOnceWith(win);
+  });
+
+  it('gives the new window a right-click menu', () => {
+    const win = fakeWindow();
+    vi.mocked(BrowserWindow).mockImplementation(function () {
+      return win;
+    } as never);
+    createWindow();
+
+    expect(installContextMenu).toHaveBeenCalledExactlyOnceWith(win);
   });
 });
 
