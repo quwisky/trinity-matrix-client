@@ -147,6 +147,12 @@ export function fakeNetwork(
               401,
             );
       }
+      if (path.startsWith('/_matrix/client/v1/media/')) {
+        const bearer = new Headers(init.headers).get('authorization') ?? '';
+        return live.has(bearer.replace(/^Bearer /, ''))
+          ? new Response('bytes')
+          : json({ errcode: 'M_UNKNOWN_TOKEN', error: 'expired' }, 401);
+      }
       if (path.endsWith('/logout')) return json({});
       throw new Error(`unexpected ${init.method ?? 'GET'} ${url.href}`);
     }),

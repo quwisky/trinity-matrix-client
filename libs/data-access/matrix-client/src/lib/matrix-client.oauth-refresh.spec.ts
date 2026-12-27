@@ -19,7 +19,7 @@ import {
   MATRIX_REQUEST_TIMEOUT_MS,
   MatrixClientService,
 } from './matrix-client.service';
-import type { MatrixSession } from '@trinity/util/matrix';
+import { fetchMediaBytes, type MatrixSession } from '@trinity/util/matrix';
 import {
   SESSION,
   OIDC_SESSION,
@@ -1166,6 +1166,23 @@ describe('OAuth tokens through a real MatrixClient', () => {
       expect(net.grants[2].get('refresh_token')).toBe('rt-2');
       expectStillSignedIn(svc, client);
     });
+  });
+
+  it('loads pictures with one refresh after the access token ran out', async () => {
+    const net = fakeNetwork('rotate');
+    const { svc, client } = await startReal();
+
+    const pictures = await Promise.all(
+      ['a', 'b'].map((id) =>
+        firstValueFrom(
+          fetchMediaBytes(client, `mxc://hs.example/${id}`, null, true),
+        ),
+      ),
+    );
+
+    expect(pictures.map(({ byteLength }) => byteLength)).toEqual([5, 5]);
+    expect(net.grants).toHaveLength(1);
+    expectStillSignedIn(svc, client);
   });
 
   it('refreshes a live OAuth account before the background and records the new expiry', async () => {
