@@ -232,6 +232,22 @@ describe('image-pack management parsing', () => {
     ]);
   });
 
+  it('keeps references that are not room ids removable', () => {
+    // The SDK keeps rooms in a plain object, so such a key finds an inherited value.
+    const known: Record<string, unknown> = {};
+    const client = {
+      getAccountData: () =>
+        event(IMAGE_PACK_ROOMS_EVENT_TYPE, '', {
+          rooms: { constructor: { pack: {} } },
+        }),
+      getRoom: (roomId: string) => known[roomId] || null,
+    };
+
+    expect(readManagedImagePacks(client as never)).toMatchObject([
+      { roomId: 'constructor', stateKey: 'pack', status: 'unavailable' },
+    ]);
+  });
+
   it('reads a namespaced enabled-usage preference from installed references', () => {
     const client = {
       getAccountData: () =>

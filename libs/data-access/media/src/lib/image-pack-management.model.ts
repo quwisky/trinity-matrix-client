@@ -95,7 +95,10 @@ export function readManagedImagePacks(
     : getAccountData(LEGACY_IMAGE_PACK_ROOMS_EVENT_TYPE)?.getContent();
   const sources = accountPackSources(content, !stablePresent);
   return sources.slice(0, MAX_PACKS).map((source) => {
-    const room = client.getRoom?.(source.roomId);
+    // The SDK looks rooms up in a plain object: `constructor` would find something.
+    const room = source.roomId.startsWith('!')
+      ? client.getRoom?.(source.roomId)
+      : null;
     const roomName = boundedText(room?.name);
     if (!room || room.getMyMembership() !== 'join') {
       return unavailablePack(source, roomName);

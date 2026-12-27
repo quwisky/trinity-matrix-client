@@ -66,7 +66,7 @@ import {
 import { holdsUnsavedRoomKeys } from './room-key-backup';
 import { isAccountLocked, watchSuspension } from './account-standing';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
-import { focusRoom as focusSlidingSyncRoom } from './sliding-sync';
+import { focusedRoom, focusRoom as focusSlidingSyncRoom } from './sliding-sync';
 import type {
   SlidingSyncSnapshotStore,
   SyncStartRecord,
@@ -580,11 +580,11 @@ export class MatrixClientService {
     this.cancelRoomRepick = null;
     const account = this.active();
     for (const other of this.clients.values()) {
-      // Changing subscriptions aborts the account's long poll, so leave one without any alone.
+      // Changing subscriptions aborts the account's long poll, so leave one without an open room alone.
       if (
         other !== account &&
         other.slidingSync &&
-        other.slidingSync.getRoomSubscriptions().size > 0
+        focusedRoom(other.slidingSync)
       ) {
         focusSlidingSyncRoom(other.slidingSync, null, false);
       }

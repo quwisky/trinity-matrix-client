@@ -39,6 +39,9 @@ const LIST_REQUIRED_STATE: RequiredState = [
   [EventType.SpaceChild, MSC3575_WILDCARD],
   [EventType.SpaceParent, MSC3575_WILDCARD],
   [EventType.RoomMember, MSC3575_STATE_KEY_ME],
+  // Senders in the timeline, and member changes while there is no gap: a caller held as having
+  // left does not ring.
+  [EventType.RoomMember, MSC3575_STATE_KEY_LAZY],
   [EventType.RoomTopic, ''],
   [EventType.RoomPowerLevels, ''],
   // The app writes these back as a whole: one it does not hold is erased for everyone.
@@ -53,11 +56,12 @@ const LIST_REQUIRED_STATE: RequiredState = [
     .map((type): [string, string] => [type, MSC3575_WILDCARD]),
 ];
 
+const IMAGE_PACK_STATE_TYPES = ['m.room.image_pack', 'im.ponies.room_emotes'];
+
 /** What an open unencrypted room shows beyond the list's state: widgets, image packs, bridges. */
 const OPEN_ROOM_STATE_TYPES = [
   'im.vector.modular.widgets',
-  'm.room.image_pack',
-  'im.ponies.room_emotes',
+  ...IMAGE_PACK_STATE_TYPES,
   'm.bridge',
   'uk.half-shot.bridge',
 ];
@@ -160,6 +164,14 @@ export function createSlidingSync(
       ]),
     ],
   });
+  slidingSync.addCustomSubscription('image-packs', {
+    // The server takes the larger limit of the list and this, so the room's timeline is the list's.
+    timeline_limit: 0,
+    required_state: IMAGE_PACK_STATE_TYPES.map((type): [string, string] => [
+      type,
+      MSC3575_WILDCARD,
+    ]),
+  });
   const rangeEnd = (): number =>
     slidingSync.getListParams(LIST_KEY)?.ranges[0]?.[1] ?? 0;
   slidingSync.on(SlidingSyncEvent.Lifecycle, (state, _resp, err) => {
@@ -178,9 +190,37 @@ export function createSlidingSync(
   return { slidingSync, listCovered: () => covered, rangeEnd };
 }
 
+interface Subscriptions {
+  readonly openRoom: string | null;
+  readonly packRooms: readonly string[];
+}
+
+const NO_SUBSCRIPTIONS: Subscriptions = { openRoom: null, packRooms: [] };
+const subscriptions = new WeakMap<SlidingSync, Subscriptions>();
+
+/** Names the open room and the image-pack rooms; a room that is both stays loaded in full. */
+function subscribe(slidingSync: SlidingSync, next: Subscriptions): void {
+  const { openRoom, packRooms } = next;
+  subscriptions.set(slidingSync, next);
+  for (const roomId of packRooms) {
+    if (roomId !== openRoom) {
+      slidingSync.useCustomSubscription(roomId, 'image-packs');
+    }
+  }
+  slidingSync.modifyRoomSubscriptions(
+    new Set(openRoom ? [openRoom, ...packRooms] : packRooms),
+  );
+}
+
+/** The room {@link focusRoom} loaded in full, or null. */
+export function focusedRoom(slidingSync: SlidingSync): string | null {
+  return subscriptions.get(slidingSync)?.openRoom ?? null;
+}
+
 /**
- * Makes `roomId` the only room subscription; `null` clears it. The room need not be known
- * yet: one not loaded gets the all-state `encrypted` subscription, the safe choice.
+ * Loads `roomId` in full as the open room, in place of the one before; `null` clears it. The
+ * room need not be known yet: one not loaded gets the all-state `encrypted` subscription, the
+ * safe choice.
  */
 export function focusRoom(
   slidingSync: SlidingSync,
@@ -193,5 +233,20 @@ export function focusRoom(
       encrypted ? 'encrypted' : 'unencrypted',
     );
   }
-  slidingSync.modifyRoomSubscriptions(new Set(roomId ? [roomId] : []));
+  const current = subscriptions.get(slidingSync) ?? NO_SUBSCRIPTIONS;
+  subscribe(slidingSync, { ...current, openRoom: roomId });
+}
+
+/** Loads the image packs of `roomIds`, next to the open room. */
+export function subscribeImagePackRooms(
+  slidingSync: SlidingSync,
+  roomIds: readonly string[],
+): void {
+  const current = subscriptions.get(slidingSync) ?? NO_SUBSCRIPTIONS;
+  const unchanged =
+    roomIds.length === current.packRooms.length &&
+    roomIds.every((roomId, i) => roomId === current.packRooms[i]);
+  // Changing subscriptions aborts the long poll.
+  if (unchanged) return;
+  subscribe(slidingSync, { ...current, packRooms: roomIds });
 }

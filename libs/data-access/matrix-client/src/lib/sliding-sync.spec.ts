@@ -17,6 +17,7 @@ import {
 } from 'matrix-js-sdk/lib/sliding-sync';
 import { SlidingSyncSdk } from 'matrix-js-sdk/lib/sliding-sync-sdk';
 import { describe, expect, it, vi } from 'vitest';
+import { roomCallMemberEvents } from '@trinity/util/matrix';
 import { createSlidingSync, focusRoom, nextRoomRange } from './sliding-sync';
 
 const fakeClient = { baseUrl: 'https://hs.example' } as unknown as MatrixClient;
@@ -163,6 +164,73 @@ describe('createSlidingSync', () => {
     slidingSync.stop();
 
     expect(live).toEqual(['$mention', '$reply']);
+  });
+
+  it('counts a caller who left a closed room and joined it again', async () => {
+    const client = createClient({
+      baseUrl: 'https://hs.example',
+      userId: '@me:hs',
+    });
+    for (const level of ['debug', 'info', 'warn'] as const) {
+      vi.spyOn(logger, level).mockImplementation(() => undefined);
+    }
+    const event = (type: string, id: string, content: object) => ({
+      event_id: id,
+      type,
+      state_key: '@caller:hs',
+      sender: '@caller:hs',
+      origin_server_ts: 1,
+      content,
+    });
+    const member = (membership: string) =>
+      event('m.room.member', `$${membership}`, { membership });
+    const call = event('org.matrix.msc3401.call.member', '$call', {});
+    const polls = [
+      { state: [member('leave')], timeline: [] },
+      // As Synapse does: a member arrives as state only when the request asks for them.
+      { state: [call], members: [member('join')], timeline: [call] },
+    ];
+    let answered = 0;
+    vi.spyOn(client, 'slidingSync').mockImplementation(
+      async (body, _proxy, signal) => {
+        const poll = polls[answered];
+        if (!poll) {
+          return new Promise((_, reject) =>
+            signal?.addEventListener('abort', () => reject(signal.reason)),
+          );
+        }
+        answered += 1;
+        const asksForMembers = body.lists?.['all_rooms'].required_state?.some(
+          ([type, key]) => type === 'm.room.member' && key === '$LAZY',
+        );
+        return {
+          pos: `p${answered}`,
+          lists: { all_rooms: { count: 1 } },
+          rooms: {
+            '!closed:hs': {
+              name: 'Closed',
+              required_state: [
+                ...poll.state,
+                ...(asksForMembers ? (poll.members ?? []) : []),
+              ],
+              timeline: poll.timeline,
+              initial: answered === 1,
+              num_live: poll.timeline.length,
+            } as unknown as MSC3575RoomData,
+          },
+          extensions: {},
+        };
+      },
+    );
+    const { slidingSync } = createSlidingSync(client);
+    new SlidingSyncSdk(slidingSync, client, {}, { logger });
+
+    void slidingSync.start();
+    await vi.waitFor(() => expect(client.slidingSync).toHaveBeenCalledTimes(3));
+    slidingSync.stop();
+
+    const room = client.getRoom('!closed:hs')!;
+    expect(roomCallMemberEvents(room).map((e) => e.getId())).toEqual(['$call']);
   });
 
   /** The sync states of a client that syncs once and whose next request ends as `fail` says. */

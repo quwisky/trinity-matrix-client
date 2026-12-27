@@ -160,7 +160,8 @@ function accountPackRoomsContent(
   const sources: PackSource[] = [];
   for (const roomId of Object.keys(content['rooms']).sort()) {
     const stateKeys = content['rooms'][roomId];
-    if (!isRecord(stateKeys)) continue;
+    // The SDK looks rooms up in a plain object: `constructor` would find something.
+    if (!roomId.startsWith('!') || !isRecord(stateKeys)) continue;
     for (const stateKey of Object.keys(stateKeys).sort()) {
       // MSC2545 requires an object. Only the experimental legacy event accepted
       // the earlier boolean representation.
