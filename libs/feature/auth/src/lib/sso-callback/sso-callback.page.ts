@@ -160,7 +160,6 @@ export class SsoCallbackPage implements OnInit {
       .completeSsoLogin(
         stash.baseUrl,
         loginToken,
-        stash.mode,
         stash.deviceId ?? undefined,
         stash.expectedUserId ?? undefined,
       )
@@ -239,7 +238,7 @@ export class SsoCallbackPage implements OnInit {
       ...(iss !== null ? { iss } : {}),
     };
     this.auth
-      .completeOidcLogin(code, context, stash.mode, stash.expectedUserId)
+      .completeOidcLogin(code, context, stash.expectedUserId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => this.finish(outcome),

@@ -39,7 +39,6 @@ import {
   AuthService,
   AUTHENTICATION_HOMESERVER_DISCOVERY,
   RegistrationService,
-  type LoginMode,
   type RegistrationError,
   type RegistrationPolicy,
 } from '@trinity/data-access/auth';
@@ -120,11 +119,10 @@ export class RegistrationPage implements OnDestroy {
 
   private readonly homeserverInput =
     this.route.snapshot.queryParamMap.get('homeserver')?.trim() ?? '';
-  /** Also for someone already signed in who opens plain `/register`: their accounts stay. */
+  /** Also for someone already signed in who opens plain `/register`: Back keeps offering Cancel. */
   readonly addMode =
     this.route.snapshot.queryParamMap.has('add') ||
     inject(AccountRuntimeService).hasActiveAccount();
-  private readonly mode: LoginMode = this.addMode ? 'add' : 'replace';
 
   private readonly translate = authTranslator();
   /** A validation message that follows the language. */
@@ -256,7 +254,6 @@ export class RegistrationPage implements OnDestroy {
             this.credentialsModel().username,
             this.credentialsModel().password,
             this.registrationServerName(this.homeserverInput),
-            this.mode,
           )
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe(() => this.finish());

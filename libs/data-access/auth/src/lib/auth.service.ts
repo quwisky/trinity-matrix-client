@@ -50,7 +50,6 @@ import {
   accountEstablishment,
   verifyAccountServer,
   type AuthenticatedSessionResponse,
-  type LoginMode,
 } from './account-establishment';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
 import { NewDeviceGuard, type NewDeviceCheck } from './new-device-guard';
@@ -66,7 +65,6 @@ import type {
 } from './qr-sign-in/qr-sign-in-completion.port';
 import { QrAccountAlreadyStoredError } from './qr-sign-in/qr-sign-in.model';
 
-export type { LoginMode } from './account-establishment';
 export type { AccountEstablishmentOutcome } from '@trinity/data-access/accounts';
 
 /**
@@ -123,8 +121,7 @@ export class AuthService implements QrSignInCompletion {
   }
 
   /**
-   * Log in with username + password. `replace` (default) makes it the sole account; `add`
-   * keeps the other signed-in accounts. `deviceId` re-authenticates that EXISTING device
+   * Log in with username + password. Every sign-in keeps the other accounts. `deviceId` re-authenticates that EXISTING device
    * (soft-logged-out account) so its crypto store is reused and no re-verification is
    * needed. Re-auth also passes `expectedUserId`: a login that returns anyone else is
    * refused before anything is persisted. `serverName` is the server the person entered,
@@ -136,7 +133,6 @@ export class AuthService implements QrSignInCompletion {
     baseUrl: string,
     user: string,
     password: string,
-    mode: LoginMode = 'replace',
     deviceId?: string,
     expectedUserId?: string,
     serverName?: string,
@@ -155,14 +151,7 @@ export class AuthService implements QrSignInCompletion {
         }),
       ),
       switchMap((res) =>
-        this.establish(
-          baseUrl,
-          res,
-          mode,
-          expectedUserId,
-          deviceId,
-          serverName,
-        ),
+        this.establish(baseUrl, res, expectedUserId, deviceId, serverName),
       ),
     );
   }
@@ -179,7 +168,6 @@ export class AuthService implements QrSignInCompletion {
   completeSsoLogin(
     baseUrl: string,
     loginToken: string,
-    mode: LoginMode = 'replace',
     deviceId?: string,
     expectedUserId?: string,
   ): Observable<SignInOutcome> {
@@ -194,7 +182,7 @@ export class AuthService implements QrSignInCompletion {
       ),
     ).pipe(
       switchMap((res) =>
-        this.establish(baseUrl, res, mode, expectedUserId, deviceId),
+        this.establish(baseUrl, res, expectedUserId, deviceId),
       ),
     );
   }
@@ -229,7 +217,6 @@ export class AuthService implements QrSignInCompletion {
   completeOidcLogin(
     code: string,
     context: OidcGrantContext,
-    mode: LoginMode = 'replace',
     expectedUserId: string | null = null,
   ): Observable<SignInOutcome> {
     return this.oidc.completeGrant(code, context).pipe(
@@ -245,7 +232,6 @@ export class AuthService implements QrSignInCompletion {
             accessTokenExpiresAt: grant.accessTokenExpiresAt,
             oidc: grant.oidc,
           },
-          mode,
           expectedUserId,
         ),
       ),
@@ -322,20 +308,16 @@ export class AuthService implements QrSignInCompletion {
         }),
         switchMap(({ userId, deviceId }) => {
           device = { userId, deviceId };
-          return this.establish(
-            homeserverUrl,
-            {
-              user_id: userId,
-              device_id: deviceId,
-              access_token: tokens.access_token,
-              refresh_token: tokens.refresh_token,
-              ...(tokens.expires_in !== undefined
-                ? { accessTokenExpiresAt: issuedBy + tokens.expires_in * 1000 }
-                : {}),
-              oidc: binding,
-            },
-            'add',
-          );
+          return this.establish(homeserverUrl, {
+            user_id: userId,
+            device_id: deviceId,
+            access_token: tokens.access_token,
+            refresh_token: tokens.refresh_token,
+            ...(tokens.expires_in !== undefined
+              ? { accessTokenExpiresAt: issuedBy + tokens.expires_in * 1000 }
+              : {}),
+            oidc: binding,
+          });
         }),
         map((outcome) => {
           const client =
@@ -554,7 +536,6 @@ export class AuthService implements QrSignInCompletion {
   private establish(
     baseUrl: string,
     response: AuthenticatedSessionResponse,
-    mode: LoginMode,
     expectedUserId?: string | null,
     requestedDeviceId?: string,
     enteredServerName?: string,
@@ -576,7 +557,7 @@ export class AuthService implements QrSignInCompletion {
       isNew: !requestedDeviceId && !response.oidc,
     };
     return defer(() => {
-      const command = accountEstablishment(baseUrl, response, mode, 'upsert');
+      const command = accountEstablishment(baseUrl, response, 'upsert');
       return this.guard
         .reauthOfStoredAccount(baseUrl, response.user_id, expectedUserId)
         .pipe(

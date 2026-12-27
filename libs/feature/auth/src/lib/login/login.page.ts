@@ -52,7 +52,6 @@ import {
   SignInRedirectService,
   isPartOfServer,
   matchesPinnedProvider,
-  type LoginMode,
   type AuthMetadata,
   type RegistrationAvailability,
 } from '@trinity/data-access/auth';
@@ -208,8 +207,8 @@ export class LoginPage {
     this.router.currentNavigation()?.extras.state?.['passwordReset'] === true;
 
   /**
-   * `/login?add`, or plain `/login` opened by someone already signed in: add an account
-   * instead of replacing the current one.
+   * `/login?add`, or plain `/login` opened by someone already signed in: the page offers a
+   * way back. Every sign-in keeps the other accounts, whatever this says.
    */
   readonly addMode =
     this.route.snapshot.queryParamMap.has('add') ||
@@ -396,11 +395,6 @@ export class LoginPage {
       return;
     }
     this.focusAfterRender(this.reauthRetryButton);
-  }
-
-  /** Re-auth and add both keep the other accounts; a first sign-in has none to keep. */
-  private loginMode(): LoginMode {
-    return this.addMode || this.reauthUserId() ? 'add' : 'replace';
   }
 
   readonly baseUrl = signal<string | null>(null);
@@ -653,7 +647,6 @@ export class LoginPage {
         baseUrl,
         this.credentials().username,
         this.credentials().password,
-        this.loginMode(),
         this.reauthDeviceId ?? undefined,
         this.reauthUserId() ?? undefined,
         this.enteredServerName ?? undefined,
@@ -771,7 +764,6 @@ export class LoginPage {
     this.withBusy(
       this.signInRedirect.startSso(
         baseUrl,
-        this.loginMode(),
         this.reauthDeviceId ?? undefined,
         this.reauthUserId() ?? undefined,
       ),
@@ -862,7 +854,6 @@ export class LoginPage {
       this.signInRedirect.startOidc({
         baseUrl,
         metadata,
-        mode: this.loginMode(),
         ...(prompt ? { prompt } : {}),
         // Re-auth reuses the stored device (no fresh verification); the callback must see
         // this same account return.

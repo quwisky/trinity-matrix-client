@@ -247,7 +247,6 @@ describe('LoginPage', () => {
       expect(redirect.startOidc).toHaveBeenCalledWith({
         baseUrl: 'https://hs.example',
         metadata: providerAt('https://account.hs.example'),
-        mode: 'replace',
         prompt: 'create',
         expectedUserId: null,
       });
@@ -346,7 +345,6 @@ describe('LoginPage', () => {
 
       expect(redirect.startOidc).toHaveBeenCalledWith(
         expect.objectContaining({
-          mode: 'add',
           deviceId: 'OLDDEV',
           expectedUserId: '@bob:hs',
         }),

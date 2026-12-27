@@ -87,7 +87,7 @@ describe('SignInRedirectService', () => {
     it('does nothing until subscribed', () => {
       const { service, saveSso, open } = setup();
 
-      service.startSso('https://hs.example', 'replace');
+      service.startSso('https://hs.example');
 
       expect(saveSso).not.toHaveBeenCalled();
       expect(open).not.toHaveBeenCalled();
@@ -96,16 +96,13 @@ describe('SignInRedirectService', () => {
     it('stashes the state, then redirects to a URL that carries that state', async () => {
       const { service, events, saveSso, getSsoUrl } = setup();
 
-      service
-        .startSso('https://hs.example', 'add', 'OLDDEV', '@bob:hs')
-        .subscribe();
+      service.startSso('https://hs.example', 'OLDDEV', '@bob:hs').subscribe();
       await vi.waitFor(() => expect(events).toHaveLength(2));
 
-      const [state, baseUrl, mode, deviceId, expectedUserId] = saveSso.mock
-        .calls[0] as unknown as [string, string, string, string, string];
-      expect([baseUrl, mode, deviceId, expectedUserId]).toEqual([
+      const [state, baseUrl, deviceId, expectedUserId] = saveSso.mock
+        .calls[0] as unknown as [string, string, string, string];
+      expect([baseUrl, deviceId, expectedUserId]).toEqual([
         'https://hs.example',
-        'add',
         'OLDDEV',
         '@bob:hs',
       ]);
@@ -119,7 +116,7 @@ describe('SignInRedirectService', () => {
     it('asks the host to bring the callback back to Trinity alone', async () => {
       const { service, open } = setup();
 
-      service.startSso('https://hs.example', 'replace').subscribe();
+      service.startSso('https://hs.example').subscribe();
       await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
 
       expect(open).toHaveBeenCalledWith({
@@ -142,7 +139,7 @@ describe('SignInRedirectService', () => {
         saveSso: () => new Promise<void>((resolve) => (release = resolve)),
       });
 
-      service.startSso('https://hs.example', 'replace').subscribe();
+      service.startSso('https://hs.example').subscribe();
       await new Promise((resolve) => setTimeout(resolve));
       expect(open).not.toHaveBeenCalled();
 
@@ -156,9 +153,7 @@ describe('SignInRedirectService', () => {
         saveSso: () => new Promise<void>((resolve) => (release = resolve)),
       });
 
-      const subscription = service
-        .startSso('https://hs.example', 'replace')
-        .subscribe();
+      const subscription = service.startSso('https://hs.example').subscribe();
       await vi.waitFor(() => expect(saveSso).toHaveBeenCalled());
       subscription.unsubscribe();
       release();
@@ -174,7 +169,7 @@ describe('SignInRedirectService', () => {
       });
       const error = vi.fn();
 
-      service.startSso('https://hs.example', 'replace').subscribe({ error });
+      service.startSso('https://hs.example').subscribe({ error });
       await vi.waitFor(() => expect(error).toHaveBeenCalledWith(failure));
 
       expect(open).not.toHaveBeenCalled();
@@ -185,7 +180,6 @@ describe('SignInRedirectService', () => {
     const request = {
       baseUrl: 'https://hs.example',
       metadata: METADATA,
-      mode: 'replace' as const,
       expectedUserId: null,
     };
 
@@ -227,7 +221,6 @@ describe('SignInRedirectService', () => {
       expect(saveOidc.mock.calls[0][0]).toMatchObject({
         state: 'STATE1',
         baseUrl: 'https://hs.example',
-        mode: 'replace',
         issuer: 'https://op',
         authorizationEndpoint: 'https://op/authorize',
         tokenEndpoint: 'https://op/token',
@@ -255,7 +248,6 @@ describe('SignInRedirectService', () => {
       service
         .startOidc({
           ...request,
-          mode: 'add',
           deviceId: 'OLDDEV',
           expectedUserId: '@bob:hs',
         })
@@ -264,7 +256,6 @@ describe('SignInRedirectService', () => {
 
       expect(build.mock.calls[0][0]).toMatchObject({ deviceId: 'OLDDEV' });
       expect(saveOidc.mock.calls[0][0]).toMatchObject({
-        mode: 'add',
         expectedUserId: '@bob:hs',
       });
     });
@@ -363,7 +354,7 @@ describe('SignInRedirectService on the desktop host', () => {
   it('SSO uses the dev.trinityproject.trinity:// callback and opens externally', async () => {
     const { service, open, getSsoUrl } = desktop();
 
-    service.startSso('https://hs.example', 'replace').subscribe();
+    service.startSso('https://hs.example').subscribe();
     await vi.waitFor(() => expect(open).toHaveBeenCalled());
 
     expect(getSsoUrl.mock.calls[0][1]).toContain(
@@ -383,7 +374,6 @@ describe('SignInRedirectService on the desktop host', () => {
       .startOidc({
         baseUrl: 'https://hs.example',
         metadata: METADATA,
-        mode: 'replace',
         expectedUserId: null,
       })
       .subscribe();

@@ -1,13 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { type LoginMode } from './account-establishment';
 import { DevicePreferenceStorageService } from '@trinity/platform-native';
 import { isFresh } from './stash-freshness';
 
 const STATE_KEY = 'oidc.state';
 const BASE_URL_KEY = 'oidc.baseUrl';
 const STARTED_KEY = 'oidc.startedAt';
-const MODE_KEY = 'oidc.mode';
 const REDIRECT_URI_KEY = 'oidc.redirectUri';
 const ISSUER_KEY = 'oidc.issuer';
 const AUTHORIZATION_ENDPOINT_KEY = 'oidc.authorizationEndpoint';
@@ -29,8 +27,6 @@ export interface OidcStateSave {
   /** The provider-facing OAuth `state`, verified against the callback's `state` param. */
   state: string;
   baseUrl: string;
-  /** Whether this round-trip adds an account or replaces the current one. */
-  mode: LoginMode;
   /** The redirect URI used to build the request; needed to rebuild the token refresher. */
   redirectUri: string;
   /** The OIDC issuer; lets the callback forget a stale client registration on failure. */
@@ -62,7 +58,6 @@ export interface OidcStateSave {
 export interface OidcStateStash {
   state: string | null;
   baseUrl: string | null;
-  mode: LoginMode;
   redirectUri: string | null;
   issuer: string | null;
   authorizationEndpoint: string | null;
@@ -77,7 +72,6 @@ export interface OidcStateStash {
 const EMPTY_STASH: OidcStateStash = {
   state: null,
   baseUrl: null,
-  mode: 'replace',
   redirectUri: null,
   issuer: null,
   authorizationEndpoint: null,
@@ -125,7 +119,6 @@ export class OidcStateStore {
         { key: STATE_KEY, value: params.state },
         { key: BASE_URL_KEY, value: params.baseUrl },
         { key: STARTED_KEY, value: String(Date.now()) },
-        { key: MODE_KEY, value: params.mode },
         { key: REDIRECT_URI_KEY, value: params.redirectUri },
         { key: ISSUER_KEY, value: params.issuer },
         {
@@ -155,7 +148,6 @@ export class OidcStateStore {
       state,
       baseUrl,
       startedAt,
-      mode,
       redirectUri,
       issuer,
       clientId,
@@ -170,7 +162,6 @@ export class OidcStateStore {
         STATE_KEY,
         BASE_URL_KEY,
         STARTED_KEY,
-        MODE_KEY,
         REDIRECT_URI_KEY,
         ISSUER_KEY,
         CLIENT_ID_KEY,
@@ -200,7 +191,6 @@ export class OidcStateStore {
     return {
       state,
       baseUrl,
-      mode: mode === 'add' ? 'add' : 'replace',
       redirectUri,
       issuer,
       authorizationEndpoint,
@@ -220,7 +210,6 @@ export class OidcStateStore {
         STATE_KEY,
         BASE_URL_KEY,
         STARTED_KEY,
-        MODE_KEY,
         REDIRECT_URI_KEY,
         ISSUER_KEY,
         CLIENT_ID_KEY,

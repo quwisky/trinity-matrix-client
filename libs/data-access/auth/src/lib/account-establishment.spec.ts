@@ -11,7 +11,7 @@ function establish(user_id: string, device_id: string) {
     device_id,
     access_token: 'tok',
   };
-  return accountEstablishment('https://hs.example', response, 'add', 'upsert');
+  return accountEstablishment('https://hs.example', response, 'upsert');
 }
 
 describe('accountEstablishment', () => {

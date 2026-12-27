@@ -12,8 +12,6 @@ import {
   type OidcSessionBinding,
 } from '@trinity/util/matrix';
 
-export type LoginMode = 'replace' | 'add';
-
 const MAX_ID_LENGTH = 255;
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
 
@@ -100,7 +98,6 @@ export interface AuthenticatedSessionResponse {
 export function accountEstablishment(
   baseUrl: string,
   response: AuthenticatedSessionResponse,
-  mode: LoginMode,
   accountRecord: AccountEstablishmentIntent['accountRecord'],
   placementWanted?: () => boolean,
 ): {
@@ -130,7 +127,9 @@ export function accountEstablishment(
     grant: AuthenticatedAccountGrant.issue(session),
     intent: {
       placement: 'active',
-      liveAccounts: mode === 'add' ? 'keep' : 'replace',
+      // Never `replace`: an Account can be live with none active, while the saved active one
+      // waits to be signed in again.
+      liveAccounts: 'keep',
       accountRecord,
       ...(placementWanted ? { placementWanted } : {}),
     },

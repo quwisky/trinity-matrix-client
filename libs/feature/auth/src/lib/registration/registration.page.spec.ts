@@ -129,21 +129,14 @@ describe('RegistrationPage', () => {
     expect(toggle?.getAttribute('aria-label')).toBe('Hide password');
   });
 
-  it('adds the new account when someone already signed in opens plain /register', async () => {
-    const { cmp, registration } = await renderPage({ liveAccount: true });
-    cmp.credentialsForm.username().value.set('alice');
-    cmp.credentialsForm.password().value.set('secret');
-    cmp.credentialsForm.confirmPassword().value.set('secret');
+  it('goes back to adding an account when someone already signed in opens plain /register', async () => {
+    const { cmp, router } = await renderPage({ liveAccount: true });
 
-    cmp.createAccount();
+    cmp.backToLogin();
 
-    expect(registration.begin).toHaveBeenCalledWith(
-      'https://hs.example',
-      'alice',
-      'secret',
-      'example.org',
-      'add',
-    );
+    expect(router.navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { add: '' },
+    });
   });
 
   it('does not start registration when password confirmation differs', async () => {
@@ -315,7 +308,6 @@ describe('RegistrationPage', () => {
       'alice',
       'secret',
       'localhost',
-      'add',
     );
     expect(router.navigateByUrl).toHaveBeenCalledWith('/encryption/setup', {
       replaceUrl: true,
@@ -338,7 +330,6 @@ describe('RegistrationPage', () => {
       'alice',
       'secret',
       'example.org:8448',
-      'replace',
     );
   });
 

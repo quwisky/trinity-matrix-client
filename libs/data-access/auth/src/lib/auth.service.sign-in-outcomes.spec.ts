@@ -199,14 +199,7 @@ describe('AuthService', () => {
       );
 
       const result = await firstValueFrom(
-        auth.loginWithPassword(
-          'https://hs',
-          '@me:hs',
-          'pw',
-          'add',
-          'NEW',
-          '@me:hs',
-        ),
+        auth.loginWithPassword('https://hs', '@me:hs', 'pw', 'NEW', '@me:hs'),
       );
 
       expect(result.kind).toBe('transition-in-progress');
@@ -242,7 +235,6 @@ describe('AuthService', () => {
             authorizationEndpoint: 'https://op/authorize',
             tokenEndpoint: 'https://op/token',
           },
-          'add',
           '@me:hs',
         ),
       );
@@ -257,14 +249,7 @@ describe('AuthService', () => {
 
       await expect(
         firstValueFrom(
-          auth.loginWithPassword(
-            'https://hs',
-            '@me:hs',
-            'pw',
-            'add',
-            'NEW',
-            '@me:hs',
-          ),
+          auth.loginWithPassword('https://hs', '@me:hs', 'pw', 'NEW', '@me:hs'),
         ),
       ).rejects.toThrow('registry unreadable');
       expect(logout).not.toHaveBeenCalled();
@@ -374,7 +359,6 @@ describe('AuthService', () => {
               'https://hs',
               '@me:hs',
               'pw',
-              'add',
               'NEW',
               '@me:hs',
             ),
@@ -494,9 +478,7 @@ describe('AuthService', () => {
       const oidc = TestBed.inject(OidcClientService);
       vi.mocked(oidc.completeGrant).mockReturnValue(of(grant) as never);
       vi.mocked(oidc.revokeTokens).mockReturnValue(of(undefined));
-      return firstValueFrom(
-        auth.completeOidcLogin('CODE', context, 'add', '@me:hs'),
-      );
+      return firstValueFrom(auth.completeOidcLogin('CODE', context, '@me:hs'));
     }
 
     beforeEach(() => {
@@ -579,14 +561,7 @@ describe('AuthService', () => {
 
       await expect(
         firstValueFrom(
-          auth.loginWithPassword(
-            'https://hs',
-            '@me:hs',
-            'pw',
-            'add',
-            'DEV',
-            '@me:hs',
-          ),
+          auth.loginWithPassword('https://hs', '@me:hs', 'pw', 'DEV', '@me:hs'),
         ),
       ).resolves.toEqual({
         kind: 'new-device-required',
@@ -616,9 +591,7 @@ describe('AuthService', () => {
       vi.mocked(oidc.revokeTokens).mockReturnValue(NEVER);
 
       await expect(
-        firstValueFrom(
-          auth.completeOidcLogin('CODE', context, 'add', '@me:hs'),
-        ),
+        firstValueFrom(auth.completeOidcLogin('CODE', context, '@me:hs')),
       ).resolves.toMatchObject({ kind: 'new-device-required' });
     });
 
@@ -814,29 +787,24 @@ describe('AuthService', () => {
     });
 
     describe('with every room key backed up', () => {
-      it.each([['replace'], ['add']] as const)(
-        'a %s sign-in asks first, and Cancel leaves everything alone',
-        async (mode) => {
-          const { confirm, accounts } = arrange({
-            backedUp: true,
-            choice: false,
-          });
+      it('a sign-in asks first, and Cancel leaves everything alone', async () => {
+        const { confirm, accounts } = arrange({
+          backedUp: true,
+          choice: false,
+        });
 
-          await expect(
-            firstValueFrom(
-              auth.loginWithPassword('https://hs', '@me:hs', 'pw', mode),
-            ),
-          ).rejects.toBeInstanceOf(NewDeviceSignInCancelledError);
+        await expect(
+          firstValueFrom(auth.loginWithPassword('https://hs', '@me:hs', 'pw')),
+        ).rejects.toBeInstanceOf(NewDeviceSignInCancelledError);
 
-          expect(confirm).toHaveBeenCalledExactlyOnceWith({
-            userId: '@me:hs',
-            roomKeysBackedUp: true,
-          });
-          // Nothing saved, so nothing deletes; the device this sign-in made is signed out.
-          expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
-          expect(logout).toHaveBeenCalledWith(true);
-        },
-      );
+        expect(confirm).toHaveBeenCalledExactlyOnceWith({
+          userId: '@me:hs',
+          roomKeysBackedUp: true,
+        });
+        // Nothing saved, so nothing deletes; the device this sign-in made is signed out.
+        expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
+        expect(logout).toHaveBeenCalledWith(true);
+      });
 
       it('adds no question to a re-auth, whose page has already said so', async () => {
         const { confirm, accounts } = arrange({
@@ -849,7 +817,6 @@ describe('AuthService', () => {
             'https://hs',
             '@me:hs',
             'pw',
-            'add',
             undefined,
             '@me:hs',
           ),

@@ -54,7 +54,6 @@ import { UnacceptableAccountError } from './account-errors';
 import {
   accountEstablishment,
   verifyAccountServer,
-  type LoginMode,
 } from './account-establishment';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
@@ -98,7 +97,6 @@ export class RegistrationService {
   private emailInput?: ReplaySubject<string>;
   private createdResponse?: RegisterResponse;
   private activeBaseUrl = '';
-  private activeMode: LoginMode = 'replace';
   private activeIdentity?: ExpectedRegistrationIdentity;
   private saveStarted = false;
 
@@ -130,10 +128,9 @@ export class RegistrationService {
     username: string,
     password: string,
     expectedServerName: string,
-    mode: LoginMode = 'replace',
   ): Observable<void> {
     const localpart = registrationLocalpart(username);
-    const token = this.beginGeneration(baseUrl, mode, {
+    const token = this.beginGeneration(baseUrl, {
       localpart,
       serverName: expectedServerName,
     });
@@ -444,7 +441,6 @@ export class RegistrationService {
       const command = accountEstablishment(
         this.activeBaseUrl,
         session,
-        this.activeMode,
         'new',
         // A Retry that ends after the person left starts the account but leaves the one
         // they use now active.
@@ -492,12 +488,10 @@ export class RegistrationService {
 
   private beginGeneration(
     baseUrl: string,
-    mode: LoginMode,
     identity: ExpectedRegistrationIdentity,
   ): LatestToken {
     this.cancel();
     this.activeBaseUrl = baseUrl;
-    this.activeMode = mode;
     this.activeIdentity = identity;
     this.stageState.set({ kind: 'credentials' });
     return this.token;

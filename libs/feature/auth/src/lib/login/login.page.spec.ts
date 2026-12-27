@@ -196,7 +196,6 @@ describe('LoginPage', () => {
       'https://matrix.org',
       '',
       '',
-      'add',
       undefined,
       undefined,
       'matrix.org',
@@ -460,7 +459,6 @@ describe('LoginPage', () => {
       'https://hs.example',
       'alice',
       'hunter2',
-      'replace',
       undefined, // no device id → a fresh (not re-auth) login
       undefined, // and no expected user
       undefined, // nor a discovered server: the base URL was set directly
@@ -489,7 +487,6 @@ describe('LoginPage', () => {
       'https://chat.provider.net',
       'x',
       'hunter2',
-      'replace',
       undefined,
       undefined,
       'example.com',
@@ -513,7 +510,6 @@ describe('LoginPage', () => {
       'https://hs.example',
       'bob',
       'hunter2',
-      'add',
       undefined,
       undefined,
       undefined,
@@ -553,7 +549,6 @@ describe('LoginPage', () => {
       'https://hs.example',
       '@bob:hs',
       'hunter2',
-      'add',
       'OLDDEV',
       '@bob:hs', // the callback must return as this account
       undefined,
@@ -590,7 +585,6 @@ describe('LoginPage', () => {
       'https://hs.example',
       '@bob:hs',
       'hunter2',
-      'add',
       undefined,
       '@bob:hs',
       undefined,
@@ -628,7 +622,7 @@ describe('LoginPage', () => {
       );
       cmp.credentialsForm.password().value.set('hunter2');
       for (let i = 0; i < attempts; i++) cmp.loginPassword();
-      return loginWithPassword.mock.calls.map((call) => call[4]);
+      return loginWithPassword.mock.calls.map((call) => call[3]);
     }
 
     it('signs in as a new device when its native store key is gone for good', async () => {
@@ -696,7 +690,6 @@ describe('LoginPage', () => {
       'https://hs.example',
       '@bob:hs',
       'hunter2',
-      'add',
       undefined,
       '@bob:hs',
       undefined,
@@ -1246,7 +1239,6 @@ describe('LoginPage', () => {
 
     expect(redirect.startSso).toHaveBeenCalledWith(
       'https://hs.example',
-      'replace',
       undefined,
       undefined,
     );
@@ -1276,7 +1268,6 @@ describe('LoginPage', () => {
 
     expect(redirect.startSso).toHaveBeenCalledWith(
       'https://hs.example',
-      'add',
       'OLDDEV',
       '@bob:hs',
     );
