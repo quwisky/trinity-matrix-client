@@ -60,7 +60,7 @@ async function createDirectChat(
   hs: string,
   a: ApiUser,
   b: ApiUser,
-): Promise<void> {
+): Promise<string> {
   const created = await request.post(`${hs}/_matrix/client/v3/createRoom`, {
     headers: a.headers,
     data: {
@@ -93,6 +93,7 @@ async function createDirectChat(
     );
     expect(direct.ok()).toBe(true);
   }
+  return roomId;
 }
 
 const callFrame = (page: Page) => page.frameLocator(CALL_FRAME);
@@ -208,5 +209,74 @@ test.describe('Calls', () => {
     } finally {
       await calleeContext.close();
     }
+  });
+
+  test('a call hung up while it opens is over at once, and the next one joins', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    expect(session.calls, 'TRINITY_E2E_CALLS=1, but no call stack').toBe(true);
+    const hs = session.hs as string;
+    const runId = `${testResourceId('run')}early`;
+    const calleeName = `Callee ${runId}`;
+    const accounts = ['caller', 'callee'].map((role) => ({
+      user: `${role}-${runId}`,
+      pass: `${role}-${runId}-pass`,
+    }));
+    for (const { user, pass } of accounts) {
+      await registerUser(request, user, pass);
+    }
+    const [caller, callee] = await Promise.all(
+      accounts.map(({ user, pass }) => apiLogin(request, hs, user, pass)),
+    );
+    await setDisplayName(request, hs, callee, calleeName);
+    const roomId = await createDirectChat(request, hs, caller, callee);
+
+    await login(page, {
+      available: true,
+      hs,
+      ...accounts[0],
+    } as HomeserverSession);
+    await showDirectChat(page, calleeName);
+    await roomRow(page, calleeName).locator('.channel').click();
+    await expect(page.getByTestId('composer-input')).toBeVisible();
+    await settleOpenedRoom(page);
+
+    // The call page waits for its scripts until after the hang-up.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const callScripts = '**/element-call/**/*.js';
+    let held = 0;
+    await page.route(callScripts, async (route) => {
+      held++;
+      await released;
+      await route.fallback().catch(() => undefined);
+    });
+    const startVideoCall = async () => {
+      await page.getByTestId('start-call').click();
+      await page.getByTestId('start-video-call').click();
+    };
+    await startVideoCall();
+    await expect.poll(() => held, { timeout: 30_000 }).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Hang up' }).click();
+    release();
+    await expect(page.locator(CALL_FRAME)).toHaveCount(0, { timeout: 3_000 });
+
+    // Nobody was told of a call: a membership in the room is what rings the other side.
+    const state = await request.get(
+      `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/state`,
+      { headers: caller.headers },
+    );
+    const types = ((await state.json()) as { type: string }[]).map(
+      (event) => event.type,
+    );
+    expect(types).not.toContain('org.matrix.msc3401.call.member');
+
+    await startVideoCall();
+    const leave = callFrame(page).locator('[data-testid="incall_leave"]');
+    await expect(leave).toBeVisible({ timeout: 45_000 });
+    await leave.click();
+    await expect(page.locator(CALL_FRAME)).toHaveCount(0, { timeout: 30_000 });
   });
 });
