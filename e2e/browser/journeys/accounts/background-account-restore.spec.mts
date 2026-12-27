@@ -12,6 +12,7 @@ import {
   configureMultiAccountSuite,
   session,
 } from '../../support/multi-account-journey.mts';
+import { openNamedRoom } from '../../../support/message-composer.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
 configureMultiAccountSuite();
@@ -115,4 +116,41 @@ test('an account still restoring in the background is disabled in the switcher u
   );
   await row(userA).click();
   await expect(handle).toContainText(`@${userA}:`);
+});
+
+test('an address opens the room of an account that is still restoring', async ({
+  page,
+  request,
+}) => {
+  const hs = session.hs as string;
+  const runId = `${testResourceId('run')}ad`;
+  const [userA, userB] = ['a', 'b'].map((n) => `ad-${n}-${runId}`);
+  const roomA = `Room A ${runId}`;
+  for (const user of [userA, userB]) {
+    await registerUser(request, user, `${user}-pass`);
+  }
+  const a = await apiLogin(request, hs, userA, `${userA}-pass`);
+  await createRoom(request, hs, a, roomA);
+
+  await login(page, {
+    available: true,
+    hs,
+    user: userA,
+    pass: `${userA}-pass`,
+  });
+  await openNamedRoom(page, roomA);
+  await expect(page).toHaveURL(/\/rooms\/[A-Za-z0-9_-]+\?/);
+  const address = page.url();
+  await addAccountViaUi(page, hs, userB, `${userB}-pass`);
+  const handle = page.locator('.userbar__handle');
+  await expect(handle).toContainText(`@${userB}:`);
+
+  await delayAccount(page, request, hs, userA, 5_000);
+  await page.goto(address);
+
+  await expect(handle).toContainText(`@${userA}:`, { timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: roomA })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
