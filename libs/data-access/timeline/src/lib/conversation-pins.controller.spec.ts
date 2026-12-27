@@ -27,6 +27,7 @@ import {
   held,
   historyServer,
   json,
+  loadIntoRoom,
   page,
   refusal,
   settle,
@@ -365,6 +366,37 @@ describe('a pinned message fetched from the homeserver, read by the SDK', () => 
     await settled();
 
     expect(shown()).toEqual([]);
+  });
+
+  it('keeps its text when asking again after a gap fails, and asks again later', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+
+    s.events.set('$pin', refusal(502, 'M_UNKNOWN'));
+    s.room.resetLiveTimeline('gap', undefined);
+    await settled();
+    expect(shown()).toEqual(['loaded: secret $pin']);
+
+    s.events.set('$pin', deleted);
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 31_000);
+    await loadIntoRoom(s, [encrypted('$next', 30)]);
+    await settled();
+    expect(shown()).toEqual([]);
+  });
+
+  it('keeps no text after a deletion when asking again fails', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+
+    s.events.set('$pin', refusal(502, 'M_UNKNOWN'));
+    s.room.resetLiveTimeline('gap', undefined);
+    sync(s, deletion('$pin'));
+    await settled();
+
+    expect(shown()).toEqual(['failed: ']);
   });
 
   it("asks for it once only when others' events name it", async () => {

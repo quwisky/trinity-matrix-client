@@ -45,7 +45,12 @@ import type {
 } from './conversation-pins';
 
 type PinFetch =
-  | { readonly kind: 'loaded'; readonly event: MatrixEvent }
+  /** `at`: when reading it again failed, so it may be out of date. */
+  | {
+      readonly kind: 'loaded';
+      readonly event: MatrixEvent;
+      readonly at?: number;
+    }
   | { readonly kind: 'missing' }
   | { readonly kind: 'failed'; readonly at: number };
 
@@ -227,14 +232,15 @@ export class ConversationPinsController implements ConversationPins {
   }
 
   /**
-   * Re-fetch failed pins that failed at least `minAgeMs` ago. The failed entry stays
+   * Re-fetch pins whose request failed at least `minAgeMs` ago. The entry stays
    * until the re-fetch resolves, so the row never flickers back to loading.
    */
   private retryFailedPins(minAgeMs: number): void {
     const now = Date.now();
     for (const [id, f] of this.fetched) {
       if (
-        f.kind === 'failed' &&
+        f.kind !== 'missing' &&
+        f.at !== undefined &&
         !this.loading.has(id) &&
         now - f.at >= minAgeMs
       ) {
@@ -459,6 +465,11 @@ export class ConversationPinsController implements ConversationPins {
       if (this.outdated.delete(id)) {
         this.fetchPinned(id);
         return;
+      }
+      const known = this.fetched.get(id);
+      // Nothing says it changed: a reported deletion or edit has dropped it from `fetched`.
+      if (result.kind === 'failed' && known?.kind === 'loaded') {
+        result = { ...known, at: result.at };
       }
       this.fetched.set(id, result);
       this.scheduleResolve.schedule();
