@@ -815,6 +815,59 @@ describe('LoginPage', () => {
     });
   });
 
+  describe('focus after Continue', () => {
+    async function afterContinue(auth: Record<string, unknown>) {
+      const page = await renderLogin(auth as Partial<AuthService>);
+      const root = page.fixture.nativeElement as HTMLElement;
+      root.querySelector<HTMLInputElement>('#homeserver')!.focus();
+      page.cmp.discover();
+      page.fixture.detectChanges();
+      await page.fixture.whenStable();
+      return root;
+    }
+
+    it('moves to the username on a password server', async () => {
+      const root = await afterContinue({
+        getSupportedFlows: vi.fn(() => of(['m.login.password'])),
+        getDelegatedAuthConfig: vi.fn(() => of(null)),
+      });
+
+      expect(document.activeElement).toBe(root.querySelector('#username'));
+    });
+
+    it('moves to what the step asks for on a server with its own sign-in page', async () => {
+      await afterContinue({
+        getSupportedFlows: vi.fn(() => of([])),
+        getDelegatedAuthConfig: vi.fn(() => of({ issuer: 'https://op' })),
+      });
+
+      expect(document.activeElement?.textContent?.trim()).toBe(
+        'Sign in to your account',
+      );
+    });
+
+    it('returns to the homeserver field when it was not found', async () => {
+      const looked = new Subject<string>();
+      const { cmp, fixture } = await renderLogin({
+        discoverHomeserver: vi.fn(() => looked),
+      } as unknown as Partial<AuthService>);
+      const field = (
+        fixture.nativeElement as HTMLElement
+      ).querySelector<HTMLInputElement>('#homeserver')!;
+      field.focus();
+      cmp.discover();
+      fixture.detectChanges();
+      // A browser drops the focus of a field it disables; jsdom keeps it.
+      field.blur();
+
+      looked.error(new Error('not found'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(field);
+    });
+  });
+
   describe('Change homeserver', () => {
     const changeButton = () =>
       screen.queryByRole<HTMLButtonElement>('button', {

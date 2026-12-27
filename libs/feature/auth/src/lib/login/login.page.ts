@@ -143,7 +143,7 @@ function hostOf(url: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'login.page.html',
   styleUrl: 'login.page.scss',
-  host: { '(window:online)': 'retryReauth()' },
+  host: { '(window:online)': 'retryReauth(false)' },
   providers: [provideTranslocoScope('auth')],
   imports: [
     TranslocoDirective,
@@ -183,6 +183,8 @@ export class LoginPage {
     viewChild<ElementRef<HTMLButtonElement>>('qrSignInButton');
   private readonly homeserverInput =
     viewChild<ElementRef<HTMLInputElement>>('homeserverInput');
+  private readonly reauthRetryButton =
+    viewChild<ElementRef<HTMLButtonElement>>('reauthRetryButton');
   private readonly usernameInput =
     viewChild<ElementRef<HTMLInputElement>>('usernameInput');
   private readonly deletedNoticeHeading =
@@ -322,7 +324,7 @@ export class LoginPage {
   }
 
   /** Find how the account being re-authenticated can sign in on its known homeserver. */
-  private loadReauth(reauth: string): void {
+  private loadReauth(reauth: string, settled?: () => void): void {
     this.reauthRetryable.set(false);
     this.withBusy(
       this.storage.record(reauth).pipe(
@@ -370,17 +372,30 @@ export class LoginPage {
       ),
       this.errorMessage,
       DISCOVERY_FALLBACK,
-    ).subscribe(({ flows, oidc, registration }) =>
-      this.applyFlows(flows, oidc, registration),
-    );
+    ).subscribe({
+      next: ({ flows, oidc, registration }) =>
+        this.applyFlows(flows, oidc, registration),
+      complete: settled,
+    });
   }
 
-  /** Try a re-auth that could not be read again: asked for, or on its own once back online. */
-  retryReauth(): void {
+  /**
+   * Try a re-auth that could not be read again: asked for, or on its own once back online,
+   * which leaves focus where the person has it.
+   */
+  retryReauth(asked: boolean): void {
     const reauth = this.reauthUserId();
     if (!reauth || !this.reauthRetryable() || this.busy()) return;
     if (this.removing() || this.erasing()) return;
-    this.loadReauth(reauth);
+    this.loadReauth(reauth, asked ? () => this.focusAfterRetry() : undefined);
+  }
+
+  private focusAfterRetry(): void {
+    if (!this.reauthRetryable()) {
+      this.focusSignInStep();
+      return;
+    }
+    this.focusAfterRender(this.reauthRetryButton);
   }
 
   /** Re-auth and add both keep the other accounts; a first sign-in has none to keep. */
@@ -486,17 +501,24 @@ export class LoginPage {
         ),
       this.homeserverErrorMessage,
       DISCOVERY_FALLBACK,
-    ).subscribe(({ domain, baseUrl, flows, oidc, registration }) => {
-      this.enteredServerName = domain;
-      this.baseUrl.set(baseUrl);
-      this.applyFlows(flows, oidc, registration);
-      this.qrAvailability
-        .supports(baseUrl)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((supported) => {
-          // The person may have changed the homeserver since.
-          if (this.baseUrl() === baseUrl) this.qrSignInSupported.set(supported);
-        });
+    ).subscribe({
+      next: ({ domain, baseUrl, flows, oidc, registration }) => {
+        this.enteredServerName = domain;
+        this.baseUrl.set(baseUrl);
+        this.applyFlows(flows, oidc, registration);
+        this.qrAvailability
+          .supports(baseUrl)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe((supported) => {
+            // The person may have changed the homeserver since.
+            if (this.baseUrl() === baseUrl) {
+              this.qrSignInSupported.set(supported);
+            }
+          });
+      },
+      // The field or button that had focus is gone or was disabled meanwhile.
+      complete: () =>
+        this.baseUrl() ? this.focusSignInStep() : this.focusHomeserver(),
     });
   }
 
@@ -517,8 +539,22 @@ export class LoginPage {
     this.focusHomeserver();
   }
 
+  /** The username takes focus by itself (see the constructor), except in re-auth: it is fixed. */
+  private focusSignInStep(): void {
+    if (this.passwordSupported() && !this.reauthUserId()) return;
+    this.focusAfterRender(this.subtitle);
+  }
+
   private focusHomeserver(): void {
-    afterNextRender(() => this.homeserverInput()?.nativeElement.focus(), {
+    this.focusAfterRender(this.homeserverInput);
+  }
+
+  private focusAfterRender(
+    target: Signal<ElementRef<HTMLElement> | undefined>,
+  ): void {
+    // A request that ends because the page closed has nothing left to focus.
+    if (this.destroyRef.destroyed) return;
+    afterNextRender(() => target()?.nativeElement.focus(), {
       injector: this.injector,
     });
   }

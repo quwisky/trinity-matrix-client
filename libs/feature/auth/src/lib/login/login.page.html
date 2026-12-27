@@ -342,7 +342,8 @@
       size="lg"
       class="w-full"
       [disabled]="busy() || removing() || erasing()"
-      (click)="retryReauth()"
+      (click)="retryReauth(true)"
+      #reauthRetryButton
       data-testid="reauth-retry"
     >
       {{ t('tryAgain') }}

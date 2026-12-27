@@ -317,6 +317,26 @@ describe('LoginPage', () => {
       expect(tryAgain()).toBeNull();
     });
 
+    it('moves focus to the step once a try that was asked for ends', async () => {
+      const { fixture, connect } = await renderOffline();
+
+      fireEvent.click(tryAgain()!);
+      fixture.detectChanges();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(tryAgain());
+      });
+
+      connect();
+      fireEvent.click(tryAgain()!);
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(document.activeElement?.textContent?.trim()).toBe(
+          'Sign in again to reconnect this account',
+        );
+      });
+    });
+
     it('tries again by itself when the connection returns', async () => {
       const { cmp, connect } = await renderOffline();
 

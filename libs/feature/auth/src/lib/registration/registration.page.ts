@@ -2,10 +2,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
   OnDestroy,
+  afterNextRender,
   computed,
+  effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
@@ -17,6 +22,7 @@ import {
   required,
   submit,
   validate,
+  type FieldTree,
 } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, finalize, forkJoin, map, of, switchMap } from 'rxjs';
@@ -53,6 +59,11 @@ const SESSION_ERROR_KEYS = {
   'identity-mismatch': 'auth.registration.error.identityMismatch',
   unknown: 'auth.registration.error.unsafeSession',
 } as const;
+
+/** Its message is linked to the field, so focusing it also reads the mistake out. */
+function focusFirstInvalid(submitted: FieldTree<unknown>): void {
+  submitted().errorSummary()[0]?.fieldTree().focusBoundControl();
+}
 
 /** Discovery found a server to register on, or the `auth` key saying why it can't. */
 type Discovered = { readonly baseUrl: string } | { readonly refusal: string };
@@ -105,6 +116,7 @@ export class RegistrationPage implements OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
 
   private readonly homeserverInput =
     this.route.snapshot.queryParamMap.get('homeserver')?.trim() ?? '';
@@ -138,6 +150,13 @@ export class RegistrationPage implements OnDestroy {
       );
     }),
   );
+  /** The step on screen, once it can be used; focus moves to it whenever it is due again. */
+  private readonly readyStep = computed(() => {
+    if (this.busy() || !this.baseUrl()) return null;
+    return this.started() ? this.stage().kind : 'credentials';
+  });
+  /** What a step moves focus to: its first field, or the sentence that explains it. */
+  private readonly stepFocus = viewChild<ElementRef<HTMLElement>>('stepFocus');
   readonly stageMessage = computed(() => {
     const stage = this.stage();
     return 'message' in stage ? (stage.message ?? null) : null;
@@ -203,6 +222,12 @@ export class RegistrationPage implements OnDestroy {
   });
 
   constructor() {
+    effect(() => {
+      if (!this.readyStep()) return;
+      afterNextRender(() => this.stepFocus()?.nativeElement.focus(), {
+        injector: this.injector,
+      });
+    });
     this.discoverHomeserver();
   }
 
@@ -219,35 +244,44 @@ export class RegistrationPage implements OnDestroy {
   createAccount(): void {
     const baseUrl = this.baseUrl();
     if (!baseUrl) return;
-    submit(this.credentialsForm, async () => {
-      this.acceptedPolicyKeys.set(new Set());
-      this.openedFallbackUrl.set(null);
-      this.started.set(true);
-      this.pageError.set(null);
-      this.registration
-        .begin(
-          baseUrl,
-          this.credentialsModel().username,
-          this.credentialsModel().password,
-          this.registrationServerName(this.homeserverInput),
-          this.mode,
-        )
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => this.finish());
+    submit(this.credentialsForm, {
+      action: async () => {
+        this.acceptedPolicyKeys.set(new Set());
+        this.openedFallbackUrl.set(null);
+        this.started.set(true);
+        this.pageError.set(null);
+        this.registration
+          .begin(
+            baseUrl,
+            this.credentialsModel().username,
+            this.credentialsModel().password,
+            this.registrationServerName(this.homeserverInput),
+            this.mode,
+          )
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe(() => this.finish());
+      },
+      onInvalid: focusFirstInvalid,
     });
   }
 
   provideEmail(): void {
-    submit(this.emailForm, async () => {
-      this.registration.provideEmail(this.emailModel().email);
+    submit(this.emailForm, {
+      action: async () => {
+        this.registration.provideEmail(this.emailModel().email);
+      },
+      onInvalid: focusFirstInvalid,
     });
   }
 
   submitToken(): void {
-    submit(this.tokenForm, async () => {
-      this.runAction(
-        this.registration.submitRegistrationToken(this.tokenModel().token),
-      );
+    submit(this.tokenForm, {
+      action: async () => {
+        this.runAction(
+          this.registration.submitRegistrationToken(this.tokenModel().token),
+        );
+      },
+      onInvalid: focusFirstInvalid,
     });
   }
 
