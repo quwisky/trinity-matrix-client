@@ -65,6 +65,23 @@ describe('IndexedDbMentionStore rows', () => {
     ]);
   });
 
+  it('moves rows dated in the future to now with the next mention, losing none', async () => {
+    const later = NOW + 5 * MENTION_MAX_AGE_MS;
+    await store.put('a', mention('$ahead', later), later);
+    await store.put('b', mention('$other', later), later);
+
+    await store.put('a', mention('$first', NOW), NOW);
+    await store.put('a', mention('$second', NOW + 10), NOW + 10);
+
+    const rows = await store.page('a', null, 10, NOW + 10);
+    expect(rows.map(({ eventId, ts }) => [eventId, ts])).toEqual([
+      ['$second', NOW + 10],
+      ['$first', NOW],
+      ['$ahead', NOW],
+    ]);
+    expect(await store.count('b')).toBe(1);
+  });
+
   it('keeps each account’s rows apart', async () => {
     await store.put('a', mention('$1', NOW - 2), NOW);
     await store.put('a', mention('$2', NOW - 1), NOW);
