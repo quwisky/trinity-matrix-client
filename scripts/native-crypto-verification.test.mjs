@@ -1528,6 +1528,43 @@ describe.skipIf(!hasCargo)(
       },
     );
 
+    it('refuses a QR code of another flow or with other keys, and native says which it is', async () => {
+      await runAll(device, TWO, oneUser, async (ctx) => {
+        const { A, B } = ctx;
+        const flowId = await request(ctx, 'self');
+        await accept(ctx, flowId);
+        result(await B.generateQrCode(A.userId, flowId));
+        const code = Buffer.from(
+          result(await B.qrCodeBytes(A.userId, flowId)),
+          'base64',
+        );
+        // "MATRIX", version, mode, two bytes of flow ID length, the flow ID, then the keys.
+        const flowAt = 10;
+        const keyAt = flowAt + code.readUInt16BE(8);
+        const otherFlow = Buffer.from(code);
+        otherFlow[flowAt] ^= 1;
+        const otherKeys = Buffer.from(code);
+        code.copy(otherKeys, keyAt, keyAt + 32, keyAt + 64);
+
+        for (const [bytes, nativeCode, text] of [
+          [otherFlow, 'FlowIdMismatch', /^The unique verification flow id did/],
+          [
+            otherKeys,
+            'KeyMismatch',
+            /^The keys that are being verified didn't/,
+          ],
+        ]) {
+          const { error } = await A.scanQrCode(
+            B.userId,
+            flowId,
+            bytes.toString('base64'),
+          );
+          expect(error.message).toMatch(text);
+          if (A.kind === 'native') expect(error.code).toBe(nativeCode);
+        }
+      });
+    });
+
     covered(
       [
         'Qr.cancel',

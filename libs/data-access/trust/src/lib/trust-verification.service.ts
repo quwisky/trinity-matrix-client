@@ -40,6 +40,7 @@ import {
   type TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
 import { displayText } from '@trinity/util/matrix';
+import { qrScanRefusal, type QrScanRefusal } from './qr-scan-refusal';
 import { TrustDevicesService } from './trust-devices.service';
 import { TrustHealthService } from './trust-health.service';
 import {
@@ -160,6 +161,8 @@ export class TrustVerificationService {
    */
   private qrPayload: Uint8ClampedArray | null = null;
   private qrScanStarted = false;
+  /** A scanned code held other keys than the crypto machine knows: this verification is over. */
+  private qrKeysMismatched = false;
   private sasConfirmed = false;
   private ownDevicesVerified: boolean | null = null;
   private newSession: NewSessionDetails | null = null;
@@ -522,20 +525,16 @@ export class TrustVerificationService {
           }
           this.qrShown = false;
           const request = this.requireSelfRequest();
-          const verifier = await request
-            .scanQRCode(data)
-            .catch((error: unknown) => {
-              // The SDK refuses a code of anything else without a typed error, and leaves the
-              // request as it was. A later failure, such as a lost connection, has moved it on.
-              if (request.phase !== VerificationPhase.Ready) throw error;
-              throw new TrustOperationError(
-                'scan-qr',
-                'invalid-secret',
-                'retry',
-                'The scanned QR code does not belong to this verification.',
-                'trust.qrWrongCode',
-              );
-            });
+          let verifier: Verifier;
+          try {
+            verifier = await request.scanQRCode(data);
+          } catch (error) {
+            // A refused code leaves the request as it was. A later failure, such as a lost
+            // connection, has moved it on.
+            if (request.phase !== VerificationPhase.Ready) throw error;
+            this.refuseScan(request, qrScanRefusal(error));
+            return;
+          }
           if (request !== this.request || this.isTerminal(request)) {
             verifier.cancel(
               new Error('The verification request changed while scanning.'),
@@ -650,6 +649,30 @@ export class TrustVerificationService {
     }
     this.clearRequest();
     this._active.set(null);
+  }
+
+  private refuseScan(
+    request: VerificationRequest,
+    refusal: QrScanRefusal,
+  ): void {
+    if (refusal === 'mismatched-keys') {
+      // The warning shows at once, whether or not the other device can be told.
+      void request.cancel().catch(() => undefined);
+      if (request !== this.request) return;
+      this.qrKeysMismatched = true;
+      this.recompute();
+      return;
+    }
+    const wrongCode = refusal === 'other-verification';
+    throw new TrustOperationError(
+      'scan-qr',
+      'invalid-secret',
+      'retry',
+      wrongCode
+        ? 'The scanned QR code does not belong to this verification.'
+        : 'The scanned QR code was refused.',
+      wrongCode ? 'trust.qrWrongCode' : 'trust.qrRefused',
+    );
   }
 
   private sendUserVerification(
@@ -809,6 +832,7 @@ export class TrustVerificationService {
     this.qrShown = false;
     this.qrPayload = null;
     this.qrScanStarted = false;
+    this.qrKeysMismatched = false;
     this.sasConfirmed = false;
     this.ownDevicesVerified = null;
     this.newSession = null;
@@ -904,13 +928,12 @@ export class TrustVerificationService {
       qrShowAvailable: this.qrMethodAvailable(req, QR_SCAN_METHOD),
       qrScanAvailable: this.qrMethodAvailable(req, QR_SHOW_METHOD),
       cancelReasonKey:
-        req.phase === VerificationPhase.Cancelled
-          ? this.cancelReasonKey(req)
-          : null,
+        this.stageOf(req) === 'cancelled' ? this.cancelReasonKey(req) : null,
     });
   }
 
   private stageOf(req: VerificationRequest): VerificationStage {
+    if (this.qrKeysMismatched) return 'cancelled';
     switch (req.phase) {
       case VerificationPhase.Unsent:
       case VerificationPhase.Requested:
@@ -937,6 +960,7 @@ export class TrustVerificationService {
   private cancelReasonKey(
     req: VerificationRequest,
   ): NonNullable<VerificationView['cancelReasonKey']> {
+    if (this.qrKeysMismatched) return 'crypto.verify.stopped.mismatchedKeys';
     switch (req.cancellationCode) {
       case 'm.mismatched_sas':
         return 'crypto.verify.stopped.mismatchedSas';

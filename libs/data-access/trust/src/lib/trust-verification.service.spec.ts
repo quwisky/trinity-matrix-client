@@ -910,7 +910,9 @@ describe('TrustVerificationService', () => {
     const { svc, client } = setup();
     svc.runProjection().subscribe();
     const req = fakeRequest({ phase: VerificationPhase.Ready });
-    req.scanQRCode.mockRejectedValue(new Error('missing the Matrix header'));
+    req.scanQRCode.mockRejectedValue(
+      new Error('the decoded QR code is missing the Matrix header'),
+    );
     client.emit(CryptoEvent.VerificationRequestReceived, req);
     const scan = svc.scanQr(new Uint8ClampedArray([1, 2, 3]));
 
@@ -919,6 +921,51 @@ describe('TrustVerificationService', () => {
       messageKey: 'trust.qrWrongCode',
     });
     expect(svc.active()?.stage).toBe('ready');
+  });
+
+  it('names no cause when it does not know why a scanned code was refused', async () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ phase: VerificationPhase.Ready });
+    req.scanQRCode.mockRejectedValue(
+      new Error('The user @me:hs is missing a valid cross signing identity'),
+    );
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+    await expect(
+      firstValueFrom(svc.scanQr(new Uint8ClampedArray([1, 2, 3]))),
+    ).rejects.toMatchObject({ messageKey: 'trust.qrRefused' });
+    expect(svc.active()?.stage).toBe('ready');
+    expect(req.cancel).not.toHaveBeenCalled();
+  });
+
+  it('stops the verification when the keys in a scanned code do not match', async () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ phase: VerificationPhase.Ready });
+    req.scanQRCode.mockRejectedValue(
+      new Error(
+        "The keys that are being verified didn't match (expected a, found b)",
+      ),
+    );
+    // The other device may be out of reach; the warning must show all the same.
+    req.cancel.mockRejectedValue(new Error('offline'));
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+    await firstValueFrom(svc.scanQr(new Uint8ClampedArray([1, 2, 3])));
+
+    expect(req.cancel).toHaveBeenCalledOnce();
+    expect(svc.active()).toMatchObject({
+      stage: 'cancelled',
+      cancelReasonKey: 'crypto.verify.stopped.mismatchedKeys',
+    });
+
+    svc.dismiss();
+    client.emit(CryptoEvent.VerificationRequestReceived, fakeRequest());
+    expect(svc.active()).toMatchObject({
+      stage: 'requested',
+      cancelReasonKey: null,
+    });
   });
 
   it('blames the homeserver when the right code was scanned but the answer cannot be sent', async () => {
