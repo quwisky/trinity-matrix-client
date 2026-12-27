@@ -1,17 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrustMatrixClient } from '@trinity/data-access/matrix-client';
-import {
-  PREFERENCE_STORAGE_ADAPTER,
-  type PreferenceStorageAdapter,
-} from '@trinity/runtime/preferences';
-import { ConnectionError } from 'matrix-js-sdk';
-import { of } from 'rxjs';
+import { ClientEvent, ConnectionError } from 'matrix-js-sdk';
+import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import {
   TrustDehydrationService,
   type DehydrationStart,
 } from './trust-dehydration';
-import { setup } from './trust.spec-harness';
+import { savedPreferences, setup } from './trust.spec-harness';
 
 beforeEach(() => TestBed.resetTestingModule());
 afterEach(() => {
@@ -117,25 +113,7 @@ describe('TrustDehydrationService.start', () => {
       TestBed.resetTestingModule();
       vi.spyOn(console, 'debug').mockImplementation(() => undefined);
       TestBed.configureTestingModule({
-        providers: [
-          {
-            provide: PREFERENCE_STORAGE_ADAPTER,
-            useValue: {
-              read: ({ key }) => {
-                const payload = stored.get(key);
-                return of(
-                  payload === undefined
-                    ? { kind: 'missing' }
-                    : { kind: 'found', payload },
-                );
-              },
-              write: ({ key, payload }) => {
-                stored.set(key, payload);
-                return of({ kind: 'completed' });
-              },
-            } satisfies PreferenceStorageAdapter,
-          },
-        ],
+        providers: [savedPreferences(stored)],
       });
       return { ...setup(), stored };
     }
@@ -252,6 +230,63 @@ describe('TrustDehydrationService.start', () => {
       const fourth = load(first.stored);
       await start(fourth.client, 'resume');
       expect(fourth.crypto.startDehydration.mock.calls).toEqual([REPLACES]);
+    });
+
+    /** What the SDK says once a dehydration key is in secret storage and saved on this device. */
+    const keyStored = (client: { emit: (event: string) => void }) =>
+      client.emit(CryptoEvent.DehydrationKeyCached);
+
+    it('a new key is not made again once stored, though the device was never uploaded', async () => {
+      const first = load();
+      first.crypto.startDehydration.mockImplementation(() => {
+        keyStored(first.client);
+        return new Promise<void>(() => undefined);
+      });
+      void start(first.client, 'new-key');
+      await vi.waitFor(() =>
+        expect(first.crypto.startDehydration).toHaveBeenCalled(),
+      );
+
+      const second = load(first.stored);
+      await start(second.client, 'resume');
+
+      expect(second.crypto.startDehydration.mock.calls).toEqual([REPLACES]);
+    });
+
+    it('a new key stored before the connection dropped is used by the next try', async () => {
+      vi.useFakeTimers();
+      const { client, crypto } = load();
+      crypto.startDehydration.mockImplementationOnce(async () => {
+        keyStored(client);
+        throw new ConnectionError('offline');
+      });
+
+      const started = start(client, 'new-key');
+      await vi.runAllTimersAsync();
+      await started;
+
+      expect(crypto.startDehydration.mock.calls).toEqual([NEW_KEY, REPLACES]);
+    });
+
+    it('is taken up when syncing recovers from a longer outage, and only then', async () => {
+      vi.useFakeTimers();
+      const { client, crypto } = load();
+      crypto.startDehydration.mockRejectedValue(new ConnectionError('offline'));
+      const started = start(client, 'new-key');
+      await vi.runAllTimersAsync();
+      await started;
+      crypto.startDehydration.mockReset();
+
+      client.emit(ClientEvent.Sync, 'SYNCING', 'SYNCING');
+      client.emit(ClientEvent.Sync, 'RECONNECTING', 'SYNCING');
+      await vi.runAllTimersAsync();
+      expect(crypto.startDehydration).not.toHaveBeenCalled();
+
+      client.emit(ClientEvent.Sync, 'SYNCING', 'CATCHUP');
+      await vi.runAllTimersAsync();
+      client.emit(ClientEvent.Sync, 'SYNCING', 'CATCHUP');
+      await vi.runAllTimersAsync();
+      expect(crypto.startDehydration.mock.calls).toEqual([NEW_KEY]);
     });
 
     it('is tried again by itself when the connection drops for a moment', async () => {

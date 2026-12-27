@@ -57,6 +57,11 @@ export interface RecoveryResetContext {
   readonly userId: string;
   /** Whether this Account is still the one on screen. Read around the prompts only. */
   readonly stillRequested: () => boolean;
+  /**
+   * Runs once the server has the new identity and before this device takes it on, so what it
+   * saves holds whichever later step fails. Must not reject.
+   */
+  readonly onPublished: () => Promise<void>;
   /** Recompute the caller's status signals; must not reject. */
   readonly refreshStatus: () => Promise<void>;
 }
@@ -93,6 +98,7 @@ export async function runRecoveryReset(
       },
       fallback: (step) => whileRequested(ctx, () => confirmInBrowser(step)),
     });
+    await ctx.onPublished();
     markPublished();
   };
   const reset = ctx.crypto.resetEncryption(authorize);

@@ -3,8 +3,14 @@ import { ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionError, MatrixError } from 'matrix-js-sdk';
+import { TrustDehydrationService } from './trust-dehydration';
 import { TrustUnfinishedWorkService } from './trust-unfinished-work.service';
-import { setup, ssoOnlyUiaError, uiaError } from './trust.spec-harness';
+import {
+  savedPreferences,
+  setup,
+  ssoOnlyUiaError,
+  uiaError,
+} from './trust.spec-harness';
 
 // PBKDF2 (WebCrypto subtle) isn't available in the test environment, so stub the
 // passphrase derivation while keeping the real encode/decode + CryptoEvent.
@@ -285,6 +291,28 @@ describe('resetRecovery', () => {
     });
 
     expect(svc.status()).toBe('ready'); // recomputed, not left stale at 'unknown'
+  });
+
+  it('makes a new dehydration key on the next start when the tail fails', async () => {
+    // The key saved here is gone from the new secret storage, so a device made with it would
+    // collect message keys that the new recovery key can never reach.
+    TestBed.configureTestingModule({ providers: [savedPreferences()] });
+    const { svc, crypto, client } = setup({ defaultKeyId: 'old-key' });
+    crypto.bootstrapSecretStorage.mockRejectedValue(new Error('network down'));
+    await expect(
+      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER)),
+    ).rejects.toMatchObject({ partial: true });
+    expect(crypto.startDehydration).not.toHaveBeenCalled();
+
+    await TestBed.inject(TrustDehydrationService).start(
+      client as never,
+      'resume',
+    );
+
+    expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith({
+      createNewKey: true,
+      rehydrate: false,
+    });
   });
 
   it('has no key to hand over when the tail fails before minting one', async () => {

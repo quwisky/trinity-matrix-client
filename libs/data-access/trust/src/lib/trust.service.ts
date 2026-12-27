@@ -324,6 +324,7 @@ export class TrustService {
               client,
               userId: accountId,
               stillRequested,
+              onPublished: () => this.dehydration.oweNewKey(client),
               refreshStatus: () => this.healthRuntime.reconcile(),
             },
             () => promptPassword(accountId),

@@ -1,5 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import type { StartDehydrationOpts } from 'matrix-js-sdk/lib/crypto-api';
+import { ClientEvent, SyncState } from 'matrix-js-sdk';
+import {
+  CryptoEvent,
+  type StartDehydrationOpts,
+} from 'matrix-js-sdk/lib/crypto-api';
 import { defer, firstValueFrom } from 'rxjs';
 import type { TrustMatrixClient } from '@trinity/data-access/matrix-client';
 import {
@@ -8,7 +12,7 @@ import {
   type PreferenceDescriptor,
   type PreferenceValidation,
 } from '@trinity/runtime/preferences';
-import { retryTransient } from '@trinity/util/matrix';
+import { isTransientMatrixError, retryTransient } from '@trinity/util/matrix';
 
 /**
  * Why dehydration starts: `resume` on start-up, once the key is cached here; `unlocked`
@@ -60,7 +64,7 @@ export const REHYDRATION_UNFINISHED_PREFERENCE = defineUnfinishedWork(
 
 /**
  * Whether a setup or reset has still to store its new dehydration key. Until it does, the key
- * saved on this device, if any, is one the Account's recovery key can't open.
+ * saved on this device, if any, is one the Account's recovery key can't get at.
  */
 export const DEHYDRATION_KEY_OWED_PREFERENCE = defineUnfinishedWork(
   'dehydration-key-owed',
@@ -96,10 +100,28 @@ export class TrustDehydrationService {
     return run;
   }
 
+  /**
+   * Note that a reset replaced the identity, so no later start uses the key saved here. Called
+   * before the reset's other steps, any of which can fail. Never rejects.
+   */
+  async oweNewKey(client: TrustMatrixClient): Promise<void> {
+    const accountId = client.getUserId();
+    if (!accountId) return;
+    await firstValueFrom(
+      this.preferences.setPreference(
+        DEHYDRATION_KEY_OWED_PREFERENCE,
+        { kind: 'account', accountId },
+        true,
+      ),
+    ).catch(() => undefined);
+  }
+
   private async run(
     client: TrustMatrixClient,
     how: DehydrationStart,
   ): Promise<void> {
+    let keyOwed = false;
+    let onKeyStored = (): void => undefined;
     try {
       const crypto = client.getCrypto();
       const accountId = client.getUserId();
@@ -112,30 +134,51 @@ export class TrustDehydrationService {
 
       const unfinished =
         how === 'unlocked' || (await saved(REHYDRATION_UNFINISHED_PREFERENCE));
-      const keyOwed =
+      keyOwed =
         how === 'new-key' || (await saved(DEHYDRATION_KEY_OWED_PREFERENCE));
       // Recorded before the first request, so a reload or a failure can't lose it.
       if (unfinished) await save(REHYDRATION_UNFINISHED_PREFERENCE, true);
       if (keyOwed) await save(DEHYDRATION_KEY_OWED_PREFERENCE, true);
 
-      const options: StartDehydrationOpts = {
+      // Said once the key is both in secret storage and saved here, before the device is
+      // uploaded: from then on only the upload is missing, and any start can repeat that.
+      onKeyStored = () => {
+        if (!keyOwed) return;
+        keyOwed = false;
+        save(DEHYDRATION_KEY_OWED_PREFERENCE, false).catch(() => undefined);
+      };
+      client.on(CryptoEvent.DehydrationKeyCached, onKeyStored);
+
+      const options = (): StartDehydrationOpts => ({
         ...(keyOwed && { createNewKey: true }),
         ...(!keyOwed && !unfinished && { onlyIfKeyCached: true }),
         // A setup or reset leaves no earlier device to fetch from.
         ...((how === 'new-key' || !unfinished) && { rehydrate: false }),
-      };
+      });
       await firstValueFrom(
         defer(async () => {
           if (await crypto.isDehydrationSupported())
-            await crypto.startDehydration(options);
+            await crypto.startDehydration(options());
         }).pipe(retryTransient()),
       );
       if (unfinished) await save(REHYDRATION_UNFINISHED_PREFERENCE, false);
-      if (keyOwed) await save(DEHYDRATION_KEY_OWED_PREFERENCE, false);
     } catch (error) {
       // Often expected (recovery not set up yet, offline), so the next resume tries again.
       this.resumed.delete(client);
+      if (isTransientMatrixError(error)) this.resumeOnceSyncing(client);
       console.debug("Couldn't start the dehydrated device.", error);
+    } finally {
+      client.off(CryptoEvent.DehydrationKeyCached, onKeyStored);
     }
+  }
+
+  /** A single Account never comes back on screen, so the end of an outage starts it again. */
+  private resumeOnceSyncing(client: TrustMatrixClient): void {
+    const onSync = (state: SyncState, previous: SyncState | null): void => {
+      if (state !== SyncState.Syncing || previous === SyncState.Syncing) return;
+      client.off(ClientEvent.Sync, onSync);
+      void this.start(client, 'resume');
+    };
+    client.on(ClientEvent.Sync, onSync);
   }
 }

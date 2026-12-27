@@ -9,6 +9,11 @@ import { MockProvider, ngMocks } from 'ng-mocks';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { MatrixError } from 'matrix-js-sdk';
+import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
+import {
+  PREFERENCE_STORAGE_ADAPTER,
+  type PreferenceStorageAdapter,
+} from '@trinity/runtime/preferences';
 import { TrustService } from './trust.service';
 import {
   TRUST_PROVIDER_RECOVERY,
@@ -18,6 +23,25 @@ import {
   MatrixClientService,
   SecretStorageKeyHolder,
 } from '@trinity/data-access/matrix-client';
+
+/** Preferences on this device: `stored` is what outlives a page load. */
+export const savedPreferences = (stored = new Map<string, string>()) => ({
+  provide: PREFERENCE_STORAGE_ADAPTER,
+  useValue: {
+    read: ({ key }) => {
+      const payload = stored.get(key);
+      return of(
+        payload === undefined
+          ? { kind: 'missing' }
+          : { kind: 'found', payload },
+      );
+    },
+    write: ({ key, payload }) => {
+      stored.set(key, payload);
+      return of({ kind: 'completed' });
+    },
+  } satisfies PreferenceStorageAdapter,
+});
 
 /** A 401 UIA challenge carrying flows + session, as the SDK surfaces it. */
 export function uiaError(session: string): MatrixError {
@@ -170,9 +194,16 @@ export function setup(opts: CryptoOpts = {}) {
       backups = backups.filter((backup) => backup.version !== version);
     }),
     isDehydrationSupported: vi.fn().mockResolvedValue(true),
-    startDehydration: vi.fn().mockResolvedValue(undefined),
+    // The SDK says so once a new key is in secret storage and saved on this device.
+    startDehydration: vi.fn(async (options?: { createNewKey?: boolean }) => {
+      if (options?.createNewKey) client.emit(CryptoEvent.DehydrationKeyCached);
+    }),
     exportRoomKeysAsJson: vi.fn().mockResolvedValue(opts.exportedKeys ?? '[]'),
     importRoomKeysAsJson: vi.fn().mockResolvedValue(undefined),
+    getUserVerificationStatus: vi.fn(),
+    getUserCrossSigningKeys: vi.fn(async (userId: string) => ({
+      master_key: { keys: { ed25519: `KEY-${userId}` } },
+    })),
     userHasCrossSigningKeys: vi
       .fn()
       .mockResolvedValue(opts.identityOnServer ?? false),
@@ -216,7 +247,10 @@ export function setup(opts: CryptoOpts = {}) {
 
   // Dispatching rather than inert, so a test can drive the event path the service
   // actually listens on — `on: vi.fn()` records a subscription but can never fire it.
-  const listeners = new Map<string, Set<() => void>>();
+  const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+  const listen = vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+    listeners.set(event, (listeners.get(event) ?? new Set()).add(fn));
+  });
   const client = {
     getCrypto: () => (opts.hasCrypto === false ? undefined : crypto),
     secretStorage,
@@ -239,16 +273,14 @@ export function setup(opts: CryptoOpts = {}) {
         },
       ),
     },
-    on: vi.fn((event: string, fn: () => void) => {
-      const set = listeners.get(event) ?? new Set<() => void>();
-      listeners.set(event, set.add(fn));
-    }),
-    off: vi.fn((event: string, fn: () => void) => {
+    getAccountData: vi.fn(),
+    on: listen,
+    off: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
       listeners.get(event)?.delete(fn);
     }),
-    emit: (event: string) => {
+    emit: (event: string, ...args: unknown[]) => {
       for (const fn of listeners.get(event) ?? []) {
-        fn();
+        fn(...args);
       }
     },
   };
