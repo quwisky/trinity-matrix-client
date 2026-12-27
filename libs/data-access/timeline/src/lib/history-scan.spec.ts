@@ -8,7 +8,7 @@ import {
   type IRoomEvent,
 } from 'matrix-js-sdk';
 import { inspect } from 'node:util';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HistoryScan, type HeldScan } from './history-scan';
 import {
   ALICE,
@@ -22,6 +22,7 @@ import {
   loadIntoRoom,
   lock,
   page,
+  refusal,
   settle,
   text,
   unlock,
@@ -568,6 +569,29 @@ describe('HistoryScan', () => {
         expect(ids(scan)).toEqual(['$m1']);
       });
 
+      it('keeps showing messages after a page with a deletion that names none', async () => {
+        const s = historyServer();
+        const nothing = {
+          event_id: '$red',
+          room_id: ROOM,
+          type: 'm.room.redaction',
+          sender: ALICE,
+          origin_server_ts: 40,
+          content: { redacts: '' },
+        } as IRoomEvent;
+        s.pages.set('b:t0', page([nothing], 't1'));
+        s.pages.set('b:t1', page([encrypted('$m1', 10)]));
+        answer(s, '$m1');
+        const scan = new HistoryScan(s.client, s.room);
+
+        scan.start();
+        await finish(scan);
+        await settle();
+        await settle();
+
+        expect(bodies(scan)).toEqual(['secret $m1']);
+      });
+
       it('does not bring back a message deleted while its page was on the way', async () => {
         const s = historyServer();
         const late = held();
@@ -645,6 +669,25 @@ describe('HistoryScan', () => {
         expect(bodies(scan)).toEqual(['secret $m2', 'secret $m1']);
       });
 
+      it('shows a message as sent once an edit it has no key for is deleted', async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+        const latest = edit('$e', 60, '$m2', 'corrected');
+        answer(s, '$m2', latest);
+        lock(s, '$e');
+        hear(s, latest.wire);
+        await settle();
+        await settle();
+        expect(bodies(scan)).toEqual(['', 'secret $m1']);
+        answer(s, '$m2');
+
+        redact(s, '$e');
+        await settle();
+        await settle();
+
+        expect(bodies(scan)).toEqual(['secret $m2', 'secret $m1']);
+      });
+
       it('hands over a message it could not read again after an edit', async () => {
         const s = historyServer();
         const scan = await finished(s);
@@ -663,6 +706,123 @@ describe('HistoryScan', () => {
         await settle();
 
         expect(bodies(resumed)).toEqual(['corrected', 'secret $m1']);
+      });
+
+      describe('when the server does not bring the edited text at first', () => {
+        const reads = (s: HistoryServer) =>
+          s.requests.filter((request) => request.includes('/event/')).length;
+        /** Any later event of the room, `after` ms from now. */
+        const later = async (s: HistoryServer, after: number) => {
+          vi.setSystemTime(Date.now() + after);
+          hear(s, text(`$later${Date.now()}`, 90));
+          for (let i = 0; i < 4; i++) await settle();
+        };
+
+        beforeEach(() => {
+          vi.useFakeTimers({ toFake: ['Date'] });
+        });
+        afterEach(() => {
+          vi.useRealTimers();
+        });
+
+        it('asks again on a later event, at most once in 30 seconds', async () => {
+          const s = historyServer();
+          const scan = await finished(s);
+          const latest = edit('$e', 60, '$m2', 'corrected');
+          s.events.set('$m2', refusal(502, 'M_UNKNOWN'));
+          hear(s, latest.wire);
+          await later(s, 0);
+          expect(reads(s)).toBe(1);
+
+          await later(s, 29_000);
+          expect(reads(s)).toBe(1);
+          await later(s, 1_000);
+          await later(s, 0);
+          expect(reads(s)).toBe(2);
+          expect(bodies(scan)).toEqual(['', 'secret $m1']);
+
+          answer(s, '$m2', latest);
+          await later(s, 30_000);
+          expect(bodies(scan)).toEqual(['corrected', 'secret $m1']);
+          await later(s, 30_000);
+          expect(reads(s)).toBe(3);
+        });
+
+        it('stops asking at the first refusal, and begins with another message next time', async () => {
+          const s = historyServer();
+          const scan = await finished(s);
+          const second = edit('$e2', 61, '$m1', 'corrected');
+          s.events.set('$m2', refusal(429, 'M_LIMIT_EXCEEDED'));
+          s.events.set('$m1', refusal(429, 'M_LIMIT_EXCEEDED'));
+          hear(s, edit('$e1', 60, '$m2', 'corrected').wire);
+          hear(s, second.wire);
+          await later(s, 0);
+          expect(reads(s)).toBe(2);
+
+          await later(s, 30_000);
+          expect(reads(s)).toBe(3);
+          answer(s, '$m1', second);
+          await later(s, 30_000);
+          expect(bodies(scan)).toEqual(['', 'corrected']);
+        });
+
+        it('asks again when the scan is continued', async () => {
+          const s = historyServer();
+          s.pages.set('b:t0', page([encrypted('$m2', 20)], 't1'));
+          s.pages.set('b:t1', refusal(502, 'M_UNKNOWN'));
+          const scan = new HistoryScan(s.client, s.room);
+          scan.start();
+          await finish(scan);
+          const latest = edit('$e', 60, '$m2', 'corrected');
+          s.events.set('$m2', refusal(502, 'M_UNKNOWN'));
+          hear(s, latest.wire);
+          await later(s, 0);
+          answer(s, '$m2', latest);
+          s.pages.set('b:t1', page([encrypted('$m1', 10)]));
+
+          scan.start();
+          await finish(scan);
+          await settle();
+          await settle();
+
+          expect(bodies(scan)).toEqual(['corrected', 'secret $m1']);
+        });
+
+        it.each([false, true])(
+          'hides a deleted edit the server still sends, and asks again (no key: %s)',
+          async (noKey) => {
+            const s = historyServer();
+            const scan = await finished(s);
+            const latest = edit('$e', 60, '$m2', 'corrected');
+            answer(s, '$m2', latest);
+            hear(s, latest.wire);
+            await later(s, 0);
+            if (noKey) lock(s, '$e');
+
+            redact(s, '$e');
+            await later(s, 0);
+            expect(bodies(scan)).toEqual(['', 'secret $m1']);
+            expect(scan.held().outdated).toEqual(['$m2']);
+
+            answer(s, '$m2');
+            await later(s, 30_000);
+            expect(bodies(scan)).toEqual(['secret $m2', 'secret $m1']);
+            expect(scan.held().outdated).toBeUndefined();
+          },
+        );
+
+        it('asks for nothing once the scan is disposed', async () => {
+          const s = historyServer();
+          const scan = await finished(s);
+          s.events.set('$m2', refusal(502, 'M_UNKNOWN'));
+          hear(s, edit('$e', 60, '$m2', 'corrected').wire);
+          await later(s, 0);
+
+          scan.dispose();
+          await later(s, 30_000);
+
+          expect(reads(s)).toBe(1);
+        });
       });
 
       it('keeps a message whose deletion the server refuses', async () => {

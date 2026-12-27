@@ -23,6 +23,9 @@ import { editTarget, redactionTarget } from './event-target';
 import { requestRoomEvent } from './conversation-text-sender.service';
 import { checkShields } from './shields';
 
+/** Time before a later event of the room asks again for messages that could not be read again. */
+const RETRY_MS = 30_000;
+
 export type ScanState = 'idle' | 'scanning' | 'stopped' | 'done' | 'failed';
 
 /** What a scan hands over to be resumed later. */
@@ -69,6 +72,9 @@ export class HistoryScan {
   private readonly redacted = new Set<string>();
   /** Messages to read again, by id, with the event that made it so. */
   private readonly outdated = new Map<string, string>();
+  /** Those of {@link outdated} the server did not bring as they are now, longest ago first. */
+  private readonly unread = new Set<string>();
+  private unreadAt = 0;
   /** One message is read again at a time, so an older answer never lands last. */
   private rereads: Promise<unknown> = Promise.resolve();
   /** Read before {@link token}: each pages back until it meets a held message. */
@@ -134,6 +140,7 @@ export class HistoryScan {
     ) {
       return;
     }
+    this.retryUnread(0);
     if (this.token === undefined) {
       const live = this.room.getLiveTimeline();
       this.token = live.getPaginationToken(EventTimeline.BACKWARDS);
@@ -294,7 +301,26 @@ export class HistoryScan {
     );
   }
 
+  /** Asks again for what could not be read, unless the last failure is under `wait` ms ago. */
+  private retryUnread(wait: number): void {
+    if (!this.unread.size || Date.now() - this.unreadAt < wait) return;
+    this.unreadAt = Date.now();
+    this.rereads = Promise.all([this.rereads, this.inFlight]).then(async () => {
+      for (const id of [...this.unread]) {
+        await this.reread(id);
+        // The server still refuses: the others wait for the next try.
+        if (this.unread.has(id)) return;
+      }
+    });
+  }
+
+  private keepUnread(id: string): void {
+    this.unread.add(id);
+    this.unreadAt = Date.now();
+  }
+
   private async reread(id: string): Promise<void> {
+    this.unread.delete(id);
     const cause = this.outdated.get(id);
     if (this.disposed || cause === undefined) return;
     if (!this.ids.has(id)) {
@@ -306,11 +332,16 @@ export class HistoryScan {
       event = await requestRoomEvent(this.client, this.room.roomId, id);
       if (event) await checkShields(this.client, [event]);
     } catch {
-      // Still outdated: its next edit, or the next scan this one is handed to, asks again.
+      this.keepUnread(id);
       return;
     }
     if (this.disposed) return;
     const latest = event?.replacingEvent();
+    if (this.redacted.has(latest?.getId() ?? '')) {
+      // The server has not caught up with the edit's deletion.
+      this.keepUnread(id);
+      return;
+    }
     if (latest?.isDecryptionFailure()) {
       this.wait(latest);
       return;
@@ -321,7 +352,7 @@ export class HistoryScan {
     if (event?.isRedacted()) this.forget(id);
     if (!event || !this.ids.has(id)) return;
     const record = recordOf(this.room, event);
-    if (!record || this.redacted.has(record.editId ?? '')) return;
+    if (!record) return;
     this.recordsSignal.update((held) =>
       held.map((old) => (old.eventId === id ? record : old)),
     );
@@ -343,7 +374,11 @@ export class HistoryScan {
       );
       return;
     }
-    const edited = this.records().find((record) => record.editId === id);
+    // One hidden for this edit no longer names it.
+    const edited = this.records().find(
+      (record) =>
+        record.editId === id || this.outdated.get(record.eventId) === id,
+    );
     if (edited) this.outdate(edited.eventId, id);
   }
 
@@ -485,6 +520,7 @@ export class HistoryScan {
   // timeline: only this names it.
   private readonly onSyncEvent = (event: MatrixEvent): void => {
     if (event.getRoomId() !== this.room.roomId) return;
+    this.retryUnread(RETRY_MS);
     const redacted = redactionTarget(event);
     if (redacted) {
       this.forget(redacted);

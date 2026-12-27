@@ -18,5 +18,5 @@ export function editTarget(event: MatrixEvent): string | undefined {
 export function redactionTarget(event: MatrixEvent): string | undefined {
   if (!event.isRedaction()) return undefined;
   const target = event.event.redacts ?? event.getContent()['redacts'];
-  return typeof target === 'string' ? target : undefined;
+  return typeof target === 'string' && target ? target : undefined;
 }
