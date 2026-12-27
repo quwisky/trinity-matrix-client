@@ -23,7 +23,12 @@ vi.mock('@capacitor/core', () => ({
   },
 }));
 vi.mock('@capacitor/filesystem', () => ({
-  Filesystem: { writeFile: vi.fn(), rmdir: vi.fn(), stat: vi.fn() },
+  Filesystem: {
+    writeFile: vi.fn(),
+    appendFile: vi.fn(),
+    rmdir: vi.fn(),
+    stat: vi.fn(),
+  },
   Directory: { Cache: 'CACHE' },
 }));
 vi.mock('@capacitor/share', () => ({
@@ -32,6 +37,7 @@ vi.mock('@capacitor/share', () => ({
 
 const isNative = Capacitor.isNativePlatform as unknown as Mock;
 const writeFile = Filesystem.writeFile as unknown as Mock;
+const appendFile = Filesystem.appendFile as unknown as Mock;
 const rmdir = Filesystem.rmdir as unknown as Mock;
 const stat = Filesystem.stat as unknown as Mock;
 const share = Share.share as unknown as Mock;
@@ -48,6 +54,7 @@ describe('FileSaveService host adapter', () => {
   beforeEach(() => {
     isNative.mockReturnValue(false);
     writeFile.mockReset().mockResolvedValue({ uri: 'file:///cache/pic.png' });
+    appendFile.mockReset().mockResolvedValue(undefined);
     rmdir.mockReset().mockResolvedValue(undefined);
     stat.mockReset().mockRejectedValue(new Error('missing'));
     share.mockReset().mockResolvedValue(undefined);
@@ -176,6 +183,73 @@ describe('FileSaveService host adapter', () => {
       expect(share).toHaveBeenCalledWith(
         expect.objectContaining({ files: ['file:///cache/pic.png'] }),
       );
+    });
+
+    describe('a large file', () => {
+      const MIB = 1024 * 1024;
+      const large = () => {
+        const bytes = new Uint8Array(7 * MIB + 5);
+        for (let i = 0; i < bytes.length; i += 1000) bytes[i] = i % 251;
+        return bytes;
+      };
+
+      it('goes to the host in small parts that add up to the file', async () => {
+        const bytes = large();
+
+        await firstValueFrom(build().save(new Blob([bytes]), 'clip.mp4'));
+
+        const first = writeFile.mock.calls[0][0];
+        const rest = appendFile.mock.calls.map(([options]) => options);
+        expect(rest.length).toBeGreaterThan(0);
+        for (const part of rest) {
+          expect(part).toMatchObject({ path: first.path, directory: 'CACHE' });
+        }
+        const parts = [first, ...rest].map(({ data }) => data as string);
+        expect(
+          Math.max(...parts.map((part) => part.length)),
+        ).toBeLessThanOrEqual(4 * MIB);
+        const written = Buffer.concat(
+          parts.map((part) => Buffer.from(part, 'base64')),
+        );
+        expect(written.equals(Buffer.from(bytes))).toBe(true);
+        expect(share).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ files: ['file:///cache/pic.png'] }),
+        );
+      });
+
+      it('is not shared when a part could not be written', async () => {
+        appendFile.mockRejectedValue(new Error('No space left on device'));
+
+        await expect(
+          firstValueFrom(build().save(new Blob([large()]), 'clip.mp4')),
+        ).rejects.toThrow('No space left on device');
+        expect(share).not.toHaveBeenCalled();
+      });
+
+      it('is written in full before the next save sweeps earlier files', async () => {
+        const steps: string[] = [];
+        rmdir.mockImplementation(async () => void steps.push('sweep'));
+        writeFile.mockImplementation(async () => {
+          steps.push('write');
+          return { uri: 'file:///cache/clip.mp4' };
+        });
+        appendFile.mockImplementation(async () => void steps.push('append'));
+        const svc = build();
+
+        await Promise.all([
+          firstValueFrom(svc.save(new Blob([large()]), 'clip.mp4')),
+          firstValueFrom(svc.save(new Blob(['x']), 'pic.png')),
+        ]);
+
+        expect(steps).toEqual([
+          'sweep',
+          'write',
+          'append',
+          'append',
+          'sweep',
+          'write',
+        ]);
+      });
     });
 
     it('reduces a path-bearing filename to a safe basename', async () => {

@@ -22,6 +22,9 @@ export class FileSaveService {
     Capacitor.isPluginAvailable('Filesystem') &&
     Capacitor.isPluginAvailable('Share');
 
+  /** Settles once the last native write has; the next one sweeps the folder it wrote to. */
+  private lastWrite: Promise<unknown> = Promise.resolve();
+
   /** Save (native: write + share sheet; web: download link) a blob under its name. */
   save(blob: Blob, filename: string): Observable<FileSaveResult> {
     return defer(() =>
@@ -46,21 +49,9 @@ export class FileSaveService {
     blob: Blob,
     filename: string,
   ): Promise<FileSaveResult> {
-    const data = await blobToBase64(blob);
-    // The receiving app reads a content:// URI asynchronously; on Android share() resolves
-    // before that finishes, so deleting now can truncate the share (same on iOS). Each share
-    // gets its own cache subfolder (so the target sees a clean filename) and earlier shares
-    // are swept first: by the next save the earlier receiver has long finished reading, so
-    // plaintext never lingers and the delete can't race it. Best-effort: a failed sweep
-    // must not block this save, and the next one repeats it.
-    await sweepShareDir().catch(() => undefined);
-    const path = `${SHARE_DIR}/${uniqueToken()}/${safeName(filename)}`;
-    const { uri } = await Filesystem.writeFile({
-      path,
-      data,
-      directory: Directory.Cache,
-      recursive: true,
-    });
+    const write = this.lastWrite.then(() => writeForShare(blob, filename));
+    this.lastWrite = write.catch(() => undefined);
+    const uri = await write;
     try {
       await Share.share({ files: [uri], dialogTitle: 'Save or share' });
       return 'saved';
@@ -90,6 +81,40 @@ export class FileSaveService {
 
 /** Cache subfolder holding files handed to the OS share sheet (swept per save). */
 const SHARE_DIR = 'trinity-shared';
+
+/** The most bytes one plugin call carries; a multiple of 3, so its base64 needs no padding. */
+const PART_BYTES = 3 * 1024 * 1024;
+
+/**
+ * Write the blob to a cache folder of its own and return its URI. It goes in parts: the host
+ * holds each call in memory several times over, and a large video at once would close the app.
+ */
+async function writeForShare(blob: Blob, filename: string): Promise<string> {
+  // The receiving app reads a content:// URI asynchronously; on Android share() resolves
+  // before that finishes, so deleting now can truncate the share (same on iOS). Each share
+  // gets its own cache subfolder (so the target sees a clean filename) and earlier shares
+  // are swept first: by the next save the earlier receiver has long finished reading, so
+  // plaintext never lingers and the delete can't race it. Best-effort: a failed sweep
+  // must not block this save, and the next one repeats it.
+  await sweepShareDir().catch(() => undefined);
+  const file = {
+    path: `${SHARE_DIR}/${uniqueToken()}/${safeName(filename)}`,
+    directory: Directory.Cache,
+  };
+  const { uri } = await Filesystem.writeFile({
+    ...file,
+    data: await blobToBase64(blob.slice(0, PART_BYTES)),
+    recursive: true,
+  });
+  for (let at = PART_BYTES; at < blob.size; at += PART_BYTES) {
+    // Not `recursive`: when sign-out swept the folder meanwhile, the save must fail.
+    await Filesystem.appendFile({
+      ...file,
+      data: await blobToBase64(blob.slice(at, at + PART_BYTES)),
+    });
+  }
+  return uri;
+}
 
 /**
  * Delete the cache subfolder of all previous shares, so a former share's plaintext never
