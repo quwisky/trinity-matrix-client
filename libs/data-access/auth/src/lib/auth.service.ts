@@ -347,12 +347,7 @@ export class AuthService implements QrSignInCompletion {
           const { userId, deviceId } = device;
           // Finished: only its notifications are still being set up, and the app opens it. It
           // was not stored when this sign-in started, so nothing else made it active.
-          if (
-            this.accounts.activeAccountId() === userId &&
-            this.matrix.clientFor(userId)
-          ) {
-            return;
-          }
+          if (this.accounts.activeAccountId() === userId) return;
           this.storage
             .recordAfterWrites(userId)
             .pipe(take(1))
