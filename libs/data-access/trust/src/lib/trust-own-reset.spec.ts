@@ -9,6 +9,7 @@ import { PreferenceStoreService } from '@trinity/runtime/preferences';
 import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
 import { keysAtOwnReset } from '@trinity/util/matrix';
 import { MatrixEvent } from 'matrix-js-sdk';
+import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import { RustCrypto } from 'matrix-js-sdk/lib/rust-crypto/rust-crypto';
 import { MockProvider, ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
@@ -246,6 +247,24 @@ describe('a verified person who no longer counts as verified', () => {
       TestBed.inject(TrustOwnResetService).forgetAccount(ALICE),
     );
     expect([...stored.values()].join()).not.toContain(BOB);
+  });
+
+  it('is forgotten when they were verified again without the app being told', async () => {
+    const alice = await setup();
+    const bob = await newIdentity();
+    await alice.serve(bob);
+    await alice.verify(bob);
+    await alice.resetOwnIdentity();
+    await alice.settlesAt('needs-reverification');
+    const crypto = alice.client.getCrypto() as unknown as RustCrypto;
+    crypto.removeAllListeners(CryptoEvent.UserTrustStatusChanged);
+    await alice.verify(bob);
+    await expect(alice.rememberedKeys()).resolves.toHaveProperty([BOB]);
+
+    crypto.emit(CryptoEvent.KeysChanged, {});
+
+    await alice.settlesAt('verified');
+    await expect(alice.rememberedKeys()).resolves.toEqual({});
   });
 
   it('is forgotten once the verification is withdrawn', async () => {
