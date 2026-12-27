@@ -312,6 +312,26 @@ describe('CallService', () => {
     expect(service.activeCall()).toBeNull();
   });
 
+  it('starts another call at once when the previous one ends as it is hung up', async () => {
+    const service = TestBed.inject(CallService);
+    service.start('!A', opts);
+    service.attach(iframe).subscribe();
+    await loaded();
+    const [session] = runtime.sessions;
+    session.hangUp.mockImplementation(() => {
+      session.state.set('ended');
+      session.onEnded();
+    });
+    service.start('!B', opts);
+    expect(service.activeCall()).toMatchObject({
+      roomId: '!B',
+      state: 'loading',
+    });
+    service.attach(iframe).subscribe();
+    await loaded();
+    expect(runtime.sessions).toHaveLength(2);
+  });
+
   it('starts only the latest call queued behind an ending one', async () => {
     const service = TestBed.inject(CallService);
     service.start('!A', opts);

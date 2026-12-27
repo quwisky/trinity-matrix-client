@@ -207,14 +207,21 @@ describe('startCallSession', () => {
     expect(onEnded).toHaveBeenCalledTimes(1);
   });
 
-  it('ends a session hung up before joining once Element Call closes', async () => {
-    const { api, session } = setup();
-    api.fromWidget('content_loaded');
+  it.each([
+    ['while its page is loading', []],
+    ['in the lobby', ['content_loaded']],
+  ])('unloads a call hung up %s at once', (_, reported) => {
+    const { api, session, onEnded } = setup();
+    // Neither a loading page nor the lobby answers a hang-up.
+    api.transport.send.mockReturnValue(new Promise(() => undefined));
+    for (const action of reported) api.fromWidget(action);
 
     session.hangUp();
-    await Promise.resolve();
-    api.fromWidget('io.element.close');
 
+    expect(session.state()).toBe('ended');
+    expect(api.stop).toHaveBeenCalledTimes(1);
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    api.fromWidget('io.element.join');
     expect(session.state()).toBe('ended');
   });
 
@@ -402,7 +409,7 @@ describe('startCallSession', () => {
 
   it('waits after a hang-up reply for Element Call to leave and ask to close', async () => {
     const { api, session, onEnded } = setup();
-    api.fromWidget('content_loaded');
+    api.fromWidget('io.element.join');
 
     session.hangUp();
     await Promise.resolve();
@@ -420,7 +427,7 @@ describe('startCallSession', () => {
     vi.useFakeTimers();
     try {
       const { api, session, onEnded } = setup();
-      api.fromWidget('content_loaded');
+      api.fromWidget('io.element.join');
 
       session.hangUp();
       await vi.advanceTimersByTimeAsync(CALL_LEAVE_TIMEOUT_MS - 1);
@@ -437,6 +444,7 @@ describe('startCallSession', () => {
   it('asks the widget to hang up, then tears down at once if that fails', async () => {
     const { api, session, onEnded, roomEvents, toDevice } = setup();
     api.transport.send.mockRejectedValue(new Error('gone'));
+    api.fromWidget('io.element.join');
 
     session.hangUp();
 
