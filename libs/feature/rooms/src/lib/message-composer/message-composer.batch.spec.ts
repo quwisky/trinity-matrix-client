@@ -467,7 +467,7 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
   });
 
   describe('a caption whose files are still going up', () => {
-    async function uploading(conversationDraft: boolean) {
+    async function uploading(conversationDraft: boolean, files = ['one.png']) {
       const { fixture } = await renderComposer({
         accountId: '@me:hs',
         roomId: '!r:hs',
@@ -482,14 +482,19 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
       const hold = vi
         .spyOn(TestBed.inject(DraftStoreService), 'holdCaption')
         .mockReturnValue(release);
-      const finish: ((outcomes: readonly BatchOutcome[]) => void)[] = [];
-      cmp.submitMedia.subscribe(({ onOutcomes }) => finish.push(onOutcomes));
-      pickFiles(cmp, [png('one.png')]);
+      const batches: MediaBatch[] = [];
+      cmp.submitMedia.subscribe((batch) => batches.push(batch));
+      pickFiles(cmp, files.map(png));
       cmp.text.set('a long story');
       cmp.submit();
       const settle = (failed: boolean) =>
-        finish[0]?.([{ id: cmp['attachments'].staged()[0]?.id ?? '', failed }]);
-      return { cmp, hold, release, settle };
+        batches[0]?.onOutcomes(
+          batches[0].items.map(({ id }) => ({ id, failed })),
+        );
+      const stop = (captionLeft: boolean) =>
+        batches[0]?.onStopped?.(captionLeft);
+      const draft = () => TestBed.inject(DraftStoreService).get('!r:hs');
+      return { cmp, fixture, hold, release, settle, stop, draft };
     }
 
     it.each([
@@ -511,6 +516,35 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
       async (failed) => {
         const { release, settle } = await uploading(false);
         settle(failed);
+        expect(release).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each([
+      ['goes back into the draft', false, 'a long story'],
+      ['stays out of the draft once its event is being sent', true, ''],
+    ])('%s when closing the panel stops them', async (_l, left, expected) => {
+      const { fixture, release, stop, draft } = await uploading(false);
+      fixture.destroy();
+      stop(left);
+      expect(draft()).toBe(expected);
+      expect(release).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['failed', ['one.png'], true, 'a long story'],
+      ['one file carried it', ['one.png'], false, ''],
+      ['several files went out', ['one.png', 'two.png'], false, 'a long story'],
+    ])(
+      'settles without the composer they left from: %s',
+      async (_l, files, failed, expected) => {
+        const { fixture, release, settle, draft } = await uploading(
+          false,
+          files,
+        );
+        fixture.destroy();
+        settle(failed);
+        expect(draft()).toBe(expected);
         expect(release).toHaveBeenCalledTimes(1);
       },
     );

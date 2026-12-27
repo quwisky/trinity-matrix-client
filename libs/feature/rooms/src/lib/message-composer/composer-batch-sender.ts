@@ -94,6 +94,8 @@ export class ComposerBatchSender {
    */
   private nextBatchGeneration = 0;
   private activeBatchGeneration: number | null = null;
+  /** The composer is gone, so its box takes no text and its outputs send nothing. */
+  private closed = false;
 
   /** Whether the reported progress belongs to the room/thread this sender now serves. */
   private readonly progressIsForCurrentContext = signal(true);
@@ -118,6 +120,11 @@ export class ComposerBatchSender {
     this.activeBatchGeneration = null;
     this.progressIsForCurrentContext.set(false);
     this.sending.set(false);
+  }
+
+  /** The composer is going away; what its batch still reports is settled without it. */
+  close(): void {
+    this.closed = true;
   }
 
   /**
@@ -195,6 +202,10 @@ export class ComposerBatchSender {
         });
         releaseCaption?.();
       },
+      onStopped: (captionLeft) => {
+        if (!captionLeft) draftAtDispatch?.(caption, mentions);
+        releaseCaption?.();
+      },
     });
     return true;
   }
@@ -240,11 +251,11 @@ export class ComposerBatchSender {
     const delivered = outcomes.filter(
       (outcome) => !outcome.failed && !outcome.withdrawn,
     ).length;
-    if (this.ports.conversation() !== atDispatch.conversation) {
-      // The conversation moved on. Posting would put these words in a room they were not
-      // written for, and restoring would leave them in that room's composer, the same leak the
-      // room-change effect prevents. Park them as the draft of their own conversation instead,
-      // unless a single file already carried them in its media event.
+    if (this.closed || this.ports.conversation() !== atDispatch.conversation) {
+      // The conversation was closed or moved on. Posting would put these words in a room they
+      // were not written for, and restoring would leave them in that room's composer, the same
+      // leak the room-change effect prevents. Park them as the draft of their own conversation
+      // instead, unless a single file already carried them in its media event.
       const carried = delivered > 0 && outcomes.length === 1;
       if (!carried) atDispatch.draft?.(caption, mentions);
       return;

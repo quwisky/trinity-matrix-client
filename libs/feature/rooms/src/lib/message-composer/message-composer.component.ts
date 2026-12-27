@@ -783,6 +783,7 @@ export class MessageComposerComponent {
     this.destroyRef.onDestroy(() => {
       clearTimeout(this.justSentTimer);
       this.closePickerSheet();
+      this.batches.close();
     });
 
     // The voice bar is gone while the notice shows, so nothing could stop an open mic.

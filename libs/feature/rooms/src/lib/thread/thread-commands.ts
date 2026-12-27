@@ -153,7 +153,13 @@ export class ThreadCommands implements MessageListCommands {
   }
 
   /** The thread's half of the batch send — see `MessageSendActions.onSendMedia`. */
-  sendMedia({ items, caption, mentions, onOutcomes }: MediaBatch): void {
+  sendMedia({
+    items,
+    caption,
+    mentions,
+    onOutcomes,
+    onStopped,
+  }: MediaBatch): void {
     const token = this.uploads.next();
     const reportProgress = (progress: BatchProgress | null): void => {
       if (!this.uploads.isCurrent(token)) {
@@ -186,6 +192,7 @@ export class ThreadCommands implements MessageListCommands {
         );
       },
       reportProgress,
+      onStopped,
     )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((outcomes) => {

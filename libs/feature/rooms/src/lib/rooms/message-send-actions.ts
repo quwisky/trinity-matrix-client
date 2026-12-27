@@ -146,7 +146,13 @@ export class MessageSendActions {
    * and the composer keeps those files staged for a retry; `runAction`'s blanket toast would
    * not say which file failed.
    */
-  onSendMedia({ items, caption, mentions, onOutcomes }: MediaBatch): void {
+  onSendMedia({
+    items,
+    caption,
+    mentions,
+    onOutcomes,
+    onStopped,
+  }: MediaBatch): void {
     const token = this.uploads.next();
     const reportProgress = (progress: BatchProgress | null): void => {
       if (!this.uploads.isCurrent(token)) {
@@ -179,12 +185,13 @@ export class MessageSendActions {
         );
       },
       reportProgress,
+      onStopped,
     )
       .pipe(takeUntilDestroyed(this.destroyRef))
       // `onOutcomes` also releases the composer's send latch, and it rides the value rather
       // than a `finalize` because it carries which items failed. The one path that skips it
       // is unsubscribe — and this service belongs to the page the composer lives in, so
-      // there is no composer left to strand when that happens.
+      // there is no composer left to strand when that happens, only a caption: `onStopped`.
       .subscribe((outcomes) => {
         this.settlingBatch = pinnedConversation;
         try {
