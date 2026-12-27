@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { MockProvider } from 'ng-mocks';
@@ -78,6 +79,7 @@ function setup(
         ),
       }),
       MockProvider(MatrixClientService, {
+        accountIds: signal([ALICE, BOB]),
         holdServerLogout: vi.fn(
           (
             _id: string,
@@ -92,7 +94,10 @@ function setup(
         ),
       }),
       MockProvider(ExternalBrowserService, { open: vi.fn(() => of(true)) }),
-      MockProvider(AccountRemovalLauncherAdapter, { offerRetry: vi.fn() }),
+      MockProvider(AccountRemovalLauncherAdapter, {
+        offerRetry: vi.fn(),
+        reportStillRunning: vi.fn(),
+      }),
       MockProvider(TrnToastService, { show: vi.fn() }),
       MockProvider(TrnSurfaceService, { closeAll: vi.fn() }),
       MockProvider(Router, { navigateByUrl: vi.fn(async () => true) }),
@@ -230,6 +235,28 @@ describe('AccountDeletionLauncherAdapter', () => {
     expect(test.launcher.deletedNotice()).toBe(ALICE);
     test.launcher.dismissDeletedNotice();
     expect(test.launcher.deletedNotice()).toBeNull();
+  });
+
+  it('leaves a slow cleanup to the removal flow, which reports what it leaves over', async () => {
+    const test = setup({
+      result: deleted({
+        kind: 'uncertain-cleanup',
+        accountId: ALICE,
+        issues: [],
+        pending: [],
+      }),
+    });
+
+    await firstValueFrom(
+      test.launcher.delete({
+        accountId: ALICE,
+        erase: true,
+        prompts: test.prompts,
+      }),
+    );
+
+    expect(test.removal.reportStillRunning).toHaveBeenCalledWith(ALICE);
+    expect(test.toast.show).not.toHaveBeenCalled();
   });
 
   it('reports leftover local data with a retry, without calling the deletion failed', async () => {

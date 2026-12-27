@@ -202,6 +202,10 @@ export class AccountDeletionLauncherAdapter implements AccountDeletionLauncher {
     } else {
       void this.router.navigateByUrl('/', { replaceUrl: true });
     }
+    if (cleanup.kind === 'uncertain-cleanup') {
+      this.removal.reportStillRunning(accountId);
+      return;
+    }
     if (
       cleanup.kind === 'partial-cleanup' &&
       cleanup.issues.some(({ recovery }) => recovery === 'retry-sign-out')

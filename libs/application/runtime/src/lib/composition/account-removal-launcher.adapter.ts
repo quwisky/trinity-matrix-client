@@ -272,13 +272,13 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
           // The button still takes a second press while the message animates out.
           if (pressed) return;
           pressed = true;
-          this.retry(leftovers);
+          this.retry(message, leftovers);
         },
       },
     });
   }
 
-  private retry(leftovers: PartialRemoval): void {
+  private retry(message: string, leftovers: PartialRemoval): void {
     this.accounts.retrySignOut(leftovers.accountId).subscribe((outcome) => {
       switch (outcome.kind) {
         case 'ready':
@@ -296,11 +296,11 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
           if (outcome.failure === 'account-unavailable') {
             this.reportEarlierSession(leftovers);
           } else {
-            this.reportLeftovers(leftovers);
+            this.offerRetry(message, leftovers);
           }
           return;
         case 'transition-in-progress':
-          this.reportLeftovers(leftovers);
+          this.offerRetry(message, leftovers);
       }
     });
   }
@@ -317,7 +317,8 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
     );
   }
 
-  private reportStillRunning(accountId: string): void {
+  /** Say so now, and report what the cleanup leaves over once it settles. */
+  reportStillRunning(accountId: string): void {
     this.stillRunning = accountId;
     this.showError(this.transloco.translate('accountRemoval.stillRunning'));
   }

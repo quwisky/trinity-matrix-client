@@ -401,6 +401,36 @@ describe('AccountRemovalLauncherAdapter', () => {
     );
   });
 
+  it('keeps the message and its button when a retry was refused', () => {
+    const test = setup({
+      retries: [
+        {
+          kind: 'transition-in-progress',
+          accountId: '@me:hs',
+          operation: 'establishing-account',
+        },
+      ],
+    });
+    test.launcher.offerRetry('Some data is left.', {
+      ...LAST_ACCOUNT,
+      kind: 'partial-cleanup',
+      issues: [
+        { scope: 'preferences', recovery: 'retry-sign-out' },
+        { scope: 'indexed-db', recovery: 'restart-application' },
+      ],
+    });
+
+    test.pressRetry();
+
+    expect(test.show).toHaveBeenCalledTimes(2);
+    expect(test.show).toHaveBeenLastCalledWith(
+      'Some data is left.',
+      expect.objectContaining({
+        action: { label: 'Try again', onClick: expect.any(Function) },
+      }),
+    );
+  });
+
   it('says where to sign the earlier session out once the account was signed in again', async () => {
     const test = setup({
       signOut: SIGN_OUT_LEFT_OVER,
