@@ -36,6 +36,10 @@ describe('roomCall over room state', () => {
     ['an empty list of an early group call', HOUR_MS, { 'm.calls': [] }, 0],
     ['a list of memberships', HOUR_MS, { memberships: [joined] }, 0],
     ['another call', HOUR_MS, { ...joined, call_id: 'other' }, 0],
+    ['a list of foci without types', 0, { ...joined, foci_preferred: [{}] }, 0],
+    ['foci that are no list', 0, { ...joined, foci_preferred: 'x' }, 0],
+    ['a member without foci', 0, { ...joined, foci_preferred: undefined }, 1],
+    ['a malformed scope', 0, { ...joined, scope: 1 }, 0],
     ['a member without a focus', 0, { ...joined, focus_active: undefined }, 0],
   ])('counts %s as the SDK does', async (_, age, content, expected) => {
     const room = roomWith([bobIs('join'), callMember(content, age)]);

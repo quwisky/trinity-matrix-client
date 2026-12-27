@@ -22,6 +22,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function isTransportList(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (transport: unknown) =>
+        isRecord(transport) && typeof transport['type'] === 'string',
+    )
+  );
+}
+
 /**
  * The device of a joined sticky membership of the room's call, else `null`. Follows
  * matrix-js-sdk's `checkRtcMembershipData`, which a left membership (`member.membership:
@@ -49,15 +59,7 @@ function rtcMemberDevice(event: CallMemberEvent): string | null {
     return null;
   }
   const { published, can_subscribe: canSubscribe } = transports;
-  if (
-    !Array.isArray(published) ||
-    !published.every(
-      (transport: unknown) =>
-        isRecord(transport) && typeof transport['type'] === 'string',
-    )
-  ) {
-    return null;
-  }
+  if (!isTransportList(published)) return null;
   if (
     !Array.isArray(canSubscribe) ||
     !canSubscribe.every((transport: unknown) => typeof transport === 'string')
@@ -85,6 +87,8 @@ function stateMember(
     call_id: callId,
     device_id: deviceId,
     focus_active: focus,
+    foci_preferred: preferredFoci,
+    scope,
     created_ts: createdTs = event.origin_server_ts,
     expires,
   } = content;
@@ -96,6 +100,10 @@ function stateMember(
     return null;
   }
   if (!isRecord(focus) || typeof focus['type'] !== 'string') return null;
+  if (preferredFoci !== undefined && !isTransportList(preferredFoci)) {
+    return null;
+  }
+  if (scope !== undefined && typeof scope !== 'string') return null;
   if (typeof deviceId !== 'string' || typeof createdTs !== 'number') {
     return null;
   }
