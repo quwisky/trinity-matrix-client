@@ -19,11 +19,14 @@ const RESENDABLE: ReadonlySet<unknown> = new Set([
 /** How long after it was written a message may still go out by itself. */
 const WAITING_LIMIT_MS = 24 * 60 * 60 * 1000;
 
+/** How far the clock may have been set back since, as its regular corrections do. */
+const CLOCK_CORRECTION_MS = 5 * 60 * 1000;
+
 /** Whether a message written at `writtenAt` may still go out by itself. */
 export function isRecentSend(writtenAt: number): boolean {
   const age = Date.now() - writtenAt;
-  // Below zero the clock was changed, so the age is not known.
-  return age >= 0 && age < WAITING_LIMIT_MS;
+  // Further below zero the clock was changed, so the age is not known.
+  return age > -CLOCK_CORRECTION_MS && age < WAITING_LIMIT_MS;
 }
 
 /** Beside the echo, not on its error: each further attempt replaces that. */

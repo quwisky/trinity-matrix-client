@@ -302,6 +302,28 @@ describe('a waiting message that may no longer be wanted', () => {
   ])('goes out when the person %s', async (_, member) => {
     expect((await resentIn({ getMember: () => member })).sent).toBe(1);
   });
+
+  // The homeserver stamps the join, this device the message.
+  const MINUTE = 60_000;
+  const joinedAgo = (ago: number, serverAhead: number) =>
+    membership(
+      { unsigned: { age: ago, prev_content: { membership: 'leave' } } },
+      Date.now() - ago + serverAhead,
+    );
+
+  it('goes out after an earlier join when the device clock is behind', async () => {
+    const getMember = () => joinedAgo(3 * MINUTE, 5 * MINUTE);
+    expect((await resentIn({ getMember }, MINUTE)).sent).toBe(1);
+  });
+
+  it('is left to Retry after a later join when the device clock is ahead', async () => {
+    const getMember = () => joinedAgo(MINUTE, -5 * MINUTE);
+    expect((await resentIn({ getMember }, 3 * MINUTE)).sent).toBe(0);
+  });
+
+  it('goes out when the device clock was set back a little', async () => {
+    expect((await resentIn({}, -MINUTE)).sent).toBe(1);
+  });
 });
 
 describe('resending a message kept over a restart', () => {
@@ -374,6 +396,28 @@ describe('resending a message kept over a restart', () => {
     ],
   ])('sends it when the history has no copy, read %s', async (_, history) => {
     expect((await resent(kept(), history)).sent).toBe(1);
+  });
+
+  it('sends it on what the history says, whatever the cached join says', async () => {
+    const event = kept();
+    const fake = fakeFor(event, pages({ chunk: [OLD] }));
+    const [target] = fake.getRooms();
+    Object.assign(target, {
+      getMember: () => ({
+        events: {
+          member: new MatrixEvent({
+            type: 'm.room.member',
+            state_key: ME,
+            origin_server_ts: Date.now(),
+            content: { membership: 'join' },
+          }),
+        },
+      }),
+    });
+
+    await run(fake);
+
+    expect(fake.resendEvent).toHaveBeenCalledOnce();
   });
 
   it('lets go of it when the history has a copy', async () => {

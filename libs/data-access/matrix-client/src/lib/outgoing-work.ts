@@ -374,10 +374,14 @@ function mayGoByItself(event: MatrixEvent, room: Room): boolean {
   if (room.getMyMembership() !== KnownMembership.Join) return false;
   const state = liveRoomState(room);
   if (!state || state.getStateEvents(EventType.RoomTombstone, '')) return false;
+  // The history read before one kept over a restart is sent shows a later join; the cached room
+  // state may be out of date.
+  if (keptAfter(event)) return true;
   const own = room.getMember(room.myUserId)?.events.member;
   return (
     !own ||
-    own.getTs() < event.getTs() ||
+    // On this device's clock, as the message's own time is.
+    own.localTimestamp < event.getTs() ||
     own.getPrevContent()['membership'] === KnownMembership.Join
   );
 }
