@@ -78,7 +78,7 @@ public class CallSessionPlugin extends Plugin {
             result.put("started", true);
         } catch (RuntimeException error) {
             // ForegroundServiceStartNotAllowedException (Android 12+, from the background) and
-            // SecurityException: the call goes on without the service.
+            // SecurityException: the call goes on without the service until handleOnResume().
             result.put("started", false);
             result.put("reason", error.getClass().getSimpleName());
         }

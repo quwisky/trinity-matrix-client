@@ -92,6 +92,10 @@ describe('call session bridge', () => {
     expect(service).toMatch(
       /if \(hostedRoomName != null\) begin\(context, hostedRoomName\);/,
     );
+    // Before the start, so one that Android refused is tried again.
+    expect(service).toMatch(
+      /hostedRoomName = roomName;\s*ContextCompat\.startForegroundService\(context, intent\);/,
+    );
     // An ended call must not come back with the next resume.
     expect(service).toMatch(
       /static void end\(Context context\)\s*\{\s*synchronized \(lock\)\s*\{\s*hostedRoomName = null;/,
