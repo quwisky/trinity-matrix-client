@@ -41,6 +41,7 @@ public class AppLockPlugin extends Plugin {
     private boolean holdEnabled;
     private boolean stopped;
     private View hold;
+    private int accessibilityBefore;
 
     @Override
     public void load() {
@@ -68,8 +69,11 @@ public class AppLockPlugin extends Plugin {
         TypedArray theme = activity.obtainStyledAttributes(new int[] { android.R.attr.windowBackground });
         hold.setBackground(theme.getDrawable(0));
         theme.recycle();
-        // Takes the touches meant for what it covers.
+        // Takes the touches meant for what it covers, and hides that from screen readers.
         hold.setClickable(true);
+        View page = getBridge().getWebView();
+        accessibilityBefore = page.getImportantForAccessibility();
+        page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         activity.addContentView(
             hold,
             new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -107,6 +111,7 @@ public class AppLockPlugin extends Plugin {
         if (hold == null) return;
         ((ViewGroup) hold.getParent()).removeView(hold);
         hold = null;
+        getBridge().getWebView().setImportantForAccessibility(accessibilityBefore);
     }
 
     @PluginMethod

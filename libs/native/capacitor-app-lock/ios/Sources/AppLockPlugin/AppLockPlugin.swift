@@ -32,7 +32,9 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let returnHoldSeconds = 3.0
     // Main thread only.
     private var holdEnabled = false
-    private var hold: UIView?
+    // applicationState still reads .background around willEnterForeground.
+    private var inBackground = false
+    private var hold: ReturnHold?
     private var holdTimeout: DispatchWorkItem?
 
     override public func load() {
@@ -48,27 +50,30 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The web view keeps its last frame while suspended and shows it on return, before the page
     /// can lock. A plain view put over it now is in the first frame back; the page releases it.
     @objc private func didEnterBackground() {
+        inBackground = true
         holdTimeout?.cancel()
         guard holdEnabled, hold == nil, let webView else { return }
-        let view = UIView(frame: webView.bounds)
+        let view = ReturnHold(frame: webView.bounds)
+        view.windowChanged = { [weak self] in self?.startHoldTimeout() }
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground
-        webView.addSubview(view)
+        // Keeps VoiceOver out of what it covers.
+        view.accessibilityViewIsModal = true
         hold = view
+        webView.addSubview(view)
     }
 
-    /// A page that crashed won't release the hold.
     @objc private func willEnterForeground() {
-        guard let hold else { return }
+        inBackground = false
+        startHoldTimeout()
+    }
+
+    /// A page that crashed won't release the hold. The full-screen photo gallery takes the web
+    /// view out of the window, where the page doesn't paint, so a full period runs from its return.
+    private func startHoldTimeout() {
         holdTimeout?.cancel()
-        let timeout = DispatchWorkItem { [weak self] in
-            // Under the full-screen photo gallery the page doesn't paint, so it can't be ready yet.
-            if hold.window == nil {
-                self?.willEnterForeground()
-            } else {
-                self?.removeHold()
-            }
-        }
+        guard !inBackground, hold?.window != nil else { return }
+        let timeout = DispatchWorkItem { [weak self] in self?.removeHold() }
         holdTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnHoldSeconds, execute: timeout)
     }
@@ -85,7 +90,7 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Ignored in the background: that release belongs to an earlier return.
     @objc func releaseReturnHold(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            if UIApplication.shared.applicationState != .background { self.removeHold() }
+            if !self.inBackground { self.removeHold() }
             call.resolve()
         }
     }
@@ -226,5 +231,15 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
     private static func isPrivacyCover(_ controller: UIViewController) -> Bool {
         type(of: controller) == UIViewController.self
             && controller.modalPresentationStyle == .overFullScreen
+    }
+}
+
+/// Says when it enters or leaves the window along with the web view it covers.
+private final class ReturnHold: UIView {
+    var windowChanged: (() -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        windowChanged?()
     }
 }
