@@ -731,41 +731,25 @@ describe('MediaPipeline', () => {
     expect(pipeline.hasStaged(staged.media)).toBe(true);
   });
 
-  it('rotates the transaction id after cancelling a pending echo, then retries the cached upload', async () => {
-    const { pipeline, bytes, client } = setup();
-    client.makeTxnId.mockReturnValueOnce('txn-1').mockReturnValueOnce('txn-2');
-    client.sendMessage
-      .mockImplementationOnce(
-        () => new Promise<{ event_id: string }>(() => undefined),
-      )
-      .mockResolvedValueOnce({ event_id: '$event' });
+  it('lets an event finish when its host goes away while the SDK holds it', async () => {
+    const { pipeline, client } = setup();
+    client.sendMessage.mockReturnValueOnce(
+      new Promise<{ event_id: string }>(() => undefined),
+    );
     const staged = pipeline.stage(
-      new File([new Uint8Array([1])], 'cancel-send.png', {
+      new File([new Uint8Array([1])], 'finish-send.png', {
         type: 'image/png',
       }),
     );
     if (staged.kind !== 'staged') return;
 
     const subscription = pipeline
-      .transfer({ key: KEY, media: staged.media, caption: '' })
+      .transfer({ key: KEY, media: staged.media, caption: 'a caption' })
       .subscribe();
     await vi.waitFor(() => expect(client.sendMessage).toHaveBeenCalled());
     subscription.unsubscribe();
-    const retry = await firstValueFrom(
-      pipeline
-        .transfer({ key: KEY, media: staged.media, caption: '' })
-        .pipe(toArray()),
-    );
 
-    expect(client.cancelPendingEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ id: `~${KEY.roomId}:txn-1` }),
-    );
-    expect(client.sendMessage.mock.calls.map((call) => call[2])).toEqual([
-      'txn-1',
-      'txn-2',
-    ]);
-    expect(bytes.uploadMedia).toHaveBeenCalledTimes(1);
-    expect(retry.at(-1)).toEqual({ kind: 'sent', eventId: '$event' });
+    expect(client.cancelPendingEvent).not.toHaveBeenCalled();
   });
 
   it('retries an uncertain send with the cached upload and the same transaction id', async () => {

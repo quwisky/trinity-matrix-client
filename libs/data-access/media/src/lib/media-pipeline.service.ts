@@ -168,29 +168,13 @@ export class MediaPipeline {
         let uploadSubscription: Subscription | null = null;
         let sendSubscription: Subscription | null = null;
         let localEventId: string | null = null;
-        let activeUpload: CachedUpload | null = null;
-        let terminal = false;
 
         const cleanup = (): void => {
           abortController.abort();
           uploadSubscription?.unsubscribe();
           sendSubscription?.unsubscribe();
-          if (terminal || !localEventId) return;
-          const localEcho = room.findEventById(localEventId);
-          if (!localEcho) return;
-          try {
-            client.cancelPendingEvent(localEcho);
-            if (activeUpload) {
-              activeUpload.pendingEvent = null;
-              activeUpload.pendingCaption = null;
-              // Room retains cancelled transaction ids. Preserve the completed upload,
-              // but allocate a new event identity before a later retry.
-              activeUpload.txnId = client.makeTxnId();
-            }
-          } catch {
-            // SENDING is indeterminate. Retry reuses the transaction id, so the server
-            // deduplicates rather than accepting a second event.
-          }
+          // An event already with the SDK finishes on its own: cancelling it would lose the file
+          // and its caption, which the composer no longer holds.
         };
 
         const progress = (
@@ -208,13 +192,11 @@ export class MediaPipeline {
           failure: Extract<MediaTransferEvent, { kind: 'rejected' }>['failure'],
           retryable: boolean,
         ): void => {
-          terminal = true;
           subscriber.next({ kind: 'rejected', failure, retryable });
           subscriber.complete();
         };
 
         const inFlight = (): void => {
-          terminal = true;
           subscriber.next({
             kind: 'indeterminate',
             failure: 'send-in-flight',
@@ -256,7 +238,6 @@ export class MediaPipeline {
         ]);
 
         const send = (cached: CachedUpload): void => {
-          activeUpload = cached;
           forgetCancelled(cached);
           const pending = cached.pendingEvent;
           if (pending) {
@@ -302,7 +283,6 @@ export class MediaPipeline {
             return attempt;
           }).subscribe({
             next: ({ event_id }) => {
-              terminal = true;
               if (!event_id || !room.findEventById(event_id)) {
                 const pending = localEventId
                   ? room.findEventById(localEventId)
