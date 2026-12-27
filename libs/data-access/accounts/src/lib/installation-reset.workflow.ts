@@ -123,6 +123,17 @@ export class InstallationResetWorkflow {
               )
               .pipe(map(() => records)),
           ),
+          // Again: a message that came in since the first step may have shown one.
+          concatMap((records) =>
+            attempt
+              .capture(
+                this.lifecycle.withdrawNotifications(),
+                'notifications',
+                'restart-application',
+                ACCOUNT_CLEANUP_STEP_BUDGET_MS.notificationUnregister,
+              )
+              .pipe(map(() => records)),
+          ),
           concatMap((records) => {
             this.clearDrafts(attempt);
             return this.stopMentionIndex().pipe(

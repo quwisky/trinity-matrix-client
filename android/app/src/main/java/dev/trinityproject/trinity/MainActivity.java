@@ -26,6 +26,14 @@ public class MainActivity extends BridgeActivity {
         launchIntentHandled = true;
     }
 
+    /**
+     * Whether an earlier activity already opened the launch intent's link or notification. A share
+     * waits until it is taken, which markLaunchIntentHandled() says.
+     */
+    static boolean openedBefore(boolean restored, int intentFlags, boolean share) {
+        return !share && (restored || (intentFlags & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0);
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Local plugins must register before super.onCreate() builds the bridge.
@@ -33,10 +41,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CallSessionPlugin.class);
         registerPlugin(ShareTargetPlugin.class);
         launchIntentHandled =
-            savedInstanceState != null && savedInstanceState.getBoolean(LAUNCH_INTENT_HANDLED);
+            (savedInstanceState != null && savedInstanceState.getBoolean(LAUNCH_INTENT_HANDLED)) ||
+            openedBefore(savedInstanceState != null, getIntent().getFlags(), ShareTargetPlugin.isShare(getIntent()));
         if (launchIntentHandled) {
-            // The launch intent survives recreate(); without this the reload opens its link or
-            // notification again.
+            // The launch intent survives recreate() and the process; without this a reload or a
+            // return from Recents opens its link or notification again.
             setIntent(
                 new Intent(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_LAUNCHER)
@@ -64,7 +73,7 @@ public class MainActivity extends BridgeActivity {
         try {
             new WebView(this).destroy();
         } catch (RuntimeException error) {
-            Log.e("Trinity", "No WebView after a renderer recovery", error);
+            Log.e("Trinity", "No WebView in a restored activity", error);
         }
     }
 

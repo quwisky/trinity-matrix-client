@@ -45,6 +45,16 @@ describe('ringExpiry', () => {
       ),
     ).toBe(NOW - 5000 + 30_000);
   });
+  it('ends within two minutes when both timestamps are in the future', () => {
+    expect(
+      ringExpiry(
+        ring(body({ sender_ts: NOW + 600_000, lifetime: 600_000 }), {
+          originServerTs: NOW + 600_000,
+        }),
+        NOW,
+      ),
+    ).toBe(NOW + 120_000);
+  });
   it('accepts m.rtc.notification', () => {
     expect(
       ringExpiry(ring(body(), { type: 'm.rtc.notification' }), NOW),

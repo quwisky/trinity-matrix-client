@@ -80,6 +80,11 @@ export class TrnToastService {
     );
   }
 
+  /** For a change inside a prompt that is already open, which a screen reader does not read out. */
+  announce(message: string, politeness: 'polite' | 'assertive'): void {
+    void this.liveAnnouncer.announce(message, politeness);
+  }
+
   /**
    * CDK marks the app root aria-hidden while a modal is open, so screen readers cannot hear
    * anything inside it exactly when it may matter. LiveAnnouncer owns a body-level aria-live
@@ -90,7 +95,7 @@ export class TrnToastService {
     politeness: 'polite' | 'assertive',
   ): void {
     if (this.document.querySelector('body > trn-root[aria-hidden="true"]')) {
-      void this.liveAnnouncer.announce(message, politeness);
+      this.announce(message, politeness);
     }
   }
 }

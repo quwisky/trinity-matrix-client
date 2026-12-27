@@ -51,6 +51,11 @@ const rejected = (code: string): HostOperationOutcome => ({
 @Injectable({ providedIn: 'root' })
 export class WebNotificationPresentationAdapter implements HostNotificationPresentationOperation {
   private readonly swPush = inject(SwPush, { optional: true });
+  /** Shown without a service worker, which keeps no list of its own; by tag. */
+  private readonly shown = new Map<
+    string,
+    { readonly accountId: string; readonly notification: Notification }
+  >();
   private readonly notificationActivations = new Subject<{
     readonly accountId: string;
     readonly roomId: string;
@@ -163,12 +168,37 @@ export class WebNotificationPresentationAdapter implements HostNotificationPrese
     });
   }
 
+  withdraw(accountId?: string): Observable<HostOperationOutcome> {
+    return defer(async () => {
+      for (const [key, shown] of this.shown) {
+        if (accountId && shown.accountId !== accountId) continue;
+        shown.notification.close();
+        this.shown.delete(key);
+      }
+      const registration = await navigator.serviceWorker?.getRegistration();
+      for (const shown of (await registration?.getNotifications()) ?? []) {
+        if (!accountId || shown.data?.accountId === accountId) shown.close();
+      }
+      return completed();
+    }).pipe(catchError(() => of(rejected('notification-withdrawal-failed'))));
+  }
+
   private presentViaConstructor(
     request: Parameters<HostNotificationPresentationOperation['present']>[0],
     options: NotificationOptions,
   ): Observable<HostOperationOutcome> {
     try {
       const notification = new Notification(request.title, options);
+      const key = request.tag ?? request.destination.eventId;
+      this.shown.set(key, {
+        accountId: request.destination.accountId,
+        notification,
+      });
+      notification.onclose = () => {
+        if (this.shown.get(key)?.notification === notification) {
+          this.shown.delete(key);
+        }
+      };
       notification.onclick = () => {
         this.notificationActivations.next(request.destination);
         notification.close();
@@ -313,6 +343,29 @@ export class CapacitorNotificationPresentationAdapter implements HostNotificatio
     });
   }
 
+  withdraw(accountId?: string): Observable<HostOperationOutcome> {
+    return defer(async () => {
+      if (!this.notificationsAvailable()) return notSupported();
+      if (!accountId) {
+        await LocalNotifications.removeAllDeliveredNotifications();
+        return completed();
+      }
+      const { notifications } =
+        await LocalNotifications.getDeliveredNotifications();
+      // iOS reports the destination and Android only the group, which starts with the account.
+      // A native renderer's push has neither.
+      const ids = notifications
+        .filter(
+          ({ extra, group }) =>
+            extra?.accountId === accountId ||
+            group?.startsWith(`${accountId} `),
+        )
+        .map(({ id }) => id);
+      await LocalNotifications.removeDeliveredNotificationsById({ ids });
+      return completed();
+    }).pipe(catchError(() => of(rejected('notification-withdrawal-failed'))));
+  }
+
   private notificationsAvailable(): boolean {
     return (
       Capacitor.isNativePlatform() &&
@@ -377,6 +430,19 @@ export class ElectronNotificationPresentationAdapter implements HostNotification
         );
       }),
     );
+  }
+
+  withdraw(accountId?: string): Observable<HostOperationOutcome> {
+    return defer(async () => {
+      const bridge = getTrinityDesktopBridge();
+      return bridge
+        ? normalizeElectronNotificationOutcome(
+            await bridge.capabilities.notificationPresentation.withdraw(
+              accountId,
+            ),
+          )
+        : notSupported();
+    }).pipe(catchError(() => of(rejected('notification-withdrawal-failed'))));
   }
 }
 

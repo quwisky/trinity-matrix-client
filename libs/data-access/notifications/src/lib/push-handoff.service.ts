@@ -36,6 +36,7 @@ import {
 } from 'rxjs';
 import type { NotificationTextMode } from './notification-text.port';
 import { directContacts } from './matrix-notification-event.adapter';
+import { NotificationPresenterService } from './notification-presenter.service';
 import {
   LEGACY_NOTIFICATION_SOUND_EVENT,
   NOTIFICATION_SOUND_EVENT,
@@ -76,6 +77,9 @@ export const BACKGROUND_REFRESH_GRANT_TIMEOUT_MS = 8_000;
  */
 export const BACKGROUND_RUN_DEADLINE_MS = 25_000;
 
+/** How long a removal waits for the host to take the account's notifications back. */
+const WITHDRAW_TIMEOUT_MS = 2_000;
+
 /** One live account's listeners and what was last written for its rooms. */
 interface HandoffBinding {
   readonly client: MatrixClient;
@@ -105,6 +109,7 @@ export class PushHandoffService {
   private readonly matrix = inject(MatrixClientService);
   private readonly bridge = inject(PushHandoffBridge);
   private readonly sound = inject(NotificationSoundService);
+  private readonly presenter = inject(NotificationPresenterService);
   private readonly injector = inject(Injector);
   private readonly bindings = new Map<string, HandoffBinding>();
   /**
@@ -161,7 +166,9 @@ export class PushHandoffService {
    */
   forget(userId?: string): Observable<void> {
     return defer(() => {
-      if (!this.bridge.available) return of(void 0);
+      // The native removal below is queued after it, so waiting for that waits for both.
+      const withdrawn = this.schedule(() => this.withdraw(userId));
+      if (!this.bridge.available) return from(withdrawn);
       const ids = userId
         ? [userId]
         : [...this.bindings.keys(), ...this.matrix.accountIds()];
@@ -287,6 +294,18 @@ export class PushHandoffService {
         ? this.bridge.clearRoom(userId, roomId)
         : of(void 0),
     ).pipe(catchError(() => of(void 0)));
+  }
+
+  /**
+   * Cold. Take back the notifications the running app showed for one account, or for all. The
+   * native renderers' own go with the store entry. Bounded and best effort: never errors.
+   */
+  withdraw(userId?: string): Observable<void> {
+    return this.presenter.withdraw(userId).pipe(
+      timeout(WITHDRAW_TIMEOUT_MS),
+      map(() => void 0),
+      catchError(() => of(void 0)),
+    );
   }
 
   private reconcile(ids: readonly string[]): void {

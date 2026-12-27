@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -64,6 +65,7 @@ class DevicePushHandler(
         TokenRefresher.fromContext(context),
         decryptor = NativePushDecryptor(context),
         text = text,
+        shownRooms = { accountId -> deliveredRooms(context, accountId) },
         mayCatchUp = { !processInForeground() },
     ),
 ) {
@@ -71,11 +73,10 @@ class DevicePushHandler(
         val compat = NotificationManagerCompat.from(context)
         when (val outcome = resolver.resolve(data)) {
             is PushOutcome.Post -> post(compat, outcome, messageId)
-            is PushOutcome.CancelRoom -> {
-                val key = roomNotificationKey(outcome.accountId, outcome.roomId)
+            is PushOutcome.CancelRooms -> for (roomId in outcome.roomIds) {
+                val key = roomNotificationKey(outcome.accountId, roomId)
                 compat.cancel(key.tag, key.id)
             }
-            is PushOutcome.CancelAccount -> cancelDeliveredPushes(context, outcome.accountId)
             PushOutcome.Ignore -> Unit
         }
     }
@@ -89,17 +90,22 @@ class DevicePushHandler(
         }
         ensureChannel()
         val key = roomNotificationKey(outcome.accountId, outcome.roomId ?: outcome.eventId)
+        val previous = platformManager()?.activeNotifications
+            ?.firstOrNull { it.tag == key.tag && it.id == key.id }
+            ?.notification
+        // Kept in the notification itself, so it outlives this process and goes with it.
+        val shown = previous?.extras?.getStringArrayList(EVENTS_EXTRA).orEmpty()
+        val events = Bundle().apply {
+            putStringArrayList(EVENTS_EXTRA, ArrayList(eventsShownWith(outcome.eventId, shown) ?: return))
+        }
         val rendered = outcome.notification
         // App lock's Notification text and the account, read as late as possible.
         val presentation = presentationFor(handoff, outcome.accountId)
         if (presentation == DevicePresentation.GENERIC_ONLY) {
             // A plain notification: replacing the room's one drops its conversation history too.
-            compat.notify(key.tag, key.id, genericNotification(outcome, key, messageId).build())
+            compat.notify(key.tag, key.id, genericNotification(outcome, key, messageId).addExtras(events).build())
             return
         }
-        val previous = platformManager()?.activeNotifications
-            ?.firstOrNull { it.tag == key.tag && it.id == key.id }
-            ?.notification
         val style = previous?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it) }
             ?: NotificationCompat.MessagingStyle(
                 Person.Builder().setName(context.applicationInfo.loadLabel(context.packageManager)).build(),
@@ -121,6 +127,7 @@ class DevicePushHandler(
             .setAutoCancel(true)
             .setSilent(!outcome.sound)
             .setContentIntent(tapIntent(outcome, key, messageId))
+            .addExtras(events)
             .apply {
                 if (presentation == DevicePresentation.FULL_WITH_GENERIC_PUBLIC) {
                     // Shown on a secure lock screen where the lock-screen setting hides sensitive content.
@@ -186,4 +193,8 @@ class DevicePushHandler(
 
     private fun platformManager(): NotificationManager? =
         context.getSystemService(NotificationManager::class.java)
+
+    private companion object {
+        const val EVENTS_EXTRA = "dev.trinityproject.trinity.push.events"
+    }
 }

@@ -133,6 +133,22 @@ describe('MatrixAccountRuntimeAdapter', () => {
       expect(order).toEqual(['remove', 'forget']);
     });
 
+    it.each([
+      ['another account stays', ['@deleted:hs', '@survivor:hs']],
+      ['it was the last one', ['@deleted:hs']],
+    ])(
+      'takes back its notifications once its client has stopped, when %s',
+      async (_name, stored) => {
+        const test = deletedAccount(stored);
+
+        await firstValueFrom(test.adapter.removeDeletedAccount('@deleted:hs'));
+
+        const withdraw = vi.mocked(test.lifecycle.withdrawNotifications);
+        expect(withdraw).toHaveBeenCalledExactlyOnceWith('@deleted:hs');
+        expect(withdraw).toHaveBeenCalledAfter(vi.mocked(test.matrix.remove));
+      },
+    );
+
     it('fails for an account the registry does not hold', async () => {
       const test = deletedAccount(['@survivor:hs'], setup('@survivor:hs'));
 

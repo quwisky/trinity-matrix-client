@@ -727,7 +727,9 @@ to leave the current one first. Switching account or signing out ends the call.
 When someone calls you in a direct chat, Trinity shows who is calling with **Join** and
 **Decline**, and plays a ring tone unless notification sounds are off. With more than one
 account signed in, the prompt says which account is being called, and **Join** switches to
-it. The ring stops when the caller hangs up, when you answer on another device, or after at
+it. If you are in a call, **Join** asks you to leave that one first. When a second call takes
+over the prompt, its buttons wait a second, so a press meant for the first call does nothing.
+The ring stops when the caller hangs up, when you answer on another device, or after at
 most two minutes. Calls in group rooms don't ring. The conversation shows a line such as
 "Alice started a video call", and the room list shows a phone icon on rooms with a call going
 on. Trinity doesn't ring while it is closed, and a browser may keep the ring tone silent until

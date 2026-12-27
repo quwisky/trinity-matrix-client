@@ -15,11 +15,16 @@ import { t } from './i18n';
 // account/room/event destination.
 export const SHOW_NOTIFICATION_CHANNEL =
   'trinity:host:v1:notification-presentation:present';
+export const WITHDRAW_NOTIFICATIONS_CHANNEL =
+  'trinity:host:v1:notification-presentation:withdraw';
 export const NOTIFICATION_CLICK_CHANNEL = 'notification-click';
 
 // Per-room collapse: a fresh notification for a room replaces the previous open one
 // (mirrors the Web Notification `tag`).
-const activeNotifications = new Map<string, Electron.Notification>();
+const activeNotifications = new Map<
+  string,
+  { readonly accountId: string; readonly notification: Electron.Notification }
+>();
 // Settles a pending notification as completed when a newer one for the same room replaces
 // it: it never shows, but nothing failed.
 const supersede = new Map<Electron.Notification, () => void>();
@@ -52,6 +57,23 @@ type NotificationHostOutcome =
       readonly diagnostic: { readonly code: string };
     };
 
+function closeNotification(notification: Electron.Notification): void {
+  supersede.get(notification)?.();
+  notification.close();
+}
+
+/** Closes one account's notifications, or every one. Only macOS still reaches an earlier run's. */
+function withdrawOsNotifications(accountId: string | undefined): void {
+  for (const [collapseKey, shown] of activeNotifications) {
+    if (accountId !== undefined && shown.accountId !== accountId) continue;
+    activeNotifications.delete(collapseKey);
+    closeNotification(shown.notification);
+  }
+  if (accountId === undefined && process.platform === 'darwin') {
+    Notification.removeAll();
+  }
+}
+
 function showOsNotification(
   payload: NotificationRequest,
 ): Promise<NotificationHostOutcome> {
@@ -62,10 +84,7 @@ function showOsNotification(
   // same room on two accounts stays two toasts); the room id alone is the legacy fallback.
   const collapseKey = payload.tag || payload.destination.roomId;
   const previous = activeNotifications.get(collapseKey);
-  if (previous) {
-    supersede.get(previous)?.();
-    previous.close();
-  }
+  if (previous) closeNotification(previous.notification);
 
   let notification: Electron.Notification;
   try {
@@ -83,7 +102,10 @@ function showOsNotification(
       diagnostic: { code: 'notification-host-failed' },
     });
   }
-  activeNotifications.set(collapseKey, notification);
+  activeNotifications.set(collapseKey, {
+    accountId: payload.destination.accountId,
+    notification,
+  });
 
   notification.on('click', () => {
     focusMainWindow();
@@ -92,8 +114,10 @@ function showOsNotification(
       payload.destination,
     );
   });
-  notification.on('close', () => {
-    if (activeNotifications.get(collapseKey) === notification) {
+  notification.on('close', (details) => {
+    // Windows moved it to the Action Center, where close() still reaches it.
+    if (details?.reason === 'timedOut') return;
+    if (activeNotifications.get(collapseKey)?.notification === notification) {
       activeNotifications.delete(collapseKey);
     }
   });
@@ -202,5 +226,22 @@ export function registerNotificationIpc(): void {
       } as const;
     }
     return showOsNotification(payload);
+  });
+  ipcMain.handle(WITHDRAW_NOTIFICATIONS_CHANNEL, (event, raw: unknown) => {
+    const win = getMainWindow();
+    if (!win || event.sender !== win.webContents) {
+      return {
+        kind: 'rejected',
+        diagnostic: { code: 'sender-rejected' },
+      } as const;
+    }
+    if (raw !== undefined && typeof raw !== 'string') {
+      return {
+        kind: 'rejected',
+        diagnostic: { code: 'invalid-notification-account' },
+      } as const;
+    }
+    withdrawOsNotifications(raw);
+    return { kind: 'completed' } as const;
   });
 }

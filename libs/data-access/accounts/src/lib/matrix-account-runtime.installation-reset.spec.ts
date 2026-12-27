@@ -159,6 +159,17 @@ it('stops the mention index before the database wipe', async () => {
   expect(order).toEqual(['mention-index', 'indexed-db']);
 });
 
+it('takes back every notification once the clients have stopped', async () => {
+  const test = setup();
+  prepareSuccessfulReset(test);
+
+  await firstValueFrom(test.adapter.resetInstallation());
+
+  const withdraw = vi.mocked(test.lifecycle.withdrawNotifications);
+  expect(withdraw).toHaveBeenCalledExactlyOnceWith();
+  expect(withdraw).toHaveBeenCalledAfter(vi.mocked(test.matrix.stop));
+});
+
 it('wipes after its budget when stopping the mention index never settles', async () => {
   vi.useFakeTimers();
   try {

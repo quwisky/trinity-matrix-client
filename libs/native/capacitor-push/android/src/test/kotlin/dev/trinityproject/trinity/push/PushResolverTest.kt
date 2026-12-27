@@ -53,6 +53,17 @@ class PushResolverTest {
             return roomName
         }
 
+        var unread: Map<String, Boolean>? = null
+        val unreadAsked = mutableListOf<Set<String>>()
+        var unreadBudget = 0L
+
+        override fun unreadRooms(account: HandoffAccount, roomIds: Set<String>, deadline: Deadline): Map<String, Boolean>? {
+            accounts += account
+            unreadAsked += roomIds
+            unreadBudget = deadline.remainingMillis()
+            return unread
+        }
+
         var pending: PendingToDevice? = null
         var pendingReads = 0
 
@@ -266,20 +277,71 @@ class PushResolverTest {
         assertEquals("@bob:hs", outcome.accountId)
     }
 
-    @Test
-    fun readPushWithARoomCancelsThatRoom() {
-        val outcome = PushResolver(FakeStore(emptyMap()), FakeApi()).resolve(push(event = null, unread = "2"))
+    /** Resolves a push that says something was read, with [shown] rooms notified for each account. */
+    private fun readPush(
+        api: FakeApi,
+        unread: String? = "2",
+        account: HandoffAccount = alice,
+        shown: Set<String> = setOf("!read:hs", "!unread:hs"),
+        tokens: PushTokenRefreshing? = null,
+        user: String? = "@alice:hs",
+    ) = PushResolver(FakeStore(mapOf("@alice:hs" to account)), api, tokens = tokens, shownRooms = { shown }, wallClock = { 2_000L })
+        .resolve(push(user = user, room = null, event = null, unread = unread))
 
-        assertEquals(PushOutcome.CancelRoom("@alice:hs", "!r:hs"), outcome)
+    private fun unreadApi(vararg unread: Pair<String, Boolean>) = FakeApi().apply { this.unread = mapOf(*unread) }
+
+    @Test
+    fun aRoomReadElsewhereLosesItsNotificationWhileAnotherIsStillUnread() {
+        val api = unreadApi("!read:hs" to false, "!unread:hs" to true)
+
+        assertEquals(PushOutcome.CancelRooms("@alice:hs", setOf("!read:hs")), readPush(api))
+        assertEquals(listOf(setOf("!read:hs", "!unread:hs")), api.unreadAsked)
+        assertEquals(listOf(alice), api.accounts)
     }
 
     @Test
-    fun badgeOnlyPushClearsTheAccountAtZeroAndIsIgnoredOtherwise() {
-        val resolver = PushResolver(FakeStore(emptyMap()), FakeApi())
+    fun aReadPushClearsNothingTheAccountsOwnHomeserverCallsUnread() {
+        val api = unreadApi("!read:hs" to true, "!unread:hs" to true)
 
-        assertEquals(PushOutcome.CancelAccount("@alice:hs"), resolver.resolve(push(room = null, event = null, unread = "0")))
-        assertEquals(PushOutcome.Ignore, resolver.resolve(push(room = null, event = null, unread = "3")))
-        assertEquals(PushOutcome.Ignore, resolver.resolve(push(user = null, room = null, event = null, unread = "0")))
+        assertEquals(PushOutcome.Ignore, readPush(api, unread = "0"))
+        assertEquals(PushOutcome.Ignore, readPush(FakeApi(), unread = "0"))
+    }
+
+    @Test
+    fun aRoomTheAnswerLeavesOutKeepsItsNotification() {
+        assertEquals(PushOutcome.Ignore, readPush(unreadApi("!unread:hs" to true), unread = "0"))
+    }
+
+    @Test
+    fun theUnreadReadLeavesTimeForTheNextMessage() {
+        val api = unreadApi("!read:hs" to false)
+
+        readPush(api)
+
+        assertTrue("had ${api.unreadBudget} ms", api.unreadBudget in 1..UNREAD_READ_MILLIS)
+    }
+
+    @Test
+    fun aReadPushAsksNothingWithoutAKnownAccountOrAShownRoom() {
+        val api = unreadApi("!read:hs" to false)
+
+        assertEquals(PushOutcome.Ignore, readPush(api, user = null))
+        assertEquals(PushOutcome.Ignore, readPush(api, user = "@gone:hs"))
+        assertEquals(PushOutcome.Ignore, readPush(api, shown = emptySet()))
+        assertTrue(api.unreadAsked.isEmpty())
+    }
+
+    @Test
+    fun aReadPushRefreshesAnExpiredTokenBeforeItAsks() {
+        val expired = alice.copy(accessTokenExpiresAt = 1_000L)
+        val api = unreadApi("!read:hs" to false)
+
+        assertEquals(PushOutcome.Ignore, readPush(api, account = expired))
+        assertTrue(api.unreadAsked.isEmpty())
+
+        val refreshed = readPush(api, account = expired, tokens = FakeTokens(refreshAnswer("rotated")))
+        assertEquals(PushOutcome.CancelRooms("@alice:hs", setOf("!read:hs")), refreshed)
+        assertTrue(api.accounts.none { it.accessToken == expired.accessToken })
     }
 
     private val team = mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", null, encrypted = false))

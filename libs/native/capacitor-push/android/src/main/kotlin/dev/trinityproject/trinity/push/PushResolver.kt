@@ -61,6 +61,12 @@ interface MatrixApi {
     fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline): String?
     fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String?
 
+    /**
+     * Whether each of [roomIds] still has something unread, an invitation included; a room the
+     * account is not in is left out. Null when the read failed, or for a client that never asks.
+     */
+    fun unreadRooms(account: HandoffAccount, roomIds: Set<String>, deadline: Deadline): Map<String, Boolean>? = null
+
     /** The device's pending to-device messages; null when the read failed. Acknowledges nothing. */
     fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice?
 }
@@ -90,6 +96,9 @@ fun interface WallClock {
 class Deadline(private val endsAtMillis: Long, private val clock: () -> Long) {
     fun remainingMillis(): Long = endsAtMillis - clock()
 
+    /** This budget, cut to [millis] from now when more is left. */
+    fun atMost(millis: Long): Deadline = Deadline(minOf(endsAtMillis, clock() + millis), clock)
+
     companion object {
         const val BUDGET_MILLIS = 8_000L
 
@@ -109,11 +118,8 @@ sealed interface PushOutcome {
         val sound: Boolean,
     ) : PushOutcome
 
-    /** The room was read: drop its notification. */
-    data class CancelRoom(val accountId: String?, val roomId: String) : PushOutcome
-
-    /** A badge-only push with nothing unread: drop the account's notifications. */
-    data class CancelAccount(val accountId: String) : PushOutcome
+    /** These rooms were read: drop their notifications. */
+    data class CancelRooms(val accountId: String, val roomIds: Set<String>) : PushOutcome
 
     data object Ignore : PushOutcome
 }
@@ -122,7 +128,13 @@ sealed interface PushOutcome {
 const val CATCH_UP_FLOOR_MILLIS = 2_000L
 
 /**
- * Turns a gateway push (`event_id`, `room_id`, `trinity_user_id`, `unread`) into what to
+ * What asking for the unread rooms may take. The homeserver works through every joined room for it,
+ * and pushes are handled one after another, so a slow answer must not hold up the next message.
+ */
+const val UNREAD_READ_MILLIS = 3_000L
+
+/**
+ * Turns a gateway push (`event_id`, `room_id`, `trinity_user_id`) into what to
  * post. A token the store marks expired is not sent: it is refreshed first, and a 401 refreshes
  * once too. The push shows the room name with the expired-token text when an expired token could
  * not be refreshed. Any other failed read shows the room-name fallback.
@@ -137,6 +149,8 @@ class PushResolver(
     private val tokens: PushTokenRefreshing? = null,
     private val decryptor: PushDecryptor? = null,
     private val text: PushText = PushText.ENGLISH,
+    /** The rooms whose notifications show for an account. */
+    private val shownRooms: (accountId: String) -> Set<String> = { emptySet() },
     /** False while a call may run: a catch-up would take its media keys from the app's client. */
     private val mayCatchUp: () -> Boolean = { true },
     /** Monotonic milliseconds for the read budget. Last, so a trailing lambda still sets it. */
@@ -146,13 +160,7 @@ class PushResolver(
     fun resolve(data: Map<String, String>, deadline: Deadline = Deadline.start(clock)): PushOutcome {
         val accountId = data["trinity_user_id"]
         val roomId = data["room_id"]
-        val eventId = data["event_id"]
-            ?: return when {
-                roomId != null -> PushOutcome.CancelRoom(accountId, roomId)
-                // Synapse's badge-only push carries neither event nor room.
-                accountId != null && data["unread"] == "0" -> PushOutcome.CancelAccount(accountId)
-                else -> PushOutcome.Ignore
-            }
+        val eventId = data["event_id"] ?: return roomsRead(accountId, deadline)
         var account = accountId?.let(store::account)
         if (accountId == null || account == null || roomId == null) {
             return PushOutcome.Post(
@@ -202,6 +210,25 @@ class PushResolver(
             direct = storedRoom?.namesSenderOf(event) == true,
             sound = account.sound,
         )
+    }
+
+    /**
+     * Something was read somewhere. The push names no room, so Trinity asks the account's homeserver
+     * which rooms are read. Only a room it calls read loses its notification: without an answer, or
+     * for a room the answer leaves out (one the account has left), it stays until it is tapped,
+     * swiped away or the account signs out.
+     */
+    private fun roomsRead(accountId: String?, deadline: Deadline): PushOutcome {
+        var account = accountId?.let(store::account)
+        if (accountId == null || account == null) return PushOutcome.Ignore
+        val shown = shownRooms(accountId)
+        if (shown.isEmpty()) return PushOutcome.Ignore
+        if (account.tokenExpired(wallClock.nowMillis())) {
+            account = refreshed(account, accountId, deadline) ?: return PushOutcome.Ignore
+        }
+        val unread = api.unreadRooms(account, shown, deadline.atMost(UNREAD_READ_MILLIS)) ?: return PushOutcome.Ignore
+        val read = shown.filter { unread[it] == false }.toSet()
+        return if (read.isEmpty()) PushOutcome.Ignore else PushOutcome.CancelRooms(accountId, read)
     }
 
     /**

@@ -32,6 +32,10 @@ final class NotificationService: UNNotificationServiceExtension {
         else {
             // Always hide (no fallback naming the room, no fetch), or an unknown account or
             // another kind of push: the gateway's alert, which carries no message text.
+            if let payload = PushPayload(userInfo: request.content.userInfo),
+               let account = store?.account(payload.accountId) {
+                content.sound = account.sound ? .default : nil
+            }
             present(content)
             return
         }

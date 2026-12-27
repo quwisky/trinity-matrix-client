@@ -89,6 +89,7 @@ function setup(options: { desktopKeychain?: boolean } = {}) {
         provide: ACCOUNT_LIFECYCLE_PORT,
         useValue: {
           forgetPushHandoff: () => of(void 0),
+          withdrawNotifications: () => of(void 0),
           unregisterNotifications: () => of(void 0),
           revokeProviderSession: () => of(void 0),
           stopMentionIndex: () => of(void 0),

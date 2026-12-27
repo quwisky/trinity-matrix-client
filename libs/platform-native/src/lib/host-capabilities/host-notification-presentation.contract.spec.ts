@@ -21,6 +21,9 @@ const native = vi.hoisted(() => ({
   requestPermissions: vi.fn(),
   createChannel: vi.fn(),
   schedule: vi.fn(),
+  getDeliveredNotifications: vi.fn(),
+  removeDeliveredNotificationsById: vi.fn(),
+  removeAllDeliveredNotifications: vi.fn(),
 }));
 
 vi.mock('@capacitor/app', () => ({ App: {} }));
@@ -176,6 +179,130 @@ describe.each([
       kind: 'completed',
     });
     expect(present).toHaveBeenCalledOnce();
+  });
+});
+
+describe('withdrawing shown notifications', () => {
+  const other = { ...destination, accountId: '@other:example.org' };
+
+  beforeEach(() => {
+    cap.available = true;
+    native.getDeliveredNotifications.mockReset();
+    native.removeDeliveredNotificationsById.mockReset();
+    native.removeAllDeliveredNotifications.mockReset();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
+    delete (globalThis as { trinityDesktop?: unknown }).trinityDesktop;
+  });
+
+  it("closes one account's service worker notifications, then every one", async () => {
+    const mine = { data: destination, close: vi.fn() };
+    const theirs = { data: other, close: vi.fn() };
+    const generic = { data: undefined, close: vi.fn() };
+    vi.stubGlobal('navigator', {
+      serviceWorker: {
+        getRegistration: async () => ({
+          getNotifications: async () => [mine, theirs, generic],
+        }),
+      },
+    });
+    const { adapter } = webFixture();
+
+    await firstValueFrom(adapter.withdraw(destination.accountId));
+    expect(mine.close).toHaveBeenCalledOnce();
+    expect(theirs.close).not.toHaveBeenCalled();
+    expect(generic.close).not.toHaveBeenCalled();
+
+    await firstValueFrom(adapter.withdraw());
+    expect(theirs.close).toHaveBeenCalledOnce();
+    expect(generic.close).toHaveBeenCalledOnce();
+  });
+
+  it("closes one account's page notifications in a browser without a service worker", async () => {
+    const { adapter } = webFixture();
+    const closed: string[] = [];
+    vi.stubGlobal(
+      'Notification',
+      class {
+        static permission = 'granted';
+        constructor(readonly title: string) {}
+        close(): void {
+          closed.push(this.title);
+        }
+      },
+    );
+    await firstValueFrom(adapter.present(request));
+    await firstValueFrom(
+      adapter.present({
+        ...request,
+        title: 'Other',
+        tag: 'o',
+        destination: other,
+      }),
+    );
+
+    await firstValueFrom(adapter.withdraw(destination.accountId));
+    expect(closed).toEqual([request.title]);
+    await firstValueFrom(adapter.withdraw());
+    expect(closed).toEqual([request.title, 'Other']);
+  });
+
+  it("removes one account's notifications on phones and leaves the rendered pushes", async () => {
+    native.getDeliveredNotifications.mockResolvedValue({
+      notifications: [
+        { id: 1, group: `${destination.accountId} !room:example.org` },
+        { id: 2, group: `${destination.accountId}.uk !room:example.org` },
+        { id: 3, extra: destination },
+        { id: 4, extra: other },
+        { id: 5, tag: '!room:example.org' },
+      ],
+    });
+    const { adapter } = capacitorFixture();
+
+    await firstValueFrom(adapter.withdraw(destination.accountId));
+
+    expect(
+      native.removeDeliveredNotificationsById,
+    ).toHaveBeenCalledExactlyOnceWith({ ids: [1, 3] });
+    expect(native.removeAllDeliveredNotifications).not.toHaveBeenCalled();
+  });
+
+  it('removes every notification on phones when no account is named', async () => {
+    const { adapter } = capacitorFixture();
+    await firstValueFrom(adapter.withdraw());
+    expect(native.removeAllDeliveredNotifications).toHaveBeenCalledOnce();
+  });
+
+  it('asks the desktop shell, and reports a failure without an error', async () => {
+    const withdraw = vi
+      .fn()
+      .mockResolvedValueOnce({ kind: 'completed' })
+      .mockRejectedValueOnce(new Error('gone'));
+    (globalThis as { trinityDesktop?: unknown }).trinityDesktop =
+      desktopBridgeFixture({
+        capabilities: { notificationPresentation: { withdraw } },
+      });
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: HostCapabilitiesService,
+          useValue: { manifest: () => of(manifest()) },
+        },
+      ],
+    });
+    const adapter = TestBed.inject(ElectronNotificationPresentationAdapter);
+
+    await expect(
+      firstValueFrom(adapter.withdraw(destination.accountId)),
+    ).resolves.toEqual({ kind: 'completed' });
+    expect(withdraw).toHaveBeenCalledExactlyOnceWith(destination.accountId);
+    await expect(firstValueFrom(adapter.withdraw())).resolves.toEqual({
+      kind: 'rejected',
+      diagnostic: { code: 'notification-withdrawal-failed' },
+    });
   });
 });
 

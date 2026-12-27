@@ -52,6 +52,7 @@ async function build(
   // Reads the preference as the real service does, so a tracked call would re-run.
   const toneStart = vi.fn(() => void sound());
   const toneStop = vi.fn();
+  const announceWhileAppHidden = vi.fn();
   const announce = vi.fn();
   const order: string[] = [];
   const navigate = vi.fn((): Observable<WorkspaceNavigationOutcome> => {
@@ -70,7 +71,7 @@ async function build(
         activeCall: signal(activeCall) as never,
       }),
       MockProvider(TrnAlertService, { confirm$: confirm }),
-      MockProvider(TrnToastService, { announceWhileAppHidden: announce }),
+      MockProvider(TrnToastService, { announceWhileAppHidden, announce }),
       MockProvider(RingToneService, { start: toneStart, stop: toneStop }),
       MockProvider(WorkspaceNavigationService, { navigate }),
       MockProvider(AppearanceEffects, {
@@ -108,6 +109,7 @@ async function build(
     order,
     toneStart,
     toneStop,
+    announceWhileAppHidden,
     announce,
     sound,
     update,
@@ -147,6 +149,58 @@ describe('CallRingComponent', () => {
       roomName: 'Bob',
     });
     expect(order).toEqual(['navigate', 'start']);
+  });
+
+  it.each([
+    ['Join', 'navigate'],
+    ['Decline', 'decline'],
+  ] as const)(
+    'ignores %s for a moment when another call takes the prompt over',
+    async (name, action) => {
+      const now = vi.spyOn(performance, 'now').mockReturnValue(5000);
+      const built = await build();
+      const press = () => screen.getByRole('button', { name }).click();
+      built.incomingRing.set({ ...RING, id: '$two', callerName: 'Carol' });
+      // Bob's call is still on screen.
+      press();
+      await built.update();
+      now.mockReturnValue(5900);
+      press();
+      expect(built[action]).not.toHaveBeenCalled();
+      expect(screen.getByText('Carol is calling')).toBeTruthy();
+
+      now.mockReturnValue(6000);
+      press();
+      expect(built[action]).toHaveBeenCalledTimes(1);
+      now.mockRestore();
+    },
+  );
+
+  it('keeps a call that starts ringing while the joined one opens', async () => {
+    const { incomingRing, navigate, dismiss, start } = await build();
+    const opened = new Subject<WorkspaceNavigationOutcome>();
+    navigate.mockReturnValue(opened);
+    screen.getByRole('button', { name: 'Join' }).click();
+    incomingRing.set({ ...RING, id: '$two', roomId: '!carol:hs' });
+    opened.next({ kind: 'ready' } as WorkspaceNavigationOutcome);
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledWith('!dm:hs', expect.anything());
+  });
+
+  it('asks before leaving a running call', async () => {
+    const running = { state: 'joined', roomName: 'Team' } as const;
+    const { start, confirm } = await build(
+      RING,
+      ['@me:hs'],
+      { kind: 'ready' },
+      running,
+      false,
+    );
+    screen.getByRole('button', { name: 'Join' }).click();
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ header: 'Leave the call in Team?' }),
+    );
+    expect(start).not.toHaveBeenCalled();
   });
 
   describe('legacy rings', () => {
@@ -364,11 +418,30 @@ describe('CallRingComponent', () => {
   });
 
   it('announces the caller through the live region a modal cannot hide', async () => {
-    const { incomingRing, update, announce } = await build(null);
-    expect(announce).not.toHaveBeenCalled();
+    const { incomingRing, update, announceWhileAppHidden } = await build(null);
+    expect(announceWhileAppHidden).not.toHaveBeenCalled();
     incomingRing.set(RING);
     await update();
-    expect(announce).toHaveBeenCalledWith('Bob is calling', 'assertive');
+    expect(announceWhileAppHidden).toHaveBeenCalledExactlyOnceWith(
+      'Bob is calling',
+      'assertive',
+    );
+  });
+
+  it('announces a call that takes the open prompt over, and only that one', async () => {
+    const { incomingRing, update, announce, announceWhileAppHidden } =
+      await build();
+    expect(announce).not.toHaveBeenCalled();
+    incomingRing.set({ ...RING, id: '$two', callerName: 'Carol' });
+    await update();
+    expect(announce).toHaveBeenCalledExactlyOnceWith(
+      'Carol is calling',
+      'assertive',
+    );
+    expect(announceWhileAppHidden).toHaveBeenCalledExactlyOnceWith(
+      'Bob is calling',
+      'assertive',
+    );
   });
 
   it('sits below the lowest bar showing at the top of the app, as bars come and go', async () => {

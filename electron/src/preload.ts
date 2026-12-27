@@ -19,6 +19,8 @@ import type { IpcRendererEvent } from 'electron';
 const DEEP_LINK_CHANNEL = 'deep-link';
 const SHOW_NOTIFICATION_CHANNEL =
   'trinity:host:v1:notification-presentation:present';
+const WITHDRAW_NOTIFICATIONS_CHANNEL =
+  'trinity:host:v1:notification-presentation:withdraw';
 const NOTIFICATION_CLICK_CHANNEL = 'notification-click';
 // Mirrors dock-badge.ts by string value, as the notification channels above mirror theirs.
 const SET_BADGE_COUNT_CHANNEL = 'trinity:host:v1:badge:set';
@@ -261,6 +263,15 @@ contextBridge.exposeInMainWorld('trinityDesktop', {
           destination,
           silent: silent === true,
         }) as Promise<unknown>;
+      },
+      withdraw(accountId?: string): Promise<unknown> {
+        if (!grantedOperations.has('notification-presentation')) {
+          return Promise.resolve(unavailableGrant());
+        }
+        return ipcRenderer.invoke(
+          WITHDRAW_NOTIFICATIONS_CHANNEL,
+          accountId,
+        ) as Promise<unknown>;
       },
       subscribeClicks(
         callback: (destination: ShowNotificationPayload['destination']) => void,

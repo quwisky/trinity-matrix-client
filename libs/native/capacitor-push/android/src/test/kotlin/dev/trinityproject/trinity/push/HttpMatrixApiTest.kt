@@ -198,8 +198,53 @@ class HttpMatrixApiTest {
         assertEquals(setOf("timeout", "set_presence", "filter"), parameters.keys)
         assertEquals("0", parameters["timeout"])
         assertEquals("offline", parameters["set_presence"])
-        assertEquals(HttpMatrixApi.FILTER, URLDecoder.decode(parameters["filter"], Charsets.UTF_8.name()))
-        assertEquals("""{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}""", HttpMatrixApi.FILTER)
+        assertEquals(
+            """{"room":{"rooms":[],"not_rooms":["ROOM"]},"presence":{"types":[]},"account_data":{"types":[]}}""",
+            URLDecoder.decode(parameters["filter"], Charsets.UTF_8.name()).replace(Regex("![0-9a-f-]{36}:x"), "ROOM"),
+        )
+    }
+
+    @Test
+    fun eachPendingToDeviceReadDiffersSoNoCachedAnswerIsRepeated() {
+        respond(200, "{}")
+
+        repeat(2) { HttpMatrixApi().pendingToDevice(account(), Deadline.start()) }
+
+        assertEquals(2, queries.toSet().size)
+    }
+
+    @Test
+    fun unreadRoomsAsksForTheGivenRoomsAndReadsTheirCounts() {
+        respond(
+            200,
+            """{"rooms":{"join":{"!read:hs":{"unread_notifications":{"notification_count":0}},""" +
+                """"!unread:hs":{"unread_notifications":{"notification_count":2}},"!uncounted:hs":{}},""" +
+                """"invite":{"!invited:hs":{}}}}""",
+        )
+
+        val unread = HttpMatrixApi().unreadRooms(account(), setOf("!read:hs"), Deadline.start())
+
+        assertEquals(mapOf("!read:hs" to false, "!unread:hs" to true, "!uncounted:hs" to true, "!invited:hs" to true), unread)
+        val query = queries.single()!!
+        assertFalse(query.contains("since"))
+        val filter = JSONObject(URLDecoder.decode(query.substringAfter("filter="), Charsets.UTF_8.name()))
+        assertEquals("""["!read:hs"]""", filter.getJSONObject("room").getJSONArray("rooms").toString())
+    }
+
+    @Test
+    fun eachUnreadRoomsReadDiffersSoNoCachedAnswerIsRepeated() {
+        respond(200, "{}")
+
+        repeat(2) { HttpMatrixApi().unreadRooms(account(), setOf("!r:hs"), Deadline.start()) }
+
+        assertEquals(2, queries.toSet().size)
+    }
+
+    @Test
+    fun unreadRoomsIsNullWhenTheReadFails() {
+        respond(401, """{"errcode":"M_UNKNOWN_TOKEN"}""")
+
+        assertNull(HttpMatrixApi().unreadRooms(account(), setOf("!r:hs"), Deadline.start()))
     }
 
     @Test

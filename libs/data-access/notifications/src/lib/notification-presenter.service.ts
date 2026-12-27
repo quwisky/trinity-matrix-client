@@ -40,4 +40,9 @@ export class NotificationPresenterService {
       }),
     );
   }
+
+  /** Take back the notifications shown for one account, or for all of them. */
+  withdraw(accountId?: string): Observable<HostOperationOutcome> {
+    return defer(() => this.host.withdraw(accountId));
+  }
 }

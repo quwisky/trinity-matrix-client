@@ -26,6 +26,9 @@ export interface DesktopBridgeFixture {
           }
         | { readonly kind: 'rejected'; readonly diagnostic: { code: string } }
       >;
+      readonly withdraw: (
+        accountId?: string,
+      ) => Promise<{ readonly kind: 'completed' }>;
       readonly subscribeClicks: (
         callback: (destination: {
           readonly accountId: string;
@@ -161,6 +164,7 @@ export function desktopBridgeFixture(
       deepLinks: { subscribe: () => () => undefined },
       notificationPresentation: {
         present: async () => ({ kind: 'completed' }),
+        withdraw: async () => ({ kind: 'completed' }),
         subscribeClicks: () => () => undefined,
       },
       badge: {
