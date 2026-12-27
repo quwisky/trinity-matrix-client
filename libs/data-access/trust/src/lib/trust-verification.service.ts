@@ -1,4 +1,12 @@
-import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import {
+  type DestroyRef,
+  Injectable,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import {
   CryptoEvent,
   VerificationPhase,
@@ -166,6 +174,10 @@ export class TrustVerificationService {
   /** The active verification, or `null` when none is in flight. */
   readonly active = this._active.asReadonly();
 
+  private readonly openPages = signal(0);
+  /** Whether a verify page or dialog is on screen. Each one shows whatever is `active`. */
+  readonly pageOpen = computed(() => this.openPages() > 0);
+
   private readonly onIncoming = (request: VerificationRequest): void => {
     // One verification at a time: a later request waits until this one is dismissed.
     if (this.request && !this.isTerminal(this.request)) {
@@ -283,6 +295,12 @@ export class TrustVerificationService {
       this.abandonRequest();
     },
   });
+
+  /** Counts a verify page or dialog as {@link pageOpen} until it is destroyed. */
+  trackPage(page: DestroyRef): void {
+    this.openPages.update((open) => open + 1);
+    page.onDestroy(() => this.openPages.update((open) => open - 1));
+  }
 
   /** Cold incoming-verification projection retained by the named session lifetime. */
   runProjection(): Observable<void> {

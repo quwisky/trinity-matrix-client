@@ -46,7 +46,7 @@ The Trust data-access library owns encryption health, device lists, cross-signin
 
 Signing out another device and resetting the identity need the person's confirmation. An Account with a password types it. For any other stage, such as `m.login.sso`, Trust hands the feature the homeserver's fallback page to open in the browser, and repeats the request once the person says they confirmed there. An OAuth provider approves a reset on its own account page, which Trust opens instead. A homeserver that leaves devices to its provider answers the sign-out with `M_UNRECOGNIZED`, and Settings then offers the provider's page for that device.
 
-Verification and recovery actions are finite Observables, while trust health is projected state. Preserve cancellation and account boundaries when a dialog or routed page closes.
+Verification and recovery actions are finite Observables, while trust health is projected state. Preserve cancellation and account boundaries when a dialog or routed page closes. The verification host opens an incoming request in a dialog, except one from the user's own devices while a verify page is already open, because that page shows it.
 
 A verification that the SDK reports as done has not necessarily signed anything: a device without the private self-signing key finishes the same way. So `TrustVerificationService` reads the devices again when a verification between the user's own devices ends, and `VerificationView.ownDevicesVerified` says whether the Account has signed both of them. The page calls a device verified only then; a verified device that lacks the key refuses to verify an unverified one. When the Account on screen changes, a verification under way is cancelled on both devices, and a request nobody has answered stays open.
 

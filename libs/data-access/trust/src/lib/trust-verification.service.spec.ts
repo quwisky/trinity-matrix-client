@@ -1,4 +1,10 @@
-import { ApplicationRef, signal } from '@angular/core';
+import {
+  ApplicationRef,
+  createEnvironmentInjector,
+  DestroyRef,
+  EnvironmentInjector,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { MockProvider, ngMocks } from 'ng-mocks';
@@ -1153,6 +1159,23 @@ describe('TrustVerificationService', () => {
     expect(svc.active()?.cancelReasonKey).toBe(
       'crypto.verify.stopped.answeredElsewhere',
     );
+  });
+
+  it('knows whether a verify page is open until the last one closes', () => {
+    const { svc } = setup();
+    const page = () =>
+      createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const routed = page();
+    const dialog = page();
+    expect(svc.pageOpen()).toBe(false);
+
+    svc.trackPage(routed.get(DestroyRef));
+    svc.trackPage(dialog.get(DestroyRef));
+    dialog.destroy();
+    expect(svc.pageOpen()).toBe(true);
+
+    routed.destroy();
+    expect(svc.pageOpen()).toBe(false);
   });
 
   it('reflects the done stage and dismiss() clears it', () => {

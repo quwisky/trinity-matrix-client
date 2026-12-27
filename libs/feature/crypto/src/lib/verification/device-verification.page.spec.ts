@@ -144,6 +144,12 @@ const KEYS_ELSEWHERE: VerifyBlock = {
 };
 
 describe('DeviceVerificationPage', () => {
+  it('says it is open, so an incoming request is not shown a second time', async () => {
+    const { svc } = await renderPage(signal(null));
+
+    expect(svc.trackPage).toHaveBeenCalledOnce();
+  });
+
   it('offers to start when nothing is in flight', async () => {
     const { svc, container } = await renderPage(signal(null));
 

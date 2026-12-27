@@ -50,13 +50,14 @@ export class VerificationHostComponent {
       const active = this.verification.active();
       const clear = this.gate.clear();
       const shouldShow = this.shouldPresent(active);
+      const shownByPage = this.isShownByOpenPage(active);
       const ref = this.ref();
       untracked(() => {
         if (!shouldShow) {
           if (ref) this.dismissModal();
           return;
         }
-        if (ref || this.presenting) return;
+        if (ref || this.presenting || shownByPage) return;
         // Nobody saw it, and there is nothing left to answer: let it go.
         if (active && ended(active)) {
           this.verification.dismiss();
@@ -69,6 +70,14 @@ export class VerificationHostComponent {
 
   private shouldPresent(active: VerificationView | null): boolean {
     return !!active && (active.incoming || !active.isSelfVerification);
+  }
+
+  /**
+   * A verify page opened to verify an own device shows the request itself. Another person's
+   * still gets a dialog, so answering it does not end what the page was opened for.
+   */
+  private isShownByOpenPage(active: VerificationView | null): boolean {
+    return !!active?.isSelfVerification && this.verification.pageOpen();
   }
 
   private present(): void {
@@ -86,6 +95,7 @@ export class VerificationHostComponent {
         next: (DeviceVerificationPage) => {
           const active = this.verification.active();
           if (!active || !this.shouldPresent(active)) return;
+          if (this.isShownByOpenPage(active)) return;
           if (ended(active)) {
             this.verification.dismiss();
             return;

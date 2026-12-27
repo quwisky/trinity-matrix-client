@@ -46,6 +46,7 @@ async function setup(
   options: { status?: AppLockStatus; realSurfaces?: boolean } = {},
 ) {
   const active = signal<VerificationView | null>(null);
+  const pageOpen = signal(false);
   const status = signal<AppLockStatus>(options.status ?? 'off');
   const dismiss = vi.fn(() => active.set(null));
   const closed = new Subject<void>();
@@ -53,7 +54,7 @@ async function setup(
   const open = vi.fn().mockReturnValue({ closed, close });
   const { fixture } = await render(VerificationHostComponent, {
     providers: [
-      MockProvider(TrustVerificationService, { active, dismiss }),
+      MockProvider(TrustVerificationService, { active, dismiss, pageOpen }),
       MockProvider(AppLockService, { status: status.asReadonly() }),
       ...(options.realSurfaces
         ? []
@@ -70,6 +71,7 @@ async function setup(
   return {
     fixture,
     active,
+    pageOpen,
     status,
     dismiss,
     gate: fixture.debugElement.injector.get(AppLockDialogGate),
@@ -90,6 +92,46 @@ describe('VerificationHostComponent', () => {
       inputs: { asModal: true },
       disableClose: true,
     });
+  });
+
+  it('leaves a request from another own device to a verify page that is already open', async () => {
+    const { fixture, active, pageOpen, open, dismiss } = await setup();
+    pageOpen.set(true);
+    active.set(incoming());
+    fixture.detectChanges();
+    active.set({ ...incoming(), stage: 'done' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(open).not.toHaveBeenCalled();
+    // The page still shows the result.
+    expect(dismiss).not.toHaveBeenCalled();
+
+    // Leaving the page with a request nobody answered must not lose it.
+    active.set({ ...incoming(), requestId: 2 });
+    pageOpen.set(false);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  });
+
+  it('presents another person’s request over a verify page, which is about own devices', async () => {
+    const { fixture, active, pageOpen, open } = await setup();
+    pageOpen.set(true);
+    active.set({ ...incoming(), isSelfVerification: false });
+    fixture.detectChanges();
+
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  });
+
+  it('does not open when a verify page opened while the lazy page was loading', async () => {
+    const page = new Subject<unknown>();
+    const { fixture, active, pageOpen, open } = await setup(() => page);
+    active.set(incoming());
+    fixture.detectChanges();
+
+    pageOpen.set(true);
+    page.next(class StubVerify {});
+
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('leaves outgoing self-verification to the canonical route', async () => {

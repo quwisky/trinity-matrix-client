@@ -220,6 +220,10 @@ export class DeviceVerificationPage {
   readonly canOpenSecuritySettings = input(false);
   readonly closed = output<void>();
 
+  constructor() {
+    this.verification.trackPage(this.destroyRef);
+  }
+
   /** A verified device asks an unverified session; any other asks whoever can verify it. */
   start(): void {
     this.run(
