@@ -639,9 +639,26 @@ describe('DraftStoreService', () => {
       const release = svc.holdCaption(ROOM, 'sent', []);
       svc.holdCaption(ROOM, 'still going up', []);
 
-      release();
+      release(true);
 
       expect((await reload()).get(ROOM)).toBe('still going up');
+    });
+
+    it.each([
+      ['at once when it was sent', true, undefined],
+      ['with the draft it goes back into when it was not', false, 'held'],
+    ])('forgets a caption %s', async (_l, wasSent, stored) => {
+      const svc = service();
+      await svc.init();
+      const release = svc.holdCaption(ROOM, 'held', []);
+      await vi.advanceTimersByTimeAsync(0);
+
+      release(wasSent);
+      await vi.advanceTimersByTimeAsync(0);
+
+      const waiting = lastWrite()[`waiting:${ROOM}`];
+      if (stored) expect(waiting).toContain(stored);
+      else expect(waiting).toBeUndefined();
     });
 
     it('appends the recovered text after a draft the composer already holds', async () => {

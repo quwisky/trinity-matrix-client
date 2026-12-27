@@ -581,7 +581,7 @@ export class MessageComposerComponent {
   private holdCaption(
     caption: string,
     mentions: readonly Mention[],
-  ): () => void {
+  ): (wasSent: boolean) => void {
     const roomId = this.roomId();
     const accountId = this.accountId();
     if (roomId == null || !this.matrix.keepsDraftsOf(accountId)) {

@@ -44,11 +44,11 @@ export interface ComposerBatchPorts {
   readonly markFailed: (ids: readonly string[]) => void;
   /** The open conversation's draft, where a caption goes once that conversation is left. */
   readonly captionDraft: () => KeepCaption | null;
-  /** Store a caption against a reload until the returned function is called. */
+  /** Store a caption against a reload until the returned function is told whether it was sent. */
   readonly holdCaption: (
     caption: string,
     mentions: readonly Mention[],
-  ) => () => void;
+  ) => (wasSent: boolean) => void;
   /** Re-measure the input after the DOM catches up with a text write. */
   readonly regrow: () => void;
 }
@@ -196,15 +196,18 @@ export class ComposerBatchSender {
       caption,
       mentions,
       onOutcomes: (outcomes) => {
-        this.reconcile(outcomes, caption, mentions, generation, {
-          conversation: conversationAtDispatch,
-          draft: draftAtDispatch,
-        });
-        releaseCaption?.();
+        const wasSent = this.reconcile(
+          outcomes,
+          caption,
+          mentions,
+          generation,
+          { conversation: conversationAtDispatch, draft: draftAtDispatch },
+        );
+        releaseCaption?.(wasSent);
       },
       onStopped: (captionLeft) => {
         if (!captionLeft) draftAtDispatch?.(caption, mentions);
-        releaseCaption?.();
+        releaseCaption?.(captionLeft);
       },
     });
     return true;
@@ -220,7 +223,7 @@ export class ComposerBatchSender {
    * exactly them. A batch caption goes out as its own message afterwards: Matrix has no
    * multi-attachment event, so there is no first image for it to belong to, and repeating it on
    * each would put the same sentence in the room N times. A single file keeps its MSC2530
-   * caption, which `sendMediaBatch` decides.
+   * caption, which `sendMediaBatch` decides. Returns whether the caption went out.
    */
   private reconcile(
     outcomes: readonly BatchOutcome[],
@@ -228,7 +231,7 @@ export class ComposerBatchSender {
     mentions: readonly Mention[],
     generation: number,
     atDispatch: { conversation: string; draft: KeepCaption | null },
-  ): void {
+  ): boolean {
     // The ONLY release: inferring it from `uploadProgress` returning to null cannot work, as a
     // send that completes synchronously is back to null before a signal input can observe it.
     if (this.activeBatchGeneration === generation) {
@@ -246,7 +249,7 @@ export class ComposerBatchSender {
       outcomes.filter((outcome) => outcome.failed).map((outcome) => outcome.id),
     );
     if (!caption) {
-      return;
+      return false;
     }
     const delivered = outcomes.filter(
       (outcome) => !outcome.failed && !outcome.withdrawn,
@@ -258,14 +261,14 @@ export class ComposerBatchSender {
       // instead, unless a single file already carried them in its media event.
       const carried = delivered > 0 && outcomes.length === 1;
       if (!carried) atDispatch.draft?.(caption, mentions);
-      return;
+      return carried;
     }
     if (delivered && outcomes.length > 1) {
       // Goes out after the files, and only if at least one arrived. On its OWN output: the user
       // may by now be part-way into an edit or a reply, which the ordinary submit path would
       // route this into.
       this.ports.sendCaption({ text: caption, mentions: [...mentions] });
-      return;
+      return true;
     }
     if (!delivered) {
       // Nothing carried it: a single file's caption rides its media event (MSC2530) and failed
@@ -282,5 +285,6 @@ export class ComposerBatchSender {
         this.ports.regrow();
       }
     }
+    return delivered > 0;
   }
 }

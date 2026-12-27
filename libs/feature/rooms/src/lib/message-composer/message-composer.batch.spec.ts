@@ -516,7 +516,7 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
       async (failed) => {
         const { release, settle } = await uploading(false);
         settle(failed);
-        expect(release).toHaveBeenCalledTimes(1);
+        expect(release).toHaveBeenCalledExactlyOnceWith(!failed);
       },
     );
 
@@ -528,7 +528,7 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
       fixture.destroy();
       stop(left);
       expect(draft()).toBe(expected);
-      expect(release).toHaveBeenCalledTimes(1);
+      expect(release).toHaveBeenCalledExactlyOnceWith(left);
     });
 
     it.each([
@@ -545,7 +545,7 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
         fixture.destroy();
         settle(failed);
         expect(draft()).toBe(expected);
-        expect(release).toHaveBeenCalledTimes(1);
+        expect(release).toHaveBeenCalledExactlyOnceWith(expected === '');
       },
     );
   });
