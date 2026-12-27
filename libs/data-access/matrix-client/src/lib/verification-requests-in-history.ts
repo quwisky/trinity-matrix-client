@@ -68,8 +68,13 @@ function isOpenRequest(
   }
   return !timeline.getEvents().some((other) => {
     if (other === event) return false;
-    // The machine cancels both when one person has two requests open.
-    if (isVerificationRequest(other)) return other.getSender() === sender;
+    // The machine cancels both when two requests are open with one person, whoever sent them.
+    if (isVerificationRequest(other)) {
+      return (
+        other.getSender() === sender ||
+        (other.getSender() === userId && other.getContent()['to'] === sender)
+      );
+    }
     // Read off the wire, so an encrypted answer counts without its key.
     const relation = other.getRelation();
     return (

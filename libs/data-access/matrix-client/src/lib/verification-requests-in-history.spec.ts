@@ -151,6 +151,22 @@ describe('passOnRequestsInHistory', () => {
     expect(passedOn()).toEqual(['$second']);
   });
 
+  it('leaves out a request the person has since answered with one of their own', () => {
+    const { page, passedOn } = setup();
+
+    page(request('$own', { from: BOB, to: ALICE }), request('$request'));
+
+    expect(passedOn()).toEqual([]);
+  });
+
+  it('passes on a request when the person’s own newer one went to someone else', () => {
+    const { page, passedOn } = setup();
+
+    page(request('$own', { from: BOB, to: '@carol:hs' }), request('$request'));
+
+    expect(passedOn()).toEqual(['$request']);
+  });
+
   it('survives a request the crypto cannot take, and stops when asked', async () => {
     const { page, stop, onLiveEventFromSync } = setup();
     onLiveEventFromSync.mockRejectedValueOnce(new Error('offline'));
