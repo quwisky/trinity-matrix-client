@@ -319,6 +319,7 @@ minute while Settings stays open.
 **Lock after.** Choose how long Trinity waits after you leave it before it locks:
 **Immediately**, **After 1 minute** (the default), 5 minutes, 15 minutes or 1 hour. On a
 computer, **Immediately** is 10 seconds after the window loses focus, is minimized or is hidden.
+Using a call or a widget inside Trinity's window doesn't count as leaving it.
 Trinity also locks at once when your computer goes to sleep, and on macOS and Windows when you
 lock the screen.
 
