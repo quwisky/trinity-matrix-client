@@ -18,6 +18,7 @@ import {
   catchError,
   concat,
   defer,
+  firstValueFrom,
   from,
   fromEvent,
   map,
@@ -27,6 +28,7 @@ import {
   tap,
 } from 'rxjs';
 import { fnv1a } from '../fnv1a';
+import { SessionStorageService } from '../session-storage.service';
 import { getTrinityDesktopBridge } from '../trinity-desktop-bridge';
 import { closeWebPushNotification } from '../web-push-subscription.service';
 
@@ -51,6 +53,7 @@ const rejected = (code: string): HostOperationOutcome => ({
 @Injectable({ providedIn: 'root' })
 export class WebNotificationPresentationAdapter implements HostNotificationPresentationOperation {
   private readonly swPush = inject(SwPush, { optional: true });
+  private readonly sessions = inject(SessionStorageService);
   /** Shown without a service worker, which keeps no list of its own; by tag. */
   private readonly shown = new Map<
     string,
@@ -66,8 +69,17 @@ export class WebNotificationPresentationAdapter implements HostNotificationPrese
     this.notificationActivations,
     this.swPush?.notificationClicks.pipe(
       switchMap(({ notification }) => {
-        const destination = notification.data;
-        return isNotificationDestination(destination) ? of(destination) : EMPTY;
+        const destination: unknown = notification.data;
+        if (isNotificationDestination(destination)) return of(destination);
+        if (!isWebPushDestination(destination)) return EMPTY;
+        const { pushTag, roomId, eventId } = destination;
+        return this.sessions
+          .accountTagged(pushTag)
+          .pipe(
+            switchMap((accountId) =>
+              accountId ? of({ accountId, roomId, eventId }) : EMPTY,
+            ),
+          );
       }),
     ) ?? EMPTY,
   );
@@ -177,10 +189,22 @@ export class WebNotificationPresentationAdapter implements HostNotificationPrese
       }
       const registration = await navigator.serviceWorker?.getRegistration();
       for (const shown of (await registration?.getNotifications()) ?? []) {
-        if (!accountId || shown.data?.accountId === accountId) shown.close();
+        if (!accountId || (await this.belongsTo(accountId, shown.data))) {
+          shown.close();
+        }
       }
       return completed();
     }).pipe(catchError(() => of(rejected('notification-withdrawal-failed'))));
+  }
+
+  /** A push whose tag no account has any more counts too: its account may be the one leaving. */
+  private async belongsTo(accountId: string, data: unknown): Promise<boolean> {
+    if (isNotificationDestination(data)) return data.accountId === accountId;
+    if (!isWebPushDestination(data)) return false;
+    const owner = await firstValueFrom(
+      this.sessions.accountTagged(data.pushTag),
+    );
+    return owner === null || owner === accountId;
   }
 
   private presentViaConstructor(
@@ -480,6 +504,21 @@ function isNotificationDestination(value: unknown): value is {
   const candidate = value as Record<string, unknown>;
   return (
     typeof candidate['accountId'] === 'string' &&
+    typeof candidate['roomId'] === 'string' &&
+    typeof candidate['eventId'] === 'string'
+  );
+}
+
+/** What push-worker.js keeps in its notification: it can't tell whose push tag that is. */
+function isWebPushDestination(value: unknown): value is {
+  readonly pushTag: string;
+  readonly roomId: string;
+  readonly eventId: string;
+} {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate['pushTag'] === 'string' &&
     typeof candidate['roomId'] === 'string' &&
     typeof candidate['eventId'] === 'string'
   );

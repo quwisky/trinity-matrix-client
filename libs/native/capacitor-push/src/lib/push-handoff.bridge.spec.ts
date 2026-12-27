@@ -7,6 +7,7 @@ import { PushHandoffBridge } from './push-handoff.bridge';
 const plugin = vi.hoisted(() => ({
   setAccount: vi.fn(),
   setRooms: vi.fn(),
+  setUnread: vi.fn(),
   removeAccount: vi.fn(),
   clear: vi.fn(),
   clearRoom: vi.fn(),
@@ -80,6 +81,7 @@ describe('PushHandoffBridge', () => {
       }),
     );
     await firstValueFrom(handoff.setRooms('@me:hs', []));
+    await firstValueFrom(handoff.setUnread([{ userId: '@me:hs', count: 1 }]));
     await firstValueFrom(handoff.removeAccount('@me:hs'));
     await firstValueFrom(handoff.clear());
     await firstValueFrom(handoff.clearRoom('@me:hs', '!a:hs'));
@@ -143,6 +145,7 @@ describe('PushHandoffBridge', () => {
       }),
     );
     await firstValueFrom(handoff.setRooms('@me:hs', rooms));
+    await firstValueFrom(handoff.setUnread([{ userId: '@me:hs', count: 3 }]));
     await firstValueFrom(handoff.removeAccount('@me:hs'));
     await firstValueFrom(handoff.clear());
     await firstValueFrom(handoff.clearRoom('@me:hs', '!a:hs'));
@@ -165,6 +168,9 @@ describe('PushHandoffBridge', () => {
           encrypted: false,
         },
       ],
+    });
+    expect(plugin.setUnread).toHaveBeenCalledWith({
+      accounts: [{ userId: '@me:hs', count: 3 }],
     });
     expect(plugin.removeAccount).toHaveBeenCalledWith({ userId: '@me:hs' });
     expect(plugin.clear).toHaveBeenCalledOnce();

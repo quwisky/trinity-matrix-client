@@ -214,7 +214,8 @@ device (below).
 
 Each phone pusher includes `data.trinity_user_id`. Despite its name it holds the
 account's push tag, not its Matrix user ID: the random ID storage gives each sign-in
-(`pushTag`), so a new sign-in changes it. The gateway must forward that exact field into
+(`pushTag`), so a new sign-in changes it. A web session from before those IDs existed sends
+no tag until the account signs in again. The gateway must forward that exact field into
 the delivered payload's `data` alongside the destination identifiers.
 
 The app hands each account's tag to the renderers with `PushHandoff.setAccount`. They
@@ -301,7 +302,8 @@ push shows one notification titled "New message" (tag `trinity-web-push`, so a l
 replaces it), with "N unread" as its body when the payload has a positive integer `unread`.
 The two strings are translated by the page, which writes them to the Cache API
 (`trinity-web-push` / `/trinity-web-push-settings`) at each start; the worker falls back to
-English. The notification's `data` holds only the room, event and account ids, for the tap.
+English. The notification's `data` holds only the room and event ids and the push tag, for
+the tap.
 
 - **Duplicates:** the worker shows nothing while any window of the app is visible, since
   that window notifies by itself. A hidden but running tab also notifies by itself. When
@@ -317,9 +319,15 @@ English. The notification's `data` holds only the room, event and account ids, f
   the account the push was for, so with several accounts the latest push's count shows.
 - **Taps:** left to Angular's `notificationclick` handler through `data.onActionClick`
   (`focusLastFocusedOrOpen`). A running window is focused and receives the ids through
-  `SwPush.notificationClicks`, the same path as the app's own notifications. Otherwise
-  the app opens at `rooms/<base64url room id>`, or at its start page when the payload has
-  no `room_id`; a new window opens in the active account.
+  `SwPush.notificationClicks`, the same path as the app's own notifications, whose adapter
+  finds the account by the tag. Otherwise the app opens at
+  `rooms/<base64url room id>?push=<push tag>`, or at its start page when the payload lacks
+  `room_id` or the tag. `pushAccountGuard` replaces that address with the account's own
+  (`?account=`), which Workspace opens. The worker can't read the accounts, so it never
+  resolves the tag. A tag no account has only opens the app, never the room in another
+  account.
+- **Removing an account:** its generic notification goes too, as does one whose tag no
+  account has any more.
 - Angular's own `push` handler is stopped (`stopImmediatePropagation`), because it would
   show a payload's `notification` object as sent.
 
@@ -327,17 +335,17 @@ English. The notification's `data` holds only the room, event and account ids, f
 
 The shape is Sygnal's `webpush` pushkin, so it can be mirrored:
 
-| Pusher field           | Value                                                                    |
-| ---------------------- | ------------------------------------------------------------------------ |
-| `kind`                 | `http`                                                                   |
-| `app_id`               | `<appId>.web`, by default `dev.trinityproject.trinity.web`               |
-| `pushkey`              | the subscription's `p256dh` key, base64url without padding               |
-| `data.url`             | the gateway's notify URL (`PushConfig.gatewayUrl`)                       |
-| `data.format`          | `event_id_only`                                                          |
-| `data.endpoint`        | the subscription's endpoint URL                                          |
-| `data.auth`            | the subscription's `auth` secret, base64url without padding              |
-| `data.events_only`     | `true`: send nothing for a notify without an `event_id`                  |
-| `data.default_payload` | `{ "trinity_user_id": "<the account's user id>" }`, copied into the push |
+| Pusher field           | Value                                                                     |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `kind`                 | `http`                                                                    |
+| `app_id`               | `<appId>.web`, by default `dev.trinityproject.trinity.web`                |
+| `pushkey`              | the subscription's `p256dh` key, base64url without padding                |
+| `data.url`             | the gateway's notify URL (`PushConfig.gatewayUrl`)                        |
+| `data.format`          | `event_id_only`                                                           |
+| `data.endpoint`        | the subscription's endpoint URL                                           |
+| `data.auth`            | the subscription's `auth` secret, base64url without padding               |
+| `data.events_only`     | `true`: send nothing for a notify without an `event_id`                   |
+| `data.default_payload` | `{ "trinity_user_id": "<the account's push tag>" }`, copied into the push |
 
 For each `POST /_matrix/push/v1/notify` device with that `app_id`, the gateway sends one
 Web Push message (RFC 8291 `aes128gcm`, VAPID-signed with the private key matching
@@ -485,7 +493,7 @@ target, the manifest `tools:node="remove"` of the push plugin's `MessagingServic
 app-owned `push_notification_appearance.xml` notification icon and accent.
 
 **Push handoff store.** `PushHandoffService` (data-access/notifications) keeps a native
-store current through the `PushHandoff` plugin (`setAccount`, `setRooms`, `removeAccount`,
+store current through the `PushHandoff` plugin (`setAccount`, `setRooms`, `setUnread`, `removeAccount`,
 `clear`, `clearRoom`, `setNotificationText`, `clearDelivered`). Per signed-in account it holds
 the homeserver URL, the access token (rewritten when the SDK refreshes it; an OAuth account's lives in the token vault instead, below), the token's expiry when the account signed in through
 OAuth 2.0 and its server gave the token a lifetime (MAS defaults to five minutes;
@@ -761,6 +769,25 @@ before the return, the account's pusher carries the token, and the rules notify 
 as it arrived. An encrypted message is judged on its ciphertext, as the server judged it, so a
 mention only the device can read still notifies. A push that never arrived leaves only the
 unread badge.
+
+**The app icon badge on iOS** is the total of all accounts. While the app runs,
+`BadgeCoordinator` sets it from `UnreadAggregatorService` through the Badge plugin. A push's
+`aps.badge` and `unread` hold only `counts.unread` of the account it was for, so the extension
+keeps each account's last count in the App Group (`push-handoff/unread`, a file each) and shows
+their sum (`PushHandoffStore.badge`). A push without a count, or of an account it can't find,
+leaves the icon and the counts as they are. `NotificationSessionService` writes the app's own
+counts with `PushHandoff.setUnread` on each change, once an account has caught up after a start
+or a resume, and as the app leaves. `BadgeCoordinator` sets the total on each change, and again
+once an account has caught up. Removing an
+account removes its count, and one that must sign in again counts as 0. Android's renderer sets
+no badge. Two limits:
+
+- A push for a count that only changed (a room read on another device) has no alert, so iOS
+  applies its badge without running the extension: the icon shows that one account's count until
+  the next message or until Trinity is opened. Only the gateway can change that.
+- The homeserver decides what `counts.unread` counts. Synapse counts rooms unless
+  `push.group_unread_count_by_room` is off, while the app counts messages, so a push can lower
+  the total until Trinity is opened.
 
 **Opening a room** clears that account's delivered notifications for it:
 `NotificationSessionService` calls `PushHandoff.clearRoom` once each time a room becomes the

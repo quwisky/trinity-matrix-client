@@ -29,6 +29,7 @@ const native = vi.hoisted(() => ({
 vi.mock('@capacitor/app', () => ({ App: {} }));
 vi.mock('@capacitor/browser', () => ({ Browser: {} }));
 vi.mock('@capacitor/core', () => ({
+  registerPlugin: vi.fn(),
   Capacitor: {
     isNativePlatform: () => true,
     getPlatform: () => cap.platform,

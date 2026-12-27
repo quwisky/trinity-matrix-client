@@ -113,6 +113,12 @@ public class PushHandoffPlugin extends Plugin {
         }
     }
 
+    /** For the app icon badge the iOS extension sets; Android's renderer sets none. */
+    @PluginMethod
+    public void setUnread(PluginCall call) {
+        call.resolve();
+    }
+
     @PluginMethod
     public void removeAccount(PluginCall call) {
         String userId = call.getString("userId");

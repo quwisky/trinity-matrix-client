@@ -1,5 +1,6 @@
 import { ApplicationRef, type WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { UnreadAggregatorService } from '@trinity/data-access/room-library';
 import type { HostOperationOutcome } from '@trinity/runtime/host';
 import { Observable, Subject, of, throwError } from 'rxjs';
@@ -14,21 +15,30 @@ function setup(
   ),
 ): {
   total: WritableSignal<number>;
+  current: WritableSignal<boolean>;
   coordinator: BadgeCoordinator;
   write: typeof write;
   flush: () => void;
 } {
   const total = signal(initial);
+  const current = signal(true);
   TestBed.configureTestingModule({
     providers: [
       BadgeCoordinator,
       { provide: UnreadAggregatorService, useValue: { totalUnread: total } },
+      {
+        provide: MatrixClientService,
+        useValue: {
+          accountIds: () => ['@me:hs', '@down:hs'],
+          roomsCurrent: (id: string) => id === '@me:hs' && current(),
+        },
+      },
       { provide: BADGE_SINK, useValue: { write } },
     ],
   });
   const coordinator = TestBed.inject(BadgeCoordinator);
   const appRef = TestBed.inject(ApplicationRef);
-  return { total, coordinator, write, flush: () => appRef.tick() };
+  return { total, current, coordinator, write, flush: () => appRef.tick() };
 }
 
 describe('BadgeCoordinator', () => {
@@ -43,6 +53,23 @@ describe('BadgeCoordinator', () => {
     total.set(7);
     flush();
     expect(write).toHaveBeenLastCalledWith(7);
+    lifetime.unsubscribe();
+  });
+
+  it('writes the same total again only once an account caught up after a resume, whatever the others do', () => {
+    const { current, coordinator, write, flush } = setup(3);
+    const lifetime = coordinator.run().subscribe();
+    flush();
+    expect(write).toHaveBeenCalledTimes(1);
+
+    current.set(false);
+    flush();
+    expect(write).toHaveBeenCalledTimes(1);
+
+    current.set(true);
+    flush();
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenLastCalledWith(3);
     lifetime.unsubscribe();
   });
 

@@ -128,6 +128,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
       of(void 0),
     ),
     setRooms: vi.fn((): Observable<void> => of(void 0)),
+    setUnread: vi.fn((): Observable<void> => of(void 0)),
     removeAccount: vi.fn((): Observable<void> => of(void 0)),
     clear: vi.fn((): Observable<void> => of(void 0)),
     clearRoom: vi.fn((): Observable<void> => of(void 0)),
@@ -964,6 +965,30 @@ describe('PushHandoffService', () => {
     const web = setup({ available: false });
     await firstValueFrom(web.service.adoptOnResume());
     expect(web.adoptNativeTokens).not.toHaveBeenCalled();
+  });
+
+  it('writes unread counts, but none for an account that is signing out', async () => {
+    const h = setup({
+      clients: [fakeClient('@me:hs', []), fakeClient('@b:hs', [])],
+    });
+    await start(h);
+    const counts = new Map([
+      ['@me:hs', 3],
+      ['@b:hs', 0],
+    ]);
+
+    await firstValueFrom(h.service.writeUnread(counts));
+    expect(h.bridge.setUnread).toHaveBeenLastCalledWith([
+      { userId: '@me:hs', count: 3 },
+      { userId: '@b:hs', count: 0 },
+    ]);
+
+    await firstValueFrom(h.service.forget('@me:hs'));
+    h.bridge.setUnread.mockReturnValue(throwError(() => new Error('disk')));
+    await firstValueFrom(h.service.writeUnread(counts));
+    expect(h.bridge.setUnread).toHaveBeenLastCalledWith([
+      { userId: '@b:hs', count: 0 },
+    ]);
   });
 
   describe('refreshBeforeBackground', () => {

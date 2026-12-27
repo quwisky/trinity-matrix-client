@@ -297,6 +297,7 @@ describe('TrinityApplicationRuntimeAdapter', () => {
           run: () => EMPTY,
           clearRoom: () => of(void 0),
           writeNotificationText: () => of(void 0),
+          writeUnread: () => of(void 0),
           clearDelivered: () => of(void 0),
           notificationTextLost: EMPTY,
         }),

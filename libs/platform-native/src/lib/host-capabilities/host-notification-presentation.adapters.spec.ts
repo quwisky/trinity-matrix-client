@@ -1,13 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { SwPush } from '@angular/service-worker';
 import type { HostOperationOutcome } from '@trinity/runtime/host';
-import { Subject, firstValueFrom } from 'rxjs';
+import { MockProvider } from 'ng-mocks';
+import { Subject, firstValueFrom, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CapacitorNotificationPresentationAdapter,
   PRIVATE_NOTIFICATION_CATEGORY,
   WebNotificationPresentationAdapter,
 } from './host-notification-presentation.adapters';
+import { SessionStorageService } from '../session-storage.service';
 
 const cap = vi.hoisted(() => ({
   native: true,
@@ -24,6 +26,7 @@ const localNotifications = vi.hoisted(() => ({
 }));
 
 vi.mock('@capacitor/core', () => ({
+  registerPlugin: vi.fn(),
   Capacitor: {
     isNativePlatform: () => cap.native,
     getPlatform: () => cap.platform,
@@ -344,6 +347,16 @@ describe('WebNotificationPresentationAdapter', () => {
       providers: [
         WebNotificationPresentationAdapter,
         { provide: SwPush, useValue: { notificationClicks: clicks } },
+        MockProvider(SessionStorageService, {
+          accountTagged: (tag) =>
+            of(
+              tag === 'my-sign-in'
+                ? '@me:hs'
+                : tag === 'other'
+                  ? '@o:hs'
+                  : null,
+            ),
+        }),
       ],
     });
   });
@@ -541,5 +554,43 @@ describe('WebNotificationPresentationAdapter', () => {
     clicks.next({ action: '', notification: { data: destination } });
 
     await expect(activation).resolves.toEqual(destination);
+  });
+
+  it('opens a Web Push click in the account its tag names, and nowhere without one', () => {
+    const opened: unknown[] = [];
+    const subscription = TestBed.inject(
+      WebNotificationPresentationAdapter,
+    ).activated.subscribe((value) => opened.push(value));
+    const ids = { roomId: '!room:hs', eventId: '$event' };
+    for (const pushTag of ['my-sign-in', 'gone', '@me:hs']) {
+      clicks.next({
+        action: '',
+        notification: { data: { pushTag, ...ids } },
+      });
+    }
+    subscription.unsubscribe();
+
+    expect(opened).toEqual([{ accountId: '@me:hs', ...ids }]);
+  });
+
+  it('withdraws the Web Push notification of the account, or of none left here', async () => {
+    const shown = ['my-sign-in', 'gone', 'other'].map((pushTag) => ({
+      data: { pushTag, roomId: '!room:hs', eventId: '$event' },
+      close: vi.fn(),
+    }));
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: async () => ({ getNotifications: async () => shown }),
+      },
+    });
+
+    await firstValueFrom(
+      TestBed.inject(WebNotificationPresentationAdapter).withdraw('@me:hs'),
+    );
+
+    expect(shown.map(({ close }) => close.mock.calls.length)).toEqual([
+      1, 1, 0,
+    ]);
   });
 });

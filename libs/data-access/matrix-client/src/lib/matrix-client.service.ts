@@ -189,7 +189,7 @@ interface AccountClient {
   /** `deviceId` where crypto is native. */
   readonly nativeDevice: string | undefined;
   /** See {@link pushTag}. */
-  readonly pushTag: string;
+  readonly pushTag: string | undefined;
   /** The sliding sync this client runs on, or null on classic sync. */
   readonly slidingSync: SlidingSync | null;
   /** The account's persistent sync store, retained so its IndexedDB can be closed. */
@@ -527,6 +527,16 @@ export class MatrixClientService {
     // Re-bind after a same-id client replacement, like {@link syncState}.
     this._accountIds();
     return this.clients.get(userId)?.serverSynced() ?? false;
+  }
+
+  /**
+   * Whether `userId`'s rooms are as its homeserver last sent them: not from before its first sync,
+   * nor from before the app was suspended.
+   */
+  roomsCurrent(userId: string): boolean {
+    this._accountIds();
+    const account = this.clients.get(userId);
+    return !!account && account.serverSynced() && !account.catchingUp();
   }
 
   /**

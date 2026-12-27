@@ -102,7 +102,8 @@ public enum PushHandoffStoreError: Error {
 /// too, so an item written with an older class moves over at the next write; the app writes
 /// every account when it starts. Room names live in the app-group file `push-handoff/rooms.json`,
 /// and App lock's Notification text in `push-handoff/settings.json` beside it; every write
-/// keeps that directory out of backups.
+/// keeps that directory out of backups. The accounts' unread counts, which the extension writes
+/// too, are in `push-handoff/unread`.
 /// Reads never throw: a keychain or file error reads as "no account" or "no room", and an
 /// unreadable Notification text as `alwaysHide`.
 /// Never logs what it stores.
@@ -111,6 +112,7 @@ public final class PushHandoffStore: HandoffReading {
     let keychainGroup: String
     private let roomsURL: URL
     private let settingsURL: URL
+    private let unreadURL: URL
     let queue = DispatchQueue(label: "dev.trinityproject.trinity.push-handoff")
 
     public init(keychainGroup: String, containerURL: URL) {
@@ -118,6 +120,7 @@ public final class PushHandoffStore: HandoffReading {
         let directory = containerURL.appendingPathComponent("push-handoff", isDirectory: true)
         roomsURL = directory.appendingPathComponent("rooms.json")
         settingsURL = directory.appendingPathComponent("settings.json")
+        unreadURL = directory.appendingPathComponent("unread", isDirectory: true)
     }
 
     /// The store named by the bundle's `TrinityKeychainGroup` and `TrinityAppGroup` keys.
@@ -155,11 +158,44 @@ public final class PushHandoffStore: HandoffReading {
         }
     }
 
-    /// Deletes the account's token and its rooms. The rooms go even when the keychain fails,
-    /// and the keychain error is then thrown.
+    /// Records one account's unread count. A file each: the app and overlapping pushes write at
+    /// once, and with a shared file one could undo another's count.
+    public func setUnread(_ count: Int, for userId: String) throws {
+        // The homeserver chose the number, and a sum of these must not overflow.
+        let safe = min(max(count, 0), Int(Int32.max))
+        try queue.sync { try write(Data(String(safe).utf8), to: unreadFile(userId)) }
+    }
+
+    /// The number the app icon shows after a push that says its account has `unread`: that count,
+    /// which is kept, and the last one of every other account here. Nil, which leaves the icon as
+    /// it is, for a push without a count or of an unknown account.
+    public func badge(after unread: Int?, for userId: String?) -> Int? {
+        badge(after: unread, for: userId, among: storedAccounts())
+    }
+
+    func badge(after unread: Int?, for userId: String?, among accounts: [String]) -> Int? {
+        guard let unread, let userId, accounts.contains(userId),
+              (try? setUnread(unread, for: userId)) != nil
+        else { return nil }
+        return queue.sync { accounts.reduce(0) { $0 + readUnread($1) } }
+    }
+
+    private func readUnread(_ userId: String) -> Int {
+        guard let data = try? Data(contentsOf: unreadFile(userId)) else { return 0 }
+        return Int(String(decoding: data, as: UTF8.self)) ?? 0
+    }
+
+    private func unreadFile(_ userId: String) -> URL {
+        unreadURL.appendingPathComponent(accountHash(userId))
+    }
+
+    /// Deletes the account's token, unread count and rooms. Those two go even when the keychain
+    /// fails, and the keychain error is then thrown.
     public func removeAccount(_ userId: String) throws {
         try queue.sync {
             let status = SecItemDelete(baseQuery(userId) as CFDictionary)
+            // Absent for an account that never had a count.
+            try? FileManager.default.removeItem(at: unreadFile(userId))
             var all = readRooms()
             if all[userId] != nil {
                 all[userId] = nil
@@ -174,7 +210,7 @@ public final class PushHandoffStore: HandoffReading {
     public func clear() throws {
         try queue.sync {
             let status = SecItemDelete(baseQuery(nil) as CFDictionary)
-            for url in [roomsURL, settingsURL] where FileManager.default.fileExists(atPath: url.path) {
+            for url in [roomsURL, settingsURL, unreadURL] where FileManager.default.fileExists(atPath: url.path) {
                 try FileManager.default.removeItem(at: url)
             }
             guard status == errSecSuccess || status == errSecItemNotFound else {

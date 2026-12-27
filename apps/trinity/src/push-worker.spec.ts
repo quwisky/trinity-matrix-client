@@ -93,7 +93,7 @@ describe('push-worker', () => {
       json({
         room_id: '!room:example.org',
         event_id: '$event',
-        trinity_user_id: '@alice:example.org',
+        trinity_user_id: 'sign-in 1',
         unread: 3,
         // A gateway that sent content anyway: none of it may be shown or kept.
         sender_display_name: 'Bob',
@@ -111,13 +111,13 @@ describe('push-worker', () => {
       tag: 'trinity-web-push',
       renotify: true,
       data: {
-        accountId: '@alice:example.org',
+        pushTag: 'sign-in 1',
         roomId: '!room:example.org',
         eventId: '$event',
         onActionClick: {
           default: {
             operation: 'focusLastFocusedOrOpen',
-            url: `rooms/${encodeRoomSegment('!room:example.org')}`,
+            url: `rooms/${encodeRoomSegment('!room:example.org')}?push=sign-in%201`,
           },
         },
       },
@@ -126,6 +126,21 @@ describe('push-worker', () => {
       /Bob|Secret plans|the text/,
     );
     expect(scope.fetch).not.toHaveBeenCalled();
+  });
+
+  it('only opens the app for a push that names no account', async () => {
+    const { push, json, showNotification } = load();
+    await push(json({ room_id: '!room:example.org', event_id: '$event' }));
+    expect(showNotification).toHaveBeenCalledWith(
+      'New message',
+      expect.objectContaining({
+        data: {
+          onActionClick: {
+            default: { operation: 'focusLastFocusedOrOpen', url: '' },
+          },
+        },
+      }),
+    );
   });
 
   it('uses the strings the page stored', async () => {

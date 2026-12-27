@@ -2036,6 +2036,7 @@ describe('MatrixClientService', () => {
       sync(SyncState.Prepared, null, { fromCache: true });
       await Promise.resolve();
       expect(svc.catchingUp()).toBe(true);
+      expect(svc.roomsCurrent('@me:hs')).toBe(false);
 
       sync(SyncState.Reconnecting, SyncState.Prepared, {});
       await Promise.resolve();
@@ -2044,6 +2045,8 @@ describe('MatrixClientService', () => {
       sync(SyncState.Syncing, SyncState.Reconnecting, {});
       await Promise.resolve();
       expect(svc.catchingUp()).toBe(false);
+      expect(svc.roomsCurrent('@me:hs')).toBe(true);
+      expect(svc.roomsCurrent('@you:other')).toBe(false);
     });
 
     it('is not catching up after a first sync without a cache', async () => {
