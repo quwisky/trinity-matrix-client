@@ -77,7 +77,11 @@ function deviceOf(value: unknown): unknown {
   );
 }
 
-function isOwnDevice(event: RawCallEvent, transport: CallTransport): boolean {
+/** Whether `event` is a call membership of this device. */
+export function isOwnDevice(
+  event: RawCallEvent,
+  transport: CallTransport,
+): boolean {
   return (
     event.sender === transport.userId &&
     deviceOf(event.content) === transport.deviceId

@@ -126,6 +126,14 @@ const joinedAs = (device: string) => ({
   focus_active: { type: 'livekit' },
 });
 
+const ownState = (device: string) => ({
+  type: 'org.matrix.msc3401.call.member',
+  sender: '@me:hs',
+  state_key: `_@me:hs_${device}_m.call`,
+  origin_server_ts: Date.now(),
+  content: joinedAs(device),
+});
+
 /** A sticky membership of the room's call, or the replacement a leaving device publishes. */
 const stickyMember = (sender: string, device: string, leave = false) => ({
   type: 'm.rtc.member',
@@ -240,6 +248,31 @@ describe('CallService', () => {
 
   it('joins an existing call when a live sticky member exists', () => {
     runtime.sticky = [stickyMember('@bob:hs', 'B')];
+    const service = TestBed.inject(CallService);
+    service.start('!r', opts);
+    expect(
+      new URL(widgetUrl(service.activeCall())).searchParams.get('intent'),
+    ).toBe('join_existing');
+  });
+
+  it.each([
+    ['in room state', { members: [ownState('DEV')], sticky: [] }],
+    ['sticky', { members: [], sticky: [stickyMember('@me:hs', 'DEV')] }],
+  ])(
+    "starts a call when only this device's last membership is left, %s",
+    (_, { members, sticky }) => {
+      runtime.members = members;
+      runtime.sticky = sticky;
+      const service = TestBed.inject(CallService);
+      service.start('!r', opts);
+      expect(
+        new URL(widgetUrl(service.activeCall())).searchParams.get('intent'),
+      ).toBe('start_call');
+    },
+  );
+
+  it("joins an existing call of this user's other device", () => {
+    runtime.members = [ownState('DEV'), ownState('OTHER')];
     const service = TestBed.inject(CallService);
     service.start('!r', opts);
     expect(
