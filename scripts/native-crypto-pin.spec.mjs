@@ -180,6 +180,32 @@ describe('native crypto pin', () => {
     ]);
   });
 
+  it('fails when WASM is built on a git commit and the crate on the release of that number', () => {
+    const revision = 'a'.repeat(40);
+    const fromGit = (commit, query = '') =>
+      lock('0.19.1').replace(
+        'version = "0.19.1"',
+        `version = "0.19.1"\nsource = "git+https://github.com/matrix-org/matrix-rust-sdk${query}#${commit}"`,
+      );
+    const snapshot = snapshotWasmLock(fromGit(revision), '18.9.0', 'abc');
+    const checkLock = (cargoLock) =>
+      checkNativeCryptoPin({
+        packageJson: packageJson('18.9.0'),
+        facadePackageJson: facadeJson('18.9.0'),
+        jsSdkPackageJson: packageJson('18.9.0'),
+        cargoToml: manifest('18.9.0'),
+        cargoLock,
+        wasmLock: snapshot,
+      });
+
+    expect(checkLock(lock('0.19.1'))).toEqual([
+      `native/crypto/Cargo.lock has matrix-sdk-crypto 0.19.1, the WASM 18.9.0 lock has 0.19.1 git+https://github.com/matrix-org/matrix-rust-sdk#${revision}`,
+    ]);
+    expect(checkLock(fromGit('b'.repeat(40)))).toHaveLength(1);
+    // The two manifests may name the same commit differently.
+    expect(checkLock(fromGit(revision, '?rev=aaaaaaa'))).toEqual([]);
+  });
+
   it('fails when the WASM lock snapshot is for another release', () => {
     expect(check({ snapshot: wasmLock('18.8.0') })).toEqual([
       expect.stringContaining('wasm-lock.json is for 18.8.0'),

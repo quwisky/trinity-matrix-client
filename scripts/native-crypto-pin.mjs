@@ -14,6 +14,8 @@
 // On a WASM bump, refresh the snapshot from the release tag's lock file:
 //   curl -fsSLO https://raw.githubusercontent.com/matrix-org/matrix-sdk-crypto-wasm/v<version>/Cargo.lock
 //   node scripts/native-crypto-pin.mjs snapshot Cargo.lock <version> <tag commit>
+// When that lock takes the matrix-sdk crates from git, pin the same commit here: add `git` and
+// `rev` to the three crates in native/crypto/Cargo.toml beside `version`.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -25,9 +27,16 @@ const SDK_CRATES = [
   'matrix-sdk-sqlite',
 ];
 
+// A git source is part of the version: a crate built from a commit keeps the number of the last
+// release. Only its repository and commit count, not how the manifest named that commit.
 const lockPackages = (cargoLock) =>
-  [...cargoLock.matchAll(/^name = "([^"]+)"\nversion = "([^"]+)"$/gm)].map(
-    ([, name, version]) => `${name}@${version}`,
+  [
+    ...cargoLock.matchAll(
+      /^name = "([^"]+)"\nversion = "([^"]+)"$(?:\nsource = "(git\+[^"?#]+)[^"#]*(#[^"]+)"$)?/gm,
+    ),
+  ].map(
+    ([, name, version, repository, commit]) =>
+      `${name}@${version}${repository ? ` ${repository}${commit}` : ''}`,
   );
 
 /** The fixture native/crypto/wasm-lock.json, from the WASM release's Cargo.lock. */
