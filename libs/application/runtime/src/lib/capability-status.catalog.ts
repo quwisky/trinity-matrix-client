@@ -87,6 +87,7 @@ interface DiagnosticReasonGroups {
 const CAPABILITY_DIAGNOSTIC_REASONS = {
   'accounts:restore': reasons({
     available: ['account-restore-ready'],
+    expected: ['account-restore-account-removed'],
     problem: [
       'account-reauthentication-required',
       'account-restoration-timeout',

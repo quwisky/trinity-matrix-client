@@ -116,7 +116,10 @@ export class AccountRuntimeService {
         ...this.inactiveRestore.retrying(),
       ]),
   );
-  /** Each inactive Account a start restored after it settled. Hot; never replays. */
+  /**
+   * Each Account restored, restarted, signed in or lost after the start settled, with how that
+   * ended; a retry answers its caller only. Hot; never replays.
+   */
   readonly inactiveRestoreOutcomes: Observable<AccountRestoreOutcome> =
     this.lateInactiveOutcomes.asObservable();
 
@@ -182,8 +185,7 @@ export class AccountRuntimeService {
       }
       return this.inactiveRestore.restart(accountId, (outcome) => {
         this.publishInactiveOutcome(outcome);
-        // The account is no longer live: its health offers Retry.
-        if (outcome.kind !== 'ready') this.lateInactiveOutcomes.next(outcome);
+        this.lateInactiveOutcomes.next(outcome);
       });
     });
   }
@@ -230,6 +232,7 @@ export class AccountRuntimeService {
             phase: 'establishment-settled',
             outcome: result,
           });
+          if (result.kind === 'ready') this.settleFailedRestore(result);
         }),
         catchError((error: unknown) => {
           termination = 'failed';
@@ -371,6 +374,19 @@ export class AccountRuntimeService {
   private forgetStarted(accountId: string): void {
     this.inactiveOutcomes.delete(accountId);
     if (this.failedActiveId() === accountId) this.failedActiveId.set(null);
+  }
+
+  /** A sign-in brought the Account back, so its health clears and offers no more Retry. */
+  private settleFailedRestore({
+    accountId,
+    placement,
+  }: Extract<AccountEstablishmentOutcome, { kind: 'ready' }>): void {
+    this.forgetStarted(accountId);
+    this.lateInactiveOutcomes.next({
+      kind: 'ready',
+      accountId,
+      role: placement,
+    });
   }
 
   /** The inactive Accounts a settled start leaves retryable replace the previous start's. */

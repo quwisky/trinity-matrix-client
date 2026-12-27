@@ -29,6 +29,7 @@ import {
 } from '@trinity/components/overlay';
 import {
   AccountRuntimeService,
+  type AccountLifecycleState,
   type AccountRestoreOutcome,
   type AccountRestoreResult,
   type NewDeviceEstablishment,
@@ -270,6 +271,9 @@ describe('TrinityApplicationRuntimeAdapter', () => {
           restoreSavedAccounts: restoreAccounts,
           retryInactiveAccount,
           inactiveRestoreOutcomes: lateInactiveOutcomes,
+          lifecycle: signal<AccountLifecycleState>({
+            phase: 'idle',
+          }).asReadonly(),
           activeAccountId,
           signOutAccount,
           resetInstallation,

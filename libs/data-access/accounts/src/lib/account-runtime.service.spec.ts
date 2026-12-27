@@ -977,6 +977,8 @@ describe('AccountRuntimeService', () => {
       'restartAccount starts the account again through the launch path (%s)',
       async (accountId, role) => {
         const { test, restart, runtime } = await restartSetup();
+        const late = vi.fn();
+        runtime.inactiveRestoreOutcomes.subscribe(late);
 
         const outcome = firstValueFrom(runtime.restartAccount(accountId));
 
@@ -995,6 +997,11 @@ describe('AccountRuntimeService', () => {
           role,
         });
         expect(runtime.restoringAccountIds().size).toBe(0);
+        expect(late).toHaveBeenCalledExactlyOnceWith({
+          kind: 'ready',
+          accountId,
+          role,
+        });
       },
     );
 
@@ -1178,6 +1185,39 @@ describe('AccountRuntimeService', () => {
       );
       return { test, retry, runtime: setup(test) };
     }
+
+    it('reports it ready and no longer retries it once a sign-in brought it back', async () => {
+      const { test, runtime } = retrySetup();
+      await firstValueFrom(runtime.restoreSavedAccounts());
+      await vi.waitFor(() =>
+        expect(runtime.restoringInBackground()).toBe(false),
+      );
+      const late = vi.fn();
+      runtime.inactiveRestoreOutcomes.subscribe(late);
+
+      await firstValueFrom(
+        runtime.establishAuthenticatedAccount(
+          AuthenticatedAccountGrant.issue({
+            baseUrl: 'https://hs',
+            userId: '@failed:hs',
+            deviceId: 'DEVICE',
+            accessToken: 'access',
+          }),
+          activeIntent,
+        ),
+      );
+
+      expect(late).toHaveBeenCalledExactlyOnceWith({
+        kind: 'ready',
+        accountId: '@failed:hs',
+        role: 'active',
+      });
+      test.restoreAccount.mockClear();
+      await expect(
+        firstValueFrom(runtime.retryInactiveAccount('@failed:hs')),
+      ).resolves.toEqual({ kind: 'unavailable' });
+      expect(test.restoreAccount).not.toHaveBeenCalled();
+    });
 
     it('publishes a retry that outlives the background run, and its end', async () => {
       const slow = new Subject<AdapterAccountRestoreOutcome>();

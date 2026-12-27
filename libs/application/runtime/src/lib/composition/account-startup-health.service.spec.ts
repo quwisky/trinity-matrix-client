@@ -1,5 +1,7 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
+  type AccountLifecycleState,
   type AccountRestoreOutcome,
   AccountRuntimeService,
 } from '@trinity/data-access/accounts';
@@ -73,5 +75,86 @@ describe('AccountStartupHealthService', () => {
     expect(
       TestBed.inject(CapabilityHealthService).report,
     ).not.toHaveBeenCalled();
+  });
+
+  describe('once a failed Account no longer needs attention', () => {
+    const failed: AccountRestoreOutcome = {
+      accountId: '@me:hs',
+      role: 'inactive',
+      kind: 'timed-out',
+    };
+    const ready = { ...failed, kind: 'ready' } as const;
+
+    function failing() {
+      const late = new Subject<AccountRestoreOutcome>();
+      const lifecycle = signal<AccountLifecycleState>({ phase: 'idle' });
+      TestBed.configureTestingModule({
+        providers: [
+          MockProvider(AccountRuntimeService, {
+            inactiveRestoreOutcomes: late,
+            lifecycle: lifecycle.asReadonly(),
+          }),
+        ],
+      });
+      const accounts = TestBed.inject(AccountStartupHealthService);
+      const health = TestBed.inject(CapabilityHealthService);
+      late.next(failed);
+      expect(health.problems()).toHaveLength(1);
+      return { accounts, health, late, lifecycle };
+    }
+
+    it('clears its problem when it becomes ready later', () => {
+      const { health, late } = failing();
+
+      late.next(ready);
+
+      expect(health.problems()).toEqual([]);
+    });
+
+    it('clears its problem when a new start restores it', () => {
+      const { accounts, health } = failing();
+
+      accounts.report([{ ...ready, role: 'active' }]);
+
+      expect(health.problems()).toEqual([]);
+    });
+
+    it('reports nothing for an Account that never failed', () => {
+      const { health, late } = failing();
+
+      late.next({ ...ready, accountId: '@other:hs' });
+
+      expect(health.health()).toHaveLength(1);
+    });
+
+    it.each([
+      {
+        kind: 'ready',
+        accountId: '@me:hs',
+        activeAccountId: null,
+        remainingAccountIds: [],
+      },
+      {
+        kind: 'partial-cleanup',
+        accountId: '@me:hs',
+        activeAccountId: null,
+        remainingAccountIds: [],
+        issues: [],
+      },
+    ] as const)('clears its problem when it is removed ($kind)', (outcome) => {
+      const { health, lifecycle } = failing();
+
+      lifecycle.set({
+        phase: 'settled',
+        attempt: 1,
+        operation: 'signing-out-account',
+        outcome,
+      });
+      TestBed.tick();
+
+      expect(health.problems()).toEqual([]);
+      expect(health.recoveryNotice()).toBeNull();
+      expect(health.health()[0].code).toBe('account-restore-account-removed');
+    });
   });
 });
