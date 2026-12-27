@@ -9,9 +9,11 @@ import {
   EMPTY,
   Observable,
   catchError,
+  concat,
   concatMap,
   defer,
   from,
+  ignoreElements,
   map,
   mergeMap,
   of,
@@ -294,6 +296,22 @@ export class AccountLifecycleAdapter {
     });
   }
 
+  /**
+   * Finish each removal a reload or crash cut short, before a start sweeps stores or restores
+   * accounts. One that can't be finished now stays marked for the next start.
+   */
+  finishInterruptedRemovals(): Observable<void> {
+    return defer(() => this.storage.list()).pipe(
+      concatMap((accounts) =>
+        from(accounts.filter(({ removing }) => removing)).pipe(
+          concatMap(({ userId }) => this.finishRemoval(userId)),
+        ),
+      ),
+      catchError(() => EMPTY),
+      reduce(() => undefined, undefined),
+    );
+  }
+
   resetInstallation(): Observable<InstallationResetOutcome> {
     return this.installationReset.reset();
   }
@@ -315,6 +333,29 @@ export class AccountLifecycleAdapter {
       defer(() => this.lifecycle.forgetMentionHistory(accountId)),
       defer(() => this.wipe.wipeSharedFiles()),
     ]).pipe(mergeMap((step) => step.pipe(catchError(() => EMPTY))));
+  }
+
+  private finishRemoval(accountId: string): Observable<unknown> {
+    return concat(
+      this.forgetEndedAccount(accountId).pipe(
+        ignoreElements(),
+        timeout(ACCOUNT_CLEANUP_STEP_BUDGET_MS.databaseWipe),
+        catchError(() => EMPTY),
+      ),
+      // A later restore in the same page may find a revocation still waiting for its retry; a
+      // process's first one sweeps the native tokens itself.
+      this.storage
+        .remove(accountId, { keepNativeTokens: true })
+        .pipe(timeout(ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryWrite)),
+    ).pipe(catchError(() => EMPTY));
+  }
+
+  /** Best effort: without the mark, only a removal cut short is left to the person. */
+  private markRemoving(accountId: string): Observable<void> {
+    return defer(() => this.storage.markRemoving(accountId)).pipe(
+      timeout(ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryWrite),
+      catchError(() => of(void 0)),
+    );
   }
 
   private runSignOut(
@@ -376,6 +417,8 @@ export class AccountLifecycleAdapter {
               'retry-sign-out',
               ACCOUNT_CLEANUP_STEP_BUDGET_MS.notificationUnregister,
             ),
+            // Before the logout, after which the stored session can't open the account again.
+            this.markRemoving(accountId),
             // One remote step: a separate provider revocation would revoke every OAuth token
             // twice, since logout() already does it.
             attempt.capture(
@@ -400,39 +443,40 @@ export class AccountLifecycleAdapter {
     accountId: string,
     remainingAccountIds: readonly string[],
   ): Observable<void> {
-    return attempt
-      .capture(
-        this.lifecycle.forgetPushHandoff(accountId),
-        'notifications',
-        'retry-sign-out',
-        ACCOUNT_CLEANUP_STEP_BUDGET_MS.notificationUnregister,
-      )
-      .pipe(
-        concatMap(() =>
-          attempt.capture(
-            this.lifecycle.forgetAccountPreferences(accountId),
-            'preferences',
-            'retry-sign-out',
-            ACCOUNT_CLEANUP_STEP_BUDGET_MS.preferencesWipe,
-          ),
+    return this.markRemoving(accountId).pipe(
+      concatMap(() =>
+        attempt.capture(
+          this.lifecycle.forgetPushHandoff(accountId),
+          'notifications',
+          'retry-sign-out',
+          ACCOUNT_CLEANUP_STEP_BUDGET_MS.notificationUnregister,
         ),
-        concatMap(() =>
-          remainingAccountIds.length === 0
-            ? this.clearLastAccount(attempt, accountId).pipe(
-                // After the client is gone: with it still listed, this would try to remove
-                // its pusher with the revoked token.
-                concatMap(() =>
-                  attempt.capture(
-                    this.lifecycle.unregisterNotifications(),
-                    'notifications',
-                    'retry-sign-out',
-                    ACCOUNT_CLEANUP_STEP_BUDGET_MS.notificationUnregister,
-                  ),
+      ),
+      concatMap(() =>
+        attempt.capture(
+          this.lifecycle.forgetAccountPreferences(accountId),
+          'preferences',
+          'retry-sign-out',
+          ACCOUNT_CLEANUP_STEP_BUDGET_MS.preferencesWipe,
+        ),
+      ),
+      concatMap(() =>
+        remainingAccountIds.length === 0
+          ? this.clearLastAccount(attempt, accountId).pipe(
+              // After the client is gone: with it still listed, this would try to remove
+              // its pusher with the revoked token.
+              concatMap(() =>
+                attempt.capture(
+                  this.lifecycle.unregisterNotifications(),
+                  'notifications',
+                  'retry-sign-out',
+                  ACCOUNT_CLEANUP_STEP_BUDGET_MS.notificationUnregister,
                 ),
-              )
-            : this.removeOneAccount(attempt, accountId, remainingAccountIds),
-        ),
-      );
+              ),
+            )
+          : this.removeOneAccount(attempt, accountId, remainingAccountIds),
+      ),
+    );
   }
 
   private forgetMentionHistory(

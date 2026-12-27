@@ -75,7 +75,10 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
   readonly cryptoLost = this.matrix.cryptoLost;
 
   sweepOrphanedStores(): Observable<void> {
-    return this.storage.sweepOrphanedCryptoStores();
+    // First, so the sweep also deletes the stores of an account whose removal was cut short.
+    return this.lifecycleAdapter
+      .finishInterruptedRemovals()
+      .pipe(switchMap(() => this.storage.sweepOrphanedCryptoStores()));
   }
 
   sweepNativeTokens(): Observable<void> {

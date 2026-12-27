@@ -34,7 +34,13 @@ import { deleteNativeCryptoStore, nativeCryptoHost } from './native-crypto';
  * live in {@link SecureStorageService}, and on a phone the native token vault holds the
  * OIDC pair too; everything else is kept here.
  */
-export type AccountRecord = Omit<MatrixSession, 'accessToken' | 'refreshToken'>;
+export type AccountRecord = Omit<
+  MatrixSession,
+  'accessToken' | 'refreshToken'
+> & {
+  /** Its removal began: no start restores it, and the next one finishes a removal cut short. */
+  readonly removing?: true;
+};
 
 /** A new-account flow attempted to claim an MXID already owned by local state. */
 export class AccountAlreadyStoredError extends Error {
@@ -215,16 +221,23 @@ export class SessionStorageService {
 
   /**
    * Read the Account inventory and Active Account pointer in one consistent snapshot.
-   * Rejects for the registry of an unfinished erase, so a start restores nothing from it.
+   * Rejects for the registry of an unfinished erase, so a start restores nothing from it, and
+   * leaves out an account whose removal began.
    */
   snapshot(): Observable<AccountRegistrySnapshot> {
     return defer(() =>
       from(
         this.readRegistry().then((registry) => {
           if (registry.erasing) throw new InterruptedEraseError();
+          const accounts = registry.accounts.filter((a) => !a.removing);
+          const active = registry.accounts.find(
+            (a) => a.userId === registry.activeUserId,
+          );
           return {
-            activeAccountId: registry.activeUserId,
-            accounts: registry.accounts,
+            activeAccountId: active?.removing
+              ? (accounts[0]?.userId ?? null)
+              : registry.activeUserId,
+            accounts,
           };
         }),
       ),
@@ -312,6 +325,25 @@ export class SessionStorageService {
   setActive(userId: string): Observable<void> {
     return defer(() =>
       from(this.serialize(() => this.setActiveInternal(userId))),
+    );
+  }
+
+  /**
+   * Record that an account's removal began, ahead of what ends its session for good: a start
+   * that finds the mark finishes the removal instead of opening an account that can't work.
+   */
+  markRemoving(userId: string): Observable<void> {
+    return defer(() =>
+      from(
+        this.serialize(async () => {
+          const registry = await this.readRegistry();
+          if (!registry.accounts.some((a) => a.userId === userId)) return;
+          registry.accounts = registry.accounts.map((a) =>
+            a.userId === userId ? { ...a, removing: true } : a,
+          );
+          await this.writeRegistry(registry);
+        }),
+      ),
     );
   }
 
@@ -614,6 +646,7 @@ export class SessionStorageService {
             accessTokenExpiresAt: incoming.accessTokenExpiresAt,
             oidc: incoming.oidc,
             lineage,
+            removing: undefined,
           }
         : // A new account, or one whose device changed, binds a crypto store scoped to THIS
           // device. Reusing an earlier device's store under a new device makes the Rust
