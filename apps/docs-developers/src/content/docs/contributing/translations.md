@@ -14,7 +14,7 @@ Trinity shows text through [Transloco](https://jsverse.gitbook.io/transloco). En
 
 Each scope has a folder under `apps/trinity/src/assets/i18n/<scope>/` with one `<language>.json` per language. `common` holds text used across the app. Every other folder is a feature scope, such as `settings` or `auth`, loaded when that feature first renders. A scope name is one word or camelCase, such as `roomSettings`, because it is also the first part of each key. Add a new scope to `I18N_SCOPES` in `@trinity/runtime/i18n` as well.
 
-The service worker prefetches every `en.json`, so English works offline. Other languages are fetched the first time they are used. Hungarian (`hu`) ships in the repository beside English and is offered in the app.
+The service worker prefetches every `en.json`, so English works offline. Other languages are fetched the first time they are used. When a dropped connection or a server error stops a scope file, the chosen language stays. The English file is asked for twice more, after one and two seconds, and again when a view that needs it next opens. Another language's file is asked for once more, after one second; if that fails too, the scope reads in English until the app is reloaded. Hungarian (`hu`) ships in the repository beside English and is offered in the app.
 
 The Electron main process has no Transloco. Its menus, tray, dialogs and notifications read `electron/src/i18n/<language>.json` through `t(key, params)` in `electron/src/i18n.ts`: one flat file per language with `{name}` parameters only, shown in the operating system's language (not the one chosen in the app) with English as the fallback, covered by `pnpm i18n:check`, and a new language is also one entry in `catalogues` there.
 

@@ -1,7 +1,8 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import {
   type EnvironmentProviders,
   Injectable,
+  Injector,
   inject,
   isDevMode,
   makeEnvironmentProviders,
@@ -9,7 +10,15 @@ import {
 } from '@angular/core';
 import {
   provideTransloco,
+  provideTranslocoFallbackStrategy,
+  TRANSLOCO_CONFIG,
+  TRANSLOCO_FALLBACK_STRATEGY,
+  TRANSLOCO_INTERCEPTOR,
+  TRANSLOCO_LOADER,
+  TRANSLOCO_MISSING_HANDLER,
+  TRANSLOCO_TRANSPILER,
   type Translation,
+  type TranslocoFallbackStrategy,
   type TranslocoLoader,
   TranslocoService,
 } from '@jsverse/transloco';
@@ -20,7 +29,10 @@ import {
   map,
   type Observable,
   of,
+  retry,
   take,
+  throwError,
+  timer,
 } from 'rxjs';
 
 import { provideIcuTranspiler } from './icu-transpiler';
@@ -32,6 +44,11 @@ import {
   type SupportedLanguage,
 } from './supported-languages';
 
+/** How often a file without which there is no text is asked for again. */
+const MAX_RETRIES = 2;
+/** Fewer for a translated scope: its English text is loaded and waits for the answer. */
+const TRANSLATION_RETRIES = 1;
+
 @Injectable()
 class AssetTranslationLoader implements TranslocoLoader {
   private readonly http = inject(HttpClient);
@@ -40,12 +57,68 @@ class AssetTranslationLoader implements TranslocoLoader {
     // Transloco asks for the root translation as `<lang>` and a scope as `<scope>/<lang>`.
     const file = path.includes('/') ? path : `common/${path}`;
     const request = this.http.get<Translation>(`assets/i18n/${file}.json`);
+    if (!path.includes('/')) return request.pipe(retry(MAX_RETRIES));
+    const isSource = path.endsWith(`/${SOURCE_LANGUAGE}`);
+    const scope = request.pipe(
+      retry({
+        count: isSource ? MAX_RETRIES : TRANSLATION_RETRIES,
+        delay: pauseBeforeRetry,
+      }),
+    );
     // A language may lack a scope file. The scope then reads in English, which Transloco
     // loads alongside; an error would discard that English file too. The root file still
     // fails, so `LocaleService` refuses a language that cannot load at all.
-    return path.includes('/') && !path.endsWith(`/${SOURCE_LANGUAGE}`)
-      ? request.pipe(catchError(() => of({})))
-      : request;
+    return isSource ? scope : scope.pipe(catchError(() => of({})));
+  }
+}
+
+/** Waits out a dropped connection or a busy server; any other answer would not change. */
+function pauseBeforeRetry(
+  error: HttpErrorResponse,
+  retries: number,
+): Observable<unknown> {
+  return error.status === 0 || error.status >= 500
+    ? timer(retries * 1_000)
+    : throwError(() => error);
+}
+
+/**
+ * After a file fails, Transloco activates the language this names. For a scope that is the
+ * language already active, so one missing file never changes the language of the whole app.
+ */
+@Injectable()
+class KeepLanguageStrategy implements TranslocoFallbackStrategy {
+  private readonly injector = inject(Injector);
+
+  getNextLangs(path: string): string[] {
+    // TranslocoService depends on this strategy, so it can only be resolved lazily.
+    return path.includes('/')
+      ? [this.injector.get(TranslocoService).getActiveLang()]
+      : [SOURCE_LANGUAGE];
+  }
+}
+
+/**
+ * Activating the active language again would make every view ask for its files again: two
+ * views whose scopes cannot load would then set each other off without end.
+ */
+@Injectable()
+class SteadyTranslocoService extends TranslocoService {
+  // Spelled out because Storybook compiles in the browser, where an inherited constructor's
+  // dependencies are unknown.
+  constructor() {
+    super(
+      inject(TRANSLOCO_LOADER),
+      inject(TRANSLOCO_TRANSPILER),
+      inject(TRANSLOCO_MISSING_HANDLER),
+      inject(TRANSLOCO_INTERCEPTOR),
+      inject(TRANSLOCO_CONFIG),
+      inject(TRANSLOCO_FALLBACK_STRATEGY),
+    );
+  }
+
+  override setActiveLang(lang: string): this {
+    return lang === this.getActiveLang() ? this : super.setActiveLang(lang);
   }
 }
 
@@ -76,6 +149,8 @@ export function provideTrinityI18n(options: {
         fallbackLang: SOURCE_LANGUAGE,
         availableLangs: options.languages.map(({ tag }) => tag),
         reRenderOnLangChange: true,
+        // The loader retries, with a pause.
+        failedRetries: 0,
         prodMode: !isDevMode(),
         missingHandler: {
           useFallbackTranslation: true,
@@ -84,6 +159,8 @@ export function provideTrinityI18n(options: {
       },
       loader: AssetTranslationLoader,
     }),
+    provideTranslocoFallbackStrategy(KeepLanguageStrategy),
+    { provide: TranslocoService, useClass: SteadyTranslocoService },
     provideIcuTranspiler(),
     { provide: SPOILER_LABEL, useFactory: translatedSpoilerLabel },
   ]);
