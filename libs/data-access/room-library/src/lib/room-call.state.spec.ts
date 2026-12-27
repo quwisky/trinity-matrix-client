@@ -66,6 +66,15 @@ describe('roomCall over room state', () => {
     },
   );
 
+  // The SDK leaves these out: a call membership beside one means the join has yet to arrive.
+  it.each(['invite', 'knock'])(
+    'counts a caller this device still holds as %s',
+    (membership) => {
+      const room = roomWith([bobIs(membership), callMember(joined)]);
+      expect(roomCall(room, Date.now()).count).toBe(1);
+    },
+  );
+
   it('counts a caller whose room membership has not loaded', () => {
     const room = roomWith([callMember(joined)]);
     expect(roomCall(room, Date.now()).count).toBe(1);

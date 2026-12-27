@@ -114,8 +114,9 @@ function stateMember(
 
 /**
  * The room's call membership events, `call.member` state and sticky, without those of people who
- * left the room or were removed from it. The SDK requires a joined sender; one it has not loaded
- * is kept here, because members load lazily.
+ * left the room or were banned from it. The SDK requires a joined sender; here every other one is
+ * kept. Only a joined person can send a call membership, so a sender held as invited, or not
+ * loaded, is one whose join has not reached this device.
  */
 export function roomCallMemberEvents(room: Room): MatrixEvent[] {
   return [
@@ -124,7 +125,7 @@ export function roomCallMemberEvents(room: Room): MatrixEvent[] {
   ].filter((event) => {
     const sender = event.getSender();
     const membership = sender && room.getMember(sender)?.membership;
-    return !membership || membership === 'join';
+    return membership !== 'leave' && membership !== 'ban';
   });
 }
 

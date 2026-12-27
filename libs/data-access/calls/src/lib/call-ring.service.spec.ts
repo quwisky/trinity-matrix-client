@@ -216,6 +216,13 @@ describe('CallRingService', () => {
     expect(service.incomingRing()?.id).toBe('$ring');
   });
 
+  it('rings for a caller whose join has not arrived yet', () => {
+    const c = clients['@me:hs'];
+    c.bob.membership = 'invite';
+    live(c, ringEv());
+    expect(service.incomingRing()?.id).toBe('$ring');
+  });
+
   it('does not ring for a caller who is no longer in the room', () => {
     const c = clients['@me:hs'];
     c.bob.membership = 'leave';
