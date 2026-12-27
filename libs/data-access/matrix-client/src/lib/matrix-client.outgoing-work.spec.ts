@@ -438,6 +438,35 @@ describe('MatrixClientService outgoing work', () => {
       expect(client.resendEvent).toHaveBeenCalledTimes(2);
     });
 
+    it('pauses before it resends again after a send that failed for now', async () => {
+      vi.useFakeTimers();
+      try {
+        const { client, sync, fail } = await offlineClient();
+        client.resendEvent.mockRejectedValue(new ConnectionError('down'));
+        sync(SyncState.Prepared, SyncState.Syncing);
+        fail();
+
+        // The second sync arrives while the first run is under way.
+        sync(SyncState.Syncing, SyncState.Syncing);
+        await vi.advanceTimersByTimeAsync(29_000);
+        sync(SyncState.Syncing);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(client.resendEvent).toHaveBeenCalledOnce();
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        sync(SyncState.Syncing);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(client.resendEvent).toHaveBeenCalledTimes(2);
+
+        // Back from a disconnect: whatever failed the sends may be over.
+        sync(SyncState.Reconnecting, SyncState.Syncing);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(client.resendEvent).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('does not resend on the first sync', async () => {
       const { client, sync } = await offlineClient();
 

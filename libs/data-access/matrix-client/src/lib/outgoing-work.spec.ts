@@ -147,7 +147,7 @@ describe('resendWaitingEchoes', () => {
       },
     );
 
-    await expect(run(fake)).resolves.toBeUndefined();
+    await expect(run(fake)).resolves.toBe(true);
 
     // The rest of the room waits behind it, so its order holds.
     expect(fake.resendEvent.mock.calls.map(([event]) => event)).toEqual([
@@ -169,7 +169,7 @@ describe('resendWaitingEchoes', () => {
       },
     );
 
-    await expect(run(fake)).resolves.toBeUndefined();
+    await expect(run(fake)).resolves.toBe(true);
 
     // The next sync tick picks the room up again, in order.
     expect(fake.resendEvent.mock.calls.map(([event]) => event)).toEqual([

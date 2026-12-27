@@ -116,6 +116,9 @@ export const MATRIX_REQUEST_TIMEOUT_MS = 30_000;
 /** Counting a store of hundreds of thousands of room keys can take a minute or more. */
 const ROOM_KEY_COUNT_MS = 10_000;
 
+/** How long a message waits, and can be deleted, after sending it again failed for now. */
+const RESEND_PAUSE_MS = 30_000;
+
 /**
  * The send queue of an account client. A dropped connection fails a send at once instead of
  * the SDK's default half a minute of retries: Trinity shows a text message as waiting and
@@ -1109,6 +1112,8 @@ export class MatrixClientService {
       // and at most one more queued behind it, however many syncs arrive meanwhile.
       let resending = Promise.resolve();
       let resendQueued = false;
+      /** Until then no sync resends, unless it comes back from a disconnect. */
+      let resendPausedUntil = 0;
       const serverSynced = signal(false);
       let latestServerSynced = false;
       let serverDropped = false;
@@ -1267,6 +1272,7 @@ export class MatrixClientService {
                   (disconnected || waitingCount() > 0) &&
                   !resendQueued
                 ) {
+                  const reconnected = disconnected;
                   disconnected = false;
                   resendQueued = true;
                   // Removal, stop() and a handover pause all end a run between two sends.
@@ -1274,9 +1280,14 @@ export class MatrixClientService {
                     !this.syncPaused &&
                     this.clients.get(session.userId)?.client === client;
                   resending = resending
-                    .then(() => {
+                    .then(async () => {
                       resendQueued = false;
-                      return resendWaitingEchoes(client, live);
+                      if (!reconnected && Date.now() < resendPausedUntil)
+                        return;
+                      const stopped = await resendWaitingEchoes(client, live);
+                      resendPausedUntil = stopped
+                        ? Date.now() + RESEND_PAUSE_MS
+                        : 0;
                     })
                     .catch((error: unknown) => {
                       console.warn(

@@ -298,12 +298,13 @@ export function waitingEchoCount(client: MatrixClient): number {
  * before its turn, so a manual Retry or Cancel that got there first is never doubled, and
  * nothing more is sent once `live` turns false. Failing for now again, a room stops there
  * and the rest wait for the next pass, keeping their order; an echo the server refuses becomes a manual
- * failure and the next one goes.
+ * failure and the next one goes. Resolves whether a room stopped.
  */
 export async function resendWaitingEchoes(
   client: MatrixClient,
   live: () => boolean,
-): Promise<void> {
+): Promise<boolean> {
+  let stopped = false;
   await Promise.all(
     client.getRooms().map(async (room) => {
       for (const event of localEchoes(room).filter(isWaitingToSend)) {
@@ -312,11 +313,15 @@ export async function resendWaitingEchoes(
         try {
           await resendAtEnd(client, event, room);
         } catch (error: unknown) {
-          if (isTemporarySendError(error)) return;
+          if (isTemporarySendError(error)) {
+            stopped = true;
+            return;
+          }
         }
       }
     }),
   );
+  return stopped;
 }
 
 /**
