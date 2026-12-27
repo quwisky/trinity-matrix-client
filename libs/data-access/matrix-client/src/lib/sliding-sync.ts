@@ -15,6 +15,11 @@ const LIST_KEY = 'all_rooms';
 const FIRST_RANGE_END = 19;
 const GROWTH_STEP = 100;
 const ROOM_TIMELINE_LIMIT = 50;
+/**
+ * As many as classic sync asks for. What a room gets beyond this between two polls arrives as
+ * history, which raises no notification and records no mention.
+ */
+const LIST_TIMELINE_LIMIT = 20;
 const POLL_TIMEOUT_MS = 20_000;
 
 type RequiredState = [string, string][];
@@ -82,7 +87,7 @@ export function createSlidingSync(
   let covered = false;
   const list: MSC3575List = {
     ranges: [[0, options.rangeEnd ?? FIRST_RANGE_END]],
-    timeline_limit: 1,
+    timeline_limit: LIST_TIMELINE_LIMIT,
     required_state: LIST_REQUIRED_STATE,
   };
   const slidingSync = new SlidingSync(
