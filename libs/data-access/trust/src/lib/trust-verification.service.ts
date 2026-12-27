@@ -943,7 +943,10 @@ export class TrustVerificationService {
       case 'm.timeout':
         return 'crypto.verify.stopped.timedOut';
       case 'm.accepted':
-        return 'crypto.verify.stopped.answeredElsewhere';
+        // The other side picks the code, so it counts only where it can be true.
+        return req.isSelfVerification && !req.initiatedByMe && !this.verifier
+          ? 'crypto.verify.stopped.answeredElsewhere'
+          : 'crypto.verify.stopped.cancelled';
       default:
         return 'crypto.verify.stopped.cancelled';
     }

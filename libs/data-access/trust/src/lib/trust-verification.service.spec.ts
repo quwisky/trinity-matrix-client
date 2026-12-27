@@ -1161,6 +1161,30 @@ describe('TrustVerificationService', () => {
     );
   });
 
+  it.each([
+    ['a comparison under way', {}, true],
+    ['another person’s request', { isSelfVerification: false }, false],
+    ['a request this device sent', { initiatedByMe: true }, false],
+  ])(
+    'calls %s cancelled, whatever code the other side gives',
+    (_what, options, comparing) => {
+      const { svc, client } = setup();
+      svc.runProjection().subscribe();
+      const req = fakeRequest({ cancellationCode: 'm.accepted', ...options });
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+      if (comparing) {
+        req.attachVerifier(fakeVerifier());
+        req.setPhase(VerificationPhase.Started);
+      }
+
+      req.setPhase(VerificationPhase.Cancelled);
+
+      expect(svc.active()?.cancelReasonKey).toBe(
+        'crypto.verify.stopped.cancelled',
+      );
+    },
+  );
+
   it('knows whether a verify page is open until the last one closes', () => {
     const { svc } = setup();
     const page = () =>
