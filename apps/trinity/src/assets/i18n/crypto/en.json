@@ -49,7 +49,6 @@
     "busyReason": "Wait for this step to finish",
     "resetting": "Resetting your identity…",
     "unlocking": "Unlocking your encrypted messages…",
-    "openProvider": "Open my identity provider",
     "lostKey": "I’ve lost my recovery key",
     "nothingUnlocked": "Nothing was unlocked: you switched account while this was open.",
     "nothingReset": "Nothing was reset: you switched account while this was open.",
@@ -72,8 +71,14 @@
       "placeholder": "Password",
       "confirm": "Confirm"
     },
-    "providerOnly": "Your identity provider has to reset your identity for this account. Trinity cannot do it here.",
-    "providerPage": "Your identity provider handles this. Finish the reset there, then come back and sign in again."
+    "browser": {
+      "header": "Confirm in your browser",
+      "message": "The reset of {accountId} has to be confirmed in your browser. When you have finished, come back here.",
+      "open": "Open confirmation page",
+      "done": "When you have confirmed in your browser, select Reset identity.",
+      "pending": "Your confirmation hasn’t arrived yet. Finish it in your browser, then try again."
+    },
+    "providerOnly": "Your identity provider has to reset your identity for this account. Trinity cannot do it here."
   },
   "leave": {
     "unsavedKey": {

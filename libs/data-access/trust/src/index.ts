@@ -13,6 +13,7 @@ export * from './lib/trust-operation-error';
 export * from './lib/trust-dialog-result';
 export {
   TRUST_PROVIDER_RECOVERY,
+  type TrustBrowserConfirmation,
   type TrustProviderManagement,
   type TrustProviderRecoveryPort,
 } from './lib/trust-provider-recovery.port';

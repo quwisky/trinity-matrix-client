@@ -28,10 +28,6 @@ interface RenderOptions {
   reset?: Observable<string>;
   /** What the user types into the type-to-confirm prompt (null = cancelled). */
   typed?: string | null;
-  /** What `TrustService.providerResetLink` resolves to. */
-  providerUrl?: string | null;
-  /** Make the provider lookup reject, as a locked keychain would. */
-  managementFails?: boolean;
   /** What the "are you sure you want to close" guard resolves to. */
   confirmClose?: boolean;
   /** The Account's trust status; defaults to an Account with recovery. */
@@ -59,8 +55,6 @@ async function renderPage(options: RenderOptions = {}) {
     offerReset,
     reset,
     typed,
-    providerUrl = null,
-    managementFails = false,
     confirmClose = true,
     status = 'needs-recovery',
     setupElsewhere = false,
@@ -117,11 +111,6 @@ async function renderPage(options: RenderOptions = {}) {
     vi.mocked(crypto.recoverWithKey).mockReturnValue(recover);
   }
   vi.mocked(crypto.resetRecovery).mockReturnValue(reset ?? of('EsTNew'));
-  vi.mocked(crypto.providerResetLink).mockReturnValue(
-    managementFails
-      ? throwError(() => new Error('keychain locked'))
-      : of(providerUrl),
-  );
 
   const externalBrowser = TestBed.inject(ExternalBrowserService);
   return {
@@ -534,6 +523,7 @@ describe('EncryptionUnlockPage', () => {
       expect(crypto.resetRecovery).toHaveBeenCalledWith(
         '@me:hs',
         expect.any(Function),
+        expect.any(Function),
       );
       const askPassword = vi.mocked(crypto.resetRecovery).mock.calls[0][1];
       await askPassword('@me:hs');
@@ -562,24 +552,6 @@ describe('EncryptionUnlockPage', () => {
       fixture.detectChanges();
 
       expect(withdrawn).toBe(true);
-    });
-
-    it('asks for the provider link of the account that was refused, not the one now on screen', async () => {
-      const reset = new Subject<string>();
-      const { fixture, crypto, activeAccountId } = await renderPage({
-        typed: 'RESET',
-        reset,
-      });
-
-      fixture.componentInstance.resetRecovery();
-      activeAccountId.set('@other:hs');
-      fixture.detectChanges();
-      reset.error(providerActionRequired());
-      await flush();
-
-      expect(crypto.providerResetLink).toHaveBeenCalledExactlyOnceWith(
-        '@me:hs',
-      );
     });
 
     it('stays open and refuses another reset once a reset ended after the switch', async () => {
@@ -708,30 +680,12 @@ describe('EncryptionUnlockPage', () => {
       );
     });
 
-    it('sends an OIDC account to its provider, deep-linked to the reset', async () => {
-      // An OIDC-native account cannot answer a password challenge in-app.
-      const { fixture, externalBrowser } = await renderPage({
-        typed: 'RESET',
-        reset: throwError(providerActionRequired),
-        providerUrl:
-          'https://op.example/account?action=org.matrix.cross_signing_reset',
-      });
-
-      await fixture.componentInstance.resetRecovery();
-      await flush();
-
-      expect(externalBrowser.open).toHaveBeenCalledWith(
-        'https://op.example/account?action=org.matrix.cross_signing_reset',
-      );
-    });
-
     it('explains rather than deep-linking when the provider does not offer it', async () => {
       // Sending someone to a page that cannot do the thing they came for is worse
       // than telling them their provider has to.
       const { fixture, externalBrowser } = await renderPage({
         typed: 'RESET',
         reset: throwError(providerActionRequired),
-        providerUrl: null,
       });
 
       await fixture.componentInstance.resetRecovery();
@@ -760,72 +714,74 @@ describe('EncryptionUnlockPage', () => {
     });
   });
 
-  describe('when only the provider can do it', () => {
-    it('renders a link, not just an attempt to open a popup', async () => {
-      // Browser.open lands several awaits after the click, outside the gesture window,
-      // so on web it is blocked — the message alone would be a dead end.
-      const { fixture } = await renderPage({
+  describe('for an account without a password', () => {
+    const URL = 'https://hs/auth/m.login.sso/fallback/web?session=s';
+    /** Starts a reset and returns the confirmation it hands to Trust. */
+    async function confirmation() {
+      const page = await renderPage({
         typed: 'RESET',
-        reset: throwError(providerActionRequired),
-        providerUrl:
-          'https://auth.example/account?action=org.matrix.cross_signing_reset',
+        reset: new Observable<string>(() => undefined),
       });
+      page.fixture.componentInstance.resetRecovery();
+      const [[, , confirmInBrowser]] = vi.mocked(page.crypto.resetRecovery).mock
+        .calls;
+      const asked = () =>
+        page.confirm.mock.calls.map(
+          ([opts]: unknown[]) =>
+            opts as {
+              message: string;
+              confirmText: string;
+              closeWhen: Observable<unknown>;
+            },
+        );
+      return { ...page, confirmInBrowser, asked };
+    }
 
-      await fixture.componentInstance.resetRecovery();
-      await flush();
-      fixture.detectChanges();
+    it('opens the page, then waits for the person to say they confirmed there', async () => {
+      const { confirmInBrowser, externalBrowser, asked } = await confirmation();
 
-      const link = (
-        fixture.nativeElement as HTMLElement
-      ).querySelector<HTMLAnchorElement>('[data-testid="provider-reset-link"]');
-      expect(link?.href).toContain('action=org.matrix.cross_signing_reset');
+      await expect(
+        confirmInBrowser({ url: URL, pending: false }),
+      ).resolves.toBe(true);
+
+      expect(externalBrowser.open).toHaveBeenCalledExactlyOnceWith(URL);
+      expect(asked().map((o) => [o.message, o.confirmText])).toEqual([
+        [
+          'The reset of @me:hs has to be confirmed in your browser. When you have finished, come back here.',
+          'Open confirmation page',
+        ],
+        [
+          'When you have confirmed in your browser, select Reset identity.',
+          'Reset identity',
+        ],
+      ]);
     });
 
-    it('drops the link once the next action clears the error it belongs to', async () => {
-      // The link is the second half of a message. Left behind, it sits next to an
-      // unrelated error (or next to none at all) telling the user two contradictory
-      // things: "your provider has to do this" and "that recovery key is incorrect".
-      const { fixture } = await renderPage({
-        typed: 'RESET',
-        reset: throwError(providerActionRequired),
-        providerUrl:
-          'https://auth.example/account?action=org.matrix.cross_signing_reset',
-        recover: throwError(() => new Error('That recovery key is incorrect.')),
-      });
-      await fixture.componentInstance.resetRecovery();
-      await flush();
-      fixture.detectChanges();
-      expect(fixture.componentInstance.providerResetUrl()).not.toBeNull();
+    it('says so when the confirmation has not arrived, without opening the page again', async () => {
+      const { confirmInBrowser, externalBrowser, asked } = await confirmation();
 
-      fixture.componentInstance.unlockForm.recoveryKey().value.set('EsTx');
-      fixture.componentInstance.unlock();
-      fixture.detectChanges();
+      await confirmInBrowser({ url: URL, pending: true });
 
-      expect(fixture.componentInstance.providerResetUrl()).toBeNull();
-      expect(
-        (fixture.nativeElement as HTMLElement).querySelector(
-          '[data-testid="provider-reset-link"]',
-        ),
-      ).toBeNull();
-      expect(fixture.componentInstance.error()).toContain('incorrect');
+      expect(externalBrowser.open).not.toHaveBeenCalled();
+      expect(asked().map((o) => o.message)).toEqual([
+        'Your confirmation hasn’t arrived yet. Finish it in your browser, then try again.',
+      ]);
     });
 
-    it('offers no link when the provider advertises no reset action', async () => {
-      const { fixture } = await renderPage({
-        typed: 'RESET',
-        reset: throwError(providerActionRequired),
-        providerUrl: null,
-      });
+    it('is cancelled by the person, and by an account switch', async () => {
+      const { confirmInBrowser, confirm, externalBrowser, ...page } =
+        await confirmation();
+      confirm.mockReturnValueOnce(of(false));
+      await expect(
+        confirmInBrowser({ url: URL, pending: false }),
+      ).resolves.toBe(false);
+      expect(externalBrowser.open).not.toHaveBeenCalled();
 
-      await fixture.componentInstance.resetRecovery();
-      await flush();
-      fixture.detectChanges();
-
-      expect(
-        (fixture.nativeElement as HTMLElement).querySelector(
-          '[data-testid="provider-reset-link"]',
-        ),
-      ).toBeNull();
+      confirm.mockReturnValue(new Subject<boolean>());
+      const open = confirmInBrowser({ url: URL, pending: false });
+      page.activeAccountId.set('@other:hs');
+      page.fixture.detectChanges();
+      await expect(open).resolves.toBe(false);
     });
   });
 
@@ -1146,22 +1102,6 @@ describe('EncryptionUnlockPage', () => {
       await flush();
 
       expect(fixture.componentInstance.error()).toBeNull();
-      expect(fixture.componentInstance.busy()).toBe(false);
-    });
-
-    it('still explains itself when the provider lookup throws', async () => {
-      // The whole job of this branch is to say something; a swallowed rejection would
-      // leave the user staring at a screen that appears to have done nothing.
-      const { fixture } = await renderPage({
-        typed: 'RESET',
-        reset: throwError(providerActionRequired),
-        managementFails: true,
-      });
-
-      await fixture.componentInstance.resetRecovery();
-      await flush();
-
-      expect(fixture.componentInstance.error()).toContain('identity provider');
       expect(fixture.componentInstance.busy()).toBe(false);
     });
   });

@@ -126,20 +126,6 @@
           {{ message }}
         </p>
       }
-      <!-- A link, not only Browser.open: the click is long over, so the popup is blocked. -->
-      @if (providerResetUrl(); as providerUrl) {
-        <a
-          trnBtn
-          presentation="outline"
-          class="mt-2 w-full"
-          [href]="providerUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          data-testid="provider-reset-link"
-        >
-          {{ t('openProvider') }}
-        </a>
-      }
 
       @if (!identityWithoutRecovery()) {
         <!-- Subordinate on purpose: the way out for someone with no key, not an alternative

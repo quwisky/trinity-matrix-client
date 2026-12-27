@@ -50,6 +50,7 @@ export type TrustMatrixClient = Pick<
   | 'downloadKeysForUsers'
   | 'getDeviceId'
   | 'getDevices'
+  | 'getFallbackAuthUrl'
   | 'getUserId'
   | 'isUserIgnored'
   | 'off'

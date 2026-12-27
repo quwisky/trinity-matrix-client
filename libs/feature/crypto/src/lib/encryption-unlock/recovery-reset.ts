@@ -3,8 +3,17 @@ import type { TrnAlertService } from '@trinity/components/overlay';
 import {
   TrustOperationError,
   type AccountPasswordPrompt,
+  type TrustBrowserConfirmation,
 } from '@trinity/data-access/trust';
-import { firstValueFrom, map, type Observable } from 'rxjs';
+import type { ExternalBrowserService } from '@trinity/platform-native';
+import {
+  firstValueFrom,
+  map,
+  of,
+  switchMap,
+  takeUntil,
+  type Observable,
+} from 'rxjs';
 import { errorText } from '@trinity/util/matrix';
 
 /** The word the user has to type before an irreversible reset will run. */
@@ -81,46 +90,63 @@ export function resetPasswordPrompt(
     );
 }
 
-/** What to tell the user about a reset that did not happen. */
-export interface ResetFailure {
-  readonly message: string;
-  /** The provider's own reset page, when it advertises one — else null. */
-  readonly providerUrl: string | null;
+/**
+ * The reset's confirmation for an Account without a password: opens the page in the browser,
+ * then waits for the person to say they are done there. `switchedAccount` cancels it.
+ */
+export function resetBrowserConfirmation(
+  alert: TrnAlertService,
+  browser: ExternalBrowserService,
+  text: CryptoText,
+  accountId: string,
+  switchedAccount: Observable<unknown>,
+): TrustBrowserConfirmation {
+  const ask = (message: string, confirmText: string) =>
+    alert.confirm$({
+      header: text('crypto.reset.browser.header'),
+      message,
+      confirmText,
+      cancelText: text('crypto.reset.cancel'),
+      closeWhen: switchedAccount,
+    });
+  return ({ url, pending }) => {
+    const opened = pending
+      ? of(true)
+      : ask(
+          text('crypto.reset.browser.message', { accountId }),
+          text('crypto.reset.browser.open'),
+        ).pipe(switchMap((yes) => (yes ? browser.open(url) : of(false))));
+    return firstValueFrom(
+      opened.pipe(
+        switchMap((yes) =>
+          yes
+            ? ask(
+                text(
+                  pending
+                    ? 'crypto.reset.browser.pending'
+                    : 'crypto.reset.browser.done',
+                ),
+                text('crypto.reset.confirm'),
+              )
+            : of(false),
+        ),
+        takeUntil(switchedAccount),
+      ),
+      { defaultValue: false },
+    );
+  };
 }
 
-/**
- * Triage a failed reset into something to show, or null when there is nothing to say.
- *
- * Trust classifies provider-owned recovery at its boundary; this helper consumes only
- * that recovery meaning and an already-resolved provider link. A rejected provider-link
- * read (a locked keychain, say) is swallowed so the user still gets a message.
- */
-export async function describeResetFailure(
+/** What to tell the person about a reset that did not happen; null when they cancelled it. */
+export function describeResetFailure(
   err: unknown,
   text: CryptoText,
-  readProviderUrl: () => Promise<string | null>,
-): Promise<ResetFailure | null> {
-  if (err instanceof TrustOperationError && err.kind === 'cancelled') {
-    return null; // cancelled before anything was touched
+): string | null {
+  if (err instanceof TrustOperationError) {
+    if (err.kind === 'cancelled') return null;
+    if (err.recovery === 'open-provider') {
+      return text('crypto.reset.providerOnly');
+    }
   }
-  if (
-    !(err instanceof TrustOperationError) ||
-    err.recovery !== 'open-provider'
-  ) {
-    return {
-      message: errorText(err, text),
-      providerUrl: null,
-    };
-  }
-  const url = await readProviderUrl().catch(() => null);
-  if (!url) {
-    return {
-      message: text('crypto.reset.providerOnly'),
-      providerUrl: null,
-    };
-  }
-  return {
-    message: text('crypto.reset.providerPage'),
-    providerUrl: url,
-  };
+  return errorText(err, text);
 }

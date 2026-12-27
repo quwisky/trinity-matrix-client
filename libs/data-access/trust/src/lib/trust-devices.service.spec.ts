@@ -3,9 +3,13 @@ import { TestBed } from '@angular/core/testing';
 import { MatrixClient, MatrixError } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import { MockProvider, ngMocks } from 'ng-mocks';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrustDevicesService } from './trust-devices.service';
+import {
+  TRUST_PROVIDER_RECOVERY,
+  type TrustProviderManagement,
+} from './trust-provider-recovery.port';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 
 /** A UIA 401 carrying a password flow + session, like a homeserver returns. */
@@ -43,6 +47,8 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
     }),
     setDeviceDetails: vi.fn().mockResolvedValue({}),
     deleteDevice: vi.fn().mockResolvedValue({}),
+    getFallbackAuthUrl: (stage: string, session: string) =>
+      `https://hs/auth/${stage}/fallback/web?session=${session}`,
     // No dehydrated device on the account, as the server answers it.
     http: {
       authedRequest: vi
@@ -55,15 +61,29 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** For a delete that must not need the browser. */
+const NO_BROWSER = async () => false;
+
+/** The 401 for an account without a password. */
+const ssoOnly = () =>
+  new MatrixError({ flows: [{ stages: ['m.login.sso'] }], session: 's' }, 401);
+
 /** Writable so a test can drive an account switch; the projection re-wires off it. */
 const activeUserId = signal<string | null>(null);
 
-function setup(clientOverrides: Record<string, unknown> = {}) {
+function setup(
+  clientOverrides: Record<string, unknown> = {},
+  management: TrustProviderManagement | null = null,
+) {
   activeUserId.set('@me:hs');
   const client = fakeClient(clientOverrides);
   TestBed.configureTestingModule({
     providers: [
       TrustDevicesService,
+      {
+        provide: TRUST_PROVIDER_RECOVERY,
+        useValue: { accountManagement: () => of(management) },
+      },
       MockProvider(MatrixClientService, {
         isInitialized: true,
         instance: client as unknown as MatrixClient,
@@ -129,7 +149,7 @@ describe('TrustDevicesService', () => {
     const { svc, client } = setup();
     await firstValueFrom(svc.list());
 
-    await firstValueFrom(svc.delete('@me:hs', 'B', vi.fn()));
+    await firstValueFrom(svc.delete('@me:hs', 'B', vi.fn(), NO_BROWSER));
 
     expect(client.deleteDevice).toHaveBeenCalledTimes(1);
     expect(svc.devices().find((d) => d.id === 'B')).toBeUndefined();
@@ -143,7 +163,7 @@ describe('TrustDevicesService', () => {
       .mockResolvedValueOnce({}); // with auth → success
     const prompt = vi.fn().mockResolvedValue('hunter2');
 
-    await firstValueFrom(svc.delete('@me:hs', 'B', prompt));
+    await firstValueFrom(svc.delete('@me:hs', 'B', prompt, NO_BROWSER));
 
     expect(prompt).toHaveBeenCalledTimes(1);
     expect(client.deleteDevice).toHaveBeenCalledTimes(2);
@@ -164,7 +184,7 @@ describe('TrustDevicesService', () => {
     const prompt = vi.fn().mockResolvedValue('wrong');
 
     await expect(
-      firstValueFrom(svc.delete('@me:hs', 'B', prompt)),
+      firstValueFrom(svc.delete('@me:hs', 'B', prompt, NO_BROWSER)),
     ).rejects.toMatchObject({
       operation: 'delete-device',
       kind: 'permission-denied',
@@ -183,7 +203,7 @@ describe('TrustDevicesService', () => {
     const prompt = vi.fn().mockResolvedValue(null);
 
     await expect(
-      firstValueFrom(svc.delete('@me:hs', 'B', prompt)),
+      firstValueFrom(svc.delete('@me:hs', 'B', prompt, NO_BROWSER)),
     ).resolves.toBeUndefined();
     expect(svc.devices().find((d) => d.id === 'B')).toBeDefined(); // not removed
   });
@@ -195,7 +215,7 @@ describe('TrustDevicesService', () => {
     const prompt = vi.fn();
 
     await expect(
-      firstValueFrom(svc.delete('@me:hs', 'A', prompt)),
+      firstValueFrom(svc.delete('@me:hs', 'A', prompt, NO_BROWSER)),
     ).rejects.toThrow(/remove this account/i);
     expect(client.deleteDevice).not.toHaveBeenCalled();
     expect(prompt).not.toHaveBeenCalled();
@@ -244,7 +264,7 @@ describe('TrustDevicesService', () => {
     const prompt = vi.fn();
 
     await expect(
-      firstValueFrom(svc.delete('@me:hs', 'B', prompt)),
+      firstValueFrom(svc.delete('@me:hs', 'B', prompt, NO_BROWSER)),
     ).rejects.toMatchObject({
       operation: 'delete-device',
       kind: 'server-failure',
@@ -253,25 +273,84 @@ describe('TrustDevicesService', () => {
     expect(prompt).not.toHaveBeenCalled();
   });
 
-  it('bails with a clear error when no password stage is offered (SSO-only)', async () => {
+  it('confirms in the browser when the account has no password, then signs the device out', async () => {
     const { svc, client } = setup();
+    svc.connect();
     await firstValueFrom(svc.list());
-    client.deleteDevice.mockRejectedValueOnce(
-      new MatrixError(
-        { flows: [{ stages: ['m.login.sso'] }], session: 's' },
-        401,
-      ),
-    );
+    client.deleteDevice
+      .mockRejectedValueOnce(ssoOnly())
+      .mockRejectedValueOnce(ssoOnly()); // said done too early
     const prompt = vi.fn();
+    const confirm = vi.fn().mockResolvedValue(true);
+
+    await firstValueFrom(svc.delete('@me:hs', 'B', prompt, confirm));
+
+    const url = 'https://hs/auth/m.login.sso/fallback/web?session=s';
+    expect(confirm.mock.calls).toEqual([
+      [{ url, pending: false }],
+      [{ url, pending: true }],
+    ]);
+    expect(client.deleteDevice).toHaveBeenLastCalledWith('B', { session: 's' });
+    expect(prompt).not.toHaveBeenCalled();
+    expect(svc.devices().some((d) => d.id === 'B')).toBe(false);
+  });
+
+  it('drops a browser confirmation given after an account switch', async () => {
+    const { svc, client } = setup();
+    client.deleteDevice.mockRejectedValue(ssoOnly());
 
     await expect(
-      firstValueFrom(svc.delete('@me:hs', 'B', prompt)),
+      firstValueFrom(
+        svc.delete('@me:hs', 'B', vi.fn(), async () => {
+          activeUserId.set('@other:hs');
+          return true;
+        }),
+      ),
+    ).rejects.toMatchObject({ kind: 'stale-state' });
+    expect(client.deleteDevice).toHaveBeenCalledOnce();
+  });
+
+  it('points at the provider when the server does not sign out devices itself', async () => {
+    const { svc, client } = setup();
+    client.deleteDevice.mockRejectedValue(
+      new MatrixError({ errcode: 'M_UNRECOGNIZED' }, 404),
+    );
+
+    await expect(
+      firstValueFrom(svc.delete('@me:hs', 'B', vi.fn(), NO_BROWSER)),
     ).rejects.toMatchObject({
       operation: 'delete-device',
       kind: 'provider-action-required',
       recovery: 'open-provider',
     });
-    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  describe('providerPage', () => {
+    const url = 'https://auth.example/account?tenant=acme';
+    const page = (management: TrustProviderManagement | null) =>
+      firstValueFrom(setup({}, management).svc.providerPage('@me:hs', 'B'));
+
+    it.each(['org.matrix.device_delete', 'org.matrix.session_end'])(
+      'opens the device by the %s action',
+      async (action) => {
+        expect(await page({ url, actionsSupported: [action] })).toBe(
+          `${url}&action=${action}&device_id=B`,
+        );
+      },
+    );
+
+    it('falls back to the account page, and to null without a provider', async () => {
+      expect(await page({ url, actionsSupported: [] })).toBe(url);
+      TestBed.resetTestingModule();
+      expect(await page(null)).toBeNull();
+    });
+
+    it('is null once another account is on screen', async () => {
+      const { svc } = setup({}, { url, actionsSupported: [] });
+      activeUserId.set('@other:hs');
+
+      expect(await firstValueFrom(svc.providerPage('@me:hs', 'B'))).toBeNull();
+    });
   });
 
   it('refetches only on the current user’s device change; disconnect detaches', async () => {
@@ -318,7 +397,7 @@ describe('TrustDevicesService', () => {
     );
     handler(['@me:hs']); // starts the slow reload
 
-    await firstValueFrom(svc.delete('@me:hs', 'B', vi.fn())); // removes B (bumps generation)
+    await firstValueFrom(svc.delete('@me:hs', 'B', vi.fn(), NO_BROWSER)); // removes B (bumps generation)
     expect(svc.devices().some((d) => d.id === 'B')).toBe(false);
 
     release({
@@ -386,7 +465,7 @@ describe('TrustDevicesService', () => {
       const prompt = vi.fn().mockResolvedValue('hunter2');
 
       await expect(
-        firstValueFrom(svc.delete('@me:hs', 'B', prompt)),
+        firstValueFrom(svc.delete('@me:hs', 'B', prompt, NO_BROWSER)),
       ).rejects.toMatchObject({
         message:
           'Device not signed out: you switched account while this was open.',
@@ -407,7 +486,9 @@ describe('TrustDevicesService', () => {
       );
       const prompt = vi.fn().mockResolvedValue('hunter2');
 
-      const deleted = firstValueFrom(svc.delete('@me:hs', 'B', prompt));
+      const deleted = firstValueFrom(
+        svc.delete('@me:hs', 'B', prompt, NO_BROWSER),
+      );
       await Promise.resolve();
       const clientB = switchToB(matrix);
       challenge(uia('sess1'));
@@ -432,7 +513,9 @@ describe('TrustDevicesService', () => {
           }),
       );
 
-      const deleted = firstValueFrom(svc.delete('@me:hs', 'B', prompt));
+      const deleted = firstValueFrom(
+        svc.delete('@me:hs', 'B', prompt, NO_BROWSER),
+      );
       await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
       const clientB = switchToB(matrix);
       answer('password-of-b');

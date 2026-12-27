@@ -26,6 +26,7 @@ import {
   TrustDevicesService,
   TrustOperationError,
   type DeviceInfo,
+  type TrustBrowserConfirmation,
 } from '@trinity/data-access/trust';
 import { DevicesSectionComponent } from './devices-section.component';
 import { LinkDeviceComponent } from './link-device/link-device.component';
@@ -59,7 +60,9 @@ class InSettingsLayoutComponent {}
 
 describe('DevicesSectionComponent', () => {
   const rename = vi.fn(() => of(undefined));
-  const del = vi.fn(() => of(undefined));
+  const del = vi.fn((): Observable<void> => of(undefined));
+  const providerPage = vi.fn((): Observable<string | null> => of(null));
+  const openBrowser = vi.fn(() => of(true));
   const connect = vi.fn();
   const disconnect = vi.fn();
   let devices: ReturnType<typeof signal<DeviceInfo[]>>;
@@ -91,6 +94,7 @@ describe('DevicesSectionComponent', () => {
     linkerForActiveAccount = vi.fn(() => linker);
     rename.mockClear();
     del.mockClear();
+    openBrowser.mockClear();
     connect.mockClear();
     disconnect.mockClear();
     devices = signal<DeviceInfo[]>([CURRENT, OTHER]);
@@ -123,6 +127,7 @@ describe('DevicesSectionComponent', () => {
         refreshCanShareSecrets,
         rename,
         delete: del,
+        providerPage,
         connect,
         disconnect,
       }),
@@ -140,7 +145,7 @@ describe('DevicesSectionComponent', () => {
       MockProvider(MatrixClientService, {
         activeUserId: activeUserId.asReadonly(),
       }),
-      MockProvider(ExternalBrowserService),
+      MockProvider(ExternalBrowserService, { open: openBrowser }),
       MockProvider(QrCodeService, {
         cameraSupported: true,
         openCamera: vi.fn().mockRejectedValue(new Error('no camera')),
@@ -198,7 +203,12 @@ describe('DevicesSectionComponent', () => {
     expect(alertConfirm).toHaveBeenCalledWith(
       expect.objectContaining({ variant: 'danger' }),
     );
-    expect(del).toHaveBeenCalledWith('@me:hs', 'B', expect.any(Function));
+    expect(del).toHaveBeenCalledWith(
+      '@me:hs',
+      'B',
+      expect.any(Function),
+      expect.any(Function),
+    );
   });
 
   it('asks to rename for the account the dialog was opened for, which the service refuses after a switch', async () => {
@@ -222,7 +232,12 @@ describe('DevicesSectionComponent', () => {
     activeUserId.set('@other:hs');
     confirmed.next(true);
 
-    expect(del).toHaveBeenCalledWith('@me:hs', 'B', expect.any(Function));
+    expect(del).toHaveBeenCalledWith(
+      '@me:hs',
+      'B',
+      expect.any(Function),
+      expect.any(Function),
+    );
   });
 
   /** Whether the alert opened with `opts` is withdrawn by the next account switch. */
@@ -293,6 +308,80 @@ describe('DevicesSectionComponent', () => {
       'Enter the password for @me:hs to sign out this device.',
     );
     expect(closesOnSwitch(fixture, opts)).toBe(true);
+  });
+
+  it('confirms a sign-out in the browser for an account without a password', async () => {
+    const { fixture } = await renderSection();
+    fixture.componentInstance.remove(OTHER);
+    const [[, , , confirmInBrowser]] = del.mock.calls as unknown as [
+      [unknown, unknown, unknown, TrustBrowserConfirmation],
+    ];
+    alertConfirm.mockClear();
+
+    await expect(
+      confirmInBrowser({ url: 'https://hs/fallback', pending: false }),
+    ).resolves.toBe(true);
+    expect(openBrowser).toHaveBeenCalledExactlyOnceWith('https://hs/fallback');
+
+    await confirmInBrowser({ url: 'https://hs/fallback', pending: true });
+    expect(openBrowser).toHaveBeenCalledOnce();
+    expect(alertConfirm.mock.calls.map(([opts]) => opts.message)).toEqual([
+      'hs needs you to confirm this in your browser. When you have finished, come back here.',
+      'When you have confirmed in your browser, select Sign out.',
+      'hs hasn’t received your confirmation yet. Finish it in your browser, then try again.',
+    ]);
+
+    alertConfirm.mockReturnValue(of(false));
+    await expect(
+      confirmInBrowser({ url: 'https://hs/fallback', pending: false }),
+    ).resolves.toBe(false);
+    expect(openBrowser).toHaveBeenCalledOnce();
+  });
+
+  describe('when the identity provider manages the devices', () => {
+    beforeEach(() =>
+      del.mockReturnValueOnce(
+        throwError(
+          () =>
+            new TrustOperationError(
+              'delete-device',
+              'provider-action-required',
+              'open-provider',
+              'refused',
+              'trust.providerRequired',
+            ),
+        ),
+      ),
+    );
+
+    it('offers its page for the device', async () => {
+      providerPage.mockReturnValueOnce(of('https://auth.example/account'));
+      const { fixture } = await renderSection();
+
+      fixture.componentInstance.remove(OTHER);
+
+      expect(providerPage).toHaveBeenLastCalledWith('@me:hs', 'B');
+      expect(alertConfirm.mock.calls.at(-1)?.[0]).toMatchObject({
+        message:
+          'Your identity provider manages the devices of this account. Sign the device out there, and it disappears from this list.',
+        confirmText: 'Open my identity provider',
+      });
+      expect(openBrowser).toHaveBeenCalledExactlyOnceWith(
+        'https://auth.example/account',
+      );
+      expect(fixture.componentInstance.error()).toBeNull();
+    });
+
+    it('says so when it has no page', async () => {
+      const { fixture } = await renderSection();
+
+      fixture.componentInstance.remove(OTHER);
+
+      expect(openBrowser).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.error()).toBe(
+        'Your identity provider must complete this Trust change.',
+      );
+    });
   });
 
   it('does not sign out a device when the confirm is cancelled', async () => {

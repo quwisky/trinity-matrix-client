@@ -12,14 +12,15 @@ import {
 } from '../../support/sso.mts';
 import { describeFailure } from '../../../support/http-failure.mts';
 
-// End-to-end for the half of the recovery-key reset (issue #43) that Trinity CANNOT
-// perform: an account whose homeserver will not accept a password for the reset.
+// End-to-end for the recovery-key reset (issue #43) of an account whose homeserver will not
+// accept a password for it.
 //
 // The reset re-uploads the account's cross-signing keys, which Synapse gates behind
 // user-interactive auth. An account created through an identity provider has no Matrix
-// password, so the only stage the server offers is `m.login.sso` — a browser flow
-// matrix-js-sdk cannot drive from inside the app. Trinity has to notice that and say so,
-// rather than looping on a password prompt or surfacing a raw protocol error.
+// password, so the only stage the server offers is `m.login.sso`, which is
+// confirmed on the homeserver's page in the browser. Trinity has to offer that page, rather
+// than looping on a password prompt or surfacing a raw protocol error, and change nothing
+// until the person has confirmed.
 //
 // This used to be unit-tested only, against a fabricated 401. It is now driven against a
 // real password-less account, courtesy of the harness's Dex provider — see
@@ -51,7 +52,7 @@ test.describe('Recovery reset on an SSO account', () => {
     }
   });
 
-  test('refuses the reset and points at the identity provider', async ({
+  test('asks for confirmation in the browser and changes nothing when cancelled', async ({
     page,
     authPlatform,
     request,
@@ -89,25 +90,21 @@ test.describe('Recovery reset on an SSO account', () => {
     await gate.locator('input').fill('RESET');
     await gate.getByTestId('alert-confirm').click();
 
-    // The assertion that matters. Three failures are distinguishable here, which is why
-    // the copy is asserted rather than merely "some error":
-    //  - prompting for a password the account does not have → no error ever appears;
-    //  - surfacing the raw UiaUnsupportedError → "additional verification that Trinity
-    //    can't complete here", a different string;
-    //  - deep-linking to the provider → the other message, wrong for legacy SSO, where
-    //    there is no account-management URL to deep-link to.
-    await expect(page.getByTestId('unlock-error')).toContainText(
-      'Your identity provider has to reset your identity for this account',
-      { timeout: 60_000 },
-    );
+    // Not a password prompt, which this account could never answer.
+    const confirmation = page
+      .locator('trn-alert-dialog')
+      .filter({ hasText: 'Confirm in your browser' });
+    await expect(confirmation).toBeVisible({ timeout: 60_000 });
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirmation).toHaveCount(0);
+    await expect(resetButton).toBeEnabled();
 
     // No new key was minted, and the user was never asked for a password.
     await expect(page.getByTestId('recovery-key')).toHaveCount(0);
     await expect(page.getByText('Confirm your password')).toHaveCount(0);
 
-    // The two assertions that make this more than a copy check: the reset was refused
-    // *before* it ran, not partway through. The message above appears either way — it is
-    // only these that tell a clean refusal from an expensive one.
+    // The two assertions that make this more than a copy check: the reset stopped *before*
+    // it ran, not partway through.
     expect(await masterKey(request, hs, account)).toBe(masterKeyBefore);
     expect(await keyBackupVersion(request, hs, account)).toBe(backupBefore);
   });

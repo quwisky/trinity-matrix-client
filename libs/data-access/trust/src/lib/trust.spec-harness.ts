@@ -222,6 +222,8 @@ export function setup(opts: CryptoOpts = {}) {
     secretStorage,
     getDeviceId: () => 'DEV',
     getUserId: () => '@me:hs',
+    getFallbackAuthUrl: (stage: string, session: string) =>
+      `https://hs/auth/${stage}/fallback/web?session=${session}`,
     // The account's published identity, as `/keys/query` reports it.
     downloadKeysForUsers: vi.fn(async (userIds: string[]) =>
       (opts.masterKeyOnServer ?? opts.identityOnServer ?? false)
