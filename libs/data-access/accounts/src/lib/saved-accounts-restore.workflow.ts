@@ -32,6 +32,7 @@ import {
   accountRestoreResultFor,
   accountRestoreTransitionResult,
   emptyAccountRestoreResult,
+  needsNewSignIn,
 } from './account-restore-results';
 import { restoreAccountWithinPolicy } from './account-restore-attempt';
 import type {
@@ -247,7 +248,8 @@ export class SavedAccountsRestoreWorkflow {
   ): Observable<AccountRestoreResult> {
     const blocked = accountRestoreResultFor(activeAccountId, accounts);
     const next = accounts.find((account) => account.kind === 'ready');
-    if (!next || !accounts.some(needsActiveSignIn)) return of(blocked);
+    const active = accounts.find((account) => account.role === 'active');
+    if (!next || !active || !needsNewSignIn(active)) return of(blocked);
     return defer(() => this.adapter.commitActiveAccount(next.accountId)).pipe(
       map((commit) =>
         commit.kind === 'ready'
@@ -359,15 +361,6 @@ export class SavedAccountsRestoreWorkflow {
       outcomes: [...outcomes.values()],
     });
   }
-}
-
-function needsActiveSignIn(outcome: AccountRestoreOutcome): boolean {
-  return (
-    outcome.role === 'active' &&
-    (outcome.kind === 'reauthentication-required' ||
-      (outcome.kind === 'failed' &&
-        outcome.failure === 'crypto-store-key-lost'))
-  );
 }
 
 /**

@@ -37,6 +37,14 @@ export function accountRestoreResultFor(
   return { kind: 'restored', activeAccountId, accounts };
 }
 
+/** Whether retrying cannot bring the Account back, only signing in again can. */
+export function needsNewSignIn(outcome: AccountRestoreOutcome): boolean {
+  return (
+    outcome.kind === 'reauthentication-required' ||
+    (outcome.kind === 'failed' && outcome.failure === 'crypto-store-key-lost')
+  );
+}
+
 export function emptyAccountRestoreResult(
   kind: 'no-accounts' | 'local-state-unavailable',
 ): AccountRestoreResult {

@@ -1055,6 +1055,68 @@ describe('AccountRuntimeService', () => {
       },
     );
 
+    describe('when closing the only live client leaves no Account active', () => {
+      async function failedRestart(outcome: AdapterAccountRestoreOutcome) {
+        const context = await restartSetup();
+        const { test, restart, runtime } = context;
+        const restarted = firstValueFrom(runtime.restartAccount('@me:hs'));
+        await vi.waitFor(() => expect(restart.observed).toBe(true));
+        test.activeAccountId.set(null);
+        restart.next(outcome);
+        restart.complete();
+        await restarted;
+        test.restoreAccount.mockClear();
+        return context;
+      }
+
+      it.each([
+        { kind: 'failed', failure: 'crypto-failure' },
+        { kind: 'failed', failure: 'transient-network' },
+      ] as const)(
+        'keeps the Account waiting for its retry, which makes it active again (%o)',
+        async (outcome) => {
+          const { test, runtime } = await failedRestart(outcome);
+          expect(runtime.activeRestartFailed()).toBe(true);
+          test.restoreAccount.mockImplementation((accountId, role) => {
+            if (role === 'active') test.activeAccountId.set(accountId);
+            return of({ kind: 'ready' });
+          });
+
+          await firstValueFrom(runtime.retryInactiveAccount('@me:hs'));
+
+          expect(test.restoreAccount).toHaveBeenCalledExactlyOnceWith(
+            '@me:hs',
+            'active',
+          );
+          expect(runtime.activeAccountId()).toBe('@me:hs');
+          expect(runtime.activeRestartFailed()).toBe(false);
+        },
+      );
+
+      it.each([
+        { kind: 'reauthentication-required' },
+        { kind: 'failed', failure: 'crypto-store-key-lost' },
+      ] as const)(
+        'does not wait for a retry when only a new sign-in helps (%o)',
+        async (outcome) => {
+          const { runtime } = await failedRestart(outcome);
+
+          expect(runtime.activeRestartFailed()).toBe(false);
+        },
+      );
+
+      it('stops waiting once the Account is signed out', async () => {
+        const { runtime } = await failedRestart({
+          kind: 'failed',
+          failure: 'transient-network',
+        });
+
+        await firstValueFrom(runtime.signOutAccount('@me:hs'));
+
+        expect(runtime.activeRestartFailed()).toBe(false);
+      });
+    });
+
     it('reports a restart that throws as an unexpected failure', async () => {
       const handleError = vi.fn();
       TestBed.configureTestingModule({

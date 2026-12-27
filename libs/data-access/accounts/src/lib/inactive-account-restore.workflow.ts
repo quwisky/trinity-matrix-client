@@ -112,8 +112,12 @@ export class InactiveAccountRestoreWorkflow {
     );
   }
 
-  /** Restarted as the active one only while it still is: a switch since must stay. */
+  /**
+   * A switch made since must stay, so active only while it still is. With no Account active,
+   * as after a failed restart of the only one, it takes the free place.
+   */
   private roleOf(accountId: string): AccountRestoreOutcome['role'] {
-    return this.adapter.activeAccountId() === accountId ? 'active' : 'inactive';
+    const active = this.adapter.activeAccountId();
+    return active === null || active === accountId ? 'active' : 'inactive';
   }
 }

@@ -101,6 +101,7 @@ describe('RoomsPage space actions', () => {
     const activeAccountId = signal<string | null>(activeUserId);
     const lockState = signal<SessionLockState>('held');
     const restarting = signal<ReadonlySet<string>>(new Set());
+    const activeRestartFailed = signal(false);
     alertPrompt = vi.fn(() => of(null));
     alertConfirm = vi.fn(() => of(false));
     accountRemoval = vi.fn(() => of<AccountRemovalOutcome>({ kind: 'kept' }));
@@ -161,6 +162,7 @@ describe('RoomsPage space actions', () => {
         MockProvider(UserPickerService),
         MockProvider(QuickSwitcherService),
         MockProvider(AccountRuntimeService, {
+          activeRestartFailed: activeRestartFailed.asReadonly(),
           activeAccountId: activeAccountId.asReadonly(),
           signOutAccount: vi.fn((accountId: string) =>
             of({
@@ -194,7 +196,13 @@ describe('RoomsPage space actions', () => {
         MockProvider(SessionLockService, { state: lockState.asReadonly() }),
       ],
     });
-    return { ...shellFrom(), activeAccountId, lockState, restarting };
+    return {
+      ...shellFrom(),
+      activeAccountId,
+      activeRestartFailed,
+      lockState,
+      restarting,
+    };
   }
 
   it('creates a space and selects it on success', async () => {
@@ -538,6 +546,25 @@ describe('RoomsPage space actions', () => {
 
     // A restart that failed leaves no account to show.
     shell.restarting.set(new Set());
+    TestBed.flushEffects();
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/login', {
+      replaceUrl: true,
+    });
+  });
+
+  it('stays in the shell, which offers Retry, when the only account failed to restart', () => {
+    const shell = build();
+    const router = TestBed.inject(Router);
+
+    shell.activeRestartFailed.set(true);
+    shell.activeAccountId.set(null);
+    TestBed.flushEffects();
+    expect(router.navigateByUrl).not.toHaveBeenCalledWith(
+      '/login',
+      expect.anything(),
+    );
+
+    shell.activeRestartFailed.set(false);
     TestBed.flushEffects();
     expect(router.navigateByUrl).toHaveBeenCalledWith('/login', {
       replaceUrl: true,
