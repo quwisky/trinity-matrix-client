@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import {
   AccountNotOnServerError,
+  SignInPageNotOpenedError,
   type SignInOutcome,
 } from '@trinity/data-access/auth';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -67,5 +68,14 @@ describe('accountEstablishmentError', () => {
     ).toBe(
       '@alice:example.org is not an account on other.example. Your password was not sent. Go back and enter that account’s own server.',
     );
+  });
+
+  it.each([
+    [
+      new SignInPageNotOpenedError(),
+      "Trinity couldn't open the sign-in page. Check that this device has a web browser it can use, then try again.",
+    ],
+  ])('explains why a sign-in stopped: %o', (error, text) => {
+    expect(translated(knownSignInError(error))).toBe(text);
   });
 });

@@ -1,10 +1,14 @@
 import { TestBed } from '@angular/core/testing';
-import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
+import {
+  HostAuthenticationHandoffService,
+  type HostOperationOutcome,
+} from '@trinity/runtime/host';
 import { provideHostCapabilities } from '@trinity/platform-native';
 import { desktopBridgeFixture } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { Subject, of, throwError, type Observable } from 'rxjs';
+import { Subject, firstValueFrom, of, throwError, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { SignInPageNotOpenedError } from './account-errors';
 import { AuthService } from './auth.service';
 import { OidcStateStore } from './oidc-state.store';
 import { SignInRedirectService } from './sign-in-redirect.service';
@@ -31,12 +35,13 @@ function setup(
     saveOidc?: (stash: unknown) => Promise<void>;
     build?: Mock<(params: unknown) => Observable<typeof OIDC_REQUEST>>;
     privateCallback?: boolean;
+    opened?: HostOperationOutcome;
   } = {},
 ) {
   const events: string[] = [];
   const open = vi.fn(({ url }: { url: string }) => {
     events.push(`open ${url}`);
-    return of({ kind: 'completed' as const });
+    return of(overrides.opened ?? { kind: 'completed' as const });
   });
   const saveSso = vi.fn(
     overrides.saveSso ??
@@ -83,6 +88,37 @@ function setup(
 }
 
 describe('SignInRedirectService', () => {
+  it.each<HostOperationOutcome>([
+    {
+      kind: 'rejected',
+      diagnostic: { code: 'authentication-handoff-failed' },
+    },
+    {
+      kind: 'rejected',
+      diagnostic: { code: 'authentication-session-unavailable' },
+    },
+    { kind: 'unavailable', reason: 'host-rejected' },
+  ])('fails when the sign-in page could not be opened: %o', async (opened) => {
+    const { service } = setup({ opened });
+
+    await expect(
+      firstValueFrom(service.startSso('https://hs.example')),
+    ).rejects.toBeInstanceOf(SignInPageNotOpenedError);
+  });
+
+  it('ends quietly when the person closes the sign-in sheet', async () => {
+    const { service } = setup({
+      opened: {
+        kind: 'rejected',
+        diagnostic: { code: 'authentication-cancelled' },
+      },
+    });
+
+    await expect(
+      firstValueFrom(service.startSso('https://hs.example')),
+    ).resolves.toBeUndefined();
+  });
+
   describe('startSso', () => {
     it('does nothing until subscribed', () => {
       const { service, saveSso, open } = setup();

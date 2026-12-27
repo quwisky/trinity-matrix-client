@@ -2,6 +2,7 @@ import {
   AccountNotOnServerError,
   NewDeviceSignInCancelledError,
   ReauthAccountMismatchError,
+  SignInPageNotOpenedError,
   UnacceptableAccountError,
   UnprotectedStorageDeclinedError,
   type SignInOutcome,
@@ -84,6 +85,9 @@ export function knownSignInError(error: unknown): AuthMessage | null {
   }
   if (error instanceof UnprotectedStorageDeclinedError) {
     return { key: 'auth.account.nothingStored' };
+  }
+  if (error instanceof SignInPageNotOpenedError) {
+    return { key: 'auth.account.signInPageNotOpened' };
   }
   return null;
 }
