@@ -596,6 +596,33 @@ describe('SessionStorageService', () => {
       });
     });
 
+    it('saves the new refresh token first, so a rotation cut short can still refresh', async () => {
+      const { svc, secure } = setup();
+      const { lineage } = await firstValueFrom(save(svc, CAROL));
+      vi.spyOn(TestBed.inject(SecureStorageService), 'set')
+        .mockImplementationOnce(async (key, value) => {
+          secure.store.set(key, value);
+        })
+        .mockRejectedValueOnce(new Error('keychain write failed'));
+
+      await expect(
+        firstValueFrom(
+          svc.updateTokens(
+            '@carol:hs',
+            lineage,
+            'new-access',
+            'new-refresh',
+            2,
+          ),
+        ),
+      ).rejects.toThrow('keychain write failed');
+
+      expect(await firstValueFrom(svc.load('@carol:hs'))).toMatchObject({
+        accessToken: 'carol-access',
+        refreshToken: 'new-refresh',
+      });
+    });
+
     it('updateTokens rotates access + refresh tokens and refreshes the expiry', async () => {
       const { svc, secure } = setup();
       const { lineage } = await firstValueFrom(save(svc, CAROL));

@@ -707,13 +707,15 @@ export class SessionStorageService {
     if (record.lineage !== undefined && record.lineage !== lineage) {
       return; // signed in again mid-refresh — these tokens belong to the old sign-in
     }
-    await this.secure.set(this.tokenKey(userId), accessToken);
+    // The refresh token first: cut short between the two, an old access token beside it just
+    // refreshes at the next start, while an old refresh token may already be spent.
     // Truthiness, not `!== undefined`: a provider that rotated nothing may answer
     // `refresh_token: ''` (which the SDK accepts), and writing that would destroy a
     // still-valid credential no restart could recover.
     if (refreshToken) {
       await this.secure.set(this.refreshTokenKey(userId), refreshToken);
     }
+    await this.secure.set(this.tokenKey(userId), accessToken);
     record.accessTokenExpiresAt = accessTokenExpiresAt;
     await this.writeRegistry(registry);
   }
