@@ -562,6 +562,39 @@ describe('NotificationService', () => {
       expect(MockNotification.instances).toHaveLength(1);
     });
 
+    // Both hosts that run hidden with push: Android, and an iPhone during a call.
+    it.each([
+      ['notifies a mention the server could not read', false, 1],
+      ['leaves a message the server did push to push', true, 0],
+    ])(
+      '%s in an encrypted room',
+      async (_name, notifiesAsArrived, notifications) => {
+        const { svc, client } = setup({
+          backgroundDelivery: 'push',
+          hidden: true,
+        });
+        client.getPushActionsForEvent = vi.fn(
+          (_event?: unknown, decrypted?: boolean) => ({
+            notify: decrypted === true || notifiesAsArrived,
+            tweaks: {},
+          }),
+        );
+        svc.connect();
+
+        timelineHandler(client)(
+          event({ encrypted: true }),
+          room,
+          false,
+          false,
+          live,
+        );
+        decryptedHandler(client)(event({ decrypted: true }));
+        await authenticityChecked();
+
+        expect(MockNotification.instances).toHaveLength(notifications);
+      },
+    );
+
     it('keeps notifying while hidden when push is not registered', () => {
       const { svc, client } = setup({
         backgroundDelivery: 'app',

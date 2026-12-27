@@ -179,8 +179,11 @@ export class NotificationService {
   private runtimeSubscriber: Subscriber<NotificationRuntimeEvent> | null = null;
   private readonly health = new NotificationPresentationHealthTracker();
 
-  /** Live events only, so scrollback that later decrypts never notifies. */
-  private readonly pendingDecryption = new Set<string>();
+  /**
+   * Live events only, so scrollback that later decrypts never notifies. Each with whether the
+   * rules notify for its ciphertext, which is all the server had to decide a push on.
+   */
+  private readonly pendingDecryption = new Map<string, boolean>();
 
   private readonly notified = new Set<string>();
 
@@ -458,8 +461,9 @@ export class NotificationService {
     // In the first batch since the app came back, what was sent while it was away. The rules are
     // asked about the event as it arrived, still encrypted, because that is what the server
     // decided the push on: a mention only this device can read raised none.
-    // shortcut: assumes the push arrived, so one lost leaves only the unread badge; ask the
-    // native side which notifications it showed if that is seen.
+    // shortcut: assumes the push arrived and was shown, so one that is lost, or arrives just after
+    // the app is back in front, leaves only the unread badge; ask the native side which
+    // notifications it showed if that is seen.
     const shownByPush = (event: MatrixEvent): boolean => {
       const age = event.getAge();
       return (
@@ -543,7 +547,10 @@ export class NotificationService {
           if (this.isAwaitingDecryption(event)) {
             const id = event.getId();
             if (id) {
-              this.pendingDecryption.add(this.key(userId, id));
+              this.pendingDecryption.set(
+                this.key(userId, id),
+                client.getPushActionsForEvent(event)?.notify === true,
+              );
               this.evictOldest(
                 this.pendingDecryption,
                 NotificationService.PENDING_DECRYPTION_CAP,
@@ -582,7 +589,8 @@ export class NotificationService {
             return;
           }
           const key = this.key(userId, id);
-          if (!this.pendingDecryption.has(key)) {
+          const pushed = this.pendingDecryption.get(key);
+          if (pushed === undefined) {
             return;
           }
           if (event.isDecryptionFailure()) {
@@ -594,14 +602,7 @@ export class NotificationService {
             reactions.add(event, room);
             return;
           }
-          this.maybeNotify(
-            userId,
-            client,
-            event,
-            room,
-            encryption,
-            /* force */ true,
-          );
+          this.maybeNotify(userId, client, event, room, encryption, pushed);
         } catch {
           /* a notification failure is non-fatal */
         }
@@ -626,7 +627,7 @@ export class NotificationService {
 
   private forgetAccount(userId: string): void {
     const prefix = `${userId} `;
-    for (const key of this.pendingDecryption) {
+    for (const key of this.pendingDecryption.keys()) {
       if (key.startsWith(prefix)) {
         this.pendingDecryption.delete(key);
       }
@@ -648,13 +649,13 @@ export class NotificationService {
     event: MatrixEvent,
     room: Room | undefined,
     encryption: RoomEncryptionFlags,
-    forceRecalculate = false,
+    /** For an event that has just decrypted: whether the server pushed its ciphertext. */
+    pushedEncrypted?: boolean,
   ): void {
     // A decrypt outlasting the deletion puts the deleted text back on the event.
     if (!room || event.isRedacted()) {
       return;
     }
-    // `forceRecalculate` makes the rules score the cleartext, not a cached ciphertext result.
     const normalized = normalizeNotificationEvent(
       userId,
       event,
@@ -664,13 +665,17 @@ export class NotificationService {
       directRoomIds(client).has(room.roomId),
     );
     const key = this.key(userId, normalized.eventId);
+    // Recalculated once decrypted: the rules score the cleartext, not a cached ciphertext result.
     const notify =
-      client.getPushActionsForEvent(event, forceRecalculate)?.notify === true;
+      client.getPushActionsForEvent(event, pushedEncrypted !== undefined)
+        ?.notify === true;
+    const pushed = pushedEncrypted ?? notify;
     const decision = this.decide(
       userId,
       client,
       normalized,
       notify,
+      pushed,
       this.notified.has(key),
     );
     if (decision.kind === 'suppress') return;
@@ -700,6 +705,7 @@ export class NotificationService {
           client,
           authentic ? normalized : { ...normalized, body: null },
           notify,
+          pushed,
         );
         if (checked.kind === 'present') this.presentIntent(checked.intent);
       })
@@ -741,6 +747,7 @@ export class NotificationService {
     client: MatrixClient,
     event: NotificationEvent,
     notify: boolean,
+    pushed = notify,
     duplicate = false,
   ): NotificationPolicyDecision {
     return this.policy.decide({
@@ -748,7 +755,9 @@ export class NotificationService {
       viewerId: client.getUserId() ?? userId,
       rules: { notify, silent: !this.sound.isOn(userId) },
       visibility: this.visibility.snapshot(),
-      backgroundDelivery: this.push.backgroundDeliveryFor(userId),
+      backgroundDelivery: pushed
+        ? this.push.backgroundDeliveryFor(userId)
+        : 'app',
       duplicate,
       textMode: this.text?.mode() ?? 'show',
       appName: this.appName,
@@ -863,13 +872,16 @@ export class NotificationService {
     return `${userId} ${eventId}`;
   }
 
-  private evictOldest(set: Set<string>, cap: number): void {
-    if (set.size <= cap) {
+  private evictOldest(
+    entries: Set<string> | Map<string, boolean>,
+    cap: number,
+  ): void {
+    if (entries.size <= cap) {
       return;
     }
-    const oldest = set.values().next().value;
+    const oldest = entries.keys().next().value;
     if (oldest !== undefined) {
-      set.delete(oldest);
+      entries.delete(oldest);
     }
   }
 }

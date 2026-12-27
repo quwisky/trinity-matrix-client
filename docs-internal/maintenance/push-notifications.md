@@ -725,7 +725,9 @@ policy stops the running app presenting that account's message notifications whi
 is hidden (`document.visibilityState === 'hidden'`, not merely unfocused), so
 `TrinityMessagingService`, or the iOS extension while a call keeps the app running, is the
 only source. An account whose homeserver refused or dropped
-its pusher stays with the app. Opted-in reaction notifications are exempt, because no push carries
+its pusher stays with the app. So does a message whose ciphertext the rules do not notify for, such
+as a mention in an encrypted "mentions only" room: the server pushed nothing, and only the decrypted
+text notifies. Opted-in reaction notifications are exempt, because no push carries
 them. A visible app, and web and desktop, present as before.
 
 **On the return to the foreground** the first sync brings what push already showed. The app
