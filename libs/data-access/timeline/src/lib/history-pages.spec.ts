@@ -254,6 +254,20 @@ describe('readHistoryPage', () => {
     expect(s.room.getLiveTimeline().getEvents()).toHaveLength(0);
   });
 
+  it('looks up what came before encryption once for the page', async () => {
+    const s = historyServer();
+    s.pages.set('b:t0', page([text('$m2', 20), text('$m1', 10)]));
+    const timeline = vi.spyOn(s.room, 'getLiveTimeline');
+
+    const { records } = await read(s);
+
+    expect(records.map(({ shield }) => shield)).toEqual([
+      UNENCRYPTED_SHIELD,
+      UNENCRYPTED_SHIELD,
+    ]);
+    expect(timeline).toHaveBeenCalledOnce();
+  });
+
   it('gives no record for a redacted, non-message or state event', async () => {
     const s = historyServer();
     const topic: IStateEvent = {

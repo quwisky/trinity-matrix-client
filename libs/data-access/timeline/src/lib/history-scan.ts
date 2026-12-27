@@ -21,7 +21,7 @@ import {
 } from './history-pages';
 import { editTarget, redactionTarget } from './event-target';
 import { requestRoomEvent } from './conversation-text-sender.service';
-import { checkShields } from './shields';
+import { checkShields, rowShieldFor } from './shields';
 
 /** Time before a later event of the room asks again for messages that could not be read again. */
 const RETRY_MS = 30_000;
@@ -414,7 +414,9 @@ export class HistoryScan {
   /** Appends messages at once, then marks them when the crypto engine has answered. */
   private addNow(events: readonly MatrixEvent[], edit?: MatrixEvent): void {
     if (!events.length) return;
-    const read = () => events.map((event) => recordOf(this.room, event, edit));
+    const rowShield = rowShieldFor(this.room, true);
+    const read = () =>
+      events.map((event) => recordOf(this.room, event, edit, rowShield));
     const records = read();
     this.add(records);
     void checkShields(this.client, edit ? [...events, edit] : events).then(

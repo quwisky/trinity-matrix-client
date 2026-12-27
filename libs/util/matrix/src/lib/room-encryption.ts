@@ -207,8 +207,9 @@ function historyBeforeEncryption(
  * Every such message is marked. Its place only picks the tone: one loaded ahead of the event
  * that turned encryption on, and dated before it, gets the quieter `'unencrypted-history'`.
  * Everything else gets `'unencrypted'`. The date alone is not enough, since the sending server
- * writes it. So a message shown without its place (a thread reply, or a pin or search result
- * that isn't loaded) gets `'unencrypted'` too.
+ * writes it. So a message shown without its place gets `'unencrypted'` too: a thread reply, and
+ * whatever the timeline has not loaded among pins, search results, a searched history, a
+ * message opened in its context and an export.
  *
  * The lookup judges the text of the event's latest edit unless given the `subject` whose
  * text is shown, such as one version in an edit history.
