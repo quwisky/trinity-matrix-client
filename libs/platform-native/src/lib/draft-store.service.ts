@@ -42,6 +42,8 @@ export interface DraftMention {
  */
 export interface PendingMessage {
   readonly body: string;
+  /** When it was sent, by this device's clock. */
+  readonly sentAt?: number;
   readonly content?: Record<string, unknown>;
   readonly replyTo?: string;
   readonly mentions?: readonly DraftMention[];

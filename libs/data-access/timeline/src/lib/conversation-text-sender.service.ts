@@ -80,6 +80,7 @@ class MatrixConversationTextSender implements ConversationTextSender {
     const held = request.intent.kind !== 'edit';
     const kept: PendingMessage = {
       body: request.body,
+      sentAt: Date.now(),
       mentions: [...request.mentions],
       ...(request.intent.kind === 'reply' && {
         replyTo: request.intent.eventId,
@@ -195,15 +196,19 @@ class MatrixConversationTextSender implements ConversationTextSender {
     const room = client?.getRoom(key.roomId);
     if (!client || !room || client.getUserId() !== key.accountId) return;
     const draftKey = conversationDraftKey(key);
+    const events = room.getLiveTimeline().getEvents();
     const sent = new Set(
-      room
-        .getLiveTimeline()
-        .getEvents()
-        .map((event) => event.getUnsigned().transaction_id),
+      events.map((event) => event.getUnsigned().transaction_id),
     );
+    const unmatched = new Set(events);
     for (const [txnId, held] of this.drafts.pendingMessages(draftKey)) {
       if (this.inFlight.has(txnId) || room.getEventForTxnId(txnId)) continue;
-      if (sent.has(txnId)) {
+      const copy = [...unmatched].find((event) =>
+        isSentCopy(event, held, key.accountId),
+      );
+      // One copy answers for one message: the same text may have been sent twice.
+      if (copy) unmatched.delete(copy);
+      if (copy || sent.has(txnId)) {
         this.drafts.releaseWaiting(draftKey, txnId);
         continue;
       }
@@ -298,6 +303,35 @@ class MatrixConversationTextSender implements ConversationTextSender {
       }
     }
   }
+}
+
+/**
+ * Whether `event` is `held` as the homeserver took it, though it names no transaction: a
+ * homeserver tells that only to the device that sent it, which a new sign-in is not.
+ */
+function isSentCopy(
+  event: MatrixEvent,
+  held: PendingMessage,
+  accountId: string,
+): boolean {
+  const { content, sentAt, replyTo } = held;
+  if (
+    !content ||
+    sentAt === undefined ||
+    event.getSender() !== accountId ||
+    event.getUnsigned().transaction_id ||
+    event.status !== null ||
+    event.getTs() < sentAt
+  ) {
+    return false;
+  }
+  const sent = event.getOriginalContent();
+  return (
+    event.replyEventId === replyTo &&
+    ['msgtype', 'body', 'formatted_body'].every(
+      (field) => sent[field] === content[field],
+    )
+  );
 }
 
 /** The content of a new message, as the composer sends it: slash commands, then markdown. */
