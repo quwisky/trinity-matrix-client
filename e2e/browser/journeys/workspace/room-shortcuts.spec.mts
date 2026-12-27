@@ -94,7 +94,7 @@ test.describe('Keyboard room switching', () => {
     await expect(active).toHaveText(new RegExp(b), { timeout: 10_000 });
     await page.keyboard.press("Control+'");
     await expect(active).toHaveText(new RegExp(a));
-    await page.keyboard.press("Control+Shift+'");
+    await page.keyboard.press('Control+Shift+Quote');
     await expect(active).toHaveText(new RegExp(b));
 
     // Alt+Shift+↓ jumps to the unread room, wherever it sits in the list. Done before the

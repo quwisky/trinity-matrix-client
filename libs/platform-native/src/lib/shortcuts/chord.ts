@@ -46,10 +46,36 @@ function keyOf(event: KeyboardEvent): string {
 /** Whether a keydown matches a chord (accel = Ctrl or Cmd; all modifiers and the key agree). */
 export function matchesEvent(chord: Chord, event: KeyboardEvent): boolean {
   return (
+    sameModifiers(chord, event) &&
+    chord.key.toLowerCase() === keyOf(event).toLowerCase()
+  );
+}
+
+/** What the key at the US apostrophe types where Ctrl/Cmd with it is another shortcut. */
+const LETTER_OR_HYPHEN = /^[a-zİı_-]$/i;
+
+/**
+ * Whether a keydown is an apostrophe chord pressed at that key's US position, or on the key
+ * that types `"` elsewhere. Shift changes the character the key reports, and other layouts
+ * print another one there.
+ */
+export function matchesQuotePosition(
+  chord: Chord,
+  event: KeyboardEvent,
+): boolean {
+  if (chord.key !== "'" || !sameModifiers(chord, event)) {
+    return false;
+  }
+  return event.code === 'Quote'
+    ? !LETTER_OR_HYPHEN.test(event.key)
+    : chord.shift && event.key === '"' && !event.code.startsWith('Digit');
+}
+
+function sameModifiers(chord: Chord, event: KeyboardEvent): boolean {
+  return (
     chord.accel === (event.ctrlKey || event.metaKey) &&
     chord.alt === event.altKey &&
-    chord.shift === event.shiftKey &&
-    chord.key.toLowerCase() === keyOf(event).toLowerCase()
+    chord.shift === event.shiftKey
   );
 }
 
@@ -82,6 +108,16 @@ export function sameChord(a: Chord, b: Chord): boolean {
     a.shift === b.shift &&
     a.key.toLowerCase() === b.key.toLowerCase()
   );
+}
+
+/**
+ * The chord with a shifted apostrophe named by its key: Shift+' is captured as `"` on a US
+ * keyboard and as `@` on a UK one.
+ */
+export function withQuoteKey(chord: Chord): Chord {
+  return chord.shift && /^["@]$/.test(chord.key)
+    ? { ...chord, key: "'" }
+    : chord;
 }
 
 /** Whether a chord carries any modifier — a rebind must, or it would fire while typing. */

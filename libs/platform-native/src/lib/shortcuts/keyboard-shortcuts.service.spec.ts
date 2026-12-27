@@ -71,6 +71,107 @@ describe('KeyboardShortcutsService', () => {
     expect(svc.resolve(keydown({ key: 'x', ctrlKey: true }))).toBeNull();
   });
 
+  describe('the apostrophe key', () => {
+    /** What Ctrl+Shift and the key right of `;` send on each layout. */
+    const forward = (key: string) =>
+      keydown({ key, code: 'Quote', ctrlKey: true, shiftKey: true });
+    const back = (key: string) =>
+      keydown({ key, code: 'Quote', ctrlKey: true });
+
+    it.each([
+      ['US', "'", '"'],
+      ['UK', "'", '@'],
+      ['German', 'ä', 'Ä'],
+      ['French', 'ù', '%'],
+    ])('hops back and forward on a %s keyboard', (_layout, plain, shifted) => {
+      const svc = build();
+      expect(svc.resolve(back(plain))).toEqual({ id: 'room.hop.back' });
+      expect(svc.resolve(forward(shifted))).toEqual({ id: 'room.hop.forward' });
+      expect(svc.resolve(keydown({ key: plain, code: 'Quote' }))).toBeNull();
+    });
+
+    it.each([
+      ['Dvorak', '-', '_'],
+      ['Neo', 'y', 'Y'],
+      ['BEPO', 'm', 'M'],
+      ['Turkish Q', 'i', 'İ'],
+      ['Turkish Q without a dot', 'ı', 'I'],
+    ])(
+      'leaves the key alone on a %s keyboard, where it types a letter or a hyphen',
+      (_layout, plain, shifted) => {
+        const svc = build();
+        expect(svc.resolve(back(plain))?.id).not.toBe('room.hop.back');
+        expect(svc.resolve(forward(shifted))).toBeNull();
+      },
+    );
+
+    it('hops back and forward where dead keys sit on that key', () => {
+      const svc = build();
+      expect(svc.resolve(back('Dead'))).toEqual({ id: 'room.hop.back' });
+      expect(svc.resolve(forward('Dead'))).toEqual({ id: 'room.hop.forward' });
+    });
+
+    it('hops back and forward with the key that types the quotes on Dvorak', () => {
+      const svc = build();
+      const quote = { code: 'KeyQ', ctrlKey: true };
+      expect(svc.resolve(keydown({ ...quote, key: "'" }))).toEqual({
+        id: 'room.hop.back',
+      });
+      expect(
+        svc.resolve(keydown({ ...quote, key: '"', shiftKey: true })),
+      ).toEqual({ id: 'room.hop.forward' });
+    });
+
+    it('does not take a digit key that types a double quote', () => {
+      expect(
+        build().resolve(
+          keydown({ key: '"', code: 'Digit2', ctrlKey: true, shiftKey: true }),
+        ),
+      ).toBeNull();
+    });
+
+    it('leaves the key to a shortcut someone saved on it', async () => {
+      get.mockResolvedValue({
+        value: JSON.stringify({
+          'format.bold': chord({ accel: true, shift: true, key: '"' }),
+          'format.italic': chord({ accel: true, key: 'ä' }),
+        }),
+      });
+      const svc = build();
+      await svc.init();
+
+      expect(svc.resolve(forward('"'))).toEqual({ id: 'format.bold' });
+      expect(svc.resolve(back('ä'))).toEqual({ id: 'format.italic' });
+    });
+
+    it('takes the chord from hop forward when it is captured for another shortcut', () => {
+      const svc = build();
+      expect(
+        svc.rebind(
+          'format.bold',
+          chord({ accel: true, shift: true, key: '"' }),
+        ),
+      ).toEqual({ ok: true, displaced: 'room.hop.forward' });
+    });
+  });
+
+  it('lets a saved binding win over a fixed desktop shortcut on the same keys', () => {
+    (globalThis as { trinityDesktop?: unknown }).trinityDesktop =
+      desktopBridgeFixture();
+    const svc = build();
+    svc.setOverrides({
+      'format.bold': chord({ accel: true, key: 'Tab' }),
+      'format.italic': chord({ accel: true, key: '3' }),
+    });
+
+    expect(svc.resolve(keydown({ key: 'Tab', ctrlKey: true }))).toEqual({
+      id: 'format.bold',
+    });
+    expect(
+      svc.resolve(keydown({ key: '3', code: 'Digit3', ctrlKey: true })),
+    ).toEqual({ id: 'format.italic' });
+  });
+
   it('gates the digit family and the Tab alias to the desktop shell', () => {
     const web = build();
     expect(
@@ -243,9 +344,8 @@ describe('KeyboardShortcutsService', () => {
   });
 
   it('refuses a chord the fixed digit family already claims', () => {
-    // `resolve` is first-hit-wins and the digit family sits ahead of the formatting
-    // shortcuts, so accepting this would show new key-caps for a chord that jumps rooms
-    // instead. The family matches accel + any digit and ignores shift.
+    // The family cannot be rebound, so losing a digit would leave no way to get it back.
+    // It matches accel + any digit and ignores shift.
     const svc = build();
 
     for (const attempt of [
