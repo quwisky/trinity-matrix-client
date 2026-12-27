@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { liveConsumers } from '@trinity/testing';
 import { TestBed } from '@angular/core/testing';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnToastService } from '@trinity/components/overlay';
@@ -503,6 +504,21 @@ describe('NotificationSessionService', () => {
         expect.objectContaining({ roomId: '!b:hs' }),
       );
     });
+  });
+
+  it('stops watching for a tap once it opened', () => {
+    const { restoring, tap } = setup();
+    restoring.set(new Set(['@me:hs']));
+    TestBed.tick();
+    const before = liveConsumers(restoring);
+
+    tap('!r:hs');
+    TestBed.tick();
+    expect(liveConsumers(restoring)).toBeGreaterThan(before);
+    restoring.set(new Set());
+    TestBed.tick();
+
+    expect(liveConsumers(restoring)).toBe(before);
   });
 
   describe('a tapped push that names no account to open it in', () => {

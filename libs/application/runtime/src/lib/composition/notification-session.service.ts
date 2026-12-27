@@ -1,12 +1,4 @@
-import {
-  Injectable,
-  Injector,
-  computed,
-  effect,
-  inject,
-  untracked,
-} from '@angular/core';
-import { toObservable } from '@angular/core/rxjs-interop';
+import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { TrnToastService } from '@trinity/components/overlay';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
@@ -31,6 +23,7 @@ import {
   WorkspaceNavigationService,
   type WorkspaceNavigationIntent,
 } from '@trinity/application/workspace';
+import { signalChanges } from '@trinity/util/ui';
 import {
   EMPTY,
   Observable,
@@ -377,10 +370,7 @@ export class NotificationSessionService {
   private when(condition: () => boolean): Observable<unknown> {
     return untracked(condition)
       ? of(null)
-      : toObservable(computed(condition), { injector: this.injector }).pipe(
-          filter(Boolean),
-          take(1),
-        );
+      : signalChanges(condition, this.injector).pipe(filter(Boolean), take(1));
   }
 
   /** A room this account is only invited to can't be opened; its invitation is in the room list. */
