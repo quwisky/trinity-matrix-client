@@ -42,12 +42,15 @@ public struct URLSessionMatrixPushAPI: MatrixPushAPI {
     /// A page of to-device messages is larger than any event, and the extension parses it
     /// inside its memory limit.
     private static let maxSyncBodyBytes = 1024 * 1024
-    /// The one sync a push makes. A constant, so no caller can add a `since`, which would
-    /// acknowledge the messages. `set_presence`: a sync without it marks the user online,
-    /// whatever they chose. The filter drops rooms, presence and account data:
-    /// `{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}`.
-    private static let syncPath =
-        "/_matrix/client/v3/sync?timeout=0&set_presence=offline&filter=%7B%22room%22%3A%7B%22rooms%22%3A%5B%5D%7D%2C%22presence%22%3A%7B%22types%22%3A%5B%5D%7D%2C%22account_data%22%3A%7B%22types%22%3A%5B%5D%7D%7D"
+    /// The one sync a push makes. No caller passes anything into it, so none can add a `since`,
+    /// which would acknowledge the messages. `set_presence`: a sync without it marks the user
+    /// online, whatever they chose. The filter drops rooms, presence and account data:
+    /// `{"room":{"rooms":[],"not_rooms":["!<UUID>:x"]},"presence":{"types":[]},"account_data":{"types":[]}}`.
+    /// Synapse repeats its answer to an identical sync for two minutes. The made-up room keeps this
+    /// one from ever being identical, so the answer holds a key that arrived since the last push.
+    private static var syncPath: String {
+        "/_matrix/client/v3/sync?timeout=0&set_presence=offline&filter=%7B%22room%22%3A%7B%22rooms%22%3A%5B%5D%2C%22not_rooms%22%3A%5B%22!\(UUID().uuidString)%3Ax%22%5D%7D%2C%22presence%22%3A%7B%22types%22%3A%5B%5D%7D%2C%22account_data%22%3A%7B%22types%22%3A%5B%5D%7D%7D"
+    }
     private let configuration: URLSessionConfiguration
 
     public init(configuration: URLSessionConfiguration = .ephemeral) {

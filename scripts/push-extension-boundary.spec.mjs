@@ -54,13 +54,14 @@ const allowedMatrixPath = '/_matrix/client/v3/rooms/';
 
 /**
  * The one sync: no `since`, so it acknowledges nothing; no long poll; no presence; and a filter
- * that leaves only to-device messages and the key counts. Any other spelling is refused.
+ * that leaves only to-device messages and the key counts. Its one variable part is the made-up
+ * room that keeps the homeserver from repeating an older answer. Any other spelling is refused.
  */
 const allowedSync =
   '/_matrix/client/v3/sync?timeout=0&set_presence=offline&filter=' +
   encodeURIComponent(
-    '{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}',
-  );
+    '{"room":{"rooms":[],"not_rooms":["!ROOM:x"]},"presence":{"types":[]},"account_data":{"types":[]}}',
+  ).replace('ROOM', () => '\\(UUID().uuidString)');
 
 /** Path segments of the endpoints that move crypto, sync or to-device state. */
 const forbiddenSegments = new Set([

@@ -30,9 +30,9 @@ class HttpMatrixApi : MatrixApi {
     override fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String? =
         name(get(account, "${room(roomId)}/state/m.room.name", deadline), "name")
 
-    // The query is a constant, so no caller can add a `since`, which would acknowledge the messages.
+    // No caller passes anything into the query, so none can add a `since`, which would acknowledge the messages.
     override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? =
-        (get(account, SYNC_PATH, deadline, MAX_SYNC_BODY_BYTES) as? PushEventRead.Event)?.json?.let {
+        (get(account, syncPath(pendingFilter()), deadline, MAX_SYNC_BODY_BYTES) as? PushEventRead.Event)?.json?.let {
             PendingToDevice(
                 it.optJSONObject("to_device")?.optJSONArray("events")?.toString() ?: "[]",
                 it.optJSONObject("device_one_time_keys_count")?.toString() ?: "{}",
@@ -122,14 +122,15 @@ class HttpMatrixApi : MatrixApi {
         /** A page of to-device messages is larger than any event or state read. */
         const val MAX_SYNC_BODY_BYTES = 2 * 1024 * 1024
 
-        /** Drops rooms, presence and account data: what is left is to-device and the key counts. */
-        const val FILTER = """{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}"""
-
         /**
          * Synapse repeats its answer to an identical sync for two minutes. A filter that leaves out
          * a room nobody has is never identical, so the answer is always the current one.
          */
         private fun unusedRoom() = "!${UUID.randomUUID()}:x"
+
+        /** Drops rooms, presence and account data: what is left is to-device and the key counts. */
+        private fun pendingFilter() =
+            """{"room":{"rooms":[],"not_rooms":["${unusedRoom()}"]},"presence":{"types":[]},"account_data":{"types":[]}}"""
 
         /** Only [roomIds], with one event each, so a homeserver that skips an empty room still lists them. */
         fun unreadFilter(roomIds: Set<String>): String {
@@ -149,8 +150,6 @@ class HttpMatrixApi : MatrixApi {
                 )
                 .toString()
         }
-
-        private val SYNC_PATH = syncPath(FILTER)
 
         // set_presence: a sync without it marks the user online, whatever they chose.
         private fun syncPath(filter: String) =

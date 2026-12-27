@@ -138,7 +138,17 @@ final class URLSessionMatrixPushAPITests: XCTestCase {
         XCTAssertEqual(query.map(\.name), ["timeout", "set_presence", "filter"])
         XCTAssertEqual(query[0].value, "0")
         XCTAssertEqual(query[1].value, "offline")
-        XCTAssertEqual(query[2].value, #"{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}"#)
+        let filter = query[2].value?.replacingOccurrences(of: "![0-9A-F-]{36}:x", with: "ROOM", options: .regularExpression)
+        XCTAssertEqual(filter, #"{"room":{"rooms":[],"not_rooms":["ROOM"]},"presence":{"types":[]},"account_data":{"types":[]}}"#)
+    }
+
+    func testEachPendingToDeviceReadDiffersSoNoCachedAnswerIsRepeated() async {
+        StubURLProtocol.reset { _ in .init(200, "{}") }
+
+        _ = await api().pendingToDevice(account: account, deadline: Date().addingTimeInterval(5))
+        _ = await api().pendingToDevice(account: account, deadline: Date().addingTimeInterval(5))
+
+        XCTAssertEqual(Set(StubURLProtocol.requests.map { $0.url?.query }).count, 2)
     }
 
     func testASyncWithoutToDeviceMessagesIsAnEmptyListAndAFailedOneIsNil() async {

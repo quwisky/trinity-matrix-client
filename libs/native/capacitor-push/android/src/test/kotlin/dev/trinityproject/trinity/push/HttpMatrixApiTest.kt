@@ -198,8 +198,19 @@ class HttpMatrixApiTest {
         assertEquals(setOf("timeout", "set_presence", "filter"), parameters.keys)
         assertEquals("0", parameters["timeout"])
         assertEquals("offline", parameters["set_presence"])
-        assertEquals(HttpMatrixApi.FILTER, URLDecoder.decode(parameters["filter"], Charsets.UTF_8.name()))
-        assertEquals("""{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}""", HttpMatrixApi.FILTER)
+        assertEquals(
+            """{"room":{"rooms":[],"not_rooms":["ROOM"]},"presence":{"types":[]},"account_data":{"types":[]}}""",
+            URLDecoder.decode(parameters["filter"], Charsets.UTF_8.name()).replace(Regex("![0-9a-f-]{36}:x"), "ROOM"),
+        )
+    }
+
+    @Test
+    fun eachPendingToDeviceReadDiffersSoNoCachedAnswerIsRepeated() {
+        respond(200, "{}")
+
+        repeat(2) { HttpMatrixApi().pendingToDevice(account(), Deadline.start()) }
+
+        assertEquals(2, queries.toSet().size)
     }
 
     @Test

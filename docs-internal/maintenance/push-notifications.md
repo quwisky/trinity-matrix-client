@@ -417,8 +417,11 @@ it lacks the key (`PushDecryption.read` reports `missingKey`: a `MegolmDecryptio
 `MissingRoomKey`, or 1, `UnknownMessageIndex`), the push makes one request with the account's token:
 `GET /_matrix/client/v3/sync` with the query `timeout=0`, `set_presence=offline` (a sync without it
 marks the user online) and
-`filter={"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}` (URL-encoded),
-and no `since` (`HttpMatrixApi.pendingToDevice`; the query is a constant, so no caller can add one).
+`filter={"room":{"rooms":[],"not_rooms":["!<random UUID>:x"]},"presence":{"types":[]},"account_data":{"types":[]}}`
+(URL-encoded), and no `since` (`HttpMatrixApi.pendingToDevice`; no caller passes anything into the
+query, so none can add one). Synapse repeats its answer to an identical sync for two minutes; the
+made-up room makes each request differ, so a second push in that time gets a key that has arrived
+since. iOS does the same.
 It gives the answer's `to_device.events` and `device_one_time_keys_count` to the machine as text it
 does not read (`PushDecryption.receiveToDevice`: one batch of `init`, `roomKeyRequestsEnabled` with
 `enabled: false` and `receiveSyncChanges`, with no changed devices) and reads the event once more
@@ -872,7 +875,8 @@ after each step.
   to-device messages; nothing pending means no second read; a failed `/sync` read or a batch the
   machine did not take stays "Encrypted message"; a key still missing afterwards is not tried
   again; no catch-up with less than 2 s left or under Always hide. `HttpMatrixApiTest`, the
-  `pendingToDevice…` cases: the URL has `timeout=0`, `set_presence=offline`, the filter above and no `since`; the events
+  `pendingToDevice…` cases: the URL has `timeout=0`, `set_presence=offline`, the filter above and no `since`, and two
+  reads never send the same query; the events
   and the key counts come back as text; an answer without events is empty; an error status, a body
   over 2 MiB or bad JSON is a failed read. `PushDecryptionTest`: `read` reports a missing key only
   for those two error codes; `receiveToDevice` passes the events to `receiveSyncChanges` as text,
