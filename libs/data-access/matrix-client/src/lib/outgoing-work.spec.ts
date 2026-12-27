@@ -10,6 +10,7 @@ import {
   createClient,
   type MatrixClient,
 } from 'matrix-js-sdk';
+import { KeptSendError, isWaitingToSend } from '@trinity/util/matrix';
 import { describe, expect, it, vi } from 'vitest';
 import {
   PAUSED_LOOP_EXIT_TIMEOUT_MS,
@@ -237,6 +238,100 @@ describe('resendWaitingEchoes', () => {
     await Promise.resolve();
 
     expect(fake.resendEvent).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('resending a message kept over a restart', () => {
+  type Page = { chunk: object[]; end?: string };
+  const OLD = { event_id: '$old' };
+  const OTHER = { event_id: '$other' };
+  const COPY = { event_id: '$sent', unsigned: { transaction_id: 'txn-1' } };
+
+  function kept(sentAt = Date.now() - 60_000) {
+    const event = waiting('kept');
+    event.setTxnId('txn-1');
+    event.error = new KeptSendError(sentAt, '$old') as never;
+    return event;
+  }
+
+  async function resent(event: MatrixEvent, history: () => Promise<Page>) {
+    const emit = vi.fn();
+    const fake = {
+      ...client([{ ...room('!r:hs', [event]), emit } as never], () =>
+        Promise.resolve(),
+      ),
+      createMessagesRequest: vi.fn(history),
+      cancelPendingEvent: vi.fn((echo: MatrixEvent) =>
+        echo.setStatus(EventStatus.CANCELLED),
+      ),
+    };
+    await run(fake);
+    return { ...fake, emit, sent: fake.resendEvent.mock.calls.length };
+  }
+  const pages = (...list: Page[]) => {
+    const left = [...list];
+    return () => Promise.resolve(left.shift() ?? { chunk: [OTHER], end: 'x' });
+  };
+
+  it.each([
+    ['back to the event before it', pages({ chunk: [OTHER, OLD], end: 'a' })],
+    [
+      'over several pages',
+      pages({ chunk: [OTHER], end: 'a' }, { chunk: [OLD], end: 'b' }),
+    ],
+    ["to the room's start", pages({ chunk: [OTHER] })],
+  ])('sends it when the history has no copy, read %s', async (_, history) => {
+    expect((await resent(kept(), history)).sent).toBe(1);
+  });
+
+  it('lets go of it when the history has a copy', async () => {
+    const event = kept();
+    const { sent } = await resent(event, pages({ chunk: [COPY, OLD] }));
+
+    expect(sent).toBe(0);
+    expect(event.status).toBe(EventStatus.CANCELLED);
+  });
+
+  it.each([
+    ['the history does not reach back far enough', kept, pages()],
+    [
+      'the history is refused',
+      kept,
+      () => Promise.reject(new MatrixError({ errcode: 'M_FORBIDDEN' }, 403)),
+    ],
+    [
+      'it is a day old',
+      () => kept(Date.now() - 24 * 60 * 60 * 1000),
+      pages({ chunk: [OLD] }),
+    ],
+  ])('leaves it to Retry when %s', async (_, make, history) => {
+    const event = make();
+    const { sent, emit } = await resent(event, history);
+
+    expect(sent).toBe(0);
+    expect(event.status).toBe(EventStatus.NOT_SENT);
+    expect(isWaitingToSend(event)).toBe(false);
+    expect(emit).toHaveBeenCalledOnce();
+  });
+
+  it('keeps it waiting while the homeserver cannot be asked', async () => {
+    const event = kept();
+    const { sent } = await resent(event, () =>
+      Promise.reject(new ConnectionError('offline')),
+    );
+
+    expect(sent).toBe(0);
+    expect(isWaitingToSend(event)).toBe(true);
+  });
+
+  it('does not send one deleted while the homeserver was asked', async () => {
+    const event = kept();
+    const { sent } = await resent(event, () => {
+      event.setStatus(EventStatus.CANCELLED);
+      return Promise.resolve({ chunk: [OLD] });
+    });
+
+    expect(sent).toBe(0);
   });
 });
 

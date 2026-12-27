@@ -33,6 +33,7 @@ import {
 import {
   ConversationRuntime,
   LiveTimelineTrimmer,
+  WaitingMessages,
 } from '@trinity/data-access/timeline';
 import {
   AppLockService,
@@ -72,6 +73,7 @@ import {
 import { MockProvider, ngMocks } from 'ng-mocks';
 import {
   EMPTY,
+  NEVER,
   Observable,
   Subject,
   type Subscription,
@@ -245,6 +247,7 @@ function setup({
         runPendingNotice: () => EMPTY,
       }),
       MockProvider(LiveTimelineTrimmer, { run: () => timelineTrim }),
+      MockProvider(WaitingMessages, { run: () => NEVER }),
       MockProvider(HostUpdatesService, { check: hostUpdateCheck }),
       MockProvider(TrnSurfaceService, {
         openState: dialogOpen,

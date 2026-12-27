@@ -1,10 +1,13 @@
 import {
+  KeptSendError,
+  isRecentSend,
   isTemporarySendError,
   isWaitingToSend,
   resendAtEnd,
   stripReplyFallbackText,
 } from '@trinity/util/matrix';
 import {
+  Direction,
   EventStatus,
   EventType,
   MsgType,
@@ -298,7 +301,9 @@ export function waitingEchoCount(client: MatrixClient): number {
  * before its turn, so a manual Retry or Cancel that got there first is never doubled, and
  * nothing more is sent once `live` turns false. Failing for now again, a room stops there
  * and the rest wait for the next pass, keeping their order; an echo the server refuses becomes a manual
- * failure and the next one goes. Resolves whether a room stopped.
+ * failure and the next one goes. One kept over a restart goes only when the homeserver shows
+ * that it has no copy; when that cannot be told, it becomes a manual failure too. Resolves
+ * whether a room stopped.
  */
 export async function resendWaitingEchoes(
   client: MatrixClient,
@@ -311,17 +316,85 @@ export async function resendWaitingEchoes(
         if (!live()) return;
         if (!isWaitingToSend(event)) continue;
         try {
+          if (event.error instanceof KeptSendError) {
+            const arrived = await hasArrived(client, room, event, event.error);
+            if (!live()) return;
+            if (!isWaitingToSend(event)) continue;
+            if (arrived) {
+              client.cancelPendingEvent(event);
+              continue;
+            }
+            if (arrived === null) {
+              failForGood(event, room);
+              continue;
+            }
+          }
           await resendAtEnd(client, event, room);
         } catch (error: unknown) {
           if (isTemporarySendError(error)) {
             stopped = true;
             return;
           }
+          // The homeserver would not show the room's history, so the message was not tried.
+          if (event.error instanceof KeptSendError) failForGood(event, room);
         }
       }
     }),
   );
   return stopped;
+}
+
+type HistoryPage = Awaited<ReturnType<MatrixClient['createMessagesRequest']>>;
+
+/** Pages of {@link HISTORY_PAGE} events read back at most. */
+const HISTORY_PAGES = 5;
+const HISTORY_PAGE = 100;
+
+/**
+ * Whether the homeserver has `event`, kept over a restart: its history, back to the newest event
+ * from before the message was sent or to the room's start, holds the message's txn id or does
+ * not. Null when the message is too old to go out by itself, or that event was not reached. The
+ * txn id alone is not enough: a homeserver de-duplicates it only for a while.
+ */
+async function hasArrived(
+  client: MatrixClient,
+  room: Room,
+  event: MatrixEvent,
+  { sentAt, after }: KeptSendError,
+): Promise<boolean | null> {
+  if (!isRecentSend(sentAt)) return null;
+  const txnId = event.getTxnId();
+  let from: string | null = null;
+  // shortcut: reads the newest 500 events, upgrade if busy rooms leave messages to Retry.
+  for (let page = 0; page < HISTORY_PAGES; page++) {
+    const { chunk, end }: HistoryPage = await client.createMessagesRequest(
+      room.roomId,
+      from,
+      HISTORY_PAGE,
+      Direction.Backward,
+    );
+    for (const found of chunk) {
+      if (found.unsigned?.transaction_id === txnId) return true;
+      if (found.event_id === after) return false;
+    }
+    if (!end) return false;
+    from = end;
+  }
+  return null;
+}
+
+/** Leave a waiting echo to a manual Retry. */
+function failForGood(event: MatrixEvent, room: Room): void {
+  event.error = null;
+  event.setStatus(EventStatus.NOT_SENT);
+  // The SDK announces only a change of status, and the count of waiting messages listens to it.
+  room.emit(
+    RoomEvent.LocalEchoUpdated,
+    event,
+    room,
+    event.getId(),
+    EventStatus.NOT_SENT,
+  );
 }
 
 /**

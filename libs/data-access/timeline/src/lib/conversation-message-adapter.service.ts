@@ -229,7 +229,10 @@ class MatrixConversationMessageAdapter implements ConversationMessageAdapter {
                     this.drafts,
                     conversationDraftKey(request.key),
                     event,
-                    {
+                    // Kept as first sent: a restart asks whether that send arrived.
+                    this.drafts
+                      .pendingMessages(conversationDraftKey(request.key))
+                      .get(event.getTxnId() ?? '') ?? {
                       body: text,
                       content: event.getContent(),
                       ...(mentions.length > 0 ? { mentions } : {}),

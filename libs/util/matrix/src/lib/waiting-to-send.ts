@@ -16,6 +16,31 @@ const RESENDABLE: ReadonlySet<unknown> = new Set([
   MsgType.Notice,
 ]);
 
+/** How long after it was written a message kept over a restart may still go out by itself. */
+const KEPT_SEND_LIMIT_MS = 24 * 60 * 60 * 1000;
+
+/** Whether a message written at `sentAt` may still go out by itself after a restart. */
+export function isRecentSend(sentAt: number): boolean {
+  const age = Date.now() - sentAt;
+  // Below zero the clock was changed, so the age is not known.
+  return age >= 0 && age < KEPT_SEND_LIMIT_MS;
+}
+
+/**
+ * Why a message kept over a restart is unsent: its last send failed only for now. The homeserver
+ * may still have taken that send, so it is asked before the message goes out again.
+ */
+export class KeptSendError extends ConnectionError {
+  constructor(
+    /** When the message was written, by this device's clock. */
+    readonly sentAt: number,
+    /** The newest event the room had then: a send that arrived is newer. */
+    readonly after: string,
+  ) {
+    super('The message was not sent before Trinity restarted.');
+  }
+}
+
 /** Not a 500, which the message itself may cause each time, nor what a server never supports. */
 const isUnavailable = (status: number): boolean =>
   status > 500 && status !== 501 && status !== 505;

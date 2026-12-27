@@ -144,10 +144,10 @@ in the developer guide.
 In a browser, Trinity runs in one tab at a time so your encrypted messages stay readable. If you
 open it in another tab, that tab shows "Trinity is open in another tab". Choose **Use here** to
 move Trinity to it, or close the first tab and the waiting tab starts by itself. A message that
-is still sending gets up to five seconds to finish before Trinity moves; if it hasn't reached
-your server by then, its text goes back into the message box of its room or thread in the new
-tab, ready to send again. A file that was still uploading isn't sent, so attach it again:
-the text you sent with it is back in the message box.
+is still sending gets up to five seconds to finish before Trinity moves. If it hasn't reached
+your server by then, a room message is shown in the new tab as waiting to send or as failed with
+**Retry**, and a thread reply goes back into the thread's message box. A file that was still
+uploading isn't sent, so attach it again: the text you sent with it is back in the message box.
 Trinity doesn't move while the first tab is setting up encryption or shows a new recovery key:
 save the key there, then choose **Try again**.
 
@@ -636,6 +636,13 @@ cannot read it, and people who leave before it is sent may still hold its key.
 A message scheduled before a room was encrypted is still sent as plain text after encryption
 is turned on. The list marks it **Will be sent unencrypted**: edit and save it, or cancel it and
 schedule it again.
+
+## Messages waiting to send {#waiting-to-send}
+
+A message you send without a connection shows "Waiting to send" and goes out by itself when you
+are back online, also after you restart Trinity. After a restart, Trinity leaves it as failed with
+**Retry** if it is more than a day old or if Trinity can't tell whether your server already has it.
+A thread reply goes back into the thread's message box instead.
 
 ## Export a conversation to a file {#export-conversation}
 

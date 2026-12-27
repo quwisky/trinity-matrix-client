@@ -46,6 +46,12 @@ export interface PendingMessage {
   readonly body: string;
   /** When it was sent, by this device's clock. */
   readonly sentAt?: number;
+  /** The device whose txn id it has. */
+  readonly deviceId?: string;
+  /** The newest event its room had when it was sent. */
+  readonly after?: string;
+  /** Its last send failed only for now, so it may go out by itself. */
+  readonly waiting?: boolean;
   readonly content?: Record<string, unknown>;
   readonly replyTo?: string;
   readonly mentions?: readonly DraftMention[];
@@ -280,6 +286,39 @@ export class DraftStoreService implements OnDestroy {
     // Written now, with the draft it just left: a reload inside the debounce would otherwise lose
     // the message, or bring its text back in the box.
     void this.flush();
+  }
+
+  /** Whether a message still held for a conversation failed only for now. */
+  markWaiting(key: string, txnId: string, waiting: boolean): void {
+    const record = this.record(PENDING, key);
+    const held = record.get(txnId);
+    // Gone once its account was removed: nothing may be stored again.
+    if (!held || typeof held === 'string') return;
+    if ((held.waiting ?? false) === waiting) return;
+    record.set(txnId, { ...held, waiting });
+    this.writeRecord(PENDING, key, record);
+    void this.flush();
+  }
+
+  /** The rooms holding a message `deviceId` of `accountId` may still send by itself. */
+  waitingRooms(accountId: string, deviceId: string | null): string[] {
+    const prefix = PENDING + CONVERSATION;
+    return [...this.drafts.keys()].flatMap((recordKey) => {
+      if (
+        !recordKey.startsWith(prefix) ||
+        accountOfKey(recordKey) !== accountId
+      ) {
+        return [];
+      }
+      const held = this.pendingMessages(recordKey.slice(PENDING.length));
+      const waits = [...held.values()].some(
+        (message) => message.waiting && message.deviceId === deviceId,
+      );
+      const [, roomId] = JSON.parse(
+        recordKey.slice(prefix.length),
+      ) as unknown[];
+      return waits && typeof roomId === 'string' ? [roomId] : [];
+    });
   }
 
   /** The message went out, was cancelled or was deleted: forget it. */

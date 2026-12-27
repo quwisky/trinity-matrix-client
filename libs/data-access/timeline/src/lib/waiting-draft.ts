@@ -5,7 +5,10 @@ import type {
   PendingMessage,
 } from '@trinity/platform-native';
 
-type HoldStore = Pick<DraftStoreService, 'holdWaiting' | 'releaseWaiting'>;
+type HoldStore = Pick<
+  DraftStoreService,
+  'holdWaiting' | 'markWaiting' | 'releaseWaiting'
+>;
 
 /** The echo is on the server (`null` once its remote echo arrived) or gone for good. */
 const SETTLED: ReadonlySet<EventStatus | null> = new Set([
@@ -16,7 +19,8 @@ const SETTLED: ReadonlySet<EventStatus | null> = new Set([
 
 /**
  * Keep `held` in the saved drafts under the echo's txn id until the echo is on the server or
- * cancelled. A failed echo stays held, so a reload, which drops the echo, can show it again.
+ * cancelled. A failed echo stays held, so a reload, which drops the echo, can show it again, and
+ * send it again if it failed only for now.
  */
 export function holdUntilSettled(
   drafts: HoldStore,
@@ -28,6 +32,9 @@ export function holdUntilSettled(
   if (!txnId) return;
   drafts.holdWaiting(draftKey, txnId, held);
   const onStatus = (): void => {
+    if (echo.status === EventStatus.NOT_SENT) {
+      drafts.markWaiting(draftKey, txnId, isWaitingToSend(echo));
+    }
     if (!SETTLED.has(echo.status)) return;
     echo.off(MatrixEventEvent.Status, onStatus);
     drafts.releaseWaiting(draftKey, txnId);

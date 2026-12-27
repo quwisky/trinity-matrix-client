@@ -27,7 +27,10 @@ import {
   TrustUsersService,
   TrustVerificationRequestsService,
 } from '@trinity/data-access/trust';
-import { LiveTimelineTrimmer } from '@trinity/data-access/timeline';
+import {
+  LiveTimelineTrimmer,
+  WaitingMessages,
+} from '@trinity/data-access/timeline';
 import { HostLifecycleService } from '@trinity/runtime/host';
 import {
   EMPTY,
@@ -70,6 +73,7 @@ export class TrinityApplicationSessionAdapter {
   private readonly backgroundSync = inject(BackgroundSync);
   private readonly hiddenAnimations = inject(HiddenWindowAnimations);
   private readonly timelineTrimmer = inject(LiveTimelineTrimmer);
+  private readonly waitingMessages = inject(WaitingMessages);
   private readonly hostHealth = inject(HostSessionHealthService);
   private readonly navigationFocus = inject(NavigationFocusService);
   private readonly routedSurfaces = inject(WorkspaceRoutedSurfaceAdapter);
@@ -259,6 +263,7 @@ export class TrinityApplicationSessionAdapter {
       this.backgroundSync.run(),
       this.hiddenAnimations.run(),
       this.timelineTrimmer.run(),
+      this.waitingMessages.run(),
     );
   }
 

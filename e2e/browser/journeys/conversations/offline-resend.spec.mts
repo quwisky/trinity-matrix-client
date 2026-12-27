@@ -133,6 +133,43 @@ test.describe('Offline resend', () => {
     await expect(sent).toHaveCount(1);
   });
 
+  test('messages waiting to send go out once, in order, after a reload', async ({
+    page,
+    request,
+  }) => {
+    const runId = `${testResourceId('run')}w`;
+    const room = await seed(request, session.hs as string, runId);
+    const texts = [`first ${runId}`, `second ${runId}`];
+    const sendRoute = '**/_matrix/client/v3/rooms/*/send/**';
+
+    await login(page, room.reader);
+    await openNamedRoom(page, room.roomName);
+    // Only sends fail: a page that is offline could not reload.
+    await page.route(sendRoute, (route) => route.abort());
+    for (const text of texts) {
+      await sendComposerLines(page, [text]);
+      await expect(
+        page.locator('.msg', { hasText: text }).getByText('Waiting to send'),
+      ).toBeVisible({ timeout: 30_000 });
+    }
+
+    await page.reload();
+    await expect(
+      page.getByTestId('shell-status-bar').filter({
+        hasText: '2 messages waiting to send',
+      }),
+    ).toBeVisible({ timeout: 30_000 });
+    expect(await room.bodies()).toEqual([]);
+    await page.unroute(sendRoute);
+
+    await expect.poll(room.bodies, { timeout: 90_000 }).toEqual(texts);
+    await expect(
+      page
+        .getByTestId('shell-status-bar')
+        .filter({ hasText: /waiting to send/ }),
+    ).toHaveCount(0);
+  });
+
   test('a refused message stays out of the box and survives a reload, then Retry sends it once, Delete asks first and Edit takes it back', async ({
     page,
     request,

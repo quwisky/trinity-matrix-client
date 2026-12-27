@@ -19,7 +19,11 @@ function offlineEcho(): MatrixEvent {
 }
 
 function drafts() {
-  return { holdWaiting: vi.fn(), releaseWaiting: vi.fn() };
+  return {
+    holdWaiting: vi.fn(),
+    markWaiting: vi.fn(),
+    releaseWaiting: vi.fn(),
+  };
 }
 
 describe('keepWhileWaiting', () => {

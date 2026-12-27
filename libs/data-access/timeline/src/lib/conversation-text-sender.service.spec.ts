@@ -11,6 +11,7 @@ import {
   type IEvent,
 } from 'matrix-js-sdk';
 import { DraftStoreService } from '@trinity/platform-native';
+import { isWaitingToSend } from '@trinity/util/matrix';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { CONVERSATION_TEXT_SENDER } from './conversation-text-sender.service';
 import { conversationDraftKey } from './conversation-draft-key';
@@ -104,6 +105,7 @@ function setup({
   };
   const client = {
     getUserId: vi.fn(() => accountId),
+    getDeviceId: () => 'DEVICE',
     getRoom: vi.fn(() => room),
     makeTxnId: vi.fn(() => 'txn-1'),
     cancelPendingEvent: vi.fn(() => {
@@ -138,7 +140,11 @@ function setup({
             : Promise.resolve({ event_id: '$event' }),
     ),
   };
-  const drafts = { holdWaiting: vi.fn(), releaseWaiting: vi.fn() };
+  const drafts = {
+    holdWaiting: vi.fn(),
+    markWaiting: vi.fn(),
+    releaseWaiting: vi.fn(),
+  };
   TestBed.configureTestingModule({
     providers: [
       { provide: DraftStoreService, useValue: drafts },
@@ -794,6 +800,7 @@ describe('a sent message, kept by its txn id until the homeserver has it', () =>
     };
     const client = {
       getUserId: () => accountId,
+      getDeviceId: () => 'DEVICE',
       getRoom: () => room,
       makeTxnId: () => `txn-${++next}`,
       // A reply target the room does not hold stays loading.
@@ -871,7 +878,10 @@ describe('a sent message, kept by its txn id until the homeserver has it', () =>
       .keys(),
   ];
 
-  afterEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   it('lets each of two sends go by its own id when they settle out of order', async () => {
     const sdk = sdkRoom(KEY.accountId);
@@ -956,6 +966,80 @@ describe('a sent message, kept by its txn id until the homeserver has it', () =>
     expect(held(after.store)).toEqual(['txn-1']);
     echo.setStatus(EventStatus.SENT);
     expect(held(after.store)).toEqual([]);
+  });
+
+  describe('after a restart, for a message that failed while offline', () => {
+    const newest = new MatrixEvent({ event_id: '$newest', type: 'm.test' });
+
+    async function restarted(
+      failure: Error = new ConnectionError('offline'),
+      live = [newest],
+    ) {
+      const sdk = sdkRoom(KEY.accountId);
+      sdk.live.push(...live);
+      const { sender, store } = await setup({ [KEY.accountId]: sdk });
+      const outcome = firstValueFrom(
+        sender.send({ key: KEY, body: 'hello', ...MESSAGE }).outcome,
+      );
+      sdk.settle.get('txn-1')?.fail(failure);
+      await outcome;
+      const after = await reload(store);
+      const restore = () => {
+        after.sender.restore?.(KEY);
+        return after.fresh.room.addPendingEvent.mock.calls[0][0];
+      };
+      return { ...after, restore };
+    }
+    const rooms = (store: DraftStoreService) =>
+      store.waitingRooms(KEY.accountId, 'DEVICE');
+
+    it('shows it as waiting again, and names its room', async () => {
+      const { store, restore } = await restarted();
+      expect(rooms(store)).toEqual([KEY.roomId]);
+
+      const echo = restore();
+
+      expect(isWaitingToSend(echo)).toBe(true);
+      expect(echo.error).toMatchObject({ after: '$newest' });
+    });
+
+    it('leaves one the server refused to Retry', async () => {
+      const { store, restore } = await restarted(
+        new MatrixError({ errcode: 'M_FORBIDDEN' }, 403),
+      );
+      expect(rooms(store)).toEqual([]);
+      expect(isWaitingToSend(restore())).toBe(false);
+    });
+
+    it('leaves it to Retry when nothing tells where the room stood', async () => {
+      const { restore } = await restarted(undefined, []);
+      expect(isWaitingToSend(restore())).toBe(false);
+    });
+
+    it('leaves it to Retry a day after it was written', async () => {
+      const { restore } = await restarted();
+      const now = Date.now();
+      vi.spyOn(Date, 'now').mockReturnValue(now + 24 * 60 * 60 * 1000);
+      expect(isWaitingToSend(restore())).toBe(false);
+    });
+
+    it('leaves it to Retry on another device', async () => {
+      const { fresh, store, restore } = await restarted();
+      fresh.client.getDeviceId = () => 'NEW';
+      expect(store.waitingRooms(KEY.accountId, 'NEW')).toEqual([]);
+      expect(isWaitingToSend(restore())).toBe(false);
+    });
+
+    it('stores nothing again when it fails after its account was removed', async () => {
+      const { store, restore } = await restarted();
+      const echo = restore();
+      store.clearAccount(KEY.accountId);
+
+      echo.error = new MatrixError({ errcode: 'M_UNKNOWN_TOKEN' }, 401);
+      echo.setStatus(EventStatus.NOT_SENT);
+
+      expect(held(store)).toEqual([]);
+    });
   });
 
   it('lets go of a held message the timeline already shows as sent', async () => {
