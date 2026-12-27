@@ -75,6 +75,7 @@
       [accountId]="accountId()"
       [roomId]="roomId()"
       [threadId]="rootEventId()"
+      (listGone)="threadComposer.focus()"
     />
     <trn-message-composer
       #threadComposer

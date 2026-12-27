@@ -208,6 +208,45 @@ describe('sendMediaBatch', () => {
     ]);
   });
 
+  it.each([
+    ['one file is uploading', 1, 'uploading', [[false]]],
+    ['the event of one file is being sent', 1, 'sending', [[true]]],
+    ['an event of several files is being sent', 2, 'sending', [[false]]],
+  ] as const)(
+    'says whether the caption is on its way when stopped while %s',
+    (_l, count, phase, calls) => {
+      const transfer = new Subject<MediaTransferEvent>();
+      const onStopped = vi.fn();
+      const batch = sendMediaBatch(
+        ['a.png', 'b.png'].slice(0, count).map(item),
+        'caption',
+        (_file, _caption, progress) => sendViaCapability(transfer, progress),
+        () => undefined,
+        onStopped,
+      ).subscribe();
+      transfer.next({ kind: 'progress', phase, fraction: 0.5 });
+      expect(onStopped).not.toHaveBeenCalled();
+
+      batch.unsubscribe();
+
+      expect(onStopped.mock.calls).toEqual(calls);
+    },
+  );
+
+  it('is not stopped when it settles', async () => {
+    const onStopped = vi.fn();
+    await firstValueFrom(
+      sendMediaBatch(
+        [item('a.png')],
+        '',
+        () => of(undefined),
+        () => undefined,
+        onStopped,
+      ),
+    );
+    expect(onStopped).not.toHaveBeenCalled();
+  });
+
   it('never rejects, whatever the sender does', async () => {
     const send = vi.fn(() =>
       throwError(() => new Error('everything is broken')),

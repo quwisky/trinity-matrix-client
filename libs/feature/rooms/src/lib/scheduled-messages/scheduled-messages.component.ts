@@ -2,11 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  type ElementRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
   input,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -39,6 +42,9 @@ import { ScheduleMessageService } from './schedule-message.service';
 /** How long after a failed read of the list it is read again; doubles with each retry. */
 const RETRY_MS = 5000;
 const RETRIES = 3;
+/** How long after a message was due the list is read; doubles while the message stays in it. */
+const OVERDUE_MS = 1000;
+const MAX_OVERDUE_MS = 30_000;
 /** The longest `setTimeout` takes before it fires at once. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 let nextList = 0;
@@ -62,6 +68,9 @@ export class ScheduledMessagesComponent {
   private readonly scheduleDialog = inject(ScheduleMessageService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly host =
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly translate = injectRoomsTranslate();
   protected readonly fmt = inject(DateTimeFormatService);
 
@@ -69,6 +78,11 @@ export class ScheduledMessagesComponent {
   readonly roomId = input<string | null>(null);
   /** Set by a thread's composer: only that thread's messages are listed. */
   readonly threadId = input<string | null>(null);
+  /**
+   * The last message went after Send now or Cancel, and the focused button with it: the host
+   * gives focus to the composer.
+   */
+  readonly listGone = output<void>();
   /** The room's list and a thread's can be open side by side, with the same message in both. */
   protected readonly idPrefix = `scheduled-${nextList++}-`;
 
@@ -89,6 +103,8 @@ export class ScheduledMessagesComponent {
   private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
   /** Every reason to read the list; a newer one, or another room, drops the read under way. */
   private readonly reads = new Subject<ConversationKey>();
+  /** The message found overdue last, and how long that read was waited for. */
+  private overdue: { delayId: string; waitMs: number } | null = null;
   /** The message a send-now or cancel is running for. */
   protected readonly busy = signal<string | null>(null);
 
@@ -123,10 +139,26 @@ export class ScheduledMessagesComponent {
       if (!key || !next) return;
       const timer = setTimeout(
         () => this.refresh(key),
-        Math.min(Math.max(next.sendAt - Date.now(), 0) + 1000, MAX_TIMEOUT_MS),
+        Math.min(this.untilSent(next), MAX_TIMEOUT_MS),
       );
       onCleanup(() => clearTimeout(timer));
     });
+  }
+
+  /**
+   * How long until `message` is likely sent. `sendAt` is the homeserver's time: by a clock that
+   * runs ahead of it, a message is overdue for as long as the two differ.
+   */
+  private untilSent(message: ScheduledMessage): number {
+    const { delayId, sendAt } = message;
+    const dueIn = sendAt - Date.now();
+    if (dueIn > 0) return dueIn + OVERDUE_MS;
+    const waitMs =
+      this.overdue?.delayId === delayId
+        ? Math.min(this.overdue.waitMs * 2, MAX_OVERDUE_MS)
+        : OVERDUE_MS;
+    this.overdue = { delayId, waitMs };
+    return waitMs;
   }
 
   protected sendNow(message: ScheduledMessage): void {
@@ -175,6 +207,7 @@ export class ScheduledMessagesComponent {
     const key = this.key();
     if (!key || this.busy()) return;
     this.busy.set(message.delayId);
+    const hadFocus = this.host.contains(document.activeElement);
     action(key)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((done) => {
@@ -184,7 +217,20 @@ export class ScheduledMessagesComponent {
             variant: 'danger',
           });
         }
+        if (hadFocus) {
+          afterNextRender(() => this.restoreFocus(), {
+            injector: this.injector,
+          });
+        }
       });
+  }
+
+  /** The pressed button left with its row: without this the next Tab starts at the page's top. */
+  private restoreFocus(): void {
+    if (document.activeElement !== document.body) return;
+    const toggle = this.toggle();
+    if (toggle) toggle.nativeElement.focus();
+    else this.listGone.emit();
   }
 
   private refresh(key: ConversationKey): void {

@@ -141,8 +141,13 @@
 }
 
 @if (composerEnabled()) {
-  <trn-scheduled-messages [accountId]="accountId()" [roomId]="roomId()" />
+  <trn-scheduled-messages
+    [accountId]="accountId()"
+    [roomId]="roomId()"
+    (listGone)="composer.focus()"
+  />
   <trn-message-composer
+    #composer
     [accountId]="accountId()"
     [roomId]="roomId()"
     [roomName]="roomName()"

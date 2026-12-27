@@ -1603,6 +1603,22 @@ describe('ThreadViewComponent members', () => {
     expect(cmp.uploadProgress()).toBeNull();
   });
 
+  it('tells the batch when closing the thread stops it', async () => {
+    const { fixture, sendMediaToThread } = await build();
+    sendMediaToThread.mockReturnValue(new Subject<MediaTransferEvent>());
+    const onStopped = vi.fn();
+    fixture.componentInstance.onSendMedia({
+      items: [{ id: 'a', file: new File(['x'], 'a.png'), media: staged('a') }],
+      caption: 'holiday',
+      onOutcomes: () => undefined,
+      onStopped,
+    });
+
+    fixture.destroy();
+
+    expect(onStopped).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
   it('ignores stale progress and cleanup from an older thread batch', async () => {
     const { fixture, sendMediaToThread } = await build();
     const cmp = fixture.componentInstance;

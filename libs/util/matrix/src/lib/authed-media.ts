@@ -3,6 +3,7 @@ import {
   Observable,
   catchError,
   defer,
+  finalize,
   from,
   of,
   switchMap,
@@ -112,7 +113,8 @@ async function replacementToken(
  * the client has another one.
  *
  * Every request is built inside a `defer`, so {@link retryTransient} genuinely re-issues it:
- * an eager `fetch()` promise would be replayed, not re-sent, on each retry.
+ * an eager `fetch()` promise would be replayed, not re-sent, on each retry. Unsubscribing
+ * stops the request, also while its body is arriving.
  */
 export function fetchMediaBytes(
   client: MatrixClient,
@@ -122,14 +124,17 @@ export function fetchMediaBytes(
 ): Observable<ArrayBuffer> {
   const useAuthedEndpoint = authed && !!client.getAccessToken();
 
-  const send = (token: string | null): Observable<Response> =>
+  const send = (
+    token: string | null,
+    signal: AbortSignal,
+  ): Observable<Response> =>
     defer(() => {
       const url = mediaHttpUrl(client, mxc, resize, !!token);
       return from(
-        fetch(
-          url,
-          token ? { headers: { Authorization: `Bearer ${token}` } } : {},
-        ),
+        fetch(url, {
+          signal,
+          ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+        }),
       ).pipe(
         // A rejected `fetch` is a network-level failure (offline, DNS/TLS, CORS), not a
         // server answer; without the re-tag a brief offline blip is terminal.
@@ -137,38 +142,45 @@ export function fetchMediaBytes(
       );
     });
 
-  const sendAuthed = (): Observable<Response> =>
+  const sendAuthed = (signal: AbortSignal): Observable<Response> =>
     defer(() => {
       const token = client.getAccessToken();
-      return send(token).pipe(
+      return send(token, signal).pipe(
         switchMap((res) =>
           res.status === 401 && token
             ? from(replacementToken(client, token)).pipe(
-                switchMap((next) => (next ? send(next) : of(res))),
+                switchMap((next) => (next ? send(next, signal) : of(res))),
               )
             : of(res),
         ),
       );
     });
 
-  return (useAuthedEndpoint ? sendAuthed() : send(null)).pipe(
-    switchMap((res) =>
-      !res.ok && useAuthedEndpoint && isUnsupportedEndpoint(res.status)
-        ? send(null)
-        : of(res),
-    ),
-    switchMap((res) =>
-      res.ok
-        ? // Reading the body can fail after the headers arrived (connection dropped), with a
-          // bare TypeError like a rejected `fetch`; re-tag it the same way.
-          from(res.arrayBuffer()).pipe(catchError(asConnectionError))
-        : // An HTTPError carries the status so retryTransient recognises a transient
-          // 503/5xx/429 (a plain Error would be terminal).
-          throwError(
-            () =>
-              new HTTPError(`Media fetch failed (${res.status})`, res.status),
-          ),
-    ),
+  const attempt = (signal: AbortSignal): Observable<ArrayBuffer> =>
+    (useAuthedEndpoint ? sendAuthed(signal) : send(null, signal)).pipe(
+      switchMap((res) =>
+        !res.ok && useAuthedEndpoint && isUnsupportedEndpoint(res.status)
+          ? send(null, signal)
+          : of(res),
+      ),
+      switchMap((res) =>
+        res.ok
+          ? // Reading the body can fail after the headers arrived (connection dropped), with a
+            // bare TypeError like a rejected `fetch`; re-tag it the same way.
+            from(res.arrayBuffer()).pipe(catchError(asConnectionError))
+          : // An HTTPError carries the status so retryTransient recognises a transient
+            // 503/5xx/429 (a plain Error would be terminal).
+            throwError(
+              () =>
+                new HTTPError(`Media fetch failed (${res.status})`, res.status),
+            ),
+      ),
+    );
+
+  return defer(() => {
+    const request = new AbortController();
+    return attempt(request.signal).pipe(finalize(() => request.abort()));
+  }).pipe(
     // Retry a flaky homeserver before the callers' catchError renders the placeholder.
     retryTransient(),
   );

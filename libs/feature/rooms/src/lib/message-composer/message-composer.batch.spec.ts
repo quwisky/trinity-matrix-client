@@ -10,8 +10,11 @@ import {
 } from './message-composer.spec-harness';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { ConversationRuntime } from '@trinity/data-access/timeline';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ConversationRuntime,
+  conversationDraftKey,
+} from '@trinity/data-access/timeline';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { MockProvider } from 'ng-mocks';
 import { DraftStoreService } from '@trinity/platform-native';
@@ -461,6 +464,90 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
     ]);
 
     expect(cmp.text()).toBe('second thoughts\n\nfirst caption');
+  });
+
+  describe('a caption whose files are still going up', () => {
+    async function uploading(conversationDraft: boolean, files = ['one.png']) {
+      const { fixture } = await renderComposer({
+        accountId: '@me:hs',
+        roomId: '!r:hs',
+        conversationDraft,
+      });
+      const cmp = fixture.componentInstance;
+      vi.spyOn(
+        TestBed.inject(MatrixClientService),
+        'keepsDraftsOf',
+      ).mockReturnValue(true);
+      const release = vi.fn();
+      const hold = vi
+        .spyOn(TestBed.inject(DraftStoreService), 'holdCaption')
+        .mockReturnValue(release);
+      const batches: MediaBatch[] = [];
+      cmp.submitMedia.subscribe((batch) => batches.push(batch));
+      pickFiles(cmp, files.map(png));
+      cmp.text.set('a long story');
+      cmp.submit();
+      const settle = (failed: boolean) =>
+        batches[0]?.onOutcomes(
+          batches[0].items.map(({ id }) => ({ id, failed })),
+        );
+      const stop = (captionLeft: boolean) =>
+        batches[0]?.onStopped?.(captionLeft);
+      const draft = () => TestBed.inject(DraftStoreService).get('!r:hs');
+      return { cmp, fixture, hold, release, settle, stop, draft };
+    }
+
+    it.each([
+      [
+        'room',
+        true,
+        conversationDraftKey({ accountId: '@me:hs', roomId: '!r:hs' }),
+      ],
+      ['thread', false, '!r:hs'],
+    ])('is kept for a reload under the %s draft', async (_l, managed, key) => {
+      const { cmp, hold, release } = await uploading(managed);
+      expect(cmp.text()).toBe('');
+      expect(hold).toHaveBeenCalledExactlyOnceWith(key, 'a long story', []);
+      expect(release).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])(
+      'is let go when they settle (failed: %s)',
+      async (failed) => {
+        const { release, settle } = await uploading(false);
+        settle(failed);
+        expect(release).toHaveBeenCalledExactlyOnceWith(!failed);
+      },
+    );
+
+    it.each([
+      ['goes back into the draft', false, 'a long story'],
+      ['stays out of the draft once its event is being sent', true, ''],
+    ])('%s when closing the panel stops them', async (_l, left, expected) => {
+      const { fixture, release, stop, draft } = await uploading(false);
+      fixture.destroy();
+      stop(left);
+      expect(draft()).toBe(expected);
+      expect(release).toHaveBeenCalledExactlyOnceWith(left);
+    });
+
+    it.each([
+      ['failed', ['one.png'], true, 'a long story'],
+      ['one file carried it', ['one.png'], false, ''],
+      ['several files went out', ['one.png', 'two.png'], false, 'a long story'],
+    ])(
+      'settles without the composer they left from: %s',
+      async (_l, files, failed, expected) => {
+        const { fixture, release, settle, draft } = await uploading(
+          false,
+          files,
+        );
+        fixture.destroy();
+        settle(failed);
+        expect(draft()).toBe(expected);
+        expect(release).toHaveBeenCalledExactlyOnceWith(expected === '');
+      },
+    );
   });
 
   it('keeps a lost caption out of an edit begun while the batch was going out', async () => {

@@ -7,6 +7,7 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import { renderMarkdown, type RenderedMarkdown } from './markdown-render';
+import { placeMentions, type Mention } from './mention-text';
 import { mentionsBlock, mentionsRoom } from './mentions-block';
 import { escapeHtml, escapeInlineText } from './message-linkify';
 import {
@@ -28,57 +29,6 @@ import { stripReplyFallbackText } from './reply-fallback';
  * The `m.thread` relation is not built here: the SDK adds it when a `threadId` is passed to
  * the send call.
  */
-
-/** A user mentioned in a composed message (drives `m.mentions` + a matrix.to pill). */
-export interface Mention {
-  userId: string;
-  /** The exact text inserted for the mention (e.g. "@Alice"), matched to place the pill. */
-  display: string;
-}
-
-/** A mention found in a message's text, at `index`. */
-export interface PlacedMention {
-  mention: Mention;
-  index: number;
-}
-
-/**
- * Find each mention's first occurrence in `text` that a longer mention doesn't cover: every
- * occurrence of `@Jo Smith` hides the `@Jo` at its start, so `@Jo` counts only on its own.
- * Mentions not found are left out. A boundary-character rule can't do this: names contain
- * spaces and hyphens, and CJK writers drop the space after a name.
- */
-export function placeMentions(
-  text: string,
-  mentions: readonly Mention[],
-): PlacedMention[] {
-  const placed: PlacedMention[] = [];
-  // One flag per character, so checking an occurrence costs its length, not the claim count.
-  const covered = new Uint8Array(text.length);
-  const longestFirst = [...mentions].sort(
-    (a, b) => b.display.length - a.display.length,
-  );
-  for (const mention of longestFirst) {
-    const { display } = mention;
-    const own: number[] = [];
-    for (
-      let at = text.indexOf(display);
-      at !== -1;
-      at = text.indexOf(display, at + 1)
-    ) {
-      if (!covered.subarray(at, at + display.length).includes(1)) {
-        own.push(at);
-      }
-    }
-    for (const at of own) {
-      covered.fill(1, at, at + display.length);
-    }
-    if (own.length > 0) {
-      placed.push({ mention, index: own[0] });
-    }
-  }
-  return placed;
-}
 
 /**
  * Turn each mention's plain `@display` in the sanitized HTML into a matrix.to pill link, once
@@ -111,15 +61,15 @@ function applyMentionPills(html: string, mentions: Mention[]): string {
   const placed = placeMentions(text, mentions).sort(
     (a, b) => b.index - a.index,
   );
-  for (const { mention, index } of placed) {
+  for (const { mention, index, length } of placed) {
     let i = starts.length - 1;
     while (starts[i] > index) i--;
     const offset = index - starts[i];
-    if (offset + mention.display.length > nodes[i].length) {
+    if (offset + length > nodes[i].length) {
       continue;
     }
     const rest = nodes[i].splitText(offset);
-    rest.splitText(mention.display.length);
+    rest.splitText(length);
     const pill = doc.createElement('a');
     // No manual escaping: the serializer writes the attribute, so an id carrying `"` or `<`
     // cannot break out.
@@ -147,7 +97,7 @@ export function mediaCaptionFields(
   // plain message.
   const { msgtype: _msgtype, ...fields } = textMessageContent(
     text,
-    renderMarkdown(text),
+    renderMarkdown(text, undefined, mentions),
     [...mentions],
   );
   return { ...fields, filename };

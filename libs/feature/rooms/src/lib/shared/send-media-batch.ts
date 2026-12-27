@@ -61,6 +61,11 @@ export interface MediaBatch {
    * MUST call it when the batch settles.
    */
   readonly onOutcomes: (outcomes: readonly BatchOutcome[]) => void;
+  /**
+   * Called instead of {@link onOutcomes} when the host goes away first and ends the batch;
+   * `captionLeft` says that the event carrying the caption was already being sent.
+   */
+  readonly onStopped?: (captionLeft: boolean) => void;
 }
 
 type MediaTransferPhase = Extract<
@@ -101,8 +106,11 @@ export function sendMediaBatch(
   caption: string,
   send: SendOneMedia,
   onProgress: (progress: BatchProgress | null) => void,
+  onStopped?: MediaBatch['onStopped'],
 ): Observable<readonly BatchOutcome[]> {
-  // No `defer` wrapper: `from(array)` is cold and every side effect lives inside `concatMap`'s projection.
+  let settled = false;
+  let captionLeft = false;
+  // No `defer` wrapper: each host subscribes once, and every side effect lives inside `concatMap`'s projection.
   return from(items).pipe(
     concatMap((item, position) => {
       const { id, withdrawn } = item;
@@ -117,6 +125,7 @@ export function sendMediaBatch(
         items.length === 1 ? caption : '',
         (fraction, phase) => {
           sending = phase === 'sending';
+          captionLeft = sending && items.length === 1;
           onProgress({ index, total: items.length, fraction });
         },
         item.media,
@@ -135,7 +144,11 @@ export function sendMediaBatch(
       );
     }),
     toArray(),
-    finalize(() => onProgress(null)),
+    tap(() => (settled = true)),
+    finalize(() => {
+      onProgress(null);
+      if (!settled) onStopped?.(captionLeft);
+    }),
   );
 }
 

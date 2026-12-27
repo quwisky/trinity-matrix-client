@@ -825,6 +825,9 @@
     "serverFailure": "A Matrix-kiszolgáló nem tudta végrehajtani ezt a személyazonossági műveletet. Próbáld újra.",
     "notReady": "A személyazonosság még nem áll készen egyetlen aktív fióknál sem."
   },
+  "photo": {
+    "unsupported": "Ezt a képet nem lehet itt használni. Válassz egy JPEG, PNG, GIF vagy WebP képet."
+  },
   "spoiler": {
     "label": "Spoiler",
     "labelReason": "Spoiler: {reason}"

@@ -261,6 +261,7 @@
             [value]="text()"
             [placeholder]="inputPlaceholder()"
             [literal]="sentAsTyped()"
+            [mentions]="pickedMentions.get()"
             aria-autocomplete="list"
             [attr.aria-controls]="activeListId()"
             [attr.aria-activedescendant]="activeOptionId()"

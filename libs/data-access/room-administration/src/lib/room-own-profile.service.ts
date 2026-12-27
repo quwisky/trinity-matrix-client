@@ -18,13 +18,13 @@ import {
   throwError,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { uploadPhoto } from '@trinity/data-access/media';
 import { liveRoomState } from '@trinity/util/matrix';
 import {
   recoverRoomAdministrationRequest,
   roomAdministrationInvalidInput,
   roomAdministrationNotSignedIn,
 } from './room-administration-error';
-import { uploadImage } from './room-image-upload';
 
 /**
  * The name and picture a person shows in one room: the `displayname` and `avatar_url` of their
@@ -106,7 +106,7 @@ export class RoomOwnProfileService {
         );
       }
       const avatarUrl$: Observable<string | undefined> = change.avatar
-        ? uploadImage(client, change.avatar).pipe(map((res) => res.content_uri))
+        ? uploadPhoto(client, change.avatar)
         : of(undefined);
       return avatarUrl$.pipe(
         switchMap((avatarUrl) =>

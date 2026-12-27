@@ -1489,6 +1489,7 @@ describe('MediaService', () => {
 
       sub.unsubscribe();
       svc.drop(null, full());
+      expect(fetchMock.mock.lastCall?.[1].signal.aborted).toBe(true);
       complete(okResponse());
       await new Promise((r) => setTimeout(r));
 
@@ -1534,6 +1535,7 @@ describe('MediaService', () => {
 
       dropped.unsubscribe();
       svc.drop(null, full());
+      expect(fetchMock.mock.lastCall?.[1].signal.aborted).toBe(false);
       complete(okResponse());
 
       await expect(waiting).resolves.toMatch(/^blob:/);

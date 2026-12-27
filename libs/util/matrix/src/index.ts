@@ -18,6 +18,7 @@ export * from './lib/display-text';
 export * from './lib/session.model';
 export * from './lib/rust-crypto-store';
 export * from './lib/presence';
+export * from './lib/mention-text';
 export * from './lib/message-content';
 export * from './lib/slash-commands';
 export * from './lib/message-source';

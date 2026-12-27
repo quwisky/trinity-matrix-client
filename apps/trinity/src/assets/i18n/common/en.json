@@ -825,6 +825,9 @@
     "serverFailure": "The homeserver could not complete this Identity operation. Try again.",
     "notReady": "Identity is not ready for an active Account yet."
   },
+  "photo": {
+    "unsupported": "This image can't be used as a photo. Choose a JPEG, PNG, GIF or WebP image."
+  },
   "spoiler": {
     "label": "Spoiler",
     "labelReason": "Spoiler: {reason}"

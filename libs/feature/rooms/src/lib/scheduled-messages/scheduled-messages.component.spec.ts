@@ -6,7 +6,7 @@ import {
 } from '@trinity/data-access/timeline';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
+import { type Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleMessageService } from './schedule-message.service';
 import { ScheduledMessagesComponent } from './scheduled-messages.component';
@@ -26,8 +26,8 @@ async function bar(initial: readonly ScheduledMessage[], done = true) {
   const service = {
     scheduledIn: () => messages(),
     refresh: vi.fn(() => of(true)),
-    sendNow: vi.fn(() => of(done)),
-    cancel: vi.fn(() => of(done)),
+    sendNow: vi.fn((): Observable<boolean> => of(done)),
+    cancel: vi.fn((): Observable<boolean> => of(done)),
     maxDelayMs: vi.fn(() => of(86_400_000)),
   };
   const show = vi.fn();
@@ -40,11 +40,21 @@ async function bar(initial: readonly ScheduledMessage[], done = true) {
       MockProvider(ScheduleMessageService, { schedule$ }),
     ],
   });
+  const listGone = vi.fn();
+  rendered.fixture.componentInstance.listGone.subscribe(listGone);
   const openList = () => {
     fireEvent.click(screen.getByTestId('scheduled-messages-toggle'));
     rendered.fixture.detectChanges();
   };
-  return { ...rendered, messages, service, show, schedule$, openList };
+  return {
+    ...rendered,
+    messages,
+    service,
+    show,
+    schedule$,
+    openList,
+    listGone,
+  };
 }
 
 describe('scheduled messages bar', () => {
@@ -164,6 +174,77 @@ describe('scheduled messages bar', () => {
     expect(service.cancel).toHaveBeenCalledWith(KEY, 'a');
   });
 
+  describe('keyboard focus after a message leaves the list', () => {
+    const row = (delayId: string) => ({
+      delayId,
+      body: delayId,
+      sendAt: IN_AN_HOUR,
+      unencrypted: false,
+      ...EDITABLE,
+    });
+
+    it('goes to the list toggle while messages remain', async () => {
+      const { service, messages, openList, listGone, fixture } = await bar([
+        row('a'),
+        row('b'),
+      ]);
+      service.cancel.mockImplementation(() => {
+        messages.set([row('b')]);
+        return of(true);
+      });
+      openList();
+      const cancel = screen.getAllByTestId('scheduled-message-cancel')[0]!;
+      cancel.focus();
+      fireEvent.click(cancel);
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(
+        screen.getByTestId('scheduled-messages-toggle'),
+      );
+      expect(listGone).not.toHaveBeenCalled();
+    });
+
+    it('is handed to the composer when the last one goes', async () => {
+      const { service, messages, openList, listGone, fixture } = await bar([
+        row('a'),
+      ]);
+      service.sendNow.mockImplementation(() => {
+        messages.set([]);
+        return of(true);
+      });
+      openList();
+      const sendNow = screen.getByTestId('scheduled-message-send-now');
+      sendNow.focus();
+      fireEvent.click(sendNow);
+      await fixture.whenStable();
+
+      expect(listGone).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays where the person moved it meanwhile', async () => {
+      const { service, messages, openList, listGone, fixture } = await bar([
+        row('a'),
+      ]);
+      const answer = new Subject<boolean>();
+      service.cancel.mockReturnValue(answer);
+      openList();
+      const cancel = screen.getByTestId('scheduled-message-cancel');
+      cancel.focus();
+      fireEvent.click(cancel);
+      const elsewhere = document.body.appendChild(
+        document.createElement('button'),
+      );
+      elsewhere.focus();
+      messages.set([]);
+      answer.next(true);
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(elsewhere);
+      expect(listGone).not.toHaveBeenCalled();
+      elsewhere.remove();
+    });
+  });
+
   it('says so when the homeserver refuses', async () => {
     const { show, openList } = await bar(
       [
@@ -203,6 +284,53 @@ describe('scheduled messages bar', () => {
     expect(service.refresh).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1000);
     expect(service.refresh).toHaveBeenCalledWith(KEY);
+  });
+
+  describe('while a due message is still in the list', () => {
+    /** The homeserver's clock is behind, or it sends late: each read brings the same message. */
+    async function overdue() {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      const message = (delayId: string, sendAt: number) => ({
+        delayId,
+        body: delayId,
+        sendAt,
+        unencrypted: false,
+        ...EDITABLE,
+      });
+      const late = message('late', Date.now() - 1000);
+      const { service, messages, fixture } = await bar([late]);
+      service.refresh.mockImplementation(() => {
+        messages.update((held) => [...held]);
+        return of(true);
+      });
+      service.refresh.mockClear();
+      const pass = (seconds: number) => {
+        for (let i = 0; i < seconds; i++) {
+          vi.advanceTimersByTime(1000);
+          fixture.detectChanges();
+        }
+        const reads = service.refresh.mock.calls.length;
+        service.refresh.mockClear();
+        return reads;
+      };
+      return { messages, message, pass };
+    }
+
+    it('reads the list ever less often, but at least twice a minute', async () => {
+      const { pass } = await overdue();
+      expect(pass(3)).toBe(2);
+      expect(pass(57)).toBeLessThan(5);
+      expect(pass(600)).toBe(20);
+    });
+
+    it('is quick again for the next message', async () => {
+      const { messages, message, pass } = await overdue();
+      pass(600);
+      messages.set([message('next', Date.now() + 5000)]);
+      expect(pass(5)).toBe(0);
+      expect(pass(1)).toBe(1);
+      expect(pass(1)).toBe(1);
+    });
   });
 
   it('opens the schedule dialog on the message to edit it, then gives the list toggle focus', async () => {

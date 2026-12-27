@@ -330,6 +330,24 @@ describe('MessageActionsService', () => {
         expect(sendMessage).toHaveBeenCalledExactlyOnceWith('holiday', []);
       });
 
+      it('tells the batch when leaving the page stops it', () => {
+        const { actions } = build();
+        mediaSend.mockReturnValueOnce(new Subject<MediaTransferEvent>());
+        const onStopped = vi.fn();
+        actions.onSendMedia({
+          items: [
+            { id: 'a', file: new File(['x'], 'a.png'), media: {} as never },
+          ],
+          caption: 'holiday',
+          onOutcomes: () => undefined,
+          onStopped,
+        });
+
+        TestBed.resetTestingModule();
+
+        expect(onStopped).toHaveBeenCalledExactlyOnceWith(false);
+      });
+
       it('says so when the caption could not be sent', () => {
         const { actions } = build();
         sendMessage.mockReturnValueOnce(

@@ -89,6 +89,7 @@ import {
   ComposerExpressionTabPreference,
   ConversationRuntime,
   appendDraft,
+  conversationDraftKey,
   mergeMentions,
   type EditSource,
 } from '@trinity/data-access/timeline';
@@ -258,7 +259,7 @@ export class MessageComposerComponent {
   readonly text = signal('');
   /** The members picked for {@link text} when no Conversation owns its draft. */
   private readonly localMentions = signal<readonly Mention[]>([]);
-  private readonly pickedMentions: PickedMentions = {
+  protected readonly pickedMentions: PickedMentions = {
     get: () => this.managedCompose()?.mentions() ?? this.localMentions(),
     set: (mentions) => {
       const compose = this.managedCompose();
@@ -315,7 +316,10 @@ export class MessageComposerComponent {
     () =>
       this.editing() &&
       this.markdownReady() &&
-      isLeftAsTyped(this.editSource()?.unformatted ?? null),
+      isLeftAsTyped(
+        this.editSource()?.unformatted ?? null,
+        this.editSource()?.mentions,
+      ),
   );
 
   /** Whether the preview is showing in place of the input. */
@@ -573,6 +577,22 @@ export class MessageComposerComponent {
       }
     };
   }
+  /** Stored beside this conversation's draft: a reload drops the files, not what was written. */
+  private holdCaption(
+    caption: string,
+    mentions: readonly Mention[],
+  ): (wasSent: boolean) => void {
+    const roomId = this.roomId();
+    const accountId = this.accountId();
+    if (roomId == null || !this.matrix.keepsDraftsOf(accountId)) {
+      return () => undefined;
+    }
+    const key =
+      this.conversationDraft() && accountId != null
+        ? conversationDraftKey({ accountId, roomId })
+        : roomId;
+    return this.drafts.holdCaption(key, caption, mentions);
+  }
   protected readonly readActiveFormats = () => this.field.activeFormats();
   protected openFormatSheet(): void {
     this.formatMenu()?.openMobileSheet();
@@ -629,6 +649,7 @@ export class MessageComposerComponent {
       removeStaged: (id) => this.attachments.removeStaged(id),
       markFailed: (ids) => this.attachments.markFailed(ids),
       captionDraft: () => this.captionDraft(),
+      holdCaption: (caption, mentions) => this.holdCaption(caption, mentions),
       regrow: () => this.field.regrowAfterRender(),
     });
     this.uploadLabel = this.batches.uploadLabel;
@@ -762,6 +783,7 @@ export class MessageComposerComponent {
     this.destroyRef.onDestroy(() => {
       clearTimeout(this.justSentTimer);
       this.closePickerSheet();
+      this.batches.close();
     });
 
     // The voice bar is gone while the notice shows, so nothing could stop an open mic.

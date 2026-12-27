@@ -28,6 +28,8 @@ const KEY_PARTS =
   /^(?:waiting:|pending:|mentions:)?(?:conversation|thread):(.+)$/;
 /** A key that is a message id (`~` local echo, `$` event), not the txn id a resend can reuse. */
 const MESSAGE_ID = /^[~$]/;
+/** Prefixes a held caption's id: read as a {@link MESSAGE_ID}, it goes back into the draft. */
+const CAPTION = '~caption-';
 
 /** A member picked for a draft, and the text that stands for them in it. */
 export interface DraftMention {
@@ -177,6 +179,7 @@ export function holdsText(draft: string, text: string): boolean {
 @Injectable({ providedIn: 'root' })
 export class DraftStoreService implements OnDestroy {
   private drafts = new Map<string, string>();
+  private captions = 0;
   private pending: ReturnType<typeof setTimeout> | null = null;
   private initialised = false;
   private readonly persistence = isNativeIos()
@@ -290,6 +293,33 @@ export class DraftStoreService implements OnDestroy {
     }
     // Now too: a reload inside the debounce would show a message that went out as failed.
     if (released) void this.flush();
+  }
+
+  /**
+   * Keep the caption of files that are going up, apart from the draft, until the returned
+   * function is called. The files do not outlive a reload; their caption goes back into the
+   * draft at the next {@link init}, with the members picked for it. The function is told whether
+   * the caption was sent.
+   */
+  holdCaption(
+    key: string,
+    body: string,
+    mentions: readonly DraftMention[],
+  ): (wasSent: boolean) => void {
+    const id = `${CAPTION}${++this.captions}`;
+    const record = this.record(WAITING, key);
+    record.set(id, { body, mentions });
+    this.writeRecord(WAITING, key, record);
+    // Written now, with the draft it just left, as holdWaiting does.
+    void this.flush();
+    return (wasSent) => {
+      const held = this.record(WAITING, key);
+      if (!held.delete(id)) return;
+      this.writeRecord(WAITING, key, held);
+      // Now, as releaseWaiting does: a reload inside the debounce would bring a sent caption
+      // back. One nothing carried waits, to go back into the draft in the same write.
+      if (wasSent) void this.flush();
+    };
   }
 
   /** The messages held for a conversation by txn id, oldest first. */

@@ -71,6 +71,14 @@ describe('heicToJpeg', () => {
     }
   });
 
+  const platformCannotDecode = () => {
+    const decodePixels = bitmapMock.getMockImplementation();
+    bitmapMock.mockImplementation(async (source: unknown) => {
+      if (source instanceof Blob) throw new Error('unsupported');
+      return decodePixels?.(source);
+    });
+  };
+
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -101,7 +109,7 @@ describe('heicToJpeg', () => {
   });
 
   it('asks the worker when the platform cannot decode, and terminates it', async () => {
-    bitmapMock.mockRejectedValueOnce(new Error('unsupported'));
+    platformCannotDecode();
     const worker = fakeWorker();
     const pending = heicToJpeg(heic(), () => worker);
     await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalled());
@@ -131,7 +139,7 @@ describe('heicToJpeg', () => {
       (w: FakeWorker) => w.onmessageerror?.(new MessageEvent('messageerror')),
     ],
   ])('sends the original after %s', async (_label, fail) => {
-    bitmapMock.mockRejectedValueOnce(new Error('unsupported'));
+    platformCannotDecode();
     const worker = fakeWorker();
     const file = heic();
     const pending = heicToJpeg(file, () => worker);
@@ -143,7 +151,7 @@ describe('heicToJpeg', () => {
 
   it('gives up on a decoder that never answers', async () => {
     vi.useFakeTimers();
-    bitmapMock.mockRejectedValueOnce(new Error('unsupported'));
+    platformCannotDecode();
     const worker = fakeWorker();
     const file = heic();
     const pending = heicToJpeg(file, () => worker);
@@ -153,7 +161,7 @@ describe('heicToJpeg', () => {
   });
 
   it('sends the original where no worker can start', async () => {
-    bitmapMock.mockRejectedValueOnce(new Error('unsupported'));
+    platformCannotDecode();
     const file = heic();
     expect(await heicToJpeg(file, () => null)).toBe(file);
   });

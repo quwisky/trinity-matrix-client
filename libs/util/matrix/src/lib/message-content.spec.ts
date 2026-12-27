@@ -6,11 +6,10 @@ import {
   locationMessageContent,
   mediaCaptionFields,
   messagePreview,
-  placeMentions,
   replyMessageContent,
   textMessageContent,
-  type Mention,
 } from './message-content';
+import { placeMentions, type Mention } from './mention-text';
 import {
   parseSlashAction,
   parseSlashCommand,
@@ -823,11 +822,90 @@ describe('mentions in content builders', () => {
     const elapsed = performance.now() - started;
 
     expect(placed).toEqual([
-      { mention: JO_SMITH, index: 0 },
-      { mention: JO, index: 14 },
+      { mention: JO_SMITH, index: 0, length: 9 },
+      { mention: JO, index: 14, length: 3 },
     ]);
     // Generous: the per-claim scan this replaced took seconds at this size.
     expect(elapsed).toBeLessThan(500);
+  });
+
+  describe('a name that holds markdown characters', () => {
+    const named = (name: string): Mention => ({
+      userId: '@mash:hs',
+      display: `@${name}`,
+    });
+    const rendered = (text: string, mention: Mention) =>
+      textMessageContent(text, renderMarkdown(text, undefined, [mention]), [
+        mention,
+      ]) as unknown as Record<string, string>;
+    const pill = (html: string) =>
+      `<a href="https://matrix.to/#/@mash:hs">${html}</a>`;
+
+    it.each([
+      ['M*A*S*H', 'M*A*S*H'],
+      ['_bob_', '_bob_'],
+      ['~~x~~', '~~x~~'],
+      ['`x`', '`x`'],
+      ['[x](https://x.test)', '[x](https://x.test)'],
+      ['www.x.org', 'www.x.org'],
+      ['M*A*S*H\uE221', 'M*A*S*H\uE221'],
+      ['[x](https://x.test)\uE221', '[x](https://x.test)\uE221'],
+      ['\uE280_x_\uE280\uE27E', '\uE280_x_\uE280\uE27E'],
+      ['<b>x</b>&amp;', '&lt;b&gt;x&lt;/b&gt;&amp;amp;'],
+    ])('is shown whole in its pill: %s', (name, html) => {
+      const content = rendered(`**hi** @${name} *there*`, named(name));
+      expect(content['formatted_body']).toBe(
+        `<p><strong>hi</strong> ${pill(`@${html}`)} <em>there</em></p>\n`,
+      );
+      expect(content['body']).toBe(`**hi** @${name} *there*`);
+      expect(mentionIds(content)).toEqual(['@mash:hs']);
+    });
+
+    it('is found with the backslashes the rich editor writes', () => {
+      const mash = named('M*A*S*H');
+      const text = 'hi @M\\*A\\*S*H';
+      expect(placeMentions(text, [mash])).toEqual([
+        { mention: mash, index: 3, length: 10 },
+      ]);
+      expect(rendered(text, mash)['formatted_body']).toBe(
+        `<p>hi ${pill('@M*A*S*H')}</p>\n`,
+      );
+    });
+
+    it('is shown whole each time it is written, and inside emphasis', () => {
+      expect(
+        rendered('*@M*A*S*H* and @M*A*S*H', named('M*A*S*H'))['formatted_body'],
+      ).toBe(`<p><em>${pill('@M*A*S*H')}</em> and @M*A*S*H</p>\n`);
+    });
+
+    it('changes no private-use character of the text around it', () => {
+      const text = '\uE221 \uE280\uE22A https://hs.test/\uE221\uE280 @_x_';
+      const { html } = renderMarkdown(text, undefined, [named('_x_')]);
+      expect(html).toBe(renderMarkdown(text.replace('_x_', '\\_x\\_')).html);
+    });
+
+    it('changes nothing in code or in an address', () => {
+      const text = '`@a_b_c` https://hs.test/@a_b_c?q=1';
+      expect(rendered(text, named('a_b_c'))['formatted_body']).toBe(
+        renderMarkdown(text).html,
+      );
+    });
+
+    it('is shown whole in an edit, a reply and a caption', () => {
+      const mash = named('M*A*S*H');
+      const text = '@M*A*S*H hi';
+      const md = renderMarkdown(text, undefined, [mash]);
+      const edit = editMessageContent('$m', text, md, [mash]);
+      expect(edit['m.new_content']).toMatchObject({
+        formatted_body: `<p>${pill('@M*A*S*H')} hi</p>\n`,
+        'm.mentions': { user_ids: ['@mash:hs'] },
+      });
+      const reply = replyMessageContent(replyRoom(), '$t', text, md, [mash]);
+      expect(reply.formatted_body).toContain(`${pill('@M*A*S*H')} hi`);
+      expect(
+        mediaCaptionFields('a.png', text, [mash])['formatted_body'],
+      ).toContain(`${pill('@M*A*S*H')} hi`);
+    });
   });
 
   it('pills a mention inside markdown emphasis', () => {

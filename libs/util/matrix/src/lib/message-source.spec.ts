@@ -64,12 +64,24 @@ describe('what a sent message was written as', () => {
     expect(leftAsTyped(reply('<strong>x</strong>'))).toBe(false);
   });
 
+  it('does not take the markdown characters of a name for text left as typed', () => {
+    const mash = { userId: '@mash:hs', display: '@M*A*S*H' };
+    const reply = {
+      body: '@M*A*S*H hi',
+      formatted_body: '<a href="https://matrix.to/#/@mash:hs">@M*A*S*H</a> hi',
+      'm.mentions': { user_ids: ['@mash:hs'] },
+    };
+    expect(renderEdit('@M*A*S*H **y**', reply, NONE, [mash]).html).toBe(
+      '<p>@M*A*S*H <strong>y</strong></p>\n',
+    );
+  });
+
   it('renders an edit as its message was', () => {
-    expect(renderEdit('**y**', sent('/plain **x**'), NONE)).toEqual({
+    expect(renderEdit('**y**', sent('/plain **x**'), NONE, [])).toEqual({
       formatted: false,
       html: '**y**',
     });
-    expect(renderEdit('**y**', sent('x'), NONE).html).toContain(
+    expect(renderEdit('**y**', sent('x'), NONE, []).html).toContain(
       '<strong>y</strong>',
     );
   });

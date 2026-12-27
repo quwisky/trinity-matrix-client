@@ -590,7 +590,7 @@ export class ThreadsService {
         // the main composer; otherwise build normal text content so mentions carry
         // `m.mentions` + matrix.to pills.
         const render = (value: string) =>
-          renderMarkdown(value, this.packs.emoticons());
+          renderMarkdown(value, this.packs.emoticons(), mentions);
         const content =
           slashCommandContent(text, render, mentions) ??
           textMessageContent(text, render(text), mentions);
@@ -632,7 +632,7 @@ export class ThreadsService {
             const content = editMessageContent(
               messageId,
               text,
-              renderEdit(text, original, this.packs.emoticons()),
+              renderEdit(text, original, this.packs.emoticons(), mentions),
               mentions,
               original,
             );

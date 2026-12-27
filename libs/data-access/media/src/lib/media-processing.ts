@@ -16,7 +16,7 @@ interface MediaAnalysis {
 
 const THUMBNAIL_MIME = 'image/jpeg';
 const THUMBNAIL_QUALITY = 0.8;
-/** PNG sources re-encode as WebP instead, which keeps their transparency. */
+/** Pictures with transparency encode as WebP instead: a JPEG shows it as black. */
 const THUMBNAIL_ALPHA_MIME = 'image/webp';
 
 /**
@@ -124,6 +124,19 @@ async function analyzeMedia(file: File): Promise<MediaAnalysis> {
   return { dims: {}, thumbnail: null };
 }
 
+/**
+ * Decode a picture, upright. `from-image` applies the EXIF orientation, so what is drawn and
+ * measured matches the full image on every engine (some older WebViews default to `none`).
+ * Safari before 17.2 does not know that value and rejects the call, so it decodes without it.
+ */
+export async function decodeImage(blob: Blob): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  } catch {
+    return createImageBitmap(blob);
+  }
+}
+
 async function analyzeImage(file: File): Promise<MediaAnalysis> {
   // SVG can't be safely rasterized to a thumbnail and renders as a file card
   // anyway; createImageBitmap is absent outside a real browser/WebView.
@@ -135,9 +148,7 @@ async function analyzeImage(file: File): Promise<MediaAnalysis> {
   }
   let bitmap: ImageBitmap;
   try {
-    // `from-image` applies EXIF orientation during decode so the thumbnail and recorded
-    // dimensions match the full image on every engine (some older WebViews default to `none`).
-    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    bitmap = await decodeImage(file);
   } catch {
     return { dims: {}, thumbnail: null };
   }
@@ -157,7 +168,8 @@ async function analyzeImage(file: File): Promise<MediaAnalysis> {
 }
 
 /**
- * Draw a decoded image onto a downscaled canvas and encode it as a JPEG. Null when the image
+ * Draw a decoded image onto a downscaled canvas and encode it: as a JPEG, which stays small for
+ * photos, unless part of it is transparent. Null when the image
  * is already within the thumbnail bound (its original is a fine thumbnail) or no 2D canvas
  * is available.
  */
@@ -179,8 +191,23 @@ async function renderThumbnail(
     return null;
   }
   ctx.drawImage(bitmap, 0, 0, w, h);
-  const blob = await canvasToBlob(canvas, THUMBNAIL_MIME, THUMBNAIL_QUALITY);
+  const type = hasTransparency(ctx, w, h)
+    ? THUMBNAIL_ALPHA_MIME
+    : THUMBNAIL_MIME;
+  const blob = await canvasToBlob(canvas, type, THUMBNAIL_QUALITY);
   return blob ? { blob, w, h } : null;
+}
+
+function hasTransparency(
+  context: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+): boolean {
+  const { data } = context.getImageData(0, 0, w, h);
+  for (let alpha = 3; alpha < data.length; alpha += 4) {
+    if (data[alpha] < 255) return true;
+  }
+  return false;
 }
 
 /** Whether an attachment is a JPEG/PNG the event does not already say fits within `edge` px. */
@@ -228,8 +255,7 @@ export async function downscaleImage(
     if (isPng && isAnimatedPng(await blob.arrayBuffer())) {
       return blob; // an animated PNG would freeze on its first frame
     }
-    // `from-image` applies EXIF orientation, as in analyzeImage.
-    decoded = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    decoded = await decodeImage(blob);
     const { w, h } = fitWithin(decoded.width, decoded.height, maxEdge);
     if (w >= decoded.width && h >= decoded.height) {
       return blob;
@@ -291,7 +317,7 @@ export async function encodeBitmap(
 }
 
 /** Scale (w, h) to fit within a max edge, preserving aspect; never upscales. */
-function fitWithin(
+export function fitWithin(
   w: number,
   h: number,
   max: number,

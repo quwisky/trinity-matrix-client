@@ -11,6 +11,7 @@ import {
 } from 'matrix-js-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { UnsupportedPhotoError } from '@trinity/data-access/media';
 import { liveConsumers } from '@trinity/testing';
 import { RoomActionPermissionsService } from './room-action-permissions.service';
 import { RoomOwnProfileService } from './room-own-profile.service';
@@ -295,6 +296,16 @@ describe('RoomSettingsService', () => {
     );
   });
 
+  it('setAvatar keeps the old photo when the picked file cannot be one', async () => {
+    const { svc, sendStateEvent } = setup();
+    const file = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' });
+
+    await expect(
+      firstValueFrom(svc.setAvatar('!r:hs', file)),
+    ).rejects.toBeInstanceOf(UnsupportedPhotoError);
+    expect(sendStateEvent).not.toHaveBeenCalled();
+  });
+
   it('setAvatar uploads a photo without its comment metadata', async () => {
     const { svc, uploadContent } = setup();
     const comment = Array.from('Shot at home', (c) => c.charCodeAt(0));
@@ -322,7 +333,9 @@ describe('RoomSettingsService', () => {
       0xff,
       0xd9,
     );
-    const photo = new File([jpeg], 'photo.jpg', { type: 'image/jpeg' });
+    const photo = new File([jpeg], 'PXL_20261224_153012345.jpg', {
+      type: 'image/jpeg',
+    });
 
     await firstValueFrom(svc.setAvatar('!r:hs', photo));
 

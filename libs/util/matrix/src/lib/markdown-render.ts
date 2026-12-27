@@ -1,6 +1,8 @@
 import type { Marked, Token } from 'marked';
 import { Observable, defer, from, of } from 'rxjs';
+import { replaceNamePunctuation, type Mention } from './mention-text';
 import { sanitizeOutgoingHtml } from './message-html';
+import { escapeHtml } from './message-linkify';
 import { trimTrailing } from './trim-trailing';
 import { SHORTCODE_CHARACTERS, SHORTCODE_JOINER } from './shortcode';
 
@@ -130,6 +132,46 @@ function restoreSpaceRuns(html: string, runs: readonly number[]): string {
   });
 }
 
+/**
+ * A mentioned name's punctuation, as private-use characters that marked reads as letters: each
+ * ASCII character moved up by {@link NAME_SHIELD}. Backslashes would not do, as code and
+ * addresses keep them. The message's own characters of that range get {@link OWN_CHAR} before
+ * them, so they are told apart.
+ */
+const NAME_SHIELD = 0xe200;
+const OWN_CHAR = '\uE280';
+/** A shielded or own character, as it is or percent-encoded in an address. */
+const SHIELDED_NAME_CHAR =
+  /(\uE280|%EE%8A%80)?([\uE221-\uE280]|%EE%88%[AB][0-9A-F]|%EE%89%[89AB][0-9A-F]|%EE%8A%80)/g;
+
+function shieldNames(text: string, mentions: readonly Mention[]): string {
+  if (!mentions.length) return text;
+  const markOwn = (value: string) =>
+    value.replace(/[\uE221-\uE280]/g, `${OWN_CHAR}$&`);
+  return replaceNamePunctuation(
+    markOwn(text),
+    mentions.map((mention) => ({
+      ...mention,
+      display: markOwn(mention.display),
+    })),
+    (char) => String.fromCharCode(char.charCodeAt(0) + NAME_SHIELD),
+  );
+}
+
+function restoreNames(html: string): string {
+  return html.replace(
+    SHIELDED_NAME_CHAR,
+    (_, own: string | undefined, found: string) => {
+      if (own) return found;
+      const isEncoded = found.startsWith('%');
+      const shielded = isEncoded ? decodeURIComponent(found) : found;
+      if (shielded > '\uE27E') return found;
+      const char = String.fromCharCode(shielded.charCodeAt(0) - NAME_SHIELD);
+      return isEncoded ? encodeURI(char) : escapeHtml(char);
+    },
+  );
+}
+
 /** A `:shortcode:` candidate; the closing colon is a lookahead, so it may also open the next. */
 const SHORTCODE = new RegExp(`:([${SHORTCODE_CHARACTERS}]{1,100})(?=:)`, 'g');
 /** A `:shortcode:` at the start of a string. */
@@ -185,29 +227,34 @@ function inlineEmoticons(
  * Render composer markdown to sanitized HTML. `formatted` is false when the HTML
  * carries no formatting beyond the plain text, so the caller can send plain text.
  * `emoticons` maps a shortcode to its mxc url; each known `:shortcode:` becomes an inline image.
+ * The names of `mentions` are kept as they are written, whatever markdown would read in them.
  * Throws when the engine is not loaded: a plain-text fallback would silently drop formatting.
  */
 export function renderMarkdown(
   text: string,
   emoticons: ReadonlyMap<string, string> = new Map(),
+  mentions: readonly Mention[] = [],
 ): RenderedMarkdown {
   if (!engine) {
     throw new Error('renderMarkdown called before loadMarkdownRenderer');
   }
   let rendered: string;
+  const source = shieldNames(text, mentions);
   try {
-    const shielded = shieldSpaceRuns(text);
+    const shielded = shieldSpaceRuns(source);
     rendered = shielded
       ? restoreSpaceRuns(
           engine.parse(shielded.text, { async: false }),
           shielded.runs,
         )
-      : engine.parse(text, { async: false });
+      : engine.parse(source, { async: false });
   } catch {
     return { formatted: false, html: '' };
   }
+  const withEmoticons =
+    emoticons.size > 0 ? inlineEmoticons(rendered, emoticons) : rendered;
   const html = sanitizeOutgoingHtml(
-    emoticons.size > 0 ? inlineEmoticons(rendered, emoticons) : rendered,
+    source === text ? withEmoticons : restoreNames(withEmoticons),
   );
   // Input whose every construct the allowlist strips (an HTML comment, a lone <script>)
   // sanitizes to nothing; an empty formatted_body is worse than plain text. Callers check `html`
@@ -222,6 +269,22 @@ export function renderMarkdown(
       normaliseForCompare(htmlToText(html)) !== normaliseForCompare(text),
     html,
   };
+}
+
+/**
+ * `text` with the backslashes that keep the names of `mentions` whole for a reader that does not
+ * know them, or `text` itself where they would show, such as in code.
+ */
+export function escapeMentionNames(
+  text: string,
+  mentions: readonly Mention[],
+): string {
+  const escaped = replaceNamePunctuation(text, mentions, (char) => `\\${char}`);
+  return escaped === text ||
+    renderMarkdown(escaped).html ===
+      renderMarkdown(text, undefined, mentions).html
+    ? escaped
+    : text;
 }
 
 /**
