@@ -687,7 +687,8 @@ only applies while App lock is on. Show leaves the lock screen to the system's p
 Hide on the lock screen adds the `trinity.message.private` category on iOS, which shows "New
 message" while Show Previews hides previews, and `VISIBILITY_PRIVATE` with a generic public
 version on Android, which is used where the lock-screen setting hides sensitive content. Always
-hide renders only "New message" with no title (the system shows the app's name); on iOS without
+hide renders only "New message" with no title (the system shows the app's name) and the account's
+sound choice; on iOS without
 reading the event or making any network request, while on Android the renderer still fetches it,
 decrypts nothing and drops the text before posting. Neither platform refreshes a token under Always hide. Both
 renderers read the mode just before posting (iOS a second time); with no store, iOS hides everything.
