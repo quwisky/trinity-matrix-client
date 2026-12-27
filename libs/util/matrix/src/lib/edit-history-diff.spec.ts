@@ -382,6 +382,82 @@ describe('annotateRevision', () => {
     expect(rendered.textContent?.endsWith(' did it')).toBe(true);
   });
 
+  describe('words an edit deletes from a spoiler', () => {
+    const spoiler = (text: string) =>
+      `<span class="mx-spoiler" tabindex="0" role="button" label="ending">${text}</span>`;
+
+    it('stay hidden when they were its last ones', () => {
+      const rendered = render(
+        annotateRevision(
+          rich('', `${spoiler('the killer is Bob Smith')} (do not read)`),
+          rich('', `${spoiler('the killer is Bob')} (do not read)`),
+        ),
+      );
+
+      const removed = rendered.querySelector('del.diff-del');
+      expect(removed?.textContent).toContain('Smith');
+      expect(removed?.closest('.mx-spoiler')).not.toBeNull();
+    });
+
+    it('stay hidden when the whole spoiler went', () => {
+      const rendered = render(
+        annotateRevision(
+          rich('', `ending: ${spoiler('the butler did it')}`),
+          plain('ending: '),
+        ),
+      );
+
+      const hidden = rendered.querySelector('.mx-spoiler');
+      expect(hidden?.querySelector('del.diff-del')?.textContent).toBe(
+        'the butler did it',
+      );
+      // It can be revealed, and says its reason, as in the version before.
+      expect(hidden?.getAttribute('role')).toBe('button');
+      expect(hidden?.getAttribute('label')).toBe('ending');
+    });
+
+    it('stay hidden after whitespace the diff does not mark', () => {
+      const rendered = render(
+        annotateRevision(
+          rich('', `a  b  c  d ${spoiler('Bob')} end`),
+          plain('a b c d end'),
+        ),
+      );
+
+      for (const removed of rendered.querySelectorAll('del.diff-del')) {
+        if (!removed.textContent?.includes('Bob')) continue;
+        expect(removed.closest('.mx-spoiler')).not.toBeNull();
+      }
+      expect(rendered.querySelector('.mx-spoiler')?.textContent).toContain(
+        'Bob',
+      );
+    });
+
+    it('are not put in a spoiler inside the one they are still in', () => {
+      const rendered = render(
+        annotateRevision(
+          rich('', spoiler('the old butler')),
+          rich('', spoiler('the butler')),
+        ),
+      );
+
+      expect(rendered.querySelectorAll('.mx-spoiler')).toHaveLength(1);
+    });
+
+    it('leave other deleted words readable', () => {
+      const rendered = render(
+        annotateRevision(
+          rich('', `really now, ${spoiler('Bob')} did it`),
+          rich('', `now, ${spoiler('Bob')} did it`),
+        ),
+      );
+
+      expect(
+        rendered.querySelector('del.diff-del')?.closest('.mx-spoiler'),
+      ).toBeNull();
+    });
+  });
+
   describe('text whose accents are typed as separate marks', () => {
     const decomposed = 'cafe\u0301 at noon';
 
