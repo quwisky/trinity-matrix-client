@@ -716,6 +716,13 @@ only source. An account whose homeserver refused or dropped
 its pusher stays with the app. Opted-in reaction notifications are exempt, because no push carries
 them. A visible app, and web and desktop, present as before.
 
+**On the return to the foreground** the first sync brings what push already showed. The app
+raises no second notification for a message or invitation in that batch when it was sent
+before the return, the account's pusher carries the token, and the rules notify for the event
+as it arrived. An encrypted message is judged on its ciphertext, as the server judged it, so a
+mention only the device can read still notifies. A push that never arrived leaves only the
+unread badge.
+
 **Opening a room** clears that account's delivered notifications for it:
 `NotificationSessionService` calls `PushHandoff.clearRoom` once each time a room becomes the
 focused Conversation, and again for the focused room when the app returns to the foreground

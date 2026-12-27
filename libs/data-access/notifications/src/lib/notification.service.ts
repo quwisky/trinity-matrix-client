@@ -21,7 +21,7 @@ import {
   MatrixClientService,
   isServerSync,
 } from '@trinity/data-access/matrix-client';
-import { injectHostAppName } from '@trinity/runtime/host';
+import { HostLifecycleService, injectHostAppName } from '@trinity/runtime/host';
 import { commonTranslator } from '@trinity/runtime/i18n';
 import {
   RoomEncryptionFlags,
@@ -157,6 +157,7 @@ export class NotificationService {
   private readonly appName = injectHostAppName();
   private readonly translate = commonTranslator();
   private readonly push = inject(PushService);
+  private readonly lifecycle = inject(HostLifecycleService);
   private readonly policy = inject(NotificationPolicy);
   private readonly presenter = inject(NotificationPresenterService);
   private readonly destroyRef = inject(DestroyRef);
@@ -164,6 +165,9 @@ export class NotificationService {
   private enabled = false;
   private presentationReady = false;
   private presentationPreparing = false;
+
+  /** When the app last came back to the foreground. */
+  private returnedAt = 0;
 
   private readonly notifiers = new Map<string, AccountNotifier>();
 
@@ -218,6 +222,11 @@ export class NotificationService {
       this.runtimeSubscriber = subscriber;
       this.enabled = true;
       this.health.start((event) => subscriber.next(event));
+      connection.add(
+        this.lifecycle.events.subscribe((event) => {
+          if (event.kind === 'active') this.returnedAt = Date.now();
+        }),
+      );
       this.reconcile(this.matrix.accountIds());
       return () => this.stop(connection);
     });
@@ -446,6 +455,21 @@ export class NotificationService {
     let catchingUp = false;
     const syncOverdue = (): boolean =>
       Date.now() - lastSyncAt > NotificationService.INTERRUPTION_MS;
+    // In the first batch since the app came back, what was sent while it was away. The rules are
+    // asked about the event as it arrived, still encrypted, because that is what the server
+    // decided the push on: a mention only this device can read raised none.
+    // shortcut: assumes the push arrived, so one lost leaves only the unread badge; ask the
+    // native side which notifications it showed if that is seen.
+    const shownByPush = (event: MatrixEvent): boolean => {
+      const age = event.getAge();
+      return (
+        lastSyncAt < this.returnedAt &&
+        age !== undefined &&
+        Date.now() - age < this.returnedAt &&
+        this.push.backgroundDeliveryFor(userId) === 'push' &&
+        client.getPushActionsForEvent(event)?.notify === true
+      );
+    };
     // A room counts as encrypted by its state OR by the crypto store. The store's answer is
     // async, so ask it once per room up front; a room first seen later is covered next sync.
     const encryption = new RoomEncryptionFlags();
@@ -511,6 +535,7 @@ export class NotificationService {
           ) {
             return;
           }
+          if (shownByPush(event)) return;
           if (this.isReaction(event) && room) {
             reactions.add(event, room);
             return;
@@ -537,7 +562,13 @@ export class NotificationService {
             event.getType() === EventType.RoomMember &&
             event.getStateKey() === userId
           ) {
-            this.onOwnMembership(userId, client, event, invitedRooms);
+            this.onOwnMembership(
+              userId,
+              client,
+              event,
+              invitedRooms,
+              shownByPush(event),
+            );
           }
         } catch {
           /* a notification failure is non-fatal */
@@ -681,6 +712,7 @@ export class NotificationService {
     client: MatrixClient,
     event: MatrixEvent,
     invitedRooms: Set<string>,
+    shownByPush: boolean,
   ): void {
     const roomId = event.getRoomId() ?? '';
     const room = client.getRoom(roomId);
@@ -693,7 +725,7 @@ export class NotificationService {
     const known = invitedRooms.has(roomId);
     invitedRooms.add(roomId);
     // Until the whole room list has arrived, an invitation may have been waiting for days.
-    if (known || !this.matrix.serverSynced(userId)) return;
+    if (known || shownByPush || !this.matrix.serverSynced(userId)) return;
     if (client.isUserIgnored?.(event.getSender() ?? '') === true) return;
     const decision = this.decide(
       userId,

@@ -575,6 +575,75 @@ describe('NotificationService', () => {
     });
   });
 
+  describe('messages from while the app was away on a phone', () => {
+    const SECOND = 1_000;
+
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function returned(backgroundDelivery: 'app' | 'push' = 'push') {
+      const run = setup({ backgroundDelivery });
+      run.svc.connect();
+      vi.advanceTimersByTime(60 * SECOND);
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(SECOND);
+      return {
+        ...run,
+        sync: () =>
+          syncHandler(run.client)(SyncState.Syncing, SyncState.Syncing),
+        deliver: (over: Parameters<typeof event>[0]): void =>
+          timelineHandler(run.client)(event(over), room, false, false, live),
+      };
+    }
+
+    it('are not notified again, encrypted or not', () => {
+      const { client, sync, deliver } = returned();
+
+      deliver({ id: '$plain', age: 30 * SECOND });
+      deliver({ id: '$secret', age: 30 * SECOND, encrypted: true });
+      sync();
+      decryptedHandler(client)(event({ id: '$secret', decrypted: true }));
+
+      expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('are notified when push does not deliver for the account', () => {
+      const { deliver } = returned('app');
+
+      deliver({ age: 30 * SECOND });
+
+      expect(MockNotification.instances).toHaveLength(1);
+    });
+
+    it('do not silence one sent after the return, or in a later batch', () => {
+      const { sync, deliver } = returned();
+
+      deliver({ id: '$after', age: 0 });
+      expect(MockNotification.instances).toHaveLength(1);
+
+      sync();
+      deliver({ id: '$slow-federated', age: 30 * SECOND });
+      expect(MockNotification.instances).toHaveLength(2);
+    });
+
+    it('notify a mention the server could not read, so raised no push for', async () => {
+      const { client, deliver } = returned();
+      // The rules match the mention only once the decrypted text is scored.
+      client.getPushActionsForEvent = vi.fn(
+        (_event?: unknown, decrypted?: boolean) => ({
+          notify: decrypted === true,
+          tweaks: {},
+        }),
+      );
+
+      deliver({ age: 30 * SECOND, encrypted: true });
+      decryptedHandler(client)(event({ decrypted: true }));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(MockNotification.instances).toHaveLength(1);
+    });
+  });
+
   it('ignores initial-sync history before notifying on the first ready event', () => {
     const { svc, client } = setup();
     client.getSyncState.mockReturnValue(null);
@@ -1786,6 +1855,28 @@ describe('NotificationService', () => {
       receive(member('invite', over));
 
       expect(MockNotification.instances).toHaveLength(0);
+    });
+
+    it('stays quiet for one push already showed while the app was away', () => {
+      vi.useFakeTimers();
+      try {
+        const { svc, client } = setup({ backgroundDelivery: 'push' });
+        svc.connect();
+        client.getRoom.mockReturnValue(invited() as never);
+        vi.advanceTimersByTime(60_000);
+        document.dispatchEvent(new Event('visibilitychange'));
+
+        const call = client.on.mock.calls.find(
+          (c) => c[0] === ClientEvent.Event,
+        );
+        (call?.[1] as (event: MatrixEvent) => void)(
+          member('invite', { unsigned: { age: 30_000 } }),
+        );
+
+        expect(MockNotification.instances).toHaveLength(0);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('stays quiet when the rule is off', () => {
