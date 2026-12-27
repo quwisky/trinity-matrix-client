@@ -201,7 +201,6 @@ describe('RegistrationService', () => {
       expect.anything(),
       {
         placement: 'active',
-        liveAccounts: 'keep',
         accountRecord: 'new',
         placementWanted: expect.any(Function),
       },

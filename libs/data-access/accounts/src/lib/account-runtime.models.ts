@@ -83,7 +83,6 @@ export type AccountEstablishmentPlacement = 'active' | 'inactive';
 export type AccountEstablishmentIntent =
   | {
       readonly placement: 'active';
-      readonly liveAccounts: 'keep' | 'replace';
       readonly accountRecord: 'upsert' | 'new';
       /**
        * Read just before placement. False keeps the started account live but inactive and
@@ -93,7 +92,6 @@ export type AccountEstablishmentIntent =
     }
   | {
       readonly placement: 'inactive';
-      readonly liveAccounts: 'keep';
       readonly accountRecord: 'upsert' | 'new';
     };
 

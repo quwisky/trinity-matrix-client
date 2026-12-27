@@ -774,20 +774,12 @@ export class MatrixClientService {
 
   /**
    * Commit placement of an Account that Account Runtime already started in the background.
-   * `replace` retires other live clients only after the replacement is known-good.
    */
-  activateAccount(userId: string, liveAccounts: 'keep' | 'replace'): void {
+  activateAccount(userId: string): void {
     if (!this.clients.has(userId)) {
       throw new Error(
         `Matrix Runtime cannot activate an Account that is not live: ${userId}`,
       );
-    }
-    if (liveAccounts === 'replace') {
-      for (const existingId of [...this.clients.keys()]) {
-        if (existingId !== userId) {
-          this.removeInternal(existingId, false);
-        }
-      }
     }
     this._activeUserId.set(userId);
   }

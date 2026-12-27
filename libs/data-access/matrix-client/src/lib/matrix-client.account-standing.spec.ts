@@ -74,7 +74,7 @@ describe('MatrixClientService account standing', () => {
   it('keeps a locked account: session, token and stores stay, and it is listed as locked', async () => {
     const client = fakeClient();
     const { svc, storage } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     listener(client, HttpApiEvent.SessionLoggedOut)(lockedError);
     syncFails(client, lockedError);
@@ -94,7 +94,7 @@ describe('MatrixClientService account standing', () => {
   it('unlocks once a sync with the homeserver succeeds again', async () => {
     const client = fakeClient();
     const { svc } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     syncFails(client, lockedError);
 
     // Another failure, and the sync cache's replay, prove nothing about the lock.
@@ -114,7 +114,7 @@ describe('MatrixClientService account standing', () => {
     const a = fakeClient();
     const b = fakeClient('https://other.example');
     const { svc } = setup(a, b);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B));
 
     syncFails(a, lockedError);
@@ -129,7 +129,7 @@ describe('MatrixClientService account standing', () => {
     const client = fakeClient();
     const { svc, storage } = setup(client);
     vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     listener(
       client,
@@ -145,7 +145,7 @@ describe('MatrixClientService account standing', () => {
     const client = fakeClient();
     const { svc, storage } = setup(client);
     vi.mocked(storage.remove).mockReturnValue(of(undefined));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     listener(
       client,
@@ -160,7 +160,7 @@ describe('MatrixClientService account standing', () => {
     const client = fakeClient();
     const { svc, storage } = setup(client);
     vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     syncFails(client, lockedError);
 
     listener(
@@ -180,7 +180,7 @@ describe('MatrixClientService account standing', () => {
 
   it('sends a password account’s requests through the global fetch', async () => {
     const { svc } = setup(fakeClient());
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     answer(200);
 
     await accountFetch()(SEND, { method: 'PUT' });
@@ -190,7 +190,7 @@ describe('MatrixClientService account standing', () => {
 
   it('ignores a suspension another server reports', async () => {
     const { svc } = setup(fakeClient());
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     answer(403, { errcode: M_USER_SUSPENDED });
 
     await accountFetch()(
@@ -208,7 +208,7 @@ describe('MatrixClientService account standing', () => {
 
   it('lists an account as suspended when a request is refused for it, and passes the answer on', async () => {
     const { svc } = setup(fakeClient());
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     answer(403, { errcode: M_USER_SUSPENDED });
 
     const response = await accountFetch()(SEND, { method: 'PUT' });
@@ -219,7 +219,7 @@ describe('MatrixClientService account standing', () => {
 
   it('is no longer suspended once the homeserver accepts an event', async () => {
     const { svc } = setup(fakeClient());
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     answer(403, { errcode: M_USER_SUSPENDED });
     await accountFetch()(SEND, { method: 'PUT' });
 
@@ -239,7 +239,7 @@ describe('MatrixClientService account standing', () => {
 
   it('stays suspended when the account’s client is restarted', async () => {
     const { svc } = setup(fakeClient());
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     answer(403, { errcode: M_USER_SUSPENDED });
     await accountFetch()(SEND, { method: 'PUT' });
 
@@ -250,7 +250,7 @@ describe('MatrixClientService account standing', () => {
 
   it('does not take another refusal for a suspension', async () => {
     const { svc } = setup(fakeClient());
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     answer(403, { errcode: 'M_FORBIDDEN' });
 
     await accountFetch()(SEND, { method: 'PUT' });
@@ -260,7 +260,7 @@ describe('MatrixClientService account standing', () => {
 
   it('suspends only the account whose request was refused, until asked to check again', async () => {
     const { svc } = setup(fakeClient(), fakeClient('https://other.example'));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B));
     answer(403, { errcode: M_USER_SUSPENDED });
 

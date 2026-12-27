@@ -138,7 +138,7 @@ describe('MatrixClientService session handover', () => {
 
   async function liveService(client: ReturnType<typeof handoverClient>) {
     const { svc } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     return svc;
   }
 
@@ -475,7 +475,7 @@ describe('MatrixClientService session handover with a real MatrixClient', () => 
     storeMock.destroy.mockReset().mockResolvedValue(undefined);
     const { svc } = setup();
     started = svc;
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     const client = svc.instance;
     const room = new actual.Room(ROOM_ID, client, '@me:hs', {});
     client.store.storeRoom(room);
@@ -599,7 +599,7 @@ describe('MatrixClientService background sync', () => {
     const a = syncingClient();
     const b = syncingClient('https://other.example');
     const { svc } = setup(a, b);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B));
     return { svc, a, b };
   }
@@ -657,7 +657,7 @@ describe('MatrixClientService background sync', () => {
     const { svc } = setup(a);
     svc.suspendSync();
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(a.syncApi.stop).toHaveBeenCalledOnce();
     svc.resumeSync();

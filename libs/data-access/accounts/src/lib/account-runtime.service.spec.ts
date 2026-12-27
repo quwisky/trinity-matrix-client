@@ -153,7 +153,6 @@ function grant(accessToken = 'access'): AuthenticatedAccountGrant {
 
 const activeIntent = {
   placement: 'active',
-  liveAccounts: 'keep',
   accountRecord: 'upsert',
 } satisfies AccountEstablishmentIntent;
 

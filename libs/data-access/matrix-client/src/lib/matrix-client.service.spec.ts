@@ -114,7 +114,7 @@ describe('MatrixClientService', () => {
     const client = fakeClient();
     const { svc } = setup(client);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(createClient).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -148,7 +148,7 @@ describe('MatrixClientService', () => {
     );
     const { svc } = setup(client);
 
-    const started = firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    const started = firstValueFrom(startAccount(svc, SESSION));
     await vi.waitFor(() => expect(client.initRustCrypto).toHaveBeenCalled());
 
     // In flight while crypto opens; startClient() reuses the SDK's memoized request.
@@ -163,7 +163,7 @@ describe('MatrixClientService', () => {
     client.getVersions.mockRejectedValue(new Error('offline'));
     const { svc } = setup(client);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(client.startClient).toHaveBeenCalledOnce();
     expect(svc.isInitialized).toBe(true);
@@ -190,7 +190,7 @@ describe('MatrixClientService', () => {
     it('starts on sliding sync when flagged and advertised', async () => {
       const { client, svc } = startWith(true, advertised);
 
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       expect(client.startClient).toHaveBeenCalledWith(
         expect.objectContaining({ slidingSync: expect.any(SlidingSync) }),
@@ -201,7 +201,7 @@ describe('MatrixClientService', () => {
     it('falls back to classic sync when not advertised', async () => {
       const { client, svc } = startWith(true, { versions: [] });
 
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
         'slidingSync',
@@ -220,7 +220,7 @@ describe('MatrixClientService', () => {
       const { svc } = setup(client);
       TestBed.inject(FeatureFlagsService).setSlidingSync(true);
 
-      startAccount(svc, SESSION, 'replace').subscribe().unsubscribe();
+      startAccount(svc, SESSION).subscribe().unsubscribe();
       release();
 
       await vi.waitFor(() => expect(client.stopClient).toHaveBeenCalled());
@@ -230,7 +230,7 @@ describe('MatrixClientService', () => {
     it('falls back when /versions cannot be read', async () => {
       const { client, svc } = startWith(true, new Error('offline'));
 
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
         'slidingSync',
@@ -241,7 +241,7 @@ describe('MatrixClientService', () => {
     it('keeps classic sync when the flag is off', async () => {
       const { client, svc } = startWith(false, advertised);
 
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
         'slidingSync',
@@ -255,7 +255,7 @@ describe('MatrixClientService', () => {
       it('subscribes the open room on a sliding sync account', async () => {
         const { client, svc } = startWith(true, advertised);
         Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
 
         svc.focusRoom('!a:hs');
 
@@ -271,7 +271,7 @@ describe('MatrixClientService', () => {
       it('subscribes a room the client does not hold yet, with the safe subscription', async () => {
         const { client, svc } = startWith(true, advertised);
         Object.assign(client, { getRoom: vi.fn().mockReturnValue(null) });
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
         const sliding = svc.slidingSyncFor(SESSION.userId)!;
         const use = vi.spyOn(sliding, 'useCustomSubscription');
 
@@ -299,7 +299,7 @@ describe('MatrixClientService', () => {
           const { client, svc } = startWith(true, advertised);
           const getRoom = vi.fn().mockReturnValue(null);
           Object.assign(client, { getRoom });
-          await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+          await firstValueFrom(startAccount(svc, SESSION));
           const use = vi.spyOn(
             svc.slidingSyncFor(SESSION.userId)!,
             'useCustomSubscription',
@@ -320,7 +320,7 @@ describe('MatrixClientService', () => {
           const { client, svc } = startWith(true, advertised);
           const getRoom = vi.fn().mockReturnValue(null);
           Object.assign(client, { getRoom });
-          await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+          await firstValueFrom(startAccount(svc, SESSION));
           const use = vi.spyOn(
             svc.slidingSyncFor(SESSION.userId)!,
             'useCustomSubscription',
@@ -345,7 +345,7 @@ describe('MatrixClientService', () => {
           }
           const { svc } = setup(a, b);
           TestBed.inject(FeatureFlagsService).setSlidingSync(true);
-          await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+          await firstValueFrom(startAccount(svc, SESSION));
           await firstValueFrom(startAccount(svc, SESSION_B));
           svc.setActive(SESSION.userId);
           const use = vi.spyOn(
@@ -373,7 +373,7 @@ describe('MatrixClientService', () => {
         }
         const { svc } = setup(a, b);
         TestBed.inject(FeatureFlagsService).setSlidingSync(true);
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
         await firstValueFrom(startAccount(svc, SESSION_B));
         svc.setActive(SESSION.userId);
         svc.focusRoom('!a:hs');
@@ -398,7 +398,7 @@ describe('MatrixClientService', () => {
         }
         const { svc } = setup(a, b);
         TestBed.inject(FeatureFlagsService).setSlidingSync(true);
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
         await firstValueFrom(startAccount(svc, SESSION_B));
         svc.setActive(SESSION_B.userId);
         const resend = vi.spyOn(
@@ -415,7 +415,7 @@ describe('MatrixClientService', () => {
       it('does nothing on a classic account', async () => {
         const { client, svc } = startWith(false, advertised);
         Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
 
         expect(() => svc.focusRoom('!a:hs')).not.toThrow();
       });
@@ -430,7 +430,7 @@ describe('MatrixClientService', () => {
         );
         const { svc } = startWith(false, advertised);
 
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
 
         expect(deleteSnapshotDatabase).toHaveBeenCalledWith(SESSION.userId);
       });
@@ -438,7 +438,7 @@ describe('MatrixClientService', () => {
       it('is kept by a start with the switch on', async () => {
         const { svc } = startWith(true, advertised);
 
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
 
         expect(deleteSnapshotDatabase).not.toHaveBeenCalled();
       });
@@ -448,7 +448,7 @@ describe('MatrixClientService', () => {
       vi.stubGlobal('indexedDB', {});
       const { svc } = startWith(true, advertised);
 
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       expect(storeMock.startup).toHaveBeenCalledOnce();
       expect(vi.mocked(createClient)).toHaveBeenCalledWith(
@@ -462,11 +462,7 @@ describe('MatrixClientService', () => {
     const { svc } = setup(client);
 
     await firstValueFrom(
-      startAccount(
-        svc,
-        { ...SESSION, cryptoPrefix: 'trinity-crypto:@me:hs' },
-        'replace',
-      ),
+      startAccount(svc, { ...SESSION, cryptoPrefix: 'trinity-crypto:@me:hs' }),
     );
 
     expect(client.initRustCrypto).toHaveBeenCalledWith({
@@ -490,7 +486,7 @@ describe('MatrixClientService', () => {
         key: KEY,
       });
 
-      await firstValueFrom(startAccount(svc, KEYED, 'replace'));
+      await firstValueFrom(startAccount(svc, KEYED));
 
       expect(storeKeys.read).toHaveBeenCalledWith('trinity-crypto:@me:hs:DEV');
       expect(client.initRustCrypto).toHaveBeenCalledWith({
@@ -513,7 +509,7 @@ describe('MatrixClientService', () => {
         key: KEY,
       });
 
-      const started = firstValueFrom(startAccount(svc, KEYED, 'replace'));
+      const started = firstValueFrom(startAccount(svc, KEYED));
       await vi.waitFor(() => expect(storeMock.startup).toHaveBeenCalled());
 
       expect(storeKeys.read).toHaveBeenCalledWith('trinity-crypto:@me:hs:DEV');
@@ -558,11 +554,10 @@ describe('MatrixClientService', () => {
       const { svc, storeKeys } = setup(client);
 
       await firstValueFrom(
-        startAccount(
-          svc,
-          { ...SESSION, cryptoPrefix: 'trinity-crypto:@me:hs:DEV' },
-          'replace',
-        ),
+        startAccount(svc, {
+          ...SESSION,
+          cryptoPrefix: 'trinity-crypto:@me:hs:DEV',
+        }),
       );
 
       // A key on an existing unencrypted store would make it fail to open.
@@ -738,7 +733,7 @@ describe('MatrixClientService', () => {
     const client = fakeClient();
     const { svc } = setup(client);
 
-    await firstValueFrom(startAccount(svc, OIDC_SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, OIDC_SESSION));
 
     const opts = vi.mocked(createClient).mock.calls[0][0];
     // Without oauthClientId matrix-js-sdk 43 refuses to refresh, and the first 401 becomes
@@ -755,9 +750,7 @@ describe('MatrixClientService', () => {
     const { svc, storage } = setup(client);
     const write = new Subject<void>();
     vi.mocked(storage.updateTokens).mockReturnValue(write);
-    await firstValueFrom(
-      startAccount(svc, { ...OIDC_SESSION, lineage: 'L1' }, 'replace'),
-    );
+    await firstValueFrom(startAccount(svc, { ...OIDC_SESSION, lineage: 'L1' }));
     const opts = vi.mocked(createClient).mock.calls[0][0];
 
     const pending = opts.onTokenRefresh?.({
@@ -792,7 +785,7 @@ describe('MatrixClientService', () => {
     vi.mocked(storage.updateTokens).mockReturnValue(write);
     const rotations: AccessTokenRotation[] = [];
     svc.accessTokenRotations.subscribe((rotation) => rotations.push(rotation));
-    await firstValueFrom(startAccount(svc, OIDC_SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, OIDC_SESSION));
     const opts = vi.mocked(createClient).mock.calls[0][0];
 
     const pending = opts.onTokenRefresh?.({
@@ -815,7 +808,7 @@ describe('MatrixClientService', () => {
   it('knows the expiry of the OAuth token a client starts with, and only for that token', async () => {
     const { svc } = setup(fakeClient());
 
-    await firstValueFrom(startAccount(svc, OIDC_SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, OIDC_SESSION));
 
     expect(svc.accessTokenExpiry('@me:hs', 'tok')).toBe(1234);
     expect(svc.accessTokenExpiry('@me:hs', 'another')).toBeUndefined();
@@ -825,7 +818,7 @@ describe('MatrixClientService', () => {
   it('knows no expiry for a password session', async () => {
     const { svc } = setup(fakeClient());
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(svc.accessTokenExpiry('@me:hs', 'tok')).toBeUndefined();
   });
@@ -838,7 +831,7 @@ describe('MatrixClientService', () => {
     svc.accessTokenRotations.subscribe(({ userId, accessToken }) =>
       seen.push(svc.accessTokenExpiry(userId, accessToken)),
     );
-    await firstValueFrom(startAccount(svc, OIDC_SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, OIDC_SESSION));
     const opts = vi.mocked(createClient).mock.calls[0][0];
 
     const pending = opts.onTokenRefresh?.({
@@ -861,7 +854,7 @@ describe('MatrixClientService', () => {
 
   it('forgets the expiry when the account is removed', async () => {
     const { svc } = setup(fakeClient());
-    await firstValueFrom(startAccount(svc, OIDC_SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, OIDC_SESSION));
 
     await firstValueFrom(svc.remove('@me:hs'));
 
@@ -874,7 +867,7 @@ describe('MatrixClientService', () => {
       http: { refreshOAuthTokens: vi.fn().mockResolvedValue(true) },
     };
     const { svc } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     await expect(
       firstValueFrom(svc.refreshAccessToken('@me:hs')),
@@ -894,7 +887,7 @@ describe('MatrixClientService', () => {
     };
     const { svc } = setup(client);
     const { refreshToken: _unused, ...withoutRefreshToken } = OIDC_SESSION;
-    await firstValueFrom(startAccount(svc, withoutRefreshToken, 'replace'));
+    await firstValueFrom(startAccount(svc, withoutRefreshToken));
 
     await expect(
       firstValueFrom(svc.refreshAccessToken('@me:hs')),
@@ -905,7 +898,7 @@ describe('MatrixClientService', () => {
 
   it('can refresh a live OAuth account with a refresh token until it is removed', async () => {
     const { svc } = setup(fakeClient());
-    await firstValueFrom(startAccount(svc, OIDC_SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, OIDC_SESSION));
 
     expect(svc.canRefreshAccessToken('@me:hs')).toBe(true);
 
@@ -1068,13 +1061,6 @@ describe('MatrixClientService', () => {
 
     it.each([
       [
-        'retired by another account replacing it',
-        (svc: MatrixClientService) => {
-          svc.activateAccount('@you:other', 'replace');
-          return Promise.resolve();
-        },
-      ],
-      [
         'rolled back',
         (svc: MatrixClientService) =>
           firstValueFrom(svc.rollbackAccountStart('@me:hs')),
@@ -1173,7 +1159,7 @@ describe('MatrixClientService', () => {
       },
     };
     const { svc } = setup(client);
-    await firstValueFrom(startAccount(svc, OIDC_SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, OIDC_SESSION));
 
     await expect(
       firstValueFrom(svc.refreshAccessToken('@me:hs')),
@@ -1192,7 +1178,7 @@ describe('MatrixClientService', () => {
       vi.mocked(createClient).mockReturnValueOnce(a as never);
       vi.mocked(createClient).mockReturnValueOnce(b as never);
       const { svc } = setup();
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       await firstValueFrom(startAccount(svc, SESSION_B));
 
       await firstValueFrom(svc.signOutAll());
@@ -1211,7 +1197,7 @@ describe('MatrixClientService', () => {
       const logout = vi.fn().mockResolvedValue(undefined);
       (client as unknown as { logout: unknown }).logout = logout;
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       await firstValueFrom(svc.stop());
 
       await firstValueFrom(svc.signOutAll());
@@ -1225,7 +1211,7 @@ describe('MatrixClientService', () => {
         .fn()
         .mockRejectedValue(new Error('homeserver down'));
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       await expect(firstValueFrom(svc.signOutAll())).resolves.toBeUndefined();
     });
@@ -1235,7 +1221,7 @@ describe('MatrixClientService', () => {
     const client = fakeClient();
     const { svc } = setup(client);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     const opts = vi.mocked(createClient).mock.calls[0][0];
     expect(opts.refreshToken).toBeUndefined();
@@ -1248,9 +1234,9 @@ describe('MatrixClientService', () => {
     client.startClient.mockRejectedValue(new Error('sync failed'));
     const { svc } = setup(client);
 
-    await expect(
-      firstValueFrom(startAccount(svc, SESSION, 'replace')),
-    ).rejects.toThrow('sync failed');
+    await expect(firstValueFrom(startAccount(svc, SESSION))).rejects.toThrow(
+      'sync failed',
+    );
     // Rolled back: client stopped, 4S key cleared, nothing left half-initialized.
     expect(client.stopClient).toHaveBeenCalled();
     expect(clearHolder).toHaveBeenCalled();
@@ -1305,27 +1291,21 @@ describe('MatrixClientService', () => {
     expect(announced).toEqual([['@me:hs', ['@me:hs'], client, true]]);
   });
 
-  it('activates a fully started Account and can retire the other live runtimes', async () => {
-    const a = fakeClient();
-    const b = fakeClient();
-    const { svc } = setup(a, b);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+  it('activates a fully started Account and leaves the others live', async () => {
+    const { svc } = setup(fakeClient(), fakeClient());
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B));
 
-    svc.activateAccount('@me:hs', 'replace');
+    svc.activateAccount('@me:hs');
 
     expect(svc.activeUserId()).toBe('@me:hs');
-    expect(svc.accountIds()).toEqual(['@me:hs']);
-    expect(b.stopClient).toHaveBeenCalled();
-    expect(a.stopClient).not.toHaveBeenCalled();
+    expect(svc.accountIds()).toEqual(['@me:hs', '@you:other']);
   });
 
   it('rejects Active placement for an Account that is not live', () => {
     const { svc } = setup();
 
-    expect(() => svc.activateAccount('@missing:hs', 'keep')).toThrow(
-      /not live/i,
-    );
+    expect(() => svc.activateAccount('@missing:hs')).toThrow(/not live/i);
   });
 
   it('rolls back a background Account start without wiping its stores', async () => {
@@ -1343,7 +1323,7 @@ describe('MatrixClientService', () => {
   it('stop() tears down without clearing the stores', async () => {
     const client = fakeClient();
     const { svc } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     await firstValueFrom(svc.stop());
 
@@ -1355,7 +1335,7 @@ describe('MatrixClientService', () => {
   it('remove() stops the active client and wipes the stores + 4S key', async () => {
     const client = fakeClient();
     const { svc } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     clearHolder.mockClear();
 
     await firstValueFrom(svc.remove(SESSION.userId));
@@ -1370,11 +1350,7 @@ describe('MatrixClientService', () => {
     const client = fakeClient();
     const { svc } = setup(client);
     await firstValueFrom(
-      startAccount(
-        svc,
-        { ...SESSION, cryptoPrefix: 'trinity-crypto:@me:hs' },
-        'replace',
-      ),
+      startAccount(svc, { ...SESSION, cryptoPrefix: 'trinity-crypto:@me:hs' }),
     );
 
     await firstValueFrom(svc.remove(SESSION.userId));
@@ -1393,7 +1369,7 @@ describe('MatrixClientService', () => {
   it('wipes with an undefined prefix for a migrated legacy account (SDK default store)', async () => {
     const client = fakeClient();
     const { svc } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace')); // no cryptoPrefix → SDK default store
+    await firstValueFrom(startAccount(svc, SESSION)); // no cryptoPrefix → SDK default store
 
     await firstValueFrom(svc.remove(SESSION.userId));
 
@@ -1413,7 +1389,7 @@ describe('MatrixClientService', () => {
 
   it('keeps the drafts of an account until it is removed', async () => {
     const { svc } = setup(fakeClient());
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     expect(svc.keepsDraftsOf('@me:hs')).toBe(true);
     expect(svc.keepsDraftsOf(null)).toBe(true); // text no account is named for
 
@@ -1426,7 +1402,7 @@ describe('MatrixClientService', () => {
     const client = fakeClient();
     const { svc, storage } = setup(client);
     vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     const ended = vi.fn();
     svc.endedByServer.subscribe(ended);
 
@@ -1449,7 +1425,7 @@ describe('MatrixClientService', () => {
     const { svc, storage } = setup(a, b);
     vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
     vi.mocked(storage.setActive).mockReturnValue(of(undefined));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace')); // A active
+    await firstValueFrom(startAccount(svc, SESSION)); // A active
     await firstValueFrom(startAccount(svc, SESSION_B)); // B added, now active
 
     loggedOutHandler(b)({ data: { soft_logout: true } });
@@ -1464,7 +1440,7 @@ describe('MatrixClientService', () => {
     const client = fakeClient();
     const { svc, storage } = setup(client);
     vi.mocked(storage.remove).mockReturnValue(of(undefined));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     const ended: { accountId: string; stillLive: boolean }[] = [];
     svc.endedByServer.subscribe((accountId) =>
       ended.push({
@@ -1489,13 +1465,13 @@ describe('MatrixClientService', () => {
     const b = fakeClient();
     const { svc, storage } = setup(a, b);
     vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     loggedOutHandler(a)({ data: { soft_logout: true } });
     expect(svc.softLoggedOut()).toContain('@me:hs');
 
     // Re-auth = the same account logging back in (its store + registry survived).
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(svc.softLoggedOut()).not.toContain('@me:hs');
     expect(svc.isInitialized).toBe(true);
@@ -1511,7 +1487,7 @@ describe('MatrixClientService', () => {
       const ctx = setup(a, b, again);
       vi.mocked(ctx.storage.invalidateToken).mockReturnValue(of(undefined));
       vi.mocked(ctx.storage.setActive).mockReturnValue(of(undefined));
-      await firstValueFrom(startAccount(ctx.svc, OIDC_SESSION, 'replace'));
+      await firstValueFrom(startAccount(ctx.svc, OIDC_SESSION));
       await firstValueFrom(startAccount(ctx.svc, OIDC_SESSION_B));
       loggedOutHandler(a)({ data: { soft_logout: false } });
       loggedOutHandler(b)({ data: { soft_logout: false } });
@@ -1548,7 +1524,7 @@ describe('MatrixClientService', () => {
       const client = fakeClient();
       const { svc, storage } = setup(client);
       vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       loggedOutHandler(client)({ data: { soft_logout: true } });
 
@@ -1592,7 +1568,7 @@ describe('MatrixClientService', () => {
     it('stops the account without wiping or touching the registry, and reports it', async () => {
       const client = fakeClient();
       const { svc, storage } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const onTokenDied = vi.fn();
       const hold = svc.holdServerLogout('@me:hs', { onTokenDied });
 
@@ -1610,7 +1586,7 @@ describe('MatrixClientService', () => {
       const client = fakeClient();
       const { svc, storage } = setup(client);
       vi.mocked(storage.remove).mockReturnValue(of(undefined));
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const hold = svc.holdServerLogout('@me:hs');
       loggedOutHandler(client)({ data: { soft_logout: false } });
 
@@ -1624,7 +1600,7 @@ describe('MatrixClientService', () => {
       const old = fakeClient();
       const signedIn = fakeClient();
       const { svc, storage } = setup(old, signedIn);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const hold = svc.holdServerLogout('@me:hs');
       loggedOutHandler(old)({ data: { soft_logout: false } });
       await firstValueFrom(startAccount(svc, SESSION));
@@ -1643,7 +1619,7 @@ describe('MatrixClientService', () => {
       const signedIn = fakeClient();
       const { svc, storage } = setup(old, signedIn);
       vi.mocked(storage.remove).mockReturnValue(of(undefined));
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const hold = svc.holdServerLogout('@me:hs');
       loggedOutHandler(old)({ data: { soft_logout: false } });
       await firstValueFrom(startAccount(svc, SESSION));
@@ -1659,7 +1635,7 @@ describe('MatrixClientService', () => {
 
     it('stops being held once released or once the account is removed another way', async () => {
       const { svc } = setup(fakeClient());
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const released = svc.holdServerLogout('@me:hs');
       const removed = svc.holdServerLogout('@me:hs');
       expect(removed.isHeld()).toBe(true);
@@ -1674,7 +1650,7 @@ describe('MatrixClientService', () => {
     it('leaves the account to the deletion cleanup when released as deleted', async () => {
       const client = fakeClient();
       const { svc, storage } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const hold = svc.holdServerLogout('@me:hs');
       loggedOutHandler(client)({ data: { soft_logout: false } });
 
@@ -1687,7 +1663,7 @@ describe('MatrixClientService', () => {
     it('does nothing on release when the token never died', async () => {
       const client = fakeClient();
       const { svc, storage } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       svc.holdServerLogout('@me:hs').release({ deleted: false });
 
@@ -1700,7 +1676,7 @@ describe('MatrixClientService', () => {
       const client = fakeClient();
       const { svc, storage } = setup(client);
       vi.mocked(storage.remove).mockReturnValue(of(undefined));
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       svc.holdServerLogout('@me:hs').release({ deleted: false });
 
       loggedOutHandler(client)({ data: { soft_logout: false } });
@@ -1712,7 +1688,7 @@ describe('MatrixClientService', () => {
       const client = fakeClient();
       const { svc, storage } = setup(client);
       vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const hold = svc.holdServerLogout('@me:hs');
 
       loggedOutHandler(client)({ data: { soft_logout: true } });
@@ -1727,7 +1703,7 @@ describe('MatrixClientService', () => {
       const { svc, storage } = setup(a, b, fakeClient());
       vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
       vi.mocked(storage.setActive).mockReturnValue(of(undefined));
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const onSignedInAgain = vi.fn();
       svc.holdServerLogout('@me:hs', { onSignedInAgain });
 
@@ -1746,7 +1722,7 @@ describe('MatrixClientService', () => {
       const { svc, storage } = setup(a, b);
       vi.mocked(storage.remove).mockReturnValue(of(undefined));
       vi.mocked(storage.setActive).mockReturnValue(of(undefined));
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       await firstValueFrom(startAccount(svc, SESSION_B));
       svc.holdServerLogout('@me:hs');
 
@@ -1760,7 +1736,7 @@ describe('MatrixClientService', () => {
     it('reports an account whose token the server still accepts', async () => {
       const client = { ...fakeClient(), whoami: vi.fn().mockResolvedValue({}) };
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       await expect(firstValueFrom(svc.accountStatus('@me:hs'))).resolves.toBe(
         'active',
@@ -1775,7 +1751,7 @@ describe('MatrixClientService', () => {
           whoami: vi.fn().mockRejectedValue(new MatrixError({ errcode }, 401)),
         };
         const { svc } = setup(client);
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
 
         await expect(firstValueFrom(svc.accountStatus('@me:hs'))).resolves.toBe(
           'gone',
@@ -1789,7 +1765,7 @@ describe('MatrixClientService', () => {
         whoami: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
       };
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       await expect(firstValueFrom(svc.accountStatus('@me:hs'))).resolves.toBe(
         'unreachable',
@@ -1800,7 +1776,7 @@ describe('MatrixClientService', () => {
       const a = { ...fakeClient(), whoami: vi.fn().mockResolvedValue({}) };
       const b = { ...fakeClient(), whoami: vi.fn().mockResolvedValue({}) };
       const { svc } = setup(a, b);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       await firstValueFrom(startAccount(svc, SESSION_B));
       svc.setActive('@you:other');
 
@@ -1814,7 +1790,7 @@ describe('MatrixClientService', () => {
   it('maps sync state to connectivity (offline while erroring/reconnecting)', async () => {
     const client = fakeClient();
     const { svc } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     // Before any sync transition the app reads online (no startup offline flash).
     expect(svc.connectivity()).toBe('online');
@@ -1842,7 +1818,7 @@ describe('MatrixClientService', () => {
     const { svc } = setup(client);
 
     await expect(
-      firstValueFrom(startAccount(svc, SESSION, 'replace')),
+      firstValueFrom(startAccount(svc, SESSION)),
     ).resolves.toBeUndefined();
     expect(svc.isInitialized).toBe(true); // a broken cache must not block login
     expect(client.startClient).toHaveBeenCalledOnce();
@@ -1852,7 +1828,7 @@ describe('MatrixClientService', () => {
     vi.stubGlobal('indexedDB', {});
     const client = fakeClient();
     const { svc } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     await firstValueFrom(svc.stop());
     await Promise.resolve(); // let the best-effort destroy() microtask run
@@ -1873,7 +1849,7 @@ describe('MatrixClientService', () => {
     const b = fakeClient();
     const { svc } = setup(a, b);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B));
 
     expect(a.stopClient).not.toHaveBeenCalled(); // first account kept running
@@ -1888,7 +1864,7 @@ describe('MatrixClientService', () => {
     const b = fakeClient();
     const { svc, projections } = setup(a, b);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B));
     expect(projections.diagnostics()).toMatchObject({
       activeProjections: 2,
@@ -1949,7 +1925,7 @@ describe('MatrixClientService', () => {
     it('does not report a server sync for a PREPARED replayed from the cache', async () => {
       const client = fakeClient();
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       expect(svc.serverSynced('@me:hs')).toBe(false);
 
       syncWithDataOf(client)(SyncState.Prepared, null, { fromCache: true });
@@ -1967,7 +1943,7 @@ describe('MatrixClientService', () => {
       } as never);
       const { svc } = setup(client);
       TestBed.inject(FeatureFlagsService).setSlidingSync(true);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const sliding = svc.slidingSyncFor('@me:hs')!;
       vi.spyOn(sliding, 'getListData').mockReturnValue({ joinedCount: 30 });
       const sync = syncWithDataOf(client);
@@ -1995,7 +1971,7 @@ describe('MatrixClientService', () => {
     ])('latches the first server sync: %s', async (_name, state) => {
       const client = fakeClient();
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const sync = syncWithDataOf(client);
 
       sync(SyncState.Prepared, null, { fromCache: true });
@@ -2008,7 +1984,7 @@ describe('MatrixClientService', () => {
     it('is catching up from the cache replay until the first server sync', async () => {
       const client = fakeClient();
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const sync = syncWithDataOf(client);
       expect(svc.catchingUp()).toBe(false);
 
@@ -2028,7 +2004,7 @@ describe('MatrixClientService', () => {
     it('is not catching up after a first sync without a cache', async () => {
       const client = fakeClient();
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       syncWithDataOf(client)(SyncState.Prepared, null, {});
       await Promise.resolve();
@@ -2039,7 +2015,7 @@ describe('MatrixClientService', () => {
     it('is catching up after a return from the background, until the next sync', async () => {
       const client = fakeClient();
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const sync = syncWithDataOf(client);
       sync(SyncState.Syncing, SyncState.Prepared, {});
       await Promise.resolve();
@@ -2059,7 +2035,7 @@ describe('MatrixClientService', () => {
     it('keeps it through RECONNECTING, ERROR and STOPPED', async () => {
       const client = fakeClient();
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const sync = syncWithDataOf(client);
       sync(SyncState.Prepared, null, {});
       await Promise.resolve();
@@ -2082,7 +2058,7 @@ describe('MatrixClientService', () => {
       const b = fakeClient();
       const { svc, storage } = setup(a1, b, a2);
       vi.mocked(storage.remove).mockReturnValue(of(undefined));
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       await firstValueFrom(startAccount(svc, SESSION_B));
       syncWithDataOf(a1)(SyncState.Syncing, null, {});
       syncWithDataOf(b)(SyncState.Syncing, null, {});
@@ -2106,7 +2082,7 @@ describe('MatrixClientService', () => {
     it('reports rooms prepared once the cache replays, before any server sync', async () => {
       const client = fakeClient();
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const prepared = TestBed.runInInjectionContext(() =>
         computed(() => svc.roomsPrepared('@me:hs')),
       );
@@ -2126,7 +2102,7 @@ describe('MatrixClientService', () => {
     it('reports rooms prepared after a first server sync without a cache', async () => {
       const client = fakeClient();
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       syncWithDataOf(client)(SyncState.Error, null, {});
       await Promise.resolve();
@@ -2140,7 +2116,7 @@ describe('MatrixClientService', () => {
     it('still uses one listener and the same retained bytes per live account', async () => {
       const client = fakeClient();
       const { svc, projections } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       syncWithDataOf(client)(SyncState.Prepared, null, {});
       await Promise.resolve();
@@ -2161,7 +2137,7 @@ describe('MatrixClientService', () => {
     const a = fakeClient();
     const b = fakeClient();
     const { svc } = setup(a, b);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B)); // B active
 
     svc.setActive('@me:hs');
@@ -2176,7 +2152,7 @@ describe('MatrixClientService', () => {
     const a = fakeClient();
     const b = fakeClient();
     const { svc } = setup(a, b);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B)); // B active
 
     await firstValueFrom(svc.remove('@you:other'));
@@ -2192,7 +2168,7 @@ describe('MatrixClientService', () => {
     const a1 = fakeClient();
     const a2 = fakeClient();
     const { svc } = setup(a1, a2);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace')); // A via a1
+    await firstValueFrom(startAccount(svc, SESSION)); // A via a1
     await firstValueFrom(startAccount(svc, SESSION)); // re-add the same account via a2
 
     expect(a1.stopClient).toHaveBeenCalled(); // old client torn down, not orphaned
@@ -2206,7 +2182,7 @@ describe('MatrixClientService', () => {
     const a1 = fakeClient();
     const a2 = fakeClient();
     const { svc } = setup(a1, a2);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(svc.remove(SESSION.userId)); // sign out (background store wipe)
     await firstValueFrom(startAccount(svc, SESSION)); // sign back in
 
@@ -2218,7 +2194,7 @@ describe('MatrixClientService', () => {
   it('clientFor() returns the account client, or null', async () => {
     const a = fakeClient();
     const { svc } = setup(a);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(svc.clientFor('@me:hs')).toBe(a);
     expect(svc.clientFor('@nobody:hs')).toBeNull();
@@ -2367,7 +2343,7 @@ describe('MatrixClientService', () => {
     const a = fakeClient();
     const b = fakeClient();
     const { svc } = setup(a, b);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B)); // B active
 
     syncOf(a)(SyncState.Syncing);
@@ -2388,7 +2364,7 @@ describe('MatrixClientService', () => {
 
     expect(svc.activeHolder()).toBeNull(); // nothing signed in yet
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace')); // A
+    await firstValueFrom(startAccount(svc, SESSION)); // A
     await firstValueFrom(startAccount(svc, SESSION_B)); // B, now active
 
     // Each client got its OWN cryptoCallbacks, so a background account's key op
@@ -2419,7 +2395,7 @@ describe('MatrixClientService', () => {
     const a1 = fakeClient();
     const a2 = fakeClient();
     const { svc } = setup(a1, a2);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     expect(createClient).toHaveBeenCalledOnce();
 
     // Its store wipe never settles yet, so remove()'s background delete stays pending.
@@ -2446,7 +2422,7 @@ describe('MatrixClientService', () => {
     const a1 = fakeClient();
     const a2 = fakeClient();
     const { svc } = setup(a1, a2);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     syncOf(a1)(SyncState.Syncing);
     await Promise.resolve();
@@ -2465,7 +2441,7 @@ describe('MatrixClientService', () => {
   it('ignores a duplicate server logout for an already-removed account', async () => {
     const client = fakeClient();
     const { svc, storage } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     const onLoggedOut = loggedOutHandler(client);
 
     await firstValueFrom(svc.remove('@me:hs')); // detaches listener, wipes once, drops entry
@@ -2500,7 +2476,7 @@ describe('MatrixClientService', () => {
         ),
       });
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       return { svc, counts, roomKeyCounts };
     }
 
@@ -2599,7 +2575,7 @@ describe('MatrixClientService', () => {
       vi.stubGlobal('indexedDB', fakeIndexedDb(deleted));
       const client = fakeClient();
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       await firstValueFrom(svc.remove(SESSION.userId));
 
@@ -2649,7 +2625,7 @@ describe('MatrixClientService', () => {
       const { client, release } = clientWithPendingCrypto();
       const { svc } = setup(client);
 
-      startAccount(svc, SESSION, 'replace').subscribe().unsubscribe(); // navigation superseded
+      startAccount(svc, SESSION).subscribe().unsubscribe(); // navigation superseded
       release();
       await settle();
 
@@ -2671,7 +2647,7 @@ describe('MatrixClientService', () => {
       const { client, release } = clientWithPendingCrypto();
       const { svc } = setup(client);
 
-      const guard = firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      const guard = firstValueFrom(startAccount(svc, SESSION));
       const deepLink = firstValueFrom(startAccount(svc, SESSION));
       release();
       await Promise.all([guard, deepLink]);
@@ -2696,7 +2672,7 @@ describe('MatrixClientService', () => {
 
         startAccount(svc, SESSION).subscribe().unsubscribe();
         const second = firstValueFrom(
-          startAccount(svc, { ...SESSION, ...next }, 'replace'),
+          startAccount(svc, { ...SESSION, ...next }),
         );
         release();
         await second;
@@ -2718,12 +2694,12 @@ describe('MatrixClientService', () => {
       const working = fakeClient();
       const { svc } = setup(failing, working);
 
-      await expect(
-        firstValueFrom(startAccount(svc, SESSION, 'replace')),
-      ).rejects.toThrow('sync boom');
+      await expect(firstValueFrom(startAccount(svc, SESSION))).rejects.toThrow(
+        'sync boom',
+      );
       expect(failing.stopClient).toHaveBeenCalled();
 
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       expect(createClient).toHaveBeenCalledTimes(2);
       expect(svc.instance).toBe(working);
@@ -2749,7 +2725,7 @@ describe('MatrixClientService', () => {
         const { svc, storage } = setup();
         vi.mocked(storage.setActive).mockReturnValue(of(undefined));
 
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
         expect(setAllowedOrigins).toHaveBeenLastCalledWith([
           'https://hs.example',
         ]);

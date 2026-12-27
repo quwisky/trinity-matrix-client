@@ -117,7 +117,7 @@ describe('MatrixClientService outgoing work', () => {
         room('!b:hs', [waiting('two')]),
       );
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       echoUpdated(client, waiting('one'));
 
@@ -128,7 +128,7 @@ describe('MatrixClientService outgoing work', () => {
       const reply = waiting('in a thread');
       const client = clientWith(room('!a:hs', [], [reply]));
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       echoUpdated(client, reply);
 
@@ -140,7 +140,7 @@ describe('MatrixClientService outgoing work', () => {
       const cancelled = waiting('cancelled');
       const client = clientWith(room('!a:hs', [sent, cancelled]));
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       echoUpdated(client, sent);
       expect(svc.waitingCount()).toBe(2);
 
@@ -159,7 +159,7 @@ describe('MatrixClientService outgoing work', () => {
         room('!b:hs', [waiting('y1'), waiting('y2'), waiting('y3')]),
       );
       const { svc } = setup(mine, yours);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       await firstValueFrom(startAccount(svc, SESSION_B));
       echoUpdated(mine, waiting('m'));
       echoUpdated(yours, waiting('y'));
@@ -179,7 +179,7 @@ describe('MatrixClientService outgoing work', () => {
     it('does not rescan the rooms while an ordinary send goes through', async () => {
       const client = clientWith(room('!a:hs', []));
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const send = new MatrixEvent({
         type: 'm.room.message',
         content: { msgtype: 'm.text', body: 'hi' },
@@ -202,7 +202,7 @@ describe('MatrixClientService outgoing work', () => {
     it('stops listening when the client stops', async () => {
       const client = clientWith();
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       await firstValueFrom(svc.stop());
 
@@ -218,7 +218,7 @@ describe('MatrixClientService outgoing work', () => {
       const { svc } = setup(client);
 
       await expect(
-        firstValueFrom(startAccount(svc, SESSION, 'replace')),
+        firstValueFrom(startAccount(svc, SESSION)),
       ).rejects.toThrow();
 
       expect(client.off).toHaveBeenCalledWith(
@@ -240,7 +240,7 @@ describe('MatrixClientService outgoing work', () => {
           expect(listenerOf(client)).toBeDefined();
         });
 
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
 
         expect(client.startClient).toHaveBeenCalled();
       });
@@ -248,7 +248,7 @@ describe('MatrixClientService outgoing work', () => {
       it('stops remembering when the account is removed', async () => {
         const client = clientWith();
         const { svc } = setup(client);
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
 
         await firstValueFrom(svc.remove(SESSION.userId));
 
@@ -261,7 +261,7 @@ describe('MatrixClientService outgoing work', () => {
       it('stops remembering when the runtime stops', async () => {
         const client = clientWith();
         const { svc } = setup(client);
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
 
         await firstValueFrom(svc.stop());
 
@@ -277,7 +277,7 @@ describe('MatrixClientService outgoing work', () => {
         const { svc } = setup(client);
 
         await expect(
-          firstValueFrom(startAccount(svc, SESSION, 'replace')),
+          firstValueFrom(startAccount(svc, SESSION)),
         ).rejects.toThrow();
 
         expect(client.off).toHaveBeenCalledWith(
@@ -316,7 +316,7 @@ describe('MatrixClientService outgoing work', () => {
         resendEvent: vi.fn().mockResolvedValue(undefined),
       };
       const { svc } = setup(client);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const onSync = client.on.mock.calls.find(
         ([evt]) => evt === ClientEvent.Sync,
       )![1] as (state: SyncState, previous: SyncState | null) => void;
@@ -544,7 +544,7 @@ describe('MatrixClientService outgoing work', () => {
       const client = slidingClient();
       const { svc } = setup(client as never);
       TestBed.inject(FeatureFlagsService).setSlidingSync(true);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       const sliding = svc.slidingSyncFor(SESSION.userId);
       expect(sliding).toBeInstanceOf(SlidingSync);
       const stop = vi.spyOn(sliding!, 'stop').mockImplementation(() => {});
@@ -581,7 +581,7 @@ describe('MatrixClientService outgoing work', () => {
     it('resuming restarts sliding sync, the active account first, and marks it catching up', async () => {
       const { svc } = setup(slidingClient() as never, slidingClient() as never);
       TestBed.inject(FeatureFlagsService).setSlidingSync(true);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
       await firstValueFrom(startAccount(svc, SESSION_B));
       svc.setActive(SESSION_B.userId);
       const started: string[] = [];
@@ -624,7 +624,7 @@ describe('MatrixClientService outgoing work', () => {
         .mockResolvedValue();
       svc.suspendSync();
 
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       expect(pause).toHaveBeenCalledOnce();
       expect(pauseClientSync).not.toHaveBeenCalledWith(client);
@@ -657,7 +657,7 @@ describe('MatrixClientService outgoing work', () => {
         .mockImplementation(() => {});
       svc.pauseSync();
 
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION));
 
       expect(stop).toHaveBeenCalledOnce();
       expect(pauseClientSync).not.toHaveBeenCalledWith(client);
@@ -669,7 +669,7 @@ describe('MatrixClientService outgoing work', () => {
         const classic = { ...fakeClient(), syncApi: { stop: vi.fn() } };
         const sliding = slidingClient();
         const { svc } = setup(classic as never, sliding as never);
-        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION));
         // Flagged only now, so the first account started on classic sync.
         TestBed.inject(FeatureFlagsService).setSlidingSync(true);
         await firstValueFrom(startAccount(svc, SESSION_B));

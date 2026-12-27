@@ -244,11 +244,9 @@ than assuming arbitrary pusher metadata survives delivery.
    unregister. Remove pushers before invalidating credentials.
    Both wait for a pusher round in flight, then remove. The clients they cover
    are skipped by every later round while they stay live, so an account that
-   is signing out or being replaced cannot get its pusher back. A single
-   account's sign-out is final for that client. After a full teardown only
-   `register()` takes the surviving clients back: the account adapter calls it
-   after a replacing sign-in activated the new account (the replaced clients
-   are gone by then) and when that sign-in is abandoned before activation.
+   is signing out cannot get its pusher back. A single account's sign-out is
+   final for that client. After a full teardown only `register()` takes the
+   surviving clients back.
 5. Listener preparation and recovery observation are bounded, but a healthy retained listener has
    no idle timeout. Targeted retry reuses retained ownership for registration failures and
    reattaches only the push listener when ownership was released. Diagnostics include stable
@@ -498,9 +496,8 @@ entry is removed as the first step of its sign-out, together with that account's
 pushes; a push still rendering for it checks the entry again at hand-over and shows the
 generic "New message" notification. Its vault record goes later, at the registry step of the sign-out, after the token
 revocation has resolved or been given up, and also when the server ends the session. The store is emptied, with
-every delivered push, by clear-all-data and before a replace sign-in. A handoff failure
-never blocks sign-in or sign-out; the replace sign-in waits for it for at most the
-notification cleanup budget. On iOS the accounts live in the shared keychain
+every delivered push, by clear-all-data. A handoff failure
+never blocks sign-in or sign-out. On iOS the accounts live in the shared keychain
 access group `$(AppIdentifierPrefix)dev.trinityproject.trinity.shared` with
 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, so the tokens stay off other phones restored
 from an encrypted backup (items written with the older `kSecAttrAccessibleAfterFirstUnlock`

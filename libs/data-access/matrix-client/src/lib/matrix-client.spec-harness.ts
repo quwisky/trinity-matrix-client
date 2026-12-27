@@ -44,19 +44,18 @@ export const OIDC_SESSION = {
 
 /**
  * Sign an Account in the way Account Runtime does: start it in the background, then place
- * it active, keeping or replacing the other live Accounts. Errors when the start fails.
+ * it active. Errors when the start fails.
  */
 export function startAccount(
   svc: MatrixClientService,
   session: MatrixSession,
-  liveAccounts: 'keep' | 'replace' = 'keep',
 ): Observable<void> {
   return svc.restorePersisted(session, 'background').pipe(
     map((outcome) => {
       if (outcome.kind === 'failed') {
         throw new Error(`Account start failed: ${outcome.failure}`);
       }
-      svc.activateAccount(session.userId, liveAccounts);
+      svc.activateAccount(session.userId);
     }),
   );
 }

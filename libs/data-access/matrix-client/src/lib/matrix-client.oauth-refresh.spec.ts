@@ -103,7 +103,7 @@ describe('OAuth tokens through a real MatrixClient', () => {
     vi.mocked(ctx.storage.remove).mockReturnValue(of(undefined));
     vi.mocked(ctx.storage.invalidateToken).mockReturnValue(of(undefined));
     vi.mocked(ctx.storage.setActive).mockReturnValue(of(undefined));
-    await firstValueFrom(startAccount(ctx.svc, session, 'replace'));
+    await firstValueFrom(startAccount(ctx.svc, session));
     return { ...ctx, client: ctx.svc.instance };
   }
 
@@ -820,7 +820,7 @@ describe('OAuth tokens through a real MatrixClient', () => {
       ],
     });
     const svc = TestBed.inject(MatrixClientService);
-    await firstValueFrom(startAccount(svc, OIDC_SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, OIDC_SESSION));
     const client = svc.instance;
     await client.whoami();
 

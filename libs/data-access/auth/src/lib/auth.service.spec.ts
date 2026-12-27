@@ -480,7 +480,6 @@ describe('AuthService', () => {
         expect.anything(),
         {
           placement: 'active',
-          liveAccounts: 'keep',
           accountRecord: 'upsert',
         },
       );
@@ -980,7 +979,6 @@ describe('AuthService', () => {
         expect.anything(),
         {
           placement: 'active',
-          liveAccounts: 'keep',
           accountRecord: 'upsert',
         },
       );
@@ -1096,10 +1094,9 @@ describe('AuthService', () => {
       ).toHaveBeenCalledWith(AUTH_METADATA, 'qr-client');
       expect(session.oidc).not.toHaveProperty('redirectUri');
       expect(session.accessTokenExpiresAt).toBeGreaterThan(Date.now());
-      // Other signed-in accounts on this device stay signed in.
       expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ liveAccounts: 'keep' }),
+        expect.objectContaining({ placement: 'active' }),
       );
     });
 
@@ -1443,7 +1440,7 @@ describe('AuthService', () => {
       );
       expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ liveAccounts: 'keep' }),
+        expect.objectContaining({ placement: 'active' }),
       );
       expect(matrix.restorePersisted).not.toHaveBeenCalled();
     });

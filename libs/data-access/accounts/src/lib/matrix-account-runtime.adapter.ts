@@ -16,16 +16,13 @@ import {
   Subject,
   catchError,
   defer,
-  finalize,
   map,
   of,
   switchMap,
   tap,
   throwError,
-  timeout,
 } from 'rxjs';
 import type { MatrixSession } from '@trinity/util/matrix';
-import { ACCOUNT_CLEANUP_STEP_BUDGET_MS } from './account-cleanup-policy';
 import { AccountLifecycleAdapter } from './account-lifecycle.adapter';
 import { ACCOUNT_LIFECYCLE_PORT } from './account-lifecycle.port';
 import { AccountSignOutRetryWorkflow } from './account-sign-out-retry.workflow';
@@ -216,24 +213,6 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
                   .pipe(map(() => stored)),
               ),
             );
-      // Runs only once the new account is ready: a failed save or start must leave the
-      // live accounts their pushers.
-      const releaseLiveAccounts$ =
-        intent.liveAccounts === 'replace'
-          ? defer(() => {
-              this.lifecycle.releaseSharedCaches();
-              return this.lifecycle.unregisterNotifications();
-            })
-          : of(void 0);
-      // Only once the new account is active, so a failed placement leaves the live accounts'
-      // entries as they were. Best effort: a refused or stalled handoff write must neither
-      // fail nor block the sign-in.
-      const forgetReplacedHandoffs$ = defer(() =>
-        this.lifecycle.forgetOtherPushHandoffs(session.userId),
-      ).pipe(
-        timeout(ACCOUNT_CLEANUP_STEP_BUDGET_MS.notificationUnregister),
-        catchError(() => of(void 0)),
-      );
 
       return persisted$.pipe(
         map((stored) => ({ kind: 'persisted' as const, stored })),
@@ -278,26 +257,16 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
             return of({ kind: 'ready' as const });
           }
           let activePointerCommitted = false;
-          let pushersRemoved = false;
-          let activated = false;
           return defer(() => {
             if (!this.matrix.clientFor(session.userId)) {
               throw new Error(
                 `Account Runtime cannot commit placement for a non-live Account: ${session.userId}`,
               );
             }
-            pushersRemoved = intent.liveAccounts === 'replace';
-            return releaseLiveAccounts$.pipe(
-              switchMap(() =>
-                this.storage.setActiveForEstablishment(session.userId),
-              ),
+            return this.storage.setActiveForEstablishment(session.userId).pipe(
               tap(() => {
                 activePointerCommitted = true;
-                this.matrix.activateAccount(
-                  session.userId,
-                  intent.liveAccounts,
-                );
-                activated = true;
+                this.matrix.activateAccount(session.userId);
               }),
               map(() => ({ kind: 'ready' as const })),
               catchError((error: unknown) =>
@@ -308,15 +277,6 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
                   error,
                 ),
               ),
-              // Failed or left before activation: the live accounts stay, so they get their
-              // pushers back.
-              finalize(() => {
-                if (pushersRemoved && !activated) {
-                  this.lifecycle
-                    .registerNotifications()
-                    .subscribe({ error: () => undefined });
-                }
-              }),
             );
           });
         }),
@@ -329,16 +289,9 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
           if (outcome.kind !== 'ready' || !placed) {
             return of(outcome);
           }
-          // After a replacement too: its teardown cleared the device token, and only a
-          // deliberate registration takes the new account back.
-          return this.lifecycle.registerNotifications().pipe(
-            switchMap(() =>
-              intent.liveAccounts === 'keep'
-                ? of(void 0)
-                : forgetReplacedHandoffs$,
-            ),
-            map(() => outcome),
-          );
+          return this.lifecycle
+            .registerNotifications()
+            .pipe(map(() => outcome));
         }),
       );
     });

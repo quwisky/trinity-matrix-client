@@ -149,7 +149,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
   it('flag off never opens the snapshot', async () => {
     const { svc, client } = start(false, async () => ADVERTISED);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(snapshotOpen).not.toHaveBeenCalled();
     expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
@@ -163,7 +163,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     snapshotOpen.mockResolvedValue(fakeStore());
     const { svc, client } = start(true, never);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(client.startClient).toHaveBeenCalledWith(
       expect.objectContaining({ slidingSync: expect.any(SlidingSync) }),
@@ -176,7 +176,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     const resume = vi.spyOn(SlidingSync.prototype, 'resume');
     const { svc, client } = start(true, never);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(resume).toHaveBeenCalledOnce();
     const [state] = resume.mock.calls[0];
@@ -210,7 +210,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     const store = fakeStore();
     snapshotOpen.mockResolvedValue(store);
     const { svc } = start(true, never);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     const sliding = svc.slidingSyncFor(SESSION.userId)!;
 
     // What the patched SDK does when the saved rooms fail to replay: resume without `pos`.
@@ -237,7 +237,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     const resume = vi.spyOn(SlidingSync.prototype, 'resume');
     const { svc } = start(true, never);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(resume.mock.calls[0][0].threadSupport).toEqual(threadSupport);
   });
@@ -253,7 +253,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { svc, client } = start(true, never);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(client.startClient).toHaveBeenCalledWith(
       expect.objectContaining({ slidingSync: expect.any(SlidingSync) }),
@@ -290,7 +290,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     snapshotOpen.mockResolvedValue(store);
     const { svc, client } = start(true, async () => ({ versions: [] }));
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     await vi.waitFor(() => expect(store.clearSnapshot).toHaveBeenCalled());
     expect(svc.clientFor(SESSION.userId)).toBe(client);
@@ -312,7 +312,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     );
     const { svc, client } = start(true, async () => ({ versions: [] }));
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
       'slidingSync',
@@ -327,7 +327,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
       throw new Error('offline');
     });
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
       'slidingSync',
@@ -348,7 +348,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     const resume = vi.spyOn(SlidingSync.prototype, 'resume');
     const { svc, client } = start(true, async () => ADVERTISED);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(client.startClient).toHaveBeenCalledWith(
       expect.objectContaining({ slidingSync: expect.any(SlidingSync) }),
@@ -370,7 +370,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     snapshotOpen.mockResolvedValue(store);
     const { svc } = start(true, async () => ADVERTISED);
 
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(store.close).toHaveBeenCalled();
     expect(deleted).toEqual([slidingSyncSnapshotDbName(SESSION.userId)]);
@@ -381,7 +381,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
   it('a cached PREPARED does not mark the server synced', async () => {
     snapshotOpen.mockResolvedValue(fakeStore());
     const { svc, client } = start(true, never);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     const onSync = onSyncOf(client);
 
     onSync(SyncState.Prepared, null, { fromCache: true });
@@ -415,7 +415,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     for (const client of [a, b]) client.getVersions.mockImplementation(never);
     const { svc } = setup(a, b);
     TestBed.inject(FeatureFlagsService).setSlidingSync(true);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B));
 
     await firstValueFrom(svc.remove(SESSION.userId));
@@ -436,7 +436,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     );
     snapshotOpen.mockResolvedValue(store);
     const { svc } = start(true, never);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     let stopped = false;
     const stopping = firstValueFrom(svc.stop()).then(() => (stopped = true));
@@ -455,7 +455,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     const store = fakeStore();
     snapshotOpen.mockResolvedValue(store);
     const { svc, client } = start(true, never);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     const onSync = onSyncOf(client);
 
     now = 1_120;
@@ -474,7 +474,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
 
   it('records nothing while the flag is off', async () => {
     const { svc, client } = start(false, async () => ADVERTISED);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     onSyncOf(client)(SyncState.Syncing, SyncState.Prepared);
 
@@ -495,7 +495,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     const store = fakeStore({ ...savedSnapshot(), starts });
     snapshotOpen.mockResolvedValue(store);
     const { svc } = start(true, never);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
 
     expect(await svc.syncStarts(SESSION.userId)).toEqual(starts);
     // Only the start's own read loads the rooms.
@@ -555,7 +555,7 @@ describe('sliding sync dropped by the server mid-session', () => {
       // The background check cleared the snapshot.
       .mockReturnValueOnce(new Promise((resolve) => (openRestart = resolve)));
     const { svc, client } = start(true, async () => ({ versions: [] }));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await vi.waitFor(() =>
       expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
     );
@@ -582,7 +582,7 @@ describe('sliding sync dropped by the server mid-session', () => {
       .mockResolvedValueOnce(fakeStore())
       .mockResolvedValue(fakeStore(savedSnapshot(null)));
     const { svc, client } = start(true, async () => ({ versions: [] }));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await vi.waitFor(() =>
       expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
     );
@@ -603,7 +603,7 @@ describe('sliding sync dropped by the server mid-session', () => {
     snapshotOpen.mockResolvedValue(fakeStore(savedSnapshot(null)));
     snapshotOpen.mockResolvedValueOnce(fakeStore());
     const { svc, client } = start(true, async () => ({ versions: [] }));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await vi.waitFor(() =>
       expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
     );
@@ -623,7 +623,7 @@ describe('sliding sync dropped by the server mid-session', () => {
       // The restart hangs.
       .mockReturnValue(new Promise(() => undefined));
     const { svc } = start(true, async () => ({ versions: [] }));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await vi.waitFor(() =>
       expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
     );
@@ -641,7 +641,7 @@ describe('sliding sync dropped by the server mid-session', () => {
   it('forgets an account whose server dropped sliding sync once it is removed', async () => {
     snapshotOpen.mockResolvedValue(fakeStore());
     const { svc } = start(true, async () => ({ versions: [] }));
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await vi.waitFor(() =>
       expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
     );
@@ -658,7 +658,7 @@ describe('sliding sync dropped by the server mid-session', () => {
       getCurrentUploads: () => [{ loaded: 1, total: 2 }],
     };
     const { svc } = setup(a, b);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION));
     await firstValueFrom(startAccount(svc, SESSION_B));
 
     expect(svc.hasOutgoingWorkFor(SESSION.userId)).toBe(false);

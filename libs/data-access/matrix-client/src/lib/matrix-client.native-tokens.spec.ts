@@ -218,9 +218,7 @@ describe('a phone account whose refresh token native code holds', () => {
     } = {},
   ) {
     const ctx = await service(options);
-    await firstValueFrom(
-      startAccount(ctx.svc, options.session ?? STORED, 'replace'),
-    );
+    await firstValueFrom(startAccount(ctx.svc, options.session ?? STORED));
     return { ...ctx, client: ctx.svc.instance };
   }
 

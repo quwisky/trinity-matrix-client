@@ -1390,7 +1390,6 @@ describe('MatrixAccountRuntimeAdapter', () => {
     await firstValueFrom(
       adapter.establishAccount(AuthenticatedAccountGrant.issue(signedInAgain), {
         placement: 'inactive',
-        liveAccounts: 'keep',
         accountRecord: 'upsert',
       }),
     );
@@ -1463,7 +1462,7 @@ describe('MatrixAccountRuntimeAdapter', () => {
             deviceId: 'DEV',
             accessToken: 'new',
           }),
-          { placement: 'active', liveAccounts: 'keep', accountRecord: 'new' },
+          { placement: 'active', accountRecord: 'new' },
         )
         .subscribe();
       await vi.waitFor(() =>
