@@ -82,6 +82,58 @@ describe('fetchMediaBytes', () => {
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer tok');
   });
 
+  describe('a download nobody waits for any more', () => {
+    const signalOf = (call: number): AbortSignal =>
+      fetchMock.mock.calls[call][1].signal;
+
+    it('stops the request', () => {
+      fetchMock.mockReturnValue(new Promise(() => undefined));
+
+      const download = fetchMediaBytes(
+        fakeClient(),
+        'mxc://hs/a',
+        null,
+        true,
+      ).subscribe();
+      expect(signalOf(0).aborted).toBe(false);
+      download.unsubscribe();
+
+      expect(signalOf(0).aborted).toBe(true);
+    });
+
+    it('stops one whose body is still arriving, and not before', async () => {
+      const arrayBuffer = vi.fn(() => new Promise(() => undefined));
+      fetchMock.mockResolvedValue({ ...response(200), arrayBuffer });
+
+      const download = fetchMediaBytes(
+        fakeClient(),
+        'mxc://hs/a',
+        null,
+        true,
+      ).subscribe();
+      await vi.waitFor(() => expect(arrayBuffer).toHaveBeenCalled());
+      expect(signalOf(0).aborted).toBe(false);
+      download.unsubscribe();
+
+      expect(signalOf(0).aborted).toBe(true);
+    });
+
+    it('sends the retry of a failed one with a signal of its own', async () => {
+      vi.useFakeTimers();
+      fetchMock
+        .mockResolvedValueOnce(response(503))
+        .mockResolvedValueOnce(response(200));
+
+      const bytes = firstValueFrom(
+        fetchMediaBytes(fakeClient(), 'mxc://hs/a', null, true),
+      );
+      await vi.runAllTimersAsync();
+
+      await expect(bytes).resolves.toBeInstanceOf(ArrayBuffer);
+      expect(signalOf(1)).not.toBe(signalOf(0));
+    });
+  });
+
   it('falls back to the legacy endpoint when authenticated media is unsupported', async () => {
     // The case the fallback exists for: a server that advertises v1.11 but answers the
     // authenticated route with M_UNRECOGNIZED.
