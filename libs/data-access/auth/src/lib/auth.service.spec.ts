@@ -1,3 +1,4 @@
+import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { EMPTY, NEVER, firstValueFrom, of, throwError } from 'rxjs';
@@ -61,12 +62,15 @@ function uia(session: string): MatrixError {
 
 describe('AuthService', () => {
   let auth: AuthService;
+  let activeAccountId: WritableSignal<string | null>;
   beforeEach(() => {
+    activeAccountId = signal(null);
     vi.clearAllMocks();
     TestBed.configureTestingModule({
       providers: [
         AuthService,
         MockProvider(AccountRuntimeService, {
+          activeAccountId,
           whenRestored: vi.fn(() => of(undefined)),
           establishAuthenticatedAccount: vi.fn(() =>
             of({
@@ -1226,6 +1230,17 @@ describe('AuthService', () => {
           pinned,
           { accessToken: 'qr-atok', refreshToken: 'qr-rtok' },
         );
+      });
+
+      it('keeps the account when the sign-in is left once it is active and running', async () => {
+        // Only its notifications were still being set up, which can wait on a permission prompt.
+        storedOnceEstablished(saved);
+        activeAccountId.set('@me:hs');
+
+        await leaveWhileStarting();
+
+        expect(signedOut()).not.toHaveBeenCalled();
+        expect(revoked()).not.toHaveBeenCalled();
       });
 
       it('signs the saved account out when its client does not start', async () => {
