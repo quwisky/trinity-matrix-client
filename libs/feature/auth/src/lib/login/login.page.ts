@@ -181,6 +181,8 @@ export class LoginPage {
   private readonly bugReport = inject(BUG_REPORT_LAUNCHER, { optional: true });
   private readonly qrSignInButton =
     viewChild<ElementRef<HTMLButtonElement>>('qrSignInButton');
+  private readonly homeserverInput =
+    viewChild<ElementRef<HTMLInputElement>>('homeserverInput');
   private readonly usernameInput =
     viewChild<ElementRef<HTMLInputElement>>('usernameInput');
   private readonly deletedNoticeHeading =
@@ -491,7 +493,33 @@ export class LoginPage {
       this.qrAvailability
         .supports(baseUrl)
         .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((supported) => this.qrSignInSupported.set(supported));
+        .subscribe((supported) => {
+          // The person may have changed the homeserver since.
+          if (this.baseUrl() === baseUrl) this.qrSignInSupported.set(supported);
+        });
+    });
+  }
+
+  /** Back to step 1, forgetting what was discovered about the server. */
+  changeHomeserver(): void {
+    this.baseUrl.set(null);
+    this.enteredServerName = null;
+    this.oidcMetadata.set(null);
+    this.passwordSupported.set(false);
+    this.ssoSupported.set(false);
+    this.ssoUnavailable.set(false);
+    this.registrationAvailability.set('unknown');
+    this.qrSignInSupported.set(false);
+    this.otherSiteSignIn.set(null);
+    this.errorMessage.set(null);
+    this.credentialsErrorMessage.set(null);
+    this.credentials.update((current) => ({ ...current, password: '' }));
+    this.focusHomeserver();
+  }
+
+  private focusHomeserver(): void {
+    afterNextRender(() => this.homeserverInput()?.nativeElement.focus(), {
+      injector: this.injector,
     });
   }
 

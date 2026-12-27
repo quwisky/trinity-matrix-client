@@ -5,6 +5,7 @@ import {
   UnacceptableAccountError,
   AuthService,
   NewDeviceSignInCancelledError,
+  QrSignInAvailability,
   QrSignInService,
   RegistrationService,
   UnprotectedStorageDeclinedError,
@@ -811,6 +812,87 @@ describe('LoginPage', () => {
       expect(
         fixture.nativeElement.querySelector('[data-testid="password-forgot"]'),
       ).toBeNull();
+    });
+  });
+
+  describe('Change homeserver', () => {
+    const changeButton = () =>
+      screen.queryByRole<HTMLButtonElement>('button', {
+        name: 'Change homeserver',
+      });
+    const passwordServer = {
+      getSupportedFlows: vi.fn(() => of(['m.login.password'])),
+      getDelegatedAuthConfig: vi.fn(() => of(null)),
+    } as unknown as Partial<AuthService>;
+
+    it('goes back to the homeserver field with nothing of the last server left', async () => {
+      const { cmp, fixture } = await renderLogin({
+        ...passwordServer,
+        loginWithPassword: vi.fn(() =>
+          throwError(() => new MatrixError({ errcode: 'M_FORBIDDEN' }, 403)),
+        ),
+      });
+      const root = fixture.nativeElement as HTMLElement;
+      expect(changeButton()).toBeNull();
+      cmp.discover();
+      cmp.credentialsForm.password().value.set('secret');
+      cmp.loginPassword();
+      fixture.detectChanges();
+
+      fireEvent.click(changeButton()!);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const field = root.querySelector<HTMLInputElement>('#homeserver');
+      expect(field?.value).toBe('matrix.org');
+      expect(document.activeElement).toBe(field);
+      expect(cmp.passwordSupported()).toBe(false);
+      expect(cmp.credentialsForm.password().value()).toBe('');
+      expect(cmp.credentialsError()).toBeNull();
+      expect(changeButton()).toBeNull();
+    });
+
+    it('clears an error that said the server has no sign-in method', async () => {
+      const { cmp, fixture } = await renderLogin({
+        getSupportedFlows: vi.fn(() => of([])),
+        getDelegatedAuthConfig: vi.fn(() => of(null)),
+      } as unknown as Partial<AuthService>);
+      cmp.discover();
+      fixture.detectChanges();
+      expect(cmp.error()).not.toBeNull();
+
+      fireEvent.click(changeButton()!);
+
+      expect(cmp.error()).toBeNull();
+    });
+
+    it('ignores a QR answer that arrives for the server left behind', async () => {
+      const { cmp, fixture } = await renderLogin(passwordServer);
+      const answer = new Subject<boolean>();
+      vi.mocked(TestBed.inject(QrSignInAvailability).supports).mockReturnValue(
+        answer,
+      );
+      cmp.discover();
+      fixture.detectChanges();
+      fireEvent.click(changeButton()!);
+
+      answer.next(true);
+
+      expect(cmp.qrSignInSupported()).toBe(false);
+    });
+
+    it('is not offered on a re-auth, whose homeserver is fixed', async () => {
+      const { fixture } = await renderLogin(passwordServer, {
+        reauth: '@bob:hs',
+        record: {
+          baseUrl: 'https://hs.example',
+          userId: '@bob:hs',
+          deviceId: 'OLDDEV',
+        },
+      });
+      fixture.detectChanges();
+
+      expect(changeButton()).toBeNull();
     });
   });
 

@@ -33,6 +33,7 @@
     "signInToYours": "Jelentkezz be a fiókodba",
     "homeserver": "Matrix-kiszolgáló",
     "continue": "Folytatás",
+    "changeHomeserver": "Matrix-kiszolgáló módosítása",
     "username": "Felhasználónév",
     "password": "Jelszó",
     "forgotPassword": "Elfelejtetted a jelszavad?",
