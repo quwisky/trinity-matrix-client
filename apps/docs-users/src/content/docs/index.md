@@ -404,8 +404,9 @@ Trinity stops sending messages in the encrypted rooms you share until you verify
 withdraw the verification. If your own identity changed, it stops in all encrypted rooms until
 you verify this device. A notice in the room says so. In a call, you and that person can't hear
 or see each other until then. After you reset your own identity, people you had verified need
-to be verified again too, and the notice says so. If you didn't expect the change, ask the
-person another way first.
+to be verified again too. The notice says so on the device where you reset it. On your other
+devices it says that their identity changed. If you didn't expect the change, ask the person
+another way first.
 
 People you haven't verified still receive your messages on all their sessions.
 

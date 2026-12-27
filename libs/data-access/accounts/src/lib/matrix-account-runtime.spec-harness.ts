@@ -71,6 +71,7 @@ export function setup(activeAccountId: string | null = '@old:hs') {
     stopMentionIndex: vi.fn(() => of(void 0)),
     releaseSharedCaches: vi.fn(),
     clearDrafts: vi.fn(),
+    forgetVerifiedKeys: vi.fn(() => of(void 0)),
     forgetAccountPreferences: vi.fn(() => of(void 0)),
   };
   TestBed.configureTestingModule({

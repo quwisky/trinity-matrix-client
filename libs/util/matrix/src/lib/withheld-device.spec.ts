@@ -3,6 +3,7 @@ import {
   UserVerificationStatus,
 } from 'matrix-js-sdk/lib/crypto-api';
 import {
+  holdKeysAtOwnReset,
   isWithheldDevice,
   lostVerificationToOwnReset,
 } from './withheld-device';
@@ -42,33 +43,46 @@ describe('isWithheldDevice', () => {
 });
 
 describe('lostVerificationToOwnReset', () => {
-  const ready = { isCrossSigningReady: () => Promise.resolve(true) };
-  const person = (is: boolean, was: boolean, replaced: boolean) =>
-    new UserVerificationStatus(is, was, true, replaced);
+  const lost = new UserVerificationStatus(false, true, true);
+  /** A crypto engine that has `now` as Bob's master key. */
+  const engine = (now: string | null) => ({
+    getUserCrossSigningKeys: async () =>
+      now
+        ? { master_key: { keys: { [`ed25519:${now}`]: now } } as never }
+        : null,
+  });
+  const remembering = (now: string | null) => {
+    const crypto = engine(now);
+    holdKeysAtOwnReset(crypto, Promise.resolve({ '@b:hs': 'K' }));
+    return crypto;
+  };
 
-  it('is so for a verified person with the same identity, once the own new one is verified', async () => {
+  it('is so while the person has the key they were verified with', async () => {
     expect(
-      await lostVerificationToOwnReset(ready, person(false, true, false)),
+      await lostVerificationToOwnReset(remembering('K'), '@b:hs', lost),
     ).toBe(true);
   });
 
   it.each([
-    ['their identity was replaced', person(false, true, true)],
-    ['they are verified', person(true, true, false)],
-    ['nobody verified them', person(false, false, false)],
-  ])('is not so when %s', async (_case, status) => {
-    expect(await lostVerificationToOwnReset(ready, status)).toBe(false);
-  });
-
-  it.each([
-    ['is not verified here', () => Promise.resolve(false)],
-    ['cannot be read', () => Promise.reject(new Error('store closed'))],
-  ])('is not so while the own identity %s', async (_case, isReady) => {
-    expect(
-      await lostVerificationToOwnReset(
-        { isCrossSigningReady: isReady },
-        person(false, true, false),
-      ),
-    ).toBe(false);
+    ['has another key', remembering('L'), '@b:hs', lost],
+    ['has no key', remembering(null), '@b:hs', lost],
+    ['was not verified at the reset', remembering('K'), '@c:hs', lost],
+    ['is not known from a reset', engine('K'), '@b:hs', lost],
+    [
+      'is verified',
+      remembering('K'),
+      '@b:hs',
+      new UserVerificationStatus(true, true, true),
+    ],
+    [
+      'was never verified',
+      remembering('K'),
+      '@b:hs',
+      new UserVerificationStatus(false, false, true),
+    ],
+  ])('is not so when the person %s', async (_case, crypto, userId, person) => {
+    expect(await lostVerificationToOwnReset(crypto, userId, person)).toBe(
+      false,
+    );
   });
 });

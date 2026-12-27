@@ -158,6 +158,7 @@ describe('MatrixAccountRuntimeAdapter', () => {
         lifecycle.clearDrafts,
         lifecycle.forgetPushHandoff,
         lifecycle.forgetMentionHistory,
+        lifecycle.forgetVerifiedKeys,
       ]) {
         expect(forget).toHaveBeenCalledExactlyOnceWith('@ended:hs');
       }
@@ -343,6 +344,9 @@ describe('MatrixAccountRuntimeAdapter', () => {
       expect(
         test.lifecycle.forgetMentionHistory,
       ).toHaveBeenCalledExactlyOnceWith('@out:hs');
+      expect(test.lifecycle.forgetVerifiedKeys).toHaveBeenCalledExactlyOnceWith(
+        '@out:hs',
+      );
       expect(order).toEqual(['remove', 'forget']);
     });
 

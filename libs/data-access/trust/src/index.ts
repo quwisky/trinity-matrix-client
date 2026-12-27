@@ -25,6 +25,7 @@ export {
   type SlotForecast,
 } from './lib/trust-slot-forecast';
 export { TRUST_ACCOUNT_PREFERENCES } from './lib/trust-account-preferences';
+export { TrustOwnResetService } from './lib/trust-own-reset';
 export { deriveVerifyBlock, type VerifyBlock } from './lib/verify-block';
 export {
   TrustDehydrationService,

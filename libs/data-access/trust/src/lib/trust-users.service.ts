@@ -23,12 +23,13 @@ import {
 import { injectNameCollator } from '@trinity/runtime/i18n';
 import { displayText, lostVerificationToOwnReset } from '@trinity/util/matrix';
 import { visibleId } from './trust-display-text';
+import { TrustOwnResetService } from './trust-own-reset';
 
 /**
  * Another person's cross-signing identity as this Account sees it. A changed identity is
  * `verified-identity-changed` when this Account had verified the old one, else
- * `identity-changed` until acknowledged. `needs-reverification` is a verified person whose
- * identity is the same, after this Account's own was reset.
+ * `identity-changed` until acknowledged. `needs-reverification` is a person who still has the
+ * identity they were verified with when this app reset the Account's own.
  */
 export type UserTrust =
   | 'verified'
@@ -162,6 +163,7 @@ const toUserSessions = (
 export class TrustUsersService {
   private readonly cryptoPort = inject(TrustCryptoPort);
   private readonly nameCollator = injectNameCollator();
+  private readonly ownReset = inject(TrustOwnResetService);
 
   /** One writable signal per tracked user id, updated in place as trust changes. */
   private readonly states = new Map<string, WritableSignal<UserTrust | null>>();
@@ -175,13 +177,16 @@ export class TrustUsersService {
     userId: string,
     status: UserVerificationStatus,
   ): void => {
+    const trust = toUserTrust(status);
+    const client = this.projection.client();
+    if (client && trust === 'verified') {
+      void this.ownReset.forget(client, userId);
+    }
     const state = this.states.get(userId);
     if (!state) return;
     this.nextGeneration(userId);
-    const trust = toUserTrust(status);
     state.set(trust);
     // The stricter answer stands until the read below finds that only the own reset did it.
-    const client = this.projection.client();
     if (client && trust === 'verified-identity-changed') {
       void this.read(userId, client);
     }
@@ -201,6 +206,7 @@ export class TrustUsersService {
     // An own-identity change alters what every other person counts as, but names none of them.
     events: [CryptoEvent.KeysChanged],
     bind: (client) => {
+      this.ownReset.load(client);
       client.on(CryptoEvent.UserTrustStatusChanged, this.onTrustChanged);
       client.on(CryptoEvent.DevicesUpdated, this.onDevicesUpdated);
     },
@@ -304,8 +310,13 @@ export class TrustUsersService {
    * unverified. Cold; runs as the active Account.
    */
   withdrawVerification(userId: string): Observable<void> {
-    return this.identityAction('withdraw-verification', userId, (crypto) =>
-      crypto.withdrawVerificationRequirement(userId),
+    return this.identityAction(
+      'withdraw-verification',
+      userId,
+      async (crypto, client) => {
+        await crypto.withdrawVerificationRequirement(userId);
+        await this.ownReset.forget(client, userId);
+      },
     );
   }
 
@@ -315,6 +326,7 @@ export class TrustUsersService {
     userId: string,
     run: (
       crypto: NonNullable<ReturnType<TrustMatrixClient['getCrypto']>>,
+      client: TrustMatrixClient,
     ) => Promise<void>,
   ): Observable<void> {
     return defer(() => {
@@ -331,7 +343,7 @@ export class TrustUsersService {
       // Settle the re-read before completing, so the caller's busy state outlasts it.
       // After an Account switch the projection shows another Account, so skip the re-read.
       return from(
-        run(crypto).then(() =>
+        run(crypto, client).then(() =>
           this.states.has(userId) && this.projection.client() === client
             ? this.read(userId, client)
             : undefined,
@@ -434,14 +446,21 @@ export class TrustUsersService {
       return Promise.resolve();
     }
     return crypto.getUserVerificationStatus(userId).then(
-      async (status) =>
+      async (status) => {
+        const trust = toUserTrust(status);
+        if (trust === 'verified') void this.ownReset.forget(client, userId);
+        // A failed comparison keeps the stricter answer.
+        const ownReset = await lostVerificationToOwnReset(
+          crypto,
+          userId,
+          status,
+        ).catch(() => false);
         this.settle(
           userId,
           generation,
-          (await lostVerificationToOwnReset(crypto, status))
-            ? 'needs-reverification'
-            : toUserTrust(status),
-        ),
+          ownReset ? 'needs-reverification' : trust,
+        );
+      },
       // The card reads trust decoratively; a failed read degrades to unverified.
       () => this.settle(userId, generation, 'unverified'),
     );

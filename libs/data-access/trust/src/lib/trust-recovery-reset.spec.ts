@@ -3,6 +3,7 @@ import { ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionError, MatrixError } from 'matrix-js-sdk';
+import { keysAtOwnReset } from '@trinity/util/matrix';
 import { TrustDehydrationService } from './trust-dehydration';
 import { TrustUnfinishedWorkService } from './trust-unfinished-work.service';
 import {
@@ -314,6 +315,39 @@ describe('resetRecovery', () => {
       rehydrate: false,
     });
   });
+
+  it.each([
+    ['published', true],
+    ['refused', false],
+  ])(
+    'remembers whom the Account had verified only once the reset is %s',
+    async (_case, accepted) => {
+      const { svc, crypto, client, uploadIdentity } = setup();
+      client.getAccountData.mockReturnValue({
+        getContent: () => ({ '@bob:hs': ['!dm:hs'], '@carol:hs': ['!c:hs'] }),
+      });
+      let identity = 'old';
+      crypto.getUserVerificationStatus.mockImplementation(
+        async (userId: string) => ({
+          isCrossSigningVerified: () =>
+            identity === 'old' && userId === '@bob:hs',
+        }),
+      );
+      if (!accepted) uploadIdentity.mockRejectedValue(new Error('refused'));
+      crypto.resetEncryption.mockImplementation(async (authorize) => {
+        await authorize(uploadIdentity);
+        identity = 'new';
+      });
+
+      await firstValueFrom(
+        svc.resetRecovery('@me:hs', async () => 'pw', NO_BROWSER),
+      ).catch(() => undefined);
+
+      expect((await keysAtOwnReset(crypto)) ?? {}).toEqual(
+        accepted ? { '@bob:hs': 'KEY-@bob:hs' } : {},
+      );
+    },
+  );
 
   it('has no key to hand over when the tail fails before minting one', async () => {
     const { svc, crypto } = setup({ defaultKeyId: 'old-key' });

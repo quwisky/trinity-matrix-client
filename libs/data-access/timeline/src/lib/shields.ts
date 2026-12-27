@@ -279,16 +279,18 @@ const OWN_RESET_COPY = {
 const endedByOwnReset = (
   crypto: ShieldCrypto,
   event: MatrixEvent,
-): Promise<boolean> =>
-  crypto
-    .getUserVerificationStatus(event.getSender() ?? '')
-    .then((person) => lostVerificationToOwnReset(crypto, person))
+): Promise<boolean> => {
+  const sender = event.getSender() ?? '';
+  return crypto
+    .getUserVerificationStatus(sender)
+    .then((person) => lostVerificationToOwnReset(crypto, sender, person))
     .catch(() => false);
+};
 
 /** The slice of the crypto API the shield resolver needs. */
 export interface ShieldCrypto extends Pick<
   CryptoApi,
-  'getUserVerificationStatus' | 'isCrossSigningReady'
+  'getUserVerificationStatus' | 'getUserCrossSigningKeys'
 > {
   getEncryptionInfoForEvent(
     event: MatrixEvent,

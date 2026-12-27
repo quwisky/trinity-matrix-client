@@ -64,6 +64,7 @@ import {
 } from '@trinity/data-access/timeline';
 import {
   TRUST_ACCOUNT_PREFERENCES,
+  TrustOwnResetService,
   TRUST_PROVIDER_RECOVERY,
   TrustDevicesService,
   type TrustProviderRecoveryPort,
@@ -234,6 +235,7 @@ export function applicationCapabilityProviders(
         const oidc = inject(OidcClientService);
         const nativeTokens = inject(NativeTokenBridge);
         const preferences = inject(PreferenceStoreService);
+        const ownReset = inject(TrustOwnResetService);
         const mentionIndex = inject(MentionIndexService);
         return {
           forgetPushHandoff: (accountId) => handoff.forget(accountId),
@@ -286,6 +288,7 @@ export function applicationCapabilityProviders(
           },
           clearDrafts: (accountId) =>
             accountId ? drafts.clearAccount(accountId) : drafts.clearAll(),
+          forgetVerifiedKeys: (accountId) => ownReset.forgetAccount(accountId),
           forgetAccountPreferences: (accountId) =>
             preferences
               .forgetAccount(accountId, [

@@ -59,6 +59,7 @@ import {
 } from './setup-guards';
 import { TrustHealthService } from './trust-health.service';
 import { TrustDehydrationService } from './trust-dehydration';
+import { TrustOwnResetService } from './trust-own-reset';
 import { TrustUnfinishedWorkService } from './trust-unfinished-work.service';
 
 export type {
@@ -109,6 +110,7 @@ export class TrustService {
   private readonly providerRecovery = inject(TRUST_PROVIDER_RECOVERY);
   private readonly healthRuntime = inject(TrustHealthService);
   private readonly dehydration = inject(TrustDehydrationService);
+  private readonly ownReset = inject(TrustOwnResetService);
   private readonly unfinishedWork = inject(TrustUnfinishedWorkService);
 
   /** Atomic Trust state; no caller can observe a status assembled across generations. */
@@ -317,14 +319,18 @@ export class TrustService {
       }
       const client = context.client;
       return from(
-        this.unfinishedWork.during(() =>
-          runRecoveryReset(
+        this.unfinishedWork.during(async () => {
+          const verifiedKeys = await this.ownReset.verifiedKeys(client);
+          return runRecoveryReset(
             {
               crypto: this.requireCrypto('reset-recovery', context.crypto),
               client,
               userId: accountId,
               stillRequested,
-              onPublished: () => this.dehydration.oweNewKey(client),
+              onPublished: async () => {
+                await this.dehydration.oweNewKey(client);
+                await this.ownReset.record(client, verifiedKeys);
+              },
               refreshStatus: () => this.healthRuntime.reconcile(),
             },
             () => promptPassword(accountId),
@@ -335,8 +341,8 @@ export class TrustService {
               if (!url) throw new UiaUnsupportedError();
               return confirmInBrowser({ url, pending });
             },
-          ),
-        ),
+          );
+        }),
       ).pipe(tap(() => void this.dehydration.start(client, 'new-key')));
     }).pipe(
       catchError((cause: unknown) =>

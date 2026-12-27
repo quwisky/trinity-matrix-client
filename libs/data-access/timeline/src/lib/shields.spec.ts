@@ -8,6 +8,7 @@ import { type CryptoBackend } from 'matrix-js-sdk/lib/common-crypto/CryptoBacken
 import { type MessageShield } from './message-presentation';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { holdKeysAtOwnReset } from '@trinity/util/matrix';
 import { describe, expect, it, vi } from 'vitest';
 import {
   resolveShieldsInto,
@@ -178,7 +179,7 @@ describe('toShield', () => {
 const KNOWN = {
   getUserVerificationStatus: async () =>
     new UserVerificationStatus(false, false, true),
-  isCrossSigningReady: async () => true,
+  getUserCrossSigningKeys: async () => null,
 };
 
 describe('resolveShieldsInto', () => {
@@ -193,18 +194,18 @@ describe('resolveShieldsInto', () => {
     });
     const resolve = async (
       person: () => Promise<UserVerificationStatus>,
+      key = 'K',
     ): Promise<MessageShield | null | undefined> => {
       const shields = new Map<MatrixEvent, MessageShield | null>();
-      await resolveShieldsInto(
-        {
-          ...KNOWN,
-          getEncryptionInfoForEvent: violation,
-          getUserVerificationStatus: person,
-        },
-        [message],
-        shields,
-        NOT_STALE,
-      );
+      const crypto = {
+        getEncryptionInfoForEvent: violation,
+        getUserVerificationStatus: person,
+        getUserCrossSigningKeys: async () => ({
+          master_key: { keys: { [`ed25519:${key}`]: key } } as never,
+        }),
+      };
+      holdKeysAtOwnReset(crypto, Promise.resolve({ '@bob:hs': 'K' }));
+      await resolveShieldsInto(crypto, [message], shields, NOT_STALE);
       return shields.get(message);
     };
 
@@ -223,14 +224,16 @@ describe('resolveShieldsInto', () => {
     it.each([
       [
         'their identity was replaced',
-        async () => new UserVerificationStatus(false, true, true, true),
+        async () => new UserVerificationStatus(false, true, true),
+        'L',
       ],
       [
         'their status cannot be read',
         () => Promise.reject(new Error('store closed')),
+        'K',
       ],
-    ])('says their identity changed when %s', async (_case, person) => {
-      expect(await resolve(person)).toMatchObject({
+    ])('says their identity changed when %s', async (_case, person, key) => {
+      expect(await resolve(person, key)).toMatchObject({
         level: 'red',
         reasonKey: 'timeline.shield.verificationViolation.reason',
       });
