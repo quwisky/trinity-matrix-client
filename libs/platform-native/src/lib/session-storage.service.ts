@@ -238,17 +238,53 @@ export class SessionStorageService {
 
   /**
    * The device a re-authentication may sign back in on, or null when it must sign in as a
-   * new device: a keyed store whose key is missing (a restore onto a new phone, a wiped
-   * keychain) can never be opened again, so reusing its device would fail every time.
+   * new device: a store that is gone, or a keyed one whose key is missing (a restore onto a
+   * new phone, a wiped keychain), can never be opened again, so reusing its device would
+   * fail every time.
    * A key that is only unavailable (a locked keyring) keeps the device, so the store is
    * never replaced over an outage; that sign-in fails until the keychain is back.
    */
   reusableDeviceId(record: AccountRecord): Observable<string | null> {
     return defer(() =>
       from(
-        this.storeKeyMissing(record).then((missing) =>
-          missing ? null : record.deviceId,
-        ),
+        this.storeLost(record).then((lost) => (lost ? null : record.deviceId)),
+      ),
+    );
+  }
+
+  /**
+   * Whether a device that already has keys has lost its IndexedDB crypto store. Rejects when
+   * the browser cannot say right now. Not for native crypto, whose stores are elsewhere.
+   */
+  async cryptoStoreGone({
+    cryptoPrefix,
+    cryptoStorePending,
+  }: Pick<
+    AccountRecord,
+    'cryptoPrefix' | 'cryptoStorePending'
+  >): Promise<boolean> {
+    const idb = globalThis.indexedDB;
+    // shortcut: Firefox before 126 cannot list databases, so a lost store goes unnoticed
+    // there; probe with an aborted open if that must be caught too.
+    if (cryptoStorePending || typeof idb?.databases !== 'function') {
+      return false;
+    }
+    const [storeName] = rustCryptoStoreDbNames(cryptoPrefix);
+    const databases = await idb.databases();
+    return !databases.some(({ name }) => name === storeName);
+  }
+
+  /** Record that a new device's crypto store has opened, so it is missed if it goes. */
+  confirmCryptoStore(userId: string, deviceId: string): Observable<void> {
+    return defer(() =>
+      from(
+        this.serialize(async () => {
+          const registry = await this.readRegistry();
+          const record = registry.accounts.find((a) => a.userId === userId);
+          if (record?.deviceId !== deviceId) return;
+          delete record.cryptoStorePending;
+          await this.writeRegistry(registry);
+        }),
       ),
     );
   }
@@ -555,7 +591,9 @@ export class SessionStorageService {
             accessTokenExpiresAt: incoming.accessTokenExpiresAt,
             oidc: incoming.oidc,
             cryptoPrefix: newPrefix,
-            ...(native ? {} : { cryptoStoreKeyed: true }),
+            ...(native
+              ? {}
+              : { cryptoStoreKeyed: true, cryptoStorePending: true }),
             lineage,
           };
     registry.accounts = [
@@ -695,6 +733,14 @@ export class SessionStorageService {
     if (record.cryptoStoreKeyed && record.cryptoPrefix) {
       await this.storeKeys.remove(record.cryptoPrefix).catch(() => undefined);
     }
+  }
+
+  private async storeLost(record: AccountRecord): Promise<boolean> {
+    return (
+      (await this.storeKeyMissing(record)) ||
+      ((await nativeCryptoHost()) === null &&
+        (await this.cryptoStoreGone(record)))
+    );
   }
 
   /** Whether a keyed store's key is gone for good (not merely unreachable right now). */

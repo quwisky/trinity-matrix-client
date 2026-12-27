@@ -590,6 +590,50 @@ describe('MatrixClientService', () => {
       expect(svc.softLoggedOut()).toEqual(['@me:hs']);
     });
 
+    it('never makes a new store for a device whose store is gone, and asks to sign in again', async () => {
+      const client = fakeClient();
+      const { svc } = setup(client);
+      const storage = TestBed.inject(SessionStorageService);
+      vi.mocked(storage.cryptoStoreGone).mockResolvedValue(true);
+
+      const outcome = await firstValueFrom(
+        svc.restorePersisted(KEYED, 'activate'),
+      );
+
+      expect(outcome).toEqual({
+        kind: 'failed',
+        failure: 'crypto-store-key-lost',
+      });
+      expect(client.initRustCrypto).not.toHaveBeenCalled();
+      expect(storage.confirmCryptoStore).not.toHaveBeenCalled();
+      expect(svc.softLoggedOut()).toEqual(['@me:hs']);
+    });
+
+    it("confirms a new sign-in's store once it has opened", async () => {
+      const { svc, storeKeys } = setup(fakeClient());
+      vi.mocked(storeKeys.read).mockResolvedValue({
+        kind: 'present',
+        key: KEY,
+      });
+      const storage = TestBed.inject(SessionStorageService);
+      vi.mocked(storage.confirmCryptoStore).mockReturnValue(of(undefined));
+
+      const outcome = await firstValueFrom(
+        svc.restorePersisted(
+          { ...KEYED, cryptoStorePending: true },
+          'activate',
+        ),
+      );
+      expect(outcome).toEqual({ kind: 'ready' });
+      expect(storage.confirmCryptoStore).toHaveBeenCalledExactlyOnceWith(
+        KEYED.userId,
+        KEYED.deviceId,
+      );
+
+      await firstValueFrom(svc.restorePersisted(KEYED, 'activate'));
+      expect(storage.confirmCryptoStore).toHaveBeenCalledOnce();
+    });
+
     it('never offers the same device again when an OAuth store key is lost', async () => {
       const { svc, storeKeys } = setup(fakeClient());
       vi.mocked(storeKeys.read).mockResolvedValue({ kind: 'missing' });
