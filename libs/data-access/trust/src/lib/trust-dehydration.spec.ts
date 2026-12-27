@@ -1,8 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrustMatrixClient } from '@trinity/data-access/matrix-client';
-import { ClientEvent, ConnectionError } from 'matrix-js-sdk';
+import * as wasm from '@matrix-org/matrix-sdk-crypto-wasm';
+import { ClientEvent, ConnectionError, MatrixError } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
+import { DehydratedDeviceManager } from 'matrix-js-sdk/lib/rust-crypto/DehydratedDeviceManager';
+import { ServerSideSecretStorageImpl } from 'matrix-js-sdk/lib/secret-storage';
 import {
   TrustDehydrationService,
   type DehydrationStart,
@@ -223,13 +226,97 @@ describe('TrustDehydrationService.start', () => {
 
       const third = load(first.stored);
       await start(third.client, 'unlocked');
-      expect(third.crypto.startDehydration.mock.calls).toEqual([
-        [{ createNewKey: true }],
-      ]);
+      expect(third.crypto.startDehydration.mock.calls).toEqual([NEW_KEY]);
 
       const fourth = load(first.stored);
       await start(fourth.client, 'resume');
       expect(fourth.crypto.startDehydration.mock.calls).toEqual([REPLACES]);
+    });
+
+    // A reset deletes the recovery key the dehydration key was stored with, but not that copy.
+    it('a new key is made though the one in secret storage can no longer be opened', async () => {
+      await wasm.initAsync();
+      const machine = await wasm.OlmMachine.initialize(
+        new wasm.UserId('@me:hs'),
+        new wasm.DeviceId('DEVICE'),
+      );
+      await machine.bootstrapCrossSigning(true);
+      const recoveryKey = new Uint8Array(32).fill(1);
+      const accountData = new Map<string, unknown>();
+      const secretStorage = new ServerSideSecretStorageImpl(
+        {
+          getAccountDataFromServer: async (type: string) =>
+            accountData.get(type) ?? null,
+          setAccountData: async (type: string, content: unknown) => {
+            accountData.set(type, content);
+            return {};
+          },
+        } as never,
+        {
+          getSecretStorageKey: async ({ keys }) => [
+            Object.keys(keys)[0],
+            recoveryKey,
+          ],
+        },
+      );
+      const addRecoveryKey = async () => {
+        const { keyId } = await secretStorage.addKey(
+          'm.secret_storage.v1.aes-hmac-sha2',
+          { key: recoveryKey },
+        );
+        await secretStorage.setDefaultKeyId(keyId);
+        return keyId;
+      };
+      const oldKeyId = await addRecoveryKey();
+      await secretStorage.store('org.matrix.msc3814', 'old key');
+      accountData.set(`m.secret_storage.key.${oldKeyId}`, {});
+      const newKeyId = await addRecoveryKey();
+
+      const upload = vi.fn(async () => undefined);
+      const manager = new DehydratedDeviceManager(
+        { info: vi.fn(), error: vi.fn() } as never,
+        machine,
+        {
+          authedRequest: async () => {
+            throw new MatrixError({ errcode: 'M_NOT_FOUND' }, 404);
+          },
+        } as never,
+        { makeOutgoingRequest: upload } as never,
+        secretStorage,
+      );
+      const { client, crypto } = load();
+      await TestBed.inject(TrustDehydrationService).oweNewKey(
+        client as unknown as TrustMatrixClient,
+      );
+      crypto.startDehydration.mockImplementation((options) =>
+        manager.start(options),
+      );
+
+      await start(client, 'unlocked');
+      manager.stop();
+
+      expect(upload).toHaveBeenCalledOnce();
+      await expect(
+        secretStorage.isStored('org.matrix.msc3814'),
+      ).resolves.toHaveProperty([newKeyId]);
+    });
+
+    it('a new key owed since a start began is still made after that start stored one', async () => {
+      const { client, crypto } = load();
+      const owe = () =>
+        TestBed.inject(TrustDehydrationService).oweNewKey(
+          client as unknown as TrustMatrixClient,
+        );
+      await owe();
+      crypto.startDehydration.mockImplementationOnce(async () => {
+        await owe();
+        keyStored(client);
+      });
+
+      await start(client, 'unlocked');
+      await start(client, 'resume');
+
+      expect(crypto.startDehydration.mock.calls).toEqual([NEW_KEY, NEW_KEY]);
     });
 
     /** What the SDK says once a dehydration key is in secret storage and saved on this device. */

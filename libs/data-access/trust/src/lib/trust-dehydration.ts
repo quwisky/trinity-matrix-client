@@ -84,6 +84,8 @@ export class TrustDehydrationService {
   private readonly resumed = new WeakSet<TrustMatrixClient>();
   /** The last start of each client, which the next one waits for. */
   private readonly starts = new WeakMap<TrustMatrixClient, Promise<void>>();
+  /** How often each client came to owe a new key, so a start knows of a reset made meanwhile. */
+  private readonly timesOwed = new WeakMap<TrustMatrixClient, number>();
 
   /** Best effort: dehydration must never fail the setup, recovery or reset around it. */
   start(client: TrustMatrixClient, how: DehydrationStart): Promise<void> {
@@ -105,6 +107,7 @@ export class TrustDehydrationService {
    * before the reset's other steps, any of which can fail. Never rejects.
    */
   async oweNewKey(client: TrustMatrixClient): Promise<void> {
+    this.timesOwed.set(client, (this.timesOwed.get(client) ?? 0) + 1);
     const accountId = client.getUserId();
     if (!accountId) return;
     await firstValueFrom(
@@ -122,6 +125,7 @@ export class TrustDehydrationService {
   ): Promise<void> {
     let keyOwed = false;
     let onKeyStored = (): void => undefined;
+    const timesOwed = this.timesOwed.get(client);
     try {
       const crypto = client.getCrypto();
       const accountId = client.getUserId();
@@ -142,18 +146,21 @@ export class TrustDehydrationService {
 
       // Said once the key is both in secret storage and saved here, before the device is
       // uploaded: from then on only the upload is missing, and any start can repeat that.
+      // After a reset made meanwhile, the key may be in the secret storage it replaces.
       onKeyStored = () => {
-        if (!keyOwed) return;
+        if (!keyOwed || this.timesOwed.get(client) !== timesOwed) return;
         keyOwed = false;
         save(DEHYDRATION_KEY_OWED_PREFERENCE, false).catch(() => undefined);
       };
       client.on(CryptoEvent.DehydrationKeyCached, onKeyStored);
 
+      // A setup or reset leaves no earlier device to fetch from, and looking for one fails on
+      // the old dehydration key, which the new recovery key can't open.
+      const rehydrate = unfinished && !keyOwed;
       const options = (): StartDehydrationOpts => ({
         ...(keyOwed && { createNewKey: true }),
         ...(!keyOwed && !unfinished && { onlyIfKeyCached: true }),
-        // A setup or reset leaves no earlier device to fetch from.
-        ...((how === 'new-key' || !unfinished) && { rehydrate: false }),
+        ...(!rehydrate && { rehydrate: false }),
       });
       await firstValueFrom(
         defer(async () => {
@@ -172,7 +179,11 @@ export class TrustDehydrationService {
     }
   }
 
-  /** A single Account never comes back on screen, so the end of an outage starts it again. */
+  /**
+   * A single Account never comes back on screen, so the end of an outage starts it again.
+   * shortcut: an outage of the dehydration endpoint alone never interrupts syncing, so it waits
+   * for the next sync outage, Account switch or restart; add a timer if servers fail that way.
+   */
   private resumeOnceSyncing(client: TrustMatrixClient): void {
     const onSync = (state: SyncState, previous: SyncState | null): void => {
       if (state !== SyncState.Syncing || previous === SyncState.Syncing) return;
