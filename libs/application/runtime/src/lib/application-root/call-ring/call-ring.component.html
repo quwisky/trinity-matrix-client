@@ -5,7 +5,7 @@
     [attr.aria-label]="t('call.ring.label')"
     aria-describedby="trn-call-ring-caller"
     [style.--call-ring-top.px]="barsBottom()"
-    (keydown.escape)="onEscape($event)"
+    (keydown.escape)="onEscape($event, current)"
   >
     <div class="flex min-w-0 flex-1 flex-col">
       <span id="trn-call-ring-caller" class="truncate font-semibold">{{
@@ -20,10 +20,10 @@
         }}</span>
       }
     </div>
-    <button trnBtn size="sm" variant="danger" (click)="decline()">
+    <button trnBtn size="sm" variant="danger" (click)="decline(current)">
       {{ t('call.ring.decline') }}
     </button>
-    <button #join trnBtn size="sm" (click)="accept()">
+    <button #join trnBtn size="sm" (click)="accept(current)">
       {{ t('call.ring.join') }}
     </button>
   </div>

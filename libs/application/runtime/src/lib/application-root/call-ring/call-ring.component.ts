@@ -32,6 +32,9 @@ import { commonTranslator } from '@trinity/runtime/i18n';
 const TOP_BARS =
   '.app-frame > :is(trn-title-bar, trn-banner), .call-host__strip, .rooms-shell > :not(.rooms-workspace)';
 
+/** After a shown ring changes, a press meant for the old one can still land on the new one. */
+const PRESS_GUARD_MS = 1000;
+
 /** The prompt and ring tone for a call coming in on any signed-in account. */
 @Component({
   selector: 'trn-call-ring',
@@ -53,6 +56,8 @@ export class CallRingComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly transloco = inject(TranslocoService);
   private readonly join = viewChild<ElementRef<HTMLButtonElement>>('join');
+  private shownId: string | null = null;
+  private shownRingLeftAt = -Infinity;
 
   protected readonly t = commonTranslator();
   protected readonly ring = this.ringService.incomingRing;
@@ -77,6 +82,15 @@ export class CallRingComponent {
 
   constructor() {
     effect(() => {
+      const ring = this.ring();
+      const id = ring?.id ?? null;
+      if (id === this.shownId) return;
+      const takesOver = this.shownId !== null;
+      if (takesOver) this.shownRingLeftAt = performance.now();
+      this.shownId = id;
+      if (ring) this.announce(ring, takesOver);
+    });
+    effect(() => {
       // Untracked: start() reads the sound preference, which must not restart the tone.
       const accountId = this.ring()?.accountId;
       // Stops first: a ring for an account with sound off must silence a tone already playing.
@@ -96,27 +110,14 @@ export class CallRingComponent {
       // Never steals focus from the composer or any other element.
       if (join && (!focused || focused === this.document.body)) join.focus();
     });
-    effect(() => {
-      const ring = this.ring();
-      // The prompt lives inside the app root, which a modal hides from assistive tech.
-      if (ring) {
-        this.toasts.announceWhileAppHidden(
-          this.transloco.translate('call.ring.calling', {
-            name: ring.callerName,
-          }),
-          'assertive',
-        );
-      }
-    });
   }
 
-  protected accept(): void {
-    const ring = this.ring();
-    if (!ring) return;
+  /** `ring` is the one on screen when the user pressed. */
+  protected accept(ring: IncomingRing): void {
+    if (!this.isMeant(ring)) return;
     const active = this.calls.activeCall();
-    // Answering a legacy call ends the running call, so the user agrees first.
+    // Joining ends the running call, so the user agrees first.
     if (
-      !ring.legacy ||
       !active ||
       active.state === 'failed' ||
       active.state === 'ending' ||
@@ -140,14 +141,31 @@ export class CallRingComponent {
       });
   }
 
-  protected decline(): void {
-    this.ringService.decline();
+  protected decline(ring: IncomingRing): void {
+    if (this.isMeant(ring)) this.ringService.decline();
   }
 
-  protected onEscape(event: Event): void {
+  protected onEscape(event: Event, ring: IncomingRing): void {
     // The rooms page's own Escape skips a handled key.
     event.preventDefault();
-    this.decline();
+    this.decline(ring);
+  }
+
+  private announce(ring: IncomingRing, takesOver: boolean): void {
+    const message = this.transloco.translate('call.ring.calling', {
+      name: ring.callerName,
+    });
+    // A new prompt is read out on its own, unless a modal hides the app root it lives in; a
+    // changed one never is.
+    if (takesOver) this.toasts.announce(message, 'assertive');
+    else this.toasts.announceWhileAppHidden(message, 'assertive');
+  }
+
+  private isMeant(ring: IncomingRing): boolean {
+    return (
+      this.ring()?.id === ring.id &&
+      performance.now() - this.shownRingLeftAt >= PRESS_GUARD_MS
+    );
   }
 
   private openAndJoin(ring: IncomingRing): void {
@@ -163,7 +181,8 @@ export class CallRingComponent {
       .subscribe((outcome) => {
         // Anything else leaves the ring showing, so the user can retry or decline.
         if (outcome.kind !== 'ready') return;
-        this.ringService.dismiss();
+        // Another call may have started ringing while the room opened.
+        if (this.ring()?.id === ring.id) this.ringService.dismiss();
         if (ring.legacy) {
           // The caller may have hung up while the room opened.
           if (ring.legacy.state() === 'ringing') {
