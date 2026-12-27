@@ -10,7 +10,9 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import {
+  UNDECRYPTABLE_BODY,
   collectMessageSenders,
+  initialOf,
   isDisplayableMessage,
   mapStatus,
   normalizeMediaPayload,
@@ -804,6 +806,7 @@ describe('replyPreview', () => {
       encryptedAt?: number;
       body?: unknown;
       formatted_body?: string;
+      undecryptable?: boolean;
     } = {},
   ) => {
     const quoted = {
@@ -816,6 +819,7 @@ describe('replyPreview', () => {
       }),
       getTs: () => over.ts ?? 200,
       isRedacted: () => over.redacted ?? false,
+      isDecryptionFailure: () => over.undecryptable ?? false,
       isEncrypted: () => over.encrypted ?? false,
       isState: () => over.state ?? false,
       replacingEvent: () => null,
@@ -879,6 +883,15 @@ describe('replyPreview', () => {
     ).toMatchObject({ body: '(message deleted)', mark: null });
   });
 
+  it('says that a quoted message cannot be decrypted, not the SDK placeholder', () => {
+    const room = roomWith({
+      encrypted: true,
+      undecryptable: true,
+      body: '** Unable to decrypt: DecryptionError: no key **',
+    });
+    expect(replyPreview(room, '$t', true)?.body).toBe(UNDECRYPTABLE_BODY);
+  });
+
   it('quotes no text from a state event, which is never shown as a message', () => {
     expect(replyPreview(roomWith({ state: true }), '$t', true)).toMatchObject({
       body: '…',
@@ -904,6 +917,18 @@ describe('replyPreview', () => {
   });
 });
 
+describe('initialOf', () => {
+  it.each([
+    ['#general', 'G'],
+    ['@éva:hs', 'É'],
+    ['🎉 Party room', '🎉'],
+    ['𝔊othic', '𝔊'],
+    ['  ', '?'],
+  ])('of %s is %s', (name, initial) => {
+    expect(initialOf(name)).toBe(initial);
+  });
+});
+
 describe('mapStatus', () => {
   const notSent = (error: unknown): MatrixEvent => {
     const event = new SdkMatrixEvent({
@@ -918,6 +943,15 @@ describe('mapStatus', () => {
   it('is waiting for a NOT_SENT echo that failed only because it was offline', () => {
     expect(mapStatus(notSent(new ConnectionError('offline')))).toBe('waiting');
   });
+
+  it.each([EventStatus.ENCRYPTING, EventStatus.QUEUED, EventStatus.SENDING])(
+    'is sending for an echo that is %s',
+    (status) => {
+      const event = notSent(null);
+      event.status = status;
+      expect(mapStatus(event)).toBe('sending');
+    },
+  );
 
   it('is failed for every other NOT_SENT echo', () => {
     expect(mapStatus(notSent(new Error('refused')))).toBe('failed');

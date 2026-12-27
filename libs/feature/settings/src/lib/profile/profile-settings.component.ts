@@ -22,7 +22,7 @@ import {
 } from '@trinity/components/overlay';
 import { TrackFileChooserDirective } from '@trinity/platform-native';
 import { settingsTranslator } from '../shared/settings-translator';
-import { errorText } from '@trinity/util/matrix';
+import { errorText, initialOf } from '@trinity/util/matrix';
 import { ProfileTimeZoneComponent } from './profile-time-zone.component';
 
 /** Profile settings sub-page: avatar (with a corner change badge) + display name. */
@@ -65,8 +65,7 @@ export class ProfileSettingsComponent {
   /** Fallback-avatar initial from the display name (or user id when unnamed). */
   readonly initial = computed(() => {
     const p = this.profile();
-    const name = (p?.displayName || p?.userId || '').replace(/^[@#!]+/, '');
-    return name.charAt(0).toUpperCase() || '?';
+    return initialOf(p?.displayName || p?.userId || '');
   });
 
   private readonly avatarInput =

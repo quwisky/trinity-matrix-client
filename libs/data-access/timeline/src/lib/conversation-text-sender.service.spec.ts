@@ -980,6 +980,59 @@ describe('a sent message, kept by its txn id until the homeserver has it', () =>
     expect(held(after.store)).toEqual([]);
   });
 
+  describe('when the timeline holds a copy without a txn id, as another device sees it', () => {
+    const remote = (over: Partial<IEvent> = {}) =>
+      new MatrixEvent({
+        type: 'm.room.message',
+        event_id: '$remote',
+        sender: KEY.accountId,
+        origin_server_ts: Date.now() + 1_000,
+        content: { msgtype: 'm.text', body: 'hello' },
+        ...over,
+      });
+
+    async function restoredWith(live: MatrixEvent[], sends = 1) {
+      const sdk = sdkRoom(KEY.accountId);
+      const { sender, store } = await setup({ [KEY.accountId]: sdk });
+      for (let i = 0; i < sends; i++) {
+        sender
+          .send({ key: KEY, body: 'hello', ...MESSAGE })
+          .outcome.subscribe();
+      }
+      const after = await reload(store);
+      after.fresh.live.push(...live);
+      after.sender.restore?.(KEY);
+      return held(after.store);
+    }
+
+    it('lets go of the held message', async () => {
+      await expect(restoredWith([remote()])).resolves.toEqual([]);
+    });
+
+    it('lets go of one held message for each copy', async () => {
+      await expect(restoredWith([remote()], 2)).resolves.toEqual(['txn-2']);
+    });
+
+    it.each<[string, Partial<IEvent>]>([
+      ['from someone else', { sender: BOB }],
+      ['from before it was sent', { origin_server_ts: 1 }],
+      ['with other text', { content: { msgtype: 'm.text', body: 'bye' } }],
+      ['of another send', { unsigned: { transaction_id: 'txn-other' } }],
+      [
+        'that replies to a message',
+        {
+          content: {
+            msgtype: 'm.text',
+            body: 'hello',
+            'm.relates_to': { 'm.in_reply_to': { event_id: '$x' } },
+          },
+        },
+      ],
+    ])('keeps the held message beside one %s', async (_name, over) => {
+      await expect(restoredWith([remote(over)])).resolves.toEqual(['txn-1']);
+    });
+  });
+
   it('keeps one account’s failed message out of another account in the same room', async () => {
     const alice = sdkRoom(KEY.accountId);
     const bob = sdkRoom(BOB);

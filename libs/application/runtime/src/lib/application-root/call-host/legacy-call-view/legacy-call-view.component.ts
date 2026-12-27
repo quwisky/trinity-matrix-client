@@ -13,6 +13,7 @@ import type {
   LegacyCallEndReason,
 } from '@trinity/data-access/calls';
 import { commonTranslator } from '@trinity/runtime/i18n';
+import { initialOf } from '@trinity/util/matrix';
 
 /** Keys under `call` in the `common` translation file. */
 const END_TEXT: Record<LegacyCallEndReason, string> = {
@@ -37,9 +38,7 @@ export class LegacyCallViewComponent {
   readonly hangUp = output();
 
   protected readonly t = commonTranslator();
-  protected readonly initial = computed(
-    () => this.name().trim().charAt(0).toUpperCase() || '?',
-  );
+  protected readonly initial = computed(() => initialOf(this.name()));
   // A failed call is explained by the host's failure strip instead.
   protected readonly ended = computed(() => {
     if (this.call().state() !== 'ended') return null;

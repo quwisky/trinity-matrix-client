@@ -52,7 +52,6 @@ function fakeTimeline() {
     canLoadOlder,
     loadingOlder,
     open: vi.fn(),
-    setVisible: vi.fn(),
     loadOlder: vi.fn(() => {
       const page = new Subject<void>();
       pages.push(page);
@@ -85,7 +84,7 @@ describe('ConversationTimelineReadiness', () => {
     const { timeline, messages } = fakeTimeline();
     timeline.open.mockImplementation(() => messages.set([message]));
     const readiness = start(client, timeline);
-    expect(timeline.open).toHaveBeenCalledWith(ROOM, client);
+    expect(timeline.open).toHaveBeenCalledWith(ROOM, client, true);
     expect(readiness.state()).toEqual({ kind: 'ready' });
   });
 
@@ -161,7 +160,7 @@ describe('ConversationTimelineReadiness', () => {
     });
     // Joined since the cache was written: delivered by the live catch-up sync.
     client.addRoom(ROOM);
-    expect(timeline.open).toHaveBeenCalledWith(ROOM, client);
+    expect(timeline.open).toHaveBeenCalledWith(ROOM, client, true);
   });
 
   it('fails a pending Room on a live Prepared (no cache) that still lacks it', () => {
@@ -180,7 +179,7 @@ describe('ConversationTimelineReadiness', () => {
     const readiness = start(client, timeline);
     expect(readiness.state()).toMatchObject({ reason: 'room-unavailable' });
     client.addRoom(ROOM);
-    expect(timeline.open).toHaveBeenCalledWith(ROOM, client);
+    expect(timeline.open).toHaveBeenCalledWith(ROOM, client, true);
     expect(readiness.state()).toEqual({ kind: 'empty' });
   });
 
@@ -493,16 +492,13 @@ describe('ConversationTimelineReadiness', () => {
     expect(readiness.state()).toBe(pending);
   });
 
-  it('re-hides the timeline when its Room arrives while hidden', () => {
+  it('opens the timeline hidden when its Room arrives while hidden', () => {
     const client = fakeClient();
     const { timeline } = fakeTimeline();
     const readiness = start(client, timeline);
     readiness.setVisible(false);
     client.addRoom(ROOM);
-    expect(timeline.setVisible).toHaveBeenCalledWith(false);
-    expect(timeline.setVisible.mock.invocationCallOrder[0]).toBeGreaterThan(
-      timeline.open.mock.invocationCallOrder[0],
-    );
+    expect(timeline.open).toHaveBeenCalledExactlyOnceWith(ROOM, client, false);
   });
 
   it('does not count a page cancelled by hide toward the cap', () => {

@@ -67,7 +67,7 @@ import {
   requestRoomEvent,
 } from './conversation-text-sender.service';
 import { sendEdit } from './edit-echo';
-import { keepWhileWaiting } from './waiting-draft';
+import { holdUntilSettled } from './waiting-draft';
 import { ThreadSummariesProjection } from './thread-summaries-projection';
 import {
   editMessageContent,
@@ -76,6 +76,7 @@ import {
   whenMarkdownReady,
   slashCommandContent,
   textMessageContent,
+  isWaitingToSend,
   type Mention,
 } from '@trinity/util/matrix';
 
@@ -679,7 +680,10 @@ export class ThreadsService {
     );
   }
 
-  /** A send that failed offline waits in the thread, its text kept aside for a reload. */
+  /**
+   * The text is kept aside until the server has the reply, for a reload to put back in the
+   * draft. A send that failed offline waits in the thread.
+   */
   private sendText(
     client: MatrixClient,
     room: Room,
@@ -689,19 +693,25 @@ export class ThreadsService {
     mentions: Mention[],
   ): Observable<unknown> {
     const txnId = client.makeTxnId();
-    return from(
-      client.sendMessage(room.roomId, threadId, content as never, txnId),
-    ).pipe(
+    const sent = client.sendMessage(
+      room.roomId,
+      threadId,
+      content as never,
+      txnId,
+    );
+    const accountId = client.getUserId();
+    const echo = room.getEventForTxnId(txnId);
+    if (echo && this.matrix.keepsDraftsOf(accountId)) {
+      holdUntilSettled(
+        this.drafts,
+        threadDraftKey(accountId, threadId),
+        echo,
+        mentions.length > 0 ? { body, mentions } : body,
+      );
+    }
+    return from(sent).pipe(
       catchError((error: unknown) =>
-        keepWhileWaiting(
-          this.drafts,
-          threadDraftKey(client.getUserId(), threadId),
-          room.getEventForTxnId(txnId),
-          mentions.length > 0 ? { body, mentions } : body,
-          this.matrix.keepsDraftsOf(client.getUserId()),
-        )
-          ? of(undefined)
-          : throwError(() => error),
+        echo && isWaitingToSend(echo) ? of(undefined) : throwError(() => error),
       ),
     );
   }

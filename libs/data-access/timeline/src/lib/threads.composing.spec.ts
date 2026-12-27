@@ -72,6 +72,7 @@ describe('ThreadsService', () => {
         echo.setStatus(EventStatus.NOT_SENT);
         return Promise.reject(error);
       };
+      return { echo };
     }
 
     it('keeps a thread send that failed offline waiting, out of the composer', async () => {
@@ -130,7 +131,31 @@ describe('ThreadsService', () => {
       await expect(
         firstValueFrom(out.svc.sendToThread('offline reply')),
       ).rejects.toBe(refused);
-      expect(out.drafts.holdWaiting).not.toHaveBeenCalled();
+    });
+
+    it('keeps the text of a thread send from its start until the server has it', async () => {
+      const out = openedThread();
+      const { echo } = failingSend(out, new ConnectionError('unused'));
+      out.client.sendMessage = () => {
+        echo.setStatus(EventStatus.SENDING);
+        return new Promise(() => undefined);
+      };
+
+      out.svc.sendToThread('on its way').subscribe();
+      const key = threadDraftKey('@me:hs', '$root');
+      expect(out.drafts.holdWaiting).toHaveBeenCalledExactlyOnceWith(
+        key,
+        'txn-1',
+        'on its way',
+      );
+
+      // Refused, the row offers Retry, and a reload still finds the text.
+      echo.setStatus(EventStatus.NOT_SENT);
+      expect(out.drafts.releaseWaiting).not.toHaveBeenCalled();
+
+      echo.setStatus(EventStatus.SENDING);
+      echo.setStatus(EventStatus.SENT);
+      expect(out.drafts.releaseWaiting).toHaveBeenCalledWith(key, 'txn-1');
     });
 
     it('sends markdown as formatted HTML into the thread', async () => {

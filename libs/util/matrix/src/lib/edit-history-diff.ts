@@ -23,7 +23,8 @@ import { type MessageRevisionView } from './edit-history';
 export type DiffOp =
   | { kind: 'same'; text: string }
   | { kind: 'add'; text: string }
-  | { kind: 'remove'; text: string };
+  /** `from` is where the run starts in the older text. */
+  | { kind: 'remove'; text: string; from: number };
 
 /**
  * How long the diff may run before diff-match-patch returns a valid but blunter result. A
@@ -92,19 +93,19 @@ function tidy(rawOps: DiffOp[]): DiffOp[] {
  * raw character diff produces into word-sized runs.
  */
 export function diffTokens(previous: string, current: string): DiffOp[] {
-  // Precomposed and decomposed "café" differ as code units, which the library compares, so
-  // normalise first or the same word typed on two platforms diffs as delete plus insert.
   const diffs = cleanupSemantic(
-    makeDiff(previous.normalize('NFC'), current.normalize('NFC'), {
-      timeout: DIFF_TIMEOUT_SECONDS,
-    }),
+    makeDiff(previous, current, { timeout: DIFF_TIMEOUT_SECONDS }),
   );
+  let previousAt = 0;
   return tidy(
-    diffs.map(([type, text]) => ({
-      kind:
-        type === DIFF_INSERT ? 'add' : type === DIFF_DELETE ? 'remove' : 'same',
-      text,
-    })),
+    diffs.map(([type, text]): DiffOp => {
+      if (type === DIFF_INSERT) return { kind: 'add', text };
+      const from = previousAt;
+      previousAt += text.length;
+      return type === DIFF_DELETE
+        ? { kind: 'remove', text, from }
+        : { kind: 'same', text };
+    }),
   );
 }
 
@@ -154,7 +155,25 @@ function markAdded(
 }
 
 /**
- * Put the removed text back, struck through, where it used to sit.
+ * The spoiler of the older version that hid the text at `[from, to)`, or part of it. Removed
+ * text that was only partly hidden is hidden whole: it goes back as one run.
+ */
+function spoilerOver(
+  spans: { node: Text; start: number; end: number }[],
+  from: number,
+  to: number,
+): Element | null {
+  for (const span of spans) {
+    if (span.start >= to || span.end <= from) continue;
+    const spoiler = span.node.parentElement?.closest('.mx-spoiler');
+    if (spoiler) return spoiler;
+  }
+  return null;
+}
+
+/**
+ * Put the removed text back, struck through, where it used to sit, and inside a copy of the
+ * `spoiler` that hid it when that place is not hidden.
  *
  * In code blocks the removed run is ONE `<del>` at a single offset, so a multi-line removal
  * lands inside one `<span class="code-line">`. Nothing here re-sanitizes, so the wrappers
@@ -166,14 +185,22 @@ function markRemoved(
   spans: { node: Text; start: number; end: number }[],
   at: number,
   text: string,
+  spoiler: Element | null,
 ): void {
   const removed = root.ownerDocument.createElement('del');
   removed.className = 'diff-del';
   removed.textContent = text;
 
+  const insert = (parent: Element, before: Node | null): void => {
+    const hidden = parent.closest('.mx-spoiler');
+    const cover = hidden ? null : (spoiler?.cloneNode(false) as Element | null);
+    cover?.append(removed);
+    parent.insertBefore(cover ?? removed, before);
+  };
+
   const span = spans.find((s) => at >= s.start && at < s.end);
   if (!span) {
-    root.append(removed); // the edit trimmed the end of the message
+    insert(root, null); // the edit trimmed the end of the message
     return;
   }
   const tail =
@@ -189,7 +216,7 @@ function markRemoved(
   ) {
     anchor = anchor.parentElement;
   }
-  anchor.parentNode?.insertBefore(removed, anchor);
+  if (anchor.parentElement) insert(anchor.parentElement, anchor);
 }
 
 /**
@@ -212,20 +239,24 @@ function mathsAsSource(root: Element): void {
   }
 }
 
-/** The text a revision reads as, ignoring its markup; a formula reads as its LaTeX. */
-function plainTextOf(html: string, body: string): string {
-  if (!html) {
-    return body;
+/**
+ * A revision's rendered tree, with each formula as its LaTeX. Its text is composed (NFC), so
+ * that a word reads the same however its accents were typed, and the diff's offsets count the
+ * characters the tree holds.
+ */
+function revisionTree(revision: MessageRevisionView): HTMLElement {
+  const root = new DOMParser().parseFromString('<div></div>', 'text/html').body
+    .firstElementChild as HTMLElement;
+  if (revision.html) {
+    root.innerHTML = revision.html;
+    mathsAsSource(root);
+  } else {
+    root.textContent = revision.body;
   }
-  const root = new DOMParser().parseFromString(
-    `<div>${html}</div>`,
-    'text/html',
-  ).body.firstElementChild;
-  if (!root) {
-    return body;
+  for (const { node } of textSpans(root)) {
+    node.data = node.data.normalize('NFC');
   }
-  mathsAsSource(root);
-  return root.textContent ?? body;
+  return root;
 }
 
 /**
@@ -245,8 +276,10 @@ export function annotateRevision(
   if (previous.kind === 'undecryptable' || current.kind === 'undecryptable') {
     return null;
   }
-  const previousText = plainTextOf(previous.html ?? '', previous.body);
-  const currentText = plainTextOf(current.html ?? '', current.body);
+  const root = revisionTree(current);
+  const previousRoot = revisionTree(previous);
+  const previousText = previousRoot.textContent ?? '';
+  const currentText = root.textContent ?? '';
   if (previousText === currentText) {
     return null; // an edit that only changed formatting, or nothing at all
   }
@@ -256,17 +289,8 @@ export function annotateRevision(
     return null;
   }
 
-  // A plain-text revision goes through the same path via a text node.
-  const doc = new DOMParser().parseFromString('<div></div>', 'text/html');
-  const root = doc.body.firstElementChild as HTMLElement;
-  if (current.html) {
-    root.innerHTML = current.html;
-    mathsAsSource(root);
-  } else {
-    root.append(doc.createTextNode(current.body));
-  }
-
   const spans = textSpans(root);
+  const previousSpans = textSpans(previousRoot);
   let cursor = 0;
   const placed = ops.map((op) => {
     const at = cursor;
@@ -281,7 +305,12 @@ export function annotateRevision(
     if (op.kind === 'add') {
       markAdded(spans, at, end);
     } else if (op.kind === 'remove') {
-      markRemoved(root, spans, at, op.text);
+      const spoiler = spoilerOver(
+        previousSpans,
+        op.from,
+        op.from + op.text.length,
+      );
+      markRemoved(root, spans, at, op.text, spoiler);
     }
   }
   return root.innerHTML;

@@ -1,14 +1,39 @@
-import { trimTrailing } from './trim-trailing';
-
 /**
  * Sentence punctuation that is left outside a URL when it ends the match. `>` can never
  * be captured by the URL pattern's `[^\s<>"']+`; it stays to keep the original set.
  */
 const TRAILING_URL_PUNCTUATION = '.,;:!?)]}>';
 
-/** `url` without trailing sentence punctuation, in time linear in the URL length. */
+const OPENING_BRACKET: ReadonlyMap<string, string> = new Map([
+  [')', '('],
+  [']', '['],
+  ['}', '{'],
+]);
+
+/**
+ * `url` without trailing sentence punctuation, in time linear in the URL length. A closing
+ * bracket stays when the URL opens it, as in `/wiki/Rust_(programming_language)`.
+ */
 export function trimTrailingUrlPunctuation(url: string): string {
-  return trimTrailing(url, TRAILING_URL_PUNCTUATION);
+  const unopened = new Map<string, number>();
+  for (const [closing, opening] of OPENING_BRACKET) {
+    unopened.set(closing, countOf(url, closing) - countOf(url, opening));
+  }
+  let end = url.length;
+  while (end > 0 && TRAILING_URL_PUNCTUATION.includes(url[end - 1])) {
+    const last = url[end - 1];
+    const extra = unopened.get(last);
+    if (extra !== undefined) {
+      if (extra <= 0) break;
+      unopened.set(last, extra - 1);
+    }
+    end--;
+  }
+  return url.slice(0, end);
+}
+
+function countOf(text: string, character: string): number {
+  return text.split(character).length - 1;
 }
 
 /**

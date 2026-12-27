@@ -78,6 +78,28 @@ it('keeps a blurred timeline warm while suppressing foreground-only effects', as
   expect(sendReadReceipt.mock.calls[0][0].getId()).toBe('$b');
 });
 
+it('sends no receipt for a room opened hidden until it is shown', () => {
+  const room = fakeRoom([fakeEvent({ id: '$a', sender: '@a:hs', body: 'hi' })]);
+  const sendReadReceipt = vi.fn((_event: ReturnType<typeof fakeEvent>) =>
+    Promise.resolve({}),
+  );
+  TestBed.configureTestingModule({
+    providers: [
+      TimelineService,
+      matrixProvider({ ...fakeClient(room, []), sendReadReceipt }),
+      mediaProvider(),
+    ],
+  });
+  const svc = TestBed.inject(TimelineService);
+
+  svc.open('!r:hs', undefined, false);
+  expect(svc.messages()).toHaveLength(1);
+  expect(sendReadReceipt).not.toHaveBeenCalled();
+
+  svc.setVisible(true);
+  expect(sendReadReceipt).toHaveBeenCalledTimes(1);
+});
+
 it('reports deterministic retained resources and returns them to zero on release', () => {
   const svc = setup([
     fakeEvent({ id: '$a', sender: '@a:hs', body: 'one' }),

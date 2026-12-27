@@ -83,14 +83,6 @@ describe('diffTokens', () => {
     expect(rebuiltAfter).toBe(after);
   });
 
-  // Precomposed vs decomposed forms are different strings for ===; without normalizing,
-  // the same word typed on two platforms would read as an edit.
-  it('does not report a change between the two unicode spellings of a word', () => {
-    const ops = diffTokens('café opens at 8', 'café opens at 8');
-
-    expect(ops.every((op) => op.kind === 'same')).toBe(true);
-  });
-
   it('keeps a family emoji whole rather than splitting its code points', () => {
     const family = '\u{1F468}‍\u{1F469}‍\u{1F467}';
     const ops = diffTokens(`hi ${family}`, 'hi');
@@ -388,6 +380,109 @@ describe('annotateRevision', () => {
     );
     // Nothing leaked into the visible tail of the message.
     expect(rendered.textContent?.endsWith(' did it')).toBe(true);
+  });
+
+  describe('words an edit deletes from a spoiler', () => {
+    const spoiler = (text: string) =>
+      `<span class="mx-spoiler" tabindex="0" role="button" label="ending">${text}</span>`;
+
+    it('stay hidden when they were its last ones', () => {
+      const rendered = render(
+        annotateRevision(
+          rich('', `${spoiler('the killer is Bob Smith')} (do not read)`),
+          rich('', `${spoiler('the killer is Bob')} (do not read)`),
+        ),
+      );
+
+      const removed = rendered.querySelector('del.diff-del');
+      expect(removed?.textContent).toContain('Smith');
+      expect(removed?.closest('.mx-spoiler')).not.toBeNull();
+    });
+
+    it('stay hidden when the whole spoiler went', () => {
+      const rendered = render(
+        annotateRevision(
+          rich('', `ending: ${spoiler('the butler did it')}`),
+          plain('ending: '),
+        ),
+      );
+
+      const hidden = rendered.querySelector('.mx-spoiler');
+      expect(hidden?.querySelector('del.diff-del')?.textContent).toBe(
+        'the butler did it',
+      );
+      // It can be revealed, and says its reason, as in the version before.
+      expect(hidden?.getAttribute('role')).toBe('button');
+      expect(hidden?.getAttribute('label')).toBe('ending');
+    });
+
+    it('stay hidden after whitespace the diff does not mark', () => {
+      const rendered = render(
+        annotateRevision(
+          rich('', `a  b  c  d ${spoiler('Bob')} end`),
+          plain('a b c d end'),
+        ),
+      );
+
+      for (const removed of rendered.querySelectorAll('del.diff-del')) {
+        if (!removed.textContent?.includes('Bob')) continue;
+        expect(removed.closest('.mx-spoiler')).not.toBeNull();
+      }
+      expect(rendered.querySelector('.mx-spoiler')?.textContent).toContain(
+        'Bob',
+      );
+    });
+
+    it('are not put in a spoiler inside the one they are still in', () => {
+      const rendered = render(
+        annotateRevision(
+          rich('', spoiler('the old butler')),
+          rich('', spoiler('the butler')),
+        ),
+      );
+
+      expect(rendered.querySelectorAll('.mx-spoiler')).toHaveLength(1);
+    });
+
+    it('leave other deleted words readable', () => {
+      const rendered = render(
+        annotateRevision(
+          rich('', `really now, ${spoiler('Bob')} did it`),
+          rich('', `now, ${spoiler('Bob')} did it`),
+        ),
+      );
+
+      expect(
+        rendered.querySelector('del.diff-del')?.closest('.mx-spoiler'),
+      ).toBeNull();
+    });
+  });
+
+  describe('text whose accents are typed as separate marks', () => {
+    const decomposed = 'cafe\u0301 at noon';
+
+    it('reports no change between the two unicode spellings of a word', () => {
+      expect(
+        annotateRevision(plain(decomposed), plain('caf\u00e9 at noon')),
+      ).toBeNull();
+    });
+
+    it('marks the characters that changed', () => {
+      const rendered = render(
+        annotateRevision(plain(decomposed), plain(`${decomposed}!`)),
+      );
+
+      expect(rendered.querySelector('ins.diff-ins')?.textContent).toBe('!');
+    });
+
+    it('marks them after a mark that starts its own element', () => {
+      const html = 'cafe<strong>\u0301 at</strong> noon';
+      const rendered = render(
+        annotateRevision(rich('', html), rich('', `${html}!`)),
+      );
+
+      expect(rendered.querySelector('ins.diff-ins')?.textContent).toBe('!');
+    });
   });
 
   it('keeps an astral character whole when annotating', () => {
