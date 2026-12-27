@@ -34,7 +34,7 @@ import {
   TIMERS_AND_DATE,
 } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { NEVER, Subject, of, type Observable } from 'rxjs';
+import { NEVER, Subject, of, tap, type Observable } from 'rxjs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { appLockProviders } from '../../composition/app-lock.providers';
 import { AppLockDialogGate } from '../../composition/app-lock-dialog.gate';
@@ -166,8 +166,18 @@ async function setup(
   const unlockWithSystem = vi.fn(
     options.system ?? (() => of<UnlockOutcome>({ kind: 'cancelled' })),
   );
-  const unlockWithPin = vi.fn(
-    options.pin ?? (() => of<UnlockOutcome>({ kind: 'unlocked' })),
+  // The service keeps the wait a PIN answer starts in `support`.
+  const unlockWithPin = vi.fn(() =>
+    (options.pin?.() ?? of<UnlockOutcome>({ kind: 'unlocked' })).pipe(
+      tap((outcome) => {
+        if (outcome.kind !== 'failed' && outcome.kind !== 'delayed') return;
+        support.update((known) =>
+          known.pin.kind === 'available'
+            ? { ...known, pin: { ...known.pin, nextAttemptAt: outcome.until } }
+            : known,
+        );
+      }),
+    ),
   );
   const heldRefreshes: Subject<HostUserPresenceSupport>[] = [];
   const refreshSupport = vi.fn((): Observable<HostUserPresenceSupport> => {
@@ -1083,6 +1093,50 @@ describe('AppLockCoverComponent', () => {
       );
       expect(unlockWithPin).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['still running', 20_000],
+      ['already over', null],
+    ])(
+      'asks the host for the wait again when the clock is set back: %s',
+      async (_case, leftMs) => {
+        vi.useFakeTimers(TIMERS_AND_DATE);
+        const realTime = Date.now();
+        vi.setSystemTime(realTime + 86_400_000);
+        const { support, refreshSupport, settle } = await setup({
+          support: PIN_ONLY,
+          pin: () =>
+            of<UnlockOutcome>({ kind: 'failed', until: Date.now() + 30_000 }),
+        });
+        await type(pinField(), '000000');
+        await click(screen.getByTestId('app-lock-pin-submit'));
+        (document.activeElement as HTMLElement | null)?.blur();
+        refreshSupport.mockImplementation(() => {
+          const nextAttemptAt = leftMs === null ? null : Date.now() + leftMs;
+          support.set({
+            ...PIN_ONLY,
+            pin: { kind: 'available', set: true, nextAttemptAt },
+          });
+          return of(support());
+        });
+
+        vi.setSystemTime(realTime);
+        await vi.advanceTimersByTimeAsync(1_000);
+        await settle();
+        if (leftMs !== null) {
+          expect(screen.getByTestId('app-lock-message').textContent).toContain(
+            'Try again in 20 seconds',
+          );
+          await vi.advanceTimersByTimeAsync(21_000);
+          await settle();
+        }
+        expect(pinField().disabled).toBe(false);
+        expect(document.activeElement).toBe(pinField());
+        expect(screen.getByRole('status').textContent?.trim()).toBe(
+          'You can try your PIN again.',
+        );
+      },
+    );
 
     it('announces the end of the system prompt’s delay', async () => {
       vi.useFakeTimers(TIMERS_AND_DATE);

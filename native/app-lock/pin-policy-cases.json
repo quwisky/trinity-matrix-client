@@ -72,13 +72,22 @@
       "retryInSeconds": 20
     },
     {
-      "name": "clock moved backwards",
+      "name": "clock moved backwards, wait over",
       "failures": 5,
       "wallElapsedSeconds": -3600,
       "uptimeElapsedSeconds": 60,
       "rebooted": false,
+      "allowed": true,
+      "retryInSeconds": 0
+    },
+    {
+      "name": "clock moved backwards, wait running",
+      "failures": 5,
+      "wallElapsedSeconds": -3600,
+      "uptimeElapsedSeconds": 10,
+      "rebooted": false,
       "allowed": false,
-      "retryInSeconds": 3630
+      "retryInSeconds": 20
     },
     {
       "name": "rebooted, wall wait over",
@@ -97,6 +106,24 @@
       "rebooted": true,
       "allowed": false,
       "retryInSeconds": 40
+    },
+    {
+      "name": "rebooted, clock moved backwards, up for part of the wait",
+      "failures": 5,
+      "wallElapsedSeconds": -86400,
+      "uptimeElapsedSeconds": 10,
+      "rebooted": true,
+      "allowed": false,
+      "retryInSeconds": 20
+    },
+    {
+      "name": "rebooted, clock moved backwards, up for the whole wait",
+      "failures": 5,
+      "wallElapsedSeconds": -86400,
+      "uptimeElapsedSeconds": 30,
+      "rebooted": true,
+      "allowed": true,
+      "retryInSeconds": 0
     },
     {
       "name": "rebooted, uptime past the failure's",

@@ -23,8 +23,8 @@ export function waitSecondsAfter(failures: number): number {
 
 /**
  * A remaining wait in its largest unit, rounded up, as the parameters of a translated
- * message. Waits over an hour are possible when the wall clock moved backwards under a
- * wall-clock deadline, so they are counted in hours rather than capped. A wait that is not
+ * message. A clock moved back while the wait is on screen makes it read longer than an hour,
+ * so waits are counted in hours rather than capped. A wait that is not
  * a finite number reads as the longest single wait, one hour.
  */
 export function retryWait(ms: number): {

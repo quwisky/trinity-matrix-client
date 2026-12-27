@@ -71,14 +71,16 @@ final class PinVerifierTests: XCTestCase {
         XCTAssertEqual(verifier(store).verify("482913"), .verified)
     }
 
-    func testMovingTheWallClockBackKeepsTheWait() {
+    func testMovingTheWallClockBackDoesNotLengthenTheWait() {
         let store = MemoryStore()
         XCTAssertEqual(verifier(store).set("482913"), .completed)
         for _ in 0..<5 { _ = verifier(store).verify("000000") }
-        now -= 3_600_000 // the clock moved an hour back while the device slept a minute
-        uptime += 60
-        XCTAssertEqual(verifier(store).verify("482913"), .delayed(nextAttemptAt: 1_700_000_030_000))
-        XCTAssertEqual(verifier(store).status(), .ready(set: true, nextAttemptAt: 1_700_000_030_000))
+        now -= 3_600_000 // the clock moved an hour back
+        uptime += 10
+        XCTAssertEqual(verifier(store).verify("482913"), .delayed(nextAttemptAt: now + 20_000))
+        XCTAssertEqual(verifier(store).status(), .ready(set: true, nextAttemptAt: now + 20_000))
+        uptime += 20
+        XCTAssertEqual(verifier(store).verify("482913"), .verified)
     }
 
     func testRefusesAMalformedPinWithoutCountingIt() {

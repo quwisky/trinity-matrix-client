@@ -82,7 +82,7 @@ class PinPolicyTest {
             )
             val clock = PinClockReading(
                 failureAt + row.getDouble("wallElapsedSeconds") * 1000,
-                if (row.getBoolean("rebooted")) 3.0 else failureUptime + row.getDouble("uptimeElapsedSeconds"),
+                (if (row.getBoolean("rebooted")) 0.0 else failureUptime) + row.getDouble("uptimeElapsedSeconds"),
             )
             val expected = if (row.getBoolean("allowed")) null else clock.nowMs + row.getDouble("retryInSeconds") * 1000
             assertEquals(row.getString("name"), expected, PinPolicy.nextAttemptAt(state, clock))

@@ -54,7 +54,7 @@ final class PinPolicyTests: XCTestCase {
             )
             let clock = PinClockReading(
                 nowMs: Self.failureAt + wall * 1000,
-                uptimeS: rebooted ? 3 : Self.failureUptime + uptime
+                uptimeS: (rebooted ? 0 : Self.failureUptime) + uptime
             )
             XCTAssertEqual(
                 PinPolicy.nextAttemptAt(state, at: clock),

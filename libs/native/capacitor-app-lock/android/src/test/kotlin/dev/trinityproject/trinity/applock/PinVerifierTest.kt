@@ -126,17 +126,19 @@ class PinVerifierTest {
     }
 
     @Test
-    fun movingTheWallClockBackKeepsTheWait() {
+    fun movingTheWallClockBackDoesNotLengthenTheWait() {
         val store = MemoryStore()
         assertEquals(PinSetResult.COMPLETED, verifier(store).set(PIN))
         repeat(5) { verifier(store).verify(WRONG) }
-        now -= 3_600_000.0 // the clock moved an hour back while the device slept a minute
-        uptime += 60
-        assertEquals(PinCheck.Delayed(1_700_000_030_000.0), verifier(store).verify(PIN))
-        assertEquals(PinStatus.Ready(true, 1_700_000_030_000.0), verifier(store).status())
+        now -= 3_600_000.0 // the clock moved an hour back
+        uptime += 10
+        assertEquals(PinCheck.Delayed(now + 20_000), verifier(store).verify(PIN))
+        assertEquals(PinStatus.Ready(true, now + 20_000), verifier(store).status())
+        uptime += 20
+        assertEquals(PinCheck.Verified, verifier(store).verify(PIN))
     }
 
-    /** After a reboot the since-boot clock restarts lower, and only the wall clock counts. */
+    /** After a reboot the since-boot clock restarts lower, and the wall clock can end the wait. */
     @Test
     fun aRebootLeavesTheWallClockWait() {
         val store = MemoryStore()

@@ -36,10 +36,10 @@ export interface PinFailureState {
 
 /**
  * When the running wait ends, on the wall clock's scale; null when an attempt is allowed.
- * Both deadlines must pass, so moving the wall clock forward ends nothing early and moving
- * it back keeps the wait. A reboot shows only while uptime is lower than at the failure:
- * then the wall clock alone counts, because a reboot needed the device's own login. Later
- * in that boot it cannot be told apart from a clock set forward, so the uptime wait counts.
+ * Time since boot decides, so moving the wall clock neither ends a wait early nor lengthens
+ * it. A reboot shows only while uptime is lower than at the failure: then the wall clock can
+ * end the wait too, because a reboot needed the device's own login. Later in that boot it
+ * cannot be told apart from a clock set forward, so uptime alone counts.
  */
 export function nextAttemptAt(
   state: PinFailureState,
@@ -54,14 +54,11 @@ export function nextAttemptAt(
     return null;
   }
   const rebooted = clock.uptimeS < state.failureUptimeS;
-  const uptimeLeftS = rebooted
-    ? 0
-    : wait - (clock.uptimeS - state.failureUptimeS);
-  const deadline = Math.max(
-    state.failureAtMs + wait * 1000,
-    clock.nowMs + Math.ceil(uptimeLeftS * 1000),
-  );
-  return deadline > clock.nowMs ? deadline : null;
+  const elapsedS = clock.uptimeS - (rebooted ? 0 : state.failureUptimeS);
+  const uptimeLeftMs = Math.ceil((wait - elapsedS) * 1000);
+  const wallLeftMs = state.failureAtMs + wait * 1000 - clock.nowMs;
+  const leftMs = rebooted ? Math.min(uptimeLeftMs, wallLeftMs) : uptimeLeftMs;
+  return leftMs > 0 ? clock.nowMs + leftMs : null;
 }
 
 export interface ScryptParams {
