@@ -46,6 +46,7 @@ import {
   getTrinityDesktopBridge,
 } from '../trinity-desktop-bridge';
 import { browserSheetClosed } from '../browser-sheet-closed';
+import { fnv1a } from '../fnv1a';
 import { FileSaveService } from '../host-media/file-save.service';
 import { notificationPresentationProvider } from './host-notification-presentation.adapters';
 import { userPresenceProvider } from './host-user-presence.adapters';
@@ -144,7 +145,7 @@ class WebHostOperationAdapter implements HostOperationsAdapter {
   }
 }
 
-const LAUNCH_URL_TAKEN_KEY = 'trinity.host.launch-url-taken';
+const HANDLED_LINKS_KEY = 'trinity.host.handled-links';
 
 @Injectable({ providedIn: 'root' })
 export class CapacitorHostOperationAdapter implements HostOperationsAdapter {
@@ -192,17 +193,22 @@ export class CapacitorHostOperationAdapter implements HostOperationsAdapter {
   readonly sheetClosed = browserSheetClosed;
 
   /**
-   * The host answers the launch URL for as long as its process runs, so re-attached listeners
-   * and a reloaded page must not replay it. sessionStorage lasts exactly that long. Also set
-   * once an `appUrlOpen` has delivered a link.
-   * shortcut: erasing all data clears it, so the reload after it can replay the link; keep the
-   * mark in the native layer if that is seen.
+   * Every link already handled. The host keeps answering a launch URL, on Android the link
+   * that started the activity and on iOS the latest one, so re-attached listeners and a
+   * reloaded page must not replay it. Kept as hashes: a callback link holds a one-time code.
+   * shortcut: sessionStorage outlives a reload, but not an Android activity rebuilt in the same
+   * process with its link, nor erasing all data, so the link can come once more after either;
+   * keep the hashes in the native layer if that is seen.
    */
-  private get launchUrlTaken(): boolean {
-    return sessionStorage.getItem(LAUNCH_URL_TAKEN_KEY) !== null;
+  private get handledLinks(): readonly string[] {
+    return sessionStorage.getItem(HANDLED_LINKS_KEY)?.split(' ') ?? [];
   }
-  private takeLaunchUrl(): void {
-    sessionStorage.setItem(LAUNCH_URL_TAKEN_KEY, 'true');
+  private wasHandled(url: string): boolean {
+    return this.handledLinks.includes(String(fnv1a(url)));
+  }
+  private markHandled(url: string): void {
+    const links = new Set(this.handledLinks).add(String(fnv1a(url)));
+    sessionStorage.setItem(HANDLED_LINKS_KEY, [...links].join(' '));
   }
 
   readonly received = new Observable<{ readonly url: string }>((subscriber) => {
@@ -213,8 +219,8 @@ export class CapacitorHostOperationAdapter implements HostOperationsAdapter {
     );
     void App.addListener('appUrlOpen', (event) => {
       // Capacitor flushes a retained launch `appUrlOpen` synchronously on the first
-      // addListener, which is issued before getLaunchUrl, so skip getLaunchUrl once one landed.
-      this.takeLaunchUrl();
+      // addListener, which is issued before getLaunchUrl, so that one finds its link handled.
+      this.markHandled(event.url);
       if (!carriesLoginToken(event.url)) subscriber.next({ url: event.url });
     })
       .then((value) => {
@@ -226,8 +232,8 @@ export class CapacitorHostOperationAdapter implements HostOperationsAdapter {
       });
     void App.getLaunchUrl()
       .then((launch) => {
-        if (cancelled || !launch?.url || this.launchUrlTaken) return;
-        this.takeLaunchUrl();
+        if (cancelled || !launch?.url || this.wasHandled(launch.url)) return;
+        this.markHandled(launch.url);
         if (!carriesLoginToken(launch.url))
           subscriber.next({ url: launch.url });
       })
