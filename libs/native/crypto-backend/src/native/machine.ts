@@ -692,18 +692,14 @@ export class NativeOlmMachine {
       ).content;
       const sessionId = content?.['session_id'];
       if (typeof sessionId !== 'string') return;
-      const senderKey = content?.['sender_key'];
       const key = sessionKey(roomId, sessionId);
       this.#undecryptable.delete(key);
       this.#undecryptable.set(key, {
         algorithm: EncryptionAlgorithm.MegolmV1AesSha2,
         roomId,
         sessionId,
-        // matrix-js-sdk only logs it; the field is deprecated and may be missing.
-        senderKey:
-          typeof senderKey === 'string'
-            ? senderKey
-            : this.#description.identityKeys.curve25519,
+        // matrix-js-sdk only logs it, and the event's own may be missing or no key at all.
+        senderKey: this.#description.identityKeys.curve25519,
       });
       if (this.#undecryptable.size > UNDECRYPTABLE_LIMIT) {
         this.#undecryptable.delete(this.#undecryptable.keys().next().value!);
