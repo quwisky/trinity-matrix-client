@@ -32,6 +32,11 @@ import type {
   InstallationResetOutcome,
 } from './account-runtime.models';
 
+interface KeyValueStores {
+  readonly secureStorage: boolean;
+  readonly preferences: boolean;
+}
+
 interface BooleanCleanupOperation {
   readonly run: () => Promise<boolean>;
   readonly budgetMs: number;
@@ -125,34 +130,29 @@ export class InstallationResetWorkflow {
               map(() => records),
             );
           }),
-          concatMap((records) =>
-            this.wipeIndexedDb(attempt, records).pipe(map(() => records)),
+          concatMap((records) => this.wipeIndexedDb(attempt, records)),
+          concatMap(() =>
+            attempt.capture(
+              this.storage.clearAll().pipe(
+                catchError((error: unknown) => {
+                  attempt.addIssue(
+                    'secure-storage',
+                    'retry-installation-reset',
+                  );
+                  throw error;
+                }),
+              ),
+              'account-registry',
+              'retry-installation-reset',
+              ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryWrite,
+              () => attempt.resolveIssue('account-registry'),
+            ),
           ),
-          concatMap((records) =>
-            attempt
-              .capture(
-                this.storage.clearAll().pipe(
-                  catchError((error: unknown) => {
-                    attempt.addIssue(
-                      'secure-storage',
-                      'retry-installation-reset',
-                    );
-                    throw error;
-                  }),
-                ),
-                'account-registry',
-                'retry-installation-reset',
-                ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryWrite,
-                () => attempt.resolveIssue('account-registry'),
-              )
-              .pipe(map(() => records)),
-          ),
-          concatMap((records) =>
+          concatMap(() =>
             this.wipeKeyValueStores(
               attempt,
               { secureStorage: true, preferences: true },
               false,
-              records,
             ),
           ),
           concatMap(() => this.wipeServiceWorker(attempt)),
@@ -431,14 +431,39 @@ export class InstallationResetWorkflow {
     );
   }
 
+  /** Preferences hold the App lock setting and secure storage its PIN, so both ask first. */
   private wipeKeyValueStores(
     attempt: AccountCleanupAttempt<InstallationResetOutcome>,
-    selected: {
-      readonly secureStorage: boolean;
-      readonly preferences: boolean;
-    },
-    resolve = false,
-    records?: readonly AccountRecord[],
+    selected: KeyValueStores,
+    resolve: boolean,
+  ): Observable<unknown> {
+    return this.settleRegistry().pipe(
+      concatMap((registry) => {
+        if (registry !== 'unmarked') {
+          return this.wipeSelectedStores(
+            attempt,
+            selected,
+            resolve,
+            registry === 'kept',
+          );
+        }
+        // The next start would open its accounts, so their App lock has to stay with it.
+        if (selected.secureStorage) {
+          attempt.addIssue('secure-storage', 'retry-installation-reset');
+        }
+        if (selected.preferences) {
+          attempt.addIssue('preferences', 'retry-installation-reset');
+        }
+        return of(void 0);
+      }),
+    );
+  }
+
+  private wipeSelectedStores(
+    attempt: AccountCleanupAttempt<InstallationResetOutcome>,
+    selected: KeyValueStores,
+    resolve: boolean,
+    keepRegistry: boolean,
   ): Observable<unknown> {
     const operations: Observable<unknown>[] = [];
     // Secure storage first: on web its keys are Preferences entries under a `secure.`
@@ -459,73 +484,51 @@ export class InstallationResetWorkflow {
       );
     }
     if (selected.preferences) {
+      // The registry entry stays, so the scope stays open: the retry decides again.
+      if (keepRegistry) {
+        attempt.addIssue('preferences', 'retry-installation-reset');
+      }
       operations.push(
-        this.keepsRegistry(attempt, records).pipe(
-          concatMap((keep) => {
-            // The registry entry stays, so the scope stays open: the retry decides again.
-            if (keep) {
-              attempt.addIssue('preferences', 'retry-installation-reset');
-            }
-            return this.wipePair(
-              attempt,
-              'preferences',
-              [
-                {
-                  run: () => this.wipe.wipePreferences(keep),
-                  budgetMs: ACCOUNT_CLEANUP_STEP_BUDGET_MS.preferencesWipe,
-                },
-                {
-                  run: () => this.wipe.wipeWebStorage(keep),
-                  budgetMs: ACCOUNT_CLEANUP_STEP_BUDGET_MS.webStorageWipe,
-                },
-              ],
-              resolve && !keep,
-            );
-          }),
+        this.wipePair(
+          attempt,
+          'preferences',
+          [
+            {
+              run: () => this.wipe.wipePreferences(keepRegistry),
+              budgetMs: ACCOUNT_CLEANUP_STEP_BUDGET_MS.preferencesWipe,
+            },
+            {
+              run: () => this.wipe.wipeWebStorage(keepRegistry),
+              budgetMs: ACCOUNT_CLEANUP_STEP_BUDGET_MS.webStorageWipe,
+            },
+          ],
+          resolve && !keepRegistry,
         ),
       );
     }
-    return operations.length === 0
-      ? of(void 0)
-      : from(operations).pipe(
-          concatMap((operation) => operation),
-          reduce(() => undefined, undefined),
-        );
+    return from(operations).pipe(
+      concatMap((operation) => operation),
+      reduce(() => undefined, undefined),
+    );
   }
 
   /**
-   * Whether the Preferences wipe must leave the registry entry for a registry clear that
-   * failed or is still running. Only on the desktop keychain, where the registry (a
-   * Preferences entry) is the one map to the entries left: wiping it would strand them
-   * beyond any later erase. The rest of Preferences goes either way, the App lock setting
-   * with the data it protected. Elsewhere the wipe or the sweep reaches the secrets without
-   * the registry. A registry that cannot be read or names nothing is no map, so it is never
-   * kept. `records` is what this attempt read; a retry reads again.
+   * What the Preferences wipe does with a registry that its clear left (it failed or is still
+   * running). It is `kept` only on the desktop keychain, where the registry (a Preferences
+   * entry) is the one map to the entries left: wiping it would strand them beyond any later
+   * erase. Marked first, so no start restores its accounts once the App lock is gone;
+   * `unmarked` when that failed. Elsewhere the wipe or the sweep reaches the secrets without
+   * it. One that cannot be read or names nothing is no map, so it goes.
    */
-  private keepsRegistry(
-    attempt: AccountCleanupAttempt<InstallationResetOutcome>,
-    records?: readonly AccountRecord[],
-  ): Observable<boolean> {
-    return defer(() => {
-      const running = attempt.pendingScopes().includes('account-registry');
-      const failed = attempt
-        .settledIssues()
-        .some(({ scope }) => scope === 'account-registry');
-      if (!running && !failed) return of(false);
-      if (!this.wipe.secretsRemovedByNameOnly()) return of(false);
-      if (records) return of(records.length > 0);
-      // The clear still running holds the registry; a read would queue behind it.
-      if (running) return of(true);
-      return this.storage.list().pipe(map((read) => read.length > 0));
-    }).pipe(
-      take(1),
-      // Unknown in time wipes: the erase must always be able to finish.
-      timeout({
-        first: ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryRead,
-        with: () => of(false),
-      }),
-      catchError(() => of(false)),
-      defaultIfEmpty(false),
+  private settleRegistry(): Observable<'gone' | 'kept' | 'unmarked'> {
+    return defer(() =>
+      this.wipe.secretsRemovedByNameOnly()
+        ? this.storage.markErasing()
+        : of(false),
+    ).pipe(
+      timeout(ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryRead),
+      map((kept) => (kept ? 'kept' : 'gone')),
+      catchError(() => of('unmarked' as const)),
     );
   }
 

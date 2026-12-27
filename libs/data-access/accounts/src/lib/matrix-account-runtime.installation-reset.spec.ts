@@ -319,6 +319,9 @@ describe('a registry clear that fails', () => {
     const test = setup();
     prepareSuccessfulReset(test, records);
     vi.mocked(test.wipe.secretsRemovedByNameOnly).mockReturnValue(true);
+    vi.mocked(test.storage.markErasing).mockImplementation(() =>
+      of(records.length > 0),
+    );
     return test;
   }
 
@@ -347,6 +350,7 @@ describe('a registry clear that fails', () => {
     expect(test.wipe.wipePreferences).toHaveBeenLastCalledWith(true);
 
     vi.mocked(test.storage.clearAll).mockReturnValue(of([]));
+    vi.mocked(test.storage.markErasing).mockReturnValue(of(false));
     await expect(
       firstValueFrom(
         test.adapter.retryInstallationCleanup([REGISTRY, PREFERENCES]),

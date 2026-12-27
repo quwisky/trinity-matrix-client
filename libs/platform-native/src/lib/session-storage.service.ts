@@ -514,6 +514,23 @@ export class SessionStorageService {
   }
 
   /**
+   * Mark a registry that an unfinished erase leaves behind, so no start restores from it.
+   * False when there is none to leave: it names no account, or is not a registry. Rejects when
+   * the mark could not be written. Off the write queue, which the unfinished clear may hold.
+   */
+  markErasing(): Observable<boolean> {
+    return defer(async () => {
+      const { value } = await Preferences.get({ key: ACCOUNTS_KEY });
+      const registry = readableRegistry(value);
+      if (!registry?.accounts.length) return false;
+      if (!registry.erasing) {
+        await this.writeRegistry({ ...registry, erasing: true });
+      }
+      return true;
+    });
+  }
+
+  /**
    * Delete every `…::matrix-sdk-crypto[-meta]` IndexedDB not owned by a registered
    * account. Meant to run once at startup: a fresh page load holds no connection to a
    * prior session's stores, so `deleteDatabase` won't block. Best-effort; a no-op where
@@ -859,8 +876,9 @@ export class SessionStorageService {
     const erase = vault === 'everything';
     if (erase && registry.accounts.length > 0 && !registry.erasing) {
       // Before any removal: whatever a failure below leaves must not restore an account.
+      // Full storage may refuse the longer entry but not the removals, which end without it.
       registry.erasing = true;
-      await this.writeRegistry(registry);
+      await this.writeRegistry(registry).catch(() => undefined);
     }
     const removals: Promise<void>[] = [];
     for (const account of registry.accounts) {
@@ -968,6 +986,14 @@ function parseRegistry(value: string): AccountRegistry {
     activeUserId:
       typeof parsed?.activeUserId === 'string' ? parsed.activeUserId : null,
   };
+}
+
+function readableRegistry(value: string | null): AccountRegistry | null {
+  try {
+    return value ? parseRegistry(value) : null;
+  } catch {
+    return null;
+  }
 }
 
 function isAccountRecord(value: unknown): value is AccountRecord {

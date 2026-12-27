@@ -81,6 +81,33 @@ describe('SessionStorageService', () => {
       });
     });
 
+    it('still removes everything when full storage refuses the mark', async () => {
+      const { svc, secure } = setup();
+      await firstValueFrom(save(svc, ALICE));
+      vi.spyOn(Preferences, 'set').mockRejectedValueOnce(
+        new Error('storage full'),
+      );
+
+      await firstValueFrom(svc.clearAll());
+
+      expect(secure.store.size).toBe(0);
+      expect(prefs.has('matrix.accounts')).toBe(false);
+    });
+
+    it('marks a registry left behind so it restores nothing, and says when there is none', async () => {
+      const { svc } = setup();
+      expect(await firstValueFrom(svc.markErasing())).toBe(false);
+      prefs.set('matrix.accounts', '{');
+      expect(await firstValueFrom(svc.markErasing())).toBe(false);
+      prefs.delete('matrix.accounts');
+      await firstValueFrom(save(svc, ALICE));
+
+      expect(await firstValueFrom(svc.markErasing())).toBe(true);
+
+      await expect(firstValueFrom(svc.snapshot())).rejects.toThrow();
+      await expect(firstValueFrom(svc.list())).resolves.toHaveLength(1);
+    });
+
     it('keeps the registry when a crypto store key could not be removed, since nothing else names it', async () => {
       const { svc, keys } = setup();
       await firstValueFrom(save(svc, ALICE));
