@@ -124,6 +124,19 @@ async function analyzeMedia(file: File): Promise<MediaAnalysis> {
   return { dims: {}, thumbnail: null };
 }
 
+/**
+ * Decode a picture, upright. `from-image` applies the EXIF orientation, so what is drawn and
+ * measured matches the full image on every engine (some older WebViews default to `none`).
+ * Safari before 17.2 does not know that value and rejects the call, so it decodes without it.
+ */
+export async function decodeImage(blob: Blob): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  } catch {
+    return createImageBitmap(blob);
+  }
+}
+
 async function analyzeImage(file: File): Promise<MediaAnalysis> {
   // SVG can't be safely rasterized to a thumbnail and renders as a file card
   // anyway; createImageBitmap is absent outside a real browser/WebView.
@@ -135,9 +148,7 @@ async function analyzeImage(file: File): Promise<MediaAnalysis> {
   }
   let bitmap: ImageBitmap;
   try {
-    // `from-image` applies EXIF orientation during decode so the thumbnail and recorded
-    // dimensions match the full image on every engine (some older WebViews default to `none`).
-    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    bitmap = await decodeImage(file);
   } catch {
     return { dims: {}, thumbnail: null };
   }
@@ -244,8 +255,7 @@ export async function downscaleImage(
     if (isPng && isAnimatedPng(await blob.arrayBuffer())) {
       return blob; // an animated PNG would freeze on its first frame
     }
-    // `from-image` applies EXIF orientation, as in analyzeImage.
-    decoded = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    decoded = await decodeImage(blob);
     const { w, h } = fitWithin(decoded.width, decoded.height, maxEdge);
     if (w >= decoded.width && h >= decoded.height) {
       return blob;

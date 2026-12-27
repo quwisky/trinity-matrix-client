@@ -663,6 +663,21 @@ describe('uploadMedia', () => {
     expect(res.info).toMatchObject({ w: 320, h: 200 });
   });
 
+  it('makes a thumbnail where the browser decodes pictures only without options', async () => {
+    const { svc } = setup();
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async (_file: Blob, options?: unknown) => {
+        if (options) throw new TypeError('bad enum');
+        return { width: 4000, height: 2000, close: vi.fn() };
+      }),
+    );
+
+    const res = await firstValueFrom(svc.uploadMedia(imageFile(), false));
+
+    expect(res.info).toMatchObject({ w: 4000, h: 2000 });
+  });
+
   it('still uploads the image when thumbnail generation fails', async () => {
     const { svc, client } = setup();
     vi.stubGlobal(

@@ -96,6 +96,22 @@ describe('uploadPhoto', () => {
     },
   );
 
+  it.each([
+    ['a PNG', identifyingPng(), 'me.png', 'image/png', 'photo.png'],
+    ['a BMP', 'BM', 'me.bmp', 'image/bmp', 'photo.webp'],
+    ['a HEIC', HEIC_BYTES, 'me.heic', 'image/heic', 'photo.jpg'],
+  ])(
+    'uploads %s where the browser decodes pictures only without options',
+    async (_l, bytes, name, type, uploaded) => {
+      const decode = createImageBitmap;
+      vi.stubGlobal('createImageBitmap', (file: Blob, options?: unknown) =>
+        options ? Promise.reject(new TypeError('bad enum')) : decode(file),
+      );
+      await upload(bytes, name, type);
+      expect(uploadContent.mock.calls[0][1].name).toBe(uploaded);
+    },
+  );
+
   it('refuses a file this device cannot read as a picture', async () => {
     decodes = () => false;
     await expect(

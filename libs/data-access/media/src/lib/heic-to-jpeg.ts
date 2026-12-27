@@ -1,5 +1,5 @@
 import { mimeEssence } from '@trinity/util/matrix';
-import { encodeBitmap } from './media-processing';
+import { decodeImage, encodeBitmap } from './media-processing';
 
 /** What the decode worker posts back; null when libheif found no image. */
 export type HeicDecodeReply = {
@@ -101,9 +101,7 @@ export async function heicToJpeg(
   let bitmap: ImageBitmap | undefined;
   try {
     try {
-      bitmap = await createImageBitmap(file, {
-        imageOrientation: 'from-image',
-      });
+      bitmap = await decodeImage(file);
     } catch {
       const pixels = await decodeInWorker(file, createWorker);
       if (!pixels) {

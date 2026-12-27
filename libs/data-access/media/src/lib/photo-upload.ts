@@ -5,7 +5,7 @@ import { heicToJpeg } from './heic-to-jpeg';
 import { strippableFormat } from './image-metadata/image-metadata';
 import { withoutImageMetadata } from './image-metadata/strip-file-metadata';
 import { SVG_SNIFF_BYTES } from './image-metadata/svg-metadata';
-import { encodeBitmap, fitWithin } from './media-processing';
+import { decodeImage, encodeBitmap, fitWithin } from './media-processing';
 
 /**
  * The types homeservers make thumbnails of. Everyone sees such a photo as a thumbnail only, so
@@ -72,9 +72,7 @@ async function scalablePhoto(picked: File): Promise<File> {
     if (PHOTO_EXTENSIONS.has(mimeEssence(file.type))) return file;
     throw new UnsupportedPhotoError();
   }
-  const bitmap = await createImageBitmap(file, {
-    imageOrientation: 'from-image',
-  }).catch(() => {
+  const bitmap = await decodeImage(file).catch(() => {
     throw new UnsupportedPhotoError();
   });
   try {
