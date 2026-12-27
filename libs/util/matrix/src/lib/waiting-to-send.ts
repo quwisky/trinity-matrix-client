@@ -16,17 +16,21 @@ const RESENDABLE: ReadonlySet<unknown> = new Set([
   MsgType.Notice,
 ]);
 
+/** Not a 500, which the message itself may cause each time, nor what a server never supports. */
+const isUnavailable = (status: number): boolean =>
+  status > 500 && status !== 501 && status !== 505;
+
 /**
  * Whether a send failed only for now: the homeserver could not be reached, did not answer in time,
- * was unavailable or rate-limited the send. Not a 500, which the message itself may cause each
- * time. Without the SDK's scheduler nothing retries these on its own.
+ * was unavailable or rate-limited the send. Without the SDK's scheduler nothing retries these on
+ * its own.
  */
 export function isTemporarySendError(error: unknown): boolean {
   return (
     error instanceof ConnectionError ||
     isMatrixRequestAbortError(error) ||
     (error instanceof HTTPError &&
-      (error.isRateLimitError() || (error.httpStatus ?? 0) > 500))
+      (error.isRateLimitError() || isUnavailable(error.httpStatus ?? 0)))
   );
 }
 

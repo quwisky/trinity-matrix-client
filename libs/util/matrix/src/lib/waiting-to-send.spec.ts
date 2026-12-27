@@ -118,6 +118,8 @@ describe('isWaitingToSend', () => {
       'an error the message itself may cause',
       new MatrixError({ errcode: 'M_UNKNOWN' }, 500),
     ],
+    ['an unsupported request', new HTTPError('not implemented', 501)],
+    ['an unsupported HTTP version', new HTTPError('not supported', 505)],
     ['any other error', new Error('no room key')],
     ['no error', undefined],
   ])('is false for an echo that failed with %s', (_name, error) => {
