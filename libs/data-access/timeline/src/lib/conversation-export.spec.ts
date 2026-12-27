@@ -151,6 +151,51 @@ describe('exportHistory', () => {
     });
   });
 
+  it("applies the sender's edit, though someone else sent a later one", async () => {
+    const s = historyServer();
+    const fixed = edit('$e1', 30, '$m1', 'fixed');
+    const other = edit('$x1', 40, '$m1', 'not theirs', '@carol:hs');
+    const late = edit('$e2', 31, '$m2', 'fixed late');
+    const otherLate = edit('$x2', 41, '$m2', 'not theirs', '@carol:hs');
+    for (const { wire, clear } of [fixed, other, late, otherLate]) {
+      s.clear.set(wire.event_id, clear);
+    }
+    lock(s, '$e2');
+    lock(s, '$x2');
+    s.pages.set(
+      'b:null',
+      page([
+        otherLate.wire,
+        other.wire,
+        late.wire,
+        fixed.wire,
+        encrypted('$m2', 20),
+        encrypted('$m1', 10),
+      ]),
+    );
+    const steps: ExportStep[] = [];
+    const finished = lastValueFrom(
+      exportHistory(
+        s.client,
+        s.room,
+        { kind: 'all' },
+        { decryptQuietMs: 200, retryMs: 1 },
+      ).pipe(tap((step) => steps.push(step))),
+    );
+    await vi.waitFor(() =>
+      expect(steps).toContainEqual({ kind: 'decrypting', pending: 2 }),
+    );
+    await unlock(s, '$e2');
+    await unlock(s, '$x2');
+    const done = (await finished) as Extract<ExportStep, { kind: 'done' }>;
+    expect(
+      done.messages.map(({ eventId, content }) => [eventId, content?.['body']]),
+    ).toEqual([
+      ['$m1', 'fixed'],
+      ['$m2', 'fixed late'],
+    ]);
+  });
+
   const redacted = (event: ReturnType<typeof text>) => ({
     ...event,
     content: {},

@@ -16,6 +16,7 @@ import {
   isThreadReply,
   validReplacement,
 } from '@trinity/util/matrix';
+import { editTarget, redactionTarget } from './event-target';
 import type { MessageShield } from './message-presentation';
 import { checkShields, rowShieldFor } from './shields';
 
@@ -39,17 +40,21 @@ export interface HistoryRecord {
   readonly spoilerHtml?: string;
   readonly shield: MessageShield | null;
   readonly threadRootId: string | null;
+  /** The edit `body` comes from. */
+  readonly editId?: string;
 }
 
-/** Edits by the id of the message they replace. */
+/** Edits by {@link editKey}. */
 export type HistoryEdits = ReadonlyMap<string, MatrixEvent>;
 
 export interface HistoryPage {
   readonly records: readonly HistoryRecord[];
   /** Failed to decrypt, may decrypt later; reactions are left out. */
   readonly pending: readonly MatrixEvent[];
-  /** Edits seen in this page, the newest per message. */
-  readonly edits: HistoryEdits;
+  /** Edits seen in this page, whoever sent them. */
+  readonly edits: readonly MatrixEvent[];
+  /** Ids of the events that redactions in this page name. */
+  readonly redactedIds: readonly string[];
   readonly nextToken: string | null;
 }
 
@@ -147,29 +152,36 @@ export function recordOf(
     threadRootId: isThreadReply(event, room)
       ? (event.threadRootId ?? null)
       : null,
+    ...(replacement && { editId: replacement.getId() }),
   };
 }
 
-/** The id of the message `event` edits; for an undecryptable one, read from the wire. */
-export function editTarget(event: MatrixEvent): string | undefined {
-  const relation = event.getWireContent()['m.relates_to'] as
-    { rel_type?: unknown; event_id?: unknown } | undefined;
-  return relation?.rel_type === RelationType.Replace &&
-    typeof relation.event_id === 'string' &&
-    !event.isRedacted()
-    ? relation.event_id
-    : undefined;
+/** `record` once the edit it shows is deleted, until its message is read again. */
+export function withoutText(record: HistoryRecord): HistoryRecord {
+  return { ...record, body: '', spoilerHtml: undefined, editId: undefined };
 }
 
-/** Keeps `edit` for its target unless `edits` holds a newer one. */
+/**
+ * What kept edits are found by: the message and its sender. Any member can send an edit that
+ * names the message, and a later one must not take the place of its sender's.
+ */
+export function editKey(
+  messageId: string | undefined,
+  sender: string | undefined,
+): string {
+  return `${sender} ${messageId}`;
+}
+
+/** Keeps `edit` for its target unless `edits` holds a newer one by the same sender. */
 export function keepNewer(
   edits: Map<string, MatrixEvent>,
   edit: MatrixEvent,
 ): void {
   const target = editTarget(edit);
   if (!target) return;
-  const known = edits.get(target);
-  if (!known || known.getTs() < edit.getTs()) edits.set(target, edit);
+  const key = editKey(target, edit.getSender());
+  const known = edits.get(key);
+  if (!known || known.getTs() < edit.getTs()) edits.set(key, edit);
 }
 
 export function isReaction(event: MatrixEvent): boolean {
@@ -208,25 +220,32 @@ export async function readHistoryPage(
     Direction.Backward,
   );
   await decryptBundledEdits(client, events);
-  await checkShields(client, events);
+  await checkShields(client, [...events, ...newer.values()]);
   const pending: MatrixEvent[] = [];
-  const edits = new Map<string, MatrixEvent>();
+  const edits: MatrixEvent[] = [];
   const messages: MatrixEvent[] = [];
   for (const event of events) {
     if (event.isDecryptionFailure()) {
       if (!isReaction(event)) pending.push(event);
     } else if (editTarget(event)) {
-      keepNewer(edits, event);
+      edits.push(event);
     } else {
       messages.push(event);
     }
   }
   const known = new Map(newer);
-  for (const edit of edits.values()) keepNewer(known, edit);
+  for (const edit of edits) keepNewer(known, edit);
   const records = messages
-    .map((event) => recordOf(room, event, known.get(event.getId() ?? '')))
+    .map((event) =>
+      recordOf(
+        room,
+        event,
+        known.get(editKey(event.getId(), event.getSender())),
+      ),
+    )
     .filter((record): record is HistoryRecord => record !== null);
-  return { records, pending, edits, nextToken };
+  const redactedIds = events.flatMap((event) => redactionTarget(event) ?? []);
+  return { records, pending, edits, redactedIds, nextToken };
 }
 
 function failureFor(error: unknown): ContextFailure {

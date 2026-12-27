@@ -358,14 +358,17 @@ test.describe('Editing a spoiler', () => {
     });
     await waitForSent(row.first());
 
+    let before = 'the butler did it';
     for (const edited of ['the gardener did it', 'the cook did it']) {
       await clickRowMenuItem(row.first(), page.getByTestId('msg-edit'));
+      await expect(composer).toHaveValue(before);
       await composer.fill(edited);
       await composer.press('Enter');
       const spoiler = row.first().locator('.mx-spoiler');
       await expect(spoiler).toHaveText(edited, { timeout: 15_000 });
       await expect(spoiler).not.toHaveClass(/is-revealed/);
       await expect(row.first().getByTestId('msg-edited')).toBeVisible();
+      before = edited;
     }
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
   });

@@ -4,18 +4,24 @@ import {
   INSTALLATION_PREFERENCE_CONTEXT,
   PreferenceStoreService,
 } from '@trinity/runtime/preferences';
-import { RoomEvent, type MatrixClient, type MatrixEvent } from 'matrix-js-sdk';
+import {
+  ClientEvent,
+  type MatrixClient,
+  type MatrixEvent,
+} from 'matrix-js-sdk';
 // Through the barrel, as `conversation-context.controller` does: importing startup modules
 // directly splits the startup chunks, which grows the startup bundle.
 import { SEARCH_MEMORY_LOCKED, SEARCH_MEMORY_PREFERENCE } from '../index';
+import { editTarget, redactionTarget } from './event-target';
+import { withoutText } from './history-pages';
 import type { HeldScan } from './history-scan';
 
 interface AccountScans {
   /** The client the scans were read with: another one for the account drops them. */
   readonly client: MatrixClient;
   readonly rooms: Map<string, HeldScan>;
-  /** Drops a held message once it is redacted; listens while the account holds a scan. */
-  readonly onTimeline: (event: MatrixEvent) => void;
+  /** Keeps up with deletions and edits; listens while the account holds a scan. */
+  readonly onEvent: (event: MatrixEvent) => void;
 }
 
 /**
@@ -64,8 +70,9 @@ export class ScannedHistoryStore {
     if (account?.client !== client) {
       this.clearAccount(accountId);
       const rooms = new Map<string, HeldScan>();
-      account = { client, rooms, onTimeline: (event) => forget(rooms, event) };
-      client.on(RoomEvent.Timeline, account.onTimeline);
+      account = { client, rooms, onEvent: (event) => follow(rooms, event) };
+      // Not `RoomEvent.Timeline`: one for an event the room does not hold joins no timeline.
+      client.on(ClientEvent.Event, account.onEvent);
       this.accounts.set(accountId, account);
     }
     account.rooms.set(roomId, scan);
@@ -83,7 +90,7 @@ export class ScannedHistoryStore {
 
   clearAccount(accountId: string): void {
     const account = this.accounts.get(accountId);
-    account?.client.off(RoomEvent.Timeline, account.onTimeline);
+    account?.client.off(ClientEvent.Event, account.onEvent);
     this.accounts.delete(accountId);
   }
 
@@ -94,13 +101,33 @@ export class ScannedHistoryStore {
   }
 }
 
-function forget(rooms: Map<string, HeldScan>, event: MatrixEvent): void {
-  const redacted = event.isRedaction() ? event.getAssociatedId() : undefined;
-  const roomId = event.getRoomId();
-  const held = roomId ? rooms.get(roomId) : undefined;
-  if (!redacted || !roomId || !held) return;
-  const records = held.records.filter((record) => record.eventId !== redacted);
-  if (records.length < held.records.length) {
-    rooms.set(roomId, { ...held, records });
+/** Drops a deleted message or edit from its room's scan, and notes one to read again. */
+function follow(rooms: Map<string, HeldScan>, event: MatrixEvent): void {
+  const roomId = event.getRoomId() ?? '';
+  const held = rooms.get(roomId);
+  const redacted = redactionTarget(event);
+  const target = redacted ?? editTarget(event);
+  if (!held || !target) return;
+  const found = held.records.find(
+    (record) =>
+      record.eventId === target || (redacted && record.editId === target),
+  );
+  // Any member can send an edit that names the message; only its sender's counts.
+  if (!found || (!redacted && found.sender !== event.getSender())) return;
+  if (redacted === found.eventId) {
+    rooms.set(roomId, {
+      ...held,
+      records: held.records.filter((record) => record !== found),
+    });
+    return;
   }
+  rooms.set(roomId, {
+    ...held,
+    records: redacted
+      ? held.records.map((record) =>
+          record === found ? withoutText(record) : record,
+        )
+      : held.records,
+    outdated: [...new Set([...(held.outdated ?? []), found.eventId])],
+  });
 }

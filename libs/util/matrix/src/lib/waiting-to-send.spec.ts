@@ -1,6 +1,7 @@
 import {
   ConnectionError,
   EventStatus,
+  HTTPError,
   MatrixError,
   MatrixEvent,
 } from 'matrix-js-sdk';
@@ -94,19 +95,38 @@ describe('isWaitingToSend', () => {
     expect(isWaitingToSend(echo({ error }))).toBe(true);
   });
 
-  it('is false for an echo that failed with an AbortError or a 4xx', () => {
+  it('is true for an echo whose request ran into its deadline', () => {
     expect(
       isWaitingToSend(
         echo({ error: new DOMException('timed out', 'AbortError') }),
       ),
-    ).toBe(false);
-    expect(
-      isWaitingToSend(
-        echo({
-          error: new MatrixError({ errcode: 'M_FORBIDDEN' }, 403),
-        }),
-      ),
-    ).toBe(false);
+    ).toBe(true);
+  });
+
+  it.each([502, 503, 504, 520])(
+    'is true for an echo that met an unavailable server (%i)',
+    (status) => {
+      expect(
+        isWaitingToSend(echo({ error: new HTTPError('unavailable', status) })),
+      ).toBe(true);
+    },
+  );
+
+  it.each([
+    ['a refusal', new MatrixError({ errcode: 'M_FORBIDDEN' }, 403)],
+    [
+      'an error the message itself may cause',
+      new MatrixError({ errcode: 'M_UNKNOWN' }, 500),
+    ],
+    ['an unsupported request', new HTTPError('not implemented', 501)],
+    ['an unsupported HTTP version', new HTTPError('not supported', 505)],
+    ['any other error', new Error('no room key')],
+    ['no error', undefined],
+  ])('is false for an echo that failed with %s', (_name, error) => {
+    const failed = echo();
+    failed.error = error as MatrixError;
+
+    expect(isWaitingToSend(failed)).toBe(false);
   });
 
   it('is false for a sent echo', () => {

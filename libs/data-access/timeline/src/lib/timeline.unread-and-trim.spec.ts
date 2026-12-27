@@ -50,7 +50,7 @@ describe('unread divider', () => {
     });
     const svc = TestBed.inject(TimelineService);
     svc.open('!r:hs');
-    return { svc, client };
+    return { svc, client, room };
   }
 
   const msgs = [
@@ -123,6 +123,37 @@ describe('unread divider', () => {
   it('advances the persisted fully-read marker when marking read', () => {
     const { client } = setupUnread(msgs, '$1');
     expect(client.setRoomReadMarkers).toHaveBeenCalledWith('!r:hs', '$3');
+  });
+
+  it('moves past what was read once the room is shown again', () => {
+    // The marker's echo has not arrived, so the room still names `$1`.
+    const events = [...msgs];
+    const { svc } = setupUnread(events, '$1');
+    expect(svc.firstUnreadId()).toBe('$2');
+
+    svc.setVisible(false);
+    svc.setVisible(true);
+    expect(svc.firstUnreadId()).toBeNull();
+
+    svc.setVisible(false);
+    events.push(fakeEvent({ id: '$4', sender: '@alice:hs', body: 'd' }));
+    svc.setVisible(true);
+    expect(svc.firstUnreadId()).toBe('$4');
+  });
+
+  it('follows a marker another device moved while the room was hidden', () => {
+    const events = msgs.slice(0, 2);
+    const { svc, room } = setupUnread(events, '$1');
+
+    svc.setVisible(false);
+    events.push(msgs[2]);
+    events.push(fakeEvent({ id: '$4', sender: '@alice:hs', body: 'd' }));
+    vi.spyOn(room, 'getAccountData').mockReturnValue({
+      getContent: () => ({ event_id: '$3' }),
+    } as unknown as ReturnType<typeof room.getAccountData>);
+    svc.setVisible(true);
+
+    expect(svc.firstUnreadId()).toBe('$4');
   });
 
   it('clears the divider when the room closes', () => {

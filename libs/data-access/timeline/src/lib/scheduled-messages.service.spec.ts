@@ -117,6 +117,7 @@ function setup({
     getUserId: () => userId,
     getRoom: () => (room ? fakeRoom : null),
     fetchRoomEvent,
+    fetchRelations: () => Promise.resolve({ chunk: [] }),
     getEventMapper: () => (raw: object) => new MatrixEvent(raw),
     doesServerSupportUnstableFeature: vi.fn(() => Promise.resolve(supported)),
     getCapabilities: () => Promise.resolve(capabilities),

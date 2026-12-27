@@ -9,8 +9,10 @@ import {
   EventType,
   MsgType,
   RelationType,
+  RoomEvent,
   SyncState,
   type EventTimeline,
+  type EventTimelineSet,
   type IContent,
   type MatrixClient,
   type MatrixEvent,
@@ -291,17 +293,18 @@ export function waitingEchoCount(client: MatrixClient): number {
 }
 
 /**
- * Send again every message of `client` that failed only because it was offline. Within a room
+ * Send again every message of `client` that failed only for now. Within a room
  * they go one at a time in send order; rooms run side by side. Each is checked again just
  * before its turn, so a manual Retry or Cancel that got there first is never doubled, and
- * nothing more is sent once `live` turns false. Still offline or rate-limited, a room stops there
+ * nothing more is sent once `live` turns false. Failing for now again, a room stops there
  * and the rest wait for the next pass, keeping their order; an echo the server refuses becomes a manual
- * failure and the next one goes.
+ * failure and the next one goes. Resolves whether a room stopped.
  */
 export async function resendWaitingEchoes(
   client: MatrixClient,
   live: () => boolean,
-): Promise<void> {
+): Promise<boolean> {
+  let stopped = false;
   await Promise.all(
     client.getRooms().map(async (room) => {
       for (const event of localEchoes(room).filter(isWaitingToSend)) {
@@ -310,11 +313,50 @@ export async function resendWaitingEchoes(
         try {
           await resendAtEnd(client, event, room);
         } catch (error: unknown) {
-          if (isTemporarySendError(error)) return;
+          if (isTemporarySendError(error)) {
+            stopped = true;
+            return;
+          }
         }
       }
     }),
   );
+  return stopped;
+}
+
+/**
+ * Keep the messages the homeserver does not have in their room's timeline. A sync that leaves a
+ * gap replaces the live timeline, and the SDK carries none of its local echoes over. A thread
+ * reply's echo is in no timeline to begin with. Returns the call that stops this.
+ */
+export function keepEchoesOverResets(client: MatrixClient): () => void {
+  const onReset = (
+    room: Room | undefined,
+    timelineSet: EventTimelineSet,
+  ): void => {
+    if (!room || timelineSet !== room.getUnfilteredTimelineSet()) return;
+    // Trinity's own trim puts them back itself, in the same task as its reset.
+    queueMicrotask(() => {
+      for (const event of localEchoes(room)) {
+        const id = event.getId();
+        if (
+          id &&
+          event.status &&
+          NOT_ON_SERVER.has(event.status) &&
+          !timelineSet.findEventById(id) &&
+          timelineSet.canContain(event)
+        ) {
+          timelineSet.addEventToTimeline(event, timelineSet.getLiveTimeline(), {
+            toStartOfTimeline: false,
+            fromCache: true,
+            addToState: false,
+          });
+        }
+      }
+    });
+  };
+  client.on(RoomEvent.TimelineReset, onReset);
+  return () => client.off(RoomEvent.TimelineReset, onReset);
 }
 
 /**

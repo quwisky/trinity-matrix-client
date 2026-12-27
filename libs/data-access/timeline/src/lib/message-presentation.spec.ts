@@ -164,6 +164,42 @@ describe('Message Presentation', () => {
     expect(presentation?.html).toContain('language-typescript');
   });
 
+  it.each([
+    [
+      'https://example.org/ending',
+      '<span data-mx-spoiler>https://example.org/ending</span>',
+      null,
+    ],
+    [
+      'the end',
+      '<span data-mx-spoiler="https://example.org/ending">the end</span>',
+      null,
+    ],
+    [
+      'https://example.org/ending and https://example.org/docs',
+      '<span data-mx-spoiler>https://example.org/ending</span> and https://example.org/docs',
+      'https://example.org/docs',
+    ],
+  ])(
+    'previews no link that a spoiler hides: %s',
+    (body, formattedBody, previewUrl) => {
+      const presentation = presentNormalizedTimelineEvent({
+        ...BASE,
+        type: 'text',
+        messageKind: 'text',
+        body,
+        formattedBody,
+        replyFallback: false,
+        addressedViewerId: null,
+        mentionNames: {},
+        roomEncrypted: false,
+        roomId: '!room:example.org',
+      });
+
+      expect(presentation?.previewUrl).toBe(previewUrl);
+    },
+  );
+
   it('keeps link previews restricted to ordinary text messages', () => {
     for (const messageKind of ['emote', 'notice'] as const) {
       const presentation = presentNormalizedTimelineEvent({

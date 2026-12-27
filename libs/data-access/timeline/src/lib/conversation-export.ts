@@ -19,12 +19,13 @@ import {
 import type { ConversationKey } from './conversation-messages';
 import {
   decryptBundledEdits,
-  editTarget,
   fetchHistoryEvents,
   isReaction,
+  editKey,
   keepNewer,
   type HistoryEvents,
 } from './history-pages';
+import { editTarget } from './event-target';
 import type { MessageShield } from './message-presentation';
 import { checkShields, rowShieldFor } from './shields';
 
@@ -268,7 +269,7 @@ export function exportHistory(
       const roomEncrypted = encryption.isEncrypted(room);
       /** Newest first. An event is held while it, or an edit of it, may still decrypt. */
       const slots: (ExportedMessage | MatrixEvent)[] = [];
-      /** Edits met before the message they replace, by that message's id. */
+      /** Edits met before the message they replace, by `editKey`. */
       const edits = new Map<string, MatrixEvent>();
       const undecryptedEdits: MatrixEvent[] = [];
       const editAwaited = new Set<string>();
@@ -316,13 +317,14 @@ export function exportHistory(
             counted++;
             continue;
           }
+          const key = editKey(id, event.getSender());
           const message = exportedMessage(
             room,
             roomEncrypted,
             event,
-            edits.get(id),
+            edits.get(key),
           );
-          edits.delete(id);
+          edits.delete(key);
           if (!message) continue;
           slots.push(message);
           if (message.state !== 'deleted-event') counted++;
@@ -361,7 +363,7 @@ export function exportHistory(
                 room,
                 roomEncrypted,
                 slot,
-                edits.get(slot.getId() ?? ''),
+                edits.get(editKey(slot.getId(), slot.getSender())),
               )
             : slot,
         )

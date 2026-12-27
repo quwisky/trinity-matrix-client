@@ -304,14 +304,14 @@ export class TimelineService {
   private readReceiptInFlightId: string | null = null;
   private readReceiptSubscription: Subscription | null = null;
 
-  // The persisted `m.fully_read` marker as of room open, captured once so the "New messages"
-  // divider stays put while markRead advances the server-side marker. Null on a first visit
-  // or when none is loaded.
+  // Where the user had read to when the room was opened or last shown again, kept so the
+  // "New messages" divider stays put while markRead advances the server-side marker. Null on a
+  // first visit or when none is loaded.
   private readonly _readMarker = signal<string | null>(null);
 
   /**
-   * Event id of the first unread message: the first after the on-open {@link _readMarker}
-   * that isn't the user's own. Drives the "New messages" divider and jump-to-unread.
+   * Event id of the first unread message: the first after {@link _readMarker} that
+   * isn't the user's own. Drives the "New messages" divider and jump-to-unread.
    *
    * Resolved in {@link refresh} against the RAW timeline order, not the projected list:
    * `markRead` acks the newest raw event, so `m.fully_read` can name an event the projection
@@ -592,6 +592,8 @@ export class TimelineService {
     this.unsettle();
     if (!visible) {
       this.typing.stopTypingOnConnectedClient();
+    } else if (this.room) {
+      this._readMarker.set(this.readMarkerOf(this.room));
     }
     // A hidden room shows only its newest events but keeps every row until it is released,
     // so showing it again re-projects only what changed meanwhile.
@@ -1163,10 +1165,21 @@ export class TimelineService {
     this.readReceiptSubscription = subscription.closed ? null : subscription;
   }
 
-  /** The room's persisted fully-read marker event id (`m.fully_read`), or null. */
+  /**
+   * The room's persisted fully-read marker event id (`m.fully_read`), or null; the event this
+   * timeline acknowledged last when that is later, as before the marker's echo arrives.
+   */
   private readMarkerOf(room: Room): string | null {
     const content = room.getAccountData?.(EventType.FullyRead)?.getContent();
     const eventId = content?.['event_id'];
-    return typeof eventId === 'string' ? eventId : null;
+    const marker = typeof eventId === 'string' ? eventId : null;
+    const ids = room
+      .getLiveTimeline()
+      .getEvents()
+      .map((event) => event.getId());
+    const acknowledged = this.readReceiptInFlightId ?? this.lastReadEventId;
+    return acknowledged && ids.indexOf(acknowledged) > ids.indexOf(marker ?? '')
+      ? acknowledged
+      : marker;
   }
 }

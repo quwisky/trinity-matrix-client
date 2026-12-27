@@ -7,9 +7,8 @@ import {
   PreferenceStoreService,
 } from '@trinity/runtime/preferences';
 import {
+  ClientEvent,
   MatrixEvent,
-  Room,
-  RoomEvent,
   createClient,
   type MatrixClient,
 } from 'matrix-js-sdk';
@@ -41,13 +40,6 @@ const scan = (body: string): HeldScan => ({
 });
 
 const newClient = () => createClient({ baseUrl: 'https://hs' });
-
-/** A room of `client` whose live events reach the client, as sync wires them. */
-function syncedRoom(client: MatrixClient, roomId: string): Room {
-  const room = new Room(roomId, client, '@me:hs');
-  client.reEmitter.reEmit(room, [RoomEvent.Timeline]);
-  return room;
-}
 
 const redaction = (roomId: string, redacts: string) =>
   new MatrixEvent({
@@ -224,33 +216,74 @@ describe('ScannedHistoryStore', () => {
     const { store, ready, clients } = setup();
     await ready;
     const client = clients.get('@me:hs') as MatrixClient;
-    const room = syncedRoom(client, '!r');
     store.hold('@me:hs', '!r', scan('a'));
     store.hold('@me:hs', '!s', scan('a'));
 
-    await room.addLiveEvents([redaction('!r', '$a')], { addToState: false });
+    client.emit(ClientEvent.Event, redaction('!r', '$a'));
 
     expect(store.take('@me:hs', '!r')?.records).toEqual([]);
     expect(store.take('@me:hs', '!s')?.records).toHaveLength(1);
+  });
+
+  it('notes a held message its sender edits, to be read again', async () => {
+    const { store, ready, clients } = setup();
+    await ready;
+    const client = clients.get('@me:hs') as MatrixClient;
+    store.hold('@me:hs', '!r', scan('a'));
+    store.hold('@me:hs', '!s', scan('a'));
+    const edit = (roomId: string, sender: string) =>
+      new MatrixEvent({
+        event_id: '$edit',
+        room_id: roomId,
+        type: 'm.room.encrypted',
+        sender,
+        origin_server_ts: 2,
+        content: {
+          'm.relates_to': { rel_type: 'm.replace', event_id: '$a' },
+        },
+      });
+
+    client.emit(ClientEvent.Event, edit('!r', '@a:hs'));
+    client.emit(ClientEvent.Event, edit('!s', '@carol:hs'));
+
+    expect(store.take('@me:hs', '!r')?.outdated).toEqual(['$a']);
+    expect(store.take('@me:hs', '!s')?.outdated).toBeUndefined();
+  });
+
+  it('keeps no text of an edit that is deleted', async () => {
+    const { store, ready, clients } = setup();
+    await ready;
+    const client = clients.get('@me:hs') as MatrixClient;
+    const held = scan('a');
+    store.hold('@me:hs', '!r', {
+      ...held,
+      records: [{ ...held.records[0], editId: '$edit' }],
+    });
+
+    client.emit(ClientEvent.Event, redaction('!r', '$edit'));
+
+    const left = store.take('@me:hs', '!r');
+    expect(left?.records.map((record) => record.body)).toEqual(['']);
+    expect(left?.outdated).toEqual(['$a']);
   });
 
   it('listens to an account only while it holds a scan', async () => {
     const { store, ready, clients } = setup();
     await ready;
     const client = clients.get('@me:hs') as MatrixClient;
-    const before = client.listenerCount(RoomEvent.Timeline);
+    const before = client.listenerCount(ClientEvent.Event);
 
     store.hold('@me:hs', '!r', scan('a'));
     store.hold('@me:hs', '!s', scan('b'));
-    expect(client.listenerCount(RoomEvent.Timeline)).toBe(before + 1);
+    expect(client.listenerCount(ClientEvent.Event)).toBe(before + 1);
     store.take('@me:hs', '!r');
-    expect(client.listenerCount(RoomEvent.Timeline)).toBe(before + 1);
+    expect(client.listenerCount(ClientEvent.Event)).toBe(before + 1);
     store.take('@me:hs', '!s');
-    expect(client.listenerCount(RoomEvent.Timeline)).toBe(before);
+    expect(client.listenerCount(ClientEvent.Event)).toBe(before);
 
     store.hold('@me:hs', '!r', scan('a'));
     store.clearAll();
-    expect(client.listenerCount(RoomEvent.Timeline)).toBe(before);
+    expect(client.listenerCount(ClientEvent.Event)).toBe(before);
   });
 
   it('keeps what it holds out of browser storage', async () => {

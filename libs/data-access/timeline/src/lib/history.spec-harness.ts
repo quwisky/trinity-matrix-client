@@ -101,8 +101,11 @@ export function historyServer() {
       };
     },
   } as unknown as Crypto;
-  /** `/context` answers by event id; `/messages` by `<dir>:<from>`. */
+  /** `/event` and `/context` answers by event id; `/messages` by `<dir>:<from>`. */
+  const events = new Map<string, () => Promise<Response>>();
   const contexts = new Map<string, () => Promise<Response>>();
+  /** `/relations` answers by event id: its edits, newest first. None when absent. */
+  const relations = new Map<string, () => Promise<Response>>();
   const pages = new Map<string, () => Promise<Response>>();
   /** Path and query of every request, in order. */
   const requests: string[] = [];
@@ -114,13 +117,19 @@ export function historyServer() {
     fetchFn: async (input) => {
       const url = new URL(String(input));
       const context = /\/context\/([^/]+)$/.exec(url.pathname);
-      const route = context
-        ? contexts.get(decodeURIComponent(context[1]))
-        : url.pathname.endsWith('/messages')
-          ? pages.get(
-              `${url.searchParams.get('dir')}:${url.searchParams.get('from')}`,
-            )
-          : undefined;
+      const event = /\/event\/([^/]+)$/.exec(url.pathname);
+      const relation = /\/relations\/([^/]+)\/m\.replace$/.exec(url.pathname);
+      const route = relation
+        ? (relations.get(decodeURIComponent(relation[1])) ?? page([]))
+        : context
+          ? contexts.get(decodeURIComponent(context[1]))
+          : event
+            ? events.get(decodeURIComponent(event[1]))
+            : url.pathname.endsWith('/messages')
+              ? pages.get(
+                  `${url.searchParams.get('dir')}:${url.searchParams.get('from')}`,
+                )
+              : undefined;
       requests.push(url.pathname + url.search);
       inFlight++;
       maxInFlight = Math.max(maxInFlight, inFlight);
@@ -162,7 +171,9 @@ export function historyServer() {
     locked,
     clear,
     slow,
+    events,
     contexts,
+    relations,
     pages,
     requests,
     /** The `from` token of every backward `/messages` request, in order. */

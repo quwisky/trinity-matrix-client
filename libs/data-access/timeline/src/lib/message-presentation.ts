@@ -1,6 +1,7 @@
 import {
   firstUrl,
   renderNormalizedTextBody,
+  spoilerSafeShownText,
   stripReplyFallbackText,
   type MediaPayload,
   type PollView,
@@ -653,7 +654,17 @@ export function presentNormalizedTimelineEvent(
       html: rendered.textHtml,
       decryptionFailed: false,
       kind: event.messageKind,
-      previewUrl: event.messageKind === 'text' ? firstUrl(rendered.text) : null,
+      previewUrl:
+        event.messageKind === 'text'
+          ? firstUrl(
+              // A blank label: a spoiler's reason may hold an address too.
+              spoilerSafeShownText(
+                rendered.text,
+                event.formattedBody,
+                () => ' ',
+              ),
+            )
+          : null,
       previewEncrypted: event.roomEncrypted,
       previewRoomId: event.roomId,
       summary: null,

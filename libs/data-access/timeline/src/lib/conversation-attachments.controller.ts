@@ -28,6 +28,7 @@ import {
   validReplacement,
 } from '@trinity/util/matrix';
 import { SPOILER_LABEL } from '@trinity/runtime/i18n';
+import { editTarget } from './event-target';
 import type { ConversationKey } from './conversation-messages';
 import type { MessageShield } from './message-presentation';
 import { projectMessage } from './project-message';
@@ -540,7 +541,7 @@ export class ConversationAttachmentsController {
     // message with its edit bundled.
     // shortcut: an edit that gives a message its first link is left out until the list is
     // read afresh, upgrade if links added by edits are missed in practice.
-    const edited = reading.pages.editTarget(event);
+    const edited = editTarget(event);
     if (edited && !this.held().some((item) => item.eventId === edited)) {
       if (
         this.catching ||
@@ -576,7 +577,7 @@ export class ConversationAttachmentsController {
     for (const event of events) {
       // No row shows a state event as a message, so it shares no file or link.
       if (event.isState()) continue;
-      const edited = pages.editTarget(event);
+      const edited = editTarget(event);
       const original = edited && this.sources.get(edited);
       if (event.isRedaction()) {
         const redacted: unknown =
@@ -608,7 +609,8 @@ export class ConversationAttachmentsController {
     }
     for (const event of messages) {
       const id = event.getId() ?? '';
-      const edit = this.edits.get(id);
+      const key = pages.editKey(id, event.getSender());
+      const edit = this.edits.get(key);
       // A valid bundled edit wins, as in `recordOf`. An event the room holds keeps the
       // edits the room gave it: it is the object the timeline shows.
       if (
@@ -619,7 +621,7 @@ export class ConversationAttachmentsController {
       ) {
         event.makeReplaced(edit);
       }
-      this.edits.delete(id);
+      this.edits.delete(key);
     }
     // Only what carries a file or may link, and what is held, which an edit may have left
     // with neither: a shield costs a crypto call per message, a text one rendering.
@@ -729,8 +731,8 @@ export class ConversationAttachmentsController {
    * it, now without it. An earlier edit of that message was not kept, so it shows as sent.
    */
   private unedit(room: Room, editId: string): MatrixEvent | undefined {
-    for (const [target, edit] of this.edits) {
-      if (edit.getId() === editId) this.edits.delete(target);
+    for (const [key, edit] of this.edits) {
+      if (edit.getId() === editId) this.edits.delete(key);
     }
     for (const [id, source] of this.sources) {
       if (

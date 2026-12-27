@@ -1,10 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import {
+  ClientEvent,
+  EventTimeline,
   EventType,
+  MatrixEvent,
   MatrixEventEvent,
   RoomEvent,
   RoomStateEvent,
+  type IRoomEvent,
 } from 'matrix-js-sdk';
+import type { CryptoApi } from 'matrix-js-sdk/lib/crypto-api';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -13,6 +18,21 @@ import {
 } from './conversation-pins.controller';
 import type { ConversationPinPolicy } from './conversation-pins';
 import { fakeEmitter } from '@trinity/testing';
+import {
+  ALICE,
+  ME,
+  ROOM,
+  edit,
+  encrypted,
+  held,
+  historyServer,
+  json,
+  loadIntoRoom,
+  page,
+  refusal,
+  settle,
+  type HistoryServer,
+} from './history.spec-harness';
 
 const KEY = {
   accountId: '@alice:example.org',
@@ -118,6 +138,7 @@ function setup({
     getRoom: (roomId: string) => (roomId === KEY.roomId ? room : null),
     sendStateEvent,
     fetchRoomEvent,
+    fetchRelations: () => Promise.resolve({ chunk: [] }),
     decryptEventIfNeeded,
     getEventMapper,
     ...clientEmitter,
@@ -161,6 +182,236 @@ function setup({
 }
 
 afterEach(() => TestBed.resetTestingModule());
+
+describe('a pinned message fetched from the homeserver, read by the SDK', () => {
+  const PINNED_KEY = { accountId: ME, roomId: ROOM };
+
+  /** A room that pins `$pin`, an encrypted message its loaded history does not reach. */
+  async function pinned(s: HistoryServer) {
+    vi.spyOn(s.client, 'getCrypto').mockReturnValue({
+      isEncryptionEnabledInRoom: async () => true,
+      getEncryptionInfoForEvent: async () => null,
+    } as Partial<CryptoApi> as CryptoApi);
+    s.room
+      .getLiveTimeline()
+      .getState(EventTimeline.FORWARDS)
+      ?.setStateEvents([
+        new MatrixEvent({
+          event_id: '$pins',
+          room_id: ROOM,
+          type: EventType.RoomPinnedEvents,
+          state_key: '',
+          sender: ALICE,
+          content: { pinned: ['$pin'] },
+        }),
+      ]);
+    TestBed.configureTestingModule({ providers: [ConversationPinsController] });
+    const controller = TestBed.inject(ConversationPinsController);
+    controller.attach(PINNED_KEY, s.client);
+    await settled();
+    return () => controller.messages().map((m) => `${m.status}: ${m.body}`);
+  }
+
+  /** Long enough for the requests and decryptions of a fetched pin. */
+  async function settled(): Promise<void> {
+    for (let i = 0; i < 8; i++) await settle();
+    TestBed.tick();
+    await settle();
+  }
+
+  /** `$pin` as the homeserver returns it, with `latest` bundled as its newest edit. */
+  const answer = (latest?: IRoomEvent) => () =>
+    json({
+      ...encrypted('$pin', 5),
+      unsigned: latest ? { 'm.relations': { 'm.replace': latest } } : {},
+    });
+
+  it('shows the text of its latest encrypted edit', async () => {
+    const s = historyServer();
+    const latest = edit('$edit', 9, '$pin', 'the new text');
+    s.clear.set('$edit', latest.clear);
+    s.events.set('$pin', answer(latest.wire));
+
+    const shown = await pinned(s);
+
+    expect(shown()).toEqual(['loaded: the new text']);
+  });
+
+  it('asks for the latest edit when the homeserver sends none along', async () => {
+    const s = historyServer();
+    const older = edit('$older', 8, '$pin', 'the text between');
+    const latest = edit('$edit', 9, '$pin', 'the new text');
+    const other = edit('$other', 10, '$pin', 'not theirs', '@carol:hs');
+    for (const { wire, clear } of [older, latest, other]) {
+      s.clear.set(wire.event_id, clear);
+    }
+    s.events.set('$pin', answer());
+    s.relations.set('$pin', page([other.wire, latest.wire, older.wire]));
+
+    const shown = await pinned(s);
+
+    expect(shown()).toEqual(['loaded: the new text']);
+  });
+
+  it('does not show a message whose edits it could not ask for', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    s.relations.set('$pin', refusal(500, 'M_UNKNOWN'));
+
+    const shown = await pinned(s);
+
+    expect(shown()).toEqual(['failed: ']);
+  });
+
+  it('shows a message whose homeserver knows no relations', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    s.relations.set('$pin', refusal(404, 'M_UNRECOGNIZED'));
+
+    const shown = await pinned(s);
+
+    expect(shown()).toEqual(['loaded: secret $pin']);
+  });
+
+  /** Sync's report of an event, which the SDK files in no timeline when it lacks the target. */
+  const sync = (s: HistoryServer, event: IRoomEvent) =>
+    s.client.emit(ClientEvent.Event, new MatrixEvent(event));
+
+  const deletion = (redacts: string): IRoomEvent => ({
+    ...encrypted('$deletion', 20),
+    type: EventType.RoomRedaction,
+    content: { redacts },
+    redacts,
+  });
+
+  const deleted = () =>
+    json({
+      ...encrypted('$pin', 5),
+      content: {},
+      unsigned: { redacted_because: deletion('$pin') },
+    });
+
+  it('drops its text at once when the message is deleted', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+    expect(shown()).toEqual(['loaded: secret $pin']);
+
+    s.events.set('$pin', deleted);
+    sync(s, deletion('$pin'));
+    await Promise.resolve();
+    expect(shown()).toEqual(['loading: ']);
+
+    await settled();
+    expect(shown()).toEqual([]);
+  });
+
+  it('drops its text at once when the deletion also relates to another event', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+
+    s.events.set('$pin', deleted);
+    sync(s, {
+      ...deletion('$pin'),
+      content: {
+        redacts: '$pin',
+        'm.relates_to': { rel_type: 'm.replace', event_id: '$other' },
+      },
+    });
+    await settled();
+
+    expect(shown()).toEqual([]);
+  });
+
+  it('keeps no text a request brought from before the deletion', async () => {
+    const s = historyServer();
+    const before = held();
+    s.events.set('$pin', before.answer);
+    const shown = await pinned(s);
+
+    s.events.set('$pin', deleted);
+    sync(s, deletion('$pin'));
+    before.send(encrypted('$pin', 5));
+    await settled();
+
+    expect(shown()).toEqual([]);
+  });
+
+  it('shows the new text once its sender edits it, and the old one if that edit is deleted', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+    const latest = edit('$edit', 9, '$pin', 'the new text');
+    s.clear.set('$edit', latest.clear);
+
+    s.events.set('$pin', answer(latest.wire));
+    sync(s, latest.wire);
+    await settled();
+    expect(shown()).toEqual(['loaded: the new text']);
+
+    s.events.set('$pin', answer());
+    sync(s, deletion('$edit'));
+    await settled();
+    expect(shown()).toEqual(['loaded: secret $pin']);
+  });
+
+  it('drops its text when the deletion fell into a gap in the sync', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+
+    s.events.set('$pin', deleted);
+    s.room.resetLiveTimeline('gap', undefined);
+    await settled();
+
+    expect(shown()).toEqual([]);
+  });
+
+  it('keeps its text when asking again after a gap fails, and asks again later', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+
+    s.events.set('$pin', refusal(502, 'M_UNKNOWN'));
+    s.room.resetLiveTimeline('gap', undefined);
+    await settled();
+    expect(shown()).toEqual(['loaded: secret $pin']);
+
+    s.events.set('$pin', deleted);
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 31_000);
+    await loadIntoRoom(s, [encrypted('$next', 30)]);
+    await settled();
+    expect(shown()).toEqual([]);
+  });
+
+  it('keeps no text after a deletion when asking again fails', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+
+    s.events.set('$pin', refusal(502, 'M_UNKNOWN'));
+    s.room.resetLiveTimeline('gap', undefined);
+    sync(s, deletion('$pin'));
+    await settled();
+
+    expect(shown()).toEqual(['failed: ']);
+  });
+
+  it("asks for it once only when others' events name it", async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    await pinned(s);
+    const asked = s.requests.length;
+
+    sync(s, edit('$edit', 9, '$pin', 'not theirs', '@carol:hs').wire);
+    sync(s, encrypted('$other', 9));
+    await settled();
+
+    expect(s.requests).toHaveLength(asked);
+  });
+});
 
 describe('ConversationPinsController', () => {
   it('projects authoritative pinned state for one exact Conversation', () => {
@@ -499,13 +750,15 @@ describe('ConversationPinsController', () => {
 
   it('detaches every listener and rejects commands after release', async () => {
     const { controller, room, client } = setup();
-    expect(controller.resources().listenerCount).toBe(3);
+    expect(controller.resources().listenerCount).toBe(5);
 
     controller.release();
 
     expect(room.listenerCount(RoomStateEvent.Events)).toBe(0);
     expect(room.listenerCount(RoomEvent.Timeline)).toBe(0);
+    expect(room.listenerCount(RoomEvent.TimelineReset)).toBe(0);
     expect(client.listenerCount(MatrixEventEvent.Decrypted)).toBe(0);
+    expect(client.listenerCount(ClientEvent.Event)).toBe(0);
     expect(controller.resources()).toEqual({
       listenerCount: 0,
       retainedBytes: 0,
