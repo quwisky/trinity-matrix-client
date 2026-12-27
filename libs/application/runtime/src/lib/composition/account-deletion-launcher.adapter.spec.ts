@@ -257,7 +257,7 @@ describe('AccountDeletionLauncherAdapter', () => {
 
     expect(test.removal.reportStillRunning).toHaveBeenCalledWith(
       ALICE,
-      `${ALICE} was deleted. Some of its data couldn’t be removed from this device.`,
+      `${ALICE} was deleted. Its data is still being removed from this device.`,
     );
     expect(test.toast.show).not.toHaveBeenCalled();
   });

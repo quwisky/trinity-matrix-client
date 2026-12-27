@@ -549,6 +549,7 @@
   },
   "accountDeletion": {
     "nowUsing": "Törölve: {accountId}. Most ezt a fiókot használod: {next}.",
+    "stillRemoving": "Törölve: {accountId}. Az adatainak eltávolítása erről az eszközről még tart.",
     "incomplete": "Törölve: {accountId}. Néhány adatát nem sikerült eltávolítani erről az eszközről."
   },
   "newDeviceSignIn": {

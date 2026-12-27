@@ -205,7 +205,9 @@ export class AccountDeletionLauncherAdapter implements AccountDeletionLauncher {
     if (cleanup.kind === 'uncertain-cleanup') {
       this.removal.reportStillRunning(
         accountId,
-        this.transloco.translate('accountDeletion.incomplete', { accountId }),
+        this.transloco.translate('accountDeletion.stillRemoving', {
+          accountId,
+        }),
       );
       return;
     }
