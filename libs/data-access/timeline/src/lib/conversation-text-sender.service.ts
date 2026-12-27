@@ -1,8 +1,11 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import {
+  Direction,
   EventStatus,
   EventType,
+  HTTPError,
   MatrixEvent,
+  RelationType,
   type MatrixClient,
   type Room,
 } from 'matrix-js-sdk';
@@ -40,6 +43,7 @@ import {
   type ConversationTextSendRequest,
   type ConversationTextSender,
 } from './conversation-compose';
+import { editTarget } from './event-target';
 import { editedContent, shownContent } from './shields';
 import { conversationDraftKey } from './conversation-draft-key';
 import { sendEdit } from './edit-echo';
@@ -346,8 +350,7 @@ async function fetchRoomEvent(
 }
 
 /**
- * `eventId` from the server, decrypted, as is the latest edit the server sends with it;
- * undefined when the server names another room for it. Rejects when the request fails, so a
+ * `eventId` from the server with its latest edit, both decrypted; undefined when the server names another room for it. Rejects when the request fails, so a
  * caller can tell why.
  */
 export async function requestRoomEvent(
@@ -361,11 +364,53 @@ export async function requestRoomEvent(
     ...raw,
     room_id: roomId,
   });
+  if (!event.replacingEvent() && !event.isRedacted()) {
+    const edit = await requestLatestEdit(client, roomId, event);
+    if (edit) event.makeReplaced(edit);
+  }
   const latestEdit = event.replacingEvent();
   for (const encrypted of [event, latestEdit]) {
     if (encrypted?.isEncrypted()) await client.decryptEventIfNeeded(encrypted);
   }
   return event;
+}
+
+/**
+ * The latest edit of `event` by its sender, not decrypted yet. Not every homeserver sends it
+ * along with the message (Tuwunel does not).
+ */
+async function requestLatestEdit(
+  client: MatrixClient,
+  roomId: string,
+  event: MatrixEvent,
+): Promise<MatrixEvent | undefined> {
+  const eventId = event.getId() ?? '';
+  // shortcut: reads the newest 50, upgrade if others' edits, which do not count, hide the sender's.
+  const { chunk } = await client
+    .fetchRelations(roomId, eventId, RelationType.Replace, null, {
+      dir: Direction.Backward,
+      limit: 50,
+    })
+    .catch((error: unknown) => {
+      // The message itself was found, so it is the relations this homeserver does not know.
+      if (error instanceof HTTPError && error.httpStatus === 404) {
+        return { chunk: [] };
+      }
+      throw error;
+    });
+  const mapper = client.getEventMapper({ decrypt: false });
+  let latest: MatrixEvent | undefined;
+  for (const raw of chunk) {
+    const edit = mapper({ ...raw, room_id: roomId });
+    if (
+      editTarget(edit) === eventId &&
+      edit.getSender() === event.getSender() &&
+      (!latest || latest.getTs() < edit.getTs())
+    ) {
+      latest = edit;
+    }
+  }
+  return latest;
 }
 
 export const CONVERSATION_TEXT_SENDER =

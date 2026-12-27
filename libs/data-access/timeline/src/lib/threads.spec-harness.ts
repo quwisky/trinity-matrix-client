@@ -242,6 +242,7 @@ export function setup(
     makeTxnId: () => 'txn-1',
     getEventMapper: () => (raw: object) => new MatrixEvent(raw),
     // Fetch a thread root that isn't in memory (raw IEvent, as the SDK returns).
+    fetchRelations: () => Promise.resolve({ chunk: [] }),
     fetchRoomEvent: vi.fn((_rid: string, eventId: string) =>
       Promise.resolve({
         event_id: eventId,

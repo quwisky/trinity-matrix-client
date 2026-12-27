@@ -9,7 +9,8 @@ import {
   homeserverSession,
   type HomeserverSession,
 } from '../../../support/app.mts';
-import { registerUser } from '../../../support/account.mts';
+import { apiLogin, registerUser } from '../../../support/account.mts';
+import { openNamedRoom } from '../../../support/message-composer.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
 // Covers the pinned-messages panel end to end: the room toolbar's pin button
@@ -233,5 +234,54 @@ test.describe('Pinned messages panel', () => {
 
     await item.click();
     await expect(oldRow.first()).toBeInViewport({ timeout: 30_000 });
+  });
+
+  test('shows the edited text of a pin outside the loaded timeline', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const runId = testResourceId('run');
+    const user = `edited-pinner-${runId}`;
+    const pass = `${user}-pass`;
+    const roomName = `Edited Pin Room ${runId}`;
+    await registerUser(request, user, pass);
+    const { accessToken, headers } = await apiLogin(request, hs, user, pass);
+    const roomId = await createRoom(request, hs, { accessToken }, roomName);
+    const room = `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}`;
+    const send = async (txn: string, data: object): Promise<string> => {
+      const res = await request.put(`${room}/send/m.room.message/${txn}`, {
+        headers,
+        data,
+      });
+      return ((await res.json()) as { event_id: string }).event_id;
+    };
+    const pinned = await send('pin', {
+      msgtype: 'm.text',
+      body: 'Meeting on Monday',
+    });
+    for (let i = 0; i < 70; i++) {
+      await send(`filler-${i}`, { msgtype: 'm.text', body: `Note ${i}` });
+    }
+    await send('edit', {
+      msgtype: 'm.text',
+      body: '* Meeting on Tuesday',
+      'm.new_content': { msgtype: 'm.text', body: 'Meeting on Tuesday' },
+      'm.relates_to': { rel_type: 'm.replace', event_id: pinned },
+    });
+    await request.put(`${room}/state/m.room.pinned_events/`, {
+      headers,
+      data: { pinned: [pinned] },
+    });
+
+    await login(page, { available: true, hs, user, pass });
+    await openNamedRoom(page, roomName);
+    await page.getByTestId('open-pinned').click();
+
+    const item = page.getByTestId('pinned-item');
+    await expect(item).toContainText('Meeting on Tuesday', { timeout: 30_000 });
+    await expect(item).not.toContainText('Monday');
+    // The pin really was outside the loaded timeline.
+    await expect(page.locator(`[data-mid="${pinned}"]`)).toHaveCount(0);
   });
 });

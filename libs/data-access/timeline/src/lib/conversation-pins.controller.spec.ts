@@ -27,6 +27,8 @@ import {
   held,
   historyServer,
   json,
+  page,
+  refusal,
   settle,
   type HistoryServer,
 } from './history.spec-harness';
@@ -135,6 +137,7 @@ function setup({
     getRoom: (roomId: string) => (roomId === KEY.roomId ? room : null),
     sendStateEvent,
     fetchRoomEvent,
+    fetchRelations: () => Promise.resolve({ chunk: [] }),
     decryptEventIfNeeded,
     getEventMapper,
     ...clientEmitter,
@@ -231,6 +234,42 @@ describe('a pinned message fetched from the homeserver, read by the SDK', () => 
     const shown = await pinned(s);
 
     expect(shown()).toEqual(['loaded: the new text']);
+  });
+
+  it('asks for the latest edit when the homeserver sends none along', async () => {
+    const s = historyServer();
+    const older = edit('$older', 8, '$pin', 'the text between');
+    const latest = edit('$edit', 9, '$pin', 'the new text');
+    const other = edit('$other', 10, '$pin', 'not theirs', '@carol:hs');
+    for (const { wire, clear } of [older, latest, other]) {
+      s.clear.set(wire.event_id, clear);
+    }
+    s.events.set('$pin', answer());
+    s.relations.set('$pin', page([other.wire, latest.wire, older.wire]));
+
+    const shown = await pinned(s);
+
+    expect(shown()).toEqual(['loaded: the new text']);
+  });
+
+  it('does not show a message whose edits it could not ask for', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    s.relations.set('$pin', refusal(500, 'M_UNKNOWN'));
+
+    const shown = await pinned(s);
+
+    expect(shown()).toEqual(['failed: ']);
+  });
+
+  it('shows a message whose homeserver knows no relations', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    s.relations.set('$pin', refusal(404, 'M_UNRECOGNIZED'));
+
+    const shown = await pinned(s);
+
+    expect(shown()).toEqual(['loaded: secret $pin']);
   });
 
   /** Sync's report of an event, which the SDK files in no timeline when it lacks the target. */
@@ -332,12 +371,13 @@ describe('a pinned message fetched from the homeserver, read by the SDK', () => 
     const s = historyServer();
     s.events.set('$pin', answer());
     await pinned(s);
+    const asked = s.requests.length;
 
-    sync(s, edit('$forged', 9, '$pin', 'forged', '@mallory:hs').wire);
+    sync(s, edit('$edit', 9, '$pin', 'not theirs', '@carol:hs').wire);
     sync(s, encrypted('$other', 9));
     await settled();
 
-    expect(s.requests).toHaveLength(1);
+    expect(s.requests).toHaveLength(asked);
   });
 });
 

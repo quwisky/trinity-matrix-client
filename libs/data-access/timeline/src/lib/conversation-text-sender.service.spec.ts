@@ -107,6 +107,7 @@ function setup({
     cancelPendingEvent: vi.fn(() => {
       if (!cancelable) throw new Error('already sending');
     }),
+    fetchRelations: () => Promise.resolve({ chunk: [] }),
     fetchRoomEvent: vi.fn((roomId: string, eventId: string) =>
       fetched === 'failed'
         ? Promise.reject(new Error('offline'))
