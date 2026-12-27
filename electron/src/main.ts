@@ -1,4 +1,5 @@
 import { app, powerMonitor, session } from 'electron';
+import { startSpellCheck } from './spell-check';
 import { registerAppProtocol, registerPrivilegedScheme } from './scheme';
 import { installMatrixCors } from './cors';
 import { installScreenShare } from './screen-share';
@@ -104,6 +105,7 @@ if (!mayStart) {
     installPermissionPolicy(session.defaultSession);
     installScreenShare(session.defaultSession);
     registerClientCertificatePrompt();
+    startSpellCheck();
     buildMenu({ packaged: app.isPackaged });
     registerHostCapabilityHandshake();
     registerTitleBarIpc();

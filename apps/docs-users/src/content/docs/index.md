@@ -90,12 +90,16 @@ existed only notify you, so install the next version by hand once.
 
 ## Spell checking on the desktop {#spell-checking}
 
-On Windows and Linux the desktop app underlines misspelled words with a dictionary for your
-system's language. It doesn't come with Trinity: the first time it is needed, usually at the
-first start, the app downloads it from a Google server (`redirector.gvt1.com`), which sees
-your IP address. What you type is checked on your computer and isn't sent there. If the
-download is blocked, words aren't underlined and the rest of Trinity works as usual. macOS
-uses its own spell checker and downloads nothing for this.
+On Windows and Linux the desktop app can underline misspelled words. Switch it on with
+**Edit → Check Spelling**; the menu is behind **☰** in the title row. If Trinity already
+downloaded a dictionary before this switch existed, it stays on until you switch it off
+there.
+
+The dictionary for your system's language doesn't come with Trinity: while spell checking
+is on, the app downloads it if it is missing, from a Google server (`redirector.gvt1.com`),
+which sees your IP address. What you type is checked on your computer and isn't sent there.
+If the download is blocked, words aren't underlined and the rest of Trinity works as usual.
+macOS uses its own spell checker and downloads nothing for this.
 
 ## Try Trinity Next {#trinity-next}
 

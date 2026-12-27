@@ -1,5 +1,5 @@
 import { Menu, shell } from 'electron';
-import type { MenuItemConstructorOptions } from 'electron';
+import type { MenuItem, MenuItemConstructorOptions } from 'electron';
 import { appIdentity } from './app-identity';
 import {
   checkForUpdatesFromMenu,
@@ -8,6 +8,7 @@ import {
   updateReady,
 } from './auto-update';
 import { t } from './i18n';
+import { checksSpelling, setChecksSpelling } from './spell-check';
 
 /** What the application menu depends on at build time. */
 export interface MenuOptions {
@@ -71,6 +72,18 @@ export function buildMenu(options: MenuOptions): void {
         { role: 'paste' },
         { type: 'separator' },
         { role: 'selectAll' },
+        ...(isMac
+          ? []
+          : [
+              { type: 'separator' as const },
+              {
+                id: 'check-spelling',
+                label: t('menu.checkSpelling'),
+                type: 'checkbox' as const,
+                checked: checksSpelling(),
+                click: (item: MenuItem) => setChecksSpelling(item.checked),
+              },
+            ]),
       ],
     },
     {
