@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { scrypt } from 'node:crypto';
 import {
   existsSync,
@@ -32,6 +33,12 @@ vi.mock('node:crypto', async (importOriginal) => {
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>();
   return { ...actual, uptime: vi.fn(actual.uptime) };
+});
+
+// The boot id is a sysctl on macOS, read through a child process.
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return { ...actual, execFileSync: vi.fn() };
 });
 
 const FAILURE_AT = 1_700_000_000_000;
@@ -119,7 +126,7 @@ describe('PinVerifier', () => {
       safeStorage: safeStorage as never,
       file,
       io,
-      clock: () => ({ nowMs: now, uptimeS: up }),
+      clock: () => ({ nowMs: now, uptimeS: up, bootId: null }),
       params: FAST,
     });
   const realPlatform = process.platform;
@@ -135,6 +142,7 @@ describe('PinVerifier', () => {
     vi.restoreAllMocks();
     // restoreAllMocks leaves vi.mock functions alone; mockReset restores the real uptime.
     vi.mocked(uptime).mockReset();
+    vi.mocked(execFileSync).mockReset();
     now = FAILURE_AT;
     up = FAILURE_UPTIME;
   });
@@ -537,6 +545,53 @@ describe('PinVerifier', () => {
     await pins.set('482913');
     await pins.verify('000000');
     expect(storedRecord(io.files.get(file))?.failureUptimeS).toBe(123_456);
+  });
+
+  describe('the boot id stored with a failure', () => {
+    const bootIdAfterFailure = async (
+      platform: NodeJS.Platform,
+    ): Promise<string | null | undefined> => {
+      setPlatform(platform);
+      const io = memoryIo();
+      const pins = new PinVerifier({
+        safeStorage: fakeSafeStorage() as never,
+        file,
+        io,
+        params: FAST,
+      });
+      await pins.set('482913');
+      await pins.verify('000000');
+      return storedRecord(io.files.get(file))?.failureBootId;
+    };
+
+    it.runIf(process.platform === 'linux')(
+      'comes from the kernel on Linux',
+      async () => {
+        expect(await bootIdAfterFailure('linux')).toBe(
+          readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(),
+        );
+      },
+    );
+
+    it('comes from the boot session on macOS', async () => {
+      vi.mocked(execFileSync).mockReturnValue('5C0A-1F\n');
+      expect(await bootIdAfterFailure('darwin')).toBe('5C0A-1F');
+      expect(vi.mocked(execFileSync).mock.lastCall?.slice(0, 2)).toEqual([
+        '/usr/sbin/sysctl',
+        ['-n', 'kern.bootsessionuuid'],
+      ]);
+    });
+
+    it('is unknown when macOS does not answer', async () => {
+      vi.mocked(execFileSync).mockImplementation(() => {
+        throw new Error('ETIMEDOUT');
+      });
+      expect(await bootIdAfterFailure('darwin')).toBeNull();
+    });
+
+    it('is unknown on Windows', async () => {
+      expect(await bootIdAfterFailure('win32')).toBeNull();
+    });
   });
 
   it('never puts the PIN, salt or hash in a log or an answer', async () => {

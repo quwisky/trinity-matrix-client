@@ -1,13 +1,16 @@
 import Foundation
 
-/// A clock reading: wall-clock epoch milliseconds and seconds since boot, sleep included.
+/// A clock reading: wall-clock epoch milliseconds, seconds since boot (sleep included) and
+/// which boot it is: `bootId` differs for every boot and is nil where it cannot be read.
 public struct PinClockReading: Equatable {
     public let nowMs: Double
     public let uptimeS: Double
+    public let bootId: String?
 
-    public init(nowMs: Double, uptimeS: Double) {
+    public init(nowMs: Double, uptimeS: Double, bootId: String?) {
         self.nowMs = nowMs
         self.uptimeS = uptimeS
+        self.bootId = bootId
     }
 }
 
@@ -15,11 +18,13 @@ public struct PinFailureState: Codable, Equatable {
     public var failures: Int
     public var failureAtMs: Double?
     public var failureUptimeS: Double?
+    public var failureBootId: String?
 
-    public init(failures: Int, failureAtMs: Double?, failureUptimeS: Double?) {
+    public init(failures: Int, failureAtMs: Double?, failureUptimeS: Double?, failureBootId: String?) {
         self.failures = failures
         self.failureAtMs = failureAtMs
         self.failureUptimeS = failureUptimeS
+        self.failureBootId = failureBootId
     }
 }
 
@@ -45,9 +50,9 @@ public enum PinPolicy {
 
     /// When the running wait ends, on the wall clock's scale; nil when an attempt is allowed.
     /// Time since boot decides, so moving the wall clock neither ends a wait early nor
-    /// lengthens it. A reboot shows only while uptime is lower than at the failure: then the
-    /// wall clock can end the wait too. Later in that boot it cannot be told apart from a
-    /// clock set forward, so uptime alone counts. A failure count without its
+    /// lengthens it. While uptime is lower than at the failure, the wall clock can end the
+    /// wait too. Later in that boot uptime alone counts: all of it when the boot id tells of a
+    /// reboot, else only what passed the failure's uptime. A failure count without its
     /// instants is refused when the record is decoded (PinVerifier), as Electron's
     /// decodePinRecord does, so it never gets here.
     public static func nextAttemptAt(_ state: PinFailureState, at clock: PinClockReading) -> Double? {
@@ -55,11 +60,16 @@ public enum PinPolicy {
         guard wait > 0, let failureAt = state.failureAtMs, let failureUptime = state.failureUptimeS else {
             return nil
         }
-        let rebooted = clock.uptimeS < failureUptime
+        let uptimeIsLower = clock.uptimeS < failureUptime
+        var bootIdChanged = false
+        if let failureBoot = state.failureBootId, let boot = clock.bootId {
+            bootIdChanged = failureBoot != boot
+        }
+        let rebooted = uptimeIsLower || bootIdChanged
         let elapsedS = clock.uptimeS - (rebooted ? 0 : failureUptime)
         let uptimeLeftMs = ((wait - elapsedS) * 1000).rounded(.up)
         let wallLeftMs = failureAt + wait * 1000 - clock.nowMs
-        let leftMs = rebooted ? min(uptimeLeftMs, wallLeftMs) : uptimeLeftMs
+        let leftMs = uptimeIsLower ? min(uptimeLeftMs, wallLeftMs) : uptimeLeftMs
         return leftMs > 0 ? clock.nowMs + leftMs : nil
     }
 }

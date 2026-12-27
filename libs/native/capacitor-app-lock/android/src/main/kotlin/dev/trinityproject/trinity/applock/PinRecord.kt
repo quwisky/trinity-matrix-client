@@ -13,13 +13,14 @@ internal data class PinRecord(
     val failures: Long,
     val failureAtMs: Double?,
     val failureUptimeS: Double?,
+    val failureBootId: String?,
 ) {
-    val failureState: PinFailureState get() = PinFailureState(failures, failureAtMs, failureUptimeS)
+    val failureState: PinFailureState get() = PinFailureState(failures, failureAtMs, failureUptimeS, failureBootId)
 
     /** Never the salt or the hash, so no log line or assertion message can carry them. */
     override fun toString(): String =
         "PinRecord(iterations=$iterations, failures=$failures, failureAtMs=$failureAtMs, " +
-            "failureUptimeS=$failureUptimeS, salt=<redacted>, hash=<redacted>)"
+            "failureUptimeS=$failureUptimeS, failureBootId=$failureBootId, salt=<redacted>, hash=<redacted>)"
 
     fun encode(): String = JSONObject()
         .put("v", VERSION)
@@ -30,6 +31,7 @@ internal data class PinRecord(
         .put("failures", failures)
         .put("failureAtMs", failureAtMs ?: JSONObject.NULL)
         .put("failureUptimeS", failureUptimeS ?: JSONObject.NULL)
+        .put("failureBootId", failureBootId ?: JSONObject.NULL)
         .toString()
 
     companion object {
@@ -77,7 +79,11 @@ internal data class PinRecord(
             val failureUptimeS = (failureUptime as? Number)?.toDouble()
             val counted = failures > 0
             if ((failureAtMs != null) != counted || (failureUptimeS != null) != counted) return null
-            return PinRecord(iterations.toInt(), salt, hash, failures, failureAtMs, failureUptimeS)
+            val bootId = json.opt("failureBootId").takeUnless { it == JSONObject.NULL }
+            if (bootId != null && bootId !is String) return null
+            return PinRecord(
+                iterations.toInt(), salt, hash, failures, failureAtMs, failureUptimeS, bootId as String?,
+            )
         }
 
         /** A whole JSON number from 0 to MAX_COUNT, whatever type the parser gave it. */

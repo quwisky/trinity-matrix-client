@@ -30,6 +30,10 @@ interface Cases {
     wallElapsedSeconds: number;
     uptimeElapsedSeconds: number;
     rebooted: boolean;
+    /** Absent when either boot id is unknown. */
+    bootIdChanged?: boolean;
+    /** The uptime at the failure, when not {@link FAILURE_UPTIME}. */
+    failureUptimeSeconds?: number;
     allowed: boolean;
     retryInSeconds: number;
   }[];
@@ -46,10 +50,11 @@ const FAILURE_AT = 1_700_000_000_000;
 const FAILURE_UPTIME = 5_000;
 // Fast parameters for tests only; production uses PRODUCTION_SCRYPT.
 const FAST = { N: 1024, r: 8, p: 1 } as const;
-const clock = (nowMs = FAILURE_AT, uptimeS = FAILURE_UPTIME): PinClock => ({
-  nowMs,
-  uptimeS,
-});
+const clock = (
+  nowMs = FAILURE_AT,
+  uptimeS = FAILURE_UPTIME,
+  bootId: string | null = null,
+): PinClock => ({ nowMs, uptimeS, bootId });
 
 // Records hold a salt and a hash: compare them as booleans so a failure prints neither.
 const sameRecord = (actual: PinRecord | null, expected: PinRecord): boolean =>
@@ -79,17 +84,21 @@ describe('PIN policy (shared fixture)', () => {
       wallElapsedSeconds,
       uptimeElapsedSeconds,
       rebooted,
+      bootIdChanged,
+      failureUptimeSeconds = FAILURE_UPTIME,
       allowed,
       retryInSeconds,
     }) => {
       const state = {
         failures,
         failureAtMs: failures > 0 ? FAILURE_AT : null,
-        failureUptimeS: failures > 0 ? FAILURE_UPTIME : null,
+        failureUptimeS: failures > 0 ? failureUptimeSeconds : null,
+        failureBootId: bootIdChanged === undefined ? null : 'boot-1',
       };
       const now = clock(
         FAILURE_AT + wallElapsedSeconds * 1000,
-        (rebooted ? 0 : FAILURE_UPTIME) + uptimeElapsedSeconds,
+        (rebooted ? 0 : failureUptimeSeconds) + uptimeElapsedSeconds,
+        bootIdChanged ? 'boot-2' : 'boot-1',
       );
       expect(nextAttemptAt(state, now)).toBe(
         allowed ? null : now.nowMs + retryInSeconds * 1000,
@@ -251,6 +260,31 @@ describe('PIN records', () => {
     expect(sameRecord(decodePinRecord(encodePinRecord(record)), record)).toBe(
       true,
     );
+  });
+
+  it('keeps the wait of a record stored without a boot id', async () => {
+    const { failureBootId: _, ...stored } = {
+      ...(await createPinRecord('482913', FAST)),
+      failures: 6,
+      failureAtMs: FAILURE_AT,
+      failureUptimeS: FAILURE_UPTIME,
+    };
+    const record = decodePinRecord(JSON.stringify(stored));
+    expect(record?.failureBootId).toBeNull();
+    expect(
+      nextAttemptAt(record!, clock(FAILURE_AT, FAILURE_UPTIME + 10, 'boot-2')),
+    ).toBe(FAILURE_AT + 50_000);
+  });
+
+  it('stores the boot id with a failure and drops it with the count', async () => {
+    const record = await createPinRecord('482913', FAST);
+    const now = clock(FAILURE_AT, FAILURE_UPTIME, 'boot-1');
+    const failed = await checkPin(record, '000000', now);
+    expect(decodePinRecord(encodePinRecord(failed.record))?.failureBootId).toBe(
+      'boot-1',
+    );
+    const verified = await checkPin(failed.record, '482913', now);
+    expect(verified.record.failureBootId).toBeNull();
   });
 
   it('rejects a damaged record', () => {

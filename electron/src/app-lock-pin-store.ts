@@ -4,6 +4,7 @@
  * `electron`, so it runs in plain Node tests.
  * Nothing here logs, and no error or outcome carries the PIN, its hash or its salt.
  */
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { uptime } from 'node:os';
 import type { SafeStorage } from 'electron';
@@ -74,7 +75,39 @@ const defaultIo: PinFileIo = {
  * from this process's start and `performance.now()` stops during sleep on macOS, so
  * neither can carry a wait across a restart or a night's sleep.
  */
-const systemClock = (): PinClock => ({ nowMs: Date.now(), uptimeS: uptime() });
+const systemClock = (): PinClock => ({
+  nowMs: Date.now(),
+  uptimeS: uptime(),
+  bootId: readBootId(),
+});
+
+/**
+ * The kernel's own id for this boot. Windows documents none, and its `BootId` registry value
+ * is not tied to `GetTickCount64`, which keeps counting through a fast startup.
+ */
+function readBootId(): string | null {
+  try {
+    if (process.platform === 'linux') {
+      const id = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8');
+      return id.trim() || null;
+    }
+    if (process.platform === 'darwin') {
+      const id = execFileSync(
+        '/usr/sbin/sysctl',
+        ['-n', 'kern.bootsessionuuid'],
+        {
+          encoding: 'utf8',
+          timeout: 2000,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
+      );
+      return id.trim() || null;
+    }
+  } catch {
+    // Unknown: the wait then goes by uptime alone.
+  }
+  return null;
+}
 
 export type PinStatus =
   | {

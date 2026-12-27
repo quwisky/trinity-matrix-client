@@ -126,13 +126,54 @@
       "retryInSeconds": 0
     },
     {
-      "name": "rebooted, uptime past the failure's",
+      "name": "rebooted, uptime past the failure's, boot id unknown",
       "failures": 9,
       "wallElapsedSeconds": 82800,
       "uptimeElapsedSeconds": 900,
       "rebooted": false,
       "allowed": false,
       "retryInSeconds": 2700
+    },
+    {
+      "name": "same boot id, wait running",
+      "failures": 9,
+      "wallElapsedSeconds": 82800,
+      "uptimeElapsedSeconds": 900,
+      "rebooted": false,
+      "bootIdChanged": false,
+      "allowed": false,
+      "retryInSeconds": 2700
+    },
+    {
+      "name": "new boot id, up for the whole wait and past the failure's uptime",
+      "failures": 9,
+      "wallElapsedSeconds": 82800,
+      "uptimeElapsedSeconds": 5900,
+      "rebooted": true,
+      "bootIdChanged": true,
+      "allowed": true,
+      "retryInSeconds": 0
+    },
+    {
+      "name": "new boot id, up for part of the wait, wall wait over",
+      "failures": 9,
+      "failureUptimeSeconds": 600,
+      "wallElapsedSeconds": 82800,
+      "uptimeElapsedSeconds": 900,
+      "rebooted": true,
+      "bootIdChanged": true,
+      "allowed": false,
+      "retryInSeconds": 2700
+    },
+    {
+      "name": "new boot id, uptime still below the failure's, wall wait running",
+      "failures": 9,
+      "wallElapsedSeconds": 1200,
+      "uptimeElapsedSeconds": 900,
+      "rebooted": true,
+      "bootIdChanged": true,
+      "allowed": false,
+      "retryInSeconds": 2400
     }
   ]
 }
