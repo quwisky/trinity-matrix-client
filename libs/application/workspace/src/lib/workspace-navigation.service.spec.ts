@@ -2002,6 +2002,43 @@ describe('WorkspaceNavigationService', () => {
       expectAliceBack(h);
     });
 
+    it('puts the address back once the navigation that brought it has ended', async () => {
+      const h = await aliceOpen(() => of(refused));
+
+      // The Router announces a landing before it stops counting as navigating.
+      h.routerNavigating.set(true);
+      openBob(h);
+      await settle();
+      h.routerNavigating.set(false);
+      await settle();
+
+      expectAliceBack(h);
+    });
+
+    it('opens the active Account when none is shown yet, as at a start', async () => {
+      const h = harness({ accountId: null });
+      await settle();
+      const failures = vi.fn();
+      h.service.addressSwitchFailed.subscribe(failures);
+      h.switchActiveAccount.mockReturnValueOnce(of(refused));
+      h.activeAccountId.set(ALICE);
+      h.navigate.mockClear();
+
+      openBob(h);
+      await settle();
+
+      expect(failures).toHaveBeenCalledOnce();
+      expect(h.navigate).toHaveBeenCalledExactlyOnceWith(['/rooms'], {
+        queryParams: { account: ALICE },
+        replaceUrl: true,
+      });
+      expect(h.service.view()).toMatchObject({
+        accountId: ALICE,
+        scope: { kind: 'recent' },
+        roomId: null,
+      });
+    });
+
     it('shows the Conversation again when the person came from another page', async () => {
       const h = await aliceOpen(() => of(refused));
       h.locationMode.next('outside');

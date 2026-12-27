@@ -265,25 +265,33 @@ export class WorkspaceNavigationService {
   ): Observable<unknown> {
     const view = this.view();
     const { accountId } = view;
-    if (!accountId) return EMPTY;
+    const switchFailed =
+      outcome.kind !== 'ready' &&
+      outcome.reason === 'account-transition-failed' &&
+      destination.accountId !== accountId;
+    if (!accountId) {
+      // A start whose address names an Account it cannot open: open the active one.
+      if (!switchFailed || !this.accounts.activeAccountId()) return EMPTY;
+      this.addressSwitchFailures.next();
+      return this.repairToRecent(view);
+    }
     // A URL can still name an Account removed since, whose view would then stay.
     if (this.spaceRepair.accountReplaced(accountId)) {
       return this.repairToRecent(view);
     }
-    if (
-      outcome.kind === 'ready' ||
-      outcome.reason !== 'account-transition-failed' ||
-      destination.accountId === accountId
-    ) {
-      return EMPTY;
-    }
+    if (!switchFailed) return EMPTY;
     this.addressSwitchFailures.next();
-    return this.workflow.addressNames(destination)
-      ? this.transition(
-          { ...view, accountId },
-          { source: 'repair', history: 'replace' },
-        )
-      : EMPTY;
+    // The Router announces a landing before it stops counting as navigating.
+    return this.whenFalse(this.location.navigating).pipe(
+      switchMap(() =>
+        this.workflow.addressNames(destination)
+          ? this.transition(
+              { ...view, accountId },
+              { source: 'repair', history: 'replace' },
+            )
+          : EMPTY,
+      ),
+    );
   }
 
   /**
