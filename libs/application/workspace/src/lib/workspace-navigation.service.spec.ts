@@ -1776,6 +1776,123 @@ describe('WorkspaceNavigationService', () => {
     });
   });
 
+  describe('when an Account switch fails with an error after the address changed', () => {
+    const defect = new Error('defect');
+
+    /** Alice's Room is open; the switch to Bob breaks once `duringSwitch` has run. */
+    async function brokenSwitch(
+      duringSwitch: (h: ReturnType<typeof harness>) => void = () => undefined,
+    ) {
+      const h = harness({ routeAccountId: ALICE, routeRoomId: ROOM });
+      await settle();
+      h.navigate.mockClear();
+      const handleError = vi
+        .spyOn(TestBed.inject(ErrorHandler), 'handleError')
+        .mockReturnValue();
+      h.switchActiveAccount.mockImplementationOnce((_accountId, coordination) =>
+        coordination.prepare().pipe(
+          tap(() => duringSwitch(h)),
+          switchMap(() => throwError(() => defect)),
+        ),
+      );
+      return { ...h, handleError };
+    }
+
+    it('puts the address back with the view and answers once that it failed', async () => {
+      const h = await brokenSwitch();
+      const before = h.service.view();
+      const outcomes: unknown[] = [];
+
+      h.service
+        .navigate({ kind: 'account', accountId: BOB })
+        .subscribe((outcome) => outcomes.push(outcome));
+      await settle();
+
+      expect(outcomes).toEqual([
+        { kind: 'unavailable', reason: 'account-transition-failed' },
+      ]);
+      expect(h.handleError).toHaveBeenCalledExactlyOnceWith(defect);
+      expect(h.service.view()).toBe(before);
+      expect(h.navigate).toHaveBeenCalledTimes(2);
+      expect(h.navigate).toHaveBeenLastCalledWith(
+        ['/rooms', encodeRoomSegment(ROOM)],
+        { queryParams: { account: ALICE }, replaceUrl: true },
+      );
+    });
+
+    it('still answers that it failed when the address cannot be put back', async () => {
+      const h = await brokenSwitch(({ navigate }) =>
+        navigate.mockRejectedValueOnce(new Error('router')),
+      );
+
+      await expect(
+        go(h, { kind: 'account', accountId: BOB }),
+      ).resolves.toMatchObject({ reason: 'account-transition-failed' });
+    });
+
+    it('keeps an address Back or a link reached meanwhile', async () => {
+      const h = await brokenSwitch(({ queryParamMap }) =>
+        queryParamMap.next(
+          convertToParamMap({ account: ALICE, view: 'rooms' }),
+        ),
+      );
+
+      await go(h, { kind: 'account', accountId: BOB });
+      await settle();
+
+      expect(h.navigate).toHaveBeenCalledOnce();
+      expect(h.queryParamMap.value.get('view')).toBe('rooms');
+    });
+
+    it('does not cancel a navigation to another page', async () => {
+      const h = await brokenSwitch(({ routerNavigating }) =>
+        routerNavigating.set(true),
+      );
+
+      await go(h, { kind: 'account', accountId: BOB });
+
+      expect(h.navigate).toHaveBeenCalledOnce();
+    });
+
+    it('puts the address back after a tapped notification, and lets a second one open', async () => {
+      const h = await brokenSwitch();
+      const tap = {
+        kind: 'notification',
+        accountId: BOB,
+        roomId: ROOM,
+        eventId: '$event',
+      } as const;
+
+      const first = go(h, tap);
+      const second = go(h, tap);
+
+      await expect(first).resolves.toMatchObject({
+        reason: 'account-transition-failed',
+      });
+      await expect(second).resolves.toMatchObject({ kind: 'ready' });
+      await settle();
+      expect(h.queryParamMap.value.get('account')).toBe(BOB);
+      expect(h.service.view()).toMatchObject({ accountId: BOB, roomId: ROOM });
+    });
+
+    it('follows the Account that became active before the error', async () => {
+      const h = await brokenSwitch(({ activeAccountId }) =>
+        activeAccountId.set(BOB),
+      );
+
+      await expect(go(h, { kind: 'account', accountId: BOB })).rejects.toBe(
+        defect,
+      );
+      await settle();
+
+      expect(h.service.view()).toMatchObject({ accountId: BOB, roomId: null });
+      expect(h.queryParamMap.value.get('account')).toBe(BOB);
+      expect(
+        h.navigate.mock.calls.map(([, extras]) => extras?.queryParams),
+      ).toEqual([{ account: BOB, view: 'home' }, { account: BOB }]);
+    });
+  });
+
   it('captures rollback state when a cold command is subscribed, not created', async () => {
     const h = harness({ routeAccountId: ALICE });
     const delayed = h.service.navigate({ kind: 'account', accountId: BOB });

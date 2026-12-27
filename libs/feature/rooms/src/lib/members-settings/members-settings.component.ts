@@ -248,12 +248,16 @@ export class MembersSettingsComponent implements OnInit {
       .subscribe({
         next: (outcome) => {
           if (outcome.kind === 'ready') this.dialogRef.close(false);
+          else this.messageFailed();
         },
-        error: () =>
-          this.toast.show(this.translate('roomSettings.members.dmFailed'), {
-            duration: 4000,
-            variant: 'danger',
-          }),
+        error: () => this.messageFailed(),
       });
+  }
+
+  private messageFailed(): void {
+    this.toast.show(this.translate('roomSettings.members.dmFailed'), {
+      duration: 4000,
+      variant: 'danger',
+    });
   }
 }

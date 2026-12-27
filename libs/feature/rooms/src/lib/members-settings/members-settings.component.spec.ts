@@ -2,7 +2,10 @@ import { signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { MemberInfoComponent } from '../member-info/member-info.component';
 import { fireEvent, render, screen } from '@trinity/testing';
-import { WorkspaceNavigationService } from '@trinity/application/workspace';
+import {
+  type WorkspaceNavigationOutcome,
+  WorkspaceNavigationService,
+} from '@trinity/application/workspace';
 import { provideTrnIcons } from '@trinity/components/foundations';
 import {
   TrnAlertService,
@@ -89,7 +92,7 @@ async function build(
     of({ userId: '@invitee:hs', displayName: 'Ivy' as string | null }),
   );
   const navigate = vi.fn(() =>
-    of({ kind: 'ready' as const, change: 'committed' as const }),
+    of<WorkspaceNavigationOutcome>({ kind: 'ready', change: 'committed' }),
   );
   const close = vi.fn();
   const canManage = options.canManage ?? true;
@@ -259,6 +262,18 @@ describe('MembersSettingsComponent', () => {
     expect(
       container.querySelector('[data-testid="members-settings-invite"]'),
     ).toBeNull();
+  });
+
+  it('says so when the direct message cannot be opened, and stays open', async () => {
+    const { cmp, navigate, close } = await build();
+    navigate.mockReturnValueOnce(
+      of({ kind: 'unavailable', reason: 'account-transition-failed' }),
+    );
+
+    cmp.message(ADA.userId);
+
+    expect(TestBed.inject(TrnToastService).show).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('invites only the exact Space owned by the opening Account', async () => {
