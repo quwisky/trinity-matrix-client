@@ -72,6 +72,7 @@ describe('DevicesSectionComponent', () => {
   let recoverWithKey: Mock;
   let refreshCanShareSecrets: Mock;
   let alertConfirm: Mock;
+  let alertChoose: Mock;
   let alertPrompt: Mock;
   let open: Mock;
   let activeUserId: ReturnType<typeof signal<string | null>>;
@@ -107,6 +108,7 @@ describe('DevicesSectionComponent', () => {
       return of(true);
     });
     alertConfirm = vi.fn(() => of(true));
+    alertChoose = vi.fn(() => of('confirm'));
     alertPrompt = vi.fn(() => of('Tablet'));
     open = vi.fn((request: WorkspaceApplicationSurfaceRequest) =>
       of({ kind: 'presented' as const, surface: request.surface }),
@@ -138,6 +140,7 @@ describe('DevicesSectionComponent', () => {
       }),
       MockProvider(TrnAlertService, {
         confirm$: alertConfirm,
+        choose$: alertChoose,
         prompt$: alertPrompt,
       }),
       MockProvider(WorkspaceApplicationSurfaceService, { open }),
@@ -327,6 +330,8 @@ describe('DevicesSectionComponent', () => {
     expect(openBrowser).toHaveBeenCalledOnce();
     expect(alertConfirm.mock.calls.map(([opts]) => opts.message)).toEqual([
       'hs needs you to confirm this in your browser. When you have finished, come back here.',
+    ]);
+    expect(alertChoose.mock.calls.map(([opts]) => opts.message)).toEqual([
       'When you have confirmed in your browser, select Sign out.',
       'hs hasn’t received your confirmation yet. Finish it in your browser, then try again.',
     ]);
@@ -336,6 +341,28 @@ describe('DevicesSectionComponent', () => {
       confirmInBrowser({ url: 'https://hs/fallback', pending: false }),
     ).resolves.toBe(false);
     expect(openBrowser).toHaveBeenCalledOnce();
+  });
+
+  it('opens the confirmation page again when asked, and says when it could not', async () => {
+    const { fixture } = await renderSection();
+    fixture.componentInstance.remove(OTHER);
+    const [[, , , confirmInBrowser]] = del.mock.calls as unknown as [
+      [unknown, unknown, unknown, TrustBrowserConfirmation],
+    ];
+    alertChoose.mockReturnValueOnce(of('alternative'));
+    openBrowser.mockReturnValueOnce(of(false));
+
+    await expect(
+      confirmInBrowser({ url: 'https://hs/fallback', pending: true }),
+    ).resolves.toBe(true);
+
+    expect(alertConfirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        message: 'Trinity couldn’t open the page in your browser. Try again.',
+        confirmText: 'Open confirmation page',
+      }),
+    );
+    expect(openBrowser).toHaveBeenCalledTimes(2);
   });
 
   describe('when the identity provider manages the devices', () => {

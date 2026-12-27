@@ -8,7 +8,11 @@ import {
   TrustUnfinishedWorkService,
   type TrustStatus,
 } from '@trinity/data-access/trust';
-import { TrnDialogRef, TrnAlertService } from '@trinity/components/overlay';
+import {
+  TrnAlertService,
+  TrnDialogRef,
+  type TrnAlertChoice,
+} from '@trinity/components/overlay';
 import { ExternalBrowserService } from '@trinity/platform-native';
 import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
@@ -69,6 +73,7 @@ async function renderPage(options: RenderOptions = {}) {
   const prompt = vi.fn();
   prompt.mockReturnValueOnce(of(typed ?? null)).mockReturnValue(of('pw'));
   const confirm = vi.fn(() => of(confirmClose));
+  const choose = vi.fn(() => of<TrnAlertChoice>('confirm'));
   // Writable so a test can move the live status while the page is open.
   const liveStatus = signal<TrustStatus>(status);
   const liveSetupElsewhere = signal(setupElsewhere);
@@ -99,7 +104,11 @@ async function renderPage(options: RenderOptions = {}) {
         },
       } as never),
       MockProvider(TrnDialogRef),
-      MockProvider(TrnAlertService, { prompt$: prompt, confirm$: confirm }),
+      MockProvider(TrnAlertService, {
+        prompt$: prompt,
+        confirm$: confirm,
+        choose$: choose,
+      }),
       MockProvider(ExternalBrowserService, { open: vi.fn(() => of(true)) }),
     ],
   });
@@ -120,6 +129,7 @@ async function renderPage(options: RenderOptions = {}) {
     dialogRef,
     prompt,
     confirm,
+    choose,
     externalBrowser,
     liveStatus,
     liveSetupElsewhere,
@@ -726,13 +736,9 @@ describe('EncryptionUnlockPage', () => {
       const [[, , confirmInBrowser]] = vi.mocked(page.crypto.resetRecovery).mock
         .calls;
       const asked = () =>
-        page.confirm.mock.calls.map(
+        [...page.confirm.mock.calls, ...page.choose.mock.calls].map(
           ([opts]: unknown[]) =>
-            opts as {
-              message: string;
-              confirmText: string;
-              closeWhen: Observable<unknown>;
-            },
+            opts as { message: string; confirmText: string },
         );
       return { ...page, confirmInBrowser, asked };
     }
@@ -766,6 +772,45 @@ describe('EncryptionUnlockPage', () => {
       expect(asked().map((o) => o.message)).toEqual([
         'Your confirmation hasn’t arrived yet. Finish it in your browser, then try again.',
       ]);
+    });
+
+    it.each([false, true])(
+      'opens the page again when asked, with the confirmation missing: %s',
+      async (pending) => {
+        const { confirmInBrowser, externalBrowser, choose } =
+          await confirmation();
+        choose.mockReturnValueOnce(of('alternative'));
+
+        await expect(confirmInBrowser({ url: URL, pending })).resolves.toBe(
+          true,
+        );
+
+        expect(externalBrowser.open).toHaveBeenCalledTimes(pending ? 1 : 2);
+        expect(choose).toHaveBeenCalledWith(
+          expect.objectContaining({
+            alternativeText: 'Open confirmation page',
+          }),
+        );
+      },
+    );
+
+    it('says so when the browser did not open, and offers it again', async () => {
+      const { confirmInBrowser, externalBrowser, confirm, choose } =
+        await confirmation();
+      vi.mocked(externalBrowser.open).mockReturnValueOnce(of(false));
+
+      await expect(
+        confirmInBrowser({ url: URL, pending: false }),
+      ).resolves.toBe(true);
+
+      expect(confirm).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          message: 'Trinity couldn’t open the page in your browser. Try again.',
+          confirmText: 'Open confirmation page',
+        }),
+      );
+      expect(externalBrowser.open).toHaveBeenCalledTimes(2);
+      expect(choose).toHaveBeenCalledOnce();
     });
 
     it('is cancelled by the person, and by an account switch', async () => {

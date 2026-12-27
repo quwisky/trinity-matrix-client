@@ -197,6 +197,7 @@
       "password": "Password",
       "passwordTitle": "Enter your password",
       "openPage": "Open confirmation page",
+      "openFailed": "Trinity couldn’t open the page in your browser. Try again.",
       "browserTitle": "Confirm in your browser",
       "browserBody": "{server} needs you to confirm this in your browser. When you have finished, come back here.",
       "browserPending": "{server} hasn’t received your confirmation yet. Finish it in your browser, then try again."

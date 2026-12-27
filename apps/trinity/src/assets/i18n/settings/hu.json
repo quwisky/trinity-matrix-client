@@ -197,6 +197,7 @@
       "password": "Jelszó",
       "passwordTitle": "Add meg a jelszavad",
       "openPage": "Megerősítő oldal megnyitása",
+      "openFailed": "A Trinity nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
       "browserTitle": "Erősítsd meg a böngésződben",
       "browserBody": "{server} azt kéri, hogy ezt a böngésződben erősítsd meg. Ha végeztél, gyere vissza ide.",
       "browserPending": "{server} még nem kapta meg a megerősítésedet. Fejezd be a böngésződben, majd próbáld újra."

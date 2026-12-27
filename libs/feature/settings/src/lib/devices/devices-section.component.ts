@@ -40,14 +40,13 @@ import {
   firstValueFrom,
   map,
   merge,
-  of,
   Subject,
   switchMap,
-  takeUntil,
   throwError,
   type Observable,
 } from 'rxjs';
 import {
+  confirmInBrowser$,
   TrnAlertService,
   TrnSettingsGroupComponent,
   TrnSettingsRowComponent,
@@ -371,36 +370,25 @@ export class DevicesSectionComponent {
   ): Promise<boolean> {
     const text = this.translate();
     const server = serverNameOf(accountId);
-    const switched = this.switchedFrom(accountId);
-    const ask = (message: string, confirmText: string) =>
-      this.alert.confirm$({
-        header: text('settings.account.reauth.browserTitle'),
-        message,
-        confirmText,
-        cancelText: text('settings.devices.cancel'),
-        closeWhen: switched,
-      });
-    const opened = pending
-      ? of(true)
-      : ask(
-          text('settings.account.reauth.browserBody', { server }),
-          text('settings.account.reauth.openPage'),
-        ).pipe(switchMap((yes) => (yes ? this.browser.open(url) : of(false))));
     return firstValueFrom(
-      opened.pipe(
-        switchMap((yes) =>
-          yes
-            ? ask(
-                pending
-                  ? text('settings.account.reauth.browserPending', { server })
-                  : text('settings.devices.browserDone'),
-                text('settings.devices.signOut'),
-              )
-            : of(false),
-        ),
-        takeUntil(switched),
+      confirmInBrowser$(
+        this.alert,
+        {
+          header: text('settings.account.reauth.browserTitle'),
+          body: text('settings.account.reauth.browserBody', { server }),
+          openPage: text('settings.account.reauth.openPage'),
+          openFailed: text('settings.account.reauth.openFailed'),
+          done: text('settings.devices.browserDone'),
+          pending: text('settings.account.reauth.browserPending', { server }),
+          confirmText: text('settings.devices.signOut'),
+          cancelText: text('settings.devices.cancel'),
+        },
+        {
+          pending,
+          open: () => this.browser.open(url),
+          closeWhen: this.switchedFrom(accountId),
+        },
       ),
-      { defaultValue: false },
     );
   }
 

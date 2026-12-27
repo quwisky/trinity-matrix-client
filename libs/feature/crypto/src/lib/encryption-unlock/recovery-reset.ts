@@ -1,19 +1,15 @@
 import type { CryptoText } from '../crypto-text';
-import type { TrnAlertService } from '@trinity/components/overlay';
+import {
+  confirmInBrowser$,
+  type TrnAlertService,
+} from '@trinity/components/overlay';
 import {
   TrustOperationError,
   type AccountPasswordPrompt,
   type TrustBrowserConfirmation,
 } from '@trinity/data-access/trust';
 import type { ExternalBrowserService } from '@trinity/platform-native';
-import {
-  firstValueFrom,
-  map,
-  of,
-  switchMap,
-  takeUntil,
-  type Observable,
-} from 'rxjs';
+import { firstValueFrom, map, type Observable } from 'rxjs';
 import { errorText } from '@trinity/util/matrix';
 
 /** The word the user has to type before an irreversible reset will run. */
@@ -101,40 +97,27 @@ export function resetBrowserConfirmation(
   accountId: string,
   switchedAccount: Observable<unknown>,
 ): TrustBrowserConfirmation {
-  const ask = (message: string, confirmText: string) =>
-    alert.confirm$({
-      header: text('crypto.reset.browser.header'),
-      message,
-      confirmText,
-      cancelText: text('crypto.reset.cancel'),
-      closeWhen: switchedAccount,
-    });
-  return ({ url, pending }) => {
-    const opened = pending
-      ? of(true)
-      : ask(
-          text('crypto.reset.browser.message', { accountId }),
-          text('crypto.reset.browser.open'),
-        ).pipe(switchMap((yes) => (yes ? browser.open(url) : of(false))));
-    return firstValueFrom(
-      opened.pipe(
-        switchMap((yes) =>
-          yes
-            ? ask(
-                text(
-                  pending
-                    ? 'crypto.reset.browser.pending'
-                    : 'crypto.reset.browser.done',
-                ),
-                text('crypto.reset.confirm'),
-              )
-            : of(false),
-        ),
-        takeUntil(switchedAccount),
+  return ({ url, pending }) =>
+    firstValueFrom(
+      confirmInBrowser$(
+        alert,
+        {
+          header: text('crypto.reset.browser.header'),
+          body: text('crypto.reset.browser.message', { accountId }),
+          openPage: text('crypto.reset.browser.open'),
+          openFailed: text('crypto.reset.browser.openFailed'),
+          done: text('crypto.reset.browser.done'),
+          pending: text('crypto.reset.browser.pending'),
+          confirmText: text('crypto.reset.confirm'),
+          cancelText: text('crypto.reset.cancel'),
+        },
+        {
+          pending,
+          open: () => browser.open(url),
+          closeWhen: switchedAccount,
+        },
       ),
-      { defaultValue: false },
     );
-  };
 }
 
 /** What to tell the person about a reset that did not happen; null when they cancelled it. */

@@ -75,6 +75,7 @@
       "header": "Erősítsd meg a böngésződben",
       "message": "A(z) {accountId} fiók személyazonosságának alaphelyzetbe állítását a böngésződben kell megerősítened. Ha végeztél, gyere vissza ide.",
       "open": "Megerősítő oldal megnyitása",
+      "openFailed": "A Trinity nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
       "done": "Ha megerősítetted a böngésződben, válaszd a Személyazonosság alaphelyzetbe állítása lehetőséget.",
       "pending": "A megerősítésed még nem érkezett meg. Fejezd be a böngésződben, majd próbáld újra."
     },

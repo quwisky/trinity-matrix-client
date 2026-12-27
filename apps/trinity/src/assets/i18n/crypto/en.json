@@ -75,6 +75,7 @@
       "header": "Confirm in your browser",
       "message": "The reset of {accountId} has to be confirmed in your browser. When you have finished, come back here.",
       "open": "Open confirmation page",
+      "openFailed": "Trinity couldn’t open the page in your browser. Try again.",
       "done": "When you have confirmed in your browser, select Reset identity.",
       "pending": "Your confirmation hasn’t arrived yet. Finish it in your browser, then try again."
     },
