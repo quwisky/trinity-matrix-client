@@ -226,7 +226,7 @@ export class HistoryScan {
       this.stateSignal.set('done');
     }
     for (const id of page.redactedIds) this.forget(id);
-    for (const edit of page.edits.values()) this.keepEdit(edit);
+    for (const edit of page.edits) this.keepEdit(edit);
     for (const record of page.records) this.edits.delete(record.eventId);
     this.add(page.records);
     for (const event of page.pending) this.wait(event);
@@ -246,6 +246,8 @@ export class HistoryScan {
         event.isDecryptionFailure()
       ) {
         this.wait(event);
+      } else if (editTarget(event)) {
+        this.keepEdit(event);
       } else {
         readable.push(event);
       }
@@ -259,13 +261,30 @@ export class HistoryScan {
     const id = edit.getId() ?? '';
     const target = editTarget(edit) ?? '';
     if (this.redacted.has(id)) return;
-    if (this.ids.has(target)) this.outdate(target, id);
-    else keepNewer(this.edits, edit);
+    if (!this.ids.has(target)) {
+      keepNewer(this.edits, edit);
+      return;
+    }
+    const held = this.records().find((record) => record.eventId === target);
+    // Any member can send an edit that names the message; only its sender's counts.
+    if (held && held.sender === edit.getSender() && held.editId !== id) {
+      this.outdate(target, id);
+    }
   }
 
-  /** `cause` is the event that says the message `id` now reads differently. */
+  /**
+   * Reads the message `id` again, and hides its text until then: it may be what an edit took
+   * out. `cause` is the event that says it now reads differently.
+   */
   private outdate(id: string, cause: string): void {
     this.outdated.set(id, cause);
+    if (this.ids.has(id)) {
+      this.recordsSignal.update((held) =>
+        held.map((record) =>
+          record.eventId === id ? withoutText(record) : record,
+        ),
+      );
+    }
     // A page in flight may be about to bring the message as it was.
     this.rereads = Promise.all([this.rereads, this.inFlight]).then(() =>
       this.reread(id),
@@ -288,14 +307,16 @@ export class HistoryScan {
       return;
     }
     if (this.disposed) return;
-    if (this.outdated.get(id) === cause) this.outdated.delete(id);
-    if (event?.isRedacted()) this.forget(id);
-    if (!event || !this.ids.has(id)) return;
-    const latest = event.replacingEvent();
+    const latest = event?.replacingEvent();
     if (latest?.isDecryptionFailure()) {
       this.wait(latest);
       return;
     }
+    // Changed again meanwhile: the next reading brings its text.
+    if (this.outdated.get(id) !== cause) return;
+    this.outdated.delete(id);
+    if (event?.isRedacted()) this.forget(id);
+    if (!event || !this.ids.has(id)) return;
     const record = recordOf(this.room, event);
     if (!record || this.redacted.has(record.editId ?? '')) return;
     this.recordsSignal.update((held) =>
@@ -320,11 +341,7 @@ export class HistoryScan {
       return;
     }
     const edited = this.records().find((record) => record.editId === id);
-    if (!edited) return;
-    this.recordsSignal.update((held) =>
-      held.map((record) => (record === edited ? withoutText(record) : record)),
-    );
-    this.outdate(edited.eventId, id);
+    if (edited) this.outdate(edited.eventId, id);
   }
 
   private wait(event: MatrixEvent): void {
@@ -450,19 +467,17 @@ export class HistoryScan {
     _removed: boolean,
     data: IRoomTimelineData,
   ): void => {
-    if (!event.isRedaction()) {
-      // Threads re-emit here too; their timelines also take in old replies as live.
-      if (
-        !toStartOfTimeline &&
-        data.liveEvent &&
-        data.timeline.getTimelineSet() === this.room.getUnfilteredTimelineSet()
-      ) {
-        this.arrive(event);
-      }
-      return;
-    }
     const redacted = redactionTarget(event);
     if (redacted) this.forget(redacted);
+    // Threads re-emit here too; their timelines also take in old replies as live.
+    if (
+      !redacted &&
+      !toStartOfTimeline &&
+      data.liveEvent &&
+      data.timeline.getTimelineSet() === this.room.getUnfilteredTimelineSet()
+    ) {
+      this.arrive(event);
+    }
   };
 
   // A redaction or an edit of an event the room does not hold, as most scanned ones, joins no
@@ -476,9 +491,17 @@ export class HistoryScan {
     }
     const edited = editTarget(event);
     if (!edited || this.token === undefined) return;
-    // Any member can send an edit that names the message; only its sender's counts.
-    const held = this.records().find((record) => record.eventId === edited);
-    if (held && held.sender !== event.getSender()) return;
+    if (this.ids.has(edited)) {
+      this.keepEdit(event);
+      return;
+    }
+    if (event.getClearContent() || !event.isEncrypted()) {
+      this.keepEdit(event);
+    } else {
+      this.wait(event);
+      void this.client.decryptEventIfNeeded(event).catch(() => undefined);
+    }
+    // A page in flight may bring the message as it was, with an earlier edit.
     this.outdate(edited, event.getId() ?? '');
   };
 

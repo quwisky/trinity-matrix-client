@@ -52,6 +52,20 @@ function twoPages(s: HistoryServer): void {
   s.pages.set('b:t1', page([encrypted('$m1', 10)]));
 }
 
+/** Sync's report of an event, which joins no timeline when the room lacks its target. */
+const hear = (s: HistoryServer, wire: IRoomEvent) =>
+  s.client.emit(ClientEvent.Event, new MatrixEvent(wire));
+const redact = (s: HistoryServer, redacts: string) =>
+  hear(s, {
+    event_id: `$red-${redacts}`,
+    room_id: ROOM,
+    type: 'm.room.redaction',
+    sender: ALICE,
+    origin_server_ts: 60,
+    redacts,
+    content: { redacts },
+  } as IRoomEvent);
+
 afterEach(() => vi.restoreAllMocks());
 
 describe('HistoryScan', () => {
@@ -295,17 +309,7 @@ describe('HistoryScan', () => {
     scan.start();
     await finish(scan);
 
-    await loadIntoRoom(s, [
-      {
-        event_id: '$red',
-        room_id: ROOM,
-        type: 'm.room.redaction',
-        sender: ALICE,
-        origin_server_ts: 60,
-        redacts: '$m',
-        content: { redacts: '$m' },
-      } as IRoomEvent,
-    ]);
+    redact(s, '$m');
 
     expect(ids(scan)).toEqual(['$k']);
   });
@@ -319,17 +323,7 @@ describe('HistoryScan', () => {
     await finish(scan);
     expect(scan.unreadable()).toBe(1);
 
-    await loadIntoRoom(s, [
-      {
-        event_id: '$red',
-        room_id: ROOM,
-        type: 'm.room.redaction',
-        sender: ALICE,
-        origin_server_ts: 60,
-        redacts: '$m',
-        content: { redacts: '$m' },
-      } as IRoomEvent,
-    ]);
+    redact(s, '$m');
     expect(scan.unreadable()).toBe(0);
     expect(s.mapped.get('$m')?.listenerCount(MatrixEventEvent.Decrypted)).toBe(
       0,
@@ -547,18 +541,6 @@ describe('HistoryScan', () => {
     });
 
     describe('an event of a sync that no timeline takes in', () => {
-      const hear = (s: HistoryServer, wire: IRoomEvent) =>
-        s.client.emit(ClientEvent.Event, new MatrixEvent(wire));
-      const redact = (s: HistoryServer, redacts: string) =>
-        hear(s, {
-          event_id: `$red-${redacts}`,
-          room_id: ROOM,
-          type: 'm.room.redaction',
-          sender: ALICE,
-          origin_server_ts: 60,
-          redacts,
-          content: { redacts },
-        } as IRoomEvent);
       /** `target` as `/event` returns it, with `latest` as its bundled edit. */
       const answer = (
         s: HistoryServer,
@@ -620,7 +602,7 @@ describe('HistoryScan', () => {
         const scan = await finished(s);
         const asked = s.requests.length;
 
-        hear(s, edit('$e', 60, '$m2', 'forged', '@mallory:hs').wire);
+        hear(s, edit('$e', 60, '$m2', 'not theirs', '@carol:hs').wire);
         await settle();
 
         expect(s.requests).toHaveLength(asked);
@@ -637,7 +619,7 @@ describe('HistoryScan', () => {
         hear(s, latest.wire);
         await settle();
         await settle();
-        expect(bodies(scan)).toEqual(['secret $m2', 'secret $m1']);
+        expect(bodies(scan)).toEqual(['', 'secret $m1']);
 
         await unlock(s, '$e');
         await settle();
@@ -670,6 +652,7 @@ describe('HistoryScan', () => {
         hear(s, latest.wire);
         await settle();
         await settle();
+        expect(bodies(scan)).toEqual(['', 'secret $m1']);
         scan.dispose();
         expect(scan.held().outdated).toEqual(['$m2']);
         answer(s, '$m2', latest);
@@ -680,6 +663,67 @@ describe('HistoryScan', () => {
         await settle();
 
         expect(bodies(resumed)).toEqual(['corrected', 'secret $m1']);
+      });
+
+      it.each([
+        [
+          'the live timeline holds',
+          async (s: HistoryServer, events: readonly IRoomEvent[]) => {
+            await loadIntoRoom(s, events);
+            // As the open room does with its timeline.
+            await s.room.findEventById('$e')?.attemptDecryption(s.crypto);
+          },
+        ],
+        [
+          'only sync reports',
+          async (s: HistoryServer, [event]: readonly IRoomEvent[]) => {
+            hear(s, event);
+          },
+        ],
+      ])('gives a message read later the edit %s', async (_name, bring) => {
+        const s = historyServer();
+        const late = held();
+        s.pages.set('b:t0', page([encrypted('$m2', 20)], 't1'));
+        s.pages.set('b:t1', late.answer);
+        s.pages.set('b:t2', page([encrypted('$m1', 10)]));
+        const scan = new HistoryScan(s.client, s.room);
+        scan.start();
+        await settle();
+        const latest = edit('$e', 60, '$m1', 'corrected');
+        answer(s, '$m1', latest);
+        // This server sends no edit along with a page's messages.
+        await bring(s, [latest.wire]);
+        await settle();
+
+        late.send({ chunk: [encrypted('$m0', 15)], end: 't2' });
+        await finish(scan);
+        await settle();
+        await settle();
+
+        expect(bodies(scan)).toEqual(['secret $m2', 'secret $m0', 'corrected']);
+      });
+
+      it("reads the sender's edit in a gap, not a later one by someone else", async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+        const latest = edit('$e', 30, '$m1', 'corrected');
+        answer(s, '$m1', latest);
+        s.pages.set(
+          'b:g0',
+          page([
+            edit('$x', 35, '$m1', 'not theirs', '@carol:hs').wire,
+            edit('$y', 34, '$m2', 'not theirs', '@carol:hs').wire,
+            latest.wire,
+          ]),
+        );
+
+        s.room.resetLiveTimeline('g0', undefined);
+        await finish(scan);
+        await settle();
+        await settle();
+
+        expect(bodies(scan)).toEqual(['secret $m2', 'corrected']);
+        expect(s.requests.filter((r) => r.includes('/event/'))).toHaveLength(1);
       });
 
       it('applies a deletion and an edit that fell in a gap', async () => {

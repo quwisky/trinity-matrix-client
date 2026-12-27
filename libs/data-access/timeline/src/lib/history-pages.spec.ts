@@ -335,7 +335,7 @@ describe('readHistoryPage', () => {
     expect(result.pending.map((e) => e.getId())).toEqual(['$locked']);
   });
 
-  it('collects edits apart from records, the newest per message', async () => {
+  it('collects edits apart from records', async () => {
     const s = historyServer();
     const older = edit('$e1', 10, '$orig', 'first');
     const newer = edit('$e2', 20, '$orig', 'second');
@@ -345,9 +345,7 @@ describe('readHistoryPage', () => {
     const result = await read(s);
 
     expect(result.records).toEqual([]);
-    expect([...result.edits].map(([target, e]) => [target, e.getId()])).toEqual(
-      [['$orig', '$e2']],
-    );
+    expect(result.edits.map((e) => e.getId())).toEqual(['$e1', '$e2']);
   });
 
   it('reads the body of a bundled encrypted edit once it has decrypted', async () => {

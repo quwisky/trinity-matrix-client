@@ -51,8 +51,8 @@ export interface HistoryPage {
   readonly records: readonly HistoryRecord[];
   /** Failed to decrypt, may decrypt later; reactions are left out. */
   readonly pending: readonly MatrixEvent[];
-  /** Edits seen in this page, the newest per message. */
-  readonly edits: HistoryEdits;
+  /** Edits seen in this page, whoever sent them. */
+  readonly edits: readonly MatrixEvent[];
   /** Ids of the events that redactions in this page name. */
   readonly redactedIds: readonly string[];
   readonly nextToken: string | null;
@@ -208,21 +208,21 @@ export async function readHistoryPage(
     Direction.Backward,
   );
   await decryptBundledEdits(client, events);
-  await checkShields(client, events);
+  await checkShields(client, [...events, ...newer.values()]);
   const pending: MatrixEvent[] = [];
-  const edits = new Map<string, MatrixEvent>();
+  const edits: MatrixEvent[] = [];
   const messages: MatrixEvent[] = [];
   for (const event of events) {
     if (event.isDecryptionFailure()) {
       if (!isReaction(event)) pending.push(event);
     } else if (editTarget(event)) {
-      keepNewer(edits, event);
+      edits.push(event);
     } else {
       messages.push(event);
     }
   }
   const known = new Map(newer);
-  for (const edit of edits.values()) keepNewer(known, edit);
+  for (const edit of edits) keepNewer(known, edit);
   const records = messages
     .map((event) => recordOf(room, event, known.get(event.getId() ?? '')))
     .filter((record): record is HistoryRecord => record !== null);
