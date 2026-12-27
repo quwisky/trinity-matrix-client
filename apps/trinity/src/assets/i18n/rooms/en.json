@@ -244,6 +244,8 @@
     "results": "Search results",
     "encrypted": "Encrypted",
     "noMatches": "No matches.",
+    "peopleFailed": "Couldn't search for people.",
+    "tryAgain": "Try again",
     "hint": "Search rooms, spaces, and people — or pick a recent chat.",
     "kind": {
       "room": "Room",

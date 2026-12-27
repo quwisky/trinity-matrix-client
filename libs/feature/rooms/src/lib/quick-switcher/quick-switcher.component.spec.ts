@@ -7,7 +7,7 @@ import {
 } from '@trinity/application/search';
 import { render, screen, within } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { IdentityService } from '@trinity/data-access/identity';
@@ -307,6 +307,48 @@ describe('QuickSwitcherComponent', () => {
         score: 0,
       }),
     ]);
+  });
+
+  describe('when people cannot be searched', () => {
+    async function searchAndFail() {
+      searchPeople.mockReturnValueOnce(throwError(() => new Error('offline')));
+      const view = await renderSwitcher();
+      setInput('bob', view.fixture.componentInstance);
+      view.fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 320));
+      view.fixture.detectChanges();
+      return view;
+    }
+
+    it('says so instead of claiming there are no matches', async () => {
+      localResults = vi.fn(() => []);
+      await searchAndFail();
+
+      expect(screen.getByText("Couldn't search for people.")).toBeTruthy();
+      expect(screen.queryByText('No matches.')).toBeNull();
+    });
+
+    it('says so beside the rooms that match, outside their list', async () => {
+      await searchAndFail();
+
+      expect(screen.getAllByTestId('switcher-result')).toHaveLength(3);
+      expect(
+        screen
+          .getByText("Couldn't search for people.")
+          .closest('[role="listbox"]'),
+      ).toBeNull();
+    });
+
+    it('tries again on request and returns focus to the field', async () => {
+      const { fixture } = await searchAndFail();
+
+      screen.getByRole('button', { name: 'Try again' }).click();
+      fixture.detectChanges();
+
+      expect(searchPeople).toHaveBeenCalledTimes(2);
+      expect(document.activeElement).toBe(screen.getByTestId('switcher-input'));
+      expect(screen.queryByText("Couldn't search for people.")).toBeNull();
+    });
   });
 
   it('does not query the directory for a term shorter than two characters', async () => {

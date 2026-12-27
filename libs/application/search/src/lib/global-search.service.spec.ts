@@ -1,7 +1,7 @@
 import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { Observable, Subject, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IdentityService } from '@trinity/data-access/identity';
 import {
@@ -113,6 +113,41 @@ describe('GlobalSearchService', () => {
     expect(session.failure()).toEqual({
       source: 'people',
       retryable: true,
+    });
+  });
+
+  describe('when the people lookup failed', () => {
+    async function type(query: { set(value: string): void }, value: string) {
+      query.set(value);
+      TestBed.flushEffects();
+      await new Promise((resolve) => setTimeout(resolve, 280));
+    }
+
+    beforeEach(() => {
+      peopleSearch.mockReturnValueOnce(throwError(() => new Error('offline')));
+    });
+
+    it('asks once more for each retry', async () => {
+      const { query, session } = create();
+      await type(query, 'bob');
+      expect(session.failure()).not.toBeNull();
+
+      session.retry();
+
+      expect(peopleSearch.mock.calls).toEqual([['bob'], ['bob']]);
+      expect(session.failure()).toBeNull();
+    });
+
+    it('asks again when the same term is typed again', async () => {
+      const { query, session } = create();
+      await type(query, 'bob');
+
+      query.set('bobb');
+      TestBed.flushEffects();
+      await type(query, 'bob');
+
+      expect(peopleSearch.mock.calls).toEqual([['bob'], ['bob']]);
+      expect(session.failure()).toBeNull();
     });
   });
 

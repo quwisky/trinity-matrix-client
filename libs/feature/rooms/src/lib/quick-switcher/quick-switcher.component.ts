@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   Injector,
+  computed,
   inject,
   input,
   signal,
@@ -24,7 +25,7 @@ import {
   TrnDialogRef,
   TrnDialogShellComponent,
 } from '@trinity/components/overlay';
-import { TrnInput } from '@trinity/components/controls';
+import { TrnButton, TrnInput } from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import {
   TrnIconComponent,
@@ -62,6 +63,7 @@ const KIND_ICON: Record<SwitcherKind, TrnIconName> = {
     AvatarComponent,
     TrnDialogShellComponent,
     TrnSpinnerComponent,
+    TrnButton,
     TrnInput,
   ],
   templateUrl: './quick-switcher.component.html',
@@ -90,10 +92,17 @@ export class QuickSwitcherComponent {
   );
   readonly searching = this.session.searching;
   readonly results = this.session.results;
+  readonly peopleFailed = computed(() => this.session.failure() !== null);
 
   onInput(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);
     this.highlight.set(0); // a fresh query re-anchors the highlight to the top
+  }
+
+  /** The pressed button disappears with the failure, so focus goes back to the field. */
+  retryPeople(field: HTMLInputElement): void {
+    field.focus();
+    this.session.retry();
   }
 
   // preventDefault keeps Up/Down from moving the caret in the field.
