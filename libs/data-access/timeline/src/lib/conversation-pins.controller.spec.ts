@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import {
+  ClientEvent,
   EventTimeline,
   EventType,
   MatrixEvent,
@@ -23,6 +24,7 @@ import {
   ROOM,
   edit,
   encrypted,
+  held,
   historyServer,
   json,
   settle,
@@ -229,6 +231,95 @@ describe('a pinned message fetched from the homeserver, read by the SDK', () => 
     const shown = await pinned(s);
 
     expect(shown()).toEqual(['loaded: the new text']);
+  });
+
+  /** Sync's report of an event, which the SDK files in no timeline when it lacks the target. */
+  const sync = (s: HistoryServer, event: IRoomEvent) =>
+    s.client.emit(ClientEvent.Event, new MatrixEvent(event));
+
+  const deletion = (redacts: string): IRoomEvent => ({
+    ...encrypted('$deletion', 20),
+    type: EventType.RoomRedaction,
+    content: { redacts },
+    redacts,
+  });
+
+  const deleted = () =>
+    json({
+      ...encrypted('$pin', 5),
+      content: {},
+      unsigned: { redacted_because: deletion('$pin') },
+    });
+
+  it('drops its text at once when the message is deleted', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+    expect(shown()).toEqual(['loaded: secret $pin']);
+
+    s.events.set('$pin', deleted);
+    sync(s, deletion('$pin'));
+    await Promise.resolve();
+    expect(shown()).toEqual(['loading: ']);
+
+    await settled();
+    expect(shown()).toEqual([]);
+  });
+
+  it('keeps no text a request brought from before the deletion', async () => {
+    const s = historyServer();
+    const before = held();
+    s.events.set('$pin', before.answer);
+    const shown = await pinned(s);
+
+    s.events.set('$pin', deleted);
+    sync(s, deletion('$pin'));
+    before.send(encrypted('$pin', 5));
+    await settled();
+
+    expect(shown()).toEqual([]);
+  });
+
+  it('shows the new text once its sender edits it, and the old one if that edit is deleted', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+    const latest = edit('$edit', 9, '$pin', 'the new text');
+    s.clear.set('$edit', latest.clear);
+
+    s.events.set('$pin', answer(latest.wire));
+    sync(s, latest.wire);
+    await settled();
+    expect(shown()).toEqual(['loaded: the new text']);
+
+    s.events.set('$pin', answer());
+    sync(s, deletion('$edit'));
+    await settled();
+    expect(shown()).toEqual(['loaded: secret $pin']);
+  });
+
+  it('drops its text when the deletion fell into a gap in the sync', async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    const shown = await pinned(s);
+
+    s.events.set('$pin', deleted);
+    s.room.resetLiveTimeline('gap', undefined);
+    await settled();
+
+    expect(shown()).toEqual([]);
+  });
+
+  it("asks for it once only when others' events name it", async () => {
+    const s = historyServer();
+    s.events.set('$pin', answer());
+    await pinned(s);
+
+    sync(s, edit('$forged', 9, '$pin', 'forged', '@mallory:hs').wire);
+    sync(s, encrypted('$other', 9));
+    await settled();
+
+    expect(s.requests).toHaveLength(1);
   });
 });
 
@@ -569,13 +660,15 @@ describe('ConversationPinsController', () => {
 
   it('detaches every listener and rejects commands after release', async () => {
     const { controller, room, client } = setup();
-    expect(controller.resources().listenerCount).toBe(3);
+    expect(controller.resources().listenerCount).toBe(5);
 
     controller.release();
 
     expect(room.listenerCount(RoomStateEvent.Events)).toBe(0);
     expect(room.listenerCount(RoomEvent.Timeline)).toBe(0);
+    expect(room.listenerCount(RoomEvent.TimelineReset)).toBe(0);
     expect(client.listenerCount(MatrixEventEvent.Decrypted)).toBe(0);
+    expect(client.listenerCount(ClientEvent.Event)).toBe(0);
     expect(controller.resources()).toEqual({
       listenerCount: 0,
       retainedBytes: 0,

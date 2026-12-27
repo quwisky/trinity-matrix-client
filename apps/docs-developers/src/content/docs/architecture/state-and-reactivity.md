@@ -38,6 +38,9 @@ for example, pinned messages outside the loaded timeline. Build every such cache
 - **One cache per scope**, keyed by what is fetched (event id, state key).
 - **Invalidate on the SDK event** that makes it wrong: clear the affected entries **and** take a
   new token with `guard.next()`, so a request already in flight cannot land afterwards.
+  The SDK applies a deletion or an edit to no copy of a message fetched apart from a timeline,
+  and reports it on `ClientEvent.Event` only; one lost in a sync gap is not reported at all, so
+  read the copies again on `RoomEvent.TimelineReset`.
 - **Reset on `release()`**: clear the cache and advance the guard.
 - **Model failure as a state.** A fetch that fails is `{ kind: 'failed' }`, rendered as such and
   retried — never a silent omission or a `null` that reads as "gone". A room state change or

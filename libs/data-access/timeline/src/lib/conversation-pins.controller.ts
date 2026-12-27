@@ -7,10 +7,13 @@ import {
   untracked,
 } from '@angular/core';
 import {
+  ClientEvent,
   EventType,
   MatrixEventEvent,
+  RelationType,
   RoomEvent,
   RoomStateEvent,
+  type EventTimelineSet,
   type MatrixClient,
   type MatrixEvent,
   type Room,
@@ -80,6 +83,8 @@ export class ConversationPinsController implements ConversationPins {
   /** Pins fetched because the loaded timeline lacks them. */
   private fetched = new Map<string, PinFetch>();
   private loading = new Set<string>();
+  /** Pins that changed while their request was on its way, so its answer may be too old. */
+  private outdated = new Set<string>();
   /** Pins waiting for a free fetch slot; `loading` already holds them. */
   private queued: string[] = [];
   /** A slot frees when its request settles, even after a release or room switch. */
@@ -116,6 +121,37 @@ export class ConversationPinsController implements ConversationPins {
     }
   };
 
+  // Not `RoomEvent.Timeline`: the SDK files a deletion or an edit of a message the room does
+  // not hold in no timeline, and applies it to no copy fetched apart from one.
+  private readonly onEvent = (event: MatrixEvent): void => {
+    if (event.getRoomId() !== this.key?.roomId) return;
+    const isEdit = event.isRelation(RelationType.Replace);
+    const changed = isEdit
+      ? event.getRelation()?.event_id
+      : event.isRedaction() &&
+        (event.getAssociatedId() ?? event.getContent()['redacts']);
+    if (!changed) return;
+    for (const id of this.pinnedEventIds()) {
+      const pin = this.fetched.get(id);
+      const copy = pin?.kind === 'loaded' ? pin.event : null;
+      // Any member can send an edit that names the message; only its sender's counts.
+      if (isEdit && copy && copy.getSender() !== event.getSender()) continue;
+      if (id === changed || copy?.replacingEvent()?.getId() === changed) {
+        this.fetchAgain(id);
+        this.fetched.delete(id);
+        this.scheduleResolve.schedule();
+      }
+    }
+  };
+  /** A deletion or an edit in the gap a replaced live timeline leaves is never reported. */
+  private readonly onReset = (
+    _room: Room | undefined,
+    timelineSet: EventTimelineSet,
+  ): void => {
+    if (timelineSet !== this.room?.getUnfilteredTimelineSet()) return;
+    for (const id of this.pinnedEventIds()) this.fetchAgain(id);
+  };
+
   constructor() {
     effect(() => {
       shieldChanges();
@@ -147,7 +183,9 @@ export class ConversationPinsController implements ConversationPins {
       });
     room.on(RoomStateEvent.Events, this.onStateEvent);
     room.on(RoomEvent.Timeline, this.onTimeline);
+    room.on(RoomEvent.TimelineReset, this.onReset);
     client.on(MatrixEventEvent.Decrypted, this.onDecrypted);
+    client.on(ClientEvent.Event, this.onEvent);
     try {
       this.readRoomState();
     } catch (error) {
@@ -158,7 +196,7 @@ export class ConversationPinsController implements ConversationPins {
 
   resources(): { listenerCount: number; retainedBytes: number } {
     return {
-      listenerCount: (this.room ? 2 : 0) + (this.client ? 1 : 0),
+      listenerCount: (this.room ? 3 : 0) + (this.client ? 2 : 0),
       retainedBytes:
         this.pinnedEventIds().length * 8 + this.pinnedMessages().length * 8,
     };
@@ -167,11 +205,14 @@ export class ConversationPinsController implements ConversationPins {
   release(): void {
     this.room?.off(RoomStateEvent.Events, this.onStateEvent);
     this.room?.off(RoomEvent.Timeline, this.onTimeline);
+    this.room?.off(RoomEvent.TimelineReset, this.onReset);
     this.client?.off(MatrixEventEvent.Decrypted, this.onDecrypted);
+    this.client?.off(ClientEvent.Event, this.onEvent);
     this.scheduleResolve.cancel();
     this.fetchToken = this.fetches.next();
     this.fetched = new Map();
     this.loading = new Set();
+    this.outdated = new Set();
     this.queued = [];
     this.key = null;
     this.room = null;
@@ -294,6 +335,7 @@ export class ConversationPinsController implements ConversationPins {
       this.fetchToken = this.fetches.next();
       this.fetched = new Map();
       this.loading = new Set();
+      this.outdated = new Set();
       this.queued = [];
     } else {
       this.retryFailedPins(0);
@@ -370,6 +412,12 @@ export class ConversationPinsController implements ConversationPins {
     });
   }
 
+  /** Replaces what was fetched, or is on its way, of a message that may have changed since. */
+  private fetchAgain(id: string): void {
+    if (this.loading.has(id)) this.outdated.add(id);
+    else if (this.fetched.has(id)) this.fetchPinned(id);
+  }
+
   /** Fetch (and decrypt) a pin the loaded timeline lacks; one request per pin list. */
   private fetchPinned(id: string): void {
     const client = this.client;
@@ -410,6 +458,10 @@ export class ConversationPinsController implements ConversationPins {
       }
       if (!this.fetches.isCurrent(token)) return;
       this.loading.delete(id);
+      if (this.outdated.delete(id)) {
+        this.fetchPinned(id);
+        return;
+      }
       this.fetched.set(id, result);
       this.scheduleResolve.schedule();
     })();
