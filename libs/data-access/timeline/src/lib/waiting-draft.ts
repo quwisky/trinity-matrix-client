@@ -31,13 +31,30 @@ export function holdUntilSettled(
   const txnId = echo.getTxnId();
   if (!txnId) return;
   drafts.holdWaiting(draftKey, txnId, held);
+  onceSettled(
+    echo,
+    () => drafts.releaseWaiting(draftKey, txnId),
+    () => {
+      if (echo.status === EventStatus.NOT_SENT) {
+        drafts.markWaiting(draftKey, txnId, isWaitingToSend(echo));
+      }
+    },
+  );
+}
+
+/** Call `settled` once the echo is on the server or cancelled, and `pending` at each status before. */
+export function onceSettled(
+  echo: MatrixEvent,
+  settled: () => void,
+  pending?: () => void,
+): void {
   const onStatus = (): void => {
-    if (echo.status === EventStatus.NOT_SENT) {
-      drafts.markWaiting(draftKey, txnId, isWaitingToSend(echo));
+    if (!SETTLED.has(echo.status)) {
+      pending?.();
+      return;
     }
-    if (!SETTLED.has(echo.status)) return;
     echo.off(MatrixEventEvent.Status, onStatus);
-    drafts.releaseWaiting(draftKey, txnId);
+    settled();
   };
   echo.on(MatrixEventEvent.Status, onStatus);
   onStatus();

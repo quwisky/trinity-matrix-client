@@ -233,7 +233,7 @@ describe('MediaPipeline', () => {
   });
 
   it('sends staged media to the exact thread root through the SDK thread overload', async () => {
-    const { pipeline, client } = setup();
+    const { pipeline, client, pendingEcho } = setup();
     const staged = pipeline.stage(
       new File([new Uint8Array([1, 2, 3, 4])], 'thread.png', {
         type: 'image/png',
@@ -241,6 +241,7 @@ describe('MediaPipeline', () => {
     );
     if (staged.kind !== 'staged') return;
 
+    const onEcho = vi.fn();
     const events = await firstValueFrom(
       pipeline
         .transfer({
@@ -248,6 +249,7 @@ describe('MediaPipeline', () => {
           threadRootId: '$thread-root',
           media: staged.media,
           caption: 'in thread',
+          onEcho,
         })
         .pipe(toArray()),
     );
@@ -262,6 +264,7 @@ describe('MediaPipeline', () => {
       }),
       'txn-1',
     );
+    expect(onEcho).toHaveBeenCalledExactlyOnceWith(pendingEcho);
   });
 
   it('rejects invalid staged input as a typed terminal outcome', () => {

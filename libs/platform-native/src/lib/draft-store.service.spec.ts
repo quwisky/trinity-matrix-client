@@ -630,6 +630,11 @@ describe('DraftStoreService', () => {
         expect(reloaded.get(key)).toBe('typed since\n\nfor @Alice');
         expect(reloaded.mentions(key)).toEqual([alice]);
         expect(reloaded.pendingMessages(key).size).toBe(0);
+
+        // Its file did not come back with it; said once, however many starts that takes.
+        const again = await reload();
+        expect(again.takeUnsentFile(key)).toBe(true);
+        expect(again.takeUnsentFile(key)).toBe(false);
       },
     );
 

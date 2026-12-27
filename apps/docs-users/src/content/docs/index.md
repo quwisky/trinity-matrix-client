@@ -644,6 +644,9 @@ are back online, also after you restart Trinity. After a restart, Trinity leaves
 **Retry** if it is more than a day old or if Trinity can't tell whether your server already has it.
 A thread reply goes back into the thread's message box instead.
 
+Files aren't kept. If you close Trinity or a thread before a file is out, the text you sent with it
+goes back into the message box, and Trinity tells you there to check whether the file was sent.
+
 ## Export a conversation to a file {#export-conversation}
 
 Open the ⋮ menu in a room's header and choose **Export conversation**. Choose which messages

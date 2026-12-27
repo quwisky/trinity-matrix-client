@@ -265,6 +265,7 @@ export class MediaPipeline {
           if (subscriber.closed) return;
           sendSubscription = defer(() => {
             if (cached.pendingEvent) {
+              request.onEcho?.(cached.pendingEvent);
               return resendAtEnd(client, cached.pendingEvent, room);
             }
             const attempt = request.threadRootId
@@ -279,7 +280,10 @@ export class MediaPipeline {
             // event if the request rejects: a retry must resend it because the Room
             // forbids adding another pending event with the same transaction id.
             cached.pendingEvent = room.findEventById(attemptEventId) ?? null;
-            if (cached.pendingEvent) cached.pendingCaption = requestCaption;
+            if (cached.pendingEvent) {
+              cached.pendingCaption = requestCaption;
+              request.onEcho?.(cached.pendingEvent);
+            }
             return attempt;
           }).subscribe({
             next: ({ event_id }) => {

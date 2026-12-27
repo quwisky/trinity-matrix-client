@@ -21,11 +21,13 @@ const WAITING = 'waiting:';
 const PENDING = 'pending:';
 /** Prefixes the draft key of the members picked for that draft, saved beside its text. */
 const MENTIONS = 'mentions:';
+/** Prefixes the draft key of a conversation left or reloaded before a file sent there went out. */
+const UNSENT_FILE = 'unsent-file:';
 /** `conversationDraftKey`'s prefix. */
 const CONVERSATION = 'conversation:';
 /** The `[account, room or thread root]` in a `conversationDraftKey` or `threadDraftKey`. */
 const KEY_PARTS =
-  /^(?:waiting:|pending:|mentions:)?(?:conversation|thread):(.+)$/;
+  /^(?:waiting:|pending:|mentions:|unsent-file:)?(?:conversation|thread):(.+)$/;
 /** A key that is a message id (`~` local echo, `$` event), not the txn id a resend can reuse. */
 const MESSAGE_ID = /^[~$]/;
 /** Prefixes a held caption's id: read as a {@link MESSAGE_ID}, it goes back into the draft. */
@@ -361,6 +363,19 @@ export class DraftStoreService implements OnDestroy {
     };
   }
 
+  /** Remember, over a reload too, that a file sent in a conversation may not have gone out. */
+  noteUnsentFile(key: string): void {
+    this.drafts.set(UNSENT_FILE + key, '1');
+    this.schedulePersist();
+  }
+
+  /** Whether {@link noteUnsentFile} was called for a conversation; true once. */
+  takeUnsentFile(key: string): boolean {
+    if (!this.drafts.delete(UNSENT_FILE + key)) return false;
+    this.schedulePersist();
+    return true;
+  }
+
   /** The messages held for a conversation by txn id, oldest first. */
   pendingMessages(key: string): ReadonlyMap<string, PendingMessage> {
     const pending = new Map<string, PendingMessage>();
@@ -480,6 +495,7 @@ export class DraftStoreService implements OnDestroy {
       let mentions = this.mentions(key);
       for (const [txnId, held] of parseRecord(value)) {
         const body = typeof held === 'string' ? held : held.body;
+        if (txnId.startsWith(CAPTION)) this.noteUnsentFile(key);
         if (key.startsWith(CONVERSATION) && !MESSAGE_ID.test(txnId)) {
           if (!pending.has(txnId)) pending.set(txnId, { body });
         } else if (!holdsText(draft, body)) {
