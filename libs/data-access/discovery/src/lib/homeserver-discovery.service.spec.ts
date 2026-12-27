@@ -78,6 +78,31 @@ describe('HomeserverDiscoveryService', () => {
     expect(result.baseUrl).toBe('https://example.org:8448');
   });
 
+  it('refuses a homeserver reached over plain http, and does not let the app reach it', async () => {
+    findClientConfig.mockResolvedValue(
+      homeserver(AutoDiscovery.FAIL_ERROR, 'http://hs.example'),
+    );
+
+    await expect(
+      firstValueFrom(
+        TestBed.inject(HomeserverDiscoveryService).discover('example.org'),
+      ),
+    ).rejects.toMatchObject({ messageKey: 'requestFailure.insecureServer' });
+    expect(allowOrigin).not.toHaveBeenCalledWith('http://hs.example');
+  });
+
+  it('accepts plain http to this device, for a server in development', async () => {
+    findClientConfig.mockResolvedValue(
+      homeserver(AutoDiscovery.SUCCESS, 'http://localhost:8008'),
+    );
+
+    await expect(
+      firstValueFrom(
+        TestBed.inject(HomeserverDiscoveryService).discover('localhost'),
+      ),
+    ).resolves.toMatchObject({ baseUrl: 'http://localhost:8008' });
+  });
+
   it('fails when the SDK cannot discover a homeserver', async () => {
     findClientConfig.mockResolvedValue(homeserver(AutoDiscovery.FAIL_PROMPT));
 

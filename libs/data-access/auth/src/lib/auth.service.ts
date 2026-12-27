@@ -56,6 +56,7 @@ import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port
 import { NewDeviceGuard, type NewDeviceCheck } from './new-device-guard';
 import type { AccountManagement, AccountServerApi } from './account-server-api';
 import {
+  hasSecureEndpoints,
   lacksAuthMetadata,
   offersNoOAuthSignIn,
   serverApi,
@@ -109,14 +110,16 @@ export class AuthService implements QrSignInCompletion {
 
   /**
    * Discover a homeserver's delegated OIDC (MSC2965) provider config, or `null` when it
-   * doesn't delegate authentication, which `getAuthMetadata()` reports by throwing. Errors
-   * when the homeserver did not answer, so that is not taken for "doesn't delegate".
+   * doesn't delegate authentication, which `getAuthMetadata()` reports by throwing, or names
+   * a provider address that isn't secure. Errors when the homeserver did not answer, so that
+   * is not taken for "doesn't delegate".
    */
   getDelegatedAuthConfig(
     baseUrl: string,
   ): Observable<ValidatedAuthMetadata | null> {
     return defer(() => from(createClient({ baseUrl }).getAuthMetadata())).pipe(
       requestDeadline(),
+      map((metadata) => (hasSecureEndpoints(metadata) ? metadata : null)),
       catchError((error: unknown) =>
         offersNoOAuthSignIn(error) ? of(null) : throwError(() => error),
       ),

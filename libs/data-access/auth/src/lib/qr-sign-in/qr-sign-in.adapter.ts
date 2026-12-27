@@ -14,10 +14,13 @@ import {
   MSC4108SignInWithQR,
   type RendezvousFailureListener,
 } from 'matrix-js-sdk/lib/rendezvous';
-import { preloadCryptoWasm } from '@trinity/util/matrix';
+import { isSecureAddress, preloadCryptoWasm } from '@trinity/util/matrix';
 import { Observable, firstValueFrom } from 'rxjs';
 import { verifyAccountServer } from '../account-establishment';
-import { offersNoOAuthSignIn } from '../account-server-api-lookup';
+import {
+  hasSecureEndpoints,
+  offersNoOAuthSignIn,
+} from '../account-server-api-lookup';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from '../homeserver-discovery.port';
 import {
   QR_LINK_IDENTITY_CHECK,
@@ -55,6 +58,9 @@ export class QrRendezvousFactory {
     const client = createClient({ baseUrl: homeserverUrl });
     try {
       const metadata = await client.getAuthMetadata();
+      if (!hasSecureEndpoints(metadata)) {
+        throw new Error('The sign-in provider is not reached over https.');
+      }
       let expires: string | null = null;
       // The SDK keeps the Expires header of the session-creating POST to itself.
       const fetchFn: typeof fetch = async (input, init) => {
@@ -342,7 +348,7 @@ export class QrSignInAdapter {
   /**
    * Same checks as the SDK's isSignInWithQRAvailable, except that an unreachable server
    * rejects instead of resolving false, so "unreachable" differs from "not supported". A server
-   * with no usable auth metadata (404, M_UNRECOGNIZED, invalid metadata) is "not supported".
+   * with no usable auth metadata (404, M_UNRECOGNIZED, invalid or insecure metadata) is "not supported".
    */
   async isAvailable(homeserverUrl: string): Promise<boolean> {
     const client = createClient({ baseUrl: homeserverUrl });
@@ -353,7 +359,7 @@ export class QrSignInAdapter {
           if (offersNoOAuthSignIn(error)) return null;
           throw error;
         });
-      if (!metadata) return false;
+      if (!metadata || !hasSecureEndpoints(metadata)) return false;
       if (
         !metadata.grant_types_supported.includes(
           OAuthGrantType.DeviceAuthorization,
@@ -378,7 +384,7 @@ function isClientRejection(error: unknown): boolean {
   );
 }
 
-/** Whether a peer-sent link opens on the account's OAuth issuer or device endpoint. */
+/** Whether a peer-sent link opens, over https, on the account's OAuth issuer or device endpoint. */
 async function onAccountServer(
   client: MatrixClient,
   uri: string,
@@ -387,6 +393,7 @@ async function onAccountServer(
   const origin = originOf(uri);
   return (
     origin !== null &&
+    isSecureAddress(uri) &&
     [metadata.issuer, metadata.device_authorization_endpoint].some(
       (url) => url !== undefined && originOf(url) === origin,
     )

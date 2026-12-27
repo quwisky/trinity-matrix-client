@@ -225,6 +225,24 @@ describe('AuthService', () => {
       ).toBeNull();
     });
 
+    it.each([
+      'authorization_endpoint',
+      'token_endpoint',
+      'registration_endpoint',
+      'revocation_endpoint',
+      'device_authorization_endpoint',
+    ])('resolves null when its %s uses plain http', async (endpoint) => {
+      const getAuthMetadata = vi.fn().mockResolvedValue({
+        ...AUTH_METADATA,
+        [endpoint]: 'http://op.example/x',
+      });
+      createClientMock.mockReturnValue({ getAuthMetadata } as never);
+
+      expect(
+        await firstValueFrom(auth.getDelegatedAuthConfig('https://hs')),
+      ).toBeNull();
+    });
+
     it('passes on a request that got no answer', async () => {
       const failure = new ConnectionError('offline');
       const getAuthMetadata = vi.fn().mockRejectedValue(failure);

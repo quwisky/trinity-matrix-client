@@ -1071,6 +1071,27 @@ describe('QrSignInService.linkByScanning', () => {
     expect(flows[0].shareSecrets).not.toHaveBeenCalled();
   });
 
+  it('never shows an approval link over plain http, even on the account server', async () => {
+    const link = 'http://auth/link?code=ABCD';
+    vi.mocked(existingClient.getAuthMetadata).mockResolvedValueOnce({
+      issuer: 'https://auth/',
+      device_authorization_endpoint: 'http://auth/device',
+    } as never);
+    const { service } = setup((flow) =>
+      flow.deviceAuthorizationGrant.mockResolvedValue({
+        verificationUri: link,
+      } as never),
+    );
+    const linking = service.linkByScanning(existingClient, qrBytes);
+    const run = record(linking.state$);
+    await settle();
+    linking.confirmCheckCode(true);
+    await settle();
+
+    expect(run.states.at(-1)).toEqual({ kind: 'failed', reason: 'insecure' });
+    expect(run.kinds()).not.toContain('approve-in-browser');
+  });
+
   it.each([
     ['another origin', 'https://other.example/link?code=ABCD'],
     ['a look-alike host', 'https://auth.other.example/link'],

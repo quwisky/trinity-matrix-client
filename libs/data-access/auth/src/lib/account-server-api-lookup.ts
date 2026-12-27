@@ -1,5 +1,11 @@
-import { HTTPError, MatrixError, createClient } from 'matrix-js-sdk';
+import {
+  HTTPError,
+  MatrixError,
+  createClient,
+  type ValidatedAuthMetadata,
+} from 'matrix-js-sdk';
 import { Observable, catchError, defer, from, map, of } from 'rxjs';
+import { isSecureAddress } from '@trinity/util/matrix';
 import type { AccountServerApi } from './account-server-api';
 
 /**
@@ -29,6 +35,17 @@ export function offersNoOAuthSignIn(err: unknown): boolean {
     lacksAuthMetadata(err) ||
     (err instanceof Error && err.message === INVALID_AUTH_METADATA)
   );
+}
+
+/** Whether every provider address a sign-in opens or sends codes and tokens to is secure. */
+export function hasSecureEndpoints(metadata: ValidatedAuthMetadata): boolean {
+  return [
+    metadata.authorization_endpoint,
+    metadata.token_endpoint,
+    metadata.registration_endpoint,
+    metadata.revocation_endpoint,
+    metadata.device_authorization_endpoint,
+  ].every((url) => url === undefined || isSecureAddress(url));
 }
 
 /**
