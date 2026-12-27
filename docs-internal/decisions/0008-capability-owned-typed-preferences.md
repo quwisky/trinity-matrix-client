@@ -59,8 +59,8 @@ defaults, migration rules, or capability policy. The Appearance journey consumes
 application model and the select editor metadata carried by each descriptor. A user command keeps
 the committed value rendered until its write completes; failure leaves that value in place and
 offers Retry beside only the initiating control. Partial hydration produces one screen warning,
-and recovery resets only failed axes through their descriptor defaults while preserving the other
-five. Application Runtime hydrates the aggregate before Workspace routing and owns one cold
+and recovery reads only the failed axes again, writing a descriptor default only over a value that
+is still rejected, while preserving the other five. Application Runtime hydrates the aggregate before Workspace routing and owns one cold
 Appearance effect subscription for the whole application session; the routed screen owns only
 user commands and failed-axis recovery.
 

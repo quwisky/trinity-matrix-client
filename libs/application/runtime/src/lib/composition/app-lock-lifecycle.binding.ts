@@ -32,6 +32,7 @@ import {
   finalize,
   fromEvent,
   ignoreElements,
+  interval,
   map,
   merge,
   mergeMap,
@@ -72,6 +73,9 @@ const SYSTEM_UI_CLOSED_GRACE_MS = DESKTOP_IMMEDIATE_GRACE_MS;
 /** Extra time away allowed with Trinity's own system UI open, so a slow picker never locks but a forgotten one does. */
 const SYSTEM_UI_AWAY_ALLOWANCE_MS = 5 * 60_000;
 
+/** How often a desktop window's focus is read, for the changes no event reports. */
+const FOCUS_CHECK_MS = 1_000;
+
 /**
  * App lock's part of the shell: the away timer over the host lifecycle and, on desktop,
  * window focus; the shell's lock requests; the state and accelerator the shell shows; the
@@ -94,6 +98,10 @@ export class AppLockLifecycleBinding {
   private readonly now = inject(APP_LOCK_CLOCK);
   private readonly window = inject(DOCUMENT).defaultView;
   private readonly visitEvents = new Subject<'front' | 'away'>();
+  /** Desktop: the last moment the window is known to have had focus. */
+  private focusSeenAt = this.now();
+  /** Desktop: whether the window had focus when last read; each read replaces it, so no change is missed. */
+  private focused = false;
 
   /**
    * The app left the front (`away`) or came back to it (`front`), told after the away timer
@@ -220,11 +228,35 @@ export class AppLockLifecycleBinding {
     if (this.surface !== 'desktop' || !this.window) return lifecycle;
     // Focus also counts as back: some restores (a minimised maximised window on Windows)
     // emit neither show nor restore, and the window must not lock in front of the person.
-    return merge(
-      lifecycle,
-      fromEvent(this.window, 'blur').pipe(map(() => 'away' as const)),
-      fromEvent(this.window, 'focus').pipe(map(() => 'back' as const)),
-    );
+    return merge(lifecycle, this.windowFocus(this.window));
+  }
+
+  /**
+   * Whether the person is in this window. Chromium also blurs the top window when focus moves
+   * into a call or widget frame, and then tells it nothing as the person leaves the app and
+   * comes back. `document.hasFocus()` covers its frames and a frame can't influence it, so it
+   * decides, read on each event and every {@link FOCUS_CHECK_MS}.
+   */
+  private windowFocus(window: Window): Observable<'away' | 'back'> {
+    return defer(() => {
+      this.focused = window.document.hasFocus();
+      return merge(
+        fromEvent(window, 'blur'),
+        fromEvent(window, 'focus'),
+        interval(FOCUS_CHECK_MS).pipe(map(() => null)),
+      ).pipe(
+        filter((event) => {
+          const wasFocused = this.focused;
+          this.focused = window.document.hasFocus();
+          // A blur event means focus was here until now, whether or not a frame took it.
+          if (this.focused || event?.type === 'blur') {
+            this.focusSeenAt = this.now();
+          }
+          return this.focused !== wasFocused || event?.type === 'focus';
+        }),
+        map(() => (this.focused ? 'back' : 'away')),
+      );
+    });
   }
 
   private awayTimer(): Observable<never> {
@@ -243,13 +275,13 @@ export class AppLockLifecycleBinding {
         pending?.unsubscribe();
         pending = undefined;
       };
-      const begin = (floorMs: number): void => {
+      const begin = (floorMs: number, since = this.now()): void => {
         if (period || this.appLock.status() !== 'unlocked') return;
         if (this.systemUi.active()) {
-          systemUiAwaySince ??= this.now();
+          systemUiAwaySince ??= since;
           return;
         }
-        period = { since: this.now(), floorMs };
+        period = { since, floorMs };
         const wait = this.remainingMs(period);
         if (wait <= 0) {
           stop();
@@ -278,6 +310,12 @@ export class AppLockLifecycleBinding {
         ) {
           this.appLock.lockNow();
         }
+        if (away) {
+          begin(
+            ended?.floorMs ?? 0,
+            ended?.since ?? systemUiSince ?? this.focusSeenAt,
+          );
+        }
         reveal?.unsubscribe();
         reveal = undefined;
         // The shell holds a window only while App lock is on and only after hiding it, so a
@@ -304,11 +342,14 @@ export class AppLockLifecycleBinding {
               return;
             case 'away':
               away = true;
-              begin(0);
+              begin(0, this.focusSeenAt);
               this.visitEvents.next('away');
               return;
             case 'shown':
-              away = false;
+              // A desktop window shown again without the focus is still not in use.
+              this.focused = !!this.window?.document.hasFocus();
+              if (this.focused) this.focusSeenAt = this.now();
+              away = this.surface === 'desktop' && !this.focused;
               back(true);
               this.visitEvents.next('front');
               return;

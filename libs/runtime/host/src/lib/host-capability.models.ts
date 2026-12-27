@@ -266,11 +266,11 @@ export interface HostLockState {
   readonly accelerator: string | null;
 }
 
-/** The desktop shell's part of App lock. Only Electron implements it. */
+/** The shell's part of App lock. Phones only hold the screen on return; they never request a lock. */
 export interface HostLockIntegrationOperation {
   readonly requests: Observable<HostLockRequest>;
   setState(state: HostLockState): Observable<HostOperationOutcome>;
-  /** The cover has painted; a window held hidden for it may be shown. */
+  /** The cover has painted; a window held hidden, or a phone's screen held covered, may be shown. */
   coverPainted(): Observable<HostOperationOutcome>;
 }
 
@@ -289,8 +289,9 @@ export interface HostScreenPrivacyOperation {
   set(enabled: boolean): Observable<HostOperationOutcome>;
   /**
    * Dismiss native UI Trinity presented over the web view, best effort: on iOS the share sheet,
-   * browser sheet, camera or photo picker; on Android an open Custom Tab, which Android 10 and
-   * later refuse to close while Trinity is in the background.
+   * browser sheet or camera, but not the photo gallery, which shows nothing of Trinity's; on
+   * Android an open Custom Tab, which Android 10 and later refuse to close while Trinity is in
+   * the background.
    */
   dismissPresented(): Observable<HostOperationOutcome>;
 }

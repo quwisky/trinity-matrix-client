@@ -22,9 +22,84 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "verifyPin", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearPin", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dismissPresented", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setReturnHold", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "releaseReturnHold", returnType: CAPPluginReturnPromise),
     ]
     private let verifier = PinVerifier(store: KeychainPinStore())
     private let work = DispatchQueue(label: "dev.trinityproject.trinity.app-lock.plugin", qos: .userInitiated)
+
+    /// Long enough for a slow page to lock and paint; past it the app must not stay covered.
+    private static let returnHoldSeconds = 3.0
+    // Main thread only.
+    private var holdEnabled = false
+    // applicationState still reads .background around willEnterForeground.
+    private var inBackground = false
+    private var hold: ReturnHold?
+    private var holdTimeout: DispatchWorkItem?
+
+    override public func load() {
+        let center = NotificationCenter.default
+        center.addObserver(
+            self, selector: #selector(didEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(
+            self, selector: #selector(willEnterForeground),
+            name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    /// The web view keeps its last frame while suspended and shows it on return, before the page
+    /// can lock. A plain view put over it now is in the first frame back; the page releases it.
+    @objc private func didEnterBackground() {
+        inBackground = true
+        holdTimeout?.cancel()
+        guard holdEnabled, hold == nil, let webView else { return }
+        let view = ReturnHold(frame: webView.bounds)
+        view.windowChanged = { [weak self] in self?.startHoldTimeout() }
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground
+        // Keeps VoiceOver out of what it covers.
+        view.accessibilityViewIsModal = true
+        hold = view
+        webView.addSubview(view)
+    }
+
+    @objc private func willEnterForeground() {
+        inBackground = false
+        startHoldTimeout()
+    }
+
+    /// A page that crashed won't release the hold. The full-screen photo gallery takes the web
+    /// view out of the window, where the page doesn't paint, so a full period runs from its return.
+    private func startHoldTimeout() {
+        holdTimeout?.cancel()
+        guard !inBackground, hold?.window != nil else { return }
+        let timeout = DispatchWorkItem { [weak self] in self?.removeHold() }
+        holdTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.returnHoldSeconds, execute: timeout)
+    }
+
+    @objc func setReturnHold(_ call: CAPPluginCall) {
+        let enabled = call.getBool("enabled") ?? false
+        DispatchQueue.main.async {
+            self.holdEnabled = enabled
+            if !enabled { self.removeHold() }
+            call.resolve()
+        }
+    }
+
+    /// Ignored in the background: that release belongs to an earlier return.
+    @objc func releaseReturnHold(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if !self.inBackground { self.removeHold() }
+            call.resolve()
+        }
+    }
+
+    private func removeHold() {
+        holdTimeout?.cancel()
+        hold?.removeFromSuperview()
+        hold = nil
+    }
 
     @objc func pinStatus(_ call: CAPPluginCall) {
         work.async {
@@ -84,6 +159,11 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Locking: native UI Trinity presented over the web view (share sheet, browser sheet,
     /// camera) is not under the web lock screen, so take it down. Always resolves.
     ///
+    /// The photo gallery stays up: it shows the device's photos and nothing of Trinity's, and
+    /// @capacitor/camera offers no way to close it from outside. Dismissed behind its back, it
+    /// would never answer its call and would present the next gallery on the one that is gone.
+    /// Closing it leads to the lock screen.
+    ///
     /// While Trinity is inactive, @capacitor/privacy-screen's app-switcher cover sits on top of
     /// the presented stack. Dismissing the stack takes the cover with it, so it goes back up at
     /// once if Trinity is still inactive; that plugin still holds it and takes it down on
@@ -96,20 +176,22 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
     /// `browserFinished`. That dismissal is a no-op here only because the presented stack is
     /// already gone, so the call must stay before the cover is presented again; after it, the
     /// handler would take the cover down and leave the app-switcher snapshot uncovered.
+    ///
+    /// The camera's delegate likewise hears `imagePickerControllerDidCancel`, as after Cancel:
+    /// @capacitor/camera then rejects its call as cancelled and can open again.
     @objc func dismissPresented(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let root = self.bridge?.viewController,
-                  let presented = root.presentedViewController else {
+                  let presented = root.presentedViewController,
+                  !Self.isPhotoGallery(presented) else {
                 call.resolve()
                 return
             }
+            var stack = [presented]
             var top = presented
-            var browserSheets = [presented].compactMap { $0 as? SFSafariViewController }
             while let next = top.presentedViewController {
+                stack.append(next)
                 top = next
-                if let sheet = next as? SFSafariViewController {
-                    browserSheets.append(sheet)
-                }
             }
             let cover = Self.isPrivacyCover(top) ? top : nil
             if cover === presented {
@@ -117,9 +199,7 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             root.dismiss(animated: false) {
-                for sheet in browserSheets {
-                    sheet.delegate?.safariViewControllerDidFinish?(sheet)
-                }
+                stack.forEach(Self.tellDismissed)
                 // Only while still inactive: once didBecomeActive has run, that plugin has let go
                 // of the cover, and putting it back would leave it over a running Trinity.
                 guard let cover, root.presentedViewController == nil,
@@ -132,9 +212,34 @@ public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    private static func tellDismissed(_ controller: UIViewController) {
+        if let sheet = controller as? SFSafariViewController {
+            sheet.delegate?.safariViewControllerDidFinish?(sheet)
+        } else if let camera = controller as? UIImagePickerController {
+            camera.delegate?.imagePickerControllerDidCancel?(camera)
+        }
+    }
+
+    /// @capacitor/camera's gallery: a plain full-screen navigation controller around its own
+    /// photo grid. The camera is a subclass, so it doesn't match.
+    private static func isPhotoGallery(_ controller: UIViewController) -> Bool {
+        type(of: controller) == UINavigationController.self
+            && controller.modalPresentationStyle == .fullScreen
+    }
+
     /// The privacy screen plugin's cover: a plain full-screen controller it presents itself.
     private static func isPrivacyCover(_ controller: UIViewController) -> Bool {
         type(of: controller) == UIViewController.self
             && controller.modalPresentationStyle == .overFullScreen
+    }
+}
+
+/// Says when it enters or leaves the window along with the web view it covers.
+private final class ReturnHold: UIView {
+    var windowChanged: (() -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        windowChanged?()
     }
 }

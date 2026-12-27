@@ -5,6 +5,7 @@ import {
   type EnvironmentProviders,
 } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
+import { APP_LOCK_PLUGIN_NAME } from '@trinity/capacitor-app-lock';
 import {
   HOST_BADGE_OPERATION,
   HOST_CAPABILITY_NEGOTIATOR,
@@ -224,6 +225,7 @@ function capacitorSupportedOperations(
   platform: string,
   notificationPresentation: HostCapabilitySupport,
   screenPrivacy: boolean,
+  returnHold: boolean,
 ): readonly (keyof HostCapabilityManifest['operations'])[] {
   return [
     'authentication-handoff',
@@ -235,6 +237,7 @@ function capacitorSupportedOperations(
     'lifecycle',
     'user-presence',
     ...(screenPrivacy ? (['screen-privacy'] as const) : []),
+    ...(returnHold ? (['lock-integration'] as const) : []),
     ...(notificationPresentation.kind === 'supported'
       ? (['notification-presentation'] as const)
       : []),
@@ -324,6 +327,7 @@ export class CapacitorHostCapabilityAdapter implements HostAdapter {
             Capacitor.getPlatform(),
             notificationPresentation,
             Capacitor.isPluginAvailable(PRIVACY_SCREEN_PLUGIN),
+            Capacitor.isPluginAvailable(APP_LOCK_PLUGIN_NAME),
           ),
           'not-supported',
         ),

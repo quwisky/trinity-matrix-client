@@ -300,8 +300,10 @@ describe('AppearanceSettingsComponent', () => {
       container.querySelectorAll('[data-testid=appearance-hydration-warning]'),
     ).toHaveLength(1);
     expect(
-      container.querySelector('[data-testid=appearance-hydration-recover]'),
-    ).not.toBeNull();
+      container
+        .querySelector('[data-testid=appearance-hydration-recover]')
+        ?.textContent?.trim(),
+    ).toBe('Try again');
   });
 
   it('gives every enumerated control an accessible name via aria-labelledby', async () => {

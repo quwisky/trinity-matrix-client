@@ -6,7 +6,17 @@ import {
   type Signal,
   type WritableSignal,
 } from '@angular/core';
-import { Observable, concatMap, defer, from, map, of, toArray } from 'rxjs';
+import {
+  Observable,
+  concatMap,
+  defer,
+  finalize,
+  from,
+  map,
+  of,
+  switchMap,
+  toArray,
+} from 'rxjs';
 import {
   PreferenceCatalogService,
   assertPreferenceDescriptor,
@@ -52,6 +62,11 @@ export class PreferenceStoreService {
     optional: true,
   });
   private readonly cells = new Map<string, PreferenceCell>();
+  /** The latest choice being saved for each cell, which a retry must not write over. */
+  private readonly saving = new Map<
+    PreferenceCell,
+    { readonly value: PreferenceValue }
+  >();
   private readonly cellOwners = new Map<
     string,
     {
@@ -160,7 +175,10 @@ export class PreferenceStoreService {
     });
   }
 
-  /** Reset only failed hydration cells through their descriptors' declared defaults. */
+  /**
+   * Read only the failed preferences again. A default is written only over a stored value that
+   * is still rejected: one that could not be read may be the opposite of the default.
+   */
   recoverHydration(
     context: PreferenceContext,
     failures: readonly PreferenceFailure[],
@@ -179,19 +197,12 @@ export class PreferenceStoreService {
           if (!descriptor || descriptor.scope !== context.kind) {
             return of(failure);
           }
-          return this.setPreference(
-            descriptor,
-            context,
-            descriptor.defaultValue,
-          ).pipe(
-            map((outcome): PreferenceFailure | null =>
-              outcome.kind === 'completed'
-                ? null
-                : {
-                    preferenceId: descriptor.id,
-                    recovery: outcome.recovery,
-                    diagnostic: outcome.diagnostic,
-                  },
+          return this.hydrateOne(descriptor, context).pipe(
+            switchMap((unread) =>
+              unread?.recovery === 'reset-preference' &&
+              !this.saving.has(this.cell(descriptor, context))
+                ? this.save(descriptor, context, descriptor.defaultValue)
+                : of(unread),
             ),
           );
         }),
@@ -199,6 +210,24 @@ export class PreferenceStoreService {
         map(preferenceHydrationOutcome),
       );
     });
+  }
+
+  private save(
+    descriptor: PreferenceDescriptor<PreferenceValue>,
+    context: PreferenceContext,
+    value: PreferenceValue,
+  ): Observable<PreferenceFailure | null> {
+    return this.setPreference(descriptor, context, value).pipe(
+      map((outcome) =>
+        outcome.kind === 'completed'
+          ? null
+          : {
+              preferenceId: descriptor.id,
+              recovery: outcome.recovery,
+              diagnostic: outcome.diagnostic,
+            },
+      ),
+    );
   }
 
   set(
@@ -246,6 +275,9 @@ export class PreferenceStoreService {
         );
       }
       const request = preferenceStorageRequest(descriptor, context);
+      const cell = this.cell(descriptor, context);
+      const choice = { value: validation.value };
+      this.saving.set(cell, choice);
       return writePreferenceStorage(this.adapter, {
         ...request,
         payload: encodeStoredPreference(
@@ -255,13 +287,16 @@ export class PreferenceStoreService {
       }).pipe(
         map((outcome) => {
           if (outcome.kind === 'completed') {
-            this.cell(descriptor, context).set({
+            cell.set({
               kind: 'ready',
               value: validation.value,
             });
             return { kind: 'completed' } as const;
           }
           return preferenceStorageCommandFailure(outcome);
+        }),
+        finalize(() => {
+          if (this.saving.get(cell) === choice) this.saving.delete(cell);
         }),
       );
     });
@@ -418,10 +453,22 @@ export class PreferenceStoreService {
       cell.set(preferenceFailureState(descriptor.defaultValue, failure));
       return of(failure);
     }
+    const before = cell();
     return hydratePreference(this.adapter, descriptor, context).pipe(
-      map((result) => {
+      switchMap((result) => {
+        const current = cell();
+        // A ready value was read or saved this session: a failed read says nothing against it.
+        if (current.kind === 'ready' && result.failure) return of(null);
+        // Saved during this read, which may have written an older value back while migrating it.
+        if (current.kind === 'ready' && current !== before) {
+          return this.save(
+            descriptor,
+            context,
+            (this.saving.get(cell) ?? current).value,
+          );
+        }
         cell.set(result.state);
-        return result.failure;
+        return of(result.failure);
       }),
     );
   }

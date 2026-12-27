@@ -17,6 +17,8 @@ android {
 
 dependencies {
     implementation project(':capacitor-android')
+    // The class of Plugin.getActivity(), which :capacitor-android doesn't pass on.
+    implementation "androidx.appcompat:appcompat:${rootProject.ext.androidxAppCompatVersion}"
     testImplementation "junit:junit:${rootProject.ext.junitVersion}"
     // org.json is an Android framework API; JVM unit tests need a real implementation.
     testImplementation "org.json:json:${rootProject.ext.orgJsonVersion}"

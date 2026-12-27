@@ -747,8 +747,7 @@
   },
   "appearance": {
     "hydration": {
-      "warning": "One Appearance preference could not be restored. The other choices are unchanged.",
-      "recover": "Restore affected defaults"
+      "warning": "One Appearance preference could not be restored. The other choices are unchanged."
     },
     "saveFailed": "This choice could not be saved.",
     "tryAgain": "Try again",

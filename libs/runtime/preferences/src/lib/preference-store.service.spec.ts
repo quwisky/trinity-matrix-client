@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom, of } from 'rxjs';
+import { Subject, firstValueFrom, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PreferenceCatalogService,
@@ -15,8 +15,10 @@ import {
 import {
   PREFERENCE_STORAGE_ADAPTER,
   type PreferenceStorageAdapter,
+  type PreferenceStorageReadOutcome,
   type PreferenceStorageRemoveRequest,
   type PreferenceStorageRequest,
+  type PreferenceStorageWriteOutcome,
 } from './preference-storage';
 import { PreferenceStoreService } from './preference-store.service';
 
@@ -333,6 +335,226 @@ describe('PreferenceStoreService', () => {
     expect(recovery).toEqual({ kind: 'ready', hydrated: 1 });
     expect(store.value(first.id, { kind: 'installation' })()).toBe(false);
     expect(store.value(second.id, { kind: 'installation' })()).toBe(true);
+  });
+
+  /** A store that keeps what is written, and can be made unreadable. */
+  function storedFlag(payload: string) {
+    const stored = new Map([['test.flag', payload]]);
+    const storage = { readable: false };
+    const write = vi.fn(
+      ({ key, payload }: { key: string; payload: string }) => {
+        stored.set(key, payload);
+        return of({ kind: 'completed' } as const);
+      },
+    );
+    const descriptor = booleanPreference();
+    const store = setup([descriptor], {
+      read: ({ key }) => {
+        const found = stored.get(key);
+        if (!storage.readable) {
+          return of({
+            kind: 'unavailable',
+            diagnostic: { code: 'storage-down' },
+          });
+        }
+        return of(
+          found === undefined
+            ? { kind: 'missing' }
+            : { kind: 'found', payload: found },
+        );
+      },
+      write,
+    });
+    const context = { kind: 'installation' } as const;
+    const hydrate = async () => {
+      const outcome = await firstValueFrom(store.hydrate(context));
+      if (outcome.kind !== 'partial') {
+        throw new Error('Expected partial hydration.');
+      }
+      return outcome.failures;
+    };
+    return {
+      storage,
+      stored,
+      write,
+      hydrate,
+      set: (value: boolean) =>
+        firstValueFrom(store.set(descriptor.id, context, value)),
+      recover: (failures: Awaited<ReturnType<typeof hydrate>>) =>
+        firstValueFrom(store.recoverHydration(context, failures)),
+      value: store.value(descriptor.id, context),
+    };
+  }
+
+  it('reads a value again on recovery when storage could not be read, and writes nothing', async () => {
+    const flag = storedFlag('{"version":1,"value":false}');
+    const failures = await flag.hydrate();
+    expect(flag.value()).toBe(true);
+
+    const stillDown = await flag.recover(failures);
+    expect(stillDown).toMatchObject({ kind: 'partial', failures });
+
+    flag.storage.readable = true;
+    await expect(flag.recover(failures)).resolves.toEqual({
+      kind: 'ready',
+      hydrated: 1,
+    });
+
+    expect(flag.value()).toBe(false);
+    expect(flag.write).not.toHaveBeenCalled();
+  });
+
+  it('keeps a choice made after a rejected value when the recovery comes later', async () => {
+    const flag = storedFlag('{"version":1,"value":"bad"}');
+    flag.storage.readable = true;
+    const failures = await flag.hydrate();
+    await flag.set(false);
+
+    await expect(flag.recover(failures)).resolves.toEqual({
+      kind: 'ready',
+      hydrated: 1,
+    });
+
+    expect(flag.value()).toBe(false);
+    expect(flag.stored.get('test.flag')).toBe('{"version":1,"value":false}');
+  });
+
+  it('keeps a choice made after a failed read when the retry cannot read either', async () => {
+    const flag = storedFlag('{"version":1,"value":true}');
+    const failures = await flag.hydrate();
+    await flag.set(false);
+
+    await expect(flag.recover(failures)).resolves.toEqual({
+      kind: 'ready',
+      hydrated: 1,
+    });
+
+    expect(flag.value()).toBe(false);
+    expect(flag.stored.get('test.flag')).toBe('{"version":1,"value":false}');
+  });
+
+  /** A retry whose read and the person's write answer when the test says so. */
+  function slowRetry() {
+    const reads: Subject<PreferenceStorageReadOutcome>[] = [];
+    const writes: {
+      payload: string;
+      done: () => void;
+      fail: () => void;
+    }[] = [];
+    const descriptor = booleanPreference();
+    const store = setup([descriptor], {
+      read: () => {
+        const answer = new Subject<PreferenceStorageReadOutcome>();
+        reads.push(answer);
+        return answer;
+      },
+      write: ({ payload }) => {
+        const answer = new Subject<PreferenceStorageWriteOutcome>();
+        writes.push({
+          payload,
+          done: () => {
+            answer.next({ kind: 'completed' });
+            answer.complete();
+          },
+          fail: () => {
+            answer.next({
+              kind: 'unavailable',
+              diagnostic: { code: 'storage-down' },
+            });
+            answer.complete();
+          },
+        });
+        return answer;
+      },
+    });
+    const context = { kind: 'installation' } as const;
+    const answerRead = (
+      index: number,
+      answer: PreferenceStorageReadOutcome,
+    ) => {
+      reads[index].next(answer);
+      reads[index].complete();
+    };
+    store.hydrate(context).subscribe();
+    answerRead(0, {
+      kind: 'unavailable',
+      diagnostic: { code: 'storage-down' },
+    });
+    store
+      .recoverHydration(context, [
+        {
+          preferenceId: descriptor.id,
+          recovery: 'retry-storage',
+          diagnostic: { code: 'preference-storage-read-failed' },
+        },
+      ])
+      .subscribe();
+    const choose = (value: boolean) =>
+      store.set(descriptor.id, context, value).subscribe();
+    choose(false);
+    return {
+      choose,
+      answerRetry: (payload: string) =>
+        answerRead(1, { kind: 'found', payload }),
+      writes,
+      value: store.value(descriptor.id, context),
+    };
+  }
+
+  it.each([
+    ['an older saved value', '{"version":1,"value":true}'],
+    ['a rejected value', '{"version":1,"value":"bad"}'],
+  ])('keeps a choice made while the retry was reading %s', (_name, payload) => {
+    const retry = slowRetry();
+    retry.writes[0].done();
+    retry.answerRetry(payload);
+    retry.writes.slice(1).forEach((write) => write.done());
+
+    expect(retry.value()).toBe(false);
+    expect(retry.writes.at(-1)?.payload).toBe('{"version":1,"value":false}');
+  });
+
+  it('writes no default over a choice that is still being saved', () => {
+    const retry = slowRetry();
+    retry.answerRetry('{"version":1,"value":"bad"}');
+    retry.writes.forEach((write) => write.done());
+
+    expect(retry.value()).toBe(false);
+    expect(retry.writes).toHaveLength(1);
+  });
+
+  it('saves the latest of two choices again, not the one saved first', () => {
+    const retry = slowRetry();
+    retry.choose(true);
+    retry.writes[0].done();
+    retry.answerRetry('{"version":1,"value":false}');
+    retry.writes[1].done();
+    retry.writes[2].done();
+
+    expect(retry.value()).toBe(true);
+    expect(retry.writes.at(-1)?.payload).toBe('{"version":1,"value":true}');
+  });
+
+  it('writes no default over the latest of two choices when saving the first failed', () => {
+    const retry = slowRetry();
+    retry.choose(true);
+    retry.writes[0].fail();
+    retry.answerRetry('{"version":1,"value":"bad"}');
+
+    expect(retry.writes).toHaveLength(2);
+    retry.writes[1].done();
+    expect(retry.value()).toBe(true);
+  });
+
+  it('saves a choice again when the retry migrated an older value over it', () => {
+    const retry = slowRetry();
+    retry.answerRetry('{"version":0,"value":true}');
+    retry.writes[0].done();
+    retry.writes[1].done();
+    retry.writes[2]?.done();
+
+    expect(retry.value()).toBe(false);
+    expect(retry.writes.at(-1)?.payload).toBe('{"version":1,"value":false}');
   });
 
   it('keeps the current value and emits secret-safe recovery on persistence failure', async () => {

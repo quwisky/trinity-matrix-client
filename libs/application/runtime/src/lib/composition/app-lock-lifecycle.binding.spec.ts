@@ -95,6 +95,20 @@ function openFileChooser(): HTMLInputElement {
   return input;
 }
 
+/** The window gains or loses focus as Chromium reports it: the document's state, then the event. */
+function setWindowFocus(focused: boolean): void {
+  vi.mocked(document.hasFocus).mockReturnValue(focused);
+  window.dispatchEvent(new Event(focused ? 'focus' : 'blur'));
+}
+
+/**
+ * Focus moves into a call or widget frame: the top window is blurred while its document keeps
+ * focus. From then on the frame, not this window, hears the person leave and come back.
+ */
+function moveFocusIntoFrame(): void {
+  window.dispatchEvent(new Event('blur'));
+}
+
 type LifecycleEvent = { readonly kind: 'active' | 'background' };
 
 let lifetime: Subscription | undefined;
@@ -213,7 +227,10 @@ function recordVisits(label: (visit: string) => string = (visit) => visit) {
 }
 
 describe('AppLockLifecycleBinding', () => {
-  beforeEach(() => vi.useFakeTimers(TIMERS_AND_DATE));
+  beforeEach(() => {
+    vi.useFakeTimers(TIMERS_AND_DATE);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  });
   afterEach(() => {
     lifetime?.unsubscribe();
     native.platform = false;
@@ -263,20 +280,123 @@ describe('AppLockLifecycleBinding', () => {
       desktop: true,
       lockAfter: 'immediately',
     });
-    window.dispatchEvent(new Event('blur'));
+    setWindowFocus(false);
     advance(9_999);
     expect(lockNow).not.toHaveBeenCalled();
-    window.dispatchEvent(new Event('focus'));
+    setWindowFocus(true);
     advance(10_000);
     expect(lockNow).not.toHaveBeenCalled();
-    window.dispatchEvent(new Event('blur'));
+    setWindowFocus(false);
     advance(10_000);
     expect(lockNow).toHaveBeenCalledOnce();
   });
 
+  describe('with focus inside a call or widget frame', () => {
+    function inFrame(lockAfter: string) {
+      const app = setup({ desktop: true, lockAfter });
+      const pass = (seconds: number) => {
+        for (let second = 0; second < seconds; second += 1) app.advance(1_000);
+      };
+      const { seen, visits } = recordVisits();
+      moveFocusIntoFrame();
+      return { ...app, pass, seen, visits };
+    }
+
+    it('does not lock while the person uses the frame', () => {
+      const { lockNow, pass, seen, visits } = inFrame('immediately');
+      pass(120);
+      expect(lockNow).not.toHaveBeenCalled();
+      expect(seen).toEqual([]);
+      visits.unsubscribe();
+    });
+
+    it('locks no later than the chosen time after the person leaves from the frame', () => {
+      const { lockNow, pass, seen, visits } = inFrame('1m');
+      pass(30);
+      // No event reaches the top window.
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      pass(59);
+      expect(seen).toEqual(['away']);
+      expect(lockNow).not.toHaveBeenCalled();
+      pass(1);
+      expect(lockNow).toHaveBeenCalledOnce();
+      visits.unsubscribe();
+    });
+
+    it('stays unlocked when the person comes back into the frame in time', () => {
+      const { lockNow, pass, seen, visits } = inFrame('1m');
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      pass(30);
+      vi.mocked(document.hasFocus).mockReturnValue(true);
+      pass(120);
+      expect(seen).toEqual(['away', 'front']);
+      expect(lockNow).not.toHaveBeenCalled();
+      visits.unsubscribe();
+    });
+
+    it('locks when the person leaves within a second of restoring the window', () => {
+      const { lifecycle, lockNow, pass, visits } = inFrame('immediately');
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      lifecycle.next({ kind: 'background' });
+      pass(3);
+      // Focus goes straight back into the frame, so no event reaches the top window.
+      vi.mocked(document.hasFocus).mockReturnValue(true);
+      lifecycle.next({ kind: 'active' });
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      pass(11);
+      expect(lockNow).toHaveBeenCalledOnce();
+      visits.unsubscribe();
+    });
+
+    it('stays unlocked when the frame gets the focus back just after a quick restore', () => {
+      const { lifecycle, lockNow, pass, visits } = inFrame('immediately');
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      lifecycle.next({ kind: 'background' });
+      lifecycle.next({ kind: 'active' });
+      vi.mocked(document.hasFocus).mockReturnValue(true);
+      pass(120);
+      expect(lockNow).not.toHaveBeenCalled();
+      visits.unsubscribe();
+    });
+
+    it('locks when the window is minimised with focus in the frame', () => {
+      const { lifecycle, lockNow, pass, visits } = inFrame('immediately');
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      lifecycle.next({ kind: 'background' });
+      pass(10);
+      expect(lockNow).toHaveBeenCalledOnce();
+      visits.unsubscribe();
+    });
+  });
+
+  it('keeps counting time away when a window is shown again without the focus', () => {
+    const { lifecycle, lockNow, advance } = setup({ desktop: true });
+    const { seen, visits } = recordVisits();
+    setWindowFocus(false);
+    lifecycle.next({ kind: 'background' });
+    advance(30_000);
+    lifecycle.next({ kind: 'active' });
+    advance(29_000);
+    expect(lockNow).not.toHaveBeenCalled();
+    advance(1_000);
+    expect(lockNow).toHaveBeenCalledOnce();
+    expect(seen).toEqual(['away', 'away', 'front']);
+    visits.unsubscribe();
+  });
+
+  it('stops counting once a window shown without the focus gets it', () => {
+    const { lifecycle, lockNow, advance } = setup({ desktop: true });
+    setWindowFocus(false);
+    lifecycle.next({ kind: 'background' });
+    lifecycle.next({ kind: 'active' });
+    setWindowFocus(true);
+    advance(120_000);
+    expect(lockNow).not.toHaveBeenCalled();
+  });
+
   it('counts from the first moment away when a blurred window is then minimised', () => {
     const { lifecycle, lockNow, advance } = setup({ desktop: true });
-    window.dispatchEvent(new Event('blur'));
+    setWindowFocus(false);
     advance(30_000);
     lifecycle.next({ kind: 'background' });
     advance(30_000);
@@ -349,13 +469,13 @@ describe('AppLockLifecycleBinding', () => {
     const { systemUiActive, lockNow, advance } = setup({
       desktop: true,
     });
-    window.dispatchEvent(new Event('blur'));
+    setWindowFocus(false);
     advance(50_000);
     systemUiActive.set(true);
     TestBed.tick();
     advance(3 * 60 * 60_000);
     expect(lockNow).not.toHaveBeenCalled();
-    window.dispatchEvent(new Event('focus'));
+    setWindowFocus(true);
     expect(lockNow).toHaveBeenCalledOnce();
   });
 
@@ -363,7 +483,7 @@ describe('AppLockLifecycleBinding', () => {
     const { systemUiActive, lockNow, advance } = setup({
       desktop: true,
     });
-    window.dispatchEvent(new Event('blur'));
+    setWindowFocus(false);
     advance(50_000);
     systemUiActive.set(true);
     TestBed.tick();
@@ -377,7 +497,7 @@ describe('AppLockLifecycleBinding', () => {
     });
     systemUiActive.set(true);
     TestBed.tick();
-    window.dispatchEvent(new Event('blur'));
+    setWindowFocus(false);
     advance(120_000);
     systemUiActive.set(false);
     TestBed.tick();
@@ -437,7 +557,7 @@ describe('AppLockLifecycleBinding', () => {
     lifecycle.next({ kind: 'active' });
     expect(coverPainted).toHaveBeenCalledOnce();
     // The same return also brings focus back: the shell has already been told.
-    window.dispatchEvent(new Event('focus'));
+    setWindowFocus(true);
     expect(coverPainted).toHaveBeenCalledOnce();
   });
 
@@ -471,18 +591,32 @@ describe('AppLockLifecycleBinding', () => {
     shortcuts.resetAll();
   });
 
+  it('reveals a phone held on return at once when nothing is due, and leaves it to the lock screen when a lock is', () => {
+    const { lifecycle, locked, coverPainted, skipClock } = setup();
+    lifecycle.next({ kind: 'background' });
+    skipClock(30_000);
+    lifecycle.next({ kind: 'active' });
+    expect(coverPainted).toHaveBeenCalledOnce();
+
+    lifecycle.next({ kind: 'background' });
+    skipClock(60_000);
+    lifecycle.next({ kind: 'active' });
+    expect(locked()).toBe(true);
+    expect(coverPainted).toHaveBeenCalledOnce();
+  });
+
   it('tells the shell again when the window reports it is shown after an earlier focus', () => {
     // A restore whose DOM focus arrives before main has started the reveal: main ignores that
     // first signal, so the shown report must send it again rather than wait for the timeout.
     const { lifecycle, coverPainted } = setup({ desktop: true });
     lifecycle.next({ kind: 'background' });
-    window.dispatchEvent(new Event('focus'));
+    setWindowFocus(true);
     expect(coverPainted).toHaveBeenCalledOnce();
     lifecycle.next({ kind: 'active' });
     expect(coverPainted).toHaveBeenCalledTimes(2);
     // Once shown, focus changes have nothing more to reveal.
-    window.dispatchEvent(new Event('blur'));
-    window.dispatchEvent(new Event('focus'));
+    setWindowFocus(false);
+    setWindowFocus(true);
     expect(coverPainted).toHaveBeenCalledTimes(2);
   });
 
@@ -515,8 +649,8 @@ describe('AppLockLifecycleBinding', () => {
   it('counts desktop window focus and blur as visits', () => {
     setup({ desktop: true });
     const { seen, visits } = recordVisits();
-    window.dispatchEvent(new Event('blur'));
-    window.dispatchEvent(new Event('focus'));
+    setWindowFocus(false);
+    setWindowFocus(true);
     expect(seen).toEqual(['away', 'front']);
     visits.unsubscribe();
   });
@@ -536,8 +670,8 @@ describe('AppLockLifecycleBinding', () => {
     // The shell holds a window only while it is hidden or minimised; a focus change alone
     // has nothing for it to reveal.
     const { coverPainted } = setup({ desktop: true });
-    window.dispatchEvent(new Event('blur'));
-    window.dispatchEvent(new Event('focus'));
+    setWindowFocus(false);
+    setWindowFocus(true);
     expect(coverPainted).not.toHaveBeenCalled();
   });
 
@@ -548,8 +682,8 @@ describe('AppLockLifecycleBinding', () => {
     });
     lifecycle.next({ kind: 'background' });
     lifecycle.next({ kind: 'active' });
-    window.dispatchEvent(new Event('blur'));
-    window.dispatchEvent(new Event('focus'));
+    setWindowFocus(false);
+    setWindowFocus(true);
     expect(coverPainted).not.toHaveBeenCalled();
   });
 
@@ -576,8 +710,8 @@ describe('AppLockLifecycleBinding', () => {
     paintFrame(16);
     expect(coverPainted).toHaveBeenCalledOnce();
     // Focus moving away and back while locked on screen has nothing more to reveal.
-    window.dispatchEvent(new Event('blur'));
-    window.dispatchEvent(new Event('focus'));
+    setWindowFocus(false);
+    setWindowFocus(true);
     paintFrame(32);
     paintFrame(48);
     expect(coverPainted).toHaveBeenCalledOnce();
@@ -587,9 +721,9 @@ describe('AppLockLifecycleBinding', () => {
     // A Windows restore of a maximised window may emit neither show nor restore.
     const { lifecycle, lockNow, advance } = setup({ desktop: true });
     lifecycle.next({ kind: 'background' });
-    window.dispatchEvent(new Event('blur'));
+    setWindowFocus(false);
     advance(30_000);
-    window.dispatchEvent(new Event('focus'));
+    setWindowFocus(true);
     advance(120_000);
     expect(lockNow).not.toHaveBeenCalled();
   });
@@ -930,7 +1064,7 @@ describe('AppLockLifecycleBinding', () => {
       });
       const input = openFileChooser();
       // The chooser takes focus from the window.
-      window.dispatchEvent(new Event('blur'));
+      setWindowFocus(false);
       advance(120_000);
       expect(lockNow).not.toHaveBeenCalled();
       // Cancelled while the person is still away: the time away counts from now.
@@ -949,13 +1083,13 @@ describe('AppLockLifecycleBinding', () => {
         systemUi: 'real',
       });
       openFileChooser();
-      window.dispatchEvent(new Event('blur'));
+      setWindowFocus(false);
       advance(120_000);
       // Neither change nor cancel arrives.
-      window.dispatchEvent(new Event('focus'));
+      setWindowFocus(true);
       TestBed.tick();
       expect(lockNow).not.toHaveBeenCalled();
-      window.dispatchEvent(new Event('blur'));
+      setWindowFocus(false);
       advance(10_000);
       expect(lockNow).toHaveBeenCalledOnce();
     });
