@@ -9,6 +9,7 @@ export {
 export { TrustUnfinishedWorkService } from './lib/trust-unfinished-work.service';
 export * from './lib/trust-devices.service';
 export * from './lib/trust-users.service';
+export { visibleId } from './lib/trust-display-text';
 export * from './lib/trust-operation-error';
 export * from './lib/trust-dialog-result';
 export {

@@ -79,6 +79,7 @@ import {
 import { roomEncryptionRepair } from './room-encryption-repair';
 import { repairStaleMembership } from './stale-membership-repair';
 import { syncStore } from './sync-store-worker';
+import { passOnRequestsInHistory } from './verification-requests-in-history';
 import {
   clientHasOutgoingWork,
   clientPendingTexts,
@@ -207,7 +208,10 @@ interface AccountClient {
     oldEventId?: string,
     oldStatus?: EventStatus | null,
   ) => void;
-  /** Ends this client's {@link trackEncryptedNonMessages} and {@link repairStaleMembership}. */
+  /**
+   * Ends this client's {@link trackEncryptedNonMessages}, {@link repairStaleMembership} and
+   * {@link passOnRequestsInHistory}.
+   */
   readonly stopClientTrackers: () => void;
   /** Whether this client has completed a sync with its homeserver ({@link isServerSync}). */
   readonly serverSynced: WritableSignal<boolean>;
@@ -1372,6 +1376,7 @@ export class MatrixClientService {
           });
           created!.on(HttpApiEvent.SessionLoggedOut, onLoggedOut);
           created!.on(RoomEvent.LocalEchoUpdated, onLocalEchoUpdated);
+          const stopHistoryRequests = passOnRequestsInHistory(created!);
           const stopNonMessages = trackEncryptedNonMessages(created!);
           const stopMembershipRepair = repairStaleMembership(created!);
           const stopKeepingEchoes = keepEchoesOverResets(created!);
@@ -1379,6 +1384,7 @@ export class MatrixClientService {
           const stopMachineLost = stopClientTrackers;
           stopClientTrackers = () => {
             stopMachineLost();
+            stopHistoryRequests();
             stopNonMessages();
             stopMembershipRepair();
             stopKeepingEchoes();

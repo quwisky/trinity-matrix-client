@@ -1235,7 +1235,7 @@ index 3fe72f050886e6ecb3cae09e3698ea91fadb48e9..fef6e5963add2e28f544536007a9d255
      }
      await this.getOlmMachineOrThrow().receiveVerificationEvent(JSON.stringify({
 diff --git a/lib/rust-crypto/verification.js b/lib/rust-crypto/verification.js
-index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1c28e320a 100644
+index bdb3f153ebc554acf115e92840ffa2be56870d9b..c152bcaab546dff29550f3070cf568142a70e9ba 100644
 --- a/lib/rust-crypto/verification.js
 +++ b/lib/rust-crypto/verification.js
 @@ -22,6 +22,7 @@ import { TypedEventEmitter } from "../models/typed-event-emitter.js";
@@ -1266,7 +1266,19 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
        if (req) {
          await this.outgoingRequestProcessor.makeOutgoingRequest(req);
        }
-@@ -348,7 +351,8 @@ export class RustVerificationRequest extends TypedEventEmitter {
+@@ -325,6 +328,11 @@ export class RustVerificationRequest extends TypedEventEmitter {
+     if (!(await this.getOtherDevice())) {
+       throw new Error("startVerification(): other device is unknown");
+     }
++    // Trinity patch: the other side may have started while the devices were read. A second start
++    // would cancel the comparison under way, so take that one.
++    if (this._verifier instanceof RustSASVerifier) {
++      return this._verifier;
++    }
+     const res = await this.inner.startSas();
+     if (res) {
+       const [, req] = res;
+@@ -348,7 +356,8 @@ export class RustVerificationRequest extends TypedEventEmitter {
     */
    async scanQRCode(uint8Array) {
      const scan = RustSdkCryptoJs.QrCodeScan.fromBytes(uint8Array);
@@ -1276,7 +1288,7 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
  
      // this should have triggered the onChange callback, and we should now have a verifier
      if (!this._verifier) {
-@@ -356,7 +360,8 @@ export class RustVerificationRequest extends TypedEventEmitter {
+@@ -356,7 +365,8 @@ export class RustVerificationRequest extends TypedEventEmitter {
      }
  
      // we can immediately trigger the reciprocate request
@@ -1286,7 +1298,7 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
      if (req) {
        await this.outgoingRequestProcessor.makeOutgoingRequest(req);
      }
-@@ -397,7 +402,8 @@ export class RustVerificationRequest extends TypedEventEmitter {
+@@ -397,7 +407,8 @@ export class RustVerificationRequest extends TypedEventEmitter {
      const innerVerifier = await this.inner.generateQrCode();
      // If we are unable to generate a QRCode, we return undefined
      if (!innerVerifier) return;
@@ -1296,7 +1308,7 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
    }
  
    /**
-@@ -489,10 +495,13 @@ class BaseRustVerifer extends TypedEventEmitter {
+@@ -489,10 +500,13 @@ class BaseRustVerifer extends TypedEventEmitter {
     */
    cancel(e) {
      // TODO: something with `e`
@@ -1314,7 +1326,7 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
    }
  
    /**
-@@ -596,7 +605,8 @@ export class RustQrCodeVerifier extends BaseRustVerifer {
+@@ -596,7 +610,8 @@ export class RustQrCodeVerifier extends BaseRustVerifer {
      return this.callbacks;
    }
    async confirmScanning() {
@@ -1324,7 +1336,7 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
      if (req) {
        await this.outgoingRequestProcessor.makeOutgoingRequest(req);
      }
-@@ -628,7 +638,8 @@ export class RustSASVerifier extends BaseRustVerifer {
+@@ -628,7 +643,8 @@ export class RustSASVerifier extends BaseRustVerifer {
     * Send the accept or start event, if it hasn't already been sent
     */
    async sendAccept() {
@@ -1334,7 +1346,7 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
      if (req) {
        await this.outgoingRequestProcessor.makeOutgoingRequest(req);
      }
-@@ -659,16 +670,22 @@ export class RustSASVerifier extends BaseRustVerifer {
+@@ -659,16 +675,22 @@ export class RustSASVerifier extends BaseRustVerifer {
            }
          },
          mismatch: () => {
@@ -2963,7 +2975,7 @@ index 4371ce72b5d6eadad17806e8e145b22fbda1233f..aec28cf89cfddff6ebba6b0159080e15
          }
  
 diff --git a/src/rust-crypto/verification.ts b/src/rust-crypto/verification.ts
-index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f0893d028 100644
+index 3d05ad6a07d0181666ded1180fbb3022004f13b3..f6e1551284bf4f5cfc7f5b6f6bd17268b2bde345 100644
 --- a/src/rust-crypto/verification.ts
 +++ b/src/rust-crypto/verification.ts
 @@ -35,7 +35,7 @@ import { TypedReEmitter } from "../ReEmitter.ts";
@@ -2995,7 +3007,19 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
              if (req) {
                  await this.outgoingRequestProcessor.makeOutgoingRequest(req);
              }
-@@ -386,7 +388,10 @@ export class RustVerificationRequest
+@@ -358,6 +360,11 @@ export class RustVerificationRequest
+         if (!(await this.getOtherDevice())) {
+             throw new Error("startVerification(): other device is unknown");
+         }
++        // Trinity patch: the other side may have started while the devices were read. A second start
++        // would cancel the comparison under way, so take that one.
++        if (this._verifier instanceof RustSASVerifier) {
++            return this._verifier;
++        }
+ 
+         const res:
+             | [RustSdkCryptoJs.Sas, RustSdkCryptoJs.RoomMessageRequest | RustSdkCryptoJs.ToDeviceRequest]
+@@ -386,7 +393,10 @@ export class RustVerificationRequest
       */
      public async scanQRCode(uint8Array: Uint8ClampedArray): Promise<Verifier> {
          const scan = RustSdkCryptoJs.QrCodeScan.fromBytes(uint8Array);
@@ -3007,7 +3031,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
  
          // this should have triggered the onChange callback, and we should now have a verifier
          if (!this._verifier) {
-@@ -394,7 +399,8 @@ export class RustVerificationRequest
+@@ -394,7 +404,8 @@ export class RustVerificationRequest
          }
  
          // we can immediately trigger the reciprocate request
@@ -3017,7 +3041,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
          if (req) {
              await this.outgoingRequestProcessor.makeOutgoingRequest(req);
          }
-@@ -438,7 +444,8 @@ export class RustVerificationRequest
+@@ -438,7 +449,8 @@ export class RustVerificationRequest
          // If we are unable to generate a QRCode, we return undefined
          if (!innerVerifier) return;
  
@@ -3027,7 +3051,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
      }
  
      /**
-@@ -543,10 +550,13 @@ abstract class BaseRustVerifer<InnerType extends RustSdkCryptoJs.Qr | RustSdkCry
+@@ -543,10 +555,13 @@ abstract class BaseRustVerifer<InnerType extends RustSdkCryptoJs.Qr | RustSdkCry
       */
      public cancel(e?: Error): void {
          // TODO: something with `e`
@@ -3045,7 +3069,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
      }
  
      /**
-@@ -654,7 +664,8 @@ export class RustQrCodeVerifier extends BaseRustVerifer<RustSdkCryptoJs.Qr> impl
+@@ -654,7 +669,8 @@ export class RustQrCodeVerifier extends BaseRustVerifer<RustSdkCryptoJs.Qr> impl
      }
  
      private async confirmScanning(): Promise<void> {
@@ -3055,7 +3079,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
          if (req) {
              await this.outgoingRequestProcessor.makeOutgoingRequest(req);
          }
-@@ -691,7 +702,8 @@ export class RustSASVerifier extends BaseRustVerifer<RustSdkCryptoJs.Sas> implem
+@@ -691,7 +707,8 @@ export class RustSASVerifier extends BaseRustVerifer<RustSdkCryptoJs.Sas> implem
       * Send the accept or start event, if it hasn't already been sent
       */
      private async sendAccept(): Promise<void> {
@@ -3065,7 +3089,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
          if (req) {
              await this.outgoingRequestProcessor.makeOutgoingRequest(req);
          }
-@@ -726,16 +738,22 @@ export class RustSASVerifier extends BaseRustVerifer<RustSdkCryptoJs.Sas> implem
+@@ -726,16 +743,22 @@ export class RustSASVerifier extends BaseRustVerifer<RustSdkCryptoJs.Sas> implem
                      }
                  },
                  mismatch: (): void => {

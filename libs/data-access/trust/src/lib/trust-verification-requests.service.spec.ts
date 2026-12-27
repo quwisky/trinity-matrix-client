@@ -198,6 +198,20 @@ describe('TrustVerificationRequestsService', () => {
     expect(service.unanswered('@b:hs')).toBe(asRequest(bobs));
   });
 
+  it('spells out invisible and look-alike characters in who asks', () => {
+    const b = fakeAccount('@b:hs');
+    const { service } = setup({ '@b:hs': b });
+    b.receive(
+      fakeRequest(VerificationPhase.Requested, {
+        otherUserId: '@bob\uA789hs\u202E:other.example',
+      }),
+    );
+
+    expect(service.waiting()?.otherUserId).toBe(
+      '@bob\\u{A789}hs\\u{202E}:other.example',
+    );
+  });
+
   it('puts the account’s own devices before other people', () => {
     const b = fakeAccount('@b:hs');
     const { service } = setup({ '@b:hs': b });

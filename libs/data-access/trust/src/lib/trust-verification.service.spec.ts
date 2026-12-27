@@ -1,4 +1,10 @@
-import { ApplicationRef, signal } from '@angular/core';
+import {
+  ApplicationRef,
+  createEnvironmentInjector,
+  DestroyRef,
+  EnvironmentInjector,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { MockProvider, ngMocks } from 'ng-mocks';
@@ -900,6 +906,83 @@ describe('TrustVerificationService', () => {
     expect(svc.active()?.stage).toBe('waiting');
   });
 
+  it('says a scanned code belongs to something else when the verification is untouched by it', async () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ phase: VerificationPhase.Ready });
+    req.scanQRCode.mockRejectedValue(
+      new Error('the decoded QR code is missing the Matrix header'),
+    );
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+    const scan = svc.scanQr(new Uint8ClampedArray([1, 2, 3]));
+
+    await expect(firstValueFrom(scan)).rejects.toMatchObject({
+      operation: 'scan-qr',
+      messageKey: 'trust.qrWrongCode',
+    });
+    expect(svc.active()?.stage).toBe('ready');
+  });
+
+  it('names no cause when it does not know why a scanned code was refused', async () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ phase: VerificationPhase.Ready });
+    req.scanQRCode.mockRejectedValue(
+      new Error('The user @me:hs is missing a valid cross signing identity'),
+    );
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+    await expect(
+      firstValueFrom(svc.scanQr(new Uint8ClampedArray([1, 2, 3]))),
+    ).rejects.toMatchObject({ messageKey: 'trust.qrRefused' });
+    expect(svc.active()?.stage).toBe('ready');
+    expect(req.cancel).not.toHaveBeenCalled();
+  });
+
+  it('stops the verification when the keys in a scanned code do not match', async () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ phase: VerificationPhase.Ready });
+    req.scanQRCode.mockRejectedValue(
+      new Error(
+        "The keys that are being verified didn't match (expected a, found b)",
+      ),
+    );
+    // The other device may be out of reach; the warning must show all the same.
+    req.cancel.mockRejectedValue(new Error('offline'));
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+    await firstValueFrom(svc.scanQr(new Uint8ClampedArray([1, 2, 3])));
+
+    expect(req.cancel).toHaveBeenCalledOnce();
+    expect(svc.active()).toMatchObject({
+      stage: 'cancelled',
+      cancelReasonKey: 'crypto.verify.stopped.mismatchedKeys',
+    });
+
+    svc.dismiss();
+    client.emit(CryptoEvent.VerificationRequestReceived, fakeRequest());
+    expect(svc.active()).toMatchObject({
+      stage: 'requested',
+      cancelReasonKey: null,
+    });
+  });
+
+  it('blames the homeserver when the right code was scanned but the answer cannot be sent', async () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ phase: VerificationPhase.Ready });
+    req.scanQRCode.mockImplementation(async () => {
+      req.phase = VerificationPhase.Started;
+      throw new Error('offline');
+    });
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+    await expect(
+      firstValueFrom(svc.scanQr(new Uint8ClampedArray([1, 2, 3]))),
+    ).rejects.toMatchObject({ messageKey: 'trust.serverFailure' });
+  });
+
   it('cancels a late QR verifier instead of attaching it to a replacement request', async () => {
     const { svc, client } = setup();
     svc.runProjection().subscribe();
@@ -1110,6 +1193,60 @@ describe('TrustVerificationService', () => {
     expect(svc.active()?.cancelReasonKey).toBe(
       'crypto.verify.stopped.mismatchedSas',
     );
+  });
+
+  it('says when another of the user’s devices answered the request', () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ cancellationCode: 'm.accepted' });
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+    req.setPhase(VerificationPhase.Cancelled);
+
+    expect(svc.active()?.cancelReasonKey).toBe(
+      'crypto.verify.stopped.answeredElsewhere',
+    );
+  });
+
+  it.each([
+    ['a comparison under way', {}, true],
+    ['another person’s request', { isSelfVerification: false }, false],
+    ['a request this device sent', { initiatedByMe: true }, false],
+  ])(
+    'calls %s cancelled, whatever code the other side gives',
+    (_what, options, comparing) => {
+      const { svc, client } = setup();
+      svc.runProjection().subscribe();
+      const req = fakeRequest({ cancellationCode: 'm.accepted', ...options });
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+      if (comparing) {
+        req.attachVerifier(fakeVerifier());
+        req.setPhase(VerificationPhase.Started);
+      }
+
+      req.setPhase(VerificationPhase.Cancelled);
+
+      expect(svc.active()?.cancelReasonKey).toBe(
+        'crypto.verify.stopped.cancelled',
+      );
+    },
+  );
+
+  it('knows whether a verify page is open until the last one closes', () => {
+    const { svc } = setup();
+    const page = () =>
+      createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const routed = page();
+    const dialog = page();
+    expect(svc.pageOpen()).toBe(false);
+
+    svc.trackPage(routed.get(DestroyRef));
+    svc.trackPage(dialog.get(DestroyRef));
+    dialog.destroy();
+    expect(svc.pageOpen()).toBe(true);
+
+    routed.destroy();
+    expect(svc.pageOpen()).toBe(false);
   });
 
   it('reflects the done stage and dismiss() clears it', () => {

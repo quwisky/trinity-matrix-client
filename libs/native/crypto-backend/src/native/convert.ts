@@ -150,13 +150,21 @@ export function encryptionSettingsJson(
       algorithm: settings.algorithm,
       encryptStateEvents: settings.encryptStateEvents,
       historyVisibility: settings.historyVisibility,
-      rotationPeriod: Number(settings.rotationPeriod),
-      rotationPeriodMessages: Number(settings.rotationPeriodMessages),
+      rotationPeriod: jsonSafe(settings.rotationPeriod),
+      rotationPeriodMessages: jsonSafe(settings.rotationPeriodMessages),
       sharingStrategy: strategyName(strategy),
     };
   } finally {
     strategy.free();
   }
+}
+
+/**
+ * WASM wraps a room's negative rotation limit to just under 2^64, which `Number` rounds past what
+ * the crate's `u64` takes. A limit this large is never reached, so its exact value doesn't matter.
+ */
+function jsonSafe(limit: bigint): number {
+  return Math.min(Number(limit), Number.MAX_SAFE_INTEGER);
 }
 
 export interface RoomSettingsJson {

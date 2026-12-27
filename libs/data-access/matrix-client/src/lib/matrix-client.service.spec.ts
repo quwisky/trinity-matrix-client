@@ -6,6 +6,8 @@ import {
   ConnectionError,
   HttpApiEvent,
   MatrixError,
+  MatrixEvent,
+  RoomEvent,
   SlidingSyncEvent,
   SyncState,
   createClient,
@@ -1330,6 +1332,49 @@ describe('MatrixClientService', () => {
     expect(client.stopClient).toHaveBeenCalled();
     expect(client.clearStores).not.toHaveBeenCalled();
     expect(svc.isInitialized).toBe(false);
+  });
+
+  it('reads verification requests from history until the account is removed', async () => {
+    const client = fakeClient();
+    const onLiveEventFromSync = vi.fn().mockResolvedValue(undefined);
+    client.getUserId.mockReturnValue(SESSION.userId);
+    const timelineListeners = new Set<(...args: unknown[]) => void>();
+    client.on.mockImplementation((event, listener) => {
+      if (event === RoomEvent.Timeline) timelineListeners.add(listener);
+    });
+    client.off.mockImplementation((_event, listener) =>
+      timelineListeners.delete(listener),
+    );
+    const timeline = { getEvents: () => [] };
+    const room = {
+      getLiveTimeline: () => timeline,
+      getMyMembership: () => 'join',
+    };
+    const loadOlderRequest = (): void => {
+      const request = new MatrixEvent({
+        event_id: '$request',
+        type: 'm.room.message',
+        sender: '@alice:hs',
+        origin_server_ts: Date.now(),
+        content: {
+          msgtype: 'm.key.verification.request',
+          to: SESSION.userId,
+        },
+      });
+      for (const listener of timelineListeners) {
+        listener(request, room, true, false, { timeline });
+      }
+    };
+    const { svc } = setup(client);
+    await firstValueFrom(startAccount(svc, SESSION));
+    client.getCrypto.mockReturnValue({ onLiveEventFromSync });
+
+    loadOlderRequest();
+    expect(onLiveEventFromSync).toHaveBeenCalledOnce();
+
+    await firstValueFrom(svc.remove(SESSION.userId));
+    loadOlderRequest();
+    expect(onLiveEventFromSync).toHaveBeenCalledOnce();
   });
 
   it('remove() stops the active client and wipes the stores + 4S key', async () => {

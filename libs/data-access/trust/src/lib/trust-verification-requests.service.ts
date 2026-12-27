@@ -27,7 +27,7 @@ import {
   TrustCryptoPort,
   type TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
-import { displayText } from '@trinity/util/matrix';
+import { visibleId } from './trust-display-text';
 
 /** A notice that an Account which is not on screen is being asked to verify. */
 export interface WaitingVerification {
@@ -217,7 +217,7 @@ export class TrustVerificationRequestsService {
         accountId,
         otherUserId: request.isSelfVerification
           ? null
-          : (displayText(request.otherUserId) ?? ''),
+          : visibleId(request.otherUserId),
         request,
         dismissed: false,
       },

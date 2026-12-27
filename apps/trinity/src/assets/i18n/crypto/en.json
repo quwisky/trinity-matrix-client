@@ -221,7 +221,9 @@
       "heading": "Verification stopped",
       "close": "Close",
       "mismatchedSas": "The emoji did not match — verification was stopped.",
+      "mismatchedKeys": "The keys in the QR code did not match — verification was stopped.",
       "timedOut": "The verification timed out.",
+      "answeredElsewhere": "Another of your devices answered this request, so there is nothing left to do here.",
       "cancelled": "The verification was cancelled."
     },
     "pick": {

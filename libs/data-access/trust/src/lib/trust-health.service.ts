@@ -174,7 +174,9 @@ export class TrustHealthService {
       );
     } catch {
       // The mutation remains authoritative. Its follow-up view is explicitly stale or
-      // unavailable, while the session projection owns visible recovery.
+      // unavailable, while the session projection owns visible recovery. This read may have
+      // superseded one of the projection's, which then ended without publishing.
+      this.projection.schedule();
     }
   }
 

@@ -207,7 +207,8 @@ cancelledbyUs }`, the code as a string), `expiresAtMs` and, while the phase is T
 - Acting: `acceptVerificationRequest` (`methods`, or WASM's `accept()` when absent),
   `cancelVerificationRequest`, `startSas` (`[sas, request]`; WASM's fixed "Failed to build the
   outgoing verification request" when the request does not serialise), `generateQrCode`,
-  `scanQrCode` (`data`: the scanned bytes, base64), `acceptSas`, `confirmSas` (a list, with a
+  `scanQrCode` (`data`: the scanned bytes, base64; a code of another flow fails with
+  `FlowIdMismatch` and one with other keys with `KeyMismatch`), `acceptSas`, `confirmSas` (a list, with a
   signature upload without an `id` last), `cancelSas` and `cancelQr` (`code`, or `m.user` when
   absent), `confirmQrScanning`, `reciprocateQr`. Each returns what WASM returns: the outgoing
   request wire-ready (a to-device or a room message request, as the flow is), or `null`.

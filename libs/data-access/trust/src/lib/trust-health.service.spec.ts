@@ -35,6 +35,7 @@ describe('TrustHealthService', () => {
     secretStorage: { getDefaultKeyId: vi.fn(async () => null) },
   } as unknown as TrustMatrixClient;
   let config: ProjectionConfig;
+  const schedule = vi.fn();
   let service: TrustHealthService;
 
   function deferred<T>() {
@@ -66,7 +67,7 @@ describe('TrustHealthService', () => {
           active: () => ({ client, crypto }) as never,
           project: vi.fn((projectionConfig: ProjectionConfig) => {
             config = projectionConfig;
-            return {} as never;
+            return { schedule } as never;
           }),
         }),
       ],
@@ -110,6 +111,23 @@ describe('TrustHealthService', () => {
     expect(staleContext.publish).not.toHaveBeenCalled();
     expect(newerContext.publish).toHaveBeenCalledOnce();
     expect(service.status()).toBe('needs-setup');
+  });
+
+  it('reads again when the read after a change fails and has superseded the projection', async () => {
+    const older = deferred<boolean>();
+    isCrossSigningReady
+      .mockReturnValueOnce(older.promise)
+      .mockRejectedValueOnce(new Error('store busy'));
+    const projected = firstValueFrom(rebuild(context()), {
+      defaultValue: undefined,
+    });
+
+    await service.reconcile();
+    older.resolve(true);
+    await projected;
+
+    expect(service.status()).toBe('unknown');
+    expect(schedule).toHaveBeenCalledOnce();
   });
 
   it('says whether this device can sign other users, and forgets it on reset', async () => {

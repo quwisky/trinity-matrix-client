@@ -143,7 +143,7 @@
                   @let said = t('incoming.user', { userId: slot }).split(slot);
                   {{ said[0]
                   }}<strong data-testid="verify-other-user">{{
-                    v.otherUserId
+                    otherUser()
                   }}</strong
                   >{{ said[1] }}
                 </p>
@@ -371,7 +371,7 @@
                   @let said = t('sas.withUser', { userId: slot }).split(slot);
                   {{ said[0]
                   }}<strong data-testid="verify-sas-other-user">{{
-                    v.otherUserId
+                    otherUser()
                   }}</strong
                   >{{ said[1] }}
                 </p>
@@ -402,12 +402,12 @@
                 @if (otherUserVerified()) {
                   @let said =
                     t('done.verifiedUser', { userId: slot }).split(slot);
-                  {{ said[0] }}<strong>{{ v.otherUserId }}</strong
+                  {{ said[0] }}<strong>{{ otherUser() }}</strong
                   >{{ said[1] }}
                 } @else if (!v.isSelfVerification) {
                   @let said =
                     t('done.matchedUser', { userId: slot }).split(slot);
-                  {{ said[0] }}<strong>{{ v.otherUserId }}</strong
+                  {{ said[0] }}<strong>{{ otherUser() }}</strong
                   >{{ said[1] }}
                   @if (cannotSignUsers()) {
                     {{ t('done.needsSetup') }}

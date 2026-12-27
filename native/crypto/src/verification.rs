@@ -20,8 +20,8 @@ use matrix_sdk_common::ruma::{OwnedDeviceId, OwnedEventId, OwnedRoomId, OwnedUse
 use matrix_sdk_crypto::matrix_sdk_qrcode::QrVerificationData;
 use matrix_sdk_crypto::types::requests::OutgoingVerificationRequest;
 use matrix_sdk_crypto::{
-    CancelInfo, OlmMachine, QrVerification, QrVerificationState, Sas, UserIdentity, Verification,
-    VerificationRequest, VerificationRequestState,
+    CancelInfo, OlmMachine, QrVerification, QrVerificationState, Sas, ScanError, UserIdentity,
+    Verification, VerificationRequest, VerificationRequestState,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -591,6 +591,16 @@ pub struct ScanParams {
     data: String,
 }
 
+/// The host drops the text of a scan's error, so what the user must be told apart has a code.
+fn scan_error(error: ScanError) -> CallError {
+    match error {
+        ScanError::KeyMismatch { .. } => CallError::new("KeyMismatch", error),
+        ScanError::FlowIdMismatch { .. } => CallError::new("FlowIdMismatch", error),
+        ScanError::Store(error) => error.into(),
+        error => CallError::crypto(error),
+    }
+}
+
 /// `VerificationRequest.scanQrCode(QrCodeScan.fromBytes(data))`: the `Qr` snapshot, or `null`.
 pub async fn scan_qr_code(
     machine: &OlmMachine,
@@ -608,11 +618,7 @@ pub async fn scan_qr_code(
             flow_id: params.flow_id,
         },
     )?;
-    match found_request
-        .scan_qr_code(data)
-        .await
-        .map_err(CallError::crypto)?
-    {
+    match found_request.scan_qr_code(data).await.map_err(scan_error)? {
         Some(scanned) => {
             let snapshot = qr(&scanned);
             found.verification(Verification::QrV1(Box::new(scanned)));

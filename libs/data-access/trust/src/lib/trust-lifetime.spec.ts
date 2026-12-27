@@ -211,6 +211,33 @@ describe('TrustLifetime', () => {
     subscription.unsubscribe();
   });
 
+  it('retries quietly for an Account that signs in after the app started without one', async () => {
+    vi.useFakeTimers();
+    activeAccountId.set(null);
+    const subscription = run();
+    TestBed.tick();
+
+    for (const accountId of ['@b:example.org', '@c:example.org']) {
+      healthFailure = true;
+      activeAccountId.set(accountId);
+      TestBed.tick();
+      // The second quiet retry is the one that finds it working.
+      await vi.advanceTimersByTimeAsync(1_000);
+      healthFailure = false;
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(latest().condition).toBe('available');
+    }
+
+    expect(
+      events.some(
+        (event) =>
+          event.kind === 'health' && event.fact.condition === 'degraded',
+      ),
+    ).toBe(false);
+    expect(events.filter((event) => event.kind === 'prepared')).toHaveLength(1);
+    subscription.unsubscribe();
+  });
+
   it('reports an initial refresh failure and repairs the retained failed projection only', async () => {
     vi.useFakeTimers();
     healthFailure = true;

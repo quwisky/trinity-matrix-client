@@ -20,8 +20,8 @@ import { createRoom } from '../../support/space-journey.mts';
 // (data-testid="member-info-verify") ensures a DM with them and requests emoji-SAS
 // verification (TrustVerificationService.startUserVerification → requestVerificationDM), after
 // which the app's verification host presents the SAS page (data-testid="verify-page").
-// The other side never responds here (no second client), so this asserts the flow
-// *starts* — the SAS round-trip is covered by the crypto unit + e2e:verify suites.
+// These assert that the flow *starts*, and that the other side is asked once they join the
+// new DM — the SAS round-trip is covered by the crypto unit + e2e:verify suites.
 // Needs a Synapse homeserver (Docker); self-skips otherwise.
 const session = homeserverSession();
 
@@ -63,13 +63,19 @@ interface VerificationJourneyOptions {
   delayIdentity: boolean;
 }
 
+interface StartedVerification {
+  otherPage: Page;
+  /** The username of who asked. */
+  me: string;
+}
+
 async function verifyUserFromMemberPanel({
   page,
   request,
   launchSecondary,
   activatePrimary,
   delayIdentity,
-}: VerificationJourneyOptions): Promise<void> {
+}: VerificationJourneyOptions): Promise<StartedVerification> {
   const hs = session.hs as string;
   const runId = `${testResourceId('run')}vu`;
   const me = `verify-me-${runId}`;
@@ -175,6 +181,7 @@ async function verifyUserFromMemberPanel({
       timeout: 30_000,
     });
     if (delayIdentity) expect(delayedQueries).toBeGreaterThan(0);
+    return { otherPage, me };
   } finally {
     if (delayIdentity) {
       verificationStarted();
@@ -200,6 +207,34 @@ test.describe('Verify another user', () => {
       activatePrimary: () => secondaryApp.activatePrimary(),
       delayIdentity: false,
     });
+  });
+
+  test('asks the other user to verify once they join the new direct chat', async ({
+    page,
+    secondaryApp,
+    request,
+  }) => {
+    test.slow();
+    const { otherPage, me } = await verifyUserFromMemberPanel({
+      page,
+      request,
+      launchSecondary: () => secondaryApp.launch(),
+      activatePrimary: () => secondaryApp.activatePrimary(),
+      delayIdentity: false,
+    });
+
+    // The request went out with the invite, before the other user was in the chat.
+    const accept = otherPage.getByRole('button', {
+      name: /^Accept invite to /,
+    });
+    await expect(accept).toBeVisible({ timeout: 30_000 });
+    await expect(otherPage.getByTestId('verify-page')).toBeHidden();
+    await accept.click();
+
+    await expect(otherPage.getByTestId('verify-other-user')).toContainText(me, {
+      timeout: 30_000,
+    });
+    await expect(otherPage.getByTestId('verify-accept')).toBeVisible();
   });
 
   test('starts cross-user verification with a delayed counterpart identity', async ({

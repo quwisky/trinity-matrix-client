@@ -23,7 +23,7 @@ import { TrustVerificationService } from './trust-verification.service';
 import { TrustDehydrationService } from './trust-dehydration';
 
 const PROJECTIONS = ['trust.health', 'crypto.verification-requests'] as const;
-/** Quiet retries for Trust's first preparation, whose reads can fail while startup settles. */
+/** Quiet retries for an Account's first preparation, whose reads can fail while startup settles. */
 const STARTUP_RETRY_DELAYS = [1_000, 3_000] as const;
 type TrustProjectionId = (typeof PROJECTIONS)[number];
 
@@ -59,6 +59,7 @@ export class TrustLifetime {
       >();
       let accountId: string | null = null;
       let prepared = false;
+      let accountPrepared = false;
       let observations = new Subscription();
       let projections = new Subscription();
       let watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -97,6 +98,7 @@ export class TrustLifetime {
         this.changes.next(this.current);
         if (condition !== 'initializing' && condition !== 'recovering') {
           clearWatchdog();
+          accountPrepared = true;
           acknowledge();
         }
       };
@@ -106,7 +108,7 @@ export class TrustLifetime {
           ownsProjections = false;
           publish('degraded', 'trust-ownership-released', 'failed');
         } else if (PROJECTIONS.some((id) => states.get(id) === 'failed')) {
-          const delay = prepared
+          const delay = accountPrepared
             ? undefined
             : STARTUP_RETRY_DELAYS[startupRetries];
           if (delay === undefined) {
@@ -193,6 +195,8 @@ export class TrustLifetime {
             publish('not-applicable', 'trust-dormant', 'acknowledged');
           disconnect();
           accountId = nextAccount;
+          accountPrepared = false;
+          startupRetries = 0;
           const demanded = accountId !== null;
           const key = accountId ?? '';
           let context = contexts.get(key);
