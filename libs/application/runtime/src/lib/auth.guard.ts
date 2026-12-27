@@ -7,7 +7,8 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 
 /**
  * Allows navigation only when an Active Account is live, waiting for Application Runtime
- * to restore the saved Accounts when a navigation arrives before that.
+ * to restore the saved Accounts when a navigation arrives before that. An Active Account
+ * that restarts, or failed to, is still signed in: its page offers the retry.
  */
 export const authGuard: CanActivateFn = (): Observable<
   boolean | RedirectCommand
@@ -33,7 +34,10 @@ export const authGuard: CanActivateFn = (): Observable<
       accounts.state().phase,
     );
   const decide = (): boolean | RedirectCommand =>
-    accounts.hasActiveAccount() || login();
+    accounts.hasActiveAccount() ||
+    accounts.activeRestartFailed() ||
+    matrix.restarting().size > 0 ||
+    login();
 
   if (!undecided()) return of(decide());
   return toObservable(computed(undecided)).pipe(

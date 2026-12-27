@@ -87,6 +87,7 @@ describe('TrinityApplicationRuntimeAdapter Workspace restoration with the real r
         provideLocationMocks(),
         MockProvider(AccountRuntimeService, {
           hasActiveAccount: signedIn.asReadonly(),
+          activeRestartFailed: signal(false).asReadonly(),
           state: signal<AccountRuntimeState>({
             phase: 'settled',
             result: { kind: 'no-accounts', accounts: [] },
@@ -94,6 +95,7 @@ describe('TrinityApplicationRuntimeAdapter Workspace restoration with the real r
         }),
         MockProvider(MatrixClientService, {
           reauthTargets: signal<readonly string[]>([]).asReadonly(),
+          restarting: signal<ReadonlySet<string>>(new Set()).asReadonly(),
         }),
         ...[
           HostCapabilitiesService,
