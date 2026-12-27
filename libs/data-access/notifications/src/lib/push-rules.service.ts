@@ -56,11 +56,12 @@ const TOGGLES: readonly PushRuleToggle[] = [
   {
     // Intentional mentions (MSC3952) replaced `.m.rule.contains_display_name` with
     // `.m.rule.is_user_mention`; servers expose one, the other, or (current Synapse) both.
+    // `.m.rule.contains_user_name`, a content rule, was retired with them.
     id: RuleId.IsUserMention,
     kind: PushRuleKind.Override,
     labelKey: 'settings.notifications.rule.userMention',
     actions: [Notify, DEFAULT_SOUND, HIGHLIGHT],
-    aliases: [RuleId.ContainsDisplayName],
+    aliases: [RuleId.ContainsDisplayName, RuleId.ContainsUserName],
   },
   {
     id: RuleId.IsRoomMention,
@@ -121,9 +122,9 @@ interface ResolvedRule {
  * A preference can map to more than one rule id (a toggle's `id` plus its `aliases`):
  * homeservers name some rules differently, notably the intentional-mention rules
  * (`.m.rule.is_user_mention` / `.m.rule.is_room_mention`) vs. their legacy equivalents
- * (`.m.rule.contains_display_name` / `.m.rule.roomnotif`), and current Synapse ships both.
- * Reads consider every id the server defines, and a write is applied to each present id (at
- * whichever kind it lives); targeting an id the server lacks would 404.
+ * (`.m.rule.contains_display_name`, `.m.rule.contains_user_name` / `.m.rule.roomnotif`), and
+ * current Synapse ships both. Reads consider every id the server defines, and a write is applied
+ * to each present id (at whichever kind it lives); targeting an id the server lacks would 404.
  */
 @Injectable({ providedIn: 'root' })
 export class PushRulesService {

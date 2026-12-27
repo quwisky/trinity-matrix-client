@@ -23,14 +23,20 @@ interface FakeRule {
 const withActions = (rules: FakeRule[] = []) =>
   rules.map((rule) => ({ actions: [PushRuleActionName.Notify], ...rule }));
 
-function setup(rules: { override?: FakeRule[]; underride?: FakeRule[] } = {}) {
+function setup(
+  rules: {
+    override?: FakeRule[];
+    content?: FakeRule[];
+    underride?: FakeRule[];
+  } = {},
+) {
   const setPushRuleEnabled = vi.fn().mockResolvedValue({});
   const setPushRuleActions = vi.fn().mockResolvedValue({});
   const instance = {
     pushRules: {
       global: {
         override: withActions(rules.override),
-        content: [],
+        content: withActions(rules.content),
         room: [],
         sender: [],
         underride: withActions(rules.underride),
@@ -268,6 +274,24 @@ describe('PushRulesService', () => {
         'global',
         'override',
         RuleId.ContainsDisplayName,
+        false,
+      );
+    });
+
+    it('turns off the older rule for the username too', async () => {
+      const { svc, setPushRuleEnabled } = setup({
+        override: [{ rule_id: RuleId.IsUserMention, enabled: false }],
+        content: [{ rule_id: RuleId.ContainsUserName, enabled: true }],
+      });
+      const toggle = byLabel(svc, MENTIONS_LABEL);
+
+      expect(svc.isOn(toggle)).toBe(true);
+
+      await firstValueFrom(svc.setOn(toggle, false));
+      expect(setPushRuleEnabled).toHaveBeenCalledWith(
+        'global',
+        'content',
+        RuleId.ContainsUserName,
         false,
       );
     });
