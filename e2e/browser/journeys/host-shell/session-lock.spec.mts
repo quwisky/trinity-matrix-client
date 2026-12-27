@@ -99,7 +99,7 @@ test.describe('Session lock', () => {
     await expect(page).toHaveURL(onRoom, { timeout: 60_000 });
   });
 
-  test('"Use here" shows a message the first tab could not send as a failed message, which Retry sends once', async ({
+  test('"Use here" sends a message still on its way in the first tab once, by itself', async ({
     page,
     request,
   }) => {
@@ -144,24 +144,27 @@ test.describe('Session lock', () => {
     );
     await page.getByTestId('composer-input').fill(unsent);
     await page.getByTestId('composer-input').press('Enter');
-    await sending;
+    const firstSend = await sending;
     const second = await openWaitingTab(page);
+    const resending = second.page.waitForRequest(
+      (sent) => sent.method() === 'PUT' && sent.url().includes('/send/'),
+      { timeout: 90_000 },
+    );
 
     await second.page.getByRole('button', { name: 'Use here' }).click();
 
     await waitForRooms(second.page, 60_000);
-    await openRoom(second.page, roomName);
-    // The message comes back in the timeline, kept by its own id, never in the text box.
-    const failed = second.page.locator('.msg', { hasText: unsent });
-    await expect(failed.getByText(/Failed to send/)).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(second.page.getByTestId('composer-input')).toHaveValue('');
-    expect(await copies()).toBe(0);
-
-    await failed.getByText(/Failed to send/).click();
-
+    // Under the same transaction id, so the first tab's request could not add a second copy.
+    expect(new URL((await resending).url()).pathname).toBe(
+      new URL(firstSend.url()).pathname,
+    );
     await expect.poll(copies, { timeout: 60_000 }).toBe(1);
+    await openRoom(second.page, roomName);
+    // The message is in the timeline, never in the text box.
+    await expect(second.page.locator('.msg', { hasText: unsent })).toHaveCount(
+      1,
+      { timeout: 30_000 },
+    );
     await expect(second.page.getByText(/Failed to send/)).toHaveCount(0);
     await expect(second.page.getByTestId('composer-input')).toHaveValue('');
     expect(await copies()).toBe(1);

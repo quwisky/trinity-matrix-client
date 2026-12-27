@@ -183,8 +183,8 @@ class MatrixConversationTextSender implements ConversationTextSender {
   /**
    * A reload drops the SDK's echoes, so each message still held for the conversation becomes a
    * failed echo again, as the SDK restores its own pending events: Retry resends it under its
-   * txn id, which the homeserver de-duplicates, and Delete cancels it. One that failed only for
-   * now waits to go out by itself again. One the timeline already shows as sent is let go.
+   * txn id, which the homeserver de-duplicates, and Delete cancels it. One that was on its way or
+   * failed only for now waits to go out by itself again. One the timeline already shows as sent is let go.
    */
   restore(key: ConversationKey): void {
     // Rebuilding a held message renders its markdown. A failed load leaves the messages held

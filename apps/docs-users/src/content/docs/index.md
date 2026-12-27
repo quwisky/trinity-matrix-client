@@ -142,13 +142,13 @@ in the developer guide.
 ### Use one tab at a time {#one-tab}
 
 In a browser, Trinity runs in one tab at a time so your encrypted messages stay readable. If you
-open it in another tab, that tab shows "Trinity is open in another tab". Choose **Use here** to
-move Trinity to it, or close the first tab and the waiting tab starts by itself. A message that
-is still sending gets up to five seconds to finish before Trinity moves. If it hasn't reached
-your server by then, a room message is shown in the new tab as waiting to send or as failed with
-**Retry**, and a thread reply goes back into the thread's message box. A file that was still
-uploading isn't sent, so attach it again: the text you sent with it is back in the message box.
-Trinity doesn't move while the first tab is setting up encryption or shows a new recovery key:
+open it in another tab, that tab shows "Trinity is open in another tab". Choose **Use here** to move
+Trinity to it, or close the first tab and the waiting tab starts by itself. A message that is still
+sending gets up to five seconds to finish before Trinity moves. If it hasn't reached your server by
+then, the new tab sends a room message by itself, or shows it as failed with **Retry** [when it
+can't](#waiting-to-send), and a thread reply goes back into the thread's message box. A file that
+was still uploading isn't sent, so attach it again: the text you sent with it is back in the message
+box. Trinity doesn't move while the first tab is setting up encryption or shows a new recovery key:
 save the key there, then choose **Try again**.
 
 The web app needs a secure connection: HTTPS, or `localhost`. Opened over plain HTTP on another

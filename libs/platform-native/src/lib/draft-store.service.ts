@@ -52,7 +52,7 @@ export interface PendingMessage {
   readonly deviceId?: string;
   /** The newest event its room had when it was sent. */
   readonly after?: string;
-  /** Its last send failed only for now, so it may go out by itself. */
+  /** It was on its way or failed only for now, so it may go out by itself. */
   readonly waiting?: boolean;
   readonly content?: Record<string, unknown>;
   readonly replyTo?: string;
@@ -290,7 +290,7 @@ export class DraftStoreService implements OnDestroy {
     void this.flush();
   }
 
-  /** Whether a message still held for a conversation failed only for now. */
+  /** Whether a message still held for a conversation may go out by itself after a restart. */
   markWaiting(key: string, txnId: string, waiting: boolean): void {
     const record = this.record(PENDING, key);
     const held = record.get(txnId);

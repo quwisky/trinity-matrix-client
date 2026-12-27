@@ -40,7 +40,7 @@ Authentication, persistence, and cryptographic storage require stronger lifecycl
 
 ### Messages waiting to send {#waiting-messages}
 
-A room message is kept in `DraftStoreService` by its transaction id until the homeserver has it. One whose send failed only for now (`isTemporarySendError`) is marked as waiting. After a restart `WaitingMessages` puts those messages back in their rooms as local echoes once each account's rooms are ready, so they count as waiting without the room being opened. The next sync sends them in order, through the SDK, so encryption and identity checks apply at that moment.
+A room message is kept in `DraftStoreService` by its transaction id until the homeserver has it. One that is on its way, or whose send failed only for now (`isTemporarySendError`), is marked as waiting. The mark is set while the send runs because a page that closes or hands over to another tab may not see it fail. After a restart `WaitingMessages` puts those messages back in their rooms as local echoes once each account's rooms are ready, so they count as waiting without the room being opened. The next sync sends them in order, through the SDK, so encryption and identity checks apply at that moment.
 
 The earlier send may have arrived although no answer came back, and a homeserver de-duplicates a transaction id only for a while. So `resendWaitingEchoes` first reads the room's history back to the newest event from before the message was sent. A copy there settles the message. The message stays failed with Retry when that event is not among the newest 500, the history is refused, an own message there names no transaction id (another device's never does), or another device made the kept transaction id. That check covers only messages kept over a restart.
 
