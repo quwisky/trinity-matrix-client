@@ -81,4 +81,20 @@ describe('call session bridge', () => {
       /onTaskRemoved\(Intent rootIntent\)\s*\{\s*end\(this\);/,
     );
   });
+
+  it('declares the service types again when Trinity returns to the front during a call', () => {
+    const plugin = read(`${javaDir}/CallSessionPlugin.java`);
+    const service = read(`${javaDir}/CallSessionService.java`);
+
+    expect(plugin).toMatch(
+      /void handleOnResume\(\)\s*\{\s*try\s*\{\s*CallSessionService\.refresh\(getContext\(\)\);/,
+    );
+    expect(service).toMatch(
+      /if \(hostedRoomName != null\) begin\(context, hostedRoomName\);/,
+    );
+    // An ended call must not come back with the next resume.
+    expect(service).toMatch(
+      /static void end\(Context context\)\s*\{\s*synchronized \(lock\)\s*\{\s*hostedRoomName = null;/,
+    );
+  });
 });
