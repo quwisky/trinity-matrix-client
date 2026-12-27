@@ -207,7 +207,7 @@ export function authenticatedRegistrationResponse(
   if (
     !mxid ||
     userIdServerName(response.user_id) === null ||
-    mxid[1].toLocaleLowerCase() !== expected.localpart.toLocaleLowerCase()
+    mxid[1].toLowerCase() !== expected.localpart.toLowerCase()
   ) {
     throw registrationIdentityMismatch();
   }
