@@ -658,6 +658,13 @@ export class SessionStorageService {
       if (createsKey && !native) {
         await this.storeKeys.remove(newPrefix).catch(() => undefined);
       }
+      if (!existing) {
+        // No record names these tokens, so nothing later would remove them.
+        await Promise.allSettled([
+          this.secure.remove(this.tokenKey(incoming.userId)),
+          this.secure.remove(this.refreshTokenKey(incoming.userId)),
+        ]);
+      }
       if (replaced) {
         // A signed-out record had no tokens: put that back too. The refresh half follows
         // only a restored access half, so the pair stays one device's.

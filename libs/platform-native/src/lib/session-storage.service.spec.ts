@@ -11,6 +11,7 @@ import {
   setup,
 } from './session-storage.spec-harness';
 import { TestBed } from '@angular/core/testing';
+import { Preferences } from '@capacitor/preferences';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -288,6 +289,19 @@ describe('SessionStorageService', () => {
       'alice-token-xyz',
     );
     expect(deleteDatabase).not.toHaveBeenCalled();
+  });
+
+  it('leaves no token behind when a first sign-in cannot save its account', async () => {
+    const { svc, secure } = setup();
+    vi.spyOn(Preferences, 'set').mockRejectedValueOnce(
+      new Error('storage full'),
+    );
+
+    await expect(firstValueFrom(save(svc, CAROL))).rejects.toThrow(
+      'storage full',
+    );
+
+    expect([...secure.store.keys()]).toEqual([]);
   });
 
   describe('a sign-in for an account saved under another server', () => {
