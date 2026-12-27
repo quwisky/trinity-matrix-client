@@ -6,7 +6,16 @@ import {
   type Signal,
   type WritableSignal,
 } from '@angular/core';
-import { Observable, concatMap, defer, from, map, of, toArray } from 'rxjs';
+import {
+  Observable,
+  concatMap,
+  defer,
+  from,
+  map,
+  of,
+  switchMap,
+  toArray,
+} from 'rxjs';
 import {
   PreferenceCatalogService,
   assertPreferenceDescriptor,
@@ -160,7 +169,10 @@ export class PreferenceStoreService {
     });
   }
 
-  /** Reset only failed hydration cells through their descriptors' declared defaults. */
+  /**
+   * Read only the failed preferences again. A default is written only over a stored value that
+   * is still rejected: one that could not be read may be the opposite of the default.
+   */
   recoverHydration(
     context: PreferenceContext,
     failures: readonly PreferenceFailure[],
@@ -179,19 +191,11 @@ export class PreferenceStoreService {
           if (!descriptor || descriptor.scope !== context.kind) {
             return of(failure);
           }
-          return this.setPreference(
-            descriptor,
-            context,
-            descriptor.defaultValue,
-          ).pipe(
-            map((outcome): PreferenceFailure | null =>
-              outcome.kind === 'completed'
-                ? null
-                : {
-                    preferenceId: descriptor.id,
-                    recovery: outcome.recovery,
-                    diagnostic: outcome.diagnostic,
-                  },
+          return this.hydrateOne(descriptor, context).pipe(
+            switchMap((unread) =>
+              unread?.recovery === 'reset-preference'
+                ? this.writeDefault(descriptor, context)
+                : of(unread),
             ),
           );
         }),
@@ -199,6 +203,27 @@ export class PreferenceStoreService {
         map(preferenceHydrationOutcome),
       );
     });
+  }
+
+  private writeDefault(
+    descriptor: PreferenceDescriptor<PreferenceValue>,
+    context: PreferenceContext,
+  ): Observable<PreferenceFailure | null> {
+    return this.setPreference(
+      descriptor,
+      context,
+      descriptor.defaultValue,
+    ).pipe(
+      map((outcome) =>
+        outcome.kind === 'completed'
+          ? null
+          : {
+              preferenceId: descriptor.id,
+              recovery: outcome.recovery,
+              diagnostic: outcome.diagnostic,
+            },
+      ),
+    );
   }
 
   set(

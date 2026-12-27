@@ -335,6 +335,88 @@ describe('PreferenceStoreService', () => {
     expect(store.value(second.id, { kind: 'installation' })()).toBe(true);
   });
 
+  /** A store that keeps what is written, and can be made unreadable. */
+  function storedFlag(payload: string) {
+    const stored = new Map([['test.flag', payload]]);
+    const storage = { readable: false };
+    const write = vi.fn(
+      ({ key, payload }: { key: string; payload: string }) => {
+        stored.set(key, payload);
+        return of({ kind: 'completed' } as const);
+      },
+    );
+    const descriptor = booleanPreference();
+    const store = setup([descriptor], {
+      read: ({ key }) => {
+        const found = stored.get(key);
+        if (!storage.readable) {
+          return of({
+            kind: 'unavailable',
+            diagnostic: { code: 'storage-down' },
+          });
+        }
+        return of(
+          found === undefined
+            ? { kind: 'missing' }
+            : { kind: 'found', payload: found },
+        );
+      },
+      write,
+    });
+    const context = { kind: 'installation' } as const;
+    const hydrate = async () => {
+      const outcome = await firstValueFrom(store.hydrate(context));
+      if (outcome.kind !== 'partial') {
+        throw new Error('Expected partial hydration.');
+      }
+      return outcome.failures;
+    };
+    return {
+      storage,
+      stored,
+      write,
+      hydrate,
+      set: (value: boolean) =>
+        firstValueFrom(store.set(descriptor.id, context, value)),
+      recover: (failures: Awaited<ReturnType<typeof hydrate>>) =>
+        firstValueFrom(store.recoverHydration(context, failures)),
+      value: store.value(descriptor.id, context),
+    };
+  }
+
+  it('reads a value again on recovery when storage could not be read, and writes nothing', async () => {
+    const flag = storedFlag('{"version":1,"value":false}');
+    const failures = await flag.hydrate();
+    expect(flag.value()).toBe(true);
+
+    const stillDown = await flag.recover(failures);
+    expect(stillDown).toMatchObject({ kind: 'partial', failures });
+
+    flag.storage.readable = true;
+    await expect(flag.recover(failures)).resolves.toEqual({
+      kind: 'ready',
+      hydrated: 1,
+    });
+
+    expect(flag.value()).toBe(false);
+    expect(flag.write).not.toHaveBeenCalled();
+  });
+
+  it('keeps a choice made after a rejected value when the recovery comes later', async () => {
+    const flag = storedFlag('{"version":1,"value":"bad"}');
+    flag.storage.readable = true;
+    const failures = await flag.hydrate();
+    await flag.set(false);
+
+    await expect(flag.recover(failures)).resolves.toEqual({
+      kind: 'ready',
+      hydrated: 1,
+    });
+
+    expect(flag.value()).toBe(false);
+    expect(flag.stored.get('test.flag')).toBe('{"version":1,"value":false}');
+  });
+
   it('keeps the current value and emits secret-safe recovery on persistence failure', async () => {
     const secret = 'do-not-leak-this-value';
     const descriptor = definePreference({

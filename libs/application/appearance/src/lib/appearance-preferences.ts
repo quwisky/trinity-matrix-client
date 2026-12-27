@@ -161,7 +161,7 @@ export class AppearancePreferences {
     });
   }
 
-  /** Reset only axes that failed hydration, then report the resulting aggregate state. */
+  /** Recover only axes that failed hydration, then report the resulting aggregate state. */
   recoverHydration(
     failures: readonly PreferenceFailure[],
   ): Observable<AppearanceHydrationOutcome> {

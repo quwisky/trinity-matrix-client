@@ -166,8 +166,8 @@ export class TrinityPreferenceStartupSources {
                 },
           ),
         ),
-      // No `recover`, unlike its neighbours: that writes the default, on, over an "off" it
-      // couldn't read. Retry re-reads instead, and Settings is what repairs a corrupt value.
+      // No `recover`, unlike its neighbours: that writes the default, on, over a stored value
+      // it rejects. Retry only re-reads, and Settings is what repairs a corrupt value.
       'mention-inbox': () =>
         this.mentionInbox.init().pipe(
           map((outcome): PreferencePreparationEvidence =>
