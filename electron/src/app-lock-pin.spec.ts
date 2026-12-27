@@ -89,7 +89,7 @@ describe('PIN policy (shared fixture)', () => {
       };
       const now = clock(
         FAILURE_AT + wallElapsedSeconds * 1000,
-        rebooted ? 3 : FAILURE_UPTIME + uptimeElapsedSeconds,
+        (rebooted ? 0 : FAILURE_UPTIME) + uptimeElapsedSeconds,
       );
       expect(nextAttemptAt(state, now)).toBe(
         allowed ? null : now.nowMs + retryInSeconds * 1000,
@@ -186,11 +186,11 @@ describe('PIN records', () => {
     const result = await checkPin(
       waiting,
       '482913',
-      clock(FAILURE_AT - 3_600_000, FAILURE_UPTIME + 60),
+      clock(FAILURE_AT, FAILURE_UPTIME + 10),
     );
     expect(result.check).toEqual({
       kind: 'delayed',
-      nextAttemptAt: FAILURE_AT + 30_000,
+      nextAttemptAt: FAILURE_AT + 20_000,
     });
     expect(result.record === waiting).toBe(true);
     expect(scrypt).not.toHaveBeenCalled();

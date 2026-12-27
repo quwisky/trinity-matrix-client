@@ -44,10 +44,10 @@ public enum PinPolicy {
     }
 
     /// When the running wait ends, on the wall clock's scale; nil when an attempt is allowed.
-    /// Both deadlines must pass, so moving the wall clock forward ends nothing early and
-    /// moving it back keeps the wait. A reboot shows only while uptime is lower than at the
-    /// failure: then the wall clock alone counts. Later in that boot it cannot be told apart
-    /// from a clock set forward, so the uptime wait counts. A failure count without its
+    /// Time since boot decides, so moving the wall clock neither ends a wait early nor
+    /// lengthens it. A reboot shows only while uptime is lower than at the failure: then the
+    /// wall clock can end the wait too. Later in that boot it cannot be told apart from a
+    /// clock set forward, so uptime alone counts. A failure count without its
     /// instants is refused when the record is decoded (PinVerifier), as Electron's
     /// decodePinRecord does, so it never gets here.
     public static func nextAttemptAt(_ state: PinFailureState, at clock: PinClockReading) -> Double? {
@@ -56,8 +56,10 @@ public enum PinPolicy {
             return nil
         }
         let rebooted = clock.uptimeS < failureUptime
-        let uptimeLeftS = rebooted ? 0 : wait - (clock.uptimeS - failureUptime)
-        let deadline = max(failureAt + wait * 1000, clock.nowMs + (uptimeLeftS * 1000).rounded(.up))
-        return deadline > clock.nowMs ? deadline : nil
+        let elapsedS = clock.uptimeS - (rebooted ? 0 : failureUptime)
+        let uptimeLeftMs = ((wait - elapsedS) * 1000).rounded(.up)
+        let wallLeftMs = failureAt + wait * 1000 - clock.nowMs
+        let leftMs = rebooted ? min(uptimeLeftMs, wallLeftMs) : uptimeLeftMs
+        return leftMs > 0 ? clock.nowMs + leftMs : nil
     }
 }

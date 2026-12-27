@@ -87,8 +87,6 @@ export class AppLockCoverState {
   private readonly now = signal(this.clock());
   private readonly panel = signal<'main' | 'forgot' | 'erase'>('main');
   private readonly choosePin = signal(false);
-  /** The wait the last PIN answer started; the host's `nextAttemptAt` also counts. */
-  private readonly answeredPinWait = signal<number | null>(null);
   /** The sentences of the said message, as `common` keys. */
   private readonly message = signal<readonly string[] | null>(null);
   /** The view whose own text already says the message: there it is announced, not shown. */
@@ -111,10 +109,7 @@ export class AppLockCoverState {
   });
   private readonly pinWaitUntil = computed(() => {
     const pin = this.appLock.support().pin;
-    const hosted = pin.kind === 'available' ? pin.nextAttemptAt : null;
-    const answered = this.answeredPinWait();
-    if (hosted === null) return answered;
-    return answered === null ? hosted : Math.max(hosted, answered);
+    return pin.kind === 'available' ? pin.nextAttemptAt : null;
   });
   private promptedThisVisit = false;
   /** A support read that should open the prompt is waiting; a later read keeps that intent. */
@@ -233,20 +228,25 @@ export class AppLockCoverState {
 
   constructor() {
     // The countdown ticks only during a wait. The live region hears its start (see `say`)
-    // and its end, whether the clock passed it or the service cleared the system wait.
-    let endsAt: number | null = null;
+    // and its end, whether the clock passed it or the service cleared it. Leaving the view
+    // that waits is not its end.
+    let waitedIn: CoverView | null = null;
     effect((onCleanup) => {
+      const view = this.view();
       if (this.waiting()) {
-        endsAt = untracked(this.waitUntil);
-        const tick = setInterval(() => this.now.set(this.clock()), 1_000);
+        waitedIn = view;
+        const tick = setInterval(() => {
+          const setBack = this.clock() < untracked(this.now);
+          this.now.set(this.clock());
+          // The end was on the old clock's scale, so the host has to say it again.
+          if (setBack) this.visit(false);
+        }, 1_000);
         onCleanup(() => clearInterval(tick));
         return;
       }
-      const ended = endsAt;
-      endsAt = null;
-      if (ended !== null && this.clock() >= ended) {
-        untracked(() => this.waitEnded());
-      }
+      const ended = waitedIn === view;
+      waitedIn = null;
+      if (ended) untracked(() => this.waitEnded());
     });
     this.destroyRef.onDestroy(() => this.refreshing?.unsubscribe());
   }
@@ -376,7 +376,6 @@ export class AppLockCoverState {
     this.promptedThisVisit = false;
     this.panel.set('main');
     this.choosePin.set(false);
-    this.answeredPinWait.set(null);
     this.erasing.set(false);
     this.clearPin();
     this.say(null);
@@ -446,19 +445,16 @@ export class AppLockCoverState {
     switch (outcome.kind) {
       case 'unlocked':
         // The lock's own state closes the cover and resets it.
-        this.answeredPinWait.set(null);
         this.say(null);
         return;
       case 'cancelled':
         this.refocus();
         return;
       case 'failed':
-        if (via === 'pin') this.answeredPinWait.set(outcome.until);
         this.say([via === 'pin' ? 'appLock.wrongPin' : 'appLock.failed']);
         this.refocus();
         return;
       case 'delayed':
-        if (via === 'pin') this.answeredPinWait.set(outcome.until);
         this.say(null);
         this.refocus();
         return;
