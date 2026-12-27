@@ -1,5 +1,6 @@
 import {
   DestroyRef,
+  ErrorHandler,
   Injectable,
   Injector,
   computed,
@@ -35,6 +36,7 @@ import {
   EMPTY,
   Observable,
   type Subscription,
+  catchError,
   concatMap,
   concatWith,
   defer,
@@ -97,6 +99,7 @@ export class WorkspaceNavigationService {
   private readonly spaces = inject(SpacesService);
   private readonly mru = inject(WorkspaceVisitHistoryService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly errors = inject(ErrorHandler);
   private readonly injector = inject(Injector);
   /** Whether anyone can see the app (false behind App lock); absent, someone always can. */
   private readonly attention = inject(CONVERSATION_ATTENTION, {
@@ -223,6 +226,11 @@ export class WorkspaceNavigationService {
           }).pipe(
             finalize(() => (this.steppingBack = false)),
             concatWith(defer(() => this.leaveReplacedAccount())),
+            // One failed step must not stop Workspace from following later ones.
+            catchError((error: unknown) => {
+              this.errors.handleError(error);
+              return EMPTY;
+            }),
           );
         }),
         takeUntilDestroyed(this.destroyRef),
