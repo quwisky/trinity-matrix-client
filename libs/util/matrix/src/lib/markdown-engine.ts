@@ -58,6 +58,26 @@ function link(this: Renderer, token: Tokens.Link): string {
 }
 
 /**
+ * How many runs of `*`, `_` or `~` may open bold, italic or strikethrough in one paragraph, list
+ * item or table cell. The engine looks for the end of each in all the text after it, so its time
+ * grows with the square of their number.
+ */
+const MAX_FORMAT_OPENERS = 500;
+
+/**
+ * A run that can open formatting: not before a space, and inside a word only if it is not `_`.
+ * After a letter and before punctuation it can only close, as in `**term**:`.
+ */
+const FORMAT_OPENER =
+  /(?<![\p{L}\p{N}])([*_~])(?<!\1\1)\1*(?!\1|\s|$)|(?<=[\p{L}\p{N}])([*~])\2*(?=[^\s\p{P}\p{S}])/gu;
+
+/** The text the engine looks for formatting in; without its marks they stay as typed. */
+function maskManyFormatMarks(text: string): string {
+  const openers = text.match(FORMAT_OPENER)?.length ?? 0;
+  return openers > MAX_FORMAT_OPENERS ? text.replace(/[*_~]/g, 'a') : text;
+}
+
+/**
  * The composer's markdown engine.
  *
  * A module-local instance, not the global `marked` singleton: `marked.use()` and
@@ -77,4 +97,5 @@ export const markdownEngine = new Marked({
   // parse() must return a string: the whole send path is synchronous.
   async: false,
   renderer: { checkbox, image, link },
+  hooks: { emStrongMask: maskManyFormatMarks },
 });

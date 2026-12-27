@@ -326,6 +326,65 @@ describe('renderMarkdown long space runs (#1306)', () => {
   });
 });
 
+describe('renderMarkdown — many emphasis marks in one paragraph', () => {
+  /** How often a regular expression ran while `text` was rendered: its work, without a clock. */
+  function matchesTried(text: string): number {
+    const { exec } = RegExp.prototype;
+    let tried = 0;
+    RegExp.prototype.exec = function (value) {
+      tried++;
+      return exec.call(this, value);
+    };
+    try {
+      renderMarkdown(text);
+    } finally {
+      RegExp.prototype.exec = exec;
+    }
+    return tried;
+  }
+
+  it.each([
+    ['bold', '**a.**b ', ''],
+    ['italic', '*a.*b ', ''],
+    ['underscores', '__a.__b ', ''],
+    ['strikethrough', '~~a.~~b ', ''],
+    ['nested', '*a ', 'a* '],
+  ])('does twice the work for twice the %s marks', (_, open, close) => {
+    const marks = (count: number) => open.repeat(count) + close.repeat(count);
+    const work = matchesTried(marks(1_000));
+    expect(matchesTried(marks(2_000))).toBeLessThan(work * 2.5);
+  });
+
+  it('keeps the marks of a paragraph with more than 500 as typed', () => {
+    const text = '**bold** '.repeat(501).trim();
+    expect(renderMarkdown(text)).toEqual({
+      formatted: false,
+      html: `<p>${text}</p>\n`,
+    });
+  });
+
+  it('still renders the links and code of such a paragraph, and the others', () => {
+    const { html } = renderMarkdown(
+      `${'**a** '.repeat(501)}\`c\` [d](https://example.org)\n\n**e** *f* ~~g~~`,
+    );
+    expect(html).toContain(
+      '**a** <code>c</code> <a href="https://example.org"',
+    );
+    expect(html).toContain('<p><strong>e</strong> <em>f</em> <del>g</del></p>');
+  });
+
+  it.each([
+    ['500 bold words in one paragraph', '**bold** ', 500, 'strong'],
+    ['500 bold terms before a colon', '**term**: text\n', 500, 'strong'],
+    ['2,000 bold paragraphs', '**bold**\n\n', 2_000, 'strong'],
+    ['1,000 list items', '- *one*\n', 1_000, 'em'],
+    ['500 names with underscores', 'snake_case_name _x_ ', 500, 'em'],
+  ])('renders every mark of %s', (_, part, count, tag) => {
+    const { html } = renderMarkdown(part.repeat(count));
+    expect(html.split(`<${tag}>`)).toHaveLength(count + 1);
+  });
+});
+
 describe('renderMarkdown — lazy engine', () => {
   it('throws until the engine has loaded, then renders', async () => {
     vi.resetModules();
