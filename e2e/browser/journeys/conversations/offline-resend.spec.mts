@@ -100,6 +100,38 @@ test.describe('Offline resend', () => {
     expect(await room.bodies()).toEqual([first, second]);
   });
 
+  test('a message the homeserver is too busy for goes out by itself, once', async ({
+    page,
+    request,
+  }) => {
+    test.slow();
+    const runId = `${testResourceId('run')}b`;
+    const room = await seed(request, session.hs as string, runId);
+    const text = `busy ${runId}`;
+    const sendRoute = '**/_matrix/client/v3/rooms/*/send/**';
+
+    await login(page, room.reader);
+    await openNamedRoom(page, room.roomName);
+    await page.route(sendRoute, (route) =>
+      route.fulfill({ status: 503, body: 'unavailable for the test' }),
+    );
+    await sendComposerLines(page, [text]);
+    const sent = page.locator('.msg', { hasText: text });
+    // The SDK first tries again itself, for about half a minute.
+    await expect(sent.getByText('Waiting to send')).toBeVisible({
+      timeout: 60_000,
+    });
+    expect(await room.bodies()).toEqual([]);
+
+    await page.unroute(sendRoute);
+
+    await expect(page.getByText('Waiting to send')).toHaveCount(0, {
+      timeout: 90_000,
+    });
+    await expect(sent).toHaveCount(1);
+    await expect.poll(room.bodies, { timeout: 30_000 }).toEqual([text]);
+  });
+
   test('a refused message stays out of the box and survives a reload, then Retry sends it once, Delete asks first and Edit takes it back', async ({
     page,
     request,
