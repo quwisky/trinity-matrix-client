@@ -110,16 +110,22 @@ export class AccountDeletionLauncherAdapter implements AccountDeletionLauncher {
             onSignedInAgain: () => this.expectNoDeletion(accountId),
           });
       this.providerHolds.set(accountId, { hold, openedAt: Date.now() });
-      return this.browser.open(url).pipe(
-        tap((opened) => {
-          if (opened) return;
-          if (previous?.hold === hold) {
-            this.providerHolds.set(accountId, previous);
-          } else {
-            this.expectNoDeletion(accountId);
-          }
-        }),
-      );
+      // Followed to its end even when Settings closes first.
+      const outcome = new ReplaySubject<boolean>(1);
+      this.browser
+        .open(url)
+        .pipe(
+          tap((opened) => {
+            if (opened) return;
+            if (previous?.hold === hold) {
+              this.providerHolds.set(accountId, previous);
+            } else {
+              this.expectNoDeletion(accountId);
+            }
+          }),
+        )
+        .subscribe(outcome);
+      return outcome;
     });
   }
 
