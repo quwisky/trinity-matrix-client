@@ -20,14 +20,17 @@ fun roomNotificationKey(accountId: String?, roomId: String): RoomNotificationKey
 /**
  * Extras for the tap intent. `google.message_id` is what
  * PushNotificationsPlugin.handleOnNewIntent requires; it hands every other extra to
- * JavaScript as the notification's data, where PushService reads the account, room and event
- * (the same path a Firebase-displayed notification takes).
+ * JavaScript as the notification's data, where PushService reads the room and event and looks
+ * the account up by its push [tag] (the same path a Firebase-displayed notification takes).
+ * Without an account the room is left out, so it cannot open in another one.
  */
-fun pushTapExtras(outcome: PushOutcome.Post, messageId: String?): Map<String, String> = buildMap {
+fun pushTapExtras(outcome: PushOutcome.Post, tag: String?, messageId: String?): Map<String, String> = buildMap {
     put("google.message_id", messageId ?: outcome.eventId)
-    outcome.accountId?.let { put("trinity_user_id", it) }
-    outcome.roomId?.let { put("room_id", it) }
-    put("event_id", outcome.eventId)
+    if (outcome.accountId != null && tag != null) {
+        put("trinity_user_id", tag)
+        outcome.roomId?.let { put("room_id", it) }
+        put("event_id", outcome.eventId)
+    }
 }
 
 /**

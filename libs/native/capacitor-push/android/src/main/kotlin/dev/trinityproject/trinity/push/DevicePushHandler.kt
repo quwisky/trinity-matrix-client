@@ -72,7 +72,8 @@ class DevicePushHandler(
     fun handle(data: Map<String, String>, messageId: String?) {
         val compat = NotificationManagerCompat.from(context)
         when (val outcome = resolver.resolve(data)) {
-            is PushOutcome.Post -> post(compat, outcome, messageId)
+            is PushOutcome.Post ->
+                post(compat, outcome, pushTapExtras(outcome, data["trinity_user_id"], messageId))
             is PushOutcome.CancelRooms -> for (roomId in outcome.roomIds) {
                 val key = roomNotificationKey(outcome.accountId, roomId)
                 compat.cancel(key.tag, key.id)
@@ -81,7 +82,7 @@ class DevicePushHandler(
         }
     }
 
-    private fun post(compat: NotificationManagerCompat, outcome: PushOutcome.Post, messageId: String?) {
+    private fun post(compat: NotificationManagerCompat, outcome: PushOutcome.Post, tap: Map<String, String>) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -103,7 +104,7 @@ class DevicePushHandler(
         val presentation = presentationFor(handoff, outcome.accountId)
         if (presentation == DevicePresentation.GENERIC_ONLY) {
             // A plain notification: replacing the room's one drops its conversation history too.
-            compat.notify(key.tag, key.id, genericNotification(outcome, key, messageId).addExtras(events).build())
+            compat.notify(key.tag, key.id, genericNotification(outcome, key, tap).addExtras(events).build())
             return
         }
         val style = previous?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it) }
@@ -126,13 +127,13 @@ class DevicePushHandler(
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setSilent(!outcome.sound)
-            .setContentIntent(tapIntent(outcome, key, messageId))
+            .setContentIntent(tapIntent(key, tap))
             .addExtras(events)
             .apply {
                 if (presentation == DevicePresentation.FULL_WITH_GENERIC_PUBLIC) {
                     // Shown on a secure lock screen where the lock-screen setting hides sensitive content.
                     setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    setPublicVersion(genericNotification(outcome, key, messageId).build())
+                    setPublicVersion(genericNotification(outcome, key, tap).build())
                 }
             }
             .build()
@@ -143,7 +144,7 @@ class DevicePushHandler(
     private fun genericNotification(
         outcome: PushOutcome.Post,
         key: RoomNotificationKey,
-        messageId: String?,
+        tap: Map<String, String>,
     ): NotificationCompat.Builder = NotificationCompat.Builder(context, MESSAGES_CHANNEL_ID)
         .setSmallIcon(R.drawable.trinity_push_small_icon)
         .setColor(ContextCompat.getColor(context, R.color.trinity_push_color))
@@ -151,7 +152,7 @@ class DevicePushHandler(
         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
         .setAutoCancel(true)
         .setSilent(!outcome.sound)
-        .setContentIntent(tapIntent(outcome, key, messageId))
+        .setContentIntent(tapIntent(key, tap))
 
     /**
      * Opens the host's launcher activity (MainActivity) with the push's extras, as an explicit
@@ -159,12 +160,12 @@ class DevicePushHandler(
      * only where the host has no launcher (the E2E-only secondaryDebug peer), which then
      * posts without a tap action.
      */
-    private fun tapIntent(outcome: PushOutcome.Post, key: RoomNotificationKey, messageId: String?): PendingIntent? {
+    private fun tapIntent(key: RoomNotificationKey, tap: Map<String, String>): PendingIntent? {
         val activity = context.packageManager.getLaunchIntentForPackage(context.packageName)?.component
             ?: return null
         val intent = Intent().setComponent(activity)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        for ((name, value) in pushTapExtras(outcome, messageId)) intent.putExtra(name, value)
+        for ((name, value) in tap) intent.putExtra(name, value)
         return PendingIntent.getActivity(
             context,
             tapRequestCode(key),

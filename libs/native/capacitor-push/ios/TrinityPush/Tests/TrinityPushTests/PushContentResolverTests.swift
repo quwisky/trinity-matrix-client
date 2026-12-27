@@ -5,6 +5,7 @@ import XCTest
 private struct FakeStore: HandoffReading {
     var accounts: [String: HandoffAccount]
     var rooms: [String: [String: HandoffRoom]] = [:]
+    func accountTagged(_ tag: String) -> String? { accounts.keys.first { "tag-" + $0 == tag } }
     func account(_ userId: String) -> HandoffAccount? { accounts[userId] }
     func room(_ userId: String, _ roomId: String) -> HandoffRoom? { rooms[userId]?[roomId] }
     var text = NotificationTextMode.show
@@ -146,7 +147,9 @@ final class PushContentResolverTests: XCTestCase {
     private let bob = HandoffAccount(homeserverUrl: "https://b.example", accessToken: "token-b", sound: false)
 
     private func payload(user: String = "@alice:hs") -> PushPayload {
-        PushPayload(userInfo: ["trinity_user_id": user, "room_id": "!r:hs", "event_id": "$e"])!
+        PushPayload(
+            userInfo: ["trinity_user_id": "tag-" + user, "room_id": "!r:hs", "event_id": "$e"],
+            store: FakeStore(accounts: [user: alice]))!
     }
 
     private func message(sender: String = "@carol:hs", body: String = "hello") -> [String: Any] {
@@ -607,7 +610,7 @@ final class PushContentResolverTests: XCTestCase {
 
         XCTAssertEqual(resolution, .unchanged)
         XCTAssertNil(PushRender(
-            userInfo: ["trinity_user_id": "@alice:hs", "room_id": "!r:hs", "event_id": "$e"],
+            userInfo: ["trinity_user_id": "tag-@alice:hs", "room_id": "!r:hs", "event_id": "$e"],
             store: store, api: api, tokens: refresher))
         XCTAssertTrue(client.grants.isEmpty)
         XCTAssertEqual(vault.stored?.accessToken, "a0")
@@ -715,8 +718,19 @@ final class PushContentResolverTests: XCTestCase {
     }
 
     func testPayloadNeedsAccountRoomAndEvent() {
-        XCTAssertNil(PushPayload(userInfo: ["room_id": "!r:hs", "event_id": "$e"]))
-        XCTAssertNil(PushPayload(userInfo: ["trinity_user_id": "@a:hs", "room_id": "!r:hs", "unread": "0"]))
+        let store = FakeStore(accounts: ["@a:hs": alice])
+        let complete = ["trinity_user_id": "tag-@a:hs", "room_id": "!r:hs", "event_id": "$e"]
+        XCTAssertEqual(PushPayload(userInfo: complete, store: store)?.accountId, "@a:hs")
+        XCTAssertNil(PushPayload(userInfo: complete, store: nil))
+        XCTAssertNil(PushPayload(userInfo: ["room_id": "!r:hs", "event_id": "$e"], store: store))
+        XCTAssertNil(PushPayload(
+            userInfo: ["trinity_user_id": "tag-@a:hs", "room_id": "!r:hs", "unread": "0"], store: store))
+    }
+
+    func testAPushThatNamesAnAccountByItsUserIdBelongsToNoAccount() {
+        let store = FakeStore(accounts: ["@a:hs": alice])
+        XCTAssertNil(PushPayload(
+            userInfo: ["trinity_user_id": "@a:hs", "room_id": "!r:hs", "event_id": "$e"], store: store))
     }
 }
 
@@ -726,7 +740,7 @@ final class PushRenderTests: XCTestCase {
     private func userInfo(user: String = "@bob:hs") -> [AnyHashable: Any] {
         [
             "aps": ["alert": ["title": "Trinity", "body": "New message"], "mutable-content": 1],
-            "trinity_user_id": user,
+            "trinity_user_id": "tag-" + user,
             "room_id": "!r:hs",
             "event_id": "$e",
         ]

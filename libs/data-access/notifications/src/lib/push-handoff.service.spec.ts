@@ -169,6 +169,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
         adoptNativeTokens,
         nativeOwned,
         nativeDevice,
+        pushTag: (id: string) => `tag-${id}`,
       }),
       { provide: PushHandoffBridge, useValue: bridge },
       { provide: NotificationSoundService, useValue: sound },
@@ -305,6 +306,7 @@ describe('PushHandoffService', () => {
 
     expect(h.bridge.setAccount).toHaveBeenCalledWith({
       userId: '@me:hs',
+      pushTag: 'tag-@me:hs',
       homeserverUrl: 'https://hs.example',
       accessToken: 'token-@me:hs',
       sound: true,
@@ -325,6 +327,7 @@ describe('PushHandoffService', () => {
     for (const account of written) {
       expect(account).toStrictEqual({
         userId: '@me:hs',
+        pushTag: 'tag-@me:hs',
         homeserverUrl: 'https://hs.example',
         sound: true,
       });
@@ -339,6 +342,7 @@ describe('PushHandoffService', () => {
 
     expect(h.bridge.setAccount).toHaveBeenCalledWith({
       userId: '@me:hs',
+      pushTag: 'tag-@me:hs',
       homeserverUrl: 'https://hs.example',
       accessToken: 'token-@me:hs',
       sound: true,
@@ -354,6 +358,7 @@ describe('PushHandoffService', () => {
     expect(h.nativeDevice).toHaveBeenCalledWith('@me:hs');
     expect(h.bridge.setAccount).toHaveBeenCalledWith({
       userId: '@me:hs',
+      pushTag: 'tag-@me:hs',
       homeserverUrl: 'https://hs.example',
       accessToken: 'token-@me:hs',
       sound: true,
@@ -395,6 +400,7 @@ describe('PushHandoffService', () => {
 
     expect(h.bridge.setAccount).toHaveBeenCalledWith({
       userId: '@me:hs',
+      pushTag: 'tag-@me:hs',
       homeserverUrl: 'https://hs.example',
       accessToken: 'token-@me:hs',
       sound: true,
@@ -414,6 +420,7 @@ describe('PushHandoffService', () => {
 
     expect(h.bridge.setAccount).toHaveBeenLastCalledWith({
       userId: '@me:hs',
+      pushTag: 'tag-@me:hs',
       homeserverUrl: 'https://hs.example',
       accessToken: 'fresh',
       sound: true,
@@ -433,6 +440,7 @@ describe('PushHandoffService', () => {
 
     expect(h.bridge.setAccount).toHaveBeenLastCalledWith({
       userId: '@me:hs',
+      pushTag: 'tag-@me:hs',
       homeserverUrl: 'https://hs.example',
       accessToken: 'stale',
       sound: true,

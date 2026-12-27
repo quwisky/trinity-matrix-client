@@ -141,6 +141,16 @@ describe('MatrixClientService on native crypto', () => {
     expect(wasm.svc.nativeDevice(SESSION.userId)).toBeUndefined();
   });
 
+  it('names a live account in its pushes by its sign-in, not its user ID', async () => {
+    const { svc } = setup(null);
+    await firstValueFrom(
+      svc.restorePersisted({ ...SESSION, lineage: 'sign-in-1' }, 'activate'),
+    );
+
+    expect(svc.pushTag(SESSION.userId)).toBe('sign-in-1');
+    expect(svc.pushTag('@nobody:hs')).toBeUndefined();
+  });
+
   it('asks for a sign-in when a phone session has no native store, and opens nothing', async () => {
     const { host } = fakeHost();
     host.keyLost.mockResolvedValue(true);

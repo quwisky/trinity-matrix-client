@@ -15,6 +15,7 @@ class PushResolverTest {
         private val rooms: Map<Pair<String, String>, HandoffRoom> = emptyMap(),
         private val mode: String = NotificationTextMode.SHOW,
     ) : HandoffReader {
+        override fun accountTagged(tag: String) = tag.removePrefix("tag-").takeIf { tag.startsWith("tag-") && it in accounts }
         override fun account(userId: String) = accounts[userId]
         override fun room(userId: String, roomId: String) = rooms[userId to roomId]
         override fun notificationText() = mode
@@ -110,7 +111,7 @@ class PushResolverTest {
         event: String? = "\$e",
         unread: String? = null,
     ): Map<String, String> = buildMap {
-        user?.let { put("trinity_user_id", it) }
+        user?.let { put("trinity_user_id", "tag-$it") }
         room?.let { put("room_id", it) }
         event?.let { put("event_id", it) }
         unread?.let { put("unread", it) }
@@ -121,6 +122,20 @@ class PushResolverTest {
             .put("type", type)
             .put("sender", sender)
             .put("content", JSONObject().put("msgtype", "m.text").put("body", body))
+
+    @Test
+    fun aPushThatNamesAnAccountByItsUserIdBelongsToNoAccount() {
+        val api = FakeApi(message(), memberName = "Carol")
+        val store = FakeStore(mapOf("@alice:hs" to alice), mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", null)))
+        val untagged = push() + ("trinity_user_id" to "@alice:hs")
+
+        val outcome = post(PushResolver(store, api).resolve(untagged))
+
+        assertEquals(null, outcome.accountId)
+        assertEquals(RenderedNotification("Trinity", "", "New message"), outcome.notification)
+        assertTrue(api.accounts.isEmpty())
+        assertEquals(PushOutcome.Ignore, PushResolver(store, api).resolve(untagged - "event_id"))
+    }
 
     private fun post(outcome: PushOutcome): PushOutcome.Post {
         assertTrue("expected a notification, got $outcome", outcome is PushOutcome.Post)

@@ -56,6 +56,12 @@ class BoundedPushResolver(
      * and as Always hide for the Notification text (fail closed).
      */
     internal class FaultTolerantReader(private val delegate: HandoffReader) : HandoffReader {
+        override fun accountTagged(tag: String): String? = try {
+            delegate.accountTagged(tag)
+        } catch (error: RuntimeException) {
+            null
+        }
+
         override fun account(userId: String): HandoffAccount? = try {
             delegate.account(userId)
         } catch (error: RuntimeException) {

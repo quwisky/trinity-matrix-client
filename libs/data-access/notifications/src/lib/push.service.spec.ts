@@ -2,11 +2,12 @@ import { signal } from '@angular/core';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, from } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APP_ID, PUSH_CONFIG, type PushConfig } from './push-config';
 import { PushService } from './push.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { SessionStorageService } from '@trinity/platform-native';
 
 // Shared, mutable mock state — hoisted so the vi.mock factories can close over it.
 const h = vi.hoisted(() => {
@@ -111,6 +112,18 @@ function setup(
             ([userId, client]) => ({ userId, client }) as never,
           ),
         clientFor: (id: string) => (clients.get(id) as never) ?? null,
+        pushTag: (id: string) => `tag-${id}`,
+      }),
+      MockProvider(SessionStorageService, {
+        snapshot: () =>
+          from(
+            Promise.resolve({
+              activeAccountId: active,
+              accounts: ids.map(
+                (userId) => ({ userId, lineage: `tag-${userId}` }) as never,
+              ),
+            }),
+          ),
       }),
       {
         provide: PUSH_CONFIG,
@@ -170,7 +183,7 @@ describe('PushService', () => {
         data: {
           url: CONFIG.gatewayUrl,
           format: 'event_id_only',
-          trinity_user_id: '@me:hs',
+          trinity_user_id: 'tag-@me:hs',
           // Asks the gateway for a push the device renders itself (data-only on
           // Android, mutable-content on iOS).
           trinity_render: 'device',
@@ -191,7 +204,7 @@ describe('PushService', () => {
       expect(client.setPusher).toHaveBeenCalledWith(
         expect.objectContaining({
           pushkey: 'TOKEN123',
-          data: expect.objectContaining({ trinity_user_id: userId }),
+          data: expect.objectContaining({ trinity_user_id: `tag-${userId}` }),
         }),
       );
     }
@@ -578,7 +591,7 @@ describe('PushService', () => {
     expect(clients.get('@me:hs')!.setPusher).toHaveBeenCalled();
     expect(clients.get('@alt:hs')!.setPusher).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ trinity_user_id: '@alt:hs' }),
+        data: expect.objectContaining({ trinity_user_id: 'tag-@alt:hs' }),
       }),
     );
   });
@@ -627,6 +640,7 @@ describe('PushService', () => {
 
     h.listeners['pushNotificationActionPerformed']({});
 
+    await flush();
     expect(activations).toEqual([{}]);
   });
 
@@ -640,32 +654,61 @@ describe('PushService', () => {
     h.listeners['pushNotificationActionPerformed']({
       notification: {
         data: {
-          trinity_user_id: '@alt:hs',
+          trinity_user_id: 'tag-@alt:hs',
           room_id: '!r:hs',
           event_id: '$event',
         },
       },
     });
 
+    await flush();
     expect(activations).toEqual([
       { accountId: '@alt:hs', roomId: '!r:hs', eventId: '$event' },
     ]);
   });
 
-  // Only the session that opens it knows whether the account is starting, gone or live.
-  it('names the tagged account of each tap in the order they came, live or not', async () => {
-    const { svc, activations } = setup({ accounts: ['@me:hs'] });
+  it('finds the account of a push by its tag alone', async () => {
+    const { svc, activations } = setup({ accounts: ['@me:hs', '@alt:hs'] });
+    await firstValueFrom(svc.register());
+
+    for (const account of [
+      { trinity_user_id: 'tag-@alt:hs' },
+      { trinity_user_id: 'tag-@alt:hs', trinity_account_id: '@me:hs' },
+      { trinity_user_id: '@alt:hs' },
+      { trinity_user_id: 'tag-@gone:hs' },
+      { trinity_account_id: '@alt:hs' },
+      {},
+    ]) {
+      h.listeners['pushNotificationActionPerformed']({
+        notification: { data: { ...account, room_id: '!r:hs' } },
+      });
+    }
+
+    await flush();
+    expect(activations).toEqual([
+      { accountId: '@alt:hs', roomId: '!r:hs' },
+      { accountId: '@alt:hs', roomId: '!r:hs' },
+      {},
+      {},
+      {},
+      {},
+    ]);
+  });
+
+  it('names the tagged account of each tap in the order they came', async () => {
+    const { svc, activations } = setup({ accounts: ['@me:hs', '@other:hs'] });
     await firstValueFrom(svc.register());
 
     for (const [trinity_user_id, room_id] of [
-      ['@other:hs', '!a:hs'],
-      ['@me:hs', '!b:hs'],
+      ['tag-@other:hs', '!a:hs'],
+      ['tag-@me:hs', '!b:hs'],
     ]) {
       h.listeners['pushNotificationActionPerformed']({
         notification: { data: { trinity_user_id, room_id } },
       });
     }
 
+    await flush();
     expect(activations).toEqual([
       { accountId: '@other:hs', roomId: '!a:hs' },
       { accountId: '@me:hs', roomId: '!b:hs' },

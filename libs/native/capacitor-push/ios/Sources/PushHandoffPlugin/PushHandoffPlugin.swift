@@ -97,10 +97,11 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         guard let userId = call.getString("userId"),
+              let pushTag = call.getString("pushTag"),
               let homeserverUrl = call.getString("homeserverUrl"),
               let sound = call.getBool("sound")
         else {
-            call.reject("Must provide userId, homeserverUrl and sound")
+            call.reject("Must provide userId, pushTag, homeserverUrl and sound")
             return
         }
         // Absent for an account whose token lives in the token vault.
@@ -115,7 +116,8 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
                     sound: sound,
                     accessTokenExpiresAt: expiresAt,
                     // Only an account on the native crypto backend sends one.
-                    cryptoDeviceId: call.getString("cryptoDeviceId")
+                    cryptoDeviceId: call.getString("cryptoDeviceId"),
+                    pushTag: pushTag
                 ),
                 for: userId
             )
@@ -238,7 +240,7 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
                 DeliveredPush(
                     identifier: $0.request.identifier,
                     threadIdentifier: $0.request.content.threadIdentifier,
-                    accountId: $0.request.content.userInfo["trinity_user_id"] as? String,
+                    accountId: $0.request.content.userInfo[pushAccountKey] as? String,
                     fromPush: $0.request.trigger is UNPushNotificationTrigger
                 )
             }

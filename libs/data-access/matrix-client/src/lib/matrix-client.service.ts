@@ -48,6 +48,7 @@ import {
   deleteDatabase,
   deleteNativeCryptoStore,
   nativeCryptoHost,
+  pushTag,
 } from '@trinity/platform-native';
 import {
   ProjectionRuntime,
@@ -187,6 +188,8 @@ interface AccountClient {
   readonly deviceId: string;
   /** `deviceId` where crypto is native. */
   readonly nativeDevice: string | undefined;
+  /** See {@link pushTag}. */
+  readonly pushTag: string;
   /** The sliding sync this client runs on, or null on classic sync. */
   readonly slidingSync: SlidingSync | null;
   /** The account's persistent sync store, retained so its IndexedDB can be closed. */
@@ -607,6 +610,11 @@ export class MatrixClientService {
   /** The device whose native crypto store the account's live client runs on; undefined on WASM. */
   nativeDevice(userId: string): string | undefined {
     return this.clients.get(userId)?.nativeDevice;
+  }
+
+  /** What stands for the live account in its pushes; undefined for one that is not live. */
+  pushTag(userId: string): string | undefined {
+    return this.clients.get(userId)?.pushTag;
   }
 
   /** See {@link OAuthTokenOwner.accessTokenExpiry}. */
@@ -1437,6 +1445,7 @@ export class MatrixClientService {
               session.cryptoStoreKeyed === true || nativeCrypto,
             deviceId: session.deviceId,
             nativeDevice: nativeCrypto ? session.deviceId : undefined,
+            pushTag: pushTag(session),
             slidingSync: sliding,
             syncStore: store,
             snapshotStore: slidingStart.snapshotStore,

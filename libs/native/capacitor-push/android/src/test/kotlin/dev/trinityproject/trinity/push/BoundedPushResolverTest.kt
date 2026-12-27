@@ -14,13 +14,15 @@ import org.junit.Test
 
 class BoundedPushResolverTest {
     private val store = object : HandoffReader {
+        override fun accountTagged(tag: String) = "@a:hs"
+
         override fun account(userId: String) = HandoffAccount("https://hs.example", "token", sound = false)
         override fun room(userId: String, roomId: String) = HandoffRoom("Team", directUserId = null, encrypted = false)
 
         override fun notificationText() = NotificationTextMode.SHOW
     }
 
-    private val push = mapOf("trinity_user_id" to "@a:hs", "room_id" to "!r:hs", "event_id" to "\$e")
+    private val push = mapOf("trinity_user_id" to "tag", "room_id" to "!r:hs", "event_id" to "\$e")
 
     private class BlockingApi : MatrixApi {
         val release = CountDownLatch(1)
@@ -60,6 +62,8 @@ class BoundedPushResolverTest {
     }
 
     private val expired = object : HandoffReader {
+        override fun accountTagged(tag: String) = "@a:hs"
+
         override fun account(userId: String) =
             HandoffAccount("https://hs.example", "token", sound = false, accessTokenExpiresAt = 1_000L)
 
@@ -273,6 +277,8 @@ class BoundedPushResolverTest {
     @Test
     fun aStoreThatThrowsStillYieldsTheGenericFallback() {
         val faulty = object : HandoffReader {
+            override fun accountTagged(tag: String): String? = throw java.security.ProviderException("keystore")
+
             override fun account(userId: String): HandoffAccount? = throw java.security.ProviderException("keystore")
 
             override fun room(userId: String, roomId: String): HandoffRoom? = throw java.security.ProviderException("keystore")
@@ -288,6 +294,8 @@ class BoundedPushResolverTest {
     @Test
     fun theFaultTolerantReaderAsksTheStoreForTheNotificationTextAndFailsClosed() {
         val hiding = object : HandoffReader {
+            override fun accountTagged(tag: String) = "@a:hs"
+
             override fun account(userId: String): HandoffAccount? = null
 
             override fun room(userId: String, roomId: String): HandoffRoom? = null
@@ -295,6 +303,8 @@ class BoundedPushResolverTest {
             override fun notificationText() = NotificationTextMode.HIDE_ON_LOCK_SCREEN
         }
         val faulty = object : HandoffReader {
+            override fun accountTagged(tag: String) = "@a:hs"
+
             override fun account(userId: String): HandoffAccount? = null
 
             override fun room(userId: String, roomId: String): HandoffRoom? = null

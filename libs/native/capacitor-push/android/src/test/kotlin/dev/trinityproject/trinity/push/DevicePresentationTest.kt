@@ -21,6 +21,8 @@ class DevicePresentationTest {
     @Test
     fun aStoreThatFailsReadsAsGenericOnly() {
         val faulty = object : HandoffReader {
+            override fun accountTagged(tag: String) = "@a:hs"
+
             override fun account(userId: String): HandoffAccount? = null
 
             override fun room(userId: String, roomId: String): HandoffRoom? = null

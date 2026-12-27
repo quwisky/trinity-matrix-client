@@ -30,7 +30,7 @@ object NotificationTextMode {
 
 /**
  * The push handoff store: per account its homeserver URL, access token (with its expiry,
- * when it has one), sound choice and native crypto device ID (never a key), its room names
+ * when it has one), sound choice, push tag and native crypto device ID (never a key), its room names
  * and DM contacts, and App lock's Notification text; an OAuth account's token and expiry come
  * from the token vault instead. Written by PushHandoffPlugin, read by TrinityMessagingService
  * while the app is closed.
@@ -58,7 +58,8 @@ class PushHandoffStore internal constructor(
             .put("accessToken", account.accessToken)
             .put("sound", account.sound)
             .apply { account.accessTokenExpiresAt?.let { put("accessTokenExpiresAt", it) } }
-            .apply { account.cryptoDeviceId?.let { put("cryptoDeviceId", it) } },
+            .apply { account.cryptoDeviceId?.let { put("cryptoDeviceId", it) } }
+            .apply { account.pushTag?.let { put("pushTag", it) } },
     )
 
     /**
@@ -117,6 +118,13 @@ class PushHandoffStore internal constructor(
     }
 
     @Synchronized
+    override fun accountTagged(tag: String): String? = preferences.all.keys
+        .firstOrNull { key ->
+            key.startsWith(ACCOUNT_PREFIX) && read(key)?.let { PushRenderRules.stringOrNull(it, "pushTag") } == tag
+        }
+        ?.removePrefix(ACCOUNT_PREFIX)
+
+    @Synchronized
     override fun account(userId: String): HandoffAccount? {
         val json = read(accountKey(userId)) ?: return null
         val homeserverUrl = PushRenderRules.stringOrNull(json, "homeserverUrl") ?: return null
@@ -127,6 +135,7 @@ class PushHandoffStore internal constructor(
             json.optBoolean("sound", true),
             accessTokenExpiryFrom(json.opt("accessTokenExpiresAt")),
             PushRenderRules.stringOrNull(json, "cryptoDeviceId"),
+            PushRenderRules.stringOrNull(json, "pushTag"),
         ).overlaidBy(tokens.read(userId))
     }
 
@@ -163,13 +172,14 @@ class PushHandoffStore internal constructor(
         }
     }
 
-    private fun accountKey(userId: String) = "account:$userId"
+    private fun accountKey(userId: String) = ACCOUNT_PREFIX + userId
 
     private fun roomsKey(userId: String) = "rooms:$userId"
 
     internal companion object {
         const val FILE = "trinity_push_handoff"
         const val KEY_ALIAS = "trinity_push_handoff"
+        private const val ACCOUNT_PREFIX = "account:"
         private const val SETTINGS_KEY = "settings:notification-text"
     }
 }

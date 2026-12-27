@@ -50,7 +50,7 @@ public struct PushRender {
         userInfo: [AnyHashable: Any], store: HandoffReading?, api: MatrixPushAPI,
         tokens: PushTokenRefreshing? = nil, decryptor: PushDecryptor? = nil
     ) {
-        guard let payload = PushPayload(userInfo: userInfo),
+        guard let payload = PushPayload(userInfo: userInfo, store: store),
               let store,
               let account = store.account(payload.accountId)
         else { return nil }

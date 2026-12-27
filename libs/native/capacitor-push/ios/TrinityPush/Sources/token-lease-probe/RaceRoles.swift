@@ -59,6 +59,8 @@ private struct FileHandoff: HandoffReading {
     let vault: FileVault
     let homeserver: String
 
+    func accountTagged(_ tag: String) -> String? { tag }
+
     func account(_ userId: String) -> HandoffAccount? {
         HandoffAccount(homeserverUrl: homeserver, accessToken: "", sound: true).overlaid(by: vault.read(userId))
     }

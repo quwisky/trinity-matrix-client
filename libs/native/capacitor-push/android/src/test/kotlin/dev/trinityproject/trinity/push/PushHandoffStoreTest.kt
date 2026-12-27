@@ -137,6 +137,25 @@ class PushHandoffStoreTest {
     }
 
     @Test
+    fun anAccountIsFoundByItsPushTagUntilItIsRemoved() {
+        val store = handoffStore(MemoryPreferences(), FakeCrypto())
+        assertTrue(store.setAccount("@a:hs", account.copy(pushTag = "tag-a")))
+        assertTrue(store.setAccount("@b:hs", account.copy(pushTag = "tag-b")))
+        assertTrue(store.setAccount("@c:hs", account))
+
+        assertEquals("@b:hs", store.accountTagged("tag-b"))
+        assertNull(store.accountTagged("@b:hs"))
+
+        // A new sign-in brings a new tag; the old one names nobody.
+        assertTrue(store.setAccount("@b:hs", account.copy(pushTag = "tag-b2")))
+        assertNull(store.accountTagged("tag-b"))
+        assertEquals("@b:hs", store.accountTagged("tag-b2"))
+
+        assertTrue(store.removeAccount("@b:hs"))
+        assertNull(store.accountTagged("tag-b2"))
+    }
+
+    @Test
     fun anExpiryOfAnyJsonNumberShapeIsKept() {
         assertEquals(1_760_000_000_000L, accessTokenExpiryFrom(1_760_000_000_000L))
         assertEquals(1_000L, accessTokenExpiryFrom(1_000))

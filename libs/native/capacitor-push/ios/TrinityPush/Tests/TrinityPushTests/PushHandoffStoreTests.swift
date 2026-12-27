@@ -183,7 +183,7 @@ final class HandoffAccountTests: XCTestCase {
 
     func testTheCryptoDeviceRoundTripsAndAnAccountWithoutOneStoresNoKey() throws {
         let native = HandoffAccount(
-            homeserverUrl: "https://hs.example", accessToken: "token", sound: true, cryptoDeviceId: "DEVICE")
+            homeserverUrl: "https://hs.example", accessToken: "token", sound: true, cryptoDeviceId: "DEVICE", pushTag: "tag")
         let plain = HandoffAccount(homeserverUrl: "https://hs.example", accessToken: "token", sound: true)
 
         XCTAssertEqual(try JSONDecoder().decode(HandoffAccount.self, from: JSONEncoder().encode(native)), native)
@@ -191,12 +191,14 @@ final class HandoffAccountTests: XCTestCase {
         XCTAssertFalse(encoded.contains("cryptoDeviceId"))
     }
 
-    func testTheTokenVaultsOverlayKeepsTheCryptoDevice() {
+    func testTheTokenVaultsOverlayKeepsTheCryptoDeviceAndThePushTag() {
         let native = HandoffAccount(
-            homeserverUrl: "https://hs.example", accessToken: "", sound: true, cryptoDeviceId: "DEVICE")
+            homeserverUrl: "https://hs.example", accessToken: "", sound: true, cryptoDeviceId: "DEVICE", pushTag: "tag")
 
         XCTAssertEqual(native.overlaid(by: .record(record)).cryptoDeviceId, "DEVICE")
         XCTAssertEqual(native.overlaid(by: .absent).cryptoDeviceId, "DEVICE")
+        XCTAssertEqual(native.overlaid(by: .record(record)).pushTag, "tag")
+        XCTAssertEqual(native.overlaid(by: .absent).pushTag, "tag")
     }
 
     func testTheExpiryRoundTripsThroughTheStoredEncoding() throws {

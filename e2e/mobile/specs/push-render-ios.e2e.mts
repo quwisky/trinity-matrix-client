@@ -25,6 +25,7 @@ import {
   startPushStub,
   storeExpiredOAuthAccount,
   storeExpiredPushAccount,
+  storedPushTag,
   tokenAnswersForUnknownAccount,
   tokenRoundTrip,
 } from '../support/push-handoff.mts';
@@ -59,7 +60,11 @@ async function storedRooms(file: string): Promise<StoredRooms> {
 }
 
 /** The gateway's APNs push for one event: a placeholder alert the extension rewrites. */
-const gatewayPush = (userId: string, roomId: string, eventId: string) => ({
+const gatewayPush = async (
+  userId: string,
+  roomId: string,
+  eventId: string,
+) => ({
   aps: {
     alert: { title: 'Trinity', body: 'New message' },
     sound: 'default',
@@ -68,7 +73,7 @@ const gatewayPush = (userId: string, roomId: string, eventId: string) => ({
   },
   event_id: eventId,
   room_id: roomId,
-  trinity_user_id: userId,
+  trinity_user_id: await storedPushTag(userId),
 });
 
 /**
@@ -152,7 +157,7 @@ describe('device-rendered push on iOS', () => {
     const text = `room ${uniqueId('msg')}`;
     const eventId = await sendMessage(room.senderToken, room.roomId, text);
     expect(
-      await renderProbe(gatewayPush(room.userId, room.roomId, eventId)),
+      await renderProbe(await gatewayPush(room.userId, room.roomId, eventId)),
     ).toMatchObject({
       title: room.roomName,
       subtitle: room.sender,
@@ -163,7 +168,7 @@ describe('device-rendered push on iOS', () => {
     const dmText = `dm ${uniqueId('msg')}`;
     const dmEventId = await sendMessage(room.senderToken, dmId, dmText);
     expect(
-      await renderProbe(gatewayPush(room.userId, dmId, dmEventId)),
+      await renderProbe(await gatewayPush(room.userId, dmId, dmEventId)),
     ).toMatchObject({
       title: dmName,
       subtitle: '',
@@ -198,7 +203,7 @@ describe('device-rendered push on iOS', () => {
       `expired ${uniqueId('msg')}`,
     );
     expect(
-      await renderProbe(gatewayPush(room.userId, room.roomId, eventId)),
+      await renderProbe(await gatewayPush(room.userId, room.roomId, eventId)),
     ).toMatchObject({
       title: room.roomName,
       subtitle: '',
@@ -260,7 +265,7 @@ describe('device-rendered push on iOS', () => {
     );
 
     expect(
-      await renderProbe(gatewayPush(userId, roomId, eventId)),
+      await renderProbe(await gatewayPush(userId, roomId, eventId)),
     ).toMatchObject({ title: roomName, body: text, threadIdentifier: roomId });
   });
 
@@ -279,7 +284,9 @@ describe('device-rendered push on iOS', () => {
       await storeExpiredOAuthAccount(stub, userId, room);
 
       expect(
-        await renderProbe(gatewayPush(userId, room.roomId, '$stub-event')),
+        await renderProbe(
+          await gatewayPush(userId, room.roomId, '$stub-event'),
+        ),
       ).toMatchObject({
         title: room.name,
         subtitle: 'Stub Sender',

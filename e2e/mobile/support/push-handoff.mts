@@ -13,7 +13,11 @@ const UNREACHABLE_HOMESERVER = 'https://unreachable.invalid';
  */
 export async function storeExpiredPushAccount(userId: string): Promise<void> {
   const result = await browser.execute(
-    async (id: string, homeserverUrl: string): Promise<string | null> => {
+    async (
+      id: string,
+      homeserverUrl: string,
+      pushTag: string,
+    ): Promise<string | null> => {
       const handoff = (
         window as typeof window & {
           Capacitor?: {
@@ -31,6 +35,7 @@ export async function storeExpiredPushAccount(userId: string): Promise<void> {
       try {
         await handoff.setAccount({
           userId: id,
+          pushTag,
           homeserverUrl,
           accessToken: 'expired-token',
           sound: true,
@@ -43,8 +48,26 @@ export async function storeExpiredPushAccount(userId: string): Promise<void> {
     },
     userId,
     UNREACHABLE_HOMESERVER,
+    await storedPushTag(userId),
   );
   if (typeof result === 'string') throw new Error(result);
+}
+
+/** Where the app keeps its accounts, in the Preferences plugin. */
+export const REGISTRY_KEY = 'matrix.accounts';
+
+/**
+ * What `userId`'s pushes carry instead of its ID; the ID itself for an account the app never
+ * signed in to. Run in the WebView context.
+ */
+export async function storedPushTag(userId: string): Promise<string> {
+  const { value } = (await pluginCall('Preferences', 'get', {
+    key: REGISTRY_KEY,
+  })) as { value: string | null };
+  const { accounts } = JSON.parse(value ?? '{"accounts":[]}') as {
+    accounts: { userId: string; lineage?: string }[];
+  };
+  return accounts.find((a) => a.userId === userId)?.lineage ?? userId;
 }
 
 /** One call on an installed Capacitor plugin, as it resolved. Run in the WebView context. */
@@ -217,6 +240,7 @@ export async function storeStubPushAccount(
 ): Promise<void> {
   await pluginCall('PushHandoff', 'setAccount', {
     userId,
+    pushTag: await storedPushTag(userId),
     homeserverUrl: stub.url,
     accessToken: STUB_ROTATED_ACCESS_TOKEN,
     sound: true,
@@ -295,6 +319,8 @@ export async function storeExpiredOAuthAccount(
         if (!migrated) return 'the vault did not store the record';
         await handoff.setAccount({
           userId: id,
+          // No sign-in stands behind this account, so its ID stands in for a tag.
+          pushTag: id,
           homeserverUrl: url,
           sound: true,
         });

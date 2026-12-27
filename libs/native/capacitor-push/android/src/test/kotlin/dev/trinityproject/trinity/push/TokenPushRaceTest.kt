@@ -28,7 +28,7 @@ import org.junit.Test
  */
 class TokenPushRaceTest {
     private val user = "@race-push:hs"
-    private val push = mapOf("trinity_user_id" to user, "room_id" to "!r:hs", "event_id" to "\$e")
+    private val push = mapOf("trinity_user_id" to "tag", "room_id" to "!r:hs", "event_id" to "\$e")
     private val firstAccess = "race-access-0"
     private val preferences = MemoryPreferences()
     private val vault = KeystoreTokenVault(preferences, FakeCrypto())
@@ -39,7 +39,7 @@ class TokenPushRaceTest {
 
     @Before
     fun seedTheHandoffEntry() {
-        assertTrue(store.setAccount(user, HandoffAccount(provider.url, "", sound = true, accessTokenExpiresAt = 1L)))
+        assertTrue(store.setAccount(user, HandoffAccount(provider.url, "", sound = true, accessTokenExpiresAt = 1L, pushTag = "tag")))
         assertTrue(store.mergeRooms(user, mapOf("!r:hs" to HandoffRoom("Team", directUserId = null, encrypted = false))))
         seed()
     }

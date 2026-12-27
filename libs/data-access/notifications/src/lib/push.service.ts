@@ -7,12 +7,15 @@ import {
   finalize,
   firstValueFrom,
   ignoreElements,
+  map,
   mergeMap,
   of,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   NativePushRegistrationService,
+  SessionStorageService,
+  pushTag,
   type NativePushRegistrationEvent,
 } from '@trinity/platform-native';
 import { DEFAULT_APP_ID, PUSH_CONFIG } from './push-config';
@@ -26,8 +29,8 @@ export interface NativePushActivation {
   readonly eventId?: string;
 }
 
-/** Pusher `data` key carrying the owning account's user id (see docs-internal/maintenance/push-notifications.md). The
- * gateway must forward it from `devices[].data` into the push payload so a tap can switch account. */
+/** Pusher `data` key carrying the owning account's {@link pushTag} (see docs-internal/maintenance/push-notifications.md).
+ * The gateway must forward it from `devices[].data` into the push payload so a tap can switch account. */
 const ACCOUNT_DATA_KEY = 'trinity_user_id';
 /** Pusher `data` key choosing the gateway's render mode (see the gateway README). */
 const RENDER_DATA_KEY = 'trinity_render';
@@ -108,8 +111,8 @@ function deviceErrorMessage(err: unknown): string {
 
 /**
  * Registers the device for OS push (FCM/APNs) and a matching Matrix pusher on every signed-in
- * account. All accounts share the one device token (pushkey); each pusher tags its account's
- * user id in `data`. Native-only and config-gated: a no-op on web/desktop or when no
+ * account. All accounts share the one device token (pushkey); each pusher carries its account's
+ * tag in `data`. Native-only and config-gated: a no-op on web/desktop or when no
  * `PushConfig` is provided.
  *
  * An account that was unregistered gets no pusher again while its client stays live: see
@@ -119,6 +122,7 @@ function deviceErrorMessage(err: unknown): string {
 export class PushService {
   private readonly matrix = inject(MatrixClientService);
   private readonly nativePush = inject(NativePushRegistrationService);
+  private readonly storage = inject(SessionStorageService);
   /** The build's gateway (`environment.push`); null builds without native push. */
   private readonly config = inject(PUSH_CONFIG, { optional: true });
 
@@ -132,7 +136,7 @@ export class PushService {
   private released = new WeakSet<object>();
   /**
    * The token each client's pusher was last set with, so a later round posts only what is
-   * missing. The rest of a pusher is fixed per client: gateway, app id, user id, device id.
+   * missing. The rest of a pusher is fixed per client: gateway, app id, push tag, device id.
    */
   private applied = new WeakMap<object, string>();
   /** The pusher rounds, one at a time: {@link unregister} removes only after the last one. */
@@ -423,7 +427,7 @@ export class PushService {
         });
         return EMPTY;
       case 'activated':
-        return of(this.activation(event.data));
+        return this.activation(event.data);
     }
   }
 
@@ -463,7 +467,7 @@ export class PushService {
       const data = {
         url: config.gatewayUrl,
         format: 'event_id_only',
-        [ACCOUNT_DATA_KEY]: account.userId,
+        [ACCOUNT_DATA_KEY]: this.matrix.pushTag(account.userId),
         [RENDER_DATA_KEY]: DEVICE_RENDER,
       };
       await client
@@ -552,27 +556,25 @@ export class PushService {
 
   /** Normalize an OS payload into a Workspace-owned semantic destination. */
   private activation(
-    data: Readonly<Record<string, unknown>>,
-  ): NativePushActivation {
-    const userId =
-      typeof data?.[ACCOUNT_DATA_KEY] === 'string'
-        ? (data[ACCOUNT_DATA_KEY] as string)
-        : null;
-    const roomId =
-      typeof data?.['room_id'] === 'string'
-        ? (data['room_id'] as string)
-        : null;
-    const eventId =
-      typeof data?.['event_id'] === 'string' &&
-      data['event_id'].startsWith('$') &&
-      data['event_id'].length > 1
-        ? (data['event_id'] as string)
-        : null;
-
-    return {
-      ...(userId ? { accountId: userId } : {}),
-      ...(roomId ? { roomId } : {}),
-      ...(eventId ? { eventId } : {}),
+    data: Readonly<Record<string, unknown>> | undefined,
+  ): Observable<NativePushActivation> {
+    const text = (key: string): string | null => {
+      const value = data?.[key];
+      return typeof value === 'string' ? value : null;
     };
+    const tag = text(ACCOUNT_DATA_KEY);
+    const roomId = text('room_id');
+    const eventId = text('event_id');
+    const destination = {
+      ...(roomId ? { roomId } : {}),
+      ...(eventId && /^\$./.test(eventId) ? { eventId } : {}),
+    };
+    return this.storage.snapshot().pipe(
+      map(({ accounts }) => accounts.find((a) => pushTag(a) === tag)),
+      catchError(() => of(undefined)),
+      map((account) =>
+        account ? { accountId: account.userId, ...destination } : {},
+      ),
+    );
   }
 }

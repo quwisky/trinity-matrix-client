@@ -7,10 +7,9 @@ import UserNotifications
 /// sender and the message text, read through the push handoff store the app keeps, refreshing an
 /// OAuth account's token when it has expired or is rejected. An encrypted message shows its text
 /// when the account's native crypto store holds its key, or gets it from the to-device messages
-/// one sync returns. It edits a copy of the delivered
-/// content, so the gateway's badge and `trinity_user_id` (which `PushHandoff.clearRoom` matches
-/// on) stay. Each request has its own delivery, since iOS may hand one instance overlapping
-/// requests. Logs nothing.
+/// one sync returns. It edits a copy of the delivered content, so the gateway's badge stays, and
+/// adds the account under `pushAccountKey`, which `PushHandoff` reads to clear notifications. Each
+/// request has its own delivery, since iOS may hand one instance overlapping requests. Logs nothing.
 final class NotificationService: UNNotificationServiceExtension {
     private let deliveries = PushDeliveries<UNMutableNotificationContent>()
 
@@ -23,6 +22,8 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         let store = PushHandoffStore.fromMainBundle()
+        let payload = PushPayload(userInfo: request.content.userInfo, store: store)
+        content.userInfo[pushAccountKey] = payload?.accountId
         let present: (UNMutableNotificationContent) -> Void =
             PushRenderRules.presenting(store: store, handler: contentHandler)
         guard PushRenderRules.rendersMessage(store: store),
@@ -32,8 +33,7 @@ final class NotificationService: UNNotificationServiceExtension {
         else {
             // Always hide (no fallback naming the room, no fetch), or an unknown account or
             // another kind of push: the gateway's alert, which carries no message text.
-            if let payload = PushPayload(userInfo: request.content.userInfo),
-               let account = store?.account(payload.accountId) {
+            if let payload, let account = store?.account(payload.accountId) {
                 content.sound = account.sound ? .default : nil
             }
             present(content)

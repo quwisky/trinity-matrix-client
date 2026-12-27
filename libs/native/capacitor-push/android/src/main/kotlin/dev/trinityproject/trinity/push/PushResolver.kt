@@ -7,6 +7,7 @@ import org.json.JSONObject
  * [accessTokenExpiresAt] is when the token stops working (epoch ms), for an OAuth account
  * whose server gave it a lifetime; null when it does not expire on a schedule.
  * [cryptoDeviceId] names the account's native crypto store; null for an account without one.
+ * [pushTag] is what the account's pushes carry instead of its user ID; without one it gets none.
  */
 data class HandoffAccount(
     val homeserverUrl: String,
@@ -14,6 +15,7 @@ data class HandoffAccount(
     val sound: Boolean,
     val accessTokenExpiresAt: Long? = null,
     val cryptoDeviceId: String? = null,
+    val pushTag: String? = null,
 ) {
     /** Whether the token had expired at [nowMillis]. A token without an expiry never has. */
     fun tokenExpired(nowMillis: Long): Boolean = accessTokenExpiresAt != null && nowMillis >= accessTokenExpiresAt
@@ -34,6 +36,8 @@ data class HandoffAccount(
 
 /** Read side of the push handoff store. */
 interface HandoffReader {
+    /** The user ID of the account whose pushes carry [tag]; null when no account has it. */
+    fun accountTagged(tag: String): String?
     fun account(userId: String): HandoffAccount?
     fun room(userId: String, roomId: String): HandoffRoom?
 
@@ -134,8 +138,8 @@ const val CATCH_UP_FLOOR_MILLIS = 2_000L
 const val UNREAD_READ_MILLIS = 3_000L
 
 /**
- * Turns a gateway push (`event_id`, `room_id`, `trinity_user_id`) into what to
- * post. A token the store marks expired is not sent: it is refreshed first, and a 401 refreshes
+ * Turns a gateway push (`event_id`, `room_id`, and the account's push tag in `trinity_user_id`)
+ * into what to post. A token the store marks expired is not sent: it is refreshed first, and a 401 refreshes
  * once too. The push shows the room name with the expired-token text when an expired token could
  * not be refreshed. Any other failed read shows the room-name fallback.
  *
@@ -158,7 +162,8 @@ class PushResolver(
 ) {
     /** [deadline] covers every read and the refresh. */
     fun resolve(data: Map<String, String>, deadline: Deadline = Deadline.start(clock)): PushOutcome {
-        val accountId = data["trinity_user_id"]
+        // Holds the account's push tag, despite its name.
+        val accountId = data["trinity_user_id"]?.let(store::accountTagged)
         val roomId = data["room_id"]
         val eventId = data["event_id"] ?: return roomsRead(accountId, deadline)
         var account = accountId?.let(store::account)
