@@ -1,4 +1,5 @@
 import {
+  ClientEvent,
   EventStatus,
   EventTimeline,
   MatrixEvent,
@@ -543,6 +544,172 @@ describe('HistoryScan', () => {
       expect(scan.state()).toBe('done');
       // A sync burst replaces the records once, not once per message.
       expect(replace).toHaveBeenCalledTimes(1);
+    });
+
+    describe('an event of a sync that no timeline takes in', () => {
+      const hear = (s: HistoryServer, wire: IRoomEvent) =>
+        s.client.emit(ClientEvent.Event, new MatrixEvent(wire));
+      const redact = (s: HistoryServer, redacts: string) =>
+        hear(s, {
+          event_id: `$red-${redacts}`,
+          room_id: ROOM,
+          type: 'm.room.redaction',
+          sender: ALICE,
+          origin_server_ts: 60,
+          redacts,
+          content: { redacts },
+        } as IRoomEvent);
+      /** `target` as `/event` returns it, with `latest` as its bundled edit. */
+      const answer = (
+        s: HistoryServer,
+        target: string,
+        latest?: ReturnType<typeof edit>,
+      ) => {
+        if (latest) s.clear.set(latest.wire.event_id, latest.clear);
+        s.events.set(target, () =>
+          json({
+            ...encrypted(target, 20),
+            unsigned: latest
+              ? { 'm.relations': { 'm.replace': latest.wire } }
+              : {},
+          }),
+        );
+      };
+      const bodies = (scan: HistoryScan) => scan.records().map((r) => r.body);
+
+      it('drops a scanned message that is deleted', async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+
+        redact(s, '$m2');
+
+        expect(ids(scan)).toEqual(['$m1']);
+      });
+
+      it('does not bring back a message deleted while its page was on the way', async () => {
+        const s = historyServer();
+        const late = held();
+        s.pages.set('b:t0', late.answer);
+        const scan = new HistoryScan(s.client, s.room);
+        scan.start();
+        await settle();
+
+        redact(s, '$m2');
+        late.send({ chunk: [encrypted('$m2', 20), encrypted('$m1', 10)] });
+        await finish(scan);
+
+        expect(ids(scan)).toEqual(['$m1']);
+      });
+
+      it('shows the new text of a scanned message that is edited', async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+        const latest = edit('$e', 60, '$m2', 'corrected');
+        answer(s, '$m2', latest);
+
+        hear(s, latest.wire);
+        await settle();
+        await settle();
+
+        expect(bodies(scan)).toEqual(['corrected', 'secret $m1']);
+        expect(scan.held().outdated).toBeUndefined();
+      });
+
+      it('asks for nothing when someone else edits a scanned message', async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+        const asked = s.requests.length;
+
+        hear(s, edit('$e', 60, '$m2', 'forged', '@mallory:hs').wire);
+        await settle();
+
+        expect(s.requests).toHaveLength(asked);
+        expect(bodies(scan)).toEqual(['secret $m2', 'secret $m1']);
+      });
+
+      it('shows an edit whose key arrives late once it can be read', async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+        const latest = edit('$e', 60, '$m2', 'corrected');
+        answer(s, '$m2', latest);
+        lock(s, '$e');
+
+        hear(s, latest.wire);
+        await settle();
+        await settle();
+        expect(bodies(scan)).toEqual(['secret $m2', 'secret $m1']);
+
+        await unlock(s, '$e');
+        await settle();
+        await settle();
+        expect(bodies(scan)).toEqual(['corrected', 'secret $m1']);
+      });
+
+      it('hides the text of a deleted edit at once, then shows the message as it is', async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+        const latest = edit('$e', 60, '$m2', 'corrected');
+        answer(s, '$m2', latest);
+        hear(s, latest.wire);
+        await settle();
+        await settle();
+        answer(s, '$m2');
+
+        redact(s, '$e');
+        expect(bodies(scan)).toEqual(['', 'secret $m1']);
+        await settle();
+        await settle();
+
+        expect(bodies(scan)).toEqual(['secret $m2', 'secret $m1']);
+      });
+
+      it('hands over a message it could not read again after an edit', async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+        const latest = edit('$e', 60, '$m2', 'corrected');
+        hear(s, latest.wire);
+        await settle();
+        await settle();
+        scan.dispose();
+        expect(scan.held().outdated).toEqual(['$m2']);
+        answer(s, '$m2', latest);
+
+        const resumed = new HistoryScan(s.client, s.room, scan.held());
+        await finish(resumed);
+        await settle();
+        await settle();
+
+        expect(bodies(resumed)).toEqual(['corrected', 'secret $m1']);
+      });
+
+      it('applies a deletion and an edit that fell in a gap', async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+        const latest = edit('$e', 30, '$m1', 'corrected');
+        answer(s, '$m1', latest);
+        s.pages.set(
+          'b:g0',
+          page([
+            {
+              event_id: '$red',
+              room_id: ROOM,
+              type: 'm.room.redaction',
+              sender: ALICE,
+              origin_server_ts: 40,
+              redacts: '$m2',
+              content: { redacts: '$m2' },
+            } as IRoomEvent,
+            latest.wire,
+          ]),
+        );
+
+        s.room.resetLiveTimeline('g0', undefined);
+        await finish(scan);
+        await settle();
+        await settle();
+
+        expect(bodies(scan)).toEqual(['corrected']);
+      });
     });
 
     it('takes in nothing before the scan starts', async () => {

@@ -39,6 +39,8 @@ export interface HistoryRecord {
   readonly spoilerHtml?: string;
   readonly shield: MessageShield | null;
   readonly threadRootId: string | null;
+  /** The edit `body` comes from. */
+  readonly editId?: string;
 }
 
 /** Edits by the id of the message they replace. */
@@ -50,6 +52,8 @@ export interface HistoryPage {
   readonly pending: readonly MatrixEvent[];
   /** Edits seen in this page, the newest per message. */
   readonly edits: HistoryEdits;
+  /** Ids of the events that redactions in this page name. */
+  readonly redactedIds: readonly string[];
   readonly nextToken: string | null;
 }
 
@@ -147,7 +151,23 @@ export function recordOf(
     threadRootId: isThreadReply(event, room)
       ? (event.threadRootId ?? null)
       : null,
+    ...(replacement && { editId: replacement.getId() }),
   };
+}
+
+/** `record` once the edit it shows is deleted, until its message is read again. */
+export function withoutText(record: HistoryRecord): HistoryRecord {
+  return { ...record, body: '', spoilerHtml: undefined, editId: undefined };
+}
+
+/**
+ * The id of the event `event` redacts. Not `getAssociatedId()`: that prefers a relation, which
+ * the sender of a redaction can add.
+ */
+export function redactionTarget(event: MatrixEvent): string | undefined {
+  if (!event.isRedaction()) return undefined;
+  const target = event.event.redacts ?? event.getContent()['redacts'];
+  return typeof target === 'string' ? target : undefined;
 }
 
 /** The id of the message `event` edits; for an undecryptable one, read from the wire. */
@@ -226,7 +246,8 @@ export async function readHistoryPage(
   const records = messages
     .map((event) => recordOf(room, event, known.get(event.getId() ?? '')))
     .filter((record): record is HistoryRecord => record !== null);
-  return { records, pending, edits, nextToken };
+  const redactedIds = events.flatMap((event) => redactionTarget(event) ?? []);
+  return { records, pending, edits, redactedIds, nextToken };
 }
 
 function failureFor(error: unknown): ContextFailure {

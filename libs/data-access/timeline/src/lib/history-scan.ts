@@ -1,5 +1,6 @@
 import { computed, signal, type Signal } from '@angular/core';
 import {
+  ClientEvent,
   EventTimeline,
   MatrixEventEvent,
   RoomEvent,
@@ -14,9 +15,12 @@ import {
   keepNewer,
   readHistoryPage,
   recordOf,
+  redactionTarget,
+  withoutText,
   type HistoryPage,
   type HistoryRecord,
 } from './history-pages';
+import { requestRoomEvent } from './conversation-text-sender.service';
 import { checkShields } from './shields';
 
 export type ScanState = 'idle' | 'scanning' | 'stopped' | 'done' | 'failed';
@@ -35,12 +39,15 @@ export interface HeldScan {
   readonly gaps: readonly string[];
   /** Ids of the messages read that could not be decrypted. */
   readonly unreadableIds: readonly string[];
+  /** Ids of the records whose message was edited since and has to be read again. */
+  readonly outdated?: readonly string[];
 }
 
 /**
  * Reads one room's history backward for search, a page at a time, without adding anything
  * to the room. Once started it also keeps every new live message, and reads back over the
- * gap a replaced live timeline leaves, so a finished scan stays contiguous with the room.
+ * gap a replaced live timeline leaves, so a finished scan stays contiguous with the room. A
+ * message edited after it was read is read again, and a deleted one is dropped.
  * Undecryptable messages join once their key arrives.
  */
 export class HistoryScan {
@@ -58,6 +65,12 @@ export class HistoryScan {
   private readonly heldUnreadable: Set<string>;
   /** Undefined until the first start reads the live timeline's backward token; null at the room's start. */
   private token: string | null | undefined;
+  /** Ids redactions named: a page in flight may still hold one as it was. */
+  private readonly redacted = new Set<string>();
+  /** Messages to read again, by id, with the event that made it so. */
+  private readonly outdated = new Map<string, string>();
+  /** One message is read again at a time, so an older answer never lands last. */
+  private rereads: Promise<unknown> = Promise.resolve();
   /** Read before {@link token}: each pages back until it meets a held message. */
   private readonly gaps: string[] = [];
   /** Live messages taken in together, so a burst replaces the records once. */
@@ -85,8 +98,10 @@ export class HistoryScan {
     room.on(RoomEvent.Timeline, this.onTimeline);
     room.on(RoomEvent.TimelineReset, this.onReset);
     room.on(RoomEvent.LocalEchoUpdated, this.onLocalEcho);
+    client.on(ClientEvent.Event, this.onSyncEvent);
     if (!seed) return;
     this.add(seed.records);
+    for (const id of seed.outdated ?? []) this.outdate(id, id);
     this.token = seed.done ? null : (seed.resumeToken ?? undefined);
     this.gaps.push(...seed.gaps);
     if (this.token === undefined) return;
@@ -150,6 +165,7 @@ export class HistoryScan {
     this.room.off(RoomEvent.Timeline, this.onTimeline);
     this.room.off(RoomEvent.TimelineReset, this.onReset);
     this.room.off(RoomEvent.LocalEchoUpdated, this.onLocalEcho);
+    this.client.off(ClientEvent.Event, this.onSyncEvent);
     for (const event of this.pending) {
       event.off(MatrixEventEvent.Decrypted, this.onDecrypted);
     }
@@ -166,6 +182,7 @@ export class HistoryScan {
       done: this.token === null,
       gaps: [...this.gaps],
       unreadableIds: [...this.unreadableIds()],
+      ...(this.outdated.size && { outdated: [...this.outdated.keys()] }),
     };
   }
 
@@ -209,7 +226,8 @@ export class HistoryScan {
     if (this.token === null && !this.gaps.length) {
       this.stateSignal.set('done');
     }
-    for (const edit of page.edits.values()) keepNewer(this.edits, edit);
+    for (const id of page.redactedIds) this.forget(id);
+    for (const edit of page.edits.values()) this.keepEdit(edit);
     for (const record of page.records) this.edits.delete(record.eventId);
     this.add(page.records);
     for (const event of page.pending) this.wait(event);
@@ -235,6 +253,79 @@ export class HistoryScan {
     }
     this.addNow(readable);
     this.countUnreadable();
+  }
+
+  /** Keeps `edit` for a message not read yet; one already read is read again instead. */
+  private keepEdit(edit: MatrixEvent): void {
+    const id = edit.getId() ?? '';
+    const target = editTarget(edit) ?? '';
+    if (this.redacted.has(id)) return;
+    if (this.ids.has(target)) this.outdate(target, id);
+    else keepNewer(this.edits, edit);
+  }
+
+  /** `cause` is the event that says the message `id` now reads differently. */
+  private outdate(id: string, cause: string): void {
+    this.outdated.set(id, cause);
+    // A page in flight may be about to bring the message as it was.
+    this.rereads = Promise.all([this.rereads, this.inFlight]).then(() =>
+      this.reread(id),
+    );
+  }
+
+  private async reread(id: string): Promise<void> {
+    const cause = this.outdated.get(id);
+    if (this.disposed || cause === undefined) return;
+    if (!this.ids.has(id)) {
+      this.outdated.delete(id);
+      return;
+    }
+    let event: MatrixEvent | undefined;
+    try {
+      event = await requestRoomEvent(this.client, this.room.roomId, id);
+      if (event) await checkShields(this.client, [event]);
+    } catch {
+      // Still outdated: its next edit, or the next scan this one is handed to, asks again.
+      return;
+    }
+    if (this.disposed) return;
+    if (this.outdated.get(id) === cause) this.outdated.delete(id);
+    if (event?.isRedacted()) this.forget(id);
+    if (!event || !this.ids.has(id)) return;
+    const latest = event.replacingEvent();
+    if (latest?.isDecryptionFailure()) {
+      this.wait(latest);
+      return;
+    }
+    const record = recordOf(this.room, event);
+    if (!record || this.redacted.has(record.editId ?? '')) return;
+    this.recordsSignal.update((held) =>
+      held.map((old) => (old.eventId === id ? record : old)),
+    );
+  }
+
+  /** Drops what a redaction names: a message, or the text a deleted edit gave one. */
+  private forget(id: string): void {
+    this.redacted.add(id);
+    for (const held of this.pending) {
+      if (held.getId() === id) this.release(held);
+    }
+    for (const [target, edit] of this.edits) {
+      if (edit.getId() === id) this.edits.delete(target);
+    }
+    if (this.heldUnreadable.delete(id)) this.countUnreadable();
+    if (this.ids.delete(id)) {
+      this.recordsSignal.update((held) =>
+        held.filter((record) => record.eventId !== id),
+      );
+      return;
+    }
+    const edited = this.records().find((record) => record.editId === id);
+    if (!edited) return;
+    this.recordsSignal.update((held) =>
+      held.map((record) => (record === edited ? withoutText(record) : record)),
+    );
+    this.outdate(edited.eventId, id);
   }
 
   private wait(event: MatrixEvent): void {
@@ -290,10 +381,18 @@ export class HistoryScan {
 
   /** Appends the records whose id is new, as one new array. */
   private add(records: readonly (HistoryRecord | null)[]): void {
-    const fresh = records.filter(
-      (record): record is HistoryRecord =>
-        record !== null && !this.ids.has(record.eventId),
-    );
+    const fresh = records
+      .filter(
+        (record): record is HistoryRecord =>
+          record !== null &&
+          !this.ids.has(record.eventId) &&
+          !this.redacted.has(record.eventId),
+      )
+      .map((record) => {
+        if (!this.redacted.has(record.editId ?? '')) return record;
+        this.outdate(record.eventId, record.editId ?? '');
+        return withoutText(record);
+      });
     if (!fresh.length) return;
     let oldest = this.reachedSignal() ?? Infinity;
     let readable = false;
@@ -335,7 +434,7 @@ export class HistoryScan {
     }
     this.release(event);
     if (editTarget(event)) {
-      keepNewer(this.edits, event);
+      this.keepEdit(event);
       return;
     }
     const id = event.getId() ?? '';
@@ -344,7 +443,7 @@ export class HistoryScan {
     this.addNow([event], edit);
   };
 
-  // The room emits RoomEvent.Redaction only for an event it holds; scanned ones it does not.
+  // A redaction of this person's own is here before the server has it.
   private readonly onTimeline = (
     event: MatrixEvent,
     _room: Room | undefined,
@@ -363,16 +462,25 @@ export class HistoryScan {
       }
       return;
     }
-    const redacted = event.getAssociatedId();
-    if (!redacted) return;
-    for (const held of this.pending) {
-      if (held.getId() === redacted) this.release(held);
+    const redacted = redactionTarget(event);
+    if (redacted) this.forget(redacted);
+  };
+
+  // A redaction or an edit of an event the room does not hold, as most scanned ones, joins no
+  // timeline: only this names it.
+  private readonly onSyncEvent = (event: MatrixEvent): void => {
+    if (event.getRoomId() !== this.room.roomId) return;
+    const redacted = redactionTarget(event);
+    if (redacted) {
+      this.forget(redacted);
+      return;
     }
-    if (this.heldUnreadable.delete(redacted)) this.countUnreadable();
-    if (!this.ids.delete(redacted)) return;
-    this.recordsSignal.update((held) =>
-      held.filter((record) => record.eventId !== redacted),
-    );
+    const edited = editTarget(event);
+    if (!edited || this.token === undefined) return;
+    // Any member can send an edit that names the message; only its sender's counts.
+    const held = this.records().find((record) => record.eventId === edited);
+    if (held && held.sender !== event.getSender()) return;
+    this.outdate(edited, event.getId() ?? '');
   };
 
   private readonly onLocalEcho = (event: MatrixEvent): void => {
