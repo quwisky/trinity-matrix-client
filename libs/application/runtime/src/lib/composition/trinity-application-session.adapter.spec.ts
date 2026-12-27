@@ -163,7 +163,7 @@ function setup({
     providers: [
       provideI18nTesting(),
       TrinityApplicationSessionAdapter,
-      MockProvider(Router, { navigate }),
+      MockProvider(Router, { navigate, events: EMPTY }),
       MockProvider(Location, { back: locationBack }),
       MockProvider(BadgeCoordinator, { run: () => EMPTY }),
       MockProvider(NotificationService, {
@@ -251,6 +251,7 @@ function setup({
       }),
       MockProvider(WorkspaceNavigationService, {
         navigate: workspaceNavigate,
+        view: signal({}) as never,
         conversationOverList: conversationOverList.asReadonly(),
         panelOverRoom: panelOverRoom.asReadonly(),
         placement: placement.asReadonly(),

@@ -112,6 +112,7 @@ person opens something else meanwhile.
 
 A room the account is only invited to can't be opened, so its tap shows the room list. When the
 cache does not hold the tapped room yet, the tap waits up to ten seconds for the first sync to tell.
+A waiting tap is dropped once the person has opened something else.
 
 ### Reaction notifications while connected
 

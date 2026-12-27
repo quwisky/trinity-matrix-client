@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { liveConsumers } from '@trinity/testing';
 import { TestBed } from '@angular/core/testing';
+import { NavigationEnd, Router, type Event } from '@angular/router';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnToastService } from '@trinity/components/overlay';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
@@ -108,6 +109,9 @@ describe('NotificationSessionService', () => {
         ((_mode: NotificationText): Observable<void> => of(void 0)),
     );
     const clearDelivered = vi.fn((): Observable<void> => of(void 0));
+    const view = signal({});
+    const committed = { inApp: false };
+    const routes = new Subject<Event>();
     const live = signal(options.live ?? ['@me:hs']);
     const restoring = signal<ReadonlySet<string>>(new Set(options.restoring));
     const room = {
@@ -170,7 +174,12 @@ describe('NotificationSessionService', () => {
         }),
         MockProvider(WorkspaceNavigationService, {
           navigate: navigate as never,
+          view: view as never,
+          get committedInApp() {
+            return committed.inApp;
+          },
         }),
+        MockProvider(Router, { events: routes }),
         MockProvider(CapabilityHealthService, { report, incident }),
         MockProvider(TrnToastService),
         appLock.provider,
@@ -182,6 +191,16 @@ describe('NotificationSessionService', () => {
     };
     lifetime = TestBed.inject(NotificationSessionService).run().subscribe();
     TestBed.tick();
+    /**
+     * Workspace commits a view: one the person opened, or the start restoring its own. The
+     * command that asked for it settles in the same turn, before any effect runs.
+     */
+    const commitView = (by: 'person' | 'start', settle?: () => void): void => {
+      committed.inApp = by === 'person';
+      view.set({});
+      settle?.();
+      TestBed.tick();
+    };
     const tap = (roomId: string, eventId = '$e'): void =>
       notifications.next({
         kind: 'activated',
@@ -206,6 +225,8 @@ describe('NotificationSessionService', () => {
       serverSynced,
       report,
       incident,
+      commitView,
+      routes,
       bringForward,
       tap,
     };
@@ -504,6 +525,59 @@ describe('NotificationSessionService', () => {
         expect.objectContaining({ roomId: '!b:hs' }),
       );
     });
+  });
+
+  describe('a tap that waits while the person opens something else', () => {
+    it.each<[string, (h: ReturnType<typeof setup>) => void, number]>([
+      ['is dropped for another room', (h) => h.commitView('person'), 0],
+      [
+        'is dropped for a page outside the rooms',
+        (h) => h.routes.next(new NavigationEnd(2, '/settings', '/settings')),
+        0,
+      ],
+      [
+        'still opens when it was the start that opened its first view',
+        (h) => {
+          h.routes.next(new NavigationEnd(1, '/', '/rooms'));
+          h.commitView('start');
+        },
+        1,
+      ],
+    ])('%s', (_name, meanwhile, opened) => {
+      const h = setup({ restoring: ['@me:hs'] });
+      h.tap('!r:hs');
+      TestBed.tick();
+
+      meanwhile(h);
+      h.restoring.set(new Set());
+      TestBed.tick();
+
+      expect(h.navigate).toHaveBeenCalledTimes(opened);
+      expect(h.incident).not.toHaveBeenCalled();
+    });
+  });
+
+  it('still opens a later tap that waits while an earlier one opens', () => {
+    const h = setup({ live: ['@me:hs', '@alt:hs'], restoring: ['@alt:hs'] });
+    const earlier = new Subject<{ kind: 'ready' }>();
+    h.navigate.mockReturnValueOnce(earlier);
+    h.tap('!a:hs');
+    h.pushes.next({
+      kind: 'activated',
+      destination: { accountId: '@alt:hs', roomId: '!b:hs' },
+    });
+    TestBed.tick();
+
+    h.commitView('person', () => {
+      earlier.next({ kind: 'ready' });
+      earlier.complete();
+    });
+    h.restoring.set(new Set());
+    TestBed.tick();
+
+    expect(h.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ roomId: '!b:hs' }),
+    );
   });
 
   it('stops watching for a tap once it opened', () => {

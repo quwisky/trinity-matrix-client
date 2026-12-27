@@ -1,4 +1,5 @@
 import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
+import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { TrnToastService } from '@trinity/components/overlay';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
@@ -22,6 +23,7 @@ import { HostLifecycleService } from '@trinity/runtime/host';
 import {
   WorkspaceNavigationService,
   type WorkspaceNavigationIntent,
+  type WorkspaceView,
 } from '@trinity/application/workspace';
 import { signalChanges } from '@trinity/util/ui';
 import {
@@ -41,6 +43,7 @@ import {
   of,
   switchMap,
   take,
+  takeUntil,
   timeout,
   timer,
 } from 'rxjs';
@@ -70,12 +73,15 @@ export class NotificationSessionService {
   private readonly conversations = inject(ConversationRuntime);
   private readonly lifecycle = inject(HostLifecycleService);
   private readonly navigation = inject(WorkspaceNavigationService);
+  private readonly router = inject(Router);
   private readonly health = inject(CapabilityHealthService);
   private readonly toast = inject(TrnToastService);
   private readonly appLock = inject(AppLockService);
   private readonly injector = inject(Injector);
   private readonly navigationContext = Symbol();
   private readonly taps = new Subject<WorkspaceNavigationIntent>();
+  /** The view the latest tap opened. */
+  private tappedView: WorkspaceView | null = null;
 
   run(): Observable<never> {
     return merge(
@@ -298,25 +304,31 @@ export class NotificationSessionService {
 
   /**
    * Opens tapped destinations in order. While App lock covers the app, or the account of the
-   * tap still starts, only the latest tap waits; it opens as soon as it can.
+   * tap still starts, only the latest tap waits; it opens as soon as it can, unless the person
+   * has opened something else by then.
    */
   private openTaps(): Observable<never> {
     return this.taps.pipe(
       switchMap((intent) =>
         this.appLock.whenUnlocked().pipe(
-          switchMap(() => this.whenRestored(intent)),
-          switchMap(() => this.whenRoomKnown(intent)),
+          switchMap(() =>
+            this.whenRestored(intent).pipe(
+              switchMap(() => this.whenRoomKnown(intent)),
+              takeUntil(this.openedElsewhere()),
+            ),
+          ),
           map(() => this.invitationOr(intent)),
         ),
       ),
       concatMap((intent) =>
         this.namesAccount(intent)
           ? this.navigation.navigate(intent).pipe(
-              switchMap((outcome) =>
-                outcome.kind === 'ready'
+              switchMap((outcome) => {
+                this.tappedView = untracked(this.navigation.view);
+                return outcome.kind === 'ready'
                   ? EMPTY
-                  : this.navigationIncident('notification-navigation-rejected'),
-              ),
+                  : this.navigationIncident('notification-navigation-rejected');
+              }),
               catchError(() =>
                 this.navigationIncident('notification-navigation-failed'),
               ),
@@ -324,6 +336,34 @@ export class NotificationSessionService {
           : this.navigationIncident('notification-navigation-rejected'),
       ),
     );
+  }
+
+  /**
+   * Emits once the person opens another view, or a page outside the rooms. What the start opens
+   * by itself (a restored view, the first navigation) and what an earlier tap opened don't count.
+   */
+  private openedElsewhere(): Observable<unknown> {
+    return defer(() => {
+      const current = untracked(this.navigation.view);
+      return merge(
+        signalChanges(this.navigation.view, this.injector).pipe(
+          filter(
+            (view) =>
+              view !== current &&
+              view !== this.tappedView &&
+              this.navigation.committedInApp,
+          ),
+        ),
+        this.router.events.pipe(
+          filter(
+            (event) =>
+              event instanceof NavigationEnd &&
+              event.id > 1 &&
+              !event.urlAfterRedirects.startsWith('/rooms'),
+          ),
+        ),
+      );
+    });
   }
 
   /**
