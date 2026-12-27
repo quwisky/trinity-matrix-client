@@ -20,6 +20,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 /** Event IDs reach a CSS selector later, so only a plain `$id` passes. */
 export function isPlainEventId(id: unknown): id is string {
   return typeof id === 'string' && id.startsWith('$') && !/["'\\\s\]]/.test(id);
@@ -39,11 +43,17 @@ function parseEntry(item: unknown): NotificationEntry | null {
   ) {
     return null;
   }
-  // The entry's `ts` is the server's receive time; the index records the event's own time.
-  const originTs = event['origin_server_ts'];
-  const eventTs = Number.isFinite(originTs) ? originTs : ts;
-  if (typeof eventTs !== 'number' || !Number.isFinite(eventTs)) return null;
-  return { roomId, read: read === true, raw: event, eventId, ts: eventTs };
+  // The event's own time, as in the index, but never past the entry's `ts`: that is when the
+  // person's server received it, while the sender's server chose the other.
+  const times = [event['origin_server_ts'], ts].filter(isFiniteNumber);
+  if (!times.length) return null;
+  return {
+    roomId,
+    read: read === true,
+    raw: event,
+    eventId,
+    ts: Math.min(...times),
+  };
 }
 
 /** Parses a `/notifications` body strictly: bad entries are skipped, a bad body throws. */

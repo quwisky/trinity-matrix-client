@@ -189,7 +189,8 @@ both start on.
 **What's stored.** For each mention, the record keeps the message's ID, its room's ID, its time
 and the account it belongs to. It doesn't keep the message's text or its sender, and the inbox
 fetches and decrypts the text when you open it. The record is stored unencrypted on this device,
-like the room list, and keeps your newest 2,000 mentions per account, for up to a year.
+like the room list, and keeps your newest 2,000 mentions per account, for up to a year. A
+message dated in the future counts as sent when it arrived.
 
 **What deletes it.** Trinity asks first, or says so in its question, unless noted here.
 

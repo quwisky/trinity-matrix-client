@@ -11,7 +11,7 @@ const NOW = 2_000_000_000_000;
 
 function rows(count: number) {
   return Array.from({ length: count }, (_, i) => ({
-    ts: NOW - 1_000 + i,
+    ts: NOW - count + i,
     eventId: `$e${String(i).padStart(5, '0')}`,
   }));
 }
@@ -35,6 +35,16 @@ describe('rowsPastLimits', () => {
         NOW,
       ),
     ).toEqual(['$old']);
+  });
+
+  it('gives up rows dated in the future before real ones', () => {
+    const future = Array.from({ length: MENTION_ROW_LIMIT }, (_, i) => ({
+      ts: NOW + 1 + i,
+      eventId: `$f${String(i).padStart(5, '0')}`,
+    }));
+    expect(
+      rowsPastLimits([...future, { ts: NOW, eventId: '$real' }], NOW),
+    ).toEqual(['$f00000']);
   });
 
   it('breaks a ts tie by eventId', () => {

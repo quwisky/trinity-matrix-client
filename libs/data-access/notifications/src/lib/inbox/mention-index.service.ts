@@ -350,7 +350,8 @@ export class MentionIndexService {
     const record: MentionRecord = {
       eventId: event.getId() ?? '',
       roomId: event.getRoomId() ?? '',
-      ts: event.getTs(),
+      // The sender's server chose the time: one in the future would top the inbox and never expire.
+      ts: Math.min(event.getTs(), Date.now()),
     };
     const session = this.session;
     void this.enqueue(() =>

@@ -297,6 +297,19 @@ describe('MentionIndexService', () => {
     ]);
   });
 
+  it('dates a mention from the future by when it arrived', async () => {
+    const { client, store, run } = setup();
+    await run();
+    const before = Date.now();
+
+    client.live(message('$ahead', { origin_server_ts: before + 1e9 }));
+    await flush();
+
+    const [row] = store.rows(ME);
+    expect(row.ts).toBeGreaterThanOrEqual(before);
+    expect(row.ts).toBeLessThanOrEqual(Date.now());
+  });
+
   it('has no age or sync-state gate on a live event after replay', async () => {
     const { client, store, run } = setup();
     await run();
@@ -1171,7 +1184,6 @@ describe('MentionIndexService', () => {
   it('records mentions after a forget whatever time they carry', async () => {
     const { client, store, run, service } = setup();
     await run();
-    // Nothing caps a sender's timestamp.
     client.live(message('$future', { origin_server_ts: TS + 1_000_000 }));
     await flush();
 

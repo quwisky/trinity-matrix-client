@@ -49,7 +49,7 @@ const entry = (event: Raw, read = false) => ({
   event,
   room_id: ROOM,
   read,
-  ts: 1,
+  ts: event['origin_server_ts'],
 });
 
 /** A real client and room: the SDK's own mapper, thread and receipt code all run. */
