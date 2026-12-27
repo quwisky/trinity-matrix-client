@@ -569,7 +569,6 @@ export class PushService {
       ...(roomId ? { roomId } : {}),
       ...(eventId && /^\$./.test(eventId) ? { eventId } : {}),
     };
-    if (!tag) return of({});
     return this.storage.snapshot().pipe(
       map(({ accounts }) => accounts.find((a) => pushTag(a) === tag)),
       catchError(() => of(undefined)),

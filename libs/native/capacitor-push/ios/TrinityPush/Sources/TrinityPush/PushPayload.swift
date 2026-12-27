@@ -1,7 +1,7 @@
 import Foundation
 
 /// The user ID of the account a push belongs to, which the extension writes into the content's
-/// userInfo for clearing a room's notifications. The gateway never forwards this key.
+/// userInfo for clearing the notifications of a room or a removed account. The gateway never forwards this key.
 public let pushAccountKey = "trinity_account_id"
 
 /// The gateway's data keys for a push about one event (top level of the APNs payload).

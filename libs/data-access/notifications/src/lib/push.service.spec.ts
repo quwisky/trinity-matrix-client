@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, from } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APP_ID, PUSH_CONFIG, type PushConfig } from './push-config';
 import { PushService } from './push.service';
@@ -116,12 +116,14 @@ function setup(
       }),
       MockProvider(SessionStorageService, {
         snapshot: () =>
-          of({
-            activeAccountId: active,
-            accounts: ids.map(
-              (userId) => ({ userId, lineage: `tag-${userId}` }) as never,
-            ),
-          }),
+          from(
+            Promise.resolve({
+              activeAccountId: active,
+              accounts: ids.map(
+                (userId) => ({ userId, lineage: `tag-${userId}` }) as never,
+              ),
+            }),
+          ),
       }),
       {
         provide: PUSH_CONFIG,
@@ -638,6 +640,7 @@ describe('PushService', () => {
 
     h.listeners['pushNotificationActionPerformed']({});
 
+    await flush();
     expect(activations).toEqual([{}]);
   });
 
@@ -658,6 +661,7 @@ describe('PushService', () => {
       },
     });
 
+    await flush();
     expect(activations).toEqual([
       { accountId: '@alt:hs', roomId: '!r:hs', eventId: '$event' },
     ]);
@@ -680,6 +684,7 @@ describe('PushService', () => {
       });
     }
 
+    await flush();
     expect(activations).toEqual([
       { accountId: '@alt:hs', roomId: '!r:hs' },
       { accountId: '@alt:hs', roomId: '!r:hs' },
@@ -703,6 +708,7 @@ describe('PushService', () => {
       });
     }
 
+    await flush();
     expect(activations).toEqual([
       { accountId: '@other:hs', roomId: '!a:hs' },
       { accountId: '@me:hs', roomId: '!b:hs' },
