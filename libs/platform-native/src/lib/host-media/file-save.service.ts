@@ -68,9 +68,13 @@ export class FileSaveService {
     if (this.activeSaves++ === 0) {
       this.sweep = sweepShareDir().catch(() => undefined);
     }
+    const folder = {
+      path: `${SHARE_DIR}/${uniqueToken()}`,
+      directory: Directory.Cache,
+    };
     try {
       await this.sweep;
-      const uri = await writeForShare(blob, filename, assertNotCleared);
+      const uri = await writeForShare(blob, filename, folder, assertNotCleared);
       await Share.share({ files: [uri], dialogTitle: 'Save or share' });
       return 'saved';
     } catch (err) {
@@ -78,6 +82,11 @@ export class FileSaveService {
       if (isShareCancel(err)) {
         return 'cancelled';
       }
+      // Nobody reads this file any more; a write that was under way during a clear may even
+      // have put the folder back.
+      await Filesystem.rmdir({ ...folder, recursive: true }).catch(
+        () => undefined,
+      );
       throw err;
     } finally {
       this.activeSaves--;
@@ -106,44 +115,32 @@ const SHARE_DIR = 'trinity-shared';
 const PART_BYTES = 3 * 1024 * 1024;
 
 /**
- * Write the blob to a cache folder of its own and return its URI. It goes in parts: the host
+ * Write the blob to its own cache `folder` and return its URI. It goes in parts: the host
  * holds each call in memory several times over, and a large video at once would close the app.
  * `assertWanted` throws once the file must not be on the device any more.
  */
 async function writeForShare(
   blob: Blob,
   filename: string,
+  folder: { readonly path: string; readonly directory: Directory },
   assertWanted: () => void,
 ): Promise<string> {
-  const folder = {
-    path: `${SHARE_DIR}/${uniqueToken()}`,
-    directory: Directory.Cache,
-  };
   const file = { ...folder, path: `${folder.path}/${safeName(filename)}` };
   const readPart = async (at: number): Promise<string> => {
     const data = await blobToBase64(blob.slice(at, at + PART_BYTES));
     assertWanted();
     return data;
   };
-  try {
-    const { uri } = await Filesystem.writeFile({
-      ...file,
-      data: await readPart(0),
-      recursive: true,
-    });
-    for (let at = PART_BYTES; at < blob.size; at += PART_BYTES) {
-      await Filesystem.appendFile({ ...file, data: await readPart(at) });
-    }
-    assertWanted();
-    return uri;
-  } catch (error) {
-    // Decrypted parts must not stay behind; a write that was under way during a clear may even
-    // have put the folder back.
-    await Filesystem.rmdir({ ...folder, recursive: true }).catch(
-      () => undefined,
-    );
-    throw error;
+  const { uri } = await Filesystem.writeFile({
+    ...file,
+    data: await readPart(0),
+    recursive: true,
+  });
+  for (let at = PART_BYTES; at < blob.size; at += PART_BYTES) {
+    await Filesystem.appendFile({ ...file, data: await readPart(at) });
   }
+  assertWanted();
+  return uri;
 }
 
 /**

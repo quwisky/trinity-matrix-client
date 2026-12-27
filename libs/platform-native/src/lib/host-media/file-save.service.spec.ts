@@ -368,7 +368,7 @@ describe('FileSaveService host adapter', () => {
     });
 
     it.each(['Error sharing item', "Can't share while sharing is in progress"])(
-      'propagates any other share rejection as a failure (%s)',
+      'propagates any other share rejection as a failure and removes the file (%s)',
       async (message) => {
         share.mockRejectedValueOnce(new Error(message));
         const svc = build();
@@ -376,6 +376,12 @@ describe('FileSaveService host adapter', () => {
         await expect(
           firstValueFrom(svc.save(new Blob(['x']), 'pic.png')),
         ).rejects.toThrow(message);
+        const written = writeFile.mock.calls[0][0].path;
+        expect(rmdir).toHaveBeenLastCalledWith({
+          path: written.slice(0, written.lastIndexOf('/')),
+          directory: 'CACHE',
+          recursive: true,
+        });
       },
     );
   });
