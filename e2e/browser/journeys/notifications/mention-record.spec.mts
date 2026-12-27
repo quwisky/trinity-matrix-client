@@ -895,7 +895,7 @@ test.describe('Mention record', () => {
     const asked = page.locator('trn-alert-dialog', { hasText: SENTENCE });
 
     await expect(asked).toBeVisible({ timeout: 30_000 });
-    await expect(asked).toContainText("Delete this device's mention history?");
+    await expect(asked).toContainText('Sign in as a new device?');
     await expect(
       asked.getByRole('button', { name: 'Export keys' }),
     ).toHaveCount(0);

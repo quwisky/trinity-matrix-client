@@ -11,6 +11,7 @@ import {
   Subject,
   catchError,
   defer,
+  filter,
   finalize,
   map,
   of,
@@ -19,6 +20,7 @@ import {
   tap,
   throwError,
   throwIfEmpty,
+  timer,
 } from 'rxjs';
 import {
   ACCOUNT_RUNTIME_ADAPTER,
@@ -49,6 +51,9 @@ import type {
   InactiveAccountRestoreRetryOutcome,
   NewDeviceEstablishment,
 } from './account-runtime.models';
+
+/** How often a waiting sign-in checks whether the saved Accounts are restored. */
+const RESTORE_POLL_MS = 50;
 
 interface InFlightAccountEstablishment {
   readonly grant: AuthenticatedAccountGrant;
@@ -291,6 +296,24 @@ export class AccountRuntimeService {
       if (this.currentOperation() === null) this.forgetStarted(accountId);
       return this.lifecycleWorkflow.removeDeleted(accountId, blocking);
     });
+  }
+
+  /**
+   * Emits once no saved Account is restoring, at once when none is. A sign-in that returns by
+   * redirect arrives with the page load, so it waits here instead of being refused. Every
+   * restore has a deadline, so this always emits.
+   */
+  whenRestored(): Observable<void> {
+    const restored = () => this.currentOperation() !== 'restoring-accounts';
+    return defer(() =>
+      restored()
+        ? of(void 0)
+        : timer(RESTORE_POLL_MS, RESTORE_POLL_MS).pipe(
+            filter(restored),
+            take(1),
+            map(() => void 0),
+          ),
+    );
   }
 
   /** Whether inactive Accounts are still restoring after the start, or being retried. */

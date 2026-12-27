@@ -248,7 +248,9 @@ The signed-in device also needs your cross-signing keys: if Settings › Devices
 **Link a new device**, verify that device first.
 
 **On the new device.** On the sign-in page, choose your server, then **Sign in with QR code**.
-Trinity shows a QR code and the time it expires. **Sign in another way** takes you back to the
+Trinity shows a QR code and the time it expires. Finish every step before then, approval
+included: on Synapse you have about a minute, so it helps to be signed in on your server's page
+already. **Sign in another way** takes you back to the
 other sign-in options at any step.
 
 **On the signed-in device.** Open Settings › Devices and choose **Link a new device**, then
@@ -265,8 +267,10 @@ the new device opens your rooms.
 
 **If it doesn't work.**
 
-- **"The code expired."** The code wasn't scanned in time. On the new device, choose
-  **Show a new code** and scan again.
+- **"The code expired."** or **"The sign-in took too long."** The code wasn't scanned, or the
+  new device wasn't approved, before the time the new device shows. On the new device, choose
+  **Show a new code** and scan again. The signed-in device may only say "Something went wrong.
+  Try again or sign in another way."
 - **"The codes didn't match, so nothing was shared."** On the new device: the number you typed
   isn't the one the other device showed. On the signed-in device: you chose
   **The number didn't work**, the devices couldn't agree on a secure connection, or the approval page
@@ -278,7 +282,7 @@ the new device opens your rooms.
   already signed in on this device."** on the new device: the new device is already signed in
   to your account, so there's nothing to link. A new code doesn't help; sign in another way.
 - **The new device signs in but asks you to verify it.** It signed in, but your keys didn't
-  reach it. Verify it the usual way, with your recovery key or another device.
+  reach it, for example because the code expired just after you approved. Verify it the usual way, with your recovery key or another device.
 - **"Lost connection. Check your network and try again."** One of the devices lost its
   connection to your server. Check both devices' network, then choose **Show a new code**.
 - **"Your server doesn't support QR sign-in."** Sign in another way.
@@ -795,7 +799,8 @@ message can be scheduled.
 If your server stops accepting an account's session, for example because sessions on it
 expire, Trinity keeps the account and its encryption keys on this device and shows the
 sign-in page with the message "Sign in again to reconnect this account". Sign in again to
-carry on. You can also remove the account from that page. If another account is signed in,
+carry on. Without a connection the page can't tell how to sign in: it tries again when the
+connection returns, or choose **Try again**. You can also remove the account from that page. If another account is signed in,
 you stay in your rooms instead, and the account menu lists this account as signed out, with
 **Sign in** beside it.
 

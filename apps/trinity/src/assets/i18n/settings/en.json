@@ -630,7 +630,7 @@
       "connectingTitle": "Connecting",
       "connecting": "Connecting to your new device…",
       "approveTitle": "Approve the sign-in",
-      "approveBody": "Open the approval page and approve the new device. Trinity then shares your encryption keys with it.",
+      "approveBody": "Open the approval page and approve the new device before its code expires. Trinity then shares your encryption keys with it.",
       "approveAnnouncement": "Open the approval page and approve the sign-in.",
       "openFailed": "Couldn't open the page. Use the link below.",
       "openPage": "Open approval page",

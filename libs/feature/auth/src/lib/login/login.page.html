@@ -83,6 +83,7 @@
       <!-- A server name, the same in every language. -->
       <!-- eslint-disable no-restricted-syntax -->
       <input
+        #homeserverInput
         trnInput
         id="homeserver"
         autofocus
@@ -320,6 +321,33 @@
     <p class="login-card__error text-danger" role="alert">
       {{ message }}
     </p>
+  }
+
+  @if (baseUrl() && !reauthUserId() && !showingQr()) {
+    <button
+      trnBtn
+      presentation="ghost"
+      class="login-card__cancel w-full"
+      [disabled]="busy()"
+      (click)="changeHomeserver()"
+      data-testid="change-homeserver"
+    >
+      {{ t('changeHomeserver') }}
+    </button>
+  }
+
+  @if (reauthRetryable()) {
+    <button
+      trnBtn
+      size="lg"
+      class="w-full"
+      [disabled]="busy() || removing() || erasing()"
+      (click)="retryReauth(true)"
+      #reauthRetryButton
+      data-testid="reauth-retry"
+    >
+      {{ t('tryAgain') }}
+    </button>
   }
 
   @if (canCancel()) {

@@ -340,6 +340,24 @@ describe('OidcClientService', () => {
       expect(prefs.get(CLIENT_ID_KEY)).toBe(CLIENT_ID);
     });
 
+    it.each([
+      ['client id', PARAMS.metadata.issuer, 'c'.repeat(5_000)],
+      ['issuer', `https://op.example/${'i'.repeat(5_000)}`, CLIENT_ID],
+    ])('stores nothing for an oversized %s', async (_case, issuer, id) => {
+      stubFetch({ registration: () => jsonResponse({ client_id: id }) });
+
+      await expect(
+        firstValueFrom(
+          svc.buildAuthorizationRequest({
+            ...PARAMS,
+            metadata: { ...PARAMS.metadata, issuer },
+          }),
+        ),
+      ).rejects.toThrow('too long');
+
+      expect(prefs.size).toBe(0);
+    });
+
     it('registers again once when the provider fails a registration', async () => {
       // MAS answers 500 to the loser of two registrations racing to store the same client.
       const answers = [

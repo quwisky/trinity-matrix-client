@@ -505,6 +505,16 @@ describe('SessionStorageService', () => {
     expect(await firstValueFrom(svc.record('@nobody:hs'))).toBeNull();
   });
 
+  it('recordAfterWrites() sees a save whose caller has already left', async () => {
+    const { svc } = setup();
+    save(svc, ALICE).subscribe().unsubscribe();
+    const now = firstValueFrom(svc.record('@alice:hs'));
+    const afterWrites = firstValueFrom(svc.recordAfterWrites('@alice:hs'));
+
+    expect(await now).toBeNull();
+    expect(await afterWrites).toMatchObject({ deviceId: 'DEV1' });
+  });
+
   // A locked iPhone or desktop keyring is not a signed-out account, so it must not come back
   // as "no session" and ask for a sign-in.
   it.each(['matrix.accessToken:@alice:hs', 'matrix.refreshToken:@alice:hs'])(

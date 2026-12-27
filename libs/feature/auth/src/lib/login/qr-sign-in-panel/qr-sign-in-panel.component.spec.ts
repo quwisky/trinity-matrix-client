@@ -11,6 +11,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { QrSignInPanelComponent } from './qr-sign-in-panel.component';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
+const expiresAt = new Date(2026, 9, 19, 14, 5).getTime();
+
 /** A fake sign-in whose every subscription is one flow the test drives. */
 function fakeSignIn() {
   const flows: { states: Subject<NewDeviceState>; closed: boolean }[] = [];
@@ -71,7 +73,7 @@ describe('QrSignInPanelComponent', () => {
     await emit({
       kind: 'showing-code',
       qr: new Uint8Array([1, 2, 3]),
-      expiresAt: new Date(2026, 9, 19, 14, 5).getTime(),
+      expiresAt,
     });
 
     const image = await screen.findByAltText(
@@ -91,7 +93,7 @@ describe('QrSignInPanelComponent', () => {
       expect(region.textContent?.trim()).toBe('Creating a code…'),
     );
 
-    await emit({ kind: 'enter-check-code', enter: vi.fn() });
+    await emit({ kind: 'enter-check-code', enter: vi.fn(), expiresAt });
 
     // The same node, so the change is announced rather than a new region's content.
     expect(screen.getByTestId('qr-sign-in-announcement')).toBe(region);
@@ -106,7 +108,7 @@ describe('QrSignInPanelComponent', () => {
     async function atCheckNumber() {
       const panel = await renderPanel();
       const enter = vi.fn();
-      await panel.emit({ kind: 'enter-check-code', enter });
+      await panel.emit({ kind: 'enter-check-code', enter, expiresAt });
       const type = (value: string) => {
         fireEvent.input(screen.getByLabelText('Number'), {
           target: { value },
@@ -148,7 +150,7 @@ describe('QrSignInPanelComponent', () => {
       await emit({ kind: 'failed', reason: 'insecure' });
       fireEvent.click(screen.getByRole('button', { name: 'Show a new code' }));
       fixture.detectChanges();
-      await emit({ kind: 'enter-check-code', enter: vi.fn() });
+      await emit({ kind: 'enter-check-code', enter: vi.fn(), expiresAt });
 
       expect(screen.getByLabelText<HTMLInputElement>('Number').value).toBe('');
       type('42');
@@ -159,7 +161,11 @@ describe('QrSignInPanelComponent', () => {
   it('shows the user code on its own, emphasised, after the sentence that asks for it', async () => {
     const { emit } = await renderPanel();
 
-    await emit({ kind: 'waiting-for-approval', userCode: 'ABCD-1234' });
+    await emit({
+      kind: 'waiting-for-approval',
+      userCode: 'ABCD-1234',
+      expiresAt,
+    });
 
     const hint = screen.getByTestId('qr-sign-in-user-code');
     expect(hint.querySelector('strong')?.textContent).toBe('ABCD-1234');
@@ -197,12 +203,12 @@ describe('QrSignInPanelComponent', () => {
       ),
     );
 
-    await emit({ kind: 'enter-check-code', enter: vi.fn() });
+    await emit({ kind: 'enter-check-code', enter: vi.fn(), expiresAt });
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByLabelText('Number')),
     );
 
-    await emit({ kind: 'waiting-for-approval', userCode: 'ABCD' });
+    await emit({ kind: 'waiting-for-approval', userCode: 'ABCD', expiresAt });
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain(
         'Approve the sign-in on your other device',
@@ -250,6 +256,45 @@ describe('QrSignInPanelComponent', () => {
     },
   );
 
+  describe('the time left once the code is scanned', () => {
+    it.each<[string, NewDeviceState]>([
+      [
+        'the number is asked for',
+        { kind: 'enter-check-code', enter: vi.fn(), expiresAt },
+      ],
+      [
+        'the approval is awaited',
+        { kind: 'waiting-for-approval', userCode: 'ABCD', expiresAt },
+      ],
+    ])('says until when to finish while %s', async (_name, state) => {
+      const { emit } = await renderPanel();
+
+      await emit(state);
+
+      expect(screen.getByTestId('qr-sign-in-expiry').textContent).toMatch(
+        /Finish by 2:05\s?PM/,
+      );
+    });
+
+    it('says the sign-in took too long, not only that the code expired', async () => {
+      const { emit, fixture } = await renderPanel();
+      await emit({ kind: 'enter-check-code', enter: vi.fn(), expiresAt });
+      await emit({ kind: 'failed', reason: 'expired' });
+
+      expect(screen.getByRole('alert').textContent?.trim()).toBe(
+        'The sign-in took too long. Show a new code and finish before it expires.',
+      );
+
+      // The next code starts afresh.
+      fireEvent.click(screen.getByRole('button', { name: 'Show a new code' }));
+      fixture.detectChanges();
+      await emit({ kind: 'failed', reason: 'expired' });
+      expect(screen.getByRole('alert').textContent?.trim()).toBe(
+        'The code expired.',
+      );
+    });
+  });
+
   it('treats a flow that errors as an unknown failure', async () => {
     const { current, fixture } = await renderPanel();
 
@@ -281,7 +326,7 @@ describe('QrSignInPanelComponent', () => {
   it('offers another way to sign in at every step', async () => {
     const { emit, back, current } = await renderPanel();
 
-    await emit({ kind: 'enter-check-code', enter: vi.fn() });
+    await emit({ kind: 'enter-check-code', enter: vi.fn(), expiresAt });
     fireEvent.click(
       screen.getByRole('button', { name: 'Sign in another way' }),
     );

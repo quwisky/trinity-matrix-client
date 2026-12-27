@@ -32,6 +32,7 @@
           {{ t('username') }}
         </trn-field-label>
         <input
+          #stepFocus
           trnInput
           id="registration-username"
           autocomplete="username"
@@ -137,7 +138,7 @@
       }
       @switch (stage().kind) {
         @case ('email-address') {
-          <p class="registration-card__copy">
+          <p #stepFocus tabindex="-1" class="registration-card__copy">
             {{ t('emailRequiredByServer') }}
           </p>
           @let emailError = shownError(emailForm.email);
@@ -179,7 +180,7 @@
           </button>
         }
         @case ('email-verification') {
-          <p class="registration-card__copy">
+          <p #stepFocus tabindex="-1" class="registration-card__copy">
             {{ t('openVerificationLink') }}
           </p>
           <button trnBtn class="w-full" [disabled]="busy()" (click)="poll()">
@@ -196,7 +197,7 @@
           </button>
         }
         @case ('terms') {
-          <p class="registration-card__copy">
+          <p #stepFocus tabindex="-1" class="registration-card__copy">
             {{ t('reviewPolicies') }}
           </p>
           <ul class="registration-card__policies">
@@ -239,7 +240,7 @@
           </button>
         }
         @case ('registration-token') {
-          <p class="registration-card__copy">
+          <p #stepFocus tabindex="-1" class="registration-card__copy">
             {{ t('tokenRequired') }}
           </p>
           @let tokenError = shownError(tokenForm.token);
@@ -281,7 +282,7 @@
           </button>
         }
         @case ('fallback') {
-          <p class="registration-card__copy">
+          <p #stepFocus tabindex="-1" class="registration-card__copy">
             {{ t('fallbackStep') }}
           </p>
           <button
@@ -304,7 +305,7 @@
           </button>
         }
         @case ('session-error') {
-          <p class="registration-card__copy">
+          <p #stepFocus tabindex="-1" class="registration-card__copy">
             {{ t('accountExists') }}
             <strong>{{ $any(stage()).userId }}</strong>
           </p>

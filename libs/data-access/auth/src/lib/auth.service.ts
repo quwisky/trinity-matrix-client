@@ -50,19 +50,21 @@ import {
   accountEstablishment,
   verifyAccountServer,
   type AuthenticatedSessionResponse,
-  type LoginMode,
 } from './account-establishment';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
 import { NewDeviceGuard, type NewDeviceCheck } from './new-device-guard';
 import type { AccountManagement, AccountServerApi } from './account-server-api';
-import { serverApi } from './account-server-api-lookup';
+import {
+  lacksAuthMetadata,
+  offersNoOAuthSignIn,
+  serverApi,
+} from './account-server-api-lookup';
 import type {
   LinkedSecrets,
   QrSignInCompletion,
 } from './qr-sign-in/qr-sign-in-completion.port';
 import { QrAccountAlreadyStoredError } from './qr-sign-in/qr-sign-in.model';
 
-export type { LoginMode } from './account-establishment';
 export type { AccountEstablishmentOutcome } from '@trinity/data-access/accounts';
 
 /**
@@ -90,30 +92,36 @@ export class AuthService implements QrSignInCompletion {
   private readonly discovery = inject(AUTHENTICATION_HOMESERVER_DISCOVERY);
   private readonly guard = new NewDeviceGuard();
 
-  /** Which login flows the homeserver supports (e.g. 'm.login.password', 'm.login.sso'). */
+  /**
+   * Which login flows the homeserver supports (e.g. 'm.login.password', 'm.login.sso'); none
+   * when it answers without any, as an OAuth server may. Errors when it did not answer.
+   */
   getSupportedFlows(baseUrl: string): Observable<string[]> {
     return defer(() => from(createClient({ baseUrl }).loginFlows())).pipe(
       map((res) => res.flows.map((f) => f.type)),
+      catchError((error: unknown) =>
+        lacksAuthMetadata(error) ? of([]) : throwError(() => error),
+      ),
     );
   }
 
   /**
    * Discover a homeserver's delegated OIDC (MSC2965) provider config, or `null` when it
-   * doesn't delegate authentication. `getAuthMetadata()` throws on a non-OIDC homeserver,
-   * mapped to `null` so the login page can probe in parallel with {@link getSupportedFlows}
-   * without slowing or breaking a legacy homeserver.
+   * doesn't delegate authentication, which `getAuthMetadata()` reports by throwing. Errors
+   * when the homeserver did not answer, so that is not taken for "doesn't delegate".
    */
   getDelegatedAuthConfig(
     baseUrl: string,
   ): Observable<ValidatedAuthMetadata | null> {
     return defer(() => from(createClient({ baseUrl }).getAuthMetadata())).pipe(
-      catchError(() => of(null)),
+      catchError((error: unknown) =>
+        offersNoOAuthSignIn(error) ? of(null) : throwError(() => error),
+      ),
     );
   }
 
   /**
-   * Log in with username + password. `replace` (default) makes it the sole account; `add`
-   * keeps the other signed-in accounts. `deviceId` re-authenticates that EXISTING device
+   * Log in with username + password. Every sign-in keeps the other accounts. `deviceId` re-authenticates that EXISTING device
    * (soft-logged-out account) so its crypto store is reused and no re-verification is
    * needed. Re-auth also passes `expectedUserId`: a login that returns anyone else is
    * refused before anything is persisted. `serverName` is the server the person entered,
@@ -125,7 +133,6 @@ export class AuthService implements QrSignInCompletion {
     baseUrl: string,
     user: string,
     password: string,
-    mode: LoginMode = 'replace',
     deviceId?: string,
     expectedUserId?: string,
     serverName?: string,
@@ -144,14 +151,7 @@ export class AuthService implements QrSignInCompletion {
         }),
       ),
       switchMap((res) =>
-        this.establish(
-          baseUrl,
-          res,
-          mode,
-          expectedUserId,
-          deviceId,
-          serverName,
-        ),
+        this.establish(baseUrl, res, expectedUserId, deviceId, serverName),
       ),
     );
   }
@@ -168,7 +168,6 @@ export class AuthService implements QrSignInCompletion {
   completeSsoLogin(
     baseUrl: string,
     loginToken: string,
-    mode: LoginMode = 'replace',
     deviceId?: string,
     expectedUserId?: string,
   ): Observable<SignInOutcome> {
@@ -183,7 +182,7 @@ export class AuthService implements QrSignInCompletion {
       ),
     ).pipe(
       switchMap((res) =>
-        this.establish(baseUrl, res, mode, expectedUserId, deviceId),
+        this.establish(baseUrl, res, expectedUserId, deviceId),
       ),
     );
   }
@@ -218,7 +217,6 @@ export class AuthService implements QrSignInCompletion {
   completeOidcLogin(
     code: string,
     context: OidcGrantContext,
-    mode: LoginMode = 'replace',
     expectedUserId: string | null = null,
   ): Observable<SignInOutcome> {
     return this.oidc.completeGrant(code, context).pipe(
@@ -234,7 +232,6 @@ export class AuthService implements QrSignInCompletion {
             accessTokenExpiresAt: grant.accessTokenExpiresAt,
             oidc: grant.oidc,
           },
-          mode,
           expectedUserId,
         ),
       ),
@@ -268,8 +265,9 @@ export class AuthService implements QrSignInCompletion {
    * Sign in a QR-linked new device with its device-grant tokens, keeping other signed-in
    * accounts. Emits the started client only after `whoami` has succeeded with the new
    * token, so the device exists on the server before the existing device shares secrets.
-   * An account this device already stores is refused and left as it was. Until `establish`
-   * takes the tokens over, any failure or unsubscribe revokes them.
+   * An account this device already stores is refused and left as it was. Any failure or
+   * unsubscribe before then undoes the sign-in: a saved account is signed out, tokens that
+   * were not saved are revoked.
    */
   completeDeviceGrant(
     tokens: DeviceAccessTokenResponse,
@@ -280,7 +278,9 @@ export class AuthService implements QrSignInCompletion {
     return defer(() => {
       const issuedBy = Date.now();
       let binding: OidcSessionBinding = { issuer: metadata.issuer, clientId };
-      let owned = false;
+      let device: { userId: string; deviceId: string } | null = null;
+      let ready = false;
+      let failed = false;
       return from(
         createClient({
           baseUrl: homeserverUrl,
@@ -307,21 +307,17 @@ export class AuthService implements QrSignInCompletion {
           );
         }),
         switchMap(({ userId, deviceId }) => {
-          owned = true;
-          return this.establish(
-            homeserverUrl,
-            {
-              user_id: userId,
-              device_id: deviceId,
-              access_token: tokens.access_token,
-              refresh_token: tokens.refresh_token,
-              ...(tokens.expires_in !== undefined
-                ? { accessTokenExpiresAt: issuedBy + tokens.expires_in * 1000 }
-                : {}),
-              oidc: binding,
-            },
-            'add',
-          );
+          device = { userId, deviceId };
+          return this.establish(homeserverUrl, {
+            user_id: userId,
+            device_id: deviceId,
+            access_token: tokens.access_token,
+            refresh_token: tokens.refresh_token,
+            ...(tokens.expires_in !== undefined
+              ? { accessTokenExpiresAt: issuedBy + tokens.expires_in * 1000 }
+              : {}),
+            oidc: binding,
+          });
         }),
         map((outcome) => {
           const client =
@@ -331,16 +327,43 @@ export class AuthService implements QrSignInCompletion {
           if (!client) {
             throw new Error(`The QR sign-in did not start (${outcome.kind}).`);
           }
+          ready = true;
           return client;
         }),
+        tap({ error: () => (failed = true) }),
         finalize(() => {
-          if (owned) return;
-          this.oidc
-            .revokeTokens(homeserverUrl, binding, {
-              accessToken: tokens.access_token,
-              refreshToken: tokens.refresh_token,
-            })
-            .subscribe({ error: () => undefined });
+          if (ready) return;
+          const revoke = () =>
+            this.oidc
+              .revokeTokens(homeserverUrl, binding, {
+                accessToken: tokens.access_token,
+                refreshToken: tokens.refresh_token,
+              })
+              .subscribe({ error: () => undefined });
+          if (!device) {
+            revoke();
+            return;
+          }
+          const { userId, deviceId } = device;
+          // Finished: only its notifications are still being set up, and the app opens it. It
+          // was not stored when this sign-in started, so nothing else made it active.
+          if (this.accounts.activeAccountId() === userId) return;
+          this.storage
+            .recordAfterWrites(userId)
+            .pipe(take(1))
+            .subscribe({
+              next: (record) => {
+                // Left saved, the account would refuse the next code as already signed in.
+                if (record?.deviceId === deviceId) {
+                  this.accounts.signOutAccount(userId).subscribe();
+                } else if (!failed) {
+                  // `establish` has already handed back a device that failed unsaved.
+                  revoke();
+                }
+              },
+              // A failed read proves nothing: keep the session rather than strand a record.
+              error: () => undefined,
+            });
         }),
       );
     });
@@ -516,7 +539,6 @@ export class AuthService implements QrSignInCompletion {
   private establish(
     baseUrl: string,
     response: AuthenticatedSessionResponse,
-    mode: LoginMode,
     expectedUserId?: string | null,
     requestedDeviceId?: string,
     enteredServerName?: string,
@@ -538,7 +560,7 @@ export class AuthService implements QrSignInCompletion {
       isNew: !requestedDeviceId && !response.oidc,
     };
     return defer(() => {
-      const command = accountEstablishment(baseUrl, response, mode, 'upsert');
+      const command = accountEstablishment(baseUrl, response, 'upsert');
       return this.guard
         .reauthOfStoredAccount(baseUrl, response.user_id, expectedUserId)
         .pipe(

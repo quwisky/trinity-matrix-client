@@ -630,7 +630,7 @@
       "connectingTitle": "Kapcsolódás",
       "connecting": "Kapcsolódás az új eszközödhöz…",
       "approveTitle": "Hagyd jóvá a bejelentkezést",
-      "approveBody": "Nyisd meg a jóváhagyási oldalt, és hagyd jóvá az új eszközt. A Trinity ezután megosztja vele a titkosítási kulcsaidat.",
+      "approveBody": "Nyisd meg a jóváhagyási oldalt, és hagyd jóvá az új eszközt, mielőtt lejár a kódja. A Trinity ezután megosztja vele a titkosítási kulcsaidat.",
       "approveAnnouncement": "Nyisd meg a jóváhagyási oldalt, és hagyd jóvá a bejelentkezést.",
       "openFailed": "Nem sikerült megnyitni az oldalt. Használd az alábbi hivatkozást.",
       "openPage": "Jóváhagyási oldal megnyitása",

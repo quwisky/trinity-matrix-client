@@ -30,6 +30,7 @@ import {
   finalize,
   firstValueFrom,
   from,
+  lastValueFrom,
   map,
   of,
   shareReplay,
@@ -220,6 +221,15 @@ interface AccountClient {
   readonly holder: SecretStorageKeyHolder;
 }
 
+/** A start that has not finished yet. */
+interface InFlightStart {
+  readonly session: MatrixSession;
+  /** Receiving the client from here counts as wanting it, so the start is kept. */
+  readonly client: Observable<AccountClient>;
+  /** The same start for one that only waits for it to end. */
+  readonly end: Observable<AccountClient>;
+}
+
 /**
  * Holds back the hard-logout wipe for one account while a deletion request is in flight:
  * a non-soft `M_UNKNOWN_TOKEN` then only stops the client and is recorded.
@@ -288,7 +298,7 @@ export class MatrixClientService {
   private publishCorsOrigins(): void {
     const origins = new Set([
       ...[...this.clients.values()].map((a) => a.client.baseUrl),
-      ...this.startingOrigins.values(),
+      ...[...this.starting.values()].map((start) => start.session.baseUrl),
     ]);
     this.hostNetworkPolicy.replaceAllowedOrigins([...origins]);
   }
@@ -409,9 +419,7 @@ export class MatrixClientService {
    * Starts that have not finished yet, keyed by user id; see {@link start} for why a second
    * start joins the first.
    */
-  private readonly starting = new Map<string, Observable<AccountClient>>();
-  /** The homeserver of each start in {@link starting}, for {@link publishCorsOrigins}. */
-  private readonly startingOrigins = new Map<string, string>();
+  private readonly starting = new Map<string, InFlightStart>();
 
   /**
    * matrix-js-sdk's legacy-to-Rust migration store is process-global during
@@ -1007,11 +1015,12 @@ export class MatrixClientService {
    * start for the same account. Two `initRustCrypto` calls on one device open the same
    * crypto store twice, which produces device-key divergence.
    *
-   * So a second `start()` for the same user id JOINS the first, and the shared chain is
+   * So a second `start()` for the same session JOINS the first, and the shared chain is
    * `refCount: false` deliberately: losing the last subscriber must not cancel it, or a
    * cancelled navigation would leave a half-open store for the next login to collide with.
    * It always runs to the end and, if nothing consumed its result, rolls itself back (see
-   * `rollback` in {@link startNew}).
+   * `rollback` in {@link startNew}). A start for another device or token of that account
+   * waits for that end instead: the client in flight is not the one it asked for.
    */
   private start(
     session: MatrixSession,
@@ -1020,33 +1029,38 @@ export class MatrixClientService {
     return defer(() => {
       const inFlight = this.starting.get(session.userId);
       if (inFlight) {
-        return inFlight;
+        return inFlight.session.deviceId === session.deviceId &&
+          inFlight.session.accessToken === session.accessToken
+          ? inFlight.client
+          : from(lastValueFrom(inFlight.end).catch(() => undefined)).pipe(
+              switchMap(() => this.start(session, newDevice)),
+            );
       }
       // Set by the tap BELOW the share: true exactly when some subscriber received the
       // account, which `startNew` uses to decide whether this start was wanted. A subscriber
       // count would not do: `firstValueFrom` unsubscribes on the value.
       let delivered = false;
-      const started: Observable<AccountClient> = this.startNew(
+      const end: Observable<AccountClient> = this.startNew(
         session,
         newDevice,
         () => delivered,
       ).pipe(
         finalize(() => {
-          if (this.starting.get(session.userId) === started) {
+          if (this.starting.get(session.userId)?.end === end) {
             this.starting.delete(session.userId);
-            this.startingOrigins.delete(session.userId);
           }
         }),
         // The entry is dropped above once the chain settles, so a FAILED start is never
         // replayed to a later caller.
         shareReplay({ bufferSize: 1, refCount: false }),
+      );
+      const client = end.pipe(
         tap(() => {
           delivered = true;
         }),
       );
-      this.starting.set(session.userId, started);
-      this.startingOrigins.set(session.userId, session.baseUrl);
-      return started;
+      this.starting.set(session.userId, { session, client, end });
+      return client;
     });
   }
 

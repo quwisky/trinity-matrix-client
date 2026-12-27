@@ -237,6 +237,16 @@ export class SessionStorageService {
   }
 
   /**
+   * {@link record} once every write already asked for has ended. A save goes on after whoever
+   * asked for it has left, so undoing a sign-in must wait for it.
+   */
+  recordAfterWrites(userId: string): Observable<AccountRecord | null> {
+    return defer(() =>
+      from(this.serialize(() => firstValueFrom(this.record(userId)))),
+    );
+  }
+
+  /**
    * The device a re-authentication may sign back in on, or null when it must sign in as a
    * new device: a keyed store whose key is missing (a restore onto a new phone, a wiped
    * keychain) can never be opened again, so reusing its device would fail every time.

@@ -151,7 +151,7 @@ describe('RegistrationService', () => {
     createClientMock.mockReturnValue(client({ registerRequest }) as never);
 
     await firstValueFrom(
-      service.begin('https://hs', '@New:hs', 'password', 'hs', 'replace'),
+      service.begin('https://hs', '@New:hs', 'password', 'hs'),
     );
 
     expect(registerRequest.mock.calls[0][0]).not.toHaveProperty(
@@ -167,7 +167,7 @@ describe('RegistrationService', () => {
     createClientMock.mockReturnValue(client({ registerRequest }) as never);
 
     await firstValueFrom(
-      service.begin('https://hs', '@New:hs', 'password', 'hs', 'replace'),
+      service.begin('https://hs', '@New:hs', 'password', 'hs'),
     );
 
     expect(registerRequest).toHaveBeenNthCalledWith(
@@ -182,7 +182,7 @@ describe('RegistrationService', () => {
       expect.anything(),
       {
         placement: 'active',
-        liveAccounts: 'replace',
+        liveAccounts: 'keep',
         accountRecord: 'new',
         placementWanted: expect.any(Function),
       },

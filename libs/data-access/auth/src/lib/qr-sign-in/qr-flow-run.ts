@@ -23,13 +23,15 @@ export class FlowRun<S extends { kind: string }> {
   private finished = false;
   private channelEnded = false;
   private released = false;
+  private outlivesChannel = false;
+  private heldFailure: unknown;
   private readonly reads = new Subscription();
   private respond?: (match: boolean) => void;
+  /** Set once the flow's outcome stands: a later failure ends with it instead. */
+  private failAs?: S;
 
   /** Send a decline before cancelling, so the other device learns the user stopped. */
   declineOnCancel = false;
-  /** Set once the flow's outcome stands: a later failure ends with it instead. */
-  failAs?: S;
   /**
    * Delete the rendezvous session at the end. The existing device leaves that to the new
    * device, which reads the secrets only after the existing device has sent them. The SDK's
@@ -43,8 +45,14 @@ export class FlowRun<S extends { kind: string }> {
     >,
   ) {}
 
-  readonly onFailure: RendezvousFailureListener = (reason) =>
+  readonly onFailure: RendezvousFailureListener = (reason) => {
+    if (this.outlivesChannel) {
+      this.channelEnded = true;
+      this.heldFailure ??= reason;
+      return;
+    }
     this.fail(reason, true);
+  };
 
   start(body: () => Promise<void>): void {
     body().catch((error: unknown) => {
@@ -86,6 +94,22 @@ export class FlowRun<S extends { kind: string }> {
     );
   }
 
+  /**
+   * {@link read} for a step that needs no channel, so the channel ending does not stop it.
+   * Once it has a value, the outcome `failAs` stands, whatever happens to the channel.
+   */
+  async readWithoutChannel<T>(source: Observable<T>, failAs: S): Promise<T> {
+    this.outlivesChannel = true;
+    const value = await this.read(source);
+    this.outlivesChannel = false;
+    this.failAs = failAs;
+    if (this.heldFailure !== undefined) {
+      this.fail(this.heldFailure, true);
+      throw STOPPED;
+    }
+    return value;
+  }
+
   /** Resolves with the first answer given after this call; earlier answers are ignored. */
   awaitAnswer(): Promise<boolean> {
     return new Promise((resolve) => (this.respond = resolve));
@@ -109,7 +133,7 @@ export class FlowRun<S extends { kind: string }> {
 
   fail(error: unknown, channelEnded = false): void {
     if (this.ended) return;
-    this.channelEnded = channelEnded || error instanceof RendezvousError;
+    this.channelEnded ||= channelEnded || error instanceof RendezvousError;
     if (this.failAs) {
       this.subscriber.next(this.failAs);
       this.subscriber.complete();

@@ -7,6 +7,7 @@ import {
   RegistrationService,
   type RegistrationStage,
 } from '@trinity/data-access/auth';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { ExternalBrowserService } from '@trinity/platform-native';
 import { fireEvent, render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -27,7 +28,11 @@ describe('RegistrationPage', () => {
   });
 
   async function renderPage(
-    options: { add?: boolean; homeserver?: string } = {},
+    options: {
+      add?: boolean;
+      homeserver?: string;
+      liveAccount?: boolean;
+    } = {},
   ) {
     const queryParamMap = {
       get: (key: string) =>
@@ -64,6 +69,9 @@ describe('RegistrationPage', () => {
           },
         },
         { provide: RegistrationService, useValue: registration },
+        MockProvider(AccountRuntimeService, {
+          hasActiveAccount: signal(options.liveAccount ?? false).asReadonly(),
+        }),
         MockProvider(ExternalBrowserService, {
           open: vi.fn(() => of(true)),
         }),
@@ -121,6 +129,16 @@ describe('RegistrationPage', () => {
     expect(toggle?.getAttribute('aria-label')).toBe('Hide password');
   });
 
+  it('goes back to adding an account when someone already signed in opens plain /register', async () => {
+    const { cmp, router } = await renderPage({ liveAccount: true });
+
+    cmp.backToLogin();
+
+    expect(router.navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { add: '' },
+    });
+  });
+
   it('does not start registration when password confirmation differs', async () => {
     const { fixture, cmp, registration } = await renderPage();
     cmp.credentialsForm.username().value.set('alice');
@@ -157,6 +175,84 @@ describe('RegistrationPage', () => {
       'aria-describedby',
       'registration-password-error',
     );
+  });
+
+  describe('focus', () => {
+    it('starts in the first field once the homeserver is checked', async () => {
+      const { fixture } = await renderPage();
+      await fixture.whenStable();
+
+      expect(document.activeElement?.id).toBe('registration-username');
+    });
+
+    it.each<[RegistrationStage, string]>([
+      [
+        { kind: 'email-address' },
+        'This homeserver requires an email address to verify your registration.',
+      ],
+      [
+        { kind: 'registration-token', authType: 'm.login.registration_token' },
+        'This homeserver requires an invitation or registration token.',
+      ],
+    ])('moves to what the homeserver asks for next: %o', async (next, copy) => {
+      const { fixture, cmp } = await renderPage();
+      await fixture.whenStable();
+      cmp.started.set(true);
+      busy.set(true);
+      await fixture.whenStable();
+
+      stage.set(next);
+      busy.set(false);
+      await fixture.whenStable();
+
+      expect(document.activeElement?.textContent?.trim()).toBe(copy);
+    });
+
+    it('returns to the step when the homeserver asks for the same one again', async () => {
+      const { fixture, cmp } = await renderPage();
+      cmp.started.set(true);
+      stage.set({
+        kind: 'registration-token',
+        authType: 'm.login.registration_token',
+      });
+      await fixture.whenStable();
+      (document.activeElement as HTMLElement).blur();
+
+      busy.set(true);
+      await fixture.whenStable();
+      busy.set(false);
+      await fixture.whenStable();
+
+      expect(document.activeElement?.className).toContain(
+        'registration-card__copy',
+      );
+    });
+
+    it('moves to the first field with a mistake', async () => {
+      const { fixture, cmp } = await renderPage();
+      await fixture.whenStable();
+      cmp.credentialsForm.username().value.set('alice');
+
+      cmp.createAccount();
+      await fixture.whenStable();
+      expect(document.activeElement?.id).toBe('registration-password');
+
+      cmp.started.set(true);
+      stage.set({
+        kind: 'registration-token',
+        authType: 'm.login.registration_token',
+      });
+      await fixture.whenStable();
+      cmp.submitToken();
+      await fixture.whenStable();
+      expect(document.activeElement?.id).toBe('registration-token');
+
+      stage.set({ kind: 'email-address' });
+      await fixture.whenStable();
+      cmp.provideEmail();
+      await fixture.whenStable();
+      expect(document.activeElement?.id).toBe('registration-email');
+    });
   });
 
   it('renders and describes invalid email and token stage fields', async () => {
@@ -212,7 +308,6 @@ describe('RegistrationPage', () => {
       'alice',
       'secret',
       'localhost',
-      'add',
     );
     expect(router.navigateByUrl).toHaveBeenCalledWith('/encryption/setup', {
       replaceUrl: true,
@@ -235,7 +330,6 @@ describe('RegistrationPage', () => {
       'alice',
       'secret',
       'example.org:8448',
-      'replace',
     );
   });
 

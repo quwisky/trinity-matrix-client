@@ -26,7 +26,6 @@ vi.mock('@capacitor/preferences', () => ({
 const SAVE = {
   state: 'STATE1',
   baseUrl: 'https://hs.example',
-  mode: 'add' as const,
   redirectUri: 'https://app/sso-callback',
   issuer: 'https://op.example',
   authorizationEndpoint: 'https://op.example/authorize',
@@ -54,7 +53,6 @@ describe('OidcStateStore', () => {
     expect(await store.peek()).toEqual({
       state: 'STATE1',
       baseUrl: 'https://hs.example',
-      mode: 'add',
       redirectUri: 'https://app/sso-callback',
       issuer: 'https://op.example',
       authorizationEndpoint: 'https://op.example/authorize',
@@ -139,7 +137,6 @@ describe('OidcStateStore', () => {
     expect(await store.peek()).toMatchObject({
       state: null,
       baseUrl: null,
-      mode: 'replace',
       redirectUri: null,
       clientId: null,
       deviceId: null,
@@ -155,7 +152,6 @@ describe('OidcStateStore', () => {
     expect(await store.peek()).toMatchObject({
       state: null,
       baseUrl: null,
-      mode: 'replace',
       redirectUri: null,
     });
   });

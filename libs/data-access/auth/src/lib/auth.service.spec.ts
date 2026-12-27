@@ -1,6 +1,7 @@
+import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { NEVER, firstValueFrom, of, throwError } from 'rxjs';
+import { EMPTY, NEVER, firstValueFrom, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Stub the SDK client constructor while keeping every other real export.
@@ -16,11 +17,11 @@ import {
   ConnectionError,
   HTTPError,
   MatrixError,
+  OAuth2Error,
   createClient,
   type MatrixClient,
 } from 'matrix-js-sdk';
 import {
-  ACCOUNT_LIFECYCLE_PORT,
   AccountRuntimeService,
   AuthenticatedAccountGrant,
   UnprotectedStorageGate,
@@ -45,7 +46,10 @@ import {
   type OidcGrantContext,
 } from './oidc-client.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { SessionStorageService } from '@trinity/platform-native';
+import {
+  SessionStorageService,
+  type AccountRecord,
+} from '@trinity/platform-native';
 const createClientMock = vi.mocked(createClient);
 
 /** A user-interactive-auth 401 offering the password stage for `session`. */
@@ -58,12 +62,16 @@ function uia(session: string): MatrixError {
 
 describe('AuthService', () => {
   let auth: AuthService;
+  let activeAccountId: WritableSignal<string | null>;
   beforeEach(() => {
+    activeAccountId = signal(null);
     vi.clearAllMocks();
     TestBed.configureTestingModule({
       providers: [
         AuthService,
         MockProvider(AccountRuntimeService, {
+          activeAccountId,
+          whenRestored: vi.fn(() => of(undefined)),
           establishAuthenticatedAccount: vi.fn(() =>
             of({
               kind: 'ready' as const,
@@ -89,10 +97,6 @@ describe('AuthService', () => {
         {
           provide: NEW_DEVICE_SIGN_IN,
           useValue: { confirm: vi.fn(() => of(true)) },
-        },
-        {
-          provide: ACCOUNT_LIFECYCLE_PORT,
-          useValue: { hasMentionHistory: vi.fn(() => of(false)) },
         },
       ],
     });
@@ -154,15 +158,59 @@ describe('AuthService', () => {
       ).toBe(AUTH_METADATA);
     });
 
-    it('resolves null when the homeserver is not OIDC-native (getAuthMetadata throws)', async () => {
-      const getAuthMetadata = vi
-        .fn()
-        .mockRejectedValue(new Error('no auth metadata'));
+    it.each([
+      [
+        'answers that it has none',
+        new MatrixError({ errcode: 'M_UNRECOGNIZED' }, 404),
+      ],
+      [
+        'answers with metadata the SDK refuses',
+        new Error(OAuth2Error.OpSupport),
+      ],
+    ])('resolves null when the homeserver %s', async (_name, failure) => {
+      const getAuthMetadata = vi.fn().mockRejectedValue(failure);
       createClientMock.mockReturnValue({ getAuthMetadata } as never);
 
       expect(
         await firstValueFrom(auth.getDelegatedAuthConfig('https://hs')),
       ).toBeNull();
+    });
+
+    it('passes on a request that got no answer', async () => {
+      const failure = new ConnectionError('offline');
+      const getAuthMetadata = vi.fn().mockRejectedValue(failure);
+      createClientMock.mockReturnValue({ getAuthMetadata } as never);
+
+      await expect(
+        firstValueFrom(auth.getDelegatedAuthConfig('https://hs')),
+      ).rejects.toBe(failure);
+    });
+  });
+
+  describe('getSupportedFlows', () => {
+    it('is empty when the homeserver answers that it has no legacy sign-in', async () => {
+      createClientMock.mockReturnValue({
+        loginFlows: vi
+          .fn()
+          .mockRejectedValue(
+            new MatrixError({ errcode: 'M_UNRECOGNIZED' }, 404),
+          ),
+      } as never);
+
+      expect(
+        await firstValueFrom(auth.getSupportedFlows('https://hs')),
+      ).toEqual([]);
+    });
+
+    it('passes on a request that got no answer', async () => {
+      const failure = new ConnectionError('offline');
+      createClientMock.mockReturnValue({
+        loginFlows: vi.fn().mockRejectedValue(failure),
+      } as never);
+
+      await expect(
+        firstValueFrom(auth.getSupportedFlows('https://hs')),
+      ).rejects.toBe(failure);
     });
   });
 
@@ -370,40 +418,20 @@ describe('AuthService', () => {
     });
   });
 
-  describe('login modes', () => {
+  describe('password login', () => {
     const loginRes = { user_id: '@me:hs', device_id: 'D', access_token: 'tok' };
     const stubLogin = () =>
       createClientMock.mockReturnValue({
         loginRequest: vi.fn().mockResolvedValue(loginRes),
       } as never);
 
-    it('delegates replace login to Account Runtime', async () => {
+    it('keeps every other account live', async () => {
       stubLogin();
       const matrix = TestBed.inject(MatrixClientService);
       const accounts = TestBed.inject(AccountRuntimeService);
 
       await firstValueFrom(
         auth.loginWithPassword('https://hs', '@me:hs', 'pw'),
-      );
-
-      expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledWith(
-        expect.anything(),
-        {
-          placement: 'active',
-          liveAccounts: 'replace',
-          accountRecord: 'upsert',
-        },
-      );
-      expect(matrix.restorePersisted).not.toHaveBeenCalled();
-    });
-
-    it('delegates add login to additive Account Runtime placement', async () => {
-      stubLogin();
-      const matrix = TestBed.inject(MatrixClientService);
-      const accounts = TestBed.inject(AccountRuntimeService);
-
-      await firstValueFrom(
-        auth.loginWithPassword('https://hs', '@me:hs', 'pw', 'add'),
       );
 
       expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledWith(
@@ -424,16 +452,10 @@ describe('AuthService', () => {
       createClientMock.mockReturnValue({ loginRequest } as never);
 
       await firstValueFrom(
-        auth.loginWithPassword(
-          'https://hs',
-          '@me:hs',
-          'pw',
-          'add',
-          'EXISTING_DEV',
-        ),
+        auth.loginWithPassword('https://hs', '@me:hs', 'pw', 'EXISTING_DEV'),
       );
       await firstValueFrom(
-        auth.loginWithPassword('https://hs', '@me:hs', 'pw', 'add'),
+        auth.loginWithPassword('https://hs', '@me:hs', 'pw'),
       );
 
       expect(loginRequest).toHaveBeenCalledTimes(2);
@@ -471,7 +493,6 @@ describe('AuthService', () => {
           'https://hs',
           '@alice:hs',
           'pw',
-          'add',
           'DEV',
           '@alice:hs',
         ),
@@ -494,7 +515,6 @@ describe('AuthService', () => {
             'https://hs',
             '@alice:hs',
             'pw',
-            'add',
             undefined,
             '@alice:hs',
           ),
@@ -516,7 +536,6 @@ describe('AuthService', () => {
           auth.completeSsoLogin(
             'https://hs',
             'login-token',
-            'add',
             'DEV',
             '@alice:hs',
           ),
@@ -534,19 +553,12 @@ describe('AuthService', () => {
           'https://hs',
           '@alice:hs',
           'pw',
-          'add',
           'DEV',
           '@alice:hs',
         ),
       );
       await firstValueFrom(
-        auth.completeSsoLogin(
-          'https://hs',
-          'login-token',
-          'add',
-          'DEV',
-          '@alice:hs',
-        ),
+        auth.completeSsoLogin('https://hs', 'login-token', 'DEV', '@alice:hs'),
       );
 
       expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledTimes(2);
@@ -637,7 +649,6 @@ describe('AuthService', () => {
             'https://hs.example',
             ' @alice:example.org ',
             'pw',
-            'replace',
             undefined,
             expectedUserId,
             serverName,
@@ -706,7 +717,6 @@ describe('AuthService', () => {
           'https://chat.provider.net',
           'x',
           'pw',
-          'replace',
           undefined,
           undefined,
           'Example.com',
@@ -726,7 +736,6 @@ describe('AuthService', () => {
             'https://chat.provider.net',
             'x',
             'pw',
-            'replace',
             undefined,
             undefined,
             'example.com',
@@ -749,7 +758,6 @@ describe('AuthService', () => {
             'https://chat.provider.net',
             '@x:example.com',
             'pw',
-            'add',
             'DEV',
             expectedUserId,
           ),
@@ -831,7 +839,6 @@ describe('AuthService', () => {
             'https://hs.example',
             '@alice:matrix.org',
             'pw',
-            'add',
             'DEV',
             '@alice:matrix.org',
           ),
@@ -931,24 +938,9 @@ describe('AuthService', () => {
         expect.anything(),
         {
           placement: 'active',
-          liveAccounts: 'replace',
+          liveAccounts: 'keep',
           accountRecord: 'upsert',
         },
-      );
-      expect(matrix.restorePersisted).not.toHaveBeenCalled();
-    });
-
-    it('adds the OIDC account alongside others in add mode', async () => {
-      const oidc = TestBed.inject(OidcClientService);
-      const accounts = TestBed.inject(AccountRuntimeService);
-      const matrix = TestBed.inject(MatrixClientService);
-      vi.mocked(oidc.completeGrant).mockReturnValue(of(grant) as never);
-
-      await firstValueFrom(auth.completeOidcLogin('CODE', context, 'add'));
-
-      expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ liveAccounts: 'keep' }),
       );
       expect(matrix.restorePersisted).not.toHaveBeenCalled();
     });
@@ -966,9 +958,7 @@ describe('AuthService', () => {
       vi.mocked(oidc.revokeTokens).mockReturnValue(of(undefined));
 
       await expect(
-        firstValueFrom(
-          auth.completeOidcLogin('CODE', context, 'add', '@other:hs'),
-        ),
+        firstValueFrom(auth.completeOidcLogin('CODE', context, '@other:hs')),
       ).rejects.toThrow(ReauthAccountMismatchError);
 
       expect(storage.persistForEstablishment).not.toHaveBeenCalled();
@@ -987,9 +977,7 @@ describe('AuthService', () => {
       const matrix = TestBed.inject(MatrixClientService);
       vi.mocked(oidc.completeGrant).mockReturnValue(of(grant) as never);
 
-      await firstValueFrom(
-        auth.completeOidcLogin('CODE', context, 'add', '@me:hs'),
-      );
+      await firstValueFrom(auth.completeOidcLogin('CODE', context, '@me:hs'));
 
       expect(accounts.establishAuthenticatedAccount).toHaveBeenCalled();
       expect(matrix.restorePersisted).not.toHaveBeenCalled();
@@ -1185,6 +1173,97 @@ describe('AuthService', () => {
       });
     });
 
+    describe('undoing a sign-in whose account did not start', () => {
+      const saved = {
+        baseUrl: 'https://hs',
+        userId: '@me:hs',
+        deviceId: 'QRDEV',
+      };
+      const revoked = () =>
+        vi.mocked(TestBed.inject(OidcClientService).revokeTokens);
+      const signedOut = () =>
+        vi.mocked(TestBed.inject(AccountRuntimeService).signOutAccount);
+      /** What this device stores once the save that was running has ended. */
+      function storedOnceEstablished(record: AccountRecord | null) {
+        vi.mocked(
+          TestBed.inject(SessionStorageService).recordAfterWrites,
+        ).mockReturnValue(of(record));
+        vi.mocked(
+          TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
+        ).mockReturnValue(NEVER);
+      }
+      async function leaveWhileStarting() {
+        const attempt = auth
+          .completeDeviceGrant(tokens, 'qr-client', AUTH_METADATA, 'https://hs')
+          .subscribe();
+        await vi.waitFor(() =>
+          expect(
+            TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
+          ).toHaveBeenCalled(),
+        );
+        attempt.unsubscribe();
+      }
+      beforeEach(() => {
+        signedOut().mockReturnValue(EMPTY);
+      });
+
+      it('signs the saved account out when the sign-in is left', async () => {
+        storedOnceEstablished(saved);
+
+        await leaveWhileStarting();
+
+        expect(signedOut()).toHaveBeenCalledExactlyOnceWith('@me:hs');
+        expect(revoked()).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['nothing was saved yet', null],
+        ['another device is stored', { ...saved, deviceId: 'OTHER' }],
+      ])('only revokes the tokens when %s', async (_name, record) => {
+        storedOnceEstablished(record);
+
+        await leaveWhileStarting();
+
+        expect(signedOut()).not.toHaveBeenCalled();
+        expect(revoked()).toHaveBeenCalledExactlyOnceWith(
+          'https://hs',
+          pinned,
+          { accessToken: 'qr-atok', refreshToken: 'qr-rtok' },
+        );
+      });
+
+      it('keeps the account when the sign-in is left once it is active and running', async () => {
+        // Only its notifications were still being set up, which can wait on a permission prompt.
+        storedOnceEstablished(saved);
+        activeAccountId.set('@me:hs');
+
+        await leaveWhileStarting();
+
+        expect(signedOut()).not.toHaveBeenCalled();
+        expect(revoked()).not.toHaveBeenCalled();
+      });
+
+      it('signs the saved account out when its client does not start', async () => {
+        vi.mocked(
+          TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
+        ).mockReturnValue(
+          of({
+            kind: 'failed',
+            failure: 'crypto-failure',
+            accountId: '@me:hs',
+            placement: 'active',
+          }),
+        );
+        vi.mocked(
+          TestBed.inject(SessionStorageService).recordAfterWrites,
+        ).mockReturnValue(of(saved));
+
+        await expect(complete()).rejects.toThrow();
+
+        expect(signedOut()).toHaveBeenCalledExactlyOnceWith('@me:hs');
+      });
+    });
+
     it('fails when the account runtime does not start the account', async () => {
       vi.mocked(
         TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
@@ -1310,7 +1389,7 @@ describe('AuthService', () => {
       const matrix = TestBed.inject(MatrixClientService);
 
       await firstValueFrom(
-        auth.completeSsoLogin('https://hs', 'login-token', 'add', 'DEV'),
+        auth.completeSsoLogin('https://hs', 'login-token', 'DEV'),
       );
 
       expect(loginRequest).toHaveBeenCalledWith(
@@ -1476,14 +1555,7 @@ describe('AuthService', () => {
 
       await expect(
         firstValueFrom(
-          auth.loginWithPassword(
-            'https://hs',
-            '@me:hs',
-            'pw',
-            'add',
-            'NEW',
-            '@me:hs',
-          ),
+          auth.loginWithPassword('https://hs', '@me:hs', 'pw', 'NEW', '@me:hs'),
         ),
       ).rejects.toBeInstanceOf(UnprotectedStorageDeclinedError);
       expect(logout).not.toHaveBeenCalled();

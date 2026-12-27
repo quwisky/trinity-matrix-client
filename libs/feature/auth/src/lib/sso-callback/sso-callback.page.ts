@@ -74,6 +74,8 @@ export class SsoCallbackPage implements OnInit {
 
   private readonly errorMessage = signal<AuthMessage | null>(null);
   readonly error = authMessageText(this.errorMessage);
+  /** An unmatched deep link was ignored; the genuine one may never come. */
+  readonly waiting = signal(false);
   /** Set once a callback's state matches and the exchange begins; later ones are ignored. */
   private claimed = false;
   /** Tail of the serialized handler chain; see the comment in {@link ngOnInit}. */
@@ -112,7 +114,9 @@ export class SsoCallbackPage implements OnInit {
     const code = params.get('code');
     const authError = params.get('error');
     if (!loginToken && !code && !authError) {
-      return; // e.g. our own replaceState
+      // A reload or a restored tab: the answer was taken off the address.
+      this.errorMessage.set({ key: 'auth.ssoCallback.error.notCompleted' });
+      return;
     }
 
     // Strip the single-use token/code + state so they can't leak via the address bar,
@@ -140,6 +144,7 @@ export class SsoCallbackPage implements OnInit {
       return;
     }
     this.claimed = true;
+    this.waiting.set(false);
     // A genuine callback is in charge: drop any message an earlier straggler left.
     this.errorMessage.set(null);
     // Best effort: the state is verified and claimed, so a failed clear must not strand it.
@@ -155,7 +160,6 @@ export class SsoCallbackPage implements OnInit {
       .completeSsoLogin(
         stash.baseUrl,
         loginToken,
-        stash.mode,
         stash.deviceId ?? undefined,
         stash.expectedUserId ?? undefined,
       )
@@ -181,6 +185,7 @@ export class SsoCallbackPage implements OnInit {
       return;
     }
     this.claimed = true;
+    this.waiting.set(false);
     // A genuine callback is in charge: drop any message an earlier straggler left.
     this.errorMessage.set(null);
     // Best effort: the state is verified and claimed, so a failed clear must not strand it.
@@ -233,7 +238,7 @@ export class SsoCallbackPage implements OnInit {
       ...(iss !== null ? { iss } : {}),
     };
     this.auth
-      .completeOidcLogin(code, context, stash.mode, stash.expectedUserId)
+      .completeOidcLogin(code, context, stash.expectedUserId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => this.finish(outcome),
@@ -253,8 +258,8 @@ export class SsoCallbackPage implements OnInit {
 
   /**
    * Report a callback whose state we couldn't verify. A deep link that mismatches a live
-   * stash may be forged: stay silent so the genuine one can still complete. A web page load
-   * is the only callback that will come, so it is reported after a short wait.
+   * stash may be forged: report nothing, so the genuine one can still complete, and only offer
+   * the way back. A web page load is the only callback that will come, so it is reported after a short wait.
    */
   private reportUnverified(pendingState: string | null): void {
     const report = () =>
@@ -263,7 +268,10 @@ export class SsoCallbackPage implements OnInit {
       report();
       return;
     }
-    if (this.signInRedirect.callbackIsDeepLink()) return;
+    if (this.signInRedirect.callbackIsDeepLink()) {
+      this.waiting.set(true);
+      return;
+    }
     timer(UNMATCHED_CALLBACK_WAIT_MS)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {

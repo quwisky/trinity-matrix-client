@@ -32,6 +32,7 @@ import {
   of,
   switchMap,
   take,
+  tap,
   throwError,
 } from 'rxjs';
 import {
@@ -51,7 +52,6 @@ import {
   SignInRedirectService,
   isPartOfServer,
   matchesPinnedProvider,
-  type LoginMode,
   type AuthMetadata,
   type RegistrationAvailability,
 } from '@trinity/data-access/auth';
@@ -142,6 +142,7 @@ function hostOf(url: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'login.page.html',
   styleUrl: 'login.page.scss',
+  host: { '(window:online)': 'retryReauth(false)' },
   providers: [provideTranslocoScope('auth')],
   imports: [
     TranslocoDirective,
@@ -179,6 +180,10 @@ export class LoginPage {
   private readonly bugReport = inject(BUG_REPORT_LAUNCHER, { optional: true });
   private readonly qrSignInButton =
     viewChild<ElementRef<HTMLButtonElement>>('qrSignInButton');
+  private readonly homeserverInput =
+    viewChild<ElementRef<HTMLInputElement>>('homeserverInput');
+  private readonly reauthRetryButton =
+    viewChild<ElementRef<HTMLButtonElement>>('reauthRetryButton');
   private readonly usernameInput =
     viewChild<ElementRef<HTMLInputElement>>('usernameInput');
   private readonly deletedNoticeHeading =
@@ -201,8 +206,13 @@ export class LoginPage {
   readonly passwordReset =
     this.router.currentNavigation()?.extras.state?.['passwordReset'] === true;
 
-  /** `/login?add` — add a second account instead of replacing the current one. */
-  readonly addMode = this.route.snapshot.queryParamMap.has('add');
+  /**
+   * `/login?add`, or plain `/login` opened by someone already signed in: the page offers a
+   * way back. Every sign-in keeps the other accounts, whatever this says.
+   */
+  readonly addMode =
+    this.route.snapshot.queryParamMap.has('add') ||
+    this.accounts.hasActiveAccount();
   /** Report a bug needs the app's launcher; a host without one leaves it out. */
   readonly canReportBug = this.bugReport !== null;
   /** `/login?reauth=<userId>` — re-authenticate a soft-logged-out account (add mode,
@@ -213,6 +223,8 @@ export class LoginPage {
   /** A re-auth may be the only page left with no live account: it offers removal. */
   readonly reauthRemovable = signal(false);
   readonly removing = signal(false);
+  /** The homeserver did not answer, so the same re-auth may work on another try. */
+  readonly reauthRetryable = signal(false);
   /** Cancel opens `/rooms`, and with no live account the guard sends a re-auth straight back. */
   readonly canCancel = computed(
     () =>
@@ -278,53 +290,7 @@ export class LoginPage {
         .hasMentionHistory(reauth, true)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe((has) => this.reauthHasMentionHistory.set(has));
-      this.withBusy(
-        this.storage.record(reauth).pipe(
-          switchMap((record) => {
-            if (!record) {
-              // With no live account there is no Cancel, so this page would offer only Erase.
-              if (!this.accounts.hasActiveAccount()) {
-                this.reauthUserId.set(null);
-                this.credentials.update((c) => ({ ...c, username: '' }));
-                void this.router.navigateByUrl('/login', { replaceUrl: true });
-              }
-              return throwError(() => new AccountNotStoredError());
-            }
-            this.baseUrl.set(record.baseUrl);
-            this.reauthBinding = record.oidc ?? null;
-            this.reauthRemovable.set(true);
-            // Reuse the device unless its stored keys can no longer be unlocked here:
-            // then only a new device, with a new store and key, can sign back in.
-            const reusable = this.reauthAsNewDevice()
-              ? of(null)
-              : this.storage.reusableDeviceId(record).pipe(
-                  // The same device would reopen the same store and fail again, a loop of
-                  // sign-ins, when its native store or key is gone.
-                  switchMap((deviceId) =>
-                    deviceId !== null
-                      ? nativeCryptoHost().then(async (host) =>
-                          (await host?.keyLost(record)) ? null : deviceId,
-                        )
-                      : of(deviceId),
-                  ),
-                );
-            return reusable.pipe(
-              // A read that fails proves nothing, so the device is kept, as an unreachable
-              // key is: only a key known to be gone moves the account to a new device.
-              catchError(() => of(record.deviceId)),
-              switchMap((deviceId) => {
-                this.reauthDeviceId = deviceId;
-                this.reauthMovesDevice.set(deviceId === null);
-                return this.discoverCapabilities(record.baseUrl);
-              }),
-            );
-          }),
-        ),
-        this.errorMessage,
-        DISCOVERY_FALLBACK,
-      ).subscribe(({ flows, oidc, registration }) =>
-        this.applyFlows(flows, oidc, registration),
-      );
+      this.loadReauth(reauth);
     }
 
     effect(() => {
@@ -356,9 +322,84 @@ export class LoginPage {
     });
   }
 
-  /** Re-auth and add both keep the other accounts; a plain login replaces them. */
-  private loginMode(): LoginMode {
-    return this.addMode || this.reauthUserId() ? 'add' : 'replace';
+  /** Find how the account being re-authenticated can sign in on its known homeserver. */
+  private loadReauth(reauth: string, settled?: () => void): void {
+    this.reauthRetryable.set(false);
+    this.withBusy(
+      this.storage.record(reauth).pipe(
+        switchMap((record) => {
+          if (!record) {
+            // With no live account there is no Cancel, so this page would offer only Erase.
+            if (!this.accounts.hasActiveAccount()) {
+              this.reauthUserId.set(null);
+              this.credentials.update((c) => ({ ...c, username: '' }));
+              void this.router.navigateByUrl('/login', { replaceUrl: true });
+            }
+            return throwError(() => new AccountNotStoredError());
+          }
+          this.baseUrl.set(record.baseUrl);
+          this.reauthBinding = record.oidc ?? null;
+          this.reauthRemovable.set(true);
+          // Reuse the device unless its stored keys can no longer be unlocked here:
+          // then only a new device, with a new store and key, can sign back in.
+          const reusable = this.reauthAsNewDevice()
+            ? of(null)
+            : this.storage.reusableDeviceId(record).pipe(
+                // The same device would reopen the same store and fail again, a loop of
+                // sign-ins, when its native store or key is gone.
+                switchMap((deviceId) =>
+                  deviceId !== null
+                    ? nativeCryptoHost().then(async (host) =>
+                        (await host?.keyLost(record)) ? null : deviceId,
+                      )
+                    : of(deviceId),
+                ),
+              );
+          return reusable.pipe(
+            // A read that fails proves nothing, so the device is kept, as an unreachable
+            // key is: only a key known to be gone moves the account to a new device.
+            catchError(() => of(record.deviceId)),
+            switchMap((deviceId) => {
+              this.reauthDeviceId = deviceId;
+              this.reauthMovesDevice.set(deviceId === null);
+              return this.discoverCapabilities(record.baseUrl).pipe(
+                tap({ error: () => this.reauthRetryable.set(true) }),
+              );
+            }),
+          );
+        }),
+      ),
+      this.errorMessage,
+      DISCOVERY_FALLBACK,
+    ).subscribe({
+      next: ({ flows, oidc, registration }) =>
+        this.applyFlows(flows, oidc, registration),
+      complete: settled,
+    });
+  }
+
+  /**
+   * Try a re-auth that could not be read again: asked for, or on its own once back online,
+   * which leaves focus where the person has it, unless that is the retry button it removes.
+   */
+  retryReauth(asked: boolean): void {
+    const reauth = this.reauthUserId();
+    if (!reauth || !this.reauthRetryable() || this.busy()) return;
+    if (this.removing() || this.erasing()) return;
+    const moveFocus =
+      asked || this.reauthRetryButton()?.nativeElement.matches(':focus');
+    this.loadReauth(
+      reauth,
+      moveFocus ? () => this.focusAfterRetry() : undefined,
+    );
+  }
+
+  private focusAfterRetry(): void {
+    if (!this.reauthRetryable()) {
+      this.focusSignInStep();
+      return;
+    }
+    this.focusAfterRender(this.reauthRetryButton);
   }
 
   readonly baseUrl = signal<string | null>(null);
@@ -396,6 +437,8 @@ export class LoginPage {
     readonly homeserverUrl: string;
     readonly serverName: string;
   } | null>(null);
+
+  private activeBeforeQr: string | null = null;
 
   readonly busy = signal(false);
   private readonly errorMessage = signal<AuthMessage | null>(null);
@@ -457,34 +500,97 @@ export class LoginPage {
         ),
       this.homeserverErrorMessage,
       DISCOVERY_FALLBACK,
-    ).subscribe(({ domain, baseUrl, flows, oidc, registration }) => {
-      this.enteredServerName = domain;
-      this.baseUrl.set(baseUrl);
-      this.applyFlows(flows, oidc, registration);
-      this.qrAvailability
-        .supports(baseUrl)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((supported) => this.qrSignInSupported.set(supported));
+    ).subscribe({
+      next: ({ domain, baseUrl, flows, oidc, registration }) => {
+        this.enteredServerName = domain;
+        this.baseUrl.set(baseUrl);
+        this.applyFlows(flows, oidc, registration);
+        this.qrAvailability
+          .supports(baseUrl)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe((supported) => {
+            // The person may have changed the homeserver since.
+            if (this.baseUrl() === baseUrl) {
+              this.qrSignInSupported.set(supported);
+            }
+          });
+      },
+      // The field or button that had focus is gone or was disabled meanwhile.
+      complete: () =>
+        this.baseUrl() ? this.focusSignInStep() : this.focusHomeserver(),
+    });
+  }
+
+  /** Back to step 1, forgetting what was discovered about the server. */
+  changeHomeserver(): void {
+    this.baseUrl.set(null);
+    this.enteredServerName = null;
+    this.oidcMetadata.set(null);
+    this.passwordSupported.set(false);
+    this.ssoSupported.set(false);
+    this.ssoUnavailable.set(false);
+    this.registrationAvailability.set('unknown');
+    this.qrSignInSupported.set(false);
+    this.otherSiteSignIn.set(null);
+    this.errorMessage.set(null);
+    this.credentialsErrorMessage.set(null);
+    this.credentials.update((current) => ({ ...current, password: '' }));
+    this.focusHomeserver();
+  }
+
+  /** The username takes focus by itself (see the constructor), except in re-auth: it is fixed. */
+  private focusSignInStep(): void {
+    if (this.passwordSupported() && !this.reauthUserId()) return;
+    this.focusAfterRender(this.subtitle);
+  }
+
+  private focusHomeserver(): void {
+    this.focusAfterRender(this.homeserverInput);
+  }
+
+  private focusAfterRender(
+    target: Signal<ElementRef<HTMLElement> | undefined>,
+  ): void {
+    // A request that ends because the page closed has nothing left to focus.
+    if (this.destroyRef.destroyed) return;
+    afterNextRender(() => target()?.nativeElement.focus(), {
+      injector: this.injector,
     });
   }
 
   /**
-   * Discover login flows and OIDC config in parallel. A failing `loginFlows()` must not
-   * hide an OIDC provider (an OIDC-native homeserver may not serve legacy `/login`), so
-   * its error degrades to "no flows".
+   * Discover login flows and OIDC config in parallel. One failing must not hide what the
+   * other offers. Errors when nothing was offered and a request failed: only answers can say
+   * that the homeserver has no sign-in method.
    */
   private discoverCapabilities(baseUrl: string): Observable<{
     flows: string[];
     oidc: AuthMetadata | null;
     registration: RegistrationAvailability;
   }> {
+    const failures: unknown[] = [];
+    const orNothing =
+      <T>(nothing: T) =>
+      (error: unknown): Observable<T> => {
+        failures.push(error);
+        return of(nothing);
+      };
     return forkJoin({
       flows: this.auth
         .getSupportedFlows(baseUrl)
-        .pipe(catchError(() => of<string[]>([]))),
-      oidc: this.auth.getDelegatedAuthConfig(baseUrl),
+        .pipe(catchError(orNothing<string[]>([]))),
+      oidc: this.auth
+        .getDelegatedAuthConfig(baseUrl)
+        .pipe(catchError(orNothing<AuthMetadata | null>(null))),
     }).pipe(
       switchMap(({ flows, oidc }) => {
+        const offered =
+          !!oidc ||
+          flows.includes('m.login.password') ||
+          flows.includes('m.login.sso');
+        if (!offered && failures.length > 0) {
+          return throwError(() => failures[0]);
+        }
         // Delegated OIDC owns registration; only a legacy password homeserver needs the
         // availability GET.
         if (oidc || !flows.includes('m.login.password')) {
@@ -546,7 +652,6 @@ export class LoginPage {
         baseUrl,
         this.credentials().username,
         this.credentials().password,
-        this.loginMode(),
         this.reauthDeviceId ?? undefined,
         this.reauthUserId() ?? undefined,
         this.enteredServerName ?? undefined,
@@ -597,12 +702,18 @@ export class LoginPage {
     const homeserverUrl = this.baseUrl();
     const serverName = this.enteredServerName;
     if (homeserverUrl && serverName) {
+      this.activeBeforeQr = this.accounts.activeAccountId();
       this.showingQr.set({ homeserverUrl, serverName });
     }
   }
 
   /** Leave the QR panel; focus returns to the button that opened it. */
   closeQr(): void {
+    // The account was already signed in; only its verification was still to come.
+    if (this.accounts.activeAccountId() !== this.activeBeforeQr) {
+      this.qrSignedIn();
+      return;
+    }
     this.showingQr.set(null);
     afterNextRender(() => this.qrSignInButton()?.nativeElement.focus(), {
       injector: this.injector,
@@ -658,7 +769,6 @@ export class LoginPage {
     this.withBusy(
       this.signInRedirect.startSso(
         baseUrl,
-        this.loginMode(),
         this.reauthDeviceId ?? undefined,
         this.reauthUserId() ?? undefined,
       ),
@@ -749,7 +859,6 @@ export class LoginPage {
       this.signInRedirect.startOidc({
         baseUrl,
         metadata,
-        mode: this.loginMode(),
         ...(prompt ? { prompt } : {}),
         // Re-auth reuses the stored device (no fresh verification); the callback must see
         // this same account return.

@@ -25,6 +25,7 @@ import {
   switchMap,
   tap,
 } from 'rxjs';
+import { fnv1a } from '../fnv1a';
 import { getTrinityDesktopBridge } from '../trinity-desktop-bridge';
 import { closeWebPushNotification } from '../web-push-subscription.service';
 
@@ -300,12 +301,7 @@ function notificationId(
   request: Parameters<HostNotificationPresentationOperation['present']>[0],
 ): number {
   const key = `${request.tag ?? ''}\u0000${request.destination.eventId}`;
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < key.length; index += 1) {
-    hash ^= key.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0) & 0x7fffffff || 1;
+  return fnv1a(key) & 0x7fffffff || 1;
 }
 
 @Injectable({ providedIn: 'root' })

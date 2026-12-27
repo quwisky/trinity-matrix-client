@@ -48,6 +48,8 @@ const CLIENT_ID_KEY_PREFIX = 'oidc.clientId.v4:';
  * apart from the PKCE client. Versioned like {@link CLIENT_ID_KEY_PREFIX}.
  */
 const DEVICE_GRANT_CLIENT_ID_KEY_PREFIX = 'oidc.deviceGrantClientId.v2:';
+/** Real client ids are tens of characters; some providers encode the registration in them. */
+const MAX_CLIENT_ID_ENTRY_LENGTH = 4_096;
 
 /**
  * Register with the provider, once more if that fails. MAS answers 500 to the loser of two
@@ -408,7 +410,7 @@ export class OidcClientService {
         OAuthGrantType.DeviceAuthorization,
       ],
     });
-    await firstValueFrom(this.storage.set(key, clientId));
+    await this.storeClientId(key, clientId);
     return clientId;
   }
 
@@ -450,8 +452,21 @@ export class OidcClientService {
       redirect_uris: redirectUris as OAuthRegistrationRequest['redirect_uris'],
     };
     const clientId = await registerClient(metadata, request);
-    await firstValueFrom(this.storage.set(key, clientId));
+    await this.storeClientId(key, clientId);
     return clientId;
+  }
+
+  /**
+   * The server and its provider chose every part of both strings, and nothing removes them
+   * again, so an oversized pair must not take the device's storage.
+   */
+  private async storeClientId(key: string, clientId: string): Promise<void> {
+    if (key.length + clientId.length > MAX_CLIENT_ID_ENTRY_LENGTH) {
+      throw new Error(
+        'The provider answered with a client ID that is too long.',
+      );
+    }
+    await firstValueFrom(this.storage.set(key, clientId));
   }
 
   private async buildUrl(

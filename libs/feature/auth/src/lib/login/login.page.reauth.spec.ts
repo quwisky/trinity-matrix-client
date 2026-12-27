@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '@trinity/data-access/auth';
-import { NEVER, of } from 'rxjs';
+import { fireEvent, screen } from '@trinity/testing';
+import { ConnectionError } from '@trinity/util/matrix';
+import { NEVER, defer, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { READY_OUTCOME, renderLogin } from './login-page.spec-harness';
 
@@ -168,7 +170,6 @@ describe('LoginPage', () => {
           'https://hs.example',
           '@bob:hs',
           '',
-          'add',
           'OLDDEV',
           '@bob:hs',
           undefined,
@@ -214,7 +215,6 @@ describe('LoginPage', () => {
         'https://hs.example',
         '@bob:hs',
         '',
-        'add',
         undefined,
         '@bob:hs',
         undefined,
@@ -274,6 +274,123 @@ describe('LoginPage', () => {
           '[data-testid="cancel-add"]',
         ),
       ).not.toBeNull();
+    });
+  });
+
+  describe('a re-auth opened without a connection', () => {
+    const RECORD = {
+      baseUrl: 'https://hs.example',
+      userId: '@bob:hs',
+      deviceId: 'OLDDEV',
+    };
+    async function renderOffline() {
+      let online = false;
+      const answer = <T>(value: T) =>
+        defer(() =>
+          online ? of(value) : throwError(() => new ConnectionError('offline')),
+        );
+      const page = await renderLogin(
+        {
+          getSupportedFlows: vi.fn(() => answer(['m.login.password'])),
+          getDelegatedAuthConfig: vi.fn(() => answer(null)),
+        } as unknown as Partial<AuthService>,
+        { reauth: '@bob:hs', record: RECORD },
+      );
+      page.fixture.detectChanges();
+      return { ...page, connect: () => (online = true) };
+    }
+    const tryAgain = () =>
+      screen.queryByRole<HTMLButtonElement>('button', { name: 'Try again' });
+
+    it('says the homeserver could not be reached and tries again when asked', async () => {
+      const { fixture, cmp, connect } = await renderOffline();
+      expect(cmp.error()).toBe('Check your connection and try again.');
+
+      connect();
+      fireEvent.click(tryAgain()!);
+      await vi.waitFor(() => expect(cmp.passwordSupported()).toBe(true));
+      fixture.detectChanges();
+
+      expect(cmp.error()).toBeNull();
+      expect(tryAgain()).toBeNull();
+    });
+
+    it('moves focus to the step once a try that was asked for ends', async () => {
+      const { fixture, connect } = await renderOffline();
+
+      fireEvent.click(tryAgain()!);
+      fixture.detectChanges();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(tryAgain());
+      });
+
+      connect();
+      fireEvent.click(tryAgain()!);
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(document.activeElement?.textContent?.trim()).toBe(
+          'Sign in again to reconnect this account',
+        );
+      });
+    });
+
+    it('tries again by itself when the connection returns', async () => {
+      const { cmp, connect } = await renderOffline();
+
+      connect();
+      window.dispatchEvent(new Event('online'));
+
+      await vi.waitFor(() => expect(cmp.passwordSupported()).toBe(true));
+      expect(cmp.error()).toBeNull();
+    });
+
+    it('moves focus to the step when the connection returns while the retry has it', async () => {
+      const { fixture, connect } = await renderOffline();
+      tryAgain()!.focus();
+
+      connect();
+      window.dispatchEvent(new Event('online'));
+
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(document.activeElement?.textContent?.trim()).toBe(
+          'Sign in again to reconnect this account',
+        );
+      });
+    });
+
+    it('leaves focus elsewhere alone when the connection returns', async () => {
+      const { fixture, cmp, connect } = await renderOffline();
+      const elsewhere = document.body.appendChild(
+        document.createElement('button'),
+      );
+      elsewhere.focus();
+
+      connect();
+      window.dispatchEvent(new Event('online'));
+      await vi.waitFor(() => expect(cmp.passwordSupported()).toBe(true));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(elsewhere);
+      elsewhere.remove();
+    });
+
+    it('offers no retry once the homeserver has answered', async () => {
+      const { fixture, cmp } = await renderLogin(
+        {
+          getSupportedFlows: vi.fn(() => of([])),
+          getDelegatedAuthConfig: vi.fn(() => of(null)),
+        } as unknown as Partial<AuthService>,
+        { reauth: '@bob:hs', record: RECORD },
+      );
+      fixture.detectChanges();
+
+      expect(cmp.error()).toBe(
+        "This homeserver doesn't offer a sign-in method Trinity supports.",
+      );
+      expect(tryAgain()).toBeNull();
     });
   });
 

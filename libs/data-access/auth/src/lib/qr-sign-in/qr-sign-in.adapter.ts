@@ -17,7 +17,7 @@ import {
 import { preloadCryptoWasm } from '@trinity/util/matrix';
 import { Observable, firstValueFrom } from 'rxjs';
 import { verifyAccountServer } from '../account-establishment';
-import { lacksAuthMetadata } from '../account-server-api-lookup';
+import { offersNoOAuthSignIn } from '../account-server-api-lookup';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from '../homeserver-discovery.port';
 import {
   QR_LINK_IDENTITY_CHECK,
@@ -31,10 +31,6 @@ import {
 } from './qr-sign-in.model';
 import type { ExistingDeviceLink } from './existing-device-link';
 import { FlowRun } from './qr-flow-run';
-
-// The message of the SDK's OAuth2Error.OpSupport, thrown for metadata that fails validation.
-const INVALID_AUTH_METADATA =
-  'Configured OAuth2 OP does not support required functions';
 
 // Synapse keeps a rendezvous session for 60 s; used when the server sends no Expires header.
 const CODE_LIFETIME_MS = 60_000;
@@ -142,10 +138,11 @@ export class QrSignInAdapter {
           this.completion.deviceGrantClientId(metadata, homeserverUrl),
         );
         await run.step(flow.generateCode());
+        const expiresAt = codeExpiry(expires);
         run.emit({
           kind: 'showing-code',
           qr: required(flow.code),
-          expiresAt: codeExpiry(expires),
+          expiresAt,
         });
         const reported = await run.step(flow.negotiateProtocols());
         // The other device's account must be on the server entered before any grant is asked for.
@@ -167,6 +164,7 @@ export class QrSignInAdapter {
         run.emit({
           kind: 'enter-check-code',
           enter: (typed) => run.answer(typed === checkCode),
+          expiresAt,
         });
         if (!(await run.step(matches))) {
           await flow
@@ -203,6 +201,7 @@ export class QrSignInAdapter {
         run.emit({
           kind: 'waiting-for-approval',
           userCode: required(userCode),
+          expiresAt,
         });
         // The SDK polls for the tokens until the grant expires and cannot be stopped, so
         // tokens that arrive after a cancel are revoked instead of left as a live session.
@@ -219,17 +218,18 @@ export class QrSignInAdapter {
         run.emit({ kind: 'signing-in' });
         // The device must exist before shareSecrets: the existing device sends the secrets
         // only once it sees the new device on the server, and gives up after 10 s.
-        const client = await run.read(
+        // Once the account is stored and running, a code that ran out meanwhile or a failed
+        // secrets stage leaves it signed in but unverified, for the app's usual verification
+        // prompt.
+        const client = await run.readWithoutChannel(
           this.completion.completeDeviceGrant(
             tokens,
             clientId,
             grantMetadata,
             homeserverUrl,
           ),
+          { kind: 'done', verified: false },
         );
-        // The account is stored and running, so a failed secrets stage leaves it signed in
-        // but unverified, for the app's usual verification prompt.
-        run.failAs = { kind: 'done', verified: false };
         const { secrets } = await run.step(flow.shareSecrets());
         const verified = secrets
           ? await run.read(this.completion.importLinkedSecrets(client, secrets))
@@ -350,12 +350,7 @@ export class QrSignInAdapter {
       const metadata = await client
         .getAuthMetadata()
         .catch((error: unknown) => {
-          if (
-            lacksAuthMetadata(error) ||
-            (error instanceof Error && error.message === INVALID_AUTH_METADATA)
-          ) {
-            return null;
-          }
+          if (offersNoOAuthSignIn(error)) return null;
           throw error;
         });
       if (!metadata) return false;

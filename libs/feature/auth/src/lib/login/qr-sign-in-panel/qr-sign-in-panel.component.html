@@ -42,7 +42,7 @@
         {{ t('failedHeading') }}
       </h2>
       <p class="qr-sign-in__error text-danger" role="alert">
-        {{ failureKeys[current.reason] | transloco }}
+        {{ failureKey(current.reason) | transloco }}
       </p>
       @if (!finalFailures.has(current.reason)) {
         <button
@@ -74,6 +74,13 @@
         <p id="qr-check-hint" class="qr-sign-in__hint text-muted-foreground">
           {{ t('checkHint') }}
         </p>
+        <p
+          id="qr-check-expiry"
+          class="qr-sign-in__hint text-muted-foreground"
+          data-testid="qr-sign-in-expiry"
+        >
+          {{ t('finishBy', { time: dateTime.time(current.expiresAt) }) }}
+        </p>
         <trn-field class="qr-sign-in__check-field">
           <trn-field-label controlId="qr-check-number" emphasis="strong">
             {{ t('checkLabel') }}
@@ -84,7 +91,7 @@
             id="qr-check-number"
             inputmode="numeric"
             autocomplete="off"
-            aria-describedby="qr-check-hint"
+            aria-describedby="qr-check-hint qr-check-expiry"
             data-testid="qr-sign-in-check-number"
             [formField]="checkForm.number"
           />
@@ -110,6 +117,12 @@
       >
         {{ t('approve') }}
         <strong class="qr-sign-in__user-code">{{ current.userCode }}</strong>
+      </p>
+      <p
+        class="qr-sign-in__hint text-muted-foreground"
+        data-testid="qr-sign-in-expiry"
+      >
+        {{ t('finishBy', { time: dateTime.time(current.expiresAt) }) }}
       </p>
     }
   }

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { NEVER, firstValueFrom, of, throwError } from 'rxjs';
+import { NEVER, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Stub the SDK client constructor while keeping every other real export.
@@ -14,7 +14,6 @@ vi.mock('matrix-js-sdk', async (importActual) => {
 
 import { ConnectionError, HTTPError, createClient } from 'matrix-js-sdk';
 import {
-  ACCOUNT_LIFECYCLE_PORT,
   AccountRuntimeService,
   UnprotectedStorageGate,
   type AccountEstablishmentOutcome,
@@ -41,6 +40,7 @@ describe('AuthService', () => {
       providers: [
         AuthService,
         MockProvider(AccountRuntimeService, {
+          whenRestored: vi.fn(() => of(undefined)),
           establishAuthenticatedAccount: vi.fn(() =>
             of({
               kind: 'ready' as const,
@@ -67,10 +67,6 @@ describe('AuthService', () => {
           provide: NEW_DEVICE_SIGN_IN,
           useValue: { confirm: vi.fn(() => of(true)) },
         },
-        {
-          provide: ACCOUNT_LIFECYCLE_PORT,
-          useValue: { hasMentionHistory: vi.fn(() => of(false)) },
-        },
       ],
     });
     auth = TestBed.inject(AuthService);
@@ -81,6 +77,48 @@ describe('AuthService', () => {
     vi.mocked(TestBed.inject(SessionStorageService).record).mockReturnValue(
       of(null),
     );
+  });
+
+  describe('a sign-in that returns while saved accounts are still restoring', () => {
+    const logout = vi.fn().mockResolvedValue({});
+
+    function arrange() {
+      createClientMock.mockReturnValue({
+        loginRequest: vi.fn().mockResolvedValue({
+          user_id: '@me:hs',
+          device_id: 'NEW',
+          access_token: 'new-tok',
+        }),
+        logout,
+      } as never);
+      const restored = new Subject<void>();
+      const accounts = TestBed.inject(AccountRuntimeService);
+      vi.mocked(accounts.whenRestored).mockReturnValue(restored);
+      return { accounts, restored };
+    }
+
+    it('waits for them, then goes ahead', async () => {
+      const { accounts, restored } = arrange();
+
+      const signIn = firstValueFrom(auth.completeSsoLogin('https://hs', 'tok'));
+      await vi.waitFor(() => expect(restored.observed).toBe(true));
+      expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
+      restored.next();
+
+      await expect(signIn).resolves.toMatchObject({ kind: 'ready' });
+      expect(logout).not.toHaveBeenCalled();
+    });
+
+    it('signs the new device out when the page is left meanwhile', async () => {
+      const { accounts, restored } = arrange();
+
+      const signIn = auth.completeSsoLogin('https://hs', 'tok').subscribe();
+      await vi.waitFor(() => expect(restored.observed).toBe(true));
+      signIn.unsubscribe();
+
+      expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
+      expect(logout).toHaveBeenCalledWith(true);
+    });
   });
 
   describe('a sign-in that the account runtime refuses', () => {
@@ -161,14 +199,7 @@ describe('AuthService', () => {
       );
 
       const result = await firstValueFrom(
-        auth.loginWithPassword(
-          'https://hs',
-          '@me:hs',
-          'pw',
-          'add',
-          'NEW',
-          '@me:hs',
-        ),
+        auth.loginWithPassword('https://hs', '@me:hs', 'pw', 'NEW', '@me:hs'),
       );
 
       expect(result.kind).toBe('transition-in-progress');
@@ -204,7 +235,6 @@ describe('AuthService', () => {
             authorizationEndpoint: 'https://op/authorize',
             tokenEndpoint: 'https://op/token',
           },
-          'add',
           '@me:hs',
         ),
       );
@@ -219,14 +249,7 @@ describe('AuthService', () => {
 
       await expect(
         firstValueFrom(
-          auth.loginWithPassword(
-            'https://hs',
-            '@me:hs',
-            'pw',
-            'add',
-            'NEW',
-            '@me:hs',
-          ),
+          auth.loginWithPassword('https://hs', '@me:hs', 'pw', 'NEW', '@me:hs'),
         ),
       ).rejects.toThrow('registry unreadable');
       expect(logout).not.toHaveBeenCalled();
@@ -336,7 +359,6 @@ describe('AuthService', () => {
               'https://hs',
               '@me:hs',
               'pw',
-              'add',
               'NEW',
               '@me:hs',
             ),
@@ -456,9 +478,7 @@ describe('AuthService', () => {
       const oidc = TestBed.inject(OidcClientService);
       vi.mocked(oidc.completeGrant).mockReturnValue(of(grant) as never);
       vi.mocked(oidc.revokeTokens).mockReturnValue(of(undefined));
-      return firstValueFrom(
-        auth.completeOidcLogin('CODE', context, 'add', '@me:hs'),
-      );
+      return firstValueFrom(auth.completeOidcLogin('CODE', context, '@me:hs'));
     }
 
     beforeEach(() => {
@@ -541,14 +561,7 @@ describe('AuthService', () => {
 
       await expect(
         firstValueFrom(
-          auth.loginWithPassword(
-            'https://hs',
-            '@me:hs',
-            'pw',
-            'add',
-            'DEV',
-            '@me:hs',
-          ),
+          auth.loginWithPassword('https://hs', '@me:hs', 'pw', 'DEV', '@me:hs'),
         ),
       ).resolves.toEqual({
         kind: 'new-device-required',
@@ -578,9 +591,7 @@ describe('AuthService', () => {
       vi.mocked(oidc.revokeTokens).mockReturnValue(NEVER);
 
       await expect(
-        firstValueFrom(
-          auth.completeOidcLogin('CODE', context, 'add', '@me:hs'),
-        ),
+        firstValueFrom(auth.completeOidcLogin('CODE', context, '@me:hs')),
       ).resolves.toMatchObject({ kind: 'new-device-required' });
     });
 
@@ -775,100 +786,44 @@ describe('AuthService', () => {
       });
     });
 
-    it('does not ask when key backup holds every room key', async () => {
-      const { confirm, accounts } = arrange({ backedUp: true, choice: false });
+    describe('with every room key backed up', () => {
+      it('a sign-in asks first, and Cancel leaves everything alone', async () => {
+        const { confirm, accounts } = arrange({
+          backedUp: true,
+          choice: false,
+        });
 
-      await firstValueFrom(
-        auth.loginWithPassword('https://hs', '@me:hs', 'pw'),
-      );
+        await expect(
+          firstValueFrom(auth.loginWithPassword('https://hs', '@me:hs', 'pw')),
+        ).rejects.toBeInstanceOf(NewDeviceSignInCancelledError);
 
-      expect(confirm).not.toHaveBeenCalled();
-      expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledOnce();
-    });
-
-    describe('with every key backed up and mention history at stake', () => {
-      const withHistory = (choice: boolean) => {
-        const test = arrange({ backedUp: true, choice });
-        const hasMentionHistory = vi.mocked(
-          TestBed.inject(ACCOUNT_LIFECYCLE_PORT).hasMentionHistory,
-        );
-        hasMentionHistory.mockReturnValue(of(true));
-        return { ...test, hasMentionHistory };
-      };
-
-      it.each([['replace'], ['add']] as const)(
-        'a %s sign-in asks first, and Cancel leaves everything alone',
-        async (mode) => {
-          const { confirm, accounts, hasMentionHistory } = withHistory(false);
-
-          await expect(
-            firstValueFrom(
-              auth.loginWithPassword('https://hs', '@me:hs', 'pw', mode),
-            ),
-          ).rejects.toBeInstanceOf(NewDeviceSignInCancelledError);
-
-          // True on an unread count: asking is the safe side, since this sign-in deletes it.
-          expect(hasMentionHistory).toHaveBeenCalledExactlyOnceWith(
-            '@me:hs',
-            true,
-          );
-          expect(confirm).toHaveBeenCalledExactlyOnceWith({
-            userId: '@me:hs',
-            roomKeysBackedUp: true,
-          });
-          // Nothing saved, so nothing deletes; the device this sign-in made is signed out.
-          expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
-          expect(logout).toHaveBeenCalledWith(true);
-        },
-      );
-
-      it('goes ahead only after the person agrees', async () => {
-        const { confirm, accounts } = withHistory(true);
-
-        await firstValueFrom(
-          auth.loginWithPassword('https://hs', '@me:hs', 'pw'),
-        );
-
-        expect(confirm.mock.invocationCallOrder[0]).toBeLessThan(
-          vi.mocked(accounts.establishAuthenticatedAccount).mock
-            .invocationCallOrder[0] as number,
-        );
+        expect(confirm).toHaveBeenCalledExactlyOnceWith({
+          userId: '@me:hs',
+          roomKeysBackedUp: true,
+        });
+        // Nothing saved, so nothing deletes; the device this sign-in made is signed out.
+        expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
+        expect(logout).toHaveBeenCalledWith(true);
       });
 
       it('adds no question to a re-auth, whose page has already said so', async () => {
-        const { confirm, accounts, hasMentionHistory } = withHistory(false);
+        const { confirm, accounts } = arrange({
+          backedUp: true,
+          choice: false,
+        });
 
         await firstValueFrom(
           auth.loginWithPassword(
             'https://hs',
             '@me:hs',
             'pw',
-            'add',
             undefined,
             '@me:hs',
           ),
         );
 
-        expect(hasMentionHistory).not.toHaveBeenCalled();
         expect(confirm).not.toHaveBeenCalled();
         expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledOnce();
-      });
-
-      it('reads the history only when backup would otherwise skip the question', async () => {
-        const { hasMentionHistory, confirm } = withHistory(true);
-        vi.mocked(
-          TestBed.inject(MatrixClientService).roomKeysBackedUp,
-        ).mockReturnValue(of(false));
-
-        await firstValueFrom(
-          auth.loginWithPassword('https://hs', '@me:hs', 'pw'),
-        );
-
-        expect(hasMentionHistory).not.toHaveBeenCalled();
-        expect(confirm).toHaveBeenCalledExactlyOnceWith({
-          userId: '@me:hs',
-          roomKeysBackedUp: false,
-        });
       });
     });
 

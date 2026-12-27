@@ -4,6 +4,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   LocalDataWipeService,
   SessionStorageService,
+  type AccountRecord,
 } from '@trinity/platform-native';
 import type { MatrixSession } from '@trinity/util/matrix';
 import {
@@ -34,6 +35,8 @@ import type {
 
 export interface SignOutRetryContext {
   readonly accountId: string;
+  /** Names the removed sign-in: each save of an account has its own. */
+  readonly lineage: string | undefined;
   readonly remainingAccountIds: readonly string[];
   readonly client: ReturnType<MatrixClientService['clientFor']>;
   readonly providerExpected: boolean;
@@ -134,6 +137,11 @@ export class AccountSignOutRetryWorkflow {
 
   has(accountId: string): boolean {
     return this.residue.has(accountId);
+  }
+
+  /** Whether the residue is from the sign-in this record was saved by. */
+  isFrom(record: AccountRecord): boolean {
+    return this.residue.get(record.userId)?.lineage === record.lineage;
   }
 
   /** Also called when a sign-in saves the account again: the residue is not the new session's. */

@@ -330,6 +330,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
   },
   {
     disposition: 'internal',
+    key: 'trinity.host.handled-links',
+    owner: 'platform-native',
+    reason:
+      'Hashes of the links this run of the app already opened, kept in session storage so a ' +
+      'reload does not open one again.',
+  },
+  {
+    disposition: 'internal',
     key: 'trinity.message.private',
     owner: 'platform-native',
     reason:

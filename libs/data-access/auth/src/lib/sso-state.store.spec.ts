@@ -34,31 +34,21 @@ describe('SsoStateStore', () => {
     get.mockReset();
   });
 
-  it('persists state, baseUrl, mode, and a timestamp', async () => {
-    await store().save('NONCE', 'https://hs.example', 'add');
+  it('persists state, baseUrl and a timestamp', async () => {
+    await store().save('NONCE', 'https://hs.example');
 
     const byKey = Object.fromEntries(
       set.mock.calls.map((c) => [c[0].key, c[0].value]),
     );
     expect(byKey['sso.state']).toBe('NONCE');
     expect(byKey['sso.baseUrl']).toBe('https://hs.example');
-    expect(byKey['sso.mode']).toBe('add');
     expect(Number(byKey['sso.startedAt'])).toBeGreaterThan(0);
-  });
-
-  it('defaults the mode to replace when omitted', async () => {
-    await store().save('NONCE', 'https://hs.example');
-
-    const byKey = Object.fromEntries(
-      set.mock.calls.map((c) => [c[0].key, c[0].value]),
-    );
-    expect(byKey['sso.mode']).toBe('replace');
   });
 
   it('stashes a device id for a re-auth, and clears it for an ordinary login', async () => {
     const svc = store(); // one instance: store() reconfigures the TestBed
     // Re-auth pins the EXISTING device so its crypto store is reused.
-    await svc.save('NONCE', 'https://hs.example', 'replace', 'DEVICE_A');
+    await svc.save('NONCE', 'https://hs.example', 'DEVICE_A');
     const reauth = Object.fromEntries(
       set.mock.calls.map((c) => [c[0].key, c[0].value]),
     );
@@ -70,7 +60,7 @@ describe('SsoStateStore', () => {
     // An ordinary login stashes NO device id. Every other key is overwritten, so
     // leaving this one behind would let the abandoned re-auth above hand DEVICE_A to
     // this login — silently re-authenticating a stale device instead of minting one.
-    await svc.save('NONCE2', 'https://hs.example', 'replace');
+    await svc.save('NONCE2', 'https://hs.example');
 
     const fresh = Object.fromEntries(
       set.mock.calls.map((c) => [c[0].key, c[0].value]),
@@ -86,7 +76,6 @@ describe('SsoStateStore', () => {
       'sso.state': 'NONCE',
       'sso.baseUrl': 'https://hs.example',
       'sso.startedAt': String(Date.now()),
-      'sso.mode': 'add',
       'sso.deviceId': 'OLDDEV',
       'sso.expectedUserId': '@bob:hs',
     });
@@ -96,7 +85,6 @@ describe('SsoStateStore', () => {
     expect(stash).toEqual({
       state: 'NONCE',
       baseUrl: 'https://hs.example',
-      mode: 'add',
       deviceId: 'OLDDEV',
       expectedUserId: '@bob:hs',
     });
@@ -113,7 +101,6 @@ describe('SsoStateStore', () => {
         'sso.state',
         'sso.baseUrl',
         'sso.startedAt',
-        'sso.mode',
         'sso.deviceId',
         'sso.expectedUserId',
       ]),
@@ -130,7 +117,6 @@ describe('SsoStateStore', () => {
     expect(await store().peek()).toEqual({
       state: null,
       baseUrl: null,
-      mode: 'replace',
       deviceId: null,
       expectedUserId: null,
     });
@@ -151,7 +137,6 @@ describe('SsoStateStore', () => {
     expect(await store().peek()).toEqual({
       state: null,
       baseUrl: null,
-      mode: 'replace',
       deviceId: null,
       expectedUserId: null,
     });
@@ -176,7 +161,6 @@ describe('SsoStateStore', () => {
     expect(await store().peek()).toEqual({
       state: null,
       baseUrl: null,
-      mode: 'replace',
       deviceId: null,
       expectedUserId: null,
     });
@@ -184,20 +168,20 @@ describe('SsoStateStore', () => {
 
   it('persists the device id only when a re-auth passes one', async () => {
     const svc = store();
-    await svc.save('NONCE', 'https://hs.example', 'add', 'OLDDEV');
+    await svc.save('NONCE', 'https://hs.example', 'OLDDEV');
     const byKey = Object.fromEntries(
       set.mock.calls.map((c) => [c[0].key, c[0].value]),
     );
     expect(byKey['sso.deviceId']).toBe('OLDDEV');
 
     set.mockClear();
-    await svc.save('NONCE', 'https://hs.example', 'replace');
+    await svc.save('NONCE', 'https://hs.example');
     expect(set.mock.calls.some((c) => c[0].key === 'sso.deviceId')).toBe(false);
   });
 
   it('stashes the account a re-auth must return as, and clears it for an ordinary login', async () => {
     const svc = store();
-    await svc.save('NONCE', 'https://hs.example', 'add', 'OLDDEV', '@bob:hs');
+    await svc.save('NONCE', 'https://hs.example', 'OLDDEV', '@bob:hs');
     const reauth = Object.fromEntries(
       set.mock.calls.map((c) => [c[0].key, c[0].value]),
     );
@@ -207,7 +191,7 @@ describe('SsoStateStore', () => {
     remove.mockClear();
 
     // An abandoned re-auth must not hand its expectation to the next, ordinary login.
-    await svc.save('NONCE2', 'https://hs.example', 'replace');
+    await svc.save('NONCE2', 'https://hs.example');
 
     expect(set.mock.calls.some((c) => c[0].key === 'sso.expectedUserId')).toBe(
       false,
@@ -220,7 +204,7 @@ describe('SsoStateStore', () => {
   it('drops a stale re-auth device and expected user before it writes the new state', async () => {
     // If the write fails part-way, the new state must never sit beside the old
     // expectation of an abandoned re-auth.
-    await store().save('NONCE', 'https://hs.example', 'replace');
+    await store().save('NONCE', 'https://hs.example');
 
     const removedAt = remove.mock.invocationCallOrder;
     const writtenAt = set.mock.invocationCallOrder;

@@ -93,6 +93,8 @@ export async function renderLogin(
     removal?: Observable<AccountRemovalOutcome>;
     /** Whether another account is live; none is unless a test says so. */
     liveAccount?: boolean;
+    /** The active account, for a test in which it changes while the page is open. */
+    activeAccount?: WritableSignal<string | null>;
   } = {},
 ): Promise<{
   fixture: Awaited<ReturnType<typeof render<LoginPage>>>['fixture'];
@@ -192,6 +194,7 @@ export async function renderLogin(
       }),
       MockProvider(AccountRuntimeService, {
         hasActiveAccount: signal(opts.liveAccount ?? false).asReadonly(),
+        activeAccountId: (opts.activeAccount ?? signal(null)).asReadonly(),
         resetInstallation: vi.fn(() =>
           of(
             (opts.report?.blocked.length ?? 0) +

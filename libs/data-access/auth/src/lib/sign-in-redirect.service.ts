@@ -2,7 +2,6 @@ import { Injectable, inject } from '@angular/core';
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
 import { Observable, defer, map, switchMap, take } from 'rxjs';
 import type { ValidatedAuthMetadata } from 'matrix-js-sdk';
-import type { LoginMode } from './account-establishment';
 import { AuthService } from './auth.service';
 import { OidcStateStore } from './oidc-state.store';
 import { SsoStateStore } from './sso-state.store';
@@ -11,7 +10,6 @@ import { SsoStateStore } from './sso-state.store';
 export interface OidcRedirectRequest {
   baseUrl: string;
   metadata: ValidatedAuthMetadata;
-  mode: LoginMode;
   /** `'create'` sends the user to the provider's registration flow instead of login. */
   prompt?: string;
   /** Re-auth reuses the stored device so the account returns without re-verification. */
@@ -44,7 +42,6 @@ export class SignInRedirectService {
   /** Legacy SSO: stash a single-use state, then open the homeserver's SSO page. */
   startSso(
     baseUrl: string,
-    mode: LoginMode,
     deviceId?: string,
     expectedUserId?: string,
   ): Observable<void> {
@@ -56,7 +53,7 @@ export class SignInRedirectService {
       // is awaited so the stash is durable before the SSO redirect can return.
       const state = generateState();
       return this.ssoState
-        .save(state, baseUrl, mode, deviceId, expectedUserId)
+        .save(state, baseUrl, deviceId, expectedUserId)
         .then(() => {
           const callback = this.handoff.callback({
             webUrl: `${window.location.origin}/sso-callback`,
@@ -100,7 +97,6 @@ export class SignInRedirectService {
               .save({
                 state: authorization.state,
                 baseUrl: request.baseUrl,
-                mode: request.mode,
                 redirectUri,
                 issuer: request.metadata.issuer,
                 authorizationEndpoint: request.metadata.authorization_endpoint,

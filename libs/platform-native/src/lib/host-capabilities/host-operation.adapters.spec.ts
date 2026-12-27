@@ -63,6 +63,9 @@ vi.mock('@capacitor/core', () => ({
   },
 }));
 
+// Each test is a new run of the app.
+beforeEach(() => sessionStorage.clear());
+
 describe('CapacitorHostOperationAdapter event streams', () => {
   beforeEach(() => {
     app.addListener.mockReset();
@@ -109,6 +112,83 @@ describe('CapacitorHostOperationAdapter event streams', () => {
     await new Promise((resolve) => setTimeout(resolve));
 
     expect(urls).toEqual(['dev.trinityproject.trinity://matrix.to/#/!a:b.c']);
+  });
+
+  it('does not deliver the launch URL again after the page reloads', async () => {
+    app.addListener.mockResolvedValue({
+      remove: vi.fn(() => Promise.resolve()),
+    });
+    // The host keeps answering the same link for as long as its process runs.
+    app.getLaunchUrl.mockResolvedValue({
+      url: 'dev.trinityproject.trinity://sso-callback?code=c&state=s',
+    });
+    const urls: string[] = [];
+    const loadPage = async () => {
+      const page = new CapacitorHostOperationAdapter().received.subscribe(
+        ({ url }) => urls.push(url),
+      );
+      await new Promise((resolve) => setTimeout(resolve));
+      page.unsubscribe();
+    };
+
+    await loadPage();
+    await loadPage();
+
+    expect(urls).toHaveLength(1);
+  });
+
+  describe('links across page reloads', () => {
+    const LAUNCH =
+      'dev.trinityproject.trinity://sso-callback?code=one-time-code';
+    const OTHER = 'dev.trinityproject.trinity://matrix.to/#/!d:e.f';
+    let tap!: (event: { url: string }) => void;
+
+    /** The links one page load delivers when the host answers `launch` as its launch URL. */
+    const loadPage = async (launch: string, tapped?: string) => {
+      app.addListener.mockImplementation(
+        (_event: string, listener: (event: { url: string }) => void) => {
+          tap = listener;
+          return Promise.resolve({ remove: vi.fn(() => Promise.resolve()) });
+        },
+      );
+      app.getLaunchUrl.mockResolvedValue({ url: launch });
+      const urls: string[] = [];
+      const page = new CapacitorHostOperationAdapter().received.subscribe(
+        ({ url }) => urls.push(url),
+      );
+      await new Promise((resolve) => setTimeout(resolve));
+      if (tapped) tap({ url: tapped });
+      page.unsubscribe();
+      return urls;
+    };
+
+    it('delivers a launch URL that differs from the one already handled', async () => {
+      await loadPage(LAUNCH);
+
+      // Models iOS, which answers the latest link that opened the app.
+      expect(await loadPage(OTHER)).toEqual([OTHER]);
+    });
+
+    it('does not deliver the launch link again after another link was tapped', async () => {
+      // Models Android, which keeps answering the link that started the app.
+      expect(await loadPage(LAUNCH, OTHER)).toEqual([LAUNCH, OTHER]);
+
+      expect(await loadPage(LAUNCH)).toEqual([]);
+    });
+
+    it('does not deliver a tapped link again as the launch URL', async () => {
+      await loadPage(LAUNCH, OTHER);
+
+      expect(await loadPage(OTHER)).toEqual([]);
+    });
+
+    it('keeps no link in readable form', async () => {
+      await loadPage(LAUNCH);
+
+      const stored = Object.values(sessionStorage).join();
+      expect(stored).not.toBe('');
+      expect(stored).not.toContain('one-time-code');
+    });
   });
 
   describe('cold-start link and later taps', () => {

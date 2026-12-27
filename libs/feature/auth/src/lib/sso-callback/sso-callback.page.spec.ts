@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, type ParamMap } from '@angular/router';
-import { render } from '@trinity/testing';
+import { render, screen } from '@trinity/testing';
 import {
   ReauthAccountMismatchError,
   AuthService,
@@ -15,7 +15,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { KeyedError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
-import { from, of, throwError } from 'rxjs';
+import { NEVER, from, of, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 import {
   SsoCallbackPage,
@@ -25,14 +25,12 @@ import {
 const EMPTY_SSO: SsoStateStash = {
   state: null,
   baseUrl: null,
-  mode: 'replace',
   deviceId: null,
   expectedUserId: null,
 };
 const EMPTY_OIDC: OidcStateStash = {
   state: null,
   baseUrl: null,
-  mode: 'replace',
   redirectUri: null,
   issuer: null,
   authorizationEndpoint: null,
@@ -150,7 +148,6 @@ describe('SsoCallbackPage', () => {
         oidcStash: {
           state: 's',
           baseUrl: 'https://hs',
-          mode: 'add',
           redirectUri: 'https://app/cb',
           issuer: 'https://op',
           authorizationEndpoint: 'https://op/authorize',
@@ -176,7 +173,6 @@ describe('SsoCallbackPage', () => {
         ssoStash: {
           state: 's',
           baseUrl: 'https://hs',
-          mode: 'add',
           deviceId: 'DEV',
           expectedUserId: '@me:hs',
         },
@@ -233,7 +229,6 @@ describe('SsoCallbackPage', () => {
         ssoStash: {
           state: 's',
           baseUrl: 'https://hs',
-          mode: 'add',
           deviceId: 'OLDDEV',
           expectedUserId: '@me:hs',
         },
@@ -256,7 +251,6 @@ describe('SsoCallbackPage', () => {
         oidcStash: {
           state: 's',
           baseUrl: 'https://hs',
-          mode: 'add',
           redirectUri: 'https://app/cb',
           issuer: 'https://op',
           authorizationEndpoint: 'https://op/authorize',
@@ -287,6 +281,30 @@ describe('SsoCallbackPage', () => {
     });
   });
 
+  it('says a page opened without a sign-in answer has nothing to complete', async () => {
+    const { cmp } = await renderPage({ auth: {} });
+
+    expect(cmp.error()).toBe(
+      'This sign-in could not be completed. Please sign in again.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Back to sign in' }),
+    ).toBeTruthy();
+  });
+
+  it('offers no way back while the exchange runs', async () => {
+    await renderPage({
+      auth: { completeSsoLogin: vi.fn(() => NEVER) },
+      paramsSequence: [
+        { loginToken: 't', sso_state: 'other' },
+        { loginToken: 't', sso_state: 's' },
+      ],
+      ssoStash: { state: 's', baseUrl: 'https://hs' },
+    });
+
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('renders its page title as the first and only heading', async () => {
     const { fixture } = await renderPage({
       auth: {} as unknown as Partial<AuthService>,
@@ -311,7 +329,6 @@ describe('SsoCallbackPage', () => {
         ssoStash: {
           state: 'NONCE',
           baseUrl: 'https://hs.example',
-          mode: 'add',
           deviceId: 'OLDDEV',
           expectedUserId: '@bob:hs',
         },
@@ -321,7 +338,6 @@ describe('SsoCallbackPage', () => {
       expect(completeSsoLogin).toHaveBeenCalledWith(
         'https://hs.example',
         'TOKEN',
-        'add',
         'OLDDEV',
         '@bob:hs',
       );
@@ -342,7 +358,6 @@ describe('SsoCallbackPage', () => {
         ssoStash: {
           state: 'NONCE',
           baseUrl: 'https://hs.example',
-          mode: 'add',
           deviceId: 'OLDDEV',
         },
       });
@@ -544,7 +559,6 @@ describe('SsoCallbackPage', () => {
     const OIDC_STASH: OidcStateStash = {
       state: 'STATE1',
       baseUrl: 'https://hs.example',
-      mode: 'replace',
       redirectUri: 'https://app/sso-callback',
       issuer: 'https://op.example',
       authorizationEndpoint: 'https://op.example/authorize',
@@ -582,7 +596,6 @@ describe('SsoCallbackPage', () => {
       expect(completeOidcLogin).toHaveBeenCalledWith(
         'CODE',
         GRANT_CONTEXT,
-        'replace',
         null,
       );
       expect(oidcClear).toHaveBeenCalledTimes(1); // consumed only after state matched
@@ -661,6 +674,9 @@ describe('SsoCallbackPage', () => {
         vi.advanceTimersByTime(UNMATCHED_CALLBACK_WAIT_MS * 10);
 
         expect(cmp.error()).toBeNull();
+        expect(
+          screen.getByRole('button', { name: 'Back to sign in' }),
+        ).toBeTruthy();
       } finally {
         vi.useRealTimers();
       }
@@ -745,7 +761,6 @@ describe('SsoCallbackPage', () => {
       expect(completeOidcLogin).toHaveBeenCalledWith(
         'REAL',
         GRANT_CONTEXT,
-        'replace',
         null,
       );
       expect(oidcClear).toHaveBeenCalledTimes(1); // consumed once, by the genuine callback
@@ -796,7 +811,6 @@ describe('SsoCallbackPage', () => {
       expect(completeOidcLogin).toHaveBeenCalledWith(
         'REAL',
         GRANT_CONTEXT,
-        'replace',
         null,
       );
       expect(navigateByUrl).toHaveBeenCalledWith('/rooms', {
@@ -814,13 +828,12 @@ describe('SsoCallbackPage', () => {
       await renderPage({
         auth: { completeOidcLogin } as unknown as Partial<AuthService>,
         params: { code: 'CODE', state: 'STATE1' },
-        oidcStash: { ...OIDC_STASH, mode: 'add', expectedUserId: '@a:hs' },
+        oidcStash: { ...OIDC_STASH, expectedUserId: '@a:hs' },
       });
 
       expect(completeOidcLogin).toHaveBeenCalledWith(
         'CODE',
         GRANT_CONTEXT,
-        'add',
         '@a:hs',
       );
     });
@@ -838,7 +851,6 @@ describe('SsoCallbackPage', () => {
       expect(completeOidcLogin).toHaveBeenCalledWith(
         'CODE',
         { ...GRANT_CONTEXT, iss: 'https://op.example' },
-        'replace',
         null,
       );
     });

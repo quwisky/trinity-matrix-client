@@ -5,13 +5,14 @@ import {
   UnacceptableAccountError,
   AuthService,
   NewDeviceSignInCancelledError,
+  QrSignInAvailability,
   QrSignInService,
   RegistrationService,
   UnprotectedStorageDeclinedError,
 } from '@trinity/data-access/auth';
 import { TranslocoService } from '@jsverse/transloco';
 import { fireEvent, screen } from '@trinity/testing';
-import { NEVER, Subject, of, throwError } from 'rxjs';
+import { NEVER, Subject, of, throwError, type Observable } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { READY_OUTCOME, renderLogin } from './login-page.spec-harness';
 
@@ -175,6 +176,32 @@ describe('LoginPage', () => {
     expect(cmp.registrationAvailability()).toBe('unknown');
   });
 
+  it('adds an account when someone already signed in opens plain /login', async () => {
+    const loginWithPassword = vi.fn(() => of(READY_OUTCOME));
+    const { cmp, fixture } = await renderLogin(
+      {
+        getSupportedFlows: vi.fn(() => of(['m.login.password'])),
+        getDelegatedAuthConfig: vi.fn(() => of(null)),
+        loginWithPassword,
+      } as unknown as Partial<AuthService>,
+      { liveAccount: true },
+    );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+
+    cmp.discover();
+    await fixture.whenStable();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(loginWithPassword).toHaveBeenCalledWith(
+      'https://matrix.org',
+      '',
+      '',
+      undefined,
+      undefined,
+      'matrix.org',
+    );
+  });
+
   it('carries the selected homeserver and add-account mode into registration', async () => {
     const { cmp, router } = await renderLogin(
       {} as unknown as Partial<AuthService>,
@@ -304,6 +331,49 @@ describe('LoginPage', () => {
     );
   });
 
+  describe('when the sign-in methods could not be read', () => {
+    const offline = () => throwError(() => new ConnectionError('offline'));
+    const auth = (
+      flows: () => Observable<string[]>,
+      oidc: () => Observable<unknown>,
+    ) =>
+      ({
+        discoverHomeserver: vi.fn(() => of('https://hs.example')),
+        getSupportedFlows: vi.fn(flows),
+        getDelegatedAuthConfig: vi.fn(oidc),
+      }) as unknown as Partial<AuthService>;
+
+    it.each([
+      ['both requests fail', offline, offline],
+      ['only legacy sign-in answers, with nothing', () => of([]), offline],
+      ['only OAuth answers, with nothing', offline, () => of(null)],
+    ])(
+      'stays on the homeserver step and says why when %s',
+      async (_name, flows, oidc) => {
+        const { cmp } = await renderLogin(auth(flows, oidc));
+
+        cmp.discover();
+
+        expect(cmp.baseUrl()).toBeNull();
+        expect(cmp.homeserverError()).toBe(
+          'Check your connection and try again.',
+        );
+        expect(cmp.error()).toBeNull();
+      },
+    );
+
+    it('keeps password sign-in when only the OAuth request fails', async () => {
+      const { cmp } = await renderLogin(
+        auth(() => of(['m.login.password']), offline),
+      );
+
+      cmp.discover();
+
+      expect(cmp.passwordSupported()).toBe(true);
+      expect(cmp.error()).toBeNull();
+    });
+  });
+
   it('still surfaces OIDC when the legacy loginFlows() probe fails', async () => {
     // An OIDC-native homeserver may not serve /login at all; a rejected getSupportedFlows
     // must not abort discovery and hide the working OIDC provider.
@@ -389,7 +459,6 @@ describe('LoginPage', () => {
       'https://hs.example',
       'alice',
       'hunter2',
-      'replace',
       undefined, // no device id → a fresh (not re-auth) login
       undefined, // and no expected user
       undefined, // nor a discovered server: the base URL was set directly
@@ -418,7 +487,6 @@ describe('LoginPage', () => {
       'https://chat.provider.net',
       'x',
       'hunter2',
-      'replace',
       undefined,
       undefined,
       'example.com',
@@ -442,7 +510,6 @@ describe('LoginPage', () => {
       'https://hs.example',
       'bob',
       'hunter2',
-      'add',
       undefined,
       undefined,
       undefined,
@@ -482,7 +549,6 @@ describe('LoginPage', () => {
       'https://hs.example',
       '@bob:hs',
       'hunter2',
-      'add',
       'OLDDEV',
       '@bob:hs', // the callback must return as this account
       undefined,
@@ -519,7 +585,6 @@ describe('LoginPage', () => {
       'https://hs.example',
       '@bob:hs',
       'hunter2',
-      'add',
       undefined,
       '@bob:hs',
       undefined,
@@ -557,7 +622,7 @@ describe('LoginPage', () => {
       );
       cmp.credentialsForm.password().value.set('hunter2');
       for (let i = 0; i < attempts; i++) cmp.loginPassword();
-      return loginWithPassword.mock.calls.map((call) => call[4]);
+      return loginWithPassword.mock.calls.map((call) => call[3]);
     }
 
     it('signs in as a new device when its native store key is gone for good', async () => {
@@ -625,7 +690,6 @@ describe('LoginPage', () => {
       'https://hs.example',
       '@bob:hs',
       'hunter2',
-      'add',
       undefined,
       '@bob:hs',
       undefined,
@@ -741,6 +805,140 @@ describe('LoginPage', () => {
       expect(
         fixture.nativeElement.querySelector('[data-testid="password-forgot"]'),
       ).toBeNull();
+    });
+  });
+
+  describe('focus after Continue', () => {
+    async function afterContinue(auth: Record<string, unknown>) {
+      const page = await renderLogin(auth as Partial<AuthService>);
+      const root = page.fixture.nativeElement as HTMLElement;
+      root.querySelector<HTMLInputElement>('#homeserver')!.focus();
+      page.cmp.discover();
+      page.fixture.detectChanges();
+      await page.fixture.whenStable();
+      return root;
+    }
+
+    it('moves to the username on a password server', async () => {
+      const root = await afterContinue({
+        getSupportedFlows: vi.fn(() => of(['m.login.password'])),
+        getDelegatedAuthConfig: vi.fn(() => of(null)),
+      });
+
+      expect(document.activeElement).toBe(root.querySelector('#username'));
+    });
+
+    it('moves to what the step asks for on a server with its own sign-in page', async () => {
+      await afterContinue({
+        getSupportedFlows: vi.fn(() => of([])),
+        getDelegatedAuthConfig: vi.fn(() => of({ issuer: 'https://op' })),
+      });
+
+      expect(document.activeElement?.textContent?.trim()).toBe(
+        'Sign in to your account',
+      );
+    });
+
+    it('returns to the homeserver field when it was not found', async () => {
+      const looked = new Subject<string>();
+      const { cmp, fixture } = await renderLogin({
+        discoverHomeserver: vi.fn(() => looked),
+      } as unknown as Partial<AuthService>);
+      const field = (
+        fixture.nativeElement as HTMLElement
+      ).querySelector<HTMLInputElement>('#homeserver')!;
+      field.focus();
+      cmp.discover();
+      fixture.detectChanges();
+      // A browser drops the focus of a field it disables; jsdom keeps it.
+      field.blur();
+
+      looked.error(new Error('not found'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(field);
+    });
+  });
+
+  describe('Change homeserver', () => {
+    const changeButton = () =>
+      screen.queryByRole<HTMLButtonElement>('button', {
+        name: 'Change homeserver',
+      });
+    const passwordServer = {
+      getSupportedFlows: vi.fn(() => of(['m.login.password'])),
+      getDelegatedAuthConfig: vi.fn(() => of(null)),
+    } as unknown as Partial<AuthService>;
+
+    it('goes back to the homeserver field with nothing of the last server left', async () => {
+      const { cmp, fixture } = await renderLogin({
+        ...passwordServer,
+        loginWithPassword: vi.fn(() =>
+          throwError(() => new MatrixError({ errcode: 'M_FORBIDDEN' }, 403)),
+        ),
+      });
+      const root = fixture.nativeElement as HTMLElement;
+      expect(changeButton()).toBeNull();
+      cmp.discover();
+      cmp.credentialsForm.password().value.set('secret');
+      cmp.loginPassword();
+      fixture.detectChanges();
+
+      fireEvent.click(changeButton()!);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const field = root.querySelector<HTMLInputElement>('#homeserver');
+      expect(field?.value).toBe('matrix.org');
+      expect(document.activeElement).toBe(field);
+      expect(cmp.passwordSupported()).toBe(false);
+      expect(cmp.credentialsForm.password().value()).toBe('');
+      expect(cmp.credentialsError()).toBeNull();
+      expect(changeButton()).toBeNull();
+    });
+
+    it('clears an error that said the server has no sign-in method', async () => {
+      const { cmp, fixture } = await renderLogin({
+        getSupportedFlows: vi.fn(() => of([])),
+        getDelegatedAuthConfig: vi.fn(() => of(null)),
+      } as unknown as Partial<AuthService>);
+      cmp.discover();
+      fixture.detectChanges();
+      expect(cmp.error()).not.toBeNull();
+
+      fireEvent.click(changeButton()!);
+
+      expect(cmp.error()).toBeNull();
+    });
+
+    it('ignores a QR answer that arrives for the server left behind', async () => {
+      const { cmp, fixture } = await renderLogin(passwordServer);
+      const answer = new Subject<boolean>();
+      vi.mocked(TestBed.inject(QrSignInAvailability).supports).mockReturnValue(
+        answer,
+      );
+      cmp.discover();
+      fixture.detectChanges();
+      fireEvent.click(changeButton()!);
+
+      answer.next(true);
+
+      expect(cmp.qrSignInSupported()).toBe(false);
+    });
+
+    it('is not offered on a re-auth, whose homeserver is fixed', async () => {
+      const { fixture } = await renderLogin(passwordServer, {
+        reauth: '@bob:hs',
+        record: {
+          baseUrl: 'https://hs.example',
+          userId: '@bob:hs',
+          deviceId: 'OLDDEV',
+        },
+      });
+      fixture.detectChanges();
+
+      expect(changeButton()).toBeNull();
     });
   });
 
@@ -1041,7 +1239,6 @@ describe('LoginPage', () => {
 
     expect(redirect.startSso).toHaveBeenCalledWith(
       'https://hs.example',
-      'replace',
       undefined,
       undefined,
     );
@@ -1071,7 +1268,6 @@ describe('LoginPage', () => {
 
     expect(redirect.startSso).toHaveBeenCalledWith(
       'https://hs.example',
-      'add',
       'OLDDEV',
       '@bob:hs',
     );
@@ -1521,6 +1717,28 @@ describe('LoginPage', () => {
         });
       },
     );
+
+    it('opens the rooms when the panel is left after its account is signed in', async () => {
+      const activeAccount = signal<string | null>(null);
+      const { fixture, cmp, router } = await renderLogin(oidcServer, {
+        qrSupported: true,
+        activeAccount,
+      });
+      cmp.discover();
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      fireEvent.click(qrButton(root)!);
+      fixture.detectChanges();
+
+      activeAccount.set('@me:hs');
+      fireEvent.keyDown(root.querySelector('trn-qr-sign-in-panel')!, {
+        key: 'Escape',
+      });
+
+      expect(router.navigateByUrl).toHaveBeenCalledWith('/rooms', {
+        replaceUrl: true,
+      });
+    });
 
     it('does not offer QR sign-in while re-authenticating an account', async () => {
       const { fixture } = await renderLogin(oidcServer, {

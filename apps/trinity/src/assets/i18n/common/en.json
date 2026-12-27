@@ -551,7 +551,8 @@
   },
   "newDeviceSignIn": {
     "replaces": "Signing in again starts a new session for {userId} and deletes its old session’s keys from this device.",
-    "mentionHeader": "Delete this device's mention history?",
+    "header": "Sign in as a new device?",
+    "verifyAgain": "This device will need to be verified again. To read older encrypted messages here, you’ll need your recovery key or another signed-in device.",
     "confirm": "Sign in anyway",
     "exportKeys": "Export keys"
   },

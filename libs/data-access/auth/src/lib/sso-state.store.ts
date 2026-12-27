@@ -1,13 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { type LoginMode } from './account-establishment';
 import { DevicePreferenceStorageService } from '@trinity/platform-native';
 import { isFresh } from './stash-freshness';
 
 const STATE_KEY = 'sso.state';
 const BASE_URL_KEY = 'sso.baseUrl';
 const STARTED_KEY = 'sso.startedAt';
-const MODE_KEY = 'sso.mode';
 const DEVICE_ID_KEY = 'sso.deviceId';
 const EXPECTED_USER_ID_KEY = 'sso.expectedUserId';
 
@@ -15,8 +13,6 @@ const EXPECTED_USER_ID_KEY = 'sso.expectedUserId';
 export interface SsoStateStash {
   state: string | null;
   baseUrl: string | null;
-  /** Whether this round-trip adds an account or replaces the current one. */
-  mode: LoginMode;
   /** Device id to re-authenticate (re-auth of a soft-logged-out account), else null. */
   deviceId: string | null;
   /** The account a re-auth must come back as, else null. */
@@ -37,11 +33,10 @@ export interface SsoStateStash {
 export class SsoStateStore {
   private readonly storage = inject(DevicePreferenceStorageService);
 
-  /** Stash the state + homeserver + mode (timestamped) before redirecting to SSO. */
+  /** Stash the state + homeserver (timestamped) before redirecting to SSO. */
   async save(
     state: string,
     baseUrl: string,
-    mode: LoginMode = 'replace',
     deviceId?: string,
     expectedUserId?: string,
   ): Promise<void> {
@@ -59,7 +54,6 @@ export class SsoStateStore {
         { key: STATE_KEY, value: state },
         { key: BASE_URL_KEY, value: baseUrl },
         { key: STARTED_KEY, value: String(Date.now()) },
-        { key: MODE_KEY, value: mode },
         ...(deviceId ? [{ key: DEVICE_ID_KEY, value: deviceId }] : []),
         ...(expectedUserId
           ? [{ key: EXPECTED_USER_ID_KEY, value: expectedUserId }]
@@ -75,13 +69,12 @@ export class SsoStateStore {
    * in-flight login's stash.
    */
   async peek(): Promise<SsoStateStash> {
-    const [state, baseUrl, startedAt, mode, deviceId, expectedUserId] =
+    const [state, baseUrl, startedAt, deviceId, expectedUserId] =
       await firstValueFrom(
         this.storage.getMany([
           STATE_KEY,
           BASE_URL_KEY,
           STARTED_KEY,
-          MODE_KEY,
           DEVICE_ID_KEY,
           EXPECTED_USER_ID_KEY,
         ]),
@@ -92,7 +85,6 @@ export class SsoStateStore {
       return {
         state: null,
         baseUrl: null,
-        mode: 'replace',
         deviceId: null,
         expectedUserId: null,
       };
@@ -100,7 +92,6 @@ export class SsoStateStore {
     return {
       state,
       baseUrl,
-      mode: mode === 'add' ? 'add' : 'replace',
       deviceId,
       expectedUserId,
     };
@@ -113,7 +104,6 @@ export class SsoStateStore {
         STATE_KEY,
         BASE_URL_KEY,
         STARTED_KEY,
-        MODE_KEY,
         DEVICE_ID_KEY,
         EXPECTED_USER_ID_KEY,
       ]),

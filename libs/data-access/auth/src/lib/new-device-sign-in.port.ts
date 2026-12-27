@@ -7,7 +7,7 @@ export interface NewDeviceSignIn {
   /**
    * `false` when key backup is known not to hold every room key of the stored device;
    * `null` when its client is not live, so nothing could be checked; `true` when it holds
-   * them, and the question is only about the account's mention history.
+   * them, so they can be restored with the recovery key.
    */
   readonly roomKeysBackedUp: boolean | null;
 }
