@@ -98,7 +98,9 @@ describe('Conversation Runtime production boundary', () => {
 
     expect(factory).toContain('this.matrix.clientFor(key.accountId)');
     expect(factory).toContain('readiness.start(key.roomId, client, timeline);');
-    expect(readiness).toContain('timeline.open(this.roomId, client)');
+    expect(readiness).toContain(
+      'timeline.open(this.roomId, client, this.visible)',
+    );
   });
 
   it('binds message search to the same exact Conversation child', () => {

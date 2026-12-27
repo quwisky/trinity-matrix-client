@@ -34,12 +34,7 @@ export const READY_LOAD_STATE = Object.freeze({ kind: 'ready' } as const);
 
 export type ReadinessTimeline = Pick<
   TimelineService,
-  | 'open'
-  | 'setVisible'
-  | 'messages'
-  | 'canLoadOlder'
-  | 'loadOlder'
-  | 'loadingOlder'
+  'open' | 'messages' | 'canLoadOlder' | 'loadOlder' | 'loadingOlder'
 >;
 
 /** Pages of history fetched for an empty Room before it settles `empty`. */
@@ -166,9 +161,7 @@ export class ConversationTimelineReadiness {
       this.waitForRoom(client);
       return;
     }
-    timeline.open(this.roomId, client);
-    // open() forces visible; a hidden Conversation must not mark read or bypass compaction.
-    if (!this.visible) timeline.setVisible(false);
+    timeline.open(this.roomId, client, this.visible);
     if (client.getSyncState() === null) {
       this.waitForSync(client);
       return;

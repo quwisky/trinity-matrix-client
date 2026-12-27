@@ -483,8 +483,11 @@ export class TimelineService {
     ).finally(() => this.trust.settle(next.pass));
   }
 
-  /** Start projecting a room on one fixed Account client; attaches live + decryption listeners. */
-  open(roomId: string, accountClient?: MatrixClient): void {
+  /**
+   * Start projecting a room on one fixed Account client; attaches live + decryption listeners.
+   * A room opened not `visible` is not marked read until {@link setVisible} shows it.
+   */
+  open(roomId: string, accountClient?: MatrixClient, visible = true): void {
     const client =
       accountClient ??
       (this.matrix.isInitialized ? this.matrix.instance : undefined);
@@ -495,7 +498,7 @@ export class TimelineService {
       return;
     }
     this.close();
-    this.visible = true;
+    this.visible = visible;
 
     const room = client.getRoom(roomId);
     if (!room) {
