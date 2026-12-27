@@ -66,7 +66,7 @@ final class PinVerifierTests: XCTestCase {
         XCTAssertEqual(verifier(store).verify("000000"), .failed(nextAttemptAt: now + 30_000))
         XCTAssertEqual(verifier(store).verify("482913"), .delayed(nextAttemptAt: now + 30_000))
         now += 86_400_000 // the clock jumped a day forward; uptime did not move
-        XCTAssertEqual(verifier(store).verify("482913"), .delayed(nextAttemptAt: 1_700_000_030_000))
+        XCTAssertEqual(verifier(store).verify("482913"), .delayed(nextAttemptAt: now + 30_000))
         uptime += 30
         XCTAssertEqual(verifier(store).verify("482913"), .verified)
     }

@@ -4,7 +4,6 @@ import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  attemptAllowed,
   checkPin,
   createPinRecord,
   decodePinRecord,
@@ -32,6 +31,7 @@ interface Cases {
     uptimeElapsedSeconds: number;
     rebooted: boolean;
     allowed: boolean;
+    retryInSeconds: number;
   }[];
 }
 
@@ -80,20 +80,20 @@ describe('PIN policy (shared fixture)', () => {
       uptimeElapsedSeconds,
       rebooted,
       allowed,
+      retryInSeconds,
     }) => {
-      expect(
-        attemptAllowed(
-          {
-            failures,
-            failureAtMs: failures > 0 ? FAILURE_AT : null,
-            failureUptimeS: failures > 0 ? FAILURE_UPTIME : null,
-          },
-          clock(
-            FAILURE_AT + wallElapsedSeconds * 1000,
-            rebooted ? 3 : FAILURE_UPTIME + uptimeElapsedSeconds,
-          ),
-        ),
-      ).toBe(allowed);
+      const state = {
+        failures,
+        failureAtMs: failures > 0 ? FAILURE_AT : null,
+        failureUptimeS: failures > 0 ? FAILURE_UPTIME : null,
+      };
+      const now = clock(
+        FAILURE_AT + wallElapsedSeconds * 1000,
+        rebooted ? 3 : FAILURE_UPTIME + uptimeElapsedSeconds,
+      );
+      expect(nextAttemptAt(state, now)).toBe(
+        allowed ? null : now.nowMs + retryInSeconds * 1000,
+      );
     },
   );
 });
@@ -147,7 +147,6 @@ describe('PIN records', () => {
       nextAttemptAt: FAILURE_AT + 30_000,
     });
     expect(sameRecord(during.record, fifth.record)).toBe(true);
-    expect(nextAttemptAt(fifth.record)).toBe(FAILURE_AT + 30_000);
   });
 
   it('refuses a malformed PIN without counting it or hashing it', async () => {

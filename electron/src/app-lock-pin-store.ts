@@ -8,7 +8,6 @@ import * as fs from 'node:fs';
 import { uptime } from 'node:os';
 import type { SafeStorage } from 'electron';
 import {
-  attemptAllowed,
   checkPin,
   createPinRecord,
   decodePinRecord,
@@ -141,9 +140,7 @@ export class PinVerifier {
       return {
         kind: 'ready',
         set: true,
-        nextAttemptAt: attemptAllowed(record, this.clock())
-          ? null
-          : nextAttemptAt(record),
+        nextAttemptAt: nextAttemptAt(record, this.clock()),
       };
     } catch {
       return UNAVAILABLE;

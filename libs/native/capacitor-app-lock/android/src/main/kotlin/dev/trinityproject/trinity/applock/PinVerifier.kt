@@ -87,9 +87,7 @@ class PinVerifier internal constructor(
                 Read.Unreadable -> return PinStatus.Unavailable
                 is Read.Present -> read.record
             }
-            val state = record.failureState
-            val next = if (PinPolicy.attemptAllowed(state, clock())) null else PinPolicy.nextAttemptAt(state)
-            return PinStatus.Ready(true, next)
+            return PinStatus.Ready(true, PinPolicy.nextAttemptAt(record.failureState, clock()))
         }
     }
 
@@ -118,9 +116,7 @@ class PinVerifier internal constructor(
             val record = (readRecord() as? Read.Present)?.record ?: return PinCheck.Unavailable
             if (!PinPolicy.isValid(pin)) return PinCheck.Invalid
             val now = clock()
-            if (!PinPolicy.attemptAllowed(record.failureState, now)) {
-                return PinCheck.Delayed(PinPolicy.nextAttemptAt(record.failureState) ?: now.nowMs)
-            }
+            PinPolicy.nextAttemptAt(record.failureState, now)?.let { return PinCheck.Delayed(it) }
             val matches = try {
                 val salt = PinBase64.decode(record.salt) ?: return PinCheck.Unavailable
                 val expected = PinBase64.decode(record.hash) ?: return PinCheck.Unavailable
@@ -134,7 +130,7 @@ class PinVerifier internal constructor(
             }
             val failed = record.copy(failures = record.failures + 1, failureAtMs = now.nowMs, failureUptimeS = now.uptimeS)
             // An attempt the record cannot keep is not answered: a failure must be counted.
-            return if (save(failed)) PinCheck.Failed(PinPolicy.nextAttemptAt(failed.failureState)) else PinCheck.Unavailable
+            return if (save(failed)) PinCheck.Failed(PinPolicy.nextAttemptAt(failed.failureState, now)) else PinCheck.Unavailable
         }
     }
 

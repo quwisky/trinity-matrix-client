@@ -118,7 +118,7 @@ class PinVerifierTest {
         assertEquals(PinCheck.Delayed(now + 30_000), verifier(store).verify(PIN))
         assertEquals(PinStatus.Ready(true, now + 30_000), verifier(store).status())
         now += 86_400_000.0 // the clock jumped a day forward; uptime did not move
-        assertEquals(PinCheck.Delayed(1_700_000_030_000.0), verifier(store).verify(PIN))
+        assertEquals(PinCheck.Delayed(now + 30_000), verifier(store).verify(PIN))
         uptime += 30
         assertEquals(PinStatus.Ready(true, null), verifier(store).status())
         assertEquals(PinCheck.Verified, verifier(store).verify(PIN))
