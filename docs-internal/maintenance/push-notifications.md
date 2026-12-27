@@ -101,10 +101,10 @@ location. Do not derive activation authority from a Room component, route
 parameter, or shell store.
 
 An inactive account restores in the background after a start, so a tap that starts Trinity can name
-an account that is not live yet. `PushService` drops the account only when it is no longer saved on
-the device, and `NotificationSessionService` holds the tap until that account has restored. When the
-restore fails, the tap reports that the message could not be opened; it never opens the room as
-another account.
+an account that is not live yet. `NotificationSessionService` holds the tap until that account has
+restored. When the restore fails, or the account is not on this device, the tap reports that the
+message could not be opened; it never opens the room as another account. A push that names no
+account opens only when there is a single one.
 
 A click on a web notification with no window left starts Trinity at a URL instead. Workspace waits
 for the account in it in the same way, on a reload or a shared address too, and gives up when the

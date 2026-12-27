@@ -317,18 +317,33 @@ export class NotificationSessionService {
         ),
       ),
       concatMap((intent) =>
-        this.navigation.navigate(intent).pipe(
-          switchMap((outcome) =>
-            outcome.kind === 'ready'
-              ? EMPTY
-              : this.navigationIncident('notification-navigation-rejected'),
-          ),
-          catchError(() =>
-            this.navigationIncident('notification-navigation-failed'),
-          ),
-        ),
+        this.namesAccount(intent)
+          ? this.navigation.navigate(intent).pipe(
+              switchMap((outcome) =>
+                outcome.kind === 'ready'
+                  ? EMPTY
+                  : this.navigationIncident('notification-navigation-rejected'),
+              ),
+              catchError(() =>
+                this.navigationIncident('notification-navigation-failed'),
+              ),
+            )
+          : this.navigationIncident('notification-navigation-rejected'),
       ),
     );
+  }
+
+  /**
+   * Whether it is certain which account the room opens in: a live one, or the only one when the
+   * push names none. A room must never open as another account.
+   */
+  private namesAccount(intent: WorkspaceNavigationIntent): boolean {
+    if (intent.kind !== 'notification' || !intent.roomId) return true;
+    return intent.accountId
+      ? this.matrix.clientFor(intent.accountId) !== null
+      : this.matrix.accountIds().length +
+          this.accounts.restoringAccountIds().size <=
+          1;
   }
 
   /**

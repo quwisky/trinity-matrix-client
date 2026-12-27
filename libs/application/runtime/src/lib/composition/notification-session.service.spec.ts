@@ -14,6 +14,7 @@ import {
   NotificationService,
   PushHandoffService,
   invitationEventId,
+  type NativePushActivation,
   type NativePushLifetimeEvent,
   type NotificationRuntimeEvent,
 } from '@trinity/data-access/notifications';
@@ -85,6 +86,8 @@ describe('NotificationSessionService', () => {
       text?: NotificationText;
       /** The account's own membership in the tapped room; null while its cache lacks the room. */
       membership?: string | null;
+      /** The accounts with a live client. */
+      live?: readonly string[];
       restoring?: readonly string[];
       writeNotificationText?: (mode: NotificationText) => Observable<void>;
       notificationTextLost?: Observable<void>;
@@ -104,6 +107,7 @@ describe('NotificationSessionService', () => {
         ((_mode: NotificationText): Observable<void> => of(void 0)),
     );
     const clearDelivered = vi.fn((): Observable<void> => of(void 0));
+    const live = signal(options.live ?? ['@me:hs']);
     const restoring = signal<ReadonlySet<string>>(new Set(options.restoring));
     const room = {
       membership:
@@ -115,6 +119,7 @@ describe('NotificationSessionService', () => {
       of({ kind: 'ready' as const }),
     );
     const report = vi.fn();
+    const incident = vi.fn();
     const clearRoom = vi.fn(
       (_userId: string, _roomId: string): Observable<void> => of(void 0),
     );
@@ -128,13 +133,16 @@ describe('NotificationSessionService', () => {
         provideI18nTesting(),
         NotificationSessionService,
         MockProvider(MatrixClientService, {
-          clientFor: () =>
-            ({
-              getRoom: () =>
-                room.membership
-                  ? { getMyMembership: () => room.membership }
-                  : null,
-            }) as never,
+          accountIds: live,
+          clientFor: (accountId: string) =>
+            live().includes(accountId)
+              ? ({
+                  getRoom: () =>
+                    room.membership
+                      ? { getMyMembership: () => room.membership }
+                      : null,
+                } as never)
+              : null,
           serverSynced: () => serverSynced(),
         }),
         MockProvider(AccountRuntimeService, {
@@ -162,7 +170,7 @@ describe('NotificationSessionService', () => {
         MockProvider(WorkspaceNavigationService, {
           navigate: navigate as never,
         }),
-        MockProvider(CapabilityHealthService, { report }),
+        MockProvider(CapabilityHealthService, { report, incident }),
         MockProvider(TrnToastService),
         appLock.provider,
       ],
@@ -196,6 +204,7 @@ describe('NotificationSessionService', () => {
       room,
       serverSynced,
       report,
+      incident,
       bringForward,
       tap,
     };
@@ -494,6 +503,48 @@ describe('NotificationSessionService', () => {
         expect.objectContaining({ roomId: '!b:hs' }),
       );
     });
+  });
+
+  describe('a tapped push that names no account to open it in', () => {
+    const push = (destination: NativePushActivation) =>
+      ({ kind: 'activated', destination }) as const;
+
+    it('says it could not be opened when its account is not on this device', () => {
+      const { navigate, incident, pushes } = setup();
+
+      pushes.next(push({ accountId: '@gone:hs', roomId: '!r:hs' }));
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(incident).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ code: 'notification-navigation-rejected' }),
+      );
+    });
+
+    it('opens the room when there is only one account', () => {
+      const { navigate, pushes } = setup();
+
+      pushes.next(push({ roomId: '!r:hs' }));
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({
+        kind: 'notification',
+        roomId: '!r:hs',
+      });
+    });
+
+    it.each([
+      ['live', { live: ['@me:hs', '@alt:hs'] }],
+      ['still starting', { restoring: ['@alt:hs'] }],
+    ])(
+      'says it could not be opened when a second account is %s',
+      (_name, accounts) => {
+        const { navigate, incident, pushes } = setup(accounts);
+
+        pushes.next(push({ roomId: '!r:hs' }));
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(incident).toHaveBeenCalledOnce();
+      },
+    );
   });
 
   describe('while the tapped room is not known yet', () => {
