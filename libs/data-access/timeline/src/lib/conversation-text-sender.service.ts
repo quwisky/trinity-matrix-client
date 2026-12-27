@@ -22,10 +22,10 @@ import {
   throwError,
 } from 'rxjs';
 import {
-  KeptSendError,
   editMessageContent,
   isRecentSend,
   isWaitingToSend,
+  markKeptWaiting,
   renderEdit,
   renderMarkdown,
   whenMarkdownReady,
@@ -237,12 +237,13 @@ class MatrixConversationTextSender implements ConversationTextSender {
         event_id: `~${room.roomId}:${txnId}`,
         sender: key.accountId,
         room_id: room.roomId,
-        // Not now: a restart must not make its room the most recent one.
+        // Not now: its age limits how long it waits, and a restart must not make its room the
+        // most recent one.
         origin_server_ts: held.sentAt ?? Date.now(),
       });
       echo.setTxnId(txnId);
-      const kept = keptSend(held, client.getDeviceId());
-      if (kept) echo.error = kept as unknown as MatrixEvent['error'];
+      const after = waitingAfter(held, client.getDeviceId());
+      if (after) markKeptWaiting(echo, after);
       echo.setStatus(EventStatus.NOT_SENT);
       room.addPendingEvent(echo, txnId);
       holdUntilSettled(this.drafts, draftKey, echo, held);
@@ -323,17 +324,18 @@ function newestEventId(room: Room): string | undefined {
 }
 
 /**
- * Why `held` is unsent, when it may go out by itself: not when it failed for good, is too old, or
- * another device sent it, whose txn id the homeserver does not match with this one's.
+ * The event to look for `held` after, when it may go out by itself: not when it failed for good,
+ * is too old, or another device sent it, whose txn id the homeserver does not match with this
+ * one's.
  */
-function keptSend(
+function waitingAfter(
   held: PendingMessage,
   deviceId: string | null,
-): KeptSendError | null {
-  const { waiting, sentAt, after } = held;
-  if (!waiting || !after || sentAt === undefined) return null;
-  if (held.deviceId !== deviceId || !isRecentSend(sentAt)) return null;
-  return new KeptSendError(sentAt, after);
+): string | undefined {
+  const { waiting, sentAt } = held;
+  if (!waiting || sentAt === undefined || !isRecentSend(sentAt))
+    return undefined;
+  return held.deviceId === deviceId ? held.after : undefined;
 }
 
 /**

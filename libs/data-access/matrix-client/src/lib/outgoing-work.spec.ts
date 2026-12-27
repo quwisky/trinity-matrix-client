@@ -10,7 +10,7 @@ import {
   createClient,
   type MatrixClient,
 } from 'matrix-js-sdk';
-import { KeptSendError, isWaitingToSend } from '@trinity/util/matrix';
+import { isWaitingToSend, markKeptWaiting } from '@trinity/util/matrix';
 import { describe, expect, it, vi } from 'vitest';
 import {
   PAUSED_LOOP_EXIT_TIMEOUT_MS,
@@ -20,9 +20,12 @@ import {
   resumeClientSync,
 } from './outgoing-work';
 
+const ME = '@me:hs';
+
 function waiting(body: string): MatrixEvent {
   const event = new MatrixEvent({
     type: 'm.room.message',
+    origin_server_ts: Date.now() - 60_000,
     content: { msgtype: 'm.text', body },
   });
   event.status = EventStatus.NOT_SENT;
@@ -39,8 +42,15 @@ function room(
   return {
     roomId,
     txnToEvent: new Map(inFlight.map((event, i) => [`txn${i}`, event])),
-    getLiveTimeline: () => ({ getEvents: () => events }),
+    state: { getStateEvents: (): object | null => null },
+    getLiveTimeline() {
+      return { getEvents: () => events, getState: () => this.state };
+    },
     getThreads: () => [],
+    myUserId: ME,
+    getMyMembership: () => 'join',
+    getMember: (): object | null => null,
+    emit: vi.fn(),
   };
 }
 
@@ -107,6 +117,7 @@ describe('resendWaitingEchoes', () => {
     fake.getRooms()[0].getLiveTimeline = () =>
       ({
         getEvents: () => events,
+        getState: () => ({ getStateEvents: () => null }),
         removeEvent: (id: string) => {
           const at = events.findIndex((e) => e.getId() === id);
           return at < 0 ? null : events.splice(at, 1)[0];
@@ -241,32 +252,94 @@ describe('resendWaitingEchoes', () => {
   });
 });
 
+describe('a waiting message that may no longer be wanted', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const membership = (over: object, ts = Date.now()) => ({
+    events: {
+      member: new MatrixEvent({
+        type: 'm.room.member',
+        state_key: ME,
+        origin_server_ts: ts,
+        content: { membership: 'join' },
+        ...over,
+      }),
+    },
+  });
+  const joinedAfter = (previous?: string) =>
+    membership({
+      unsigned: previous ? { prev_content: { membership: previous } } : {},
+    });
+
+  async function resentIn(over: object, writtenAgo = 60_000) {
+    const event = waiting('old');
+    event.event.origin_server_ts = Date.now() - writtenAgo;
+    const target = { ...room('!r:hs', [event]), ...over };
+    const fake = client([target], () => Promise.resolve());
+    await run(fake);
+    return { event, target, sent: fake.resendEvent.mock.calls.length };
+  }
+
+  it.each<[string, object, number?]>([
+    ['the person left the room', { getMyMembership: () => 'leave' }],
+    [
+      'the room was replaced',
+      { state: { getStateEvents: () => new MatrixEvent({}) } },
+    ],
+    ['the person joined again', { getMember: () => joinedAfter('leave') }],
+    ['it cannot tell why they joined', { getMember: () => joinedAfter() }],
+    ['it is a day old', {}, DAY],
+  ])('is left to Retry when %s', async (_, over, writtenAgo) => {
+    const { event, target, sent } = await resentIn(over, writtenAgo);
+
+    expect(sent).toBe(0);
+    expect(isWaitingToSend(event)).toBe(false);
+    expect(target.emit).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['only changed their name', joinedAfter('join')],
+    ['joined before it was written', membership({}, 1)],
+  ])('goes out when the person %s', async (_, member) => {
+    expect((await resentIn({ getMember: () => member })).sent).toBe(1);
+  });
+});
+
 describe('resending a message kept over a restart', () => {
   type Page = { chunk: object[]; end?: string };
   const OLD = { event_id: '$old' };
   const OTHER = { event_id: '$other' };
-  const COPY = { event_id: '$sent', unsigned: { transaction_id: 'txn-1' } };
+  const COPY = {
+    event_id: '$sent',
+    type: 'm.room.message',
+    sender: ME,
+    unsigned: { transaction_id: 'txn-1' },
+  };
+  const own = (over: object) => ({ event_id: '$own', sender: ME, ...over });
 
   function kept(sentAt = Date.now() - 60_000) {
     const event = waiting('kept');
+    event.event.origin_server_ts = sentAt;
     event.setTxnId('txn-1');
-    event.error = new KeptSendError(sentAt, '$old') as never;
+    markKeptWaiting(event, '$old');
     return event;
   }
 
-  async function resent(event: MatrixEvent, history: () => Promise<Page>) {
-    const emit = vi.fn();
-    const fake = {
-      ...client([{ ...room('!r:hs', [event]), emit } as never], () =>
-        Promise.resolve(),
-      ),
+  function fakeFor(event: MatrixEvent, history: () => Promise<Page>) {
+    const target = room('!r:hs', [event]);
+    return {
+      ...client([target], () => Promise.resolve()),
+      emit: target.emit,
       createMessagesRequest: vi.fn(history),
       cancelPendingEvent: vi.fn((echo: MatrixEvent) =>
         echo.setStatus(EventStatus.CANCELLED),
       ),
     };
+  }
+
+  async function resent(event: MatrixEvent, history: () => Promise<Page>) {
+    const fake = fakeFor(event, history);
     await run(fake);
-    return { ...fake, emit, sent: fake.resendEvent.mock.calls.length };
+    return { ...fake, sent: fake.resendEvent.mock.calls.length };
   }
   const pages = (...list: Page[]) => {
     const left = [...list];
@@ -279,7 +352,26 @@ describe('resending a message kept over a restart', () => {
       'over several pages',
       pages({ chunk: [OTHER], end: 'a' }, { chunk: [OLD], end: 'b' }),
     ],
-    ["to the room's start", pages({ chunk: [OTHER] })],
+    [
+      'past what cannot be the message',
+      pages({
+        chunk: [
+          own({
+            type: 'm.room.message',
+            unsigned: { transaction_id: 'txn-0' },
+          }),
+          { ...COPY, sender: '@bob:hs' },
+          { event_id: '$bob', type: 'm.room.message', sender: '@bob:hs' },
+          own({
+            type: 'm.room.member',
+            state_key: ME,
+            content: { membership: 'join' },
+            unsigned: { prev_content: { membership: 'join' } },
+          }),
+          OLD,
+        ],
+      }),
+    ],
   ])('sends it when the history has no copy, read %s', async (_, history) => {
     expect((await resent(kept(), history)).sent).toBe(1);
   });
@@ -294,6 +386,53 @@ describe('resending a message kept over a restart', () => {
 
   it.each([
     ['the history does not reach back far enough', kept, pages()],
+    [
+      'the history ends before the event it knew',
+      kept,
+      pages({ chunk: [OTHER] }),
+    ],
+    ...['m.room.message', 'm.room.encrypted'].map(
+      (type): [string, typeof kept, ReturnType<typeof pages>] => [
+        `an own ${type} names no transaction`,
+        kept,
+        pages({ chunk: [own({ type }), OLD] }),
+      ],
+    ),
+    [
+      'an own deleted message names no transaction',
+      kept,
+      pages({
+        chunk: [
+          own({
+            type: 'm.room.message',
+            content: {},
+            unsigned: { redacted_because: {} },
+          }),
+          OLD,
+        ],
+      }),
+    ],
+    [
+      'the person was removed and joined again',
+      kept,
+      pages({
+        chunk: [
+          own({
+            type: 'm.room.member',
+            state_key: ME,
+            content: { membership: 'join' },
+            unsigned: { prev_content: { membership: 'leave' } },
+          }),
+          {
+            type: 'm.room.member',
+            sender: '@admin:hs',
+            state_key: ME,
+            content: { membership: 'leave' },
+          },
+          OLD,
+        ],
+      }),
+    ],
     [
       'the history is refused',
       kept,
@@ -322,6 +461,61 @@ describe('resending a message kept over a restart', () => {
 
     expect(sent).toBe(0);
     expect(isWaitingToSend(event)).toBe(true);
+  });
+
+  it.each<[string, EventStatus | null, Error]>([
+    [
+      'a Retry got it sent',
+      EventStatus.SENT,
+      new MatrixError({ errcode: 'M_UNKNOWN' }, 500),
+    ],
+    [
+      'a Retry is sending it',
+      EventStatus.SENDING,
+      new MatrixError({ errcode: 'M_FORBIDDEN' }, 403),
+    ],
+    [
+      'a sync brought it',
+      null,
+      new MatrixError({ errcode: 'M_FORBIDDEN' }, 403),
+    ],
+  ])('leaves it alone when %s before the check fails', async (_, to, error) => {
+    const event = kept();
+    const { emit } = await resent(event, () => {
+      event.setStatus(to);
+      return Promise.reject(error);
+    });
+
+    expect(event.status).toBe(to);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing when the account ended before the check fails', async () => {
+    const event = kept();
+    let live = true;
+    const fake = fakeFor(event, () => {
+      live = false;
+      return Promise.reject(new MatrixError({ errcode: 'M_FORBIDDEN' }, 403));
+    });
+
+    await run(fake, () => live);
+
+    expect(isWaitingToSend(event)).toBe(true);
+  });
+
+  it('asks again before each attempt after one that failed for now', async () => {
+    const event = kept();
+    const fake = fakeFor(event, pages({ chunk: [OLD] }, { chunk: [COPY] }));
+    fake.resendEvent.mockImplementationOnce(() => {
+      event.error = new ConnectionError('answer lost') as never;
+      return Promise.reject(event.error);
+    });
+
+    await run(fake);
+    await run(fake);
+
+    expect(fake.resendEvent).toHaveBeenCalledOnce();
+    expect(event.status).toBe(EventStatus.CANCELLED);
   });
 
   it('does not send one deleted while the homeserver was asked', async () => {

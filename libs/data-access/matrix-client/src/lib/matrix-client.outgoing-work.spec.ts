@@ -292,6 +292,7 @@ describe('MatrixClientService outgoing work', () => {
     function waiting(body: string): MatrixEvent {
       const echo = new MatrixEvent({
         type: 'm.room.message',
+        origin_server_ts: Date.now(),
         content: { msgtype: 'm.text', body },
       });
       echo.status = EventStatus.NOT_SENT;
@@ -304,11 +305,15 @@ describe('MatrixClientService outgoing work', () => {
       const echoes = Array.from({ length: count }, (_, i) => waiting(`m${i}`));
       const room = {
         roomId: '!room:hs',
-        getLiveTimeline: () => ({ getEvents: () => echoes }),
+        getLiveTimeline: () => ({
+          getEvents: () => echoes,
+          getState: () => ({ getStateEvents: () => null }),
+        }),
         getThreads: () => [],
         // Joined and already encrypted, so the encryption repair a sync runs passes it over.
         getMyMembership: () => 'join',
         hasEncryptionStateEvent: () => true,
+        getMember: () => null,
       };
       const client = {
         ...fakeClient(),

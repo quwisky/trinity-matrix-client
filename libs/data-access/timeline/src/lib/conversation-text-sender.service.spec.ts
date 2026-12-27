@@ -11,7 +11,7 @@ import {
   type IEvent,
 } from 'matrix-js-sdk';
 import { DraftStoreService } from '@trinity/platform-native';
-import { isWaitingToSend } from '@trinity/util/matrix';
+import { isWaitingToSend, keptAfter } from '@trinity/util/matrix';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { CONVERSATION_TEXT_SENDER } from './conversation-text-sender.service';
 import { conversationDraftKey } from './conversation-draft-key';
@@ -1000,7 +1000,7 @@ describe('a sent message, kept by its txn id until the homeserver has it', () =>
       const echo = restore();
 
       expect(isWaitingToSend(echo)).toBe(true);
-      expect(echo.error).toMatchObject({ after: '$newest' });
+      expect(keptAfter(echo)).toBe('$newest');
     });
 
     it('leaves one the server refused to Retry', async () => {

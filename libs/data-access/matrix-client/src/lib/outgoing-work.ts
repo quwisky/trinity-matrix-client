@@ -1,8 +1,9 @@
 import {
-  KeptSendError,
   isRecentSend,
   isTemporarySendError,
   isWaitingToSend,
+  keptAfter,
+  liveRoomState,
   resendAtEnd,
   stripReplyFallbackText,
 } from '@trinity/util/matrix';
@@ -10,6 +11,7 @@ import {
   Direction,
   EventStatus,
   EventType,
+  KnownMembership,
   MsgType,
   RelationType,
   RoomEvent,
@@ -17,6 +19,8 @@ import {
   type EventTimeline,
   type EventTimelineSet,
   type IContent,
+  type IRoomEvent,
+  type IStateEvent,
   type MatrixClient,
   type MatrixEvent,
   type Room,
@@ -301,9 +305,9 @@ export function waitingEchoCount(client: MatrixClient): number {
  * before its turn, so a manual Retry or Cancel that got there first is never doubled, and
  * nothing more is sent once `live` turns false. Failing for now again, a room stops there
  * and the rest wait for the next pass, keeping their order; an echo the server refuses becomes a manual
- * failure and the next one goes. One kept over a restart goes only when the homeserver shows
- * that it has no copy; when that cannot be told, it becomes a manual failure too. Resolves
- * whether a room stopped.
+ * failure and the next one goes, as does one {@link mayGoByItself} holds back. One kept over a
+ * restart goes only when the homeserver shows that it has no copy; when that cannot be told, it
+ * becomes a manual failure too. Resolves whether a room stopped.
  */
 export async function resendWaitingEchoes(
   client: MatrixClient,
@@ -315,28 +319,39 @@ export async function resendWaitingEchoes(
       for (const event of localEchoes(room).filter(isWaitingToSend)) {
         if (!live()) return;
         if (!isWaitingToSend(event)) continue;
-        try {
-          if (event.error instanceof KeptSendError) {
-            const arrived = await hasArrived(client, room, event, event.error);
-            if (!live()) return;
-            if (!isWaitingToSend(event)) continue;
-            if (arrived) {
-              client.cancelPendingEvent(event);
-              continue;
-            }
-            if (arrived === null) {
-              failForGood(event, room);
-              continue;
-            }
+        if (!mayGoByItself(event, room)) {
+          failForGood(event, room);
+          continue;
+        }
+        const after = keptAfter(event);
+        if (after) {
+          const arrived = await hasArrived(client, room, event, after).catch(
+            (error: unknown) =>
+              isTemporarySendError(error) ? ('ask-later' as const) : null,
+          );
+          // Meanwhile a Retry, a Delete or a sync may have settled it.
+          if (!live()) return;
+          if (!isWaitingToSend(event)) continue;
+          if (arrived === 'ask-later') {
+            stopped = true;
+            return;
           }
+          if (arrived) {
+            client.cancelPendingEvent(event);
+            continue;
+          }
+          if (arrived === null) {
+            failForGood(event, room);
+            continue;
+          }
+        }
+        try {
           await resendAtEnd(client, event, room);
         } catch (error: unknown) {
           if (isTemporarySendError(error)) {
             stopped = true;
             return;
           }
-          // The homeserver would not show the room's history, so the message was not tried.
-          if (event.error instanceof KeptSendError) failForGood(event, room);
         }
       }
     }),
@@ -351,20 +366,38 @@ const HISTORY_PAGES = 5;
 const HISTORY_PAGE = 100;
 
 /**
- * Whether the homeserver has `event`, kept over a restart: its history, back to the newest event
- * from before the message was sent or to the room's start, holds the message's txn id or does
- * not. Null when the message is too old to go out by itself, or that event was not reached. The
- * txn id alone is not enough: a homeserver de-duplicates it only for a while.
+ * Whether a waiting message is still wanted without asking the person: not once it is a day old,
+ * nor in a room they left, joined again since or that was replaced.
+ */
+function mayGoByItself(event: MatrixEvent, room: Room): boolean {
+  if (!isRecentSend(event.getTs())) return false;
+  if (room.getMyMembership() !== KnownMembership.Join) return false;
+  const state = liveRoomState(room);
+  if (!state || state.getStateEvents(EventType.RoomTombstone, '')) return false;
+  const own = room.getMember(room.myUserId)?.events.member;
+  return (
+    !own ||
+    own.getTs() < event.getTs() ||
+    own.getPrevContent()['membership'] === KnownMembership.Join
+  );
+}
+
+/**
+ * Whether the homeserver has `event`, kept over a restart: its history, back to `after`, the
+ * newest event from before the message was written, holds the message's txn id or does not. Null
+ * when that cannot be told: `after` was not reached, an own message names no transaction, or the
+ * person was out of the room meanwhile. The txn id alone is not enough: a homeserver
+ * de-duplicates it only for a while.
  */
 async function hasArrived(
   client: MatrixClient,
   room: Room,
   event: MatrixEvent,
-  { sentAt, after }: KeptSendError,
+  after: string,
 ): Promise<boolean | null> {
-  if (!isRecentSend(sentAt)) return null;
   const txnId = event.getTxnId();
   let from: string | null = null;
+  let unsure = false;
   // shortcut: reads the newest 500 events, upgrade if busy rooms leave messages to Retry.
   for (let page = 0; page < HISTORY_PAGES; page++) {
     const { chunk, end }: HistoryPage = await client.createMessagesRequest(
@@ -374,13 +407,35 @@ async function hasArrived(
       Direction.Backward,
     );
     for (const found of chunk) {
-      if (found.unsigned?.transaction_id === txnId) return true;
-      if (found.event_id === after) return false;
+      if (found.event_id === after) return unsure ? null : false;
+      if (found.sender === room.myUserId && SENT_TYPES.has(found.type)) {
+        const foundTxnId = found.unsigned?.transaction_id;
+        if (foundTxnId === txnId) return true;
+        unsure ||= !foundTxnId;
+      }
+      unsure ||= isOwnAbsence(found, room.myUserId);
     }
-    if (!end) return false;
+    if (!end) return null;
     from = end;
   }
   return null;
+}
+
+/** What a sent text is in the room's history. */
+const SENT_TYPES: ReadonlySet<string> = new Set([
+  EventType.RoomMessage,
+  EventType.RoomMessageEncrypted,
+]);
+
+/** Whether `found` shows `userId` out of the room: leaving it, removed, or joining it again. */
+function isOwnAbsence(found: IRoomEvent, userId: string): boolean {
+  if (found.type !== EventType.RoomMember) return false;
+  const { state_key: member } = found as Partial<IStateEvent>;
+  return (
+    member === userId &&
+    (found.content['membership'] !== KnownMembership.Join ||
+      found.unsigned?.prev_content?.['membership'] !== KnownMembership.Join)
+  );
 }
 
 /** Leave a waiting echo to a manual Retry. */

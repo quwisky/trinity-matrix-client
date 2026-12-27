@@ -16,29 +16,34 @@ const RESENDABLE: ReadonlySet<unknown> = new Set([
   MsgType.Notice,
 ]);
 
-/** How long after it was written a message kept over a restart may still go out by itself. */
-const KEPT_SEND_LIMIT_MS = 24 * 60 * 60 * 1000;
+/** How long after it was written a message may still go out by itself. */
+const WAITING_LIMIT_MS = 24 * 60 * 60 * 1000;
 
-/** Whether a message written at `sentAt` may still go out by itself after a restart. */
-export function isRecentSend(sentAt: number): boolean {
-  const age = Date.now() - sentAt;
+/** Whether a message written at `writtenAt` may still go out by itself. */
+export function isRecentSend(writtenAt: number): boolean {
+  const age = Date.now() - writtenAt;
   // Below zero the clock was changed, so the age is not known.
-  return age >= 0 && age < KEPT_SEND_LIMIT_MS;
+  return age >= 0 && age < WAITING_LIMIT_MS;
 }
 
+/** Beside the echo, not on its error: each further attempt replaces that. */
+const keptEchoes = new WeakMap<MatrixEvent, string>();
+
 /**
- * Why a message kept over a restart is unsent: its last send failed only for now. The homeserver
- * may still have taken that send, so it is asked before the message goes out again.
+ * Make `echo`, kept over a restart, wait to go out by itself. The homeserver may have taken its
+ * last send, so it is asked before each further one. `after` is the newest event the room had
+ * when the message was written: a send that arrived is newer.
  */
-export class KeptSendError extends ConnectionError {
-  constructor(
-    /** When the message was written, by this device's clock. */
-    readonly sentAt: number,
-    /** The newest event the room had then: a send that arrived is newer. */
-    readonly after: string,
-  ) {
-    super('The message was not sent before Trinity restarted.');
-  }
+export function markKeptWaiting(echo: MatrixEvent, after: string): void {
+  keptEchoes.set(echo, after);
+  echo.error = new ConnectionError(
+    'The message was not sent before Trinity restarted.',
+  ) as unknown as MatrixEvent['error'];
+}
+
+/** The event given to {@link markKeptWaiting}; undefined for an echo of this run. */
+export function keptAfter(echo: MatrixEvent): string | undefined {
+  return keptEchoes.get(echo);
 }
 
 /** Not a 500, which the message itself may cause each time, nor what a server never supports. */

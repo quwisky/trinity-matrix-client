@@ -42,7 +42,11 @@ Authentication, persistence, and cryptographic storage require stronger lifecycl
 
 A room message is kept in `DraftStoreService` by its transaction id until the homeserver has it. One whose send failed only for now (`isTemporarySendError`) is marked as waiting. After a restart `WaitingMessages` puts those messages back in their rooms as local echoes once each account's rooms are ready, so they count as waiting without the room being opened. The next sync sends them in order, through the SDK, so encryption and identity checks apply at that moment.
 
-The earlier send may have arrived although no answer came back, and a homeserver de-duplicates a transaction id only for a while. So `resendWaitingEchoes` first reads the room's history back to the newest event from before the message was sent. A copy there settles the message. If that event is not among the newest 500, the history is refused, another device made the transaction id, or the message is older than 24 hours, the message stays failed with Retry. A thread reply is not sent by itself after a restart: its text goes back into the thread's draft.
+The earlier send may have arrived although no answer came back, and a homeserver de-duplicates a transaction id only for a while. So `resendWaitingEchoes` first reads the room's history back to the newest event from before the message was sent. A copy there settles the message. The message stays failed with Retry when that event is not among the newest 500, the history is refused, an own message there names no transaction id (another device's never does), or another device made the kept transaction id. That check covers only messages kept over a restart.
+
+No waiting message, kept or not, goes out by itself once it is 24 hours old, or in a room that was replaced or that the person left, even if they joined again since.
+
+A thread reply is not sent by itself after a restart: its text goes back into the thread's draft.
 
 ## Calls {#calls}
 

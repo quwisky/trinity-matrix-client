@@ -640,12 +640,15 @@ schedule it again.
 ## Messages waiting to send {#waiting-to-send}
 
 A message you send without a connection shows "Waiting to send" and goes out by itself when you
-are back online, also after you restart Trinity. After a restart, Trinity leaves it as failed with
-**Retry** if it is more than a day old or if Trinity can't tell whether your server already has it.
-A thread reply goes back into the thread's message box instead.
+are back online, also after you restart Trinity. It stays failed with **Retry** instead if it is
+more than a day old, or if you left the room since, even if you joined it again. After a restart it
+also stays failed if Trinity can't tell whether your server already has it, for example because you
+wrote in the room from another device meanwhile. A thread reply goes back into the thread's message
+box instead.
 
-Files aren't kept. If you close Trinity or a thread before a file is out, the text you sent with it
-goes back into the message box, and Trinity tells you there to check whether the file was sent.
+Files aren't kept. If you close Trinity or a thread before a photo with a caption is out, the
+caption goes back into the message box, and Trinity tells you there to check whether the photo was
+sent.
 
 ## Export a conversation to a file {#export-conversation}
 
