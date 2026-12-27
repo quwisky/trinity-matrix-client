@@ -747,8 +747,7 @@
   },
   "appearance": {
     "hydration": {
-      "warning": "Az egyik megjelenési beállítást nem sikerült visszaállítani. A többi választásod változatlan.",
-      "recover": "Az érintett alapértelmezések visszaállítása"
+      "warning": "Az egyik megjelenési beállítást nem sikerült visszaállítani. A többi választásod változatlan."
     },
     "saveFailed": "Ezt a választást nem sikerült menteni.",
     "tryAgain": "Próbáld újra",
