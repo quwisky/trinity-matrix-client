@@ -39,5 +39,9 @@ export function watchSuspension(
 
 /** A URL's origin, or null for one that does not parse (never the homeserver's). */
 function originOf(url: string): string | null {
-  return URL.canParse(url) ? new URL(url).origin : null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
 }

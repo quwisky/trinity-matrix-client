@@ -69,7 +69,10 @@ const SEND =
   'https://hs.example/_matrix/client/v3/rooms/!r:hs/send/m.room.message/1';
 
 describe('MatrixClientService account standing', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   it('keeps a locked account: session, token and stores stay, and it is listed as locked', async () => {
     const client = fakeClient();
@@ -271,5 +274,19 @@ describe('MatrixClientService account standing', () => {
     svc.recheckSuspension('@me:hs');
 
     expect(svc.suspended()).toEqual([]);
+  });
+
+  it('passes answers on in a browser without URL.canParse', async () => {
+    vi.spyOn(URL, 'canParse').mockImplementation(() => {
+      throw new TypeError('URL.canParse is not a function');
+    });
+    const { svc } = setup(fakeClient());
+    await firstValueFrom(startAccount(svc, SESSION));
+    answer(403, { errcode: M_USER_SUSPENDED });
+
+    const response = await accountFetch()(SEND, { method: 'PUT' });
+
+    expect(response.status).toBe(403);
+    expect(svc.suspended()).toEqual(['@me:hs']);
   });
 });
