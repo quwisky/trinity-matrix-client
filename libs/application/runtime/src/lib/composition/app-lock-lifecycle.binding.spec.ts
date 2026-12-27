@@ -334,6 +334,31 @@ describe('AppLockLifecycleBinding', () => {
       visits.unsubscribe();
     });
 
+    it('locks when the person leaves within a second of restoring the window', () => {
+      const { lifecycle, lockNow, pass, visits } = inFrame('immediately');
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      lifecycle.next({ kind: 'background' });
+      pass(3);
+      // Focus goes straight back into the frame, so no event reaches the top window.
+      vi.mocked(document.hasFocus).mockReturnValue(true);
+      lifecycle.next({ kind: 'active' });
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      pass(11);
+      expect(lockNow).toHaveBeenCalledOnce();
+      visits.unsubscribe();
+    });
+
+    it('stays unlocked when the frame gets the focus back just after a quick restore', () => {
+      const { lifecycle, lockNow, pass, visits } = inFrame('immediately');
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      lifecycle.next({ kind: 'background' });
+      lifecycle.next({ kind: 'active' });
+      vi.mocked(document.hasFocus).mockReturnValue(true);
+      pass(120);
+      expect(lockNow).not.toHaveBeenCalled();
+      visits.unsubscribe();
+    });
+
     it('locks when the window is minimised with focus in the frame', () => {
       const { lifecycle, lockNow, pass, visits } = inFrame('immediately');
       vi.mocked(document.hasFocus).mockReturnValue(false);

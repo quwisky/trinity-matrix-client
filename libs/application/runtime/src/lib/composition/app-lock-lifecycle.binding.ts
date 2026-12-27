@@ -100,6 +100,8 @@ export class AppLockLifecycleBinding {
   private readonly visitEvents = new Subject<'front' | 'away'>();
   /** Desktop: the last moment the window is known to have had focus. */
   private focusSeenAt = this.now();
+  /** Desktop: whether the window had focus when last read; each read replaces it, so no change is missed. */
+  private focused = false;
 
   /**
    * The app left the front (`away`) or came back to it (`front`), told after the away timer
@@ -237,20 +239,22 @@ export class AppLockLifecycleBinding {
    */
   private windowFocus(window: Window): Observable<'away' | 'back'> {
     return defer(() => {
-      let focused = window.document.hasFocus();
+      this.focused = window.document.hasFocus();
       return merge(
         fromEvent(window, 'blur'),
         fromEvent(window, 'focus'),
         interval(FOCUS_CHECK_MS).pipe(map(() => null)),
       ).pipe(
         filter((event) => {
-          const wasFocused = focused;
-          focused = window.document.hasFocus();
+          const wasFocused = this.focused;
+          this.focused = window.document.hasFocus();
           // A blur event means focus was here until now, whether or not a frame took it.
-          if (focused || event?.type === 'blur') this.focusSeenAt = this.now();
-          return focused !== wasFocused || event?.type === 'focus';
+          if (this.focused || event?.type === 'blur') {
+            this.focusSeenAt = this.now();
+          }
+          return this.focused !== wasFocused || event?.type === 'focus';
         }),
-        map(() => (focused ? 'back' : 'away')),
+        map(() => (this.focused ? 'back' : 'away')),
       );
     });
   }
@@ -343,8 +347,9 @@ export class AppLockLifecycleBinding {
               return;
             case 'shown':
               // A desktop window shown again without the focus is still not in use.
-              away =
-                this.surface === 'desktop' && !this.window?.document.hasFocus();
+              this.focused = !!this.window?.document.hasFocus();
+              if (this.focused) this.focusSeenAt = this.now();
+              away = this.surface === 'desktop' && !this.focused;
               back(true);
               this.visitEvents.next('front');
               return;
