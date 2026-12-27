@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
     static supported = true;
     static mode: 'show' | 'fail' | 'throw' | 'construct' | 'pending' = 'show';
     static instances: FakeNotification[] = [];
+    static readonly removeAll = vi.fn();
     readonly listeners = new Map<string, Set<Listener>>();
     readonly close = vi.fn();
 
@@ -98,6 +99,7 @@ vi.mock('./app-identity', () => ({
 import {
   NOTIFICATION_CLICK_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
+  WITHDRAW_NOTIFICATIONS_CHANNEL,
   maybeSendStartupTestNotification,
   registerNotificationIpc,
 } from './notifications';
@@ -213,6 +215,53 @@ describe('notification-presentation IPC', () => {
     await expect(second).resolves.toEqual({
       kind: 'rejected',
       diagnostic: { code: 'notification-host-timeout' },
+    });
+  });
+
+  describe('withdrawing', () => {
+    const withdraw = (
+      accountId: unknown,
+      sender: unknown = mocks.mainWindow.current?.webContents,
+    ) =>
+      mocks.handlers.get(WITHDRAW_NOTIFICATIONS_CHANNEL)?.(
+        { sender },
+        accountId,
+      );
+    const closed = () =>
+      mocks.FakeNotification.instances.map(
+        (shown) => shown.close.mock.calls.length,
+      );
+
+    beforeEach(async () => {
+      withdraw(undefined);
+      mocks.FakeNotification.instances = [];
+      for (const accountId of ['@me:example.org', '@other:example.org']) {
+        await present({
+          title: 'Alice',
+          body: 'Hi',
+          tag: accountId,
+          destination: { ...destination, accountId },
+        });
+      }
+    });
+
+    it("closes one account's notifications, also those Windows moved to the Action Center", () => {
+      mocks.FakeNotification.instances[0].emit('close', { reason: 'timedOut' });
+      expect(withdraw('@me:example.org')).toEqual({ kind: 'completed' });
+      expect(closed()).toEqual([1, 0]);
+    });
+
+    it('closes every notification when no account is named', () => {
+      expect(withdraw(undefined)).toEqual({ kind: 'completed' });
+      expect(closed()).toEqual([1, 1]);
+    });
+
+    it('refuses a foreign sender and an account that is no string', () => {
+      expect(withdraw('@me:example.org', { id: 99 })).toMatchObject({
+        kind: 'rejected',
+      });
+      expect(withdraw({})).toMatchObject({ kind: 'rejected' });
+      expect(closed()).toEqual([0, 0]);
     });
   });
 

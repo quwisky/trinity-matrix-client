@@ -129,6 +129,8 @@ export interface HostNotificationPresentationOperation {
     readonly hideOnLockScreen?: boolean;
     readonly destination: HostNotificationDestination;
   }): Observable<HostOperationOutcome>;
+  /** Take back what {@link present} showed for one account, or for all of them. */
+  withdraw(accountId?: string): Observable<HostOperationOutcome>;
 }
 
 /** Semantic target round-tripped through an untrusted host notification surface. */

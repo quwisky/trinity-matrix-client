@@ -487,12 +487,21 @@ export class AccountLifecycleAdapter {
   ): Observable<void> {
     return attempt
       .capture(
-        this.lifecycle.forgetVerifiedKeys(accountId),
-        'preferences',
+        // Again: a message that came in while signing out may have shown one since the first step.
+        this.lifecycle.withdrawNotifications(accountId),
+        'notifications',
         'retry-sign-out',
-        ACCOUNT_CLEANUP_STEP_BUDGET_MS.preferencesWipe,
+        ACCOUNT_CLEANUP_STEP_BUDGET_MS.notificationUnregister,
       )
       .pipe(
+        concatMap(() =>
+          attempt.capture(
+            this.lifecycle.forgetVerifiedKeys(accountId),
+            'preferences',
+            'retry-sign-out',
+            ACCOUNT_CLEANUP_STEP_BUDGET_MS.preferencesWipe,
+          ),
+        ),
         concatMap(() =>
           attempt.capture(
             this.lifecycle.forgetMentionHistory(accountId),

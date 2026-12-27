@@ -11,6 +11,11 @@ export interface AccountLifecyclePort {
   forgetPushHandoff(accountId?: string): Observable<void>;
   registerNotifications(): Observable<void>;
   unregisterNotifications(accountId?: string): Observable<void>;
+  /**
+   * Take back what the host still shows for one account, or for all without an id, after the
+   * client has stopped. Bounded and best effort: never errors.
+   */
+  withdrawNotifications(accountId?: string): Observable<void>;
   /** Errors when a token may stay live at the provider, which a reset records as residue. */
   revokeProviderSession(session: MatrixSession): Observable<void>;
   /** Delete one account's recorded mention history, after its client has stopped. */
@@ -38,6 +43,7 @@ const NOOP_ACCOUNT_LIFECYCLE_PORT: AccountLifecyclePort = {
   forgetPushHandoff: () => of(void 0),
   registerNotifications: () => of(void 0),
   unregisterNotifications: () => of(void 0),
+  withdrawNotifications: () => of(void 0),
   revokeProviderSession: () => of(void 0),
   forgetMentionHistory: () => of(void 0),
   hasMentionHistory: () => of(false),

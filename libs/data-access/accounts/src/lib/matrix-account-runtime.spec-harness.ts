@@ -63,6 +63,7 @@ export function setup(activeAccountId: string | null = '@old:hs') {
     forgetPushHandoff: vi.fn(() => of(void 0)),
     registerNotifications: vi.fn(() => of(void 0)),
     unregisterNotifications: vi.fn(() => of(void 0)),
+    withdrawNotifications: vi.fn(() => of(void 0)),
     revokeProviderSession: vi.fn(() => of(void 0)),
     forgetMentionHistory: vi.fn(() => of(void 0)),
     hasMentionHistory: vi.fn(() => of(false)),

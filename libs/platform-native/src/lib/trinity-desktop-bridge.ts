@@ -46,6 +46,8 @@ export interface TrinityDesktopBridge {
     notificationPresentation: {
       /** Present a validated native notification through the main process. */
       present: (payload: DesktopNotification) => Promise<HostOperationOutcome>;
+      /** Close the notifications shown for one account, or for all of them. */
+      withdraw: (accountId?: string) => Promise<HostOperationOutcome>;
       /** Subscribe to validated notification activation targets. */
       subscribeClicks: (
         callback: (destination: HostNotificationDestination) => void,
@@ -177,6 +179,7 @@ export function getTrinityDesktopBridge(): TrinityDesktopBridge | undefined {
     typeof capabilities.deepLinks.subscribe === 'function' &&
     !!capabilities.notificationPresentation &&
     typeof capabilities.notificationPresentation.present === 'function' &&
+    typeof capabilities.notificationPresentation.withdraw === 'function' &&
     typeof capabilities.notificationPresentation.subscribeClicks ===
       'function' &&
     !!capabilities.badge &&

@@ -262,6 +262,12 @@ export class HostNotificationPresentationService {
       this.adapter?.present(request) ?? defer(() => of(unavailableOutcome()))
     );
   }
+
+  withdraw(accountId?: string): Observable<HostOperationOutcome> {
+    return (
+      this.adapter?.withdraw(accountId) ?? defer(() => of(unavailableOutcome()))
+    );
+  }
 }
 
 @Injectable({ providedIn: 'root' })

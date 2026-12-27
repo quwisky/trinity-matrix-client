@@ -244,6 +244,7 @@ export function applicationCapabilityProviders(
             push
               .unregister(accountId)
               .pipe(switchMap(() => webPush.unregister(accountId))),
+          withdrawNotifications: (accountId) => handoff.withdraw(accountId),
           revokeProviderSession: (session) => {
             const { oidc: binding } = session;
             return binding

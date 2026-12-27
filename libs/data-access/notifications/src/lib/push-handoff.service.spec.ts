@@ -25,6 +25,8 @@ import {
 } from 'rxjs';
 import type { NotificationTextMode } from './notification-text.port';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HostOperationOutcome } from '@trinity/runtime/host';
+import { NotificationPresenterService } from './notification-presenter.service';
 import {
   NOTIFICATION_SOUND_EVENT,
   NotificationSoundService,
@@ -137,6 +139,10 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
     clearDelivered: vi.fn((): Observable<void> => of(void 0)),
   };
   const sound = { isOn: vi.fn(() => true) };
+  const withdraw = vi.fn(
+    (_accountId?: string): Observable<HostOperationOutcome> =>
+      of({ kind: 'completed' }),
+  );
   const expiry = vi.fn(
     (_userId: string, _accessToken: string): number | undefined => undefined,
   );
@@ -166,6 +172,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
       }),
       { provide: PushHandoffBridge, useValue: bridge },
       { provide: NotificationSoundService, useValue: sound },
+      MockProvider(NotificationPresenterService, { withdraw }),
     ],
   });
   return {
@@ -175,6 +182,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
     rotations,
     bridge,
     sound,
+    withdraw,
     expiry,
     refresh,
     refreshable,
@@ -878,6 +886,34 @@ describe('PushHandoffService', () => {
       h.bridge.clearRoom,
     ]) {
       expect(method).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([['native', true] as const, ['web or desktop', false] as const])(
+    "takes back a removed account's shown notifications, or every one, on %s",
+    async (_host, available) => {
+      const h = setup({ available });
+      await firstValueFrom(h.service.forget('@me:hs'));
+      expect(h.withdraw).toHaveBeenLastCalledWith('@me:hs');
+      await firstValueFrom(h.service.forget());
+      expect(h.withdraw).toHaveBeenLastCalledWith(undefined);
+    },
+  );
+
+  it.each([
+    ['fails', () => throwError(() => new Error('host gone'))],
+    ['never answers', () => NEVER],
+  ])('still removes the account when the host %s', async (_name, answer) => {
+    vi.useFakeTimers();
+    try {
+      const h = setup();
+      h.withdraw.mockImplementation(answer);
+      const forgotten = firstValueFrom(h.service.forget('@me:hs'));
+      await vi.advanceTimersByTimeAsync(2_000);
+      await forgotten;
+      expect(h.bridge.removeAccount).toHaveBeenCalledWith('@me:hs');
+    } finally {
+      vi.useRealTimers();
     }
   });
 

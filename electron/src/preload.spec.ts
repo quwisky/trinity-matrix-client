@@ -46,6 +46,7 @@ type ExposedBridge = {
     };
     readonly notificationPresentation: {
       readonly present: (payload: unknown) => Promise<unknown>;
+      readonly withdraw: (accountId?: string) => Promise<unknown>;
       readonly subscribeClicks: (
         callback: (destination: unknown) => void,
       ) => () => void;
@@ -479,6 +480,24 @@ describe('preload host capabilities', () => {
 
     expect(send).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('withdraws notifications only once granted', async () => {
+    const { withdraw } = bridge.capabilities.notificationPresentation;
+    await bridge.negotiate(['badge']);
+    invoke.mockClear();
+    await expect(withdraw('@me:example.org')).resolves.toEqual({
+      kind: 'unavailable',
+      reason: 'host-rejected',
+    });
+    expect(invoke).not.toHaveBeenCalled();
+
+    await bridge.negotiate(['notification-presentation']);
+    await withdraw('@me:example.org');
+    expect(invoke).toHaveBeenLastCalledWith(
+      'trinity:host:v1:notification-presentation:withdraw',
+      '@me:example.org',
+    );
   });
 
   it('round-trips only complete typed notification destinations', async () => {
