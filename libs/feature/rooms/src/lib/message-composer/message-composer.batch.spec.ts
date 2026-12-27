@@ -10,8 +10,11 @@ import {
 } from './message-composer.spec-harness';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { ConversationRuntime } from '@trinity/data-access/timeline';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ConversationRuntime,
+  conversationDraftKey,
+} from '@trinity/data-access/timeline';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { MockProvider } from 'ng-mocks';
 import { DraftStoreService } from '@trinity/platform-native';
@@ -461,6 +464,56 @@ describe('MessageComposerComponent — sending a batch and reconciling its outco
     ]);
 
     expect(cmp.text()).toBe('second thoughts\n\nfirst caption');
+  });
+
+  describe('a caption whose files are still going up', () => {
+    async function uploading(conversationDraft: boolean) {
+      const { fixture } = await renderComposer({
+        accountId: '@me:hs',
+        roomId: '!r:hs',
+        conversationDraft,
+      });
+      const cmp = fixture.componentInstance;
+      vi.spyOn(
+        TestBed.inject(MatrixClientService),
+        'keepsDraftsOf',
+      ).mockReturnValue(true);
+      const release = vi.fn();
+      const hold = vi
+        .spyOn(TestBed.inject(DraftStoreService), 'holdCaption')
+        .mockReturnValue(release);
+      const finish: ((outcomes: readonly BatchOutcome[]) => void)[] = [];
+      cmp.submitMedia.subscribe(({ onOutcomes }) => finish.push(onOutcomes));
+      pickFiles(cmp, [png('one.png')]);
+      cmp.text.set('a long story');
+      cmp.submit();
+      const settle = (failed: boolean) =>
+        finish[0]?.([{ id: cmp['attachments'].staged()[0]?.id ?? '', failed }]);
+      return { cmp, hold, release, settle };
+    }
+
+    it.each([
+      [
+        'room',
+        true,
+        conversationDraftKey({ accountId: '@me:hs', roomId: '!r:hs' }),
+      ],
+      ['thread', false, '!r:hs'],
+    ])('is kept for a reload under the %s draft', async (_l, managed, key) => {
+      const { cmp, hold, release } = await uploading(managed);
+      expect(cmp.text()).toBe('');
+      expect(hold).toHaveBeenCalledExactlyOnceWith(key, 'a long story', []);
+      expect(release).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])(
+      'is let go when they settle (failed: %s)',
+      async (failed) => {
+        const { release, settle } = await uploading(false);
+        settle(failed);
+        expect(release).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 
   it('keeps a lost caption out of an edit begun while the batch was going out', async () => {

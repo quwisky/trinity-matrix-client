@@ -89,6 +89,7 @@ import {
   ComposerExpressionTabPreference,
   ConversationRuntime,
   appendDraft,
+  conversationDraftKey,
   mergeMentions,
   type EditSource,
 } from '@trinity/data-access/timeline';
@@ -573,6 +574,22 @@ export class MessageComposerComponent {
       }
     };
   }
+  /** Stored beside this conversation's draft: a reload drops the files, not what was written. */
+  private holdCaption(
+    caption: string,
+    mentions: readonly Mention[],
+  ): () => void {
+    const roomId = this.roomId();
+    const accountId = this.accountId();
+    if (roomId == null || !this.matrix.keepsDraftsOf(accountId)) {
+      return () => undefined;
+    }
+    const key =
+      this.conversationDraft() && accountId != null
+        ? conversationDraftKey({ accountId, roomId })
+        : roomId;
+    return this.drafts.holdCaption(key, caption, mentions);
+  }
   protected readonly readActiveFormats = () => this.field.activeFormats();
   protected openFormatSheet(): void {
     this.formatMenu()?.openMobileSheet();
@@ -629,6 +646,7 @@ export class MessageComposerComponent {
       removeStaged: (id) => this.attachments.removeStaged(id),
       markFailed: (ids) => this.attachments.markFailed(ids),
       captionDraft: () => this.captionDraft(),
+      holdCaption: (caption, mentions) => this.holdCaption(caption, mentions),
       regrow: () => this.field.regrowAfterRender(),
     });
     this.uploadLabel = this.batches.uploadLabel;

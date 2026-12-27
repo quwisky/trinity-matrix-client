@@ -44,6 +44,11 @@ export interface ComposerBatchPorts {
   readonly markFailed: (ids: readonly string[]) => void;
   /** The open conversation's draft, where a caption goes once that conversation is left. */
   readonly captionDraft: () => KeepCaption | null;
+  /** Store a caption against a reload until the returned function is called. */
+  readonly holdCaption: (
+    caption: string,
+    mentions: readonly Mention[],
+  ) => () => void;
   /** Re-measure the input after the DOM catches up with a text write. */
   readonly regrow: () => void;
 }
@@ -173,6 +178,9 @@ export class ComposerBatchSender {
     // A batch settles long after it was pressed, by when this composer may show another room.
     const conversationAtDispatch = this.ports.conversation();
     const draftAtDispatch = caption ? this.ports.captionDraft() : null;
+    const releaseCaption = caption
+      ? this.ports.holdCaption(caption, mentions)
+      : null;
     this.ports.send({
       items: items.map((item) => ({
         ...item,
@@ -180,11 +188,13 @@ export class ComposerBatchSender {
       })),
       caption,
       mentions,
-      onOutcomes: (outcomes) =>
+      onOutcomes: (outcomes) => {
         this.reconcile(outcomes, caption, mentions, generation, {
           conversation: conversationAtDispatch,
           draft: draftAtDispatch,
-        }),
+        });
+        releaseCaption?.();
+      },
     });
     return true;
   }

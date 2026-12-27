@@ -133,7 +133,8 @@ open it in another tab, that tab shows "Trinity is open in another tab". Choose 
 move Trinity to it, or close the first tab and the waiting tab starts by itself. A message that
 is still sending gets up to five seconds to finish before Trinity moves; if it hasn't reached
 your server by then, its text goes back into the message box of its room or thread in the new
-tab, ready to send again. A file that was still uploading isn't sent, so attach it again.
+tab, ready to send again. A file that was still uploading isn't sent, so attach it again:
+the text you sent with it is back in the message box.
 Trinity doesn't move while the first tab is setting up encryption or shows a new recovery key:
 save the key there, then choose **Try again**.
 
