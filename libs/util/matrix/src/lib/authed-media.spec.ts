@@ -221,7 +221,8 @@ describe('fetchMediaBytes', () => {
     function expiringClient() {
       let token = 'old';
       const whoami = vi.fn(async () => {
-        token = 'new';
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        token = token === 'old' ? 'new' : 'newer';
         return { user_id: '@me:hs' };
       });
       return fakeClient({ getAccessToken: vi.fn(() => token), whoami });
@@ -260,6 +261,22 @@ describe('fetchMediaBytes', () => {
       );
 
       expect(client.whoami).toHaveBeenCalledOnce();
+    });
+
+    it('checks again when the next token runs out as well', async () => {
+      const client = expiringClient();
+      await firstValueFrom(fetchMediaBytes(client, 'mxc://hs/a', null, true));
+      fetchMock.mockImplementation(async (_url: string, init: RequestInit) =>
+        response(
+          new Headers(init.headers).get('Authorization') === 'Bearer newer'
+            ? 200
+            : 401,
+        ),
+      );
+
+      await firstValueFrom(fetchMediaBytes(client, 'mxc://hs/b', null, true));
+
+      expect(client.whoami).toHaveBeenCalledTimes(2);
     });
 
     it('uses a token that was refreshed while the request was under way', async () => {
