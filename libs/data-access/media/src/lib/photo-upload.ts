@@ -25,7 +25,7 @@ const SCALED_FORMATS: ReadonlySet<string | null> = new Set([
   'gif',
   'webp',
 ]);
-/** Bounds a converted photo: where a WebP cannot be encoded it becomes a PNG, which is large. */
+/** Bounds a converted photo: at full size it can outgrow the file picked, and the upload limit. */
 const CONVERTED_EDGE_PX = 1024;
 
 /** The picked file is not a picture that can be shown as a photo. */
@@ -67,7 +67,7 @@ async function scalablePhoto(picked: File): Promise<File> {
   ) {
     throw new UnsupportedPhotoError();
   }
-  const file = await heicToJpeg(picked);
+  const file = await heicToJpeg(picked, undefined, CONVERTED_EDGE_PX);
   if (typeof createImageBitmap !== 'function') {
     if (PHOTO_EXTENSIONS.has(mimeEssence(file.type))) return file;
     throw new UnsupportedPhotoError();

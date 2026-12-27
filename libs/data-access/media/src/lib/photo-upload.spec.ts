@@ -64,7 +64,7 @@ describe('uploadPhoto', () => {
       name: 'photo.jpg',
       type: 'image/jpeg',
     });
-    expect(encodedSizes).toEqual(['4000x2000']);
+    expect(encodedSizes).toEqual(['1024x512']);
   });
 
   it.each([

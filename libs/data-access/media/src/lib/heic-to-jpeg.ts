@@ -1,5 +1,5 @@
 import { mimeEssence } from '@trinity/util/matrix';
-import { decodeImage, encodeBitmap } from './media-processing';
+import { decodeImage, encodeBitmap, fitWithin } from './media-processing';
 
 /** What the decode worker posts back; null when libheif found no image. */
 export type HeicDecodeReply = {
@@ -89,11 +89,12 @@ async function decodeInWorker(
 /**
  * Re-encodes a HEIC/HEIF image as JPEG so every client can show it. The platform decoder goes
  * first; libheif in a worker covers browsers that cannot read HEIC. Any failure returns the
- * original file, so an attachment is never lost to the conversion.
+ * original file, so an attachment is never lost to the conversion. `maxEdge` bounds the JPEG.
  */
 export async function heicToJpeg(
   file: File,
   createWorker: () => Worker | null = createHeicDecodeWorker,
+  maxEdge = Infinity,
 ): Promise<File> {
   if (!isHeic(file) || typeof createImageBitmap !== 'function') {
     return file;
@@ -109,13 +110,8 @@ export async function heicToJpeg(
       }
       bitmap = await createImageBitmap(pixels);
     }
-    const blob = await encodeBitmap(
-      bitmap,
-      bitmap.width,
-      bitmap.height,
-      'image/jpeg',
-      JPEG_QUALITY,
-    );
+    const { w, h } = fitWithin(bitmap.width, bitmap.height, maxEdge);
+    const blob = await encodeBitmap(bitmap, w, h, 'image/jpeg', JPEG_QUALITY);
     return blob
       ? new File([blob], jpegName(file.name), {
           type: 'image/jpeg',
