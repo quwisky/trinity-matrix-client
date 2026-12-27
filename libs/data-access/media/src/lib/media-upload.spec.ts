@@ -111,6 +111,8 @@ describe('uploadMedia', () => {
   let videoErrorsOnSeek: boolean;
   // What the fake canvas 2D context resolves to (null → drawPoster bails out).
   let canvasContext: 'ctx' | 'null';
+  // The alpha of every pixel drawn on a fake canvas (255 is opaque).
+  let drawnAlpha: number;
 
   const fakeMediaElement = (tag: 'video' | 'audio') => {
     const el = {
@@ -172,7 +174,9 @@ describe('uploadMedia', () => {
           : {
               drawImage: vi.fn(),
               getImageData: (_x: number, _y: number, w: number, h: number) => ({
-                data: new Uint8ClampedArray(w * h * 4).fill(128),
+                data: new Uint8ClampedArray(w * h * 4).map((_v, i) =>
+                  i % 4 === 3 ? drawnAlpha : 128,
+                ),
               }),
             },
       ),
@@ -202,6 +206,7 @@ describe('uploadMedia', () => {
     videoSeekFires = true;
     videoErrorsOnSeek = false;
     canvasContext = 'ctx';
+    drawnAlpha = 255;
     origCreateElement = document.createElement;
     const realCreate = origCreateElement.bind(document);
     document.createElement = ((tagName: string) => {
@@ -506,6 +511,37 @@ describe('uploadMedia', () => {
     // 1000×500 scaled to fit a 640px edge → 640×320.
     expect(res.info.thumbnail_info?.w).toBe(640);
     expect(res.info.thumbnail_info?.h).toBe(320);
+  });
+
+  describe('a thumbnail of a picture that is not a JPEG', () => {
+    const thumbnailOf = async (encrypted: boolean) => {
+      const { svc, client } = setup();
+      stubBitmap(1000, 500);
+      const { info } = await firstValueFrom(
+        svc.uploadMedia(fileWithBuffer('logo.png', 'image/png'), encrypted),
+      );
+      const [, uploaded] = client.uploadContent.mock.calls[0];
+      return { declared: info.thumbnail_info?.mimetype, uploaded };
+    };
+
+    it('keeps its transparency, and says which type it is', async () => {
+      drawnAlpha = 0;
+      const { declared, uploaded } = await thumbnailOf(false);
+      expect(declared).toBe('image/webp');
+      expect(uploaded.type).toBe('image/webp');
+    });
+
+    it('tells only the encrypted event its type in an encrypted room', async () => {
+      drawnAlpha = 0;
+      const { declared, uploaded } = await thumbnailOf(true);
+      expect(declared).toBe('image/webp');
+      expect(uploaded.type).toBe('application/octet-stream');
+    });
+
+    it('stays a small JPEG when nothing in it is transparent', async () => {
+      const { declared } = await thumbnailOf(false);
+      expect(declared).toBe('image/jpeg');
+    });
   });
 
   it.each([1, 3])(

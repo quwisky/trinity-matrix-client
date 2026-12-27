@@ -16,7 +16,7 @@ interface MediaAnalysis {
 
 const THUMBNAIL_MIME = 'image/jpeg';
 const THUMBNAIL_QUALITY = 0.8;
-/** PNG sources re-encode as WebP instead, which keeps their transparency. */
+/** Pictures with transparency encode as WebP instead: a JPEG shows it as black. */
 const THUMBNAIL_ALPHA_MIME = 'image/webp';
 
 /**
@@ -157,7 +157,8 @@ async function analyzeImage(file: File): Promise<MediaAnalysis> {
 }
 
 /**
- * Draw a decoded image onto a downscaled canvas and encode it as a JPEG. Null when the image
+ * Draw a decoded image onto a downscaled canvas and encode it: as a JPEG, which stays small for
+ * photos, unless part of it is transparent. Null when the image
  * is already within the thumbnail bound (its original is a fine thumbnail) or no 2D canvas
  * is available.
  */
@@ -179,8 +180,23 @@ async function renderThumbnail(
     return null;
   }
   ctx.drawImage(bitmap, 0, 0, w, h);
-  const blob = await canvasToBlob(canvas, THUMBNAIL_MIME, THUMBNAIL_QUALITY);
+  const type = hasTransparency(ctx, w, h)
+    ? THUMBNAIL_ALPHA_MIME
+    : THUMBNAIL_MIME;
+  const blob = await canvasToBlob(canvas, type, THUMBNAIL_QUALITY);
   return blob ? { blob, w, h } : null;
+}
+
+function hasTransparency(
+  context: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+): boolean {
+  const { data } = context.getImageData(0, 0, w, h);
+  for (let alpha = 3; alpha < data.length; alpha += 4) {
+    if (data[alpha] < 255) return true;
+  }
+  return false;
 }
 
 /** Whether an attachment is a JPEG/PNG the event does not already say fits within `edge` px. */
