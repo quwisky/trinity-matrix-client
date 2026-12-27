@@ -269,8 +269,7 @@ describe('FileSaveService host adapter', () => {
           new Promise<void>((resolve) => (closeSheet = resolve)),
         );
         const first = firstValueFrom(svc.save(new Blob(['x']), 'one.png'));
-        await flush();
-        expect(share).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(share).toHaveBeenCalledOnce());
 
         await firstValueFrom(svc.save(new Blob(['y']), 'two.png'));
         expect(sweeps()).toHaveLength(1);
