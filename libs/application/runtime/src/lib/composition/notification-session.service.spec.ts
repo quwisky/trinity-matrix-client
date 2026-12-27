@@ -83,7 +83,8 @@ describe('NotificationSessionService', () => {
     options: {
       status?: AppLockStatus;
       text?: NotificationText;
-      membership?: string;
+      /** The account's own membership in the tapped room; null while its cache lacks the room. */
+      membership?: string | null;
       restoring?: readonly string[];
       writeNotificationText?: (mode: NotificationText) => Observable<void>;
       notificationTextLost?: Observable<void>;
@@ -104,6 +105,11 @@ describe('NotificationSessionService', () => {
     );
     const clearDelivered = vi.fn((): Observable<void> => of(void 0));
     const restoring = signal<ReadonlySet<string>>(new Set(options.restoring));
+    const room = {
+      membership:
+        options.membership === undefined ? 'join' : options.membership,
+    };
+    const serverSynced = signal(false);
     const focused = signal<FocusedConversation | null>(null);
     const navigate = vi.fn((_intent: unknown) =>
       of({ kind: 'ready' as const }),
@@ -124,10 +130,12 @@ describe('NotificationSessionService', () => {
         MockProvider(MatrixClientService, {
           clientFor: () =>
             ({
-              getRoom: () => ({
-                getMyMembership: () => options.membership ?? 'join',
-              }),
+              getRoom: () =>
+                room.membership
+                  ? { getMyMembership: () => room.membership }
+                  : null,
             }) as never,
+          serverSynced: () => serverSynced(),
         }),
         MockProvider(AccountRuntimeService, {
           restoringAccountIds: restoring,
@@ -185,6 +193,8 @@ describe('NotificationSessionService', () => {
       pushes,
       navigate,
       restoring,
+      room,
+      serverSynced,
       report,
       bringForward,
       tap,
@@ -483,6 +493,49 @@ describe('NotificationSessionService', () => {
       expect(navigate).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ roomId: '!b:hs' }),
       );
+    });
+  });
+
+  describe('while the tapped room is not known yet', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('shows the invitation once the first sync brought it', () => {
+      const { navigate, room, serverSynced, tap } = setup({ membership: null });
+
+      tap('!r:hs');
+      TestBed.tick();
+      expect(navigate).not.toHaveBeenCalled();
+
+      room.membership = 'invite';
+      serverSynced.set(true);
+      TestBed.tick();
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({
+        kind: 'account',
+        accountId: '@me:hs',
+      });
+    });
+
+    it('opens the room after ten seconds without a sync', () => {
+      vi.useFakeTimers();
+      const { navigate, tap } = setup({ membership: null });
+
+      tap('!r:hs');
+      vi.advanceTimersByTime(9_999);
+      expect(navigate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ kind: 'notification', roomId: '!r:hs' }),
+      );
+    });
+
+    it('opens the room at once when a sync did not bring it', () => {
+      const { navigate, serverSynced, tap } = setup({ membership: null });
+      serverSynced.set(true);
+
+      tap('!r:hs');
+
+      expect(navigate).toHaveBeenCalledOnce();
     });
   });
 

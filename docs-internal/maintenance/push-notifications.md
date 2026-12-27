@@ -106,6 +106,9 @@ the device, and `NotificationSessionService` holds the tap until that account ha
 restore fails, the tap reports that the message could not be opened; it never opens the room as
 another account.
 
+A room the account is only invited to can't be opened, so its tap shows the room list. When the
+cache does not hold the tapped room yet, the tap waits up to ten seconds for the first sync to tell.
+
 ### Reaction notifications while connected
 
 `ReactionNotificationSettingsService` stores the opt-in as

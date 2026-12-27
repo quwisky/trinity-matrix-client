@@ -48,6 +48,7 @@ import {
   of,
   switchMap,
   take,
+  timeout,
   timer,
 } from 'rxjs';
 import { CapabilityHealthService } from '../capability-health.service';
@@ -59,6 +60,9 @@ const TEXT_PRIVACY: Readonly<Record<NotificationTextMode, number>> = {
   'hide-on-lock-screen': 1,
   'always-hide': 2,
 };
+
+/** How long a tap waits for a first sync, which never comes while offline. */
+const FIRST_SYNC_WAIT_MS = 10_000;
 
 /** Owns notification delivery/activation health and contextual navigation incidents. */
 @Injectable({ providedIn: 'root' })
@@ -301,13 +305,14 @@ export class NotificationSessionService {
 
   /**
    * Opens tapped destinations in order. While App lock covers the app, or the account of the
-   * tap still restores after a start, only the latest tap waits; it opens as soon as it can.
+   * tap still starts, only the latest tap waits; it opens as soon as it can.
    */
   private openTaps(): Observable<never> {
     return this.taps.pipe(
       switchMap((intent) =>
         this.appLock.whenUnlocked().pipe(
           switchMap(() => this.whenRestored(intent)),
+          switchMap(() => this.whenRoomKnown(intent)),
           map(() => this.invitationOr(intent)),
         ),
       ),
@@ -334,6 +339,23 @@ export class NotificationSessionService {
     if (intent.kind !== 'notification' || !intent.accountId) return of(null);
     const { accountId } = intent;
     return this.when(() => !this.accounts.restoringAccountIds().has(accountId));
+  }
+
+  /**
+   * After a start the cache may not hold a room the account was invited to since, so wait for the
+   * first sync to tell an invitation from a room that opens.
+   */
+  private whenRoomKnown(
+    intent: WorkspaceNavigationIntent,
+  ): Observable<unknown> {
+    if (intent.kind !== 'notification' || !intent.accountId || !intent.roomId)
+      return of(null);
+    const { accountId, roomId } = intent;
+    const client = this.matrix.clientFor(accountId);
+    if (!client || client.getRoom(roomId)) return of(null);
+    return this.when(() => this.matrix.serverSynced(accountId)).pipe(
+      timeout({ first: FIRST_SYNC_WAIT_MS, with: () => of(null) }),
+    );
   }
 
   /** Emits once, at once if `condition` already holds, else when its signals make it hold. */
