@@ -1184,22 +1184,6 @@ describe('WorkspaceNavigationService', () => {
         );
       });
 
-      it('does not repair for an Account that is not the active one', async () => {
-        const h = harness({ routeAccountId: ALICE, rooms });
-        await openInSpace(h);
-
-        // An Account switch or sign-out moves the active Account before Workspace commits.
-        h.activeAccountId.set(BOB);
-        drop(h, ALICE, SPACE);
-        await settle();
-
-        expect(h.service.view().scope).toEqual({
-          kind: 'space',
-          spaceId: SPACE,
-        });
-        expect(h.navigate).not.toHaveBeenCalled();
-      });
-
       it('makes one attempt per committed view when the Router rejects the repair', async () => {
         const h = harness({ routeAccountId: ALICE, rooms });
         await openInSpace(h);

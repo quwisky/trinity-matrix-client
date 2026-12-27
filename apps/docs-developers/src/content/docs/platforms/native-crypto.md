@@ -119,7 +119,7 @@ Every Android build packages `libtrinity_crypto.so` for the ABIs its build type 
 
 A new sign-in's store is native, and no JavaScript store key is made for it (`cryptoStoreKeyed` stays unset); nothing in the saved session names the backend, which follows from the platform. The app installs the shim before the first account starts crypto, so every account of a phone app is native; on web and desktop nothing is installed. A saved session whose native store or key is missing (also one an older development build made on WASM) fails as `crypto-store-key-lost`, opens no store, and asks to sign in again; that sign-in, on the password form or through SSO or OIDC, uses a new device, whose store is native. A phone app never runs crypto on WASM: when the plugin is missing, its library did not load, or the `available()` call fails, the host check rejects, the start offers a retry (`crypto-store-unavailable`), and the next start asks the plugin again. There is no migration between the two kinds of store and none is planned: the mobile apps have no released users.
 
-A lost machine (`onMachineLost`) stops that account's client and reports it like a failed restore in its role, active or inactive, on the account health surface; "Retry Account" starts it again, as the active account only if it still is one (a switch since the loss stays), which reloads the machine from its store.
+A lost machine (`onMachineLost`) stops that account's client and reports it like a failed restore in its role, active or inactive, on the account health surface; "Retry Account" starts it again, as the active account only if it still is one or none is (a switch since the loss stays), which reloads the machine from its store.
 
 ## Run it on iOS {#ios}
 

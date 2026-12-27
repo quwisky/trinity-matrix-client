@@ -84,7 +84,9 @@ function setup(host: NativeCryptoHost | null) {
   TestBed.configureTestingModule({
     providers: [
       MatrixClientService,
-      MockProvider(SessionStorageService),
+      MockProvider(SessionStorageService, {
+        cryptoStoreGone: vi.fn(async () => false),
+      }),
       MockProvider(CryptoStoreKeyService),
     ],
   });

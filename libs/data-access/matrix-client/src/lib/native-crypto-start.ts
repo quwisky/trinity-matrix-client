@@ -22,9 +22,10 @@ export interface CryptoLostOutcome {
 
 /**
  * The crypto step of a stored session's start, loaded lazily so startup holds none of it:
- * on a native host it refuses an existing device's store that is missing or whose key is gone
- * (`newDevice` creates one), installs the shim and reacts to a lost machine; then it opens the
- * store with `open` and resolves whether the host was native. A lost machine stops this
+ * it refuses an existing device's store that is missing (`storeGone` says so off a native
+ * host) or, on a native host, whose key is gone (`newDevice` creates one). A native host then
+ * installs the shim and reacts to a lost machine. Last it opens the store with `open` and
+ * resolves whether the host was native. A lost machine stops this
  * start's client; a running account's client is also reported through `lost`, as the
  * failed restore the account runtime publishes (in its role, from `activeUserId`); `onStop`
  * receives the listener's removal before the store opens. `storageKey`'s own rejection is
@@ -42,6 +43,7 @@ export async function startCrypto(
   activeUserId: () => string | null,
   onStop: (stop: () => void) => void,
   storageKey: Promise<Uint8Array | null>,
+  storeGone: () => Promise<boolean>,
   open: (storageKey: Uint8Array | null) => Promise<void>,
 ): Promise<boolean> {
   // The plugin's KeyUnavailable (its Keystore key or a store's wrapped key is gone, or a store
@@ -72,17 +74,19 @@ export async function startCrypto(
     native = await host().catch((error: unknown) => {
       throw new Failure('crypto-store-unavailable', error);
     });
-    // The plugin makes a store and key for a missing one, so an existing device's store is
-    // checked first: an empty store would publish new keys for a device others know.
-    if (native && !newDevice) {
-      const lost = await native.keyLost(session, 'start');
+    // Opening makes a missing store, so an existing device's store is checked first: an empty
+    // store would publish new keys for a device others know.
+    if (!newDevice) {
+      const lost = native
+        ? await native.keyLost(session, 'start')
+        : await storeGone().catch(() => null);
       if (lost !== false) {
         throw new Failure(
           lost ? 'crypto-store-key-lost' : 'crypto-store-unavailable',
           new Error(
             lost
-              ? 'The native crypto store or its key is missing on this device.'
-              : 'The native crypto store cannot be checked right now.',
+              ? 'The crypto store or its key is missing on this device.'
+              : 'The crypto store cannot be checked right now.',
           ),
         );
       }

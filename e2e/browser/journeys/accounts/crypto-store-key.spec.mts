@@ -278,6 +278,56 @@ test.describe('Crypto store key', () => {
     expect(await hasStoreCipher(page, after.cryptoPrefix)).toBe(true);
   });
 
+  test('a lost store is not replaced by an empty one, and a new sign-in recovers', async ({
+    page,
+    request,
+  }) => {
+    test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
+    const user = `store-lost-${testResourceId('run')}`;
+    const pass = `${user}-pass`;
+    await registerUser(request, user, pass);
+    const credentials = {
+      available: true,
+      hs: session.hs,
+      user,
+      pass,
+    } as HomeserverSession;
+    await login(page, credentials);
+    const before = await storedAccount(page);
+    const store = `${before.cryptoPrefix}::matrix-sdk-crypto`;
+    expect(await databaseNames(page)).toContain(store);
+
+    // An open store cannot be deleted, so leave the app for an empty page first.
+    await page.route('**/__empty', (route) =>
+      route.fulfill({ body: '<!doctype html>', contentType: 'text/html' }),
+    );
+    await page.goto('/__empty');
+    await deleteStore(page, before.cryptoPrefix);
+    await expect.poll(() => databaseNames(page)).not.toContain(store);
+
+    // A new store would hold new keys for a device the server already knows.
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('app-startup-blocked')).toBeVisible({
+      timeout: 30_000,
+    });
+    expect(await databaseNames(page)).not.toContain(store);
+
+    const recover = page.getByTestId('app-startup-recovery');
+    await expect(recover).toHaveAttribute('data-recovery', 'reauthenticate');
+    await recover.click();
+    await page.getByTestId('alert-confirm').click();
+    await expect
+      .poll(() => readPreference(page, 'matrix.accounts'), { timeout: 30_000 })
+      .toBeNull();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByLabel('Homeserver')).toBeVisible({
+      timeout: 30_000,
+    });
+
+    await login(page, credentials);
+    expect((await storedAccount(page)).deviceId).not.toBe(before.deviceId);
+  });
+
   test('refuses a key for a store created without one, and leaves that store usable', async ({
     page,
   }) => {

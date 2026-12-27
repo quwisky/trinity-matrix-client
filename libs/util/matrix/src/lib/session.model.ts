@@ -41,6 +41,11 @@ export interface MatrixSession {
    */
   cryptoStoreKeyed?: true;
   /**
+   * Set from a new device's sign-in until its crypto store has opened once. Without it, a
+   * missing store is a lost one: a new one would publish other keys for a known device.
+   */
+  cryptoStorePending?: true;
+  /**
    * Names the sign-in whose tokens the stored record holds. Storage mints a new one on each
    * save and a token refresh keeps it, so a refresh never overwrites a newer sign-in's
    * tokens for the same account. Non-secret. Absent for sessions saved before it existed.

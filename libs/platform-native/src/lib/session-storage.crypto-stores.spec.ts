@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AccountRecord } from './session-storage.service';
 import { SecureStorageService } from './secure-storage.service';
 import { nativeCryptoHost } from './native-crypto';
+import type { MatrixSession } from '@trinity/util/matrix';
 
 describe('SessionStorageService', () => {
   beforeEach(() => prefs.clear());
@@ -479,6 +480,75 @@ describe('SessionStorageService', () => {
         expect(
           await firstValueFrom(svc.reusableDeviceId(record as AccountRecord)),
         ).toBe('DEV1');
+      });
+
+      it('gives up the device once its store is gone, but not on a phone', async () => {
+        const { svc } = setup();
+        await firstValueFrom(save(svc, ALICE));
+        await firstValueFrom(svc.confirmCryptoStore('@alice:hs', 'DEV1'));
+        const record = await firstValueFrom(svc.record('@alice:hs'));
+        vi.stubGlobal('indexedDB', { databases: async () => [] });
+
+        expect(
+          await firstValueFrom(svc.reusableDeviceId(record as AccountRecord)),
+        ).toBeNull();
+
+        vi.mocked(nativeCryptoHost).mockResolvedValue(
+          {} as Awaited<ReturnType<typeof nativeCryptoHost>>,
+        );
+        expect(
+          await firstValueFrom(svc.reusableDeviceId(record as AccountRecord)),
+        ).toBe('DEV1');
+      });
+    });
+
+    describe('cryptoStoreGone', () => {
+      const databases = (...names: string[]) =>
+        vi.stubGlobal('indexedDB', {
+          databases: async () => names.map((name) => ({ name, version: 1 })),
+        });
+
+      it('tells a store that was opened once and is gone from one never opened', async () => {
+        const { svc } = setup();
+        await firstValueFrom(save(svc, ALICE));
+        const load = () =>
+          firstValueFrom(svc.load('@alice:hs')) as Promise<MatrixSession>;
+        databases();
+
+        // A first start cut short left no store, and no keys anyone knows.
+        expect(await svc.cryptoStoreGone(await load())).toBe(false);
+
+        await firstValueFrom(svc.confirmCryptoStore('@alice:hs', 'DEV1'));
+        expect(await svc.cryptoStoreGone(await load())).toBe(true);
+
+        databases('trinity-crypto:@alice:hs:DEV1::matrix-sdk-crypto');
+        expect(await svc.cryptoStoreGone(await load())).toBe(false);
+      });
+
+      it('finds the default store of an account saved before stores had a prefix', async () => {
+        const { svc, secure } = setup();
+        await migrateLegacyAlice(svc, secure);
+        const session = (await firstValueFrom(svc.load())) as MatrixSession;
+
+        databases('matrix-js-sdk::matrix-sdk-crypto');
+        expect(await svc.cryptoStoreGone(session)).toBe(false);
+        databases('matrix-js-sdk:trinity-sync:@alice:hs');
+        expect(await svc.cryptoStoreGone(session)).toBe(true);
+      });
+
+      it('confirms the store only for the device that opened it', async () => {
+        const { svc } = setup();
+        await firstValueFrom(save(svc, ALICE));
+
+        await firstValueFrom(svc.confirmCryptoStore('@alice:hs', 'OLD'));
+        await firstValueFrom(svc.confirmCryptoStore('@gone:hs', 'DEV1'));
+
+        expect(await firstValueFrom(svc.list())).toEqual([
+          expect.objectContaining({
+            userId: '@alice:hs',
+            cryptoStorePending: true,
+          }),
+        ]);
       });
     });
   });

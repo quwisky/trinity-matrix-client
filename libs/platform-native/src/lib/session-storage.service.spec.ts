@@ -112,6 +112,7 @@ describe('SessionStorageService', () => {
           deviceId: 'DEV1',
           cryptoPrefix: 'trinity-crypto:@alice:hs:DEV1',
           cryptoStoreKeyed: true,
+          cryptoStorePending: true,
           lineage: expect.any(String),
         },
       ],
@@ -1067,6 +1068,7 @@ describe('SessionStorageService', () => {
         deviceId: 'DEV1',
         cryptoPrefix: 'trinity-crypto:@alice:hs:DEV1', // reused: same device
         cryptoStoreKeyed: true,
+        cryptoStorePending: true,
         lineage: expect.any(String),
       },
     ]);

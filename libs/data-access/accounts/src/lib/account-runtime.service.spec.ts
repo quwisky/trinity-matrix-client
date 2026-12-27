@@ -891,6 +891,89 @@ describe('AccountRuntimeService', () => {
     retry.unsubscribe();
   });
 
+  describe('when the Active Account needs a new sign-in', () => {
+    const lostKeys: AdapterAccountRestoreOutcome = {
+      kind: 'failed',
+      failure: 'crypto-store-key-lost',
+    };
+    const offline: AdapterAccountRestoreOutcome = {
+      kind: 'failed',
+      failure: 'transient-network',
+    };
+
+    function startWith(
+      outcomes: Record<string, AdapterAccountRestoreOutcome>,
+    ): TestAdapter {
+      return testAdapter(
+        {
+          kind: 'available',
+          activeAccountId: '@active:hs',
+          accountIds: ['@broken:hs', '@active:hs', '@first:hs', '@second:hs'],
+        },
+        (accountId) => of(outcomes[accountId] ?? { kind: 'ready' }),
+      );
+    }
+
+    it.each([{ kind: 'reauthentication-required' } as const, lostKeys])(
+      'opens the first other Account that restored (%o)',
+      async (outcome) => {
+        const test = startWith({
+          '@active:hs': outcome,
+          '@broken:hs': offline,
+        });
+        const runtime = setup(test);
+
+        const result = await firstValueFrom(runtime.restoreSavedAccounts());
+
+        expect(result).toMatchObject({
+          kind: 'restored-with-inactive-failures',
+          activeAccountId: '@first:hs',
+        });
+        expect(result.accounts).toEqual([
+          { ...outcome, accountId: '@active:hs', role: 'inactive' },
+          { ...offline, accountId: '@broken:hs', role: 'inactive' },
+          { kind: 'ready', accountId: '@first:hs', role: 'active' },
+          { kind: 'ready', accountId: '@second:hs', role: 'inactive' },
+        ]);
+        expect(runtime.activeAccountId()).toBe('@first:hs');
+        await expect(
+          firstValueFrom(runtime.retryInactiveAccount('@active:hs')),
+        ).resolves.toMatchObject({ accountId: '@active:hs' });
+      },
+    );
+
+    it('stays blocked when no other Account restored', async () => {
+      const test = startWith({
+        '@active:hs': lostKeys,
+        '@broken:hs': lostKeys,
+        '@first:hs': offline,
+        '@second:hs': offline,
+      });
+
+      await expect(
+        firstValueFrom(setup(test).restoreSavedAccounts()),
+      ).resolves.toMatchObject({
+        kind: 'active-account-unavailable',
+        activeAccountId: '@active:hs',
+      });
+      expect(test.commitActiveAccount).not.toHaveBeenCalled();
+    });
+
+    it('stays blocked when the other Account cannot be made active', async () => {
+      const test = startWith({ '@active:hs': lostKeys });
+      test.commitActiveAccount.mockReturnValue(
+        of({ kind: 'failed', failure: 'local-state-unavailable' }),
+      );
+
+      await expect(
+        firstValueFrom(setup(test).restoreSavedAccounts()),
+      ).resolves.toMatchObject({
+        kind: 'active-account-unavailable',
+        activeAccountId: '@active:hs',
+      });
+    });
+  });
+
   describe('restarting a live Account', () => {
     async function restartSetup() {
       const restart = new Subject<AdapterAccountRestoreOutcome>();
@@ -925,6 +1008,8 @@ describe('AccountRuntimeService', () => {
       'restartAccount starts the account again through the launch path (%s)',
       async (accountId, role) => {
         const { test, restart, runtime } = await restartSetup();
+        const late = vi.fn();
+        runtime.inactiveRestoreOutcomes.subscribe(late);
 
         const outcome = firstValueFrom(runtime.restartAccount(accountId));
 
@@ -943,6 +1028,11 @@ describe('AccountRuntimeService', () => {
           role,
         });
         expect(runtime.restoringAccountIds().size).toBe(0);
+        expect(late).toHaveBeenCalledExactlyOnceWith({
+          kind: 'ready',
+          accountId,
+          role,
+        });
       },
     );
 
@@ -1002,6 +1092,68 @@ describe('AccountRuntimeService', () => {
         expect(late).toHaveBeenCalledExactlyOnceWith(failed);
       },
     );
+
+    describe('when closing the only live client leaves no Account active', () => {
+      async function failedRestart(outcome: AdapterAccountRestoreOutcome) {
+        const context = await restartSetup();
+        const { test, restart, runtime } = context;
+        const restarted = firstValueFrom(runtime.restartAccount('@me:hs'));
+        await vi.waitFor(() => expect(restart.observed).toBe(true));
+        test.activeAccountId.set(null);
+        restart.next(outcome);
+        restart.complete();
+        await restarted;
+        test.restoreAccount.mockClear();
+        return context;
+      }
+
+      it.each([
+        { kind: 'failed', failure: 'crypto-failure' },
+        { kind: 'failed', failure: 'transient-network' },
+      ] as const)(
+        'keeps the Account waiting for its retry, which makes it active again (%o)',
+        async (outcome) => {
+          const { test, runtime } = await failedRestart(outcome);
+          expect(runtime.activeRestartFailed()).toBe(true);
+          test.restoreAccount.mockImplementation((accountId, role) => {
+            if (role === 'active') test.activeAccountId.set(accountId);
+            return of({ kind: 'ready' });
+          });
+
+          await firstValueFrom(runtime.retryInactiveAccount('@me:hs'));
+
+          expect(test.restoreAccount).toHaveBeenCalledExactlyOnceWith(
+            '@me:hs',
+            'active',
+          );
+          expect(runtime.activeAccountId()).toBe('@me:hs');
+          expect(runtime.activeRestartFailed()).toBe(false);
+        },
+      );
+
+      it.each([
+        { kind: 'reauthentication-required' },
+        { kind: 'failed', failure: 'crypto-store-key-lost' },
+      ] as const)(
+        'does not wait for a retry when only a new sign-in helps (%o)',
+        async (outcome) => {
+          const { runtime } = await failedRestart(outcome);
+
+          expect(runtime.activeRestartFailed()).toBe(false);
+        },
+      );
+
+      it('stops waiting once the Account is signed out', async () => {
+        const { runtime } = await failedRestart({
+          kind: 'failed',
+          failure: 'transient-network',
+        });
+
+        await firstValueFrom(runtime.signOutAccount('@me:hs'));
+
+        expect(runtime.activeRestartFailed()).toBe(false);
+      });
+    });
 
     it('reports a restart that throws as an unexpected failure', async () => {
       const handleError = vi.fn();
@@ -1064,6 +1216,39 @@ describe('AccountRuntimeService', () => {
       );
       return { test, retry, runtime: setup(test) };
     }
+
+    it('reports it ready and no longer retries it once a sign-in brought it back', async () => {
+      const { test, runtime } = retrySetup();
+      await firstValueFrom(runtime.restoreSavedAccounts());
+      await vi.waitFor(() =>
+        expect(runtime.restoringInBackground()).toBe(false),
+      );
+      const late = vi.fn();
+      runtime.inactiveRestoreOutcomes.subscribe(late);
+
+      await firstValueFrom(
+        runtime.establishAuthenticatedAccount(
+          AuthenticatedAccountGrant.issue({
+            baseUrl: 'https://hs',
+            userId: '@failed:hs',
+            deviceId: 'DEVICE',
+            accessToken: 'access',
+          }),
+          activeIntent,
+        ),
+      );
+
+      expect(late).toHaveBeenCalledExactlyOnceWith({
+        kind: 'ready',
+        accountId: '@failed:hs',
+        role: 'active',
+      });
+      test.restoreAccount.mockClear();
+      await expect(
+        firstValueFrom(runtime.retryInactiveAccount('@failed:hs')),
+      ).resolves.toEqual({ kind: 'unavailable' });
+      expect(test.restoreAccount).not.toHaveBeenCalled();
+    });
 
     it('publishes a retry that outlives the background run, and its end', async () => {
       const slow = new Subject<AdapterAccountRestoreOutcome>();

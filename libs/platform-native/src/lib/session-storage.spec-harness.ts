@@ -57,12 +57,14 @@ export const ALICE_STORED: MatrixSession = {
   ...ALICE,
   cryptoPrefix: 'trinity-crypto:@alice:hs:DEV1',
   cryptoStoreKeyed: true,
+  cryptoStorePending: true,
   lineage: expect.any(String),
 };
 export const BOB_STORED: MatrixSession = {
   ...BOB,
   cryptoPrefix: 'trinity-crypto:@bob:other:DEV2',
   cryptoStoreKeyed: true,
+  cryptoStorePending: true,
   lineage: expect.any(String),
 };
 

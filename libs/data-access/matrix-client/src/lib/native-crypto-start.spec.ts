@@ -18,6 +18,7 @@ function start(
   open: (key: Uint8Array | null) => Promise<void> = async () => undefined,
   storageKey: Promise<Uint8Array | null> = Promise.resolve(null),
   newDevice = false,
+  storeGone: () => Promise<boolean> = async () => false,
 ) {
   return startCrypto(
     MatrixClientStartupError,
@@ -30,6 +31,7 @@ function start(
     () => null,
     vi.fn(),
     storageKey,
+    storeGone,
     open,
   );
 }
@@ -68,6 +70,30 @@ describe('startCrypto', () => {
     });
     expect(host.install).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('asks to sign in again when an existing device has lost its WASM store, opening nothing', async () => {
+    const open = vi.fn(async () => undefined);
+    await expect(
+      start(null, SESSION, open, undefined, false, async () => true),
+    ).rejects.toMatchObject({ failure: 'crypto-store-key-lost' });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('retries when the WASM store cannot be looked for right now, opening nothing', async () => {
+    const open = vi.fn(async () => undefined);
+    await expect(
+      start(null, SESSION, open, undefined, false, () =>
+        Promise.reject(new DOMException('no', 'UnknownError')),
+      ),
+    ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('creates a WASM store for a new device without looking for one', async () => {
+    const open = vi.fn(async () => undefined);
+    await start(null, SESSION, open, undefined, true, async () => true);
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('says which backend ran', async () => {
@@ -139,6 +165,7 @@ describe('startCrypto', () => {
         () => null,
         vi.fn(),
         Promise.resolve(null),
+        async () => false,
         open,
       ),
     ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });

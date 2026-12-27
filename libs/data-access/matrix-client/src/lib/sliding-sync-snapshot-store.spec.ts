@@ -375,7 +375,7 @@ describe('SlidingSyncSnapshotStore', () => {
   it('a snapshot of an earlier schema version is deleted and reopened empty', async () => {
     const { factory, deleted } = fakeIdb();
     const first = await SlidingSyncSnapshotStore.open(factory, '@a:hs');
-    first.write({ ...delta('1'), meta: { ...meta('1'), version: 1 as 2 } });
+    first.write({ ...delta('1'), meta: { ...meta('1'), version: 2 as 3 } });
     await first.flush();
     first.close();
 

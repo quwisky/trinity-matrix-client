@@ -23,6 +23,8 @@ function run(): Observable<boolean | RedirectCommand> {
 
 describe('authGuard', () => {
   const hasActiveAccount = signal(false);
+  const activeRestartFailed = signal(false);
+  const restarting = signal<ReadonlySet<string>>(new Set());
   const runtimeState = signal<AccountRuntimeState>({ phase: 'idle' });
   const reauthTargets = signal<readonly string[]>([]);
   let accounts: AccountRuntimeService;
@@ -35,10 +37,12 @@ describe('authGuard', () => {
       providers: [
         MockProvider(AccountRuntimeService, {
           hasActiveAccount: hasActiveAccount.asReadonly(),
+          activeRestartFailed: activeRestartFailed.asReadonly(),
           state: runtimeState.asReadonly(),
         }),
         MockProvider(MatrixClientService, {
           reauthTargets: reauthTargets.asReadonly(),
+          restarting: restarting.asReadonly(),
         }),
         MockProvider(Router),
       ],
@@ -46,6 +50,8 @@ describe('authGuard', () => {
     accounts = TestBed.inject(AccountRuntimeService);
     router = TestBed.inject(Router);
     hasActiveAccount.set(false);
+    activeRestartFailed.set(false);
+    restarting.set(new Set());
     runtimeState.set({ phase: 'idle' });
     reauthTargets.set([]);
     vi.mocked(router.createUrlTree).mockReturnValue(loginTree);
@@ -121,6 +127,16 @@ describe('authGuard', () => {
       expectLogin(await answer);
       expectPrefilledReauth();
     });
+  });
+
+  it.each([
+    ['restarts', () => restarting.set(new Set(['@me:hs']))],
+    ['failed to restart', () => activeRestartFailed.set(true)],
+  ])('stays in the app while the Active Account %s', async (_, arrange) => {
+    runtimeState.set({ phase: 'settled', result: result('restored') });
+    arrange();
+
+    expect(await firstValueFrom(run())).toBe(true);
   });
 
   it('redirects to the blank login with no target', async () => {

@@ -1266,6 +1266,11 @@ export class MatrixClientService {
             this._activeUserId,
             (stop) => (stopClientTrackers = stop),
             pendingStorageKey,
+            () =>
+              this.storage.cryptoStoreGone({
+                cryptoPrefix: session.cryptoPrefix,
+                cryptoStorePending: session.cryptoStorePending,
+              }),
             // An unset prefix (migrated legacy account) means the SDK default store, which
             // keeps its existing keys.
             (storageKey) =>
@@ -1274,6 +1279,12 @@ export class MatrixClientService {
         ),
         tap((native) => {
           nativeCrypto = native;
+          if (session.cryptoStorePending) {
+            // Best effort: the next start confirms it otherwise.
+            this.storage
+              .confirmCryptoStore(session.userId, session.deviceId)
+              .subscribe({ error: () => undefined });
+          }
           const client = created!;
           const repairEncryption = roomEncryptionRepair(client);
           syncProjection = this.projections.activate({

@@ -413,6 +413,7 @@ export const SHARED_MOCKS: (Provider | EnvironmentProviders)[] = [
       const activeAccountId = signal(matrix.activeUserId());
       return {
         activeAccountId: activeAccountId.asReadonly(),
+        activeRestartFailed: signal(false).asReadonly(),
         restoringAccountIds: signal<ReadonlySet<string>>(
           new Set(),
         ).asReadonly(),

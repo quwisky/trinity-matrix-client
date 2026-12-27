@@ -6,8 +6,8 @@ import type {
 } from 'matrix-js-sdk';
 import type { MSC3575RoomData } from 'matrix-js-sdk/lib/sliding-sync';
 
-/** Raise it when a resumed sync would lack something older snapshots never asked for. */
-export const SNAPSHOT_SCHEMA_VERSION = 2;
+/** Raise it when a resumed sync would lack or misplace something from older snapshots. */
+export const SNAPSHOT_SCHEMA_VERSION = 3;
 export const TAIL_SOFT_CAP = 50;
 
 export interface SnapshotChunk {
@@ -139,20 +139,18 @@ function addAroundKnown(
   known: ReadonlySet<string>,
   prevBatch: string | undefined,
 ): SnapshotChunk[] {
+  const firstKnown = incoming.findIndex((e) => known.has(e.event_id));
+  if (firstKnown === -1) return [...chunks, { prevBatch, events: fresh }];
+
   // Unknown events before the first known one are older history (an expanded
   // or initial timeline); prev_batch belongs to the response's oldest event.
-  const firstKnown = incoming.findIndex((e) => known.has(e.event_id));
-  const older = firstKnown > 0 ? incoming.slice(0, firstKnown) : [];
+  const older = incoming.slice(0, firstKnown);
   const newer = fresh.slice(older.length);
-  const next: SnapshotChunk[] = [];
-  if (older.length > 0) next.push({ prevBatch, events: older });
-  next.push(...chunks);
-  if (newer.length > 0) {
-    next.push({
-      prevBatch: older.length > 0 ? undefined : prevBatch,
-      events: newer,
-    });
-  }
+  const next =
+    older.length > 0 ? [{ prevBatch, events: older }, ...chunks] : [...chunks];
+  // No prev_batch leads back from the newer ones, so they join the chunk before them.
+  const last = next[next.length - 1];
+  next[next.length - 1] = { ...last, events: [...last.events, ...newer] };
   return next;
 }
 
@@ -161,20 +159,19 @@ function trimToSoftCap(
   chunks: SnapshotChunk[],
   requiredState: IStateEvent[],
 ): { chunks: SnapshotChunk[]; requiredState: IStateEvent[] } {
-  let next = chunks;
-  let state = requiredState;
-  let total = next.reduce((n, c) => n + c.events.length, 0);
-  // The chunk that becomes the oldest needs a prev_batch to paginate back from.
-  while (
-    next.length > 1 &&
-    next[1].prevBatch !== undefined &&
-    total - next[0].events.length >= TAIL_SOFT_CAP
-  ) {
-    state = mergeState(state, stateOf([next[0]]), true);
-    total -= next[0].events.length;
-    next = next.slice(1);
+  let kept = 0;
+  for (let i = chunks.length - 1; i > 0; i--) {
+    kept += chunks[i].events.length;
+    // The chunk that becomes the oldest needs a prev_batch to paginate back from.
+    if (kept >= TAIL_SOFT_CAP && chunks[i].prevBatch !== undefined) {
+      const dropped = stateOf(chunks.slice(0, i));
+      return {
+        chunks: chunks.slice(i),
+        requiredState: mergeState(requiredState, dropped, true),
+      };
+    }
   }
-  return { chunks: next, requiredState: state };
+  return { chunks, requiredState };
 }
 
 function mergeReceipt(

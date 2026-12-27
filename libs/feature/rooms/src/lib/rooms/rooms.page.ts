@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { postUnavailableKey } from '../message-composer/post-unavailable-copy';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { ContentReportingService } from '@trinity/data-access/room-administration';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
 import { AppLockService } from '@trinity/data-access/app-lock';
@@ -256,6 +257,7 @@ export class RoomsPage {
   private readonly imagePackService = inject(ImagePackService);
   readonly flags = inject(FeatureFlagsService);
   private readonly matrix = inject(MatrixClientService);
+  private readonly accounts = inject(AccountRuntimeService);
   private readonly sessionLock = inject(SessionLockService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
@@ -519,12 +521,14 @@ export class RoomsPage {
     // shell has nothing to show — return to login instead of leaving it broken. Not while
     // handing the session to another tab: that stops every client and reloads this URL, and
     // a redirect racing the reload could leave the tab on the sign-in page. Nor while the
-    // only account restarts: it is active again once its new client is up.
+    // only account restarts: it is active again once its new client is up. If that restart
+    // fails, the shell's account notice offers Retry.
     effect(() => {
       if (
         !this.matrix.activeUserId() &&
         this.matrix.restarting().size === 0 &&
-        this.sessionLock.state() !== 'releasing'
+        this.sessionLock.state() !== 'releasing' &&
+        !this.accounts.activeRestartFailed()
       ) {
         const target = untracked(this.matrix.reauthTargets)[0];
         void this.router.navigateByUrl(

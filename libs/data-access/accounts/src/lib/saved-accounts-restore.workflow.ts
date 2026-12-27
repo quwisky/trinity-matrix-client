@@ -32,6 +32,7 @@ import {
   accountRestoreResultFor,
   accountRestoreTransitionResult,
   emptyAccountRestoreResult,
+  needsNewSignIn,
 } from './account-restore-results';
 import { restoreAccountWithinPolicy } from './account-restore-attempt';
 import type {
@@ -168,7 +169,8 @@ export class SavedAccountsRestoreWorkflow {
   /**
    * Settles once the Active Account is ready, naming the inactive Accounts left for the
    * background. When it is not ready, the start is blocked anyway, so the inactive Accounts
-   * restore inside it and the recovery commands are not refused by a background run.
+   * restore inside it and the recovery commands are not refused by a background run. One of
+   * them takes over when only a new sign-in can bring the Active Account back.
    */
   private restoreActive(
     snapshot: Extract<SavedAccountsSnapshot, { kind: 'available' }>,
@@ -225,17 +227,45 @@ export class SavedAccountsRestoreWorkflow {
                 this.policy.concurrency,
               ),
               toArray(),
-              map(() => ({
-                result: accountRestoreResultFor(
+              switchMap(() =>
+                this.settleBlocked(
                   activeAccountId,
                   orderedAccountIds.map((accountId) =>
                     outcomes.get(accountId)!,
                   ),
                 ),
-                background: null,
-              })),
+              ),
+              map((result) => ({ result, background: null })),
             ),
       ),
+    );
+  }
+
+  /** Moves to the first other Account that restored when retrying cannot help the active one. */
+  private settleBlocked(
+    activeAccountId: string,
+    accounts: readonly AccountRestoreOutcome[],
+  ): Observable<AccountRestoreResult> {
+    const blocked = accountRestoreResultFor(activeAccountId, accounts);
+    const next = accounts.find((account) => account.kind === 'ready');
+    const active = accounts.find((account) => account.role === 'active');
+    if (!next || !active || !needsNewSignIn(active)) return of(blocked);
+    return defer(() => this.adapter.commitActiveAccount(next.accountId)).pipe(
+      map((commit) =>
+        commit.kind === 'ready'
+          ? accountRestoreResultFor(
+              next.accountId,
+              accounts.map((account) => ({
+                ...account,
+                role: account === next ? 'active' : 'inactive',
+              })),
+            )
+          : blocked,
+      ),
+      catchError((error: unknown) => {
+        this.errors.handleError(error);
+        return of(blocked);
+      }),
     );
   }
 

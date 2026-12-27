@@ -277,6 +277,9 @@ describe('TrinityApplicationRuntimeAdapter', () => {
           restoreSavedAccounts: restoreAccounts,
           retryInactiveAccount,
           inactiveRestoreOutcomes: lateInactiveOutcomes,
+          lifecycle: signal<AccountLifecycleState>({
+            phase: 'idle',
+          }).asReadonly(),
           activeAccountId,
           signOutAccount,
           resetInstallation,

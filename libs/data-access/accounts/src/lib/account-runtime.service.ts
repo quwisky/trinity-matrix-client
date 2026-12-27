@@ -30,7 +30,10 @@ import { AccountSwitchWorkflow } from './account-switch.workflow';
 import { AccountLifecycleWorkflow } from './account-lifecycle.workflow';
 import { InactiveAccountRestoreWorkflow } from './inactive-account-restore.workflow';
 import { SavedAccountsRestoreWorkflow } from './saved-accounts-restore.workflow';
-import { accountRestoreResultFor } from './account-restore-results';
+import {
+  accountRestoreResultFor,
+  needsNewSignIn,
+} from './account-restore-results';
 import {
   AuthenticatedAccountGrant,
   authenticatedAccountGrantPayload,
@@ -80,6 +83,9 @@ export class AccountRuntimeService {
    */
   private readonly inactiveOutcomes = new Map<string, AccountRestoreOutcome>();
 
+  /** The Active Account whose restart failed in a way a retry may fix. */
+  private readonly failedActiveId = signal<string | null>(null);
+
   readonly state = this.runtimeState.asReadonly();
   /** Value-free destructive cleanup progress retained independently of UI observers. */
   readonly lifecycle = this.lifecycleWorkflow.state;
@@ -98,6 +104,13 @@ export class AccountRuntimeService {
     this.adapter.newDevices;
   readonly hasActiveAccount = computed(() => this.activeAccountId() !== null);
   /**
+   * Whether no Account is active only because the active one failed to restart: its health
+   * offers Retry, so this is no reason to ask for a sign-in.
+   */
+  readonly activeRestartFailed = computed(
+    () => !this.hasActiveAccount() && this.failedActiveId() !== null,
+  );
+  /**
    * The inactive Accounts still restoring after a start, in its background run or a retry;
    * each leaves as it settles.
    */
@@ -108,7 +121,10 @@ export class AccountRuntimeService {
         ...this.inactiveRestore.retrying(),
       ]),
   );
-  /** Each inactive Account a start restored after it settled. Hot; never replays. */
+  /**
+   * Each Account restored, restarted, signed in or lost after the start settled, with how that
+   * ended; a retry answers its caller only. Hot; never replays.
+   */
   readonly inactiveRestoreOutcomes: Observable<AccountRestoreOutcome> =
     this.lateInactiveOutcomes.asObservable();
 
@@ -157,8 +173,8 @@ export class AccountRuntimeService {
   }
 
   /**
-   * Starts a live Account again the way a launch does, in its current role, closing its
-   * client first. Refused like {@link retryInactiveAccount}; `unavailable` for an Account no
+   * Starts a live Account again the way a launch does, in its current role (active too when
+   * none is), closing its client first. Refused like {@link retryInactiveAccount}; `unavailable` for an Account no
    * longer saved.
    */
   restartAccount(
@@ -174,8 +190,7 @@ export class AccountRuntimeService {
       }
       return this.inactiveRestore.restart(accountId, (outcome) => {
         this.publishInactiveOutcome(outcome);
-        // The account is no longer live: its health offers Retry.
-        if (outcome.kind !== 'ready') this.lateInactiveOutcomes.next(outcome);
+        this.lateInactiveOutcomes.next(outcome);
       });
     });
   }
@@ -222,6 +237,7 @@ export class AccountRuntimeService {
             phase: 'establishment-settled',
             outcome: result,
           });
+          if (result.kind === 'ready') this.settleFailedRestore(result);
         }),
         catchError((error: unknown) => {
           termination = 'failed';
@@ -380,11 +396,26 @@ export class AccountRuntimeService {
    */
   private forgetStarted(accountId: string): void {
     this.inactiveOutcomes.delete(accountId);
+    if (this.failedActiveId() === accountId) this.failedActiveId.set(null);
+  }
+
+  /** A sign-in brought the Account back, so its health clears and offers no more Retry. */
+  private settleFailedRestore({
+    accountId,
+    placement,
+  }: Extract<AccountEstablishmentOutcome, { kind: 'ready' }>): void {
+    this.forgetStarted(accountId);
+    this.lateInactiveOutcomes.next({
+      kind: 'ready',
+      accountId,
+      role: placement,
+    });
   }
 
   /** The inactive Accounts a settled start leaves retryable replace the previous start's. */
   private keepInactiveOutcomes(result: AccountRestoreResult): void {
     this.inactiveOutcomes.clear();
+    this.failedActiveId.set(null);
     if (
       result.kind === 'restored' ||
       result.kind === 'restored-with-inactive-failures'
@@ -400,6 +431,13 @@ export class AccountRuntimeService {
   /** Kept for a retry, and merged into the start's result while the runtime state shows it. */
   private publishInactiveOutcome(outcome: AccountRestoreOutcome): void {
     this.inactiveOutcomes.set(outcome.accountId, outcome);
+    if (outcome.role === 'active') {
+      this.failedActiveId.set(
+        outcome.kind === 'ready' || needsNewSignIn(outcome)
+          ? null
+          : outcome.accountId,
+      );
+    }
     const state = this.runtimeState();
     if (state.phase !== 'settled') return;
     const result = state.result;

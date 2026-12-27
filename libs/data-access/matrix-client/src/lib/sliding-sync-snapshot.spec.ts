@@ -74,13 +74,53 @@ describe('sliding sync snapshot', () => {
       undefined,
       data({ timeline: [msg('$1'), msg('$2')], prev_batch: 'p1' }),
     );
-    const b = merge(
-      a,
-      data({ timeline: [msg('$2'), msg('$3')], prev_batch: 'p2' }),
-    );
+    const b = merge(a, data({ timeline: [msg('$3')], prev_batch: 'p3' }));
 
-    expect(b.chunks.map((c) => c.prevBatch)).toEqual(['p1', 'p2']);
+    expect(b.chunks.map((c) => c.prevBatch)).toEqual(['p1', 'p3']);
     expect(b.chunks[1].events.map((e) => e.event_id)).toEqual(['$3']);
+  });
+
+  it("replays the oldest event's own prev_batch after the room was sent again", () => {
+    const history = msgs('$', 200);
+    const send = (room: SnapshotRoom | undefined, from: number, to: number) =>
+      merge(
+        room,
+        data({
+          timeline: history.slice(from, to),
+          prev_batch: `before-${history[from].event_id}`,
+        }),
+      );
+    // The latest 50 again, 20 of them new, then one message at a time.
+    let room = send(send(undefined, 0, 50), 20, 70);
+    for (let next = 70; next < 200; next++) {
+      room = send(room, next, next + 1);
+      const replay = replayRooms([room])[ROOM];
+      expect(replay.prev_batch).toBe(`before-${replay.timeline[0].event_id}`);
+    }
+  });
+
+  it('keeps trimming after a response that brought older and newer events', () => {
+    const history = msgs('$', 600);
+    let room = merge(
+      undefined,
+      data({ timeline: [history[48]], prev_batch: 'before-$48' }),
+    );
+    room = merge(
+      room,
+      data({
+        timeline: history.slice(0, 50),
+        prev_batch: 'before-$0',
+        expanded_timeline: true,
+      }),
+    );
+    for (let next = 50; next < 600; next++) {
+      room = merge(
+        room,
+        data({ timeline: [history[next]], prev_batch: `before-$${next}` }),
+      );
+    }
+
+    expect(replayRooms([room])[ROOM].timeline.length).toBeLessThan(100);
   });
 
   it.each([['expanded_timeline'], ['initial']] as const)(
@@ -150,6 +190,17 @@ describe('sliding sync snapshot', () => {
     room = merge(room, data({ timeline: msgs('c', 10) }));
 
     expect(room.chunks).toHaveLength(3);
+  });
+
+  it('drops a chunk without a prev_batch together with the ones before it', () => {
+    let room = merge(
+      undefined,
+      data({ timeline: msgs('a', 50), prev_batch: 'pa' }),
+    );
+    room = merge(room, data({ timeline: msgs('b', 1) }));
+    room = merge(room, data({ timeline: msgs('c', 50), prev_batch: 'pc' }));
+
+    expect(room.chunks.map((c) => c.prevBatch)).toEqual(['pc']);
   });
 
   it("folds a dropped chunk's state events into required state", () => {
