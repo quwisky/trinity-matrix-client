@@ -292,15 +292,6 @@ describe('PushService', () => {
       expect(svc.backgroundDelivery()).toBe('push');
     });
 
-    it('keeps the background with the app on iOS even when registered', async () => {
-      const { svc } = setup();
-
-      await registerWithToken(svc);
-
-      expect(svc.runtimeStatus().status).toBe('available');
-      expect(svc.backgroundDelivery()).toBe('app');
-    });
-
     it('keeps the background with the app on Android when permission is denied', async () => {
       h.state.platform = 'android';
       h.state.permission = 'denied';
@@ -363,12 +354,14 @@ describe('PushService', () => {
       expect(svc.backgroundDeliveryFor('@alt:hs')).toBe('app');
     });
 
-    it('keeps every account with the app on iOS', async () => {
+    it('hands the background to native push on iOS too, where a call keeps the app running', async () => {
       const { svc } = setup();
+      expect(svc.backgroundDeliveryFor('@me:hs')).toBe('app');
 
       await registerWithToken(svc);
 
-      expect(svc.backgroundDeliveryFor('@me:hs')).toBe('app');
+      expect(svc.backgroundDeliveryFor('@me:hs')).toBe('push');
+      expect(svc.notifiesFromBackgroundSync()).toBe(false);
     });
 
     it('keeps the background with the app on Android without a gateway', async () => {

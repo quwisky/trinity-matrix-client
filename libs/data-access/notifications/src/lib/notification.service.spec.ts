@@ -536,7 +536,7 @@ describe('NotificationService', () => {
     });
   });
 
-  describe('once Android push owns the background', () => {
+  describe('once push owns the background', () => {
     it('leaves a hidden-page message to the native push renderer', () => {
       const { svc, client } = setup({
         backgroundDelivery: 'push',
