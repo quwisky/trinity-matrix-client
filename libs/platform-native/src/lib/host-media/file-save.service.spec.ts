@@ -340,6 +340,37 @@ describe('FileSaveService host adapter', () => {
       expect(name.endsWith('.png')).toBe(true);
     });
 
+    it.each([
+      ['Cyrillic', 'щ'],
+      ['Chinese', '图'],
+      ['emoji', '😀'],
+    ])(
+      'keeps a long %s name within what a file system accepts',
+      async (_script, character) => {
+        const svc = build();
+
+        await firstValueFrom(
+          svc.save(new Blob(['x']), `a${character.repeat(120)}.png`),
+        );
+
+        const name = sharedBasename(writeFile.mock.calls[0][0].path) as string;
+        const bytes = new TextEncoder().encode(name).length;
+        expect(bytes).toBeLessThanOrEqual(200);
+        expect(bytes).toBeGreaterThan(190);
+        expect(name).toMatch(new RegExp(`^a(${character})+\\.png$`, 'u'));
+      },
+    );
+
+    it('keeps a non-Latin name that already fits', async () => {
+      const svc = build();
+
+      await firstValueFrom(svc.save(new Blob(['x']), 'Отчёт за май.pdf'));
+
+      expect(sharedBasename(writeFile.mock.calls[0][0].path)).toBe(
+        'Отчёт за май.pdf',
+      );
+    });
+
     // iOS resolves with the chosen activity; Android with the chosen package, or '' when
     // the chooser closed after Trinity stopped without naming one.
     it.each([
