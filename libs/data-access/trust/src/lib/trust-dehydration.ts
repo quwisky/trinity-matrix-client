@@ -1,13 +1,14 @@
 import { Injectable, inject } from '@angular/core';
 import type { StartDehydrationOpts } from 'matrix-js-sdk/lib/crypto-api';
-import { firstValueFrom } from 'rxjs';
+import { defer, firstValueFrom } from 'rxjs';
 import type { TrustMatrixClient } from '@trinity/data-access/matrix-client';
 import {
   PreferenceStoreService,
   definePreference,
-  type PreferenceContext,
+  type PreferenceDescriptor,
   type PreferenceValidation,
 } from '@trinity/runtime/preferences';
+import { retryTransient } from '@trinity/util/matrix';
 
 /**
  * Why dehydration starts: `resume` on start-up, once the key is cached here; `unlocked`
@@ -15,45 +16,57 @@ import {
  */
 export type DehydrationStart = 'resume' | 'unlocked' | 'new-key';
 
-const START_OPTIONS: Record<DehydrationStart, StartDehydrationOpts> = {
-  resume: { onlyIfKeyCached: true, rehydrate: false },
-  unlocked: {},
-  'new-key': { createNewKey: true, rehydrate: false },
-};
-
-function validateUnfinished(value: unknown): PreferenceValidation<boolean> {
-  return typeof value === 'boolean'
-    ? { kind: 'accepted', value }
-    : {
-        kind: 'rejected',
-        diagnostic: { code: 'trust-rehydration-unfinished-rejected' },
-      };
+/** A yes/no this device remembers for an Account about work a start has still to finish. */
+function defineUnfinishedWork(
+  name: string,
+  key: string,
+  order: number,
+): PreferenceDescriptor<boolean> {
+  const validate = (value: unknown): PreferenceValidation<boolean> =>
+    typeof value === 'boolean'
+      ? { kind: 'accepted', value }
+      : { kind: 'rejected', diagnostic: { code: `trust-${name}-rejected` } };
+  return definePreference<boolean>({
+    id: `trust.${name}`,
+    owner: 'trust',
+    section: 'trust',
+    order,
+    scope: 'account',
+    defaultValue: false,
+    sensitivity: 'private',
+    storage: 'device-preferences',
+    export: 'excluded',
+    editor: { kind: 'none' },
+    persistence: {
+      key,
+      migration: {
+        currentVersion: 1,
+        migrate: (stored) => validate(stored.value),
+      },
+    },
+    validate,
+  });
 }
 
 /**
  * Whether the keys queued for the dehydrated device have still to be fetched on this device.
  * Until they are, a new dehydrated device would make the server delete them for good.
  */
-export const REHYDRATION_UNFINISHED_PREFERENCE = definePreference<boolean>({
-  id: 'trust.rehydration-unfinished',
-  owner: 'trust',
-  section: 'trust',
-  order: 30,
-  scope: 'account',
-  defaultValue: false,
-  sensitivity: 'private',
-  storage: 'device-preferences',
-  export: 'excluded',
-  editor: { kind: 'none' },
-  persistence: {
-    key: 'trinity.trust.rehydration-unfinished',
-    migration: {
-      currentVersion: 1,
-      migrate: (stored) => validateUnfinished(stored.value),
-    },
-  },
-  validate: validateUnfinished,
-});
+export const REHYDRATION_UNFINISHED_PREFERENCE = defineUnfinishedWork(
+  'rehydration-unfinished',
+  'trinity.trust.rehydration-unfinished',
+  30,
+);
+
+/**
+ * Whether a setup or reset has still to store its new dehydration key. Until it does, the key
+ * saved on this device, if any, is one the Account's recovery key can't open.
+ */
+export const DEHYDRATION_KEY_OWED_PREFERENCE = defineUnfinishedWork(
+  'dehydration-key-owed',
+  'trinity.trust.dehydration-key-owed',
+  40,
+);
 
 /**
  * Keeps an MSC3814 dehydrated device, so messages sent while none of the Account's
@@ -92,34 +105,37 @@ export class TrustDehydrationService {
       const accountId = client.getUserId();
       if (!crypto || !accountId) return;
       const context = { kind: 'account', accountId } as const;
+      const saved = (work: PreferenceDescriptor<boolean>) =>
+        firstValueFrom(this.preferences.readSaved(work, context));
+      const save = (work: PreferenceDescriptor<boolean>, value: boolean) =>
+        firstValueFrom(this.preferences.setPreference(work, context, value));
+
+      const unfinished =
+        how === 'unlocked' || (await saved(REHYDRATION_UNFINISHED_PREFERENCE));
+      const keyOwed =
+        how === 'new-key' || (await saved(DEHYDRATION_KEY_OWED_PREFERENCE));
       // Recorded before the first request, so a reload or a failure can't lose it.
-      if (how === 'unlocked') await this.setUnfinished(context, true);
-      const unfinished = await firstValueFrom(
-        this.preferences.readSaved(REHYDRATION_UNFINISHED_PREFERENCE, context),
+      if (unfinished) await save(REHYDRATION_UNFINISHED_PREFERENCE, true);
+      if (keyOwed) await save(DEHYDRATION_KEY_OWED_PREFERENCE, true);
+
+      const options: StartDehydrationOpts = {
+        ...(keyOwed && { createNewKey: true }),
+        ...(!keyOwed && !unfinished && { onlyIfKeyCached: true }),
+        // A setup or reset leaves no earlier device to fetch from.
+        ...((how === 'new-key' || !unfinished) && { rehydrate: false }),
+      };
+      await firstValueFrom(
+        defer(async () => {
+          if (await crypto.isDehydrationSupported())
+            await crypto.startDehydration(options);
+        }).pipe(retryTransient()),
       );
-      if (await crypto.isDehydrationSupported()) {
-        await crypto.startDehydration(
-          START_OPTIONS[how === 'resume' && unfinished ? 'unlocked' : how],
-        );
-      }
-      if (unfinished) await this.setUnfinished(context, false);
+      if (unfinished) await save(REHYDRATION_UNFINISHED_PREFERENCE, false);
+      if (keyOwed) await save(DEHYDRATION_KEY_OWED_PREFERENCE, false);
     } catch (error) {
       // Often expected (recovery not set up yet, offline), so the next resume tries again.
       this.resumed.delete(client);
       console.debug("Couldn't start the dehydrated device.", error);
     }
-  }
-
-  private async setUnfinished(
-    context: PreferenceContext,
-    unfinished: boolean,
-  ): Promise<void> {
-    await firstValueFrom(
-      this.preferences.setPreference(
-        REHYDRATION_UNFINISHED_PREFERENCE,
-        context,
-        unfinished,
-      ),
-    );
   }
 }

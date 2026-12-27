@@ -5,6 +5,7 @@ import {
   PREFERENCE_STORAGE_ADAPTER,
   type PreferenceStorageAdapter,
 } from '@trinity/runtime/preferences';
+import { ConnectionError } from 'matrix-js-sdk';
 import { of } from 'rxjs';
 import {
   TrustDehydrationService,
@@ -13,7 +14,10 @@ import {
 import { setup } from './trust.spec-harness';
 
 beforeEach(() => TestBed.resetTestingModule());
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 function start(
   client: unknown,
@@ -103,9 +107,10 @@ describe('TrustDehydrationService.start', () => {
     });
   });
 
-  describe('a rehydration that did not finish', () => {
+  describe('a start that did not finish', () => {
     const REHYDRATES = [{}];
     const REPLACES = [{ onlyIfKeyCached: true, rehydrate: false }];
+    const NEW_KEY = [{ createNewKey: true, rehydrate: false }];
 
     /** A page load on this device: `stored` is what outlives it. */
     function load(stored = new Map<string, string>()) {
@@ -135,7 +140,7 @@ describe('TrustDehydrationService.start', () => {
       return { ...setup(), stored };
     }
 
-    it('is taken up when the Account comes back, not replaced', async () => {
+    it('a rehydration is taken up when the Account comes back, not replaced', async () => {
       const { client, crypto } = load();
       await start(client, 'resume');
       crypto.startDehydration.mockClear();
@@ -151,7 +156,7 @@ describe('TrustDehydrationService.start', () => {
       ]);
     });
 
-    it('is taken up when the server could not even be asked', async () => {
+    it('a rehydration is taken up when the server could not even be asked', async () => {
       const { client, crypto } = load();
       crypto.isDehydrationSupported.mockRejectedValueOnce(new Error('offline'));
 
@@ -161,7 +166,7 @@ describe('TrustDehydrationService.start', () => {
       expect(crypto.startDehydration.mock.calls).toEqual([REHYDRATES]);
     });
 
-    it('is taken up after a reload in the middle of it', async () => {
+    it('a rehydration is taken up after a reload in the middle of it', async () => {
       const first = load();
       first.crypto.startDehydration.mockReturnValue(
         new Promise<void>(() => undefined),
@@ -180,7 +185,7 @@ describe('TrustDehydrationService.start', () => {
       expect(third.crypto.startDehydration.mock.calls).toEqual([REPLACES]);
     });
 
-    it('is not overtaken by a start for the same client', async () => {
+    it('a rehydration is not overtaken by a start for the same client', async () => {
       const { client, crypto } = load();
       let finish = (): void => undefined;
       crypto.startDehydration.mockReturnValueOnce(
@@ -203,7 +208,7 @@ describe('TrustDehydrationService.start', () => {
       ]);
     });
 
-    it('is forgotten once a reset replaced the device', async () => {
+    it('a rehydration is forgotten once a reset replaced the device', async () => {
       const { client, crypto } = load();
       crypto.startDehydration.mockRejectedValueOnce(new Error('offline'));
       await start(client, 'unlocked');
@@ -213,6 +218,54 @@ describe('TrustDehydrationService.start', () => {
       await start(client, 'resume');
 
       expect(crypto.startDehydration.mock.calls).toEqual([REPLACES]);
+    });
+
+    // A resume with the key saved before would upload a device the new recovery key can't open.
+    it('a new key is still made when the Account comes back', async () => {
+      const { client, crypto } = load();
+      crypto.isDehydrationSupported.mockRejectedValueOnce(new Error('offline'));
+
+      await start(client, 'new-key');
+      await start(client, 'resume');
+      await start(client, 'resume');
+
+      expect(crypto.startDehydration.mock.calls).toEqual([NEW_KEY]);
+    });
+
+    it('a new key is still made after reloads, at the latest with the recovery key', async () => {
+      const first = load();
+      first.crypto.startDehydration.mockRejectedValue(new Error('offline'));
+      await start(first.client, 'new-key');
+
+      // The recovery key is not in memory after a reload, so storing the new key fails.
+      const second = load(first.stored);
+      second.crypto.startDehydration.mockRejectedValue(new Error('no key'));
+      await start(second.client, 'resume');
+      expect(second.crypto.startDehydration.mock.calls).toEqual([NEW_KEY]);
+
+      const third = load(first.stored);
+      await start(third.client, 'unlocked');
+      expect(third.crypto.startDehydration.mock.calls).toEqual([
+        [{ createNewKey: true }],
+      ]);
+
+      const fourth = load(first.stored);
+      await start(fourth.client, 'resume');
+      expect(fourth.crypto.startDehydration.mock.calls).toEqual([REPLACES]);
+    });
+
+    it('is tried again by itself when the connection drops for a moment', async () => {
+      vi.useFakeTimers();
+      const { client, crypto } = load();
+      crypto.startDehydration.mockRejectedValueOnce(
+        new ConnectionError('offline'),
+      );
+
+      const started = start(client, 'new-key');
+      await vi.runAllTimersAsync();
+      await started;
+
+      expect(crypto.startDehydration.mock.calls).toEqual([NEW_KEY, NEW_KEY]);
     });
   });
 });
