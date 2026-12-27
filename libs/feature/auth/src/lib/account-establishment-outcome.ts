@@ -3,6 +3,7 @@ import {
   NewDeviceSignInCancelledError,
   ReauthAccountMismatchError,
   SignInPageNotOpenedError,
+  SignInTimedOutError,
   UnacceptableAccountError,
   UnprotectedStorageDeclinedError,
   type SignInOutcome,
@@ -88,6 +89,9 @@ export function knownSignInError(error: unknown): AuthMessage | null {
   }
   if (error instanceof SignInPageNotOpenedError) {
     return { key: 'auth.account.signInPageNotOpened' };
+  }
+  if (error instanceof SignInTimedOutError) {
+    return { key: 'auth.account.signInTimedOut' };
   }
   return null;
 }

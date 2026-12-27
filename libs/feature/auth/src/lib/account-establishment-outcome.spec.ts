@@ -3,6 +3,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import {
   AccountNotOnServerError,
   SignInPageNotOpenedError,
+  SignInTimedOutError,
   type SignInOutcome,
 } from '@trinity/data-access/auth';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -74,6 +75,10 @@ describe('accountEstablishmentError', () => {
     [
       new SignInPageNotOpenedError(),
       "Trinity couldn't open the sign-in page. Check that this device has a web browser it can use, then try again.",
+    ],
+    [
+      new SignInTimedOutError(),
+      'The server took too long to answer. Try again. This attempt may have added a device to your account; if it did, you can sign it out in Settings › Devices.',
     ],
   ])('explains why a sign-in stopped: %o', (error, text) => {
     expect(translated(knownSignInError(error))).toBe(text);

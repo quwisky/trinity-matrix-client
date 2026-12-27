@@ -2,7 +2,7 @@ import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { EMPTY, NEVER, firstValueFrom, of, throwError } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Stub the SDK client constructor while keeping every other real export.
 vi.mock('matrix-js-sdk', async (importActual) => {
@@ -34,6 +34,7 @@ import { deletionLink } from './account-server-api';
 import {
   ReauthAccountMismatchError,
   AccountNotOnServerError,
+  SignInTimedOutError,
   UnacceptableAccountError,
 } from './account-errors';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
@@ -45,7 +46,10 @@ import {
   OidcClientService,
   type OidcGrantContext,
 } from './oidc-client.service';
-import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import {
+  MATRIX_REQUEST_TIMEOUT_MS,
+  MatrixClientService,
+} from '@trinity/data-access/matrix-client';
 import {
   SessionStorageService,
   type AccountRecord,
@@ -144,6 +148,44 @@ describe('AuthService', () => {
       'https://hs/_matrix/sso?redirect=cb',
     );
     expect(getSsoLoginUrl).toHaveBeenCalledWith('cb', 'sso');
+  });
+
+  describe('a server that accepts a request and never answers', () => {
+    const silent = () => new Promise<never>(() => undefined);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      createClientMock.mockReturnValue({
+        loginFlows: silent,
+        getAuthMetadata: silent,
+        loginRequest: silent,
+      } as never);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      ['password', () => auth.loginWithPassword('https://hs', 'me', 'pw')],
+      ['SSO', () => auth.completeSsoLogin('https://hs', 'TOKEN')],
+    ])('ends a %s sign-in as timed out', async (_name, signIn) => {
+      const error = vi.fn();
+      signIn().subscribe({ error });
+      await vi.advanceTimersByTimeAsync(MATRIX_REQUEST_TIMEOUT_MS);
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        expect.any(SignInTimedOutError),
+      );
+    });
+
+    it.each([
+      ['login flows', () => auth.getSupportedFlows('https://hs')],
+      ['sign-in provider', () => auth.getDelegatedAuthConfig('https://hs')],
+    ])('ends the lookup of its %s', async (_name, lookUp) => {
+      const error = vi.fn();
+      lookUp().subscribe({ error });
+      await vi.advanceTimersByTimeAsync(MATRIX_REQUEST_TIMEOUT_MS);
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ name: 'TimeoutError' }),
+      );
+    });
   });
 
   describe('getDelegatedAuthConfig', () => {

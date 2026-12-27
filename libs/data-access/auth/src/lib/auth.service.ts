@@ -51,6 +51,7 @@ import {
   verifyAccountServer,
   type AuthenticatedSessionResponse,
 } from './account-establishment';
+import { requestDeadline, signInDeadline } from './request-deadline';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
 import { NewDeviceGuard, type NewDeviceCheck } from './new-device-guard';
 import type { AccountManagement, AccountServerApi } from './account-server-api';
@@ -98,6 +99,7 @@ export class AuthService implements QrSignInCompletion {
    */
   getSupportedFlows(baseUrl: string): Observable<string[]> {
     return defer(() => from(createClient({ baseUrl }).loginFlows())).pipe(
+      requestDeadline(),
       map((res) => res.flows.map((f) => f.type)),
       catchError((error: unknown) =>
         lacksAuthMetadata(error) ? of([]) : throwError(() => error),
@@ -114,6 +116,7 @@ export class AuthService implements QrSignInCompletion {
     baseUrl: string,
   ): Observable<ValidatedAuthMetadata | null> {
     return defer(() => from(createClient({ baseUrl }).getAuthMetadata())).pipe(
+      requestDeadline(),
       catchError((error: unknown) =>
         offersNoOAuthSignIn(error) ? of(null) : throwError(() => error),
       ),
@@ -142,13 +145,15 @@ export class AuthService implements QrSignInCompletion {
       : this.confirmTypedServer(baseUrl, user, serverName);
     return confirmed$.pipe(
       switchMap(() =>
-        createClient({ baseUrl }).loginRequest({
-          type: 'm.login.password',
-          identifier: { type: 'm.id.user', user: this.localpart(user) },
-          password,
-          initial_device_display_name: this.handoff.deviceDisplayName(),
-          ...(deviceId ? { device_id: deviceId } : {}),
-        }),
+        from(
+          createClient({ baseUrl }).loginRequest({
+            type: 'm.login.password',
+            identifier: { type: 'm.id.user', user: this.localpart(user) },
+            password,
+            initial_device_display_name: this.handoff.deviceDisplayName(),
+            ...(deviceId ? { device_id: deviceId } : {}),
+          }),
+        ).pipe(signInDeadline()),
       ),
       switchMap((res) =>
         this.establish(baseUrl, res, expectedUserId, deviceId, serverName),
@@ -181,6 +186,7 @@ export class AuthService implements QrSignInCompletion {
         }),
       ),
     ).pipe(
+      signInDeadline(),
       switchMap((res) =>
         this.establish(baseUrl, res, expectedUserId, deviceId),
       ),
@@ -287,6 +293,7 @@ export class AuthService implements QrSignInCompletion {
           accessToken: tokens.access_token,
         }).whoami(),
       ).pipe(
+        requestDeadline(),
         switchMap((who) => {
           const deviceId = who.device_id;
           if (!deviceId) {
