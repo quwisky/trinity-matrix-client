@@ -20,6 +20,7 @@ import {
   TrnCardImports,
 } from '@trinity/components/navigation-layout';
 import {
+  CONTINUE_WITHOUT_CHECK,
   DEVICE_CONFIRMATION_SETTLE_MS,
   TrustDeviceConfirmationService,
 } from '@trinity/data-access/trust';
@@ -149,7 +150,10 @@ export class DeviceConfirmationPage {
 
   /** Open Rooms unchecked, as the guard does once the settle time has passed. */
   continueWithoutCheck(): void {
-    void this.router.navigateByUrl('/rooms', { replaceUrl: true });
+    void this.router.navigateByUrl('/rooms', {
+      replaceUrl: true,
+      info: CONTINUE_WITHOUT_CHECK,
+    });
   }
 
   removeAccount(): void {

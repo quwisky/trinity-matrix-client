@@ -63,6 +63,12 @@ export const DEVICE_CONFIRMATION_POLICY =
 /** How long navigation waits for a new device's status before letting the route through. */
 export const DEVICE_CONFIRMATION_SETTLE_MS = 10_000;
 
+/**
+ * Router `info` of the navigation a person starts with "Continue" on the stalled check: the
+ * settle time has passed on that screen, so the guard does not wait for it again.
+ */
+export const CONTINUE_WITHOUT_CHECK = 'continue-without-device-check';
+
 const NOT_REQUIRED: DeviceConfirmationGate = Object.freeze({
   kind: 'not-required',
 });

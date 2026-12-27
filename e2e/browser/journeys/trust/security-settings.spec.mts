@@ -83,6 +83,8 @@ test.describe('Security settings', () => {
     // setUp() navigates with a `returnTo` query param, so the URL is
     // `/encryption/setup?returnTo=…` — don't anchor the match to the path end.
     await page.waitForURL(/\/encryption\/setup(\?|$)/, { timeout: 20_000 });
+    // Settings closes, so the setup page is not left beneath it.
+    await expect(page.getByTestId('security-settings')).toHaveCount(0);
   });
 
   test('keeps verification nested in the narrow settings surface', async ({

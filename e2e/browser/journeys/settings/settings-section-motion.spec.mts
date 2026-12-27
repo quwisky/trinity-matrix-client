@@ -192,6 +192,7 @@ test.describe('Settings sections on a phone', () => {
     // Recovery setup is a page of its own: it takes the section's entry.
     await setUp.click();
     await page.waitForURL(/\/encryption\/setup/);
+    await expect(setUp).toHaveCount(0);
     expect(await historyIndex(page)).toBe(base + 1);
 
     // One Back lands where the sheet opened, with nothing of the sheet left to step through.

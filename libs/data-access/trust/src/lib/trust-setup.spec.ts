@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MatrixError } from 'matrix-js-sdk';
 import { type BootstrapCrossSigningOpts } from 'matrix-js-sdk/lib/crypto-api';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { TrustUnfinishedWorkService } from './trust-unfinished-work.service';
 import { setup, uiaError } from './trust.spec-harness';
 
 // PBKDF2 (WebCrypto subtle) isn't available in the test environment, so stub the
@@ -46,6 +47,40 @@ describe('setUp', () => {
     await expect(ssOpts.createSecretStorageKey()).resolves.toMatchObject({
       encodedPrivateKey: 'EsTShown',
     });
+  });
+
+  it('counts as unfinished work until it ends, even when nobody waits for it any more', async () => {
+    const { svc, crypto } = setup({
+      crossSigningReady: true,
+      secretStorageReady: true,
+      defaultKeyId: 'k',
+    });
+    const unfinished = TestBed.inject(TrustUnfinishedWorkService);
+    let finish!: () => void;
+    crypto.bootstrapSecretStorage.mockReturnValue(
+      new Promise<void>((resolve) => (finish = resolve)),
+    );
+
+    svc
+      .setUp(async () => 'pw')
+      .subscribe()
+      .unsubscribe();
+    await vi.waitFor(() =>
+      expect(crypto.bootstrapSecretStorage).toHaveBeenCalledOnce(),
+    );
+    expect(unfinished.pending()).toBe(true);
+
+    finish();
+    await vi.waitFor(() => expect(unfinished.pending()).toBe(false));
+  });
+
+  it('is no unfinished work once it has failed', async () => {
+    const { svc, client } = setup();
+    client.http.authedRequest.mockResolvedValue({ key: 'still-valid' });
+
+    await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
+
+    expect(TestBed.inject(TrustUnfinishedWorkService).pending()).toBe(false);
   });
 
   it('signs this device when an earlier try could not', async () => {

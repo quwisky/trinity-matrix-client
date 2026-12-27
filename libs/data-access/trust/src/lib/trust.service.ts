@@ -56,6 +56,7 @@ import {
 } from './setup-guards';
 import { TrustHealthService } from './trust-health.service';
 import { TrustDehydrationService } from './trust-dehydration';
+import { TrustUnfinishedWorkService } from './trust-unfinished-work.service';
 
 export type {
   TrustHealth,
@@ -99,6 +100,7 @@ export class TrustService {
   private readonly providerRecovery = inject(TRUST_PROVIDER_RECOVERY);
   private readonly healthRuntime = inject(TrustHealthService);
   private readonly dehydration = inject(TrustDehydrationService);
+  private readonly unfinishedWork = inject(TrustUnfinishedWorkService);
 
   /** Atomic Trust state; no caller can observe a status assembled across generations. */
   readonly health = this.healthRuntime.health;
@@ -156,7 +158,7 @@ export class TrustService {
   setUp(promptPassword: AccountPasswordPrompt): Observable<string> {
     return defer(() =>
       from(
-        (async (): Promise<string> => {
+        this.unfinishedWork.during(async (): Promise<string> => {
           // Captured once: the server read and the key generation below are both awaits,
           // and an account switch mid-flight must not retarget the UIA user id onto a
           // different account (or find no client at all, once the old one signed out).
@@ -263,7 +265,7 @@ export class TrustService {
           void this.dehydration.start(client, 'new-key');
           await this.healthRuntime.reconcile();
           return encodedRecoveryKey(recoveryKey);
-        })(),
+        }),
       ),
     ).pipe(recoverTrustOperation('setup'));
   }
@@ -305,15 +307,17 @@ export class TrustService {
       }
       const client = context.client;
       return from(
-        runRecoveryReset(
-          {
-            crypto: this.requireCrypto('reset-recovery', context.crypto),
-            client,
-            userId: accountId,
-            stillRequested,
-            refreshStatus: () => this.healthRuntime.reconcile(),
-          },
-          () => promptPassword(accountId),
+        this.unfinishedWork.during(() =>
+          runRecoveryReset(
+            {
+              crypto: this.requireCrypto('reset-recovery', context.crypto),
+              client,
+              userId: accountId,
+              stillRequested,
+              refreshStatus: () => this.healthRuntime.reconcile(),
+            },
+            () => promptPassword(accountId),
+          ),
         ),
       ).pipe(tap(() => void this.dehydration.start(client, 'new-key')));
     }).pipe(

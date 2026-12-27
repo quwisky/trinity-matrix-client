@@ -35,6 +35,7 @@ function view(partial: Partial<VerificationView>): VerificationView {
     incoming: false,
     emoji: null,
     sasConfirmed: false,
+    ownDevicesVerified: partial.stage === 'done' ? true : null,
     newSession: null,
     qrShowAvailable: false,
     qrScanAvailable: false,
@@ -1201,6 +1202,36 @@ describe('DeviceVerificationPage', () => {
         'PHONE can now read your encrypted messages.',
       );
     });
+
+    it.each([
+      ['the new device', null],
+      ['the device that accepted it', newSession],
+    ])(
+      'claims nothing on %s until both are verified',
+      async (_side, session) => {
+        const done = view({
+          stage: 'done',
+          newSession: session,
+          ownDevicesVerified: null,
+        });
+        const active = signal<VerificationView | null>(done);
+        const { container, fixture } = await renderPage(active);
+        const heading = (name: string) =>
+          within(container).getByRole('heading', { name });
+        expect(heading('Checking the result…')).toBeTruthy();
+
+        active.set({ ...done, ownDevicesVerified: false });
+        fixture.detectChanges();
+        expect(heading('Not verified yet')).toBeTruthy();
+        expect(container.textContent).not.toContain('✓');
+        expect(container.textContent).not.toContain('now trusted');
+        expect(container.textContent).not.toContain('can now read');
+
+        active.set({ ...done, ownDevicesVerified: true });
+        fixture.detectChanges();
+        expect(heading('Device verified')).toBeTruthy();
+      },
+    );
 
     it('keeps the new device’s own done copy', async () => {
       const { container } = await renderPage(signal(view({ stage: 'done' })));

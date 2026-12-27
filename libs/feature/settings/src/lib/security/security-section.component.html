@@ -72,6 +72,9 @@
         @if (status() === 'needs-verification' || setupElsewhere()) {
           <!-- Setup here would replace the identity the other device holds. -->
           {{ t('keyBackupOffElsewhere') }}
+        } @else if (status() === 'ready') {
+          <!-- Setup refuses an Account that already has a recovery key. -->
+          {{ t('keyBackupOffReady') }}
         } @else {
           {{ t('keyBackupOff') }}
         }

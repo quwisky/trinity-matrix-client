@@ -134,6 +134,8 @@ move Trinity to it, or close the first tab and the waiting tab starts by itself.
 is still sending gets up to five seconds to finish before Trinity moves; if it hasn't reached
 your server by then, its text goes back into the message box of its room or thread in the new
 tab, ready to send again. A file that was still uploading isn't sent, so attach it again.
+Trinity doesn't move while the first tab is setting up encryption or shows a new recovery key:
+save the key there, then choose **Try again**.
 
 The web app needs a secure connection: HTTPS, or `localhost`. Opened over plain HTTP on another
 address, it shows "Trinity needs a secure connection" and doesn't start.
@@ -396,6 +398,12 @@ as changed too, so verify them again or withdraw. If you didn't expect the chang
 person another way first.
 
 People you haven't verified still receive your messages on all their sessions.
+
+## Replace a lost recovery key {#lost-recovery-key}
+
+If you've lost your recovery key but still have a working device, open Settings › Security there
+and choose **I've lost my recovery key**. This resets your identity: you get a new recovery key,
+the message backup on your server is replaced, and your other devices must be verified again.
 
 ## Messages sent while you were signed out {#signed-out-messages}
 

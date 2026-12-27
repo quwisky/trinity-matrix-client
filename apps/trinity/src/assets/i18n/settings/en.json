@@ -443,6 +443,7 @@
     "keyBackupOn": "Your message keys are backed up to the server.",
     "keyBackupOffElsewhere": "Key backup is off. Set up recovery on the device where you first set up encryption.",
     "keyBackupOff": "Key backup is off — set up recovery to back up your message keys.",
+    "keyBackupOffReady": "Key backup is off, so your message keys aren’t saved on the server. Use Export room keys below to keep a copy.",
     "keyBackupUnavailable": "Current key-backup status is unavailable.",
     "noKeyring": "No keyring on this device",
     "noKeyringBody": "Trinity can’t use a keyring on this device, so your sign-in and encryption keys are stored unprotected on disk. Anyone who can read your files could use them to read your messages.",

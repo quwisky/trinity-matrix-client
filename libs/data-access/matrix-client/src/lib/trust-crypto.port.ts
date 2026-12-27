@@ -51,6 +51,7 @@ export type TrustMatrixClient = Pick<
   | 'getDeviceId'
   | 'getDevices'
   | 'getUserId'
+  | 'isUserIgnored'
   | 'off'
   | 'on'
   | 'setDeviceDetails'

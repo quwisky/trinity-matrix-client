@@ -5,6 +5,7 @@ import { fireEvent, render, screen } from '@trinity/testing';
 import {
   TrustOperationError,
   TrustService,
+  TrustUnfinishedWorkService,
   type TrustRecovery,
 } from '@trinity/data-access/trust';
 import { TrnAlertService } from '@trinity/components/overlay';
@@ -104,6 +105,27 @@ describe('EncryptionSetupPage', () => {
     expect(prompt.mock.calls[0][0].message).toBe(
       'Enter the password for @alice:example.org to set up encryption.',
     );
+  });
+
+  it('is unfinished work from showing the key until it is confirmed as saved', async () => {
+    const { fixture, crypto } = await setup();
+    const unfinished = TestBed.inject(TrustUnfinishedWorkService);
+    expect(unfinished.pending()).toBe(false);
+
+    showKey(fixture, crypto);
+    expect(unfinished.pending()).toBe(true);
+
+    fixture.componentInstance.finish();
+    expect(unfinished.pending()).toBe(false);
+  });
+
+  it('is no unfinished work once the page is gone', async () => {
+    const { fixture, crypto } = await setup();
+    showKey(fixture, crypto);
+
+    fixture.destroy();
+
+    expect(TestBed.inject(TrustUnfinishedWorkService).pending()).toBe(false);
   });
 
   describe('when another account becomes active', () => {

@@ -38,6 +38,13 @@ import {
   TrustOperationError,
   recoverTrustOperation,
 } from './trust-operation-error';
+import {
+  TrustVerificationRequestsService,
+  isFromIgnoredUser,
+  awaitsAnswer,
+} from './trust-verification-requests.service';
+import { readThisDeviceVerified } from './trust-snapshot';
+import { withTimeout } from './with-timeout';
 
 /** UI-facing stage of the active verification (maps the SDK's numeric phase). */
 export type VerificationStage =
@@ -103,6 +110,12 @@ export interface VerificationView {
   qrShowAvailable: boolean;
   /** The other device can show a code for this one to scan. */
   qrScanAvailable: boolean;
+  /**
+   * Once a verification between the user's own devices is done: whether the Account has
+   * signed both of them. The SDK reports `done` even when no signature could be made, so the
+   * UI must not call a device verified on the stage alone. `null` until it has been read.
+   */
+  ownDevicesVerified: boolean | null;
   /** The `crypto` key of why a cancelled verification stopped. */
   cancelReasonKey: `crypto.verify.stopped.${string}` | null;
 }
@@ -125,15 +138,22 @@ export class TrustVerificationService {
   private readonly cryptoPort = inject(TrustCryptoPort);
   private readonly health = inject(TrustHealthService);
   private readonly devices = inject(TrustDevicesService);
+  private readonly requests = inject(TrustVerificationRequestsService);
   private readonly stopStartup = new Subject<void>();
   private request: VerificationRequest | null = null;
   private verifier: Verifier | null = null;
   private sas: ShowSasCallbacks | null = null;
   private qrReciprocate: ShowQrCodeCallbacks | null = null;
-  /** Presentation state only; sensitive QR bytes are emitted once and never retained. */
   private qrShown = false;
+  /**
+   * The code for this request, kept only until a method starts: asking the SDK for a second
+   * one cancels the verification on both devices. It is sensitive, so it never leaves here
+   * except through {@link showQr}.
+   */
+  private qrPayload: Uint8ClampedArray | null = null;
   private qrScanStarted = false;
   private sasConfirmed = false;
+  private ownDevicesVerified: boolean | null = null;
   private newSession: NewSessionDetails | null = null;
   /** The `/devices` lookup that fills in the current request's details. */
   private lookup: Subscription | null = null;
@@ -147,10 +167,11 @@ export class TrustVerificationService {
   readonly active = this._active.asReadonly();
 
   private readonly onIncoming = (request: VerificationRequest): void => {
-    // One verification at a time (MVP): ignore new requests while one is live.
+    // One verification at a time: a later request waits until this one is dismissed.
     if (this.request && !this.isTerminal(this.request)) {
       return;
     }
+    if (isFromIgnoredUser(this.cryptoPort.active().client, request)) return;
     this.adopt(request);
   };
 
@@ -161,6 +182,7 @@ export class TrustVerificationService {
     }
     if (req.phase !== VerificationPhase.Ready) {
       this.qrShown = false;
+      this.qrPayload = null;
     }
     // Once in flight, attach to the verifier (created by us or the other device)
     // and drive the SAS exchange.
@@ -174,8 +196,19 @@ export class TrustVerificationService {
     // The signing keys reach a newly verified device around now, with no event of their own.
     if (req.phase === VerificationPhase.Done && req.isSelfVerification) {
       void this.health.reconcile();
+      void this.confirmOwnDevices(req);
     }
     this.recompute();
+  };
+
+  /** The other device's signature can arrive after its side of the verification is done. */
+  private readonly onSignaturesChanged = (): void => {
+    const request = this.request;
+    if (!request) return;
+    // Only good news: until the keys are read again, a missing signature says nothing.
+    void this.areOwnDevicesVerified(request).then((verified) => {
+      if (verified) this.publishOwnDevicesVerified(request, true);
+    });
   };
 
   private readonly onShowSas = (sas: ShowSasCallbacks): void => {
@@ -216,28 +249,38 @@ export class TrustVerificationService {
   });
 
   /**
-   * The one event is bound by hand because it carries the incoming request, which a no-arg
-   * listener could not read, so there is no coalescing to configure. An incoming
-   * verification is human-initiated, so bursts are not a concern.
+   * The request event is bound by hand because it carries the incoming request, which a
+   * no-arg listener could not read. The signature events must not trigger a rebuild, which
+   * looks for a request to adopt.
    */
   private readonly projection = this.cryptoPort.project({
     id: 'crypto.verification-requests',
-    bind: (client) =>
-      client.on(CryptoEvent.VerificationRequestReceived, this.onIncoming),
-    unbind: (client) =>
-      client.off(CryptoEvent.VerificationRequestReceived, this.onIncoming),
+    bind: (client) => {
+      client.on(CryptoEvent.VerificationRequestReceived, this.onIncoming);
+      client.on(CryptoEvent.DevicesUpdated, this.onSignaturesChanged);
+      client.on(CryptoEvent.UserTrustStatusChanged, this.onSignaturesChanged);
+    },
+    unbind: (client) => {
+      client.off(CryptoEvent.VerificationRequestReceived, this.onIncoming);
+      client.off(CryptoEvent.DevicesUpdated, this.onSignaturesChanged);
+      client.off(CryptoEvent.UserTrustStatusChanged, this.onSignaturesChanged);
+    },
     // Adopt a request that predates the listener (e.g. started on another device during
-    // a reload). Runs on connect only, since nothing above schedules a rebuild.
+    // a reload, or received while another Account was on screen). Runs on connect and on a retry, which must not replace a live request.
     rebuild: (client) => {
-      const inProgress = this.inProgressRequest(client);
+      if (this.request && !this.isTerminal(this.request)) {
+        return;
+      }
+      const inProgress =
+        this.requests.unanswered(client.getUserId() ?? '') ??
+        this.inProgressRequest(client);
       if (inProgress) {
         this.adopt(inProgress);
       }
     },
     reset: () => {
       this.stopStartup.next();
-      this.clearRequest();
-      this._active.set(null);
+      this.abandonRequest();
     },
   });
 
@@ -248,8 +291,7 @@ export class TrustVerificationService {
         this.stopStartup.next();
         // A locally-started verification can exist before the projection attaches, so the
         // projection reset is not sufficient on its own.
-        this.clearRequest();
-        this._active.set(null);
+        this.abandonRequest();
       }),
     );
   }
@@ -270,6 +312,15 @@ export class TrustVerificationService {
         (async (): Promise<void> => {
           const { client, crypto: active } = this.cryptoPort.active();
           const crypto = this.requireCrypto(active);
+          if (deviceId) {
+            await this.requireDeviceSigningKey(
+              client,
+              crypto,
+              deviceId,
+              'start-verification',
+            );
+            this.requireCurrentCrypto(client, crypto);
+          }
           const request = await (deviceId
             ? crypto.requestDeviceVerification(
                 client.getUserId() ?? '',
@@ -348,20 +399,24 @@ export class TrustVerificationService {
       from(
         (async (): Promise<void> => {
           const request = this.requireRequest();
-          if (!request.isSelfVerification) {
-            await this.requireUserSigningKey(
-              this.requireCrypto(),
-              'accept-verification',
-            );
-            if (request !== this.request) {
-              throw new TrustOperationError(
+          const { client, crypto: active } = this.cryptoPort.active();
+          const crypto = this.requireCrypto(active);
+          await (request.isSelfVerification
+            ? this.requireDeviceSigningKey(
+                client,
+                crypto,
+                request.otherDeviceId,
                 'accept-verification',
-                'stale-state',
-                'retry',
-                'The verification request changed. Try again.',
-                'trust.verificationChanged',
-              );
-            }
+              )
+            : this.requireUserSigningKey(crypto, 'accept-verification'));
+          if (request !== this.request) {
+            throw new TrustOperationError(
+              'accept-verification',
+              'stale-state',
+              'retry',
+              'The verification request changed. Try again.',
+              'trust.verificationChanged',
+            );
           }
           await request.accept();
         })(),
@@ -396,7 +451,7 @@ export class TrustVerificationService {
       from(
         (async (): Promise<Uint8ClampedArray> => {
           const request = this.requireSelfRequest();
-          const data = await request.generateQRCode();
+          const data = this.qrPayload ?? (await request.generateQRCode());
           if (!data?.length) {
             throw new TrustOperationError(
               'show-qr',
@@ -418,6 +473,7 @@ export class TrustVerificationService {
               'trust.verificationChanged',
             );
           }
+          this.qrPayload = data;
           this.qrShown = true;
           this.recompute();
           return data.slice();
@@ -536,8 +592,31 @@ export class TrustVerificationService {
     ).pipe(recoverTrustOperation('cancel-verification'));
   }
 
-  /** Clear a finished/cancelled verification so its UI can close. */
+  /**
+   * Clear a finished/cancelled verification so its UI can close, and take up the next request
+   * that arrived meanwhile.
+   */
   dismiss(): void {
+    const ended = this.request;
+    this.clearRequest();
+    const next = this.requests.unanswered(
+      this.cryptoPort.activeAccountId() ?? '',
+      ended,
+    );
+    if (next) this.adopt(next);
+    else this._active.set(null);
+  }
+
+  /**
+   * Drop the request because its Account is leaving the screen. The verification cannot be
+   * picked up again, so the other side is told; a request nobody answered yet still can be.
+   */
+  private abandonRequest(): void {
+    const request = this.request;
+    if (request && !awaitsAnswer(request)) {
+      // An unsent cancel leaves the request to time out on the other side.
+      this.cancel().subscribe({ error: () => undefined });
+    }
     this.clearRequest();
     this._active.set(null);
   }
@@ -697,12 +776,75 @@ export class TrustVerificationService {
     this.sas = null;
     this.qrReciprocate = null;
     this.qrShown = false;
+    this.qrPayload = null;
     this.qrScanStarted = false;
     this.sasConfirmed = false;
+    this.ownDevicesVerified = null;
     this.newSession = null;
     this.lookup?.unsubscribe();
     this.lookup = null;
     this.awaitingTrustState = null;
+  }
+
+  private async confirmOwnDevices(request: VerificationRequest): Promise<void> {
+    // A signature sent just now shows only once the keys are read again.
+    const { crypto } = this.cryptoPort.active();
+    if (crypto) {
+      await withTimeout(crypto.userHasCrossSigningKeys(undefined, true)).catch(
+        () => undefined,
+      );
+    }
+    this.publishOwnDevicesVerified(
+      request,
+      await this.areOwnDevicesVerified(request),
+    );
+  }
+
+  private async areOwnDevicesVerified(
+    request: VerificationRequest,
+  ): Promise<boolean> {
+    if (
+      request !== this.request ||
+      !request.isSelfVerification ||
+      request.phase !== VerificationPhase.Done
+    ) {
+      return false;
+    }
+    const { client, crypto } = this.cryptoPort.active();
+    return (
+      !!crypto &&
+      (await Promise.all([
+        readThisDeviceVerified(client, crypto),
+        this.isDeviceVerified(client, crypto, request.otherDeviceId),
+      ]).then(
+        (devices) => devices.every(Boolean),
+        () => false,
+      ))
+    );
+  }
+
+  private publishOwnDevicesVerified(
+    request: VerificationRequest,
+    verified: boolean,
+  ): void {
+    // Once confirmed it stays so: an older read can still answer after a newer one.
+    if (request === this.request && !this.ownDevicesVerified) {
+      this.ownDevicesVerified = verified;
+      this.recompute();
+    }
+  }
+
+  private async isDeviceVerified(
+    client: TrustMatrixClient,
+    crypto: TrustCryptoApi,
+    deviceId: string | undefined,
+  ): Promise<boolean> {
+    const userId = client.getUserId();
+    const status =
+      userId && deviceId
+        ? await crypto.getDeviceVerificationStatus(userId, deviceId)
+        : null;
+    return status?.crossSigningVerified ?? false;
   }
 
   private setSasConfirmed(confirmed: boolean): void {
@@ -726,6 +868,7 @@ export class TrustVerificationService {
       emoji:
         this.sas?.sas.emoji?.map(([glyph, name]) => ({ glyph, name })) ?? null,
       sasConfirmed: this.sasConfirmed,
+      ownDevicesVerified: this.ownDevicesVerified,
       newSession: this.newSession,
       qrShowAvailable: this.qrMethodAvailable(req, QR_SCAN_METHOD),
       qrScanAvailable: this.qrMethodAvailable(req, QR_SHOW_METHOD),
@@ -788,7 +931,18 @@ export class TrustVerificationService {
     if (!crypto || !userId) {
       return null;
     }
-    return crypto.getVerificationRequestsToDeviceInProgress(userId)[0] ?? null;
+    for (const request of crypto.getVerificationRequestsToDeviceInProgress(
+      userId,
+    )) {
+      try {
+        if (!this.isTerminal(request)) return request;
+      } catch {
+        // The SDK cannot read the phase of a request whose method was already chosen
+        // through an earlier copy of it. It cannot be continued, only ended.
+        void request.cancel().catch(() => undefined);
+      }
+    }
+    return null;
   }
 
   private requireCurrentCrypto(
@@ -842,6 +996,36 @@ export class TrustVerificationService {
         'trust.cannotVerifyOthers',
       );
     }
+  }
+
+  /**
+   * Verifying an unverified device from a verified one ends by signing it with the private
+   * self-signing key. Without that key both sides would finish and nothing would be signed.
+   * An unverified device needs no key here: the other one signs it. A verified device can
+   * still answer another verified one, which is how it receives missing keys.
+   */
+  private async requireDeviceSigningKey(
+    client: TrustMatrixClient,
+    crypto: TrustCryptoApi,
+    otherDeviceId: string | undefined,
+    operation: 'start-verification' | 'accept-verification',
+  ): Promise<void> {
+    const { privateKeysCachedLocally: held } =
+      await crypto.getCrossSigningStatus();
+    if (
+      held.selfSigningKey ||
+      !(await readThisDeviceVerified(client, crypto)) ||
+      (await this.isDeviceVerified(client, crypto, otherDeviceId))
+    ) {
+      return;
+    }
+    throw new TrustOperationError(
+      operation,
+      'not-ready',
+      'none',
+      'This device doesn’t hold the keys to verify another device. Use your recovery key on the other device, or verify it with the device where you set up encryption.',
+      'trust.cannotVerifyDevices',
+    );
   }
 
   private requireRequest(): VerificationRequest {

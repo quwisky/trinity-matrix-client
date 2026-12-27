@@ -10,7 +10,7 @@ import {
   throwError,
   defer,
 } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CryptoEvent,
   VerificationPhase,
@@ -18,9 +18,11 @@ import {
   VerifierEvent,
 } from 'matrix-js-sdk/lib/crypto-api';
 import { TrustVerificationService } from './trust-verification.service';
+import { TrustVerificationRequestsService } from './trust-verification-requests.service';
 import { TrustDevicesService, type DeviceInfo } from './trust-devices.service';
 import { TrustHealthService } from './trust-health.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { ProjectionRuntime } from '@trinity/runtime/projection';
 import { fakeEmitter } from '@trinity/testing';
 
 function fakeSas(
@@ -89,6 +91,8 @@ function fakeRequest(
     ...e,
     phase: opts.phase ?? VerificationPhase.Requested,
     initiatedByMe: opts.initiatedByMe ?? false,
+    accepting: false,
+    declining: false,
     isSelfVerification: opts.isSelfVerification ?? true,
     otherUserId: opts.otherUserId ?? '@me:hs',
     otherDeviceId: opts.otherDeviceId ?? 'OTHER',
@@ -126,14 +130,24 @@ function setup(
     devices?: Observable<DeviceInfo[]>;
     /** Whether this device holds the private user-signing key. */
     userSigningKey?: boolean;
+    /** Whether this device holds the private self-signing key. */
+    selfSigningKey?: boolean;
+    /** Own devices the account has signed; tests may add to it later. */
+    signedDevices?: Set<string>;
   } = {},
 ) {
   const crypto = {
     getCrossSigningStatus: vi.fn(async () => ({
       privateKeysCachedLocally: {
         userSigningKey: opts.userSigningKey ?? true,
+        selfSigningKey: opts.selfSigningKey ?? true,
       },
     })),
+    getDeviceVerificationStatus: vi.fn(
+      async (_userId: string, deviceId: string) => ({
+        crossSigningVerified: opts.signedDevices?.has(deviceId) ?? false,
+      }),
+    ),
     userHasCrossSigningKeys: vi.fn().mockResolvedValue(true),
     requestOwnUserVerification: vi.fn(),
     requestDeviceVerification: vi.fn(),
@@ -146,6 +160,8 @@ function setup(
     ...fakeEmitter(),
     getCrypto: () => crypto,
     getUserId: () => '@me:hs',
+    isUserIgnored: (id: string) => id === '@ignored:hs',
+    getDeviceId: () => 'THIS',
   };
 
   // The MatrixClient itself is a matrix-js-sdk object we must never build for real,
@@ -226,6 +242,23 @@ describe('TrustVerificationService', () => {
     );
 
     expect(svc.active()?.otherDeviceId).toBe('A'); // first one kept
+  });
+
+  it('does not present a request from someone the account ignores', () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+
+    client.emit(
+      CryptoEvent.VerificationRequestReceived,
+      fakeRequest({ otherUserId: '@ignored:hs', isSelfVerification: false }),
+    );
+    expect(svc.active()).toBeNull();
+
+    client.emit(
+      CryptoEvent.VerificationRequestReceived,
+      fakeRequest({ otherUserId: '@ignored:hs', isSelfVerification: true }),
+    );
+    expect(svc.active()?.isSelfVerification).toBe(true);
   });
 
   it('starts a cross-user verification over a DM and adopts it', async () => {
@@ -478,7 +511,12 @@ describe('TrustVerificationService', () => {
     crypto.getCrossSigningStatus.mockReturnValue(
       new Promise((resolve) => {
         answer = () =>
-          resolve({ privateKeysCachedLocally: { userSigningKey: true } });
+          resolve({
+            privateKeysCachedLocally: {
+              userSigningKey: true,
+              selfSigningKey: true,
+            },
+          });
       }),
     );
     const directRoom = new Subject<string>();
@@ -510,7 +548,12 @@ describe('TrustVerificationService', () => {
     crypto.getCrossSigningStatus.mockReturnValue(
       new Promise((resolve) => {
         answer = () =>
-          resolve({ privateKeysCachedLocally: { userSigningKey: true } });
+          resolve({
+            privateKeysCachedLocally: {
+              userSigningKey: true,
+              selfSigningKey: true,
+            },
+          });
       }),
     );
     const outcome = firstValueFrom(svc.accept()).catch(
@@ -737,6 +780,26 @@ describe('TrustVerificationService', () => {
     expect(emitted).toEqual(payload);
     expect(emitted).not.toBe(payload);
     expect(svc.active()).not.toHaveProperty('qrCodeData');
+  });
+
+  it('shows the same QR code again after going back to the method chooser', async () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({
+      phase: VerificationPhase.Ready,
+      supportedMethods: ['m.qr_code.scan.v1'],
+    });
+    req.generateQRCode.mockResolvedValue(new Uint8ClampedArray([1, 2, 3]));
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+    await firstValueFrom(svc.showQr());
+    svc.hideQr();
+    await expect(firstValueFrom(svc.showQr())).resolves.toEqual(
+      new Uint8ClampedArray([1, 2, 3]),
+    );
+
+    expect(req.generateQRCode).toHaveBeenCalledOnce();
+    expect(svc.active()?.stage).toBe('qr-shown');
   });
 
   it('drops the sensitive QR payload once a verification method starts', async () => {
@@ -1105,6 +1168,285 @@ describe('TrustVerificationService', () => {
       }),
     );
     expect(svc.active()?.otherUserId).toBe('@new:hs');
+  });
+
+  describe('once a verification between the user’s own devices is done', () => {
+    async function finish(signedDevices: Set<string>) {
+      const result = setup({ signedDevices });
+      result.svc.runProjection().subscribe();
+      const req = fakeRequest({ otherDeviceId: 'PHONE' });
+      result.client.emit(CryptoEvent.VerificationRequestReceived, req);
+      req.setPhase(VerificationPhase.Done);
+      expect(result.svc.active()?.ownDevicesVerified).toBeNull();
+      await vi.waitFor(() =>
+        expect(result.svc.active()?.ownDevicesVerified).not.toBeNull(),
+      );
+      return result;
+    }
+
+    it('confirms it when the account has signed both devices', async () => {
+      const { svc, crypto } = await finish(new Set(['THIS', 'PHONE']));
+
+      expect(svc.active()?.ownDevicesVerified).toBe(true);
+      // A signature sent just now is seen only after the keys are read again.
+      expect(crypto.userHasCrossSigningKeys).toHaveBeenCalledWith(
+        undefined,
+        true,
+      );
+    });
+
+    it.each([['THIS'], ['PHONE']])(
+      'does not confirm it while only %s is signed, until the other one is',
+      async (signed) => {
+        const signedDevices = new Set([signed]);
+        const { svc, client } = await finish(signedDevices);
+        expect(svc.active()?.ownDevicesVerified).toBe(false);
+
+        signedDevices.add('THIS').add('PHONE');
+        client.emit(CryptoEvent.DevicesUpdated, ['@me:hs']);
+
+        await vi.waitFor(() =>
+          expect(svc.active()?.ownDevicesVerified).toBe(true),
+        );
+      },
+    );
+
+    it('says nothing until the keys are read again, whatever changes meanwhile', async () => {
+      const signedDevices = new Set<string>();
+      const { svc, client, crypto } = setup({ signedDevices });
+      svc.runProjection().subscribe();
+      let answer!: (has: boolean) => void;
+      crypto.userHasCrossSigningKeys.mockReturnValue(
+        new Promise<boolean>((resolve) => (answer = resolve)),
+      );
+      const req = fakeRequest({ otherDeviceId: 'PHONE' });
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+      req.setPhase(VerificationPhase.Done);
+
+      client.emit(CryptoEvent.DevicesUpdated, ['@me:hs']);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(crypto.getDeviceVerificationStatus).toHaveBeenCalled();
+      expect(svc.active()?.ownDevicesVerified).toBeNull();
+
+      signedDevices.add('THIS').add('PHONE');
+      answer(true);
+      await vi.waitFor(() =>
+        expect(svc.active()?.ownDevicesVerified).toBe(true),
+      );
+    });
+
+    it('does not confirm it when the devices cannot be read', async () => {
+      const { svc, client, crypto } = setup();
+      svc.runProjection().subscribe();
+      crypto.getDeviceVerificationStatus.mockRejectedValue(new Error('store'));
+      const req = fakeRequest();
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+      req.setPhase(VerificationPhase.Done);
+
+      await vi.waitFor(() =>
+        expect(svc.active()?.ownDevicesVerified).toBe(false),
+      );
+    });
+  });
+
+  describe('on a verified device without the key that signs devices', () => {
+    const options = { selfSigningKey: false, userSigningKey: false };
+
+    it('refuses to verify a device that is not verified', async () => {
+      const { svc, client, crypto } = setup({
+        ...options,
+        signedDevices: new Set(['THIS']),
+      });
+      svc.runProjection().subscribe();
+      const req = fakeRequest({ otherDeviceId: 'PHONE' });
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+      await expect(firstValueFrom(svc.accept())).rejects.toMatchObject({
+        operation: 'accept-verification',
+        kind: 'not-ready',
+        messageKey: 'trust.cannotVerifyDevices',
+      });
+      expect(req.accept).not.toHaveBeenCalled();
+      await expect(
+        firstValueFrom(svc.startSelfVerification('PHONE')),
+      ).rejects.toMatchObject({ messageKey: 'trust.cannotVerifyDevices' });
+      expect(crypto.requestDeviceVerification).not.toHaveBeenCalled();
+    });
+
+    it('still answers a verified device, which can send it the keys', async () => {
+      const { svc, client } = setup({
+        ...options,
+        signedDevices: new Set(['THIS', 'PHONE']),
+      });
+      svc.runProjection().subscribe();
+      const req = fakeRequest({ otherDeviceId: 'PHONE' });
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+      await firstValueFrom(svc.accept());
+
+      expect(req.accept).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('when the active account changes', () => {
+    function switchAccount(matrix: MatrixClientService): void {
+      ngMocks.stubMember(matrix, 'instance', {
+        ...fakeEmitter(),
+        getCrypto: () => ({
+          getVerificationRequestsToDeviceInProgress: vi.fn(() => []),
+        }),
+        getUserId: () => '@b:hs',
+      } as unknown as MatrixClient);
+      activeUserId.set('@b:hs');
+      TestBed.inject(ApplicationRef).tick();
+    }
+
+    beforeEach(() => activeUserId.set('@a:hs'));
+    afterEach(() => activeUserId.set(null));
+
+    it('tells the other device that a verification under way has stopped', () => {
+      const { svc, client, matrix } = setup();
+      svc.runProjection().subscribe();
+      TestBed.inject(ApplicationRef).tick();
+      const verifier = fakeVerifier();
+      const req = fakeRequest();
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+      req.attachVerifier(verifier);
+      req.setPhase(VerificationPhase.Started);
+
+      switchAccount(matrix);
+
+      expect(verifier.cancel).toHaveBeenCalledOnce();
+      expect(req.cancel).toHaveBeenCalledOnce();
+      expect(svc.active()).toBeNull();
+    });
+
+    it('tells the other device while the acceptance is still being sent', () => {
+      const { svc, client, matrix } = setup();
+      svc.runProjection().subscribe();
+      TestBed.inject(ApplicationRef).tick();
+      const req = fakeRequest();
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+      // The SDK keeps the phase at Requested until the acceptance has been sent.
+      req.accepting = true;
+
+      switchAccount(matrix);
+
+      expect(req.cancel).toHaveBeenCalledOnce();
+      expect(svc.active()).toBeNull();
+    });
+
+    it('does not answer a request the user has not answered', () => {
+      const { svc, client, matrix } = setup();
+      svc.runProjection().subscribe();
+      TestBed.inject(ApplicationRef).tick();
+      const req = fakeRequest();
+      client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+      switchAccount(matrix);
+
+      expect(req.cancel).not.toHaveBeenCalled();
+      expect(svc.active()).toBeNull();
+    });
+  });
+
+  describe('when the request on screen is dismissed', () => {
+    beforeEach(() => activeUserId.set('@me:hs'));
+    afterEach(() => activeUserId.set(null));
+
+    it('presents the next unanswered one', () => {
+      const { svc, client } = setup();
+      let held: ReturnType<typeof fakeRequest> | null = null;
+      const unanswered = vi.fn((accountId: string) =>
+        accountId === '@me:hs' ? (held as never) : null,
+      );
+      ngMocks.stubMember(
+        TestBed.inject(TrustVerificationRequestsService),
+        'unanswered',
+        unanswered,
+      );
+      svc.runProjection().subscribe();
+      const bobs = fakeRequest({
+        otherUserId: '@bob:hs',
+        isSelfVerification: false,
+      });
+      client.emit(CryptoEvent.VerificationRequestReceived, bobs);
+      held = fakeRequest({ otherDeviceId: 'PHONE' });
+      client.emit(CryptoEvent.VerificationRequestReceived, held);
+      expect(svc.active()?.otherUserId).toBe('@bob:hs');
+
+      svc.dismiss();
+
+      expect(svc.active()).toMatchObject({
+        stage: 'requested',
+        otherDeviceId: 'PHONE',
+      });
+      expect(unanswered).toHaveBeenLastCalledWith('@me:hs', bobs);
+    });
+  });
+
+  it('presents a request the account received before it came on screen', () => {
+    const req = fakeRequest({
+      otherUserId: '@bob:hs',
+      isSelfVerification: false,
+    });
+    const { svc } = setup();
+    ngMocks.stubMember(
+      TestBed.inject(TrustVerificationRequestsService),
+      'unanswered',
+      (accountId: string) => (accountId === '@me:hs' ? (req as never) : null),
+    );
+
+    svc.runProjection().subscribe();
+
+    expect(svc.active()).toMatchObject({
+      stage: 'requested',
+      otherUserId: '@bob:hs',
+      incoming: true,
+    });
+  });
+
+  it('cancels a request it can no longer continue, and still takes the next one', async () => {
+    const unreadable = fakeRequest();
+    Object.defineProperty(unreadable, 'phase', {
+      get: () => {
+        throw new Error('no verifier');
+      },
+    });
+    const { svc, client } = setup({ inProgress: unreadable });
+    const failed = vi.fn();
+    svc.runProjection().subscribe({ error: failed });
+
+    await expect(
+      firstValueFrom(
+        TestBed.inject(ProjectionRuntime).waitFor({ kind: 'active-account' }),
+      ),
+    ).resolves.toBeDefined();
+    expect(failed).not.toHaveBeenCalled();
+    expect(unreadable.cancel).toHaveBeenCalledOnce();
+    expect(svc.active()).toBeNull();
+
+    client.emit(
+      CryptoEvent.VerificationRequestReceived,
+      fakeRequest({ otherDeviceId: 'PHONE' }),
+    );
+    expect(svc.active()?.otherDeviceId).toBe('PHONE');
+  });
+
+  it('keeps the verification under way when its projection is retried', async () => {
+    const { svc, client, crypto } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ phase: VerificationPhase.Ready });
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+    const before = svc.active()?.requestId;
+    crypto.getVerificationRequestsToDeviceInProgress.mockReturnValue([
+      fakeRequest({ phase: VerificationPhase.Ready }),
+    ]);
+
+    svc.retryProjection();
+    await Promise.resolve();
+
+    expect(svc.active()?.requestId).toBe(before);
   });
 
   describe('a request from another of the user’s own sessions', () => {

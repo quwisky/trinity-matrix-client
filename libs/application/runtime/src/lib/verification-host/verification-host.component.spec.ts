@@ -33,6 +33,7 @@ function incoming(): VerificationView {
     incoming: true,
     emoji: null,
     sasConfirmed: false,
+    ownDevicesVerified: null,
     newSession: null,
     qrShowAvailable: false,
     qrScanAvailable: false,
@@ -74,6 +75,7 @@ async function setup(
     gate: fixture.debugElement.injector.get(AppLockDialogGate),
     open,
     close,
+    closed,
   };
 }
 
@@ -131,6 +133,22 @@ describe('VerificationHostComponent', () => {
     fixture.detectChanges();
 
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('opens again for the next request once the dialog of the last one has closed', async () => {
+    const { fixture, active, open, closed } = await setup();
+    active.set(incoming());
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+
+    // The page dismisses the first request, which brings up the next, and then closes.
+    active.set({ ...incoming(), requestId: 2 });
+    fixture.detectChanges();
+    expect(open).toHaveBeenCalledOnce();
+    closed.next();
+    fixture.detectChanges();
+
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
   });
 
   describe('while App lock covers the app', () => {

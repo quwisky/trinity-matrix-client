@@ -41,6 +41,7 @@
     },
     "heading": "Add meg a helyreállítási kulcsod",
     "leadVerified": "Ezt az eszközt egy másik eszköz ellenőrizte, ezért nincs meg rajta minden kulcs. A lekérésükhöz add meg egyszer a helyreállítási kulcsod.",
+    "leadHasKeys": "Ezen az eszközön már megvannak a kulcsaid. Ha elvesztetted a helyreállítási kulcsodat, állítsd alaphelyzetbe a személyazonosságodat, hogy újat kapj.",
     "leadUntrusted": "Ez az eszköz még nem megbízható. Add meg a titkosítás beállításakor elmentett helyreállítási kulcsot, hogy itt is feloldd a titkosított üzeneteidet.",
     "keyLabel": "Helyreállítási kulcs",
     "keyHint": "Illeszd be a beállításkor elmentett kulcsot. A szóközök nem számítanak.",
@@ -197,6 +198,9 @@
     },
     "done": {
       "deviceVerified": "Eszköz ellenőrizve",
+      "checking": "Az eredmény ellenőrzése…",
+      "notVerified": "Még nincs ellenőrizve",
+      "notVerifiedLead": "Az összehasonlítás sikerült, de a Trinity nem tudja megerősíteni, hogy mindkét eszközöd ellenőrizve van. Ez eltarthat egy pillanatig. Ha nem változik, használd a helyreállítási kulcsod a nem ellenőrzött eszközön, vagy nyisd meg ott a biztonsági beállításokat.",
       "userVerified": "Felhasználó ellenőrizve",
       "emojiMatched": "Az emodzsik egyeztek",
       "verifiedUser": "Ellenőrizted ezt a felhasználót: {userId}. Figyelmeztetést kapsz, ha megváltozik a személyazonossága.",

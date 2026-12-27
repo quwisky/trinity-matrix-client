@@ -6,6 +6,7 @@ import { MockProvider } from 'ng-mocks';
 import { NEVER, Subject, of, throwError, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  CONTINUE_WITHOUT_CHECK,
   DEVICE_CONFIRMATION_SETTLE_MS,
   TrustDeviceConfirmationService,
   type DeviceConfirmationGate,
@@ -413,7 +414,10 @@ describe('DeviceConfirmationPage', () => {
 
     byTestId(container, 'device-confirmation-continue')!.click();
 
-    expect(navigateByUrl).toHaveBeenCalledWith('/rooms', { replaceUrl: true });
+    expect(navigateByUrl).toHaveBeenCalledWith('/rooms', {
+      replaceUrl: true,
+      info: CONTINUE_WITHOUT_CHECK,
+    });
   });
 
   it('removes the account from the stalled check too', async () => {

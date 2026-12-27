@@ -64,6 +64,7 @@ import { CallRingComponent } from './call-ring/call-ring.component';
 import { SessionLockNoticeComponent } from './session-lock-notice/session-lock-notice.component';
 import { sessionLockNotice } from './session-lock-notice/session-lock-notice.model';
 import type { SystemStatusComponent } from './system-status/system-status.component';
+import { WaitingVerificationPresenter } from '../verification-host/waiting-verification.presenter';
 import { TitleBarComponent } from './title-bar/title-bar.component';
 import { TrinityApplicationSessionAdapter } from '../composition/trinity-application-session.adapter';
 import { AppLockLifecycleBinding } from '../composition/app-lock-lifecycle.binding';
@@ -124,6 +125,7 @@ export class ApplicationRootComponent {
   );
 
   readonly status = inject(CapabilityStatusService);
+  protected readonly waitingVerification = inject(WaitingVerificationPresenter);
   readonly state = this.runtime.state;
   readonly booting = computed(() => {
     const phase = this.state().phase;

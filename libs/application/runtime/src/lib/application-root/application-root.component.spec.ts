@@ -11,6 +11,7 @@ import {
   WORKSPACE_SYSTEM_STATUS,
   WorkspaceBackService,
   WorkspaceNavigationService,
+  type WorkspaceNavigationOutcome,
 } from '@trinity/application/workspace';
 import { provideTrnIcons } from '@trinity/components/foundations';
 import { provideRouter, Router, type Routes } from '@angular/router';
@@ -25,6 +26,8 @@ import { CallService, type ActiveCall } from '@trinity/data-access/calls';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import {
   TrustService,
+  TrustVerificationRequestsService,
+  type WaitingVerification,
   TrustVerificationService,
   type TrustStatus,
 } from '@trinity/data-access/trust';
@@ -49,7 +52,7 @@ import {
   within,
 } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { EMPTY, NEVER, Observable, firstValueFrom, of } from 'rxjs';
+import { EMPTY, NEVER, Observable, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
   ApplicationRecoveryOutcome,
@@ -167,6 +170,7 @@ describe('ApplicationRootComponent', () => {
     const prompt = vi.fn(() => of<string | null>(null));
     const confirm = vi.fn((_options: object) => of<boolean>(true));
     const showToast = vi.fn();
+    const waiting = signal<WaitingVerification | null>(null);
     const openReport = vi.fn();
     const lockState = signal<SessionLockState>(lock);
     const requestHandover = vi.fn();
@@ -212,6 +216,12 @@ describe('ApplicationRootComponent', () => {
           recoverySetupElsewhere: signal(false).asReadonly(),
         }),
         MockProvider(TrustVerificationService, { active: signal(null) }),
+        MockProvider(TrustVerificationRequestsService, {
+          waiting,
+          dismiss: (shown) => {
+            if (shown === waiting()) waiting.set(null);
+          },
+        }),
         MockProvider(TrnAlertService, { prompt$: prompt, confirm$: confirm }),
         MockProvider(TrnToastService, { show: showToast }),
         MockProvider(TrinityApplicationSessionAdapter, {
@@ -262,6 +272,8 @@ describe('ApplicationRootComponent', () => {
       prompt,
       confirm,
       showToast,
+      waiting,
+      workspace: TestBed.inject(WorkspaceNavigationService),
       openReport,
       lockState,
       requestHandover,
@@ -495,6 +507,68 @@ describe('ApplicationRootComponent', () => {
     expect(getByTestId('app-booting').textContent).toContain(
       'Opening your chats…',
     );
+  });
+
+  describe('a verification request to an account that is not on screen', () => {
+    async function requested() {
+      const result = await setup(READY);
+      expect(screen.queryByTestId('verification-waiting')).toBeNull();
+      result.waiting.set({ accountId: '@b:hs', otherUserId: null });
+      result.fixture.detectChanges();
+      expect(screen.getByTestId('verification-waiting').textContent).toContain(
+        'Another of your devices is asking to verify with @b:hs.',
+      );
+      return result;
+    }
+
+    it('names the person who asks', async () => {
+      const { waiting, fixture } = await requested();
+      waiting.set({ accountId: '@b:hs', otherUserId: '@bob:hs' });
+      fixture.detectChanges();
+
+      expect(screen.getByTestId('verification-waiting').textContent).toContain(
+        '@bob:hs is asking to verify with @b:hs.',
+      );
+    });
+
+    it('names the account and switches to it', async () => {
+      const { workspace, showToast } = await requested();
+      vi.mocked(workspace.navigate).mockReturnValue(
+        of({ kind: 'ready' } as WorkspaceNavigationOutcome),
+      );
+
+      screen.getByRole('button', { name: 'Switch account' }).click();
+
+      expect(workspace.navigate).toHaveBeenCalledWith({
+        kind: 'account',
+        accountId: '@b:hs',
+      });
+      expect(showToast).not.toHaveBeenCalled();
+    });
+
+    it('says when the switch failed, and keeps the notice', async () => {
+      const { workspace, showToast } = await requested();
+      vi.mocked(workspace.navigate).mockReturnValue(
+        throwError(() => new Error('switch')),
+      );
+
+      screen.getByRole('button', { name: 'Switch account' }).click();
+
+      expect(showToast).toHaveBeenCalledWith(
+        'Couldn’t switch accounts. Try again.',
+        expect.objectContaining({ variant: 'danger' }),
+      );
+      expect(screen.getByTestId('verification-waiting')).toBeTruthy();
+    });
+
+    it('can be dismissed', async () => {
+      const { fixture } = await requested();
+
+      screen.getByRole('button', { name: 'Dismiss' }).click();
+      fixture.detectChanges();
+
+      expect(screen.queryByTestId('verification-waiting')).toBeNull();
+    });
   });
 
   describe('a stalled startup', () => {
