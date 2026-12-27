@@ -401,12 +401,12 @@ interface SystemLine {
   readonly category: SystemLineCategory;
 }
 
-const HISTORY_VISIBILITY: Readonly<Record<string, string>> = {
-  world_readable: 'anyone, even without joining',
-  shared: 'members, including history from before they joined',
-  invited: 'members, from the point they were invited',
-  joined: 'members, from the point they joined',
-};
+const HISTORY_VISIBILITY: ReadonlyMap<string, string> = new Map([
+  ['world_readable', 'anyone, even without joining'],
+  ['shared', 'members, including history from before they joined'],
+  ['invited', 'members, from the point they were invited'],
+  ['joined', 'members, from the point they joined'],
+]);
 
 function systemLine(change: NormalizedSystemChange): SystemLine | null {
   switch (change.kind) {
@@ -457,7 +457,7 @@ function systemLine(change: NormalizedSystemChange): SystemLine | null {
     case 'history-visibility': {
       if (change.visibility === change.previousVisibility) return null;
       const audience = change.visibility
-        ? HISTORY_VISIBILITY[change.visibility]
+        ? HISTORY_VISIBILITY.get(change.visibility)
         : undefined;
       return {
         text: audience

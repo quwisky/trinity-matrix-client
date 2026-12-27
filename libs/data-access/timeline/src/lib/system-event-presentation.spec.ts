@@ -446,9 +446,11 @@ describe('describeTimelineEvent — room state', () => {
     ).toBe(
       'Mod made future room history visible to anyone, even without joining',
     );
-    expect(
-      d('m.room.history_visibility', { history_visibility: 'nonsense' }),
-    ).toBe('Mod changed who can read history');
+    for (const unknown of ['nonsense', 'constructor', '__proto__']) {
+      expect(
+        d('m.room.history_visibility', { history_visibility: unknown }),
+      ).toBe('Mod changed who can read history');
+    }
     expect(d('m.room.guest_access', { guest_access: 'can_join' })).toBe(
       'Mod allowed guests to join',
     );
