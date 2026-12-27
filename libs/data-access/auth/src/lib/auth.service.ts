@@ -346,7 +346,7 @@ export class AuthService implements QrSignInCompletion {
           }
           const { userId, deviceId } = device;
           this.storage
-            .record(userId)
+            .recordAfterWrites(userId)
             .pipe(take(1))
             .subscribe({
               next: (record) => {

@@ -1179,16 +1179,14 @@ describe('AuthService', () => {
         vi.mocked(TestBed.inject(OidcClientService).revokeTokens);
       const signedOut = () =>
         vi.mocked(TestBed.inject(AccountRuntimeService).signOutAccount);
-      /** What this device stores once the sign-in handed its account over. */
+      /** What this device stores once the save that was running has ended. */
       function storedOnceEstablished(record: AccountRecord | null) {
         vi.mocked(
+          TestBed.inject(SessionStorageService).recordAfterWrites,
+        ).mockReturnValue(of(record));
+        vi.mocked(
           TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
-        ).mockImplementation(() => {
-          vi.mocked(
-            TestBed.inject(SessionStorageService).record,
-          ).mockReturnValue(of(record));
-          return NEVER;
-        });
+        ).mockReturnValue(NEVER);
       }
       async function leaveWhileStarting() {
         const attempt = auth
@@ -1233,17 +1231,17 @@ describe('AuthService', () => {
       it('signs the saved account out when its client does not start', async () => {
         vi.mocked(
           TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
-        ).mockImplementation(() => {
-          vi.mocked(
-            TestBed.inject(SessionStorageService).record,
-          ).mockReturnValue(of(saved));
-          return of({
+        ).mockReturnValue(
+          of({
             kind: 'failed',
             failure: 'crypto-failure',
             accountId: '@me:hs',
             placement: 'active',
-          });
-        });
+          }),
+        );
+        vi.mocked(
+          TestBed.inject(SessionStorageService).recordAfterWrites,
+        ).mockReturnValue(of(saved));
 
         await expect(complete()).rejects.toThrow();
 
