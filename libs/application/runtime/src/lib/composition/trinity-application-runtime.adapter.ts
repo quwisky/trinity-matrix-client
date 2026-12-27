@@ -427,6 +427,10 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
     );
   }
 
+  accountToRemove(): string | null {
+    return this.accounts.activeAccountId() ?? this.accountRecoveryId;
+  }
+
   recover(
     recovery: ApplicationStartupRecovery,
   ): Observable<ApplicationRecoveryAdapterOutcome> {
@@ -455,8 +459,7 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
         );
       case 'reauthenticate':
         return defer(() => {
-          const accountId =
-            this.accounts.activeAccountId() ?? this.accountRecoveryId;
+          const accountId = this.accountToRemove();
           if (!accountId) return of({ kind: 'ready' } as const);
           return this.accounts.signOutAccount(accountId).pipe(
             map((outcome): ApplicationRecoveryAdapterOutcome => {

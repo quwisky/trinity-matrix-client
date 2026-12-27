@@ -23,6 +23,8 @@ export interface ApplicationRuntimeAdapter {
   recover(
     recovery: ApplicationStartupRecovery,
   ): Observable<ApplicationRecoveryAdapterOutcome>;
+  /** The account the `reauthenticate` recovery removes, if there is one. */
+  accountToRemove(): string | null;
 
   /** Starts after preference hydration and lives until the Application Runtime stops. */
   runPreferenceLifetime(): Observable<never>;

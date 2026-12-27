@@ -198,7 +198,14 @@ describe('ApplicationRootComponent', () => {
             show: vi.fn(),
           },
         },
-        { provide: ApplicationRuntimeService, useValue: { state, recover } },
+        {
+          provide: ApplicationRuntimeService,
+          useValue: {
+            state,
+            recover,
+            accountToRemove: () => '@alice:example.org',
+          },
+        },
         {
           provide: BUILD_INFO,
           useValue: { version: '1.2.3', commit: 'test', builtAt: '' },
@@ -811,6 +818,9 @@ describe('ApplicationRootComponent', () => {
     );
     const remove = getByTestId('app-startup-secondary-recovery');
     expect(remove.textContent).toContain('Remove account');
+    expect(getByTestId('app-startup-blocked').textContent).toContain(
+      'Account @alice:example.org',
+    );
 
     confirm.mockReturnValueOnce(of(false));
     remove.click();
@@ -842,6 +852,9 @@ describe('ApplicationRootComponent', () => {
     );
     expect(getByTestId('app-startup-recovery').textContent).toContain(
       'Retry startup',
+    );
+    expect(getByTestId('app-startup-blocked').textContent).not.toContain(
+      '@alice:example.org',
     );
     const erase = getByTestId('app-startup-secondary-recovery');
     expect(erase.textContent).toContain('Reset this installation');

@@ -170,6 +170,14 @@ export class ApplicationRootComponent {
     const state = this.state();
     return state.phase === 'blocked' ? state : null;
   });
+  /** The account a blocked start offers to remove. */
+  protected readonly removableAccount = computed(() => {
+    const failure = this.blocked()?.failure;
+    return failure?.recovery === 'reauthenticate' ||
+      failure?.secondaryRecovery === 'reauthenticate'
+      ? this.runtime.accountToRemove()
+      : null;
+  });
   /**
    * The desktop shell keeps its first keyring answer until it quits, so a retry can't open a
    * keyring that was locked at launch.

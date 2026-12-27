@@ -946,6 +946,7 @@ describe('TrinityApplicationRuntimeAdapter', () => {
     expect(JSON.stringify(blocked)).not.toContain('@secret:example.org');
 
     activeAccountId.set(null);
+    expect(adapter.accountToRemove()).toBe('@secret:example.org');
     await firstValueFrom(adapter.recover('reauthenticate'));
     expect(signOutAccount).toHaveBeenCalledWith('@secret:example.org');
 

@@ -12,7 +12,7 @@ import {
   RESET_CONFIG_MISTYPED_MESSAGE,
   classifyResetConfigIntent,
 } from '@trinity/platform-native';
-import { EMPTY, filter, map, switchMap, type Observable } from 'rxjs';
+import { EMPTY, filter, map, of, switchMap, type Observable } from 'rxjs';
 import { ApplicationRuntimeService } from '../application-runtime.service';
 import type {
   ApplicationRecoveryOutcome,
@@ -34,24 +34,38 @@ export class ApplicationRecoveryPresenter {
     closeWhen?: Observable<unknown>,
   ): Observable<ApplicationRecoveryOutcome> {
     if (recovery === 'reauthenticate') {
-      // No account ID is exposed here, so this is the device's total, and true on an unread count:
-      // it can only over-warn.
-      return this.lifecycle.hasMentionHistory(undefined, true).pipe(
-        switchMap((hasHistory) =>
-          this.alert.confirm$({
-            header: this.transloco.translate(
-              'startup.confirm.removeAccountHeader',
-            ),
-            message: `${this.transloco.translate('accountCleanup.removalConsequences')}${hasHistory ? `\n\n${this.transloco.translate('accountCleanup.mentionHistoryLoss')}` : ''}`,
-            confirmText: this.transloco.translate('startup.removeAccount'),
-            cancelText: this.transloco.translate('startup.confirm.cancel'),
-            variant: 'danger',
-            closeWhen,
-          }),
-        ),
-        filter(Boolean),
-        switchMap(() => this.runtime.recover(recovery)),
-      );
+      const accountId = this.runtime.accountToRemove();
+      const accountLine = accountId
+        ? `${this.transloco.translate('accountRemoval.account', { accountId })}\n\n`
+        : '';
+      // Without an account this is the device's total, and true on an unread count: it can only
+      // over-warn.
+      return this.lifecycle
+        .hasMentionHistory(accountId ?? undefined, true)
+        .pipe(
+          switchMap((hasHistory) =>
+            this.alert.confirm$({
+              header: this.transloco.translate(
+                'startup.confirm.removeAccountHeader',
+              ),
+              message: `${accountLine}${this.transloco.translate('accountCleanup.removalConsequences')}${hasHistory ? `\n\n${this.transloco.translate('accountCleanup.mentionHistoryLoss')}` : ''}`,
+              confirmText: this.transloco.translate('startup.removeAccount'),
+              cancelText: this.transloco.translate('startup.confirm.cancel'),
+              variant: 'danger',
+              closeWhen,
+            }),
+          ),
+          filter(Boolean),
+          switchMap(() =>
+            // Only the account the person was asked about.
+            this.runtime.accountToRemove() === accountId
+              ? this.runtime.recover(recovery)
+              : of({
+                  kind: 'unavailable',
+                  reason: 'transition-in-progress',
+                } as const),
+          ),
+        );
     }
     if (recovery === 'reset-installation') {
       return this.alert
