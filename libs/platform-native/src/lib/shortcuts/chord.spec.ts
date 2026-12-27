@@ -96,9 +96,14 @@ describe('sameChord / hasModifier', () => {
 
   it('a modifier-less chord has no modifier', () => {
     expect(hasModifier(chord({ accel: true }))).toBe(true);
+    expect(hasModifier(chord({ alt: true, shift: true }))).toBe(true);
     expect(hasModifier(chord({ accel: false, alt: false, shift: false }))).toBe(
       false,
     );
+  });
+
+  it('does not count Shift alone, which types a capital letter', () => {
+    expect(hasModifier(chord({ shift: true }))).toBe(false);
   });
 });
 

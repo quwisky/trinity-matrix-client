@@ -244,6 +244,8 @@
     "results": "Keresési találatok",
     "encrypted": "Titkosított",
     "noMatches": "Nincs találat.",
+    "peopleFailed": "Nem sikerült személyeket keresni.",
+    "tryAgain": "Próbáld újra",
     "hint": "Keress szobákat, tereket és személyeket — vagy válassz egy legutóbbi csevegést.",
     "kind": {
       "room": "Szoba",

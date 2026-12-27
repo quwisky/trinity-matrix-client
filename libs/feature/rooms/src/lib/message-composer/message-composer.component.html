@@ -113,6 +113,7 @@
     @if (attachments.recordingVoice()) {
       <trn-composer-voice-bar
         [timeLabel]="attachments.voiceTimeLabel()"
+        [ended]="attachments.voiceEnded()"
         [sendBlocked]="sendBlocked()"
         (cancelRecording)="cancelVoiceRecording()"
         (sendRecording)="stopVoiceRecording()"

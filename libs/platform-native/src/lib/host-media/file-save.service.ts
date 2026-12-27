@@ -193,8 +193,8 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-/** Max filename length kept well under the common 255-byte filesystem limit. */
-const MAX_NAME_LENGTH = 200;
+/** Max filename size in UTF-8, kept well under the common 255-byte filesystem limit. */
+const MAX_NAME_BYTES = 200;
 
 /** Reduce a (sender-controlled, possibly path-bearing/empty) filename to a safe basename. */
 function safeName(filename: string): string {
@@ -203,16 +203,32 @@ function safeName(filename: string): string {
   if (!base || base === '.' || base === '..') {
     base = 'download';
   }
-  if (base.length <= MAX_NAME_LENGTH) {
+  if (utf8Bytes(base) <= MAX_NAME_BYTES) {
     return base;
   }
   // Truncate, preserving a short extension when present.
   const dot = base.lastIndexOf('.');
-  if (dot > 0 && base.length - dot <= 16) {
-    const ext = base.slice(dot);
-    return base.slice(0, MAX_NAME_LENGTH - ext.length) + ext;
+  const extension = dot > 0 && base.length - dot <= 16 ? base.slice(dot) : '';
+  const stem = base.slice(0, base.length - extension.length);
+  return (
+    truncateToBytes(stem, MAX_NAME_BYTES - utf8Bytes(extension)) + extension
+  );
+}
+
+function utf8Bytes(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+/** The start of `text` that fits in `maxBytes`, cut between code points. */
+function truncateToBytes(text: string, maxBytes: number): string {
+  let kept = '';
+  let bytes = 0;
+  for (const character of text) {
+    bytes += utf8Bytes(character);
+    if (bytes > maxBytes) break;
+    kept += character;
   }
-  return base.slice(0, MAX_NAME_LENGTH);
+  return kept;
 }
 
 /**

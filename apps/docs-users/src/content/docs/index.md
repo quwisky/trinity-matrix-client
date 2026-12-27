@@ -88,6 +88,15 @@ also installs the next time you quit, even with the setting off; an AppImage the
 for **Restart to Update**. Elsewhere the menu item offers the download page. Trinity and Trinity Next each follow only their own releases. Versions released before automatic updates
 existed only notify you, so install the next version by hand once.
 
+## Spell checking on the desktop {#spell-checking}
+
+On Windows and Linux the desktop app underlines misspelled words with a dictionary for your
+system's language. It doesn't come with Trinity: the first time it is needed, usually at the
+first start, the app downloads it from a Google server (`redirector.gvt1.com`), which sees
+your IP address. What you type is checked on your computer and isn't sent there. If the
+download is blocked, words aren't underlined and the rest of Trinity works as usual. macOS
+uses its own spell checker and downloads nothing for this.
+
 ## Try Trinity Next {#trinity-next}
 
 Trinity Next is the prerelease of the desktop app, for trying what comes next. It installs

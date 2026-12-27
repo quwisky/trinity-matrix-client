@@ -40,6 +40,8 @@ export class VoiceRecorderService {
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
   private startedAt = 0;
+  /** When the recorder stopped by itself; null while it runs. */
+  private endedAt: number | null = null;
   private acquiring = false;
 
   /** Whether this platform can record (MediaRecorder + getUserMedia present). */
@@ -65,8 +67,10 @@ export class VoiceRecorderService {
    * Prompt for the mic and begin recording. Rejects when recording isn't supported
    * or the permission is denied. Rejects too while another recording is in progress or
    * starting: resolving would let a second composer stop and send the first one's clip.
+   * `onFailure` runs if the recorder then fails or ends with no sound by itself, once the clip is gone and the mic released.
+   * `onEnded` runs if the mic goes away instead: {@link stop} still resolves what was recorded.
    */
-  async start(): Promise<void> {
+  async start(onFailure?: () => void, onEnded?: () => void): Promise<void> {
     if (this.busy) {
       throw new Error('A voice recording is already in progress.');
     }
@@ -82,7 +86,7 @@ export class VoiceRecorderService {
     }
     this.stream = stream;
     try {
-      this.begin(stream);
+      this.begin(stream, onFailure, onEnded);
     } catch (error) {
       // A recorder that cannot be built or started must not keep the mic or the handle.
       this.teardown();
@@ -90,7 +94,11 @@ export class VoiceRecorderService {
     }
   }
 
-  private begin(stream: MediaStream): void {
+  private begin(
+    stream: MediaStream,
+    onFailure?: () => void,
+    onEnded?: () => void,
+  ): void {
     const mimeType = pickMimeType();
     const recorder = new MediaRecorder(
       stream,
@@ -108,6 +116,18 @@ export class VoiceRecorderService {
     recorder.onerror = () => {
       if (this.recorder === recorder) {
         this.teardown();
+        onFailure?.();
+      }
+    };
+    recorder.onstop = () => {
+      if (this.recorder === recorder) {
+        if (this.chunks.length === 0) {
+          this.teardown();
+          onFailure?.();
+          return;
+        }
+        this.endedAt = performance.now();
+        onEnded?.();
       }
     };
     this.recorder = recorder;
@@ -126,8 +146,9 @@ export class VoiceRecorderService {
     }
     const durationMs = Math.max(
       0,
-      Math.round(performance.now() - this.startedAt),
+      Math.round((this.endedAt ?? performance.now()) - this.startedAt),
     );
+    recorder.onstop = null;
     let blob: Blob;
     try {
       // Already inactive: the tracks ended under us, so no 'stop' event is coming and stop()
@@ -135,7 +156,9 @@ export class VoiceRecorderService {
       if (recorder.state === 'inactive') {
         blob = this.collect(recorder);
       } else {
-        blob = await new Promise<Blob>((resolve) => {
+        blob = await new Promise<Blob>((resolve, reject) => {
+          recorder.onerror = () =>
+            reject(new Error('The voice recorder failed.'));
           recorder.addEventListener(
             'stop',
             () => resolve(this.collect(recorder)),
@@ -180,6 +203,7 @@ export class VoiceRecorderService {
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = null;
     this.recorder = null;
+    this.endedAt = null;
     this.chunks = [];
   }
 }

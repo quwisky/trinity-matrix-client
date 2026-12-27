@@ -60,6 +60,92 @@ describe('validateShortcutOverrides', () => {
     );
   });
 
+  it('applies a document with a Shift-only binding, leaving that shortcut unset', () => {
+    const outcome = validateShortcutOverrides({
+      'switcher.open': CTRL_J,
+      'format.bold': { accel: false, alt: false, shift: true, key: 'B' },
+    });
+
+    expect(outcome).toEqual({
+      ok: true,
+      value: { 'switcher.open': CTRL_J, 'format.bold': null },
+      warnings: [
+        {
+          message:
+            'the binding for format.bold has no Ctrl/Cmd or Alt, so it will be left without a shortcut',
+          messageKey: 'settings.advanced.issue.shiftOnlyShortcuts',
+          messageParams: { ids: 'format.bold', count: 1 },
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ['another binding in it', { 'room.search': CTRL_J, 'format.bold': CTRL_J }],
+    ['a default', { 'format.bold': { ...CTRL_J, key: 'K' } }],
+  ])(
+    'names a shortcut that never fires because %s has the same keys',
+    (_, document) => {
+      expect(validateShortcutOverrides(document)).toEqual({
+        ok: true,
+        value: document,
+        warnings: [
+          {
+            message:
+              'format.bold has the same keys as another shortcut, so it will not work',
+            messageKey: 'settings.advanced.issue.shadowedShortcuts',
+            messageParams: { ids: 'format.bold', count: 1 },
+          },
+        ],
+      });
+    },
+  );
+
+  it('names hop forward when a format takes its keys', () => {
+    const document = { 'format.bold': { ...CTRL_J, shift: true, key: '"' } };
+
+    expect(validateShortcutOverrides(document)).toMatchObject({
+      ok: true,
+      value: document,
+      warnings: [
+        {
+          messageKey: 'settings.advanced.issue.shadowedShortcuts',
+          messageParams: { ids: 'room.hop.forward', count: 1 },
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ['a room number', { ...CTRL_J, key: '3' }],
+    ['a room number with Shift', { ...CTRL_J, shift: true, key: '3' }],
+    ['hop back', { ...CTRL_J, key: 'Tab' }],
+  ])(
+    'names a shortcut that replaces the fixed desktop keys of %s',
+    (_, binding) => {
+      const outcome = validateShortcutOverrides({ 'format.bold': binding });
+
+      expect(outcome).toMatchObject({
+        ok: true,
+        value: { 'format.bold': binding },
+      });
+      expect(outcome.ok && outcome.warnings).toContainEqual({
+        message:
+          'format.bold uses fixed keys of the desktop app, so it will replace what they do there',
+        messageKey: 'settings.advanced.issue.replacedDesktopKeys',
+        messageParams: { ids: 'format.bold', count: 1 },
+      });
+    },
+  );
+
+  it('does not warn when a shortcut is put on its own fixed desktop keys', () => {
+    const outcome = validateShortcutOverrides({
+      'room.hop.back': { ...CTRL_J, key: 'Tab' },
+    });
+
+    expect(JSON.stringify(outcome)).not.toContain('replacedDesktopKeys');
+  });
+
   it('refuses anything that is not a set of bindings at all', () => {
     expect(validateShortcutOverrides([]).ok).toBe(false);
     expect(validateShortcutOverrides('switcher.open').ok).toBe(false);

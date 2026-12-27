@@ -7,6 +7,7 @@
 >
   <div class="flex h-[50vh] flex-col gap-3">
     <input
+      #field
       trnInput
       data-autofocus
       data-testid="switcher-input"
@@ -35,7 +36,8 @@
       id="qs-results"
       role="listbox"
       [attr.aria-label]="t('results')"
-      class="min-h-0 flex-1 overflow-y-auto"
+      class="min-h-0 overflow-y-auto"
+      [class.flex-1]="results().length > 0 || !peopleFailed()"
     >
       @for (
         result of results();
@@ -95,11 +97,32 @@
             <trn-empty-state
               ><trn-spinner [aria-label]="t('spinnerLabel')"
             /></trn-empty-state>
-          } @else {
+          } @else if (!peopleFailed()) {
             <trn-empty-state
               [body]="query().trim() ? t('noMatches') : t('hint')"
             />
           }
+        </div>
+      }
+    </div>
+
+    <div aria-live="polite">
+      @if (peopleFailed()) {
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 text-sm"
+          data-testid="switcher-people-failed"
+        >
+          <span>{{ t('peopleFailed') }}</span>
+          <button
+            trnBtn
+            type="button"
+            variant="secondary"
+            presentation="outline"
+            size="sm"
+            (click)="retryPeople(field)"
+          >
+            {{ t('tryAgain') }}
+          </button>
         </div>
       }
     </div>

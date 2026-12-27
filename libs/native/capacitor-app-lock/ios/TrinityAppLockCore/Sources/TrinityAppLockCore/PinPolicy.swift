@@ -43,25 +43,21 @@ public enum PinPolicy {
         return index < waitsFromFifth.count ? waitsFromFifth[index] : longestWait
     }
 
+    /// When the running wait ends, on the wall clock's scale; nil when an attempt is allowed.
     /// Both deadlines must pass, so moving the wall clock forward ends nothing early and
-    /// moving it back keeps the wait. After a reboot (uptime lower than at the failure) only
-    /// the wall clock counts. A failure count without its instants is refused when the record
-    /// is decoded (PinVerifier), as Electron's decodePinRecord does, so it never gets here.
-    public static func attemptAllowed(_ state: PinFailureState, at clock: PinClockReading) -> Bool {
+    /// moving it back keeps the wait. A reboot shows only while uptime is lower than at the
+    /// failure: then the wall clock alone counts. Later in that boot it cannot be told apart
+    /// from a clock set forward, so the uptime wait counts. A failure count without its
+    /// instants is refused when the record is decoded (PinVerifier), as Electron's
+    /// decodePinRecord does, so it never gets here.
+    public static func nextAttemptAt(_ state: PinFailureState, at clock: PinClockReading) -> Double? {
         let wait = Double(waitSeconds(afterFailures: state.failures))
         guard wait > 0, let failureAt = state.failureAtMs, let failureUptime = state.failureUptimeS else {
-            return true
+            return nil
         }
         let rebooted = clock.uptimeS < failureUptime
-        let uptimeOk = rebooted || clock.uptimeS - failureUptime >= wait
-        let wallOk = clock.nowMs - failureAt >= wait * 1000
-        return uptimeOk && wallOk
-    }
-
-    /// When the running wait ends by the wall clock, for display; nil when there is none.
-    public static func nextAttemptAt(_ state: PinFailureState) -> Double? {
-        let wait = waitSeconds(afterFailures: state.failures)
-        guard wait > 0, let failureAt = state.failureAtMs else { return nil }
-        return failureAt + Double(wait) * 1000
+        let uptimeLeftS = rebooted ? 0 : wait - (clock.uptimeS - failureUptime)
+        let deadline = max(failureAt + wait * 1000, clock.nowMs + (uptimeLeftS * 1000).rounded(.up))
+        return deadline > clock.nowMs ? deadline : nil
     }
 }

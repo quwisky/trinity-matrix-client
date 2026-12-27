@@ -35,34 +35,33 @@ export interface PinFailureState {
 }
 
 /**
- * Whether a wait has ended. Both deadlines must pass, so moving the wall clock forward
- * ends nothing early and moving it back keeps the wait. After a reboot (uptime lower than
- * at the failure) only the wall clock counts: a reboot needed the device's own login.
+ * When the running wait ends, on the wall clock's scale; null when an attempt is allowed.
+ * Both deadlines must pass, so moving the wall clock forward ends nothing early and moving
+ * it back keeps the wait. A reboot shows only while uptime is lower than at the failure:
+ * then the wall clock alone counts, because a reboot needed the device's own login. Later
+ * in that boot it cannot be told apart from a clock set forward, so the uptime wait counts.
  */
-export function attemptAllowed(
+export function nextAttemptAt(
   state: PinFailureState,
   clock: PinClock,
-): boolean {
+): number | null {
   const wait = waitSecondsAfter(state.failures);
   if (
     wait === 0 ||
     state.failureAtMs === null ||
     state.failureUptimeS === null
   ) {
-    return true;
+    return null;
   }
   const rebooted = clock.uptimeS < state.failureUptimeS;
-  const uptimeOk = rebooted || clock.uptimeS - state.failureUptimeS >= wait;
-  const wallOk = clock.nowMs - state.failureAtMs >= wait * 1000;
-  return uptimeOk && wallOk;
-}
-
-/** When the running wait ends by the wall clock, for display; null when there is none. */
-export function nextAttemptAt(state: PinFailureState): number | null {
-  const wait = waitSecondsAfter(state.failures);
-  return wait === 0 || state.failureAtMs === null
-    ? null
-    : state.failureAtMs + wait * 1000;
+  const uptimeLeftS = rebooted
+    ? 0
+    : wait - (clock.uptimeS - state.failureUptimeS);
+  const deadline = Math.max(
+    state.failureAtMs + wait * 1000,
+    clock.nowMs + Math.ceil(uptimeLeftS * 1000),
+  );
+  return deadline > clock.nowMs ? deadline : null;
 }
 
 export interface ScryptParams {
@@ -144,14 +143,9 @@ export async function checkPin(
   clock: PinClock,
 ): Promise<{ readonly check: PinCheck; readonly record: PinRecord }> {
   if (!isValidPin(pin)) return { check: { kind: 'invalid' }, record };
-  if (!attemptAllowed(record, clock)) {
-    return {
-      check: {
-        kind: 'delayed',
-        nextAttemptAt: nextAttemptAt(record) ?? clock.nowMs,
-      },
-      record,
-    };
+  const retryAt = nextAttemptAt(record, clock);
+  if (retryAt !== null) {
+    return { check: { kind: 'delayed', nextAttemptAt: retryAt }, record };
   }
   const expected = Buffer.from(record.hash, 'base64');
   const actual = await derive(
@@ -177,7 +171,7 @@ export async function checkPin(
     failureUptimeS: clock.uptimeS,
   };
   return {
-    check: { kind: 'failed', nextAttemptAt: nextAttemptAt(failed) },
+    check: { kind: 'failed', nextAttemptAt: nextAttemptAt(failed, clock) },
     record: failed,
   };
 }

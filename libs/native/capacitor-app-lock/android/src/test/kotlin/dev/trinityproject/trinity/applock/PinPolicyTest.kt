@@ -84,15 +84,8 @@ class PinPolicyTest {
                 failureAt + row.getDouble("wallElapsedSeconds") * 1000,
                 if (row.getBoolean("rebooted")) 3.0 else failureUptime + row.getDouble("uptimeElapsedSeconds"),
             )
-            assertEquals(row.getString("name"), row.getBoolean("allowed"), PinPolicy.attemptAllowed(state, clock))
+            val expected = if (row.getBoolean("allowed")) null else clock.nowMs + row.getDouble("retryInSeconds") * 1000
+            assertEquals(row.getString("name"), expected, PinPolicy.nextAttemptAt(state, clock))
         }
-    }
-
-    @Test
-    fun theNextAttemptIsTheWallClockDeadline() {
-        assertEquals(null, PinPolicy.nextAttemptAt(PinFailureState(4, failureAt, failureUptime)))
-        assertEquals(failureAt + 30_000, PinPolicy.nextAttemptAt(PinFailureState(5, failureAt, failureUptime)))
-        assertEquals(failureAt + 3_600_000, PinPolicy.nextAttemptAt(PinFailureState(12, failureAt, failureUptime)))
-        assertEquals(null, PinPolicy.nextAttemptAt(PinFailureState(5, null, null)))
     }
 }

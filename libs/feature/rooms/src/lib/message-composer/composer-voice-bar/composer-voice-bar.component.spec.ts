@@ -13,6 +13,17 @@ describe('ComposerVoiceBarComponent', () => {
     );
   });
 
+  it('says what was recorded once the microphone has stopped', async () => {
+    const { container } = await render(ComposerVoiceBarComponent, {
+      inputs: { timeLabel: '0:07', ended: true },
+    });
+
+    expect(screen.getByTestId('composer-voice-time').textContent).toContain(
+      'Recorded 0:07',
+    );
+    expect(container.querySelector('.composer__recording-dot')).toBeNull();
+  });
+
   it('cancels and sends through its buttons', async () => {
     const cancel = vi.fn();
     const send = vi.fn();

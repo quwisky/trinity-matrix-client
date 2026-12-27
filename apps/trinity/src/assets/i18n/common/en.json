@@ -133,7 +133,7 @@
     },
     "enterAppPin": "Enter your {appName} PIN.",
     "digits": "Enter 4 to 16 digits.",
-    "tryAgainIn": "Try again in {wait}.",
+    "tryAgainIn": "{unit, select, second {{count, plural, one {Try again in # second.} other {Try again in # seconds.}}} minute {{count, plural, one {Try again in # minute.} other {Try again in # minutes.}}} other {{count, plural, one {Try again in # hour.} other {Try again in # hours.}}}}",
     "wrongPin": "That PIN isn’t right.",
     "failed": "That didn’t work.",
     "unreadableNow": "{appName} can’t read your PIN right now. Try again.",

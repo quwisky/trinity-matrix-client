@@ -39,7 +39,7 @@ import {
   PIN_MAX_LENGTH,
   PIN_PATTERN,
   PIN_SUGGESTED_LENGTH,
-  formatRetryWait,
+  retryWait,
   type UnlockOutcome,
 } from '@trinity/data-access/app-lock';
 import { shownError } from '@trinity/util/ui';
@@ -122,9 +122,7 @@ export class AppLockPinDialogComponent {
     if (!failure) return null;
     const until = this.waitUntil();
     return failure.waitKey && until !== null && this.waiting()
-      ? this.translate()(failure.waitKey, {
-          wait: formatRetryWait(Math.max(0, until - this.now())),
-        })
+      ? this.translate()(failure.waitKey, retryWait(until - this.now()))
       : this.translate()(failure.key, { appName: this.appName });
   });
   /** Said once when a check fails and once when its wait ends, never every second. */

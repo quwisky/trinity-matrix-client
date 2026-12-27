@@ -33,6 +33,7 @@ import {
   type HostUserPresenceOperation,
   type HostUserPresenceSupport,
 } from './host-capability.models';
+import { isSafeExternalUrl } from './external-url';
 import { HostSystemUiService } from './host-system-ui.service';
 
 export const HOST_AUTHENTICATION_HANDOFF_OPERATION =
@@ -148,6 +149,12 @@ export class HostAuthenticationHandoffService implements HostAuthenticationHando
   }): Observable<HostOperationOutcome> {
     const adapter = this.adapter;
     if (!adapter) return defer(() => of(unavailableOutcome()));
+    if (!isSafeExternalUrl(request.url)) {
+      return of({
+        kind: 'rejected',
+        diagnostic: { code: 'authentication-handoff-failed' },
+      });
+    }
     const closed = adapter.sheetClosed;
     if (!closed) return adapter.open(request);
     return defer(() => {

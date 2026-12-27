@@ -164,6 +164,8 @@ describe('provideTrinityI18n', () => {
 });
 
 describe('resolveI18nScopes', () => {
+  afterEach(() => vi.useRealTimers());
+
   function resolve(): { http: HttpTestingController; resolved: () => boolean } {
     TestBed.configureTestingModule({
       providers: [
@@ -200,6 +202,7 @@ describe('resolveI18nScopes', () => {
   });
 
   it('resolves when a scope cannot load, so the page still opens', () => {
+    vi.useFakeTimers();
     const { http, resolved } = resolve();
 
     answer(http, 'rooms');
@@ -210,6 +213,7 @@ describe('resolveI18nScopes', () => {
         // Failing one of the pair cancels the other.
         if (!request.cancelled) request.error(new ProgressEvent('error'));
       });
+      vi.advanceTimersByTime(2_000);
     }
 
     expect(resolved()).toBe(true);
@@ -254,5 +258,101 @@ describe('a language that lacks part of a scope', () => {
 
     expect(transloco.translate(title)).toBe('Encryption');
     expect(transloco.translate(close)).toBe('Close');
+  });
+});
+
+describe('a scope that cannot load for a moment', () => {
+  const title = 'crypto.title';
+  const root = 'language.systemDefault';
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function setup() {
+    const transloco = activateGerman({ language: { systemDefault: 'System' } });
+    const http = TestBed.inject(HttpTestingController);
+    const requests = (path: string) => http.match(`assets/i18n/${path}.json`);
+    const drop = (path: string): number => {
+      const waiting = requests(path).filter((request) => !request.cancelled);
+      waiting.forEach((request) => request.error(new ProgressEvent('error')));
+      return waiting.length;
+    };
+    return { transloco, requests, drop };
+  }
+
+  it('asks again after a pause and keeps the language', () => {
+    const { transloco, requests, drop } = setup();
+    let loaded = false;
+    transloco.load('crypto/de').subscribe(() => (loaded = true));
+    drop('crypto/de');
+    drop('crypto/en');
+    expect(requests('crypto/en')).toHaveLength(0);
+
+    vi.advanceTimersByTime(1_000);
+    requests('crypto/de').forEach((r) => r.flush({ title: 'Schlüssel' }));
+    requests('crypto/en').forEach((r) => r.flush({ title: 'Encryption' }));
+
+    expect(loaded).toBe(true);
+    expect(transloco.translate(title)).toBe('Schlüssel');
+  });
+
+  it('reads in English after one more try when only the language file fails', () => {
+    const { transloco, requests, drop } = setup();
+    let loaded = false;
+    transloco.load('crypto/de').subscribe(() => (loaded = true));
+    requests('crypto/en').forEach((r) => r.flush({ title: 'Encryption' }));
+    expect(drop('crypto/de')).toBe(1);
+    expect(loaded).toBe(false);
+
+    vi.advanceTimersByTime(1_000);
+    expect(drop('crypto/de')).toBe(1);
+
+    expect(loaded).toBe(true);
+    expect(transloco.translate(title)).toBe('Encryption');
+    expect(transloco.getActiveLang()).toBe('de');
+  });
+
+  it('gives up after three tries without changing the language, and loads on the next visit', () => {
+    const { transloco, requests, drop } = setup();
+    const languages: string[] = [];
+    transloco.langChanges$.subscribe((language) => languages.push(language));
+    // Two open views, each with a scope that fails, must not set each other off.
+    transloco.selectTranslation('crypto').subscribe();
+    transloco.selectTranslation('rooms').subscribe();
+
+    let asked = 0;
+    for (let second = 0; second < 60; second++) {
+      asked += drop('crypto/en') + drop('rooms/en');
+      requests('crypto/de').forEach((r) => !r.cancelled && r.flush({}));
+      requests('rooms/de').forEach((r) => !r.cancelled && r.flush({}));
+      vi.advanceTimersByTime(1_000);
+    }
+
+    expect(asked).toBe(6);
+    expect(transloco.getActiveLang()).toBe('de');
+    expect(languages).toEqual(['de']);
+    expect(transloco.translate(root)).toBe('System');
+
+    transloco.selectTranslation('crypto').subscribe();
+    requests('crypto/de').forEach((r) => r.flush({ title: 'Schlüssel' }));
+    requests('crypto/en').forEach((r) => r.flush({}));
+    expect(transloco.translate(title)).toBe('Schlüssel');
+  });
+
+  it('does not wait for a language file the server does not have', () => {
+    const { transloco, requests } = setup();
+    let loaded = false;
+    transloco.load('crypto/de').subscribe(() => (loaded = true));
+    requests('crypto/en').forEach((r) => r.flush({ title: 'Encryption' }));
+    requests('crypto/de').forEach((r) =>
+      r.flush('', { status: 404, statusText: 'Not Found' }),
+    );
+    expect(loaded).toBe(true);
   });
 });

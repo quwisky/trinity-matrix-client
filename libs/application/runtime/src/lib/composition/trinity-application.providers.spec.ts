@@ -670,6 +670,10 @@ describe('Trinity application provider composition', () => {
 
     try {
       TestBed.inject(EnvironmentInjector);
+      // The dialog waits for its text file, which no server provides here.
+      vi.spyOn(TestBed.inject(TranslocoService), 'load').mockReturnValue(
+        of({}),
+      );
       TestBed.inject(BUG_REPORT_LAUNCHER).open();
       await vi.waitFor(() => {
         expect(

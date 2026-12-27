@@ -5,6 +5,7 @@ import {
   type RegisterResponse,
   type UIAFlow,
 } from 'matrix-js-sdk';
+import { isSafeExternalUrl } from '@trinity/runtime/host';
 import { isValidDeviceId, userIdServerName } from './account-establishment';
 import type { UnacceptableAccountError } from './account-errors';
 
@@ -260,13 +261,4 @@ function localizedPolicy(value: unknown): { name: string; url: string } | null {
     return null;
   }
   return { name: localized['name'], url: localized['url'] };
-}
-
-function isSafeExternalUrl(value: string): boolean {
-  try {
-    const protocol = new URL(value).protocol;
-    return protocol === 'http:' || protocol === 'https:';
-  } catch {
-    return false;
-  }
 }

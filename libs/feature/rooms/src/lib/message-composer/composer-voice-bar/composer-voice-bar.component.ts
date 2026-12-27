@@ -27,11 +27,14 @@ import { TrnIconComponent } from '@trinity/components/foundations';
   styleUrl: './composer-voice-bar.component.scss',
 })
 export class ComposerVoiceBarComponent {
+  private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
   private readonly cancelButton =
     viewChild.required<ElementRef<HTMLButtonElement>>('cancelButton');
 
   /** Elapsed recording time, already formatted. */
   readonly timeLabel = input.required<string>();
+  /** The microphone has stopped; the clip can still be sent. */
+  readonly ended = input(false);
   readonly sendBlocked = input(false);
 
   readonly cancelRecording = output<void>();
@@ -44,7 +47,9 @@ export class ComposerVoiceBarComponent {
     return {
       started: t('composer.voiceBar.started'),
       cancel: t('composer.voiceBar.cancel'),
-      recording: t('composer.voiceBar.recording', { time: this.timeLabel() }),
+      time: this.ended()
+        ? t('composer.voiceBar.recorded', { time: this.timeLabel() })
+        : t('composer.voiceBar.recording', { time: this.timeLabel() }),
       send: t('composer.voiceBar.send'),
     };
   });
@@ -52,5 +57,9 @@ export class ComposerVoiceBarComponent {
   /** Land keyboard focus on cancel, the safe default for a bar that just appeared. */
   focusCancel(): void {
     this.cancelButton().nativeElement.focus();
+  }
+
+  hasFocus(): boolean {
+    return this.bar().nativeElement.contains(document.activeElement);
   }
 }

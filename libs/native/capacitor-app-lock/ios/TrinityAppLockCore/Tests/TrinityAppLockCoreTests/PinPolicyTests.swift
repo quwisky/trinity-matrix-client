@@ -46,6 +46,7 @@ final class PinPolicyTests: XCTestCase {
             let uptime = try XCTUnwrap(row["uptimeElapsedSeconds"] as? Double)
             let rebooted = try XCTUnwrap(row["rebooted"] as? Bool)
             let allowed = try XCTUnwrap(row["allowed"] as? Bool)
+            let retryIn = try XCTUnwrap(row["retryInSeconds"] as? Double)
             let state = PinFailureState(
                 failures: failures,
                 failureAtMs: failures > 0 ? Self.failureAt : nil,
@@ -55,7 +56,11 @@ final class PinPolicyTests: XCTestCase {
                 nowMs: Self.failureAt + wall * 1000,
                 uptimeS: rebooted ? 3 : Self.failureUptime + uptime
             )
-            XCTAssertEqual(PinPolicy.attemptAllowed(state, at: clock), allowed, name)
+            XCTAssertEqual(
+                PinPolicy.nextAttemptAt(state, at: clock),
+                allowed ? nil : clock.nowMs + retryIn * 1000,
+                name
+            )
         }
     }
 

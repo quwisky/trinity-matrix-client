@@ -32,7 +32,8 @@
       "wallElapsedSeconds": 0,
       "uptimeElapsedSeconds": 0,
       "rebooted": false,
-      "allowed": true
+      "allowed": true,
+      "retryInSeconds": 0
     },
     {
       "name": "four failures need no wait",
@@ -40,7 +41,8 @@
       "wallElapsedSeconds": 0,
       "uptimeElapsedSeconds": 0,
       "rebooted": false,
-      "allowed": true
+      "allowed": true,
+      "retryInSeconds": 0
     },
     {
       "name": "wait running",
@@ -48,7 +50,8 @@
       "wallElapsedSeconds": 10,
       "uptimeElapsedSeconds": 10,
       "rebooted": false,
-      "allowed": false
+      "allowed": false,
+      "retryInSeconds": 20
     },
     {
       "name": "wait over",
@@ -56,7 +59,8 @@
       "wallElapsedSeconds": 30,
       "uptimeElapsedSeconds": 30,
       "rebooted": false,
-      "allowed": true
+      "allowed": true,
+      "retryInSeconds": 0
     },
     {
       "name": "wall clock jumped forward",
@@ -64,7 +68,8 @@
       "wallElapsedSeconds": 86400,
       "uptimeElapsedSeconds": 10,
       "rebooted": false,
-      "allowed": false
+      "allowed": false,
+      "retryInSeconds": 20
     },
     {
       "name": "clock moved backwards",
@@ -72,7 +77,8 @@
       "wallElapsedSeconds": -3600,
       "uptimeElapsedSeconds": 60,
       "rebooted": false,
-      "allowed": false
+      "allowed": false,
+      "retryInSeconds": 3630
     },
     {
       "name": "rebooted, wall wait over",
@@ -80,7 +86,8 @@
       "wallElapsedSeconds": 61,
       "uptimeElapsedSeconds": 0,
       "rebooted": true,
-      "allowed": true
+      "allowed": true,
+      "retryInSeconds": 0
     },
     {
       "name": "rebooted, wall wait running",
@@ -88,7 +95,17 @@
       "wallElapsedSeconds": 20,
       "uptimeElapsedSeconds": 0,
       "rebooted": true,
-      "allowed": false
+      "allowed": false,
+      "retryInSeconds": 40
+    },
+    {
+      "name": "rebooted, uptime past the failure's",
+      "failures": 9,
+      "wallElapsedSeconds": 82800,
+      "uptimeElapsedSeconds": 900,
+      "rebooted": false,
+      "allowed": false,
+      "retryInSeconds": 2700
     }
   ]
 }

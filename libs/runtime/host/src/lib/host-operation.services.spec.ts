@@ -264,6 +264,48 @@ describe('app lock host services without an adapter', () => {
   });
 });
 
+describe('HostAuthenticationHandoffService sign-in addresses', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  function setup() {
+    const open = vi.fn(() => of({ kind: 'completed' as const }));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: HOST_AUTHENTICATION_HANDOFF_OPERATION, useValue: { open } },
+      ],
+    });
+    return { open, handoff: TestBed.inject(HostAuthenticationHandoffService) };
+  }
+
+  it.each([
+    'https://op.example/authorize?state=1',
+    'HTTPS://op.example/authorize',
+    'http://localhost:8008/_matrix/client/v3/login/sso/redirect',
+  ])('opens the web page %s', async (url) => {
+    const { open, handoff } = setup();
+    await expect(firstValueFrom(handoff.open({ url }))).resolves.toEqual({
+      kind: 'completed',
+    });
+    expect(open).toHaveBeenCalledExactlyOnceWith({ url });
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    'mailto:someone@op.example',
+    'magnet:?xt=urn:btih:0',
+    'ftp://op.example/file',
+    'market://details?id=x',
+    '/authorize',
+  ])('never hands %s to the host', async (url) => {
+    const { open, handoff } = setup();
+    await expect(firstValueFrom(handoff.open({ url }))).resolves.toEqual({
+      kind: 'rejected',
+      diagnostic: { code: 'authentication-handoff-failed' },
+    });
+    expect(open).not.toHaveBeenCalled();
+  });
+});
+
 describe('HostAuthenticationHandoffService sign-in sheet', () => {
   afterEach(() => TestBed.resetTestingModule());
 

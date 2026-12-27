@@ -1,5 +1,7 @@
 package dev.trinityproject.trinity.applock
 
+import kotlin.math.ceil
+
 /** Wall-clock epoch milliseconds and seconds since boot, deep sleep included. */
 data class PinClockReading(val nowMs: Double, val uptimeS: Double)
 
@@ -30,26 +32,22 @@ object PinPolicy {
     }
 
     /**
+     * When the running wait ends, on the wall clock's scale; null when an attempt is allowed.
      * Both deadlines must pass, so moving the wall clock forward ends nothing early and
-     * moving it back keeps the wait. After a reboot (uptime lower than at the failure) only
-     * the wall clock counts. A failure count without its instants is refused when the record
-     * is decoded (PinRecord), as Electron's decodePinRecord does, so it never gets here.
+     * moving it back keeps the wait. A reboot shows only while uptime is lower than at the
+     * failure: then the wall clock alone counts. Later in that boot it cannot be told apart
+     * from a clock set forward, so the uptime wait counts. A failure count without its
+     * instants is refused when the record is decoded (PinRecord), as Electron's
+     * decodePinRecord does, so it never gets here.
      */
-    fun attemptAllowed(state: PinFailureState, clock: PinClockReading): Boolean {
+    fun nextAttemptAt(state: PinFailureState, clock: PinClockReading): Double? {
         val wait = waitSeconds(state.failures).toDouble()
         val failureAt = state.failureAtMs
         val failureUptime = state.failureUptimeS
-        if (wait == 0.0 || failureAt == null || failureUptime == null) return true
+        if (wait == 0.0 || failureAt == null || failureUptime == null) return null
         val rebooted = clock.uptimeS < failureUptime
-        val uptimeOk = rebooted || clock.uptimeS - failureUptime >= wait
-        val wallOk = clock.nowMs - failureAt >= wait * 1000
-        return uptimeOk && wallOk
-    }
-
-    /** When the running wait ends by the wall clock, for display; null when there is none. */
-    fun nextAttemptAt(state: PinFailureState): Double? {
-        val wait = waitSeconds(state.failures)
-        val failureAt = state.failureAtMs ?: return null
-        return if (wait == 0) null else failureAt + wait * 1000.0
+        val uptimeLeftS = if (rebooted) 0.0 else wait - (clock.uptimeS - failureUptime)
+        val deadline = maxOf(failureAt + wait * 1000, clock.nowMs + ceil(uptimeLeftS * 1000))
+        return if (deadline > clock.nowMs) deadline else null
     }
 }

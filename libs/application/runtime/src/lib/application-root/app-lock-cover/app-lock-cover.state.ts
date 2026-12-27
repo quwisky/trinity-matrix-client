@@ -23,7 +23,7 @@ import {
   AppLockService,
   PIN_MAX_LENGTH,
   PIN_PATTERN,
-  formatRetryWait,
+  retryWait,
   type UnlockOutcome,
 } from '@trinity/data-access/app-lock';
 import {
@@ -191,9 +191,7 @@ export class AppLockCoverState {
   readonly waitText = computed(() => {
     const until = this.waitUntil();
     return this.waiting() && until !== null
-      ? this.t('appLock.tryAgainIn', {
-          wait: formatRetryWait(Math.max(0, until - this.now())),
-        })
+      ? this.t('appLock.tryAgainIn', retryWait(until - this.now()))
       : null;
   });
   /** The method or reason line (`app-lock-message`), also the dialog's description. */

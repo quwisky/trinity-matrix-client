@@ -10,6 +10,7 @@ class FakeMediaRecorder {
   mimeType = 'audio/webm;codecs=opus';
   ondataavailable: ((event: { data: Blob }) => void) | null = null;
   onerror: (() => void) | null = null;
+  onstop: (() => void) | null = null;
   private readonly listeners = new Map<string, (() => void)[]>();
 
   constructor(
@@ -37,6 +38,13 @@ class FakeMediaRecorder {
     }
     this.state = 'inactive';
     (this.listeners.get('stop') ?? []).forEach((cb) => cb());
+    queueMicrotask(() => this.onstop?.());
+  }
+
+  /** The microphone track ends: the recorder hands over its data and stops by itself. */
+  endTrack(): void {
+    this.state = 'inactive';
+    this.onstop?.();
   }
 }
 
@@ -207,6 +215,89 @@ describe('VoiceRecorderService', () => {
 
     await svc.start();
     expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the caller when the recorder fails, once, and not after a cancel', async () => {
+    const svc = make();
+    const failed = vi.fn();
+    await svc.start(failed);
+    FakeMediaRecorder.instances[0].onerror?.();
+    FakeMediaRecorder.instances[0].onerror?.();
+    expect(failed).toHaveBeenCalledOnce();
+
+    await svc.start(failed);
+    svc.cancel();
+    FakeMediaRecorder.instances[1].onerror?.();
+    expect(failed).toHaveBeenCalledOnce();
+  });
+
+  it('stop() rejects when the recorder fails while the clip is finished', async () => {
+    const svc = make();
+    const failed = vi.fn();
+    await svc.start(failed);
+    const recorder = FakeMediaRecorder.instances[0];
+    recorder.stop = () => recorder.onerror?.();
+
+    await expect(svc.stop()).rejects.toThrow();
+
+    expect(failed).not.toHaveBeenCalled();
+    expect(trackStop).toHaveBeenCalled();
+    expect(svc.busy).toBe(false);
+  });
+
+  it('keeps the clip and its true length when the microphone goes away', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    const svc = make();
+    const failed = vi.fn();
+    const ended = vi.fn();
+    await svc.start(failed, ended);
+
+    now.mockReturnValue(4_000);
+    FakeMediaRecorder.instances[0].endTrack();
+    now.mockReturnValue(60_000);
+    const recording = await svc.stop();
+
+    expect(ended).toHaveBeenCalledOnce();
+    expect(failed).not.toHaveBeenCalled();
+    expect(recording?.durationMs).toBe(3_000);
+    expect(recording?.blob.size).toBeGreaterThan(0);
+
+    now.mockReturnValue(70_000);
+    await svc.start();
+    now.mockReturnValue(72_000);
+    expect((await svc.stop())?.durationMs).toBe(2_000);
+    now.mockRestore();
+  });
+
+  it('fails instead when the microphone goes away before any sound arrived', async () => {
+    const svc = make();
+    const failed = vi.fn();
+    const ended = vi.fn();
+    vi.spyOn(FakeMediaRecorder.prototype, 'start').mockImplementationOnce(
+      function (this: FakeMediaRecorder) {
+        this.state = 'recording';
+      },
+    );
+    await svc.start(failed, ended);
+
+    FakeMediaRecorder.instances[0].endTrack();
+
+    expect(failed).toHaveBeenCalledOnce();
+    expect(ended).not.toHaveBeenCalled();
+    expect(svc.busy).toBe(false);
+    expect(trackStop).toHaveBeenCalled();
+  });
+
+  it('does not report an end after stop() or cancel()', async () => {
+    const svc = make();
+    const ended = vi.fn();
+    await svc.start(undefined, ended);
+    await svc.stop();
+    await svc.start(undefined, ended);
+    svc.cancel();
+    await Promise.resolve();
+
+    expect(ended).not.toHaveBeenCalled();
   });
 
   it('start() rejects when recording is unsupported', async () => {

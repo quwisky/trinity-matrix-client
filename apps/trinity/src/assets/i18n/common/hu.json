@@ -133,7 +133,7 @@
     },
     "enterAppPin": "Add meg a PIN-kódod ({appName}).",
     "digits": "4–16 számjegyet adj meg.",
-    "tryAgainIn": "Próbáld újra ennyi idő múlva: {wait}.",
+    "tryAgainIn": "{unit, select, second {Próbáld újra {count} másodperc múlva.} minute {Próbáld újra {count} perc múlva.} other {Próbáld újra {count} óra múlva.}}",
     "wrongPin": "Ez a PIN-kód nem jó.",
     "failed": "Ez nem sikerült.",
     "unreadableNow": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra.",

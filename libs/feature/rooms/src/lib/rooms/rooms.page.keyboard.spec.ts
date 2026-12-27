@@ -172,7 +172,7 @@ describe('RoomsPage keyboard room switching', () => {
 
     // Shift reverses.
     shell.shortcuts.onGlobalKeydown(
-      key({ key: "'", ctrlKey: true, shiftKey: true }),
+      key({ key: '"', code: 'Quote', ctrlKey: true, shiftKey: true }),
     );
     await settleWorkspace();
     expect(shell.store.activeRoomId()).toBe('!b:hs');

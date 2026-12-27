@@ -7,6 +7,8 @@ import {
   distinctUntilChanged,
   map,
   of,
+  startWith,
+  Subject,
   switchMap,
 } from 'rxjs';
 import { IdentityService } from '@trinity/data-access/identity';
@@ -87,6 +89,8 @@ export interface GlobalSearchSession {
   readonly results: Signal<readonly SwitcherResult[]>;
   readonly searching: Signal<boolean>;
   readonly failure: Signal<GlobalSearchFailure | null>;
+  /** Repeats the people lookup for the current term. */
+  retry(): void;
 }
 
 /**
@@ -115,11 +119,21 @@ export class GlobalSearchService {
       ),
     );
 
-    const peopleGroup = toSignal(
+    const retries = new Subject<void>();
+    const peopleGroup: Signal<GlobalSearchGroup> = toSignal(
       toObservable(query, { injector }).pipe(
         map((value) => value.trim()),
         debounceTime(PEOPLE_DEBOUNCE_MS),
-        distinctUntilChanged(),
+        // A term whose lookup failed may be asked again by typing it again.
+        distinctUntilChanged(
+          (previous, term) => previous === term && !failure(),
+        ),
+        switchMap((term) =>
+          retries.pipe(
+            startWith(undefined),
+            map(() => term),
+          ),
+        ),
         switchMap((term) => {
           const accountId = this.identity.activeUserId();
           if (term.length < MIN_REMOTE_QUERY_LENGTH || !accountId) {
@@ -193,7 +207,13 @@ export class GlobalSearchService {
       return group.status === 'failed' ? group.failure : null;
     });
 
-    return { groups, results, searching, failure };
+    return {
+      groups,
+      results,
+      searching,
+      failure,
+      retry: () => retries.next(),
+    };
   }
 
   destinationFor(result: SwitcherResult): WorkspaceSearchIntent {

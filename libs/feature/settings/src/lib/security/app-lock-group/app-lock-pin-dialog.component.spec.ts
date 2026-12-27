@@ -33,7 +33,7 @@ async function type(element: Element, value: string): Promise<void> {
 async function setup(
   mode: 'set' | 'verify',
   method: string | null,
-  options: { verify?: UnlockOutcome; appName?: string } = {},
+  options: { verify?: UnlockOutcome; appName?: string; language?: string } = {},
 ) {
   const close = vi.fn();
   const verifyPinForChange = vi.fn(() =>
@@ -42,7 +42,7 @@ async function setup(
   const view = await render(AppLockPinDialogComponent, {
     inputs: { mode, method },
     providers: [
-      provideI18nTesting(['common', 'settings']),
+      provideI18nTesting(['common', 'settings'], options.language),
       { provide: TrnDialogRef, useValue: { close, closed: of(undefined) } },
       MockProvider(AppLockService, {
         appName: options.appName ?? 'Trinity',
@@ -283,6 +283,21 @@ describe('AppLockPinDialogComponent', () => {
       expect(screen.getByRole('alert').textContent).toContain(
         'Try again in 1 minute',
       );
+    });
+
+    it.each([
+      ['failed', 'Ez a PIN-kód nem jó. Próbáld újra 5 perc múlva.'],
+      ['delayed', 'Túl sok hibás PIN-kód. Próbáld újra 5 perc múlva.'],
+    ] as const)('says a %s wait in the language chosen', async (kind, text) => {
+      const until = Date.now() + 5 * 60_000;
+      await setup('verify', null, {
+        verify: { kind, until },
+        language: 'hu',
+      });
+      await type(document.querySelector('input') as Element, '000000');
+      fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+      await tick();
+      expect(screen.getByRole('alert').textContent?.trim()).toBe(text);
     });
 
     it('says when a wrong PIN starts a wait', async () => {

@@ -142,10 +142,9 @@ public final class PinVerifier {
             case .some(.failure):
                 return .unavailable
             case .some(.success(let record)):
-                let state = record.failureState
                 return .ready(
                     set: true,
-                    nextAttemptAt: PinPolicy.attemptAllowed(state, at: clock()) ? nil : PinPolicy.nextAttemptAt(state)
+                    nextAttemptAt: PinPolicy.nextAttemptAt(record.failureState, at: clock())
                 )
             }
         }
@@ -179,8 +178,8 @@ public final class PinVerifier {
             guard case .some(.success(var record)) = readRecord() else { return .unavailable }
             guard PinPolicy.isValid(pin) else { return .invalid }
             let now = clock()
-            guard PinPolicy.attemptAllowed(record.failureState, at: now) else {
-                return .delayed(nextAttemptAt: PinPolicy.nextAttemptAt(record.failureState) ?? now.nowMs)
+            if let retryAt = PinPolicy.nextAttemptAt(record.failureState, at: now) {
+                return .delayed(nextAttemptAt: retryAt)
             }
             guard let salt = Data(base64Encoded: record.salt),
                   let expected = Data(base64Encoded: record.hash),
@@ -196,7 +195,8 @@ public final class PinVerifier {
             record.failureAtMs = now.nowMs
             record.failureUptimeS = now.uptimeS
             // An attempt the record cannot keep is not answered: a failure must be counted.
-            return save(record) ? .failed(nextAttemptAt: PinPolicy.nextAttemptAt(record.failureState)) : .unavailable
+            guard save(record) else { return .unavailable }
+            return .failed(nextAttemptAt: PinPolicy.nextAttemptAt(record.failureState, at: now))
         }
     }
 

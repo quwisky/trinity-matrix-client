@@ -153,6 +153,7 @@ async function setup(
     titleRow?: boolean;
     /** Mount the cover inside a root-like host, as `trn-root` does. */
     inRoot?: boolean;
+    language?: string;
   } = {},
 ) {
   const locked = signal(options.locked ?? true);
@@ -207,7 +208,7 @@ async function setup(
     options.inRoot ? RootLikeHostComponent : AppLockCoverComponent,
     {
       providers: [
-        provideI18nTesting(),
+        provideI18nTesting(['common'], options.language),
         provideTrnIcons(),
         MockProvider(AppLockService, {
           appName: options.appName ?? 'Trinity',
@@ -828,6 +829,13 @@ describe('AppLockCoverComponent', () => {
       expect(unlock.disabled).toBe(true);
       expect(screen.getByTestId('app-lock-message').textContent).toContain(
         'Try again in 30 seconds',
+      );
+    });
+
+    it('says the delay in the language chosen', async () => {
+      await setup({ language: 'hu', systemWaitUntil: Date.now() + 30_000 });
+      expect(screen.getByTestId('app-lock-message').textContent?.trim()).toBe(
+        'Próbáld újra 30 másodperc múlva.',
       );
     });
   });

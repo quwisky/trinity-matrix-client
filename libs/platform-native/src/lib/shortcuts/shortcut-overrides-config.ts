@@ -10,9 +10,17 @@ import type {
   ConfigWarning,
 } from '../config-entry';
 import { getTrinityDesktopBridge } from '../trinity-desktop-bridge';
-import { hasModifier, isBrowserReserved, isChord, type Chord } from './chord';
+import {
+  hasModifier,
+  isBrowserReserved,
+  isChord,
+  sameChord,
+  withQuoteKey,
+  type Chord,
+} from './chord';
 import {
   SHORTCUTS,
+  replacesDesktopKeys,
   type KeyboardShortcutsService,
 } from './keyboard-shortcuts.service';
 
@@ -78,6 +86,8 @@ export function validateShortcutOverrides(value: unknown): ConfigValidation {
   const unknownIds: string[] = [];
   const fixedIds: string[] = [];
   const reservedIds: string[] = [];
+  const shiftOnlyIds: string[] = [];
+  const replacingIds: string[] = [];
   for (const [id, binding] of Object.entries(value)) {
     const def = SHORTCUTS.find((candidate) => candidate.id === id);
     if (!def) {
@@ -100,10 +110,16 @@ export function validateShortcutOverrides(value: unknown): ConfigValidation {
         messageParams: { id },
       };
     }
+    if (!hasModifier(binding) && binding.shift) {
+      // Not a failure: a settings file exported by an earlier version can hold one.
+      shiftOnlyIds.push(id);
+      accepted[id] = null;
+      continue;
+    }
     if (!hasModifier(binding)) {
       return {
         ok: false,
-        problem: `the binding for '${id}' has no Ctrl/Cmd, Alt or Shift, so it would fire while you type`,
+        problem: `the binding for '${id}' has no Ctrl/Cmd or Alt, so it would fire while you type`,
         messageKey: 'settings.advanced.issue.noModifier',
         messageParams: { id },
       };
@@ -112,6 +128,9 @@ export function validateShortcutOverrides(value: unknown): ConfigValidation {
       // Kept, not dropped: the document travels back to the desktop app, where the chord
       // works. Named because here the browser eats it before the page sees it.
       reservedIds.push(id);
+    }
+    if (replacesDesktopKeys(id, binding)) {
+      replacingIds.push(id);
     }
     accepted[id] = {
       accel: binding.accel,
@@ -143,9 +162,57 @@ export function validateShortcutOverrides(value: unknown): ConfigValidation {
       messageParams: { ids: reservedIds.join(', '), count: reservedIds.length },
     });
   }
+  if (shiftOnlyIds.length > 0) {
+    warnings.push({
+      message: `the binding for ${shiftOnlyIds.join(', ')} has no Ctrl/Cmd or Alt, so it will be left without a shortcut`,
+      messageKey: 'settings.advanced.issue.shiftOnlyShortcuts',
+      messageParams: {
+        ids: shiftOnlyIds.join(', '),
+        count: shiftOnlyIds.length,
+      },
+    });
+  }
+  if (replacingIds.length > 0) {
+    warnings.push({
+      message: `${replacingIds.join(', ')} ${replacingIds.length === 1 ? 'uses' : 'use'} fixed keys of the desktop app, so it will replace what they do there`,
+      messageKey: 'settings.advanced.issue.replacedDesktopKeys',
+      messageParams: {
+        ids: replacingIds.join(', '),
+        count: replacingIds.length,
+      },
+    });
+  }
+  const shadowedIds = shadowedShortcuts(toBindings(accepted));
+  if (shadowedIds.length > 0) {
+    warnings.push({
+      message: `${shadowedIds.join(', ')} ${shadowedIds.length === 1 ? 'has' : 'have'} the same keys as another shortcut, so it will not work`,
+      messageKey: 'settings.advanced.issue.shadowedShortcuts',
+      messageParams: { ids: shadowedIds.join(', '), count: shadowedIds.length },
+    });
+  }
   return warnings.length > 0
     ? { ok: true, value: accepted, warnings }
     : { ok: true, value: accepted };
+}
+
+/**
+ * The shortcuts that never fire: an earlier one in the catalogue has the same chord, or
+ * another has the character that Shift+' types, which is matched first.
+ */
+function shadowedShortcuts(overrides: Record<string, Chord | null>): string[] {
+  const bound = SHORTCUTS.flatMap(({ id, rebindable, defaultChord }) => {
+    const chord = id in overrides ? overrides[id] : defaultChord;
+    return rebindable && chord ? [{ id, chord }] : [];
+  });
+  return bound
+    .filter(({ chord }, index) =>
+      bound.some((other, otherIndex) =>
+        sameChord(other.chord, chord)
+          ? otherIndex < index
+          : sameChord(withQuoteKey(other.chord), chord),
+      ),
+    )
+    .map(({ id }) => id);
 }
 
 /**

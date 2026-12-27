@@ -34,8 +34,11 @@ class ThrowingMissingHandler implements TranslocoMissingHandler {
   }
 }
 
-function readSource(scope: I18nScope): Translation {
-  const file = join(assetsRoot, scope, `${SOURCE_LANGUAGE}.json`);
+function readCatalog(
+  scope: I18nScope,
+  language: string = SOURCE_LANGUAGE,
+): Translation {
+  const file = join(assetsRoot, scope, `${language}.json`);
   return JSON.parse(readFileSync(file, 'utf8')) as Translation;
 }
 
@@ -47,7 +50,7 @@ export function sourceMessage(
   scope: I18nScope,
   key: string,
 ): string | undefined {
-  let node: unknown = readSource(scope);
+  let node: unknown = readCatalog(scope);
   for (const part of key.split('.')) {
     node = (node as Record<string, unknown> | undefined)?.[part];
   }
@@ -74,14 +77,15 @@ export function provideLocaleStub(
   };
 }
 
-/** Loads the real source-language catalogs for `scopes` and makes a missing key throw. */
+/** Loads the real catalogs for `scopes`, in English by default, and makes a missing key throw. */
 export function provideI18nTesting(
   scopes: readonly I18nScope[] = ['common'],
+  language: string = SOURCE_LANGUAGE,
 ): EnvironmentProviders {
   const langs = Object.fromEntries(
     scopes.map((scope) => [
-      scope === 'common' ? SOURCE_LANGUAGE : `${scope}/${SOURCE_LANGUAGE}`,
-      readSource(scope),
+      scope === 'common' ? language : `${scope}/${language}`,
+      readCatalog(scope, language),
     ]),
   );
   return makeEnvironmentProviders([
@@ -90,8 +94,8 @@ export function provideI18nTesting(
         langs,
         preloadLangs: true,
         translocoConfig: {
-          availableLangs: [SOURCE_LANGUAGE],
-          defaultLang: SOURCE_LANGUAGE,
+          availableLangs: [language],
+          defaultLang: language,
           reRenderOnLangChange: true,
           prodMode: false,
         },
