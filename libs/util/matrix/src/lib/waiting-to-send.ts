@@ -7,6 +7,7 @@ import {
   RelationType,
   type MatrixEvent,
 } from 'matrix-js-sdk';
+import { isMatrixRequestAbortError } from './transient-errors';
 
 /** Media echoes are left out: the media pipeline owns them. */
 const RESENDABLE: ReadonlySet<unknown> = new Set([
@@ -16,13 +17,16 @@ const RESENDABLE: ReadonlySet<unknown> = new Set([
 ]);
 
 /**
- * Whether a send failed only for now: the homeserver could not be reached, or it rate-limited the
- * send. Without the SDK's scheduler nothing retries either on its own.
+ * Whether a send failed only for now: the homeserver could not be reached, did not answer in time,
+ * was unavailable or rate-limited the send. Not a 500, which the message itself may cause each
+ * time. Without the SDK's scheduler nothing retries these on its own.
  */
 export function isTemporarySendError(error: unknown): boolean {
   return (
     error instanceof ConnectionError ||
-    (error instanceof HTTPError && error.isRateLimitError())
+    isMatrixRequestAbortError(error) ||
+    (error instanceof HTTPError &&
+      (error.isRateLimitError() || (error.httpStatus ?? 0) > 500))
   );
 }
 

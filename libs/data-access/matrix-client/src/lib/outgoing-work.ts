@@ -291,10 +291,10 @@ export function waitingEchoCount(client: MatrixClient): number {
 }
 
 /**
- * Send again every message of `client` that failed only because it was offline. Within a room
+ * Send again every message of `client` that failed only for now. Within a room
  * they go one at a time in send order; rooms run side by side. Each is checked again just
  * before its turn, so a manual Retry or Cancel that got there first is never doubled, and
- * nothing more is sent once `live` turns false. Still offline or rate-limited, a room stops there
+ * nothing more is sent once `live` turns false. Failing for now again, a room stops there
  * and the rest wait for the next pass, keeping their order; an echo the server refuses becomes a manual
  * failure and the next one goes.
  */
