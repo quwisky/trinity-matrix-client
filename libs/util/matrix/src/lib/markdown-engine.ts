@@ -60,7 +60,7 @@ function link(this: Renderer, token: Tokens.Link): string {
 /**
  * How many runs of `*`, `_` or `~` may open bold, italic or strikethrough in one paragraph, list
  * item or table cell. The engine looks for the end of each in all the text after it, so its time
- * grows with the square of their number.
+ * grows with the square of their number. Some closing runs count too, such as one between letters.
  */
 const MAX_FORMAT_OPENERS = 500;
 

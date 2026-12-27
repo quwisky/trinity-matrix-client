@@ -547,7 +547,7 @@ write. The switch applies to every account on this device and starts off. Messag
 the same way as from the Markdown box, and you can turn the switch off at any time without
 losing a draft. People receive what the editor shows, apart from the limits listed below.
 
-In either box, a paragraph, list item or table cell with more than 500 pieces of bold, italic
+In either box, a paragraph, list item or table cell with several hundred pieces of bold, italic
 or strikethrough text is sent without them. In the Markdown box its `*`, `_` and `~` stay as
 you typed them, and the preview shows that.
 
