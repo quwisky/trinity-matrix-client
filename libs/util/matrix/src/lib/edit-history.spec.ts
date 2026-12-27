@@ -129,6 +129,37 @@ describe('buildEditRevisions', () => {
     expect(revisions[1].body).not.toContain('*');
   });
 
+  it('shows the versions of a reply without the quote of the message it answers', () => {
+    const quoted = {
+      msgtype: 'm.text',
+      body: '> <@bob:hs> my address\n\nthanks',
+      format: 'org.matrix.custom.html',
+      formatted_body:
+        '<mx-reply><blockquote>my address</blockquote></mx-reply>thanks',
+    };
+    const reply = new MatrixEvent({
+      event_id: '$orig',
+      sender: SENDER,
+      type: 'm.room.message',
+      origin_server_ts: 1000,
+      content: {
+        ...quoted,
+        'm.relates_to': { 'm.in_reply_to': { event_id: '$answered' } },
+      },
+    });
+
+    const revisions = buildEditRevisions(
+      reply,
+      [edit({ newContent: quoted })],
+      SENDER,
+    );
+
+    expect(revisions.map(({ body, html }) => ({ body, html }))).toEqual([
+      { body: 'thanks', html: 'thanks' },
+      { body: 'thanks', html: 'thanks' },
+    ]);
+  });
+
   it('renders a formatted version through the sanitizer', () => {
     const revisions = buildEditRevisions(
       original(),

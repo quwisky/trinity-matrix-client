@@ -44,12 +44,11 @@ function undecryptable(
 function revision(
   event: MatrixEvent,
   content: Record<string, unknown>,
+  isReply: boolean,
   isOwn: boolean,
   nameOf: MemberName,
 ): MessageRevisionView {
-  // `isReply: false`: an edit carries no reply fallback; the reply relation lives on the
-  // original event, whose body was already stripped when rendered.
-  const { text, textHtml } = renderTextBody(content, false, '', nameOf);
+  const { text, textHtml } = renderTextBody(content, isReply, '', nameOf);
   return {
     id: event.getId() ?? '',
     timestamp: event.getTs(),
@@ -101,9 +100,12 @@ export function buildEditRevisions(
 
   // Every valid edit shares the original's sender (isShowableEdit), so one check covers all.
   const isOwn = !!currentUserId && original.getSender() === currentUserId;
+  // The reply relation lives on the original, whose own content quotes the message it answers;
+  // some clients repeat that quote in an edit.
+  const isReply = Boolean(original.replyEventId);
   const base = original.isDecryptionFailure()
     ? undecryptable(original, isOwn)
-    : revision(original, original.getOriginalContent(), isOwn, nameOf);
+    : revision(original, original.getOriginalContent(), isReply, isOwn, nameOf);
 
   const seen = new Set<string>([base.id]);
   const applied: MessageRevisionView[] = [];
@@ -119,7 +121,7 @@ export function buildEditRevisions(
     }
     const content = newContentOf(edit);
     if (content) {
-      applied.push(revision(edit, content, isOwn, nameOf));
+      applied.push(revision(edit, content, isReply, isOwn, nameOf));
     }
   }
 
