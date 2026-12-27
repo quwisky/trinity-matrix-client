@@ -272,6 +272,90 @@ describe('HomeserverInfoService', () => {
     expect(getAccessToken).toHaveBeenCalled();
   });
 
+  describe('when the access token has run out', () => {
+    /** Signed in with `old`, which the server refuses; it accepts only `accepted`. */
+    function setupExpired(
+      accepted: string | null,
+      whoami: () => Promise<void>,
+    ) {
+      const routes = routesFor('one.example', 'Synapse', '1.1.0');
+      const fetchMock = vi.fn(async (url: URL | string, init?: RequestInit) => {
+        const bearer = new Headers(init?.headers).get('Authorization');
+        return bearer && bearer !== `Bearer ${accepted}`
+          ? { ok: false, status: 401, json: async () => null }
+          : routes[String(url)]();
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      let token = 'old';
+      const check = vi.fn(async () => {
+        await whoami();
+        token = 'new';
+      });
+      const { svc } = setup({
+        '@me:one.example': {
+          ...fakeClient('@me:one.example', 'one.example'),
+          getAccessToken: () => token,
+          whoami: check,
+        } as ReturnType<typeof fakeClient>,
+      });
+      return { svc, fetchMock, check };
+    }
+
+    it('shows the details, renewing the token once for both requests', async () => {
+      const { svc, check } = setupExpired('new', async () => undefined);
+
+      await firstValueFrom(svc.load('@me:one.example'));
+
+      expect(infoFor(svc, '@me:one.example')).toMatchObject({
+        specVersions: ['v1.11'],
+        capabilities: { defaultRoomVersion: '10' },
+      });
+      expect(check).toHaveBeenCalledOnce();
+    });
+
+    it('asks each question only once more when the renewed token is refused too', async () => {
+      const { svc, fetchMock } = setupExpired(null, async () => undefined);
+
+      await firstValueFrom(svc.load('@me:one.example'));
+
+      expect(infoFor(svc, '@me:one.example')).toMatchObject({
+        software: { name: 'Synapse' },
+        specVersions: null,
+        capabilities: null,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(5); // software once, the others twice
+    });
+
+    it('leaves the details unknown when the token cannot be renewed', async () => {
+      const { svc, fetchMock } = setupExpired('new', () =>
+        Promise.reject(new Error('signed out')),
+      );
+
+      await firstValueFrom(svc.load('@me:one.example'));
+
+      expect(infoFor(svc, '@me:one.example')).toMatchObject({
+        specVersions: null,
+        capabilities: null,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops waiting for a renewal that never answers', async () => {
+      vi.useFakeTimers();
+      try {
+        const { svc } = setupExpired('new', () => new Promise(() => undefined));
+        const loaded = firstValueFrom(svc.load('@me:one.example'));
+
+        await vi.advanceTimersByTimeAsync(8_000);
+        await loaded;
+
+        expect(infoFor(svc, '@me:one.example')?.capabilities).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it.each([
     ['a differently-cased host', 'https://One.Example', 'one.example'],
     ['an explicit default port', 'https://one.example:443', 'one.example'],

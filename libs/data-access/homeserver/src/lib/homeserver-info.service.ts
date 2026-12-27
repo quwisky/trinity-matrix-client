@@ -10,7 +10,7 @@ import {
   shareReplay,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { trimTrailing } from '@trinity/util/matrix';
+import { replacementToken, trimTrailing } from '@trinity/util/matrix';
 import type { HomeserverInfo } from './homeserver-info.model';
 import {
   fetchCapabilities,
@@ -117,11 +117,12 @@ export class HomeserverInfoService {
       const baseUrl = trimTrailing(client.baseUrl, '/');
       const serverName = client.getDomain() ?? serverNameOf(userId);
       const token = client.getAccessToken();
+      const renewToken = (refused: string) => replacementToken(client, refused);
 
       return forkJoin({
         software: probeServerSoftware(baseUrl, serverName),
-        versions: fetchSpecVersions(baseUrl, token),
-        capabilities: fetchCapabilities(baseUrl, token),
+        versions: fetchSpecVersions(baseUrl, token, renewToken),
+        capabilities: fetchCapabilities(baseUrl, token, renewToken),
       }).pipe(
         map(({ software, versions, capabilities }) => {
           this.store(userId, client, {

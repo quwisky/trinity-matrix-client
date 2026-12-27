@@ -81,16 +81,16 @@ function asConnectionError(cause: unknown): Observable<never> {
   );
 }
 
-/** The token check under way for a client, shared by all the media refused in the meantime. */
+/** The token check under way for a client, shared by all the requests refused in the meantime. */
 const tokenChecks = new WeakMap<MatrixClient, Promise<unknown>>();
 
 /**
- * The token to send in place of one the media endpoint refused, or null when there is no other.
+ * The token to send in place of one the homeserver refused, or null when there is no other.
  *
  * The SDK refreshes an expired token only for its own requests, so this makes the cheapest one.
- * Refreshing directly would also replace a token that is still good, for every refused picture.
+ * Refreshing directly would also replace a token that is still good, for every refused request.
  */
-async function replacementToken(
+export async function replacementToken(
   client: MatrixClient,
   refused: string,
 ): Promise<string | null> {
