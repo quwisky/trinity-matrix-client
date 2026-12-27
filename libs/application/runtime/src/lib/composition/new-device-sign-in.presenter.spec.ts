@@ -1,13 +1,14 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom, of } from 'rxjs';
+import { type Observable, firstValueFrom, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  type WorkspaceNavigationOutcome,
   WorkspaceApplicationSurfaceService,
   WorkspaceNavigationService,
 } from '@trinity/application/workspace';
-import { TrnAlertService } from '@trinity/components/overlay';
+import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
 import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import {
   AppLockService,
@@ -40,6 +41,7 @@ describe('NewDeviceSignInPresenter', () => {
         provideI18nTesting(),
         { provide: ACCOUNT_LIFECYCLE_PORT, useValue: { hasMentionHistory } },
         MockProvider(TrnAlertService),
+        MockProvider(TrnToastService),
         MockProvider(AppLockService, { status: lockStatus.asReadonly() }),
         MockProvider(WorkspaceNavigationService, {
           navigate: vi.fn(() =>
@@ -155,6 +157,35 @@ describe('NewDeviceSignInPresenter', () => {
     expect(surfaces.open).toHaveBeenCalledWith({
       surface: { kind: 'settings', section: 'security' },
     });
+  });
+
+  it.each<[string, Observable<WorkspaceNavigationOutcome>]>([
+    [
+      'is unavailable',
+      of({ kind: 'unavailable', reason: 'account-transition-failed' }),
+    ],
+    ['breaks', throwError(() => new Error('defect'))],
+  ])('Export keys says so when the switch %s', async (_, outcome) => {
+    vi.mocked(TestBed.inject(TrnAlertService).choose$).mockReturnValue(
+      of('alternative'),
+    );
+    vi.mocked(
+      TestBed.inject(WorkspaceNavigationService).navigate,
+    ).mockReturnValue(outcome);
+
+    await firstValueFrom(
+      presenter().confirm({ userId: '@me:hs', roomKeysBackedUp: false }),
+    );
+
+    expect(
+      TestBed.inject(TrnToastService).show,
+    ).toHaveBeenCalledExactlyOnceWith('Couldn’t switch accounts. Try again.', {
+      duration: 4000,
+      variant: 'danger',
+    });
+    expect(
+      TestBed.inject(WorkspaceApplicationSurfaceService).open,
+    ).not.toHaveBeenCalled();
   });
 
   it('warns without a backup status, and without an export, when the stored session is not live', async () => {
