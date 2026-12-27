@@ -21,21 +21,14 @@ export const OWN_MEMBERSHIP_ALONE_GRACE_MS = 3_000;
 // tab, and Element Call rejoins on a later round trip.
 export const OWN_MEMBERSHIP_SHARED_GRACE_MS = 30_000;
 
-/** The room's call memberships in both forms: `call.member` state and sticky events. */
-export function readCallMembers(transport: CallTransport): RawCallEvent[] {
-  return [
-    ...transport.readState(CALL_MEMBER_TYPE),
-    ...transport.readStickyEvents(),
-  ];
-}
-
-/** Emits when a call membership of either form may have changed. */
+/** Emits when a call membership of either form, or whose sender is in the room, may have changed. */
 export function callMemberChanges(
   transport: CallTransport,
 ): Observable<unknown> {
   return merge(
     transport.roomEvents().pipe(filter((e) => e.type === CALL_MEMBER_TYPE)),
     transport.stickyUpdates(),
+    transport.callerUpdates(),
   );
 }
 
@@ -64,7 +57,7 @@ function ownMembershipState(
   now: number,
 ): 'live' | 'gone-alone' | 'gone-with-others' {
   let others = false;
-  for (const event of readCallMembers(transport)) {
+  for (const event of transport.readCallMembers()) {
     if (callParticipants([event], now).count === 0) continue;
     if (isOwnDevice(event, transport)) return 'live';
     others = true;

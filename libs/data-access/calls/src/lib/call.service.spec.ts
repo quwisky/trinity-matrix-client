@@ -26,6 +26,7 @@ const runtime = vi.hoisted(() => ({
   members: [] as unknown[],
   sticky: [] as unknown[],
   stickyUpdates: new Set<() => void>(),
+  callerUpdates: new Set<() => void>(),
   gate: null as Promise<void> | null,
   listeners: new Set<(event: unknown) => void>(),
   advertisedRtcTransports: vi.fn(),
@@ -88,11 +89,16 @@ vi.mock('./matrix-call-transport', () => ({
     userId: '@me:hs',
     deviceId: 'DEV',
     homeserverUrl: 'https://hs',
-    readState: () => {
+    readCallMembers: () => {
       runtime.reads++;
-      return runtime.members;
+      return [...runtime.members, ...runtime.sticky];
     },
-    readStickyEvents: () => runtime.sticky,
+    callerUpdates: () =>
+      new Observable<void>((subscriber) => {
+        const listener = () => subscriber.next();
+        runtime.callerUpdates.add(listener);
+        return () => runtime.callerUpdates.delete(listener);
+      }),
     stickyUpdates: () =>
       new Observable<void>((subscriber) => {
         const listener = () => subscriber.next();
@@ -160,6 +166,7 @@ describe('CallService', () => {
     runtime.members = [];
     runtime.sticky = [];
     runtime.stickyUpdates.clear();
+    runtime.callerUpdates.clear();
     runtime.listeners.clear();
     runtime.reads = 0;
     runtime.advertisedRtcTransports.mockReset();
@@ -759,6 +766,19 @@ describe('CallService', () => {
       expect(counts).toEqual([1, 2, 1, 0]);
       subscription.unsubscribe();
       expect(runtime.stickyUpdates.size).toBe(0);
+    });
+
+    it('recounts when someone in the call leaves the room', () => {
+      runtime.members = [member(Date.now() + 60_000)];
+      const counts: number[] = [];
+      const subscription = TestBed.inject(CallService)
+        .participants('@me:hs', '!r')
+        .subscribe((count) => counts.push(count));
+      runtime.members = [];
+      runtime.callerUpdates.forEach((listener) => listener());
+      expect(counts).toEqual([1, 0]);
+      subscription.unsubscribe();
+      expect(runtime.callerUpdates.size).toBe(0);
     });
 
     it('does not spin on an expiry beyond the timer limit', () => {

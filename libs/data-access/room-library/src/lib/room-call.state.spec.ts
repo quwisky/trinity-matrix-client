@@ -1,4 +1,10 @@
-import { EventTimeline, MatrixEvent, Room, createClient } from 'matrix-js-sdk';
+import {
+  EventTimeline,
+  MatrixEvent,
+  Room,
+  createClient,
+  type IEvent,
+} from 'matrix-js-sdk';
 import { MatrixRTCSession } from 'matrix-js-sdk/lib/matrixrtc';
 import { describe, expect, it } from 'vitest';
 import { roomCall } from './room-projection';
@@ -32,32 +38,91 @@ describe('roomCall over room state', () => {
     ['another call', HOUR_MS, { ...joined, call_id: 'other' }, 0],
     ['a member without a focus', 0, { ...joined, focus_active: undefined }, 0],
   ])('counts %s as the SDK does', async (_, age, content, expected) => {
-    const client = createClient({ baseUrl: 'https://hs', userId: '@me:hs' });
-    const room = new Room(ROOM, client, '@me:hs');
-    const state = (type: string, stateKey: string, body: object) =>
-      new MatrixEvent({
-        type,
-        state_key: stateKey,
-        event_id: `$${type}`,
-        room_id: ROOM,
-        sender: BOB,
-        origin_server_ts: NOW - age,
-        content: { ...body },
-      });
-    room
-      .getLiveTimeline()
-      .getState(EventTimeline.FORWARDS)
-      ?.setStateEvents([
-        state('m.room.member', BOB, { membership: 'join' }),
-        state('org.matrix.msc3401.call.member', '_@bob:hs_B_m.call', content),
-      ]);
+    const room = roomWith([bobIs('join'), callMember(content, age)]);
 
-    const members = await MatrixRTCSession.sessionMembershipsForSlot(room, {
-      application: 'm.call',
-      id: 'ROOM',
-    });
-
-    expect(members).toHaveLength(expected);
+    expect(await sdkCount(room)).toBe(expected);
     expect(roomCall(room, Date.now()).count).toBe(expected);
   });
+
+  it.each([
+    ['join', 1],
+    ['leave', 0],
+    ['ban', 0],
+  ])(
+    'counts a caller whose room membership is %s as the SDK does',
+    async (membership, expected) => {
+      const inState = roomWith([bobIs(membership), callMember(joined)]);
+      expect(await sdkCount(inState)).toBe(expected);
+      expect(roomCall(inState, Date.now()).count).toBe(expected);
+
+      const sticky = roomWith([bobIs(membership)]);
+      sticky._unstable_addStickyEvents([stickyMember()]);
+      expect(await sdkCount(sticky)).toBe(expected);
+      expect(roomCall(sticky, Date.now()).count).toBe(expected);
+    },
+  );
+
+  it('counts a caller whose room membership has not loaded', () => {
+    const room = roomWith([callMember(joined)]);
+    expect(roomCall(room, Date.now()).count).toBe(1);
+  });
 });
+
+function roomWith(state: MatrixEvent[]): Room {
+  const client = createClient({ baseUrl: 'https://hs', userId: '@me:hs' });
+  const room = new Room(ROOM, client, '@me:hs');
+  room
+    .getLiveTimeline()
+    .getState(EventTimeline.FORWARDS)
+    ?.setStateEvents(state);
+  return room;
+}
+
+function bobIs(membership: string): MatrixEvent {
+  return sentByBob({
+    type: 'm.room.member',
+    state_key: BOB,
+    content: { membership },
+  });
+}
+
+function callMember(content: Record<string, unknown>, age = 0): MatrixEvent {
+  return sentByBob({
+    type: 'org.matrix.msc3401.call.member',
+    state_key: '_@bob:hs_B_m.call',
+    origin_server_ts: NOW - age,
+    content: { ...content },
+  });
+}
+
+function stickyMember(): MatrixEvent {
+  return sentByBob({
+    type: 'm.rtc.member',
+    msc4354_sticky: { duration_ms: HOUR_MS },
+    content: {
+      slot_id: 'm.call#ROOM',
+      application: { type: 'm.call' },
+      member: { user_id: BOB, device_id: 'B', id: 'b', membership: 'join' },
+      transports: { published: [], can_subscribe: [] },
+      msc4354_sticky_key: 'b',
+    },
+  });
+}
+
+function sentByBob(event: Partial<IEvent>): MatrixEvent {
+  return new MatrixEvent({
+    event_id: `$${event.type}`,
+    room_id: ROOM,
+    sender: BOB,
+    origin_server_ts: NOW,
+    ...event,
+  });
+}
+
+async function sdkCount(room: Room): Promise<number> {
+  const members = await MatrixRTCSession.sessionMembershipsForSlot(room, {
+    application: 'm.call',
+    id: 'ROOM',
+  });
+  return members.length;
+}

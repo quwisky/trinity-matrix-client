@@ -72,8 +72,13 @@ function setup() {
     state_key: '@a:hs',
   });
   const roomEmitter = new EventEmitter();
+  const memberships = new Map<string, string>();
   const room = {
     roomId: ROOM,
+    getMember: (userId: string) =>
+      memberships.has(userId)
+        ? { userId, membership: memberships.get(userId) }
+        : null,
     on: roomEmitter.on.bind(roomEmitter),
     off: roomEmitter.off.bind(roomEmitter),
     getLiveTimeline: () => ({
@@ -128,6 +133,7 @@ function setup() {
     crypto,
     emitter,
     roomEmitter,
+    memberships,
     member,
     transport: matrixCallTransport(client, ROOM),
   };
@@ -324,6 +330,32 @@ describe('matrixCallTransport', () => {
     expect(values).toHaveLength(1);
     subscription.unsubscribe();
     expect(roomEmitter.listenerCount('RoomStickyEvents.Update')).toBe(0);
+  });
+
+  it('reads the call members who have not left the room', () => {
+    const { transport, memberships } = setup();
+    const ids = () => transport.readCallMembers().map((e) => e.event_id);
+    // The one event stands in both the state and the sticky store.
+    expect(ids()).toEqual(['$m', '$m']);
+    memberships.set('@a:hs', 'ban');
+    expect(ids()).toEqual([]);
+  });
+
+  it('reports a changed room membership only of the people in the call', () => {
+    const { emitter, transport } = setup();
+    const { values, subscription } = collect(transport.callerUpdates());
+    const changed = (userId: string, roomId = ROOM) => {
+      const state = { roomId };
+      // The client re-emits with the source appended.
+      emitter.emit('RoomState.members', {}, state, { userId }, state);
+    };
+    changed('@z:hs');
+    changed('@a:hs', '!other:hs');
+    expect(values).toHaveLength(0);
+    changed('@a:hs');
+    expect(values).toHaveLength(1);
+    subscription.unsubscribe();
+    expect(emitter.listenerCount('RoomState.members')).toBe(0);
   });
 
   it('reads relations of an event in its room', async () => {

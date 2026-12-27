@@ -41,11 +41,7 @@ import { CALL_SESSION_HOST } from './call-session';
 import { LegacyCall, type LegacyCallState } from './legacy-call';
 import { legacyRuntimeFor, retainLegacyRuntimes } from './legacy-call-loader';
 import { matrixCallTransport } from './matrix-call-transport';
-import {
-  callMemberChanges,
-  ownMembershipLost,
-  readCallMembers,
-} from './own-membership';
+import { callMemberChanges, ownMembershipLost } from './own-membership';
 
 interface ActiveCallBase {
   /** New for every started call, so a view can give each call its own frame. */
@@ -238,7 +234,7 @@ export class CallService {
     if (!accountId || !client) return;
     this.end();
     const transport = matrixCallTransport(client, roomId);
-    const ongoing = hasOngoingCall(readCallMembers(transport), Date.now());
+    const ongoing = hasOngoingCall(transport.readCallMembers(), Date.now());
     const widgetUrl = callWidgetUrl({
       appOrigin: location.origin,
       widgetId: CALL_WIDGET_ID,
@@ -357,7 +353,7 @@ export class CallService {
         defer(() => {
           const now = Date.now();
           const { count, nextExpiryMs } = callParticipants(
-            readCallMembers(transport),
+            transport.readCallMembers(),
             now,
           );
           // Expiry is inclusive, so recheck just after the boundary.

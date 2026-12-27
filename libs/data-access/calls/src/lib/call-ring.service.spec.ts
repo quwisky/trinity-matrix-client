@@ -74,10 +74,11 @@ function makeClient() {
     }),
   ];
   const sticky: unknown[] = [];
+  const bob = { name: 'Bob', membership: 'join' };
   const room = Object.assign(new EventEmitter(), {
     getJoinedMemberCount: () => 2,
     roomId: '!dm:hs',
-    getMember: () => ({ name: 'Bob' }),
+    getMember: () => bob,
     hasEncryptionStateEvent: () => false,
     getLiveTimeline: () => ({
       getState: () => ({ getStateEvents: () => members }),
@@ -90,6 +91,7 @@ function makeClient() {
     getCrypto: () => ({ isEncryptionEnabledInRoom }),
     members,
     sticky,
+    bob,
     room,
     sendEvent: vi.fn().mockResolvedValue({}),
     getAccountData: () => ({
@@ -212,6 +214,13 @@ describe('CallRingService', () => {
     c.members.push(memberEv('@me:hs', { memberships: [JOINED] }));
     live(c, ringEv());
     expect(service.incomingRing()?.id).toBe('$ring');
+  });
+
+  it('does not ring for a caller who is no longer in the room', () => {
+    const c = clients['@me:hs'];
+    c.bob.membership = 'leave';
+    live(c, ringEv());
+    expect(service.incomingRing()).toBeNull();
   });
 
   it("does not ring once the caller's call has ended, as on a reload", () => {

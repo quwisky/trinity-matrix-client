@@ -1,3 +1,6 @@
+import type { MatrixEvent, Room } from 'matrix-js-sdk';
+import { liveRoomState } from './room-state';
+
 const CALL_MEMBER_TYPE = 'org.matrix.msc3401.call.member';
 // The name the embedded Element Call reads; a member under the older unstable name is invisible to it.
 const RTC_MEMBER_TYPE = 'm.rtc.member';
@@ -99,6 +102,22 @@ function stateMember(
   const lifetimeMs =
     typeof expires === 'number' ? expires : DEFAULT_MEMBERSHIP_LIFETIME_MS;
   return { deviceId, expiresTs: createdTs + lifetimeMs };
+}
+
+/**
+ * The room's call membership events, `call.member` state and sticky, without those of people who
+ * left the room or were removed from it. The SDK requires a joined sender; one it has not loaded
+ * is kept here, because members load lazily.
+ */
+export function roomCallMemberEvents(room: Room): MatrixEvent[] {
+  return [
+    ...(liveRoomState(room)?.getStateEvents(CALL_MEMBER_TYPE) ?? []),
+    ...room._unstable_getStickyEvents(),
+  ].filter((event) => {
+    const sender = event.getSender();
+    const membership = sender && room.getMember(sender)?.membership;
+    return !membership || membership === 'join';
+  });
 }
 
 /**

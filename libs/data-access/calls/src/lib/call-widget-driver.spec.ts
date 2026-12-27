@@ -50,7 +50,9 @@ function fakeTransport(): CallTransport {
       .mockResolvedValue([{ type: 'livekit' }, { url: 'no-type' }, null]),
     livekitToken: vi.fn().mockResolvedValue({ jwt: 'jwt' }),
     delegateLivekitDelayedLeave: vi.fn().mockResolvedValue(undefined),
+    readCallMembers: vi.fn().mockReturnValue([memberEvent]),
     stickyUpdates: () => NEVER,
+    callerUpdates: () => NEVER,
     roomEvents: () => NEVER,
     toDevice: () => NEVER,
   };

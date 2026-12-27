@@ -13,6 +13,7 @@ import {
   messagePreview,
   type SpoilerLabel,
   roomAvatarMxc,
+  roomCallMemberEvents,
   unencryptedMarkFor,
   type RoomEncryptionFlags,
   type UnencryptedMark,
@@ -22,8 +23,6 @@ import { type RoomSummary } from './room-library.service';
 
 /** State event type linking a space to a child room. */
 const SPACE_CHILD_EVENT = 'm.space.child';
-
-const CALL_MEMBER_EVENT = 'org.matrix.msc3401.call.member';
 
 /**
  * The unstable prefix some clients still write for MSC2867's marked-unread flag. Read as
@@ -239,10 +238,7 @@ export function roomCall(
   nowMs: number,
 ): { count: number; nextExpiryMs: number | null } {
   return callParticipants(
-    [
-      ...(liveRoomState(room)?.getStateEvents(CALL_MEMBER_EVENT) ?? []),
-      ...room._unstable_getStickyEvents(),
-    ].map((event) => ({
+    roomCallMemberEvents(room).map((event) => ({
       type: event.getType(),
       origin_server_ts: event.getTs(),
       content: event.getContent(),
