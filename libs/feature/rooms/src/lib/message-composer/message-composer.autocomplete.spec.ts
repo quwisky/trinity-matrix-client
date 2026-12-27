@@ -53,6 +53,56 @@ describe('MessageComposerComponent — the @mention and /command autocompletes',
       expect(cmp.menus.mentionOpen()).toBe(false);
     });
 
+    describe('with an input method', () => {
+      const KANA = [
+        ...MEMBERS,
+        {
+          userId: '@bobu:hs',
+          roomDisplayName: 'ボブ',
+          roomAvatarMxc: null,
+          roomInitial: 'ボ',
+        },
+      ];
+
+      /** One composition in Chromium's order: `compositionend` last, every input composing. */
+      function compose(ta: HTMLTextAreaElement, value: string): void {
+        ta.dispatchEvent(new CompositionEvent('compositionstart'));
+        ta.value = value;
+        ta.selectionStart = ta.selectionEnd = value.length;
+        ta.dispatchEvent(new InputEvent('input', { isComposing: true }));
+        ta.dispatchEvent(new CompositionEvent('compositionend'));
+      }
+
+      it('lists and picks the member whose name was just composed', async () => {
+        const { fixture, container } = await renderComposer({ members: KANA });
+        const cmp = fixture.componentInstance;
+        const ta = container.querySelector('textarea') as HTMLTextAreaElement;
+        ta.focus();
+        ta.value = '@';
+        ta.selectionStart = ta.selectionEnd = 1;
+        ta.dispatchEvent(new InputEvent('input'));
+        expect(cmp.menus.mentionMatches()).toHaveLength(3);
+
+        compose(ta, '@ボブ');
+        fixture.detectChanges();
+
+        expect(cmp.menus.mentionMatches().map((m) => m.userId)).toEqual([
+          '@bobu:hs',
+        ]);
+        cmp.onEnter(enter());
+        expect(cmp.text()).toBe('@ボブ ');
+      });
+
+      it('leaves the menus closed when leaving the field ends the composition', async () => {
+        const { fixture, container } = await renderComposer({ members: KANA });
+        const ta = container.querySelector('textarea') as HTMLTextAreaElement;
+
+        compose(ta, '@ボブ');
+
+        expect(fixture.componentInstance.menus.mentionOpen()).toBe(false);
+      });
+    });
+
     it.each([
       ['', '@Bob '],
       ['hey ', 'hey @Bob '],

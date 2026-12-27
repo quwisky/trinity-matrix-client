@@ -834,6 +834,15 @@ export class MessageComposerComponent {
   }
 
   /**
+   * The menus skip the inputs of a composition, and Chromium marks even the one that commits it
+   * as composing, so they catch up here. Not when leaving the field ended it: that closed them.
+   */
+  protected onCompositionEnd(): void {
+    this.composing.set(false);
+    if (this.field.hasFocus()) this.menus.sync();
+  }
+
+  /**
    * A key in the rich editor, before the editor acts on it: the same handlers, in the same
    * order, as the textarea's key bindings. What none of them cancels is the editor's.
    */

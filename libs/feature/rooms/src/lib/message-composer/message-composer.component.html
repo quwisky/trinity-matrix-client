@@ -239,7 +239,7 @@
         [attr.aria-activedescendant]="activeOptionId()"
         (input)="onInput($event)"
         (compositionstart)="composing.set(true)"
-        (compositionend)="composing.set(false)"
+        (compositionend)="onCompositionEnd()"
         (keydown)="onKeydown($event)"
         (keydown.enter)="onEnter($event)"
         (keydown.arrowUp)="onArrowUp($event)"
@@ -268,7 +268,7 @@
             (key)="onRichKeydown($event)"
             (pasted)="onPaste($event)"
             (compositionstart)="composing.set(true)"
-            (compositionend)="composing.set(false)"
+            (compositionend)="onCompositionEnd()"
             (focusout)="onBlur()"
           />
         }
