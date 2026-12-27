@@ -98,9 +98,11 @@ export class IndexedDbMentionStore implements MentionIndexStore {
         for (const row of rows) {
           if (removed.has(row.eventId)) {
             store.delete([accountId, row.eventId]);
-          } else if (row.ts > now) {
-            // Earlier versions stored a sender's date as it came. Corrected here, not at a start:
-            // a mention just arrived from the server, so this device's clock is about right.
+          } else if (row.ts > now && record.ts < now) {
+            // Earlier versions stored a sender's date as it came. Only a mention dated before now
+            // speaks for this clock: one dated `now` may have been cut to a clock that is behind.
+            // shortcut: an old mention that arrives late passes on such a clock too, and moves the
+            // rows it has not reached yet; compare with the server's time if that is seen.
             store.put({ ...row, ts: now });
           }
         }
