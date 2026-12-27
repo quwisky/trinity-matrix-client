@@ -204,6 +204,18 @@ describe('followImagePackRooms', () => {
     expect(subscribed(left)).toEqual([]);
   });
 
+  it.each(['constructor', 'toString', '__proto__', 'not a room'])(
+    'keeps syncing when the account data names %s as a room',
+    async (key) => {
+      const { answer } = await start();
+      const next = await answer({
+        rooms: { '!a:hs': joined() },
+        extensions: packRooms(added(key, '!a:hs')),
+      });
+      expect(subscribed(next)).toEqual(['!a:hs']);
+    },
+  );
+
   it('asks for a bounded number of rooms', async () => {
     const { answer } = await start();
     const ids = Array.from({ length: 150 }, (_, i) => `!r${i}:hs`);

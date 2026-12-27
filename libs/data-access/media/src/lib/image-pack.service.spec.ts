@@ -225,6 +225,33 @@ describe('ImagePackService', () => {
     });
   });
 
+  it('skips account-selected keys that are not room ids', () => {
+    const { client, account, roomEvents, rebuildRoom } = setup();
+    // The SDK keeps rooms in a plain object, so such a key finds an inherited value.
+    const known: Record<string, unknown> = { '!pack:hs': null };
+    const getRoom = (roomId: string) => known[roomId] || null;
+    account.set(
+      IMAGE_PACK_ROOMS_EVENT_TYPE,
+      event(IMAGE_PACK_ROOMS_EVENT_TYPE, '', {
+        rooms: Object.fromEntries(
+          ['constructor', 'toString', '__proto__', '!pack:hs'].map((key) => [
+            key,
+            { global: {} },
+          ]),
+        ),
+      }),
+    );
+    roomEvents.set('!pack:hs', [
+      event(IMAGE_PACK_EVENT_TYPE, 'global', pack('Global')),
+    ]);
+    rebuildRoom('!pack:hs');
+    known['!pack:hs'] = client.getRoom('!pack:hs');
+
+    const packs = readImagePacks({ ...client, getRoom } as never, '!other:hs');
+
+    expect(packs.map((item) => item.name)).toEqual(['Global']);
+  });
+
   it('uses account preferences per usage and falls back to current-room scope', () => {
     const { client, account, roomEvents, rebuildRoom } = setup();
     account.set(

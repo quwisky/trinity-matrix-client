@@ -50,6 +50,8 @@ function imagePackRooms(client: MatrixClient): string[] {
     .filter((roomId) => {
       const packs = rooms[roomId];
       return (
+        // The SDK looks rooms up in a plain object: `constructor` would find something.
+        roomId.startsWith('!') &&
         isRecord(packs) &&
         Object.keys(packs).length > 0 &&
         client.getRoom(roomId)?.getMyMembership() === 'join'
