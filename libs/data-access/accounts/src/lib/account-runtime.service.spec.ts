@@ -860,6 +860,89 @@ describe('AccountRuntimeService', () => {
     retry.unsubscribe();
   });
 
+  describe('when the Active Account needs a new sign-in', () => {
+    const lostKeys: AdapterAccountRestoreOutcome = {
+      kind: 'failed',
+      failure: 'crypto-store-key-lost',
+    };
+    const offline: AdapterAccountRestoreOutcome = {
+      kind: 'failed',
+      failure: 'transient-network',
+    };
+
+    function startWith(
+      outcomes: Record<string, AdapterAccountRestoreOutcome>,
+    ): TestAdapter {
+      return testAdapter(
+        {
+          kind: 'available',
+          activeAccountId: '@active:hs',
+          accountIds: ['@broken:hs', '@active:hs', '@first:hs', '@second:hs'],
+        },
+        (accountId) => of(outcomes[accountId] ?? { kind: 'ready' }),
+      );
+    }
+
+    it.each([{ kind: 'reauthentication-required' } as const, lostKeys])(
+      'opens the first other Account that restored (%o)',
+      async (outcome) => {
+        const test = startWith({
+          '@active:hs': outcome,
+          '@broken:hs': offline,
+        });
+        const runtime = setup(test);
+
+        const result = await firstValueFrom(runtime.restoreSavedAccounts());
+
+        expect(result).toMatchObject({
+          kind: 'restored-with-inactive-failures',
+          activeAccountId: '@first:hs',
+        });
+        expect(result.accounts).toEqual([
+          { ...outcome, accountId: '@active:hs', role: 'inactive' },
+          { ...offline, accountId: '@broken:hs', role: 'inactive' },
+          { kind: 'ready', accountId: '@first:hs', role: 'active' },
+          { kind: 'ready', accountId: '@second:hs', role: 'inactive' },
+        ]);
+        expect(runtime.activeAccountId()).toBe('@first:hs');
+        await expect(
+          firstValueFrom(runtime.retryInactiveAccount('@active:hs')),
+        ).resolves.toMatchObject({ accountId: '@active:hs' });
+      },
+    );
+
+    it('stays blocked when no other Account restored', async () => {
+      const test = startWith({
+        '@active:hs': lostKeys,
+        '@broken:hs': lostKeys,
+        '@first:hs': offline,
+        '@second:hs': offline,
+      });
+
+      await expect(
+        firstValueFrom(setup(test).restoreSavedAccounts()),
+      ).resolves.toMatchObject({
+        kind: 'active-account-unavailable',
+        activeAccountId: '@active:hs',
+      });
+      expect(test.commitActiveAccount).not.toHaveBeenCalled();
+    });
+
+    it('stays blocked when the other Account cannot be made active', async () => {
+      const test = startWith({ '@active:hs': lostKeys });
+      test.commitActiveAccount.mockReturnValue(
+        of({ kind: 'failed', failure: 'local-state-unavailable' }),
+      );
+
+      await expect(
+        firstValueFrom(setup(test).restoreSavedAccounts()),
+      ).resolves.toMatchObject({
+        kind: 'active-account-unavailable',
+        activeAccountId: '@active:hs',
+      });
+    });
+  });
+
   describe('restarting a live Account', () => {
     async function restartSetup() {
       const restart = new Subject<AdapterAccountRestoreOutcome>();

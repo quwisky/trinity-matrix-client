@@ -168,7 +168,8 @@ export class SavedAccountsRestoreWorkflow {
   /**
    * Settles once the Active Account is ready, naming the inactive Accounts left for the
    * background. When it is not ready, the start is blocked anyway, so the inactive Accounts
-   * restore inside it and the recovery commands are not refused by a background run.
+   * restore inside it and the recovery commands are not refused by a background run. One of
+   * them takes over when only a new sign-in can bring the Active Account back.
    */
   private restoreActive(
     snapshot: Extract<SavedAccountsSnapshot, { kind: 'available' }>,
@@ -225,17 +226,44 @@ export class SavedAccountsRestoreWorkflow {
                 this.policy.concurrency,
               ),
               toArray(),
-              map(() => ({
-                result: accountRestoreResultFor(
+              switchMap(() =>
+                this.settleBlocked(
                   activeAccountId,
                   orderedAccountIds.map((accountId) =>
                     outcomes.get(accountId)!,
                   ),
                 ),
-                background: null,
-              })),
+              ),
+              map((result) => ({ result, background: null })),
             ),
       ),
+    );
+  }
+
+  /** Moves to the first other Account that restored when retrying cannot help the active one. */
+  private settleBlocked(
+    activeAccountId: string,
+    accounts: readonly AccountRestoreOutcome[],
+  ): Observable<AccountRestoreResult> {
+    const blocked = accountRestoreResultFor(activeAccountId, accounts);
+    const next = accounts.find((account) => account.kind === 'ready');
+    if (!next || !accounts.some(needsActiveSignIn)) return of(blocked);
+    return defer(() => this.adapter.commitActiveAccount(next.accountId)).pipe(
+      map((commit) =>
+        commit.kind === 'ready'
+          ? accountRestoreResultFor(
+              next.accountId,
+              accounts.map((account) => ({
+                ...account,
+                role: account === next ? 'active' : 'inactive',
+              })),
+            )
+          : blocked,
+      ),
+      catchError((error: unknown) => {
+        this.errors.handleError(error);
+        return of(blocked);
+      }),
     );
   }
 
@@ -331,6 +359,15 @@ export class SavedAccountsRestoreWorkflow {
       outcomes: [...outcomes.values()],
     });
   }
+}
+
+function needsActiveSignIn(outcome: AccountRestoreOutcome): boolean {
+  return (
+    outcome.role === 'active' &&
+    (outcome.kind === 'reauthentication-required' ||
+      (outcome.kind === 'failed' &&
+        outcome.failure === 'crypto-store-key-lost'))
+  );
 }
 
 /**
