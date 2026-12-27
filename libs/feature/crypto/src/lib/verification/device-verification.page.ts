@@ -33,6 +33,7 @@ import {
   TrustVerificationService,
   type TrustDialogResult,
   type VerifyBlock,
+  visibleId,
 } from '@trinity/data-access/trust';
 import { resolveInternalReturnTo, runWithBusy } from '@trinity/util/ui';
 import {
@@ -95,6 +96,10 @@ export class DeviceVerificationPage {
   protected readonly slot = '\uE000';
 
   readonly active = this.verification.active;
+  /** The other user's ID as text, so no character in it can pass for another person's. */
+  protected readonly otherUser = computed(() =>
+    visibleId(this.active()?.otherUserId ?? ''),
+  );
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   /** The unverified sessions to pick from, once there turned out to be several. */

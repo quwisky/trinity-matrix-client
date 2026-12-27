@@ -349,6 +349,30 @@ describe('DeviceVerificationPage', () => {
     expect(container.textContent).not.toContain('Another of your sessions');
   });
 
+  // The ID may come from any server and hold any character; what is shown must be the real one.
+  it.each([
+    { stage: 'requested', incoming: true },
+    { stage: 'sas-shown', emoji: [{ glyph: '🐶', name: 'Dog' }] },
+    { stage: 'done' },
+  ] satisfies Partial<VerificationView>[])(
+    'spells out invisible and look-alike characters in the other user’s ID when $stage',
+    async (shown) => {
+      const { container } = await renderPage(
+        signal(
+          view({
+            ...shown,
+            isSelfVerification: false,
+            otherUserId: '@alice\uA789hs\u202E:other.example',
+          }),
+        ),
+      );
+
+      expect(container.textContent).toContain(
+        '@alice\\u{A789}hs\\u{202E}:other.example',
+      );
+    },
+  );
+
   it('names the other user when comparing emoji cross-user', async () => {
     const { container } = await renderPage(
       signal(

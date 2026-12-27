@@ -1,5 +1,5 @@
 /**
- * A device ID to show, with everything but printable ASCII spelled out as `\u{...}`. Different IDs
+ * A device or user ID to show, with everything but printable ASCII spelled out as `\u{...}`. Different IDs
  * always read differently: invisible characters and lookalikes such as Cyrillic `А` cannot pass
  * for another ID, and the backslash is escaped so typing the escaped form out cannot match it.
  */
