@@ -2,11 +2,12 @@ import { signal } from '@angular/core';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, from } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APP_ID, PUSH_CONFIG, type PushConfig } from './push-config';
 import { PushService } from './push.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { SessionStorageService } from '@trinity/platform-native';
 
 // Shared, mutable mock state — hoisted so the vi.mock factories can close over it.
 const h = vi.hoisted(() => {
@@ -90,6 +91,8 @@ function setup(
     config?: PushConfig | null;
     accounts?: string[];
     active?: string;
+    /** The accounts saved on the device; null when the list can't be read. */
+    saved?: string[] | null;
   } = {},
 ) {
   const ids = opts.accounts ?? ['@me:hs'];
@@ -111,6 +114,16 @@ function setup(
             ([userId, client]) => ({ userId, client }) as never,
           ),
         clientFor: (id: string) => (clients.get(id) as never) ?? null,
+      }),
+      MockProvider(SessionStorageService, {
+        list: () =>
+          from(
+            opts.saved === null
+              ? Promise.reject(new Error('unreadable'))
+              : Promise.resolve(
+                  (opts.saved ?? ids).map((userId) => ({ userId }) as never),
+                ),
+          ),
       }),
       {
         provide: PUSH_CONFIG,
@@ -659,10 +672,11 @@ describe('PushService', () => {
     });
     await firstValueFrom(svc.register());
 
-    // Tagged with an account signed out since delivery — not in accountIds().
+    // Tagged with an account signed out since delivery, so no longer saved.
     h.listeners['pushNotificationActionPerformed']({
       notification: { data: { trinity_user_id: '@gone:hs', room_id: '!a:hs' } },
     });
+    await flush();
     // Tagged with the account that is already active — no redundant switch.
     h.listeners['pushNotificationActionPerformed']({
       notification: { data: { trinity_user_id: '@me:hs', room_id: '!b:hs' } },
@@ -672,6 +686,23 @@ describe('PushService', () => {
       { roomId: '!a:hs' },
       { accountId: '@me:hs', roomId: '!b:hs' },
     ]);
+  });
+
+  it.each([
+    ['is saved but not restored yet', ['@me:hs', '@alt:hs']],
+    ['cannot be looked up', null],
+  ])('keeps the account of a tapped push when it %s', async (_name, saved) => {
+    const { svc, activations } = setup({ accounts: ['@me:hs'], saved });
+    await firstValueFrom(svc.register());
+
+    h.listeners['pushNotificationActionPerformed']({
+      notification: {
+        data: { trinity_user_id: '@alt:hs', room_id: '!r:hs' },
+      },
+    });
+    await flush();
+
+    expect(activations).toEqual([{ accountId: '@alt:hs', roomId: '!r:hs' }]);
   });
 
   it('deletes every account pusher while session teardown owns the listeners', async () => {

@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnToastService } from '@trinity/components/overlay';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import {
   AppLockService,
   type AppLockStatus,
@@ -83,6 +84,7 @@ describe('NotificationSessionService', () => {
       status?: AppLockStatus;
       text?: NotificationText;
       membership?: string;
+      restoring?: readonly string[];
       writeNotificationText?: (mode: NotificationText) => Observable<void>;
       notificationTextLost?: Observable<void>;
       beforeRun?: (
@@ -101,6 +103,7 @@ describe('NotificationSessionService', () => {
         ((_mode: NotificationText): Observable<void> => of(void 0)),
     );
     const clearDelivered = vi.fn((): Observable<void> => of(void 0));
+    const restoring = signal<ReadonlySet<string>>(new Set(options.restoring));
     const focused = signal<FocusedConversation | null>(null);
     const navigate = vi.fn((_intent: unknown) =>
       of({ kind: 'ready' as const }),
@@ -125,6 +128,9 @@ describe('NotificationSessionService', () => {
                 getMyMembership: () => options.membership ?? 'join',
               }),
             }) as never,
+        }),
+        MockProvider(AccountRuntimeService, {
+          restoringAccountIds: restoring,
         }),
         MockProvider(NotificationService, {
           run: () => notifications as never,
@@ -178,6 +184,7 @@ describe('NotificationSessionService', () => {
       notifications,
       pushes,
       navigate,
+      restoring,
       report,
       bringForward,
       tap,
@@ -442,6 +449,41 @@ describe('NotificationSessionService', () => {
     lifecycle.next({ kind: 'active' });
 
     expect(adoptOnResume).toHaveBeenCalledTimes(2);
+  });
+
+  describe('while saved accounts still restore', () => {
+    it('opens a tapped notification once its account has restored', () => {
+      const { navigate, restoring, bringForward, tap } = setup({
+        restoring: ['@me:hs', '@alt:hs'],
+      });
+
+      tap('!r:hs');
+      TestBed.tick();
+      expect(bringForward).toHaveBeenCalledOnce();
+      expect(navigate).not.toHaveBeenCalled();
+
+      restoring.set(new Set(['@alt:hs']));
+      TestBed.tick();
+      expect(navigate).toHaveBeenCalledExactlyOnceWith({
+        kind: 'notification',
+        accountId: '@me:hs',
+        roomId: '!r:hs',
+        eventId: '$e',
+      });
+    });
+
+    it('opens only the latest notification tapped meanwhile', () => {
+      const { navigate, restoring, tap } = setup({ restoring: ['@me:hs'] });
+
+      tap('!a:hs');
+      tap('!b:hs');
+      restoring.set(new Set());
+      TestBed.tick();
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ roomId: '!b:hs' }),
+      );
+    });
   });
 
   describe('while App lock covers the app', () => {

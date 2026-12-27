@@ -1,6 +1,15 @@
-import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
+import {
+  Injectable,
+  Injector,
+  computed,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { TranslocoService } from '@jsverse/transloco';
 import { TrnToastService } from '@trinity/components/overlay';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { AppLockService } from '@trinity/data-access/app-lock';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
@@ -38,6 +47,7 @@ import {
   mergeMap,
   of,
   switchMap,
+  take,
   timer,
 } from 'rxjs';
 import { CapabilityHealthService } from '../capability-health.service';
@@ -55,6 +65,7 @@ const TEXT_PRIVACY: Readonly<Record<NotificationTextMode, number>> = {
 export class NotificationSessionService {
   private readonly transloco = inject(TranslocoService);
   private readonly matrix = inject(MatrixClientService);
+  private readonly accounts = inject(AccountRuntimeService);
   private readonly notifications = inject(NotificationService);
   private readonly push = inject(NativePushLifetime);
   private readonly handoff = inject(PushHandoffService);
@@ -289,13 +300,16 @@ export class NotificationSessionService {
   }
 
   /**
-   * Opens tapped destinations in order. While App lock covers the app only the latest tap
-   * waits, and it opens as soon as the lock is off or unlocked.
+   * Opens tapped destinations in order. While App lock covers the app, or the account of the
+   * tap still restores after a start, only the latest tap waits; it opens as soon as it can.
    */
   private openTaps(): Observable<never> {
     return this.taps.pipe(
       switchMap((intent) =>
-        this.appLock.whenUnlocked().pipe(map(() => this.invitationOr(intent))),
+        this.appLock.whenUnlocked().pipe(
+          switchMap(() => this.whenRestored(intent)),
+          map(() => this.invitationOr(intent)),
+        ),
       ),
       concatMap((intent) =>
         this.navigation.navigate(intent).pipe(
@@ -310,6 +324,26 @@ export class NotificationSessionService {
         ),
       ),
     );
+  }
+
+  /**
+   * Emits once the account of `intent` no longer restores after a start: a switch to it is
+   * refused until then. One that failed to restore reports that it couldn't be opened.
+   */
+  private whenRestored(intent: WorkspaceNavigationIntent): Observable<unknown> {
+    if (intent.kind !== 'notification' || !intent.accountId) return of(null);
+    const { accountId } = intent;
+    return this.when(() => !this.accounts.restoringAccountIds().has(accountId));
+  }
+
+  /** Emits once, at once if `condition` already holds, else when its signals make it hold. */
+  private when(condition: () => boolean): Observable<unknown> {
+    return untracked(condition)
+      ? of(null)
+      : toObservable(computed(condition), { injector: this.injector }).pipe(
+          filter(Boolean),
+          take(1),
+        );
   }
 
   /** A room this account is only invited to can't be opened; its invitation is in the room list. */

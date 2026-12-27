@@ -100,6 +100,12 @@ transition, repairs an unavailable room to a safe destination, and projects the
 location. Do not derive activation authority from a Room component, route
 parameter, or shell store.
 
+An inactive account restores in the background after a start, so a tap that starts Trinity can name
+an account that is not live yet. `PushService` drops the account only when it is no longer saved on
+the device, and `NotificationSessionService` holds the tap until that account has restored. When the
+restore fails, the tap reports that the message could not be opened; it never opens the room as
+another account.
+
 ### Reaction notifications while connected
 
 `ReactionNotificationSettingsService` stores the opt-in as

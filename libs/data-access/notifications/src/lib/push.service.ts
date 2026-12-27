@@ -7,12 +7,14 @@ import {
   finalize,
   firstValueFrom,
   ignoreElements,
+  map,
   mergeMap,
   of,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   NativePushRegistrationService,
+  SessionStorageService,
   type NativePushRegistrationEvent,
 } from '@trinity/platform-native';
 import { DEFAULT_APP_ID, PUSH_CONFIG } from './push-config';
@@ -119,6 +121,7 @@ function deviceErrorMessage(err: unknown): string {
 export class PushService {
   private readonly matrix = inject(MatrixClientService);
   private readonly nativePush = inject(NativePushRegistrationService);
+  private readonly sessions = inject(SessionStorageService);
   /** The build's gateway (`environment.push`); null builds without native push. */
   private readonly config = inject(PUSH_CONFIG, { optional: true });
 
@@ -423,7 +426,7 @@ export class PushService {
         });
         return EMPTY;
       case 'activated':
-        return of(this.activation(event.data));
+        return this.activation(event.data);
     }
   }
 
@@ -553,7 +556,7 @@ export class PushService {
   /** Normalize an OS payload into a Workspace-owned semantic destination. */
   private activation(
     data: Readonly<Record<string, unknown>>,
-  ): NativePushActivation {
+  ): Observable<NativePushActivation> {
     const userId =
       typeof data?.[ACCOUNT_DATA_KEY] === 'string'
         ? (data[ACCOUNT_DATA_KEY] as string)
@@ -569,12 +572,22 @@ export class PushService {
         ? (data['event_id'] as string)
         : null;
 
-    return {
-      ...(userId && this.matrix.accountIds().includes(userId)
-        ? { accountId: userId }
-        : {}),
-      ...(roomId ? { roomId } : {}),
-      ...(eventId ? { eventId } : {}),
-    };
+    return this.isSignedIn(userId).pipe(
+      map((signedIn) => ({
+        ...(userId && signedIn ? { accountId: userId } : {}),
+        ...(roomId ? { roomId } : {}),
+        ...(eventId ? { eventId } : {}),
+      })),
+    );
+  }
+
+  /** Counts a saved account that is not live: after a start, inactive ones restore late. */
+  private isSignedIn(userId: string | null): Observable<boolean> {
+    if (!userId || this.matrix.accountIds().includes(userId)) return of(true);
+    return this.sessions.list().pipe(
+      map((saved) => saved.some((account) => account.userId === userId)),
+      // Better to fail to open the message than to open its room as another account.
+      catchError(() => of(true)),
+    );
   }
 }
