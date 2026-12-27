@@ -24,6 +24,7 @@ import {
   type AccountDeletionPlan,
   type AccountDeletionPrompts,
 } from '@trinity/platform-native';
+import { AccountRemovalLauncherAdapter } from './account-removal-launcher.adapter';
 
 const DELETED_TOAST_MS = 8000;
 
@@ -45,6 +46,7 @@ export class AccountDeletionLauncherAdapter implements AccountDeletionLauncher {
   private readonly toast = inject(TrnToastService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly router = inject(Router);
+  private readonly removal = inject(AccountRemovalLauncherAdapter);
 
   /** Accounts handed to their provider's page this session, by account id. */
   private readonly providerHolds = new Map<
@@ -199,6 +201,16 @@ export class AccountDeletionLauncherAdapter implements AccountDeletionLauncher {
       if (complete) return;
     } else {
       void this.router.navigateByUrl('/', { replaceUrl: true });
+    }
+    if (
+      cleanup.kind === 'partial-cleanup' &&
+      cleanup.issues.some(({ recovery }) => recovery === 'retry-sign-out')
+    ) {
+      this.removal.offerRetry(
+        this.transloco.translate('accountDeletion.incomplete', { accountId }),
+        cleanup,
+      );
+      return;
     }
     this.toast.show(
       complete

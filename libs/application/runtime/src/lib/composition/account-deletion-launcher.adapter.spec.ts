@@ -19,6 +19,7 @@ import {
   type AccountDeletionPrompts,
 } from '@trinity/platform-native';
 import { AccountDeletionLauncherAdapter } from './account-deletion-launcher.adapter';
+import { AccountRemovalLauncherAdapter } from './account-removal-launcher.adapter';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const ALICE = '@alice:example.org';
@@ -91,6 +92,7 @@ function setup(
         ),
       }),
       MockProvider(ExternalBrowserService, { open: vi.fn(() => of(true)) }),
+      MockProvider(AccountRemovalLauncherAdapter, { offerRetry: vi.fn() }),
       MockProvider(TrnToastService, { show: vi.fn() }),
       MockProvider(TrnSurfaceService, { closeAll: vi.fn() }),
       MockProvider(Router, { navigateByUrl: vi.fn(async () => true) }),
@@ -105,6 +107,7 @@ function setup(
     workflow: TestBed.inject(AccountDeletionWorkflow),
     matrix: TestBed.inject(MatrixClientService),
     browser: TestBed.inject(ExternalBrowserService),
+    removal: TestBed.inject(AccountRemovalLauncherAdapter),
     toast: TestBed.inject(TrnToastService),
     surfaces: TestBed.inject(TrnSurfaceService),
     router: TestBed.inject(Router),
@@ -229,8 +232,9 @@ describe('AccountDeletionLauncherAdapter', () => {
     expect(test.launcher.deletedNotice()).toBeNull();
   });
 
-  it('reports leftover local data without calling the deletion failed', async () => {
-    const test = setup({ result: deleted(cleanup([BOB], 'partial-cleanup')) });
+  it('reports leftover local data with a retry, without calling the deletion failed', async () => {
+    const leftovers = cleanup([BOB], 'partial-cleanup');
+    const test = setup({ result: deleted(leftovers) });
 
     await expect(
       firstValueFrom(
@@ -241,10 +245,11 @@ describe('AccountDeletionLauncherAdapter', () => {
         }),
       ),
     ).resolves.toEqual({ kind: 'deleted' });
-    expect(test.toast.show).toHaveBeenCalledWith(
+    expect(test.removal.offerRetry).toHaveBeenCalledWith(
       `${ALICE} was deleted. Some of its data couldn’t be removed from this device.`,
-      { duration: 8000, variant: 'danger' },
+      leftovers,
     );
+    expect(test.toast.show).not.toHaveBeenCalled();
   });
 
   it.each([

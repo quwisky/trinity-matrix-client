@@ -260,8 +260,6 @@ export class AccountLifecycleWorkflow {
       if (outcome.kind === 'ready' || outcome.kind === 'partial-cleanup') {
         this.resetSettlement = outcome;
       }
-    } else if (attempt.kind === 'delete') {
-      this.signOutSettlements.delete(attempt.accountId);
     } else if (outcome.kind === 'ready') {
       this.signOutSettlements.delete(attempt.accountId);
     } else if (outcome.kind === 'partial-cleanup') {

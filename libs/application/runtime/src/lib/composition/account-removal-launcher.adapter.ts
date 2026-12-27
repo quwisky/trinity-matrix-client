@@ -32,7 +32,7 @@ import type {
   AccountRemovalOutcome,
 } from '@trinity/platform-native';
 
-type PartialRemoval = Extract<
+export type PartialRemoval = Extract<
   AccountSignOutOutcome,
   { readonly kind: 'partial-cleanup' }
 >;
@@ -261,7 +261,7 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
   }
 
   /** The account is no longer listed, so this message is the only place to retry from. */
-  private offerRetry(message: string, leftovers: PartialRemoval): void {
+  offerRetry(message: string, leftovers: PartialRemoval): void {
     let pressed = false;
     this.toast.show(message, {
       duration: 0,

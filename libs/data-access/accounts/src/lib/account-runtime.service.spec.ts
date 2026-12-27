@@ -581,6 +581,26 @@ describe('AccountRuntimeService', () => {
       return { test, pending, runtime: setup(test) };
     }
 
+    it('retries what the deletion left behind', async () => {
+      const { test, runtime } = deletingRuntime();
+      const left = {
+        kind: 'partial-cleanup' as const,
+        accountId: '@deleted:hs',
+        activeAccountId: '@survivor:hs',
+        remainingAccountIds: ['@survivor:hs'],
+        issues: [{ scope: 'preferences', recovery: 'retry-sign-out' }] as const,
+      };
+      vi.mocked(test.adapter.removeDeletedAccount).mockReturnValue(of(left));
+      await firstValueFrom(runtime.removeDeletedAccount('@deleted:hs'));
+
+      await firstValueFrom(runtime.retrySignOut('@deleted:hs'));
+
+      expect(test.adapter.retrySignOutLeftovers).toHaveBeenCalledWith(
+        '@deleted:hs',
+        left.issues,
+      );
+    });
+
     it('blocks sign-out, reset, switching and establishment while it runs', async () => {
       const { test, pending, runtime } = deletingRuntime();
 
