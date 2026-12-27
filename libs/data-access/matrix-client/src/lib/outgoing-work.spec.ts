@@ -4,6 +4,8 @@ import {
   MatrixError,
   ClientEvent,
   MatrixEvent,
+  Room,
+  RoomEvent,
   SyncState,
   createClient,
   type MatrixClient,
@@ -11,6 +13,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import {
   PAUSED_LOOP_EXIT_TIMEOUT_MS,
+  keepEchoesOverResets,
   pauseClientSync,
   resendWaitingEchoes,
   resumeClientSync,
@@ -476,5 +479,103 @@ describe('pausing and resuming a real sync loop', () => {
     await settle();
 
     expect(syncs).toHaveLength(2);
+  });
+});
+
+describe('keepEchoesOverResets', () => {
+  const ROOM = '!r:hs';
+
+  function setup() {
+    const sdk = createClient({ baseUrl: 'https://hs', userId: '@me:hs' });
+    const target = new Room(ROOM, sdk, '@me:hs');
+    // As sync wires a room it creates.
+    sdk.reEmitter.reEmit(target, [RoomEvent.TimelineReset]);
+    const echo = (txnId: string, status = EventStatus.NOT_SENT) => {
+      const event = new MatrixEvent({
+        event_id: `~${ROOM}:${txnId}`,
+        room_id: ROOM,
+        type: 'm.room.message',
+        sender: '@me:hs',
+        origin_server_ts: 1,
+        content: { msgtype: 'm.text', body: txnId },
+      });
+      event.setTxnId(txnId);
+      event.setStatus(EventStatus.SENDING);
+      target.addPendingEvent(event, txnId);
+      event.setStatus(status);
+      return event;
+    };
+    const remote = (id: string, txnId?: string) =>
+      new MatrixEvent({
+        event_id: id,
+        room_id: ROOM,
+        type: 'm.room.message',
+        sender: '@me:hs',
+        origin_server_ts: 2,
+        content: { msgtype: 'm.text', body: id },
+        unsigned: txnId ? { transaction_id: txnId } : {},
+      });
+    const shown = () => target.getLiveTimeline().getEvents();
+    return { sdk, target, echo, remote, shown };
+  }
+
+  it('puts messages the server does not have back after a gappy sync', async () => {
+    const { sdk, target, echo, remote, shown } = setup();
+    keepEchoesOverResets(sdk);
+    const failed = echo('failed');
+    const sending = echo('sending', EventStatus.SENDING);
+    echo('sent', EventStatus.SENT);
+    echo('cancelled', EventStatus.CANCELLED);
+
+    target.resetLiveTimeline('gap', undefined);
+    await Promise.resolve();
+    await target.addLiveEvents([remote('$new')], { addToState: false });
+
+    expect(shown().map((event) => event.getId())).toEqual([
+      failed.getId(),
+      sending.getId(),
+      '$new',
+    ]);
+  });
+
+  it('shows a message once when the sync that left the gap brings it', async () => {
+    const { sdk, target, echo, remote, shown } = setup();
+    keepEchoesOverResets(sdk);
+    echo('stalled');
+
+    target.resetLiveTimeline('gap', undefined);
+    await target.addLiveEvents([remote('$sent', 'stalled')], {
+      addToState: false,
+    });
+    await Promise.resolve();
+
+    expect(shown().map((event) => event.getId())).toEqual(['$sent']);
+  });
+
+  it('adds nothing twice when the reset itself keeps the echoes', async () => {
+    const { sdk, target, echo, shown } = setup();
+    keepEchoesOverResets(sdk);
+    const failed = echo('failed');
+    const set = target.getUnfilteredTimelineSet();
+
+    set.resetLiveTimeline('cut');
+    set.addEventToTimeline(failed, set.getLiveTimeline(), {
+      toStartOfTimeline: false,
+      addToState: false,
+    });
+    await Promise.resolve();
+
+    expect(shown()).toEqual([failed]);
+  });
+
+  it('stops with the call it returns', async () => {
+    const { sdk, target, echo, shown } = setup();
+    keepEchoesOverResets(sdk)();
+    echo('failed');
+
+    target.resetLiveTimeline('gap', undefined);
+    await Promise.resolve();
+
+    expect(shown()).toEqual([]);
   });
 });

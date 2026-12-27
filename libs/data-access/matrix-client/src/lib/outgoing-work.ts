@@ -9,8 +9,10 @@ import {
   EventType,
   MsgType,
   RelationType,
+  RoomEvent,
   SyncState,
   type EventTimeline,
+  type EventTimelineSet,
   type IContent,
   type MatrixClient,
   type MatrixEvent,
@@ -315,6 +317,41 @@ export async function resendWaitingEchoes(
       }
     }),
   );
+}
+
+/**
+ * Keep the messages the homeserver does not have in their room's timeline. A sync that leaves a
+ * gap replaces the live timeline, and the SDK carries none of its local echoes over. A thread
+ * reply's echo is in no timeline to begin with. Returns the call that stops this.
+ */
+export function keepEchoesOverResets(client: MatrixClient): () => void {
+  const onReset = (
+    room: Room | undefined,
+    timelineSet: EventTimelineSet,
+  ): void => {
+    if (!room || timelineSet !== room.getUnfilteredTimelineSet()) return;
+    // Trinity's own trim puts them back itself, in the same task as its reset.
+    queueMicrotask(() => {
+      for (const event of localEchoes(room)) {
+        const id = event.getId();
+        if (
+          id &&
+          event.status &&
+          NOT_ON_SERVER.has(event.status) &&
+          !timelineSet.findEventById(id) &&
+          timelineSet.canContain(event)
+        ) {
+          timelineSet.addEventToTimeline(event, timelineSet.getLiveTimeline(), {
+            toStartOfTimeline: false,
+            fromCache: true,
+            addToState: false,
+          });
+        }
+      }
+    });
+  };
+  client.on(RoomEvent.TimelineReset, onReset);
+  return () => client.off(RoomEvent.TimelineReset, onReset);
 }
 
 /**

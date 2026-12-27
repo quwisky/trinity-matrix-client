@@ -83,6 +83,7 @@ import {
   clientPendingTexts,
   pauseClientSync,
   resumeClientSync,
+  keepEchoesOverResets,
   resendWaitingEchoes,
   waitingEchoCount,
   type PendingTextMessage,
@@ -1337,12 +1338,14 @@ export class MatrixClientService {
           created!.on(RoomEvent.LocalEchoUpdated, onLocalEchoUpdated);
           const stopNonMessages = trackEncryptedNonMessages(created!);
           const stopMembershipRepair = repairStaleMembership(created!);
+          const stopKeepingEchoes = keepEchoesOverResets(created!);
           // Until now it only ends the native machine-lost listener, if there is one.
           const stopMachineLost = stopClientTrackers;
           stopClientTrackers = () => {
             stopMachineLost();
             stopNonMessages();
             stopMembershipRepair();
+            stopKeepingEchoes();
           };
         }),
         // A fresh SlidingSync per start: stop() removes its listeners, so one cannot restart.
