@@ -77,6 +77,21 @@ describe('RoomOwnProfileComponent', () => {
     });
   });
 
+  it('saves on Enter, but not on the Enter that confirms an input method candidate', async () => {
+    const { find, typeName, setOwnRoomProfile } = await build();
+    const press = (init: KeyboardEventInit) =>
+      find('room-own-profile-name')?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ...init }),
+      );
+
+    typeName('エイダ');
+    press({ isComposing: true });
+    expect(setOwnRoomProfile).not.toHaveBeenCalled();
+
+    press({});
+    expect(setOwnRoomProfile).toHaveBeenCalledOnce();
+  });
+
   it('does not offer to save a name that only differs by spaces', async () => {
     const { find, typeName } = await build();
 

@@ -193,6 +193,52 @@ describe('Trinity application provider composition', () => {
     }
   });
 
+  it("keeps an input method's Escape from the page at startup", () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideTrinityApplication({
+          routes: [],
+          pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
+          matrixSdkLogLevel: 'warn',
+          issueRepositoryUrl: null,
+          buildInfo: {} as BuildInfo,
+          releaseNotes: [],
+          dialogLoaders: {
+            settings: () => NEVER,
+            encryption: { unlock: () => NEVER, verify: () => NEVER },
+            reportBug: () => NEVER,
+            whatsNew: () => NEVER,
+            addToImagePack: () => NEVER,
+            imagePackEditor: () => NEVER,
+          },
+        }),
+      ],
+    });
+
+    TestBed.inject(EnvironmentInjector);
+    const onPage = vi.fn();
+    document.addEventListener('keydown', onPage);
+    try {
+      const press = (isComposing: boolean) =>
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Escape',
+            bubbles: true,
+            isComposing,
+          }),
+        );
+
+      press(true);
+      expect(onPage).not.toHaveBeenCalled();
+      press(false);
+      expect(onPage).toHaveBeenCalledOnce();
+    } finally {
+      document.removeEventListener('keydown', onPage);
+      configureMatrixSdkLogging('debug');
+    }
+  });
+
   it('tells notifications nobody is looking while App lock covers the app', () => {
     const status = signal<AppLockStatus>('unknown');
     const key = { accountId: '@me:hs', roomId: '!r:hs' };

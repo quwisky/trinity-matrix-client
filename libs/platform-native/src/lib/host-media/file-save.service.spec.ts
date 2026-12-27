@@ -23,7 +23,12 @@ vi.mock('@capacitor/core', () => ({
   },
 }));
 vi.mock('@capacitor/filesystem', () => ({
-  Filesystem: { writeFile: vi.fn(), rmdir: vi.fn(), stat: vi.fn() },
+  Filesystem: {
+    writeFile: vi.fn(),
+    appendFile: vi.fn(),
+    rmdir: vi.fn(),
+    stat: vi.fn(),
+  },
   Directory: { Cache: 'CACHE' },
 }));
 vi.mock('@capacitor/share', () => ({
@@ -32,6 +37,7 @@ vi.mock('@capacitor/share', () => ({
 
 const isNative = Capacitor.isNativePlatform as unknown as Mock;
 const writeFile = Filesystem.writeFile as unknown as Mock;
+const appendFile = Filesystem.appendFile as unknown as Mock;
 const rmdir = Filesystem.rmdir as unknown as Mock;
 const stat = Filesystem.stat as unknown as Mock;
 const share = Share.share as unknown as Mock;
@@ -48,6 +54,7 @@ describe('FileSaveService host adapter', () => {
   beforeEach(() => {
     isNative.mockReturnValue(false);
     writeFile.mockReset().mockResolvedValue({ uri: 'file:///cache/pic.png' });
+    appendFile.mockReset().mockResolvedValue(undefined);
     rmdir.mockReset().mockResolvedValue(undefined);
     stat.mockReset().mockRejectedValue(new Error('missing'));
     share.mockReset().mockResolvedValue(undefined);
@@ -178,6 +185,121 @@ describe('FileSaveService host adapter', () => {
       );
     });
 
+    describe('a large file', () => {
+      const MIB = 1024 * 1024;
+      const large = () => {
+        const bytes = new Uint8Array(7 * MIB + 5);
+        for (let i = 0; i < bytes.length; i += 1000) bytes[i] = i % 251;
+        return bytes;
+      };
+
+      it('goes to the host in small parts that add up to the file', async () => {
+        const bytes = large();
+
+        await firstValueFrom(build().save(new Blob([bytes]), 'clip.mp4'));
+
+        const first = writeFile.mock.calls[0][0];
+        const rest = appendFile.mock.calls.map(([options]) => options);
+        expect(rest.length).toBeGreaterThan(0);
+        for (const part of rest) {
+          expect(part).toMatchObject({ path: first.path, directory: 'CACHE' });
+        }
+        const parts = [first, ...rest].map(({ data }) => data as string);
+        expect(
+          Math.max(...parts.map((part) => part.length)),
+        ).toBeLessThanOrEqual(4 * MIB);
+        const written = Buffer.concat(
+          parts.map((part) => Buffer.from(part, 'base64')),
+        );
+        expect(written.equals(Buffer.from(bytes))).toBe(true);
+        expect(share).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ files: ['file:///cache/pic.png'] }),
+        );
+      });
+
+      it('is not shared when a part could not be written', async () => {
+        appendFile.mockRejectedValue(new Error('No space left on device'));
+
+        await expect(
+          firstValueFrom(build().save(new Blob([large()]), 'clip.mp4')),
+        ).rejects.toThrow('No space left on device');
+        expect(share).not.toHaveBeenCalled();
+      });
+
+      it('leaves nothing on the device when a part could not be written', async () => {
+        appendFile.mockRejectedValue(new Error('No space left on device'));
+
+        await firstValueFrom(
+          build().save(new Blob([large()]), 'clip.mp4'),
+        ).catch(() => undefined);
+
+        const folder = writeFile.mock.calls[0][0].path.replace('/clip.mp4', '');
+        expect(folder).toMatch(/^trinity-shared\/[^/]+$/);
+        expect(rmdir).toHaveBeenLastCalledWith({
+          path: folder,
+          directory: 'CACHE',
+          recursive: true,
+        });
+      });
+
+      it('is neither written further nor shared once shared files are cleared', async () => {
+        const svc = build();
+        appendFile.mockImplementationOnce(() => svc.clearShared());
+
+        await expect(
+          firstValueFrom(svc.save(new Blob([large()]), 'clip.mp4')),
+        ).rejects.toThrow();
+
+        expect(appendFile).toHaveBeenCalledOnce();
+        expect(share).not.toHaveBeenCalled();
+        // The write under way may have put the folder back after the clear.
+        expect(rmdir.mock.lastCall?.[0].path).toMatch(/^trinity-shared\/.+/);
+      });
+    });
+
+    describe('while another save is under way', () => {
+      const sweeps = () =>
+        rmdir.mock.calls.filter(([{ path }]) => path === 'trinity-shared');
+      const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+      it('keeps the file that is still in the share sheet', async () => {
+        const svc = build();
+        let closeSheet!: () => void;
+        share.mockReturnValueOnce(
+          new Promise<void>((resolve) => (closeSheet = resolve)),
+        );
+        const first = firstValueFrom(svc.save(new Blob(['x']), 'one.png'));
+        await flush();
+        expect(share).toHaveBeenCalledOnce();
+
+        await firstValueFrom(svc.save(new Blob(['y']), 'two.png'));
+        expect(sweeps()).toHaveLength(1);
+
+        closeSheet();
+        await first;
+        await firstValueFrom(svc.save(new Blob(['z']), 'three.png'));
+        expect(sweeps()).toHaveLength(2);
+      });
+
+      it('waits for the sweep the other one started', async () => {
+        const svc = build();
+        let finishSweep!: () => void;
+        rmdir.mockReturnValueOnce(
+          new Promise<void>((resolve) => (finishSweep = resolve)),
+        );
+        const saves = ['one.png', 'two.png'].map((name) =>
+          firstValueFrom(svc.save(new Blob(['x']), name)),
+        );
+        await flush();
+        expect(writeFile).not.toHaveBeenCalled();
+
+        finishSweep();
+        await Promise.all(saves);
+        expect(sweeps()).toHaveLength(1);
+        expect(writeFile).toHaveBeenCalledTimes(2);
+      });
+    });
+
     it('reduces a path-bearing filename to a safe basename', async () => {
       const svc = build();
 
@@ -246,7 +368,7 @@ describe('FileSaveService host adapter', () => {
     });
 
     it.each(['Error sharing item', "Can't share while sharing is in progress"])(
-      'propagates any other share rejection as a failure (%s)',
+      'propagates any other share rejection as a failure and removes the file (%s)',
       async (message) => {
         share.mockRejectedValueOnce(new Error(message));
         const svc = build();
@@ -254,6 +376,12 @@ describe('FileSaveService host adapter', () => {
         await expect(
           firstValueFrom(svc.save(new Blob(['x']), 'pic.png')),
         ).rejects.toThrow(message);
+        const written = writeFile.mock.calls[0][0].path;
+        expect(rmdir).toHaveBeenLastCalledWith({
+          path: written.slice(0, written.lastIndexOf('/')),
+          directory: 'CACHE',
+          recursive: true,
+        });
       },
     );
   });

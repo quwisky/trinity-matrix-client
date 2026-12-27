@@ -19,6 +19,7 @@ import { fetchMediaBytes, mediaHttpUrl } from './authed-media';
 function fakeClient(overrides: Record<string, unknown> = {}): MatrixClient {
   return {
     getAccessToken: vi.fn(() => 'tok'),
+    whoami: vi.fn().mockResolvedValue({ user_id: '@me:hs' }),
     mxcUrlToHttp: vi.fn(
       (
         mxc: string,
@@ -213,6 +214,106 @@ describe('fetchMediaBytes', () => {
 
     expect((settled as HTTPError).httpStatus).toBe(403);
     expect(endpointsOf(fetchMock)).toEqual(['authed']); // no retry, no fallback
+  });
+
+  describe('when the access token has run out', () => {
+    /** A client that, like the SDK's, swaps its token when one of its own requests is refused. */
+    function expiringClient() {
+      let token = 'old';
+      const whoami = vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        token = token === 'old' ? 'new' : 'newer';
+        return { user_id: '@me:hs' };
+      });
+      return fakeClient({ getAccessToken: vi.fn(() => token), whoami });
+    }
+    const bearersOf = (mock: Mock) =>
+      mock.mock.calls.map((call) => call[1].headers?.Authorization);
+
+    beforeEach(() => {
+      fetchMock.mockImplementation(async (_url: string, init: RequestInit) =>
+        response(
+          new Headers(init.headers).get('Authorization') === 'Bearer new'
+            ? 200
+            : 401,
+        ),
+      );
+    });
+
+    it('loads the picture with the refreshed token', async () => {
+      await expect(
+        firstValueFrom(
+          fetchMediaBytes(expiringClient(), 'mxc://hs/a', null, true),
+        ),
+      ).resolves.toBeInstanceOf(ArrayBuffer);
+
+      expect(bearersOf(fetchMock)).toEqual(['Bearer old', 'Bearer new']);
+      expect(endpointsOf(fetchMock)).toEqual(['authed', 'authed']);
+    });
+
+    it('checks the token once for pictures refused together', async () => {
+      const client = expiringClient();
+
+      await Promise.all(
+        ['a', 'b', 'c'].map((id) =>
+          firstValueFrom(fetchMediaBytes(client, `mxc://hs/${id}`, null, true)),
+        ),
+      );
+
+      expect(client.whoami).toHaveBeenCalledOnce();
+    });
+
+    it('checks again when the next token runs out as well', async () => {
+      const client = expiringClient();
+      await firstValueFrom(fetchMediaBytes(client, 'mxc://hs/a', null, true));
+      fetchMock.mockImplementation(async (_url: string, init: RequestInit) =>
+        response(
+          new Headers(init.headers).get('Authorization') === 'Bearer newer'
+            ? 200
+            : 401,
+        ),
+      );
+
+      await firstValueFrom(fetchMediaBytes(client, 'mxc://hs/b', null, true));
+
+      expect(client.whoami).toHaveBeenCalledTimes(2);
+    });
+
+    it('uses a token that was refreshed while the request was under way', async () => {
+      let token = 'old';
+      const client = fakeClient({ getAccessToken: vi.fn(() => token) });
+      fetchMock.mockImplementationOnce(async () => {
+        token = 'new';
+        return response(401);
+      });
+
+      await firstValueFrom(fetchMediaBytes(client, 'mxc://hs/a', null, true));
+
+      expect(client.whoami).not.toHaveBeenCalled();
+      expect(bearersOf(fetchMock)).toEqual(['Bearer old', 'Bearer new']);
+    });
+
+    it('gives up after one more try when the new token is refused too', async () => {
+      fetchMock.mockResolvedValue(response(401));
+
+      const settled = await firstValueFrom(
+        fetchMediaBytes(expiringClient(), 'mxc://hs/a', null, true),
+      ).catch((e: unknown) => e);
+
+      expect((settled as HTTPError).httpStatus).toBe(401);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask again when the refused token is still good', async () => {
+      fetchMock.mockResolvedValue(response(401));
+
+      const settled = await firstValueFrom(
+        fetchMediaBytes(fakeClient(), 'mxc://hs/a', null, true),
+      ).catch((e: unknown) => e);
+
+      expect((settled as HTTPError).httpStatus).toBe(401);
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
   });
 
   it('goes straight to the legacy endpoint when the caller says the server is legacy', async () => {

@@ -174,6 +174,19 @@ describe('MessageComposerComponent — experimental rich text', () => {
     ]);
   });
 
+  it('lists the members a name composed with an input method matches', async () => {
+    const { fixture } = await renderRich({ members: MEMBERS });
+    const cmp = fixture.componentInstance;
+    const rich = editor(fixture);
+
+    rich?.dispatchEvent(new CompositionEvent('compositionstart'));
+    typeRich(fixture, 'hey @al');
+    expect(cmp.menus.mentionOpen()).toBe(false);
+    rich?.dispatchEvent(new CompositionEvent('compositionend'));
+
+    expect(cmp.menus.mentionOpen()).toBe(true);
+  });
+
   it('completes a slash command at the start of the message', async () => {
     const { fixture } = await renderRich();
     const cmp = fixture.componentInstance;

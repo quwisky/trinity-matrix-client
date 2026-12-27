@@ -33,4 +33,6 @@ Subscribe to finite actions only where the UI owns the interaction lifetime, and
 
 Start with native semantics, labels, keyboard behavior, focus restoration, and readable status text. Keep established `data-testid` hooks when a browser journey needs a stable non-semantic target. A click-only interaction or visual state without an accessible name is incomplete.
 
+An input method (Japanese, Chinese, Korean) sends its own keydowns while someone picks a candidate. The application root keeps its Escape, Tab and arrow keys from every handler (`provideImeKeydownGuard`). A handler for Enter in a text field checks `isImeKeydown()` from `@trinity/util/ui` first.
+
 Read [public UI components](../public-ui-components/) before creating a reusable control and [state and reactivity](../../architecture/state-and-reactivity/) before binding capability state.

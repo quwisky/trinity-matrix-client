@@ -80,10 +80,36 @@ function asConnectionError(cause: unknown): Observable<never> {
   );
 }
 
+/** The token check under way for a client, shared by all the media refused in the meantime. */
+const tokenChecks = new WeakMap<MatrixClient, Promise<unknown>>();
+
+/**
+ * The token to send in place of one the media endpoint refused, or null when there is no other.
+ *
+ * The SDK refreshes an expired token only for its own requests, so this makes the cheapest one.
+ * Refreshing directly would also replace a token that is still good, for every refused picture.
+ */
+async function replacementToken(
+  client: MatrixClient,
+  refused: string,
+): Promise<string | null> {
+  if (client.getAccessToken() === refused) {
+    let check = tokenChecks.get(client);
+    if (!check) {
+      check = client.whoami().finally(() => tokenChecks.delete(client));
+      tokenChecks.set(client, check);
+    }
+    await check;
+  }
+  const token = client.getAccessToken();
+  return token === refused ? null : token;
+}
+
 /**
  * Fetch raw media bytes for an `mxc://`, using authenticated media (Bearer token) when the
  * homeserver supports it, and falling back to the legacy unauthenticated endpoint if that
- * endpoint turns out to be unsupported.
+ * endpoint turns out to be unsupported. A request refused for its token is sent once more when
+ * the client has another one.
  *
  * Every request is built inside a `defer`, so {@link retryTransient} genuinely re-issues it:
  * an eager `fetch()` promise would be replayed, not re-sent, on each retry.
@@ -94,17 +120,15 @@ export function fetchMediaBytes(
   resize: MediaResize,
   authed: boolean,
 ): Observable<ArrayBuffer> {
-  const token = client.getAccessToken();
-  const useAuthedEndpoint = authed && !!token;
+  const useAuthedEndpoint = authed && !!client.getAccessToken();
 
-  const doFetch = (useAuthentication: boolean): Observable<Response> =>
+  const send = (token: string | null): Observable<Response> =>
     defer(() => {
-      const url = mediaHttpUrl(client, mxc, resize, useAuthentication);
-      const bearer = useAuthentication ? token : null;
+      const url = mediaHttpUrl(client, mxc, resize, !!token);
       return from(
         fetch(
           url,
-          bearer ? { headers: { Authorization: `Bearer ${bearer}` } } : {},
+          token ? { headers: { Authorization: `Bearer ${token}` } } : {},
         ),
       ).pipe(
         // A rejected `fetch` is a network-level failure (offline, DNS/TLS, CORS), not a
@@ -113,10 +137,24 @@ export function fetchMediaBytes(
       );
     });
 
-  return doFetch(useAuthedEndpoint).pipe(
+  const sendAuthed = (): Observable<Response> =>
+    defer(() => {
+      const token = client.getAccessToken();
+      return send(token).pipe(
+        switchMap((res) =>
+          res.status === 401 && token
+            ? from(replacementToken(client, token)).pipe(
+                switchMap((next) => (next ? send(next) : of(res))),
+              )
+            : of(res),
+        ),
+      );
+    });
+
+  return (useAuthedEndpoint ? sendAuthed() : send(null)).pipe(
     switchMap((res) =>
       !res.ok && useAuthedEndpoint && isUnsupportedEndpoint(res.status)
-        ? doFetch(false)
+        ? send(null)
         : of(res),
     ),
     switchMap((res) =>
