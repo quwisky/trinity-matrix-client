@@ -708,6 +708,32 @@ describe('HistoryScan', () => {
         expect(bodies(resumed)).toEqual(['corrected', 'secret $m1']);
       });
 
+      it('shows a message of a held scan as sent once an edit it has no key for is deleted', async () => {
+        const s = historyServer();
+        const scan = await finished(s);
+        const latest = edit('$e', 60, '$m2', 'corrected');
+        answer(s, '$m2', latest);
+        lock(s, '$e');
+        hear(s, latest.wire);
+        await settle();
+        await settle();
+        const held = scan.held();
+        scan.dispose();
+        const resumed = new HistoryScan(s.client, s.room, held);
+        resumed.start();
+        await finish(resumed);
+        await settle();
+        await settle();
+        expect(bodies(resumed)).toEqual(['', 'secret $m1']);
+        answer(s, '$m2');
+
+        redact(s, '$e');
+        await settle();
+        await settle();
+
+        expect(bodies(resumed)).toEqual(['secret $m2', 'secret $m1']);
+      });
+
       describe('when the server does not bring the edited text at first', () => {
         const reads = (s: HistoryServer) =>
           s.requests.filter((request) => request.includes('/event/')).length;

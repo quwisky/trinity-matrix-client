@@ -343,6 +343,10 @@ export class HistoryScan {
       return;
     }
     if (latest?.isDecryptionFailure()) {
+      // A held scan starts without the edit's id; `forget` finds the message by it.
+      if (this.outdated.get(id) === cause) {
+        this.outdated.set(id, latest.getId() ?? '');
+      }
       this.wait(latest);
       return;
     }
