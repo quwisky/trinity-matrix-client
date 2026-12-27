@@ -92,12 +92,8 @@ function tidy(rawOps: DiffOp[]): DiffOp[] {
  * raw character diff produces into word-sized runs.
  */
 export function diffTokens(previous: string, current: string): DiffOp[] {
-  // Precomposed and decomposed "café" differ as code units, which the library compares, so
-  // normalise first or the same word typed on two platforms diffs as delete plus insert.
   const diffs = cleanupSemantic(
-    makeDiff(previous.normalize('NFC'), current.normalize('NFC'), {
-      timeout: DIFF_TIMEOUT_SECONDS,
-    }),
+    makeDiff(previous, current, { timeout: DIFF_TIMEOUT_SECONDS }),
   );
   return tidy(
     diffs.map(([type, text]) => ({
@@ -212,20 +208,24 @@ function mathsAsSource(root: Element): void {
   }
 }
 
-/** The text a revision reads as, ignoring its markup; a formula reads as its LaTeX. */
-function plainTextOf(html: string, body: string): string {
-  if (!html) {
-    return body;
+/**
+ * A revision's rendered tree, with each formula as its LaTeX. Its text is composed (NFC), so
+ * that a word reads the same however its accents were typed, and the diff's offsets count the
+ * characters the tree holds.
+ */
+function revisionTree(revision: MessageRevisionView): HTMLElement {
+  const root = new DOMParser().parseFromString('<div></div>', 'text/html').body
+    .firstElementChild as HTMLElement;
+  if (revision.html) {
+    root.innerHTML = revision.html;
+    mathsAsSource(root);
+  } else {
+    root.textContent = revision.body;
   }
-  const root = new DOMParser().parseFromString(
-    `<div>${html}</div>`,
-    'text/html',
-  ).body.firstElementChild;
-  if (!root) {
-    return body;
+  for (const { node } of textSpans(root)) {
+    node.data = node.data.normalize('NFC');
   }
-  mathsAsSource(root);
-  return root.textContent ?? body;
+  return root;
 }
 
 /**
@@ -245,8 +245,9 @@ export function annotateRevision(
   if (previous.kind === 'undecryptable' || current.kind === 'undecryptable') {
     return null;
   }
-  const previousText = plainTextOf(previous.html ?? '', previous.body);
-  const currentText = plainTextOf(current.html ?? '', current.body);
+  const root = revisionTree(current);
+  const previousText = revisionTree(previous).textContent ?? '';
+  const currentText = root.textContent ?? '';
   if (previousText === currentText) {
     return null; // an edit that only changed formatting, or nothing at all
   }
@@ -254,16 +255,6 @@ export function annotateRevision(
   const ops = diffTokens(previousText, currentText);
   if (!ops.some((op) => op.kind !== 'same')) {
     return null;
-  }
-
-  // A plain-text revision goes through the same path via a text node.
-  const doc = new DOMParser().parseFromString('<div></div>', 'text/html');
-  const root = doc.body.firstElementChild as HTMLElement;
-  if (current.html) {
-    root.innerHTML = current.html;
-    mathsAsSource(root);
-  } else {
-    root.append(doc.createTextNode(current.body));
   }
 
   const spans = textSpans(root);

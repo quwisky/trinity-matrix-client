@@ -83,14 +83,6 @@ describe('diffTokens', () => {
     expect(rebuiltAfter).toBe(after);
   });
 
-  // Precomposed vs decomposed forms are different strings for ===; without normalizing,
-  // the same word typed on two platforms would read as an edit.
-  it('does not report a change between the two unicode spellings of a word', () => {
-    const ops = diffTokens('café opens at 8', 'café opens at 8');
-
-    expect(ops.every((op) => op.kind === 'same')).toBe(true);
-  });
-
   it('keeps a family emoji whole rather than splitting its code points', () => {
     const family = '\u{1F468}‍\u{1F469}‍\u{1F467}';
     const ops = diffTokens(`hi ${family}`, 'hi');
@@ -388,6 +380,33 @@ describe('annotateRevision', () => {
     );
     // Nothing leaked into the visible tail of the message.
     expect(rendered.textContent?.endsWith(' did it')).toBe(true);
+  });
+
+  describe('text whose accents are typed as separate marks', () => {
+    const decomposed = 'cafe\u0301 at noon';
+
+    it('reports no change between the two unicode spellings of a word', () => {
+      expect(
+        annotateRevision(plain(decomposed), plain('caf\u00e9 at noon')),
+      ).toBeNull();
+    });
+
+    it('marks the characters that changed', () => {
+      const rendered = render(
+        annotateRevision(plain(decomposed), plain(`${decomposed}!`)),
+      );
+
+      expect(rendered.querySelector('ins.diff-ins')?.textContent).toBe('!');
+    });
+
+    it('marks them after a mark that starts its own element', () => {
+      const html = 'cafe<strong>\u0301 at</strong> noon';
+      const rendered = render(
+        annotateRevision(rich('', html), rich('', `${html}!`)),
+      );
+
+      expect(rendered.querySelector('ins.diff-ins')?.textContent).toBe('!');
+    });
   });
 
   it('keeps an astral character whole when annotating', () => {
