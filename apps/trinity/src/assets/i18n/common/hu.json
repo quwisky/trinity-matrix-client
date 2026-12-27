@@ -791,6 +791,7 @@
     "verificationChanged": "Az ellenőrzési kérés megváltozott. Próbáld újra.",
     "qrUnavailable": "Ezeknél a munkameneteknél nem érhető el a QR-kódos ellenőrzés. Használd inkább az emodzsis ellenőrzést.",
     "qrEmpty": "A beolvasott QR-kód üres volt.",
+    "qrWrongCode": "Ez a QR-kód nem ehhez az ellenőrzéshez tartozik. Azt a kódot olvasd be, amelyet a másik eszközöd most mutat.",
     "emojiUnsupported": "A másik alkalmazás nem tud emodzsikat összehasonlítani, ezért ez az ellenőrzés itt nem fejezhető be.",
     "accountChanged": "Megváltozott az aktív fiók. Kezdd újra az ellenőrzést.",
     "notReady": "A megbízhatóság ennél a fióknál még nem áll készen.",

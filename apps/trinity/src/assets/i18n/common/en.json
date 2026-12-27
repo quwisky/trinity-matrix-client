@@ -791,6 +791,7 @@
     "verificationChanged": "The verification request changed. Try again.",
     "qrUnavailable": "QR verification isn’t available for these sessions. Use emoji verification instead.",
     "qrEmpty": "The scanned QR code was empty.",
+    "qrWrongCode": "That QR code isn’t for this verification. Scan the code your other device shows now.",
     "emojiUnsupported": "The other app cannot compare emoji, so this verification cannot be completed here.",
     "accountChanged": "The active account changed. Start verification again.",
     "notReady": "Trust is not ready for this account yet.",

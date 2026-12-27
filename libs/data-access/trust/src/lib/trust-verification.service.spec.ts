@@ -900,6 +900,36 @@ describe('TrustVerificationService', () => {
     expect(svc.active()?.stage).toBe('waiting');
   });
 
+  it('says a scanned code belongs to something else when the verification is untouched by it', async () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ phase: VerificationPhase.Ready });
+    req.scanQRCode.mockRejectedValue(new Error('missing the Matrix header'));
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+    const scan = svc.scanQr(new Uint8ClampedArray([1, 2, 3]));
+
+    await expect(firstValueFrom(scan)).rejects.toMatchObject({
+      operation: 'scan-qr',
+      messageKey: 'trust.qrWrongCode',
+    });
+    expect(svc.active()?.stage).toBe('ready');
+  });
+
+  it('blames the homeserver when the right code was scanned but the answer cannot be sent', async () => {
+    const { svc, client } = setup();
+    svc.runProjection().subscribe();
+    const req = fakeRequest({ phase: VerificationPhase.Ready });
+    req.scanQRCode.mockImplementation(async () => {
+      req.phase = VerificationPhase.Started;
+      throw new Error('offline');
+    });
+    client.emit(CryptoEvent.VerificationRequestReceived, req);
+
+    await expect(
+      firstValueFrom(svc.scanQr(new Uint8ClampedArray([1, 2, 3]))),
+    ).rejects.toMatchObject({ messageKey: 'trust.serverFailure' });
+  });
+
   it('cancels a late QR verifier instead of attaching it to a replacement request', async () => {
     const { svc, client } = setup();
     svc.runProjection().subscribe();

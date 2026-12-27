@@ -504,7 +504,20 @@ export class TrustVerificationService {
           }
           this.qrShown = false;
           const request = this.requireSelfRequest();
-          const verifier = await request.scanQRCode(data);
+          const verifier = await request
+            .scanQRCode(data)
+            .catch((error: unknown) => {
+              // The SDK refuses a code of anything else without a typed error, and leaves the
+              // request as it was. A later failure, such as a lost connection, has moved it on.
+              if (request.phase !== VerificationPhase.Ready) throw error;
+              throw new TrustOperationError(
+                'scan-qr',
+                'invalid-secret',
+                'retry',
+                'The scanned QR code does not belong to this verification.',
+                'trust.qrWrongCode',
+              );
+            });
           if (request !== this.request || this.isTerminal(request)) {
             verifier.cancel(
               new Error('The verification request changed while scanning.'),
