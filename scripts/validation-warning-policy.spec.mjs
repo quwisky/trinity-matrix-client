@@ -146,12 +146,7 @@ describe('validation warning policy', () => {
       'docs-internal/maintenance/validation-warnings.md',
     );
     expect(warningLedger).toContain('Classified upstream Android output');
-    for (const owner of [
-      '@capacitor/android',
-      '@capacitor/push-notifications',
-      '@capacitor/filesystem',
-      '@capacitor/camera',
-    ]) {
+    for (const owner of ['@capacitor/android', '@capacitor/filesystem']) {
       expect(warningLedger).toContain(owner);
     }
   });

@@ -1405,7 +1405,7 @@ built into this client", and `client.matrixRTC` is undefined. Legacy 1:1 calls r
 browser download the encryption module again after a failed download. A test in
 `libs/native/crypto-backend/src/matrix-sdk-crypto-wasm.spec.ts` fails without it.
 
-`patches/@capacitor__browser@9.0.2.patch` closes the plugin's own Android screen when no browser can
+`patches/@capacitor__browser@9.0.3.patch` closes the plugin's own Android screen when no browser can
 open the page. No test covers it, so carry it forward by hand unless upstream finishes
 `BrowserControllerActivity` itself. After any change to a Capacitor patch, run
 `node scripts/sync-native-plugin-paths.mjs`: the patch is part of the plugin's store path.

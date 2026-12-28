@@ -1,0 +1,16 @@
+diff --git a/ios/Sources/PrivacyScreenPlugin/PrivacyScreenPlugin.swift b/ios/Sources/PrivacyScreenPlugin/PrivacyScreenPlugin.swift
+index 80535f7294a849da4b46eda8c95e13ea16df9596..56e3248d7ac394a09269763b1f0dba660ee7290d 100644
+--- a/ios/Sources/PrivacyScreenPlugin/PrivacyScreenPlugin.swift
++++ b/ios/Sources/PrivacyScreenPlugin/PrivacyScreenPlugin.swift
+@@ -116,7 +116,10 @@ public class PrivacyScreenPlugin: CAPPlugin, CAPBridgedPlugin {
+             } else {
+                 if let launchStoryboard = Bundle.main.object(forInfoDictionaryKey: "UILaunchStoryboardName") as? String,
+                    let launchVC = UIStoryboard(name: launchStoryboard, bundle: nil).instantiateInitialViewController() {
+-                    contentView.backgroundColor = launchVC.view.backgroundColor
++                    // The whole launch screen, logo included; a launch storyboard has no logic to host.
++                    launchVC.view.frame = contentView.bounds
++                    launchVC.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
++                    contentView.addSubview(launchVC.view)
+                 } else {
+                     contentView.backgroundColor = .white
+                 }
