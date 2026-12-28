@@ -39,6 +39,7 @@ public class MainActivity extends BridgeActivity {
         // Local plugins must register before super.onCreate() builds the bridge.
         registerPlugin(AppSettingsPlugin.class);
         registerPlugin(CallSessionPlugin.class);
+        registerPlugin(ExternalLinksPlugin.class);
         registerPlugin(ShareTargetPlugin.class);
         launchIntentHandled =
             (savedInstanceState != null && savedInstanceState.getBoolean(LAUNCH_INTENT_HANDLED)) ||

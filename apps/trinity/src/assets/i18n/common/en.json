@@ -581,6 +581,7 @@
     "reload": "Reload",
     "notificationShowFailed": "A notification could not be shown.",
     "notificationOpenFailed": "That notification destination could not be opened.",
+    "linkNotOpened": "No app on this device can open that link.",
     "hostNavigationFailed": "A host navigation action could not be completed."
   },
   "notification": {

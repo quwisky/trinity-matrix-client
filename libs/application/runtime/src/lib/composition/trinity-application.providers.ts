@@ -85,6 +85,7 @@ import {
 import { applicationCapabilityProviders } from './application-capability.providers';
 import { appLockProviders } from './app-lock.providers';
 import { provideImeKeydownGuard } from './ime-keydown-guard';
+import { provideLinkOpenFailure } from './link-open-failure';
 import { provideSlidingSyncFocus } from './sliding-sync-focus';
 import { trinityBugReportProviders } from './bug-report.providers';
 import { PreloadAfterFirstNavigation } from './preload-after-first-navigation.strategy';
@@ -182,6 +183,7 @@ export function provideTrinityApplication(
     appLockProviders(),
     provideSlidingSyncFocus(),
     provideImeKeydownGuard(),
+    provideLinkOpenFailure(),
     provideTrnIcons(),
     provideBrowserGlobalErrorListeners(),
     { provide: ErrorHandler, useClass: TrinityErrorHandler },
