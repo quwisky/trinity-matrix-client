@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +12,18 @@ import {
 import { seedPreference } from '../support/app.mts';
 
 const CRYPTO_WASM = '/assets/crypto/matrix_sdk_crypto_wasm_bg.wasm';
+
+/** The chunk with the rooms page. Signed out, only idle preloading asks for it. */
+function roomsChunk(): string {
+  const www = join(import.meta.dirname, '../../www');
+  const chunk = readdirSync(www).find(
+    (name) =>
+      /^src-.*\.js$/.test(name) &&
+      /\btrn-rooms\b/.test(readFileSync(join(www, name), 'utf8')),
+  );
+  if (!chunk) throw new Error('no chunk holds the rooms page');
+  return chunk;
+}
 
 async function ensureServiceWorkerControl(page: Page) {
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -173,6 +186,8 @@ test('the installed production PWA starts, routes, and remains usable offline', 
       await seedPreference(page, 'trinity.appearance.mode', 'dark');
       // A stored legacy `onyx` must hydrate as Graphite with true black.
       await seedPreference(page, 'trinity.appearance.theme', 'onyx');
+      const requested: string[] = [];
+      page.on('request', (request) => requested.push(request.url()));
       await page.reload({ waitUntil: 'domcontentloaded' });
       await expect(
         page.getByRole('heading', { name: 'Sign in to Trinity' }),
@@ -187,13 +202,20 @@ test('the installed production PWA starts, routes, and remains usable offline', 
       expect(onlineAppearance.accent).not.toBe('');
       expect(onlineAppearance.text).not.toBe('');
 
-      // Idle preloading has run by the time the network settles. The server admin switch is
-      // off, so neither the page nor the worker may have fetched its pages.
-      await page.waitForLoadState('networkidle');
-      const fetched = await page.evaluate(async () => {
-        const urls = performance
-          .getEntriesByType('resource')
-          .map((entry) => entry.name);
+      // The preloader queues an idle callback for every route at once. The rooms page's request
+      // proves they were queued, and a callback queued after them runs last.
+      const preloaded = `/${roomsChunk()}`;
+      await expect
+        .poll(() => requested.some((url) => url.endsWith(preloaded)))
+        .toBe(true);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => requestIdleCallback(() => resolve())),
+      );
+      // The server admin switch is off, so neither the page nor the worker may have fetched
+      // its pages.
+      const cached = await page.evaluate(async () => {
+        const urls: string[] = [];
         for (const name of await caches.keys()) {
           const requests = await (await caches.open(name)).keys();
           urls.push(...requests.map((request) => request.url));
@@ -201,7 +223,9 @@ test('the installed production PWA starts, routes, and remains usable offline', 
         return urls;
       });
       expect(
-        fetched.filter((url) => /server-admin\.routes-/.test(url)),
+        [...requested, ...cached].filter((url) =>
+          /server-admin\.routes-/.test(url),
+        ),
       ).toEqual([]);
 
       await context.setOffline(true);
