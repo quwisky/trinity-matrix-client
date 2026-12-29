@@ -55,6 +55,7 @@ export const TRN_ICON_NAMES = [
   'layers',
   'link',
   'list',
+  'list-filter',
   'list-ordered',
   'list-todo',
   'loader-circle',

@@ -232,6 +232,7 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
     '/admin/reports',
     '/admin/reports/message/12',
     '/admin/reports/person/3',
+    '/admin/users',
     '/rooms/AbCd_012-xyz',
     '/encryption/setup',
     '/encryption/unlock',

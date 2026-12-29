@@ -4,7 +4,8 @@
   "backTo": "Back to {section}",
   "backToSettings": "Back to server settings",
   "sections": {
-    "reports": "Reports"
+    "reports": "Reports",
+    "users": "Users"
   },
   "state": {
     "checking": "Checking…",
@@ -12,6 +13,22 @@
     "separate-sign-in": "Admin access needs a separate sign-in that Trinity doesn't support yet",
     "unavailable": "This server's admin interface isn't available from here",
     "unreachable": "Couldn't check"
+  },
+  "list": {
+    "loadMore": "Load more",
+    "tryAgain": "Try again",
+    "loading": {
+      "reports": "Loading reports…",
+      "users": "Loading users…"
+    },
+    "empty": {
+      "reports": "No reports",
+      "users": "No users found"
+    },
+    "unsupported": {
+      "reports": "This server doesn't offer reports.",
+      "users": "This server doesn't offer a list of users."
+    }
   },
   "reports": {
     "kinds": "Kinds of report",
@@ -24,12 +41,7 @@
     "reason": "“{reason}”",
     "noReason": "No reason given",
     "reportedBy": "Reported by {reporter}",
-    "loading": "Loading reports…",
-    "loadMore": "Load more",
-    "empty": "No reports",
     "loadFailed": "Couldn't load the reports.",
-    "tryAgain": "Try again",
-    "unsupported": "This server doesn't offer reports.",
     "roomsNotListed": "Your server doesn't list reports about rooms."
   },
   "report": {
@@ -70,5 +82,16 @@
     "loadFailed": "Couldn't load the report.",
     "loadUserFailed": "Couldn't load this person's account.",
     "tryAgain": "Try again"
+  },
+  "users": {
+    "search": "Search by name or ID",
+    "showDeactivated": "Show deactivated users",
+    "results": "Users",
+    "admin": "Admin",
+    "locked": "Locked",
+    "deactivated": "Deactivated",
+    "found": "{count, plural, =0 {No users found} one {# user found} other {# users found}}",
+    "shownFirst": "Showing the first {count, plural, one {# user} other {# users}}",
+    "loadFailed": "Couldn't load the users."
   }
 }

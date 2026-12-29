@@ -10,6 +10,8 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   ServerAdminAccessService,
   ServerAdminReportsService,
+  ServerAdminUsersService,
+  type AdminUserSummary,
   type MessageReport,
   type ServerAdminAccess,
 } from '@trinity/data-access/server-admin';
@@ -18,7 +20,8 @@ import {
   provideI18nTesting,
   sourceMessage,
 } from '@trinity/runtime/i18n-testing';
-import { screen, within } from '@trinity/testing';
+import { fireEvent, screen, waitFor, within } from '@trinity/testing';
+import { encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { EMPTY, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -47,6 +50,15 @@ const report = (id: number): MessageReport => ({
   reason: null,
 });
 
+const user = (name: string): AdminUserSummary => ({
+  userId: `@${name}:one.example`,
+  displayName: name,
+  avatarMxc: null,
+  admin: false,
+  locked: false,
+  deactivated: false,
+});
+
 const originalWidth = window.innerWidth;
 
 async function openArea(
@@ -66,6 +78,9 @@ async function openArea(
   const messageReports = vi.fn(() =>
     of({ items: [report(13), report(12)], next: null }),
   );
+  const users = vi.fn((..._query: unknown[]) =>
+    of({ items: [user('ines'), user('sam')], next: null }),
+  );
   TestBed.configureTestingModule({
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
@@ -73,11 +88,12 @@ async function openArea(
         { path: 'rooms', component: BlankComponent },
         {
           path: 'admin',
-          // A blank item page, in place of the real one.
+          // Blank item pages, in place of the real ones.
           children: serverAdminRoutes.map((route) => ({
             ...route,
             children: [
               { path: 'reports/:kind/:id', component: BlankComponent },
+              { path: 'users/:user', component: BlankComponent },
               ...(route.children ?? []),
             ],
           })),
@@ -108,6 +124,7 @@ async function openArea(
         messageReports,
         personReports: () => of({ items: [], next: null }),
       }),
+      MockProvider(ServerAdminUsersService, { users }),
       MockProvider(FeatureFlagsService, { serverAdmin }),
       MockProvider(WorkspaceApplicationSurfaceService, { open: openSurface }),
     ],
@@ -128,6 +145,7 @@ async function openArea(
     loadAll,
     openSurface,
     messageReports,
+    users,
     nav: harness.routeDebugElement!.injector.get(ServerAdminNavigation),
     page: harness.routeDebugElement!.componentInstance as ServerAdminPage,
     outlet: () =>
@@ -393,6 +411,37 @@ describe('ServerAdminPage', () => {
         expect(rows()[0]).not.toHaveAttribute('data-route-focus');
       },
     );
+
+    it('keeps the search, the filter and the users found', async () => {
+      const area = await openArea({ path: '/admin/users' });
+      expect(area.messageReports).not.toHaveBeenCalled();
+      const found = () => screen.getAllByTestId('server-admin-user');
+      const field = () => screen.getByRole('searchbox');
+      const filter = () => screen.getByTestId('server-admin-users-deactivated');
+      filter().click();
+      fireEvent.input(field(), { target: { value: 'example' } });
+      await waitFor(() =>
+        expect(area.users).toHaveBeenLastCalledWith(
+          ALICE,
+          expect.objectContaining({ search: 'example', deactivated: true }),
+        ),
+      );
+      await area.settle();
+      area.users.mockClear();
+
+      found()[1].click();
+      await area.settle();
+      expect(area.nav.path()).toBe(
+        `users/${encodeRoomSegment('@sam:one.example')}`,
+      );
+      screen.getByRole('button', { name: 'Back to Users' }).click();
+      await area.settle();
+
+      expect(field()).toHaveValue('example');
+      expect(filter()).toHaveAttribute('aria-pressed', 'true');
+      expect(found()[1]).toHaveFocus();
+      expect(area.users).not.toHaveBeenCalled();
+    });
 
     it('leaves focus to the heading when the row is not there', async () => {
       const area = await openArea({ path: '/admin/reports/message/99' });

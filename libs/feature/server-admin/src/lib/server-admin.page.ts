@@ -39,12 +39,16 @@ import {
   type ServerAdminSection,
 } from './server-admin-navigation';
 import { serverAdminTranslator } from './shared/server-admin-translator';
+import { UsersStore } from './users/users-store';
 
 /** The directory, in order. */
 const SECTIONS: readonly {
   readonly id: ServerAdminSection;
   readonly icon: TrnIconName;
-}[] = [{ id: 'reports', icon: 'flag' }];
+}[] = [
+  { id: 'reports', icon: 'flag' },
+  { id: 'users', icon: 'users' },
+];
 
 /**
  * The server administration area: which account it acts as, its sections, and the open page. An
@@ -58,6 +62,7 @@ const SECTIONS: readonly {
   providers: [
     ServerAdminNavigation,
     ReportsStore,
+    UsersStore,
     provideTranslocoScope('serverAdmin'),
   ],
   imports: [

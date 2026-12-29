@@ -5,22 +5,14 @@ import {
   inject,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import {
-  TrnActionAvailability,
-  TrnButton,
-  TrnTabsImports,
-} from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
-import {
-  AvatarComponent,
-  EmptyStateComponent,
-} from '@trinity/components/generic-content';
+import { TrnTabsImports } from '@trinity/components/controls';
 import type { ReportKind } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
-import { initialOf } from '@trinity/util/matrix';
-import { ServerAdminNavigation } from '../server-admin-navigation';
+import { isUnsupported } from '../shared/admin-list-requests';
+import { AdminListRowComponent } from '../shared/admin-list-row.component';
+import { AdminListStatusComponent } from '../shared/admin-list-status.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
-import { ReportsStore, isUnsupported } from './reports-store';
+import { ReportsStore } from './reports-store';
 
 /** What a row shows of a report of either kind. */
 interface ReportRow {
@@ -39,23 +31,18 @@ interface ReportRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reports-list.component.html',
   imports: [
-    AvatarComponent,
-    EmptyStateComponent,
+    AdminListRowComponent,
+    AdminListStatusComponent,
     KeepListFocusDirective,
     TranslocoDirective,
-    TrnActionAvailability,
-    TrnButton,
-    TrnIconComponent,
     TrnTabsImports,
   ],
 })
 export class ReportsListComponent {
   private readonly store = inject(ReportsStore);
-  private readonly nav = inject(ServerAdminNavigation);
   private readonly format = inject(DateTimeFormatService);
   private readonly now = Date.now();
 
-  protected readonly initialOf = initialOf;
   protected readonly kinds: readonly ReportKind[] = ['message', 'person'];
   protected readonly kind = this.store.kind;
 
@@ -78,24 +65,12 @@ export class ReportsListComponent {
   protected readonly unsupported = computed(() =>
     isUnsupported(this.list().error()),
   );
-  protected readonly failure = computed(() => {
-    const error = this.list().error();
-    return error === null || this.unsupported()
-      ? null
-      : this.store.failureText(error);
-  });
+  protected readonly failure = computed(() =>
+    this.store.failureText(this.list().error()),
+  );
 
   protected showKind(kind: string | undefined): void {
     if (kind === 'message' || kind === 'person') this.kind.set(kind);
-  }
-
-  protected open(row: ReportRow): void {
-    this.nav.openItem('reports', this.kind(), String(row.id));
-  }
-
-  /** Whether the report was just left, and so takes focus. */
-  protected isReturnedFrom(row: ReportRow): boolean {
-    return this.nav.returnedFrom() === `reports/${this.kind()}/${row.id}`;
   }
 
   protected age(row: ReportRow): string {

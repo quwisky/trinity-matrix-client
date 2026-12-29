@@ -115,6 +115,9 @@ destination = "/index.html"
 source = "/admin/reports/person/*"
 destination = "/index.html"
 [[advanced.rewrites]]
+source = "/admin/users"
+destination = "/index.html"
+[[advanced.rewrites]]
 source = "/encryption/setup"
 destination = "/index.html"
 [[advanced.rewrites]]

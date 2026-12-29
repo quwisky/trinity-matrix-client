@@ -4,7 +4,8 @@
   "backTo": "Vissza ide: {section}",
   "backToSettings": "Vissza a kiszolgáló beállításaihoz",
   "sections": {
-    "reports": "Bejelentések"
+    "reports": "Bejelentések",
+    "users": "Felhasználók"
   },
   "state": {
     "checking": "Ellenőrzés…",
@@ -12,6 +13,22 @@
     "separate-sign-in": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity még nem támogat",
     "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",
     "unreachable": "Nem sikerült ellenőrizni"
+  },
+  "list": {
+    "loadMore": "Továbbiak betöltése",
+    "tryAgain": "Próbáld újra",
+    "loading": {
+      "reports": "Bejelentések betöltése…",
+      "users": "Felhasználók betöltése…"
+    },
+    "empty": {
+      "reports": "Nincsenek bejelentések",
+      "users": "Nem található felhasználó"
+    },
+    "unsupported": {
+      "reports": "Ez a kiszolgáló nem kínál bejelentéseket.",
+      "users": "Ez a kiszolgáló nem kínál felhasználólistát."
+    }
   },
   "reports": {
     "kinds": "Bejelentések fajtái",
@@ -24,12 +41,7 @@
     "reason": "„{reason}”",
     "noReason": "Nincs megadva ok",
     "reportedBy": "Bejelentette: {reporter}",
-    "loading": "Bejelentések betöltése…",
-    "loadMore": "Továbbiak betöltése",
-    "empty": "Nincsenek bejelentések",
     "loadFailed": "Nem sikerült betölteni a bejelentéseket.",
-    "tryAgain": "Próbáld újra",
-    "unsupported": "Ez a kiszolgáló nem kínál bejelentéseket.",
     "roomsNotListed": "A kiszolgálód nem listázza a szobákról szóló bejelentéseket."
   },
   "report": {
@@ -70,5 +82,16 @@
     "loadFailed": "Nem sikerült betölteni a bejelentést.",
     "loadUserFailed": "Nem sikerült betölteni ennek a személynek a fiókját.",
     "tryAgain": "Próbáld újra"
+  },
+  "users": {
+    "search": "Keresés név vagy azonosító alapján",
+    "showDeactivated": "Deaktivált felhasználók megjelenítése",
+    "results": "Felhasználók",
+    "admin": "Adminisztrátor",
+    "locked": "Zárolva",
+    "deactivated": "Deaktiválva",
+    "found": "{count, plural, =0 {Nem található felhasználó} one {# felhasználó található} other {# felhasználó található}}",
+    "shownFirst": "Az első {count, plural, one {# felhasználó} other {# felhasználó}} látható",
+    "loadFailed": "Nem sikerült betölteni a felhasználókat."
   }
 }
