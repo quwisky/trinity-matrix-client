@@ -65,6 +65,20 @@ describe('ResetPasswordDialogComponent', () => {
     });
   });
 
+  it('warns about lost history while the devices are to be signed out', async () => {
+    const { settle } = await openDialog();
+    const warning =
+      "They may lose encrypted history if they don't have a key backup.";
+    expect(screen.getByText(warning)).toBeVisible();
+    expect(signOut()).toHaveAccessibleDescription(warning);
+
+    signOut().click();
+    await settle();
+
+    expect(screen.queryByText(warning)).toBeNull();
+    expect(signOut()).not.toHaveAttribute('aria-describedby');
+  });
+
   it('does not submit an empty password', async () => {
     const { close, settle } = await openDialog();
 
