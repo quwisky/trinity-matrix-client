@@ -1371,6 +1371,22 @@ describe('TrustVerificationService', () => {
       );
     });
 
+    it('does not confirm the next device with the result of the one before', async () => {
+      const { svc, crypto } = await finish(new Set(['THIS', 'PHONE']));
+      expect(svc.active()?.ownDevicesVerified).toBe(true);
+      svc.dismiss();
+
+      const next = fakeRequest({ initiatedByMe: true });
+      next.otherDeviceId = undefined;
+      crypto.requestOwnUserVerification.mockResolvedValue(next);
+      await firstValueFrom(svc.startSelfVerification());
+      next.setPhase(VerificationPhase.Done);
+
+      await vi.waitFor(() =>
+        expect(svc.active()?.ownDevicesVerified).toBe(false),
+      );
+    });
+
     it('says nothing until the keys are read again, whatever changes meanwhile', async () => {
       const signedDevices = new Set<string>();
       const { svc, client, crypto } = setup({ signedDevices });
@@ -1653,6 +1669,16 @@ describe('TrustVerificationService', () => {
         lastSeenIp: null,
         lastSeenTs: null,
       });
+
+      devices.next([newPhone]);
+
+      expect(svc.active()?.newSession?.displayName).toBe('Pixel 9');
+    });
+
+    it('still fills the details in when /devices answers after the verification is done', () => {
+      const devices = new Subject<DeviceInfo[]>();
+      const { svc, request } = receive({ thisDeviceVerified: true, devices });
+      request.setPhase(VerificationPhase.Done);
 
       devices.next([newPhone]);
 
