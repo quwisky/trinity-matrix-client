@@ -552,6 +552,23 @@ describe('UserPage', () => {
       expect(logged).not.toContain(DEALS);
     });
 
+    it('says that it was the reset that was refused once the page has moved on', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      const response$ = new Subject<void>();
+      page.resetPassword.mockReturnValue(response$);
+      await page.choose(resetRow());
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+
+      await page.moveTo(BOB);
+      refusal('M_WEAK_PASSWORD').subscribe(response$);
+
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        "Couldn't reset the password. Your server refused that password. Try a longer one.",
+        { variant: 'danger', duration: 0 },
+      );
+    });
+
     it('closes the dialog when the page moves to another user', async () => {
       const page = await openUser();
       await page.choose(resetRow());

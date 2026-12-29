@@ -207,12 +207,14 @@ describe('ReportsListComponent', () => {
   it('says that the server offers no reports, without logging a fault', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { messages, fail } = await renderList();
+    // A screen reader announces a change inside a region it already knows, not a new region.
+    const region = screen.getByRole('status');
+    expect(region).toHaveTextContent('Loading reports…');
 
     await fail(messages.requests[0], new ServerAdminError('unsupported'));
 
-    expect(
-      screen.getByText("This server doesn't offer reports."),
-    ).toBeVisible();
+    expect(region).toBeVisible();
+    expect(region).toHaveTextContent("This server doesn't offer reports.");
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(warn).not.toHaveBeenCalled();
   });

@@ -106,11 +106,12 @@ export class UserActions {
         });
         return this.reload();
       },
-      fallback: (error) => {
+      fallback: text('serverAdmin.user.resetFailed'),
+      reason: (error) => {
         const { errcode } = describeMatrixRequestFailure(error).diagnostic;
         return errcode !== undefined && REFUSED_PASSWORD.has(errcode)
           ? text('serverAdmin.user.passwordRefused')
-          : text('serverAdmin.user.resetFailed');
+          : null;
       },
     });
   }

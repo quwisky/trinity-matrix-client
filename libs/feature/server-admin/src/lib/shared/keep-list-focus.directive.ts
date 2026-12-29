@@ -11,9 +11,11 @@ import {
 import type { PagedList } from './paged-list';
 
 /**
- * Goes on the element around a {@link PagedList}, whose rows are buttons in `<li>`s. When a load
- * removes the control in it that has focus, such as Load more, focus moves to the first new row,
- * or to the element itself while there are no rows. Focus the user moved elsewhere stays there.
+ * Goes on the element around a {@link PagedList}, or around other content whose `items` and
+ * `loading` say when it changes. When a change removes the control in it that has focus, such as
+ * Load more, focus moves to the first new row (a button in an `<li>`), or else the last one.
+ * Without such rows it moves to the element itself, which must then be focusable. Focus the user
+ * moved elsewhere stays there.
  */
 @Directive({ selector: '[trnKeepListFocus]' })
 export class KeepListFocusDirective {

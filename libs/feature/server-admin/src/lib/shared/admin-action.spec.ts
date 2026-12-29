@@ -37,9 +37,7 @@ function setup() {
     address.set('13');
     TestBed.tick();
   };
-  const run = (
-    fallback: string | ((error: unknown) => string) = "Couldn't do that.",
-  ) =>
+  const run = (reason?: (error: unknown) => string | null) =>
     action.run({
       operation: 'do something',
       confirm$: (left$) =>
@@ -50,7 +48,8 @@ function setup() {
         }),
       request,
       done,
-      fallback,
+      fallback: "Couldn't do that.",
+      reason,
     });
   return {
     action,
@@ -125,12 +124,12 @@ describe('AdminAction', () => {
     expect(asked).toHaveBeenCalledTimes(2);
   });
 
-  it('says why it failed, in the words of the action when no shared ones fit', () => {
+  it('says why it failed, in the words of the action when it has some', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { action, showToast, answer$, response$, done, run } = setup();
     const refusal = new Error('https://one.example/@deals');
 
-    run((error) => (error === refusal ? 'The server refused.' : ''));
+    run((error) => (error === refusal ? 'The server refused.' : null));
     answer$.next('yes');
     response$.error(refusal);
 
@@ -151,7 +150,7 @@ describe('AdminAction', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { action, answer$, response$, run } = setup();
 
-    run();
+    run(() => null);
     answer$.next('yes');
     response$.error(Object.assign(new Error('x'), { name: 'TimeoutError' }));
 
@@ -219,6 +218,20 @@ describe('AdminAction', () => {
         { variant: 'danger', duration: 0 },
       );
       expect(warn).toHaveBeenCalledOnce();
+    });
+
+    it("puts what failed before the action's own reason", () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const context = setup();
+      context.run(() => 'The server refused.');
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.error(new Error('x'));
+
+      expect(context.showToast.mock.calls[0][0]).toBe(
+        "Couldn't do that. The server refused.",
+      );
     });
 
     it('says once what failed when there is no more to say', () => {

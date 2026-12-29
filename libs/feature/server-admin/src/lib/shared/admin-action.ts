@@ -61,11 +61,10 @@ export class AdminAction {
     readonly request: (answer: T) => Observable<unknown>;
     /** Updates what the page shows; busy until the reload it may return has completed. */
     readonly done: () => Observable<unknown> | void;
-    /**
-     * Words a failure that has no shared text. Must name the action, for a page left meanwhile,
-     * and no ID.
-     */
-    readonly fallback: string | ((error: unknown) => string);
+    /** Says that the action failed, for a page left meanwhile, so it must name the action, and no ID. */
+    readonly fallback: string;
+    /** Why, for a failure only this action has; null to use the shared text or `fallback`. */
+    readonly reason?: (error: unknown) => string | null;
   }): void {
     const visit = this.visit();
     if (visit.busy()) return;
@@ -89,17 +88,14 @@ export class AdminAction {
       )
       .subscribe({
         error: (error: unknown) => {
-          const fallback =
-            typeof options.fallback === 'string'
-              ? options.fallback
-              : options.fallback(error);
+          const { operation, fallback } = options;
           const handling = matrixRequestErrorHandling(
-            options.operation,
+            operation,
             this.translate(),
             fallback,
           );
           handling.reportError(error);
-          const reason = handling.formatError(error);
+          const reason = options.reason?.(error) ?? handling.formatError(error);
           if (isLeft()) this.showFailureAfterLeaving(fallback, reason);
           else visit.error.set(reason);
         },

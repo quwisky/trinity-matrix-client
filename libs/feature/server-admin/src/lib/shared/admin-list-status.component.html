@@ -1,16 +1,18 @@
 <ng-container *transloco="let t; prefix: 'serverAdmin'">
   @if (!list().items().length) {
-    @if (list().loading()) {
+    @let loading = list().loading();
+    @if (loading || unsupported()) {
+      <!-- One element for both, as a screen reader announces a change inside a region it already
+           knows, but not always a region that is new. -->
       <trn-empty-state
-        aria-live="polite"
-        [body]="t('list.loading.' + section())"
-        [attr.data-testid]="'server-admin-' + section() + '-loading'"
-      />
-    } @else if (unsupported()) {
-      <trn-empty-state
-        [icon]="icon()"
-        [body]="t('list.unsupported.' + section())"
-        [attr.data-testid]="'server-admin-' + section() + '-unsupported'"
+        role="status"
+        [icon]="loading ? undefined : icon()"
+        [body]="
+          t((loading ? 'list.loading.' : 'list.unsupported.') + section())
+        "
+        [attr.data-testid]="
+          'server-admin-' + section() + (loading ? '-loading' : '-unsupported')
+        "
       />
     } @else if (failure(); as message) {
       <trn-empty-state
