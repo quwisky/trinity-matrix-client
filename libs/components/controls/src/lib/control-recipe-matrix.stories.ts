@@ -341,6 +341,10 @@ export const CompleteCatalog: Story = {
               <trn-switch data-testid="catalog-switch-disabled" data-catalog-touch checked disabled />
               Disabled switch
             </label>
+            <label class="flex items-center gap-2">
+              <trn-switch data-testid="catalog-switch-busy" data-catalog-touch checked aria-disabled="true" />
+              Busy switch
+            </label>
           </div>
 
           @for (layout of radioLayouts; track layout) {
