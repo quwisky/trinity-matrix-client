@@ -131,6 +131,10 @@ const submitDeletion = (page: Page) =>
   page.getByTestId('server-admin-delete-submit');
 const deletion = (page: Page) => page.getByTestId('server-admin-room-deletion');
 
+/** The page asks how it went only every two seconds. */
+const expectDeleted = (page: Page) =>
+  expect(deletion(page)).toHaveText('Room deleted', { timeout: 30_000 });
+
 /** Open a room's page from the list of rooms. */
 async function openRoom(page: Page, room: PublicRoom): Promise<void> {
   await page.goto('/admin/rooms');
@@ -235,17 +239,22 @@ test.describe('Rooms', () => {
 
     await signInWithServerAdminOn(page, admin);
     await openRoom(page, room);
+    const deletions: string[] = [];
+    page.on('request', (sent) => {
+      if (sent.method() === 'DELETE') deletions.push(sent.url());
+    });
     await deleteRow(page).click();
     await typedName(page).fill(kept.name);
     await submitDeletion(page).click();
     await expect(
       page.getByText("That doesn't match the room's name."),
     ).toBeVisible();
+    expect(deletions).toEqual([]);
     expect(await isOnServer(request, adminApi, room.id)).toBe(true);
 
     await typedName(page).fill(room.name);
     await submitDeletion(page).click();
-    await expect(deletion(page)).toHaveText('Room deleted');
+    await expectDeleted(page);
     await expect(deleteRow(page)).toHaveCount(0);
     await expect(blockedSwitch(page)).toHaveCount(0);
 
@@ -274,7 +283,7 @@ test.describe('Reports about a deleted room', () => {
   test.skip(!session.available, 'needs a homeserver');
   test.skip(session.kind !== 'synapse', 'only Synapse lists reports');
 
-  test('go with the room', async ({ page, request }) => {
+  test('are no longer listed', async ({ page, request }) => {
     const admin = await registerServerAdmin(request, 'reported-room');
     const kept = await seedReportedMessage(request, 'kept');
     const report = await seedReportedMessage(request, 'gone');
@@ -291,7 +300,7 @@ test.describe('Reports about a deleted room', () => {
     await deleteRow(page).click();
     await typedName(page).fill(`gone room ${testResourceId('run')}`);
     await submitDeletion(page).click();
-    await expect(deletion(page)).toHaveText('Room deleted');
+    await expectDeleted(page);
 
     await page.getByRole('button', { name: 'Reports', exact: true }).click();
     await expect(reportRow(kept.reason)).toBeVisible();
@@ -336,7 +345,7 @@ test.describe('Rooms on a phone', () => {
     await page.getByTestId('server-admin-delete-block').click();
     await typedName(page).fill(room.name);
     await submitDeletion(page).click();
-    await expect(deletion(page)).toHaveText('Room deleted');
+    await expectDeleted(page);
     expect(await isOnServer(request, adminApi, room.id)).toBe(false);
     expect(await isBlocked(request, adminApi, room.id)).toBe(false);
 
