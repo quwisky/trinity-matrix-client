@@ -70,10 +70,12 @@ export class ReportPage {
       this.translate()('serverAdmin.reports.unknownSender')
     );
   });
-  /** Null while there is no switch: the acting account, or a server that doesn't say. */
+  /** Null for no switch: the acting account, a deactivated one, or a server that doesn't say. */
   protected readonly suspended = computed(() => {
     const user = this.state.user();
-    return user && user.userId !== this.nav.accountId() ? user.suspended : null;
+    return user && !user.deactivated && user.userId !== this.nav.accountId()
+      ? user.suspended
+      : null;
   });
 
   constructor() {
@@ -128,7 +130,7 @@ export class ReportPage {
       accountId: address.accountId,
       user,
       suspended,
-      reload: () => this.state.reloadUser(user.userId),
+      reload: (change) => this.state.reloadUser(user.userId, change),
     });
   }
 

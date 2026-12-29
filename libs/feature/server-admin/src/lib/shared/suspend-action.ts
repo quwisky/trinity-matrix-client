@@ -25,7 +25,8 @@ export class SuspendAction {
     readonly accountId: string;
     readonly user: AdminUser;
     readonly suspended: boolean;
-    readonly reload: () => Observable<unknown>;
+    /** Reads the person again, knowing what the server has just accepted. */
+    readonly reload: (change: Partial<AdminUser>) => Observable<unknown>;
   }): void {
     const { accountId, user, suspended, reload } = options;
     const text = this.translate();
@@ -41,7 +42,7 @@ export class SuspendAction {
           closeWhen: left$,
         }),
       request: () => this.users.setSuspended(accountId, user.userId, suspended),
-      done: reload,
+      done: () => reload({ suspended }),
       fallback: text('serverAdmin.suspension.failed'),
     });
   }

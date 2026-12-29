@@ -125,8 +125,11 @@ export class UserState {
       });
   }
 
-  /** Read the user again after a change. Never fails: it keeps the user and says so instead. */
-  reload(): Observable<unknown> {
+  /**
+   * Read the user again after a change the server accepted. Never fails: it keeps the user, with
+   * that change, and says so instead.
+   */
+  reload(change: Partial<AdminUser> = {}): Observable<unknown> {
     const address = this.address();
     const shown = this.view();
     if (address === null || shown.kind !== 'loaded') return EMPTY;
@@ -134,7 +137,10 @@ export class UserState {
       catchError((error: unknown) => {
         reportMatrixRequestFailure('reload a server user', error);
         const outdated = this.translate()('serverAdmin.reloadFailed');
-        return of<View>({ ...shown, outdated });
+        const user = { ...shown.user, ...change };
+        // Deactivating signs out every device.
+        const devices = user.deactivated ? [] : shown.devices;
+        return of<View>({ ...shown, user, devices, outdated });
       }),
       tap((view) => this.answer.set({ address, view })),
     );

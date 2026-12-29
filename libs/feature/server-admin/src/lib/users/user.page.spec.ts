@@ -173,8 +173,8 @@ async function openUser(
     store: view.fixture.debugElement.injector.get(UsersStore),
     settle,
     /** The router keeps the page when only the user in its address changes. */
-    moveToBob: async () => {
-      params$.next(address(BOB));
+    moveTo: async (userId: string) => {
+      params$.next(address(userId));
       await settle();
     },
     choose: async (control: HTMLElement) => {
@@ -191,6 +191,8 @@ const signOutAll = () => screen.queryByTestId('server-admin-user-sign-out-all');
 const resetRow = () => screen.getByRole('button', { name: 'Reset password' });
 const deactivateRow = () =>
   screen.getByRole('button', { name: 'Deactivate account' });
+const NOT_REFRESHED =
+  "The change was made, but this page couldn't be refreshed.";
 const alertText = () => screen.getByRole('alert').textContent?.trim();
 
 describe('UserPage', () => {
@@ -387,23 +389,29 @@ describe('UserPage', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
-    it('keep the person on the page when they cannot be loaded again', async () => {
-      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      const page = await openUser();
-      page.loadUser.mockReturnValueOnce(failing(new Error('x')));
+    it.each([
+      ['Locked', locked, 'setLocked'],
+      ['Suspended', suspended, 'setSuspended'],
+    ] as const)(
+      'keep the person and show the change when they cannot be loaded again: %s',
+      async (badge, control, command) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openUser();
+        page.loadUser.mockReturnValueOnce(failing(new Error('x')));
 
-      await page.choose(locked());
+        await page.choose(control());
 
-      expect(alertText()).toBe(
-        "The change was made, but this page couldn't be refreshed.",
-      );
-      expect(page.itemTitle()).toBe('Crypto Deals');
-      expect(page.itemIdentity()?.avatarMxc).toBe('mxc://one.example/deals');
-      expect(locked()).toBeVisible();
+        expect(alertText()).toBe(NOT_REFRESHED);
+        expect(page.itemTitle()).toBe('Crypto Deals');
+        expect(page.itemIdentity()?.avatarMxc).toBe('mxc://one.example/deals');
+        expect(page.badges()).toEqual([badge]);
+        expect(control()).toBeChecked();
 
-      await page.choose(locked());
-      expect(screen.queryByRole('alert')).toBeNull();
-    });
+        await page.choose(control());
+        expect(page[command]).toHaveBeenLastCalledWith(ME, DEALS, false);
+        expect(screen.queryByRole('alert')).toBeNull();
+      },
+    );
   });
 
   describe('a device', () => {
@@ -548,7 +556,7 @@ describe('UserPage', () => {
       const page = await openUser();
       await page.choose(resetRow());
 
-      await page.moveToBob();
+      await page.moveTo(BOB);
       expect(page.closeDialog).toHaveBeenCalledOnce();
       page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
 
@@ -574,6 +582,21 @@ describe('UserPage', () => {
       expect(page.deactivate).toHaveBeenCalledExactlyOnceWith(ME, DEALS);
       expect(page.badges()).toEqual(['Deactivated']);
       expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('offers nothing more when the user cannot be loaded again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      page.loadUser.mockReturnValue(failing(new Error('x')));
+
+      await page.choose(deactivateRow());
+
+      expect(alertText()).toBe(NOT_REFRESHED);
+      expect(page.itemTitle()).toBe('Crypto Deals');
+      expect(page.badges()).toEqual(['Deactivated']);
+      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(devices()).toHaveLength(0);
     });
 
     it.each(['', 'Crypto Deals', '@deals:one.example ', '@Deals:one.example'])(
@@ -676,6 +699,22 @@ describe('UserPage', () => {
       expect(row(page)?.deactivated).toBe(true);
     });
 
+    it('keeps a deactivation when an earlier lock answers after it', async () => {
+      const page = await openUser();
+      page.store.deactivated.set(true);
+      const lock$ = new Subject<void>();
+      page.setLocked.mockReturnValue(lock$);
+      await page.choose(locked());
+      await page.moveTo(BOB);
+      await page.moveTo(DEALS);
+      await page.choose(deactivateRow());
+
+      lock$.next();
+      lock$.complete();
+
+      expect(row(page)).toMatchObject({ deactivated: true, locked: true });
+    });
+
     it("is left alone when it is another account's by then", async () => {
       const page = await openUser();
       const lock$ = new Subject<void>();
@@ -698,7 +737,7 @@ describe('UserPage', () => {
       page.setLocked.mockReturnValueOnce(lock$);
       await page.choose(locked());
 
-      await page.moveToBob();
+      await page.moveTo(BOB);
       lock$.next();
       lock$.complete();
       await page.settle();
@@ -713,7 +752,7 @@ describe('UserPage', () => {
       const bob$ = new Subject<AdminUser>();
       page.loadUser.mockReturnValue(bob$);
 
-      await page.moveToBob();
+      await page.moveTo(BOB);
       expect(page.itemTitle()).toBeNull();
       expect(screen.queryByRole('switch')).toBeNull();
       expect(screen.queryByRole('button')).toBeNull();
@@ -742,7 +781,7 @@ describe('UserPage', () => {
       const withdrawn = vi.fn();
       page.prompt$.mock.calls[0][0].closeWhen!.subscribe(withdrawn);
 
-      await page.moveToBob();
+      await page.moveTo(BOB);
       expect(withdrawn).toHaveBeenCalledOnce();
       typed$.next(DEALS);
 

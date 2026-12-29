@@ -390,13 +390,14 @@ describe('ReportPage', () => {
 
       expect(page.itemTitle()).toBe('Crypto Deals');
       expect(page.itemIdentity()?.avatarMxc).toBe('mxc://one.example/deals');
-      expect(suspended()).toBeVisible();
+      expect(suspended()).toBeChecked();
       expect(screen.getByRole('alert')).toHaveTextContent(
         "The change was made, but this page couldn't be refreshed.",
       );
 
       suspended()!.click();
       await page.settle();
+      expect(page.setSuspended).toHaveBeenLastCalledWith(ME, DEALS, false);
       expect(screen.queryByRole('alert')).toBeNull();
     });
   });
@@ -439,6 +440,7 @@ describe('ReportPage', () => {
 
     it.each([
       ['the acting account', { report: { senderId: ME } }],
+      ['a deactivated person', { user: { deactivated: true } }],
       [
         'a server that does not say',
         { user: { suspended: null } as Partial<AdminUser> },

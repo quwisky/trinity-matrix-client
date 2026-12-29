@@ -79,10 +79,14 @@ export class UsersStore {
   }
 
   /** Show what `accountId` changed about a user; one the filter now hides leaves the list. */
-  update(accountId: string, user: AdminUserSummary): void {
+  update(
+    accountId: string,
+    userId: string,
+    change: Partial<AdminUserSummary>,
+  ): void {
     // Another account's list may be another server's.
     if (accountId !== this.accountId()) return;
-    if (user.deactivated && !this.deactivated()) this.list.remove(user.userId);
-    else this.list.replace(user);
+    if (change.deactivated && !this.deactivated()) this.list.remove(userId);
+    else this.list.update(userId, change);
   }
 }

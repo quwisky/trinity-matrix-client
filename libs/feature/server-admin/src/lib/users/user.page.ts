@@ -53,7 +53,8 @@ export class UserPage {
   private readonly nav = inject(ServerAdminNavigation);
   private readonly format = inject(DateTimeFormatService);
   private readonly translate = serverAdminTranslator();
-  private readonly reload = () => this.state.reload();
+  private readonly reload = (change?: Partial<AdminUser>) =>
+    this.state.reload(change);
 
   protected readonly state = inject(UserState);
   protected readonly action = new AdminAction(this.state.address);

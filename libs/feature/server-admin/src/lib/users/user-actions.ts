@@ -43,14 +43,17 @@ export class UserActions {
   private readonly toast = inject(TrnToastService);
   private readonly translate = serverAdminTranslator();
 
-  /** `reload` reads the page's user again. */
+  /** `reload` reads the page's user again, knowing what the server has just accepted. */
   constructor(
     private readonly action: AdminAction,
-    private readonly reload: () => Observable<unknown>,
+    private readonly reload: (
+      change?: Partial<AdminUser>,
+    ) => Observable<unknown>,
   ) {}
 
   setLocked({ accountId, user }: UserTarget, locked: boolean): void {
     const text = this.translate();
+    const change = { locked };
     this.action.run({
       operation: 'change a lock',
       confirm$: (left$) =>
@@ -61,8 +64,8 @@ export class UserActions {
       request: () =>
         this.users
           .setLocked(accountId, user.userId, locked)
-          .pipe(tap(() => this.store.update(accountId, { ...user, locked }))),
-      done: this.reload,
+          .pipe(tap(() => this.store.update(accountId, user.userId, change))),
+      done: () => this.reload(change),
       fallback: text('serverAdmin.user.lockFailed'),
     });
   }
@@ -114,6 +117,7 @@ export class UserActions {
 
   deactivate({ accountId, user }: UserTarget): void {
     const text = this.translate();
+    const change = { deactivated: true };
     this.action.run({
       operation: 'deactivate an account',
       confirm$: (left$) =>
@@ -130,12 +134,8 @@ export class UserActions {
       request: () =>
         this.users
           .deactivate(accountId, user.userId)
-          .pipe(
-            tap(() =>
-              this.store.update(accountId, { ...user, deactivated: true }),
-            ),
-          ),
-      done: this.reload,
+          .pipe(tap(() => this.store.update(accountId, user.userId, change))),
+      done: () => this.reload(change),
       fallback: text('serverAdmin.user.deactivateFailed'),
     });
   }
@@ -155,7 +155,7 @@ export class UserActions {
           user.userId,
           devices.map(({ deviceId }) => deviceId),
         ),
-      done: this.reload,
+      done: () => this.reload(),
       fallback: this.translate()('serverAdmin.user.signOutFailed'),
     });
   }

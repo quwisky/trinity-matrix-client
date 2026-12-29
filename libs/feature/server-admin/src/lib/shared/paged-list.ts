@@ -53,11 +53,12 @@ export class PagedList<T> {
     else if (!kept.length) this.loadMore();
   }
 
-  /** Show an item's new state where it stands; an item that is not listed is not added. */
-  replace(changed: T): void {
-    const key = this.key(changed);
+  /** Change an item where it stands; an item that is not listed is not added. */
+  update(key: string | number, change: Partial<T>): void {
     this._items.update((items) =>
-      items.map((item) => (this.key(item) === key ? changed : item)),
+      items.map((item) =>
+        this.key(item) === key ? { ...item, ...change } : item,
+      ),
     );
     // The answer on its way may hold the old state.
     if (this._loading()) this.askAgain();

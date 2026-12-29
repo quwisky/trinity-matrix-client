@@ -7,6 +7,7 @@ import { PagedList } from './paged-list';
 
 interface Item {
   readonly id: number;
+  readonly read?: boolean;
 }
 
 const page = (next: string | null, ...ids: number[]): AdminPage<Item> => ({
@@ -176,16 +177,15 @@ describe('PagedList', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('replaces one item where it stands, and adds none', () => {
+  it('changes one item where it stands, and adds none', () => {
     const { list, fetch, requests } = openList();
     list.reload();
     requests[0].next(page('2', 5, 4));
-    const changed = { id: 5, changed: true };
 
-    list.replace(changed);
-    list.replace({ id: 99 });
+    list.update(5, { read: true });
+    list.update(99, { read: true });
 
-    expect(list.items()).toEqual([changed, { id: 4 }]);
+    expect(list.items()).toEqual([{ id: 5, read: true }, { id: 4 }]);
     list.loadMore();
     expect(fetch).toHaveBeenLastCalledWith('2');
   });
@@ -194,7 +194,7 @@ describe('PagedList', () => {
     const { list, fetch, requests } = openList();
     list.reload();
 
-    list.replace({ id: 5 });
+    list.update(5, { read: true });
 
     expect(requests[0].observed).toBe(false);
     expect(fetch.mock.calls).toEqual([[null], [null]]);

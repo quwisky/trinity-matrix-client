@@ -183,12 +183,16 @@ export class ReportState {
   }
 
   /**
-   * Read the person again after a change to their account. Never fails: when they can't be read,
-   * the page keeps what it shows of them and says that it may be out of date.
+   * Read the person again after a change the server accepted. Never fails: when they can't be
+   * read, the page keeps what it shows of them, with that change, and says so.
    */
-  reloadUser(personId: string): Observable<unknown> {
+  reloadUser(
+    personId: string,
+    change: Partial<AdminUser>,
+  ): Observable<unknown> {
     return this.readUser(personId, (error) => {
       reportMatrixRequestFailure('reload a reported account', error);
+      this.user.update((user) => user && { ...user, ...change });
       return this.translate()('serverAdmin.reloadFailed');
     });
   }
@@ -206,7 +210,8 @@ export class ReportState {
 
   private readUser(
     personId: string | null,
-    reportFailure: (error: unknown) => string,
+    /** Words the failure for the page. */
+    onFailure: (error: unknown) => string,
   ): Observable<unknown> {
     const accountId = this.nav.accountId();
     if (
@@ -223,7 +228,7 @@ export class ReportState {
       }),
       catchError((error: unknown) => {
         if (isNotFound(error)) this.user.set(null);
-        else this.userFailure.set(reportFailure(error));
+        else this.userFailure.set(onFailure(error));
         return of(null);
       }),
     );
