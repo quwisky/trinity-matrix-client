@@ -120,6 +120,24 @@ describe('ServerAdminUsersService', () => {
     });
   });
 
+  it.each([
+    ['a whole ID', '@deals:example.org', { name: 'deals' }],
+    ['the start of an ID', '@dea', { name: 'dea' }],
+    ['a name with a colon', 'Deals: official', { name: 'Deals: official' }],
+    ['only the sign an ID starts with', '@', {}],
+  ])('searches by %s', async (_case, search, expected) => {
+    const { users, get } = setup({ users: [] });
+
+    await firstValueFrom(
+      users.users(ME, { search, deactivated: true, from: null }),
+    );
+    expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v3/users', {
+      limit: 50,
+      locked: true,
+      ...expected,
+    });
+  });
+
   it('asks for the next page, deactivated users included', async () => {
     const { users, get } = setup({ users: [] });
 

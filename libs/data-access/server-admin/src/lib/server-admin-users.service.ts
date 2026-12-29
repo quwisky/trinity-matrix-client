@@ -64,7 +64,8 @@ export class ServerAdminUsersService {
     accountId: string,
     query: { search: string; deactivated: boolean; from: string | null },
   ): Observable<AdminPage<AdminUserSummary>> {
-    const { search, deactivated, from } = query;
+    const { deactivated, from } = query;
+    const name = searchedName(query.search);
     return this.requests
       .get<RawNextPage & { readonly users: readonly RawUser[] }>(
         accountId,
@@ -73,7 +74,7 @@ export class ServerAdminUsersService {
           limit: PAGE_SIZE,
           // The server leaves locked users out unless asked, and they must stay findable.
           locked: true,
-          ...(search && { name: search }),
+          ...(name && { name }),
           // Without the parameter the server returns both.
           ...(!deactivated && { deactivated: false }),
           ...(from !== null && { from }),
@@ -205,6 +206,11 @@ export class ServerAdminUsersService {
       ? throwError(() => new ServerAdminError('own-account'))
       : request().pipe(map(() => undefined));
   }
+}
+
+/** The server compares names and the part of an ID between `@` and `:`, never a whole ID. */
+function searchedName(search: string): string {
+  return search.startsWith('@') ? search.slice(1).split(':')[0] : search;
 }
 
 function userPath(userId: string): string {
