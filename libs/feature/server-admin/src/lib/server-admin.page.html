@@ -91,6 +91,7 @@
       [accountId]="nav.accountId()"
       [name]="item.id"
       [initial]="initialOf(nav.itemTitle() ?? item.id)"
+      [shape]="item.shape ?? 'person'"
       size="2xl"
       aria-hidden="true"
       data-testid="server-admin-item-avatar"
@@ -110,13 +111,13 @@
       }
     </span>
   }
-  @if (itemId(); as id) {
+  @if (itemDetail(); as detail) {
     <p
       settings-heading-detail
       class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
       data-testid="server-admin-item-id"
     >
-      {{ id }}
+      {{ detail }}
     </p>
   }
 

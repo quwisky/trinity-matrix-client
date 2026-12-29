@@ -94,6 +94,7 @@ async function openArea(
             children: [
               { path: 'reports/:kind/:id', component: BlankComponent },
               { path: 'users/:user', component: BlankComponent },
+              { path: 'rooms/:room', component: BlankComponent },
               ...(route.children ?? []),
             ],
           })),
@@ -365,6 +366,27 @@ describe('ServerAdminPage', () => {
       screen.getByTestId('server-admin-back').click();
       await area.settle();
       expect(screen.queryByTestId('server-admin-item-avatar')).toBeNull();
+    });
+
+    it('shows a room in its shape, with its address in place of its ID', async () => {
+      const area = await openArea({ path: '/admin/reports/message/12' });
+
+      area.nav.itemTitle.set('Lounge');
+      area.nav.itemIdentity.set({
+        id: '!lounge:one.example',
+        detail: '#lounge:one.example',
+        shape: 'place',
+        avatarMxc: null,
+      });
+      await area.settle();
+
+      expect(screen.getByTestId('server-admin-item-avatar')).toHaveAttribute(
+        'data-shape',
+        'place',
+      );
+      expect(screen.getByTestId('server-admin-item-id')).toHaveTextContent(
+        /^#lounge:one\.example$/,
+      );
     });
 
     it('waits for an open dialog to close before it takes focus', async () => {

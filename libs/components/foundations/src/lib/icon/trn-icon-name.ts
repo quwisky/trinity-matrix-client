@@ -45,6 +45,7 @@ export const TRN_ICON_NAMES = [
   'flask-conical',
   'folder-plus',
   'forward',
+  'hash',
   'house',
   'image',
   'inbox',

@@ -1,0 +1,59 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin.rooms'">
+  <trn-server-admin-search-field
+    [(value)]="store.search"
+    [label]="t('search')"
+    testId="server-admin-rooms-search"
+  />
+  <!-- Outside the list, so it stays while the rows and the empty states take turns. -->
+  <p class="sr-only" role="status" data-testid="server-admin-rooms-status">
+    @if (store.isSettled()) {
+      {{
+        t(list.hasMore() ? 'shownFirst' : 'found', {
+          count: list.items().length,
+        })
+      }}
+    }
+  </p>
+
+  <div
+    role="group"
+    [attr.aria-label]="t('results')"
+    [attr.tabindex]="list.items().length ? null : 0"
+    [trnKeepListFocus]="list"
+  >
+    @if (list.items().length) {
+      <ul class="m-0 list-none p-0">
+        @for (room of list.items(); track room.roomId) {
+          <li class="border-b border-[color:var(--trinity-border-overlay)]">
+            <trn-server-admin-list-row
+              [address]="['rooms', encodeRoomSegment(room.roomId)]"
+              [itemId]="room.roomId"
+              [name]="roomLabel(room)"
+              shape="place"
+              testId="server-admin-room"
+            >
+              <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span
+                  class="min-w-0 font-semibold wrap-anywhere text-[color:var(--trinity-text-bright)]"
+                  >{{ roomLabel(room) }}</span
+                >
+                @if (room.encrypted) {
+                  <span trnBadge>{{ t('encrypted') }}</span>
+                }
+              </span>
+              <span class="text-[color:var(--trinity-text-muted)]">{{
+                t('members', { count: room.members })
+              }}</span>
+            </trn-server-admin-list-row>
+          </li>
+        }
+      </ul>
+    }
+    <trn-server-admin-list-status
+      [list]="list"
+      section="rooms"
+      icon="hash"
+      [failure]="store.failure()"
+    />
+  </div>
+</ng-container>

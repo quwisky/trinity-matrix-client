@@ -7,7 +7,10 @@ import {
 } from '@angular/core';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
-import { AvatarComponent } from '@trinity/components/generic-content';
+import {
+  AvatarComponent,
+  type AvatarShape,
+} from '@trinity/components/generic-content';
 import { initialOf } from '@trinity/util/matrix';
 import {
   ServerAdminNavigation,
@@ -32,6 +35,7 @@ export class AdminListRowComponent {
   readonly itemId = input.required<string>();
   readonly name = input.required<string>();
   readonly avatarMxc = input<string | null>(null);
+  readonly shape = input<AvatarShape>('person');
   /** The button's `data-testid`. */
   readonly testId = input.required<string>();
 

@@ -145,26 +145,52 @@
           </p>
         }
 
-        @if (report.personId !== null && state.otherServer() === null) {
+        @let userId = state.otherServer() === null ? report.personId : null;
+        @if (userId !== null || report.message) {
           <div trnInsetGroup>
-            <button
-              trnBtn
-              trnInsetRow
-              variant="secondary"
-              shape="row"
-              data-testid="server-admin-report-user"
-              (click)="viewUser(report.personId)"
-            >
-              <trn-icon name="user" size="xl" />
-              <span class="min-w-0 flex-1 text-start">{{
-                t('report.viewUser')
-              }}</span>
-              <trn-icon
-                name="chevron-right"
-                size="lg"
-                class="rtl:-scale-x-100"
-              />
-            </button>
+            @if (userId !== null) {
+              <button
+                trnBtn
+                trnInsetRow
+                variant="secondary"
+                shape="row"
+                data-testid="server-admin-report-user"
+                (click)="viewUser(userId)"
+              >
+                <trn-icon name="user" size="xl" />
+                <span class="min-w-0 flex-1 text-start">{{
+                  t('report.viewUser')
+                }}</span>
+                <trn-icon
+                  name="chevron-right"
+                  size="lg"
+                  class="rtl:-scale-x-100"
+                />
+              </button>
+            }
+            @if (report.message; as message) {
+              @if (userId !== null) {
+                <trn-inset-divider />
+              }
+              <button
+                trnBtn
+                trnInsetRow
+                variant="secondary"
+                shape="row"
+                data-testid="server-admin-report-room"
+                (click)="viewRoom(message.roomId)"
+              >
+                <trn-icon name="hash" size="xl" />
+                <span class="min-w-0 flex-1 text-start">{{
+                  t('report.viewRoom')
+                }}</span>
+                <trn-icon
+                  name="chevron-right"
+                  size="lg"
+                  class="rtl:-scale-x-100"
+                />
+              </button>
+            }
           </div>
         }
 

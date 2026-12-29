@@ -12,6 +12,7 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 import {
   TrnAlertService,
+  TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
   TrnToastService,
@@ -42,6 +43,7 @@ import { ReportsStore } from './reports-store';
     TrnActionAvailability,
     TrnButton,
     TrnIconComponent,
+    TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
   ],
@@ -120,6 +122,10 @@ export class ReportPage {
 
   protected viewUser(userId: string): void {
     this.nav.openItem('users', encodeRoomSegment(userId));
+  }
+
+  protected viewRoom(roomId: string): void {
+    this.nav.openItem('rooms', encodeRoomSegment(roomId));
   }
 
   protected setSuspended(suspended: boolean): void {

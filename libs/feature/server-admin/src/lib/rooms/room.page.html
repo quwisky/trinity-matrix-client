@@ -1,0 +1,82 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin.room'">
+  @let shown = state.view();
+  @if (shown.kind === 'loaded') {
+    <div class="flex flex-col gap-4">
+      <p
+        class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+        data-testid="server-admin-room-summary"
+      >
+        {{ summary() }}
+      </p>
+      @if (action.error() ?? shown.outdated; as message) {
+        <p
+          class="m-0 text-13 text-danger"
+          role="alert"
+          data-testid="server-admin-room-error"
+        >
+          {{ message }}
+        </p>
+      }
+
+      <div trnInsetGroup>
+        <button
+          trnBtn
+          trnInsetRow
+          variant="secondary"
+          shape="row"
+          [attr.data-route-focus]="isReturnedFrom('members') ? '' : null"
+          data-testid="server-admin-room-members"
+          (click)="open('members')"
+        >
+          <trn-icon name="users" size="xl" />
+          <span class="flex min-w-0 flex-1 flex-col text-start">
+            <span>{{ t('members') }}</span>
+            <span
+              class="text-13 font-normal wrap-anywhere text-[color:var(--trinity-text-muted)]"
+              >{{
+                t('localMembers', {
+                  count: shown.room.localMembers,
+                  server: server(),
+                })
+              }}</span
+            >
+          </span>
+          <span class="font-normal text-[color:var(--trinity-text-muted)]">{{
+            t('memberCount', { count: shown.room.members })
+          }}</span>
+          <trn-icon name="chevron-right" size="lg" class="rtl:-scale-x-100" />
+        </button>
+        <trn-inset-divider />
+        <button
+          trnBtn
+          trnInsetRow
+          variant="secondary"
+          shape="row"
+          [attr.data-route-focus]="isReturnedFrom('details') ? '' : null"
+          data-testid="server-admin-room-details"
+          (click)="open('details')"
+        >
+          <trn-icon name="info" size="xl" />
+          <span class="min-w-0 flex-1 text-start">{{ t('details') }}</span>
+          <trn-icon name="chevron-right" size="lg" class="rtl:-scale-x-100" />
+        </button>
+      </div>
+
+      @if (shown.room.blocked !== null) {
+        <div trnInsetGroup>
+          <trn-server-admin-switch-row
+            switchId="server-admin-blocked"
+            icon="ban"
+            [label]="t('blocked')"
+            [hint]="t('blockedHint', { server: server() })"
+            [checked]="shown.room.blocked"
+            [busy]="action.busy()"
+            (checkedChange)="setBlocked($event)"
+          />
+        </div>
+      }
+    </div>
+  } @else {
+    <trn-server-admin-room-status />
+  }
+</ng-container>

@@ -1,0 +1,40 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin.room'">
+  @let shown = state.view();
+  @switch (shown.kind) {
+    @case ('loading') {
+      <trn-empty-state
+        aria-live="polite"
+        [body]="t('loading')"
+        data-testid="server-admin-room-loading"
+      />
+    }
+    @case ('not-found') {
+      <trn-empty-state
+        icon="hash"
+        role="status"
+        [body]="t('notFound')"
+        data-testid="server-admin-room-not-found"
+      />
+    }
+    @case ('failed') {
+      <trn-empty-state
+        icon="cloud-off"
+        role="alert"
+        [body]="shown.text"
+        data-testid="server-admin-room-failed"
+      >
+        <button
+          trnEmptyStateActions
+          trnBtn
+          size="sm"
+          [trnActionAllowed]="!state.loading()"
+          [trnActionDisabledReason]="t('loading')"
+          data-testid="server-admin-room-retry"
+          (click)="state.load()"
+        >
+          {{ t('tryAgain') }}
+        </button>
+      </trn-empty-state>
+    }
+  }
+</ng-container>

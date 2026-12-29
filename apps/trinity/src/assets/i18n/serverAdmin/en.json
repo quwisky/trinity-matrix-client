@@ -6,7 +6,8 @@
   "backToSettings": "Back to server settings",
   "sections": {
     "reports": "Reports",
-    "users": "Users"
+    "users": "Users",
+    "rooms": "Rooms"
   },
   "state": {
     "checking": "Checking…",
@@ -58,6 +59,17 @@
       "title": "Deactivate {name}?",
       "message": "This signs them out, removes them from all rooms, and can't be undone in Trinity. To go on, type their user ID: {userId}",
       "confirm": "Deactivate"
+    },
+    "roomId": "The room's ID: {roomId}",
+    "blockRoom": {
+      "title": "Block {name}?",
+      "message": "Nobody on {server} can join this room until you unblock it. People who are already in it stay in it.",
+      "confirm": "Block"
+    },
+    "unblockRoom": {
+      "title": "Unblock {name}?",
+      "message": "People on {server} can join this room again.",
+      "confirm": "Unblock"
     }
   },
   "warning": {
@@ -74,15 +86,21 @@
     "tryAgain": "Try again",
     "loading": {
       "reports": "Loading reports…",
-      "users": "Loading users…"
+      "users": "Loading users…",
+      "rooms": "Loading rooms…",
+      "members": "Loading members…"
     },
     "empty": {
       "reports": "No reports",
-      "users": "No users found"
+      "users": "No users found",
+      "rooms": "No rooms found",
+      "members": "No members"
     },
     "unsupported": {
       "reports": "This server doesn't offer reports.",
-      "users": "This server doesn't offer a list of users."
+      "users": "This server doesn't offer a list of users.",
+      "rooms": "This server doesn't offer a list of rooms.",
+      "members": "This server doesn't offer a list of members."
     }
   },
   "reports": {
@@ -112,6 +130,7 @@
     "openMessage": "Open message",
     "openFailed": "Couldn't open the message.",
     "viewUser": "View user",
+    "viewRoom": "View room",
     "otherServer": "This person belongs to {server}.",
     "dismiss": "Dismiss report",
     "dismissing": {
@@ -170,6 +189,48 @@
     "loading": "Loading user…",
     "loadFailed": "Couldn't load the user.",
     "notFound": "This user isn't on the server.",
+    "tryAgain": "Try again"
+  },
+  "rooms": {
+    "search": "Search by name, address or ID",
+    "results": "Rooms",
+    "encrypted": "Encrypted",
+    "members": "{count, plural, one {# member} other {# members}}",
+    "found": "{count, plural, =0 {No rooms found} one {# room found} other {# rooms found}}",
+    "shownFirst": "Showing the first {count, plural, one {# room} other {# rooms}}",
+    "loadFailed": "Couldn't load the rooms."
+  },
+  "room": {
+    "access": {
+      "public": "Anyone can join",
+      "invite": "Invite only",
+      "knock": "People can ask to join",
+      "restricted": "Members of certain rooms or spaces can join",
+      "knock_restricted": "Members of certain rooms or spaces can join, others can ask"
+    },
+    "encrypted": "Encrypted",
+    "notEncrypted": "Not encrypted",
+    "createdBy": "Created by {creator}",
+    "members": "Members",
+    "localMembers": "{count, number} on {server}",
+    "memberCount": "{count, number}",
+    "memberServer": "From {server}",
+    "membersFailed": "Couldn't load the members.",
+    "details": "Room details",
+    "detail": {
+      "id": "Room ID",
+      "creator": "Created by",
+      "version": "Room version",
+      "access": "Access",
+      "encryption": "Encryption"
+    },
+    "unknown": "Unknown",
+    "blocked": "Blocked",
+    "blockedHint": "Nobody on {server} can join",
+    "blockFailed": "Couldn't change the block.",
+    "loading": "Loading room…",
+    "loadFailed": "Couldn't load the room.",
+    "notFound": "This room isn't on the server.",
     "tryAgain": "Try again"
   }
 }
