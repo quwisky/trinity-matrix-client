@@ -68,6 +68,34 @@ describe('formattedText', () => {
   });
 
   it.each([
+    'https://matrix.to/#/@sam:hs',
+    'https://matrix.to/#/%40sam%3Ahs',
+    'matrix:u/sam:hs?action=chat',
+  ])('leaves out the address of a mention, %s', (href) => {
+    expect(formattedOf('Sam: hi', `<a href="${href}">Sam</a>: hi`)).toBeNull();
+  });
+
+  it("keeps a mention's address where it is shown", () => {
+    const address = 'https://matrix.to/#/@sam:hs';
+
+    expect(formattedOf('Hi', `Hi <img alt="${address}">`)).toBe(
+      `Hi ${address}`,
+    );
+  });
+
+  it.each([
+    'https://matrix.to/#/#lounge:hs',
+    'https://matrix.to/#/!room:hs/$event',
+    'matrix:r/lounge:hs',
+    'https://matrix.to/#/@go away',
+    'https://matrix.to.example/#/@sam:hs',
+  ])('keeps the address of any other link, %s', (href) => {
+    expect(formattedOf('Sam', `<a href="${href}">Sam</a>`)).toBe(
+      `Sam (${href})`,
+    );
+  });
+
+  it.each([
     ['a title element', '<title>Go away</title>Hi'],
     ['a template', '<template><template>Go away</template></template>Hi'],
     ['a frameset', '<frameset></frameset>Go away Hi'],
@@ -88,6 +116,28 @@ describe('formattedText', () => {
 
       expect(formattedOf(body, `${quote}Buy now`, reply)).toBeNull();
       expect(formattedOf(body, `${quote}Go away`, reply)).toBe('Go away');
+    });
+
+    it.each([
+      ['in a comment', '<!--<mx-reply>--><b>Go away</b><!--</mx-reply>-->Hi'],
+      [
+        'in an attribute',
+        '<a name="<mx-reply>">Go away</a><a name="</mx-reply>"></a>Hi',
+      ],
+      ['after other text', 'Hi<mx-reply>Go away</mx-reply>'],
+      ['after an image', '<img alt="Hi"><mx-reply>Go away</mx-reply>'],
+      ['that never ends', '<mx-reply>Go away Hi'],
+      [
+        'that ends twice',
+        '<mx-reply><mx-reply></mx-reply>Go away</mx-reply>Hi',
+      ],
+      ['that ends inside a block', '<mx-reply><div></mx-reply>Go away</div>Hi'],
+    ])('hides nothing behind a quote %s', (_case, html) => {
+      expect(formattedOf('Hi', html, reply)).toContain('Go away');
+    });
+
+    it('may have space before its quote', () => {
+      expect(formattedOf('Buy now', `\n ${quote}\nBuy now`, reply)).toBeNull();
     });
 
     it('is the only message with a quote to leave out', () => {

@@ -368,6 +368,14 @@ describe('ReportPage', () => {
       expect(formatted()).toHaveTextContent(/^Go away$/);
     });
 
+    it('is shown as others see it when it has no plain text', async () => {
+      await openReport({
+        content: { ...TEXT, text: '', formatted: 'Go away' },
+      });
+
+      expect(content()).toHaveTextContent(/^How others see it\s*Go away$/);
+    });
+
     it('is shown once when others see the same', async () => {
       await openReport();
 

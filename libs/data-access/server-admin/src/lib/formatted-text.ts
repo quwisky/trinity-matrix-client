@@ -1,5 +1,7 @@
 import {
   isRichReply,
+  isWellFormedUserId,
+  parseMatrixLink,
   separateBlocks,
   stripReplyFallbackHtml,
   stripReplyFallbackText,
@@ -28,20 +30,38 @@ export function formattedText(
   }
   // Only a reply has a quote that other clients leave out. In any other message they show it.
   const isReply = isRichReply(content);
-  const text = readableText(isReply ? stripReplyFallbackHtml(html) : html);
+  const text = isReply ? replyText(html) : readableText(parsed(html));
   const plain = isReply ? stripReplyFallbackText(body) : body;
   const isSame =
     typeof plain === 'string' && collapseSpace(plain) === collapseSpace(text);
   return text && !isSame ? text : null;
 }
 
-function readableText(html: string): string {
-  // This document runs and loads nothing. Without the tag, the parser would move a leading
-  // title or the like out of the body, and its text would go unread.
-  const { body } = new DOMParser().parseFromString(
-    `<body>${html}`,
-    'text/html',
+/**
+ * The text without the message it quotes. Some clients cut the quote out of the HTML, others out
+ * of the parsed message. One made to hide text from either way reads differently in the other,
+ * and is then kept.
+ */
+function replyText(html: string): string {
+  const message = parsed(html);
+  const first = [...message.childNodes].find(
+    (node) => !(node instanceof Text) || node.data.trim(),
   );
+  if (first?.nodeName === 'MX-REPLY') first.remove();
+  const text = readableText(message);
+  return text === readableText(parsed(stripReplyFallbackHtml(html)))
+    ? text
+    : readableText(parsed(html));
+}
+
+/** The body of a document that runs and loads nothing. */
+function parsed(html: string): HTMLElement {
+  // Without the tag, the parser would move a leading title or the like out of the body, and its
+  // text would go unread.
+  return new DOMParser().parseFromString(`<body>${html}`, 'text/html').body;
+}
+
+function readableText(body: HTMLElement): string {
   // Some clients drop the tag of a template and show what it holds.
   for (
     let template = body.querySelector('template');
@@ -66,9 +86,9 @@ function spellOutAttributes(body: HTMLElement): void {
   for (const element of [...body.querySelectorAll(selector)].reverse()) {
     const own = collapseSpace(element.textContent ?? '');
     const values = new Set(
-      SHOWN_ATTRIBUTES.map((name) =>
-        collapseSpace(element.getAttribute(name) ?? ''),
-      ),
+      SHOWN_ATTRIBUTES.filter(
+        (name) => name !== 'href' || !isMention(element),
+      ).map((name) => collapseSpace(element.getAttribute(name) ?? '')),
     );
     values.delete('');
     values.delete(own);
@@ -76,6 +96,12 @@ function spellOutAttributes(body: HTMLElement): void {
     const shown = [...values].join(', ');
     element.after(own ? ` (${shown})` : shown);
   }
+}
+
+/** Its address is left out, or nearly every message with a mention would differ from its `body`. */
+function isMention(link: Element): boolean {
+  const target = parseMatrixLink(link.getAttribute('href') ?? '');
+  return target?.kind === 'user' && isWellFormedUserId(target.userId);
 }
 
 function collapseSpace(text: string): string {

@@ -231,8 +231,10 @@ function toReportedContent(event?: RawEvent | null): ReportedContent {
       if (typeof name === 'string') {
         return { kind: 'media', name, caption, formatted };
       }
-    } else if (typeof body === 'string') {
-      return { kind: 'text', text: body, formatted };
+    }
+    const text = typeof body === 'string' ? body : '';
+    if (text === body || formatted !== null) {
+      return { kind: 'text', text, formatted };
     }
   }
   return { kind: 'other', eventType: event.type };

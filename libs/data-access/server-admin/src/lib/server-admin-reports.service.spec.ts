@@ -244,6 +244,41 @@ describe('ServerAdminReportsService', () => {
       expect(await contentOf(event)).toEqual(content);
     });
 
+    it.each([undefined, 5])(
+      'tells what the formatted version says when the body is %s',
+      async (body) => {
+        const content = {
+          msgtype: 'm.text',
+          body,
+          format: 'org.matrix.custom.html',
+          formatted_body: 'Go away',
+        };
+
+        expect(await contentOf({ type: 'm.room.message', content })).toEqual({
+          kind: 'text',
+          text: '',
+          formatted: 'Go away',
+        });
+      },
+    );
+
+    it('shows the whole body of a reply, its quote included', async () => {
+      const body = '> <@sam:hs> Go away\n\nHi';
+      const content = {
+        msgtype: 'm.text',
+        body,
+        format: 'org.matrix.custom.html',
+        formatted_body: 'Hi',
+        'm.relates_to': { 'm.in_reply_to': { event_id: '$1' } },
+      };
+
+      expect(await contentOf({ type: 'm.room.message', content })).toEqual({
+        kind: 'text',
+        text: body,
+        formatted: null,
+      });
+    });
+
     it('tells what the formatted version of a caption says', async () => {
       const content = {
         msgtype: 'm.image',
