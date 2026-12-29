@@ -53,6 +53,7 @@ import {
   provideRoomLibraryConfigEntries,
   provideRoomLibraryPreferences,
 } from '@trinity/data-access/room-library';
+import { SERVER_SIGN_IN } from '@trinity/data-access/server-admin';
 import {
   CONVERSATION_MESSAGE_POLICY,
   CONVERSATION_PIN_POLICY,
@@ -306,6 +307,7 @@ export function applicationCapabilityProviders(
     },
     { provide: NEW_DEVICE_SIGN_IN, useExisting: NewDeviceSignInPresenter },
     { provide: QR_SIGN_IN_COMPLETION, useExisting: AuthService },
+    { provide: SERVER_SIGN_IN, useExisting: AuthService },
     { provide: QR_LINK_IDENTITY_CHECK, useExisting: TrustDevicesService },
     {
       provide: UNPROTECTED_STORAGE_CONSENT,

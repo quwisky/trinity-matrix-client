@@ -9,20 +9,39 @@ import {
   signal,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { TrnButton } from '@trinity/components/controls';
 import { TrnBadge } from '@trinity/components/generic-content';
 import { TrnSettingsRowComponent } from '@trinity/components/overlay';
 import { HomeserverInfoService } from '@trinity/data-access/homeserver';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
+import {
+  ServerAdminAccessService,
+  type ServerAdminAccess,
+} from '@trinity/data-access/server-admin';
 import { TrustAccountStatusService } from '@trinity/data-access/trust';
+import { FeatureFlagsService } from '@trinity/platform-native';
 import { runWithBusy } from '@trinity/util/ui';
 import { settingsTranslator } from '../shared/settings-translator';
 
+type ServerAdminState = ServerAdminAccess | 'checking';
+
+/** Keys under `settings.server.admin`. */
+const ADMIN_STATE_KEYS: Record<ServerAdminState, string> = {
+  checking: 'checking',
+  admin: 'admin',
+  'not-admin': 'notAdmin',
+  'separate-sign-in': 'separateSignIn',
+  unavailable: 'unavailable',
+  unreachable: 'unreachable',
+};
+
 /**
- * What one account's homeserver is running, as a block in the Server section.
+ * What one account's homeserver is running, and whether the account is its admin while server
+ * administration is on, as a block in the Server section.
  *
  * Loads on first render and reads {@link HomeserverInfoService}'s per-session cache afterwards,
- * so switching sections does not re-probe. There is no refresh here: the section header owns
- * one for every account.
+ * so switching sections does not re-probe. The homeserver probe has no refresh here: the
+ * section header owns one for every account. Only the admin check can be retried per account.
  *
  * **Every remote row degrades to "Unknown" rather than to an error.** The service resolves a
  * null-object instead of throwing, so `runWithBusy`'s error branch is unreachable; it is wired
@@ -34,14 +53,19 @@ import { settingsTranslator } from '../shared/settings-translator';
   templateUrl: './homeserver-block.component.html',
   host: { class: 'block' },
   providers: [provideTranslocoScope('settings')],
-  imports: [TranslocoDirective, TrnSettingsRowComponent, TrnBadge],
+  imports: [TranslocoDirective, TrnSettingsRowComponent, TrnBadge, TrnButton],
 })
 export class HomeserverBlockComponent implements OnInit {
   private readonly homeservers = inject(HomeserverInfoService);
   private readonly identities = inject(AccountIdentitiesService);
+  private readonly serverAdminAccess = inject(ServerAdminAccessService);
   private readonly accountTrust = inject(TrustAccountStatusService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = settingsTranslator();
+
+  private readonly retryingAdminCheck = signal(false);
+
+  protected readonly flags = inject(FeatureFlagsService);
 
   readonly userId = input.required<string>();
 
@@ -54,6 +78,17 @@ export class HomeserverBlockComponent implements OnInit {
 
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  /** Whether this account is an admin on its homeserver; the section starts the check. */
+  protected readonly adminAccess = computed(() =>
+    this.serverAdminAccess.access().get(this.userId()),
+  );
+  protected readonly adminState = computed<ServerAdminState>(() =>
+    this.retryingAdminCheck() ? 'checking' : (this.adminAccess() ?? 'checking'),
+  );
+  protected readonly adminStateKey = computed(
+    () => ADMIN_STATE_KEYS[this.adminState()],
+  );
 
   /** This account's name for the block heading, falling back to its mxid. */
   protected readonly displayName = computed(
@@ -107,6 +142,13 @@ export class HomeserverBlockComponent implements OnInit {
       : text('settings.server.block.announceUnknown', { name });
   });
 
+  /** The admin check's line in the live region; empty while server administration is off. */
+  protected readonly adminAnnouncement = computed(() =>
+    this.flags.serverAdmin()
+      ? `${this.displayName()}: ${this.translate()(`settings.server.admin.${this.adminStateKey()}`)}`
+      : '',
+  );
+
   /**
    * `ngOnInit`, not the constructor: `userId` is a required signal input, and a required
    * input read during construction throws NG0950 — inputs are only set afterwards.
@@ -117,5 +159,17 @@ export class HomeserverBlockComponent implements OnInit {
       error: this.error,
       destroyRef: this.destroyRef,
     }).subscribe();
+  }
+
+  /** Moves focus to `stateText` when the answer takes away the focused `button`. */
+  protected retryAdminCheck(button: HTMLElement, stateText: HTMLElement): void {
+    runWithBusy(this.serverAdminAccess.refresh(this.userId()), {
+      busy: this.retryingAdminCheck,
+      error: this.error,
+      destroyRef: this.destroyRef,
+    }).subscribe(() => {
+      const losesButton = this.adminAccess() !== 'unreachable';
+      if (losesButton && button.matches(':focus')) stateText.focus();
+    });
   }
 }

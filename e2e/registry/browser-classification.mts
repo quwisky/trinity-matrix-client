@@ -3,6 +3,7 @@ export const BROWSER_CAPABILITIES = [
   'workspace',
   'room-library',
   'room-administration',
+  'server-administration',
   'conversations',
   'trust',
   'identity',

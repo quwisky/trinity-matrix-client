@@ -982,6 +982,17 @@
     "checking": "Checking…",
     "checkAgain": "Check again",
     "noAccount": "No account is signed in.",
+    "admin": {
+      "label": "Server administration",
+      "description": "Handle reports, users and rooms on servers where you're an admin.",
+      "checking": "Checking…",
+      "admin": "You're an admin on this server",
+      "notAdmin": "Not an admin on this server",
+      "separateSignIn": "Admin access needs a separate sign-in that Trinity doesn't support yet",
+      "unavailable": "This server's admin interface isn't available from here",
+      "unreachable": "Couldn't check",
+      "tryAgain": "Try again"
+    },
     "block": {
       "regionLabel": "Homeserver for {name}",
       "regionLabelUnverified": "Homeserver for {name}, unverified",

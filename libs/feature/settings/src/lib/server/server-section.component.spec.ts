@@ -1,6 +1,6 @@
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
-import { render } from '@trinity/testing';
+import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,11 @@ import {
   type HomeserverInfo,
 } from '@trinity/data-access/homeserver';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { BUILD_INFO } from '@trinity/platform-native';
+import {
+  ServerAdminAccessService,
+  type ServerAdminAccess,
+} from '@trinity/data-access/server-admin';
+import { BUILD_INFO, FeatureFlagsService } from '@trinity/platform-native';
 import { BELOW_MD_QUERY } from '@trinity/util/ui';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { ServerSectionComponent } from './server-section.component';
@@ -17,10 +21,17 @@ import { ServerSectionComponent } from './server-section.component';
 function setup(
   accountIds: readonly string[],
   refreshAll: () => Observable<void> = () => of(undefined),
+  serverAdminOn = false,
 ) {
   const ids = signal<readonly string[]>(accountIds);
+  const serverAdmin = signal(serverAdminOn);
+  const admin = {
+    setServerAdmin: vi.fn((on: boolean) => serverAdmin.set(on)),
+    loadAll: vi.fn(() => of(undefined)),
+    refreshAll: vi.fn(() => of(undefined)),
+  };
   const infos = signal<ReadonlyMap<string, HomeserverInfo>>(new Map());
-  return render(ServerSectionComponent, {
+  const rendered = render(ServerSectionComponent, {
     providers: [
       provideI18nTesting(['common', 'settings']),
       {
@@ -40,8 +51,20 @@ function setup(
           avatarMxc: null,
         }),
       }),
+      MockProvider(FeatureFlagsService, {
+        serverAdmin: serverAdmin.asReadonly(),
+        setServerAdmin: admin.setServerAdmin,
+      }),
+      MockProvider(ServerAdminAccessService, {
+        access: signal<ReadonlyMap<string, ServerAdminAccess>>(
+          new Map(),
+        ).asReadonly(),
+        loadAll: admin.loadAll,
+        refreshAll: admin.refreshAll,
+      }),
     ],
   });
+  return rendered.then((view) => ({ ...view, admin, ids }));
 }
 
 const blocks = (container: Element) =>
@@ -173,5 +196,90 @@ describe('ServerSectionComponent', () => {
     expect(
       container.querySelector('h2:not([data-testid="hs-account"])'),
     ).toBeNull();
+  });
+
+  describe('server administration', () => {
+    const adminSwitch = () =>
+      screen.getByRole('switch', { name: 'Server administration' });
+    const checkAgain = () => screen.getByTestId('server-check-again').click();
+
+    it('is off by default, with no state shown and nothing checked', async () => {
+      const { admin } = await setup(['@me:one.org']);
+
+      expect(adminSwitch()).not.toBeChecked();
+      expect(adminSwitch()).toHaveAccessibleDescription(
+        "Handle reports, users and rooms on servers where you're an admin.",
+      );
+      expect(screen.queryByTestId('server-admin-state')).toBeNull();
+      expect(admin.loadAll).not.toHaveBeenCalled();
+    });
+
+    it('comes before the row that says when servers are checked', async () => {
+      await setup(['@me:one.org']);
+
+      expect(
+        adminSwitch().compareDocumentPosition(
+          screen.getByText('Checked once per session'),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('saves the choice and checks every account once when turned on', async () => {
+      const { admin, fixture } = await setup(['@me:one.org', '@alt:two.org']);
+
+      adminSwitch().click();
+      fixture.detectChanges();
+
+      expect(admin.setServerAdmin).toHaveBeenCalledExactlyOnceWith(true);
+      expect(admin.loadAll).toHaveBeenCalledTimes(1);
+      expect(adminSwitch()).toBeChecked();
+      expect(screen.getAllByTestId('server-admin-state')).toHaveLength(2);
+    });
+
+    it('saves the choice and drops the state when turned off', async () => {
+      const { admin, fixture } = await setup(['@me:one.org'], undefined, true);
+      expect(screen.getByTestId('server-admin-state')).toBeInTheDocument();
+
+      adminSwitch().click();
+      fixture.detectChanges();
+
+      expect(admin.setServerAdmin).toHaveBeenCalledExactlyOnceWith(false);
+      expect(adminSwitch()).not.toBeChecked();
+      expect(screen.queryByTestId('server-admin-state')).toBeNull();
+    });
+
+    it('checks an account that finishes signing in while the section is open', async () => {
+      const { admin, ids, fixture } = await setup(
+        ['@me:one.org'],
+        undefined,
+        true,
+      );
+      expect(admin.loadAll).toHaveBeenCalledTimes(1);
+
+      ids.set(['@me:one.org', '@alt:two.org']);
+      fixture.detectChanges();
+
+      expect(admin.loadAll).toHaveBeenCalledTimes(2);
+    });
+
+    it('repeats the admin checks too on Check again', async () => {
+      const refreshAll = vi.fn(() => of(undefined));
+      const { admin } = await setup(['@me:one.org'], refreshAll, true);
+
+      checkAgain();
+
+      expect(refreshAll).toHaveBeenCalledTimes(1);
+      expect(admin.refreshAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the admin checks alone on Check again while off', async () => {
+      const refreshAll = vi.fn(() => of(undefined));
+      const { admin } = await setup(['@me:one.org'], refreshAll);
+
+      checkAgain();
+
+      expect(refreshAll).toHaveBeenCalledTimes(1);
+      expect(admin.refreshAll).not.toHaveBeenCalled();
+    });
   });
 });

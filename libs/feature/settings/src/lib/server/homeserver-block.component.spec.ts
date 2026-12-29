@@ -1,8 +1,8 @@
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { signal } from '@angular/core';
-import { render } from '@trinity/testing';
+import { computed, signal, type Signal } from '@angular/core';
+import { render, screen, within } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   HomeserverInfoService,
@@ -10,9 +10,14 @@ import {
 } from '@trinity/data-access/homeserver';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import {
+  ServerAdminAccessService,
+  type ServerAdminAccess,
+} from '@trinity/data-access/server-admin';
+import {
   TrustAccountStatusService,
   type AccountTrustSummary,
 } from '@trinity/data-access/trust';
+import { FeatureFlagsService } from '@trinity/platform-native';
 import { HomeserverBlockComponent } from './homeserver-block.component';
 
 const USER_ID = '@me:example.org';
@@ -41,10 +46,34 @@ function info(overrides: Partial<HomeserverInfo> = {}): HomeserverInfo {
   };
 }
 
+interface ServerAdmin {
+  /** The server administration switch. */
+  readonly on: boolean;
+  /** The held answer; null before the first one arrives. */
+  readonly access?: Signal<ServerAdminAccess | null>;
+  readonly refresh?: (userId: string) => Observable<void>;
+}
+
+const adminProviders = ({
+  on,
+  access = signal(null),
+  refresh = () => of(undefined),
+}: ServerAdmin) => [
+  MockProvider(FeatureFlagsService, { serverAdmin: signal(on).asReadonly() }),
+  MockProvider(ServerAdminAccessService, {
+    access: computed<ReadonlyMap<string, ServerAdminAccess>>(() => {
+      const held = access();
+      return held ? new Map([[USER_ID, held]]) : new Map();
+    }),
+    refresh,
+  }),
+];
+
 function renderBlock(
   record: HomeserverInfo | null,
   load: Observable<void> = of(undefined),
   trust: AccountTrustSummary | null = null,
+  serverAdmin: ServerAdmin = { on: false },
 ) {
   const infos = signal<ReadonlyMap<string, HomeserverInfo>>(
     record ? new Map([[USER_ID, record]]) : new Map(),
@@ -70,6 +99,7 @@ function renderBlock(
       MockProvider(TrustAccountStatusService, {
         summaries: summaries.asReadonly(),
       }),
+      ...adminProviders(serverAdmin),
     ],
   });
 }
@@ -365,6 +395,7 @@ describe('HomeserverBlockComponent', () => {
             avatarMxc: null,
           }),
         }),
+        ...adminProviders({ on: false }),
       ],
     });
 
@@ -385,5 +416,136 @@ describe('HomeserverBlockComponent', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
       'probe exploded',
     );
+  });
+
+  describe('server administration', () => {
+    const adminRow = () => screen.queryByTestId('server-admin-state');
+    const tryAgain = () => screen.queryByTestId('server-admin-try-again');
+    const renderAdmin = (serverAdmin: ServerAdmin) =>
+      renderBlock(info(), of(undefined), null, serverAdmin);
+
+    it('shows no state while the switch is off', async () => {
+      await renderAdmin({ on: false, access: signal('admin') });
+
+      expect(adminRow()).toBeNull();
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /^Me: Synapse 1\.158\.0$/,
+      );
+    });
+
+    it.each([
+      [null, 'checking', 'Checking…'],
+      ['admin', 'admin', "You're an admin on this server"],
+      ['not-admin', 'not-admin', 'Not an admin on this server'],
+      [
+        'separate-sign-in',
+        'separate-sign-in',
+        "Admin access needs a separate sign-in that Trinity doesn't support yet",
+      ],
+      [
+        'unavailable',
+        'unavailable',
+        "This server's admin interface isn't available from here",
+      ],
+      ['unreachable', 'unreachable', "Couldn't check"],
+    ] as const)(
+      'says what a check of %s means',
+      async (access, state, copy) => {
+        await renderAdmin({ on: true, access: signal(access) });
+
+        expect(adminRow()).toHaveAttribute('data-state', state);
+        expect(adminRow()).toHaveTextContent(copy);
+        expect(screen.getByRole('status')).toHaveTextContent(`Me: ${copy}`);
+        expect(tryAgain() !== null).toBe(access === 'unreachable');
+      },
+    );
+
+    it.each([
+      ['still running', new Observable<void>()],
+      ['finished without an answer', of(undefined)],
+    ])(
+      'comes first in the block, with the server probe %s',
+      async (_probe, load) => {
+        await renderBlock(null, load, null, {
+          on: true,
+          access: signal('admin'),
+        });
+
+        expect(adminRow()).toHaveAttribute('data-state', 'admin');
+        // The live region between them is for screen readers only.
+        expect(adminRow()?.previousElementSibling).toBe(
+          screen.getByRole('status'),
+        );
+        expect(screen.getByRole('status').previousElementSibling).toBe(
+          screen.getByTestId('hs-account'),
+        );
+      },
+    );
+
+    describe('Try again', () => {
+      const stateText = (copy: string) =>
+        within(screen.getByTestId('server-admin-state')).getByText(copy);
+
+      /** Press Try again from the keyboard's place, and hold the answer back. */
+      async function pressTryAgain() {
+        const access = signal<ServerAdminAccess | null>('unreachable');
+        const answer = new Subject<void>();
+        const refresh = vi.fn(() => answer);
+        const { fixture } = await renderAdmin({ on: true, access, refresh });
+        const button = screen.getByRole('button', { name: 'Try again' });
+        button.focus();
+        button.click();
+        fixture.detectChanges();
+        const settle = (result: ServerAdminAccess) => {
+          access.set(result);
+          answer.next();
+          answer.complete();
+          fixture.detectChanges();
+        };
+        return { button, refresh, settle };
+      }
+
+      it('checks this account again, and announces each step in one live region', async () => {
+        const { refresh, settle } = await pressTryAgain();
+        const live = screen.getByRole('status');
+
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(USER_ID);
+        expect(adminRow()).toHaveAttribute('data-state', 'checking');
+        expect(live).toHaveTextContent('Me: Checking…');
+
+        settle('admin');
+
+        expect(adminRow()).toHaveAttribute('data-state', 'admin');
+        expect(screen.getByRole('status')).toBe(live);
+        expect(live).toHaveTextContent("Me: You're an admin on this server");
+      });
+
+      it('keeps focus on the button when the check fails again', async () => {
+        const { button, settle } = await pressTryAgain();
+
+        settle('unreachable');
+
+        expect(adminRow()).toHaveAttribute('data-state', 'unreachable');
+        expect(button).toHaveFocus();
+      });
+
+      it('moves focus to the answer when the button goes away', async () => {
+        const { button, settle } = await pressTryAgain();
+
+        settle('admin');
+
+        expect(button).not.toBeInTheDocument();
+        expect(stateText("You're an admin on this server")).toHaveFocus();
+      });
+
+      it('leaves focus alone when it has moved on from the button', async () => {
+        const { button, settle } = await pressTryAgain();
+        button.blur();
+
+        settle('admin');
+
+        expect(document.body).toHaveFocus();
+      });
+    });
   });
 });

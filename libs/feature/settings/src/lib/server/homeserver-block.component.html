@@ -26,12 +26,54 @@
   <!--
     Persistent on purpose: this block's value arrives seconds after it renders, and a live
     region INSERTED with its text (then removed when the rows replace it) announces the
-    arrival unreliably and the result never. The visible lines are `aria-hidden` so they do
-    not double-announce.
+    arrival unreliably and the result never. The loading and not-checked lines below are
+    `aria-hidden` so they do not double-announce. Not atomic, so a change in one line does
+    not repeat the other.
   -->
-  <p class="sr-only" role="status" aria-live="polite" data-testid="hs-status">
-    {{ announcement() }}
-  </p>
+  <div
+    class="sr-only"
+    role="status"
+    aria-live="polite"
+    aria-atomic="false"
+    data-testid="hs-status"
+  >
+    <p>{{ announcement() }}</p>
+    <p>{{ adminAnnouncement() }}</p>
+  </div>
+
+  @if (flags.serverAdmin()) {
+    <trn-settings-row
+      *transloco="let adminText; prefix: 'settings.server.admin'"
+      [label]="adminText('label')"
+      data-testid="server-admin-state"
+      [attr.data-state]="adminState()"
+    >
+      <div
+        class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 max-sm:justify-start"
+      >
+        <span
+          #stateText
+          tabindex="-1"
+          [class]="valueClass"
+          class="text-[var(--trinity-text-muted)]"
+          >{{ adminText(adminStateKey()) }}</span
+        >
+        <!-- Stays while its own check runs, so the keyboard keeps its place. -->
+        @if (adminAccess() === 'unreachable') {
+          <button
+            #tryAgain
+            trnBtn
+            presentation="ghost"
+            size="sm"
+            data-testid="server-admin-try-again"
+            (click)="retryAdminCheck(tryAgain, stateText)"
+          >
+            {{ adminText('tryAgain') }}
+          </button>
+        }
+      </div>
+    </trn-settings-row>
+  }
 
   @if (info(); as server) {
     <div>

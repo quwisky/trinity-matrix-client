@@ -115,6 +115,9 @@
       "@trinity/data-access/room-administration": [
         "./libs/data-access/room-administration/src/index.ts"
       ],
+      "@trinity/data-access/server-admin": [
+        "./libs/data-access/server-admin/src/index.ts"
+      ],
       "@trinity/application/search": ["./libs/application/search/src/index.ts"],
       "@trinity/components/foundations": [
         "./libs/components/foundations/src/index.ts"
