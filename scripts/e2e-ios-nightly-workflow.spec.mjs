@@ -16,7 +16,7 @@ describe('iOS nightly E2E workflow', () => {
       TRINITY_E2E_HOMESERVER_RUNTIME: 'native',
     });
     expect(ios.jobs.ios['runs-on']).toBe('xcode-27');
-    expect(ios.jobs.ios['timeout-minutes']).toBe(145);
+    expect(ios.jobs.ios['timeout-minutes']).toBe(160);
     const mobile = steps.find((step) => step.id === 'mobile');
     expect(mobile.run).toContain('pnpm e2e:mobile:ios');
     // Above the suite's own 80-minute limit, so that fires first and names the suite.
@@ -87,6 +87,18 @@ describe('iOS nightly E2E workflow', () => {
     expect(save.with.path).toBe(cache.with.path);
     expect(save.with.key).toBe('${{ steps.wda.outputs.cache-primary-key }}');
     expect(steps.indexOf(save)).toBeLessThan(steps.indexOf(mobile));
+  });
+
+  it('builds the app before the suite starts its homeserver', () => {
+    const build = steps.find((step) => step.name === 'Build the app');
+    expect(build.run).toContain('--timeout-ms 900000 --');
+    expect(build.run).toContain('nx run trinity-ios:build-e2e');
+    const mobile = steps.find((step) => step.id === 'mobile');
+    expect(steps.indexOf(build)).toBeLessThan(steps.indexOf(mobile));
+    expect(mobile.env.TRINITY_IOS_PREBUILT_APP).toBe('1');
+    expect(read('e2e/mobile/run-ios.mts')).toContain(
+      "process.env['TRINITY_IOS_PREBUILT_APP'] !== '1'",
+    );
   });
 
   it('caches pip, Appium and Caddy', () => {
