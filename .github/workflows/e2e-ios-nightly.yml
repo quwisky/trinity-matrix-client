@@ -39,7 +39,7 @@ jobs:
     # grace; the rest covers the setup and, when the cache has none, building the native crypto
     # framework (about 13 minutes) and WebDriverAgent (~7) and a Swift package resolution that
     # hangs once before it succeeds (11 minutes).
-    timeout-minutes: 130
+    timeout-minutes: 145
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,6 +50,9 @@ jobs:
         run: |
           { sw_vers; xcodebuild -version; xcrun --sdk iphonesimulator --show-sdk-version; xcrun simctl list runtimes; python3 --version; } | tee -a "$GITHUB_STEP_SUMMARY"
           echo "xcode=$(xcodebuild -version | tr -s '\n ' '--')" >> "$GITHUB_OUTPUT"
+          xcuitest=$(sed -n "s/.*xcuitest: { version: '\([^']*\)'.*/\1/p" scripts/setup-appium.mjs)
+          test -n "$xcuitest"
+          echo "xcuitest=$xcuitest" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/trinity-caddy
@@ -65,14 +68,14 @@ jobs:
           path: .appium
           key: appium-ios-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/setup-appium.mjs') }}
           restore-keys: appium-ios-${{ runner.os }}-
-      # The ~7 min WebDriverAgent build. Valid only for one Xcode build and one driver pin
-      # (setup-appium.mjs), so neither may fall back to an older key. Saved right after the
+      # The ~7 min WebDriverAgent build. Valid only for one Xcode build and one XCUITest driver
+      # version, so neither may fall back to an older key. Saved right after the
       # build step below: a red suite must not keep the cache empty.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: wda
         with:
           path: dist/ios-wda
-          key: wda-${{ steps.toolchain.outputs.xcode }}-${{ hashFiles('scripts/setup-appium.mjs') }}
+          key: wda-${{ steps.toolchain.outputs.xcode }}-${{ steps.toolchain.outputs.xcuitest }}
       # The Swift packages the app build fetches from GitHub (Firebase, Ionic's native
       # libraries), with the versions xcodebuild resolved for these pins. The repo commits no
       # Package.resolved (ios/.gitignore), so without this every run resolves and clones them
@@ -139,8 +142,8 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
           key: ${{ steps.swiftpm.outputs.cache-primary-key }}
-      # Built here, before the suite boots the Simulator: next to a booted one the build took
-      # over ten minutes and failed the first session.
+      # Built here, before the suite boots the Simulator, so the first session does not have to
+      # build it next to a booted one on a small Mac.
       - name: Build WebDriverAgent
         if: ${{ steps.wda.outputs.cache-hit != 'true' }}
         run: |

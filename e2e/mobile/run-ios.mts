@@ -96,9 +96,12 @@ async function selectDevice(): Promise<Simulator> {
   return chosen;
 }
 
-/** Boot the device only if nobody else has. */
-async function ensureBooted({ udid, booted }: Simulator): Promise<void> {
-  if (!booted) {
+/** Boot the device only if nobody else has, even while the builds ran. */
+async function ensureBooted(udid: string): Promise<void> {
+  const devices = parseSimulators(
+    await simctl('list', '-j', 'devices', 'available'),
+  );
+  if (!devices.find((device) => device.udid === udid)?.booted) {
     await simctl('boot', udid);
     ownsBoot = true;
   }
@@ -117,8 +120,7 @@ async function main(invocation: E2EInvocation): Promise<void> {
         'and TRINITY_E2E_HOMESERVER_RUNTIME=native',
     );
   }
-  const device = await selectDevice();
-  const { udid } = device;
+  const { udid } = await selectDevice();
   if (!prebuilt) {
     await run('pnpm', ['exec', 'nx', 'run', 'trinity:build']);
     await run(process.execPath, [
@@ -131,7 +133,7 @@ async function main(invocation: E2EInvocation): Promise<void> {
   await run('pnpm', ['exec', 'nx', 'run', 'trinity-ios:build-e2e']);
   await run(process.execPath, ['scripts/setup-appium.mjs', 'xcuitest']);
   // Only now: a booted Simulator slows a hosted Mac so much that builds next to it hang.
-  await ensureBooted(device);
+  await ensureBooted(udid);
   await simctl('install', udid, appPath);
   // WKWebView has no certificate-bypass hook: trust this run's Caddy CA in the Simulator.
   await simctl('keychain', udid, 'add-root-cert', caddyRoot);

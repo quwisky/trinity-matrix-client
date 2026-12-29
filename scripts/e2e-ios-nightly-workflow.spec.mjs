@@ -16,7 +16,7 @@ describe('iOS nightly E2E workflow', () => {
       TRINITY_E2E_HOMESERVER_RUNTIME: 'native',
     });
     expect(ios.jobs.ios['runs-on']).toBe('xcode-27');
-    expect(ios.jobs.ios['timeout-minutes']).toBe(130);
+    expect(ios.jobs.ios['timeout-minutes']).toBe(145);
     const mobile = steps.find((step) => step.id === 'mobile');
     expect(mobile.run).toContain('pnpm e2e:mobile:ios');
     // Above the suite's own 80-minute limit, so that fires first and names the suite.
@@ -60,7 +60,8 @@ describe('iOS nightly E2E workflow', () => {
     const cache = steps.find((step) => step.id === 'wda');
     expect(cache.uses).toMatch(/^actions\/cache\/restore@/);
     expect(cache.with.key).toContain('steps.toolchain.outputs.xcode');
-    expect(cache.with.key).toContain("hashFiles('scripts/setup-appium.mjs')");
+    // Not a hash of setup-appium.mjs: that also holds the Android driver, which changes often.
+    expect(cache.with.key).toContain('steps.toolchain.outputs.xcuitest');
     expect(cache.with).not.toHaveProperty('restore-keys');
 
     const build = steps.find((step) => step.name === 'Build WebDriverAgent');
