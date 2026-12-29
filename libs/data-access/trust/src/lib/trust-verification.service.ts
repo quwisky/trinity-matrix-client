@@ -165,6 +165,8 @@ export class TrustVerificationService {
   private qrKeysMismatched = false;
   private sasConfirmed = false;
   private ownDevicesVerified: boolean | null = null;
+  /** The current request's other device, kept because the SDK forgets it once done. */
+  private otherDeviceId: string | undefined;
   private newSession: NewSessionDetails | null = null;
   /** The `/devices` lookup that fills in the current request's details. */
   private lookup: Subscription | null = null;
@@ -778,7 +780,7 @@ export class TrustVerificationService {
   private fillInNewSession(request: VerificationRequest): void {
     this.lookup = this.devices.list().subscribe({
       next: (devices) => {
-        const device = devices.find((d) => d.id === request.otherDeviceId);
+        const device = devices.find((d) => d.id === this.otherDeviceId);
         if (!device || !this.newSession || this.request !== request) {
           return;
         }
@@ -835,6 +837,7 @@ export class TrustVerificationService {
     this.qrKeysMismatched = false;
     this.sasConfirmed = false;
     this.ownDevicesVerified = null;
+    this.otherDeviceId = undefined;
     this.newSession = null;
     this.lookup?.unsubscribe();
     this.lookup = null;
@@ -870,7 +873,7 @@ export class TrustVerificationService {
       !!crypto &&
       (await Promise.all([
         readThisDeviceVerified(client, crypto),
-        this.isDeviceVerified(client, crypto, request.otherDeviceId),
+        this.isDeviceVerified(client, crypto, this.otherDeviceId),
       ]).then(
         (devices) => devices.every(Boolean),
         () => false,
@@ -913,6 +916,7 @@ export class TrustVerificationService {
       this._active.set(null);
       return;
     }
+    this.otherDeviceId = req.otherDeviceId ?? this.otherDeviceId;
     this._active.set({
       requestId: this.requestId,
       stage: this.stageOf(req),
