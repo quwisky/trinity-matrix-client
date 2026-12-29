@@ -101,7 +101,7 @@ function fakeRequest(
     declining: false,
     isSelfVerification: opts.isSelfVerification ?? true,
     otherUserId: opts.otherUserId ?? '@me:hs',
-    otherDeviceId: opts.otherDeviceId ?? 'OTHER',
+    otherDeviceId: (opts.otherDeviceId ?? 'OTHER') as string | undefined,
     cancellationCode: opts.cancellationCode ?? null,
     accept: vi.fn().mockResolvedValue(undefined),
     cancel: vi.fn().mockResolvedValue(undefined),
@@ -119,6 +119,8 @@ function fakeRequest(
     },
     setPhase(p: VerificationPhase) {
       req.phase = p;
+      // The SDK no longer knows the other device once a request is done.
+      if (p === VerificationPhase.Done) req.otherDeviceId = undefined;
       e.emit(VerificationRequestEvent.Change);
     },
   };
@@ -1348,6 +1350,43 @@ describe('TrustVerificationService', () => {
       },
     );
 
+    it('confirms a request sent from here, answered by a device not known before', async () => {
+      const { svc, crypto } = setup({
+        signedDevices: new Set(['THIS', 'PHONE']),
+      });
+      const req = fakeRequest({
+        phase: VerificationPhase.Requested,
+        initiatedByMe: true,
+      });
+      req.otherDeviceId = undefined;
+      crypto.requestOwnUserVerification.mockResolvedValue(req);
+      await firstValueFrom(svc.startSelfVerification());
+
+      req.otherDeviceId = 'PHONE';
+      req.setPhase(VerificationPhase.Ready);
+      req.setPhase(VerificationPhase.Done);
+
+      await vi.waitFor(() =>
+        expect(svc.active()?.ownDevicesVerified).toBe(true),
+      );
+    });
+
+    it('does not confirm the next device with the result of the one before', async () => {
+      const { svc, crypto } = await finish(new Set(['THIS', 'PHONE']));
+      expect(svc.active()?.ownDevicesVerified).toBe(true);
+      svc.dismiss();
+
+      const next = fakeRequest({ initiatedByMe: true });
+      next.otherDeviceId = undefined;
+      crypto.requestOwnUserVerification.mockResolvedValue(next);
+      await firstValueFrom(svc.startSelfVerification());
+      next.setPhase(VerificationPhase.Done);
+
+      await vi.waitFor(() =>
+        expect(svc.active()?.ownDevicesVerified).toBe(false),
+      );
+    });
+
     it('says nothing until the keys are read again, whatever changes meanwhile', async () => {
       const signedDevices = new Set<string>();
       const { svc, client, crypto } = setup({ signedDevices });
@@ -1630,6 +1669,16 @@ describe('TrustVerificationService', () => {
         lastSeenIp: null,
         lastSeenTs: null,
       });
+
+      devices.next([newPhone]);
+
+      expect(svc.active()?.newSession?.displayName).toBe('Pixel 9');
+    });
+
+    it('still fills the details in when /devices answers after the verification is done', () => {
+      const devices = new Subject<DeviceInfo[]>();
+      const { svc, request } = receive({ thisDeviceVerified: true, devices });
+      request.setPhase(VerificationPhase.Done);
 
       devices.next([newPhone]);
 
