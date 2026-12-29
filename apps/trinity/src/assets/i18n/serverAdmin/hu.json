@@ -12,5 +12,24 @@
     "separate-sign-in": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity még nem támogat",
     "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",
     "unreachable": "Nem sikerült ellenőrizni"
+  },
+  "reports": {
+    "kinds": "Bejelentések fajtái",
+    "kind": {
+      "message": "Üzenetek",
+      "person": "Emberek"
+    },
+    "inRoom": "itt: {room}",
+    "unknownSender": "Ismeretlen feladó",
+    "reason": "„{reason}”",
+    "noReason": "Nincs megadva ok",
+    "reportedBy": "Bejelentette: {reporter}",
+    "loading": "Bejelentések betöltése…",
+    "loadMore": "Továbbiak betöltése",
+    "empty": "Nincsenek bejelentések",
+    "loadFailed": "Nem sikerült betölteni a bejelentéseket.",
+    "tryAgain": "Próbáld újra",
+    "unsupported": "Ez a kiszolgáló nem kínál bejelentéseket.",
+    "roomsNotListed": "A kiszolgálód nem listázza a szobákról szóló bejelentéseket."
   }
 }

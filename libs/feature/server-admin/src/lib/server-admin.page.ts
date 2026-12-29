@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   Injector,
   afterNextRender,
   computed,
@@ -32,6 +33,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ServerAdminAccessService } from '@trinity/data-access/server-admin';
 import { initialOf } from '@trinity/util/matrix';
 import { markRoutedPage } from '@trinity/util/ui';
+import { ReportsStore } from './reports/reports-store';
 import {
   ServerAdminNavigation,
   type ServerAdminSection,
@@ -53,7 +55,11 @@ const SECTIONS: readonly {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './server-admin.page.html',
   host: { class: 'overflow-hidden' },
-  providers: [ServerAdminNavigation, provideTranslocoScope('serverAdmin')],
+  providers: [
+    ServerAdminNavigation,
+    ReportsStore,
+    provideTranslocoScope('serverAdmin'),
+  ],
   imports: [
     AvatarComponent,
     NgTemplateOutlet,
@@ -73,6 +79,7 @@ export class ServerAdminPage {
   private readonly dialogs = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly translate = serverAdminTranslator();
   private readonly layout = viewChild(TrnSettingsLayoutComponent);
 
@@ -118,9 +125,14 @@ export class ServerAdminPage {
       this.directory().find(({ id }) => id === this.nav.section())?.label ??
       null,
   );
-  /** What the page shows, whatever the language: a change moves focus to the heading. */
-  private readonly headingSubject = computed(() =>
-    this.isAdmin() ? (this.nav.itemTitle() ?? this.nav.section()) : 'state',
+  /**
+   * What the page shows, whatever the language: a change moves focus. Null for the directory,
+   * which takes none.
+   */
+  private readonly focusSubject = computed(() =>
+    this.isAdmin()
+      ? (this.nav.itemTitle() ?? (this.nav.path() || null))
+      : 'state',
   );
 
   constructor() {
@@ -136,16 +148,24 @@ export class ServerAdminPage {
     });
     let focusedSubject: string | null = null;
     effect(() => {
-      const subject = this.headingSubject();
-      // Settings can change what the page shows from on top of it: the heading waits for it to
-      // close, as focus would otherwise leave the dialog for the page it hides.
+      const subject = this.focusSubject();
+      // Settings can change what the page shows from on top of it: focus waits for it to
+      // close, as it would otherwise leave the dialog for the page it hides.
       if (subject === focusedSubject || this.dialogs.openState()) return;
       focusedSubject = subject;
       if (subject === null) return;
-      afterNextRender(() => this.layout()?.focusSectionHeading(), {
+      afterNextRender(() => this.focusRowOrHeading(), {
         injector: this.injector,
       });
     });
+  }
+
+  /** On return from an item its row takes focus, if the list still has it. */
+  private focusRowOrHeading(): void {
+    const row =
+      this.host.nativeElement.querySelector<HTMLElement>('[data-route-focus]');
+    if (row) row.focus();
+    else this.layout()?.focusSectionHeading();
   }
 
   protected openSection(id: string): void {

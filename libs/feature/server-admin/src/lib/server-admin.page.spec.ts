@@ -9,6 +9,8 @@ import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   ServerAdminAccessService,
+  ServerAdminReportsService,
+  type MessageReport,
   type ServerAdminAccess,
 } from '@trinity/data-access/server-admin';
 import { FeatureFlagsService } from '@trinity/platform-native';
@@ -34,6 +36,17 @@ class DialogComponent {}
 const ALICE = '@alice:one.example';
 const BOB = '@bob:two.example';
 
+const report = (id: number): MessageReport => ({
+  id,
+  receivedAt: 0,
+  roomId: '!room:one.example',
+  eventId: `$${id}`,
+  roomName: 'Lounge',
+  senderId: '@deals:one.example',
+  reporterId: '@sam:one.example',
+  reason: null,
+});
+
 const originalWidth = window.innerWidth;
 
 async function openArea(
@@ -50,6 +63,9 @@ async function openArea(
   const serverAdmin = signal(true);
   const loadAll = vi.fn(() => of(undefined));
   const openSurface = vi.fn(() => EMPTY);
+  const messageReports = vi.fn(() =>
+    of({ items: [report(13), report(12)], next: null }),
+  );
   TestBed.configureTestingModule({
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
@@ -62,7 +78,7 @@ async function openArea(
             ...route,
             children: [
               ...(route.children ?? []),
-              { path: 'reports/:id', component: BlankComponent },
+              { path: 'reports/:kind/:id', component: BlankComponent },
             ],
           })),
         },
@@ -88,6 +104,10 @@ async function openArea(
         ),
         loadAll,
       }),
+      MockProvider(ServerAdminReportsService, {
+        messageReports,
+        personReports: () => of({ items: [], next: null }),
+      }),
       MockProvider(FeatureFlagsService, { serverAdmin }),
       MockProvider(WorkspaceApplicationSurfaceService, { open: openSurface }),
     ],
@@ -107,6 +127,7 @@ async function openArea(
     serverAdmin,
     loadAll,
     openSurface,
+    messageReports,
     nav: harness.routeDebugElement!.injector.get(ServerAdminNavigation),
     page: harness.routeDebugElement!.componentInstance as ServerAdminPage,
     outlet: () =>
@@ -322,8 +343,46 @@ describe('ServerAdminPage', () => {
     });
   });
 
+  describe('a list, on return from an item', () => {
+    const rows = () => screen.getAllByTestId('server-admin-report');
+
+    it.each([
+      ['whose name was shown', 'Crypto Deals'],
+      ['whose name never loaded', null],
+    ])(
+      'keeps its rows and focuses the one that was opened, %s',
+      async (_case, title) => {
+        const area = await openArea();
+        rows()[1].click();
+        await area.settle();
+        expect(area.nav.path()).toBe('reports/message/12');
+        area.nav.itemTitle.set(title);
+        await area.settle();
+
+        screen.getByTestId('server-admin-back').click();
+        await area.settle();
+
+        expect(rows()).toHaveLength(2);
+        expect(area.messageReports).toHaveBeenCalledOnce();
+        expect(rows()[1]).toHaveFocus();
+        // The app moves focus once more, to what the page marks.
+        expect(rows()[1]).toHaveAttribute('data-route-focus');
+        expect(rows()[0]).not.toHaveAttribute('data-route-focus');
+      },
+    );
+
+    it('leaves focus to the heading when the row is not there', async () => {
+      const area = await openArea({ path: '/admin/reports/message/99' });
+
+      screen.getByTestId('server-admin-back').click();
+      await area.settle();
+
+      expect(heading()).toHaveFocus();
+    });
+  });
+
   it('leads back from an open item to its section beside the directory', async () => {
-    const area = await openArea({ path: '/admin/reports/1' });
+    const area = await openArea({ path: '/admin/reports/message/1' });
 
     screen.getByRole('button', { name: 'Back to Reports' }).click();
     await area.settle();

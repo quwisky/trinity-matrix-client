@@ -1,0 +1,226 @@
+import { TestBed } from '@angular/core/testing';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { MockProvider } from 'ng-mocks';
+import { firstValueFrom, of, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { ServerAdminError } from './server-admin-error';
+import { ServerAdminReportsService } from './server-admin-reports.service';
+import { ServerAdminRequests } from './server-admin-requests.service';
+
+const ME = '@me:hs';
+
+const RAW_MESSAGE_REPORT = {
+  id: 12,
+  received_ts: 1_700_000_000_000,
+  room_id: '!room:hs',
+  event_id: '$event',
+  user_id: '@sam:hs',
+  reason: 'keeps posting ads',
+  score: -100,
+  sender: '@deals:hs',
+  canonical_alias: '#lounge:hs',
+  name: 'Lounge',
+};
+const MESSAGE_REPORT = {
+  id: 12,
+  receivedAt: 1_700_000_000_000,
+  roomId: '!room:hs',
+  eventId: '$event',
+  roomName: 'Lounge',
+  senderId: '@deals:hs',
+  reporterId: '@sam:hs',
+  reason: 'keeps posting ads',
+};
+const RAW_PERSON_REPORT = {
+  id: 3,
+  received_ts: 1_700_000_000_000,
+  target_user_id: '@deals:hs',
+  user_id: '@sam:hs',
+  reason: '',
+};
+const PERSON_REPORT = {
+  id: 3,
+  receivedAt: 1_700_000_000_000,
+  userId: '@deals:hs',
+  reporterId: '@sam:hs',
+  reason: null,
+};
+
+function setup(answer: unknown, joinedRooms: string[] = []) {
+  const get = vi.fn(() =>
+    answer instanceof Error ? throwError(() => answer) : of(answer),
+  );
+  const send = vi.fn(() => of({}));
+  const getJoinedRooms = vi.fn(async () => ({ joined_rooms: joinedRooms }));
+  TestBed.configureTestingModule({
+    providers: [
+      MockProvider(ServerAdminRequests, { get, send } as never),
+      MockProvider(MatrixClientService, {
+        clientFor: (id: string) =>
+          (id === ME ? { getJoinedRooms } : null) as never,
+      }),
+    ],
+  });
+  return { reports: TestBed.inject(ServerAdminReportsService), get, send };
+}
+
+const contentOf = async (event: unknown) => {
+  const { reports } = setup({ ...RAW_MESSAGE_REPORT, event_json: event });
+  return (await firstValueFrom(reports.messageReport(ME, 12))).content;
+};
+
+describe('ServerAdminReportsService', () => {
+  describe('the lists', () => {
+    it('reads reported messages newest first, 50 at a time', async () => {
+      const { reports, get } = setup({
+        event_reports: [RAW_MESSAGE_REPORT],
+        next_token: 50,
+        total: 51,
+      });
+
+      expect(await firstValueFrom(reports.messageReports(ME, null))).toEqual({
+        items: [MESSAGE_REPORT],
+        next: '50',
+      });
+      expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/event_reports', {
+        limit: 50,
+        dir: 'b',
+      });
+    });
+
+    it('reads reported people from a given page on', async () => {
+      const { reports, get } = setup({
+        user_reports: [RAW_PERSON_REPORT],
+        total: 51,
+      });
+
+      expect(await firstValueFrom(reports.personReports(ME, '50'))).toEqual({
+        items: [PERSON_REPORT],
+        next: null,
+      });
+      expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/user_reports', {
+        limit: 50,
+        dir: 'b',
+        from: '50',
+      });
+    });
+
+    it('leaves out the sender and the room name the server lost', async () => {
+      const { reports } = setup({
+        event_reports: [{ ...RAW_MESSAGE_REPORT, sender: null, name: null }],
+      });
+
+      const { items } = await firstValueFrom(reports.messageReports(ME, null));
+
+      expect(items).toEqual([
+        { ...MESSAGE_REPORT, senderId: null, roomName: null },
+      ]);
+    });
+  });
+
+  describe('one report', () => {
+    it('reads a reported person', async () => {
+      const { reports, get } = setup(RAW_PERSON_REPORT);
+
+      expect(await firstValueFrom(reports.personReport(ME, 3))).toEqual(
+        PERSON_REPORT,
+      );
+      expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/user_reports/3');
+    });
+
+    it.each([
+      ['in the room', ['!room:hs'], true],
+      ['not in the room', ['!other:hs'], false],
+    ])(
+      'asks the server whether the account is %s',
+      async (_case, rooms, joined) => {
+        const { reports, get } = setup(RAW_MESSAGE_REPORT, rooms);
+
+        expect(await firstValueFrom(reports.messageReport(ME, 12))).toEqual({
+          report: MESSAGE_REPORT,
+          content: { kind: 'gone' },
+          joined,
+        });
+        expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/event_reports/12');
+      },
+    );
+
+    it('passes on that the report is gone', async () => {
+      const gone = new ServerAdminError('not-found');
+      const { reports } = setup(gone);
+
+      await expect(firstValueFrom(reports.messageReport(ME, 12))).rejects.toBe(
+        gone,
+      );
+    });
+
+    it.each([
+      [
+        'a text',
+        {
+          type: 'm.room.message',
+          content: { msgtype: 'm.text', body: 'Buy now' },
+        },
+        { kind: 'text', text: 'Buy now' },
+      ],
+      [
+        'an image with a caption',
+        {
+          type: 'm.room.message',
+          content: {
+            msgtype: 'm.image',
+            filename: 'cat.jpg',
+            body: 'My cat',
+          },
+        },
+        { kind: 'media', name: 'cat.jpg' },
+      ],
+      [
+        'a file named only by its body',
+        {
+          type: 'm.room.message',
+          content: { msgtype: 'm.file', body: 'notes.pdf' },
+        },
+        { kind: 'media', name: 'notes.pdf' },
+      ],
+      [
+        'an encrypted message',
+        { type: 'm.room.encrypted', content: { ciphertext: 'x' } },
+        { kind: 'encrypted' },
+      ],
+      [
+        'a poll',
+        { type: 'm.poll.start', content: { 'm.poll': {} } },
+        { kind: 'other', eventType: 'm.poll.start' },
+      ],
+      [
+        'a message without readable text',
+        { type: 'm.room.message', content: { msgtype: 'm.text', body: 5 } },
+        { kind: 'other', eventType: 'm.room.message' },
+      ],
+      [
+        'a deleted message',
+        { type: 'm.room.message', content: {} },
+        { kind: 'gone' },
+      ],
+      [
+        'a deleted encrypted message',
+        { type: 'm.room.encrypted', content: {} },
+        { kind: 'gone' },
+      ],
+      ['a missing event', undefined, { kind: 'gone' }],
+    ])('tells what can be shown of %s', async (_case, event, content) => {
+      expect(await contentOf(event)).toEqual(content);
+    });
+  });
+
+  it.each([
+    ['message', '/v1/event_reports/12'],
+    ['person', '/v1/user_reports/12'],
+  ] as const)('deletes a dismissed %s report', async (kind, path) => {
+    const { reports, send } = setup({});
+
+    expect(await firstValueFrom(reports.dismiss(ME, kind, 12))).toBeUndefined();
+    expect(send).toHaveBeenCalledExactlyOnceWith(ME, 'DELETE', path);
+  });
+});

@@ -12,5 +12,24 @@
     "separate-sign-in": "Admin access needs a separate sign-in that Trinity doesn't support yet",
     "unavailable": "This server's admin interface isn't available from here",
     "unreachable": "Couldn't check"
+  },
+  "reports": {
+    "kinds": "Kinds of report",
+    "kind": {
+      "message": "Messages",
+      "person": "People"
+    },
+    "inRoom": "in {room}",
+    "unknownSender": "Unknown sender",
+    "reason": "“{reason}”",
+    "noReason": "No reason given",
+    "reportedBy": "Reported by {reporter}",
+    "loading": "Loading reports…",
+    "loadMore": "Load more",
+    "empty": "No reports",
+    "loadFailed": "Couldn't load the reports.",
+    "tryAgain": "Try again",
+    "unsupported": "This server doesn't offer reports.",
+    "roomsNotListed": "Your server doesn't list reports about rooms."
   }
 }

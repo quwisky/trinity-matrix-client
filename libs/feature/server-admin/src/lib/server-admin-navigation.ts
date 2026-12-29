@@ -23,7 +23,7 @@ import {
   BACKGROUND_NAVIGATION_INFO,
   textScaledViewportSignal,
 } from '@trinity/util/ui';
-import { filter, map, of } from 'rxjs';
+import { filter, map, of, pairwise, startWith } from 'rxjs';
 
 export type ServerAdminSection = 'reports' | 'users' | 'rooms';
 
@@ -51,13 +51,13 @@ export class ServerAdminNavigation {
   private readonly flags = inject(FeatureFlagsService);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly place = toSignal(
-    this.router.events.pipe(
-      filter((event) => event instanceof NavigationEnd),
-      map(() => this.addressedPlace()),
-    ),
-    { initialValue: this.addressedPlace() },
+  private readonly arrivals$ = this.router.events.pipe(
+    filter((event) => event instanceof NavigationEnd),
+    map(() => this.addressedPlace()),
   );
+  private readonly place = toSignal(this.arrivals$, {
+    initialValue: this.addressedPlace(),
+  });
 
   /** Whether the directory and a section fit side by side, as in Settings. */
   readonly wide = textScaledViewportSignal(48, this.destroyRef);
@@ -74,10 +74,22 @@ export class ServerAdminNavigation {
     () => (this.place().path[0] ?? null) as ServerAdminSection | null,
   );
   readonly itemOpen = computed(() => this.place().path.length > 1);
+  /** The segments after `/admin`, joined: '' for the directory. */
+  readonly path = computed(() => this.place().path.join('/'));
+  /** The path of the item just left for its list, whose row takes focus; null otherwise. */
+  readonly returnedFrom = toSignal(
+    this.arrivals$.pipe(
+      startWith(this.place()),
+      map(({ path }) => path.join('/')),
+      pairwise(),
+      map(([left, path]) => (left.startsWith(`${path}/`) ? left : null)),
+    ),
+    { initialValue: null },
+  );
 
   /** The open item's name: the page's h1. Null shows the section's name. */
   readonly itemTitle: WritableSignal<string | null> = linkedSignal({
-    source: () => this.place().path.join('/'),
+    source: this.path,
     computation: () => null,
   });
 
