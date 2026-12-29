@@ -1,0 +1,301 @@
+import { Injectable, inject } from '@angular/core';
+import { HTTPError } from 'matrix-js-sdk';
+import {
+  EMPTY,
+  Observable,
+  catchError,
+  exhaustMap,
+  filter,
+  forkJoin,
+  interval,
+  map,
+  of,
+  startWith,
+  take,
+  throwError,
+} from 'rxjs';
+import {
+  PAGE_SIZE,
+  nextPage,
+  type AdminPage,
+  type RawNextPage,
+} from './admin-page.model';
+import { ServerAdminError } from './server-admin-error';
+import { ServerAdminRequests } from './server-admin-requests.service';
+
+export interface AdminRoomSummary {
+  readonly roomId: string;
+  readonly name: string | null;
+  readonly alias: string | null;
+  readonly members: number;
+  readonly encrypted: boolean;
+}
+
+export interface AdminRoom extends AdminRoomSummary {
+  readonly avatarMxc: string | null;
+  readonly creator: string | null;
+  readonly version: string | null;
+  readonly joinRule: string | null;
+  readonly localMembers: number;
+  /** Null when the server doesn't say. */
+  readonly blocked: boolean | null;
+}
+
+export type RoomDeletion =
+  | { readonly kind: 'running' }
+  | { readonly kind: 'done'; readonly notRemoved: number }
+  | { readonly kind: 'failed' }
+  /** The server no longer knows this deletion. */
+  | { readonly kind: 'unknown' };
+
+interface RawRoom {
+  readonly room_id: string;
+  readonly name?: unknown;
+  readonly canonical_alias?: unknown;
+  readonly joined_members?: unknown;
+  readonly joined_local_members?: unknown;
+  readonly encryption?: unknown;
+  readonly avatar?: unknown;
+  readonly creator?: unknown;
+  readonly version?: unknown;
+  readonly join_rules?: unknown;
+}
+
+interface RawDeletion {
+  readonly delete_id?: unknown;
+  /** Older servers have `shutting_down` and `purging` in place of `active`. */
+  readonly status?: unknown;
+  readonly shutdown_room?: {
+    readonly failed_to_kick_users?: readonly string[] | null;
+  } | null;
+}
+
+const POLL_MS = 2000;
+
+/** The rooms a homeserver knows. Every command is cold. */
+@Injectable({ providedIn: 'root' })
+export class ServerAdminRoomsService {
+  private readonly requests = inject(ServerAdminRequests);
+
+  rooms(
+    accountId: string,
+    query: { search: string; from: string | null },
+  ): Observable<AdminPage<AdminRoomSummary>> {
+    const { search, from } = query;
+    return this.requests
+      .get<RawNextPage & { readonly rooms: readonly RawRoom[] }>(
+        accountId,
+        '/v1/rooms',
+        {
+          limit: PAGE_SIZE,
+          // The server refuses an empty search.
+          ...(search && { search_term: search }),
+          ...(from !== null && { from }),
+        },
+      )
+      .pipe(
+        map((page) => ({
+          items: page.rooms.map(toSummary),
+          next: nextPage(page),
+        })),
+      );
+  }
+
+  room(accountId: string, roomId: string): Observable<AdminRoom> {
+    return forkJoin([
+      this.requests.get<RawRoom>(accountId, roomPath(roomId)),
+      this.blocked(accountId, roomId),
+    ]).pipe(map(([raw, blocked]) => toRoom(raw, blocked)));
+  }
+
+  /** All of them at once: the server has no pages for this. */
+  members(accountId: string, roomId: string): Observable<readonly string[]> {
+    return this.requests
+      .get<{ readonly members: readonly string[] }>(
+        accountId,
+        `${roomPath(roomId)}/members`,
+      )
+      .pipe(map(({ members }) => members));
+  }
+
+  /** Nobody on the server can join a blocked room. */
+  setBlocked(
+    accountId: string,
+    roomId: string,
+    blocked: boolean,
+  ): Observable<void> {
+    return this.requests
+      .send(accountId, 'PUT', `${roomPath(roomId)}/block`, { block: blocked })
+      .pipe(map(() => undefined));
+  }
+
+  /**
+   * Remove the server's members and purge its copy. Answers the deletion's ID; the server
+   * carries on by itself, see {@link followDeletion}.
+   */
+  startDeletion(
+    accountId: string,
+    roomId: string,
+    options: { block: boolean },
+  ): Observable<string> {
+    return this.requests
+      .send<{ readonly delete_id?: unknown }>(
+        accountId,
+        'DELETE',
+        deletionPath(roomId),
+        { block: options.block, purge: true },
+      )
+      .pipe(
+        map(({ delete_id }) => {
+          if (typeof delete_id !== 'string') {
+            throw new ServerAdminError('unsupported');
+          }
+          return delete_id;
+        }),
+      );
+  }
+
+  /**
+   * The ID of a deletion of the room that is under way, for when the answer to
+   * {@link startDeletion} was lost. The server leaves out one it has not begun yet.
+   */
+  runningDeletion(
+    accountId: string,
+    roomId: string,
+  ): Observable<string | null> {
+    return this.requests
+      .get<{ readonly results: readonly RawDeletion[] }>(
+        accountId,
+        `${deletionPath(roomId)}/delete_status`,
+      )
+      .pipe(
+        map(({ results }) => {
+          const running = results.find(
+            (raw) => toDeletion(raw).kind === 'running',
+          );
+          return text(running?.delete_id);
+        }),
+        catchError((error: unknown) =>
+          error instanceof ServerAdminError && error.failure === 'not-found'
+            ? of(null)
+            : throwError(() => error),
+        ),
+      );
+  }
+
+  /**
+   * `running` at once, then how the deletion ended. Unsubscribing stops the asking, not the
+   * deletion.
+   */
+  followDeletion(
+    accountId: string,
+    deleteId: string,
+  ): Observable<RoomDeletion> {
+    return interval(POLL_MS).pipe(
+      // A slow answer must not be overtaken by the next question.
+      exhaustMap(() => this.ended(accountId, deleteId)),
+      take(1),
+      startWith<RoomDeletion>({ kind: 'running' }),
+    );
+  }
+
+  /** One question about a deletion; answers only once it has ended. */
+  private ended(accountId: string, deleteId: string): Observable<RoomDeletion> {
+    return this.requests
+      .get<RawDeletion>(
+        accountId,
+        `/v2/rooms/delete_status/${encodeURIComponent(deleteId)}`,
+      )
+      .pipe(
+        map(toDeletion),
+        filter(({ kind }) => kind !== 'running'),
+        catchError((error: unknown) => {
+          if (
+            error instanceof ServerAdminError &&
+            error.failure !== 'not-signed-in'
+          ) {
+            return of<RoomDeletion>({ kind: 'unknown' });
+          }
+          // Anything passing is asked again at the next turn.
+          return isFinal(error) ? throwError(() => error) : EMPTY;
+        }),
+      );
+  }
+
+  private blocked(
+    accountId: string,
+    roomId: string,
+  ): Observable<boolean | null> {
+    return this.requests
+      .get<{ readonly block?: unknown }>(accountId, `${roomPath(roomId)}/block`)
+      .pipe(
+        map(({ block }) => (typeof block === 'boolean' ? block : null)),
+        // A server without this must still show the room.
+        catchError((error: unknown) =>
+          error instanceof ServerAdminError && error.failure === 'unsupported'
+            ? of(null)
+            : throwError(() => error),
+        ),
+      );
+  }
+}
+
+function roomPath(roomId: string): string {
+  return `/v1/rooms/${encodeURIComponent(roomId)}`;
+}
+
+function deletionPath(roomId: string): string {
+  return `/v2/rooms/${encodeURIComponent(roomId)}`;
+}
+
+/** Whether asking again cannot help. */
+function isFinal(error: unknown): boolean {
+  if (error instanceof ServerAdminError) return true;
+  const status = error instanceof HTTPError ? error.httpStatus : undefined;
+  return status !== undefined && status < 500 && status !== 429;
+}
+
+function toDeletion({ status, shutdown_room }: RawDeletion): RoomDeletion {
+  switch (status) {
+    case 'complete':
+      return {
+        kind: 'done',
+        notRemoved: shutdown_room?.failed_to_kick_users?.length ?? 0,
+      };
+    case 'failed':
+    case 'cancelled':
+      return { kind: 'failed' };
+    default:
+      return { kind: 'running' };
+  }
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value ? value : null;
+}
+
+function count(value: unknown): number {
+  return Number.isFinite(value) ? (value as number) : 0;
+}
+
+function toSummary(raw: RawRoom): AdminRoomSummary {
+  return {
+    roomId: raw.room_id,
+    name: text(raw.name),
+    alias: text(raw.canonical_alias),
+    members: count(raw.joined_members),
+    encrypted: text(raw.encryption) !== null,
+  };
+}
+
+function toRoom(raw: RawRoom, blocked: boolean | null): AdminRoom {
+  return {
+    ...toSummary(raw),
+    avatarMxc: text(raw.avatar),
+    creator: text(raw.creator),
+    version: text(raw.version),
+    joinRule: text(raw.join_rules),
+    localMembers: count(raw.joined_local_members),
+    blocked,
+  };
+}

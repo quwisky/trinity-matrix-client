@@ -7,10 +7,16 @@ export interface AdminPage<T> {
 
 export const PAGE_SIZE = 50;
 
+/** Most lists name the next page `next_token`; the list of rooms, `next_batch`. */
 export interface RawNextPage {
   readonly next_token?: number | string | null;
+  readonly next_batch?: number | string | null;
 }
 
-export function nextPage({ next_token }: RawNextPage): string | null {
-  return next_token == null ? null : String(next_token);
+export function nextPage({
+  next_token,
+  next_batch,
+}: RawNextPage): string | null {
+  const next = next_token ?? next_batch;
+  return next == null ? null : String(next);
 }
