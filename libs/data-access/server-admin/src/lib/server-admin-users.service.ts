@@ -33,7 +33,6 @@ export interface AdminDevice {
   readonly name: string | null;
   /** In milliseconds. */
   readonly lastSeenAt: number | null;
-  readonly lastSeenIp: string | null;
 }
 
 interface RawUser {
@@ -53,7 +52,6 @@ interface RawDevice {
   readonly device_id: string;
   readonly display_name?: string | null;
   readonly last_seen_ts?: number | null;
-  readonly last_seen_ip?: string | null;
 }
 
 /** The accounts on a homeserver. Every command is cold. */
@@ -243,9 +241,8 @@ function toSummary(raw: RawUser): AdminUserSummary {
 function toDevice(raw: RawDevice): AdminDevice {
   return {
     deviceId: raw.device_id,
-    name: raw.display_name || null,
+    name: visibleName(raw.display_name),
     lastSeenAt: raw.last_seen_ts ?? null,
-    lastSeenIp: raw.last_seen_ip || null,
   };
 }
 

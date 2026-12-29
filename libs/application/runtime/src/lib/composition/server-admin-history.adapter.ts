@@ -55,7 +55,8 @@ export class ServerAdminHistoryAdapter {
         take(1),
         switchMap(async (navigation) => {
           if (navigation === 'other') return false;
-          // Without a step the entries beneath are gone, so Close must not count on them.
+          // Without a step, some entries of the previous account may remain and Back can show them.
+          // How many is unknown, so Close must not count on them.
           return open({ depth: 0, cold: navigation === 'none' || cold });
         }),
       ),

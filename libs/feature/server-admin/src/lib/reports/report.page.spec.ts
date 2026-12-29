@@ -71,7 +71,19 @@ const PERSON_REPORT: PersonReport = {
   reporterId: '@sam:one.example',
   reason: null,
 };
-const TEXT = { kind: 'text', text: 'Buy now', formatted: null } as const;
+const TEXT = {
+  kind: 'text',
+  text: 'Buy now',
+  formatted: null,
+  isEdit: false,
+} as const;
+const FILE = {
+  kind: 'media',
+  name: 'cat.jpg',
+  caption: null,
+  formatted: null,
+  isEdit: false,
+} as const;
 const USER: AdminUser = {
   userId: DEALS,
   displayName: 'Crypto Deals',
@@ -211,6 +223,7 @@ async function openReport(
 }
 
 const content = () => screen.getByTestId('server-admin-report-content');
+const editNote = () => screen.queryByTestId('server-admin-report-edit-note');
 const formatted = () => screen.queryByTestId('server-admin-report-formatted');
 const suspended = () => screen.queryByRole('switch', { name: 'Suspended' });
 const viewUserRow = () => screen.queryByTestId('server-admin-report-user');
@@ -291,19 +304,10 @@ describe('ReportPage', () => {
 
     it.each<[string, ReportedContent, string]>([
       ['a text', TEXT, 'Buy now'],
-      [
-        'a file',
-        { kind: 'media', name: 'cat.jpg', caption: null, formatted: null },
-        'Photo or file: cat.jpg',
-      ],
+      ['a file', FILE, 'Photo or file: cat.jpg'],
       [
         'a file with a caption',
-        {
-          kind: 'media',
-          name: 'cat.jpg',
-          caption: '<b>Go away</b>',
-          formatted: null,
-        },
+        { ...FILE, caption: '<b>Go away</b>' },
         'Photo or file: cat.jpg <b>Go away</b>',
       ],
       [
@@ -343,7 +347,7 @@ describe('ReportPage', () => {
 
     it('never becomes markup', async () => {
       const text = '<img src=x onerror=alert(1)>';
-      await openReport({ content: { kind: 'text', text, formatted: text } });
+      await openReport({ content: { ...TEXT, text, formatted: text } });
 
       expect(content()).toHaveTextContent(text);
       expect(formatted()).toHaveTextContent(text);
@@ -352,47 +356,67 @@ describe('ReportPage', () => {
 
     it.each<[string, ReportedContent]>([
       ['a text', { ...TEXT, formatted: 'Go away' }],
-      [
-        'a file',
-        {
-          kind: 'media',
-          name: 'cat.jpg',
-          caption: 'Buy now',
-          formatted: 'Go away',
-        },
-      ],
-    ])('shows how others see %s when that differs', async (_case, reported) => {
-      await openReport({ content: reported });
+      ['a file', { ...FILE, caption: 'Buy now', formatted: 'Go away' }],
+    ])(
+      'shows how most apps show %s when that differs',
+      async (_case, reported) => {
+        await openReport({ content: reported });
 
-      expect(content()).toHaveTextContent(
-        /Buy now\s*How others see it\s*Go away$/,
-      );
-      expect(formatted()).toHaveTextContent(/^Go away$/);
-    });
+        expect(content()).toHaveTextContent(
+          /Buy now\s*How most apps show it\s*Go away$/,
+        );
+        expect(formatted()).toHaveTextContent(/^Go away$/);
+      },
+    );
 
-    it('is shown as others see it when it has no plain text', async () => {
+    it('is shown as most apps show it when it has no plain text', async () => {
       await openReport({
         content: { ...TEXT, text: '', formatted: 'Go away' },
       });
 
-      expect(content()).toHaveTextContent(/^How others see it\s*Go away$/);
+      expect(content()).toHaveTextContent(/^How most apps show it\s*Go away$/);
     });
 
-    it('is shown once when others see the same', async () => {
+    it('is shown once when most apps show the same', async () => {
       await openReport();
 
       expect(content()).toHaveTextContent(/^Buy now$/);
       expect(formatted()).toBeNull();
     });
 
+    it.each<[string, ReportedContent]>([
+      ['a text', TEXT],
+      ['a file', FILE],
+    ])('says that a later edit of %s is not shown', async (_case, reported) => {
+      await openReport({ content: reported });
+
+      expect(editNote()).toHaveTextContent(
+        "If this message was edited, the change isn't shown here.",
+      );
+    });
+
+    it.each<[string, ReportedContent]>([
+      ['an edited text', { ...TEXT, isEdit: true }],
+      ['an edited file', { ...FILE, isEdit: true }],
+      ['an encrypted message', { kind: 'encrypted' }],
+      ['a deleted message', { kind: 'gone' }],
+      ['anything else', { kind: 'other', eventType: 'm.poll.start' }],
+    ])('says nothing about edits under %s', async (_case, reported) => {
+      await openReport({ content: reported });
+
+      expect(content()).toBeVisible();
+      expect(editNote()).toBeNull();
+    });
+
+    it('says nothing about edits when it can be opened instead', async () => {
+      await openReport({ joined: true });
+
+      expect(editNote()).toBeNull();
+    });
+
     it('takes the direction of each text from that text', async () => {
       await openReport({
-        content: {
-          kind: 'media',
-          name: 'cat.jpg',
-          caption: 'שלום',
-          formatted: 'לך מפה',
-        },
+        content: { ...FILE, caption: 'שלום', formatted: 'לך מפה' },
       });
 
       expect(screen.getByText('שלום')).toHaveAttribute('dir', 'auto');

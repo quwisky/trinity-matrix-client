@@ -128,7 +128,8 @@
     "gaveNoReason": "{reporter} nem adott meg okot",
     "content": {
       "media": "Fénykép vagy fájl: {name}",
-      "formatted": "Mások így látják",
+      "formatted": "A legtöbb alkalmazás így jeleníti meg",
+      "laterEdit": "Ha ezt az üzenetet szerkesztették, a módosítás itt nem látható.",
       "encrypted": "Ez az üzenet titkosított. Csak a szobán belül olvasható.",
       "gone": "Ez az üzenet már nincs a kiszolgálón.",
       "other": "Ez itt nem jeleníthető meg. Típusa: {type}."

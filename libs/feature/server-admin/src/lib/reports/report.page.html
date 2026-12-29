@@ -124,6 +124,14 @@
                 >
               }
             </p>
+            @if ('isEdit' in message.content && !message.content.isEdit) {
+              <p
+                class="m-0 text-13 text-[color:var(--trinity-text-muted)]"
+                data-testid="server-admin-report-edit-note"
+              >
+                {{ t('report.content.laterEdit') }}
+              </p>
+            }
           }
         }
 

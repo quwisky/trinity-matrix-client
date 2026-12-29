@@ -57,13 +57,11 @@ const PHONE: AdminDevice = {
   deviceId: 'PHONE',
   name: 'Element X Android',
   lastSeenAt: 3_000,
-  lastSeenIp: null,
 };
 const NAMELESS: AdminDevice = {
   deviceId: 'NAMELESS',
   name: null,
   lastSeenAt: 2_000,
-  lastSeenIp: null,
 };
 
 const failing = (error: unknown): Observable<never> => throwError(() => error);
