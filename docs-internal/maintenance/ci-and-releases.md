@@ -176,7 +176,8 @@ repository, and overlay analysis keeps pull request scans incremental, so the jo
 than disables it. The iOS nightly saves from whatever ref runs it, because that workflow runs on its schedule from
 `main` or by dispatch. It saves WebDriverAgent and the Swift packages before the suite starts, so a
 red night still leaves them for the next one; its pip, Appium and Caddy caches use `actions/cache`,
-which saves only after a green job.
+which saves only after a green job. The sessions never rebuild a cached WebDriverAgent, so if every
+session fails to start, delete the `wda-*` entry (`gh cache delete`) and dispatch the nightly again.
 
 | Entry                                                          | Saved by                                        | Key changes when                         |
 | -------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------- |

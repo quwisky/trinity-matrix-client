@@ -3,7 +3,7 @@ import {
   DEFAULT_IOS_DEVICE,
   DEFAULT_IOS_RUNTIME,
 } from '../e2e/mobile/simulator.mts';
-import { workflow as loadWorkflow } from './workspace-sources.mjs';
+import { read, workflow as loadWorkflow } from './workspace-sources.mjs';
 
 describe('iOS nightly E2E workflow', () => {
   const ios = loadWorkflow('e2e-ios-nightly.yml');
@@ -62,6 +62,10 @@ describe('iOS nightly E2E workflow', () => {
     expect(cache.with.key).toContain('steps.toolchain.outputs.xcode');
     // Not a hash of setup-appium.mjs: that also holds the Android driver, which changes often.
     expect(cache.with.key).toContain('steps.toolchain.outputs.xcuitest');
+    // The shape the toolchain step's sed reads the version from.
+    expect(read('scripts/setup-appium.mjs')).toMatch(
+      /xcuitest: { version: '[^']+'/,
+    );
     expect(cache.with).not.toHaveProperty('restore-keys');
 
     const build = steps.find((step) => step.name === 'Build WebDriverAgent');

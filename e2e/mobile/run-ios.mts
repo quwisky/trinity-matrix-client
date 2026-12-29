@@ -132,7 +132,7 @@ async function main(invocation: E2EInvocation): Promise<void> {
   // sync-prebuilt verifies www against the manifest before and after `cap sync ios`.
   await run('pnpm', ['exec', 'nx', 'run', 'trinity-ios:build-e2e']);
   await run(process.execPath, ['scripts/setup-appium.mjs', 'xcuitest']);
-  // Only now: a booted Simulator slows a hosted Mac so much that builds next to it hang.
+  // Only now: builds next to a booted Simulator have timed out or hung on the hosted Mac.
   await ensureBooted(udid);
   await simctl('install', udid, appPath);
   // WKWebView has no certificate-bypass hook: trust this run's Caddy CA in the Simulator.
