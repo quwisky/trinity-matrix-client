@@ -136,14 +136,17 @@ describe('ServerAdminRoomsService', () => {
     });
   });
 
-  it('fails a room whose block status could not be asked for', async () => {
-    const { rooms, get } = setup(RAW_ROOM);
-    const lost = new ConnectionError('fetch failed');
+  it.each([
+    ['the connection dropped', new ConnectionError('fetch failed')],
+    ['it may not be asked', new MatrixError({ errcode: 'M_FORBIDDEN' }, 403)],
+    ['the server failed', new HTTPError('bad gateway', 502)],
+  ])('fails a room without its block status when %s', async (_case, error) => {
+    const { rooms, get } = setup();
     get.mockImplementation((_account, path) =>
-      String(path).endsWith('/block') ? failing(lost) : of(RAW_ROOM),
+      String(path).endsWith('/block') ? failing(error) : of(RAW_ROOM),
     );
 
-    await expect(firstValueFrom(rooms.room(ME, ROOM))).rejects.toBe(lost);
+    await expect(firstValueFrom(rooms.room(ME, ROOM))).rejects.toBe(error);
   });
 
   it('lists the members', async () => {
@@ -155,6 +158,17 @@ describe('ServerAdminRoomsService', () => {
       `/v1/rooms/${ROOM_PATH}/members`,
     );
   });
+
+  it.each([{}, { members: null }, { members: '@a:hs' }])(
+    'does not take %o as a list of members',
+    async (answer) => {
+      const { rooms } = setup(answer);
+
+      await expect(firstValueFrom(rooms.members(ME, ROOM))).rejects.toEqual(
+        new ServerAdminError('unsupported'),
+      );
+    },
+  );
 
   it('blocks a room', async () => {
     const { rooms, send } = setup({ block: true });
@@ -227,6 +241,16 @@ describe('ServerAdminRoomsService', () => {
     expect(await firstValueFrom(rooms.runningDeletion(ME, ROOM))).toBeNull();
   });
 
+  it('does not take a failure for a room without a deletion', async () => {
+    const { rooms, get } = setup();
+    const error = new MatrixError({ errcode: 'M_FORBIDDEN' }, 403);
+    get.mockReturnValue(failing(error));
+
+    await expect(firstValueFrom(rooms.runningDeletion(ME, ROOM))).rejects.toBe(
+      error,
+    );
+  });
+
   describe('following a deletion', () => {
     beforeEach(() => void vi.useFakeTimers());
     afterEach(() => void vi.useRealTimers());
@@ -284,9 +308,20 @@ describe('ServerAdminRoomsService', () => {
       expect(done.complete).toBe(true);
     });
 
+    it('waits for one the server has not begun yet', () => {
+      const { get, seen, done } = follow(of({ status: 'scheduled' }));
+
+      vi.advanceTimersByTime(4000);
+
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(seen).toEqual([{ kind: 'running' }]);
+      expect(done).toEqual({ complete: false, error: null });
+    });
+
     it.each([
       ['a dropped connection', new ConnectionError('fetch failed')],
       ['a server error', new HTTPError('bad gateway', 502)],
+      ['a request that timed out', new HTTPError('timeout', 408)],
       ['a rate limit', new MatrixError({ errcode: 'M_LIMIT_EXCEEDED' }, 429)],
     ])('keeps asking after %s', (_case, error) => {
       const { get, seen, done } = follow(failing(error));

@@ -111,11 +111,18 @@ export class ServerAdminRoomsService {
   /** All of them at once: the server has no pages for this. */
   members(accountId: string, roomId: string): Observable<readonly string[]> {
     return this.requests
-      .get<{ readonly members: readonly string[] }>(
+      .get<{ readonly members?: readonly string[] | null }>(
         accountId,
         `${roomPath(roomId)}/members`,
       )
-      .pipe(map(({ members }) => members));
+      .pipe(
+        map(({ members }) => {
+          if (!Array.isArray(members)) {
+            throw new ServerAdminError('unsupported');
+          }
+          return members;
+        }),
+      );
   }
 
   /** Nobody on the server can join a blocked room. */
@@ -252,7 +259,9 @@ function deletionPath(roomId: string): string {
 function isFinal(error: unknown): boolean {
   if (error instanceof ServerAdminError) return true;
   const status = error instanceof HTTPError ? error.httpStatus : undefined;
-  return status !== undefined && status < 500 && status !== 429;
+  return (
+    status !== undefined && status < 500 && status !== 408 && status !== 429
+  );
 }
 
 function toDeletion({ status, shutdown_room }: RawDeletion): RoomDeletion {
