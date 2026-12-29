@@ -1,48 +1,87 @@
-import { DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  type Signal,
+} from '@angular/core';
 import { matrixRequestErrorHandling } from '@trinity/util/matrix';
-import { EMPTY, Observable, finalize, last, switchMap } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  Subject,
+  finalize,
+  last,
+  switchMap,
+  takeUntil,
+} from 'rxjs';
 import { serverAdminTranslator } from './server-admin-translator';
 
 /**
- * Asks, runs once, then `done`. Ignores a second call until the first has settled. Build it in an
- * injection context, whose end drops the result.
+ * Asks, runs once, then `done`. Ignores a second call until the first has settled.
+ *
+ * A run belongs to the address it started at, because the router keeps a page when only the item
+ * in its address changes. Leaving that address, or ending the injection context this is built in,
+ * withdraws the question. A request already sent still finishes, but shows nothing.
  */
 export class AdminAction {
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = serverAdminTranslator();
-  private readonly _busy = signal(false);
-  private readonly _error = signal<string | null>(null);
+  private readonly left = new Subject<void>();
+  /** Fresh for every address, so a run that was left behind reports to nobody. */
+  private readonly visit = computed(() => {
+    this.address();
+    return { busy: signal(false), error: signal<string | null>(null) };
+  });
 
-  readonly busy = this._busy.asReadonly();
+  readonly busy = computed(() => this.visit().busy());
   /** Why the last run failed, in the user's language; null once another has started. */
-  readonly error = this._error.asReadonly();
+  readonly error = computed(() => this.visit().error());
+
+  /** `address` names the item the page shows. */
+  constructor(private readonly address: Signal<unknown>) {
+    effect((onCleanup) => {
+      this.visit();
+      onCleanup(() => this.left.next());
+    });
+  }
 
   run<T>(options: {
     /** Names the action in a diagnostic, so without any ID. */
     readonly operation: string;
-    /** Null or false declines. */
-    readonly confirm$: Observable<T | null | false>;
+    /** Null or false declines. Give a dialog `left$` as its `closeWhen`. */
+    readonly confirm$: (
+      left$: Observable<void>,
+    ) => Observable<T | null | false>;
+    /** Runs to its end wherever the page has gone, so it must not touch what the page shows. */
     readonly request: (answer: T) => Observable<unknown>;
-    readonly done: () => void;
+    /** Updates what the page shows; busy until the reload it may return has completed. */
+    readonly done: () => Observable<unknown> | void;
     /** Words a failure that has no shared text. */
     readonly fallback: string | ((error: unknown) => string);
   }): void {
-    if (this._busy()) return;
-    this._busy.set(true);
-    this._error.set(null);
-    options.confirm$
+    const visit = this.visit();
+    if (visit.busy()) return;
+    const isLeft = () => this.destroyRef.destroyed || this.visit() !== visit;
+    visit.busy.set(true);
+    visit.error.set(null);
+    options
+      .confirm$(this.left)
       .pipe(
         switchMap((answer) =>
-          answer === null || answer === false
+          answer === null || answer === false || isLeft()
             ? EMPTY
             : options.request(answer).pipe(last(null, undefined)),
         ),
-        finalize(() => this._busy.set(false)),
-        takeUntilDestroyed(this.destroyRef),
+        switchMap(() =>
+          isLeft()
+            ? EMPTY
+            : (options.done() || EMPTY).pipe(takeUntil(this.left)),
+        ),
+        finalize(() => visit.busy.set(false)),
       )
       .subscribe({
-        next: options.done,
         error: (error: unknown) => {
           const { fallback, operation } = options;
           const handling = matrixRequestErrorHandling(
@@ -51,7 +90,7 @@ export class AdminAction {
             typeof fallback === 'string' ? fallback : fallback(error),
           );
           handling.reportError(error);
-          this._error.set(handling.formatError(error));
+          visit.error.set(handling.formatError(error));
         },
       });
   }

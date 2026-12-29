@@ -43,7 +43,9 @@ import { ReportPage } from './report.page';
 import { ReportsStore } from './reports-store';
 
 const ME = '@me:one.example';
+const OTHER_ME = '@me:other.example';
 const DEALS = '@deals:one.example';
+const BOB = '@bob:one.example';
 
 const MESSAGE_REPORT: MessageReport = {
   id: 12,
@@ -54,6 +56,12 @@ const MESSAGE_REPORT: MessageReport = {
   senderId: DEALS,
   reporterId: '@sam:one.example',
   reason: 'keeps posting ads',
+};
+const BOBS_REPORT: MessageReport = {
+  ...MESSAGE_REPORT,
+  id: 13,
+  eventId: '$13',
+  senderId: BOB,
 };
 const PERSON_REPORT: PersonReport = {
   id: 3,
@@ -94,10 +102,10 @@ async function openReport(
   const report = { ...MESSAGE_REPORT, ...options.report };
   const user = { ...USER, ...options.user };
   const messageReport = vi.fn(
-    () =>
+    (_accountId: string, id: number) =>
       options.answer ??
       of({
-        report,
+        report: id === BOBS_REPORT.id ? BOBS_REPORT : report,
         content: options.content ?? { kind: 'text' as const, text: 'Buy now' },
         joined: options.joined ?? false,
       }),
@@ -110,7 +118,11 @@ async function openReport(
   const dismiss = vi.fn((): Observable<void> => of(undefined));
   const loadUser = vi.fn(
     (_accountId: string, userId: string): Observable<AdminUser> =>
-      of({ ...user, userId }),
+      of(
+        userId === BOB
+          ? { ...user, userId, displayName: 'Bob' }
+          : { ...user, userId },
+      ),
   );
   const setSuspended = vi.fn((): Observable<void> => of(undefined));
   const asked = vi.fn();
@@ -126,6 +138,7 @@ async function openReport(
   const showToast = vi.fn();
   const up = vi.fn();
   const itemTitle = signal<string | null>(null);
+  const accountId = signal(ME);
   const itemIdentity = signal<ItemIdentity | null>(null);
   const params$ = new BehaviorSubject(
     convertToParamMap({ kind, id: kind === 'message' ? '12' : '3' }),
@@ -136,13 +149,18 @@ async function openReport(
       ReportsStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
-        accountId: signal(ME),
+        accountId,
         itemTitle,
         itemIdentity,
         up,
       }),
       MockProvider(ServerAdminAccessService, {
-        access: signal(new Map<string, ServerAdminAccess>([[ME, 'admin']])),
+        access: signal(
+          new Map<string, ServerAdminAccess>([
+            [ME, 'admin'],
+            [OTHER_ME, 'admin'],
+          ]),
+        ),
       }),
       MockProvider(ServerAdminReportsService, {
         messageReports: () =>
@@ -174,7 +192,13 @@ async function openReport(
     itemIdentity,
     store: view.fixture.debugElement.injector.get(ReportsStore),
     user,
+    accountId,
     settle: () => view.fixture.whenStable(),
+    /** The router keeps the page when only the report in its address changes. */
+    moveToBobsReport: async () => {
+      params$.next(convertToParamMap({ kind: 'message', id: '13' }));
+      await view.fixture.whenStable();
+    },
   };
 }
 
@@ -486,6 +510,99 @@ describe('ReportPage', () => {
       expect(page.store.messages.items()).toHaveLength(1);
       expect(page.up).not.toHaveBeenCalled();
     });
+  });
+
+  describe('moved to another report', () => {
+    it("keeps that report's person when a suspension finishes", async () => {
+      const page = await openReport();
+      const suspension$ = new Subject<void>();
+      page.setSuspended.mockReturnValueOnce(suspension$);
+      suspended()!.click();
+
+      await page.moveToBobsReport();
+      suspension$.next();
+      suspension$.complete();
+      await page.settle();
+
+      expect(page.itemTitle()).toBe('Bob');
+      expect(page.itemIdentity()?.id).toBe(BOB);
+      suspended()!.click();
+      expect(page.setSuspended).toHaveBeenLastCalledWith(ME, BOB, true);
+    });
+
+    it('stays there when a dismissal finishes, which still leaves the list', async () => {
+      const page = await openReport();
+      const dismissal$ = new Subject<void>();
+      page.dismiss.mockReturnValueOnce(dismissal$);
+      dismissRow().click();
+
+      await page.moveToBobsReport();
+      dismissal$.next();
+      dismissal$.complete();
+
+      expect(page.up).not.toHaveBeenCalled();
+      expect(page.store.messages.items()).toEqual([]);
+    });
+
+    it('leaves the error behind', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openReport();
+      page.dismiss.mockReturnValue(failing(new Error('x')));
+      dismissRow().click();
+      await page.settle();
+      expect(screen.getByRole('alert')).toBeVisible();
+
+      await page.moveToBobsReport();
+
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it.each([
+      ['suspend', () => suspended()!],
+      ['dismiss', dismissRow],
+    ])('withdraws the question to %s', async (_case, control) => {
+      const page = await openReport();
+      const answer$ = new Subject<boolean>();
+      page.confirm$.mockReturnValue(answer$);
+      control().click();
+      const withdrawn = vi.fn();
+      page.confirm$.mock.calls[0][0].closeWhen!.subscribe(withdrawn);
+
+      await page.moveToBobsReport();
+      expect(withdrawn).toHaveBeenCalledOnce();
+      answer$.next(true);
+
+      expect(page.setSuspended).not.toHaveBeenCalled();
+      expect(page.dismiss).not.toHaveBeenCalled();
+    });
+  });
+
+  it('takes a dismissed report off the list after the page was left for it', async () => {
+    const page = await openReport();
+    const dismissal$ = new Subject<void>();
+    page.dismiss.mockReturnValue(dismissal$);
+    dismissRow().click();
+
+    page.fixture.destroy();
+    dismissal$.next();
+    dismissal$.complete();
+
+    expect(page.store.messages.items()).toEqual([]);
+    expect(page.up).not.toHaveBeenCalled();
+  });
+
+  it("leaves another account's list alone when a dismissal finishes", async () => {
+    const page = await openReport();
+    const dismissal$ = new Subject<void>();
+    page.dismiss.mockReturnValue(dismissal$);
+    dismissRow().click();
+
+    page.accountId.set(OTHER_ME);
+    await page.settle();
+    dismissal$.next();
+    dismissal$.complete();
+
+    expect(page.store.messages.items()).toHaveLength(1);
   });
 
   describe('a report the server does not return', () => {

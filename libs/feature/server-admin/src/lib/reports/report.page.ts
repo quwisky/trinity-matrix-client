@@ -26,7 +26,7 @@ import {
   ServerAdminUsersService,
 } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
-import { catchError, of, switchMap, throwError } from 'rxjs';
+import { catchError, of, tap, throwError } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AdminAction } from '../shared/admin-action';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
@@ -63,7 +63,7 @@ export class ReportPage {
   private readonly translate = serverAdminTranslator();
 
   protected readonly state = inject(ReportState);
-  protected readonly action = new AdminAction();
+  protected readonly action = new AdminAction(this.state.address);
 
   /** The person's name, or what stands in for it; null until the report is there. */
   protected readonly name = computed(() => {
@@ -128,16 +128,15 @@ export class ReportPage {
     const question = `serverAdmin.report.${suspended ? 'suspend' : 'unsuspend'}`;
     this.action.run({
       operation: 'change a suspension',
-      confirm$: this.alert.confirm$({
-        header: text(`${question}.title`, { name: this.name() }),
-        message: text(`${question}.message`),
-        confirmText: text(`${question}.confirm`),
-      }),
-      request: () =>
-        this.users
-          .setSuspended(accountId, userId, suspended)
-          .pipe(switchMap(() => this.state.loadUser(userId))),
-      done: () => undefined,
+      confirm$: (left$) =>
+        this.alert.confirm$({
+          closeWhen: left$,
+          header: text(`${question}.title`, { name: this.name() }),
+          message: text(`${question}.message`),
+          confirmText: text(`${question}.confirm`),
+        }),
+      request: () => this.users.setSuspended(accountId, userId, suspended),
+      done: () => this.state.loadUser(userId),
       fallback: text('serverAdmin.report.suspendFailed'),
     });
   }
@@ -147,24 +146,27 @@ export class ReportPage {
     const text = this.translate();
     this.action.run({
       operation: 'dismiss a server report',
-      confirm$: this.alert.confirm$({
-        header: text('serverAdmin.report.dismissing.title'),
-        message: text('serverAdmin.report.dismissing.message'),
-        confirmText: text('serverAdmin.report.dismissing.confirm'),
-        variant: 'danger',
-      }),
+      confirm$: (left$) =>
+        this.alert.confirm$({
+          closeWhen: left$,
+          header: text('serverAdmin.report.dismissing.title'),
+          message: text('serverAdmin.report.dismissing.message'),
+          confirmText: text('serverAdmin.report.dismissing.confirm'),
+          variant: 'danger',
+        }),
       request: () =>
-        this.reports
-          .dismiss(accountId, kind, id)
-          .pipe(
-            catchError((error: unknown) =>
-              isNotFound(error) ? of(undefined) : throwError(() => error),
-            ),
+        this.reports.dismiss(accountId, kind, id).pipe(
+          catchError((error: unknown) =>
+            isNotFound(error) ? of(undefined) : throwError(() => error),
           ),
-      done: () => {
-        this.store.remove(kind, id);
-        this.nav.up();
-      },
+          tap(() => {
+            // Another account's list may hold another server's report of the same number.
+            if (this.nav.accountId() === accountId) {
+              this.store.remove(kind, id);
+            }
+          }),
+        ),
+      done: () => this.nav.up(),
       fallback: text('serverAdmin.report.dismissFailed'),
     });
   }

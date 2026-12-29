@@ -1,4 +1,8 @@
-import { EnvironmentInjector, createEnvironmentInjector } from '@angular/core';
+import {
+  EnvironmentInjector,
+  createEnvironmentInjector,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { Observable, Subject, of } from 'rxjs';
@@ -14,26 +18,47 @@ function setup() {
     [],
     TestBed.inject(EnvironmentInjector),
   );
-  const action = injector.runInContext(() => new AdminAction());
+  const address = signal('12');
+  const action = injector.runInContext(() => new AdminAction(address));
+  TestBed.tick();
   const asked = vi.fn();
   const answer$ = new Subject<string | null>();
   const response$ = new Subject<unknown>();
   const request = vi.fn((_answer: string) => response$);
-  const done = vi.fn();
+  const done = vi.fn((): Observable<unknown> | void => undefined);
+  const withdrawn = vi.fn();
+  const move = () => {
+    address.set('13');
+    TestBed.tick();
+  };
   const run = (
     fallback: string | ((error: unknown) => string) = "Couldn't do that.",
   ) =>
     action.run({
       operation: 'do something',
-      confirm$: new Observable<string | null>((subscriber) => {
-        asked();
-        return answer$.subscribe(subscriber);
-      }),
+      confirm$: (left$) =>
+        new Observable<string | null>((subscriber) => {
+          asked();
+          left$.subscribe(withdrawn);
+          return answer$.subscribe(subscriber);
+        }),
       request,
       done,
       fallback,
     });
-  return { action, injector, asked, answer$, response$, request, done, run };
+  return {
+    action,
+    injector,
+    address,
+    move,
+    asked,
+    withdrawn,
+    answer$,
+    response$,
+    request,
+    done,
+    run,
+  };
 }
 
 describe('AdminAction', () => {
@@ -64,7 +89,7 @@ describe('AdminAction', () => {
 
       action.run({
         operation: 'do something',
-        confirm$: of(declined),
+        confirm$: () => of(declined),
         request,
         done,
         fallback: '',
@@ -125,15 +150,99 @@ describe('AdminAction', () => {
     expect(action.error()).toBe('The request timed out. Try again.');
   });
 
-  it('drops the result once its page is gone', () => {
-    const { answer$, response$, injector, done, run } = setup();
+  it('stays busy while the page reloads what it shows', () => {
+    const { action, answer$, response$, done, run } = setup();
+    const reload$ = new Subject<unknown>();
+    done.mockReturnValue(reload$);
+
+    run();
+    answer$.next('yes');
+    answer$.complete();
+    response$.complete();
+    expect(action.busy()).toBe(true);
+
+    reload$.complete();
+    expect(action.busy()).toBe(false);
+  });
+
+  describe.each([
+    ['its page has moved on', (s: ReturnType<typeof setup>) => s.move()],
+    ['its page is gone', (s: ReturnType<typeof setup>) => s.injector.destroy()],
+  ])('once %s', (_case, leave) => {
+    it('withdraws the question and ignores an answer to it', () => {
+      const context = setup();
+      context.run();
+
+      leave(context);
+      expect(context.withdrawn).toHaveBeenCalledOnce();
+      context.answer$.next('yes');
+
+      expect(context.request).not.toHaveBeenCalled();
+    });
+
+    it('lets the request finish, but shows nothing of it', () => {
+      const context = setup();
+      context.run();
+      context.answer$.next('yes');
+
+      leave(context);
+      expect(context.response$.observed).toBe(true);
+      context.response$.complete();
+
+      expect(context.done).not.toHaveBeenCalled();
+    });
+
+    it('stops reloading what the page showed', () => {
+      const context = setup();
+      const reload$ = new Subject<unknown>();
+      context.done.mockReturnValue(reload$);
+      context.run();
+      context.answer$.next('yes');
+      context.response$.complete();
+      expect(reload$.observed).toBe(true);
+
+      leave(context);
+
+      expect(reload$.observed).toBe(false);
+    });
+  });
+
+  it('ignores an answer given before the page has caught up with its address', () => {
+    const { address, answer$, request, run } = setup();
+    run();
+
+    address.set('13');
+    answer$.next('yes');
+
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('starts afresh where the page moved to, whatever becomes of the old run', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { action, answer$, response$, asked, move, run } = setup();
     run();
     answer$.next('yes');
 
-    injector.destroy();
+    move();
+    expect(action.busy()).toBe(false);
+    run();
+    expect(asked).toHaveBeenCalledTimes(2);
+    response$.error(new Error('x'));
 
-    expect(response$.observed).toBe(false);
-    response$.complete();
-    expect(done).not.toHaveBeenCalled();
+    expect(action.error()).toBeNull();
+    expect(action.busy()).toBe(true);
+  });
+
+  it('leaves its error behind', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { action, answer$, response$, move, run } = setup();
+    run();
+    answer$.next('yes');
+    response$.error(new Error('x'));
+    expect(action.error()).toBe("Couldn't do that.");
+
+    move();
+
+    expect(action.error()).toBeNull();
   });
 });
