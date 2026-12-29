@@ -8,6 +8,7 @@ import {
 } from '../../../fixtures.mts';
 import { apiLogin, type ApiUser } from '../../../support/account.mts';
 import { homeserverSession } from '../../../support/app.mts';
+import { describeFailure } from '../../../support/http-failure.mts';
 import { sendWithRetry } from '../../support/cs-api.mts';
 import {
   freshAccount,
@@ -69,11 +70,16 @@ async function signInOn(
 const whoAmI = (request: APIRequestContext, { headers }: ApiUser) =>
   request.get(`${session.hs}/_matrix/client/v3/account/whoami`, { headers });
 
-/** Whether the server still accepts this session. */
-const isSignedIn = async (
+/** Whether the server accepts this session or refuses it; any other answer says neither. */
+async function isSignedIn(
   request: APIRequestContext,
   api: ApiUser,
-): Promise<boolean> => (await whoAmI(request, api)).ok();
+): Promise<boolean> {
+  const response = await whoAmI(request, api);
+  if (response.ok()) return true;
+  if (response.status() === 401) return false;
+  throw new Error(await describeFailure('check a session', response));
+}
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const search = (page: Page) => page.getByTestId('server-admin-users-search');
