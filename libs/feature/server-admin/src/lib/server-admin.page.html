@@ -30,15 +30,16 @@
           presentation="outline"
           shape="row"
           size="lg"
-          class="py-2"
           [trnDropdownMenuTrigger]="accountMenu"
           data-testid="server-admin-account-picker"
         >
           <span class="sr-only">{{ t('changeAccount') }}</span>
-          <ng-container
-            [ngTemplateOutlet]="accountIdentity"
-            [ngTemplateOutletContext]="{ $implicit: account }"
-          />
+          <span class="flex min-w-0 items-center gap-1.5 py-2">
+            <ng-container
+              [ngTemplateOutlet]="accountIdentity"
+              [ngTemplateOutletContext]="{ $implicit: account }"
+            />
+          </span>
           <trn-icon name="chevron-down" class="ms-auto" />
         </button>
       } @else {

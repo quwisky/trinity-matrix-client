@@ -28,56 +28,65 @@
           <ul class="m-0 list-none p-0">
             @for (row of rows(); track row.id) {
               <li class="border-b border-[color:var(--trinity-border-overlay)]">
-                <button
-                  trnBtn
-                  variant="secondary"
-                  presentation="ghost"
-                  shape="row"
-                  class="-mx-2 my-1 w-[calc(100%+1rem)] items-start gap-3 px-2 py-3 font-normal"
-                  [attr.data-route-focus]="isReturnedFrom(row) ? '' : null"
-                  data-testid="server-admin-report"
-                  (click)="open(row)"
-                >
-                  <trn-avatar
-                    [name]="row.personId ?? ''"
-                    [initial]="initialOf(row.personId ?? '')"
-                    size="xl"
-                    aria-hidden="true"
-                  />
-                  <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span class="flex items-baseline gap-2">
-                      <span class="min-w-0 flex-1 wrap-anywhere">
-                        <span
-                          class="font-semibold text-[color:var(--trinity-text-bright)]"
-                          >{{ row.personId ?? t('unknownSender') }}</span>&ngsp;
-                        @if (row.room; as room) {
-                          <span
-                            class="text-[color:var(--trinity-text-muted)]"
-                            >{{ t('inRoom', { room }) }}</span
-                          >
-                        }
-                      </span>
-                      <span
-                        class="shrink-0 text-xs text-[color:var(--trinity-text-muted)]"
-                        >{{ age(row) }}</span
-                      >
-                    </span>
-                    <span class="wrap-anywhere">{{
-                      row.reason
-                        ? t('reason', { reason: row.reason })
-                        : t('noReason')
-                    }}</span>
+                <div class="-mx-2.5 my-1">
+                  <button
+                    trnBtn
+                    variant="secondary"
+                    presentation="ghost"
+                    shape="row"
+                    [attr.data-route-focus]="isReturnedFrom(row) ? '' : null"
+                    data-testid="server-admin-report"
+                    (click)="open(row)"
+                  >
                     <span
-                      class="text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
-                      >{{ t('reportedBy', { reporter: row.reporterId }) }}</span
+                      class="flex w-full items-start gap-3 py-3 font-normal"
                     >
-                  </span>
-                  <trn-icon
-                    name="chevron-right"
-                    variant="muted"
-                    class="self-center rtl:-scale-x-100"
-                  />
-                </button>
+                      <trn-avatar
+                        [name]="row.personId ?? ''"
+                        [initial]="initialOf(row.personId ?? '')"
+                        size="xl"
+                        aria-hidden="true"
+                      />
+                      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span class="flex items-baseline gap-2">
+                          <span class="min-w-0 flex-1 wrap-anywhere">
+                            <span
+                              class="font-semibold text-[color:var(--trinity-text-bright)]"
+                              >{{
+                                row.personId ?? t('unknownSender')
+                              }}</span>&ngsp;
+                            @if (row.room; as room) {
+                              <span
+                                class="text-[color:var(--trinity-text-muted)]"
+                                >{{ t('inRoom', { room }) }}</span
+                              >
+                            }
+                          </span>
+                          <span
+                            class="shrink-0 text-xs text-[color:var(--trinity-text-muted)]"
+                            >{{ age(row) }}</span
+                          >
+                        </span>
+                        <span class="wrap-anywhere">{{
+                          row.reason
+                            ? t('reason', { reason: row.reason })
+                            : t('noReason')
+                        }}</span>
+                        <span
+                          class="text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+                          >{{
+                            t('reportedBy', { reporter: row.reporterId })
+                          }}</span
+                        >
+                      </span>
+                      <trn-icon
+                        name="chevron-right"
+                        variant="muted"
+                        class="self-center rtl:-scale-x-100"
+                      />
+                    </span>
+                  </button>
+                </div>
               </li>
             }
           </ul>
