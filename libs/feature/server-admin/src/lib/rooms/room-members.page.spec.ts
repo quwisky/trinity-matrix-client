@@ -24,17 +24,23 @@ const failing = (error: unknown): Observable<never> => throwError(() => error);
 
 async function openMembers(
   ids: readonly string[],
-  options: { readonly answer?: Observable<never> } = {},
+  options: {
+    readonly answer?: Observable<never>;
+    /** Answers the request for the room. */
+    readonly room?: Observable<never>;
+  } = {},
 ) {
   const members = vi.fn(
     (_accountId: string, roomId: string): Observable<readonly string[]> =>
       options.answer ?? of(roomId === COINS ? ids : ['@noor:one.example']),
   );
-  const room = vi.fn((_accountId: string, roomId: string) =>
-    of({
-      roomId,
-      name: roomId === COINS ? 'Free coins 4 u' : 'Lounge',
-    } as AdminRoom),
+  const room = vi.fn(
+    (_accountId: string, roomId: string): Observable<AdminRoom> =>
+      options.room ??
+      of({
+        roomId,
+        name: roomId === COINS ? 'Free coins 4 u' : 'Lounge',
+      } as AdminRoom),
   );
   const openItem = vi.fn();
   const itemTitle = signal<string | null>(null);
@@ -148,16 +154,52 @@ describe('RoomMembersPage', () => {
     expect(screen.getByText('No members')).toBeVisible();
   });
 
-  it.each([
-    [new ServerAdminError('not-found'), "This room isn't on the server."],
-    [new Error('x'), "Couldn't load the members."],
-  ])('says why there is no list: %s', async (error, text) => {
+  it('says why the members could not load, and tries again', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const page = await openMembers([], { answer: failing(error) });
-
-    expect(screen.getByRole('alert')).toHaveTextContent(text);
+    const page = await openMembers([], { answer: failing(new Error('x')) });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "Couldn't load the members.",
+    );
     expect(page.itemTitle()).toBeNull();
+
+    page.members.mockReturnValue(of(['@ines:one.example']));
+    screen.getByRole('button', { name: 'Try again' }).click();
+    await page.fixture.whenStable();
+
+    expect(rows()).toHaveLength(1);
   });
+
+  it('lists the members under the ID of a room whose name could not load', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const page = await openMembers(['@ines:one.example'], {
+      room: failing(new Error('x')),
+    });
+
+    expect(page.itemTitle()).toBe('Members');
+    expect(screen.getByText(COINS)).toBeVisible();
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('coins');
+  });
+
+  it.each(['room', 'answer'])(
+    'only says so when the server does not have the room: %s',
+    async (request) => {
+      const warn = vi.spyOn(console, 'warn');
+      const page = await openMembers(['@ines:one.example'], {
+        [request]: failing(new ServerAdminError('not-found')),
+      });
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        "This room isn't on the server.",
+      );
+      expect(page.itemTitle()).toBeNull();
+      expect(rows()).toHaveLength(0);
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
 
   it('shows only the members of the room it moved to', async () => {
     const page = await openMembers(['@ines:one.example']);

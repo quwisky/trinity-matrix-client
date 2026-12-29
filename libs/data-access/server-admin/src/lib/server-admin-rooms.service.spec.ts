@@ -69,6 +69,18 @@ describe('ServerAdminRoomsService', () => {
     });
   });
 
+  it('takes a name nobody can see as none', async () => {
+    const { rooms } = setup({
+      rooms: [{ ...RAW_ROOM, name: ' \u200b\u3164' }],
+    });
+
+    const { items } = await firstValueFrom(
+      rooms.rooms(ME, { search: '', from: null }),
+    );
+
+    expect(items[0].name).toBeNull();
+  });
+
   it('joins a room with its block', async () => {
     const { rooms, get } = setup();
     get.mockImplementation((_account, path) =>

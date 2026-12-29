@@ -22,6 +22,7 @@ import {
 } from './admin-page.model';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
+import { visibleName } from './visible-name';
 
 export interface AdminRoomSummary {
   readonly roomId: string;
@@ -290,7 +291,7 @@ function count(value: unknown): number {
 function toSummary(raw: RawRoom): AdminRoomSummary {
   return {
     roomId: raw.room_id,
-    name: text(raw.name),
+    name: visibleName(raw.name),
     alias: text(raw.canonical_alias),
     members: count(raw.joined_members),
     encrypted: text(raw.encryption) !== null,

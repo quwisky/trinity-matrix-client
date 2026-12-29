@@ -88,6 +88,18 @@ describe('ServerAdminUsersService', () => {
     );
   });
 
+  it('takes a name nobody can see as none', async () => {
+    const { users } = setup({
+      users: [{ ...RAW_USER, displayname: ' \u200b\u3164' }],
+    });
+
+    const { items } = await firstValueFrom(
+      users.users(ME, { search: '', deactivated: false, from: null }),
+    );
+
+    expect(items[0].displayName).toBeNull();
+  });
+
   it('lists users, leaving the deactivated ones out and the locked ones in', async () => {
     const { users, get } = setup({
       users: [{ ...RAW_USER, creation_ts: 1_700_000_000_000 }],

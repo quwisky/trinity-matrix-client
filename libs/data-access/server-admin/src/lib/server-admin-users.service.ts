@@ -8,6 +8,7 @@ import {
 } from './admin-page.model';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
+import { visibleName } from './visible-name';
 
 export interface AdminUserSummary {
   readonly userId: string;
@@ -231,7 +232,7 @@ function userPath(userId: string): string {
 function toSummary(raw: RawUser): AdminUserSummary {
   return {
     userId: raw.name,
-    displayName: raw.displayname || null,
+    displayName: visibleName(raw.displayname),
     avatarMxc: raw.avatar_url || null,
     admin: !!raw.admin,
     locked: !!raw.locked,

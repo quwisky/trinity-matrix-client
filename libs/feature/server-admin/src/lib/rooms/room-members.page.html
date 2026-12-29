@@ -1,5 +1,5 @@
 <ng-container *transloco="let t; prefix: 'serverAdmin.room'">
-  @if (answer(); as shown) {
+  @if (loaded(); as shown) {
     <p
       class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
       data-testid="server-admin-room-name"
@@ -49,11 +49,20 @@
         }
       </ul>
     }
-    <trn-server-admin-list-status
-      [list]="list"
-      section="members"
-      icon="users"
-      [failure]="failure()"
-    />
+    @if (answer() === 'not-found') {
+      <trn-empty-state
+        icon="hash"
+        role="status"
+        [body]="t('notFound')"
+        data-testid="server-admin-room-not-found"
+      />
+    } @else {
+      <trn-server-admin-list-status
+        [list]="list"
+        section="members"
+        icon="users"
+        [failure]="failure()"
+      />
+    }
   </div>
 </ng-container>
