@@ -890,8 +890,8 @@ Your own account has none of these actions here, so you can't lock yourself out.
 Trinity's settings. A deactivated account has none either.
 
 **Rooms** lists the rooms your server knows, also those you aren't in, with how many members each
-has and whether it is encrypted. Search by name, address or room ID to find one. A name or an
-address can be typed in part; a room ID has to be complete.
+has and whether it is encrypted. To find one, search by its name, its main address, starting with
+`#`, or its room ID. A name or an address can be typed in part; a room ID has to be complete.
 
 Open a room to see who can join it, whether it is encrypted and who created it. **Members** lists
 everyone in it; choose someone from your server to open their page in **Users**. **Room details**
@@ -902,9 +902,10 @@ each of these changes:
   already in it stay in it. You can turn it off again. The switch is missing when the server doesn't
   say whether the room is blocked.
 - **Delete the room.** **Delete room** removes everyone on your server from the room, and deletes
-  the server's copy of it together with the reports about its messages. **This can't be undone.**
-  To go on, you type the room's name or its ID. **Block it from being joined again** is on to begin
-  with. People on other servers keep the room and what was written in it.
+  the server's copy of it. The reports about its messages no longer appear in **Reports**. **This
+  can't be undone.** To go on, you type the room's name or its ID. **Block it from being joined
+  again** is on to begin with. Decide before you delete: once the room is gone, Trinity can't turn
+  the block off again. People on other servers keep the room and what was written in it.
 
 A deletion runs on the server, so it carries on if you leave the page. While the page is open it
 shows "Deleting…" and then "Room deleted", and says so if some members could not be removed.
