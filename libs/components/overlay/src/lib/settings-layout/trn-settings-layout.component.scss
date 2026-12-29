@@ -225,6 +225,13 @@
     gap: var(--trinity-space-4);
     margin-block-end: var(--trinity-space-4);
 
+    .settings-layout__title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--trinity-space-1) var(--trinity-space-3);
+    }
+
     h1 {
       margin: 0;
       overflow-wrap: anywhere;

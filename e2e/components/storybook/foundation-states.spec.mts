@@ -194,6 +194,31 @@ test.describe('semantic design foundations', () => {
     }
   });
 
+  test('a disabled or busy choice control fades, and never shows its native input', async ({
+    page,
+  }) => {
+    await openStory(page, 'components-control-recipe-matrix--complete-catalog');
+    for (const testId of [
+      'catalog-checkbox-disabled',
+      'catalog-switch-disabled',
+      'catalog-switch-busy',
+    ]) {
+      const [input, drawn, token] = await page
+        .getByTestId(testId)
+        .locator('input')
+        .evaluate((element) => {
+          const style = getComputedStyle(element.nextElementSibling!);
+          return [
+            getComputedStyle(element).opacity,
+            style.opacity,
+            style.getPropertyValue('--trinity-disabled-opacity'),
+          ].map(Number.parseFloat);
+        });
+      expect(input, testId).toBe(0);
+      expect(drawn, testId).toBe(token);
+    }
+  });
+
   for (const { theme, mode } of STORYBOOK_THEME_PREVIEWS) {
     test(`${theme.id} ${mode.id} failed file metadata stays readable on its error surface`, async ({
       page,

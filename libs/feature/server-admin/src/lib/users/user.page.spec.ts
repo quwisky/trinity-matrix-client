@@ -1,0 +1,848 @@
+import { signal } from '@angular/core';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import {
+  TrnAlertService,
+  TrnSurfaceService,
+  TrnToastService,
+  type ConfirmOptions,
+  type PromptOptions,
+} from '@trinity/components/overlay';
+import {
+  ServerAdminAccessService,
+  ServerAdminError,
+  ServerAdminUsersService,
+  type AdminDevice,
+  type AdminUser,
+  type ServerAdminAccess,
+} from '@trinity/data-access/server-admin';
+import { DateTimeFormatService } from '@trinity/platform-native';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { render, screen } from '@trinity/testing';
+import { MatrixError, encodeRoomSegment } from '@trinity/util/matrix';
+import { MockProvider } from 'ng-mocks';
+import {
+  BehaviorSubject,
+  Subject,
+  defer,
+  of,
+  throwError,
+  type Observable,
+} from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ServerAdminNavigation,
+  type ItemIdentity,
+} from '../server-admin-navigation';
+import type { NewPassword } from './reset-password-dialog.component';
+import { UserPage } from './user.page';
+import { UsersStore } from './users-store';
+
+const ME = '@me:one.example';
+const OTHER_ME = '@other:one.example';
+const DEALS = '@deals:one.example';
+const BOB = '@bob:one.example';
+
+const USER: AdminUser = {
+  userId: DEALS,
+  displayName: 'Crypto Deals',
+  avatarMxc: 'mxc://one.example/deals',
+  admin: false,
+  locked: false,
+  deactivated: false,
+  suspended: false,
+  createdAt: 1_000,
+  bridgeId: null,
+};
+const PHONE: AdminDevice = {
+  deviceId: 'PHONE',
+  name: 'Element X Android',
+  lastSeenAt: 3_000,
+  lastSeenIp: null,
+};
+const NAMELESS: AdminDevice = {
+  deviceId: 'NAMELESS',
+  name: null,
+  lastSeenAt: 2_000,
+  lastSeenIp: null,
+};
+
+const failing = (error: unknown): Observable<never> => throwError(() => error);
+const refusal = (errcode: string) =>
+  failing(new MatrixError({ errcode, error: 'no' }, 400));
+
+async function openUser(
+  options: {
+    readonly userId?: string;
+    readonly user?: Partial<AdminUser>;
+    readonly devices?: readonly AdminDevice[];
+    readonly deviceList?: Observable<never>;
+    /** Answers the request for the user in place of `user`. */
+    readonly answer?: Observable<never>;
+  } = {},
+) {
+  const shown = { ...USER, userId: options.userId ?? DEALS, ...options.user };
+  const loadUser = vi.fn(
+    (_accountId: string, userId: string): Observable<AdminUser> =>
+      options.answer ??
+      of(userId === BOB ? { ...USER, userId, displayName: 'Bob' } : shown),
+  );
+  const loadDevices = vi.fn(
+    (): Observable<readonly AdminDevice[]> =>
+      options.deviceList ?? of(options.devices ?? [PHONE, NAMELESS]),
+  );
+  const succeed = () => vi.fn((): Observable<void> => of(undefined));
+  const commands = {
+    setSuspended: succeed(),
+    setLocked: succeed(),
+    signOutDevices: succeed(),
+    resetPassword: succeed(),
+    deactivate: succeed(),
+  };
+  const asked = vi.fn();
+  const confirm$ = vi.fn((_options: ConfirmOptions) =>
+    defer(() => {
+      asked();
+      return of(true);
+    }),
+  );
+  const prompt$ = vi.fn((_options: PromptOptions): Observable<string | null> =>
+    of(DEALS),
+  );
+  const password$ = new Subject<NewPassword | undefined>();
+  const closeDialog = vi.fn();
+  const openDialog = vi.fn((..._dialog: unknown[]) => ({
+    closed: password$,
+    close: closeDialog,
+  }));
+  const showToast = vi.fn();
+  const accountId = signal(ME);
+  const itemTitle = signal<string | null>(null);
+  const itemIdentity = signal<ItemIdentity | null>(null);
+  const address = (userId: string) =>
+    convertToParamMap({ user: encodeRoomSegment(userId) });
+  const params$ = new BehaviorSubject(address(shown.userId));
+  const view = await render(UserPage, {
+    providers: [
+      provideI18nTesting(['common', 'serverAdmin']),
+      UsersStore,
+      MockProvider(ActivatedRoute, { paramMap: params$ }),
+      MockProvider(ServerAdminNavigation, {
+        accountId,
+        itemTitle,
+        itemIdentity,
+      }),
+      MockProvider(ServerAdminAccessService, {
+        access: signal(
+          new Map<string, ServerAdminAccess>([
+            [ME, 'admin'],
+            [OTHER_ME, 'admin'],
+          ]),
+        ),
+      }),
+      MockProvider(ServerAdminUsersService, {
+        users: () =>
+          of({ items: [shown, { ...USER, userId: BOB }], next: null }),
+        user: loadUser,
+        devices: loadDevices,
+        ...commands,
+      }),
+      MockProvider(TrnAlertService, { confirm$, prompt$ }),
+      MockProvider(TrnSurfaceService, { open: openDialog as never }),
+      MockProvider(TrnToastService, { show: showToast }),
+    ],
+  });
+  const settle = () => view.fixture.whenStable();
+  await settle();
+  return {
+    ...view,
+    ...commands,
+    shown,
+    loadUser,
+    loadDevices,
+    asked,
+    confirm$,
+    prompt$,
+    password$,
+    openDialog,
+    closeDialog,
+    showToast,
+    accountId,
+    itemTitle,
+    itemIdentity,
+    badges: () => itemIdentity()?.badges?.map(({ text }) => text),
+    store: view.fixture.debugElement.injector.get(UsersStore),
+    settle,
+    /** The router keeps the page when only the user in its address changes. */
+    moveTo: async (userId: string) => {
+      params$.next(address(userId));
+      await settle();
+    },
+    choose: async (control: HTMLElement) => {
+      control.click();
+      await settle();
+    },
+  };
+}
+
+const suspended = () => screen.getByRole('switch', { name: 'Suspended' });
+const locked = () => screen.getByRole('switch', { name: 'Locked' });
+const devices = () => screen.queryAllByTestId('server-admin-user-device');
+const signOutAll = () => screen.queryByTestId('server-admin-user-sign-out-all');
+const resetRow = () => screen.getByRole('button', { name: 'Reset password' });
+const deactivateRow = () =>
+  screen.getByRole('button', { name: 'Deactivate account' });
+const NOT_REFRESHED =
+  "The change was made, but this page couldn't be refreshed.";
+const alertText = () => screen.getByRole('alert').textContent?.trim();
+
+/** Use every action of the page; the messages of the questions they ask. */
+async function askEverything(
+  page: Awaited<ReturnType<typeof openUser>>,
+): Promise<string[]> {
+  for (const control of [suspended(), locked(), devices()[0], signOutAll()!]) {
+    await page.choose(control);
+  }
+  await page.choose(deactivateRow());
+  await page.choose(resetRow());
+  const [, dialog] = page.openDialog.mock.calls[0] as [
+    unknown,
+    { inputs: { question: { message: string } } },
+  ];
+  return [
+    ...page.confirm$.mock.calls.map(([{ message }]) => message ?? ''),
+    page.prompt$.mock.calls[0][0].message ?? '',
+    dialog.inputs.question.message,
+  ];
+}
+
+describe('UserPage', () => {
+  beforeEach(() => {
+    const prototype = DateTimeFormatService.prototype;
+    vi.spyOn(prototype, 'dateOnly').mockImplementation((ts) => `day ${ts}`);
+    vi.spyOn(prototype, 'dateTime').mockImplementation((ts) => `time ${ts}`);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  describe('shows', () => {
+    it('who the user is, when they joined and were last seen', async () => {
+      const page = await openUser({
+        user: { admin: true, locked: true, suspended: true, bridgeId: 'irc' },
+      });
+
+      expect(page.loadUser).toHaveBeenCalledExactlyOnceWith(ME, DEALS);
+      expect(page.itemTitle()).toBe('Crypto Deals');
+      expect(page.itemIdentity()).toMatchObject({
+        id: DEALS,
+        avatarMxc: 'mxc://one.example/deals',
+      });
+      expect(page.badges()).toEqual(['Admin', 'Suspended', 'Locked', 'Bridge']);
+      expect(screen.getByTestId('server-admin-user-times')).toHaveTextContent(
+        'Joined day 1000 · Last seen time 3000',
+      );
+      expect(suspended()).toBeChecked();
+      expect(locked()).toBeChecked();
+    });
+
+    it('the ID of a user without a name, and only the times it knows', async () => {
+      const page = await openUser({
+        user: { displayName: null, createdAt: null },
+        devices: [{ ...PHONE, lastSeenAt: null }],
+      });
+
+      expect(page.itemTitle()).toBe(DEALS);
+      expect(page.badges()).toEqual([]);
+      expect(screen.queryByTestId('server-admin-user-times')).toBeNull();
+      expect(devices()[0].textContent?.trim()).toBe('Element X Android');
+    });
+
+    it('each device by its name or ID, with its last use', async () => {
+      await openUser();
+
+      expect(devices()).toHaveLength(2);
+      expect(devices()[0]).toHaveTextContent(
+        /Element X Android\s*Last seen time 3000/,
+      );
+      expect(devices()[1]).toHaveTextContent(/NAMELESS\s*Last seen time 2000/);
+    });
+
+    it('that there are no devices, with nothing to sign out', async () => {
+      await openUser({ devices: [] });
+
+      expect(screen.getByText('No devices')).toBeVisible();
+      expect(signOutAll()).toBeNull();
+    });
+
+    it('the user when only the devices could not load', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await openUser({ deviceList: failing(new Error('x')) });
+
+      expect(screen.getByText("Couldn't load the devices.")).toBeVisible();
+      expect(suspended()).toBeVisible();
+      expect(signOutAll()).toBeNull();
+    });
+
+    it('that the user is not on the server', async () => {
+      const warn = vi.spyOn(console, 'warn');
+      const page = await openUser({
+        answer: failing(new ServerAdminError('not-found')),
+        deviceList: failing(new ServerAdminError('not-found')),
+      });
+
+      expect(screen.getByText("This user isn't on the server.")).toBeVisible();
+      expect(page.itemTitle()).toBeNull();
+      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('why the user could not load, and tries again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser({ answer: failing(new Error('x')) });
+      expect(alertText()).toContain("Couldn't load the user.");
+
+      page.loadUser.mockReturnValue(of(page.shown));
+      await page.choose(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(page.itemTitle()).toBe('Crypto Deals');
+    });
+  });
+
+  describe('has nothing to act with', () => {
+    it("on the acting account's own page", async () => {
+      await openUser({ userId: ME });
+
+      expect(
+        screen.getByText('Manage your own account in Settings.'),
+      ).toBeVisible();
+      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(devices()).toHaveLength(2);
+    });
+
+    it('for a deactivated user', async () => {
+      const page = await openUser({ user: { deactivated: true } });
+
+      expect(page.badges()).toEqual(['Deactivated']);
+      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+  });
+
+  it('offers no suspension on a server that does not tell', async () => {
+    await openUser({ user: { suspended: null } });
+
+    expect(screen.queryByRole('switch', { name: 'Suspended' })).toBeNull();
+    expect(locked()).toBeVisible();
+  });
+
+  describe('Suspended and Locked', () => {
+    it.each([
+      [suspended, 'setSuspended', 'suspended', 'Suspend Crypto Deals?'],
+      [locked, 'setLocked', 'locked', 'Lock Crypto Deals?'],
+    ] as const)(
+      'ask, then load the user again: %o',
+      async (control, command, field, question) => {
+        const page = await openUser();
+        page.loadUser.mockReturnValue(of({ ...page.shown, [field]: true }));
+
+        await page.choose(control());
+
+        expect(page.confirm$.mock.calls[0][0].header).toBe(question);
+        expect(page[command]).toHaveBeenCalledExactlyOnceWith(ME, DEALS, true);
+        expect(page.loadUser).toHaveBeenCalledTimes(2);
+        expect(control()).toBeChecked();
+      },
+    );
+
+    it.each([
+      [suspended, 'setSuspended', 'Lift the suspension of Crypto Deals?'],
+      [locked, 'setLocked', 'Unlock Crypto Deals?'],
+    ] as const)('are taken back: %o', async (control, command, question) => {
+      const page = await openUser({ user: { suspended: true, locked: true } });
+
+      await page.choose(control());
+
+      expect(page.confirm$.mock.calls[0][0].header).toBe(question);
+      expect(page[command]).toHaveBeenCalledExactlyOnceWith(ME, DEALS, false);
+    });
+
+    it('go back when the answer is no', async () => {
+      const page = await openUser();
+      page.confirm$.mockReturnValue(of(false));
+
+      await page.choose(locked());
+
+      expect(locked()).not.toBeChecked();
+      expect(page.setLocked).not.toHaveBeenCalled();
+    });
+
+    it('send one request, whatever else is tapped while it runs', async () => {
+      const page = await openUser();
+      page.setLocked.mockReturnValue(new Subject());
+
+      await page.choose(locked());
+      await page.choose(locked());
+      await page.choose(suspended());
+      await page.choose(devices()[0]);
+      await page.choose(deactivateRow());
+
+      expect(page.asked).toHaveBeenCalledOnce();
+      expect(page.setLocked).toHaveBeenCalledOnce();
+      expect(page.prompt$).not.toHaveBeenCalled();
+      expect(locked()).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('say why one failed and leave the rest working', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      page.setLocked.mockReturnValue(
+        failing(new ServerAdminError('unsupported')),
+      );
+
+      await page.choose(locked());
+      expect(alertText()).toBe("Couldn't change the lock.");
+      expect(locked()).not.toBeChecked();
+      expect(page.store.list.items()[0].locked).toBe(false);
+
+      await page.choose(suspended());
+      expect(page.setSuspended).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it.each([
+      ['Locked', locked, 'setLocked'],
+      ['Suspended', suspended, 'setSuspended'],
+    ] as const)(
+      'keep the person and show the change when they cannot be loaded again: %s',
+      async (badge, control, command) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openUser();
+        page.loadUser.mockReturnValueOnce(failing(new Error('x')));
+
+        await page.choose(control());
+
+        expect(alertText()).toBe(NOT_REFRESHED);
+        expect(page.itemTitle()).toBe('Crypto Deals');
+        expect(page.itemIdentity()?.avatarMxc).toBe('mxc://one.example/deals');
+        expect(page.badges()).toEqual([badge]);
+        expect(control()).toBeChecked();
+
+        await page.choose(control());
+        expect(page[command]).toHaveBeenLastCalledWith(ME, DEALS, false);
+        expect(screen.queryByRole('alert')).toBeNull();
+      },
+    );
+  });
+
+  describe('a device', () => {
+    it('is signed out alone, after a question', async () => {
+      const page = await openUser({
+        devices: [{ ...PHONE, deviceId: '..' }, NAMELESS],
+      });
+
+      await page.choose(devices()[0]);
+
+      expect(page.confirm$.mock.calls[0][0]).toMatchObject({
+        header: 'Sign Crypto Deals out of Element X Android?',
+        message: `Their user ID: ${DEALS}\n\nThey may lose encrypted history if they don't have a key backup.`,
+      });
+      expect(page.signOutDevices).toHaveBeenCalledExactlyOnceWith(ME, DEALS, [
+        '..',
+      ]);
+      expect(page.loadDevices).toHaveBeenCalledTimes(2);
+    });
+
+    it('is signed out with all the others', async () => {
+      const page = await openUser();
+
+      await page.choose(signOutAll()!);
+
+      expect(page.confirm$.mock.calls[0][0].header).toBe(
+        'Sign Crypto Deals out of all devices?',
+      );
+      expect(page.signOutDevices).toHaveBeenCalledExactlyOnceWith(ME, DEALS, [
+        'PHONE',
+        'NAMELESS',
+      ]);
+    });
+  });
+
+  describe('keeps focus on the page', () => {
+    const focusAndChoose = async (
+      page: Awaited<ReturnType<typeof openUser>>,
+      control: HTMLElement,
+    ) => {
+      document.body.append(page.fixture.nativeElement);
+      control.focus();
+      await page.choose(control);
+      expect(control.isConnected).toBe(false);
+      expect(screen.getByTestId('server-admin-user-page')).toHaveFocus();
+    };
+
+    it('when one of several devices is signed out', async () => {
+      const page = await openUser();
+      page.loadDevices.mockReturnValue(of([NAMELESS]));
+      await focusAndChoose(page, devices()[0]);
+    });
+
+    it('when the last device is signed out', async () => {
+      const page = await openUser({ devices: [PHONE] });
+      page.loadDevices.mockReturnValue(of([]));
+      await focusAndChoose(page, devices()[0]);
+    });
+
+    it('when the user is deactivated', async () => {
+      const page = await openUser();
+      page.loadUser.mockReturnValue(of({ ...page.shown, deactivated: true }));
+      await focusAndChoose(page, deactivateRow());
+    });
+  });
+
+  describe('Reset password', () => {
+    it('sends the new password, then loads the user again', async () => {
+      const page = await openUser({ user: { admin: true } });
+      await page.choose(resetRow());
+
+      const [, dialog] = page.openDialog.mock.calls[0];
+      expect(dialog).toMatchObject({
+        inputs: {
+          question: {
+            header: 'Reset the password of Crypto Deals?',
+            message: expect.stringMatching(
+              /\n\nThis person is a server admin\.$/,
+            ),
+          },
+        },
+      });
+      expect(page.resetPassword).not.toHaveBeenCalled();
+
+      const change = { newPassword: 'hunter2', signOutDevices: true };
+      page.password$.next(change);
+      page.password$.complete();
+      await page.settle();
+
+      expect(page.resetPassword).toHaveBeenCalledExactlyOnceWith(
+        ME,
+        DEALS,
+        change,
+      );
+      expect(page.loadDevices).toHaveBeenCalledTimes(2);
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        'The password was reset.',
+        { variant: 'success' },
+      );
+    });
+
+    it('sends nothing when the dialog is dismissed', async () => {
+      const page = await openUser();
+      await page.choose(resetRow());
+
+      page.password$.next(undefined);
+      page.password$.complete();
+
+      expect(page.resetPassword).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'M_WEAK_PASSWORD',
+        'Your server refused that password. Try a longer one.',
+      ],
+      [
+        'M_PASSWORD_TOO_SHORT',
+        'Your server refused that password. Try a longer one.',
+      ],
+      ['M_INVALID_PARAM', "Couldn't reset the password."],
+    ])('says what %s means, and logs no password', async (errcode, text) => {
+      const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(
+        (level) => vi.spyOn(console, level).mockImplementation(() => undefined),
+      );
+      const page = await openUser();
+      page.resetPassword.mockReturnValue(refusal(errcode));
+
+      await page.choose(resetRow());
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+      await page.settle();
+
+      expect(alertText()).toBe(text);
+      const logged = JSON.stringify(logs.map((log) => log.mock.calls));
+      expect(logged).toContain(errcode);
+      expect(logged).not.toContain('hunter2');
+      expect(logged).not.toContain(DEALS);
+    });
+
+    it('says that it was the reset that was refused once the page has moved on', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      const response$ = new Subject<void>();
+      page.resetPassword.mockReturnValue(response$);
+      await page.choose(resetRow());
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+
+      await page.moveTo(BOB);
+      refusal('M_WEAK_PASSWORD').subscribe(response$);
+
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        "About @deals:one.example: Couldn't reset the password. Your server refused that password. Try a longer one.",
+        { variant: 'danger', duration: 0 },
+      );
+    });
+
+    it('closes the dialog when the page moves to another user', async () => {
+      const page = await openUser();
+      await page.choose(resetRow());
+
+      await page.moveTo(BOB);
+      expect(page.closeDialog).toHaveBeenCalledOnce();
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+
+      expect(page.resetPassword).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Deactivate account', () => {
+    it('says what it does, and goes ahead once the ID is typed', async () => {
+      const page = await openUser();
+      page.loadUser.mockReturnValue(
+        of({ ...page.shown, deactivated: true, displayName: null }),
+      );
+
+      await page.choose(deactivateRow());
+
+      expect(page.prompt$.mock.calls[0][0]).toMatchObject({
+        header: 'Deactivate Crypto Deals?',
+        message: `This signs them out, removes them from all rooms, and can't be undone in Trinity. To go on, type their user ID: ${DEALS}`,
+        inputLabel: 'User ID',
+        variant: 'danger',
+      });
+      expect(page.deactivate).toHaveBeenCalledExactlyOnceWith(ME, DEALS);
+      expect(page.badges()).toEqual(['Deactivated']);
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('offers nothing more when the user cannot be loaded again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      page.loadUser.mockReturnValue(failing(new Error('x')));
+
+      await page.choose(deactivateRow());
+
+      expect(alertText()).toBe(NOT_REFRESHED);
+      expect(page.itemTitle()).toBe('Crypto Deals');
+      expect(page.badges()).toEqual(['Deactivated']);
+      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(devices()).toHaveLength(0);
+    });
+
+    it.each(['', 'Crypto Deals', '@deals:one.example ', '@Deals:one.example'])(
+      'sends nothing when "%s" is typed',
+      async (typed) => {
+        const page = await openUser();
+        page.prompt$.mockReturnValue(of(typed));
+
+        await page.choose(deactivateRow());
+
+        expect(page.deactivate).not.toHaveBeenCalled();
+        expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+          "That didn't match. Nothing was changed.",
+        );
+      },
+    );
+
+    it('says nothing when it is cancelled', async () => {
+      const page = await openUser();
+      page.prompt$.mockReturnValue(of(null));
+
+      await page.choose(deactivateRow());
+
+      expect(page.deactivate).not.toHaveBeenCalled();
+      expect(page.showToast).not.toHaveBeenCalled();
+    });
+  });
+
+  it('names the person by their ID in every question, whatever they call themselves', async () => {
+    const page = await openUser({ user: { displayName: BOB } });
+
+    const messages = await askEverything(page);
+
+    expect(messages).toHaveLength(6);
+    for (const message of messages) {
+      expect(message.split(DEALS)).toHaveLength(2);
+    }
+  });
+
+  it('does not repeat the ID of a person without a name', async () => {
+    const page = await openUser({ user: { displayName: null } });
+
+    await page.choose(locked());
+
+    expect(page.confirm$.mock.calls[0][0]).toMatchObject({
+      header: `Lock ${DEALS}?`,
+      message: "They can't use the account at all until you unlock it.",
+    });
+  });
+
+  describe('warns in every question', () => {
+    it.each([
+      ['another admin', { admin: true }, 'This person is a server admin.'],
+      [
+        "a bridge's account",
+        { bridgeId: 'irc' },
+        'A bridge manages this account.',
+      ],
+    ])('about %s', async (_case, user, warning) => {
+      const page = await openUser({ user });
+
+      const messages = await askEverything(page);
+
+      expect(messages).toHaveLength(6);
+      for (const message of messages) expect(message).toContain(warning);
+    });
+  });
+
+  describe('the list of users', () => {
+    const row = (page: Awaited<ReturnType<typeof openUser>>) =>
+      page.store.list.items().find(({ userId }) => userId === DEALS);
+
+    it('shows the lock, also when the page was left before the answer', async () => {
+      const page = await openUser();
+      const lock$ = new Subject<void>();
+      page.setLocked.mockReturnValue(lock$);
+      await page.choose(locked());
+
+      page.fixture.destroy();
+      lock$.next();
+      lock$.complete();
+
+      expect(row(page)?.locked).toBe(true);
+      expect(page.store.list.items()).toHaveLength(2);
+      expect(page.showToast).not.toHaveBeenCalled();
+    });
+
+    it('drops a deactivated user while it hides them', async () => {
+      const page = await openUser();
+
+      await page.choose(deactivateRow());
+
+      expect(row(page)).toBeUndefined();
+      expect(page.store.list.items()).toHaveLength(1);
+    });
+
+    it('marks a deactivated user while it shows them', async () => {
+      const page = await openUser();
+      page.store.deactivated.set(true);
+      await page.settle();
+
+      await page.choose(deactivateRow());
+
+      expect(row(page)?.deactivated).toBe(true);
+    });
+
+    it('keeps a deactivation when an earlier lock answers after it', async () => {
+      const page = await openUser();
+      page.store.deactivated.set(true);
+      const lock$ = new Subject<void>();
+      page.setLocked.mockReturnValue(lock$);
+      await page.choose(locked());
+      await page.moveTo(BOB);
+      await page.moveTo(DEALS);
+      await page.choose(deactivateRow());
+
+      lock$.next();
+      lock$.complete();
+
+      expect(row(page)).toMatchObject({ deactivated: true, locked: true });
+    });
+
+    it("is left alone when it is another account's by then", async () => {
+      const page = await openUser();
+      const lock$ = new Subject<void>();
+      page.setLocked.mockReturnValue(lock$);
+      await page.choose(locked());
+
+      page.accountId.set(OTHER_ME);
+      await page.settle();
+      lock$.next();
+      lock$.complete();
+
+      expect(row(page)?.locked).toBe(false);
+    });
+  });
+
+  describe('moved to another user', () => {
+    it('acts on that user, not on the one it showed', async () => {
+      const page = await openUser();
+      const lock$ = new Subject<void>();
+      page.setLocked.mockReturnValueOnce(lock$);
+      await page.choose(locked());
+
+      await page.moveTo(BOB);
+      lock$.next();
+      lock$.complete();
+      await page.settle();
+      expect(page.itemTitle()).toBe('Bob');
+
+      await page.choose(locked());
+      expect(page.setLocked).toHaveBeenLastCalledWith(ME, BOB, true);
+    });
+
+    it('offers nothing to act with until that user is there', async () => {
+      const page = await openUser();
+      const bob$ = new Subject<AdminUser>();
+      page.loadUser.mockReturnValue(bob$);
+
+      await page.moveTo(BOB);
+      expect(page.itemTitle()).toBeNull();
+      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+
+      bob$.next({ ...USER, userId: BOB, displayName: 'Bob' });
+      bob$.complete();
+      await page.settle();
+      expect(page.itemTitle()).toBe('Bob');
+    });
+
+    it('ignores a tap that comes before the page has caught up', async () => {
+      const page = await openUser();
+      const control = locked();
+
+      page.accountId.set(OTHER_ME);
+      control.click();
+
+      expect(page.confirm$).not.toHaveBeenCalled();
+    });
+
+    it('withdraws the question to deactivate', async () => {
+      const page = await openUser();
+      const typed$ = new Subject<string | null>();
+      page.prompt$.mockReturnValue(typed$);
+      await page.choose(deactivateRow());
+      const withdrawn = vi.fn();
+      page.prompt$.mock.calls[0][0].closeWhen!.subscribe(withdrawn);
+
+      await page.moveTo(BOB);
+      expect(withdrawn).toHaveBeenCalledOnce();
+      typed$.next(DEALS);
+
+      expect(page.deactivate).not.toHaveBeenCalled();
+    });
+  });
+
+  it('tells the admin of a deactivation that failed after the page was left', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const page = await openUser();
+    const deactivation$ = new Subject<void>();
+    page.deactivate.mockReturnValue(deactivation$);
+    await page.choose(deactivateRow());
+
+    page.fixture.destroy();
+    deactivation$.error(new Error('x'));
+
+    expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+      "About @deals:one.example: Couldn't deactivate the account.",
+      { variant: 'danger', duration: 0 },
+    );
+    expect(page.store.list.items()).toHaveLength(2);
+  });
+});

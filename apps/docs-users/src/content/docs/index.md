@@ -814,10 +814,10 @@ app does not receive shares yet.
 
 ## Manage your own server {#server-administration}
 
-If you are an admin of your homeserver, Trinity can show you what people have reported to it, so
-you can deal with reports without a separate admin tool. This is for people who run a server; a
-room's admins manage their room in its settings. It is off by default, and while it is off
-Trinity asks your server nothing about it.
+If you are an admin of your homeserver, you can handle reports and people's accounts in Trinity,
+without a separate admin tool. This is for people who run a server; a room's admins manage their
+room in its settings. It is off by default, and while it is off Trinity asks your server nothing
+about it.
 
 Open **Settings › Server** and turn on **Server administration**. The switch applies to this
 device. Trinity then asks the server of each signed-in account whether that account is an admin,
@@ -850,16 +850,42 @@ Open a report to deal with it:
 
 - **Read the message.** If your account is in the room, **Open message** goes to the message there,
   and switches to that account if you were using another. If it isn't, the report shows the
-  message's text, or the name of a photo or file with its caption. An encrypted message can only
-  be read from inside the room, and the report says so. A deleted message can't be opened, even if
-  you are in the room; the report says it is no longer on the server.
+  message's text, or the name of a photo or file with its caption. A message can carry a second
+  text that most apps show instead; if it differs, you see it too, under **How others see it**.
+  An encrypted message can only be read from inside the room, and the report says so. A deleted
+  message can't be opened, even if you are in the room; the report says it is no longer on the
+  server.
 - **Suspend the person.** With **Suspended** on, they can read messages but not send any. Trinity
   asks first, and you can turn it off again. The switch is missing for your own account and for
   people from another server, which the report names. It is also missing when Trinity can't read
   the person's account, or when the server doesn't say whether they are suspended.
+- **Look at the person's account.** **View user** opens their page, described below. It is missing
+  for people from another server.
 - **Dismiss the report.** **Dismiss report** deletes it from the server for every admin, after
   asking you. The person and what they wrote stay as they are. Suspending someone doesn't dismiss
   the report.
+
+**Users** lists the accounts on your server. Search by name or user ID to find someone. Locked
+people stay in the list, marked **Locked**. Deactivated people are hidden until you choose
+**Show deactivated users**, the button in the search field.
+
+Open a person to see when they joined, when they were last seen and which devices they are signed
+in on, as far as the server says. Trinity asks before each of these changes:
+
+- **Suspend or lock them.** A suspended person can still read messages but not send any. A locked
+  person can't use their account at all, though their devices stay signed in and work again once
+  you unlock it. You can turn both off again.
+- **Sign out their devices.** Choose one device, or **Sign out all devices**. A device that is
+  signed out loses its keys, so without a key backup the person may no longer be able to read
+  their older encrypted messages.
+- **Reset their password.** Type a new password and pass it on to the person, because Trinity
+  doesn't send it to them. **Sign out all their devices** is on to begin with, and what is said
+  above about encrypted messages applies. Turn it off to leave their devices signed in.
+- **Deactivate their account.** This signs them out, removes them from all rooms, and can't be
+  undone in Trinity. To go on, you type their user ID. What they wrote stays in the rooms.
+
+Your own account has none of these actions here, so you can't lock yourself out. Manage it in
+Trinity's settings. A deactivated account has none either.
 
 ## Get help {#get-help}
 

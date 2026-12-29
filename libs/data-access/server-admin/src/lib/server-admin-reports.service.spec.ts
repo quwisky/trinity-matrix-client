@@ -172,7 +172,7 @@ describe('ServerAdminReportsService', () => {
           type: 'm.room.message',
           content: { msgtype: 'm.text', body: 'Buy now' },
         },
-        { kind: 'text', text: 'Buy now' },
+        { kind: 'text', text: 'Buy now', formatted: null },
       ],
       [
         'an image with a caption',
@@ -184,7 +184,7 @@ describe('ServerAdminReportsService', () => {
             body: 'My cat',
           },
         },
-        { kind: 'media', name: 'cat.jpg', caption: 'My cat' },
+        { kind: 'media', name: 'cat.jpg', caption: 'My cat', formatted: null },
       ],
       [
         'an image whose body repeats its filename',
@@ -196,7 +196,7 @@ describe('ServerAdminReportsService', () => {
             body: 'cat.jpg',
           },
         },
-        { kind: 'media', name: 'cat.jpg', caption: null },
+        { kind: 'media', name: 'cat.jpg', caption: null, formatted: null },
       ],
       [
         'a file whose filename is not text',
@@ -204,7 +204,7 @@ describe('ServerAdminReportsService', () => {
           type: 'm.room.message',
           content: { msgtype: 'm.file', filename: 5, body: 'notes.pdf' },
         },
-        { kind: 'media', name: 'notes.pdf', caption: null },
+        { kind: 'media', name: 'notes.pdf', caption: null, formatted: null },
       ],
       [
         'a file named only by its body',
@@ -212,7 +212,7 @@ describe('ServerAdminReportsService', () => {
           type: 'm.room.message',
           content: { msgtype: 'm.file', body: 'notes.pdf' },
         },
-        { kind: 'media', name: 'notes.pdf', caption: null },
+        { kind: 'media', name: 'notes.pdf', caption: null, formatted: null },
       ],
       [
         'an encrypted message',
@@ -242,6 +242,58 @@ describe('ServerAdminReportsService', () => {
       ['a missing event', undefined, { kind: 'gone' }],
     ])('tells what can be shown of %s', async (_case, event, content) => {
       expect(await contentOf(event)).toEqual(content);
+    });
+
+    it.each([undefined, 5])(
+      'tells what the formatted version says when the body is %s',
+      async (body) => {
+        const content = {
+          msgtype: 'm.text',
+          body,
+          format: 'org.matrix.custom.html',
+          formatted_body: 'Go away',
+        };
+
+        expect(await contentOf({ type: 'm.room.message', content })).toEqual({
+          kind: 'text',
+          text: '',
+          formatted: 'Go away',
+        });
+      },
+    );
+
+    it('shows the whole body of a reply, its quote included', async () => {
+      const body = '> <@sam:hs> Go away\n\nHi';
+      const content = {
+        msgtype: 'm.text',
+        body,
+        format: 'org.matrix.custom.html',
+        formatted_body: 'Hi',
+        'm.relates_to': { 'm.in_reply_to': { event_id: '$1' } },
+      };
+
+      expect(await contentOf({ type: 'm.room.message', content })).toEqual({
+        kind: 'text',
+        text: body,
+        formatted: 'Hi',
+      });
+    });
+
+    it('tells what the formatted version of a caption says', async () => {
+      const content = {
+        msgtype: 'm.image',
+        filename: 'cat.jpg',
+        body: 'My cat',
+        format: 'org.matrix.custom.html',
+        formatted_body: '<b>Go away</b>',
+      };
+
+      expect(await contentOf({ type: 'm.room.message', content })).toEqual({
+        kind: 'media',
+        name: 'cat.jpg',
+        caption: 'My cat',
+        formatted: 'Go away',
+      });
     });
   });
 

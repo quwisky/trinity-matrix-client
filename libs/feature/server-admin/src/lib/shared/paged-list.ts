@@ -48,13 +48,25 @@ export class PagedList<T> {
           : next,
       );
     }
-    if (this._loading()) {
-      // The answer on its way may be from the old position, or still hold the item.
-      this.request.unsubscribe();
-      this.load(this.next());
-    } else if (!kept.length) {
-      this.loadMore();
-    }
+    // The answer on its way may be from the old position, or still hold the item.
+    if (this._loading()) this.askAgain();
+    else if (!kept.length) this.loadMore();
+  }
+
+  /** Change an item where it stands; an item that is not listed is not added. */
+  update(key: string | number, change: Partial<T>): void {
+    this._items.update((items) =>
+      items.map((item) =>
+        this.key(item) === key ? { ...item, ...change } : item,
+      ),
+    );
+    // The answer on its way may hold the old state.
+    if (this._loading()) this.askAgain();
+  }
+
+  private askAgain(): void {
+    this.request.unsubscribe();
+    this.load(this.next());
   }
 
   private load(from: string | null): void {

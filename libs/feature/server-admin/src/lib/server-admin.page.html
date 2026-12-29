@@ -72,12 +72,14 @@
         presentation="ghost"
         size="sm"
         class="mb-3"
-        [attr.aria-label]="t('backTo', { section: sectionName() })"
+        [attr.aria-label]="
+          nav.upLeadsToList() ? t('backTo', { section: sectionName() }) : null
+        "
         data-testid="server-admin-back"
         (click)="nav.up()"
       >
         <trn-icon name="arrow-left" motion="nudge-left" />
-        {{ sectionName() }}
+        {{ nav.upLeadsToList() ? sectionName() : t('back') }}
       </button>
     }
   </div>
@@ -93,6 +95,20 @@
       aria-hidden="true"
       data-testid="server-admin-item-avatar"
     />
+  }
+  <!-- One element per block: a block with two would not reach the layout's named slots. -->
+  @if (badges().length) {
+    <span
+      settings-heading-badges
+      class="flex flex-wrap gap-1"
+      data-testid="server-admin-item-badges"
+    >
+      @for (badge of badges(); track badge.text) {
+        <span trnBadge [variant]="badge.variant ?? 'neutral'">{{
+          badge.text
+        }}</span>
+      }
+    </span>
   }
   @if (itemId(); as id) {
     <p

@@ -4,15 +4,21 @@ import {
   signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TrnToastService } from '@trinity/components/overlay';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminAction } from './admin-action';
 
 /** An action whose question and request are answered by hand. */
 function setup() {
+  const showToast = vi.fn();
   TestBed.configureTestingModule({
-    providers: [provideI18nTesting(['common', 'serverAdmin'])],
+    providers: [
+      provideI18nTesting(['common', 'serverAdmin']),
+      MockProvider(TrnToastService, { show: showToast }),
+    ],
   });
   const injector = createEnvironmentInjector(
     [],
@@ -32,10 +38,12 @@ function setup() {
     TestBed.tick();
   };
   const run = (
-    fallback: string | ((error: unknown) => string) = "Couldn't do that.",
+    reason?: (error: unknown) => string | null,
+    subject: string | null = null,
   ) =>
     action.run({
       operation: 'do something',
+      subject,
       confirm$: (left$) =>
         new Observable<string | null>((subscriber) => {
           asked();
@@ -44,10 +52,12 @@ function setup() {
         }),
       request,
       done,
-      fallback,
+      fallback: "Couldn't do that.",
+      reason,
     });
   return {
     action,
+    showToast,
     injector,
     address,
     move,
@@ -89,6 +99,7 @@ describe('AdminAction', () => {
 
       action.run({
         operation: 'do something',
+        subject: null,
         confirm$: () => of(declined),
         request,
         done,
@@ -118,16 +129,17 @@ describe('AdminAction', () => {
     expect(asked).toHaveBeenCalledTimes(2);
   });
 
-  it('says why it failed, in the words of the action when no shared ones fit', () => {
+  it('says why it failed, in the words of the action when it has some', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { action, answer$, response$, done, run } = setup();
+    const { action, showToast, answer$, response$, done, run } = setup();
     const refusal = new Error('https://one.example/@deals');
 
-    run((error) => (error === refusal ? 'The server refused.' : ''));
+    run((error) => (error === refusal ? 'The server refused.' : null));
     answer$.next('yes');
     response$.error(refusal);
 
     expect(action.error()).toBe('The server refused.');
+    expect(showToast).not.toHaveBeenCalled();
     expect(action.busy()).toBe(false);
     expect(done).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledExactlyOnceWith(
@@ -143,7 +155,7 @@ describe('AdminAction', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { action, answer$, response$, run } = setup();
 
-    run();
+    run(() => null, '@deals:one.example');
     answer$.next('yes');
     response$.error(Object.assign(new Error('x'), { name: 'TimeoutError' }));
 
@@ -190,6 +202,71 @@ describe('AdminAction', () => {
       context.response$.complete();
 
       expect(context.done).not.toHaveBeenCalled();
+      expect(context.showToast).not.toHaveBeenCalled();
+    });
+
+    it('says in a toast that stays what failed, and why', () => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const context = setup();
+      context.run();
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.error(
+        Object.assign(new Error('x'), { name: 'TimeoutError' }),
+      );
+
+      expect(context.showToast).toHaveBeenCalledExactlyOnceWith(
+        "Couldn't do that. The request timed out. Try again.",
+        { variant: 'danger', duration: 0 },
+      );
+      expect(warn).toHaveBeenCalledOnce();
+    });
+
+    it("puts what failed before the action's own reason", () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const context = setup();
+      context.run(() => 'The server refused.');
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.error(new Error('x'));
+
+      expect(context.showToast.mock.calls[0][0]).toBe(
+        "Couldn't do that. The server refused.",
+      );
+    });
+
+    it('says once what failed when there is no more to say', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const context = setup();
+      context.run();
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.error(new Error('x'));
+
+      expect(context.showToast.mock.calls[0][0]).toBe("Couldn't do that.");
+    });
+
+    it('says whom it failed for, in the toast alone', () => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const context = setup();
+      context.run(() => 'The server refused.', '@deals:one.example');
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.error(new Error('x'));
+
+      expect(context.showToast.mock.calls[0][0]).toBe(
+        "About @deals:one.example: Couldn't do that. The server refused.",
+      );
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('@deals');
     });
 
     it('stops reloading what the page showed', () => {

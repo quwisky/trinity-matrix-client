@@ -6,6 +6,7 @@ import {
   signal,
   type Signal,
 } from '@angular/core';
+import { TrnToastService } from '@trinity/components/overlay';
 import { matrixRequestErrorHandling } from '@trinity/util/matrix';
 import {
   EMPTY,
@@ -23,10 +24,12 @@ import { serverAdminTranslator } from './server-admin-translator';
  *
  * A run belongs to the address it started at, because the router keeps a page when only the item
  * in its address changes. Leaving that address, or ending the injection context this is built in,
- * withdraws the question. A request already sent still finishes, but shows nothing.
+ * withdraws the question. A request already sent still finishes, and shows only a failure, in a
+ * toast.
  */
 export class AdminAction {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(TrnToastService);
   private readonly translate = serverAdminTranslator();
   private readonly left = new Subject<void>();
   /** Fresh for every address, so a run that was left behind reports to nobody. */
@@ -50,6 +53,11 @@ export class AdminAction {
   run<T>(options: {
     /** Names the action in a diagnostic, so without any ID. */
     readonly operation: string;
+    /**
+     * Who or what it is done to, such as a user's ID or a room's name. Only for the text shown
+     * once the page was left; never for a diagnostic. Null when unknown.
+     */
+    readonly subject: string | null;
     /** Null or false declines. Give a dialog `left$` as its `closeWhen`. */
     readonly confirm$: (
       left$: Observable<void>,
@@ -58,8 +66,10 @@ export class AdminAction {
     readonly request: (answer: T) => Observable<unknown>;
     /** Updates what the page shows; busy until the reload it may return has completed. */
     readonly done: () => Observable<unknown> | void;
-    /** Words a failure that has no shared text. */
-    readonly fallback: string | ((error: unknown) => string);
+    /** Says that the action failed, for a page left meanwhile, so it must name the action, and no ID. */
+    readonly fallback: string;
+    /** Why, for a failure only this action has; null to use the shared text or `fallback`. */
+    readonly reason?: (error: unknown) => string | null;
   }): void {
     const visit = this.visit();
     if (visit.busy()) return;
@@ -83,15 +93,32 @@ export class AdminAction {
       )
       .subscribe({
         error: (error: unknown) => {
-          const { fallback, operation } = options;
+          const { operation, subject, fallback } = options;
           const handling = matrixRequestErrorHandling(
             operation,
             this.translate(),
-            typeof fallback === 'string' ? fallback : fallback(error),
+            fallback,
           );
           handling.reportError(error);
-          visit.error.set(handling.formatError(error));
+          const reason = options.reason?.(error) ?? handling.formatError(error);
+          if (isLeft()) this.showFailureAfterLeaving(subject, fallback, reason);
+          else visit.error.set(reason);
         },
       });
+  }
+
+  /** A shared reason, such as a timeout, does not say what failed. Stays until it is closed. */
+  private showFailureAfterLeaving(
+    subject: string | null,
+    fallback: string,
+    reason: string,
+  ): void {
+    const failure = reason === fallback ? reason : `${fallback} ${reason}`;
+    this.toast.show(
+      subject === null
+        ? failure
+        : this.translate()('serverAdmin.failureAbout', { subject, failure }),
+      { variant: 'danger', duration: 0 },
+    );
   }
 }

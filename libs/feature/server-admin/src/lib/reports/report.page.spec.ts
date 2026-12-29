@@ -25,6 +25,7 @@ import {
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen } from '@trinity/testing';
+import { encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import {
   BehaviorSubject,
@@ -70,6 +71,7 @@ const PERSON_REPORT: PersonReport = {
   reporterId: '@sam:one.example',
   reason: null,
 };
+const TEXT = { kind: 'text', text: 'Buy now', formatted: null } as const;
 const USER: AdminUser = {
   userId: DEALS,
   displayName: 'Crypto Deals',
@@ -93,6 +95,8 @@ async function openReport(
     readonly content?: ReportedContent;
     readonly joined?: boolean;
     readonly user?: Partial<AdminUser>;
+    /** Answers the request for the reported account. */
+    readonly account?: Observable<never>;
     /** Answers the request for the report in place of the parts above. */
     readonly answer?: Observable<never>;
     readonly listed?: Observable<AdminPage<MessageReport>>;
@@ -106,7 +110,7 @@ async function openReport(
       options.answer ??
       of({
         report: id === BOBS_REPORT.id ? BOBS_REPORT : report,
-        content: options.content ?? { kind: 'text' as const, text: 'Buy now' },
+        content: options.content ?? TEXT,
         joined: options.joined ?? false,
       }),
   );
@@ -118,6 +122,7 @@ async function openReport(
   const dismiss = vi.fn((): Observable<void> => of(undefined));
   const loadUser = vi.fn(
     (_accountId: string, userId: string): Observable<AdminUser> =>
+      options.account ??
       of(
         userId === BOB
           ? { ...user, userId, displayName: 'Bob' }
@@ -137,6 +142,7 @@ async function openReport(
   );
   const showToast = vi.fn();
   const up = vi.fn();
+  const openItem = vi.fn();
   const itemTitle = signal<string | null>(null);
   const accountId = signal(ME);
   const itemIdentity = signal<ItemIdentity | null>(null);
@@ -153,6 +159,7 @@ async function openReport(
         itemTitle,
         itemIdentity,
         up,
+        openItem,
       }),
       MockProvider(ServerAdminAccessService, {
         access: signal(
@@ -188,6 +195,7 @@ async function openReport(
     navigate,
     showToast,
     up,
+    openItem,
     itemTitle,
     itemIdentity,
     store: view.fixture.debugElement.injector.get(ReportsStore),
@@ -203,7 +211,9 @@ async function openReport(
 }
 
 const content = () => screen.getByTestId('server-admin-report-content');
+const formatted = () => screen.queryByTestId('server-admin-report-formatted');
 const suspended = () => screen.queryByRole('switch', { name: 'Suspended' });
+const viewUserRow = () => screen.queryByTestId('server-admin-report-user');
 const dismissRow = () => screen.getByTestId('server-admin-report-dismiss');
 
 describe('ReportPage', () => {
@@ -239,7 +249,11 @@ describe('ReportPage', () => {
       const page = await openReport({ joined: true });
 
       const open = screen.getByRole('button', { name: 'Open message' });
-      expect(screen.getAllByRole('button')).toEqual([open, dismissRow()]);
+      expect(screen.getAllByRole('button')).toEqual([
+        open,
+        viewUserRow(),
+        dismissRow(),
+      ]);
       expect(
         screen.queryByTestId('server-admin-report-content'),
       ).not.toBeInTheDocument();
@@ -274,15 +288,20 @@ describe('ReportPage', () => {
     });
 
     it.each<[string, ReportedContent, string]>([
-      ['a text', { kind: 'text', text: 'Buy now' }, 'Buy now'],
+      ['a text', TEXT, 'Buy now'],
       [
         'a file',
-        { kind: 'media', name: 'cat.jpg', caption: null },
+        { kind: 'media', name: 'cat.jpg', caption: null, formatted: null },
         'Photo or file: cat.jpg',
       ],
       [
         'a file with a caption',
-        { kind: 'media', name: 'cat.jpg', caption: '<b>Go away</b>' },
+        {
+          kind: 'media',
+          name: 'cat.jpg',
+          caption: '<b>Go away</b>',
+          formatted: null,
+        },
         'Photo or file: cat.jpg <b>Go away</b>',
       ],
       [
@@ -322,10 +341,60 @@ describe('ReportPage', () => {
 
     it('never becomes markup', async () => {
       const text = '<img src=x onerror=alert(1)>';
-      await openReport({ content: { kind: 'text', text } });
+      await openReport({ content: { kind: 'text', text, formatted: text } });
 
       expect(content()).toHaveTextContent(text);
+      expect(formatted()).toHaveTextContent(text);
       expect(content().querySelector('img')).toBeNull();
+    });
+
+    it.each<[string, ReportedContent]>([
+      ['a text', { ...TEXT, formatted: 'Go away' }],
+      [
+        'a file',
+        {
+          kind: 'media',
+          name: 'cat.jpg',
+          caption: 'Buy now',
+          formatted: 'Go away',
+        },
+      ],
+    ])('shows how others see %s when that differs', async (_case, reported) => {
+      await openReport({ content: reported });
+
+      expect(content()).toHaveTextContent(
+        /Buy now\s*How others see it\s*Go away$/,
+      );
+      expect(formatted()).toHaveTextContent(/^Go away$/);
+    });
+
+    it('is shown as others see it when it has no plain text', async () => {
+      await openReport({
+        content: { ...TEXT, text: '', formatted: 'Go away' },
+      });
+
+      expect(content()).toHaveTextContent(/^How others see it\s*Go away$/);
+    });
+
+    it('is shown once when others see the same', async () => {
+      await openReport();
+
+      expect(content()).toHaveTextContent(/^Buy now$/);
+      expect(formatted()).toBeNull();
+    });
+
+    it('takes the direction of each text from that text', async () => {
+      await openReport({
+        content: {
+          kind: 'media',
+          name: 'cat.jpg',
+          caption: 'שלום',
+          formatted: 'לך מפה',
+        },
+      });
+
+      expect(screen.getByText('שלום')).toHaveAttribute('dir', 'auto');
+      expect(formatted()).toHaveAttribute('dir', 'auto');
     });
   });
 
@@ -352,15 +421,12 @@ describe('ReportPage', () => {
         screen.getByText('This person belongs to other.example.'),
       ).toBeVisible();
       expect(suspended()).toBeNull();
+      expect(viewUserRow()).toBeNull();
     });
 
-    it('is their ID when the account can no longer be loaded, and the report stays', async () => {
+    it('is their ID when the account cannot be loaded, and the report stays', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      const page = await openReport();
-      page.loadUser.mockReturnValue(failing(new Error('x')));
-
-      screen.getByRole('switch').click();
-      await page.settle();
+      const page = await openReport({ account: failing(new Error('x')) });
 
       expect(page.itemTitle()).toBe(DEALS);
       expect(suspended()).toBeNull();
@@ -368,10 +434,61 @@ describe('ReportPage', () => {
         "Couldn't load this person's account.",
       );
       expect(content()).toBeVisible();
+      expect(viewUserRow()).toBeVisible();
+    });
+
+    it('stays when the account cannot be read again after a suspension', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openReport();
+      page.loadUser.mockReturnValueOnce(failing(new Error('x')));
+
+      suspended()!.click();
+      await page.settle();
+
+      expect(page.itemTitle()).toBe('Crypto Deals');
+      expect(page.itemIdentity()?.avatarMxc).toBe('mxc://one.example/deals');
+      expect(suspended()).toBeChecked();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "The change was made, but this page couldn't be refreshed.",
+      );
+
+      suspended()!.click();
+      await page.settle();
+      expect(page.setSuspended).toHaveBeenLastCalledWith(ME, DEALS, false);
+      expect(screen.queryByRole('alert')).toBeNull();
     });
   });
 
+  it('leads to the page of a user of this server', async () => {
+    const page = await openReport();
+
+    viewUserRow()!.click();
+
+    expect(page.openItem).toHaveBeenCalledExactlyOnceWith(
+      'users',
+      encodeRoomSegment(DEALS),
+    );
+  });
+
   describe('Suspended', () => {
+    it.each([
+      ['another admin', { admin: true }, 'This person is a server admin.'],
+      [
+        "a bridge's account",
+        { bridgeId: 'irc' },
+        'A bridge manages this account.',
+      ],
+    ])('warns about %s before it asks', async (_case, user, warning) => {
+      const page = await openReport({ user });
+
+      suspended()!.click();
+      await page.settle();
+
+      expect(page.confirm$.mock.calls[0][0].message).toBe(
+        `Their user ID: ${DEALS}\n\nThey can read messages but not send any.\n\n${warning}`,
+      );
+    });
+
     it('is on for a suspended user of this server', async () => {
       await openReport({ user: { suspended: true } });
 
@@ -380,6 +497,7 @@ describe('ReportPage', () => {
 
     it.each([
       ['the acting account', { report: { senderId: ME } }],
+      ['a deactivated person', { user: { deactivated: true } }],
       [
         'a server that does not say',
         { user: { suspended: null } as Partial<AdminUser> },
@@ -551,6 +669,25 @@ describe('ReportPage', () => {
 
       expect(page.up).not.toHaveBeenCalled();
       expect(page.store.messages.items()).toEqual([]);
+    });
+
+    it.each([
+      ['suspend', () => suspended()!, "Couldn't change the suspension."],
+      ['dismiss', dismissRow, "Couldn't dismiss the report."],
+    ])('says whom it failed to %s for', async (_case, control, failure) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openReport();
+      const response$ = new Subject<void>();
+      page.setSuspended.mockReturnValueOnce(response$);
+      page.dismiss.mockReturnValueOnce(response$);
+      control().click();
+
+      await page.moveToBobsReport();
+      response$.error(new Error('x'));
+
+      expect(page.showToast.mock.calls[0][0]).toBe(
+        `About ${DEALS}: ${failure}`,
+      );
     });
 
     it('leaves the error behind', async () => {

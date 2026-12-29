@@ -146,6 +146,53 @@ test.describe('Reports', () => {
     await expect(reportRow(page, report.reason)).toHaveCount(0);
   });
 
+  test('shows what other apps display when it differs from the plain text', async ({
+    page,
+    request,
+  }) => {
+    const admin = await registerServerAdmin(request, 'formatted');
+    const report = await seedReportedMessage(
+      request,
+      'formatted',
+      '<p>Nobody <strong>wants</strong> you here.</p>',
+    );
+    await signInWithServerAdminOn(page, admin);
+    await page.goto('/admin/reports');
+
+    await reportRow(page, report.reason).click();
+    const content = page.getByTestId('server-admin-report-content');
+    await expect(content).toContainText(report.body);
+    await expect(content).toContainText('How others see it');
+    await expect(page.getByTestId('server-admin-report-formatted')).toHaveText(
+      'Nobody wants you here.',
+    );
+  });
+
+  test('goes from a report to its person, and Back returns to that report', async ({
+    page,
+    request,
+  }) => {
+    const admin = await registerServerAdmin(request, 'person');
+    const report = await seedReportedMessage(request, 'person');
+    await signInWithServerAdminOn(page, admin);
+    await page.goto('/admin/reports');
+    await reportRow(page, report.reason).click();
+    await expect(page.getByTestId('server-admin-report-summary')).toBeVisible();
+    const reportUrl = page.url();
+
+    await page.getByTestId('server-admin-report-user').click();
+    await expect(page.getByTestId('server-admin-item-id')).toHaveText(
+      report.sender.userId,
+    );
+    await expect(page.getByTestId('server-admin-user-reset')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(reportUrl);
+    await expect(page.getByTestId('server-admin-report-summary')).toContainText(
+      report.reason,
+    );
+  });
+
   test('opens a reported encrypted message in its room, and Back returns to the report', async ({
     page,
     secondaryApp,

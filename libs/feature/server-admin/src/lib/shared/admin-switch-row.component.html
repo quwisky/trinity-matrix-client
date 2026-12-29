@@ -1,0 +1,17 @@
+<trn-icon [name]="icon()" size="xl" />
+<trn-settings-row
+  class="min-w-0 flex-1 [&_label]:font-medium"
+  [divider]="false"
+  [label]="label()"
+  [description]="hint()"
+  [for]="switchId()"
+>
+  <trn-switch
+    [inputId]="switchId()"
+    [aria-describedby]="switchId() + '-description'"
+    [checked]="checked()"
+    [aria-disabled]="busy()"
+    [attr.data-testid]="switchId()"
+    (checkedChange)="checkedChange.emit($event)"
+  />
+</trn-settings-row>

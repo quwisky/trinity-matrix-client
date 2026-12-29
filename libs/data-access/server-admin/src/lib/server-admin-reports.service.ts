@@ -2,7 +2,13 @@ import { Injectable, inject } from '@angular/core';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { EventType, MsgType } from 'matrix-js-sdk';
 import { Observable, catchError, defer, forkJoin, map, of } from 'rxjs';
-import type { AdminPage } from './admin-page.model';
+import {
+  PAGE_SIZE,
+  nextPage,
+  type AdminPage,
+  type RawNextPage,
+} from './admin-page.model';
+import { formattedText } from './formatted-text';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 
@@ -32,11 +38,18 @@ export interface PersonReport {
 
 /** What can be shown of a reported message without opening the room. */
 export type ReportedContent =
-  | { readonly kind: 'text'; readonly text: string }
+  | {
+      readonly kind: 'text';
+      readonly text: string;
+      /** See {@link formattedText}. */
+      readonly formatted: string | null;
+    }
   | {
       readonly kind: 'media';
       readonly name: string;
       readonly caption: string | null;
+      /** See {@link formattedText}. */
+      readonly formatted: string | null;
     }
   | { readonly kind: 'other'; readonly eventType: string }
   | { readonly kind: 'encrypted' }
@@ -68,12 +81,6 @@ interface RawEvent {
   /** Written by the sender, so nothing in it can be relied on. */
   readonly content?: Readonly<Record<string, unknown>> | null;
 }
-
-interface RawNextPage {
-  readonly next_token?: number | string | null;
-}
-
-const PAGE_SIZE = 50;
 
 const REPORT_PATHS: Record<ReportKind, string> = {
   message: '/v1/event_reports',
@@ -184,10 +191,6 @@ function pageQuery(from: string | null) {
   return { limit: PAGE_SIZE, dir: 'b', ...(from !== null && { from }) };
 }
 
-function nextPage({ next_token }: RawNextPage): string | null {
-  return next_token == null ? null : String(next_token);
-}
-
 function toMessageReport(raw: RawMessageReport): MessageReport {
   return {
     id: raw.id,
@@ -220,13 +223,18 @@ function toReportedContent(event?: RawEvent | null): ReportedContent {
   }
   if (event.type === EventType.RoomMessage) {
     const { msgtype, body, filename } = content;
+    const formatted = formattedText(content);
     if (MEDIA_TYPES.includes(msgtype)) {
       const name = typeof filename === 'string' ? filename : body;
       // With a filename, the body is the caption.
       const caption = typeof body === 'string' && body !== name ? body : null;
-      if (typeof name === 'string') return { kind: 'media', name, caption };
-    } else if (typeof body === 'string') {
-      return { kind: 'text', text: body };
+      if (typeof name === 'string') {
+        return { kind: 'media', name, caption, formatted };
+      }
+    }
+    const text = typeof body === 'string' ? body : '';
+    if (text === body || formatted !== null) {
+      return { kind: 'text', text, formatted };
     }
   }
   return { kind: 'other', eventType: event.type };

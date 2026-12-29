@@ -35,6 +35,8 @@ export interface ServerAdminHistory {
   readonly depth: number;
   /** Reached by link, so nothing of ours lies beneath. */
   readonly cold: boolean;
+  /** The area path of the entry beneath, without `/admin`; absent when that is not known. */
+  readonly beneath?: string;
 }
 
 /** Compare semantic application identities without leaking presentation details. */

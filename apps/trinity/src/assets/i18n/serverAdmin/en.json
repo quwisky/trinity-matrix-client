@@ -1,10 +1,12 @@
 {
   "title": "Server admin",
   "changeAccount": "Change account",
+  "back": "Back",
   "backTo": "Back to {section}",
   "backToSettings": "Back to server settings",
   "sections": {
-    "reports": "Reports"
+    "reports": "Reports",
+    "users": "Users"
   },
   "state": {
     "checking": "Checking…",
@@ -12,6 +14,76 @@
     "separate-sign-in": "Admin access needs a separate sign-in that Trinity doesn't support yet",
     "unavailable": "This server's admin interface isn't available from here",
     "unreachable": "Couldn't check"
+  },
+  "reloadFailed": "The change was made, but this page couldn't be refreshed.",
+  "failureAbout": "About {subject}: {failure}",
+  "question": {
+    "userId": "Their user ID: {userId}",
+    "suspend": {
+      "title": "Suspend {name}?",
+      "message": "They can read messages but not send any.",
+      "confirm": "Suspend"
+    },
+    "liftSuspension": {
+      "title": "Lift the suspension of {name}?",
+      "message": "They can send messages again.",
+      "confirm": "Lift suspension"
+    },
+    "lock": {
+      "title": "Lock {name}?",
+      "message": "They can't use the account at all until you unlock it.",
+      "confirm": "Lock"
+    },
+    "unlock": {
+      "title": "Unlock {name}?",
+      "message": "They can use the account again.",
+      "confirm": "Unlock"
+    },
+    "signOutDevice": {
+      "title": "Sign {name} out of {device}?",
+      "message": "They may lose encrypted history if they don't have a key backup.",
+      "confirm": "Sign out"
+    },
+    "signOutDevices": {
+      "title": "Sign {name} out of all devices?",
+      "message": "They may lose encrypted history if they don't have a key backup.",
+      "confirm": "Sign out"
+    },
+    "resetPassword": {
+      "title": "Reset the password of {name}?",
+      "message": "They need the new password to sign in, so pass it on to them.",
+      "confirm": "Reset password"
+    },
+    "deactivate": {
+      "title": "Deactivate {name}?",
+      "message": "This signs them out, removes them from all rooms, and can't be undone in Trinity. To go on, type their user ID: {userId}",
+      "confirm": "Deactivate"
+    }
+  },
+  "warning": {
+    "admin": "This person is a server admin.",
+    "bridge": "A bridge manages this account."
+  },
+  "suspension": {
+    "label": "Suspended",
+    "hint": "Can read messages but not send any",
+    "failed": "Couldn't change the suspension."
+  },
+  "list": {
+    "loadMore": "Load more",
+    "tryAgain": "Try again",
+    "loading": {
+      "reports": "Loading reports…",
+      "users": "Loading users…"
+    },
+    "empty": {
+      "reports": "No reports",
+      "users": "No users found"
+    },
+    "unsupported": {
+      "reports": "This server doesn't offer reports.",
+      "users": "This server doesn't offer a list of users."
+    }
   },
   "reports": {
     "kinds": "Kinds of report",
@@ -24,12 +96,7 @@
     "reason": "“{reason}”",
     "noReason": "No reason given",
     "reportedBy": "Reported by {reporter}",
-    "loading": "Loading reports…",
-    "loadMore": "Load more",
-    "empty": "No reports",
     "loadFailed": "Couldn't load the reports.",
-    "tryAgain": "Try again",
-    "unsupported": "This server doesn't offer reports.",
     "roomsNotListed": "Your server doesn't list reports about rooms."
   },
   "report": {
@@ -37,26 +104,15 @@
     "gaveNoReason": "{reporter} gave no reason",
     "content": {
       "media": "Photo or file: {name}",
+      "formatted": "How others see it",
       "encrypted": "This message is encrypted. It can only be read from inside the room.",
       "gone": "This message is no longer on the server.",
       "other": "This can't be shown here. Its type is {type}."
     },
     "openMessage": "Open message",
     "openFailed": "Couldn't open the message.",
+    "viewUser": "View user",
     "otherServer": "This person belongs to {server}.",
-    "suspended": "Suspended",
-    "suspendedHint": "Can read messages but not send any",
-    "suspend": {
-      "title": "Suspend {name}?",
-      "message": "They can read messages but not send any.",
-      "confirm": "Suspend"
-    },
-    "unsuspend": {
-      "title": "Lift the suspension of {name}?",
-      "message": "They can send messages again.",
-      "confirm": "Lift suspension"
-    },
-    "suspendFailed": "Couldn't change the suspension.",
     "dismiss": "Dismiss report",
     "dismissing": {
       "title": "Dismiss this report?",
@@ -69,6 +125,51 @@
     "loading": "Loading report…",
     "loadFailed": "Couldn't load the report.",
     "loadUserFailed": "Couldn't load this person's account.",
+    "tryAgain": "Try again"
+  },
+  "users": {
+    "search": "Search by name or ID",
+    "showDeactivated": "Show deactivated users",
+    "results": "Users",
+    "admin": "Admin",
+    "locked": "Locked",
+    "deactivated": "Deactivated",
+    "found": "{count, plural, =0 {No users found} one {# user found} other {# users found}}",
+    "shownFirst": "Showing the first {count, plural, one {# user} other {# users}}",
+    "loadFailed": "Couldn't load the users."
+  },
+  "user": {
+    "joined": "Joined {date}",
+    "lastSeen": "Last seen {time}",
+    "bridge": "Bridge",
+    "ownAccount": "Manage your own account in Settings.",
+    "locked": "Locked",
+    "lockedHint": "Can't use the account at all",
+    "lockFailed": "Couldn't change the lock.",
+    "devices": "Devices",
+    "noDevices": "No devices",
+    "devicesFailed": "Couldn't load the devices.",
+    "signOutAll": "Sign out all devices",
+    "signOutFailed": "Couldn't sign them out.",
+    "account": "Account",
+    "resetPassword": "Reset password",
+    "reset": {
+      "newPassword": "New password",
+      "required": "Enter a new password.",
+      "signOutDevices": "Sign out all their devices",
+      "cancel": "Cancel"
+    },
+    "resetDone": "The password was reset.",
+    "resetFailed": "Couldn't reset the password.",
+    "passwordRefused": "Your server refused that password. Try a longer one.",
+    "deactivateAccount": "Deactivate account",
+    "userId": "User ID",
+    "deactivateMismatch": "That didn't match. Nothing was changed.",
+    "deactivateFailed": "Couldn't deactivate the account.",
+    "busy": "Working…",
+    "loading": "Loading user…",
+    "loadFailed": "Couldn't load the user.",
+    "notFound": "This user isn't on the server.",
     "tryAgain": "Try again"
   }
 }

@@ -4,6 +4,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   untracked,
 } from '@angular/core';
@@ -18,7 +19,7 @@ import {
   type ReportKind,
   type ReportedContent,
 } from '@trinity/data-access/server-admin';
-import { matrixRequestErrorHandling } from '@trinity/util/matrix';
+import { reportMatrixRequestFailure } from '@trinity/util/matrix';
 import {
   Observable,
   Subscription,
@@ -29,8 +30,12 @@ import {
   tap,
 } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import {
+  isNotFound,
+  loadFailureReporter,
+} from '../shared/server-admin-failure';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
-import { ReportsStore, isNotFound } from './reports-store';
+import { ReportsStore } from './reports-store';
 
 /** Which report the address names, and the account it is read as. */
 interface ReportAddress {
@@ -74,6 +79,7 @@ export class ReportState {
   private readonly nav = inject(ServerAdminNavigation);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = serverAdminTranslator();
+  private readonly reportFailure = loadFailureReporter();
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, {
     requireSync: true,
   });
@@ -100,9 +106,15 @@ export class ReportState {
     },
   );
   /** The reported person's account; null when it isn't on this server or can't be read. */
-  readonly user = signal<AdminUser | null>(null);
+  readonly user = linkedSignal<ReportAddress | null, AdminUser | null>({
+    source: this.address,
+    computation: () => null,
+  });
   /** Why the person's account could not be read. */
-  readonly userFailure = signal<string | null>(null);
+  readonly userFailure = linkedSignal<ReportAddress | null, string | null>({
+    source: this.address,
+    computation: () => null,
+  });
   readonly loading = signal(false);
   readonly view = computed<View>(() => {
     const answer = this.answer();
@@ -170,8 +182,37 @@ export class ReportState {
       });
   }
 
+  /**
+   * Read the person again after a change the server accepted. Never fails: when they can't be
+   * read, the page keeps what it shows of them, with that change, and says so.
+   */
+  reloadUser(
+    personId: string,
+    change: Partial<AdminUser>,
+  ): Observable<unknown> {
+    return this.readUser(personId, (error) => {
+      reportMatrixRequestFailure('reload a reported account', error);
+      this.user.update((user) => user && { ...user, ...change });
+      return this.translate()('serverAdmin.reloadFailed');
+    });
+  }
+
   /** Never fails: the report is worth showing without the account. */
-  loadUser(personId: string | null): Observable<unknown> {
+  private loadUser(personId: string | null): Observable<unknown> {
+    return this.readUser(personId, (error) =>
+      this.reportFailure(
+        error,
+        'load a reported account',
+        'serverAdmin.report.loadUserFailed',
+      ),
+    );
+  }
+
+  private readUser(
+    personId: string | null,
+    /** Words the failure for the page. */
+    onFailure: (error: unknown) => string,
+  ): Observable<unknown> {
     const accountId = this.nav.accountId();
     if (
       accountId === null ||
@@ -181,19 +222,15 @@ export class ReportState {
       return of(null);
     }
     return this.users.user(accountId, personId).pipe(
+      tap((user) => {
+        this.user.set(user);
+        this.userFailure.set(null);
+      }),
       catchError((error: unknown) => {
-        if (!isNotFound(error)) {
-          this.userFailure.set(
-            this.reportFailure(
-              error,
-              'load a reported account',
-              'serverAdmin.report.loadUserFailed',
-            ),
-          );
-        }
+        if (isNotFound(error)) this.user.set(null);
+        else this.userFailure.set(onFailure(error));
         return of(null);
       }),
-      tap((user) => this.user.set(user)),
     );
   }
 
@@ -244,21 +281,6 @@ export class ReportState {
       serverNameOfUserId(userId) ===
       serverNameOfUserId(this.nav.accountId() ?? '')
     );
-  }
-
-  private reportFailure(
-    error: unknown,
-    operation: string,
-    fallbackKey: string,
-  ): string {
-    const text = this.translate();
-    const handling = matrixRequestErrorHandling(
-      operation,
-      text,
-      text(fallbackKey),
-    );
-    handling.reportError(error);
-    return handling.formatError(error);
   }
 }
 

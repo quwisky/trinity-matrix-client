@@ -72,6 +72,7 @@ class SettingsLayoutHostComponent {
   template: `
     <trn-settings-layout title="People" heading="Ada" [sections]="[]">
       <i settings-heading-lead></i>
+      <b settings-heading-badges>Admin</b>
       <p settings-heading-detail>@ada</p>
       <p>Body</p>
     </trn-settings-layout>
@@ -333,14 +334,16 @@ describe('TrnSettingsLayoutComponent', () => {
       expect(column.children[1]?.textContent).toContain('Warning');
     });
 
-    it('renders a picture and a detail with the section title', async () => {
+    it('renders a picture, badges and a detail with the section title', async () => {
       const { container, getByRole } = await render(HeadedLayoutHostComponent, {
         providers: [provideTrnIcons()],
       });
       const heading = container.querySelector('.settings-layout__heading')!;
 
       expect(heading.firstElementChild?.tagName).toBe('I');
-      expect(getByRole('heading', { level: 1 }).nextElementSibling).toBe(
+      const title = getByRole('heading', { level: 1, name: 'Ada' });
+      expect(title.nextElementSibling?.tagName).toBe('B');
+      expect(title.parentElement!.nextElementSibling).toBe(
         heading.querySelector('[settings-heading-detail]'),
       );
       expect(heading).not.toHaveTextContent('Body');
