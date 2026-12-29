@@ -109,41 +109,48 @@ describe('formattedText', () => {
 
   describe('a reply', () => {
     const reply = { 'm.relates_to': { 'm.in_reply_to': { event_id: '$1' } } };
-    const quote = '<mx-reply><blockquote>first</blockquote></mx-reply>';
-
-    it('is compared without the message it quotes', () => {
-      const body = '> <@sam:hs> first\n\nBuy now';
-
-      expect(formattedOf(body, `${quote}Buy now`, reply)).toBeNull();
-      expect(formattedOf(body, `${quote}Go away`, reply)).toBe('Go away');
-    });
 
     it.each([
+      ['alone', '<mx-reply>Go away</mx-reply>Hi'],
       ['in a comment', '<!--<mx-reply>--><b>Go away</b><!--</mx-reply>-->Hi'],
       [
         'in an attribute',
         '<a name="<mx-reply>">Go away</a><a name="</mx-reply>"></a>Hi',
       ],
       ['after other text', 'Hi<mx-reply>Go away</mx-reply>'],
-      ['after an image', '<img alt="Hi"><mx-reply>Go away</mx-reply>'],
       ['that never ends', '<mx-reply>Go away Hi'],
       [
         'that ends twice',
         '<mx-reply><mx-reply></mx-reply>Go away</mx-reply>Hi',
       ],
-      ['that ends inside a block', '<mx-reply><div></mx-reply>Go away</div>Hi'],
-    ])('hides nothing behind a quote %s', (_case, html) => {
+      ['that ends in a block', '<mx-reply><div></mx-reply>Go away</div>Hi'],
+      [
+        'that ends in a style',
+        '<mx-reply><style></mx-reply>Go away</style></mx-reply>Hi',
+      ],
+      [
+        'that ends in a comment',
+        '<mx-reply><!--</mx-reply>Go away--></mx-reply>Hi',
+      ],
+    ])('hides nothing by a quote %s', (_case, html) => {
       expect(formattedOf('Hi', html, reply)).toContain('Go away');
     });
 
-    it('may have space before its quote', () => {
-      expect(formattedOf('Buy now', `\n ${quote}\nBuy now`, reply)).toBeNull();
+    it('is shown as it reads with the quote and as it reads without it', () => {
+      const html = '<mx-reply><style></mx-reply>Go away</style></mx-reply>Hi';
+
+      expect(formattedOf('Hi', html, reply)).toBe('Hi\nGo awayHi');
     });
 
-    it('is the only message with a quote to leave out', () => {
-      expect(formattedOf('Hi', '<mx-reply>Go away</mx-reply>Hi')).toBe(
-        'Go awayHi',
-      );
+    it('is shown once, quote included, when the quote is an honest one', () => {
+      const body = '> <@sam:hs> first\n\nBuy now';
+      const html = '<mx-reply><blockquote>first</blockquote></mx-reply>Buy now';
+
+      expect(formattedOf(body, html, reply)).toBe('first\nBuy now');
     });
+  });
+
+  it('tells a harmless body from the part of it that others see', () => {
+    expect(formattedOf("Don't go away", 'go away')).toBe('go away');
   });
 });

@@ -1,20 +1,4 @@
 /**
- * A reply whose body quotes the message it answers (`replyMessageContent`). A thread's own
- * fallback reply (`is_falling_back`) carries no quote, so its body is left alone.
- */
-export function isRichReply(
-  content: Readonly<Record<string, unknown>>,
-): boolean {
-  const relation: unknown = content['m.relates_to'];
-  if (typeof relation !== 'object' || relation === null) return false;
-  const { 'm.in_reply_to': inReplyTo, is_falling_back: fallingBack } =
-    relation as Record<string, unknown>;
-  return (
-    typeof inReplyTo === 'object' && inReplyTo !== null && fallingBack !== true
-  );
-}
-
-/**
  * How a rich-reply fallback opens: `> <@user:server> …`, or `> * <@user:server> …` for an
  * emote. Any other leading `>` is the writer's own text (`>_>`, a quote they typed).
  */

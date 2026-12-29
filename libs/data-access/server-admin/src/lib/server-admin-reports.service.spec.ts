@@ -275,7 +275,7 @@ describe('ServerAdminReportsService', () => {
       expect(await contentOf({ type: 'm.room.message', content })).toEqual({
         kind: 'text',
         text: body,
-        formatted: null,
+        formatted: 'Hi',
       });
     });
 
