@@ -15,6 +15,7 @@ import {
   SERVER_ADMIN_HISTORY,
   WorkspaceApplicationSurfaceService,
   WorkspaceBackService,
+  serverAdminHistoryOf,
   type ServerAdminHistory,
 } from '@trinity/application/workspace';
 import type {
@@ -199,7 +200,8 @@ export class ServerAdminNavigation {
   changeAccount(accountId: string): void {
     if (accountId === this.accountId()) return;
     const section = this.section();
-    // A section reached from the directory on a phone still goes back to it.
+    // On a phone, Back from the section then leads to the directory. That holds for an item
+    // opened from a linked list too, although no directory lay beneath that list.
     const overDirectory =
       !this.wide() && this.history().depth > 0 && section !== null;
     this.surfaces
@@ -283,12 +285,9 @@ export class ServerAdminNavigation {
     });
   }
 
-  /** The current entry's record; an entry without one was opened by a link. */
+  /** The current entry's record. */
   private history(): ServerAdminHistory {
-    const state = this.location.getState() as Partial<
-      Record<typeof SERVER_ADMIN_HISTORY, ServerAdminHistory>
-    > | null;
-    return state?.[SERVER_ADMIN_HISTORY] ?? { depth: 0, cold: true };
+    return serverAdminHistoryOf(this.location.getState());
   }
 
   private parentOf(path: readonly string[]): readonly string[] {

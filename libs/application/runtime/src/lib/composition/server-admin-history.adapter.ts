@@ -1,12 +1,24 @@
 import { Location } from '@angular/common';
 import { Injectable, inject } from '@angular/core';
 import { NavigationSkipped, NavigationStart, Router } from '@angular/router';
-import { filter, firstValueFrom, switchMap, take } from 'rxjs';
 import {
   SERVER_ADMIN_HISTORY,
   SETTINGS_SHEET_HISTORY,
+  serverAdminHistoryOf,
   type ServerAdminHistory,
 } from '@trinity/application/workspace';
+import {
+  filter,
+  firstValueFrom,
+  map,
+  race,
+  switchMap,
+  take,
+  timer,
+} from 'rxjs';
+
+/** How long the step back may take to start before the other area opens where it is. */
+const STEP_START_MS = 3_000;
 
 /** The browser history entries of the server administration area. */
 @Injectable({ providedIn: 'root' })
@@ -16,51 +28,67 @@ export class ServerAdminHistoryAdapter {
 
   /**
    * Opens the area of another account in place of the one shown, so that Back finds nothing of
-   * this one. Resolves with whether the router let it open.
+   * this one. Resolves with whether it opened.
    */
   replaceArea(section: string | null, accountId?: string): Promise<boolean> {
-    const state = this.location.getState() as {
-      readonly [SERVER_ADMIN_HISTORY]?: ServerAdminHistory;
-      readonly [SETTINGS_SHEET_HISTORY]?: { readonly depth: number };
-    } | null;
-    // An entry without a record was opened by a link.
-    const { depth, cold } = state?.[SERVER_ADMIN_HISTORY] ?? {
-      depth: 0,
-      cold: true,
-    };
-    const above = depth + (state?.[SETTINGS_SHEET_HISTORY]?.depth ?? 0);
-    const open = () =>
+    const state = this.location.getState();
+    const { depth, cold } = serverAdminHistoryOf(state);
+    const above = depth + this.sheetSections(state);
+    const open = (record: ServerAdminHistory) =>
       this.router.navigate(
         [section === null ? '/admin' : `/admin/${section}`],
         {
           queryParams: { account: accountId },
           replaceUrl: true,
-          state: {
-            [SERVER_ADMIN_HISTORY]: {
-              depth: 0,
-              cold,
-            } satisfies ServerAdminHistory,
-          },
+          state: { [SERVER_ADMIN_HISTORY]: record },
         },
       );
-    if (above === 0) return open();
+    if (above === 0) return open({ depth: 0, cold });
 
     // Opens as the step back starts: the router then drops that step before the previous
     // account's page shows, or a guard takes it for Back.
     const opened = firstValueFrom(
-      this.router.events.pipe(
-        filter(
-          (event) =>
-            (event instanceof NavigationStart &&
-              event.navigationTrigger === 'popstate') ||
-            // The first entry has the address already shown.
-            event instanceof NavigationSkipped,
-        ),
+      race(
+        this.nextNavigation(),
+        timer(STEP_START_MS).pipe(map(() => 'none' as const)),
+      ).pipe(
         take(1),
-        switchMap(open),
+        switchMap(async (navigation) => {
+          if (navigation === 'other') return false;
+          // Without a step the entries beneath are gone, so Close must not count on them.
+          return open({ depth: 0, cold: navigation === 'none' || cold });
+        }),
       ),
     );
     this.location.historyGo(-above);
     return opened;
+  }
+
+  /** How many entries a compact Settings sheet added over the area's. */
+  private sheetSections(state: unknown): number {
+    const mark = (
+      state as {
+        readonly [SETTINGS_SHEET_HISTORY]?: { readonly depth: number };
+      } | null
+    )?.[SETTINGS_SHEET_HISTORY];
+    return mark?.depth ?? 0;
+  }
+
+  /** Whether the next navigation is the step back, or another that was asked for meanwhile. */
+  private nextNavigation() {
+    return this.router.events.pipe(
+      filter(
+        (event) =>
+          event instanceof NavigationStart ||
+          // The entry stepped to has the address already shown.
+          event instanceof NavigationSkipped,
+      ),
+      map((event) =>
+        event instanceof NavigationStart &&
+        event.navigationTrigger !== 'popstate'
+          ? ('other' as const)
+          : ('step' as const),
+      ),
+    );
   }
 }

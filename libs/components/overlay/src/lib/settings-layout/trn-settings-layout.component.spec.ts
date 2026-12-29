@@ -738,4 +738,24 @@ describe('TrnSettingsLayoutComponent heading', () => {
       'Preferences',
     );
   });
+
+  describe('focusSectionHeading', () => {
+    it.each([
+      ["the section's", false, 'General'],
+      ["the directory's while a phone shows only that", true, 'Preferences'],
+    ])('focuses the heading: %s', async (_which, directoryVisible, name) => {
+      const view = await renderLayout({
+        title: 'Preferences',
+        heading: 'General',
+        sections,
+        selectedSection: 'general',
+        compact: true,
+        directoryVisible,
+      });
+
+      view.fixture.componentInstance.focusSectionHeading();
+
+      expect(view.getByRole('heading', { level: 1, name })).toHaveFocus();
+    });
+  });
 });

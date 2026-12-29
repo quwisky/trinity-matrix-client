@@ -279,13 +279,17 @@ export class TrnSettingsLayoutComponent {
     link?.focus({ preventScroll: true });
   }
 
-  /** Focus the consumer-projected section heading after selection. */
+  /**
+   * Focus the consumer-projected section heading after selection, or the title above the
+   * directory while a compact layout shows only that.
+   */
   focusSectionHeading(): void {
     // With a section title the h1 is the section's heading; without one the consumer
     // projects its own.
-    const heading = this.detail()?.nativeElement.querySelector<HTMLElement>(
-      this.heading() ? 'h1' : 'h2',
-    );
+    const heading =
+      this.detail()?.nativeElement.querySelector<HTMLElement>(
+        this.heading() ? 'h1' : 'h2',
+      ) ?? this.directory()?.nativeElement.querySelector<HTMLElement>('h1');
     if (!heading) {
       return;
     }

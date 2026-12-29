@@ -9,6 +9,7 @@ import {
   effect,
   inject,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterOutlet } from '@angular/router';
@@ -89,6 +90,7 @@ export class ServerAdminPage {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly translate = serverAdminTranslator();
+  private readonly layout = viewChild(TrnSettingsLayoutComponent);
 
   protected readonly nav = inject(ServerAdminNavigation);
   protected readonly markRoutedPage = markRoutedPage;
@@ -188,11 +190,7 @@ export class ServerAdminPage {
     const row =
       this.host.nativeElement.querySelector<HTMLElement>('[data-route-focus]');
     if (row) row.focus();
-    else {
-      this.host.nativeElement
-        .querySelector('h1')
-        ?.focus({ preventScroll: true });
-    }
+    else this.layout()?.focusSectionHeading();
   }
 
   protected openSection(id: string): void {

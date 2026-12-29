@@ -12,7 +12,7 @@ import {
   SERVER_ADMIN_HISTORY,
   SETTINGS_SHEET_HISTORY,
 } from '@trinity/application/workspace';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServerAdminHistoryAdapter } from './server-admin-history.adapter';
 
 @Component({ template: '' })
@@ -81,6 +81,11 @@ async function openArea(paths: readonly string[], allowed = true) {
 }
 
 describe('ServerAdminHistoryAdapter', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
   it('keeps a link a link', async () => {
     const area = await openArea([]);
     await area.router.navigateByUrl(`/admin/users?account=${ALICE}`);
@@ -120,6 +125,40 @@ describe('ServerAdminHistoryAdapter', () => {
       expect(area.router.url).toBe('/rooms');
     },
   );
+
+  describe('when the step back never comes', () => {
+    async function openWithoutStep() {
+      const area = await openArea(['/admin/users', '/admin/users/x']);
+      vi.spyOn(area.location, 'historyGo').mockImplementation(() => undefined);
+      vi.useFakeTimers();
+      const replaced = area.history.replaceArea('users', BOB);
+      return { ...area, replaced };
+    }
+
+    it('opens the other area where it is, which Close leaves for the rooms', async () => {
+      const area = await openWithoutStep();
+
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      await expect(area.replaced).resolves.toBe(true);
+      expect(area.router.url).toBe(`/admin/users?account=${BOB}`);
+      expect(area.record()).toEqual({ depth: 0, cold: true });
+    });
+
+    it('gives up once another page was opened, and leaves later steps alone', async () => {
+      const area = await openWithoutStep();
+
+      await area.router.navigateByUrl('/rooms');
+      await expect(area.replaced).resolves.toBe(false);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(area.router.url).toBe('/rooms');
+
+      const opened = vi.spyOn(area.router, 'navigate');
+      area.location.back();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(opened).not.toHaveBeenCalled();
+    });
+  });
 
   it('stays where it was when the other area may not open', async () => {
     const area = await openArea(['/admin/users', '/admin/users/x'], false);

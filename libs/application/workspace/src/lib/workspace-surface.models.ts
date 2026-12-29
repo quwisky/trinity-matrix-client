@@ -39,6 +39,14 @@ export interface ServerAdminHistory {
   readonly beneath?: string;
 }
 
+/** What an entry's history.state says of the area; one without a record was opened by a link. */
+export function serverAdminHistoryOf(state: unknown): ServerAdminHistory {
+  const record = (
+    state as { readonly [SERVER_ADMIN_HISTORY]?: ServerAdminHistory } | null
+  )?.[SERVER_ADMIN_HISTORY];
+  return record ?? { depth: 0, cold: true };
+}
+
 /**
  * The history.state key of an entry that a compact Settings sheet added for a section. Its value
  * has a `depth`: how many such entries lie from there down to the page beneath the sheet.
