@@ -427,6 +427,9 @@ describe('HomeserverBlockComponent', () => {
       await renderAdmin({ on: false, access: 'admin' });
 
       expect(adminRow()).toBeNull();
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /^Me: Synapse 1\.158\.0$/,
+      );
     });
 
     it.each([
@@ -450,9 +453,8 @@ describe('HomeserverBlockComponent', () => {
         await renderAdmin({ on: true, access });
 
         expect(adminRow()).toHaveAttribute('data-state', state);
-        expect(
-          adminRow()?.querySelector('[role="status"]')?.textContent?.trim(),
-        ).toBe(copy);
+        expect(adminRow()).toHaveTextContent(copy);
+        expect(screen.getByRole('status')).toHaveTextContent(`Me: ${copy}`);
         expect(tryAgain() !== null).toBe(access === 'unreachable');
       },
     );
@@ -475,12 +477,17 @@ describe('HomeserverBlockComponent', () => {
       });
       const button = screen.getByRole('button', { name: 'Try again' });
       button.focus();
+      // The block's one live region: its text changes, so each step is announced once.
+      const live = screen.getByRole('status');
+      expect(live).toHaveTextContent("Me: Couldn't check");
 
       button.click();
       fixture.detectChanges();
 
       expect(refresh).toHaveBeenCalledExactlyOnceWith(USER_ID);
       expect(adminRow()).toHaveAttribute('data-state', 'checking');
+      expect(screen.getByRole('status')).toBe(live);
+      expect(live).toHaveTextContent('Me: Checking…');
       // Still there, so the keyboard does not lose its place if the check fails again.
       expect(button).toHaveFocus();
     });

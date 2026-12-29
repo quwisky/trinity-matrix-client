@@ -3,6 +3,20 @@
   [description]="t('description')"
 >
   <trn-settings-row
+    [label]="t('admin.label')"
+    [description]="t('admin.description')"
+    for="server-admin-switch"
+  >
+    <trn-switch
+      inputId="server-admin-switch"
+      aria-describedby="server-admin-switch-description"
+      data-testid="server-admin-switch"
+      [checked]="flags.serverAdmin()"
+      (checkedChange)="flags.setServerAdmin($event)"
+    />
+  </trn-settings-row>
+
+  <trn-settings-row
     [label]="t('checked.label')"
     [description]="t('checked.description')"
   >
@@ -18,20 +32,6 @@
         {{ refreshing() ? t('checking') : t('checkAgain') }}
       </button>
     }
-  </trn-settings-row>
-
-  <trn-settings-row
-    [label]="t('admin.label')"
-    [description]="t('admin.description')"
-    for="server-admin-switch"
-  >
-    <trn-switch
-      inputId="server-admin-switch"
-      aria-describedby="server-admin-switch-description"
-      data-testid="server-admin-switch"
-      [checked]="flags.serverAdmin()"
-      (checkedChange)="flags.setServerAdmin($event)"
-    />
   </trn-settings-row>
 
   @for (userId of accounts(); track userId) {

@@ -214,6 +214,16 @@ describe('ServerSectionComponent', () => {
       expect(admin.loadAll).not.toHaveBeenCalled();
     });
 
+    it('comes before the row that says when servers are checked', async () => {
+      await setup(['@me:one.org']);
+
+      expect(
+        adminSwitch().compareDocumentPosition(
+          screen.getByText('Checked once per session'),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
     it('saves the choice and checks every account once when turned on', async () => {
       const { admin, fixture } = await setup(['@me:one.org', '@alt:two.org']);
 

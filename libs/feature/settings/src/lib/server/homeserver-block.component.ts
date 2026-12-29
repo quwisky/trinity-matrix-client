@@ -144,6 +144,13 @@ export class HomeserverBlockComponent implements OnInit {
       : text('settings.server.block.announceUnknown', { name });
   });
 
+  /** The admin check's line in the live region; empty while server administration is off. */
+  protected readonly adminAnnouncement = computed(() =>
+    this.flags.serverAdmin()
+      ? `${this.displayName()}: ${this.translate()(`settings.server.admin.${this.adminStateKey()}`)}`
+      : '',
+  );
+
   /**
    * `ngOnInit`, not the constructor: `userId` is a required signal input, and a required
    * input read during construction throws NG0950 — inputs are only set afterwards.
