@@ -195,6 +195,26 @@ const NOT_REFRESHED =
   "The change was made, but this page couldn't be refreshed.";
 const alertText = () => screen.getByRole('alert').textContent?.trim();
 
+/** Use every action of the page; the messages of the questions they ask. */
+async function askEverything(
+  page: Awaited<ReturnType<typeof openUser>>,
+): Promise<string[]> {
+  for (const control of [suspended(), locked(), devices()[0], signOutAll()!]) {
+    await page.choose(control);
+  }
+  await page.choose(deactivateRow());
+  await page.choose(resetRow());
+  const [, dialog] = page.openDialog.mock.calls[0] as [
+    unknown,
+    { inputs: { question: { message: string } } },
+  ];
+  return [
+    ...page.confirm$.mock.calls.map(([{ message }]) => message ?? ''),
+    page.prompt$.mock.calls[0][0].message ?? '',
+    dialog.inputs.question.message,
+  ];
+}
+
 describe('UserPage', () => {
   beforeEach(() => {
     const prototype = DateTimeFormatService.prototype;
@@ -424,8 +444,7 @@ describe('UserPage', () => {
 
       expect(page.confirm$.mock.calls[0][0]).toMatchObject({
         header: 'Sign Crypto Deals out of Element X Android?',
-        message:
-          "They may lose encrypted history if they don't have a key backup.",
+        message: `Their user ID: ${DEALS}\n\nThey may lose encrypted history if they don't have a key backup.`,
       });
       expect(page.signOutDevices).toHaveBeenCalledExactlyOnceWith(ME, DEALS, [
         '..',
@@ -564,7 +583,7 @@ describe('UserPage', () => {
       refusal('M_WEAK_PASSWORD').subscribe(response$);
 
       expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
-        "Couldn't reset the password. Your server refused that password. Try a longer one.",
+        "About @deals:one.example: Couldn't reset the password. Your server refused that password. Try a longer one.",
         { variant: 'danger', duration: 0 },
       );
     });
@@ -642,6 +661,28 @@ describe('UserPage', () => {
     });
   });
 
+  it('names the person by their ID in every question, whatever they call themselves', async () => {
+    const page = await openUser({ user: { displayName: BOB } });
+
+    const messages = await askEverything(page);
+
+    expect(messages).toHaveLength(6);
+    for (const message of messages) {
+      expect(message.split(DEALS)).toHaveLength(2);
+    }
+  });
+
+  it('does not repeat the ID of a person without a name', async () => {
+    const page = await openUser({ user: { displayName: null } });
+
+    await page.choose(locked());
+
+    expect(page.confirm$.mock.calls[0][0]).toMatchObject({
+      header: `Lock ${DEALS}?`,
+      message: "They can't use the account at all until you unlock it.",
+    });
+  });
+
   describe('warns in every question', () => {
     it.each([
       ['another admin', { admin: true }, 'This person is a server admin.'],
@@ -653,26 +694,8 @@ describe('UserPage', () => {
     ])('about %s', async (_case, user, warning) => {
       const page = await openUser({ user });
 
-      for (const control of [
-        suspended(),
-        locked(),
-        devices()[0],
-        signOutAll()!,
-      ]) {
-        await page.choose(control);
-      }
-      await page.choose(deactivateRow());
-      await page.choose(resetRow());
+      const messages = await askEverything(page);
 
-      const [, dialog] = page.openDialog.mock.calls[0] as [
-        unknown,
-        { inputs: { question: { message: string } } },
-      ];
-      const messages = [
-        ...page.confirm$.mock.calls.map(([{ message }]) => message),
-        page.prompt$.mock.calls[0][0].message,
-        dialog.inputs.question.message,
-      ];
       expect(messages).toHaveLength(6);
       for (const message of messages) expect(message).toContain(warning);
     });
@@ -817,7 +840,7 @@ describe('UserPage', () => {
     deactivation$.error(new Error('x'));
 
     expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
-      "Couldn't deactivate the account.",
+      "About @deals:one.example: Couldn't deactivate the account.",
       { variant: 'danger', duration: 0 },
     );
     expect(page.store.list.items()).toHaveLength(2);

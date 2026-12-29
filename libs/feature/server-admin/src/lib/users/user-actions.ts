@@ -56,6 +56,7 @@ export class UserActions {
     const change = { locked };
     this.action.run({
       operation: 'change a lock',
+      subject: user.userId,
       confirm$: (left$) =>
         this.alert.confirm$({
           ...accountQuestion(text, locked ? 'lock' : 'unlock', user),
@@ -93,6 +94,7 @@ export class UserActions {
     const text = this.translate();
     this.action.run({
       operation: 'reset a password',
+      subject: user.userId,
       confirm$: (left$) =>
         this.askNewPassword$(
           accountQuestion(text, 'resetPassword', user),
@@ -121,12 +123,11 @@ export class UserActions {
     const change = { deactivated: true };
     this.action.run({
       operation: 'deactivate an account',
+      subject: user.userId,
       confirm$: (left$) =>
         this.alert
           .prompt$({
-            ...accountQuestion(text, 'deactivate', user, {
-              userId: user.userId,
-            }),
+            ...accountQuestion(text, 'deactivate', user),
             inputLabel: text('serverAdmin.user.userId'),
             variant: 'danger',
             closeWhen: left$,
@@ -148,6 +149,7 @@ export class UserActions {
   ): void {
     this.action.run({
       operation: "sign out a user's devices",
+      subject: user.userId,
       confirm$: (left$) =>
         this.alert.confirm$({ ...question, closeWhen: left$ }),
       request: () =>

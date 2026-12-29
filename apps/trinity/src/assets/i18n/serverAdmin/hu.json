@@ -16,7 +16,9 @@
     "unreachable": "Nem sikerült ellenőrizni"
   },
   "reloadFailed": "A módosítás megtörtént, de ezt az oldalt nem sikerült frissíteni.",
+  "failureAbout": "{subject}: {failure}",
   "question": {
+    "userId": "A felhasználói azonosítója: {userId}",
     "suspend": {
       "title": "Felfüggeszted {name} fiókját?",
       "message": "Olvashat üzeneteket, de nem küldhet.",

@@ -19,15 +19,26 @@ type QuestionName =
   | 'resetPassword'
   | 'deactivate';
 
-/** Words a question, with a warning for the account of another admin or of a bridge. */
+/**
+ * Words a question, with a warning for the account of another admin or of a bridge. It gives the
+ * user ID too, because people choose their names and may choose someone else's.
+ */
 export function accountQuestion(
   text: MatrixRequestFailureTranslate,
   question: QuestionName,
   user: AdminUser,
   params: Readonly<Record<string, string>> = {},
 ): AccountQuestion {
-  const words = { ...params, name: user.displayName ?? user.userId };
+  const words = {
+    ...params,
+    name: user.displayName ?? user.userId,
+    userId: user.userId,
+  };
   const paragraphs = [text(`serverAdmin.question.${question}.message`, words)];
+  // The question to deactivate asks for the ID itself.
+  if (user.displayName !== null && question !== 'deactivate') {
+    paragraphs.unshift(text('serverAdmin.question.userId', words));
+  }
   if (user.admin) paragraphs.push(text('serverAdmin.warning.admin'));
   if (user.bridgeId !== null) {
     paragraphs.push(text('serverAdmin.warning.bridge'));

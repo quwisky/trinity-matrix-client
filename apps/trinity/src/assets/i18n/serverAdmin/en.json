@@ -16,7 +16,9 @@
     "unreachable": "Couldn't check"
   },
   "reloadFailed": "The change was made, but this page couldn't be refreshed.",
+  "failureAbout": "About {subject}: {failure}",
   "question": {
+    "userId": "Their user ID: {userId}",
     "suspend": {
       "title": "Suspend {name}?",
       "message": "They can read messages but not send any.",

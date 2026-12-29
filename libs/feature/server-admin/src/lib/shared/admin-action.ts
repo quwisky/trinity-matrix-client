@@ -53,6 +53,11 @@ export class AdminAction {
   run<T>(options: {
     /** Names the action in a diagnostic, so without any ID. */
     readonly operation: string;
+    /**
+     * Who or what it is done to, such as a user's ID or a room's name. Only for the text shown
+     * once the page was left; never for a diagnostic. Null when unknown.
+     */
+    readonly subject: string | null;
     /** Null or false declines. Give a dialog `left$` as its `closeWhen`. */
     readonly confirm$: (
       left$: Observable<void>,
@@ -88,7 +93,7 @@ export class AdminAction {
       )
       .subscribe({
         error: (error: unknown) => {
-          const { operation, fallback } = options;
+          const { operation, subject, fallback } = options;
           const handling = matrixRequestErrorHandling(
             operation,
             this.translate(),
@@ -96,17 +101,24 @@ export class AdminAction {
           );
           handling.reportError(error);
           const reason = options.reason?.(error) ?? handling.formatError(error);
-          if (isLeft()) this.showFailureAfterLeaving(fallback, reason);
+          if (isLeft()) this.showFailureAfterLeaving(subject, fallback, reason);
           else visit.error.set(reason);
         },
       });
   }
 
   /** A shared reason, such as a timeout, does not say what failed. Stays until it is closed. */
-  private showFailureAfterLeaving(fallback: string, reason: string): void {
-    this.toast.show(reason === fallback ? reason : `${fallback} ${reason}`, {
-      variant: 'danger',
-      duration: 0,
-    });
+  private showFailureAfterLeaving(
+    subject: string | null,
+    fallback: string,
+    reason: string,
+  ): void {
+    const failure = reason === fallback ? reason : `${fallback} ${reason}`;
+    this.toast.show(
+      subject === null
+        ? failure
+        : this.translate()('serverAdmin.failureAbout', { subject, failure }),
+      { variant: 'danger', duration: 0 },
+    );
   }
 }

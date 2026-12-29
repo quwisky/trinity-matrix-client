@@ -136,9 +136,11 @@ export class ReportPage {
 
   protected dismiss(): void {
     const { accountId, kind, id } = this.state.address()!;
+    const view = this.state.view();
     const text = this.translate();
     this.action.run({
       operation: 'dismiss a server report',
+      subject: view.kind === 'loaded' ? view.report.personId : null,
       confirm$: (left$) =>
         this.alert.confirm$({
           closeWhen: left$,

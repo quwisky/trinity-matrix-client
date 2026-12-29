@@ -32,6 +32,7 @@ export class SuspendAction {
     const text = this.translate();
     this.action.run({
       operation: 'change a suspension',
+      subject: user.userId,
       confirm$: (left$) =>
         this.alert.confirm$({
           ...accountQuestion(

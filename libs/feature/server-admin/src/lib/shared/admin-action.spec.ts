@@ -37,9 +37,13 @@ function setup() {
     address.set('13');
     TestBed.tick();
   };
-  const run = (reason?: (error: unknown) => string | null) =>
+  const run = (
+    reason?: (error: unknown) => string | null,
+    subject: string | null = null,
+  ) =>
     action.run({
       operation: 'do something',
+      subject,
       confirm$: (left$) =>
         new Observable<string | null>((subscriber) => {
           asked();
@@ -95,6 +99,7 @@ describe('AdminAction', () => {
 
       action.run({
         operation: 'do something',
+        subject: null,
         confirm$: () => of(declined),
         request,
         done,
@@ -150,7 +155,7 @@ describe('AdminAction', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { action, answer$, response$, run } = setup();
 
-    run(() => null);
+    run(() => null, '@deals:one.example');
     answer$.next('yes');
     response$.error(Object.assign(new Error('x'), { name: 'TimeoutError' }));
 
@@ -244,6 +249,24 @@ describe('AdminAction', () => {
       context.response$.error(new Error('x'));
 
       expect(context.showToast.mock.calls[0][0]).toBe("Couldn't do that.");
+    });
+
+    it('says whom it failed for, in the toast alone', () => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const context = setup();
+      context.run(() => 'The server refused.', '@deals:one.example');
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.error(new Error('x'));
+
+      expect(context.showToast.mock.calls[0][0]).toBe(
+        "About @deals:one.example: Couldn't do that. The server refused.",
+      );
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('@deals');
     });
 
     it('stops reloading what the page showed', () => {

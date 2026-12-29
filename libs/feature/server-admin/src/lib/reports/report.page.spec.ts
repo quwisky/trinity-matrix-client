@@ -485,7 +485,7 @@ describe('ReportPage', () => {
       await page.settle();
 
       expect(page.confirm$.mock.calls[0][0].message).toBe(
-        `They can read messages but not send any.\n\n${warning}`,
+        `Their user ID: ${DEALS}\n\nThey can read messages but not send any.\n\n${warning}`,
       );
     });
 
@@ -669,6 +669,25 @@ describe('ReportPage', () => {
 
       expect(page.up).not.toHaveBeenCalled();
       expect(page.store.messages.items()).toEqual([]);
+    });
+
+    it.each([
+      ['suspend', () => suspended()!, "Couldn't change the suspension."],
+      ['dismiss', dismissRow, "Couldn't dismiss the report."],
+    ])('says whom it failed to %s for', async (_case, control, failure) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openReport();
+      const response$ = new Subject<void>();
+      page.setSuspended.mockReturnValueOnce(response$);
+      page.dismiss.mockReturnValueOnce(response$);
+      control().click();
+
+      await page.moveToBobsReport();
+      response$.error(new Error('x'));
+
+      expect(page.showToast.mock.calls[0][0]).toBe(
+        `About ${DEALS}: ${failure}`,
+      );
     });
 
     it('leaves the error behind', async () => {
