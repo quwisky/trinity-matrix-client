@@ -275,6 +275,19 @@ describe('RoomPage', () => {
 
       expect(page.itemTitle()).toBe('Free coins 4 u');
     });
+
+    it('the room after trying again, without losing focus', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openRoom({ answer: failing(new Error('x')) });
+      const tryAgain = screen.getByRole('button', { name: 'Try again' });
+      tryAgain.focus();
+
+      page.loadRoom.mockReturnValue(of(page.shown));
+      await page.choose(tryAgain);
+
+      expect(membersRow()).toBeVisible();
+      expect(screen.getByTestId('server-admin-room-page')).toHaveFocus();
+    });
   });
 
   it('leads to the members, with how many there are here and in all', async () => {
@@ -738,6 +751,25 @@ describe('RoomPage', () => {
       expect(page.listed()).toEqual([LOUNGE]);
       expect(page.messageReports).toHaveBeenCalledTimes(2);
     });
+
+    it.each([
+      ['is gone', new ServerAdminError('not-found')],
+      ['cannot be read', new ConnectionError('x')],
+    ])(
+      'keeps focus on the page when the room %s after a lost answer',
+      async (_case, error) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openRoom();
+        page.startDeletion.mockReturnValue(failing(new ConnectionError('x')));
+        page.loadRoom.mockReturnValue(failing(error));
+        deleteRow()!.focus();
+
+        await page.confirmDeletion();
+
+        expect(deleteRow()).toBeNull();
+        expect(screen.getByTestId('server-admin-room-page')).toHaveFocus();
+      },
+    );
 
     it('is a plain failure when the server refuses', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
