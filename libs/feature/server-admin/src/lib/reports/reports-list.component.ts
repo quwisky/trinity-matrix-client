@@ -19,6 +19,7 @@ import type { ReportKind } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { initialOf } from '@trinity/util/matrix';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { ReportsStore, isUnsupported } from './reports-store';
 
 /** What a row shows of a report of either kind. */
@@ -40,6 +41,7 @@ interface ReportRow {
   imports: [
     AvatarComponent,
     EmptyStateComponent,
+    KeepListFocusDirective,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
@@ -94,12 +96,6 @@ export class ReportsListComponent {
   /** Whether the report was just left, and so takes focus. */
   protected isReturnedFrom(row: ReportRow): boolean {
     return this.nav.returnedFrom() === `reports/${this.kind()}/${row.id}`;
-  }
-
-  /** The button that was pressed goes, so focus moves to what replaces it. */
-  protected tryAgain(panel: HTMLElement): void {
-    this.list().reload();
-    panel.focus();
   }
 
   protected age(row: ReportRow): string {

@@ -242,6 +242,75 @@ describe('ReportsListComponent', () => {
     expect(messages.load).toHaveBeenLastCalledWith(ALICE, '1');
   });
 
+  describe('focus', () => {
+    const press = (name: string) => {
+      const button = screen.getByRole('button', { name });
+      button.focus();
+      button.click();
+    };
+
+    it('moves to the list and then its first row after Try again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { messages, fail, answer, fixture } = await renderList();
+      await fail(messages.requests[0], new Error('x'));
+
+      press('Try again');
+      await fixture.whenStable();
+      expect(screen.getByRole('tabpanel')).toHaveFocus();
+      await answer(messages.requests[1], [
+        messageReport(12),
+        messageReport(11),
+      ]);
+
+      expect(rows()[0]).toHaveFocus();
+    });
+
+    it('moves to the first new row when the last page takes Load more away', async () => {
+      const { messages, answer } = await renderList();
+      await answer(messages.requests[0], [messageReport(12)], '1');
+
+      press('Load more');
+      await answer(messages.requests[1], [
+        messageReport(11),
+        messageReport(10),
+      ]);
+
+      expect(rows()[1]).toHaveFocus();
+    });
+
+    it('moves to the last row when the last page brought nothing new', async () => {
+      const { messages, answer } = await renderList();
+      await answer(messages.requests[0], [messageReport(12)], '1');
+
+      press('Load more');
+      await answer(messages.requests[1], [messageReport(12)]);
+
+      expect(rows()[0]).toHaveFocus();
+    });
+
+    it('stays on Load more while there are more pages', async () => {
+      const { messages, answer } = await renderList();
+      await answer(messages.requests[0], [messageReport(12)], '1');
+
+      press('Load more');
+      await answer(messages.requests[1], [messageReport(11)], '2');
+
+      expect(screen.getByRole('button', { name: 'Load more' })).toHaveFocus();
+    });
+
+    it('stays where the user moved it while the list was loading', async () => {
+      const { messages, answer } = await renderList();
+      await answer(messages.requests[0], [messageReport(12)], '1');
+      press('Load more');
+
+      const tab = screen.getByRole('tab', { name: 'Messages' });
+      tab.focus();
+      await answer(messages.requests[1], [messageReport(11)]);
+
+      expect(tab).toHaveFocus();
+    });
+  });
+
   it('starts over for another account and drops the old answer', async () => {
     const { messages, people, accountId, answer, fixture } = await renderList();
     await answer(messages.requests[0], [messageReport(12)], '1');
