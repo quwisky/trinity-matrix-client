@@ -172,6 +172,9 @@ export class WorkspaceRoutedSurfaceAdapter {
     if (segments[0] === 'settings') {
       return { kind: 'settings', section: segments[1] ?? null };
     }
+    if (segments[0] === 'admin') {
+      return { kind: 'server-admin', section: segments[1] ?? null };
+    }
     if (segments[0] !== 'encryption') return null;
     const flow = segments[1];
     return flow === 'setup' || flow === 'unlock' || flow === 'verify'

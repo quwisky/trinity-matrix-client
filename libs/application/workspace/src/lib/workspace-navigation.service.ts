@@ -446,7 +446,9 @@ export class WorkspaceNavigationService {
         this.projectionsActive &&
         sameWorkspaceDestination(this.view(), resolved.destination);
       const eventId =
-        intent.kind === 'notification' || intent.kind === 'restoration'
+        intent.kind === 'notification' ||
+        intent.kind === 'restoration' ||
+        intent.kind === 'room'
           ? normalizeEventId(intent.eventId)
           : null;
       const currentEventId = this.eventTarget()?.eventId ?? null;

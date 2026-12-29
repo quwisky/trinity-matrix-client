@@ -87,6 +87,18 @@ describe('Workspace routed-surface composition adapter', () => {
     ).toBe(false);
   });
 
+  it.each([
+    ['/admin', null],
+    ['/admin/users/QGE6aHM?account=x', 'users'],
+  ])('recognises %s as server administration', (url, section) => {
+    const back = build(url);
+
+    expect(back.activeSurface()).toEqual({
+      layer: 'application',
+      surface: { kind: 'server-admin', section },
+    });
+  });
+
   it('pops a Settings section entered from the narrow directory', async () => {
     const back = build('/settings');
     router.url = '/settings/appearance';

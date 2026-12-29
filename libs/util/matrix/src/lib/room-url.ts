@@ -14,7 +14,7 @@
  * - `:` in the FIRST segment of a relative URL parses as a scheme.
  *
  * Base64url (`A-Z a-z 0-9 - _`) contains none of these, so both SPA fallbacks work untouched.
- * The cost is an opaque URL, confined to these two functions and the route that calls them.
+ * The cost is an opaque URL, confined to these functions and the routes that call them.
  */
 
 /** The exact character set {@link encodeRoomSegment} can emit. Nothing here needs escaping. */
@@ -58,6 +58,20 @@ export function encodeRoomSegment(roomIdOrAlias: string): string {
  * well-formed id no server knows, and fails at lookup instead.
  */
 export function decodeRoomSegment(segment: string): string | null {
+  const decoded = decodeSegment(segment);
+  return decoded !== null &&
+    ROOM_SIGILS.some((sigil) => decoded.startsWith(sigil))
+    ? decoded
+    : null;
+}
+
+/** The user ID a segment from {@link encodeRoomSegment} holds, or `null` for anything else. */
+export function decodeUserSegment(segment: string): string | null {
+  const decoded = decodeSegment(segment);
+  return decoded?.startsWith('@') ? decoded : null;
+}
+
+function decodeSegment(segment: string): string | null {
   if (!SEGMENT_PATTERN.test(segment)) {
     return null;
   }
@@ -66,19 +80,14 @@ export function decodeRoomSegment(segment: string): string | null {
   const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
   const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
 
-  let decoded: string;
   try {
     const binary = atob(padded);
     const bytes = Uint8Array.from(binary, (character) =>
       character.charCodeAt(0),
     );
-    decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
     // Not valid base64, or not UTF-8: it did not come from `encodeRoomSegment`.
     return null;
   }
-
-  return ROOM_SIGILS.some((sigil) => decoded.startsWith(sigil))
-    ? decoded
-    : null;
 }
