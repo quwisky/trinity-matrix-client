@@ -69,6 +69,114 @@ describe('ServerAdminRoomsService', () => {
     });
   });
 
+  it.each(['#lounge', '#Lounge:hs', '#lounge:h'])(
+    'finds a room by its address, typed as %s',
+    async (search) => {
+      const { rooms, get } = setup({
+        rooms: [
+          RAW_ROOM,
+          { ...RAW_ROOM, room_id: '!b:hs', canonical_alias: '#sunlounge:hs' },
+          { ...RAW_ROOM, room_id: '!c:hs', canonical_alias: null },
+        ],
+      });
+
+      const { items } = await firstValueFrom(
+        rooms.rooms(ME, { search, from: null }),
+      );
+
+      expect(items.map(({ roomId }) => roomId)).toEqual([ROOM]);
+      expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/rooms', {
+        limit: 50,
+        search_term: search.slice(1).split(':')[0],
+      });
+    },
+  );
+
+  it("doesn't answer another server's address with a room of the same name", async () => {
+    const { rooms } = setup({ rooms: [RAW_ROOM] });
+
+    expect(
+      await firstValueFrom(
+        rooms.rooms(ME, { search: '#lounge:elsewhere', from: null }),
+      ),
+    ).toEqual({ items: [], next: null });
+  });
+
+  it('finds a name that begins as an address does', async () => {
+    const { rooms } = setup({
+      rooms: [{ ...RAW_ROOM, name: '#General: chat' }],
+    });
+
+    const { items } = await firstValueFrom(
+      rooms.rooms(ME, { search: '#general: chat', from: null }),
+    );
+
+    expect(items).toHaveLength(1);
+  });
+
+  it('goes on to the next page while none of the rooms has the address', async () => {
+    const { rooms, get } = setup();
+    get
+      .mockReturnValueOnce(
+        of({
+          rooms: [{ ...RAW_ROOM, canonical_alias: null }],
+          next_batch: 50,
+        }),
+      )
+      .mockReturnValueOnce(of({ rooms: [RAW_ROOM], next_batch: 100 }));
+
+    const page = await firstValueFrom(
+      rooms.rooms(ME, { search: '#lounge:hs', from: null }),
+    );
+
+    expect(page.items.map(({ roomId }) => roomId)).toEqual([ROOM]);
+    expect(page.next).toBe('100');
+    expect(get).toHaveBeenLastCalledWith(ME, '/v1/rooms', {
+      limit: 50,
+      search_term: 'lounge',
+      from: '50',
+    });
+  });
+
+  it('asks for the room itself when the list is not searched by ID', async () => {
+    const { rooms, get } = setup();
+    get.mockImplementation((_account, path) =>
+      of(path === '/v1/rooms' ? { rooms: [] } : RAW_ROOM),
+    );
+
+    const { items } = await firstValueFrom(
+      rooms.rooms(ME, { search: ROOM, from: null }),
+    );
+
+    expect(items.map(({ roomId }) => roomId)).toEqual([ROOM]);
+    expect(get).toHaveBeenLastCalledWith(ME, `/v1/rooms/${ROOM_PATH}`);
+  });
+
+  it('finds nothing by an ID the server does not know', async () => {
+    const { rooms, get } = setup();
+    get.mockImplementation((_account, path) =>
+      path === '/v1/rooms'
+        ? of({ rooms: [] })
+        : failing(new ServerAdminError('not-found')),
+    );
+
+    expect(
+      await firstValueFrom(rooms.rooms(ME, { search: '!a:hs', from: null })),
+    ).toEqual({ items: [], next: null });
+  });
+
+  it('fails when the room with the ID cannot be asked for', async () => {
+    const error = new ConnectionError('fetch failed');
+    const { rooms, get } = setup();
+    get.mockImplementation((_account, path) =>
+      path === '/v1/rooms' ? of({ rooms: [] }) : failing(error),
+    );
+
+    await expect(
+      firstValueFrom(rooms.rooms(ME, { search: ROOM, from: null })),
+    ).rejects.toBe(error);
+  });
+
   it('takes a name nobody can see as none', async () => {
     const { rooms } = setup({
       rooms: [{ ...RAW_ROOM, name: ' \u200b\u3164' }],

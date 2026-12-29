@@ -11,6 +11,7 @@ import {
   map,
   of,
   startWith,
+  switchMap,
   take,
   throwError,
 } from 'rxjs';
@@ -83,6 +84,7 @@ export class ServerAdminRoomsService {
     query: { search: string; from: string | null },
   ): Observable<AdminPage<AdminRoomSummary>> {
     const { search, from } = query;
+    const alias = aliasLocalpart(search);
     return this.requests
       .get<RawNextPage & { readonly rooms: readonly RawRoom[] }>(
         accountId,
@@ -90,15 +92,25 @@ export class ServerAdminRoomsService {
         {
           limit: PAGE_SIZE,
           // The server refuses an empty search.
-          ...(search && { search_term: search }),
+          ...(search && { search_term: alias ?? search }),
           ...(from !== null && { from }),
         },
       )
       .pipe(
-        map((page) => ({
-          items: page.rooms.map(toSummary),
-          next: nextPage(page),
-        })),
+        switchMap((page) => {
+          const found = page.rooms.map(toSummary);
+          const items =
+            alias === null
+              ? found
+              : found.filter((room) => isCalled(room, search));
+          const next = nextPage(page);
+          if (found.length && !items.length && next !== null) {
+            return this.rooms(accountId, { search, from: next });
+          }
+          return !found.length && search.startsWith('!')
+            ? this.roomWithId(accountId, search)
+            : of({ items, next });
+        }),
       );
   }
 
@@ -231,6 +243,21 @@ export class ServerAdminRoomsService {
       );
   }
 
+  /** Tuwunel's list is not searched by ID. */
+  private roomWithId(
+    accountId: string,
+    roomId: string,
+  ): Observable<AdminPage<AdminRoomSummary>> {
+    return this.requests.get<RawRoom>(accountId, roomPath(roomId)).pipe(
+      map((raw) => ({ items: [toSummary(raw)], next: null })),
+      catchError((error: unknown) =>
+        error instanceof ServerAdminError && error.failure === 'not-found'
+          ? of({ items: [], next: null })
+          : throwError(() => error),
+      ),
+    );
+  }
+
   private blocked(
     accountId: string,
     roomId: string,
@@ -247,6 +274,20 @@ export class ServerAdminRoomsService {
         ),
       );
   }
+}
+
+/**
+ * The part of an address between `#` and `:`, also of one typed in part; null for other text.
+ * Synapse compares only that part, so it finds nothing by a whole address.
+ */
+function aliasLocalpart(search: string): string | null {
+  return /^#([^:]+)/.exec(search)?.[1] ?? null;
+}
+
+function isCalled({ name, alias }: AdminRoomSummary, search: string): boolean {
+  return [name, alias].some((text) =>
+    text?.toLowerCase().includes(search.toLowerCase()),
+  );
 }
 
 function roomPath(roomId: string): string {
