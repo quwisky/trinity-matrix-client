@@ -68,6 +68,12 @@ describe('ServerAdminUsersService', () => {
     });
   });
 
+  it('has no creation time for a user whose server sends zero', async () => {
+    const { users } = setup({ ...RAW_USER, creation_ts: 0 });
+
+    expect((await firstValueFrom(users.user(ME, DEALS))).createdAt).toBeNull();
+  });
+
   it('suspends a user', async () => {
     const { users, send } = setup();
 

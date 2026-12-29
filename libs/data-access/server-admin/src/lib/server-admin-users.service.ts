@@ -235,7 +235,8 @@ function toUser(raw: RawUser): AdminUser {
   return {
     ...toSummary(raw),
     suspended: raw.suspended ?? null,
-    createdAt: raw.creation_ts == null ? null : raw.creation_ts * 1000,
+    // Some servers send 0 for a time they never stored.
+    createdAt: raw.creation_ts ? raw.creation_ts * 1000 : null,
     bridgeId: raw.appservice_id || null,
   };
 }
