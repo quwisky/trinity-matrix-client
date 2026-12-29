@@ -1,4 +1,4 @@
-import { Component, type OnDestroy } from '@angular/core';
+import { Component, signal, type OnDestroy } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   Router,
@@ -13,6 +13,9 @@ import {
   pushAccountGuard,
   workspaceBrowserBackGuard,
 } from '@trinity/application/runtime';
+import { loadServerAdminRoutes } from '@trinity/feature/server-admin';
+import { FeatureFlagsService } from '@trinity/platform-native';
+import { MockProvider } from 'ng-mocks';
 import { describe, expect, it } from 'vitest';
 
 import { routes } from './app.routes';
@@ -25,8 +28,8 @@ class BlankComponent {}
  * The real table with its lazy loaders and guards stripped. What is under test is the
  * PATH structure — whether an unknown URL matches anything at all — and resolving the
  * real `loadComponent` chunks would drag every feature lib (and its SDK dependencies)
- * into this run. Paths, MATCHERS, redirects and `pathMatch` are copied verbatim, so deleting
- * the wildcard from app.routes.ts still fails these tests.
+ * into this run. Paths, MATCHERS, `canMatch`, redirects and `pathMatch` are copied verbatim, so
+ * deleting the wildcard from app.routes.ts still fails these tests.
  *
  * The matcher branch is not optional: `/rooms` is matched by a function rather than a path (one
  * Route object for both `/rooms` and `/rooms/<segment>`, so the page instance is reused across
@@ -37,7 +40,11 @@ const pathTable: Routes = routes.map((route) =>
   route.redirectTo === undefined
     ? route.matcher
       ? { matcher: route.matcher, component: BlankComponent }
-      : { path: route.path, component: BlankComponent }
+      : {
+          path: route.path,
+          component: BlankComponent,
+          ...(route.canMatch ? { canMatch: route.canMatch } : {}),
+        }
     : {
         path: route.path,
         redirectTo: route.redirectTo,
@@ -45,8 +52,22 @@ const pathTable: Routes = routes.map((route) =>
       },
 );
 
-async function navigate(url: string): Promise<Router> {
-  TestBed.configureTestingModule({ providers: [provideRouter(pathTable)] });
+/** The paths of a lazy table, without its pages. */
+function withBlankPages(table: Routes): Routes {
+  return table.map(({ path, children }) => ({
+    path,
+    component: BlankComponent,
+    ...(children ? { children: withBlankPages(children) } : {}),
+  }));
+}
+
+async function navigate(url: string, serverAdmin = false): Promise<Router> {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter(pathTable),
+      MockProvider(FeatureFlagsService, { serverAdmin: signal(serverAdmin) }),
+    ],
+  });
   const router = TestBed.inject(Router);
   await router.navigateByUrl(url);
   return router;
@@ -79,6 +100,18 @@ describe('app routes', () => {
 
     expect(router.url).toBe('/login');
   });
+
+  it.each([
+    [false, '/rooms'],
+    [true, '/admin'],
+  ])(
+    'with server administration %s, /admin ends at %s',
+    async (serverAdmin, expected) => {
+      const router = await navigate('/admin', serverAdmin);
+
+      expect(router.url).toBe(expected);
+    },
+  );
 
   // Route order is load-bearing: the router takes the first match, so a wildcard placed
   // above the real routes would swallow all of them.
@@ -158,9 +191,8 @@ describe('app route guards', () => {
 
   // A device the new-device check holds must not reach Rooms or Settings, and Back must
   // never wait on that check: it runs after sign-in and after the Back guard.
-  it('runs the new-device check after sign-in and Back on Rooms and Settings', () => {
+  it('runs the new-device check after sign-in and Back on every page it holds', () => {
     const rooms = routes.find((route) => route.matcher);
-    const settings = routes.find((route) => route.path === 'settings');
 
     expect(rooms?.canActivate).toEqual([
       authGuard,
@@ -168,12 +200,45 @@ describe('app route guards', () => {
       pushAccountGuard,
       deviceConfirmationGuard,
     ]);
-    expect(settings?.canActivate).toEqual([authGuard]);
-    expect(settings?.canActivateChild).toEqual([
-      workspaceBrowserBackGuard,
-      deviceConfirmationGuard,
-    ]);
+    for (const path of ['settings', 'admin']) {
+      const area = routes.find((route) => route.path === path);
+      expect(area?.canActivate, path).toEqual([authGuard]);
+      expect(area?.canActivateChild, path).toEqual([
+        workspaceBrowserBackGuard,
+        deviceConfirmationGuard,
+      ]);
+    }
   });
+
+  // `canActivateChild` skips the route that names it, so `/admin` itself is held only
+  // because the area's page is a child route of it.
+  it.each(['/admin', '/admin/reports'])(
+    'holds %s on the new-device check from its first opening',
+    async (url) => {
+      const admin = routes.find((route) => route.path === 'admin');
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { path: 'encryption/confirm', component: BlankComponent },
+            {
+              path: 'admin',
+              canActivateChild: admin!.canActivateChild!.map(
+                (guard) => () =>
+                  guard !== deviceConfirmationGuard ||
+                  TestBed.inject(Router).createUrlTree(['/encryption/confirm']),
+              ),
+              children: withBlankPages(await loadServerAdminRoutes()),
+            },
+          ]),
+        ],
+      });
+      const router = TestBed.inject(Router);
+
+      await router.navigateByUrl(url);
+
+      expect(router.url).toBe('/encryption/confirm');
+    },
+  );
 
   it('never holds sign-in or the encryption pages on the new-device check', () => {
     const held = routes
@@ -185,7 +250,7 @@ describe('app route guards', () => {
       )
       .map((route) => route.path ?? 'rooms');
 
-    expect(held).toEqual(['rooms', 'settings']);
+    expect(held).toEqual(['rooms', 'settings', 'admin']);
   });
 
   /**

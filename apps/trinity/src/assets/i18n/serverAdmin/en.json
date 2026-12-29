@@ -1,0 +1,16 @@
+{
+  "title": "Server admin",
+  "changeAccount": "Change account",
+  "backTo": "Back to {section}",
+  "backToSettings": "Back to server settings",
+  "sections": {
+    "reports": "Reports"
+  },
+  "state": {
+    "checking": "Checking…",
+    "not-admin": "Not an admin on this server",
+    "separate-sign-in": "Admin access needs a separate sign-in that Trinity doesn't support yet",
+    "unavailable": "This server's admin interface isn't available from here",
+    "unreachable": "Couldn't check"
+  }
+}

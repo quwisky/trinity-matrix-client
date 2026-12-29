@@ -1,0 +1,16 @@
+{
+  "title": "Kiszolgáló adminisztrálása",
+  "changeAccount": "Fiókváltás",
+  "backTo": "Vissza ide: {section}",
+  "backToSettings": "Vissza a kiszolgáló beállításaihoz",
+  "sections": {
+    "reports": "Bejelentések"
+  },
+  "state": {
+    "checking": "Ellenőrzés…",
+    "not-admin": "Nem vagy adminisztrátor ezen a kiszolgálón",
+    "separate-sign-in": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity még nem támogat",
+    "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",
+    "unreachable": "Nem sikerült ellenőrizni"
+  }
+}

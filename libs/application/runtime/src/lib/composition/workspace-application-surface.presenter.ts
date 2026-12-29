@@ -164,6 +164,11 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
         detents: ['medium', 'large'],
       });
     }
+    if (surface.kind === 'server-admin' && this.isShowingAdminOf(surface)) {
+      // Settings was opened from the area itself: closing it is all that is left to do.
+      this.closeDialogs();
+      return of({ kind: 'presented', surface });
+    }
     if (surface.kind === 'server-admin' || surface.flow === 'setup') {
       return this.navigate(request);
     }
@@ -313,6 +318,18 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
         kind: accepted ? ('presented' as const) : ('unavailable' as const),
         surface: request.surface,
       })),
+    );
+  }
+
+  private isShowingAdminOf({
+    accountId,
+    section,
+  }: Extract<WorkspaceApplicationSurface, { kind: 'server-admin' }>): boolean {
+    const address = this.router.parseUrl(this.router.url);
+    return (
+      section === null &&
+      address.root.children['primary']?.segments[0]?.path === 'admin' &&
+      address.queryParamMap.get('account') === accountId
     );
   }
 

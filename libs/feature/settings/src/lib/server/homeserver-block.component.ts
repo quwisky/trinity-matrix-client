@@ -8,8 +8,11 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
+import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnBadge } from '@trinity/components/generic-content';
 import { TrnSettingsRowComponent } from '@trinity/components/overlay';
 import { HomeserverInfoService } from '@trinity/data-access/homeserver';
@@ -53,13 +56,20 @@ const ADMIN_STATE_KEYS: Record<ServerAdminState, string> = {
   templateUrl: './homeserver-block.component.html',
   host: { class: 'block' },
   providers: [provideTranslocoScope('settings')],
-  imports: [TranslocoDirective, TrnSettingsRowComponent, TrnBadge, TrnButton],
+  imports: [
+    TranslocoDirective,
+    TrnSettingsRowComponent,
+    TrnBadge,
+    TrnButton,
+    TrnIconComponent,
+  ],
 })
 export class HomeserverBlockComponent implements OnInit {
   private readonly homeservers = inject(HomeserverInfoService);
   private readonly identities = inject(AccountIdentitiesService);
   private readonly serverAdminAccess = inject(ServerAdminAccessService);
   private readonly accountTrust = inject(TrustAccountStatusService);
+  private readonly surfaces = inject(WorkspaceApplicationSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = settingsTranslator();
 
@@ -161,15 +171,28 @@ export class HomeserverBlockComponent implements OnInit {
     }).subscribe();
   }
 
-  /** Moves focus to `stateText` when the answer takes away the focused `button`. */
-  protected retryAdminCheck(button: HTMLElement, stateText: HTMLElement): void {
+  protected openServerAdmin(): void {
+    this.surfaces
+      .open({
+        surface: {
+          kind: 'server-admin',
+          section: null,
+          accountId: this.userId(),
+        },
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe();
+  }
+
+  /** Moves focus to `answer` when it takes away the focused `button`. */
+  protected retryAdminCheck(button: HTMLElement, answer: HTMLElement): void {
     runWithBusy(this.serverAdminAccess.refresh(this.userId()), {
       busy: this.retryingAdminCheck,
       error: this.error,
       destroyRef: this.destroyRef,
     }).subscribe(() => {
       const losesButton = this.adminAccess() !== 'unreachable';
-      if (losesButton && button.matches(':focus')) stateText.focus();
+      if (losesButton && button.matches(':focus')) answer.focus();
     });
   }
 }

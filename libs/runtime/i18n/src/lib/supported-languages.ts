@@ -21,6 +21,7 @@ export const I18N_SCOPES = [
   'composer',
   'roomSettings',
   'crypto',
+  'serverAdmin',
 ] as const;
 
 export type I18nScope = (typeof I18N_SCOPES)[number];

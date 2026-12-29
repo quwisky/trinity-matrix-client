@@ -90,14 +90,20 @@ describe('Workspace routed-surface composition adapter', () => {
   it.each([
     ['/admin', null],
     ['/admin/users/QGE6aHM?account=x', 'users'],
-  ])('recognises %s as server administration', (url, section) => {
-    const back = build(url);
+  ])(
+    'recognises %s as server administration, whose page dismisses itself',
+    (url, section) => {
+      const back = build(url);
 
-    expect(back.activeSurface()).toEqual({
-      layer: 'application',
-      surface: { kind: 'server-admin', section },
-    });
-  });
+      expect(
+        TestBed.inject(WorkspaceRoutedSurfaceAdapter).owns({
+          layer: 'application',
+          surface: { kind: 'server-admin', section },
+        }),
+      ).toBe(true);
+      expect(back.activeSurface()).toBeNull();
+    },
+  );
 
   it('pops a Settings section entered from the narrow directory', async () => {
     const back = build('/settings');

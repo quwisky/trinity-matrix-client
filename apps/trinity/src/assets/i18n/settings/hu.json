@@ -987,6 +987,7 @@
       "description": "Kezeld a bejelentéseket, a felhasználókat és a szobákat azokon a kiszolgálókon, amelyeknek adminisztrátora vagy.",
       "checking": "Ellenőrzés…",
       "admin": "Adminisztrátor vagy ezen a kiszolgálón",
+      "open": "Kiszolgáló adminisztrálásának megnyitása",
       "notAdmin": "Nem vagy adminisztrátor ezen a kiszolgálón",
       "separateSignIn": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity még nem támogat",
       "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",

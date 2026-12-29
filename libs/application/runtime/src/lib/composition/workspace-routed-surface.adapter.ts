@@ -67,7 +67,7 @@ export class WorkspaceRoutedSurfaceAdapter {
           error: (error: unknown) => subscriber.error(error),
         });
       const unregister = this.back.register({
-        surface: this.active,
+        surface: () => this.dismissibleSurface(),
         dismiss: (surface) => this.dismiss(surface),
       });
       return () => {
@@ -80,6 +80,15 @@ export class WorkspaceRoutedSurfaceAdapter {
         this.previousUrl = null;
       };
     });
+  }
+
+  /** Server administration's page registers its own Back, which knows its history. */
+  private dismissibleSurface(): WorkspaceSurface | null {
+    const active = this.active();
+    return active?.layer === 'application' &&
+      active.surface.kind === 'server-admin'
+      ? null
+      : active;
   }
 
   private dismiss(
