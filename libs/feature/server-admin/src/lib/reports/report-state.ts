@@ -1,14 +1,5 @@
-import {
-  DestroyRef,
-  Injectable,
-  computed,
-  effect,
-  inject,
-  linkedSignal,
-  signal,
-  untracked,
-} from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { Injectable, computed, inject, linkedSignal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { serverNameOfUserId } from '@trinity/data-access/room-administration';
 import {
@@ -20,16 +11,9 @@ import {
   type ReportedContent,
 } from '@trinity/data-access/server-admin';
 import { reportMatrixRequestFailure } from '@trinity/util/matrix';
-import {
-  Observable,
-  Subscription,
-  catchError,
-  map,
-  of,
-  switchMap,
-  tap,
-} from 'rxjs';
+import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import { AddressedItem, type ItemView } from '../shared/addressed-item';
 import {
   isNotFound,
   loadFailureReporter,
@@ -61,14 +45,12 @@ export interface ShownReport {
   } | null;
 }
 
-type Answer =
-  | { readonly kind: 'loaded'; readonly report: ShownReport }
-  | { readonly kind: 'not-found' }
-  | { readonly kind: 'failed'; readonly text: string };
-
 type View =
-  | Exclude<Answer, { readonly kind: 'not-found' }>
-  | { readonly kind: 'loading' | 'dismissed' };
+  | Exclude<
+      ItemView<{ readonly report: ShownReport }>,
+      { readonly kind: 'not-found' }
+    >
+  | { readonly kind: 'dismissed' };
 
 /** The report the address names and the reported person's account. Provided by ReportPage. */
 @Injectable()
@@ -77,16 +59,11 @@ export class ReportState {
   private readonly users = inject(ServerAdminUsersService);
   private readonly store = inject(ReportsStore);
   private readonly nav = inject(ServerAdminNavigation);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly translate = serverAdminTranslator();
   private readonly reportFailure = loadFailureReporter();
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, {
     requireSync: true,
   });
-
-  /** Null until the first answer. */
-  private readonly answer = signal<Answer | null>(null);
-  private request = Subscription.EMPTY;
 
   readonly address = computed<ReportAddress | null>(
     () => {
@@ -115,13 +92,21 @@ export class ReportState {
     source: this.address,
     computation: () => null,
   });
-  readonly loading = signal(false);
+  private readonly item = new AddressedItem<
+    ReportAddress,
+    { readonly report: ShownReport }
+  >({
+    address: this.address,
+    read: (address) => this.read(address),
+    operation: 'load a server report',
+    fallbackKey: 'serverAdmin.report.loadFailed',
+  });
+  readonly loading = this.item.loading;
   readonly view = computed<View>(() => {
-    const answer = this.answer();
-    if (answer === null) return { kind: 'loading' };
-    if (answer.kind !== 'not-found') return answer;
+    const view = this.item.view();
+    if (view.kind !== 'not-found') return view;
     const listed = this.purgedReport();
-    if (listed) return { kind: 'loaded', report: listed };
+    if (listed) return { kind: 'loaded', report: listed, outdated: null };
     const { loading, items } = this.store.messages;
     return this.address()?.kind === 'message' && loading() && !items().length
       ? { kind: 'loading' }
@@ -137,49 +122,8 @@ export class ReportState {
       : serverNameOfUserId(personId);
   });
 
-  constructor() {
-    effect(() => {
-      this.address();
-      untracked(() => {
-        this.answer.set(null);
-        this.load();
-      });
-    });
-  }
-
-  /** Keeps what is shown until the answer, so Try again keeps focus. */
   load(): void {
-    this.request.unsubscribe();
-    this.user.set(null);
-    this.userFailure.set(null);
-    const address = this.address();
-    if (address === null) return;
-    this.loading.set(true);
-    this.request = this.readReport(address)
-      .pipe(
-        switchMap((report) =>
-          this.loadUser(report.personId).pipe(map(() => report)),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (report) => this.settle({ kind: 'loaded', report }),
-        error: (error: unknown) => {
-          if (isNotFound(error)) {
-            if (!this.purgedReport()) {
-              this.store.remove(address.kind, address.id);
-            }
-            this.settle({ kind: 'not-found' });
-            return;
-          }
-          const text = this.reportFailure(
-            error,
-            'load a server report',
-            'serverAdmin.report.loadFailed',
-          );
-          this.settle({ kind: 'failed', text });
-        },
-      });
+    this.item.load();
   }
 
   /**
@@ -195,6 +139,26 @@ export class ReportState {
       this.user.update((user) => user && { ...user, ...change });
       return this.translate()('serverAdmin.reloadFailed');
     });
+  }
+
+  /** The report, once the person's account was read too; one that is gone leaves the list. */
+  private read(
+    address: ReportAddress,
+  ): Observable<{ readonly report: ShownReport }> {
+    this.user.set(null);
+    this.userFailure.set(null);
+    return this.readReport(address).pipe(
+      switchMap((report) =>
+        this.loadUser(report.personId).pipe(map(() => ({ report }))),
+      ),
+      tap({
+        error: (error: unknown) => {
+          if (isNotFound(error) && !this.purgedReport()) {
+            this.store.remove(address.kind, address.id);
+          }
+        },
+      }),
+    );
   }
 
   /** Never fails: the report is worth showing without the account. */
@@ -232,11 +196,6 @@ export class ReportState {
         return of(null);
       }),
     );
-  }
-
-  private settle(answer: Answer): void {
-    this.loading.set(false);
-    this.answer.set(answer);
   }
 
   private readReport({
