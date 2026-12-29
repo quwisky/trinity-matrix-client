@@ -850,11 +850,13 @@ Open a report to deal with it:
 
 - **Read the message.** If your account is in the room, **Open message** goes to the message there,
   and switches to that account if you were using another. If it isn't, the report shows the
-  message's text, or the name of a photo or file. An encrypted message can only be read from
-  inside the room, and the report says so.
+  message's text, or the name of a photo or file with its caption. An encrypted message can only
+  be read from inside the room, and the report says so. A deleted message can't be opened, even if
+  you are in the room; the report says it is no longer on the server.
 - **Suspend the person.** With **Suspended** on, they can read messages but not send any. Trinity
   asks first, and you can turn it off again. The switch is missing for your own account and for
-  people from another server, which the report names.
+  people from another server, which the report names. It is also missing when Trinity can't read
+  the person's account, or when the server doesn't say whether they are suspended.
 - **Dismiss the report.** **Dismiss report** deletes it from the server for every admin, after
   asking you. The person and what they wrote stay as they are. Suspending someone doesn't dismiss
   the report.
