@@ -126,7 +126,8 @@ jobs:
           surface: protocol-synapse
           report-path: dist/.playwright/trinity-e2e-protocol/**
 
-  # The MAS-backed OAuth journeys (accounts/mas-session.spec.mts) and QR sign-in
+  # The MAS-backed OAuth journeys (accounts/mas-session.spec.mts), the server admin check
+  # (server-administration/server-admin-access.spec.mts) and QR sign-in
   # (accounts/qr-sign-in.spec.mts) against the opt-in MAS stack. Their own job: the refresh test waits out two real 60 s token lifetimes (about three
   # minutes), and the Synapse browser shards above stay MAS-free.
   mas:
@@ -164,7 +165,7 @@ jobs:
       - id: browser
         run: |
           echo 'started=true' >> "$GITHUB_OUTPUT"
-          node scripts/ci-run-command.mjs --timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts
+          node scripts/ci-run-command.mjs --timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-access.spec.mts
       - uses: ./.github/actions/upload-playwright-diagnostics
         if: ${{ !cancelled() && steps.browser.outputs.started == 'true' }}
         with:
