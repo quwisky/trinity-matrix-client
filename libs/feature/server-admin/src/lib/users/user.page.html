@@ -1,0 +1,235 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin'">
+  @let shown = state.view();
+  <!-- Outside the switch: the directive notes focus only before a nested block changes. -->
+  <div
+    class="outline-none"
+    tabindex="-1"
+    [trnKeepListFocus]="focusable"
+    data-testid="server-admin-user-page"
+  >
+    @switch (shown.kind) {
+      @case ('loading') {
+        <trn-empty-state
+          aria-live="polite"
+          [body]="t('user.loading')"
+          data-testid="server-admin-user-loading"
+        />
+      }
+      @case ('not-found') {
+        <trn-empty-state
+          icon="user"
+          role="status"
+          [body]="t('user.notFound')"
+          data-testid="server-admin-user-not-found"
+        />
+      }
+      @case ('failed') {
+        <trn-empty-state
+          icon="cloud-off"
+          role="alert"
+          [body]="shown.text"
+          data-testid="server-admin-user-failed"
+        >
+          <button
+            trnEmptyStateActions
+            trnBtn
+            size="sm"
+            [trnActionAllowed]="!state.loading()"
+            [trnActionDisabledReason]="t('user.loading')"
+            data-testid="server-admin-user-retry"
+            (click)="state.load()"
+          >
+            {{ t('user.tryAgain') }}
+          </button>
+        </trn-empty-state>
+      }
+      @case ('loaded') {
+        @let canAct = target() !== null;
+        <div class="flex flex-col gap-4" data-testid="server-admin-user">
+          @if (times(); as text) {
+            <p
+              class="m-0 text-13 text-[color:var(--trinity-text-muted)]"
+              data-testid="server-admin-user-times"
+            >
+              {{ text }}
+            </p>
+          }
+          @if (isOwn()) {
+            <p class="m-0" data-testid="server-admin-user-own">
+              {{ t('user.ownAccount') }}
+            </p>
+          }
+          @if (action.error() ?? shown.outdated; as message) {
+            <p
+              class="m-0 text-13 text-danger"
+              role="alert"
+              data-testid="server-admin-user-error"
+            >
+              {{ message }}
+            </p>
+          }
+
+          @if (canAct) {
+            <div trnInsetGroup>
+              @if (shown.user.suspended !== null) {
+                <trn-server-admin-switch-row
+                  switchId="server-admin-suspended"
+                  icon="ban"
+                  [label]="t('suspension.label')"
+                  [hint]="t('suspension.hint')"
+                  [checked]="shown.user.suspended"
+                  [busy]="action.busy()"
+                  (checkedChange)="setSuspended($event)"
+                />
+                <trn-inset-divider />
+              }
+              <trn-server-admin-switch-row
+                switchId="server-admin-locked"
+                icon="lock"
+                [label]="t('user.locked')"
+                [hint]="t('user.lockedHint')"
+                [checked]="shown.user.locked"
+                [busy]="action.busy()"
+                (checkedChange)="setLocked($event)"
+              />
+            </div>
+          }
+
+          <section
+            class="flex flex-col gap-2"
+            aria-labelledby="server-admin-user-devices"
+          >
+            <h2
+              class="m-0 text-13 font-semibold text-[color:var(--trinity-text-muted)]"
+              id="server-admin-user-devices"
+            >
+              {{ t('user.devices') }}
+            </h2>
+            @if (shown.devices?.length) {
+              <div trnInsetGroup>
+                @for (device of shown.devices; track device.deviceId) {
+                  @if (!$first) {
+                    <trn-inset-divider />
+                  }
+                  <ng-template #identity>
+                    <trn-icon name="monitor-smartphone" size="xl" />
+                    <span class="flex min-w-0 flex-1 flex-col text-start">
+                      <span class="wrap-anywhere">{{
+                        device.name ?? device.deviceId
+                      }}</span>
+                      @if (lastSeen(device); as seen) {
+                        <span
+                          class="text-13 font-normal text-[color:var(--trinity-text-muted)]"
+                          >{{ seen }}</span
+                        >
+                      }
+                    </span>
+                  </ng-template>
+                  @if (canAct) {
+                    <button
+                      trnBtn
+                      trnInsetRow
+                      variant="secondary"
+                      shape="row"
+                      [trnActionAllowed]="!action.busy()"
+                      [trnActionDisabledReason]="t('user.busy')"
+                      data-testid="server-admin-user-device"
+                      (click)="signOutDevice(device)"
+                    >
+                      <ng-container [ngTemplateOutlet]="identity" />
+                      <ng-container [ngTemplateOutlet]="chevron" />
+                    </button>
+                  } @else {
+                    <div
+                      class="flex items-center gap-[min(1rem,16px)] px-[min(1rem,16px)] py-4"
+                      data-testid="server-admin-user-device"
+                    >
+                      <ng-container [ngTemplateOutlet]="identity" />
+                    </div>
+                  }
+                }
+                @if (canAct) {
+                  <trn-inset-divider />
+                  <button
+                    trnBtn
+                    trnInsetRow
+                    variant="secondary"
+                    shape="row"
+                    [trnActionAllowed]="!action.busy()"
+                    [trnActionDisabledReason]="t('user.busy')"
+                    data-testid="server-admin-user-sign-out-all"
+                    (click)="signOutDevices()"
+                  >
+                    <trn-icon name="log-out" size="xl" />
+                    {{ t('user.signOutAll') }}
+                  </button>
+                }
+              </div>
+            } @else {
+              <p class="m-0" data-testid="server-admin-user-no-devices">
+                {{
+                  shown.devices === null
+                    ? t('user.devicesFailed')
+                    : t('user.noDevices')
+                }}
+              </p>
+            }
+          </section>
+
+          @if (canAct) {
+            <section
+              class="flex flex-col gap-2"
+              aria-labelledby="server-admin-user-account"
+            >
+              <h2
+                class="m-0 text-13 font-semibold text-[color:var(--trinity-text-muted)]"
+                id="server-admin-user-account"
+              >
+                {{ t('user.account') }}
+              </h2>
+              <div trnInsetGroup>
+                <button
+                  trnBtn
+                  trnInsetRow
+                  variant="secondary"
+                  shape="row"
+                  [trnActionAllowed]="!action.busy()"
+                  [trnActionDisabledReason]="t('user.busy')"
+                  data-testid="server-admin-user-reset"
+                  (click)="resetPassword()"
+                >
+                  <trn-icon name="key-round" size="xl" />
+                  <span class="min-w-0 flex-1 text-start">{{
+                    t('user.resetPassword')
+                  }}</span>
+                  <ng-container [ngTemplateOutlet]="chevron" />
+                </button>
+                <trn-inset-divider />
+                <button
+                  trnBtn
+                  trnInsetRow
+                  variant="danger"
+                  presentation="ghost"
+                  shape="row"
+                  [trnActionAllowed]="!action.busy()"
+                  [trnActionDisabledReason]="t('user.busy')"
+                  data-testid="server-admin-user-deactivate"
+                  (click)="deactivate()"
+                >
+                  <trn-icon name="user-x" size="xl" />
+                  <span class="min-w-0 flex-1 text-start">{{
+                    t('user.deactivateAccount')
+                  }}</span>
+                  <ng-container [ngTemplateOutlet]="chevron" />
+                </button>
+              </div>
+            </section>
+          }
+        </div>
+      }
+    }
+  </div>
+  <ng-template #chevron>
+    <trn-icon name="chevron-right" size="lg" class="rtl:-scale-x-100" />
+  </ng-template>
+</ng-container>

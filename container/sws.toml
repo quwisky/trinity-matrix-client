@@ -117,6 +117,10 @@ destination = "/index.html"
 [[advanced.rewrites]]
 source = "/admin/users"
 destination = "/index.html"
+# The user ID is base64url (`encodeRoomSegment`), so the rule for assets above never takes it.
+[[advanced.rewrites]]
+source = "/admin/users/*"
+destination = "/index.html"
 [[advanced.rewrites]]
 source = "/encryption/setup"
 destination = "/index.html"

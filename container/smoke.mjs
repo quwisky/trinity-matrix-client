@@ -233,6 +233,7 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
     '/admin/reports/message/12',
     '/admin/reports/person/3',
     '/admin/users',
+    '/admin/users/QGNyeXB0by5kZWFsczpleGFtcGxlLm9yZw',
     '/rooms/AbCd_012-xyz',
     '/encryption/setup',
     '/encryption/unlock',
@@ -255,6 +256,8 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
     '/admin/notreal',
     '/admin/reports/notreal/12',
     '/admin/reports/message/12/x',
+    '/admin/users/QGE6aHM/x',
+    '/admin/users/@crypto.deals:example.org',
     '/rooms/a/b',
     '/rooms/a.html',
     '/rooms/a.jpg',
@@ -281,6 +284,7 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
     '/settings/no.css',
     '/admin/no.css',
     '/admin/reports/message/no.js',
+    '/admin/users/no.js',
   ])
     await assertResponse(`${baseURL}${path}`, 404, path, {
       headers: { ...security, 'cache-control': 'no-cache' },

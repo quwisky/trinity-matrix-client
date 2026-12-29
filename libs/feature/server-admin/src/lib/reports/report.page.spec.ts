@@ -25,6 +25,7 @@ import {
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen } from '@trinity/testing';
+import { encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import {
   BehaviorSubject,
@@ -93,6 +94,8 @@ async function openReport(
     readonly content?: ReportedContent;
     readonly joined?: boolean;
     readonly user?: Partial<AdminUser>;
+    /** Answers the request for the reported account. */
+    readonly account?: Observable<never>;
     /** Answers the request for the report in place of the parts above. */
     readonly answer?: Observable<never>;
     readonly listed?: Observable<AdminPage<MessageReport>>;
@@ -118,6 +121,7 @@ async function openReport(
   const dismiss = vi.fn((): Observable<void> => of(undefined));
   const loadUser = vi.fn(
     (_accountId: string, userId: string): Observable<AdminUser> =>
+      options.account ??
       of(
         userId === BOB
           ? { ...user, userId, displayName: 'Bob' }
@@ -137,6 +141,7 @@ async function openReport(
   );
   const showToast = vi.fn();
   const up = vi.fn();
+  const openItem = vi.fn();
   const itemTitle = signal<string | null>(null);
   const accountId = signal(ME);
   const itemIdentity = signal<ItemIdentity | null>(null);
@@ -153,6 +158,7 @@ async function openReport(
         itemTitle,
         itemIdentity,
         up,
+        openItem,
       }),
       MockProvider(ServerAdminAccessService, {
         access: signal(
@@ -188,6 +194,7 @@ async function openReport(
     navigate,
     showToast,
     up,
+    openItem,
     itemTitle,
     itemIdentity,
     store: view.fixture.debugElement.injector.get(ReportsStore),
@@ -204,6 +211,7 @@ async function openReport(
 
 const content = () => screen.getByTestId('server-admin-report-content');
 const suspended = () => screen.queryByRole('switch', { name: 'Suspended' });
+const viewUserRow = () => screen.queryByTestId('server-admin-report-user');
 const dismissRow = () => screen.getByTestId('server-admin-report-dismiss');
 
 describe('ReportPage', () => {
@@ -239,7 +247,11 @@ describe('ReportPage', () => {
       const page = await openReport({ joined: true });
 
       const open = screen.getByRole('button', { name: 'Open message' });
-      expect(screen.getAllByRole('button')).toEqual([open, dismissRow()]);
+      expect(screen.getAllByRole('button')).toEqual([
+        open,
+        viewUserRow(),
+        dismissRow(),
+      ]);
       expect(
         screen.queryByTestId('server-admin-report-content'),
       ).not.toBeInTheDocument();
@@ -352,15 +364,12 @@ describe('ReportPage', () => {
         screen.getByText('This person belongs to other.example.'),
       ).toBeVisible();
       expect(suspended()).toBeNull();
+      expect(viewUserRow()).toBeNull();
     });
 
-    it('is their ID when the account can no longer be loaded, and the report stays', async () => {
+    it('is their ID when the account cannot be loaded, and the report stays', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      const page = await openReport();
-      page.loadUser.mockReturnValue(failing(new Error('x')));
-
-      screen.getByRole('switch').click();
-      await page.settle();
+      const page = await openReport({ account: failing(new Error('x')) });
 
       expect(page.itemTitle()).toBe(DEALS);
       expect(suspended()).toBeNull();
@@ -368,10 +377,60 @@ describe('ReportPage', () => {
         "Couldn't load this person's account.",
       );
       expect(content()).toBeVisible();
+      expect(viewUserRow()).toBeVisible();
+    });
+
+    it('stays when the account cannot be read again after a suspension', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openReport();
+      page.loadUser.mockReturnValueOnce(failing(new Error('x')));
+
+      suspended()!.click();
+      await page.settle();
+
+      expect(page.itemTitle()).toBe('Crypto Deals');
+      expect(page.itemIdentity()?.avatarMxc).toBe('mxc://one.example/deals');
+      expect(suspended()).toBeVisible();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "The change was made, but this page couldn't be refreshed.",
+      );
+
+      suspended()!.click();
+      await page.settle();
+      expect(screen.queryByRole('alert')).toBeNull();
     });
   });
 
+  it('leads to the page of a user of this server', async () => {
+    const page = await openReport();
+
+    viewUserRow()!.click();
+
+    expect(page.openItem).toHaveBeenCalledExactlyOnceWith(
+      'users',
+      encodeRoomSegment(DEALS),
+    );
+  });
+
   describe('Suspended', () => {
+    it.each([
+      ['another admin', { admin: true }, 'This person is a server admin.'],
+      [
+        "a bridge's account",
+        { bridgeId: 'irc' },
+        'A bridge manages this account.',
+      ],
+    ])('warns about %s before it asks', async (_case, user, warning) => {
+      const page = await openReport({ user });
+
+      suspended()!.click();
+      await page.settle();
+
+      expect(page.confirm$.mock.calls[0][0].message).toBe(
+        `They can read messages but not send any.\n\n${warning}`,
+      );
+    });
+
     it('is on for a suspended user of this server', async () => {
       await openReport({ user: { suspended: true } });
 

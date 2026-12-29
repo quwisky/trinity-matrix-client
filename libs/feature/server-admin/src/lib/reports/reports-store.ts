@@ -1,6 +1,5 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import {
-  ServerAdminError,
   ServerAdminReportsService,
   type MessageReport,
   type PersonReport,
@@ -57,8 +56,4 @@ export class ReportsStore {
   failureText(error: unknown): string | null {
     return this.requests.failureText(error);
   }
-}
-
-export function isNotFound(error: unknown): boolean {
-  return error instanceof ServerAdminError && error.failure === 'not-found';
 }

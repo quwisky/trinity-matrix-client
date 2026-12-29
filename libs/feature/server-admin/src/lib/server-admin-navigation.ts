@@ -16,6 +16,7 @@ import {
   WorkspaceBackService,
   type ServerAdminHistory,
 } from '@trinity/application/workspace';
+import type { TrnBadgeVariant } from '@trinity/components/generic-content';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { FeatureFlagsService } from '@trinity/platform-native';
@@ -40,6 +41,10 @@ interface Place {
 export interface ItemIdentity {
   readonly id: string;
   readonly avatarMxc: string | null;
+  readonly badges?: readonly {
+    readonly text: string;
+    readonly variant?: TrnBadgeVariant;
+  }[];
 }
 
 /**
@@ -82,6 +87,15 @@ export class ServerAdminNavigation {
   readonly itemOpen = computed(() => this.place().path.length > 1);
   /** The segments after `/admin`, joined: '' for the directory. */
   readonly path = computed(() => this.place().path.join('/'));
+  private readonly entry = toSignal(
+    this.arrivals$.pipe(map(() => this.history())),
+    { initialValue: this.history() },
+  );
+  /** Whether one step up from the open item leads to its section's list, not to another item. */
+  readonly upLeadsToList = computed(() => {
+    const { depth, beneath } = this.entry();
+    return depth === 0 || beneath === this.section();
+  });
   /** The path of the item just left for its list, whose row takes focus; null otherwise. */
   readonly returnedFrom = toSignal(
     this.arrivals$.pipe(
@@ -206,7 +220,7 @@ export class ServerAdminNavigation {
 
   private push(place: Place): void {
     const { depth, cold } = this.history();
-    this.navigate(place, { depth: depth + 1, cold });
+    this.navigate(place, { depth: depth + 1, cold, beneath: this.path() });
   }
 
   private replace(place: Place, info?: unknown): void {

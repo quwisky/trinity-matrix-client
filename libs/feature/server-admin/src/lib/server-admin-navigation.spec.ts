@@ -148,7 +148,11 @@ describe('ServerAdminNavigation', () => {
 
       expect(area.router.url).toBe(`/admin/users/${USER}?${FROM_ALICE}`);
       expect(area.nav.itemOpen()).toBe(true);
-      expect(area.history()).toEqual({ depth: 1, cold: false });
+      expect(area.history()).toEqual({
+        depth: 1,
+        cold: false,
+        beneath: 'users',
+      });
 
       area.location.back();
       await area.settle();
@@ -167,7 +171,7 @@ describe('ServerAdminNavigation', () => {
       await area.settle();
 
       expect(area.nav.section()).toBe('reports');
-      expect(area.history()).toEqual({ depth: 1, cold: true });
+      expect(area.history()).toEqual({ depth: 1, cold: true, beneath: '' });
     });
   });
 
@@ -199,6 +203,42 @@ describe('ServerAdminNavigation', () => {
       await area.settle();
       expect(area.router.url).toBe(`/admin?${FROM_ALICE}`);
       expect(back).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('what one step up leads to', () => {
+    it('is the list for an item opened from it, and for a linked one', async () => {
+      const area = await openAt(`/admin/users/${USER}?${FROM_ALICE}`);
+      expect(area.nav.upLeadsToList()).toBe(true);
+
+      area.nav.up();
+      await area.settle();
+      area.nav.openItem('users', USER);
+      await area.settle();
+
+      expect(area.nav.upLeadsToList()).toBe(true);
+    });
+
+    it('is not the list for an item opened from another item', async () => {
+      const area = await openAt(`/admin/reports/12?${FROM_ALICE}`);
+
+      area.nav.openItem('users', USER);
+      await area.settle();
+      expect(area.nav.section()).toBe('users');
+      expect(area.nav.upLeadsToList()).toBe(false);
+
+      area.nav.up();
+      await area.settle();
+      expect(area.router.url).toBe(`/admin/reports/12?${FROM_ALICE}`);
+      expect(area.nav.upLeadsToList()).toBe(true);
+    });
+
+    it('is not known for an entry that does not say', async () => {
+      const area = await openAt(`/admin/users/${USER}?${FROM_ALICE}`, {
+        history: { depth: 1, cold: false },
+      });
+
+      expect(area.nav.upLeadsToList()).toBe(false);
     });
   });
 
@@ -272,7 +312,7 @@ describe('ServerAdminNavigation', () => {
 
       expect(area.router.url).toBe(`/admin/users?${FROM_BOB}`);
       expect(area.nav.accountId()).toBe(BOB);
-      expect(area.history()).toEqual({ depth: 1, cold: true });
+      expect(area.history()).toMatchObject({ depth: 1, cold: true });
     });
 
     it('keeps an open item when the same account is picked again', async () => {

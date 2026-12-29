@@ -9,7 +9,7 @@ import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import type { TrnIconName } from '@trinity/components/foundations';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 import type { ServerAdminSection } from '../server-admin-navigation';
-import { isUnsupported } from './admin-list-requests';
+import { isUnsupported } from './server-admin-failure';
 import type { PagedList } from './paged-list';
 
 /** What follows a list's rows: Load more, or why there are no rows. */

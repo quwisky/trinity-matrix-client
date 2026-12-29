@@ -339,6 +339,22 @@ describe('ServerAdminPage', () => {
       expect(screen.getByTestId('server-admin-item-id')).toHaveTextContent(
         '@deals:one.example',
       );
+      expect(screen.queryByTestId('server-admin-item-badges')).toBeNull();
+
+      area.nav.itemIdentity.set({
+        id: '@deals:one.example',
+        avatarMxc: null,
+        badges: [{ text: 'Suspended', variant: 'warning' }],
+      });
+      await area.settle();
+      const badges = screen.getByTestId('server-admin-item-badges');
+      expect(badges).toHaveTextContent('Suspended');
+      expect(heading()).toHaveAccessibleName('Crypto Deals');
+      // The picture and badges sit in the heading, not in the page below it.
+      expect(heading().nextElementSibling).toBe(badges);
+      expect(
+        screen.getByTestId('server-admin-item-avatar').nextElementSibling,
+      ).toContainElement(heading());
 
       // Without a name the ID is the heading, and is not said twice.
       area.nav.itemTitle.set('@deals:one.example');
@@ -461,6 +477,20 @@ describe('ServerAdminPage', () => {
 
     expect(area.nav.itemOpen()).toBe(false);
     expect(screen.queryByTestId('server-admin-back')).toBeNull();
+  });
+
+  it('names no list on Back when it leads to another item', async () => {
+    const area = await openArea({ path: '/admin/reports/message/12' });
+    area.nav.openItem('users', encodeRoomSegment('@sam:one.example'));
+    await area.settle();
+
+    screen.getByRole('button', { name: 'Back' }).click();
+    await area.settle();
+
+    expect(area.nav.path()).toBe('reports/message/12');
+    expect(
+      screen.getByRole('button', { name: 'Back to Reports' }),
+    ).toBeVisible();
   });
 
   it('opens a section from the directory on a phone and steps back to it', async () => {

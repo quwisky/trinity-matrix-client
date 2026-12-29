@@ -102,6 +102,7 @@ export const TRN_ICON_NAMES = [
   'triangle-alert',
   'user',
   'user-plus',
+  'user-x',
   'users',
   'video',
   'video-off',

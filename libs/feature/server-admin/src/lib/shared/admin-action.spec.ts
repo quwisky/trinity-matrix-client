@@ -4,15 +4,21 @@ import {
   signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TrnToastService } from '@trinity/components/overlay';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminAction } from './admin-action';
 
 /** An action whose question and request are answered by hand. */
 function setup() {
+  const showToast = vi.fn();
   TestBed.configureTestingModule({
-    providers: [provideI18nTesting(['common', 'serverAdmin'])],
+    providers: [
+      provideI18nTesting(['common', 'serverAdmin']),
+      MockProvider(TrnToastService, { show: showToast }),
+    ],
   });
   const injector = createEnvironmentInjector(
     [],
@@ -48,6 +54,7 @@ function setup() {
     });
   return {
     action,
+    showToast,
     injector,
     address,
     move,
@@ -120,7 +127,7 @@ describe('AdminAction', () => {
 
   it('says why it failed, in the words of the action when no shared ones fit', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { action, answer$, response$, done, run } = setup();
+    const { action, showToast, answer$, response$, done, run } = setup();
     const refusal = new Error('https://one.example/@deals');
 
     run((error) => (error === refusal ? 'The server refused.' : ''));
@@ -128,6 +135,7 @@ describe('AdminAction', () => {
     response$.error(refusal);
 
     expect(action.error()).toBe('The server refused.');
+    expect(showToast).not.toHaveBeenCalled();
     expect(action.busy()).toBe(false);
     expect(done).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledExactlyOnceWith(
@@ -190,6 +198,39 @@ describe('AdminAction', () => {
       context.response$.complete();
 
       expect(context.done).not.toHaveBeenCalled();
+      expect(context.showToast).not.toHaveBeenCalled();
+    });
+
+    it('says in a toast that stays what failed, and why', () => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const context = setup();
+      context.run();
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.error(
+        Object.assign(new Error('x'), { name: 'TimeoutError' }),
+      );
+
+      expect(context.showToast).toHaveBeenCalledExactlyOnceWith(
+        "Couldn't do that. The request timed out. Try again.",
+        { variant: 'danger', duration: 0 },
+      );
+      expect(warn).toHaveBeenCalledOnce();
+    });
+
+    it('says once what failed when there is no more to say', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const context = setup();
+      context.run();
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.error(new Error('x'));
+
+      expect(context.showToast.mock.calls[0][0]).toBe("Couldn't do that.");
     });
 
     it('stops reloading what the page showed', () => {

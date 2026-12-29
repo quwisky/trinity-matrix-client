@@ -1,0 +1,48 @@
+import { inject } from '@angular/core';
+import { TrnAlertService } from '@trinity/components/overlay';
+import {
+  ServerAdminUsersService,
+  type AdminUser,
+} from '@trinity/data-access/server-admin';
+import type { Observable } from 'rxjs';
+import { accountQuestion } from './account-question';
+import type { AdminAction } from './admin-action';
+import { serverAdminTranslator } from './server-admin-translator';
+
+/**
+ * Suspends a person or lifts their suspension, from their own page or from a report about them.
+ * Build it in an injection context.
+ */
+export class SuspendAction {
+  private readonly users = inject(ServerAdminUsersService);
+  private readonly alert = inject(TrnAlertService);
+  private readonly translate = serverAdminTranslator();
+
+  /** The list of users does not show who is suspended, so its row needs no update. */
+  constructor(private readonly action: AdminAction) {}
+
+  run(options: {
+    readonly accountId: string;
+    readonly user: AdminUser;
+    readonly suspended: boolean;
+    readonly reload: () => Observable<unknown>;
+  }): void {
+    const { accountId, user, suspended, reload } = options;
+    const text = this.translate();
+    this.action.run({
+      operation: 'change a suspension',
+      confirm$: (left$) =>
+        this.alert.confirm$({
+          ...accountQuestion(
+            text,
+            suspended ? 'suspend' : 'liftSuspension',
+            user,
+          ),
+          closeWhen: left$,
+        }),
+      request: () => this.users.setSuspended(accountId, user.userId, suspended),
+      done: reload,
+      fallback: text('serverAdmin.suspension.failed'),
+    });
+  }
+}

@@ -6,6 +6,7 @@ import {
   signal,
   type Signal,
 } from '@angular/core';
+import { TrnToastService } from '@trinity/components/overlay';
 import { matrixRequestErrorHandling } from '@trinity/util/matrix';
 import {
   EMPTY,
@@ -23,10 +24,12 @@ import { serverAdminTranslator } from './server-admin-translator';
  *
  * A run belongs to the address it started at, because the router keeps a page when only the item
  * in its address changes. Leaving that address, or ending the injection context this is built in,
- * withdraws the question. A request already sent still finishes, but shows nothing.
+ * withdraws the question. A request already sent still finishes, and shows only a failure, in a
+ * toast.
  */
 export class AdminAction {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(TrnToastService);
   private readonly translate = serverAdminTranslator();
   private readonly left = new Subject<void>();
   /** Fresh for every address, so a run that was left behind reports to nobody. */
@@ -58,7 +61,10 @@ export class AdminAction {
     readonly request: (answer: T) => Observable<unknown>;
     /** Updates what the page shows; busy until the reload it may return has completed. */
     readonly done: () => Observable<unknown> | void;
-    /** Words a failure that has no shared text. */
+    /**
+     * Words a failure that has no shared text. Must name the action, for a page left meanwhile,
+     * and no ID.
+     */
     readonly fallback: string | ((error: unknown) => string);
   }): void {
     const visit = this.visit();
@@ -83,15 +89,28 @@ export class AdminAction {
       )
       .subscribe({
         error: (error: unknown) => {
-          const { fallback, operation } = options;
+          const fallback =
+            typeof options.fallback === 'string'
+              ? options.fallback
+              : options.fallback(error);
           const handling = matrixRequestErrorHandling(
-            operation,
+            options.operation,
             this.translate(),
-            typeof fallback === 'string' ? fallback : fallback(error),
+            fallback,
           );
           handling.reportError(error);
-          visit.error.set(handling.formatError(error));
+          const reason = handling.formatError(error);
+          if (isLeft()) this.showFailureAfterLeaving(fallback, reason);
+          else visit.error.set(reason);
         },
       });
+  }
+
+  /** A shared reason, such as a timeout, does not say what failed. Stays until it is closed. */
+  private showFailureAfterLeaving(fallback: string, reason: string): void {
+    this.toast.show(reason === fallback ? reason : `${fallback} ${reason}`, {
+      variant: 'danger',
+      duration: 0,
+    });
   }
 }

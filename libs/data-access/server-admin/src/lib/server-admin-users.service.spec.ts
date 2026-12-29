@@ -199,14 +199,6 @@ describe('ServerAdminUsersService', () => {
       { new_password: 'hunter2', logout_devices: false },
     ],
     [
-      'signs out one device',
-      (users: ServerAdminUsersService) =>
-        users.signOutDevice(ME, DEALS, 'A/B?'),
-      'DELETE',
-      `/v2/users/${DEALS_PATH}/devices/A%2FB%3F`,
-      undefined,
-    ],
-    [
       'signs out devices',
       (users: ServerAdminUsersService) =>
         users.signOutDevices(ME, DEALS, ['A', 'B']),
@@ -225,9 +217,7 @@ describe('ServerAdminUsersService', () => {
     const { users, send } = setup();
 
     expect(await firstValueFrom(command(users))).toBeUndefined();
-    expect(send).toHaveBeenCalledExactlyOnceWith(
-      ...[ME, method, path, ...(body ? [body] : [])],
-    );
+    expect(send).toHaveBeenCalledExactlyOnceWith(ME, method, path, body);
   });
 
   it.each([
@@ -240,10 +230,6 @@ describe('ServerAdminUsersService', () => {
           newPassword: 'hunter2',
           signOutDevices: true,
         }),
-    ],
-    [
-      'signs out a device of',
-      (u: ServerAdminUsersService) => u.signOutDevice(ME, ME, 'A'),
     ],
     [
       'signs out the devices of',

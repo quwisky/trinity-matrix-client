@@ -8,7 +8,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnTabsImports } from '@trinity/components/controls';
 import type { ReportKind } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
-import { isUnsupported } from '../shared/admin-list-requests';
+import { isUnsupported } from '../shared/server-admin-failure';
 import { AdminListRowComponent } from '../shared/admin-list-row.component';
 import { AdminListStatusComponent } from '../shared/admin-list-status.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';

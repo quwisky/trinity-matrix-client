@@ -168,20 +168,6 @@ export class ServerAdminUsersService {
     );
   }
 
-  signOutDevice(
-    accountId: string,
-    userId: string,
-    deviceId: string,
-  ): Observable<void> {
-    return this.change(accountId, userId, () =>
-      this.requests.send(
-        accountId,
-        'DELETE',
-        `${userPath(userId)}/devices/${encodeURIComponent(deviceId)}`,
-      ),
-    );
-  }
-
   signOutDevices(
     accountId: string,
     userId: string,

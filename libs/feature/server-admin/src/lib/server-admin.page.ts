@@ -21,7 +21,7 @@ import {
   TrnIconComponent,
   type TrnIconName,
 } from '@trinity/components/foundations';
-import { AvatarComponent } from '@trinity/components/generic-content';
+import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
 import {
   TrnDropdownMenuImports,
   TrnSettingsLayoutComponent,
@@ -70,6 +70,7 @@ const SECTIONS: readonly {
     NgTemplateOutlet,
     RouterOutlet,
     TranslocoDirective,
+    TrnBadge,
     TrnButton,
     TrnDropdownMenuImports,
     TrnIconComponent,
@@ -136,6 +137,9 @@ export class ServerAdminPage {
     const id = this.nav.itemIdentity()?.id;
     return this.isAdmin() && id !== this.nav.itemTitle() ? id : null;
   });
+  protected readonly badges = computed(() =>
+    this.isAdmin() ? (this.nav.itemIdentity()?.badges ?? []) : [],
+  );
   /**
    * What the page shows, whatever the language: a change moves focus. Null for the directory,
    * which takes none.

@@ -1,12 +1,12 @@
 import { computed, inject } from '@angular/core';
 import {
   ServerAdminAccessService,
-  ServerAdminError,
   type AdminPage,
 } from '@trinity/data-access/server-admin';
 import { matrixRequestErrorHandling } from '@trinity/util/matrix';
 import { NEVER, Observable, tap } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import { isUnsupported } from './server-admin-failure';
 import { serverAdminTranslator } from './server-admin-translator';
 
 /** Sends the requests of one kind of list as the acting account. Build it in an injection context. */
@@ -56,9 +56,4 @@ export class AdminListRequests {
       ? null
       : this.loadFailure().formatError(error);
   }
-}
-
-/** Whether the server has no such list. */
-export function isUnsupported(error: unknown): boolean {
-  return error instanceof ServerAdminError && error.failure === 'unsupported';
 }

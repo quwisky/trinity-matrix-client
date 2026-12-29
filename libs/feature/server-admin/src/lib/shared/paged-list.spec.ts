@@ -176,6 +176,30 @@ describe('PagedList', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it('replaces one item where it stands, and adds none', () => {
+    const { list, fetch, requests } = openList();
+    list.reload();
+    requests[0].next(page('2', 5, 4));
+    const changed = { id: 5, changed: true };
+
+    list.replace(changed);
+    list.replace({ id: 99 });
+
+    expect(list.items()).toEqual([changed, { id: 4 }]);
+    list.loadMore();
+    expect(fetch).toHaveBeenLastCalledWith('2');
+  });
+
+  it('asks again for a page that may still hold the old state of an item', () => {
+    const { list, fetch, requests } = openList();
+    list.reload();
+
+    list.replace({ id: 5 });
+
+    expect(requests[0].observed).toBe(false);
+    expect(fetch.mock.calls).toEqual([[null], [null]]);
+  });
+
   it('stops with the injector it was built in', () => {
     const { list, requests, injector } = openList();
     list.reload();

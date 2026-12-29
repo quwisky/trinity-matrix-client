@@ -7,31 +7,27 @@ import {
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
-import {
-  TrnActionAvailability,
-  TrnButton,
-  TrnSwitchComponent,
-} from '@trinity/components/controls';
+import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 import {
   TrnAlertService,
   TrnInsetGroup,
   TrnInsetRow,
-  TrnSettingsRowComponent,
   TrnToastService,
 } from '@trinity/components/overlay';
-import {
-  ServerAdminReportsService,
-  ServerAdminUsersService,
-} from '@trinity/data-access/server-admin';
+import { ServerAdminReportsService } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
+import { encodeRoomSegment } from '@trinity/util/matrix';
 import { catchError, of, tap, throwError } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AdminAction } from '../shared/admin-action';
+import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
+import { isNotFound } from '../shared/server-admin-failure';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
+import { SuspendAction } from '../shared/suspend-action';
 import { ReportState, type ShownReport } from './report-state';
-import { ReportsStore, isNotFound } from './reports-store';
+import { ReportsStore } from './reports-store';
 
 /** One report: what was reported and why, and what an admin can do about it. */
 @Component({
@@ -40,6 +36,7 @@ import { ReportsStore, isNotFound } from './reports-store';
   templateUrl: './report.page.html',
   providers: [ReportState],
   imports: [
+    AdminSwitchRowComponent,
     EmptyStateComponent,
     TranslocoDirective,
     TrnActionAvailability,
@@ -47,13 +44,10 @@ import { ReportsStore, isNotFound } from './reports-store';
     TrnIconComponent,
     TrnInsetGroup,
     TrnInsetRow,
-    TrnSettingsRowComponent,
-    TrnSwitchComponent,
   ],
 })
 export class ReportPage {
   private readonly reports = inject(ServerAdminReportsService);
-  private readonly users = inject(ServerAdminUsersService);
   private readonly store = inject(ReportsStore);
   private readonly nav = inject(ServerAdminNavigation);
   private readonly workspace = inject(WorkspaceNavigationService);
@@ -64,6 +58,7 @@ export class ReportPage {
 
   protected readonly state = inject(ReportState);
   protected readonly action = new AdminAction(this.state.address);
+  private readonly suspension = new SuspendAction(this.action);
 
   /** The person's name, or what stands in for it; null until the report is there. */
   protected readonly name = computed(() => {
@@ -121,23 +116,19 @@ export class ReportPage {
       });
   }
 
+  protected viewUser(userId: string): void {
+    this.nav.openItem('users', encodeRoomSegment(userId));
+  }
+
   protected setSuspended(suspended: boolean): void {
-    const { accountId } = this.state.address()!;
-    const { userId } = this.state.user()!;
-    const text = this.translate();
-    const question = `serverAdmin.report.${suspended ? 'suspend' : 'unsuspend'}`;
-    this.action.run({
-      operation: 'change a suspension',
-      confirm$: (left$) =>
-        this.alert.confirm$({
-          closeWhen: left$,
-          header: text(`${question}.title`, { name: this.name() }),
-          message: text(`${question}.message`),
-          confirmText: text(`${question}.confirm`),
-        }),
-      request: () => this.users.setSuspended(accountId, userId, suspended),
-      done: () => this.state.loadUser(userId),
-      fallback: text('serverAdmin.report.suspendFailed'),
+    const address = this.state.address();
+    const user = this.state.user();
+    if (!address || !user) return;
+    this.suspension.run({
+      accountId: address.accountId,
+      user,
+      suspended,
+      reload: () => this.state.reloadUser(user.userId),
     });
   }
 
