@@ -10,7 +10,16 @@ import {
   describeMatrixRequestFailure,
   reportMatrixRequestFailure,
 } from '@trinity/util/matrix';
-import { EMPTY, Observable, catchError, map, of, tap, throwError } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  catchError,
+  map,
+  of,
+  switchMap,
+  tap,
+  throwError,
+} from 'rxjs';
 import { ReportsStore } from '../reports/reports-store';
 import type { AdminAction } from '../shared/admin-action';
 import { askInDialog$ } from '../shared/ask-in-dialog';
@@ -24,6 +33,14 @@ import { RoomsStore } from './rooms-store';
 
 /** How a deletion stands; `uncertain` when the server may or may not have begun it. */
 type Progress = RoomDeletion | { readonly kind: 'uncertain' };
+
+/** What came of the request to delete. */
+type Answer =
+  | { readonly kind: 'started'; readonly deleteId: string }
+  /** The server may or may not have begun. */
+  | { readonly kind: 'lost' }
+  /** Synapse's refusal while another deletion of the room runs, with no code of its own. */
+  | { readonly kind: 'bad-request'; readonly block: boolean };
 
 /** The texts under `serverAdmin.room.delete` for a deletion that did not visibly succeed. */
 const PROBLEMS = new Set<Progress['kind']>(['failed', 'unknown', 'uncertain']);
@@ -45,6 +62,9 @@ export class DeleteRoomAction {
     readonly progress: Progress;
   } | null>(null);
 
+  /** Where the choice to block came to nothing, as another deletion was already running. */
+  private readonly blockIgnoredAt = signal<RoomAddress | null>(null);
+
   /** Null when the page knows of no deletion. */
   readonly progress = computed(() => {
     const latest = this.latest();
@@ -52,6 +72,12 @@ export class DeleteRoomAction {
       ? latest.progress
       : null;
   });
+  /** Whether the deletion shown is another one than asked for, without the block asked for. */
+  readonly ignoresBlock = computed(
+    () =>
+      this.blockIgnoredAt() !== null &&
+      this.blockIgnoredAt() === this.state.address(),
+  );
   /** What went wrong with the deletion, in the user's language. */
   readonly problem = computed(() => {
     const kind = this.progress()?.kind;
@@ -101,39 +127,59 @@ export class DeleteRoomAction {
           left$,
         ),
       request: (choice) => this.start(address, choice),
-      done: (deleteId) => {
-        if (deleteId !== null) return this.follow(address, deleteId);
-        this.show(address, { kind: 'uncertain' });
-        // Looks for the deletion too.
-        this.state.load();
-        return EMPTY;
-      },
-      afterLeaving: (deleteId) =>
-        deleteId === null ? text('serverAdmin.room.delete.uncertain') : null,
+      done: (answer) => this.settle(address, answer),
+      afterLeaving: ({ kind }) =>
+        kind === 'started' ? null : text('serverAdmin.room.delete.uncertain'),
       fallback: text('serverAdmin.room.delete.failed'),
     });
   }
 
-  /** The deletion's ID; null when it is unknown whether the server began one. */
   private start(
     { accountId, roomId }: RoomAddress,
     choice: DeleteRoomChoice,
-  ): Observable<string | null> {
+  ): Observable<Answer> {
     return this.rooms.startDeletion(accountId, roomId, choice).pipe(
+      map((deleteId): Answer => ({ kind: 'started', deleteId })),
       catchError((error: unknown) => {
-        if (!isRefusal(error)) {
-          reportMatrixRequestFailure('start a room deletion', error);
-          return of(null);
-        }
-        if (httpStatusOf(error) !== 400) return throwError(() => error);
-        // Synapse answers so while another deletion of the room runs, with no code of its own.
-        return this.rooms.runningDeletion(accountId, roomId).pipe(
-          catchError(() => of(null)),
-          map((deleteId) => {
-            if (deleteId === null) throw error;
-            return deleteId;
-          }),
+        const isBadRequest = isRefusal(error) && httpStatusOf(error) === 400;
+        if (isRefusal(error) && !isBadRequest) return throwError(() => error);
+        reportMatrixRequestFailure('start a room deletion', error);
+        return of<Answer>(
+          isBadRequest
+            ? { kind: 'bad-request', block: choice.block }
+            : { kind: 'lost' },
         );
+      }),
+    );
+  }
+
+  private settle(address: RoomAddress, answer: Answer): Observable<unknown> {
+    const ignoresBlock = answer.kind === 'bad-request' && answer.block;
+    this.blockIgnoredAt.set(ignoresBlock ? address : null);
+    switch (answer.kind) {
+      case 'started':
+        return this.follow(address, answer.deleteId);
+      case 'lost':
+        this.show(address, { kind: 'uncertain' });
+        return EMPTY;
+      case 'bad-request':
+        return this.followOther(address);
+    }
+  }
+
+  /** Follows a deletion that is why the server refused this one, if there is one. */
+  private followOther(address: RoomAddress): Observable<unknown> {
+    const { accountId, roomId } = address;
+    return this.rooms.runningDeletion(accountId, roomId).pipe(
+      catchError((error: unknown) => {
+        reportMatrixRequestFailure('look for a room deletion', error);
+        this.show(address, { kind: 'uncertain' });
+        return EMPTY;
+      }),
+      switchMap((deleteId) => {
+        if (deleteId !== null) return this.follow(address, deleteId);
+        this.show(address, { kind: 'failed' });
+        return EMPTY;
       }),
     );
   }
@@ -147,17 +193,15 @@ export class DeleteRoomAction {
         reportMatrixRequestFailure('follow a room deletion', error);
         return of<RoomDeletion>({ kind: 'unknown' });
       }),
-      tap((deletion) => {
-        this.show(address, deletion);
-        if (deletion.kind === 'done') this.forget(address);
-        // Members may be gone, or the room blocked, without the rest having worked.
-        else if (deletion.kind !== 'running') this.state.load();
-      }),
+      tap((deletion) => this.show(address, deletion)),
     );
   }
 
   private show(address: RoomAddress, progress: Progress): void {
     this.latest.set({ address, progress });
+    if (progress.kind === 'done') this.forget(address);
+    // The room may be gone, blocked or without members all the same, or a deletion under way.
+    else if (progress.kind !== 'running') this.state.load();
   }
 
   /** The reports about a room's messages go with it. */

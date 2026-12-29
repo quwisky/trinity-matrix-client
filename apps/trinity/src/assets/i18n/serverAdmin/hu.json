@@ -248,6 +248,7 @@
       "running": "Törlés…",
       "done": "A szoba törölve",
       "notRemoved": "{count, plural, one {# tagot} other {# tagot}} nem sikerült eltávolítani.",
+      "blockIgnored": "A szoba egy másik törlése már folyamatban volt, ezért az újbóli csatlakozás letiltására vonatkozó választásod nem érvényesült.",
       "failed": "Nem sikerült törölni a szobát.",
       "unknown": "A kiszolgáló már nem ad hírt erről a törlésről.",
       "uncertain": "Nem biztos, hogy a törlés elindult, mert a kiszolgálód nem adott egyértelmű választ. Néhány perc múlva nyisd meg újra ezt a szobát, és nézd meg."

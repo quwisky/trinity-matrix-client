@@ -248,6 +248,7 @@
       "running": "Deleting…",
       "done": "Room deleted",
       "notRemoved": "{count, plural, one {# member} other {# members}} could not be removed.",
+      "blockIgnored": "Another deletion of this room was already running, so your choice to block it from being joined again was not applied.",
       "failed": "Couldn't delete the room.",
       "unknown": "The server is no longer reporting on this deletion.",
       "uncertain": "It isn't certain whether the deletion started, because your server didn't answer clearly. Open this room again in a few minutes to check."

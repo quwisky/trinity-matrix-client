@@ -637,6 +637,21 @@ describe('RoomPage', () => {
         expect(page.listed()).toEqual([LOUNGE]);
       });
 
+      it('leaves nothing to change while the server still lists it, though asking failed', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openRoom({ running: of('d0') });
+
+        page.deletion$.error(new MatrixError({ errcode: 'M_UNKNOWN' }, 400));
+        await page.settle();
+
+        expect(alertText()).toBe(
+          'The server is no longer reporting on this deletion.',
+        );
+        expect(membersRow()).toBeVisible();
+        expect(deleteRow()).toBeNull();
+        expect(screen.queryByRole('switch')).toBeNull();
+      });
+
       it('has ended when the room is gone, which leaves the lists too', async () => {
         const page = await openRoom({
           answer: failing(new ServerAdminError('not-found')),
@@ -787,32 +802,111 @@ describe('RoomPage', () => {
     });
 
     describe('refused as a bad request', () => {
-      async function refuse(running: Observable<string | null>) {
-        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const badRequest = () =>
+        failing(new MatrixError({ errcode: 'M_UNKNOWN' }, 400));
+      const BLOCK_IGNORED =
+        'Another deletion of this room was already running, so your choice to block it from being joined again was not applied.';
+
+      async function openRefusing() {
+        const warn = vi
+          .spyOn(console, 'warn')
+          .mockImplementation(() => undefined);
         const page = await openRoom();
-        page.startDeletion.mockReturnValue(
-          failing(new MatrixError({ errcode: 'M_UNKNOWN' }, 400)),
-        );
-        page.runningDeletion.mockReturnValue(running);
-        await page.confirmDeletion();
-        return page;
+        page.startDeletion.mockReturnValue(badRequest());
+        return { ...page, warn };
       }
 
-      it('is followed when another one is running', async () => {
-        const page = await refuse(of('d0'));
+      it('is followed when another one runs, whose block is not this one', async () => {
+        const page = await openRefusing();
+        page.runningDeletion.mockReturnValue(of('d0'));
+
+        await page.confirmDeletion({ block: true });
+        await page.report({ kind: 'running' });
 
         expect(page.followDeletion).toHaveBeenCalledExactlyOnceWith(ME, 'd0');
+        expect(statusText()).toBe(`Deleting… ${BLOCK_IGNORED}`);
         expect(screen.queryByRole('alert')).toBeNull();
+
+        await page.report({ kind: 'done', notRemoved: 0 });
+        expect(statusText()).toBe(`Room deleted ${BLOCK_IGNORED}`);
       });
 
-      it.each([
-        ['none is', of(null)],
-        ['the server does not say', failing(new ConnectionError('x'))],
-      ])('has failed when %s', async (_case, running) => {
-        const page = await refuse(running);
+      it('says nothing of a block that was not asked for', async () => {
+        const page = await openRefusing();
+        page.runningDeletion.mockReturnValue(of('d0'));
 
-        expect(page.followDeletion).not.toHaveBeenCalled();
+        await page.confirmDeletion({ block: false });
+        await page.report({ kind: 'running' });
+
+        expect(statusText()).toBe('Deleting…');
+      });
+
+      it('says nothing of the block of an earlier try', async () => {
+        const page = await openRefusing();
+        await page.confirmDeletion({ block: true });
+
+        page.startDeletion.mockReturnValue(of('d1'));
+        await page.confirmDeletion({ block: true });
+        await page.report({ kind: 'running' });
+
+        expect(statusText()).toBe('Deleting…');
+      });
+
+      it('has failed when no other one runs', async () => {
+        const page = await openRefusing();
+
+        await page.confirmDeletion();
+
         expect(alertText()).toBe("Couldn't delete the room.");
+        expect(page.loadRoom).toHaveBeenCalledTimes(2);
+        expect(deleteRow()).toBeVisible();
+        expect(page.warn).toHaveBeenCalledOnce();
+        expect(JSON.stringify(page.warn.mock.calls)).not.toContain('coins');
+      });
+
+      it('is over when the other one has just deleted the room', async () => {
+        const page = await openRefusing();
+        page.loadRoom.mockReturnValue(
+          failing(new ServerAdminError('not-found')),
+        );
+
+        await page.confirmDeletion();
+
+        expect(
+          screen.getByText("This room isn't on the server."),
+        ).toBeVisible();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(page.listed()).toEqual([LOUNGE]);
+      });
+
+      it('is uncertain when the server does not say whether another one runs', async () => {
+        const page = await openRefusing();
+        page.runningDeletion.mockReturnValueOnce(
+          failing(new ConnectionError('x')),
+        );
+
+        await page.confirmDeletion();
+
+        expect(alertText()).toBe(UNCERTAIN);
+        expect(page.warn).toHaveBeenCalledTimes(2);
+      });
+
+      it('is uncertain once the page was left, and asks nothing', async () => {
+        const page = await openRefusing();
+        const answer$ = new Subject<string>();
+        page.startDeletion.mockReturnValue(answer$);
+        await page.confirmDeletion();
+        await page.moveTo(LOUNGE);
+        page.runningDeletion.mockClear();
+
+        answer$.error(new MatrixError({ errcode: 'M_UNKNOWN' }, 400));
+        await page.settle();
+
+        expect(page.runningDeletion).not.toHaveBeenCalled();
+        expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+          `About ${COINS}: ${UNCERTAIN}`,
+          { variant: 'danger', duration: 0 },
+        );
       });
     });
 

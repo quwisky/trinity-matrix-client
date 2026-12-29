@@ -9,9 +9,13 @@
     @let shown = state.view();
     @let progress = deletion.progress();
     <!-- Always there, because a screen reader announces only a change inside it. -->
-    <div role="status" data-testid="server-admin-room-deletion">
+    <div
+      role="status"
+      [class.mb-4]="progress?.kind === 'running'"
+      data-testid="server-admin-room-deletion"
+    >
       @if (progress?.kind === 'running') {
-        <p class="mt-0 mb-4">{{ t('delete.running') }}</p>
+        <p class="m-0">{{ t('delete.running') }}</p>
       } @else if (progress?.kind === 'done') {
         <p class="m-0">{{ t('delete.done') }}</p>
         @if (progress.notRemoved) {
@@ -19,6 +23,14 @@
             {{ t('delete.notRemoved', { count: progress.notRemoved }) }}
           </p>
         }
+      }
+      @if (
+        deletion.ignoresBlock() &&
+        (progress?.kind === 'running' || progress?.kind === 'done')
+      ) {
+        <p class="mt-1 mb-0 text-13 text-[color:var(--trinity-text-muted)]">
+          {{ t('delete.blockIgnored') }}
+        </p>
       }
     </div>
     @let outdated = shown.kind === 'loaded' ? shown.outdated : null;
@@ -93,7 +105,7 @@
             </button>
           </div>
 
-          @if (progress?.kind !== 'running') {
+          @if (progress?.kind !== 'running' && shown.deleteId === null) {
             @if (shown.room.blocked !== null) {
               <div trnInsetGroup>
                 <trn-server-admin-switch-row
