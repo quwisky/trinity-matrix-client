@@ -2,17 +2,27 @@ import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import {
   TrnAlertService,
+  TrnSurfaceService,
   TrnToastService,
   type ConfirmOptions,
 } from '@trinity/components/overlay';
 import {
+  ServerAdminAccessService,
   ServerAdminError,
+  ServerAdminReportsService,
   ServerAdminRoomsService,
   type AdminRoom,
+  type RoomDeletion,
+  type ServerAdminAccess,
 } from '@trinity/data-access/server-admin';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen } from '@trinity/testing';
-import { encodeRoomSegment } from '@trinity/util/matrix';
+import {
+  ConnectionError,
+  HTTPError,
+  MatrixError,
+  encodeRoomSegment,
+} from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import {
   BehaviorSubject,
@@ -27,9 +37,13 @@ import {
   ServerAdminNavigation,
   type ItemIdentity,
 } from '../server-admin-navigation';
+import { ReportsStore } from '../reports/reports-store';
+import type { DeleteRoomChoice } from './delete-room-dialog.component';
 import { RoomPage } from './room.page';
+import { RoomsStore } from './rooms-store';
 
 const ME = '@me:one.example';
+const OTHER_ME = '@other:one.example';
 const COINS = '!coins:one.example';
 const LOUNGE = '!lounge:one.example';
 
@@ -55,6 +69,8 @@ async function openRoom(
     /** Answers the request for the room in place of `room`. */
     readonly answer?: Observable<never>;
     readonly returnedFrom?: string;
+    /** What the server says of a deletion under way when the page opens. */
+    readonly running?: Observable<string | null>;
   } = {},
 ) {
   const shown = { ...ROOM, ...options.room };
@@ -64,6 +80,24 @@ async function openRoom(
       of(roomId === LOUNGE ? { ...ROOM, roomId, name: 'Lounge' } : shown),
   );
   const setBlocked = vi.fn((): Observable<void> => of(undefined));
+  const startDeletion = vi.fn((..._deletion: unknown[]): Observable<string> =>
+    of('d1'),
+  );
+  const runningDeletion = vi.fn(
+    (..._room: unknown[]) => options.running ?? of(null),
+  );
+  const deletion$ = new Subject<RoomDeletion>();
+  const followDeletion = vi.fn((..._deletion: unknown[]) => deletion$);
+  const messageReports = vi.fn((..._request: unknown[]) =>
+    of({ items: [], next: null }),
+  );
+  const choice$ = new Subject<DeleteRoomChoice | undefined>();
+  const closeDialog = vi.fn();
+  const openDialog = vi.fn((..._dialog: unknown[]) => ({
+    closed: choice$,
+    close: closeDialog,
+  }));
+  const accountId = signal(ME);
   const asked = vi.fn();
   const confirm$ = vi.fn((_options: ConfirmOptions) =>
     defer(() => {
@@ -81,24 +115,69 @@ async function openRoom(
   const view = await render(RoomPage, {
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
+      RoomsStore,
+      ReportsStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
-        accountId: signal(ME),
+        accountId,
         path: signal(`rooms/${encodeRoomSegment(COINS)}`),
         returnedFrom: signal(options.returnedFrom ?? null),
         itemTitle,
         itemIdentity,
         openItem,
       }),
-      MockProvider(ServerAdminRoomsService, { room: loadRoom, setBlocked }),
+      MockProvider(ServerAdminAccessService, {
+        access: signal(
+          new Map<string, ServerAdminAccess>([
+            [ME, 'admin'],
+            [OTHER_ME, 'admin'],
+          ]),
+        ),
+      }),
+      MockProvider(ServerAdminReportsService, {
+        messageReports,
+        personReports: () => of({ items: [], next: null }),
+      }),
+      MockProvider(ServerAdminRoomsService, {
+        rooms: () =>
+          of({ items: [shown, { ...ROOM, roomId: LOUNGE }], next: null }),
+        room: loadRoom,
+        setBlocked,
+        startDeletion,
+        runningDeletion,
+        followDeletion,
+      }),
+      MockProvider(TrnSurfaceService, { open: openDialog as never }),
       MockProvider(TrnAlertService, { confirm$ }),
       MockProvider(TrnToastService, { show: showToast }),
     ],
   });
   const settle = () => view.fixture.whenStable();
   await settle();
+  const store = view.fixture.debugElement.injector.get(RoomsStore);
   return {
     ...view,
+    startDeletion,
+    runningDeletion,
+    deletion$,
+    followDeletion,
+    messageReports,
+    choice$,
+    closeDialog,
+    openDialog,
+    accountId,
+    store,
+    listed: () => store.list.items().map(({ roomId }) => roomId),
+    /** Go through the dialog of Delete room. */
+    confirmDeletion: async (choice: DeleteRoomChoice = { block: true }) => {
+      deleteRow()!.click();
+      choice$.next(choice);
+      await settle();
+    },
+    report: async (deletion: RoomDeletion) => {
+      deletion$.next(deletion);
+      await settle();
+    },
     shown,
     loadRoom,
     setBlocked,
@@ -124,7 +203,15 @@ async function openRoom(
 const blocked = () => screen.getByRole('switch', { name: 'Blocked' });
 const membersRow = () => screen.getByTestId('server-admin-room-members');
 const detailsRow = () => screen.getByRole('button', { name: 'Room details' });
+const deleteRow = () => screen.queryByRole('button', { name: 'Delete room' });
 const alertText = () => screen.getByRole('alert').textContent?.trim();
+const statusText = () =>
+  screen
+    .getByTestId('server-admin-room-deletion')
+    .textContent?.trim()
+    .replace(/\s+/g, ' ');
+const UNCERTAIN =
+  "It isn't certain whether the deletion started, because your server didn't answer clearly. Open this room again in a few minutes to check.";
 
 describe('RoomPage', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -323,6 +410,389 @@ describe('RoomPage', () => {
       );
       expect(blocked()).toBeChecked();
       expect(page.itemTitle()).toBe('Free coins 4 u');
+    });
+  });
+
+  describe('Delete room', () => {
+    it('is red and the last row of the page', async () => {
+      await openRoom();
+
+      expect(screen.getAllByRole('button').at(-1)).toBe(deleteRow());
+      expect(deleteRow()).toHaveClass('text-danger');
+    });
+
+    it('asks about this room, and sends nothing when the answer is no', async () => {
+      const page = await openRoom();
+
+      deleteRow()!.click();
+      expect(page.openDialog.mock.calls[0][1]).toMatchObject({
+        inputs: { room: page.shown, server: 'one.example' },
+      });
+      page.choice$.next(undefined);
+      await page.settle();
+
+      expect(page.startDeletion).not.toHaveBeenCalled();
+      expect(deleteRow()).toBeVisible();
+    });
+
+    it.each([true, false])(
+      'sends one deletion, with the choice to block: %s',
+      async (block) => {
+        const page = await openRoom();
+        page.startDeletion.mockReturnValue(new Subject());
+
+        await page.confirmDeletion({ block });
+        await page.choose(deleteRow()!);
+
+        expect(page.openDialog).toHaveBeenCalledOnce();
+        expect(page.startDeletion).toHaveBeenCalledExactlyOnceWith(ME, COINS, {
+          block,
+        });
+      },
+    );
+
+    it('says that it is running, with nothing left to change meanwhile', async () => {
+      const page = await openRoom();
+      const status = screen.getByTestId('server-admin-room-deletion');
+      expect(status).toHaveAttribute('role', 'status');
+      expect(statusText()).toBe('');
+      deleteRow()!.focus();
+
+      await page.confirmDeletion();
+      await page.report({ kind: 'running' });
+
+      expect(page.followDeletion).toHaveBeenCalledExactlyOnceWith(ME, 'd1');
+      // The same element, or a screen reader would not announce the change.
+      expect(screen.getByTestId('server-admin-room-deletion')).toBe(status);
+      expect(statusText()).toBe('Deleting…');
+      expect(deleteRow()).toBeNull();
+      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.getByTestId('server-admin-room-page')).toHaveFocus();
+    });
+
+    it('says that the room is deleted, and leads nowhere from it', async () => {
+      const page = await openRoom();
+      await page.confirmDeletion();
+      await page.report({ kind: 'running' });
+      membersRow().focus();
+      expect(page.listed()).toEqual([COINS, LOUNGE]);
+      expect(page.messageReports).toHaveBeenCalledOnce();
+
+      await page.report({ kind: 'done', notRemoved: 0 });
+
+      expect(statusText()).toBe('Room deleted');
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.queryByTestId('server-admin-room-summary')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByTestId('server-admin-room-page')).toHaveFocus();
+      expect(page.itemTitle()).toBe('Free coins 4 u');
+      expect(page.listed()).toEqual([LOUNGE]);
+      expect(page.messageReports).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      [1, 'Room deleted 1 member could not be removed.'],
+      [2, 'Room deleted 2 members could not be removed.'],
+    ])('says that %i could not be removed', async (notRemoved, text) => {
+      const page = await openRoom();
+      await page.confirmDeletion();
+
+      await page.report({ kind: 'done', notRemoved });
+
+      expect(statusText()).toBe(text);
+    });
+
+    it('is offered again after it failed, for the room as it is by then', async () => {
+      const page = await openRoom();
+      await page.confirmDeletion();
+      await page.report({ kind: 'running' });
+      // The server blocks the room before anything can fail.
+      page.loadRoom.mockReturnValue(of({ ...page.shown, blocked: true }));
+
+      await page.report({ kind: 'failed' });
+
+      expect(alertText()).toBe("Couldn't delete the room.");
+      expect(statusText()).toBe('');
+      expect(blocked()).toBeChecked();
+      expect(deleteRow()).toBeVisible();
+      expect(page.listed()).toEqual([COINS, LOUNGE]);
+    });
+
+    it('says when the server no longer knows of it', async () => {
+      const page = await openRoom();
+      await page.confirmDeletion();
+
+      await page.report({ kind: 'unknown' });
+
+      expect(alertText()).toBe(
+        'The server is no longer reporting on this deletion.',
+      );
+      expect(page.loadRoom).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not say that it failed when only asking about it did', async () => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const page = await openRoom();
+      await page.confirmDeletion();
+
+      page.deletion$.error(new MatrixError({ errcode: 'M_FORBIDDEN' }, 403));
+      await page.settle();
+
+      expect(alertText()).toBe(
+        'The server is no longer reporting on this deletion.',
+      );
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('coins');
+    });
+
+    describe('left', () => {
+      it('during the question, withdraws it', async () => {
+        const page = await openRoom();
+        deleteRow()!.click();
+
+        await page.moveTo(LOUNGE);
+
+        expect(page.closeDialog).toHaveBeenCalledOnce();
+      });
+
+      it('while it runs, asks no more about it and shows none of it elsewhere', async () => {
+        const page = await openRoom();
+        await page.confirmDeletion();
+        await page.report({ kind: 'running' });
+
+        await page.moveTo(LOUNGE);
+
+        expect(page.deletion$.observed).toBe(false);
+        expect(page.startDeletion).toHaveBeenCalledOnce();
+        expect(page.itemTitle()).toBe('Lounge');
+        expect(statusText()).toBe('');
+        expect(deleteRow()).toBeVisible();
+      });
+
+      it('before it has started, does not follow it', async () => {
+        const page = await openRoom();
+        const answer$ = new Subject<string>();
+        page.startDeletion.mockReturnValue(answer$);
+        await page.confirmDeletion();
+
+        await page.moveTo(LOUNGE);
+        answer$.next('d1');
+        answer$.complete();
+        await page.settle();
+
+        expect(page.followDeletion).not.toHaveBeenCalled();
+        expect(page.showToast).not.toHaveBeenCalled();
+      });
+
+      it('before the answer was lost, says so in a toast and asks nothing', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openRoom();
+        const answer$ = new Subject<string>();
+        page.startDeletion.mockReturnValue(answer$);
+        await page.confirmDeletion();
+        await page.moveTo(LOUNGE);
+        page.runningDeletion.mockClear();
+
+        answer$.error(new ConnectionError('x'));
+        await page.settle();
+
+        expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+          `About ${COINS}: ${UNCERTAIN}`,
+          { variant: 'danger', duration: 0 },
+        );
+        expect(page.runningDeletion).not.toHaveBeenCalled();
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+    });
+
+    describe('already running when the page opens', () => {
+      it('is followed to its end', async () => {
+        const page = await openRoom({ running: of('d0') });
+        expect(page.runningDeletion).toHaveBeenCalledExactlyOnceWith(ME, COINS);
+        expect(page.followDeletion).toHaveBeenCalledExactlyOnceWith(ME, 'd0');
+
+        await page.report({ kind: 'running' });
+        expect(statusText()).toBe('Deleting…');
+        expect(deleteRow()).toBeNull();
+        expect(screen.queryByRole('switch')).toBeNull();
+
+        await page.report({ kind: 'done', notRemoved: 0 });
+        expect(statusText()).toBe('Room deleted');
+        expect(page.listed()).toEqual([LOUNGE]);
+      });
+
+      it('has ended when the room is gone, which leaves the lists too', async () => {
+        const page = await openRoom({
+          answer: failing(new ServerAdminError('not-found')),
+        });
+
+        expect(
+          screen.getByText("This room isn't on the server."),
+        ).toBeVisible();
+        expect(page.listed()).toEqual([LOUNGE]);
+        expect(page.messageReports).toHaveBeenCalledTimes(2);
+      });
+
+      it('is no longer asked about once the page is left', async () => {
+        const page = await openRoom({ running: of('d0') });
+        page.runningDeletion.mockReturnValue(of(null));
+
+        await page.moveTo(LOUNGE);
+
+        expect(page.deletion$.observed).toBe(false);
+        expect(deleteRow()).toBeVisible();
+      });
+
+      it.each([
+        ['cannot tell', new ServerAdminError('unsupported'), 0],
+        ['fails to tell', new MatrixError({ errcode: 'M_UNKNOWN' }, 500), 1],
+      ])(
+        'does not keep the room from opening when the server %s',
+        async (_case, error, logged) => {
+          const warn = vi
+            .spyOn(console, 'warn')
+            .mockImplementation(() => undefined);
+          await openRoom({ running: failing(error) });
+
+          expect(membersRow()).toBeVisible();
+          expect(deleteRow()).toBeVisible();
+          expect(warn).toHaveBeenCalledTimes(logged);
+        },
+      );
+    });
+
+    describe.each([
+      ['a dropped connection', new ConnectionError('x')],
+      ['a timeout', Object.assign(new Error('x'), { name: 'AbortError' })],
+      ['a failing server', new MatrixError({ errcode: 'M_UNKNOWN' }, 502)],
+      ['an unreadable answer', new SyntaxError('x')],
+      ["a proxy's refusal", new HTTPError('x', 403)],
+    ])('whose answer was lost to %s', (_case, error) => {
+      async function loseAnswer() {
+        const warn = vi
+          .spyOn(console, 'warn')
+          .mockImplementation(() => undefined);
+        const page = await openRoom();
+        page.startDeletion.mockReturnValue(failing(error));
+        return { ...page, warn };
+      }
+
+      it('is followed when the server is at it', async () => {
+        const page = await loseAnswer();
+        page.runningDeletion.mockReturnValue(of('d2'));
+
+        await page.confirmDeletion();
+        await page.report({ kind: 'running' });
+
+        expect(page.followDeletion).toHaveBeenCalledExactlyOnceWith(ME, 'd2');
+        expect(statusText()).toBe('Deleting…');
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(page.startDeletion).toHaveBeenCalledOnce();
+      });
+
+      it('is said to be uncertain when the server shows none', async () => {
+        const page = await loseAnswer();
+
+        await page.confirmDeletion();
+
+        expect(page.runningDeletion).toHaveBeenCalledTimes(2);
+        expect(page.loadRoom).toHaveBeenCalledTimes(2);
+        expect(alertText()).toBe(UNCERTAIN);
+        expect(deleteRow()).toBeVisible();
+        expect(page.warn).toHaveBeenCalledOnce();
+        expect(JSON.stringify(page.warn.mock.calls)).not.toContain('coins');
+      });
+    });
+
+    it('is not offered after a lost answer until the room was read again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openRoom();
+      page.startDeletion.mockReturnValue(failing(new ConnectionError('x')));
+      page.loadRoom.mockReturnValue(failing(new ConnectionError('x')));
+
+      await page.confirmDeletion();
+
+      expect(screen.getAllByRole('alert')[0]).toHaveTextContent(UNCERTAIN);
+      expect(deleteRow()).toBeNull();
+
+      page.loadRoom.mockReturnValue(of(page.shown));
+      page.runningDeletion.mockReturnValue(of('d2'));
+      await page.choose(screen.getByRole('button', { name: 'Try again' }));
+      await page.report({ kind: 'running' });
+      expect(statusText()).toBe('Deleting…');
+    });
+
+    it('is over when the room is gone after a lost answer', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openRoom();
+      page.startDeletion.mockReturnValue(failing(new ConnectionError('x')));
+      page.loadRoom.mockReturnValue(failing(new ServerAdminError('not-found')));
+
+      await page.confirmDeletion();
+
+      expect(screen.getByText("This room isn't on the server.")).toBeVisible();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(page.listed()).toEqual([LOUNGE]);
+      expect(page.messageReports).toHaveBeenCalledTimes(2);
+    });
+
+    it('is a plain failure when the server refuses', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openRoom();
+      page.startDeletion.mockReturnValue(
+        failing(new MatrixError({ errcode: 'M_FORBIDDEN' }, 403)),
+      );
+
+      await page.confirmDeletion();
+
+      expect(alertText()).toBe('You do not have permission to do that.');
+      expect(deleteRow()).toBeVisible();
+      expect(page.runningDeletion).toHaveBeenCalledOnce();
+      expect(page.loadRoom).toHaveBeenCalledOnce();
+    });
+
+    describe('refused as a bad request', () => {
+      async function refuse(running: Observable<string | null>) {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openRoom();
+        page.startDeletion.mockReturnValue(
+          failing(new MatrixError({ errcode: 'M_UNKNOWN' }, 400)),
+        );
+        page.runningDeletion.mockReturnValue(running);
+        await page.confirmDeletion();
+        return page;
+      }
+
+      it('is followed when another one is running', async () => {
+        const page = await refuse(of('d0'));
+
+        expect(page.followDeletion).toHaveBeenCalledExactlyOnceWith(ME, 'd0');
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+
+      it.each([
+        ['none is', of(null)],
+        ['the server does not say', failing(new ConnectionError('x'))],
+      ])('has failed when %s', async (_case, running) => {
+        const page = await refuse(running);
+
+        expect(page.followDeletion).not.toHaveBeenCalled();
+        expect(alertText()).toBe("Couldn't delete the room.");
+      });
+    });
+
+    it("leaves another account's lists alone", async () => {
+      const page = await openRoom();
+      const reports = page.fixture.debugElement.injector.get(ReportsStore);
+
+      page.store.remove(OTHER_ME, COINS);
+      reports.reloadMessages(OTHER_ME);
+
+      expect(page.listed()).toEqual([COINS, LOUNGE]);
+      expect(page.messageReports).toHaveBeenCalledOnce();
     });
   });
 

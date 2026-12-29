@@ -3,6 +3,7 @@ import {
   ServerAdminRoomsService,
   type AdminRoomSummary,
 } from '@trinity/data-access/server-admin';
+import { ServerAdminNavigation } from '../server-admin-navigation';
 import { SearchedList } from '../shared/searched-list';
 
 /**
@@ -12,6 +13,7 @@ import { SearchedList } from '../shared/searched-list';
 @Injectable()
 export class RoomsStore {
   private readonly rooms = inject(ServerAdminRoomsService);
+  private readonly accountId = inject(ServerAdminNavigation).accountId;
   private readonly searched = new SearchedList<AdminRoomSummary>({
     operation: 'load server rooms',
     fallbackKey: 'serverAdmin.rooms.loadFailed',
@@ -23,4 +25,10 @@ export class RoomsStore {
   readonly list = this.searched.list;
   readonly failure = this.searched.failure;
   readonly isSettled = this.searched.isSettled;
+
+  /** Drop a room that is gone from the server of `accountId`. */
+  remove(accountId: string, roomId: string): void {
+    // Another account's list may be another server's.
+    if (accountId === this.accountId()) this.list.remove(roomId);
+  }
 }

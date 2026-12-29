@@ -70,6 +70,11 @@
       "title": "Unblock {name}?",
       "message": "People on {server} can join this room again.",
       "confirm": "Unblock"
+    },
+    "deleteRoom": {
+      "title": "Delete “{name}” from {server}?",
+      "message": "This removes {count, plural, one {# person} other {# people}} on {server} from the room and deletes the server's copy, along with any reports about its messages. People on other servers keep theirs. This can't be undone.",
+      "confirm": "Delete room"
     }
   },
   "warning": {
@@ -228,6 +233,26 @@
     "blocked": "Blocked",
     "blockedHint": "Nobody on {server} can join",
     "blockFailed": "Couldn't change the block.",
+    "delete": {
+      "room": "Delete room",
+      "block": "Block it from being joined again",
+      "confirm": {
+        "name": "Type “{name}” or the room's ID to confirm.",
+        "id": "Type “{name}” to confirm."
+      },
+      "mismatch": {
+        "name": "That doesn't match the room's name.",
+        "id": "That doesn't match the room's ID."
+      },
+      "cancel": "Cancel",
+      "running": "Deleting…",
+      "done": "Room deleted",
+      "notRemoved": "{count, plural, one {# member} other {# members}} could not be removed.",
+      "failed": "Couldn't delete the room.",
+      "unknown": "The server is no longer reporting on this deletion.",
+      "uncertain": "It isn't certain whether the deletion started, because your server didn't answer clearly. Open this room again in a few minutes to check."
+    },
+    "busy": "Working…",
     "loading": "Loading room…",
     "loadFailed": "Couldn't load the room.",
     "notFound": "This room isn't on the server.",

@@ -24,8 +24,8 @@ import { serverAdminTranslator } from './server-admin-translator';
  *
  * A run belongs to the address it started at, because the router keeps a page when only the item
  * in its address changes. Leaving that address, or ending the injection context this is built in,
- * withdraws the question. A request already sent still finishes, and shows only a failure, in a
- * toast.
+ * withdraws the question. A request already sent still finishes, and shows only a failure or
+ * what `afterLeaving` says, in a toast.
  */
 export class AdminAction {
   private readonly destroyRef = inject(DestroyRef);
@@ -50,7 +50,7 @@ export class AdminAction {
     });
   }
 
-  run<T>(options: {
+  run<T, R>(options: {
     /** Names the action in a diagnostic, so without any ID. */
     readonly operation: string;
     /**
@@ -63,9 +63,17 @@ export class AdminAction {
       left$: Observable<void>,
     ) => Observable<T | null | false>;
     /** Runs to its end wherever the page has gone, so it must not touch what the page shows. */
-    readonly request: (answer: T) => Observable<unknown>;
-    /** Updates what the page shows; busy until the reload it may return has completed. */
-    readonly done: () => Observable<unknown> | void;
+    readonly request: (answer: T) => Observable<R>;
+    /**
+     * Updates what the page shows, given the last value of `request`; busy until what it may
+     * return has completed.
+     */
+    readonly done: (result: R) => Observable<unknown> | void;
+    /**
+     * What to say of the last value of `request` once the page was left. It must name the action,
+     * and no ID; null says nothing.
+     */
+    readonly afterLeaving?: (result: R) => string | null;
     /** Says that the action failed, for a page left meanwhile, so it must name the action, and no ID. */
     readonly fallback: string;
     /** Why, for a failure only this action has; null to use the shared text or `fallback`. */
@@ -82,13 +90,16 @@ export class AdminAction {
         switchMap((answer) =>
           answer === null || answer === false || isLeft()
             ? EMPTY
-            : options.request(answer).pipe(last(null, undefined)),
+            : options.request(answer).pipe(last(null, undefined as R)),
         ),
-        switchMap(() =>
-          isLeft()
-            ? EMPTY
-            : (options.done() || EMPTY).pipe(takeUntil(this.left)),
-        ),
+        switchMap((result) => {
+          if (!isLeft()) {
+            return (options.done(result) || EMPTY).pipe(takeUntil(this.left));
+          }
+          const text = options.afterLeaving?.(result) ?? null;
+          if (text !== null) this.showAfterLeaving(options.subject, text);
+          return EMPTY;
+        }),
         finalize(() => visit.busy.set(false)),
       )
       .subscribe({
@@ -107,13 +118,20 @@ export class AdminAction {
       });
   }
 
-  /** A shared reason, such as a timeout, does not say what failed. Stays until it is closed. */
+  /** A shared reason, such as a timeout, does not say what failed. */
   private showFailureAfterLeaving(
     subject: string | null,
     fallback: string,
     reason: string,
   ): void {
-    const failure = reason === fallback ? reason : `${fallback} ${reason}`;
+    this.showAfterLeaving(
+      subject,
+      reason === fallback ? reason : `${fallback} ${reason}`,
+    );
+  }
+
+  /** Stays until it is closed. */
+  private showAfterLeaving(subject: string | null, failure: string): void {
     this.toast.show(
       subject === null
         ? failure

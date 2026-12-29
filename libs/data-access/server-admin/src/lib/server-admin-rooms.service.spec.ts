@@ -210,12 +210,15 @@ describe('ServerAdminRoomsService', () => {
     );
   });
 
-  it('does not take an answer without a delete ID as a start', async () => {
+  it('does not take an answer without a delete ID as a start, nor as a refusal', async () => {
     const { rooms } = setup({});
 
-    await expect(
-      firstValueFrom(rooms.startDeletion(ME, ROOM, { block: false })),
-    ).rejects.toEqual(new ServerAdminError('unsupported'));
+    const answer = firstValueFrom(
+      rooms.startDeletion(ME, ROOM, { block: false }),
+    );
+
+    await expect(answer).rejects.toThrow('no ID');
+    await expect(answer).rejects.not.toBeInstanceOf(ServerAdminError);
   });
 
   it.each([

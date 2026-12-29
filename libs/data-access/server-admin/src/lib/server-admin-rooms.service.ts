@@ -155,8 +155,9 @@ export class ServerAdminRoomsService {
       )
       .pipe(
         map(({ delete_id }) => {
+          // Not a ServerAdminError: the server may be deleting all the same.
           if (typeof delete_id !== 'string') {
-            throw new ServerAdminError('unsupported');
+            throw new Error('The answer to the deletion has no ID.');
           }
           return delete_id;
         }),

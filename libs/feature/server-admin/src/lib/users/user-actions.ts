@@ -10,12 +10,13 @@ import {
   type AdminUser,
 } from '@trinity/data-access/server-admin';
 import { describeMatrixRequestFailure } from '@trinity/util/matrix';
-import { Observable, defer, map, takeUntil, tap } from 'rxjs';
+import { Observable, map, tap } from 'rxjs';
 import {
   accountQuestion,
   type AccountQuestion,
 } from '../shared/account-question';
 import type { AdminAction } from '../shared/admin-action';
+import { askInDialog$ } from '../shared/ask-in-dialog';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import {
   ResetPasswordDialogComponent,
@@ -96,8 +97,10 @@ export class UserActions {
       operation: 'reset a password',
       subject: user.userId,
       confirm$: (left$) =>
-        this.askNewPassword$(
-          accountQuestion(text, 'resetPassword', user),
+        askInDialog$<NewPassword>(
+          this.surfaces,
+          ResetPasswordDialogComponent,
+          { question: accountQuestion(text, 'resetPassword', user) },
           left$,
         ),
       request: (change) =>
@@ -160,20 +163,6 @@ export class UserActions {
         ),
       done: () => this.reload(),
       fallback: this.translate()('serverAdmin.user.signOutFailed'),
-    });
-  }
-
-  private askNewPassword$(
-    question: AccountQuestion,
-    left$: Observable<void>,
-  ): Observable<NewPassword | null> {
-    return defer(() => {
-      const dialog = this.surfaces.open<NewPassword>(
-        ResetPasswordDialogComponent,
-        { inputs: { question }, autoFocus: '[data-autofocus]' },
-      );
-      left$.pipe(takeUntil(dialog.closed)).subscribe(() => dialog.close());
-      return dialog.closed.pipe(map((change) => change ?? null));
     });
   }
 

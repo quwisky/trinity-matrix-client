@@ -6,7 +6,7 @@ import {
   inject,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { TrnButton } from '@trinity/components/controls';
+import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnAlertService,
@@ -20,8 +20,10 @@ import { encodeRoomSegment } from '@trinity/util/matrix';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AdminAction } from '../shared/admin-action';
 import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
+import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
-import { RoomState } from './room-state';
+import { DeleteRoomAction } from './delete-room-action';
+import { DeletableRoomState, RoomState } from './room-state';
 import { RoomStatusComponent } from './room-status.component';
 import { roomAccess, roomEncryption, roomLabel } from './room-text';
 
@@ -30,11 +32,13 @@ import { roomAccess, roomEncryption, roomLabel } from './room-text';
   selector: 'trn-server-admin-room',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './room.page.html',
-  providers: [RoomState],
+  providers: [{ provide: RoomState, useClass: DeletableRoomState }],
   imports: [
     AdminSwitchRowComponent,
+    KeepListFocusDirective,
     RoomStatusComponent,
     TranslocoDirective,
+    TrnActionAvailability,
     TrnButton,
     TrnIconComponent,
     TrnInsetDividerComponent,
@@ -50,11 +54,20 @@ export class RoomPage {
 
   protected readonly state = inject(RoomState);
   protected readonly action = new AdminAction(this.state.address);
+  protected readonly deletion = new DeleteRoomAction(this.action, this.state);
 
   private readonly room = computed(() => {
     const view = this.state.view();
     return view.kind === 'loaded' ? view.room : null;
   });
+  protected readonly busy = computed(
+    () => this.action.busy() || this.state.loading(),
+  );
+  /** Whatever may take rows away together with the focus on them. */
+  protected readonly focusable = {
+    items: computed(() => [this.state.view(), this.deletion.progress()]),
+    loading: this.busy,
+  };
   /** The acting account's server. */
   protected readonly server = computed(() =>
     serverNameOfUserId(this.nav.accountId() ?? ''),
@@ -99,6 +112,13 @@ export class RoomPage {
   /** Whether `page` was just left, and so its row takes focus. */
   protected isReturnedFrom(page: 'members' | 'details'): boolean {
     return this.nav.returnedFrom() === `${this.nav.path()}/${page}`;
+  }
+
+  protected deleteRoom(): void {
+    const address = this.state.address();
+    const room = this.room();
+    const server = this.server();
+    if (address && room && server) this.deletion.run(address, room, server);
   }
 
   protected setBlocked(blocked: boolean): void {
