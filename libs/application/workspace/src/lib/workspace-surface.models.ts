@@ -39,6 +39,12 @@ export interface ServerAdminHistory {
   readonly beneath?: string;
 }
 
+/**
+ * The history.state key of an entry that a compact Settings sheet added for a section. Its value
+ * has a `depth`: how many such entries lie from there down to the page beneath the sheet.
+ */
+export const SETTINGS_SHEET_HISTORY = 'trinitySettingsSection';
+
 /** Compare semantic application identities without leaking presentation details. */
 export function sameWorkspaceApplicationSurface(
   left: WorkspaceApplicationSurface,

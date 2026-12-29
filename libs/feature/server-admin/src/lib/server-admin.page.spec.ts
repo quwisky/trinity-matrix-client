@@ -291,9 +291,9 @@ describe('ServerAdminPage', () => {
       expect(choices[0]).toHaveAttribute('aria-checked', 'true');
 
       choices[1].click();
-      await area.settle();
-
-      expect(area.nav.accountId()).toBe(BOB);
+      expect(area.openSurface).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'server-admin', section: 'reports', accountId: BOB },
+      });
     });
 
     it('can still be changed to an admin when this one is not', async () => {
@@ -305,6 +305,51 @@ describe('ServerAdminPage', () => {
       expect(
         screen.getByTestId('server-admin-account-picker'),
       ).toHaveTextContent(ALICE);
+    });
+
+    it('can be changed on a phone too when this one is not an admin', async () => {
+      const area = await openArea({
+        accountIds: [ALICE, BOB],
+        answers: { [ALICE]: 'not-admin', [BOB]: 'admin' },
+        wide: false,
+      });
+      expect(
+        screen.getByRole('button', { name: 'Back to server settings' }),
+      ).toBeVisible();
+      const picker = screen.getByTestId('server-admin-account-picker');
+      expect(screen.getByTestId('server-admin-detail')).toContainElement(
+        picker,
+      );
+
+      picker.click();
+      await area.settle();
+      screen.getByRole('menuitemradio', { name: new RegExp(BOB) }).click();
+      expect(area.openSurface).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'server-admin', section: null, accountId: BOB },
+      });
+    });
+
+    it('leaves focus on the heading once a phone shows the directory again', async () => {
+      const area = await openArea({
+        answers: { [ALICE]: 'not-admin' },
+        wide: false,
+      });
+
+      area.answers.set({ [ALICE]: 'admin' });
+      await area.settle();
+
+      expect(screen.queryByTestId('server-admin-message')).toBeNull();
+      expect(heading()).toHaveTextContent('Server admin');
+      expect(heading()).toHaveFocus();
+    });
+
+    it('is only named on a phone when there is no other to change to', async () => {
+      await openArea({ answers: { [ALICE]: 'not-admin' }, wide: false });
+
+      expect(screen.getByTestId('server-admin-context')).toHaveTextContent(
+        'one.example · @alice',
+      );
+      expect(screen.queryByTestId('server-admin-account-picker')).toBeNull();
     });
 
     it('is named above a section on a phone', async () => {

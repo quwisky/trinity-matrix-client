@@ -9,10 +9,11 @@ import {
   untracked,
   type WritableSignal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import {
   SERVER_ADMIN_HISTORY,
+  WorkspaceApplicationSurfaceService,
   WorkspaceBackService,
   type ServerAdminHistory,
 } from '@trinity/application/workspace';
@@ -70,6 +71,7 @@ export interface ItemIdentity {
 export class ServerAdminNavigation {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
+  private readonly surfaces = inject(WorkspaceApplicationSurfaceService);
   private readonly matrix = inject(MatrixClientService);
   private readonly accounts = inject(AccountRuntimeService);
   private readonly flags = inject(FeatureFlagsService);
@@ -190,10 +192,30 @@ export class ServerAdminNavigation {
     this.push({ path: [section, ...segments], accountId: this.accountId() });
   }
 
-  /** Act as another account; an open item closes, as it was the previous account's. */
+  /**
+   * Act as another account; an open item closes, as it was the previous account's. Workspace
+   * puts the new area in place of all of this one, so Back finds nothing of that account.
+   */
   changeAccount(accountId: string): void {
     if (accountId === this.accountId()) return;
-    this.replace({ path: this.place().path.slice(0, 1), accountId });
+    const section = this.section();
+    // A section reached from the directory on a phone still goes back to it.
+    const overDirectory =
+      !this.wide() && this.history().depth > 0 && section !== null;
+    this.surfaces
+      .open({
+        surface: {
+          kind: 'server-admin',
+          section: overDirectory ? null : section,
+          accountId,
+        },
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(({ kind }) => {
+        if (kind === 'presented' && overDirectory) {
+          this.push({ path: [section], accountId });
+        }
+      });
   }
 
   /**

@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { Component, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { DefaultUrlSerializer, NavigationStart, Router } from '@angular/router';
@@ -233,6 +234,43 @@ describe('Workspace application-surface composition adapter', () => {
 
       expect(navigate).toHaveBeenCalledTimes(navigations);
       expect(close).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([true, false])(
+    'puts the area of another account in place of the one shown, reached by link: %s',
+    async (cold) => {
+      const location = TestBed.inject(Location);
+      routerUrl = `/admin/reports?account=${encodeURIComponent('@a:hs')}`;
+      vi.spyOn(location, 'getState').mockReturnValue({
+        trnServerAdmin: { depth: 2, cold },
+      });
+      const historyGo = vi
+        .spyOn(location, 'historyGo')
+        .mockImplementation(() => undefined);
+      await firstValueFrom(
+        presenter().present({
+          surface: { kind: 'settings', section: 'server' },
+        }),
+      );
+
+      // The step back can take away the Settings section that asked.
+      presenter()
+        .present({
+          surface: { kind: 'server-admin', section: null, accountId: '@b:hs' },
+        })
+        .subscribe()
+        .unsubscribe();
+      expect(historyGo).toHaveBeenCalledExactlyOnceWith(-2);
+      expect(navigate).not.toHaveBeenCalled();
+      events.next(new NavigationStart(9, '/admin/reports', 'popstate'));
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(['/admin'], {
+        queryParams: { account: '@b:hs' },
+        replaceUrl: true,
+        state: { trnServerAdmin: { depth: 0, cold } },
+      });
+      await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
     },
   );
 

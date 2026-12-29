@@ -9,7 +9,6 @@ import {
   effect,
   inject,
   untracked,
-  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterOutlet } from '@angular/router';
@@ -90,7 +89,6 @@ export class ServerAdminPage {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly translate = serverAdminTranslator();
-  private readonly layout = viewChild(TrnSettingsLayoutComponent);
 
   protected readonly nav = inject(ServerAdminNavigation);
   protected readonly markRoutedPage = markRoutedPage;
@@ -117,6 +115,11 @@ export class ServerAdminPage {
     this.admins().some((accountId) => accountId !== this.nav.accountId())
       ? this.admins().map((accountId) => this.accountView(accountId))
       : [],
+  );
+
+  /** On a phone the message takes the place of the directory, where the picker is otherwise. */
+  protected readonly pickerInMessage = computed(
+    () => !this.nav.wide() && !this.isAdmin() && this.choices().length > 0,
   );
 
   protected readonly directory = computed<readonly TrnSettingsLayoutSection[]>(
@@ -146,7 +149,7 @@ export class ServerAdminPage {
   );
   /**
    * What the page shows, whatever the language: a change moves focus. Null for the directory,
-   * which takes none.
+   * which takes it only from a message.
    */
   private readonly focusSubject = computed(() =>
     this.isAdmin()
@@ -171,8 +174,9 @@ export class ServerAdminPage {
       // Settings can change what the page shows from on top of it: focus waits for it to
       // close, as it would otherwise leave the dialog for the page it hides.
       if (subject === focusedSubject || this.dialogs.openState()) return;
+      const previousSubject = focusedSubject;
       focusedSubject = subject;
-      if (subject === null) return;
+      if (subject === null && previousSubject !== 'state') return;
       afterNextRender(() => this.focusRowOrHeading(), {
         injector: this.injector,
       });
@@ -184,7 +188,11 @@ export class ServerAdminPage {
     const row =
       this.host.nativeElement.querySelector<HTMLElement>('[data-route-focus]');
     if (row) row.focus();
-    else this.layout()?.focusSectionHeading();
+    else {
+      this.host.nativeElement
+        .querySelector('h1')
+        ?.focus({ preventScroll: true });
+    }
   }
 
   protected openSection(id: string): void {

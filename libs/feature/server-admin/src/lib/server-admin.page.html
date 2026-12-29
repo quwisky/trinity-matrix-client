@@ -24,24 +24,12 @@
     }
     @if (acting(); as account) {
       @if (choices().length) {
-        <button
-          trnBtn
-          variant="secondary"
-          presentation="outline"
-          shape="row"
-          size="lg"
-          [trnDropdownMenuTrigger]="accountMenu"
-          data-testid="server-admin-account-picker"
-        >
-          <span class="sr-only">{{ t('changeAccount') }}</span>
-          <span class="flex min-w-0 items-center gap-1.5 py-2">
-            <ng-container
-              [ngTemplateOutlet]="accountIdentity"
-              [ngTemplateOutletContext]="{ $implicit: account }"
-            />
-          </span>
-          <trn-icon name="chevron-down" class="ms-auto" />
-        </button>
+        @if (!pickerInMessage()) {
+          <ng-container
+            [ngTemplateOutlet]="accountPicker"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          />
+        }
       } @else {
         <div
           class="flex items-center gap-2 px-2"
@@ -58,12 +46,21 @@
 
   <div settings-context>
     @if (!nav.wide() && acting(); as account) {
-      <p
-        class="mt-0 mb-2 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
-        data-testid="server-admin-context"
-      >
-        {{ account.server }} · {{ account.handle }}
-      </p>
+      @if (pickerInMessage()) {
+        <div class="mb-4">
+          <ng-container
+            [ngTemplateOutlet]="accountPicker"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          />
+        </div>
+      } @else {
+        <p
+          class="mt-0 mb-2 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+          data-testid="server-admin-context"
+        >
+          {{ account.server }} · {{ account.handle }}
+        </p>
+      }
     }
     @if (nav.wide() && isAdmin() && nav.itemOpen()) {
       <button
@@ -144,6 +141,27 @@
       </button>
     }
   }
+
+  <ng-template #accountPicker let-account>
+    <button
+      trnBtn
+      variant="secondary"
+      presentation="outline"
+      shape="row"
+      size="lg"
+      [trnDropdownMenuTrigger]="accountMenu"
+      data-testid="server-admin-account-picker"
+    >
+      <span class="sr-only">{{ t('changeAccount') }}</span>
+      <span class="flex min-w-0 items-center gap-1.5 py-2">
+        <ng-container
+          [ngTemplateOutlet]="accountIdentity"
+          [ngTemplateOutletContext]="{ $implicit: account }"
+        />
+      </span>
+      <trn-icon name="chevron-down" class="ms-auto" />
+    </button>
+  </ng-template>
 
   <ng-template #accountIdentity let-account>
     <trn-avatar
