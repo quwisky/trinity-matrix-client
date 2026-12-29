@@ -184,7 +184,27 @@ describe('ServerAdminReportsService', () => {
             body: 'My cat',
           },
         },
-        { kind: 'media', name: 'cat.jpg' },
+        { kind: 'media', name: 'cat.jpg', caption: 'My cat' },
+      ],
+      [
+        'an image whose body repeats its filename',
+        {
+          type: 'm.room.message',
+          content: {
+            msgtype: 'm.image',
+            filename: 'cat.jpg',
+            body: 'cat.jpg',
+          },
+        },
+        { kind: 'media', name: 'cat.jpg', caption: null },
+      ],
+      [
+        'a file whose filename is not text',
+        {
+          type: 'm.room.message',
+          content: { msgtype: 'm.file', filename: 5, body: 'notes.pdf' },
+        },
+        { kind: 'media', name: 'notes.pdf', caption: null },
       ],
       [
         'a file named only by its body',
@@ -192,7 +212,7 @@ describe('ServerAdminReportsService', () => {
           type: 'm.room.message',
           content: { msgtype: 'm.file', body: 'notes.pdf' },
         },
-        { kind: 'media', name: 'notes.pdf' },
+        { kind: 'media', name: 'notes.pdf', caption: null },
       ],
       [
         'an encrypted message',

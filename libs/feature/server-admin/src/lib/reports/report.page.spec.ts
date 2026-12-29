@@ -275,7 +275,16 @@ describe('ReportPage', () => {
 
     it.each<[string, ReportedContent, string]>([
       ['a text', { kind: 'text', text: 'Buy now' }, 'Buy now'],
-      ['a file', { kind: 'media', name: 'cat.jpg' }, 'Photo or file: cat.jpg'],
+      [
+        'a file',
+        { kind: 'media', name: 'cat.jpg', caption: null },
+        'Photo or file: cat.jpg',
+      ],
+      [
+        'a file with a caption',
+        { kind: 'media', name: 'cat.jpg', caption: '<b>Go away</b>' },
+        'Photo or file: cat.jpg <b>Go away</b>',
+      ],
       [
         'an encrypted message',
         { kind: 'encrypted' },

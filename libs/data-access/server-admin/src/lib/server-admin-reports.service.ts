@@ -33,7 +33,11 @@ export interface PersonReport {
 /** What can be shown of a reported message without opening the room. */
 export type ReportedContent =
   | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'media'; readonly name: string }
+  | {
+      readonly kind: 'media';
+      readonly name: string;
+      readonly caption: string | null;
+    }
   | { readonly kind: 'other'; readonly eventType: string }
   | { readonly kind: 'encrypted' }
   | { readonly kind: 'gone' };
@@ -217,9 +221,10 @@ function toReportedContent(event?: RawEvent | null): ReportedContent {
   if (event.type === EventType.RoomMessage) {
     const { msgtype, body, filename } = content;
     if (MEDIA_TYPES.includes(msgtype)) {
+      const name = typeof filename === 'string' ? filename : body;
       // With a filename, the body is the caption.
-      const name = filename ?? body;
-      if (typeof name === 'string') return { kind: 'media', name };
+      const caption = typeof body === 'string' && body !== name ? body : null;
+      if (typeof name === 'string') return { kind: 'media', name, caption };
     } else if (typeof body === 'string') {
       return { kind: 'text', text: body };
     }

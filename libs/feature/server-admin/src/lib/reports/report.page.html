@@ -89,6 +89,11 @@
                 }
                 @case ('media') {
                   {{ t('content.media', { name: message.content.name }) }}
+                  @if (message.content.caption; as caption) {
+                    <span class="mt-2 block whitespace-pre-wrap">{{
+                      caption
+                    }}</span>
+                  }
                 }
                 @case ('other') {
                   {{ t('content.other', { type: message.content.eventType }) }}
