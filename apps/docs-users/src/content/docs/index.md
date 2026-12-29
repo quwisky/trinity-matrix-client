@@ -812,6 +812,53 @@ Safari and Firefox do not offer installed web apps as share targets, so this doe
 iPhone or iPad. If you are signed out, sign in and the picker opens afterwards. The desktop
 app does not receive shares yet.
 
+## Manage your own server {#server-administration}
+
+If you are an admin of your homeserver, Trinity can show you what people have reported to it, so
+you can deal with reports without a separate admin tool. This is for people who run a server; a
+room's admins manage their room in its settings. It is off by default, and while it is off
+Trinity asks your server nothing about it.
+
+Open **Settings › Server** and turn on **Server administration**. The switch applies to this
+device. Trinity then asks the server of each signed-in account whether that account is an admin,
+and shows the answer in the account's part of the page:
+
+- **Open server admin**: the account is an admin. Choose it to open the admin area.
+- **Not an admin on this server**: the server says this account isn't an admin.
+- **Admin access needs a separate sign-in that Trinity doesn't support yet**: people sign in to
+  this server through its own sign-in page (OAuth 2.0), and it accepts admin requests only from a
+  special sign-in. People who aren't admins see this too. If you are one, use the server's other
+  admin tools for now.
+- **This server's admin interface isn't available from here**: the server has no admin interface
+  that Trinity knows, or whoever runs it keeps the interface closed to the internet, which is
+  common.
+- **Couldn't check**: the server didn't answer properly. Choose **Try again**.
+
+Trinity remembers the answer until you restart it. **Check again**, under the switch, asks once
+more, for example after someone made you an admin.
+
+The admin area always shows which server and account it works with. If you are an admin with
+several accounts, choose the account there to change to another; your rooms stay on the account
+you were using.
+
+**Reports** has two lists, newest first: **Messages** and **People**. Each report shows who it is
+about, the reason given and who reported it. Choose **Load more** for older ones. Reports about
+rooms are missing, because servers don't list them. Some servers keep no lists at all, and Trinity
+then says "This server doesn't offer reports."
+
+Open a report to deal with it:
+
+- **Read the message.** If your account is in the room, **Open message** goes to the message there,
+  and switches to that account if you were using another. If it isn't, the report shows the
+  message's text, or the name of a photo or file. An encrypted message can only be read from
+  inside the room, and the report says so.
+- **Suspend the person.** With **Suspended** on, they can read messages but not send any. Trinity
+  asks first, and you can turn it off again. The switch is missing for your own account and for
+  people from another server, which the report names.
+- **Dismiss the report.** **Dismiss report** deletes it from the server for every admin, after
+  asking you. The person and what they wrote stay as they are. Suspending someone doesn't dismiss
+  the report.
+
 ## Get help {#get-help}
 
 Report problems on [GitHub Issues](https://github.com/quwisky/trinity-matrix-client/issues).
