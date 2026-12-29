@@ -43,13 +43,14 @@ function setup(
 ) {
   const clients = new Map(Object.entries(accounts));
   const accountIds = signal<readonly string[]>([...clients.keys()]);
+  const activeUserId = signal(ME);
   const serverAdmin = signal(flagOn);
   const accountManagementFor = vi.fn(() => of({ kind: signIn }));
   TestBed.configureTestingModule({
     providers: [
       MockProvider(MatrixClientService, {
         accountIds,
-        activeUserId: signal(ME),
+        activeUserId,
         clientFor: (id: string) => (clients.get(id) ?? null) as never,
       }),
       { provide: SERVER_SIGN_IN, useValue: { accountManagementFor } },
@@ -70,6 +71,10 @@ function setup(
     replaceClient: (id: string, client: ReturnType<typeof fakeClient>) => {
       clients.set(id, client);
       accountIds.set([...clients.keys()]);
+      TestBed.tick();
+    },
+    switchTo: (id: string) => {
+      activeUserId.set(id);
       TestBed.tick();
     },
     signOut: (id: string) => {
@@ -350,6 +355,20 @@ describe('ServerAdminAccessService', () => {
 
     signOut(OTHER);
     expect(accessOf(OTHER)).toBeUndefined();
+  });
+
+  it('publishes nothing new when an account switch outdates no answer', async () => {
+    const { service, switchTo } = setup({
+      [ME]: fakeClient({ name: ME }),
+      [OTHER]: fakeClient({ name: OTHER }),
+    });
+    await firstValueFrom(service.loadAll());
+    const before = service.access();
+
+    switchTo(OTHER);
+
+    expect(service.access()).toBe(before);
+    expect(before.size).toBe(2);
   });
 
   it('does nothing for an account that is not signed in', async () => {

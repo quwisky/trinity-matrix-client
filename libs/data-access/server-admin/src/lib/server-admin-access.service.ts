@@ -187,24 +187,23 @@ export class ServerAdminAccessService {
 
   private forgetAll(): void {
     this.running.clear();
-    this.checked.set(new Map());
+    this.checked.update((held) => (held.size ? new Map() : held));
   }
 
   private forgetReplacedClients(): void {
-    this.checked.update(
-      (current) =>
-        new Map(
-          [...current].filter(
-            ([accountId, { client }]) =>
-              this.matrix.clientFor(accountId) === client,
-          ),
-        ),
-    );
+    this.checked.update((held) => {
+      const current = [...held].filter(
+        ([accountId, { client }]) =>
+          this.matrix.clientFor(accountId) === client,
+      );
+      return current.length < held.size ? new Map(current) : held;
+    });
   }
 }
 
 function accessAfterFailure(error: unknown): ServerAdminAccess {
-  // The SDK parses a success body as JSON, so a web page there fails as a syntax error.
+  // The SDK parses a success body as JSON, so a web page there fails as a syntax error. An
+  // error body labelled as JSON is parsed too, so one that isn't JSON fails the same way.
   if (error instanceof ServerAdminError || error instanceof SyntaxError) {
     return 'unavailable';
   }
