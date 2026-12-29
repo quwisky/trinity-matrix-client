@@ -65,7 +65,7 @@ export class ServerAdminUsersService {
     query: { search: string; deactivated: boolean; from: string | null },
   ): Observable<AdminPage<AdminUserSummary>> {
     const { deactivated, from } = query;
-    const name = searchedName(query.search);
+    const name = searchedName(query.search, accountId);
     return this.requests
       .get<RawNextPage & { readonly users: readonly RawUser[] }>(
         accountId,
@@ -208,9 +208,20 @@ export class ServerAdminUsersService {
   }
 }
 
-/** The server compares names and the part of an ID between `@` and `:`, never a whole ID. */
-function searchedName(search: string): string {
-  return search.startsWith('@') ? search.slice(1).split(':')[0] : search;
+/**
+ * The server compares names and the part of an ID between `@` and `:`, never a whole ID. An ID of
+ * another server stays whole, to match nobody rather than the local user of the same name.
+ */
+function searchedName(search: string, accountId: string): string {
+  if (!search.startsWith('@')) return search;
+  const [typed, own] = [splitUserId(search), splitUserId(accountId)];
+  return own.server.startsWith(typed.server) ? typed.localpart : search;
+}
+
+/** Also of an ID typed in part. A server name may hold a `:` of its own, before a port. */
+function splitUserId(userId: string): { localpart: string; server: string } {
+  const [localpart, ...server] = userId.slice(1).split(':');
+  return { localpart, server: server.join(':').toLowerCase() };
 }
 
 function userPath(userId: string): string {

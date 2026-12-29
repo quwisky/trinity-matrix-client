@@ -125,6 +125,12 @@ test.describe('Users', () => {
     await search(page).fill(oscar.api.userId);
     await expect(userRow(page, oscar)).toBeVisible();
     await expect(rows(page)).toHaveCount(1);
+
+    await search(page).fill(`@${oscar.account.user}:other.example`);
+    await expect(page.getByTestId('server-admin-users-status')).toHaveText(
+      'No users found',
+    );
+    await expect(rows(page)).toHaveCount(0);
   });
 
   test('suspends and locks a person, who stays in the list and can be unlocked', async ({

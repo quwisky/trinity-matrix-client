@@ -121,17 +121,24 @@ describe('ServerAdminUsersService', () => {
   });
 
   it.each([
-    ['a whole ID', '@deals:example.org', { name: 'deals' }],
-    ['the start of an ID', '@dea', { name: 'dea' }],
-    ['a name with a colon', 'Deals: official', { name: 'Deals: official' }],
-    ['only the sign an ID starts with', '@', {}],
-  ])('searches by %s', async (_case, search, expected) => {
+    ['@deals:one.example:8448', { name: 'deals' }],
+    ['@deals:ONE.example:8448', { name: 'deals' }],
+    ['@deals:one.exa', { name: 'deals' }],
+    ['@deals:', { name: 'deals' }],
+    ['@dea', { name: 'dea' }],
+    ['@', {}],
+    // Someone else's server: the local user of the same name must not answer.
+    ['@deals:other.org', { name: '@deals:other.org' }],
+    ['@deals:one.example:9000', { name: '@deals:one.example:9000' }],
+    ['Deals: official', { name: 'Deals: official' }],
+  ])('searches for "%s" as %o', async (search, expected) => {
     const { users, get } = setup({ users: [] });
+    const admin = '@me:One.example:8448';
 
     await firstValueFrom(
-      users.users(ME, { search, deactivated: true, from: null }),
+      users.users(admin, { search, deactivated: true, from: null }),
     );
-    expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v3/users', {
+    expect(get).toHaveBeenCalledExactlyOnceWith(admin, '/v3/users', {
       limit: 50,
       locked: true,
       ...expected,
