@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { type PreloadingStrategy, type Route } from '@angular/router';
-import { Observable, switchMap } from 'rxjs';
+import { EMPTY, Observable, switchMap } from 'rxjs';
 
 /** A busy main thread (Matrix sync) cannot push preloading back further than this. */
 const IDLE_TIMEOUT_MS = 2_000;
@@ -26,10 +26,14 @@ function idle(): Observable<void> {
 /**
  * Preloads every lazy route like `PreloadAllModules`, but on idle. The router asks for preloads
  * after each navigation ends, so the first call comes once the first Room has rendered.
+ * A route with `data: { preload: false }` loads only when it is opened.
  */
 @Injectable({ providedIn: 'root' })
 export class PreloadAfterFirstNavigation implements PreloadingStrategy {
-  preload(_route: Route, load: () => Observable<unknown>): Observable<unknown> {
+  preload(route: Route, load: () => Observable<unknown>): Observable<unknown> {
+    if (route.data?.['preload'] === false) {
+      return EMPTY;
+    }
     return idle().pipe(switchMap(load));
   }
 }

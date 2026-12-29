@@ -134,6 +134,8 @@ export const routes: Routes = [
   },
   {
     path: 'admin',
+    // The preloader ignores canMatch, so without this the pages download with the switch off.
+    data: { preload: false },
     // Off, the address is unknown like any other and ends at Rooms.
     canMatch: [() => inject(FeatureFlagsService).serverAdmin()],
     canActivate: [authGuard],

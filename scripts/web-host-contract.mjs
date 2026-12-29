@@ -72,8 +72,11 @@ function imports(source) {
   ].map((match) => match[1]);
 }
 
-/** Rarely opened chunks the install must not download: the config editor. */
-const LAZY_CHUNKS = ['/config-editor.component-*.js'];
+/** Chunks the install must not download: the config editor and the server admin pages. */
+const LAZY_CHUNKS = [
+  '/config-editor.component-*.js',
+  '/server-admin.routes-*.js',
+];
 
 export function validateWebHostContract(input, errors) {
   const {

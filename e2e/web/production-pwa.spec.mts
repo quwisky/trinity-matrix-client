@@ -187,12 +187,29 @@ test('the installed production PWA starts, routes, and remains usable offline', 
       expect(onlineAppearance.accent).not.toBe('');
       expect(onlineAppearance.text).not.toBe('');
 
+      // Idle preloading has run by the time the network settles. The server admin switch is
+      // off, so neither the page nor the worker may have fetched its pages.
+      await page.waitForLoadState('networkidle');
+      const fetched = await page.evaluate(async () => {
+        const urls = performance
+          .getEntriesByType('resource')
+          .map((entry) => entry.name);
+        for (const name of await caches.keys()) {
+          const requests = await (await caches.open(name)).keys();
+          urls.push(...requests.map((request) => request.url));
+        }
+        return urls;
+      });
+      expect(
+        fetched.filter((url) => /server-admin\.routes-/.test(url)),
+      ).toEqual([]);
+
       await context.setOffline(true);
       await page.goto('/offline-deep-link', { waitUntil: 'domcontentloaded' });
 
-      // The worker serves the shell and every lazy chunk but the maths renderer's (installed on
-      // first use); Router still repairs the URL and the prefetched crypto module remains
-      // available for the first encrypted offline start.
+      // The worker serves the shell and every lazy chunk but those installed on first use
+      // (maths renderer, config editor, server admin); Router still repairs the URL and the
+      // prefetched crypto module remains available for the first encrypted offline start.
       await expect(
         page.getByRole('heading', { name: 'Sign in to Trinity' }),
       ).toBeVisible();
