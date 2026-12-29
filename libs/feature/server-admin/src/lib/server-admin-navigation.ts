@@ -103,7 +103,10 @@ export class ServerAdminNavigation {
       }
     });
     effect(() => {
-      if (!this.flags.serverAdmin()) untracked(() => this.leaveForRooms());
+      // Settings, where it is turned off, is open over the area and keeps focus.
+      if (!this.flags.serverAdmin()) {
+        untracked(() => this.leaveForRooms(BACKGROUND_NAVIGATION_INFO));
+      }
     });
     this.destroyRef.onDestroy(
       inject(WorkspaceBackService).register({
@@ -157,8 +160,8 @@ export class ServerAdminNavigation {
     else this.location.historyGo(-(depth + 1));
   }
 
-  private leaveForRooms(): void {
-    void this.router.navigateByUrl('/rooms', { replaceUrl: true });
+  private leaveForRooms(info?: unknown): void {
+    void this.router.navigateByUrl('/rooms', { replaceUrl: true, info });
   }
 
   /** The named account's stand-in: none while that account is still starting. */

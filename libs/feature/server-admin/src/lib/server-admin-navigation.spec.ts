@@ -12,6 +12,7 @@ import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { FeatureFlagsService } from '@trinity/platform-native';
 import { encodeRoomSegment } from '@trinity/util/matrix';
+import { isBackgroundNavigation } from '@trinity/util/ui';
 import { MockProvider } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -50,6 +51,7 @@ async function openAt(
   window.innerWidth = (options.wide ?? true) ? 1280 : 390;
   const accountIds = signal(options.accountIds ?? [ALICE, BOB]);
   const activeUserId = signal<string | null>(ALICE);
+  const serverAdmin = signal(true);
   const restoring = signal<ReadonlySet<string>>(new Set(options.restoring));
   TestBed.configureTestingModule({
     providers: [
@@ -70,7 +72,7 @@ async function openAt(
         restarting: signal<ReadonlySet<string>>(new Set()),
       }),
       MockProvider(AccountRuntimeService, { restoringAccountIds: restoring }),
-      MockProvider(FeatureFlagsService, { serverAdmin: signal(true) }),
+      MockProvider(FeatureFlagsService, { serverAdmin }),
     ],
   });
   const harness = await RouterTestingHarness.create('/rooms');
@@ -90,6 +92,10 @@ async function openAt(
     accountIds,
     activeUserId,
     restoring,
+    serverAdmin,
+    /** Whether the last navigation leaves focus where it is. */
+    inBackground: () =>
+      isBackgroundNavigation(router.lastSuccessfulNavigation()?.extras.info),
     settle: async () => {
       // The router starts a history step in a task of its own.
       await new Promise((resolve) => setTimeout(resolve));
@@ -314,6 +320,27 @@ describe('ServerAdminNavigation', () => {
       expect(area.nav.accountId()).toBe(BOB);
       expect(area.nav.itemOpen()).toBe(true);
     });
+  });
+
+  // Settings, where it is turned off, is open over the area and keeps focus.
+  it('leaves for the rooms in the background when it is turned off', async () => {
+    const area = await openAt(`/admin/reports?${FROM_ALICE}`);
+
+    area.serverAdmin.set(false);
+    await area.settle();
+
+    expect(area.router.url).toBe('/rooms');
+    expect(area.inBackground()).toBe(true);
+  });
+
+  it('moves focus along when a linked area is closed', async () => {
+    const area = await openAt(`/admin/reports?${FROM_ALICE}`);
+
+    area.nav.close();
+    await area.settle();
+
+    expect(area.router.url).toBe('/rooms');
+    expect(area.inBackground()).toBe(false);
   });
 
   it('forgets the name of an item once it is left', async () => {

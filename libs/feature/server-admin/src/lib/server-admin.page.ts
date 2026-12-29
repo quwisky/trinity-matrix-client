@@ -24,6 +24,7 @@ import { AvatarComponent } from '@trinity/components/generic-content';
 import {
   TrnDropdownMenuImports,
   TrnSettingsLayoutComponent,
+  TrnSurfaceService,
   type TrnSettingsLayoutSection,
 } from '@trinity/components/overlay';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
@@ -69,6 +70,7 @@ export class ServerAdminPage {
   private readonly access = inject(ServerAdminAccessService);
   private readonly identities = inject(AccountIdentitiesService);
   private readonly surfaces = inject(WorkspaceApplicationSurfaceService);
+  private readonly dialogs = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly translate = serverAdminTranslator();
@@ -132,8 +134,14 @@ export class ServerAdminPage {
           .subscribe(),
       );
     });
+    let focusedSubject: string | null = null;
     effect(() => {
-      if (this.headingSubject() === null) return;
+      const subject = this.headingSubject();
+      // Settings can change what the page shows from on top of it: the heading waits for it to
+      // close, as focus would otherwise leave the dialog for the page it hides.
+      if (subject === focusedSubject || this.dialogs.openState()) return;
+      focusedSubject = subject;
+      if (subject === null) return;
       afterNextRender(() => this.layout()?.focusSectionHeading(), {
         injector: this.injector,
       });

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -25,6 +26,10 @@ import { serverAdminRoutes } from './server-admin.routes';
 
 @Component({ template: '' })
 class BlankComponent {}
+
+/** Settings, open over the area. */
+@Component({ template: '<button data-testid="in-dialog">Try again</button>' })
+class DialogComponent {}
 
 const ALICE = '@alice:one.example';
 const BOB = '@bob:two.example';
@@ -282,6 +287,38 @@ describe('ServerAdminPage', () => {
 
       expect(heading()).toHaveTextContent('Crypto Deals');
       expect(heading()).toHaveFocus();
+    });
+
+    it('waits for an open dialog to close before it takes focus', async () => {
+      const area = await openArea({ answers: { [ALICE]: 'unreachable' } });
+      screen.getByTestId('server-admin-back-to-settings').focus();
+      const dialog = TestBed.inject(TrnSurfaceService).open(DialogComponent);
+      await area.settle();
+      screen.getByTestId('in-dialog').focus();
+
+      area.answers.set({ [ALICE]: 'admin' });
+      await area.settle();
+      expect(area.outlet()).not.toBeNull();
+      expect(screen.getByTestId('in-dialog')).toHaveFocus();
+
+      // The button that opened the dialog is gone, so focus can't return to it.
+      dialog.close();
+      await area.settle();
+      expect(heading()).toHaveTextContent('Reports');
+      expect(heading()).toHaveFocus();
+    });
+
+    it('leaves focus to the opener of a dialog that changed nothing', async () => {
+      const area = await openArea({ answers: { [ALICE]: 'unreachable' } });
+      const opener = screen.getByTestId('server-admin-back-to-settings');
+      opener.focus();
+      const dialog = TestBed.inject(TrnSurfaceService).open(DialogComponent);
+      await area.settle();
+
+      dialog.close();
+      await area.settle();
+
+      expect(opener).toHaveFocus();
     });
   });
 
