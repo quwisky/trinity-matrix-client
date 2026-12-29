@@ -14,10 +14,11 @@ import {
   map,
   of,
   shareReplay,
+  timeout,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { FeatureFlagsService } from '@trinity/platform-native';
-import { adminRequest } from './admin-request';
+import { READ_TIMEOUT_MS, adminRequest } from './admin-request';
 import { ServerAdminError } from './server-admin-error';
 import { SERVER_SIGN_IN, type ServerSignInKind } from './server-sign-in.port';
 
@@ -166,6 +167,8 @@ export class ServerAdminAccessService {
     accountId: string,
   ): Observable<ServerAdminAccess> {
     return this.serverSignIn.accountManagementFor(accountId).pipe(
+      // Nothing else bounds the lookup, and every later check would join a stalled one.
+      timeout(READ_TIMEOUT_MS),
       map(({ kind }) => FORBIDDEN_MEANS[kind]),
       catchError(() => of<ServerAdminAccess>('unreachable')),
     );

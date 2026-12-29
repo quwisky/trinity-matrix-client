@@ -2,8 +2,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ConnectionError, HTTPError, MatrixError, Method } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom, of, throwError } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NEVER, firstValueFrom, of, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { FeatureFlagsService } from '@trinity/platform-native';
 import { ServerAdminAccessService } from './server-admin-access.service';
@@ -82,6 +82,7 @@ function setup(
 
 describe('ServerAdminAccessService', () => {
   beforeEach(() => TestBed.resetTestingModule());
+  afterEach(() => vi.useRealTimers());
 
   it.each([
     ['200 with the own user', { name: ME }, 'legacy', 'admin'],
@@ -145,6 +146,22 @@ describe('ServerAdminAccessService', () => {
     await firstValueFrom(service.load(ME));
 
     expect(accessOf(ME)).toBe('unreachable');
+  });
+
+  it('is unreachable when the sign-in lookup stalls, and checks again on the next refresh', async () => {
+    vi.useFakeTimers();
+    const mine = fakeClient(matrixError('M_FORBIDDEN', 403));
+    const { service, accessOf, accountManagementFor } = setup({ [ME]: mine });
+    accountManagementFor.mockReturnValue(NEVER);
+    service.load(ME).subscribe();
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(accessOf(ME)).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(accessOf(ME)).toBe('unreachable');
+
+    service.refresh(ME).subscribe();
+    expect(mine.http.authedRequest).toHaveBeenCalledTimes(2);
   });
 
   it('asks how the server signs in only after M_FORBIDDEN', async () => {

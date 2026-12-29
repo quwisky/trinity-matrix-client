@@ -9,7 +9,7 @@ import { Observable, catchError, defer, throwError } from 'rxjs';
 import { ServerAdminError } from './server-admin-error';
 
 const ADMIN_PREFIX = '/_synapse/admin';
-const READ_TIMEOUT_MS = 30_000;
+export const READ_TIMEOUT_MS = 30_000;
 /** The longest delay a timer takes; a longer one, `Infinity` included, fires at once. */
 const NO_TIMEOUT_MS = 2 ** 31 - 1;
 
