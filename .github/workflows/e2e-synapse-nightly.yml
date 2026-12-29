@@ -128,13 +128,14 @@ jobs:
 
   # The MAS-backed OAuth journeys (accounts/mas-session.spec.mts), the server admin check
   # (server-administration/server-admin-access.spec.mts) and QR sign-in
-  # (accounts/qr-sign-in.spec.mts) against the opt-in MAS stack. Their own job: the refresh test waits out two real 60 s token lifetimes (about three
-  # minutes), and the Synapse browser shards above stay MAS-free.
+  # (accounts/qr-sign-in.spec.mts) against the opt-in MAS stack. Their own job: the refresh
+  # test waits out two real 60 s token lifetimes (about three minutes), and the Synapse
+  # browser shards above stay MAS-free.
   mas:
     name: Browser E2E (MAS)
     runs-on: ubuntu-latest
-    # Hang containment. Expected ~16 min: setup and build ~5, and per spec file the stack ~1
-    # plus specs ~6 and ~2.
+    # Hang containment. Expected ~16 min: setup and build ~5, and per run the stack ~1 plus
+    # specs: ~6 for the sessions with the admin check (seconds of it), ~2 for QR sign-in.
     timeout-minutes: 45
     env:
       TRINITY_E2E_MAS: '1'
