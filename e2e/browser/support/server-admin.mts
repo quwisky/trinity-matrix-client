@@ -83,10 +83,14 @@ export interface ReportedMessage {
   readonly reason: string;
 }
 
-/** A reported message in an unencrypted room that holds only its sender and its reporter. */
+/**
+ * A reported message in an unencrypted room that holds only its sender and its reporter.
+ * `formattedBody` is the HTML most apps show in place of its plain text.
+ */
 export async function seedReportedMessage(
   request: APIRequestContext,
   label: string,
+  formattedBody?: string,
 ): Promise<ReportedMessage> {
   const hs = homeserverSession().hs!;
   const senderAccount = await freshAccount(request, hs, `${label}-sender`);
@@ -105,7 +109,17 @@ export async function seedReportedMessage(
   const sent = await sendWithRetry('send the message to report', () =>
     request.put(
       `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${label}`,
-      { headers: sender.headers, data: { msgtype: 'm.text', body } },
+      {
+        headers: sender.headers,
+        data: {
+          msgtype: 'm.text',
+          body,
+          ...(formattedBody !== undefined && {
+            format: 'org.matrix.custom.html',
+            formatted_body: formattedBody,
+          }),
+        },
+      },
     ),
   );
   const { event_id: eventId } = (await sent.json()) as { event_id: string };
@@ -174,17 +188,33 @@ export async function reportedEventType(
     .type;
 }
 
-/** Whether the server holds `userId` as suspended, asked as `admin`. */
-export async function isSuspended(
+/** What the server's admin API says about an account. */
+export interface ServerAccount {
+  readonly suspended: boolean;
+  readonly locked: boolean;
+  readonly deactivated: boolean;
+}
+
+/** `userId` as the server holds it, asked as `admin`. */
+export async function serverAccount(
   request: APIRequestContext,
   admin: ApiUser,
   userId: string,
-): Promise<boolean> {
+): Promise<ServerAccount> {
   const user = await sendWithRetry('read an account', () =>
     request.get(
       `${homeserverSession().hs}/_synapse/admin/v2/users/${encodeURIComponent(userId)}`,
       { headers: admin.headers },
     ),
   );
-  return ((await user.json()) as { suspended: boolean }).suspended;
+  return (await user.json()) as ServerAccount;
+}
+
+/** Whether the server holds `userId` as suspended, asked as `admin`. */
+export async function isSuspended(
+  request: APIRequestContext,
+  admin: ApiUser,
+  userId: string,
+): Promise<boolean> {
+  return (await serverAccount(request, admin, userId)).suspended;
 }
