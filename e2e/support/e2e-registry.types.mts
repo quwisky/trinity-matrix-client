@@ -28,6 +28,7 @@ export type E2ECapability =
   | 'room-administration'
   | 'room-library'
   | 'search'
+  | 'server-administration'
   | 'settings'
   | 'trust'
   | 'workspace';

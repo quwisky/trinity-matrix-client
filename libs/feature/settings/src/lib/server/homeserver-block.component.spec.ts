@@ -1,6 +1,6 @@
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
-import { render } from '@trinity/testing';
+import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { Observable, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,9 +10,14 @@ import {
 } from '@trinity/data-access/homeserver';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import {
+  ServerAdminAccessService,
+  type ServerAdminAccess,
+} from '@trinity/data-access/server-admin';
+import {
   TrustAccountStatusService,
   type AccountTrustSummary,
 } from '@trinity/data-access/trust';
+import { FeatureFlagsService } from '@trinity/platform-native';
 import { HomeserverBlockComponent } from './homeserver-block.component';
 
 const USER_ID = '@me:example.org';
@@ -41,10 +46,33 @@ function info(overrides: Partial<HomeserverInfo> = {}): HomeserverInfo {
   };
 }
 
+interface ServerAdmin {
+  /** The server administration switch. */
+  readonly on: boolean;
+  /** The held answer; null before the first one arrives. */
+  readonly access?: ServerAdminAccess | null;
+  readonly refresh?: (userId: string) => Observable<void>;
+}
+
+const adminProviders = ({
+  on,
+  access = null,
+  refresh = () => of(undefined),
+}: ServerAdmin) => [
+  MockProvider(FeatureFlagsService, { serverAdmin: signal(on).asReadonly() }),
+  MockProvider(ServerAdminAccessService, {
+    access: signal<ReadonlyMap<string, ServerAdminAccess>>(
+      access ? new Map([[USER_ID, access]]) : new Map(),
+    ).asReadonly(),
+    refresh,
+  }),
+];
+
 function renderBlock(
   record: HomeserverInfo | null,
   load: Observable<void> = of(undefined),
   trust: AccountTrustSummary | null = null,
+  serverAdmin: ServerAdmin = { on: false },
 ) {
   const infos = signal<ReadonlyMap<string, HomeserverInfo>>(
     record ? new Map([[USER_ID, record]]) : new Map(),
@@ -70,6 +98,7 @@ function renderBlock(
       MockProvider(TrustAccountStatusService, {
         summaries: summaries.asReadonly(),
       }),
+      ...adminProviders(serverAdmin),
     ],
   });
 }
@@ -365,6 +394,7 @@ describe('HomeserverBlockComponent', () => {
             avatarMxc: null,
           }),
         }),
+        ...adminProviders({ on: false }),
       ],
     });
 
@@ -385,5 +415,74 @@ describe('HomeserverBlockComponent', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
       'probe exploded',
     );
+  });
+
+  describe('server administration', () => {
+    const adminRow = () => screen.queryByTestId('server-admin-state');
+    const tryAgain = () => screen.queryByTestId('server-admin-try-again');
+    const renderAdmin = (serverAdmin: ServerAdmin) =>
+      renderBlock(info(), of(undefined), null, serverAdmin);
+
+    it('shows no state while the switch is off', async () => {
+      await renderAdmin({ on: false, access: 'admin' });
+
+      expect(adminRow()).toBeNull();
+    });
+
+    it.each([
+      [null, 'checking', 'Checking…'],
+      ['admin', 'admin', "You're an admin on this server"],
+      ['not-admin', 'not-admin', 'Not an admin on this server'],
+      [
+        'separate-sign-in',
+        'separate-sign-in',
+        "Admin access needs a separate sign-in that Trinity doesn't support yet",
+      ],
+      [
+        'unavailable',
+        'unavailable',
+        "This server's admin interface isn't available from here",
+      ],
+      ['unreachable', 'unreachable', "Couldn't check"],
+    ] as const)(
+      'says what a check of %s means',
+      async (access, state, copy) => {
+        await renderAdmin({ on: true, access });
+
+        expect(adminRow()).toHaveAttribute('data-state', state);
+        expect(
+          adminRow()?.querySelector('[role="status"]')?.textContent?.trim(),
+        ).toBe(copy);
+        expect(tryAgain() !== null).toBe(access === 'unreachable');
+      },
+    );
+
+    it('says who is an admin even before the server details arrive', async () => {
+      await renderBlock(null, new Observable<void>(), null, {
+        on: true,
+        access: 'admin',
+      });
+
+      expect(adminRow()).toHaveAttribute('data-state', 'admin');
+    });
+
+    it('checks this account again on Try again, and says so meanwhile', async () => {
+      const refresh = vi.fn(() => new Observable<void>()); // never settles
+      const { fixture } = await renderAdmin({
+        on: true,
+        access: 'unreachable',
+        refresh,
+      });
+      const button = screen.getByRole('button', { name: 'Try again' });
+      button.focus();
+
+      button.click();
+      fixture.detectChanges();
+
+      expect(refresh).toHaveBeenCalledExactlyOnceWith(USER_ID);
+      expect(adminRow()).toHaveAttribute('data-state', 'checking');
+      // Still there, so the keyboard does not lose its place if the check fails again.
+      expect(button).toHaveFocus();
+    });
   });
 });

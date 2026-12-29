@@ -70,6 +70,7 @@ const capabilityHints = {
   notifications: /notification|push|badge|unread/,
   'room-administration': /room-settings|administration|member|permission|power-level|invite/,
   'room-library': /room-library|room-list|channel-sidebar|server-rail|room-row|space/,
+  'server-administration': /server-admin/,
   settings: /settings|appearance|theme|preference/,
   trust: /crypto|trust|verif|encrypt|backup|recovery|device/,
   workspace: /workspace|navigation|runtime|layout|dialog|sheet|overlay/,
