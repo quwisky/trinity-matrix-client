@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { MatrixError, createClient } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { ServerAdminAccessService } from './server-admin-access.service';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 import { ServerAdminUsersService } from './server-admin-users.service';
@@ -24,7 +27,7 @@ const RAW_USER = {
 
 function setup(answer: unknown = {}) {
   const get = vi.fn(() => of(answer));
-  const send = vi.fn(() => of({}));
+  const send = vi.fn((..._request: unknown[]) => of({}));
   TestBed.configureTestingModule({
     providers: [MockProvider(ServerAdminRequests, { get, send } as never)],
   });
@@ -79,12 +82,225 @@ describe('ServerAdminUsersService', () => {
     );
   });
 
-  it('never suspends the acting account itself', async () => {
+  it('lists users, leaving the deactivated ones out and the locked ones in', async () => {
+    const { users, get } = setup({
+      users: [{ ...RAW_USER, creation_ts: 1_700_000_000_000 }],
+      next_token: '50',
+      total: 120,
+    });
+
+    expect(
+      await firstValueFrom(
+        users.users(ME, { search: 'an', deactivated: false, from: null }),
+      ),
+    ).toEqual({
+      items: [
+        {
+          userId: DEALS,
+          displayName: 'Crypto Deals',
+          avatarMxc: 'mxc://hs/deals',
+          admin: false,
+          locked: true,
+          deactivated: false,
+        },
+      ],
+      next: '50',
+    });
+    expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v3/users', {
+      limit: 50,
+      locked: true,
+      name: 'an',
+      deactivated: false,
+    });
+  });
+
+  it('asks for the next page, deactivated users included', async () => {
+    const { users, get } = setup({ users: [] });
+
+    expect(
+      await firstValueFrom(
+        users.users(ME, { search: '', deactivated: true, from: '50' }),
+      ),
+    ).toEqual({ items: [], next: null });
+    expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v3/users', {
+      limit: 50,
+      locked: true,
+      from: '50',
+    });
+  });
+
+  it('lists devices, newest first and never-seen last', async () => {
+    const { users, get } = setup({
+      devices: [
+        { device_id: 'NEVER', display_name: '', last_seen_ts: null },
+        { device_id: 'OLD', last_seen_ts: 1_700_000_000_000 },
+        {
+          device_id: 'NEW',
+          display_name: 'Phone',
+          last_seen_ts: 1_800_000_000_000,
+          last_seen_ip: '192.0.2.1',
+        },
+      ],
+    });
+    const unseen = { name: null, lastSeenAt: null, lastSeenIp: null };
+
+    expect(await firstValueFrom(users.devices(ME, DEALS))).toEqual([
+      {
+        deviceId: 'NEW',
+        name: 'Phone',
+        lastSeenAt: 1_800_000_000_000,
+        lastSeenIp: '192.0.2.1',
+      },
+      { ...unseen, deviceId: 'OLD', lastSeenAt: 1_700_000_000_000 },
+      { ...unseen, deviceId: 'NEVER' },
+    ]);
+    expect(get).toHaveBeenCalledExactlyOnceWith(
+      ME,
+      `/v2/users/${DEALS_PATH}/devices`,
+    );
+  });
+
+  it('locks a user it has just read, sending only the lock', async () => {
+    const { users, get, send } = setup(RAW_USER);
+
+    expect(
+      await firstValueFrom(users.setLocked(ME, DEALS, true)),
+    ).toBeUndefined();
+    expect(get).toHaveBeenCalledExactlyOnceWith(ME, `/v2/users/${DEALS_PATH}`);
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      ME,
+      'PUT',
+      `/v2/users/${DEALS_PATH}`,
+      { locked: true },
+    );
+  });
+
+  it('never locks a user who is not there, which would create them', async () => {
+    const { users, get, send } = setup();
+    const missing = new ServerAdminError('not-found');
+    get.mockReturnValue(throwError(() => missing));
+
+    await expect(firstValueFrom(users.setLocked(ME, DEALS, true))).rejects.toBe(
+      missing,
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'resets a password',
+      (users: ServerAdminUsersService) =>
+        users.resetPassword(ME, DEALS, {
+          newPassword: 'hunter2',
+          signOutDevices: false,
+        }),
+      'POST',
+      `/v1/reset_password/${DEALS_PATH}`,
+      { new_password: 'hunter2', logout_devices: false },
+    ],
+    [
+      'signs out one device',
+      (users: ServerAdminUsersService) =>
+        users.signOutDevice(ME, DEALS, 'A/B?'),
+      'DELETE',
+      `/v2/users/${DEALS_PATH}/devices/A%2FB%3F`,
+      undefined,
+    ],
+    [
+      'signs out devices',
+      (users: ServerAdminUsersService) =>
+        users.signOutDevices(ME, DEALS, ['A', 'B']),
+      'POST',
+      `/v2/users/${DEALS_PATH}/delete_devices`,
+      { devices: ['A', 'B'] },
+    ],
+    [
+      'deactivates without erasing',
+      (users: ServerAdminUsersService) => users.deactivate(ME, DEALS),
+      'POST',
+      `/v1/deactivate/${DEALS_PATH}`,
+      { erase: false },
+    ],
+  ])('%s', async (_name, command, method, path, body) => {
     const { users, send } = setup();
 
-    await expect(
-      firstValueFrom(users.setSuspended(ME, ME, true)),
-    ).rejects.toEqual(new ServerAdminError('own-account'));
+    expect(await firstValueFrom(command(users))).toBeUndefined();
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      ...[ME, method, path, ...(body ? [body] : [])],
+    );
+  });
+
+  it.each([
+    ['suspends', (u: ServerAdminUsersService) => u.setSuspended(ME, ME, true)],
+    ['locks', (u: ServerAdminUsersService) => u.setLocked(ME, ME, true)],
+    [
+      'resets the password of',
+      (u: ServerAdminUsersService) =>
+        u.resetPassword(ME, ME, {
+          newPassword: 'hunter2',
+          signOutDevices: true,
+        }),
+    ],
+    [
+      'signs out a device of',
+      (u: ServerAdminUsersService) => u.signOutDevice(ME, ME, 'A'),
+    ],
+    [
+      'signs out the devices of',
+      (u: ServerAdminUsersService) => u.signOutDevices(ME, ME, ['A']),
+    ],
+    ['deactivates', (u: ServerAdminUsersService) => u.deactivate(ME, ME)],
+  ])('never %s the acting account itself', async (_name, command) => {
+    const { users, get, send } = setup();
+
+    await expect(firstValueFrom(command(users))).rejects.toEqual(
+      new ServerAdminError('own-account'),
+    );
+    expect(get).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('keeps the new password out of a failed reset and the client log', async () => {
+    const log = vi.fn();
+    const logger = {
+      trace: log,
+      debug: log,
+      info: log,
+      warn: log,
+      error: log,
+      getChild: () => logger,
+    };
+    const fetchFn = vi.fn(async () =>
+      Response.json(
+        { errcode: 'M_WEAK_PASSWORD', error: 'Too weak' },
+        { status: 400 },
+      ),
+    );
+    const client = createClient({
+      baseUrl: 'https://hs.example',
+      accessToken: 'token',
+      fetchFn,
+      logger,
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        MockProvider(MatrixClientService, { clientFor: () => client }),
+        MockProvider(ServerAdminAccessService),
+      ],
+    });
+
+    const error = await firstValueFrom(
+      TestBed.inject(ServerAdminUsersService).resetPassword(ME, DEALS, {
+        newPassword: 'hunter2',
+        signOutDevices: true,
+      }),
+    ).catch((e: unknown) => e as MatrixError);
+
+    expect(error).toBeInstanceOf(MatrixError);
+    expect(fetchFn).toHaveBeenCalledOnce();
+    const { message, stack } = error as MatrixError;
+    expect(
+      JSON.stringify([message, stack, error, log.mock.calls]),
+    ).not.toContain('hunter2');
   });
 });

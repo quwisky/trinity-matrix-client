@@ -2,7 +2,12 @@ import { Injectable, inject } from '@angular/core';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { EventType, MsgType } from 'matrix-js-sdk';
 import { Observable, catchError, defer, forkJoin, map, of } from 'rxjs';
-import type { AdminPage } from './admin-page.model';
+import {
+  PAGE_SIZE,
+  nextPage,
+  type AdminPage,
+  type RawNextPage,
+} from './admin-page.model';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 
@@ -68,12 +73,6 @@ interface RawEvent {
   /** Written by the sender, so nothing in it can be relied on. */
   readonly content?: Readonly<Record<string, unknown>> | null;
 }
-
-interface RawNextPage {
-  readonly next_token?: number | string | null;
-}
-
-const PAGE_SIZE = 50;
 
 const REPORT_PATHS: Record<ReportKind, string> = {
   message: '/v1/event_reports',
@@ -182,10 +181,6 @@ export class ServerAdminReportsService {
 
 function pageQuery(from: string | null) {
   return { limit: PAGE_SIZE, dir: 'b', ...(from !== null && { from }) };
-}
-
-function nextPage({ next_token }: RawNextPage): string | null {
-  return next_token == null ? null : String(next_token);
 }
 
 function toMessageReport(raw: RawMessageReport): MessageReport {
