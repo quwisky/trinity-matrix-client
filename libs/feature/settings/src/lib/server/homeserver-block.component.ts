@@ -40,8 +40,8 @@ const ADMIN_STATE_KEYS: Record<ServerAdminState, string> = {
  * administration is on, as a block in the Server section.
  *
  * Loads on first render and reads {@link HomeserverInfoService}'s per-session cache afterwards,
- * so switching sections does not re-probe. There is no refresh here: the section header owns
- * one for every account.
+ * so switching sections does not re-probe. The homeserver probe has no refresh here: the
+ * section header owns one for every account. Only the admin check can be retried per account.
  *
  * **Every remote row degrades to "Unknown" rather than to an error.** The service resolves a
  * null-object instead of throwing, so `runWithBusy`'s error branch is unreachable; it is wired
