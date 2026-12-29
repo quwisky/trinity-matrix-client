@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { AVATAR_RESOLVER } from '@trinity/components/generic-content';
 import {
   ServerAdminAccessService,
   ServerAdminUsersService,
@@ -11,7 +12,7 @@ import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { fireEvent, render, screen, within } from '@trinity/testing';
 import { encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
-import { Observable, Subject } from 'rxjs';
+import { NEVER, Observable, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { UsersListComponent } from './users-list.component';
@@ -55,6 +56,7 @@ async function renderList(
   const accountId = signal<string | null>(ALICE);
   const access = signal(new Map(Object.entries(answers)));
   const openItem = vi.fn();
+  const loadAvatar = vi.fn((..._request: unknown[]) => NEVER);
   const view = await render(UsersListComponent, {
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
@@ -67,6 +69,7 @@ async function renderList(
       MockProvider(ServerAdminAccessService, { access }),
       MockProvider(ServerAdminUsersService, { users }),
       MockProvider(MatrixClientService),
+      { provide: AVATAR_RESOLVER, useValue: loadAvatar },
     ],
   });
   const settle = () => view.fixture.whenStable();
@@ -76,6 +79,7 @@ async function renderList(
     accountId,
     access,
     openItem,
+    loadAvatar,
     settle,
     answer: async (
       request: Subject<AdminPage<AdminUserSummary>>,
@@ -134,6 +138,21 @@ describe('UsersListComponent', () => {
     expect(ines).not.toHaveTextContent(/Admin|Locked|Deactivated/);
     // Without a name the ID takes its place, and is not said twice.
     expect(within(nameless).getAllByText('@x:one.example')).toHaveLength(1);
+  });
+
+  it('loads pictures as the acting account', async () => {
+    const { requests, answer, loadAvatar } = await renderList();
+
+    await answer(requests[0], [
+      user('Ines', { avatarMxc: 'mxc://one.example/ines' }),
+      user('Sam'),
+    ]);
+
+    expect(loadAvatar).toHaveBeenCalledExactlyOnceWith(
+      'mxc://one.example/ines',
+      expect.any(Number),
+      ALICE,
+    );
   });
 
   it('opens a user from anywhere in the row', async () => {
