@@ -37,9 +37,9 @@ jobs:
     runs-on: xcode-27
     # Hang containment, not an expected duration. The suite's own limit is 85 minutes plus a
     # grace; the rest covers the setup and, when the cache has none, building the native crypto
-    # framework (about 13 minutes) and WebDriverAgent (~7) and a Swift package resolution that
-    # hangs once before it succeeds (11 minutes).
-    timeout-minutes: 145
+    # framework (about 13 minutes), the app and WebDriverAgent (at most 15 each) and a Swift
+    # package resolution that hangs once before it succeeds (11 minutes).
+    timeout-minutes: 160
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,15 +114,15 @@ jobs:
         run: |
           brew install dexidp
           dex version | tee -a "$GITHUB_STEP_SUMMARY"
-      # The app runs its encryption on the native crate, which the suite's app build links.
+      # The app runs its encryption on the native crate, which the app build links.
       - uses: ./.github/actions/native-crypto-ios
       # No renderer job in this workflow: build the production renderer here and record it.
       - run: pnpm nx build trinity --configuration=production --skipNxCache
       - run: node scripts/web-bundle-manifest.mjs write www
       # Resolution has hung on the runner until the suite's 80-minute limit, before any spec
-      # ran. Here a hang costs ten minutes and gets one more try; the suite's build then finds
+      # ran. Here a hang costs ten minutes and gets one more try; the app build then finds
       # the packages in the same DerivedData.
-      # After the sync, as in the suite's build: until `cap sync` has run, the plugins pull a
+      # After the sync, as in the app build: until `cap sync` has run, the plugins pull a
       # second Capacitor from GitHub and resolution fails on the duplicate targets.
       - name: Resolve Swift packages
         run: |
@@ -154,9 +154,14 @@ jobs:
         with:
           path: dist/ios-wda
           key: ${{ steps.wda.outputs.cache-primary-key }}
+      # Without the homeserver running, as in ci.yml's iOS build: next to it, the runner has
+      # hung in this build or been lost.
+      - name: Build the app
+        run: node scripts/ci-run-command.mjs --timeout-ms 900000 -- pnpm exec nx run trinity-ios:build-e2e
       - id: mobile
         env:
           TRINITY_E2E_PREBUILT_WWW: '1'
+          TRINITY_IOS_PREBUILT_APP: '1'
           TRINITY_IOS_PREBUILT_WDA: '1'
           TRINITY_MOBILE_SPECS: ${{ inputs.specs }}
         run: |

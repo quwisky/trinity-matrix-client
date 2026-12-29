@@ -130,7 +130,9 @@ async function main(invocation: E2EInvocation): Promise<void> {
     ]);
   }
   // sync-prebuilt verifies www against the manifest before and after `cap sync ios`.
-  await run('pnpm', ['exec', 'nx', 'run', 'trinity-ios:build-e2e']);
+  if (process.env['TRINITY_IOS_PREBUILT_APP'] !== '1') {
+    await run('pnpm', ['exec', 'nx', 'run', 'trinity-ios:build-e2e']);
+  }
   await run(process.execPath, ['scripts/setup-appium.mjs', 'xcuitest']);
   // Only now: builds next to a booted Simulator have timed out or hung on the hosted Mac.
   await ensureBooted(udid);
