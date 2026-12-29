@@ -10,8 +10,9 @@ const iosCapabilities = {
   'appium:bundleId': APP_PACKAGE,
   'appium:noReset': true,
   'appium:newCommandTimeout': 240,
-  // The first session builds WebDriverAgent (~7 min on the hosted runner); CI caches this.
+  // The first session builds WebDriverAgent here, unless CI has already built it.
   'appium:derivedDataPath': join(workspaceRoot, 'dist/ios-wda/DerivedData'),
+  'appium:usePrebuiltWDA': process.env['TRINITY_IOS_PREBUILT_WDA'] === '1',
   'appium:wdaLaunchTimeout': 600_000,
   // The runner boots the Simulator without its window; Appium's first session restarts it
   // with the window shown, which took over the default 120 s on a cold hosted runner.
@@ -37,8 +38,10 @@ const iosCapabilities = {
 export const config = mobileWdioConfig({
   suite: MOBILE_IOS_SUITE,
   capabilities: iosCapabilities as WebdriverIO.Capabilities,
-  // Session creation waits for the WebDriverAgent build.
+  // Session creation waits for the WebDriverAgent build. Appium drops a connection after
+  // ten minutes by default (keepAliveTimeout, in seconds), so it has to wait longer too.
   connectionRetryTimeout: 900_000,
+  appiumArgs: { keepAliveTimeout: '960' },
   // One hung request must fail once, not 3 x 15 min.
   connectionRetryCount: 0,
   // A slow hosted macOS night ran tests 2.7x longer than a fast one; 180 s was not

@@ -173,8 +173,11 @@ therefore runs after the analyses on `main` and keeps only the newest entry per 
 is the one CodeQL restores. GitHub's off switch for overlay analysis, the
 `github-codeql-disable-overlay` custom repository property, needs an organization-owned
 repository, and overlay analysis keeps pull request scans incremental, so the job prunes rather
-than disables it. The iOS nightly's caches (WebDriverAgent, pip, Appium, Caddy) still use `actions/cache`, which saves
-from whatever ref runs it, because that workflow runs on its schedule from `main` or by dispatch.
+than disables it. The iOS nightly saves from whatever ref runs it, because that workflow runs on its schedule from
+`main` or by dispatch. It saves WebDriverAgent and the Swift packages before the suite starts, so a
+red night still leaves them for the next one; its pip, Appium and Caddy caches use `actions/cache`,
+which saves only after a green job. The sessions never rebuild a cached WebDriverAgent, so if every
+session fails to start, delete the `wda-*` entry (`gh cache delete`) and dispatch the nightly again.
 
 | Entry                                                          | Saved by                                        | Key changes when                         |
 | -------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------- |
