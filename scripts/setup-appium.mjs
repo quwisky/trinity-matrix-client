@@ -9,7 +9,7 @@ const DRIVERS = {
     version: '10.12.2',
     packageName: 'appium-uiautomator2-driver',
   },
-  xcuitest: { version: '13.13.1', packageName: 'appium-xcuitest-driver' },
+  xcuitest: { version: '13.14.0', packageName: 'appium-xcuitest-driver' },
 };
 const workspaceRoot = join(import.meta.dirname, '..');
 const appiumHome = join(workspaceRoot, '.appium');
