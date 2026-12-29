@@ -64,8 +64,6 @@ export class HomeserverBlockComponent implements OnInit {
   private readonly translate = settingsTranslator();
 
   private readonly retryingAdminCheck = signal(false);
-  /** Never set: the admin check answers `unreachable` rather than failing. */
-  private readonly adminCheckError = signal<string | null>(null);
 
   protected readonly flags = inject(FeatureFlagsService);
 
@@ -163,11 +161,15 @@ export class HomeserverBlockComponent implements OnInit {
     }).subscribe();
   }
 
-  protected retryAdminCheck(): void {
+  /** Moves focus to `stateText` when the answer takes away the focused `button`. */
+  protected retryAdminCheck(button: HTMLElement, stateText: HTMLElement): void {
     runWithBusy(this.serverAdminAccess.refresh(this.userId()), {
       busy: this.retryingAdminCheck,
-      error: this.adminCheckError,
+      error: this.error,
       destroyRef: this.destroyRef,
-    }).subscribe();
+    }).subscribe(() => {
+      const losesButton = this.adminAccess() !== 'unreachable';
+      if (losesButton && button.matches(':focus')) stateText.focus();
+    });
   }
 }

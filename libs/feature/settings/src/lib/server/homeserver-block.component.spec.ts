@@ -1,8 +1,8 @@
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { signal } from '@angular/core';
-import { render, screen } from '@trinity/testing';
+import { computed, signal, type Signal } from '@angular/core';
+import { render, screen, within } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   HomeserverInfoService,
@@ -50,20 +50,21 @@ interface ServerAdmin {
   /** The server administration switch. */
   readonly on: boolean;
   /** The held answer; null before the first one arrives. */
-  readonly access?: ServerAdminAccess | null;
+  readonly access?: Signal<ServerAdminAccess | null>;
   readonly refresh?: (userId: string) => Observable<void>;
 }
 
 const adminProviders = ({
   on,
-  access = null,
+  access = signal(null),
   refresh = () => of(undefined),
 }: ServerAdmin) => [
   MockProvider(FeatureFlagsService, { serverAdmin: signal(on).asReadonly() }),
   MockProvider(ServerAdminAccessService, {
-    access: signal<ReadonlyMap<string, ServerAdminAccess>>(
-      access ? new Map([[USER_ID, access]]) : new Map(),
-    ).asReadonly(),
+    access: computed<ReadonlyMap<string, ServerAdminAccess>>(() => {
+      const held = access();
+      return held ? new Map([[USER_ID, held]]) : new Map();
+    }),
     refresh,
   }),
 ];
@@ -424,7 +425,7 @@ describe('HomeserverBlockComponent', () => {
       renderBlock(info(), of(undefined), null, serverAdmin);
 
     it('shows no state while the switch is off', async () => {
-      await renderAdmin({ on: false, access: 'admin' });
+      await renderAdmin({ on: false, access: signal('admin') });
 
       expect(adminRow()).toBeNull();
       expect(screen.getByRole('status')).toHaveTextContent(
@@ -450,7 +451,7 @@ describe('HomeserverBlockComponent', () => {
     ] as const)(
       'says what a check of %s means',
       async (access, state, copy) => {
-        await renderAdmin({ on: true, access });
+        await renderAdmin({ on: true, access: signal(access) });
 
         expect(adminRow()).toHaveAttribute('data-state', state);
         expect(adminRow()).toHaveTextContent(copy);
@@ -459,37 +460,92 @@ describe('HomeserverBlockComponent', () => {
       },
     );
 
-    it('says who is an admin even before the server details arrive', async () => {
-      await renderBlock(null, new Observable<void>(), null, {
-        on: true,
-        access: 'admin',
+    it.each([
+      ['still running', new Observable<void>()],
+      ['finished without an answer', of(undefined)],
+    ])(
+      'comes first in the block, with the server probe %s',
+      async (_probe, load) => {
+        await renderBlock(null, load, null, {
+          on: true,
+          access: signal('admin'),
+        });
+
+        expect(adminRow()).toHaveAttribute('data-state', 'admin');
+        // The live region between them is for screen readers only.
+        expect(adminRow()?.previousElementSibling).toBe(
+          screen.getByRole('status'),
+        );
+        expect(screen.getByRole('status').previousElementSibling).toBe(
+          screen.getByTestId('hs-account'),
+        );
+      },
+    );
+
+    describe('Try again', () => {
+      const stateText = (copy: string) =>
+        within(screen.getByTestId('server-admin-state')).getByText(copy);
+
+      /** Press Try again from the keyboard's place, and hold the answer back. */
+      async function pressTryAgain() {
+        const access = signal<ServerAdminAccess | null>('unreachable');
+        const answer = new Subject<void>();
+        const refresh = vi.fn(() => answer);
+        const { fixture } = await renderAdmin({ on: true, access, refresh });
+        const button = screen.getByRole('button', { name: 'Try again' });
+        button.focus();
+        button.click();
+        fixture.detectChanges();
+        const settle = (result: ServerAdminAccess) => {
+          access.set(result);
+          answer.next();
+          answer.complete();
+          fixture.detectChanges();
+        };
+        return { button, refresh, settle };
+      }
+
+      it('checks this account again, and announces each step in one live region', async () => {
+        const { refresh, settle } = await pressTryAgain();
+        const live = screen.getByRole('status');
+
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(USER_ID);
+        expect(adminRow()).toHaveAttribute('data-state', 'checking');
+        expect(live).toHaveTextContent('Me: Checking…');
+
+        settle('admin');
+
+        expect(adminRow()).toHaveAttribute('data-state', 'admin');
+        expect(screen.getByRole('status')).toBe(live);
+        expect(live).toHaveTextContent("Me: You're an admin on this server");
       });
 
-      expect(adminRow()).toHaveAttribute('data-state', 'admin');
-    });
+      it('keeps focus on the button when the check fails again', async () => {
+        const { button, settle } = await pressTryAgain();
 
-    it('checks this account again on Try again, and says so meanwhile', async () => {
-      const refresh = vi.fn(() => new Observable<void>()); // never settles
-      const { fixture } = await renderAdmin({
-        on: true,
-        access: 'unreachable',
-        refresh,
+        settle('unreachable');
+
+        expect(adminRow()).toHaveAttribute('data-state', 'unreachable');
+        expect(button).toHaveFocus();
       });
-      const button = screen.getByRole('button', { name: 'Try again' });
-      button.focus();
-      // The block's one live region: its text changes, so each step is announced once.
-      const live = screen.getByRole('status');
-      expect(live).toHaveTextContent("Me: Couldn't check");
 
-      button.click();
-      fixture.detectChanges();
+      it('moves focus to the answer when the button goes away', async () => {
+        const { button, settle } = await pressTryAgain();
 
-      expect(refresh).toHaveBeenCalledExactlyOnceWith(USER_ID);
-      expect(adminRow()).toHaveAttribute('data-state', 'checking');
-      expect(screen.getByRole('status')).toBe(live);
-      expect(live).toHaveTextContent('Me: Checking…');
-      // Still there, so the keyboard does not lose its place if the check fails again.
-      expect(button).toHaveFocus();
+        settle('admin');
+
+        expect(button).not.toBeInTheDocument();
+        expect(stateText("You're an admin on this server")).toHaveFocus();
+      });
+
+      it('leaves focus alone when it has moved on from the button', async () => {
+        const { button, settle } = await pressTryAgain();
+        button.blur();
+
+        settle('admin');
+
+        expect(document.body).toHaveFocus();
+      });
     });
   });
 });

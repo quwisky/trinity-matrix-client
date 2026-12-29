@@ -236,6 +236,18 @@ describe('ServerSectionComponent', () => {
       expect(screen.getAllByTestId('server-admin-state')).toHaveLength(2);
     });
 
+    it('saves the choice and drops the state when turned off', async () => {
+      const { admin, fixture } = await setup(['@me:one.org'], undefined, true);
+      expect(screen.getByTestId('server-admin-state')).toBeInTheDocument();
+
+      adminSwitch().click();
+      fixture.detectChanges();
+
+      expect(admin.setServerAdmin).toHaveBeenCalledExactlyOnceWith(false);
+      expect(adminSwitch()).not.toBeChecked();
+      expect(screen.queryByTestId('server-admin-state')).toBeNull();
+    });
+
     it('checks an account that finishes signing in while the section is open', async () => {
       const { admin, ids, fixture } = await setup(
         ['@me:one.org'],
