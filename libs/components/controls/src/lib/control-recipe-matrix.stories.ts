@@ -342,7 +342,7 @@ export const CompleteCatalog: Story = {
               Disabled switch
             </label>
             <label class="flex items-center gap-2">
-              <trn-switch data-testid="catalog-switch-busy" data-catalog-touch checked aria-disabled="true" />
+              <trn-switch data-testid="catalog-switch-busy" data-catalog-touch checked [aria-disabled]="true" />
               Busy switch
             </label>
           </div>
