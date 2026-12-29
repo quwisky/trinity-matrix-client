@@ -9,6 +9,7 @@ import {
   deviceKeysPublished,
   homeserverSession,
   login,
+  waitForRooms,
 } from '../../../support/app.mts';
 import { openNamedRoom } from '../../../support/message-composer.mts';
 import { freshAccount } from '../../support/encryption-journey.mts';
@@ -23,6 +24,7 @@ import {
   registerServerAdmin,
   reportMessage,
   reportPath,
+  reportedEventType,
   seedReportedMessage,
   signInWithServerAdminOn,
 } from '../../support/server-admin.mts';
@@ -77,8 +79,9 @@ test.describe('Server administration area', () => {
       adminId,
     );
 
-    await page.getByTestId('server-admin-close').click();
-    await expect(page).toHaveURL(/\/rooms/);
+    // Close would return to an address that names the active account; this one names none.
+    await page.goto('/rooms');
+    await waitForRooms(page);
     await expectWorkspaceAccount(page, active.user);
   });
 });
@@ -135,6 +138,7 @@ test.describe('Reports', () => {
     // Not by name: the storage notice above the page has a Dismiss button too.
     await page.getByTestId('alert-confirm').click();
     await expect(heading(page)).toHaveText('Reports');
+    await expect(reportRow(page, kept.reason)).toBeVisible();
     await expect(reportRow(page, report.reason)).toHaveCount(0);
 
     await page.reload();
@@ -182,6 +186,9 @@ test.describe('Reports', () => {
     await expect(sent).toBeVisible({ timeout: 30_000 });
     const eventId = (await sent.getAttribute('data-mid'))!;
     await reportMessage(request, adminApi, roomId, eventId, reason);
+    expect(await reportedEventType(request, adminApi, eventId)).toBe(
+      'm.room.encrypted',
+    );
 
     await page.goto('/admin/reports');
     await reportRow(page, reason).click();

@@ -129,12 +129,11 @@ export async function reportMessage(
   );
 }
 
-/** The address of a message's report page, as `admin` would be sent it. */
-export async function reportPath(
+async function reportIdOf(
   request: APIRequestContext,
   admin: ApiUser,
   eventId: string,
-): Promise<string> {
+): Promise<number> {
   const reports = await sendWithRetry('list the reports', () =>
     request.get(
       `${homeserverSession().hs}/_synapse/admin/v1/event_reports?limit=100`,
@@ -146,7 +145,33 @@ export async function reportPath(
   };
   const report = listed.find((candidate) => candidate.event_id === eventId);
   if (!report) throw new Error('The server does not list the report.');
-  return `/admin/reports/message/${report.id}`;
+  return report.id;
+}
+
+/** The address of a message's report page, as `admin` would be sent it. */
+export async function reportPath(
+  request: APIRequestContext,
+  admin: ApiUser,
+  eventId: string,
+): Promise<string> {
+  return `/admin/reports/message/${await reportIdOf(request, admin, eventId)}`;
+}
+
+/** The type of a reported event as the server stores it, asked as `admin`. */
+export async function reportedEventType(
+  request: APIRequestContext,
+  admin: ApiUser,
+  eventId: string,
+): Promise<string> {
+  const id = await reportIdOf(request, admin, eventId);
+  const report = await sendWithRetry('read a report', () =>
+    request.get(
+      `${homeserverSession().hs}/_synapse/admin/v1/event_reports/${id}`,
+      { headers: admin.headers },
+    ),
+  );
+  return ((await report.json()) as { event_json: { type: string } }).event_json
+    .type;
 }
 
 /** Whether the server holds `userId` as suspended, asked as `admin`. */
