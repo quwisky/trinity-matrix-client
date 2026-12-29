@@ -1,8 +1,9 @@
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { computed, signal, type Signal } from '@angular/core';
-import { render, screen, within } from '@trinity/testing';
+import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
+import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   HomeserverInfoService,
@@ -435,7 +436,6 @@ describe('HomeserverBlockComponent', () => {
 
     it.each([
       [null, 'checking', 'Checking…'],
-      ['admin', 'admin', "You're an admin on this server"],
       ['not-admin', 'not-admin', 'Not an admin on this server'],
       [
         'separate-sign-in',
@@ -460,6 +460,31 @@ describe('HomeserverBlockComponent', () => {
       },
     );
 
+    it('opens the area as this account when it is an admin', async () => {
+      const { fixture } = await renderAdmin({
+        on: true,
+        access: signal('admin'),
+      });
+      const open = vi
+        .spyOn(
+          fixture.debugElement.injector.get(WorkspaceApplicationSurfaceService),
+          'open',
+        )
+        .mockReturnValue(EMPTY);
+
+      expect(adminRow()).toHaveAttribute('data-state', 'admin');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        "Me: You're an admin on this server",
+      );
+      const button = screen.getByRole('button', { name: 'Open server admin' });
+      expect(button).toBe(screen.getByTestId('server-admin-open'));
+      button.click();
+
+      expect(open).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'server-admin', section: null, accountId: USER_ID },
+      });
+    });
+
     it.each([
       ['still running', new Observable<void>()],
       ['finished without an answer', of(undefined)],
@@ -483,9 +508,6 @@ describe('HomeserverBlockComponent', () => {
     );
 
     describe('Try again', () => {
-      const stateText = (copy: string) =>
-        within(screen.getByTestId('server-admin-state')).getByText(copy);
-
       /** Press Try again from the keyboard's place, and hold the answer back. */
       async function pressTryAgain() {
         const access = signal<ServerAdminAccess | null>('unreachable');
@@ -529,14 +551,23 @@ describe('HomeserverBlockComponent', () => {
         expect(button).toHaveFocus();
       });
 
-      it('moves focus to the answer when the button goes away', async () => {
-        const { button, settle } = await pressTryAgain();
+      it.each([
+        ['not-admin', 'Not an admin on this server'],
+        ['admin', 'Open server admin'],
+      ] as const)(
+        'moves focus to the answer %s when the button goes away',
+        async (access, copy) => {
+          const { button, settle } = await pressTryAgain();
 
-        settle('admin');
+          settle(access);
 
-        expect(button).not.toBeInTheDocument();
-        expect(stateText("You're an admin on this server")).toHaveFocus();
-      });
+          expect(button).not.toBeInTheDocument();
+          expect(adminRow()).toContainElement(
+            document.activeElement as HTMLElement,
+          );
+          expect(document.activeElement).toHaveTextContent(copy);
+        },
+      );
 
       it('leaves focus alone when it has moved on from the button', async () => {
         const { button, settle } = await pressTryAgain();

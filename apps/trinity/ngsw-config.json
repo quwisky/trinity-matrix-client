@@ -14,7 +14,8 @@
           "!/push-worker.js",
           "!/katex.css",
           "!/maths-render-*.js",
-          "!/config-editor.component-*.js"
+          "!/config-editor.component-*.js",
+          "!/server-admin.routes-*.js"
         ]
       }
     },
@@ -31,7 +32,7 @@
       "installMode": "lazy",
       "updateMode": "lazy",
       "resources": {
-        "files": ["/config-editor.component-*.js"]
+        "files": ["/config-editor.component-*.js", "/server-admin.routes-*.js"]
       }
     },
     {

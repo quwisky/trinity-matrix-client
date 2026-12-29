@@ -1,0 +1,164 @@
+<div
+  *transloco="let t; prefix: 'serverAdmin.reports'"
+  trnTabs
+  appearance="underline"
+  [value]="kind()"
+  (valueChange)="showKind($event)"
+>
+  <div trnTabList [attr.aria-label]="t('kinds')">
+    @for (tab of kinds; track tab) {
+      <button
+        class="flex-none"
+        [trnTab]="tab"
+        [attr.data-testid]="'server-admin-reports-tab-' + tab"
+      >
+        {{ t('kind.' + tab) }}
+      </button>
+    }
+  </div>
+
+  @for (tab of kinds; track tab) {
+    <div
+      [trnTabPanel]="tab"
+      [focusable]="!rows().length"
+      [trnKeepListFocus]="list()"
+    >
+      @if (tab === kind()) {
+        @if (rows().length) {
+          <ul class="m-0 list-none p-0">
+            @for (row of rows(); track row.id) {
+              <li class="border-b border-[color:var(--trinity-border-overlay)]">
+                <div class="-mx-2.5 my-1">
+                  <button
+                    trnBtn
+                    variant="secondary"
+                    presentation="ghost"
+                    shape="row"
+                    [attr.data-route-focus]="isReturnedFrom(row) ? '' : null"
+                    data-testid="server-admin-report"
+                    (click)="open(row)"
+                  >
+                    <span
+                      class="flex w-full items-start gap-3 py-3 font-normal"
+                    >
+                      <trn-avatar
+                        [name]="row.personId ?? ''"
+                        [initial]="initialOf(row.personId ?? '')"
+                        size="xl"
+                        aria-hidden="true"
+                      />
+                      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span class="flex items-baseline gap-2">
+                          <span class="min-w-0 flex-1 wrap-anywhere">
+                            <span
+                              class="font-semibold text-[color:var(--trinity-text-bright)]"
+                              >{{
+                                row.personId ?? t('unknownSender')
+                              }}</span>&ngsp;
+                            @if (row.room; as room) {
+                              <span
+                                class="text-[color:var(--trinity-text-muted)]"
+                                >{{ t('inRoom', { room }) }}</span
+                              >
+                            }
+                          </span>
+                          <span
+                            class="shrink-0 text-xs text-[color:var(--trinity-text-muted)]"
+                            >{{ age(row) }}</span
+                          >
+                        </span>
+                        <span class="wrap-anywhere">{{
+                          row.reason
+                            ? t('reason', { reason: row.reason })
+                            : t('noReason')
+                        }}</span>
+                        <span
+                          class="text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+                          >{{
+                            t('reportedBy', { reporter: row.reporterId })
+                          }}</span
+                        >
+                      </span>
+                      <trn-icon
+                        name="chevron-right"
+                        variant="muted"
+                        class="self-center rtl:-scale-x-100"
+                      />
+                    </span>
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
+        } @else if (list().loading()) {
+          <trn-empty-state
+            aria-live="polite"
+            [body]="t('loading')"
+            data-testid="server-admin-reports-loading"
+          />
+        } @else if (unsupported()) {
+          <trn-empty-state
+            icon="flag"
+            [body]="t('unsupported')"
+            data-testid="server-admin-reports-unsupported"
+          />
+        } @else if (failure(); as message) {
+          <trn-empty-state
+            icon="cloud-off"
+            role="alert"
+            [body]="message"
+            data-testid="server-admin-reports-failed"
+          >
+            <button
+              trnEmptyStateActions
+              trnBtn
+              size="sm"
+              data-testid="server-admin-reports-retry"
+              (click)="list().reload()"
+            >
+              {{ t('tryAgain') }}
+            </button>
+          </trn-empty-state>
+        } @else {
+          <trn-empty-state
+            icon="flag"
+            [body]="t('empty')"
+            data-testid="server-admin-reports-empty"
+          />
+        }
+
+        @if (rows().length && list().hasMore()) {
+          @if (failure(); as message) {
+            <p
+              class="mt-4 mb-0 text-13 text-danger"
+              role="alert"
+              data-testid="server-admin-reports-more-failed"
+            >
+              {{ message }}
+            </p>
+          }
+          <button
+            trnBtn
+            variant="secondary"
+            size="sm"
+            class="mt-4 w-full"
+            [trnActionAllowed]="!list().loading()"
+            [trnActionDisabledReason]="t('loading')"
+            data-testid="server-admin-reports-load-more"
+            (click)="list().loadMore()"
+          >
+            {{ t('loadMore') }}
+          </button>
+        }
+        @if (!unsupported()) {
+          <p
+            class="mt-4 mb-0 text-13 text-[color:var(--trinity-text-muted)]"
+            data-testid="server-admin-reports-rooms-note"
+          >
+            {{ t('roomsNotListed') }}
+          </p>
+        }
+      }
+    </div>
+  }
+</div>

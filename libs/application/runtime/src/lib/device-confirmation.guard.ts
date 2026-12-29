@@ -38,8 +38,9 @@ export function isSecuritySettings(url: string): boolean {
 }
 
 /**
- * Routes the check closes: Rooms and every Settings section but Security. The guard
- * covers them through the route config; the coordinator uses this for a late redirect.
+ * Routes the check closes: Rooms, server administration and every Settings section but
+ * Security. The guard covers them through the route config; the coordinator uses this for
+ * a late redirect.
  */
 export function showsAccountContent(url: string): boolean {
   if (isSecuritySettings(url)) return false;
@@ -48,7 +49,9 @@ export function showsAccountContent(url: string): boolean {
     path === '/rooms' ||
     path.startsWith('/rooms/') ||
     path === '/settings' ||
-    path.startsWith('/settings/')
+    path.startsWith('/settings/') ||
+    path === '/admin' ||
+    path.startsWith('/admin/')
   );
 }
 

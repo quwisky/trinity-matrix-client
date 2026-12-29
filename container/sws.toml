@@ -27,6 +27,9 @@ destination = "/__trinity_missing_asset__"
 [[advanced.rewrites]]
 source = "/settings/**/*.*"
 destination = "/__trinity_missing_asset__"
+[[advanced.rewrites]]
+source = "/admin/**/*.*"
+destination = "/__trinity_missing_asset__"
 
 # Every supported client-side route is rewritten to the immutable application shell.
 [[advanced.rewrites]]
@@ -98,6 +101,18 @@ source = "/settings/experimental"
 destination = "/index.html"
 [[advanced.rewrites]]
 source = "/settings/advanced"
+destination = "/index.html"
+[[advanced.rewrites]]
+source = "/admin"
+destination = "/index.html"
+[[advanced.rewrites]]
+source = "/admin/reports"
+destination = "/index.html"
+[[advanced.rewrites]]
+source = "/admin/reports/message/*"
+destination = "/index.html"
+[[advanced.rewrites]]
+source = "/admin/reports/person/*"
 destination = "/index.html"
 [[advanced.rewrites]]
 source = "/encryption/setup"

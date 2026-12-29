@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { decodeRoomSegment, encodeRoomSegment } from './room-url';
+import {
+  decodeRoomSegment,
+  decodeUserSegment,
+  encodeRoomSegment,
+} from './room-url';
 
 /**
  * The whole point of the encoding is which characters it CANNOT emit, so that is what most of
@@ -42,6 +46,15 @@ describe('room URL segments', () => {
     const unicode = '#salle-de-réunion-日本:example.org';
 
     expect(decodeRoomSegment(encodeRoomSegment(unicode))).toBe(unicode);
+  });
+
+  it('decodes a user ID only through the user decoder', () => {
+    const user = encodeRoomSegment('@a.b:hs.example');
+
+    expect(decodeUserSegment(user)).toBe('@a.b:hs.example');
+    expect(decodeRoomSegment(user)).toBeNull();
+    expect(decodeUserSegment(encodeRoomSegment(ROOM_ID))).toBeNull();
+    expect(decodeUserSegment('not!a!segment')).toBeNull();
   });
 
   describe('decoding hostile input', () => {

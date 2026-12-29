@@ -1,0 +1,74 @@
+{
+  "title": "Server admin",
+  "changeAccount": "Change account",
+  "backTo": "Back to {section}",
+  "backToSettings": "Back to server settings",
+  "sections": {
+    "reports": "Reports"
+  },
+  "state": {
+    "checking": "Checking…",
+    "not-admin": "Not an admin on this server",
+    "separate-sign-in": "Admin access needs a separate sign-in that Trinity doesn't support yet",
+    "unavailable": "This server's admin interface isn't available from here",
+    "unreachable": "Couldn't check"
+  },
+  "reports": {
+    "kinds": "Kinds of report",
+    "kind": {
+      "message": "Messages",
+      "person": "People"
+    },
+    "inRoom": "in {room}",
+    "unknownSender": "Unknown sender",
+    "reason": "“{reason}”",
+    "noReason": "No reason given",
+    "reportedBy": "Reported by {reporter}",
+    "loading": "Loading reports…",
+    "loadMore": "Load more",
+    "empty": "No reports",
+    "loadFailed": "Couldn't load the reports.",
+    "tryAgain": "Try again",
+    "unsupported": "This server doesn't offer reports.",
+    "roomsNotListed": "Your server doesn't list reports about rooms."
+  },
+  "report": {
+    "said": "{reporter} said “{reason}”",
+    "gaveNoReason": "{reporter} gave no reason",
+    "content": {
+      "media": "Photo or file: {name}",
+      "encrypted": "This message is encrypted. It can only be read from inside the room.",
+      "gone": "This message is no longer on the server.",
+      "other": "This can't be shown here. Its type is {type}."
+    },
+    "openMessage": "Open message",
+    "openFailed": "Couldn't open the message.",
+    "otherServer": "This person belongs to {server}.",
+    "suspended": "Suspended",
+    "suspendedHint": "Can read messages but not send any",
+    "suspend": {
+      "title": "Suspend {name}?",
+      "message": "They can read messages but not send any.",
+      "confirm": "Suspend"
+    },
+    "unsuspend": {
+      "title": "Lift the suspension of {name}?",
+      "message": "They can send messages again.",
+      "confirm": "Lift suspension"
+    },
+    "suspendFailed": "Couldn't change the suspension.",
+    "dismiss": "Dismiss report",
+    "dismissing": {
+      "title": "Dismiss this report?",
+      "message": "This deletes the report from the server for every admin. The person and what they wrote stay as they are.",
+      "confirm": "Dismiss"
+    },
+    "dismissFailed": "Couldn't dismiss the report.",
+    "dismissed": "This report was already dismissed.",
+    "busy": "Working…",
+    "loading": "Loading report…",
+    "loadFailed": "Couldn't load the report.",
+    "loadUserFailed": "Couldn't load this person's account.",
+    "tryAgain": "Try again"
+  }
+}

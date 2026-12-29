@@ -1,0 +1,171 @@
+<trn-settings-layout
+  *transloco="let t; prefix: 'serverAdmin'"
+  class="h-auto min-h-0 flex-1"
+  [title]="t('title')"
+  [heading]="isAdmin() ? (nav.itemTitle() ?? sectionName()) : t('title')"
+  [sections]="directory()"
+  [selectedSection]="isAdmin() ? nav.section() : null"
+  [compact]="!nav.wide()"
+  [directoryVisible]="isAdmin() && nav.section() === null"
+  testId="server-admin"
+  closeTestId="server-admin-close"
+  (sectionSelected)="openSection($event)"
+  (backRequested)="nav.up()"
+  (closeRequested)="nav.close()"
+>
+  <div settings-directory-header class="mb-3 flex flex-col gap-3">
+    @if (nav.wide()) {
+      <!-- On a phone the layout heads the directory with the title itself. -->
+      <p
+        class="m-0 px-2 text-lg font-bold text-[color:var(--trinity-text-bright)]"
+      >
+        {{ t('title') }}
+      </p>
+    }
+    @if (acting(); as account) {
+      @if (choices().length) {
+        <button
+          trnBtn
+          variant="secondary"
+          presentation="outline"
+          shape="row"
+          size="lg"
+          [trnDropdownMenuTrigger]="accountMenu"
+          data-testid="server-admin-account-picker"
+        >
+          <span class="sr-only">{{ t('changeAccount') }}</span>
+          <span class="flex min-w-0 items-center gap-1.5 py-2">
+            <ng-container
+              [ngTemplateOutlet]="accountIdentity"
+              [ngTemplateOutletContext]="{ $implicit: account }"
+            />
+          </span>
+          <trn-icon name="chevron-down" class="ms-auto" />
+        </button>
+      } @else {
+        <div
+          class="flex items-center gap-2 px-2"
+          data-testid="server-admin-account"
+        >
+          <ng-container
+            [ngTemplateOutlet]="accountIdentity"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          />
+        </div>
+      }
+    }
+  </div>
+
+  <div settings-context>
+    @if (!nav.wide() && acting(); as account) {
+      <p
+        class="mt-0 mb-2 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+        data-testid="server-admin-context"
+      >
+        {{ account.server }} · {{ account.handle }}
+      </p>
+    }
+    @if (nav.wide() && isAdmin() && nav.itemOpen()) {
+      <button
+        trnBtn
+        variant="secondary"
+        presentation="ghost"
+        size="sm"
+        class="mb-3"
+        [attr.aria-label]="t('backTo', { section: sectionName() })"
+        data-testid="server-admin-back"
+        (click)="nav.up()"
+      >
+        <trn-icon name="arrow-left" motion="nudge-left" />
+        {{ sectionName() }}
+      </button>
+    }
+  </div>
+
+  @if (isAdmin() && nav.itemIdentity(); as item) {
+    <trn-avatar
+      settings-heading-lead
+      [mxc]="item.avatarMxc"
+      [accountId]="nav.accountId()"
+      [name]="item.id"
+      [initial]="initialOf(nav.itemTitle() ?? item.id)"
+      size="2xl"
+      aria-hidden="true"
+      data-testid="server-admin-item-avatar"
+    />
+  }
+  @if (itemId(); as id) {
+    <p
+      settings-heading-detail
+      class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+      data-testid="server-admin-item-id"
+    >
+      {{ id }}
+    </p>
+  }
+
+  @if (isAdmin()) {
+    <router-outlet #outlet (activate)="markRoutedPage(outlet)" />
+  } @else {
+    <p
+      class="mt-0 mb-4 text-sm text-[color:var(--trinity-text-muted)]"
+      role="status"
+      data-testid="server-admin-message"
+      [attr.data-state]="state()"
+    >
+      {{ t('state.' + state()) }}
+    </p>
+    @if (state() !== 'checking') {
+      <button
+        trnBtn
+        variant="secondary"
+        presentation="outline"
+        data-testid="server-admin-back-to-settings"
+        (click)="openServerSettings()"
+      >
+        {{ t('backToSettings') }}
+      </button>
+    }
+  }
+
+  <ng-template #accountIdentity let-account>
+    <trn-avatar
+      [mxc]="account.avatarMxc"
+      [accountId]="account.userId"
+      [initial]="account.initial"
+      [name]="account.displayName"
+      size="sm"
+      aria-hidden="true"
+    />
+    <span class="flex min-w-0 flex-col text-start wrap-anywhere">
+      <span
+        class="text-sm font-semibold text-[color:var(--trinity-text-bright)]"
+        >{{ account.server }}</span
+      >
+      <span
+        class="text-xs font-normal text-[color:var(--trinity-text-muted)]"
+        >{{ account.userId }}</span
+      >
+    </span>
+  </ng-template>
+
+  <ng-template #accountMenu>
+    <div trnDropdownMenu [attr.aria-label]="t('changeAccount')">
+      @for (account of choices(); track account.userId) {
+        <button
+          trnDropdownMenuRadio
+          [checked]="account.userId === nav.accountId()"
+          [keepOpen]="false"
+          data-testid="server-admin-account-option"
+          (triggered)="nav.changeAccount(account.userId)"
+        >
+          <trn-dropdown-menu-radio-indicator />
+          <ng-container
+            [ngTemplateOutlet]="accountIdentity"
+            [ngTemplateOutletContext]="{ $implicit: account }"
+          />
+        </button>
+      }
+    </div>
+  </ng-template>
+</trn-settings-layout>

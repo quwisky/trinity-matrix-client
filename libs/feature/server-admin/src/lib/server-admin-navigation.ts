@@ -1,0 +1,244 @@
+import { Location } from '@angular/common';
+import {
+  DestroyRef,
+  Injectable,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  untracked,
+  type WritableSignal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import {
+  SERVER_ADMIN_HISTORY,
+  WorkspaceBackService,
+  type ServerAdminHistory,
+} from '@trinity/application/workspace';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { FeatureFlagsService } from '@trinity/platform-native';
+import {
+  BACKGROUND_NAVIGATION_INFO,
+  textScaledViewportSignal,
+} from '@trinity/util/ui';
+import { filter, map, of, pairwise, startWith } from 'rxjs';
+
+export type ServerAdminSection = 'reports' | 'users' | 'rooms';
+
+const FIRST_SECTION: ServerAdminSection = 'reports';
+
+/** What an address inside the area names. */
+interface Place {
+  /** The segments after `/admin`: none, a section, or a section and its item. */
+  readonly path: readonly string[];
+  readonly accountId: string | null;
+}
+
+/** Who or what an open item is, shown beside its name. */
+export interface ItemIdentity {
+  readonly id: string;
+  readonly avatarMxc: string | null;
+}
+
+/**
+ * Where the area is, and every step inside and out of it. The address holds all of it, and each
+ * history entry records how many entries of the area lie beneath it.
+ *
+ * Provided by ServerAdminPage, so every child page shares it.
+ */
+@Injectable()
+export class ServerAdminNavigation {
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly matrix = inject(MatrixClientService);
+  private readonly accounts = inject(AccountRuntimeService);
+  private readonly flags = inject(FeatureFlagsService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly arrivals$ = this.router.events.pipe(
+    filter((event) => event instanceof NavigationEnd),
+    map(() => this.addressedPlace()),
+  );
+  private readonly place = toSignal(this.arrivals$, {
+    initialValue: this.addressedPlace(),
+  });
+
+  /** Whether the directory and a section fit side by side, as in Settings. */
+  readonly wide = textScaledViewportSignal(48, this.destroyRef);
+
+  /** The acting account; null while the address names none that is signed in. */
+  readonly accountId = computed(() => {
+    const { accountId } = this.place();
+    return accountId !== null && this.matrix.accountIds().includes(accountId)
+      ? accountId
+      : null;
+  });
+  /** The route table admits only known sections. */
+  readonly section = computed(
+    () => (this.place().path[0] ?? null) as ServerAdminSection | null,
+  );
+  readonly itemOpen = computed(() => this.place().path.length > 1);
+  /** The segments after `/admin`, joined: '' for the directory. */
+  readonly path = computed(() => this.place().path.join('/'));
+  /** The path of the item just left for its list, whose row takes focus; null otherwise. */
+  readonly returnedFrom = toSignal(
+    this.arrivals$.pipe(
+      startWith(this.place()),
+      map(({ path }) => path.join('/')),
+      pairwise(),
+      map(([left, path]) => (left.startsWith(`${path}/`) ? left : null)),
+    ),
+    { initialValue: null },
+  );
+
+  /** The open item's name: the page's h1. Null shows the section's name. */
+  readonly itemTitle: WritableSignal<string | null> = linkedSignal({
+    source: this.path,
+    computation: () => null,
+  });
+
+  /** Set with `itemTitle`; null shows the name alone. */
+  readonly itemIdentity: WritableSignal<ItemIdentity | null> = linkedSignal({
+    source: this.path,
+    computation: () => null,
+  });
+
+  /** Where the address should point instead; null while it is right or can't be judged yet. */
+  private readonly correction = computed<Place | null>(() => {
+    const { path, accountId: named } = this.place();
+    const accountId = this.accountId() ?? this.substituteAccount();
+    if (accountId === null) return null;
+    // An item was reached as the account named with it, so another one gets only its list.
+    const kept =
+      named === null || named === accountId ? path : path.slice(0, 1);
+    const corrected = kept.length === 0 && this.wide() ? [FIRST_SECTION] : kept;
+    return named === accountId && corrected.length === path.length
+      ? null
+      : { path: corrected, accountId };
+  });
+
+  constructor() {
+    effect(() => {
+      const correction = this.correction();
+      if (correction) {
+        untracked(() => this.replace(correction, BACKGROUND_NAVIGATION_INFO));
+      }
+    });
+    effect(() => {
+      // Settings, where it is turned off, is open over the area and keeps focus.
+      if (!this.flags.serverAdmin()) {
+        untracked(() => this.leaveForRooms(BACKGROUND_NAVIGATION_INFO));
+      }
+    });
+    this.destroyRef.onDestroy(
+      inject(WorkspaceBackService).register({
+        surface: () => ({
+          layer: 'application',
+          surface: { kind: 'server-admin', section: this.section() },
+        }),
+        dismiss: () => {
+          this.up();
+          return of('dismissed' as const);
+        },
+      }),
+    );
+  }
+
+  openSection(section: ServerAdminSection): void {
+    const place = { path: [section], accountId: this.accountId() };
+    if (this.wide()) this.replace(place);
+    else this.push(place);
+  }
+
+  /** `segments` are the item's address after its section, with IDs already encoded. */
+  openItem(section: ServerAdminSection, ...segments: readonly string[]): void {
+    this.push({ path: [section, ...segments], accountId: this.accountId() });
+  }
+
+  /** Act as another account; an open item closes, as it was the previous account's. */
+  changeAccount(accountId: string): void {
+    if (accountId === this.accountId()) return;
+    this.replace({ path: this.place().path.slice(0, 1), accountId });
+  }
+
+  /** From an item to its list, from a list on a phone to the directory, else out of the area. */
+  up(): void {
+    const { path, accountId } = this.place();
+    if (path.length === 0 || (path.length === 1 && this.wide())) {
+      this.close();
+    } else if (this.history().depth > 0) {
+      this.location.back();
+    } else {
+      this.replace({
+        path: path.length > 1 ? path.slice(0, 1) : [],
+        accountId,
+      });
+    }
+  }
+
+  close(): void {
+    const { depth, cold } = this.history();
+    if (cold) this.leaveForRooms();
+    else this.location.historyGo(-(depth + 1));
+  }
+
+  private leaveForRooms(info?: unknown): void {
+    void this.router.navigateByUrl('/rooms', { replaceUrl: true, info });
+  }
+
+  /** The named account's stand-in: none while that account is still starting. */
+  private substituteAccount(): string | null {
+    const { accountId: named } = this.place();
+    if (
+      named !== null &&
+      (this.accounts.restoringAccountIds().has(named) ||
+        this.matrix.restarting().has(named))
+    ) {
+      return null;
+    }
+    const active = this.matrix.activeUserId();
+    return active !== null && this.matrix.accountIds().includes(active)
+      ? active
+      : null;
+  }
+
+  private push(place: Place): void {
+    const { depth, cold } = this.history();
+    this.navigate(place, { depth: depth + 1, cold });
+  }
+
+  private replace(place: Place, info?: unknown): void {
+    this.navigate(place, this.history(), { replaceUrl: true, info });
+  }
+
+  private navigate(
+    { path, accountId }: Place,
+    history: ServerAdminHistory,
+    extras: { readonly replaceUrl?: boolean; readonly info?: unknown } = {},
+  ): void {
+    void this.router.navigate(['/admin', ...path], {
+      ...extras,
+      queryParams: { account: accountId },
+      state: { [SERVER_ADMIN_HISTORY]: history },
+    });
+  }
+
+  /** The current entry's record; an entry without one was opened by a link. */
+  private history(): ServerAdminHistory {
+    const state = this.location.getState() as Partial<
+      Record<typeof SERVER_ADMIN_HISTORY, ServerAdminHistory>
+    > | null;
+    return state?.[SERVER_ADMIN_HISTORY] ?? { depth: 0, cold: true };
+  }
+
+  private addressedPlace(): Place {
+    const address = this.router.parseUrl(this.router.url);
+    const segments = address.root.children['primary']?.segments ?? [];
+    return {
+      path: segments.slice(1).map((segment) => segment.path),
+      accountId: address.queryParamMap.get('account'),
+    };
+  }
+}

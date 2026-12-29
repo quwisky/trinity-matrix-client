@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "feature-server-admin",
+  "projectType": "library",
+  "sourceRoot": "libs/feature/server-admin/src",
+  "prefix": "trn",
+  "tags": [
+    "type:feature",
+    "scope:matrix",
+    "role:application",
+    "capability:server-administration"
+  ],
+  "targets": {
+    "test": {},
+    "typecheck": {}
+  }
+}

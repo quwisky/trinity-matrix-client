@@ -1,3 +1,4 @@
+import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
 import {
   authGuard,
@@ -5,6 +6,8 @@ import {
   pushAccountGuard,
   workspaceBrowserBackGuard,
 } from '@trinity/application/runtime';
+import { loadServerAdminRoutes } from '@trinity/feature/server-admin';
+import { FeatureFlagsService } from '@trinity/platform-native';
 import { resolveI18nScopes } from '@trinity/runtime/i18n';
 // Type-only: a value import here would pull the lazy crypto feature into the initial
 // bundle, which is the whole point of loadComponent below.
@@ -128,6 +131,18 @@ export const routes: Routes = [
     resolve: { i18n: resolveI18nScopes('crypto') },
     loadComponent: () =>
       import('@trinity/feature/crypto').then((m) => m.DeviceConfirmationPage),
+  },
+  {
+    path: 'admin',
+    // The preloader ignores canMatch, so without this the pages download with the switch off.
+    data: { preload: false },
+    // Off, the address is unknown like any other and ends at Rooms.
+    canMatch: [() => inject(FeatureFlagsService).serverAdmin()],
+    canActivate: [authGuard],
+    canActivateChild: [workspaceBrowserBackGuard, deviceConfirmationGuard],
+    canDeactivate: [workspaceBrowserBackGuard],
+    resolve: { i18n: resolveI18nScopes('serverAdmin') },
+    loadChildren: loadServerAdminRoutes,
   },
   {
     path: '',

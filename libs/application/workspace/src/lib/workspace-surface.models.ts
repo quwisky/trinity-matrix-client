@@ -18,7 +18,24 @@ export type WorkspaceApplicationSurface =
   | {
       /** The phone account sheet on its Accounts in view page; the user panel presents it. */
       readonly kind: 'account-menu';
+    }
+  | {
+      readonly kind: 'server-admin';
+      readonly section: string | null;
+      /** The acting account; presentation only, not part of the identity. */
+      readonly accountId?: string;
     };
+
+/** The history.state key every entry of the server administration area keeps. */
+export const SERVER_ADMIN_HISTORY = 'trnServerAdmin';
+
+/** Where one entry of the server administration area stands in browser history. */
+export interface ServerAdminHistory {
+  /** Area entries beneath this one. */
+  readonly depth: number;
+  /** Reached by link, so nothing of ours lies beneath. */
+  readonly cold: boolean;
+}
 
 /** Compare semantic application identities without leaking presentation details. */
 export function sameWorkspaceApplicationSurface(
@@ -33,6 +50,9 @@ export function sameWorkspaceApplicationSurface(
     return left.section === right.section;
   }
   if (left.kind === 'system-status' && right.kind === 'system-status') {
+    return left.section === right.section;
+  }
+  if (left.kind === 'server-admin' && right.kind === 'server-admin') {
     return left.section === right.section;
   }
   return left.kind === 'account-menu';

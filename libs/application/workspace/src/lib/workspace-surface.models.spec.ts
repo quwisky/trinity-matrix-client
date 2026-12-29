@@ -23,6 +23,21 @@ describe('sameWorkspaceApplicationSurface', () => {
     ).toBe(false);
   });
 
+  it('matches server administration by section, whatever the account', () => {
+    expect(
+      sameWorkspaceApplicationSurface(
+        { kind: 'server-admin', section: 'users', accountId: '@a:hs' },
+        { kind: 'server-admin', section: 'users', accountId: '@b:hs' },
+      ),
+    ).toBe(true);
+    expect(
+      sameWorkspaceApplicationSurface(
+        { kind: 'server-admin', section: 'users', accountId: '@a:hs' },
+        { kind: 'server-admin', section: null, accountId: '@a:hs' },
+      ),
+    ).toBe(false);
+  });
+
   it('matches the account menu by kind alone', () => {
     expect(
       sameWorkspaceApplicationSurface(

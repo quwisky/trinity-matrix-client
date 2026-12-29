@@ -1,0 +1,202 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterOutlet } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
+import { TrnButton } from '@trinity/components/controls';
+import {
+  TrnIconComponent,
+  type TrnIconName,
+} from '@trinity/components/foundations';
+import { AvatarComponent } from '@trinity/components/generic-content';
+import {
+  TrnDropdownMenuImports,
+  TrnSettingsLayoutComponent,
+  TrnSurfaceService,
+  type TrnSettingsLayoutSection,
+} from '@trinity/components/overlay';
+import { AccountIdentitiesService } from '@trinity/data-access/identity';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { ServerAdminAccessService } from '@trinity/data-access/server-admin';
+import { initialOf } from '@trinity/util/matrix';
+import { markRoutedPage } from '@trinity/util/ui';
+import { ReportsStore } from './reports/reports-store';
+import {
+  ServerAdminNavigation,
+  type ServerAdminSection,
+} from './server-admin-navigation';
+import { serverAdminTranslator } from './shared/server-admin-translator';
+
+/** The directory, in order. */
+const SECTIONS: readonly {
+  readonly id: ServerAdminSection;
+  readonly icon: TrnIconName;
+}[] = [{ id: 'reports', icon: 'flag' }];
+
+/**
+ * The server administration area: which account it acts as, its sections, and the open page. An
+ * account that is not an admin gets what its check answered instead.
+ */
+@Component({
+  selector: 'trn-server-admin',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './server-admin.page.html',
+  host: { class: 'overflow-hidden' },
+  providers: [
+    ServerAdminNavigation,
+    ReportsStore,
+    provideTranslocoScope('serverAdmin'),
+  ],
+  imports: [
+    AvatarComponent,
+    NgTemplateOutlet,
+    RouterOutlet,
+    TranslocoDirective,
+    TrnButton,
+    TrnDropdownMenuImports,
+    TrnIconComponent,
+    TrnSettingsLayoutComponent,
+  ],
+})
+export class ServerAdminPage {
+  private readonly matrix = inject(MatrixClientService);
+  private readonly access = inject(ServerAdminAccessService);
+  private readonly identities = inject(AccountIdentitiesService);
+  private readonly surfaces = inject(WorkspaceApplicationSurfaceService);
+  private readonly dialogs = inject(TrnSurfaceService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly translate = serverAdminTranslator();
+  private readonly layout = viewChild(TrnSettingsLayoutComponent);
+
+  protected readonly nav = inject(ServerAdminNavigation);
+  protected readonly markRoutedPage = markRoutedPage;
+  protected readonly initialOf = initialOf;
+
+  /** What the acting account's check answered; keys under `serverAdmin.state`. */
+  protected readonly state = computed(() => {
+    const accountId = this.nav.accountId();
+    return (accountId && this.access.access().get(accountId)) || 'checking';
+  });
+  protected readonly isAdmin = computed(() => this.state() === 'admin');
+
+  protected readonly acting = computed(() => {
+    const accountId = this.nav.accountId();
+    return accountId === null ? null : this.accountView(accountId);
+  });
+  private readonly admins = computed(() =>
+    this.matrix
+      .accountIds()
+      .filter((accountId) => this.access.access().get(accountId) === 'admin'),
+  );
+  /** The accounts to pick from; empty while there is no other to change to. */
+  protected readonly choices = computed(() =>
+    this.admins().some((accountId) => accountId !== this.nav.accountId())
+      ? this.admins().map((accountId) => this.accountView(accountId))
+      : [],
+  );
+
+  protected readonly directory = computed<readonly TrnSettingsLayoutSection[]>(
+    () => {
+      if (!this.isAdmin()) return [];
+      const text = this.translate();
+      return SECTIONS.map(({ id, icon }) => ({
+        id,
+        icon,
+        label: text(`serverAdmin.sections.${id}`),
+      }));
+    },
+  );
+  protected readonly sectionName = computed(
+    () =>
+      this.directory().find(({ id }) => id === this.nav.section())?.label ??
+      null,
+  );
+  /** The open item's ID, unless it already is the heading. */
+  protected readonly itemId = computed(() => {
+    const id = this.nav.itemIdentity()?.id;
+    return this.isAdmin() && id !== this.nav.itemTitle() ? id : null;
+  });
+  /**
+   * What the page shows, whatever the language: a change moves focus. Null for the directory,
+   * which takes none.
+   */
+  private readonly focusSubject = computed(() =>
+    this.isAdmin()
+      ? (this.nav.itemTitle() ?? (this.nav.path() || null))
+      : 'state',
+  );
+
+  constructor() {
+    effect(() => {
+      // Read here so an account that signs in while the area is open is checked too.
+      this.matrix.accountIds();
+      untracked(() =>
+        this.access
+          .loadAll()
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe(),
+      );
+    });
+    let focusedSubject: string | null = null;
+    effect(() => {
+      const subject = this.focusSubject();
+      // Settings can change what the page shows from on top of it: focus waits for it to
+      // close, as it would otherwise leave the dialog for the page it hides.
+      if (subject === focusedSubject || this.dialogs.openState()) return;
+      focusedSubject = subject;
+      if (subject === null) return;
+      afterNextRender(() => this.focusRowOrHeading(), {
+        injector: this.injector,
+      });
+    });
+  }
+
+  /** On return from an item its row takes focus, if the list still has it. */
+  private focusRowOrHeading(): void {
+    const row =
+      this.host.nativeElement.querySelector<HTMLElement>('[data-route-focus]');
+    if (row) row.focus();
+    else this.layout()?.focusSectionHeading();
+  }
+
+  protected openSection(id: string): void {
+    const section = SECTIONS.find((candidate) => candidate.id === id);
+    if (section) this.nav.openSection(section.id);
+  }
+
+  protected openServerSettings(): void {
+    this.surfaces
+      .open({ surface: { kind: 'settings', section: 'server' } })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe();
+  }
+
+  private accountView(userId: string) {
+    const colon = userId.indexOf(':');
+    const { displayName, avatarMxc } = this.identities.identityOf(userId);
+    return {
+      userId,
+      server: userId.slice(colon + 1),
+      /** `@alice`, for beside the server name. */
+      handle: userId.slice(0, colon),
+      displayName,
+      initial: initialOf(displayName),
+      avatarMxc,
+    };
+  }
+}

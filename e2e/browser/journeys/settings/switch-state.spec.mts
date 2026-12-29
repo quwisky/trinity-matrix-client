@@ -152,6 +152,23 @@ test.describe('Switch reflects its value', () => {
     await expect(control(row)).toBeChecked({ checked: before });
   });
 
+  test('sits in the middle of its row', async ({ page }) => {
+    const row = page.getByTestId('privacy-send-read-receipts');
+    await expect(control(row)).toBeVisible({ timeout: 20_000 });
+
+    const offset = await track(row).evaluate((element) => {
+      const middle = (box: DOMRect): number => box.top + box.height / 2;
+      const text = element.closest(
+        '[data-slot="settings-row"]',
+      )!.firstElementChild!;
+      return (
+        middle(element.getBoundingClientRect()) -
+        middle(text.getBoundingClientRect())
+      );
+    });
+    expect(Math.abs(offset)).toBeLessThanOrEqual(0.5);
+  });
+
   test('two switches in opposite states do not look the same', async ({
     page,
   }) => {

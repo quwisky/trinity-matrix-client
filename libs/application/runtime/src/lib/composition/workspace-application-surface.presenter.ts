@@ -8,8 +8,10 @@ import {
   type EncryptionDialogKind,
 } from '../application-dialog-loaders';
 import {
+  SERVER_ADMIN_HISTORY,
   WorkspaceBackService,
   sameWorkspaceApplicationSurface,
+  type ServerAdminHistory,
   type WorkspaceApplicationSurface,
   type WorkspaceApplicationSurfaceOutcome,
   type WorkspaceApplicationSurfacePresenter,
@@ -53,6 +55,8 @@ function routeFor(surface: WorkspaceApplicationSurface): string {
       return surface.section ? `/settings/${surface.section}` : '/settings';
     case 'trust':
       return `/encryption/${surface.flow}`;
+    case 'server-admin':
+      return surface.section ? `/admin/${surface.section}` : '/admin';
     case 'system-status':
     case 'account-menu':
       // Not routed: its owner presents it over whatever route is showing.
@@ -160,7 +164,14 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
         detents: ['medium', 'large'],
       });
     }
-    if (surface.flow === 'setup') return this.navigate(request);
+    if (surface.kind === 'server-admin' && this.isShowingAdminOf(surface)) {
+      // Settings was opened from the area itself: closing it is all that is left to do.
+      this.closeDialogs();
+      return of({ kind: 'presented', surface });
+    }
+    if (surface.kind === 'server-admin' || surface.flow === 'setup') {
+      return this.navigate(request);
+    }
     const load = this.encryptionLoader(surface.flow);
     if (load && (context?.placement === 'nested' || matchesQuery(MD_QUERY))) {
       return this.presentDialog(request, load, false, {
@@ -277,12 +288,25 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
       request.context?.accountId
         ? { account: request.context.accountId }
         : {}),
+      ...(request.surface.kind === 'server-admin' && request.surface.accountId
+        ? { account: request.surface.accountId }
+        : {}),
     };
     return from(
       this.router.navigate([routeFor(request.surface)], {
         ...(Object.keys(queryParams).length > 0 ? { queryParams } : {}),
         ...(request.surface.kind === 'settings' && request.surface.part
           ? { fragment: request.surface.part }
+          : {}),
+        ...(request.surface.kind === 'server-admin'
+          ? {
+              state: {
+                [SERVER_ADMIN_HISTORY]: {
+                  depth: 0,
+                  cold: false,
+                } satisfies ServerAdminHistory,
+              },
+            }
           : {}),
       }),
     ).pipe(
@@ -294,6 +318,18 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
         kind: accepted ? ('presented' as const) : ('unavailable' as const),
         surface: request.surface,
       })),
+    );
+  }
+
+  private isShowingAdminOf({
+    accountId,
+    section,
+  }: Extract<WorkspaceApplicationSurface, { kind: 'server-admin' }>): boolean {
+    const address = this.router.parseUrl(this.router.url);
+    return (
+      section === null &&
+      address.root.children['primary']?.segments[0]?.path === 'admin' &&
+      address.queryParamMap.get('account') === accountId
     );
   }
 
@@ -328,8 +364,9 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
     return (
       active.length === 1 &&
       owner?.kind === 'settings' &&
-      request.surface.kind === 'trust' &&
-      request.context?.placement === 'nested'
+      (request.surface.kind === 'server-admin' ||
+        (request.surface.kind === 'trust' &&
+          request.context?.placement === 'nested'))
     );
   }
 

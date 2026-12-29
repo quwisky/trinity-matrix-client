@@ -30,6 +30,7 @@ import {
 import {
   FORECAST_HYDRATE_MS,
   deviceConfirmationGuard,
+  showsAccountContent,
 } from './device-confirmation.guard';
 
 function run(
@@ -240,5 +241,16 @@ describe('deviceConfirmationGuard', () => {
     expect(settled).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
     expect(settled).toBe(true);
+  });
+});
+
+describe('showsAccountContent', () => {
+  it.each([
+    ['/admin', true],
+    ['/admin?account=x', true],
+    ['/admin/reports', true],
+    ['/administrator', false],
+  ])('for %s is %s', (url, expected) => {
+    expect(showsAccountContent(url)).toBe(expected);
   });
 });

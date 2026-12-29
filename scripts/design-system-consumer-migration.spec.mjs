@@ -46,6 +46,7 @@ const migratedRoots = [
   'libs/feature/auth/src/lib',
   'libs/feature/crypto/src/lib',
   migratedRoomsRoot,
+  'libs/feature/server-admin/src/lib',
   'libs/feature/settings/src/lib',
 ];
 const read = (file) => readFileSync(join(workspaceRoot, file), 'utf8');
