@@ -779,12 +779,12 @@ describe('ReportPage', () => {
   });
 
   describe('a report the server does not return', () => {
-    it('was dismissed already, and leaves the list', async () => {
+    it('is said to be gone, whatever the cause, and leaves the list', async () => {
       const warn = vi.spyOn(console, 'warn');
       const page = await openReport({ answer: notFound });
 
       expect(
-        screen.getByText('This report was already dismissed.'),
+        screen.getByText('This report is no longer available.'),
       ).toBeVisible();
       expect(screen.queryByRole('button')).toBeNull();
       expect(page.store.messages.items()).toEqual([]);

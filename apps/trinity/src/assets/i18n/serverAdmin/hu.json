@@ -73,7 +73,7 @@
     },
     "deleteRoom": {
       "title": "Törlöd a kiszolgálóról ({server}) ezt a szobát: „{name}”?",
-      "message": "Ezzel {count, plural, one {# embert} other {# embert}} távolítasz el a szobából innen: {server}, és törlöd a kiszolgáló példányát az üzeneteiről szóló bejelentésekkel együtt. A más kiszolgálókon lévők megtartják a sajátjukat. Ez nem vonható vissza.",
+      "message": "Ezzel {count, plural, =0 {törlöd a szobának a kiszolgálón lévő példányát} one {# embert távolítasz el a szobából innen: {server}, és törlöd a kiszolgáló példányát} other {# embert távolítasz el a szobából innen: {server}, és törlöd a kiszolgáló példányát}}. A más kiszolgálókon lévők megtartják a sajátjukat. A szoba üzeneteiről szóló bejelentések többé nem jelennek meg. Ez nem vonható vissza.",
       "confirm": "Szoba törlése"
     }
   },
@@ -89,6 +89,7 @@
   "list": {
     "loadMore": "Továbbiak betöltése",
     "tryAgain": "Próbáld újra",
+    "nothingYet": "Eddig nincs találat",
     "loading": {
       "reports": "Bejelentések betöltése…",
       "users": "Felhasználók betöltése…",
@@ -144,7 +145,7 @@
       "confirm": "Elvetés"
     },
     "dismissFailed": "Nem sikerült elvetni a bejelentést.",
-    "dismissed": "Ezt a bejelentést már elvetették.",
+    "gone": "Ez a bejelentés már nem érhető el.",
     "busy": "Folyamatban…",
     "loading": "Bejelentés betöltése…",
     "loadFailed": "Nem sikerült betölteni a bejelentést.",
@@ -202,7 +203,7 @@
     "encrypted": "Titkosított",
     "members": "{count, plural, one {# tag} other {# tag}}",
     "found": "{count, plural, =0 {Nem található szoba} one {# szoba található} other {# szoba található}}",
-    "shownFirst": "Az első {count, plural, one {# szoba} other {# szoba}} látható",
+    "shownFirst": "{count, plural, =0 {Eddig nincs találat} one {Az első # szoba látható} other {Az első # szoba látható}}",
     "loadFailed": "Nem sikerült betölteni a szobákat."
   },
   "room": {

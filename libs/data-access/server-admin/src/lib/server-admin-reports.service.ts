@@ -11,6 +11,7 @@ import {
 import { formattedText } from './formatted-text';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
+import { visibleName } from './visible-name';
 
 export type ReportKind = 'message' | 'person';
 
@@ -197,7 +198,7 @@ function toMessageReport(raw: RawMessageReport): MessageReport {
     receivedAt: raw.received_ts,
     roomId: raw.room_id,
     eventId: raw.event_id,
-    roomName: raw.name || null,
+    roomName: visibleName(raw.name),
     senderId: raw.sender ?? null,
     reporterId: raw.user_id,
     reason: raw.reason || null,

@@ -59,7 +59,7 @@ describe('DeleteRoomDialogComponent', () => {
       }),
     ).toBeVisible();
     expect(screen.getByText(/This removes/).textContent?.trim()).toBe(
-      `The room's ID: ${COINS}\n\nThis removes 9 people on one.example from the room and deletes the server's copy, along with any reports about its messages. People on other servers keep theirs. This can't be undone.`,
+      `The room's ID: ${COINS}\n\nThis removes 9 people on one.example from the room and deletes the server's copy. People on other servers keep theirs. Reports about the room's messages will no longer appear. This can't be undone.`,
     );
     expect(field()).toHaveAccessibleName(
       "Type “Free coins 4 u” or the room's ID to confirm.",
@@ -70,6 +70,15 @@ describe('DeleteRoomDialogComponent', () => {
     await openDialog({ localMembers: 1 });
 
     expect(screen.getByText(/This removes 1 person on/)).toBeVisible();
+  });
+
+  // The server may also not have said how many there are.
+  it('speaks of nobody without a count of the people it removes', async () => {
+    await openDialog({ localMembers: 0 });
+
+    expect(screen.getByText(/This deletes/).textContent?.trim()).toBe(
+      `The room's ID: ${COINS}\n\nThis deletes the server's copy of the room. People on other servers keep theirs. Reports about the room's messages will no longer appear. This can't be undone.`,
+    );
   });
 
   it('closes with the choice to block, on until it is turned off', async () => {
@@ -105,12 +114,19 @@ describe('DeleteRoomDialogComponent', () => {
   });
 
   it('does not complain before Delete is pressed', async () => {
-    const { settle } = await openDialog();
+    const { confirm, settle } = await openDialog();
 
     fireEvent.blur(field());
     await settle();
 
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(field()).not.toHaveAttribute('aria-invalid');
+
+    await confirm('Free coins');
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
+    expect(field()).toHaveAccessibleDescription(
+      "That doesn't match the room's name.",
+    );
   });
 
   it.each(['Free\u200bcoins ', '\u202eFree coins', NAME])(

@@ -85,9 +85,11 @@ async function renderList() {
       request.next({ items, next });
       await settle();
     },
+    /** Type, and wait until the list asks for it. */
     search: async (text: string) => {
+      const asked = requests.length;
       fireEvent.input(field(), { target: { value: text } });
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await vi.waitFor(() => expect(requests).toHaveLength(asked + 1));
       await settle();
     },
   };
@@ -173,6 +175,28 @@ describe('RoomsListComponent', () => {
 
     expect(rooms).toHaveBeenLastCalledWith(ALICE, { search: '', from: '50' });
     expect(rows()).toHaveLength(2);
+  });
+
+  it('goes on from a page without a match, which is not the end', async () => {
+    const { rooms, requests, answer, search } = await renderList();
+    await search('#lounge:one.example');
+    await answer(requests[1], [], '250');
+
+    const announced = screen.getByTestId('server-admin-rooms-status');
+    expect(announced).toHaveTextContent('Nothing found so far');
+    expect(screen.queryByText('No rooms found')).toBeNull();
+    const more = screen.getByRole('button', { name: 'Load more' });
+    more.focus();
+    more.click();
+    await answer(requests[2], [LOUNGE]);
+
+    expect(rooms).toHaveBeenLastCalledWith(ALICE, {
+      search: '#lounge:one.example',
+      from: '250',
+    });
+    expect(rows()).toHaveLength(1);
+    expect(announced).toHaveTextContent('1 room found');
+    expect(document.body).not.toHaveFocus();
   });
 
   it('starts over for another account, which is never sent the search text', async () => {

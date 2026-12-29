@@ -135,6 +135,11 @@ export class DeleteRoomAction {
     });
   }
 
+  /** For when the admin has moved on. What is uncertain stays so, and is still said. */
+  forgetFailure(): void {
+    if (this.progress()?.kind === 'failed') this.latest.set(null);
+  }
+
   private start(
     { accountId, roomId }: RoomAddress,
     choice: DeleteRoomChoice,
@@ -211,7 +216,7 @@ export class DeleteRoomAction {
     else if (progress.kind !== 'running') this.state.load();
   }
 
-  /** The reports about a room's messages go with it. */
+  /** The server no longer lists the reports about the room's messages. */
   private forget({ accountId, roomId }: RoomAddress): void {
     this.store.remove(accountId, roomId);
     this.reports.reloadMessages(accountId);

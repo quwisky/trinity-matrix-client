@@ -73,6 +73,8 @@ interface RawDeletion {
 }
 
 const POLL_MS = 2000;
+/** How far one request looks for an address before it leaves it to the admin to go on. */
+const MAX_PAGES = 5;
 
 /** The rooms a homeserver knows. Every command is cold. */
 @Injectable({ providedIn: 'root' })
@@ -83,7 +85,15 @@ export class ServerAdminRoomsService {
     accountId: string,
     query: { search: string; from: string | null },
   ): Observable<AdminPage<AdminRoomSummary>> {
-    const { search, from } = query;
+    return this.searchRooms(accountId, query, MAX_PAGES);
+  }
+
+  /** May end without a room but with a next page, when none on `pagesLeft` pages matched. */
+  private searchRooms(
+    accountId: string,
+    { search, from }: { search: string; from: string | null },
+    pagesLeft: number,
+  ): Observable<AdminPage<AdminRoomSummary>> {
     const alias = aliasLocalpart(search);
     return this.requests
       .get<RawNextPage & { readonly rooms: readonly RawRoom[] }>(
@@ -103,9 +113,14 @@ export class ServerAdminRoomsService {
             alias === null
               ? found
               : found.filter((room) => isCalled(room, search));
-          const next = nextPage(page);
-          if (found.length && !items.length && next !== null) {
-            return this.rooms(accountId, { search, from: next });
+          const next = pageAfter(from, nextPage(page));
+          const isMissed = found.length > 0 && !items.length;
+          if (isMissed && next !== null && pagesLeft > 1) {
+            return this.searchRooms(
+              accountId,
+              { search, from: next },
+              pagesLeft - 1,
+            );
           }
           return !found.length && search.startsWith('!')
             ? this.roomWithId(accountId, search)
@@ -282,6 +297,11 @@ export class ServerAdminRoomsService {
  */
 function aliasLocalpart(search: string): string | null {
   return /^#([^:]+)/.exec(search)?.[1] ?? null;
+}
+
+/** Null when `next` is not past `from`, or the list would never end. */
+function pageAfter(from: string | null, next: string | null): string | null {
+  return next === from || Number(next) <= Number(from) ? null : next;
 }
 
 function isCalled({ name, alias }: AdminRoomSummary, search: string): boolean {

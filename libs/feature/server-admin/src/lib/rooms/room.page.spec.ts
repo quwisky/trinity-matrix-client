@@ -538,6 +538,50 @@ describe('RoomPage', () => {
       expect(page.listed()).toEqual([COINS, LOUNGE]);
     });
 
+    it('no longer speaks of its failure once another change went through', async () => {
+      const page = await openRoom();
+      await page.confirmDeletion();
+      await page.report({ kind: 'failed' });
+      expect(alertText()).toBe("Couldn't delete the room.");
+
+      await page.choose(blocked());
+
+      expect(page.setBlocked).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('keeps speaking of its failure when another change fails too, after that', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openRoom();
+      await page.confirmDeletion();
+      await page.report({ kind: 'failed' });
+
+      page.setBlocked.mockReturnValue(failing(new Error('x')));
+      await page.choose(blocked());
+      expect(alertText()).toBe("Couldn't change the block.");
+
+      page.confirm$.mockReturnValue(of(false));
+      await page.choose(blocked());
+      expect(alertText()).toBe("Couldn't delete the room.");
+    });
+
+    it('still says that it is uncertain after another change, but the newer news first', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openRoom();
+      page.startDeletion.mockReturnValue(failing(new ConnectionError('x')));
+      await page.confirmDeletion();
+      expect(alertText()).toBe(UNCERTAIN);
+
+      page.loadRoom.mockReturnValueOnce(failing(new Error('x')));
+      await page.choose(blocked());
+      expect(alertText()).toBe(
+        "The change was made, but this page couldn't be refreshed.",
+      );
+
+      await page.choose(blocked());
+      expect(alertText()).toBe(UNCERTAIN);
+    });
+
     it('says when the server no longer knows of it', async () => {
       const page = await openRoom();
       await page.confirmDeletion();

@@ -73,7 +73,7 @@
     },
     "deleteRoom": {
       "title": "Delete “{name}” from {server}?",
-      "message": "This removes {count, plural, one {# person} other {# people}} on {server} from the room and deletes the server's copy, along with any reports about its messages. People on other servers keep theirs. This can't be undone.",
+      "message": "This {count, plural, =0 {deletes the server's copy of the room} one {removes # person on {server} from the room and deletes the server's copy} other {removes # people on {server} from the room and deletes the server's copy}}. People on other servers keep theirs. Reports about the room's messages will no longer appear. This can't be undone.",
       "confirm": "Delete room"
     }
   },
@@ -89,6 +89,7 @@
   "list": {
     "loadMore": "Load more",
     "tryAgain": "Try again",
+    "nothingYet": "Nothing found so far",
     "loading": {
       "reports": "Loading reports…",
       "users": "Loading users…",
@@ -144,7 +145,7 @@
       "confirm": "Dismiss"
     },
     "dismissFailed": "Couldn't dismiss the report.",
-    "dismissed": "This report was already dismissed.",
+    "gone": "This report is no longer available.",
     "busy": "Working…",
     "loading": "Loading report…",
     "loadFailed": "Couldn't load the report.",
@@ -202,7 +203,7 @@
     "encrypted": "Encrypted",
     "members": "{count, plural, one {# member} other {# members}}",
     "found": "{count, plural, =0 {No rooms found} one {# room found} other {# rooms found}}",
-    "shownFirst": "Showing the first {count, plural, one {# room} other {# rooms}}",
+    "shownFirst": "{count, plural, =0 {Nothing found so far} one {Showing the first # room} other {Showing the first # rooms}}",
     "loadFailed": "Couldn't load the rooms."
   },
   "room": {

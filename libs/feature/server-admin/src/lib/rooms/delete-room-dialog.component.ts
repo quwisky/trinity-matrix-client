@@ -84,13 +84,15 @@ export class DeleteRoomDialogComponent {
   protected readonly deletionForm = form(this.model, (path) => {
     // Not trimmed. The ID will do too, as a name may hold characters nobody can type.
     validate(path.typed, ({ value }) =>
-      value() === this.room().name || value() === this.room().roomId
+      !this.isSubmitted() ||
+      value() === this.room().name ||
+      value() === this.room().roomId
         ? undefined
         : { kind: 'mismatch' },
     );
   });
-  protected readonly mismatches = computed(
-    () => this.isSubmitted() && this.deletionForm.typed().invalid(),
+  protected readonly mismatches = computed(() =>
+    this.deletionForm.typed().invalid(),
   );
 
   readonly room = input.required<AdminRoom>();

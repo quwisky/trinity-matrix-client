@@ -1,7 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { ConnectionError, HTTPError, MatrixError } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
-import { Observable, firstValueFrom, map, of, throwError, timer } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  firstValueFrom,
+  map,
+  of,
+  throwError,
+  timer,
+} from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
@@ -137,6 +145,83 @@ describe('ServerAdminRoomsService', () => {
       from: '50',
     });
   });
+
+  describe('an address that none of the rooms on a page has', () => {
+    const OTHERS = { rooms: [{ ...RAW_ROOM, canonical_alias: null }] };
+
+    it('is looked for on five pages at most, and then from there', async () => {
+      const { rooms, get } = setup();
+      get.mockImplementation((_account, _path, query) => {
+        const { from = '0' } = query as { from?: string };
+        return of({ ...OTHERS, next_batch: Number(from) + 50 });
+      });
+
+      expect(
+        await firstValueFrom(
+          rooms.rooms(ME, { search: '#lounge:hs', from: '100' }),
+        ),
+      ).toEqual({ items: [], next: '350' });
+      expect(get).toHaveBeenCalledTimes(5);
+    });
+
+    it('is not looked for on the same page again', async () => {
+      const { rooms, get } = setup({ ...OTHERS, next_batch: 50 });
+
+      expect(
+        await firstValueFrom(
+          rooms.rooms(ME, { search: '#lounge:hs', from: null }),
+        ),
+      ).toEqual({ items: [], next: null });
+      expect(get).toHaveBeenCalledTimes(2);
+    });
+
+    it('is not looked for any further once nobody waits for it', () => {
+      const { rooms, get } = setup();
+      const pages = [new Subject<unknown>(), new Subject<unknown>()];
+      get.mockReturnValueOnce(pages[0]).mockReturnValueOnce(pages[1]);
+      const search = rooms
+        .rooms(ME, { search: '#lounge:hs', from: null })
+        .subscribe();
+      pages[0].next({ ...OTHERS, next_batch: 50 });
+      expect(pages[1].observed).toBe(true);
+
+      search.unsubscribe();
+
+      expect(pages[1].observed).toBe(false);
+      expect(get).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it.each([0, 50, '50'])(
+    'has no further page when the server names %j after the offset 50',
+    async (next_batch) => {
+      const { rooms } = setup({ rooms: [RAW_ROOM], next_batch });
+
+      const { items, next } = await firstValueFrom(
+        rooms.rooms(ME, { search: '', from: '50' }),
+      );
+
+      expect(items).toHaveLength(1);
+      expect(next).toBeNull();
+    },
+  );
+
+  it.each(['#', '#:', '#:hs'])(
+    'sends %s as it is, for want of an address in it',
+    async (search) => {
+      const { rooms, get } = setup({ rooms: [RAW_ROOM] });
+
+      const { items } = await firstValueFrom(
+        rooms.rooms(ME, { search, from: null }),
+      );
+
+      expect(items).toHaveLength(1);
+      expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/rooms', {
+        limit: 50,
+        search_term: search,
+      });
+    },
+  );
 
   it('asks for the room itself when the list is not searched by ID', async () => {
     const { rooms, get } = setup();

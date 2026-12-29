@@ -93,6 +93,13 @@ async function renderList(
       request.error(error);
       await settle();
     },
+    /** Type, and wait until the list asks for it. */
+    search: async (text: string) => {
+      const asked = requests.length;
+      fireEvent.input(field(), { target: { value: text } });
+      await vi.waitFor(() => expect(requests).toHaveLength(asked + 1));
+      await settle();
+    },
     type: async (text: string) => {
       fireEvent.input(field(), { target: { value: text } });
       await settle();
@@ -109,7 +116,7 @@ const filter = () =>
 const rows = () => screen.queryAllByTestId('server-admin-user');
 const announced = () => screen.getByTestId('server-admin-users-status');
 
-/** The wait after the last key, and a little more. */
+/** Longer than the wait after the last key, to see that nothing is asked. */
 const typingPause = () => new Promise((resolve) => setTimeout(resolve, 350));
 
 describe('UsersListComponent', () => {
@@ -172,14 +179,13 @@ describe('UsersListComponent', () => {
 
   describe('the search', () => {
     it('waits for a pause in typing and asks once, for the final text', async () => {
-      const { users, type } = await renderList();
+      const { users, type, search } = await renderList();
       users.mockClear();
 
       await type('i');
       await type('in');
-      await type(' ines ');
       expect(users).not.toHaveBeenCalled();
-      await typingPause();
+      await search(' ines ');
 
       expect(users).toHaveBeenCalledExactlyOnceWith(ALICE, {
         search: 'ines',
@@ -189,11 +195,9 @@ describe('UsersListComponent', () => {
     });
 
     it('drops an answer to older text', async () => {
-      const { requests, type, answer, settle } = await renderList();
-      await type('in');
-      await typingPause();
-      await type('sam');
-      await typingPause();
+      const { requests, search, answer, settle } = await renderList();
+      await search('in');
+      await search('sam');
 
       expect(requests[1].observed).toBe(false);
       await answer(requests[2], [user('Sam')]);
@@ -219,33 +223,30 @@ describe('UsersListComponent', () => {
     });
 
     it('keeps focus while the results change', async () => {
-      const { requests, type, answer } = await renderList();
+      const { requests, search, answer } = await renderList();
       await answer(requests[0], [user('Ines')]);
       field().focus();
 
-      await type('sam');
-      await typingPause();
+      await search('sam');
       await answer(requests[1], [user('Sam')]);
 
       expect(field()).toHaveFocus();
     });
 
     it('says how many it found, or that it found none', async () => {
-      const { requests, type, answer } = await renderList();
+      const { requests, search, answer } = await renderList();
       const region = announced();
       expect(region).toHaveAttribute('role', 'status');
       expect(region).toHaveTextContent(/^$/);
       await answer(requests[0], [user('Ines'), user('Sam')], '50');
       expect(region).toHaveTextContent('Showing the first 2 users');
 
-      await type('ines');
-      await typingPause();
+      await search('ines');
       expect(region).toHaveTextContent(/^$/);
       await answer(requests[1], [user('Ines')]);
       expect(region).toHaveTextContent('1 user found');
 
-      await type('nobody');
-      await typingPause();
+      await search('nobody');
       await answer(requests[2], []);
       expect(announced()).toBe(region);
       expect(region).toHaveTextContent('No users found');
@@ -312,10 +313,9 @@ describe('UsersListComponent', () => {
   });
 
   it('starts over for another account, which is never sent the search text', async () => {
-    const { users, requests, accountId, type, answer, settle } =
+    const { users, requests, accountId, type, search, answer, settle } =
       await renderList();
-    await type('ines');
-    await typingPause();
+    await search('ines');
     filter().click();
     await settle();
     await answer(requests[2], [user('Ines')]);

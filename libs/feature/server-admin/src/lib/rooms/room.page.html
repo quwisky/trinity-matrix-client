@@ -34,7 +34,7 @@
       }
     </div>
     @let outdated = shown.kind === 'loaded' ? shown.outdated : null;
-    @if (action.error() ?? deletion.problem() ?? outdated; as message) {
+    @if (action.error() ?? outdated ?? deletion.problem(); as message) {
       <p
         class="mt-0 mb-4 text-13 text-danger"
         role="alert"
