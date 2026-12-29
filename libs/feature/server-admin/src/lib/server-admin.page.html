@@ -81,6 +81,28 @@
     }
   </div>
 
+  @if (isAdmin() && nav.itemIdentity(); as item) {
+    <trn-avatar
+      settings-heading-lead
+      [mxc]="item.avatarMxc"
+      [accountId]="nav.accountId()"
+      [name]="item.id"
+      [initial]="initialOf(nav.itemTitle() ?? item.id)"
+      size="2xl"
+      aria-hidden="true"
+      data-testid="server-admin-item-avatar"
+    />
+  }
+  @if (itemId(); as id) {
+    <p
+      settings-heading-detail
+      class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+      data-testid="server-admin-item-id"
+    >
+      {{ id }}
+    </p>
+  }
+
   @if (isAdmin()) {
     <router-outlet #outlet (activate)="markRoutedPage(outlet)" />
   } @else {

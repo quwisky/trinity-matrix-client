@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { EventType, MsgType } from 'matrix-js-sdk';
-import { Observable, defer, forkJoin, map } from 'rxjs';
+import { Observable, catchError, defer, forkJoin, map, of } from 'rxjs';
 import type { AdminPage } from './admin-page.model';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
@@ -160,13 +160,19 @@ export class ServerAdminReportsService {
       .pipe(map(() => undefined));
   }
 
-  /** Asked of the server, because a room may not have synced yet. */
+  /**
+   * Asked of the server, because a room may not have synced yet. None when it can't say: the
+   * report is worth showing without a way into its room.
+   */
   private joinedRooms(accountId: string): Observable<readonly string[]> {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) throw new ServerAdminError('not-signed-in');
       return client.getJoinedRooms();
-    }).pipe(map(({ joined_rooms }) => joined_rooms));
+    }).pipe(
+      map(({ joined_rooms }) => joined_rooms),
+      catchError(() => of([])),
+    );
   }
 }
 

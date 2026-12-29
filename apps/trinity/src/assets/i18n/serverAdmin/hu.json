@@ -31,5 +31,44 @@
     "tryAgain": "Próbáld újra",
     "unsupported": "Ez a kiszolgáló nem kínál bejelentéseket.",
     "roomsNotListed": "A kiszolgálód nem listázza a szobákról szóló bejelentéseket."
+  },
+  "report": {
+    "said": "{reporter} ezt írta: „{reason}”",
+    "gaveNoReason": "{reporter} nem adott meg okot",
+    "content": {
+      "media": "Fénykép vagy fájl: {name}",
+      "encrypted": "Ez az üzenet titkosított. Csak a szobán belül olvasható.",
+      "gone": "Ez az üzenet már nincs a kiszolgálón.",
+      "other": "Ez itt nem jeleníthető meg. Típusa: {type}."
+    },
+    "openMessage": "Üzenet megnyitása",
+    "openFailed": "Nem sikerült megnyitni az üzenetet.",
+    "otherServer": "Ez a személy ehhez a kiszolgálóhoz tartozik: {server}.",
+    "suspended": "Felfüggesztve",
+    "suspendedHint": "Olvashat üzeneteket, de nem küldhet",
+    "suspend": {
+      "title": "Felfüggeszted {name} fiókját?",
+      "message": "Olvashat üzeneteket, de nem küldhet.",
+      "confirm": "Felfüggesztés"
+    },
+    "unsuspend": {
+      "title": "Feloldod {name} fiókjának felfüggesztését?",
+      "message": "Újra küldhet üzeneteket.",
+      "confirm": "Feloldás"
+    },
+    "suspendFailed": "Nem sikerült módosítani a felfüggesztést.",
+    "dismiss": "Bejelentés elvetése",
+    "dismissing": {
+      "title": "Elveted ezt a bejelentést?",
+      "message": "Ezzel minden adminisztrátor számára törlöd a bejelentést a kiszolgálóról. A személy és az, amit írt, változatlan marad.",
+      "confirm": "Elvetés"
+    },
+    "dismissFailed": "Nem sikerült elvetni a bejelentést.",
+    "dismissed": "Ezt a bejelentést már elvetették.",
+    "busy": "Folyamatban…",
+    "loading": "Bejelentés betöltése…",
+    "loadFailed": "Nem sikerült betölteni a bejelentést.",
+    "loadUserFailed": "Nem sikerült betölteni ennek a személynek a fiókját.",
+    "tryAgain": "Próbáld újra"
   }
 }

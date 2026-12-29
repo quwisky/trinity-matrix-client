@@ -118,7 +118,7 @@
           />
         }
 
-        @if (list().hasMore()) {
+        @if (rows().length && list().hasMore()) {
           @if (failure(); as message) {
             <p
               class="mt-4 mb-0 text-13 text-danger"

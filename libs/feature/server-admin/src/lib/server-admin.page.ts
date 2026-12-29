@@ -85,6 +85,7 @@ export class ServerAdminPage {
 
   protected readonly nav = inject(ServerAdminNavigation);
   protected readonly markRoutedPage = markRoutedPage;
+  protected readonly initialOf = initialOf;
 
   /** What the acting account's check answered; keys under `serverAdmin.state`. */
   protected readonly state = computed(() => {
@@ -125,6 +126,11 @@ export class ServerAdminPage {
       this.directory().find(({ id }) => id === this.nav.section())?.label ??
       null,
   );
+  /** The open item's ID, unless it already is the heading. */
+  protected readonly itemId = computed(() => {
+    const id = this.nav.itemIdentity()?.id;
+    return this.isAdmin() && id !== this.nav.itemTitle() ? id : null;
+  });
   /**
    * What the page shows, whatever the language: a change moves focus. Null for the directory,
    * which takes none.

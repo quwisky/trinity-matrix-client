@@ -1,0 +1,166 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin.report'">
+  @let shown = state.view();
+  @switch (shown.kind) {
+    @case ('loading') {
+      <trn-empty-state
+        aria-live="polite"
+        [body]="t('loading')"
+        data-testid="server-admin-report-loading"
+      />
+    }
+    @case ('dismissed') {
+      <trn-empty-state
+        icon="flag"
+        role="status"
+        [body]="t('dismissed')"
+        data-testid="server-admin-report-dismissed"
+      />
+    }
+    @case ('failed') {
+      <trn-empty-state
+        icon="cloud-off"
+        role="alert"
+        [body]="shown.text"
+        data-testid="server-admin-report-failed"
+      >
+        <button
+          trnEmptyStateActions
+          trnBtn
+          size="sm"
+          [trnActionAllowed]="!state.loading()"
+          [trnActionDisabledReason]="t('loading')"
+          data-testid="server-admin-report-retry"
+          (click)="state.load()"
+        >
+          {{ t('tryAgain') }}
+        </button>
+      </trn-empty-state>
+    }
+    @case ('loaded') {
+      @let report = shown.report;
+      <div class="flex flex-col gap-4">
+        <div
+          trnInsetGroup
+          class="gap-1 p-4 wrap-anywhere"
+          data-testid="server-admin-report-summary"
+        >
+          <p class="m-0">
+            {{
+              report.reason
+                ? t('said', {
+                    reporter: report.reporterId,
+                    reason: report.reason,
+                  })
+                : t('gaveNoReason', { reporter: report.reporterId })
+            }}
+          </p>
+          <p class="m-0 text-13 text-[color:var(--trinity-text-muted)]">
+            @if (report.message; as message) {
+              {{ message.room }} ·
+            }
+            {{ time(report) }}
+          </p>
+        </div>
+
+        @if (report.message; as message) {
+          @if (message.canOpen) {
+            <button
+              trnBtn
+              size="lg"
+              class="self-start max-md:w-full"
+              data-testid="server-admin-report-open"
+              (click)="openMessage(message)"
+            >
+              <trn-icon name="message-square" />
+              {{ t('openMessage') }}
+            </button>
+          } @else {
+            <p
+              trnInsetGroup
+              class="m-0 block p-4 wrap-anywhere"
+              dir="auto"
+              data-testid="server-admin-report-content"
+            >
+              @switch (message.content.kind) {
+                @case ('text') {
+                  <span class="whitespace-pre-wrap">{{
+                    message.content.text
+                  }}</span>
+                }
+                @case ('media') {
+                  {{ t('content.media', { name: message.content.name }) }}
+                }
+                @case ('other') {
+                  {{ t('content.other', { type: message.content.eventType }) }}
+                }
+                @default {
+                  {{ t('content.' + message.content.kind) }}
+                }
+              }
+            </p>
+          }
+        }
+
+        @if (state.otherServer(); as server) {
+          <p
+            class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+            data-testid="server-admin-report-other-server"
+          >
+            {{ t('otherServer', { server }) }}
+          </p>
+        }
+        @if (action.error() ?? state.userFailure(); as message) {
+          <p
+            class="m-0 text-13 text-danger"
+            role="alert"
+            data-testid="server-admin-report-error"
+          >
+            {{ message }}
+          </p>
+        }
+
+        @if (suspended() !== null) {
+          <div
+            trnInsetGroup
+            class="flex-row items-center gap-[min(1rem,16px)] px-[min(1rem,16px)]"
+          >
+            <trn-icon name="ban" size="xl" />
+            <trn-settings-row
+              class="min-w-0 flex-1"
+              [divider]="false"
+              [label]="t('suspended')"
+              [description]="t('suspendedHint')"
+              for="server-admin-suspended"
+            >
+              <trn-switch
+                inputId="server-admin-suspended"
+                aria-describedby="server-admin-suspended-description"
+                [checked]="suspended()"
+                [aria-disabled]="action.busy()"
+                data-testid="server-admin-suspended"
+                (checkedChange)="setSuspended($event)"
+              />
+            </trn-settings-row>
+          </div>
+        }
+
+        <div trnInsetGroup>
+          <button
+            trnBtn
+            trnInsetRow
+            variant="danger"
+            presentation="ghost"
+            shape="row"
+            [trnActionAllowed]="!action.busy()"
+            [trnActionDisabledReason]="t('busy')"
+            data-testid="server-admin-report-dismiss"
+            (click)="dismiss()"
+          >
+            <trn-icon name="trash-2" size="xl" />
+            {{ t('dismiss') }}
+          </button>
+        </div>
+      </div>
+    }
+  }
+</ng-container>

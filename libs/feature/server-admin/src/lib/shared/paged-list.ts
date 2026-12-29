@@ -39,14 +39,22 @@ export class PagedList<T> {
   /** Drop an item that is gone from the server. */
   remove(key: string | number): void {
     const kept = this._items().filter((item) => this.key(item) !== key);
-    if (kept.length === this._items().length) return;
-    this._items.set(kept);
-    // The rest moved up by one, so the old position would skip the first of them.
-    this.next.update((next) =>
-      next !== null && /^[1-9]\d*$/.test(next)
-        ? String(Number(next) - 1)
-        : next,
-    );
+    if (kept.length < this._items().length) {
+      this._items.set(kept);
+      // The rest moved up by one, so the old position would skip the first of them.
+      this.next.update((next) =>
+        next !== null && /^[1-9]\d*$/.test(next)
+          ? String(Number(next) - 1)
+          : next,
+      );
+    }
+    if (this._loading()) {
+      // The answer on its way may be from the old position, or still hold the item.
+      this.request.unsubscribe();
+      this.load(this.next());
+    } else if (!kept.length) {
+      this.loadMore();
+    }
   }
 
   private load(from: string | null): void {

@@ -191,6 +191,19 @@ describe('ReportsListComponent', () => {
     ).toBeVisible();
   });
 
+  it('loads more, and claims no lack of reports, once every loaded one is dismissed', async () => {
+    const { messages, answer, fixture } = await renderList();
+    await answer(messages.requests[0], [messageReport(12)], '1');
+
+    fixture.debugElement.injector.get(ReportsStore).remove('message', 12);
+    await fixture.whenStable();
+
+    expect(screen.queryByTestId('server-admin-reports-empty')).toBeNull();
+    expect(screen.getByTestId('server-admin-reports-loading')).toBeVisible();
+    await answer(messages.requests[1], [messageReport(11)]);
+    expect(rows()).toHaveLength(1);
+  });
+
   it('says that the server offers no reports, without logging a fault', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { messages, fail } = await renderList();

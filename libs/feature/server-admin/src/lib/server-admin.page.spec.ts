@@ -73,12 +73,12 @@ async function openArea(
         { path: 'rooms', component: BlankComponent },
         {
           path: 'admin',
-          // An item page beside the real ones: every section gets its own later.
+          // A blank item page, in place of the real one.
           children: serverAdminRoutes.map((route) => ({
             ...route,
             children: [
-              ...(route.children ?? []),
               { path: 'reports/:kind/:id', component: BlankComponent },
+              ...(route.children ?? []),
             ],
           })),
         },
@@ -308,6 +308,29 @@ describe('ServerAdminPage', () => {
 
       expect(heading()).toHaveTextContent('Crypto Deals');
       expect(heading()).toHaveFocus();
+    });
+
+    it("shows the open item's picture and ID beside its name", async () => {
+      const area = await openArea({ path: '/admin/reports/message/12' });
+      expect(screen.queryByTestId('server-admin-item-id')).toBeNull();
+
+      area.nav.itemTitle.set('Crypto Deals');
+      area.nav.itemIdentity.set({ id: '@deals:one.example', avatarMxc: null });
+      await area.settle();
+      expect(screen.getByTestId('server-admin-item-avatar')).toBeVisible();
+      expect(screen.getByTestId('server-admin-item-id')).toHaveTextContent(
+        '@deals:one.example',
+      );
+
+      // Without a name the ID is the heading, and is not said twice.
+      area.nav.itemTitle.set('@deals:one.example');
+      await area.settle();
+      expect(screen.getByTestId('server-admin-item-avatar')).toBeVisible();
+      expect(screen.queryByTestId('server-admin-item-id')).toBeNull();
+
+      screen.getByTestId('server-admin-back').click();
+      await area.settle();
+      expect(screen.queryByTestId('server-admin-item-avatar')).toBeNull();
     });
 
     it('waits for an open dialog to close before it takes focus', async () => {

@@ -133,6 +133,49 @@ describe('PagedList', () => {
     expect(fetch).toHaveBeenLastCalledWith('2');
   });
 
+  it('asks again from the moved position when an item goes while more load', () => {
+    const { list, fetch, requests, ids } = openList();
+    list.reload();
+    requests[0].next(page('3', 5, 4, 3));
+    list.loadMore();
+
+    list.remove(4);
+
+    expect(requests[1].observed).toBe(false);
+    expect(fetch.mock.calls).toEqual([[null], ['3'], ['2']]);
+    requests[2].next(page(null, 2, 1));
+    expect(ids()).toEqual([5, 3, 2, 1]);
+  });
+
+  it('asks again for a page that may still hold the removed item', () => {
+    const { list, fetch, requests } = openList();
+    list.reload();
+
+    list.remove(5);
+
+    expect(requests[0].observed).toBe(false);
+    expect(fetch.mock.calls).toEqual([[null], [null]]);
+  });
+
+  it('loads the next page once every loaded item is removed', () => {
+    const { list, fetch, requests, ids } = openList();
+    list.reload();
+    requests[0].next(page('2', 5, 4));
+
+    list.remove(5);
+    expect(fetch).toHaveBeenCalledOnce();
+    list.remove(4);
+
+    expect(list.loading()).toBe(true);
+    expect(fetch).toHaveBeenLastCalledWith('0');
+    requests[1].next(page(null, 3));
+    expect(ids()).toEqual([3]);
+
+    list.remove(3);
+    expect(list.loading()).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('stops with the injector it was built in', () => {
     const { list, requests, injector } = openList();
     list.reload();

@@ -1,4 +1,5 @@
-import type { Routes } from '@angular/router';
+import type { Routes, UrlSegment } from '@angular/router';
+import { ReportPage } from './reports/report.page';
 import { ReportsListComponent } from './reports/reports-list.component';
 import { ServerAdminPage } from './server-admin.page';
 
@@ -7,6 +8,16 @@ export const serverAdminRoutes: Routes = [
   {
     path: '',
     component: ServerAdminPage,
-    children: [{ path: 'reports', component: ReportsListComponent }],
+    children: [
+      { path: 'reports', component: ReportsListComponent },
+      {
+        path: 'reports/:kind/:id',
+        component: ReportPage,
+        canMatch: [
+          (_route: unknown, [, kind]: UrlSegment[]) =>
+            kind.path === 'message' || kind.path === 'person',
+        ],
+      },
+    ],
   },
 ];

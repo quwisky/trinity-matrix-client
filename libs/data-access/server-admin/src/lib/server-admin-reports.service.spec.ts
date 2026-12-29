@@ -46,12 +46,15 @@ const PERSON_REPORT = {
   reason: null,
 };
 
-function setup(answer: unknown, joinedRooms: string[] = []) {
+function setup(answer: unknown, joinedRooms: string[] | Error = []) {
   const get = vi.fn(() =>
     answer instanceof Error ? throwError(() => answer) : of(answer),
   );
   const send = vi.fn(() => of({}));
-  const getJoinedRooms = vi.fn(async () => ({ joined_rooms: joinedRooms }));
+  const getJoinedRooms = vi.fn(async () => {
+    if (joinedRooms instanceof Error) throw joinedRooms;
+    return { joined_rooms: joinedRooms };
+  });
   TestBed.configureTestingModule({
     providers: [
       MockProvider(ServerAdminRequests, { get, send } as never),
@@ -144,6 +147,14 @@ describe('ServerAdminReportsService', () => {
         expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/event_reports/12');
       },
     );
+
+    it('still reads the report when the rooms could not be asked for', async () => {
+      const { reports } = setup(RAW_MESSAGE_REPORT, new Error('x'));
+
+      expect(await firstValueFrom(reports.messageReport(ME, 12))).toMatchObject(
+        { report: MESSAGE_REPORT, joined: false },
+      );
+    });
 
     it('passes on that the report is gone', async () => {
       const gone = new ServerAdminError('not-found');

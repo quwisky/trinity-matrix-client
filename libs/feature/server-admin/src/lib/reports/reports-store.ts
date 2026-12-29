@@ -70,6 +70,11 @@ export class ReportsStore {
     });
   }
 
+  /** Drop a report that is gone from the server. */
+  remove(kind: ReportKind, id: number): void {
+    (kind === 'message' ? this.messages : this.people).remove(id);
+  }
+
   /** Why a list could not load, in the user's language. */
   failureText(error: unknown): string {
     return this.loadFailure().formatError(error);
@@ -94,4 +99,8 @@ export class ReportsStore {
 /** Whether the server has no such list. */
 export function isUnsupported(error: unknown): boolean {
   return error instanceof ServerAdminError && error.failure === 'unsupported';
+}
+
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ServerAdminError && error.failure === 'not-found';
 }

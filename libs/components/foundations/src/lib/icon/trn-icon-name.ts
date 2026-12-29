@@ -13,6 +13,7 @@ export const TRN_ICON_NAMES = [
   'archive',
   'arrow-down-wide-narrow',
   'arrow-left',
+  'ban',
   'bell',
   'bell-off',
   'bold',

@@ -36,6 +36,12 @@ interface Place {
   readonly accountId: string | null;
 }
 
+/** Who or what an open item is, shown beside its name. */
+export interface ItemIdentity {
+  readonly id: string;
+  readonly avatarMxc: string | null;
+}
+
 /**
  * Where the area is, and every step inside and out of it. The address holds all of it, and each
  * history entry records how many entries of the area lie beneath it.
@@ -89,6 +95,12 @@ export class ServerAdminNavigation {
 
   /** The open item's name: the page's h1. Null shows the section's name. */
   readonly itemTitle: WritableSignal<string | null> = linkedSignal({
+    source: this.path,
+    computation: () => null,
+  });
+
+  /** Set with `itemTitle`; null shows the name alone. */
+  readonly itemIdentity: WritableSignal<ItemIdentity | null> = linkedSignal({
     source: this.path,
     computation: () => null,
   });

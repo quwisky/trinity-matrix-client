@@ -510,6 +510,23 @@ describe('resolveWorkspaceNavigation — the open panel', () => {
     ).toEqual(members);
   });
 
+  it('drops the panel on a phone when the open Room is opened at a message', () => {
+    const atMessage = (compact: boolean) =>
+      resolveWorkspaceNavigation(
+        {
+          kind: 'room',
+          accountId: '@a:hs',
+          roomId: '!chat:hs',
+          eventId: '$message',
+          origin: 'deep-link',
+        },
+        open,
+        { listBelow: false, compact },
+      )?.destination.panel;
+    expect(atMessage(true)).toBeNull();
+    expect(atMessage(false)).toEqual(members);
+  });
+
   it('drops the roster on a phone for a quick-switcher pick too', () => {
     const picked = (compact: boolean) =>
       resolveWorkspaceNavigation(
