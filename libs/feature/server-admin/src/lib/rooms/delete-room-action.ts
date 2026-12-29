@@ -60,23 +60,21 @@ export class DeleteRoomAction {
   private readonly latest = signal<{
     readonly address: RoomAddress;
     readonly progress: Progress;
+    readonly isBlockInDoubt: boolean;
   } | null>(null);
-
-  /** Where the choice to block came to nothing, as another deletion was already running. */
-  private readonly blockIgnoredAt = signal<RoomAddress | null>(null);
+  private readonly shown = computed(() => {
+    const latest = this.latest();
+    return latest?.address === this.state.address() ? latest : null;
+  });
 
   /** Null when the page knows of no deletion. */
-  readonly progress = computed(() => {
-    const latest = this.latest();
-    return latest !== null && latest.address === this.state.address()
-      ? latest.progress
-      : null;
-  });
-  /** Whether the deletion shown is another one than asked for, without the block asked for. */
-  readonly ignoresBlock = computed(
-    () =>
-      this.blockIgnoredAt() !== null &&
-      this.blockIgnoredAt() === this.state.address(),
+  readonly progress = computed(() => this.shown()?.progress ?? null);
+  /**
+   * Whether the deletion was already running when a block was asked for. It may be an earlier try
+   * of the same admin, with a block of its own.
+   */
+  readonly isBlockInDoubt = computed(
+    () => this.shown()?.isBlockInDoubt ?? false,
   );
   /** What went wrong with the deletion, in the user's language. */
   readonly problem = computed(() => {
@@ -125,6 +123,9 @@ export class DeleteRoomAction {
           DeleteRoomDialogComponent,
           { room, server },
           left$,
+        ).pipe(
+          // Or a screen reader would not announce the same problem again.
+          tap((choice) => choice && this.latest.set(null)),
         ),
       request: (choice) => this.start(address, choice),
       done: (answer) => this.settle(address, answer),
@@ -154,8 +155,6 @@ export class DeleteRoomAction {
   }
 
   private settle(address: RoomAddress, answer: Answer): Observable<unknown> {
-    const ignoresBlock = answer.kind === 'bad-request' && answer.block;
-    this.blockIgnoredAt.set(ignoresBlock ? address : null);
     switch (answer.kind) {
       case 'started':
         return this.follow(address, answer.deleteId);
@@ -163,12 +162,15 @@ export class DeleteRoomAction {
         this.show(address, { kind: 'uncertain' });
         return EMPTY;
       case 'bad-request':
-        return this.followOther(address);
+        return this.followRunning(address, answer.block);
     }
   }
 
-  /** Follows a deletion that is why the server refused this one, if there is one. */
-  private followOther(address: RoomAddress): Observable<unknown> {
+  /** Follows the deletion because of which the server refused this one, if there is one. */
+  private followRunning(
+    address: RoomAddress,
+    block: boolean,
+  ): Observable<unknown> {
     const { accountId, roomId } = address;
     return this.rooms.runningDeletion(accountId, roomId).pipe(
       catchError((error: unknown) => {
@@ -177,7 +179,7 @@ export class DeleteRoomAction {
         return EMPTY;
       }),
       switchMap((deleteId) => {
-        if (deleteId !== null) return this.follow(address, deleteId);
+        if (deleteId !== null) return this.follow(address, deleteId, block);
         this.show(address, { kind: 'failed' });
         return EMPTY;
       }),
@@ -187,18 +189,23 @@ export class DeleteRoomAction {
   private follow(
     address: RoomAddress,
     deleteId: string,
+    isBlockInDoubt = false,
   ): Observable<RoomDeletion> {
     return this.rooms.followDeletion(address.accountId, deleteId).pipe(
       catchError((error: unknown) => {
         reportMatrixRequestFailure('follow a room deletion', error);
         return of<RoomDeletion>({ kind: 'unknown' });
       }),
-      tap((deletion) => this.show(address, deletion)),
+      tap((deletion) => this.show(address, deletion, isBlockInDoubt)),
     );
   }
 
-  private show(address: RoomAddress, progress: Progress): void {
-    this.latest.set({ address, progress });
+  private show(
+    address: RoomAddress,
+    progress: Progress,
+    isBlockInDoubt = false,
+  ): void {
+    this.latest.set({ address, progress, isBlockInDoubt });
     if (progress.kind === 'done') this.forget(address);
     // The room may be gone, blocked or without members all the same, or a deletion under way.
     else if (progress.kind !== 'running') this.state.load();

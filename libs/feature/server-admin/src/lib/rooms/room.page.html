@@ -25,11 +25,11 @@
         }
       }
       @if (
-        deletion.ignoresBlock() &&
+        deletion.isBlockInDoubt() &&
         (progress?.kind === 'running' || progress?.kind === 'done')
       ) {
         <p class="mt-1 mb-0 text-13 text-[color:var(--trinity-text-muted)]">
-          {{ t('delete.blockIgnored') }}
+          {{ t('delete.blockInDoubt') }}
         </p>
       }
     </div>
