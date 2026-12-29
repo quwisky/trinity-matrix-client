@@ -95,6 +95,10 @@ describe('iOS nightly E2E workflow', () => {
     expect(build.run).toContain('nx run trinity-ios:build-e2e');
     const mobile = steps.find((step) => step.id === 'mobile');
     expect(steps.indexOf(build)).toBeLessThan(steps.indexOf(mobile));
+    // After the bounded resolve, or a hang there uses up this step's limit.
+    expect(steps.indexOf(build)).toBeGreaterThan(
+      steps.findIndex((step) => step.name === 'Resolve Swift packages'),
+    );
     expect(mobile.env.TRINITY_IOS_PREBUILT_APP).toBe('1');
     expect(read('e2e/mobile/run-ios.mts')).toContain(
       "process.env['TRINITY_IOS_PREBUILT_APP'] !== '1'",
@@ -139,7 +143,7 @@ describe('iOS nightly E2E workflow', () => {
       ),
     );
     expect(resolve.run).toContain('xcodebuild -resolvePackageDependencies');
-    // The same DerivedData as trinity-ios:build-e2e, or the suite's build resolves again.
+    // The same DerivedData as trinity-ios:build-e2e, or the app build resolves again.
     expect(resolve.run).toContain(
       '-derivedDataPath dist/ios-native/DerivedData',
     );
