@@ -1,0 +1,5 @@
+// Only `export *` here: with `sideEffects: false` in ../package.json, the startup bundle then
+// takes the sign-in port without the services, and Settings the admin check without the rest.
+export * from './lib/server-admin-access.service';
+export * from './lib/server-admin-error';
+export * from './lib/server-sign-in.port';

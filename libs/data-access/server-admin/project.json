@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "data-access-server-admin",
+  "projectType": "library",
+  "sourceRoot": "libs/data-access/server-admin/src",
+  "prefix": "trn",
+  "tags": [
+    "type:data-access",
+    "scope:matrix",
+    "role:capability",
+    "capability:server-administration"
+  ],
+  "targets": { "test": {}, "typecheck": {} }
+}

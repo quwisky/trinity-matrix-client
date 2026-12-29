@@ -46,6 +46,10 @@ _Avoid_: Room store, sidebar
 Governance inside one Room, including members, roles, bans, aliases, power levels, and configuration.
 _Avoid_: Room Library, moderation service
 
+**Server Administration**:
+Managing a whole homeserver's reports, users and Rooms as its admin.
+_Avoid_: Room Administration
+
 ## Application
 
 **Startup preparation**:

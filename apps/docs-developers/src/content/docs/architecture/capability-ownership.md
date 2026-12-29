@@ -21,6 +21,7 @@ Start with the behavior's owner, not the screen where it appears. A capability o
 | Exact account-and-room timeline retention                                    | Conversation Runtime within the conversations capability     |
 | Messages, drafts, relations, threads, pins, and room media                   | Conversation data access                                     |
 | Verification and encryption health                                           | Trust                                                        |
+| Whether an account is a server admin, and every homeserver admin request     | Server Administration data access                            |
 | Context-keyed persisted settings                                             | Preferences Runtime plus contributing capability descriptors |
 | App lock settings, lock state, unlock, and the Trinity PIN                   | App lock data access, with Host Runtime user presence        |
 | App lock's away timer, lock lifecycle, lock screen and held dialogs          | Application Runtime                                          |

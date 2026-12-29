@@ -1,0 +1,345 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ConnectionError, HTTPError, MatrixError, Method } from 'matrix-js-sdk';
+import { MockProvider } from 'ng-mocks';
+import { firstValueFrom, of, throwError } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { FeatureFlagsService } from '@trinity/platform-native';
+import { ServerAdminAccessService } from './server-admin-access.service';
+import { SERVER_SIGN_IN, type ServerSignInKind } from './server-sign-in.port';
+
+const ME = '@me:hs';
+const OTHER = '@other:hs';
+
+const matrixError = (errcode: string, status: number) =>
+  new MatrixError({ errcode, error: 'x' }, status);
+
+/** A client whose server answers each request with the next of `answers`, then the last again. */
+function fakeClient(...answers: unknown[]) {
+  return {
+    http: {
+      authedRequest: vi.fn(async () => {
+        const answer = await (answers.length > 1
+          ? answers.shift()
+          : answers[0]);
+        if (answer instanceof Error) throw answer;
+        return answer;
+      }),
+    },
+  };
+}
+
+/** An answer the test releases itself. */
+function heldAnswer() {
+  let release!: (body: unknown) => void;
+  const answer = new Promise<unknown>((resolve) => (release = resolve));
+  return { answer, release };
+}
+
+function setup(
+  accounts: Record<string, ReturnType<typeof fakeClient>>,
+  { flagOn = true, signIn = 'legacy' as ServerSignInKind } = {},
+) {
+  const clients = new Map(Object.entries(accounts));
+  const accountIds = signal<readonly string[]>([...clients.keys()]);
+  const serverAdmin = signal(flagOn);
+  const accountManagementFor = vi.fn(() => of({ kind: signIn }));
+  TestBed.configureTestingModule({
+    providers: [
+      MockProvider(MatrixClientService, {
+        accountIds,
+        activeUserId: signal(ME),
+        clientFor: (id: string) => (clients.get(id) ?? null) as never,
+      }),
+      { provide: SERVER_SIGN_IN, useValue: { accountManagementFor } },
+      MockProvider(FeatureFlagsService, { serverAdmin }),
+    ],
+  });
+  const service = TestBed.inject(ServerAdminAccessService);
+  TestBed.tick();
+  return {
+    service,
+    accountManagementFor,
+    serverAdmin,
+    accessOf: (id: string) => service.access().get(id),
+    setFlag: (on: boolean) => {
+      serverAdmin.set(on);
+      TestBed.tick();
+    },
+    replaceClient: (id: string, client: ReturnType<typeof fakeClient>) => {
+      clients.set(id, client);
+      accountIds.set([...clients.keys()]);
+      TestBed.tick();
+    },
+    signOut: (id: string) => {
+      clients.delete(id);
+      accountIds.set([...clients.keys()]);
+      TestBed.tick();
+    },
+  };
+}
+
+describe('ServerAdminAccessService', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  it.each([
+    ['200 with the own user', { name: ME }, 'legacy', 'admin'],
+    ['403 M_FORBIDDEN', matrixError('M_FORBIDDEN', 403), 'legacy', 'not-admin'],
+    [
+      '403 on an OAuth server',
+      matrixError('M_FORBIDDEN', 403),
+      'oauth',
+      'separate-sign-in',
+    ],
+    [
+      '403, sign-in kind unknown',
+      matrixError('M_FORBIDDEN', 403),
+      'unknown',
+      'unreachable',
+    ],
+    ['403 from a proxy', new HTTPError('x', 403), 'legacy', 'unavailable'],
+    [
+      '404 M_UNRECOGNIZED',
+      matrixError('M_UNRECOGNIZED', 404),
+      'legacy',
+      'unavailable',
+    ],
+    [
+      '404 M_NOT_FOUND',
+      matrixError('M_NOT_FOUND', 404),
+      'legacy',
+      'unavailable',
+    ],
+    ['405', new HTTPError('x', 405), 'legacy', 'unavailable'],
+    [
+      '200 with a web page',
+      new SyntaxError('Unexpected token <'),
+      'legacy',
+      'unavailable',
+    ],
+    ['200 with other JSON', { hello: 1 }, 'legacy', 'unavailable'],
+    ['200 with null', null, 'legacy', 'unavailable'],
+    ['200 with another user', { name: OTHER }, 'legacy', 'unavailable'],
+    ['429', matrixError('M_LIMIT_EXCEEDED', 429), 'legacy', 'unreachable'],
+    ['502', new HTTPError('x', 502), 'legacy', 'unreachable'],
+    ['no connection', new ConnectionError('x'), 'legacy', 'unreachable'],
+  ] as const)('%s', async (_answer, answer, signIn, expected) => {
+    const { service, accessOf } = setup(
+      { [ME]: fakeClient(answer) },
+      { signIn },
+    );
+    expect(accessOf(ME)).toBeUndefined();
+
+    await firstValueFrom(service.load(ME));
+
+    expect(accessOf(ME)).toBe(expected);
+  });
+
+  it('is unreachable when how the server signs in cannot be looked up', async () => {
+    const { service, accessOf, accountManagementFor } = setup({
+      [ME]: fakeClient(matrixError('M_FORBIDDEN', 403)),
+    });
+    accountManagementFor.mockReturnValue(throwError(() => new Error('x')));
+
+    await firstValueFrom(service.load(ME));
+
+    expect(accessOf(ME)).toBe('unreachable');
+  });
+
+  it('asks how the server signs in only after M_FORBIDDEN', async () => {
+    const { service, accountManagementFor } = setup({
+      [ME]: fakeClient({ name: ME }),
+      [OTHER]: fakeClient(matrixError('M_FORBIDDEN', 403)),
+    });
+
+    await firstValueFrom(service.loadAll());
+
+    expect(accountManagementFor).toHaveBeenCalledExactlyOnceWith(OTHER);
+  });
+
+  it("asks for the account's own user, through its own client", async () => {
+    const mine = fakeClient({ name: ME });
+    const other = fakeClient({ name: OTHER });
+    const { service } = setup({ [ME]: mine, [OTHER]: other });
+
+    await firstValueFrom(service.load(ME));
+
+    expect(mine.http.authedRequest).toHaveBeenCalledExactlyOnceWith(
+      Method.Get,
+      '/v2/users/%40me%3Ahs',
+      undefined,
+      undefined,
+      expect.objectContaining({ prefix: '/_synapse/admin' }),
+    );
+    expect(other.http.authedRequest).not.toHaveBeenCalled();
+  });
+
+  it('loads an account once, whatever the answer was', async () => {
+    const mine = fakeClient(new ConnectionError('x'));
+    const { service } = setup({ [ME]: mine });
+
+    await firstValueFrom(service.load(ME));
+    await firstValueFrom(service.load(ME));
+
+    expect(mine.http.authedRequest).toHaveBeenCalledOnce();
+  });
+
+  it('shares one request between overlapping refreshes, and sends a new one after', async () => {
+    const mine = fakeClient({ name: ME });
+    const { service } = setup({ [ME]: mine });
+
+    await Promise.all([
+      firstValueFrom(service.refresh(ME)),
+      firstValueFrom(service.refresh(ME)),
+    ]);
+    expect(mine.http.authedRequest).toHaveBeenCalledOnce();
+
+    await firstValueFrom(service.refresh(ME));
+    expect(mine.http.authedRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the old value until a refresh lands', async () => {
+    const { answer, release } = heldAnswer();
+    const { service, accessOf } = setup({
+      [ME]: fakeClient({ name: ME }, answer),
+    });
+    await firstValueFrom(service.load(ME));
+
+    const refreshed = firstValueFrom(service.refresh(ME));
+    expect(accessOf(ME)).toBe('admin');
+
+    release({ hello: 1 });
+    await refreshed;
+    expect(accessOf(ME)).toBe('unavailable');
+  });
+
+  it('refreshes every account, already checked or not', async () => {
+    const mine = fakeClient({ name: ME });
+    const other = fakeClient({ name: OTHER });
+    const { service, accessOf } = setup({ [ME]: mine, [OTHER]: other });
+    await firstValueFrom(service.load(ME));
+
+    await firstValueFrom(service.refreshAll());
+
+    expect(mine.http.authedRequest).toHaveBeenCalledTimes(2);
+    expect(accessOf(OTHER)).toBe('admin');
+  });
+
+  it('completes loadAll when no account is signed in', async () => {
+    const { service } = setup({});
+
+    await firstValueFrom(service.loadAll());
+
+    expect(service.access().size).toBe(0);
+  });
+
+  it('sends nothing while the switch is off', async () => {
+    const mine = fakeClient({ name: ME });
+    const { service } = setup({ [ME]: mine }, { flagOn: false });
+
+    await firstValueFrom(service.loadAll());
+    await firstValueFrom(service.refreshAll());
+
+    expect(mine.http.authedRequest).not.toHaveBeenCalled();
+    expect(service.access().size).toBe(0);
+  });
+
+  it('forgets every answer when the switch goes off, and checks again once it is on', async () => {
+    const mine = fakeClient({ name: ME });
+    const { service, accessOf, setFlag } = setup({ [ME]: mine });
+    await firstValueFrom(service.load(ME));
+
+    setFlag(false);
+    expect(service.access().size).toBe(0);
+
+    setFlag(true);
+    expect(service.access().size).toBe(0);
+    await firstValueFrom(service.load(ME));
+    expect(accessOf(ME)).toBe('admin');
+    expect(mine.http.authedRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops an answer that arrives after the switch went off', async () => {
+    const { answer, release } = heldAnswer();
+    const { service, serverAdmin } = setup({ [ME]: fakeClient(answer) });
+    const checked = firstValueFrom(service.load(ME));
+
+    // No tick: the answer lands before any effect has seen the switch.
+    serverAdmin.set(false);
+    release({ name: ME });
+    await checked;
+
+    expect(service.access().size).toBe(0);
+  });
+
+  it('drops an answer from before the switch went off and on again, and keeps the new check', async () => {
+    const old = heldAnswer();
+    const fresh = heldAnswer();
+    const { service, accessOf, setFlag } = setup({
+      [ME]: fakeClient(old.answer, fresh.answer),
+    });
+    const before = firstValueFrom(service.load(ME));
+    setFlag(false);
+    setFlag(true);
+    const after = firstValueFrom(service.load(ME));
+
+    old.release({ name: ME });
+    await before;
+    expect(accessOf(ME)).toBeUndefined();
+
+    fresh.release({ hello: 1 });
+    await after;
+    expect(accessOf(ME)).toBe('unavailable');
+  });
+
+  it('drops an answer from a client that was replaced, and checks the new one', async () => {
+    const { answer, release } = heldAnswer();
+    const { service, accessOf, replaceClient } = setup({
+      [ME]: fakeClient(answer),
+    });
+    const before = firstValueFrom(service.load(ME));
+
+    replaceClient(ME, fakeClient({ hello: 1 }));
+    await firstValueFrom(service.load(ME));
+    release({ name: ME });
+    await before;
+
+    expect(accessOf(ME)).toBe('unavailable');
+  });
+
+  it('drops an answer that arrives after the account signed out', async () => {
+    const { answer, release } = heldAnswer();
+    const { service, signOut } = setup({ [ME]: fakeClient(answer) });
+    const checked = firstValueFrom(service.load(ME));
+
+    signOut(ME);
+    release({ name: ME });
+    await checked;
+
+    expect(service.access().size).toBe(0);
+  });
+
+  it('forgets an account whose client was replaced or signed out', async () => {
+    const { service, accessOf, replaceClient, signOut } = setup({
+      [ME]: fakeClient({ name: ME }),
+      [OTHER]: fakeClient({ name: OTHER }),
+    });
+    await firstValueFrom(service.loadAll());
+
+    replaceClient(ME, fakeClient({ name: ME }));
+    expect(accessOf(ME)).toBeUndefined();
+    expect(accessOf(OTHER)).toBe('admin');
+
+    signOut(OTHER);
+    expect(accessOf(OTHER)).toBeUndefined();
+  });
+
+  it('does nothing for an account that is not signed in', async () => {
+    const { service } = setup({});
+
+    await firstValueFrom(service.refresh(ME));
+
+    expect(service.access().size).toBe(0);
+  });
+});
