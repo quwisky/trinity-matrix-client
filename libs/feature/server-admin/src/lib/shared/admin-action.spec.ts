@@ -31,7 +31,10 @@ function setup() {
   const answer$ = new Subject<string | null>();
   const response$ = new Subject<unknown>();
   const request = vi.fn((_answer: string) => response$);
-  const done = vi.fn((): Observable<unknown> | void => undefined);
+  const done = vi.fn(
+    (_result: unknown): Observable<unknown> | void => undefined,
+  );
+  const afterLeaving = vi.fn((_result: unknown): string | null => null);
   const withdrawn = vi.fn();
   const move = () => {
     address.set('13');
@@ -52,6 +55,7 @@ function setup() {
         }),
       request,
       done,
+      afterLeaving,
       fallback: "Couldn't do that.",
       reason,
     });
@@ -67,6 +71,7 @@ function setup() {
     response$,
     request,
     done,
+    afterLeaving,
     run,
   };
 }
@@ -85,9 +90,9 @@ describe('AdminAction', () => {
     expect(request).toHaveBeenCalledExactlyOnceWith('yes');
     expect(done).not.toHaveBeenCalled();
 
-    response$.next({});
+    response$.next('answer');
     response$.complete();
-    expect(done).toHaveBeenCalledOnce();
+    expect(done).toHaveBeenCalledExactlyOnceWith('answer');
     expect(action.busy()).toBe(false);
     expect(action.error()).toBeNull();
   });
@@ -203,6 +208,23 @@ describe('AdminAction', () => {
 
       expect(context.done).not.toHaveBeenCalled();
       expect(context.showToast).not.toHaveBeenCalled();
+    });
+
+    it('says what the action has to say of the answer', () => {
+      const context = setup();
+      context.afterLeaving.mockReturnValue('That may have been done.');
+      context.run(undefined, '@deals:one.example');
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.next('answer');
+      context.response$.complete();
+
+      expect(context.afterLeaving).toHaveBeenCalledExactlyOnceWith('answer');
+      expect(context.showToast).toHaveBeenCalledExactlyOnceWith(
+        'About @deals:one.example: That may have been done.',
+        { variant: 'danger', duration: 0 },
+      );
     });
 
     it('says in a toast that stays what failed, and why', () => {

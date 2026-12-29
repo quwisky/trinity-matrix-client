@@ -6,7 +6,8 @@
   "backToSettings": "Back to server settings",
   "sections": {
     "reports": "Reports",
-    "users": "Users"
+    "users": "Users",
+    "rooms": "Rooms"
   },
   "state": {
     "checking": "Checking…",
@@ -58,6 +59,22 @@
       "title": "Deactivate {name}?",
       "message": "This signs them out, removes them from all rooms, and can't be undone in Trinity. To go on, type their user ID: {userId}",
       "confirm": "Deactivate"
+    },
+    "roomId": "The room's ID: {roomId}",
+    "blockRoom": {
+      "title": "Block {name}?",
+      "message": "Nobody on {server} can join this room until you unblock it. People who are already in it stay in it.",
+      "confirm": "Block"
+    },
+    "unblockRoom": {
+      "title": "Unblock {name}?",
+      "message": "People on {server} can join this room again.",
+      "confirm": "Unblock"
+    },
+    "deleteRoom": {
+      "title": "Delete “{name}” from {server}?",
+      "message": "This {count, plural, =0 {deletes the server's copy of the room} one {removes # person on {server} from the room and deletes the server's copy} other {removes # people on {server} from the room and deletes the server's copy}}. People on other servers keep theirs. Reports about the room's messages will no longer appear. This can't be undone.",
+      "confirm": "Delete room"
     }
   },
   "warning": {
@@ -72,17 +89,24 @@
   "list": {
     "loadMore": "Load more",
     "tryAgain": "Try again",
+    "nothingYet": "Nothing found so far",
     "loading": {
       "reports": "Loading reports…",
-      "users": "Loading users…"
+      "users": "Loading users…",
+      "rooms": "Loading rooms…",
+      "members": "Loading members…"
     },
     "empty": {
       "reports": "No reports",
-      "users": "No users found"
+      "users": "No users found",
+      "rooms": "No rooms found",
+      "members": "No members"
     },
     "unsupported": {
       "reports": "This server doesn't offer reports.",
-      "users": "This server doesn't offer a list of users."
+      "users": "This server doesn't offer a list of users.",
+      "rooms": "This server doesn't offer a list of rooms.",
+      "members": "This server doesn't offer a list of members."
     }
   },
   "reports": {
@@ -112,6 +136,7 @@
     "openMessage": "Open message",
     "openFailed": "Couldn't open the message.",
     "viewUser": "View user",
+    "viewRoom": "View room",
     "otherServer": "This person belongs to {server}.",
     "dismiss": "Dismiss report",
     "dismissing": {
@@ -120,7 +145,7 @@
       "confirm": "Dismiss"
     },
     "dismissFailed": "Couldn't dismiss the report.",
-    "dismissed": "This report was already dismissed.",
+    "gone": "This report is no longer available.",
     "busy": "Working…",
     "loading": "Loading report…",
     "loadFailed": "Couldn't load the report.",
@@ -170,6 +195,69 @@
     "loading": "Loading user…",
     "loadFailed": "Couldn't load the user.",
     "notFound": "This user isn't on the server.",
+    "tryAgain": "Try again"
+  },
+  "rooms": {
+    "search": "Search by name, address or ID",
+    "results": "Rooms",
+    "encrypted": "Encrypted",
+    "members": "{count, plural, one {# member} other {# members}}",
+    "found": "{count, plural, =0 {No rooms found} one {# room found} other {# rooms found}}",
+    "shownFirst": "{count, plural, =0 {Nothing found so far} one {Showing the first # room} other {Showing the first # rooms}}",
+    "loadFailed": "Couldn't load the rooms."
+  },
+  "room": {
+    "access": {
+      "public": "Anyone can join",
+      "invite": "Invite only",
+      "knock": "People can ask to join",
+      "restricted": "Members of certain rooms or spaces can join",
+      "knock_restricted": "Members of certain rooms or spaces can join, others can ask"
+    },
+    "encrypted": "Encrypted",
+    "notEncrypted": "Not encrypted",
+    "createdBy": "Created by {creator}",
+    "members": "Members",
+    "localMembers": "{count, number} on {server}",
+    "memberCount": "{count, number}",
+    "memberServer": "From {server}",
+    "membersFailed": "Couldn't load the members.",
+    "details": "Room details",
+    "detail": {
+      "id": "Room ID",
+      "creator": "Created by",
+      "version": "Room version",
+      "access": "Access",
+      "encryption": "Encryption"
+    },
+    "unknown": "Unknown",
+    "blocked": "Blocked",
+    "blockedHint": "Nobody on {server} can join",
+    "blockFailed": "Couldn't change the block.",
+    "delete": {
+      "room": "Delete room",
+      "block": "Block it from being joined again",
+      "confirm": {
+        "name": "Type “{name}” or the room's ID to confirm.",
+        "id": "Type “{name}” to confirm."
+      },
+      "mismatch": {
+        "name": "That doesn't match the room's name.",
+        "id": "That doesn't match the room's ID."
+      },
+      "cancel": "Cancel",
+      "running": "Deleting…",
+      "done": "Room deleted",
+      "notRemoved": "{count, plural, one {# member} other {# members}} could not be removed.",
+      "blockInDoubt": "A deletion of this room was already running, so your choice to block it from being joined again may not have been applied.",
+      "failed": "Couldn't delete the room.",
+      "unknown": "The server is no longer reporting on this deletion.",
+      "uncertain": "It isn't certain whether the deletion started, because your server didn't answer clearly. Open this room again in a few minutes to check."
+    },
+    "busy": "Working…",
+    "loading": "Loading room…",
+    "loadFailed": "Couldn't load the room.",
+    "notFound": "This room isn't on the server.",
     "tryAgain": "Try again"
   }
 }

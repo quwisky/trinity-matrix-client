@@ -4,5 +4,6 @@ export * from './lib/admin-page.model';
 export * from './lib/server-admin-access.service';
 export * from './lib/server-admin-error';
 export * from './lib/server-admin-reports.service';
+export * from './lib/server-admin-rooms.service';
 export * from './lib/server-admin-users.service';
 export * from './lib/server-sign-in.port';

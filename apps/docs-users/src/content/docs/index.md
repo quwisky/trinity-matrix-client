@@ -814,8 +814,8 @@ app does not receive shares yet.
 
 ## Manage your own server {#server-administration}
 
-If you are an admin of your homeserver, you can handle reports and people's accounts in Trinity,
-without a separate admin tool. This is for people who run a server; a room's admins manage their
+If you are an admin of your homeserver, you can handle reports, people's accounts and rooms in
+Trinity, without a separate admin tool. This is for people who run a server; a room's admins manage their
 room in its settings. It is off by default, and while it is off Trinity asks your server nothing
 about it.
 
@@ -861,6 +861,8 @@ Open a report to deal with it:
   the person's account, or when the server doesn't say whether they are suspended.
 - **Look at the person's account.** **View user** opens their page, described below. It is missing
   for people from another server.
+- **Look at the room.** **View room** opens the room's page, also described below. Reports about
+  people don't have it.
 - **Dismiss the report.** **Dismiss report** deletes it from the server for every admin, after
   asking you. The person and what they wrote stay as they are. Suspending someone doesn't dismiss
   the report.
@@ -886,6 +888,43 @@ in on, as far as the server says. Trinity asks before each of these changes:
 
 Your own account has none of these actions here, so you can't lock yourself out. Manage it in
 Trinity's settings. A deactivated account has none either.
+
+**Rooms** lists the rooms your server knows, also those you aren't in, with how many members each
+has and whether it is encrypted. To find one, search by its name, its main address, starting with
+`#`, or its room ID. A name or an address can be typed in part; a room ID has to be complete.
+
+Open a room to see who can join it, whether it is encrypted and who created it. **Members** lists
+everyone in it; choose someone from your server to open their page in **Users**. **Room details**
+has the room ID and the room version. You don't see the room's messages here. Trinity asks before
+each of these changes:
+
+- **Block the room.** With **Blocked** on, nobody on your server can join the room. People who are
+  already in it stay in it. You can turn it off again. The switch is missing when the server doesn't
+  say whether the room is blocked.
+- **Delete the room.** **Delete room** removes everyone on your server from the room, and deletes
+  the server's copy of it. The reports about its messages no longer appear in **Reports**. **This
+  can't be undone.** To go on, you type the room's name or its ID. **Block it from being joined
+  again** is on to begin with. Decide before you delete: once the room is gone, Trinity can't turn
+  the block off again. People on other servers keep the room and what was written in it.
+
+A deletion runs on the server, so it carries on if you leave the page. While the page is open it
+shows "Deleting…" and then "Room deleted", and says so if some members could not be removed.
+Trinity doesn't tell you the result once you have left. Open the room's page again to check: if it
+was deleted, the page says "This room isn't on the server."
+
+Sometimes Trinity can't be sure. If the server didn't answer clearly, the page says "It isn't
+certain whether the deletion started"; open the room again in a few minutes before you try once
+more. "The server is no longer reporting on this deletion" means that it started, but Trinity can't
+say how it ended. If the room was already being deleted, Trinity follows that deletion, and tells you
+that your choice to block the room may not have been applied.
+
+People aren't told why a room is gone. Some servers don't even tell every app that it is, above all
+one that was closed or offline at the time. Such an app still lists the room, but nothing can be sent
+there. In Trinity, removing the account from the device and signing in again clears it; turn on key
+backup first, so that older encrypted messages stay readable.
+
+On a Tuwunel server, don't delete the server's own admin room: being in that room is what makes
+someone an admin, so you would lose access to this area.
 
 ## Get help {#get-help}
 

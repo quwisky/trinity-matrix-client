@@ -108,6 +108,16 @@ describe('ServerAdminReportsService', () => {
       });
     });
 
+    it('takes a room name nobody can see as none', async () => {
+      const { reports } = setup({
+        event_reports: [{ ...RAW_MESSAGE_REPORT, name: ' \u200b\u3164' }],
+      });
+
+      const { items } = await firstValueFrom(reports.messageReports(ME, null));
+
+      expect(items).toEqual([{ ...MESSAGE_REPORT, roomName: null }]);
+    });
+
     it('leaves out the sender and the room name the server lost', async () => {
       const { reports } = setup({
         event_reports: [{ ...RAW_MESSAGE_REPORT, sender: null, name: null }],

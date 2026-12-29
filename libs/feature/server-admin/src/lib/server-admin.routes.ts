@@ -1,7 +1,12 @@
 import type { Routes, UrlSegment } from '@angular/router';
-import { decodeUserSegment } from '@trinity/util/matrix';
+import { decodeRoomSegment, decodeUserSegment } from '@trinity/util/matrix';
 import { ReportPage } from './reports/report.page';
 import { ReportsListComponent } from './reports/reports-list.component';
+import { RoomDetailsPage } from './rooms/room-details.page';
+import { RoomMembersPage } from './rooms/room-members.page';
+import { RoomPage } from './rooms/room.page';
+import { RoomsListComponent } from './rooms/rooms-list.component';
+import { PARENT_SEGMENTS } from './server-admin-navigation';
 import { ServerAdminPage } from './server-admin.page';
 import { UserPage } from './users/user.page';
 import { UsersListComponent } from './users/users-list.component';
@@ -32,6 +37,30 @@ export const serverAdminRoutes: Routes = [
       },
       // An address that names no user.
       { path: 'users/:user', pathMatch: 'full', redirectTo: 'users' },
+      { path: 'rooms', component: RoomsListComponent },
+      {
+        path: 'rooms/:room',
+        canMatch: [
+          // An address of a room is not its ID, which the server asks for.
+          (_route: unknown, [, room]: UrlSegment[]) =>
+            decodeRoomSegment(room.path)?.startsWith('!') ?? false,
+        ],
+        children: [
+          { path: '', component: RoomPage },
+          {
+            path: 'members',
+            component: RoomMembersPage,
+            data: { [PARENT_SEGMENTS]: 2 },
+          },
+          {
+            path: 'details',
+            component: RoomDetailsPage,
+            data: { [PARENT_SEGMENTS]: 2 },
+          },
+        ],
+      },
+      // An address that names no room.
+      { path: 'rooms/:room', pathMatch: 'full', redirectTo: 'rooms' },
     ],
   },
 ];

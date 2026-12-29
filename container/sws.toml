@@ -122,6 +122,19 @@ destination = "/index.html"
 source = "/admin/users/*"
 destination = "/index.html"
 [[advanced.rewrites]]
+source = "/admin/rooms"
+destination = "/index.html"
+# The room ID is base64url, as the user ID is.
+[[advanced.rewrites]]
+source = "/admin/rooms/*"
+destination = "/index.html"
+[[advanced.rewrites]]
+source = "/admin/rooms/*/members"
+destination = "/index.html"
+[[advanced.rewrites]]
+source = "/admin/rooms/*/details"
+destination = "/index.html"
+[[advanced.rewrites]]
 source = "/encryption/setup"
 destination = "/index.html"
 [[advanced.rewrites]]

@@ -28,7 +28,7 @@ import type { PagedList } from './paged-list';
 export class AdminListStatusComponent {
   readonly list = input.required<Omit<PagedList<unknown>, 'remove'>>();
   /** Names the texts and the test IDs. */
-  readonly section = input.required<ServerAdminSection>();
+  readonly section = input.required<ServerAdminSection | 'members'>();
   /** Shown when there is nothing to list. */
   readonly icon = input.required<TrnIconName>();
   /** Why the last request failed, in the user's language. */

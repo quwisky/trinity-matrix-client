@@ -16,7 +16,10 @@ import {
   WorkspaceBackService,
   type ServerAdminHistory,
 } from '@trinity/application/workspace';
-import type { TrnBadgeVariant } from '@trinity/components/generic-content';
+import type {
+  AvatarShape,
+  TrnBadgeVariant,
+} from '@trinity/components/generic-content';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { FeatureFlagsService } from '@trinity/platform-native';
@@ -30,9 +33,15 @@ export type ServerAdminSection = 'reports' | 'users' | 'rooms';
 
 const FIRST_SECTION: ServerAdminSection = 'reports';
 
+/**
+ * Route data of a page that belongs to an item: how many segments of its path name that item,
+ * one step up. The step up from any other page leads to its section's list.
+ */
+export const PARENT_SEGMENTS = 'parentSegments';
+
 /** What an address inside the area names. */
 interface Place {
-  /** The segments after `/admin`: none, a section, or a section and its item. */
+  /** The segments after `/admin`: none, a section, or a section, its item and a page of that. */
   readonly path: readonly string[];
   readonly accountId: string | null;
 }
@@ -40,7 +49,11 @@ interface Place {
 /** Who or what an open item is, shown beside its name. */
 export interface ItemIdentity {
   readonly id: string;
+  /** Shown in place of the ID. */
+  readonly detail?: string;
   readonly avatarMxc: string | null;
+  /** A person's unless it says otherwise. */
+  readonly shape?: AvatarShape;
   readonly badges?: readonly {
     readonly text: string;
     readonly variant?: TrnBadgeVariant;
@@ -91,12 +104,18 @@ export class ServerAdminNavigation {
     this.arrivals$.pipe(map(() => this.history())),
     { initialValue: this.history() },
   );
+  /** The page one step up from an open item when no entry of the area lies beneath it. */
+  private readonly parentPath = toSignal(
+    this.arrivals$.pipe(map(({ path }) => this.parentOf(path))),
+    { initialValue: this.parentOf(this.place().path) },
+  );
   /** Whether one step up from the open item leads to its section's list, not to another item. */
   readonly upLeadsToList = computed(() => {
     const { depth, beneath } = this.entry();
-    return depth === 0 || beneath === this.section();
+    const above = depth === 0 ? this.parentPath().join('/') : beneath;
+    return above === this.section();
   });
-  /** The path of the item just left for its list, whose row takes focus; null otherwise. */
+  /** The path of the item or page just left for the one above, whose row takes focus; else null. */
   readonly returnedFrom = toSignal(
     this.arrivals$.pipe(
       startWith(this.place()),
@@ -177,7 +196,10 @@ export class ServerAdminNavigation {
     this.replace({ path: this.place().path.slice(0, 1), accountId });
   }
 
-  /** From an item to its list, from a list on a phone to the directory, else out of the area. */
+  /**
+   * From a page of an item to the item, from there to its list, from a list on a phone to the
+   * directory, else out of the area.
+   */
   up(): void {
     const { path, accountId } = this.place();
     if (path.length === 0 || (path.length === 1 && this.wide())) {
@@ -186,7 +208,7 @@ export class ServerAdminNavigation {
       this.location.back();
     } else {
       this.replace({
-        path: path.length > 1 ? path.slice(0, 1) : [],
+        path: path.length > 1 ? this.parentPath() : [],
         accountId,
       });
     }
@@ -245,6 +267,15 @@ export class ServerAdminNavigation {
       Record<typeof SERVER_ADMIN_HISTORY, ServerAdminHistory>
     > | null;
     return state?.[SERVER_ADMIN_HISTORY] ?? { depth: 0, cold: true };
+  }
+
+  private parentOf(path: readonly string[]): readonly string[] {
+    let route = this.router.routerState.snapshot.root;
+    while (route.firstChild) route = route.firstChild;
+    return path.slice(
+      0,
+      (route.data[PARENT_SEGMENTS] as number | undefined) ?? 1,
+    );
   }
 
   private addressedPlace(): Place {

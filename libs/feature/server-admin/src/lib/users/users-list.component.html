@@ -1,25 +1,9 @@
 <ng-container *transloco="let t; prefix: 'serverAdmin.users'">
-  <div class="relative mb-2">
-    <trn-icon
-      name="search"
-      size="sm"
-      variant="muted"
-      class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2"
-    />
-    <input
-      trnInput
-      type="search"
-      class="w-full ps-8 pe-12"
-      [placeholder]="t('search')"
-      [attr.aria-label]="t('search')"
-      autocomplete="off"
-      autocapitalize="off"
-      autocorrect="off"
-      spellcheck="false"
-      [value]="store.search()"
-      (input)="store.search.set($any($event.target).value)"
-      data-testid="server-admin-users-search"
-    />
+  <trn-server-admin-search-field
+    [(value)]="store.search"
+    [label]="t('search')"
+    testId="server-admin-users-search"
+  >
     <span class="absolute inset-y-0 end-0.5 flex items-center">
       <!-- On touch the button is as tall as the field, so its fill is inset to spare the border. -->
       <span
@@ -47,11 +31,15 @@
         </button>
       </span>
     </span>
-  </div>
+  </trn-server-admin-search-field>
   <!-- Outside the list, so it stays while the rows and the empty states take turns. -->
   <p class="sr-only" role="status" data-testid="server-admin-users-status">
-    @if (announcement(); as key) {
-      {{ t(key, { count: list.items().length }) }}
+    @if (store.isSettled()) {
+      {{
+        t(list.hasMore() ? 'shownFirst' : 'found', {
+          count: list.items().length,
+        })
+      }}
     }
   </p>
 

@@ -16,7 +16,10 @@ import { isBackgroundNavigation } from '@trinity/util/ui';
 import { MockProvider } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ServerAdminNavigation } from './server-admin-navigation';
+import {
+  PARENT_SEGMENTS,
+  ServerAdminNavigation,
+} from './server-admin-navigation';
 
 @Component({ template: '' })
 class BlankComponent {}
@@ -33,6 +36,7 @@ class AreaComponent {
 const ALICE = '@a:hs';
 const BOB = '@b:hs';
 const USER = encodeRoomSegment('@crypto.deals:hs');
+const ROOM = encodeRoomSegment('!a:hs');
 const FROM_ALICE = `account=${ALICE}`;
 const FROM_BOB = `account=${BOB}`;
 
@@ -63,6 +67,11 @@ async function openAt(
           children: ['reports', 'users', 'rooms'].flatMap((section) => [
             { path: section, component: BlankComponent },
             { path: `${section}/:id`, component: BlankComponent },
+            {
+              path: `${section}/:id/members`,
+              component: BlankComponent,
+              data: { [PARENT_SEGMENTS]: 2 },
+            },
           ]),
         },
       ]),
@@ -203,6 +212,42 @@ describe('ServerAdminNavigation', () => {
       await area.settle();
       expect(area.router.url).toBe(`/admin?${FROM_ALICE}`);
       expect(back).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('one step up from a page of an item', () => {
+    it('goes to the item, then the list, after a link', async () => {
+      const area = await openAt(`/admin/rooms/${ROOM}/members?${FROM_ALICE}`);
+      expect(area.nav.upLeadsToList()).toBe(false);
+
+      area.nav.up();
+      await area.settle();
+      expect(area.router.url).toBe(`/admin/rooms/${ROOM}?${FROM_ALICE}`);
+      expect(area.nav.returnedFrom()).toBe(`rooms/${ROOM}/members`);
+      expect(area.nav.upLeadsToList()).toBe(true);
+
+      area.nav.up();
+      await area.settle();
+      expect(area.router.url).toBe(`/admin/rooms?${FROM_ALICE}`);
+      expect(area.nav.returnedFrom()).toBe(`rooms/${ROOM}`);
+    });
+
+    it('goes to the item, then the list, along its history', async () => {
+      const area = await openAt(`/admin/rooms?${FROM_ALICE}`);
+      area.nav.openItem('rooms', ROOM);
+      await area.settle();
+      area.nav.openItem('rooms', ROOM, 'members');
+      await area.settle();
+      expect(area.nav.upLeadsToList()).toBe(false);
+
+      area.nav.up();
+      await area.settle();
+      expect(area.nav.path()).toBe(`rooms/${ROOM}`);
+      expect(area.nav.upLeadsToList()).toBe(true);
+
+      area.nav.up();
+      await area.settle();
+      expect(area.nav.path()).toBe('rooms');
     });
   });
 

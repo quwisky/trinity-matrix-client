@@ -52,6 +52,12 @@ export class ReportsStore {
     (kind === 'message' ? this.messages : this.people).remove(id);
   }
 
+  /** Read the reports about messages again after `accountId` made the server drop some. */
+  reloadMessages(accountId: string): void {
+    // Another account's list may be another server's.
+    if (accountId === this.requests.adminId()) this.messages.reload();
+  }
+
   /** Why a list could not load, in the user's language. */
   failureText(error: unknown): string | null {
     return this.requests.failureText(error);

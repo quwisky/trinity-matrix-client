@@ -34,6 +34,7 @@ import { ServerAdminAccessService } from '@trinity/data-access/server-admin';
 import { initialOf } from '@trinity/util/matrix';
 import { markRoutedPage } from '@trinity/util/ui';
 import { ReportsStore } from './reports/reports-store';
+import { RoomsStore } from './rooms/rooms-store';
 import {
   ServerAdminNavigation,
   type ServerAdminSection,
@@ -48,6 +49,7 @@ const SECTIONS: readonly {
 }[] = [
   { id: 'reports', icon: 'flag' },
   { id: 'users', icon: 'users' },
+  { id: 'rooms', icon: 'hash' },
 ];
 
 /**
@@ -63,6 +65,7 @@ const SECTIONS: readonly {
     ServerAdminNavigation,
     ReportsStore,
     UsersStore,
+    RoomsStore,
     provideTranslocoScope('serverAdmin'),
   ],
   imports: [
@@ -132,10 +135,11 @@ export class ServerAdminPage {
       this.directory().find(({ id }) => id === this.nav.section())?.label ??
       null,
   );
-  /** The open item's ID, unless it already is the heading. */
-  protected readonly itemId = computed(() => {
-    const id = this.nav.itemIdentity()?.id;
-    return this.isAdmin() && id !== this.nav.itemTitle() ? id : null;
+  /** The open item's ID or what stands in for it, unless it already is the heading. */
+  protected readonly itemDetail = computed(() => {
+    const item = this.nav.itemIdentity();
+    const detail = item?.detail ?? item?.id;
+    return this.isAdmin() && detail !== this.nav.itemTitle() ? detail : null;
   });
   protected readonly badges = computed(() =>
     this.isAdmin() ? (this.nav.itemIdentity()?.badges ?? []) : [],

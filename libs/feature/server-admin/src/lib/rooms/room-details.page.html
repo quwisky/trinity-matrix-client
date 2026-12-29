@@ -1,0 +1,22 @@
+@if (room(); as shown) {
+  <div class="flex flex-col gap-4">
+    <p
+      class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+      data-testid="server-admin-room-name"
+    >
+      {{ roomLabel(shown) }}
+    </p>
+    <dl trnInsetGroup class="m-0" data-testid="server-admin-room-detail-list">
+      @for (detail of details(); track detail.key) {
+        <div class="px-[min(1rem,16px)] py-3">
+          <dt class="text-13 text-[color:var(--trinity-text-muted)]">
+            {{ detail.label }}
+          </dt>
+          <dd class="m-0 wrap-anywhere">{{ detail.value }}</dd>
+        </div>
+      }
+    </dl>
+  </div>
+} @else {
+  <trn-server-admin-room-status />
+}

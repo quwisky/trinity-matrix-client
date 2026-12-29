@@ -234,6 +234,10 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
     '/admin/reports/person/3',
     '/admin/users',
     '/admin/users/QGNyeXB0by5kZWFsczpleGFtcGxlLm9yZw',
+    '/admin/rooms',
+    '/admin/rooms/IWEuYjpvbmUuZXhhbXBsZQ',
+    '/admin/rooms/IWEuYjpvbmUuZXhhbXBsZQ/members',
+    '/admin/rooms/IWEuYjpvbmUuZXhhbXBsZQ/details',
     '/rooms/AbCd_012-xyz',
     '/encryption/setup',
     '/encryption/unlock',
@@ -258,6 +262,8 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
     '/admin/reports/message/12/x',
     '/admin/users/QGE6aHM/x',
     '/admin/users/@crypto.deals:example.org',
+    '/admin/rooms/IWEuYjpvbmUuZXhhbXBsZQ/notreal',
+    '/admin/rooms/IWEuYjpvbmUuZXhhbXBsZQ/members/x',
     '/rooms/a/b',
     '/rooms/a.html',
     '/rooms/a.jpg',
@@ -285,6 +291,7 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
     '/admin/no.css',
     '/admin/reports/message/no.js',
     '/admin/users/no.js',
+    '/admin/rooms/no.js',
   ])
     await assertResponse(`${baseURL}${path}`, 404, path, {
       headers: { ...security, 'cache-control': 'no-cache' },

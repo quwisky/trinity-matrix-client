@@ -6,7 +6,8 @@
   "backToSettings": "Vissza a kiszolgáló beállításaihoz",
   "sections": {
     "reports": "Bejelentések",
-    "users": "Felhasználók"
+    "users": "Felhasználók",
+    "rooms": "Szobák"
   },
   "state": {
     "checking": "Ellenőrzés…",
@@ -58,6 +59,22 @@
       "title": "Deaktiválod {name} fiókját?",
       "message": "Ezzel kijelentkezteted, eltávolítod minden szobából, és ez a Trinityben nem vonható vissza. A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
       "confirm": "Deaktiválás"
+    },
+    "roomId": "A szoba azonosítója: {roomId}",
+    "blockRoom": {
+      "title": "Letiltod ezt a szobát: {name}?",
+      "message": "Amíg fel nem oldod a letiltást, senki sem csatlakozhat a szobához innen: {server}. Aki már benne van, bent marad.",
+      "confirm": "Letiltás"
+    },
+    "unblockRoom": {
+      "title": "Feloldod ennek a szobának a letiltását: {name}?",
+      "message": "Innen újra lehet csatlakozni a szobához: {server}.",
+      "confirm": "Feloldás"
+    },
+    "deleteRoom": {
+      "title": "Törlöd a kiszolgálóról ({server}) ezt a szobát: „{name}”?",
+      "message": "Ezzel {count, plural, =0 {törlöd a szobának a kiszolgálón lévő példányát} one {# embert távolítasz el a szobából innen: {server}, és törlöd a kiszolgáló példányát} other {# embert távolítasz el a szobából innen: {server}, és törlöd a kiszolgáló példányát}}. A más kiszolgálókon lévők megtartják a sajátjukat. A szoba üzeneteiről szóló bejelentések többé nem jelennek meg. Ez nem vonható vissza.",
+      "confirm": "Szoba törlése"
     }
   },
   "warning": {
@@ -72,17 +89,24 @@
   "list": {
     "loadMore": "Továbbiak betöltése",
     "tryAgain": "Próbáld újra",
+    "nothingYet": "Eddig nincs találat",
     "loading": {
       "reports": "Bejelentések betöltése…",
-      "users": "Felhasználók betöltése…"
+      "users": "Felhasználók betöltése…",
+      "rooms": "Szobák betöltése…",
+      "members": "Tagok betöltése…"
     },
     "empty": {
       "reports": "Nincsenek bejelentések",
-      "users": "Nem található felhasználó"
+      "users": "Nem található felhasználó",
+      "rooms": "Nem található szoba",
+      "members": "Nincsenek tagok"
     },
     "unsupported": {
       "reports": "Ez a kiszolgáló nem kínál bejelentéseket.",
-      "users": "Ez a kiszolgáló nem kínál felhasználólistát."
+      "users": "Ez a kiszolgáló nem kínál felhasználólistát.",
+      "rooms": "Ez a kiszolgáló nem kínál szobalistát.",
+      "members": "Ez a kiszolgáló nem kínál taglistát."
     }
   },
   "reports": {
@@ -112,6 +136,7 @@
     "openMessage": "Üzenet megnyitása",
     "openFailed": "Nem sikerült megnyitni az üzenetet.",
     "viewUser": "Felhasználó megtekintése",
+    "viewRoom": "Szoba megtekintése",
     "otherServer": "Ez a személy ehhez a kiszolgálóhoz tartozik: {server}.",
     "dismiss": "Bejelentés elvetése",
     "dismissing": {
@@ -120,7 +145,7 @@
       "confirm": "Elvetés"
     },
     "dismissFailed": "Nem sikerült elvetni a bejelentést.",
-    "dismissed": "Ezt a bejelentést már elvetették.",
+    "gone": "Ez a bejelentés már nem érhető el.",
     "busy": "Folyamatban…",
     "loading": "Bejelentés betöltése…",
     "loadFailed": "Nem sikerült betölteni a bejelentést.",
@@ -170,6 +195,69 @@
     "loading": "Felhasználó betöltése…",
     "loadFailed": "Nem sikerült betölteni a felhasználót.",
     "notFound": "Ez a felhasználó nincs a kiszolgálón.",
+    "tryAgain": "Próbáld újra"
+  },
+  "rooms": {
+    "search": "Keresés név, cím vagy azonosító alapján",
+    "results": "Szobák",
+    "encrypted": "Titkosított",
+    "members": "{count, plural, one {# tag} other {# tag}}",
+    "found": "{count, plural, =0 {Nem található szoba} one {# szoba található} other {# szoba található}}",
+    "shownFirst": "{count, plural, =0 {Eddig nincs találat} one {Az első # szoba látható} other {Az első # szoba látható}}",
+    "loadFailed": "Nem sikerült betölteni a szobákat."
+  },
+  "room": {
+    "access": {
+      "public": "Bárki csatlakozhat",
+      "invite": "Csak meghívással",
+      "knock": "Kérni lehet a csatlakozást",
+      "restricted": "Bizonyos szobák vagy terek tagjai csatlakozhatnak",
+      "knock_restricted": "Bizonyos szobák vagy terek tagjai csatlakozhatnak, mások kérhetik"
+    },
+    "encrypted": "Titkosított",
+    "notEncrypted": "Nem titkosított",
+    "createdBy": "Létrehozta: {creator}",
+    "members": "Tagok",
+    "localMembers": "{count, number} innen: {server}",
+    "memberCount": "{count, number}",
+    "memberServer": "Innen: {server}",
+    "membersFailed": "Nem sikerült betölteni a tagokat.",
+    "details": "Szoba részletei",
+    "detail": {
+      "id": "Szobaazonosító",
+      "creator": "Létrehozta",
+      "version": "Szobaverzió",
+      "access": "Hozzáférés",
+      "encryption": "Titkosítás"
+    },
+    "unknown": "Ismeretlen",
+    "blocked": "Letiltva",
+    "blockedHint": "Innen senki sem csatlakozhat: {server}",
+    "blockFailed": "Nem sikerült módosítani a letiltást.",
+    "delete": {
+      "room": "Szoba törlése",
+      "block": "Letiltás, hogy ne lehessen újra csatlakozni",
+      "confirm": {
+        "name": "A megerősítéshez írd be ezt: „{name}”, vagy a szoba azonosítóját.",
+        "id": "A megerősítéshez írd be ezt: „{name}”."
+      },
+      "mismatch": {
+        "name": "Nem egyezik a szoba nevével.",
+        "id": "Nem egyezik a szoba azonosítójával."
+      },
+      "cancel": "Mégse",
+      "running": "Törlés…",
+      "done": "A szoba törölve",
+      "notRemoved": "{count, plural, one {# tagot} other {# tagot}} nem sikerült eltávolítani.",
+      "blockInDoubt": "A szoba törlése már folyamatban volt, ezért lehet, hogy az újbóli csatlakozás letiltására vonatkozó választásod nem érvényesült.",
+      "failed": "Nem sikerült törölni a szobát.",
+      "unknown": "A kiszolgáló már nem ad hírt erről a törlésről.",
+      "uncertain": "Nem biztos, hogy a törlés elindult, mert a kiszolgálód nem adott egyértelmű választ. Néhány perc múlva nyisd meg újra ezt a szobát, és nézd meg."
+    },
+    "busy": "Folyamatban…",
+    "loading": "Szoba betöltése…",
+    "loadFailed": "Nem sikerült betölteni a szobát.",
+    "notFound": "Ez a szoba nincs a kiszolgálón.",
     "tryAgain": "Próbáld újra"
   }
 }

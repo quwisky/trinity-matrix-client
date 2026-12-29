@@ -214,6 +214,7 @@ const content = () => screen.getByTestId('server-admin-report-content');
 const formatted = () => screen.queryByTestId('server-admin-report-formatted');
 const suspended = () => screen.queryByRole('switch', { name: 'Suspended' });
 const viewUserRow = () => screen.queryByTestId('server-admin-report-user');
+const viewRoomRow = () => screen.queryByTestId('server-admin-report-room');
 const dismissRow = () => screen.getByTestId('server-admin-report-dismiss');
 
 describe('ReportPage', () => {
@@ -252,6 +253,7 @@ describe('ReportPage', () => {
       expect(screen.getAllByRole('button')).toEqual([
         open,
         viewUserRow(),
+        viewRoomRow(),
         dismissRow(),
       ]);
       expect(
@@ -468,6 +470,31 @@ describe('ReportPage', () => {
       'users',
       encodeRoomSegment(DEALS),
     );
+  });
+
+  it.each([
+    ['', {}],
+    [' when its message is gone', { content: { kind: 'gone' } as const }],
+    [
+      ' when its sender is from elsewhere',
+      { report: { senderId: '@jax:two.example' } },
+    ],
+  ])('leads to the room of a message%s', async (_case, options) => {
+    const page = await openReport(options);
+
+    screen.getByRole('button', { name: 'View room' }).click();
+
+    expect(page.openItem).toHaveBeenCalledExactlyOnceWith(
+      'rooms',
+      encodeRoomSegment(MESSAGE_REPORT.roomId),
+    );
+  });
+
+  it('leads to no room from a report about a person', async () => {
+    await openReport({ kind: 'person' });
+
+    expect(viewUserRow()).toBeVisible();
+    expect(viewRoomRow()).toBeNull();
   });
 
   describe('Suspended', () => {
@@ -752,12 +779,12 @@ describe('ReportPage', () => {
   });
 
   describe('a report the server does not return', () => {
-    it('was dismissed already, and leaves the list', async () => {
+    it('is said to be gone, whatever the cause, and leaves the list', async () => {
       const warn = vi.spyOn(console, 'warn');
       const page = await openReport({ answer: notFound });
 
       expect(
-        screen.getByText('This report was already dismissed.'),
+        screen.getByText('This report is no longer available.'),
       ).toBeVisible();
       expect(screen.queryByRole('button')).toBeNull();
       expect(page.store.messages.items()).toEqual([]);

@@ -13,7 +13,8 @@ import type { PagedList } from './paged-list';
 /**
  * Goes on the element around a {@link PagedList}, or around other content whose `items` and
  * `loading` say when it changes. When a change removes the control in it that has focus, such as
- * Load more, focus moves to the first new row (a button in an `<li>`), or else the last one.
+ * Load more, focus moves to the first new row (a button in an `<li>`, or an `<li>` with a
+ * `tabindex`), or else the last one.
  * Without such rows it moves to the element itself, which must then be focusable. Focus the user
  * moved elsewhere stays there.
  */
@@ -50,7 +51,9 @@ export class KeepListFocusDirective {
       active === this.document.body ||
       (active === this.host && !this.host.hasAttribute('tabindex'));
     if (!isLost) return;
-    const rows = this.host.querySelectorAll<HTMLElement>('li button');
+    const rows = this.host.querySelectorAll<HTMLElement>(
+      'li button, li[tabindex]',
+    );
     (rows[firstNew] ?? rows[rows.length - 1] ?? this.host).focus();
   }
 }

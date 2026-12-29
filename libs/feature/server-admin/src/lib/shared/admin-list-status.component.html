@@ -26,9 +26,23 @@
           trnBtn
           size="sm"
           [attr.data-testid]="'server-admin-' + section() + '-retry'"
-          (click)="list().reload()"
+          (click)="list().hasMore() ? list().loadMore() : list().reload()"
         >
           {{ t('list.tryAgain') }}
+        </button>
+      </trn-empty-state>
+    } @else if (list().hasMore()) {
+      <!-- The server has more to look through. -->
+      <trn-empty-state [icon]="icon()" [body]="t('list.nothingYet')">
+        <button
+          trnEmptyStateActions
+          trnBtn
+          variant="secondary"
+          size="sm"
+          [attr.data-testid]="'server-admin-' + section() + '-load-more'"
+          (click)="list().loadMore()"
+        >
+          {{ t('list.loadMore') }}
         </button>
       </trn-empty-state>
     } @else {

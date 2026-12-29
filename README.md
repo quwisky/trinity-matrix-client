@@ -138,7 +138,9 @@ desktop notifications, and
 [signing in on a new device with a QR code](https://trinity.trinityproject.dev/users/#qr-sign-in)
 on servers that support it. It can
 [watch moderation ban lists](https://trinity.trinityproject.dev/users/#ban-lists) and mark
-the people on them; it does not ban anyone for you.
+the people on them; it does not ban anyone for you. Homeserver admins can
+[manage reports, users and rooms](https://trinity.trinityproject.dev/users/#server-administration)
+of their server; this is off by default and needs an admin account.
 
 Other clients: each client's GitHub repository (code, changelogs and issues) and its
 latest release, with [matrix.org client pages](https://matrix.org/ecosystem/clients/)
