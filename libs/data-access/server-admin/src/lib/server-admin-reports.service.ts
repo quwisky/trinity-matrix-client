@@ -8,6 +8,7 @@ import {
   type AdminPage,
   type RawNextPage,
 } from './admin-page.model';
+import { formattedText } from './formatted-text';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 
@@ -37,11 +38,18 @@ export interface PersonReport {
 
 /** What can be shown of a reported message without opening the room. */
 export type ReportedContent =
-  | { readonly kind: 'text'; readonly text: string }
+  | {
+      readonly kind: 'text';
+      readonly text: string;
+      /** See {@link formattedText}. */
+      readonly formatted: string | null;
+    }
   | {
       readonly kind: 'media';
       readonly name: string;
       readonly caption: string | null;
+      /** See {@link formattedText}. */
+      readonly formatted: string | null;
     }
   | { readonly kind: 'other'; readonly eventType: string }
   | { readonly kind: 'encrypted' }
@@ -215,13 +223,16 @@ function toReportedContent(event?: RawEvent | null): ReportedContent {
   }
   if (event.type === EventType.RoomMessage) {
     const { msgtype, body, filename } = content;
+    const formatted = formattedText(content);
     if (MEDIA_TYPES.includes(msgtype)) {
       const name = typeof filename === 'string' ? filename : body;
       // With a filename, the body is the caption.
       const caption = typeof body === 'string' && body !== name ? body : null;
-      if (typeof name === 'string') return { kind: 'media', name, caption };
+      if (typeof name === 'string') {
+        return { kind: 'media', name, caption, formatted };
+      }
     } else if (typeof body === 'string') {
-      return { kind: 'text', text: body };
+      return { kind: 'text', text: body, formatted };
     }
   }
   return { kind: 'other', eventType: event.type };

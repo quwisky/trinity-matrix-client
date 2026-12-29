@@ -71,6 +71,7 @@ const PERSON_REPORT: PersonReport = {
   reporterId: '@sam:one.example',
   reason: null,
 };
+const TEXT = { kind: 'text', text: 'Buy now', formatted: null } as const;
 const USER: AdminUser = {
   userId: DEALS,
   displayName: 'Crypto Deals',
@@ -109,7 +110,7 @@ async function openReport(
       options.answer ??
       of({
         report: id === BOBS_REPORT.id ? BOBS_REPORT : report,
-        content: options.content ?? { kind: 'text' as const, text: 'Buy now' },
+        content: options.content ?? TEXT,
         joined: options.joined ?? false,
       }),
   );
@@ -210,6 +211,7 @@ async function openReport(
 }
 
 const content = () => screen.getByTestId('server-admin-report-content');
+const formatted = () => screen.queryByTestId('server-admin-report-formatted');
 const suspended = () => screen.queryByRole('switch', { name: 'Suspended' });
 const viewUserRow = () => screen.queryByTestId('server-admin-report-user');
 const dismissRow = () => screen.getByTestId('server-admin-report-dismiss');
@@ -286,15 +288,20 @@ describe('ReportPage', () => {
     });
 
     it.each<[string, ReportedContent, string]>([
-      ['a text', { kind: 'text', text: 'Buy now' }, 'Buy now'],
+      ['a text', TEXT, 'Buy now'],
       [
         'a file',
-        { kind: 'media', name: 'cat.jpg', caption: null },
+        { kind: 'media', name: 'cat.jpg', caption: null, formatted: null },
         'Photo or file: cat.jpg',
       ],
       [
         'a file with a caption',
-        { kind: 'media', name: 'cat.jpg', caption: '<b>Go away</b>' },
+        {
+          kind: 'media',
+          name: 'cat.jpg',
+          caption: '<b>Go away</b>',
+          formatted: null,
+        },
         'Photo or file: cat.jpg <b>Go away</b>',
       ],
       [
@@ -334,10 +341,52 @@ describe('ReportPage', () => {
 
     it('never becomes markup', async () => {
       const text = '<img src=x onerror=alert(1)>';
-      await openReport({ content: { kind: 'text', text } });
+      await openReport({ content: { kind: 'text', text, formatted: text } });
 
       expect(content()).toHaveTextContent(text);
+      expect(formatted()).toHaveTextContent(text);
       expect(content().querySelector('img')).toBeNull();
+    });
+
+    it.each<[string, ReportedContent]>([
+      ['a text', { ...TEXT, formatted: 'Go away' }],
+      [
+        'a file',
+        {
+          kind: 'media',
+          name: 'cat.jpg',
+          caption: 'Buy now',
+          formatted: 'Go away',
+        },
+      ],
+    ])('shows how others see %s when that differs', async (_case, reported) => {
+      await openReport({ content: reported });
+
+      expect(content()).toHaveTextContent(
+        /Buy now\s*How others see it\s*Go away$/,
+      );
+      expect(formatted()).toHaveTextContent(/^Go away$/);
+    });
+
+    it('is shown once when others see the same', async () => {
+      await openReport();
+
+      expect(content()).toHaveTextContent(/^Buy now$/);
+      expect(formatted()).toBeNull();
+    });
+
+    it('takes the direction of each text from that text', async () => {
+      await openReport({
+        content: {
+          kind: 'media',
+          name: 'cat.jpg',
+          caption: 'שלום',
+          formatted: 'לך מפה',
+        },
+      });
+
+      expect(screen.getByText('שלום')).toHaveAttribute('dir', 'auto');
+      expect(formatted()).toHaveAttribute('dir', 'auto');
     });
   });
 

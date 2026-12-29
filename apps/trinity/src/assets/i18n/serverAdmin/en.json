@@ -102,6 +102,7 @@
     "gaveNoReason": "{reporter} gave no reason",
     "content": {
       "media": "Photo or file: {name}",
+      "formatted": "How others see it",
       "encrypted": "This message is encrypted. It can only be read from inside the room.",
       "gone": "This message is no longer on the server.",
       "other": "This can't be shown here. Its type is {type}."

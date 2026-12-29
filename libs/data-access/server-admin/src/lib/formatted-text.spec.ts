@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { formattedText } from './formatted-text';
+
+const HTML = 'org.matrix.custom.html';
+
+const formattedOf = (body: unknown, formatted_body: unknown, more = {}) =>
+  formattedText({ body, format: HTML, formatted_body, ...more });
+
+describe('formattedText', () => {
+  it('tells what a harmless body hides', () => {
+    expect(formattedOf('Good morning', '<p>Go <b>away</b></p>')).toBe(
+      'Go away',
+    );
+    expect(formattedOf('', 'Go away')).toBe('Go away');
+  });
+
+  it.each([
+    ['the same words', 'Buy now', '<p>Buy <strong>now</strong></p>\n'],
+    ['other line breaks', 'one\n\ntwo\nthree', '<p>one</p><p>two<br>three</p>'],
+    ['a custom emoji', 'hi :cat:', 'hi <img alt=":cat:" title=":cat:">'],
+    [
+      'a bare link',
+      'https://a.example',
+      '<a href="https://a.example">https://a.example</a>',
+    ],
+    ['no text', 'Buy now', '<p> <br></p>'],
+    [
+      'only markup nobody sees',
+      'Buy now',
+      '<style>x</style><script>x</script>',
+    ],
+    ['something that is not text', 'Buy now', { html: 'Go away' }],
+  ])('is null for %s', (_case, body, html) => {
+    expect(formattedOf(body, html)).toBeNull();
+  });
+
+  it('is null for another format, which nobody shows', () => {
+    expect(formattedOf('Buy now', 'Go away', { format: 'x.y' })).toBeNull();
+    expect(formattedOf('Buy now', 'Go away', { format: undefined })).toBeNull();
+  });
+
+  it('puts each block on a line of its own', () => {
+    expect(formattedOf('', '<ul>\n  <li>one</li>\n  <li>two</li>\n</ul>')).toBe(
+      'one\ntwo',
+    );
+  });
+
+  it.each([
+    [
+      'the address of a link',
+      '<a href="https://x.example">Hi</a>',
+      'Hi (https://x.example)',
+    ],
+    ['what stands for an image', '<img alt="Go" title="away">', 'Go, away'],
+    [
+      'an image in a link',
+      '<a href="https://x.example"><img alt="Go"></a>',
+      'Go (https://x.example)',
+    ],
+    [
+      'the reason of a spoiler',
+      '<span data-mx-spoiler="Go away">Hi</span>',
+      'Hi (Go away)',
+    ],
+    ['a formula', '<span data-mx-maths="Go">Hi</span>', 'Hi (Go)'],
+  ])('includes %s', (_case, html, text) => {
+    expect(formattedOf('Hi', html)).toBe(text);
+  });
+
+  it.each([
+    ['a title element', '<title>Go away</title>Hi'],
+    ['a template', '<template><template>Go away</template></template>Hi'],
+    ['a frameset', '<frameset></frameset>Go away Hi'],
+  ])('finds text in %s', (_case, html) => {
+    expect(formattedOf('Hi', html)).toMatch(/^Go away ?Hi$/);
+  });
+
+  it('keeps escaped markup as characters', () => {
+    expect(formattedOf('Hi', '&lt;img src=x&gt;')).toBe('<img src=x>');
+  });
+
+  describe('a reply', () => {
+    const reply = { 'm.relates_to': { 'm.in_reply_to': { event_id: '$1' } } };
+    const quote = '<mx-reply><blockquote>first</blockquote></mx-reply>';
+
+    it('is compared without the message it quotes', () => {
+      const body = '> <@sam:hs> first\n\nBuy now';
+
+      expect(formattedOf(body, `${quote}Buy now`, reply)).toBeNull();
+      expect(formattedOf(body, `${quote}Go away`, reply)).toBe('Go away');
+    });
+
+    it('is the only message with a quote to leave out', () => {
+      expect(formattedOf('Hi', '<mx-reply>Go away</mx-reply>Hi')).toBe(
+        'Go awayHi',
+      );
+    });
+  });
+});

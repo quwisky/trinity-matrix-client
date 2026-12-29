@@ -144,12 +144,7 @@ export function spoilerSafeText(
     );
   }
   // Before a spoiler is replaced, so that one that is a block keeps its own line.
-  for (const block of body.querySelectorAll(BLOCKS)) {
-    block.before('\n');
-    block.after('\n');
-  }
-  for (const br of body.querySelectorAll('br')) br.after('\n');
-  for (const cell of body.querySelectorAll('td, th, summary')) cell.after(' ');
+  separateBlocks(body);
   // A spoiler inside another goes with the outer one.
   for (const spoiler of spoilers) {
     spoiler.replaceWith(
@@ -169,6 +164,16 @@ export function spoilerSafeText(
   }
   // One break between lines, with no space at the end of one.
   return (body.textContent ?? '').replace(/[ \t]*\n\s*/g, '\n').trim();
+}
+
+/** Puts the breaks and spaces into the text of a parsed message that its layout gives it. */
+export function separateBlocks(body: HTMLElement): void {
+  for (const block of body.querySelectorAll(BLOCKS)) {
+    block.before('\n');
+    block.after('\n');
+  }
+  for (const br of body.querySelectorAll('br')) br.after('\n');
+  for (const cell of body.querySelectorAll('td, th, summary')) cell.after(' ');
 }
 
 /**

@@ -1,5 +1,6 @@
 import {
   isRecentSend,
+  isRichReply,
   isTemporarySendError,
   isWaitingToSend,
   keptAfter,
@@ -538,20 +539,6 @@ export function unsentText(event: MatrixEvent): string | null {
   if (msgtype === MsgType.Emote) return `/me ${text}`;
   if (msgtype !== MsgType.Text) return null;
   return isSpoiler(content) ? `/spoiler ${text}` : text;
-}
-
-/**
- * A reply whose body quotes the message it answers (`replyMessageContent`). A thread's own
- * fallback reply (`is_falling_back`) carries no quote, so its body is left alone.
- */
-function isRichReply(content: IContent): boolean {
-  const relation: unknown = content['m.relates_to'];
-  if (typeof relation !== 'object' || relation === null) return false;
-  const { 'm.in_reply_to': inReplyTo, is_falling_back: fallingBack } =
-    relation as Record<string, unknown>;
-  return (
-    typeof inReplyTo === 'object' && inReplyTo !== null && fallingBack !== true
-  );
 }
 
 /**
