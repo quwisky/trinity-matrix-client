@@ -41,6 +41,7 @@ import {
   type ServerAdminSection,
 } from './server-admin-navigation';
 import { serverAdminTranslator } from './shared/server-admin-translator';
+import { UserRoomsStore } from './users/user-rooms-store';
 import { UsersStore } from './users/users-store';
 
 /** The directory, in order. */
@@ -68,6 +69,7 @@ const SECTIONS: readonly {
     UsersStore,
     RoomsStore,
     RoomMembersStore,
+    UserRoomsStore,
     provideTranslocoScope('serverAdmin'),
   ],
   imports: [

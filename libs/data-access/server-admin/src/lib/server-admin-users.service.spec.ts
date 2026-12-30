@@ -74,6 +74,30 @@ describe('ServerAdminUsersService', () => {
     expect((await firstValueFrom(users.user(ME, DEALS))).createdAt).toBeNull();
   });
 
+  it('lists the rooms a user is in', async () => {
+    const { users, get } = setup({
+      joined_rooms: ['!a:hs', '!b:hs'],
+      total: 2,
+    });
+
+    expect(await firstValueFrom(users.joinedRooms(ME, DEALS))).toEqual([
+      '!a:hs',
+      '!b:hs',
+    ]);
+    expect(get).toHaveBeenCalledExactlyOnceWith(
+      ME,
+      `/v1/users/${DEALS_PATH}/joined_rooms`,
+    );
+  });
+
+  it('does not take an answer without rooms for none', async () => {
+    const { users } = setup({});
+
+    await expect(firstValueFrom(users.joinedRooms(ME, DEALS))).rejects.toEqual(
+      new ServerAdminError('unsupported'),
+    );
+  });
+
   it('suspends a user', async () => {
     const { users, send } = setup();
 

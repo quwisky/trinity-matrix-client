@@ -6,6 +6,7 @@ import {
   type AdminPage,
   type RawNextPage,
 } from './admin-page.model';
+import { changeOther } from './own-account';
 import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 import { visibleName } from './visible-name';
@@ -112,6 +113,26 @@ export class ServerAdminUsersService {
       );
   }
 
+  /** The IDs of the rooms a user is in, all at once: the server has no pages for this. */
+  joinedRooms(
+    accountId: string,
+    userId: string,
+  ): Observable<readonly string[]> {
+    return this.requests
+      .get<{ readonly joined_rooms?: readonly string[] | null }>(
+        accountId,
+        `/v1/users/${encodeURIComponent(userId)}/joined_rooms`,
+      )
+      .pipe(
+        map(({ joined_rooms }) => {
+          if (!Array.isArray(joined_rooms)) {
+            throw new ServerAdminError('unsupported');
+          }
+          return joined_rooms;
+        }),
+      );
+  }
+
   /** A suspended user can read messages but not send any. */
   setSuspended(
     accountId: string,
@@ -199,15 +220,12 @@ export class ServerAdminUsersService {
     );
   }
 
-  /** No admin changes their own account here. */
   private change(
     accountId: string,
     userId: string,
     request: () => Observable<unknown>,
   ): Observable<void> {
-    return userId === accountId
-      ? throwError(() => new ServerAdminError('own-account'))
-      : request().pipe(map(() => undefined));
+    return changeOther(accountId, userId, request).pipe(map(() => undefined));
   }
 }
 

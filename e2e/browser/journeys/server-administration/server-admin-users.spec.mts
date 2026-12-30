@@ -11,42 +11,19 @@ import { homeserverSession } from '../../../support/app.mts';
 import { describeFailure } from '../../../support/http-failure.mts';
 import { sendWithRetry } from '../../support/cs-api.mts';
 import {
-  freshAccount,
-  type FreshAccount,
-} from '../../support/encryption-journey.mts';
-import {
   apiSession,
   isSuspended,
   openServerAdmin,
+  openUser,
   registerServerAdmin,
+  seedPerson,
   serverAccount,
   signInWithServerAdminOn,
+  type Person,
 } from '../../support/server-admin.mts';
+import { createRoom } from '../../support/space-journey.mts';
 
 const session = homeserverSession();
-
-interface Person {
-  readonly account: FreshAccount;
-  readonly api: ApiUser;
-  readonly name: string;
-}
-
-/** Someone on the server, whose name and ID both hold this test's run ID. */
-async function seedPerson(
-  request: APIRequestContext,
-  label: string,
-): Promise<Person> {
-  const account = await freshAccount(request, session.hs!, label.toLowerCase());
-  const api = await apiSession(request, account);
-  const name = `${label} ${testResourceId('run')}`;
-  await sendWithRetry('name an account', () =>
-    request.put(
-      `${session.hs}/_matrix/client/v3/profile/${encodeURIComponent(api.userId)}/displayname`,
-      { headers: api.headers, data: { displayname: name } },
-    ),
-  );
-  return { account, api, name };
-}
 
 /** Sign a person in once more, on a device with a name of its own. */
 async function signInOn(
@@ -92,14 +69,8 @@ const badges = (page: Page) => page.getByTestId('server-admin-item-badges');
 const deviceRow = (page: Page, deviceName: string) =>
   page.getByTestId('server-admin-user-device').filter({ hasText: deviceName });
 const confirm = (page: Page) => page.getByTestId('alert-confirm').click();
-
-/** Open a person's page from the list of users. */
-async function openUser(page: Page, person: Person): Promise<void> {
-  await page.goto('/admin/users');
-  await search(page).fill(person.name);
-  await userRow(page, person).click();
-  await expect(heading(page)).toHaveText(person.name);
-}
+const roomsRow = (page: Page) => page.getByTestId('server-admin-user-rooms');
+const roomRows = (page: Page) => page.getByTestId('server-admin-user-room');
 
 test.describe('Users', () => {
   test.skip(!session.available, 'needs a homeserver');
@@ -270,12 +241,59 @@ test.describe('Users', () => {
     await expectHiddenWithoutFilter(page, person, other);
   });
 
+  test('lists the rooms a person is in, and Back retraces from one of them', async ({
+    page,
+    request,
+  }) => {
+    const admin = await registerServerAdmin(request, 'rooms');
+    const person = await seedPerson(request, 'Rita');
+    const names = ['Attic', 'Porch'].map(
+      (label) => `${label} ${testResourceId('run')}`,
+    );
+    for (const name of names) {
+      await createRoom(request, session.hs!, person.api, name);
+    }
+    await signInWithServerAdminOn(page, admin);
+    await openUser(page, person);
+    await expect(roomsRow(page)).toContainText('2');
+
+    await roomsRow(page).click();
+    await expect(heading(page)).toHaveText('Rooms');
+    await expect(page.getByTestId('server-admin-user-rooms-count')).toHaveText(
+      `${person.name} is in 2 rooms.`,
+    );
+    await expect(roomRows(page)).toHaveCount(2);
+    for (const name of names) {
+      await expect(roomRows(page).filter({ hasText: name })).toBeVisible();
+    }
+
+    await roomRows(page).filter({ hasText: names[1] }).click();
+    await expect(heading(page)).toHaveText(names[1]!);
+    await expect(page.getByTestId('server-admin-room-members')).toBeVisible();
+
+    await page.getByTestId('server-admin-back').click();
+    await expect(heading(page)).toHaveText('Rooms');
+    await expect(roomRows(page)).toHaveCount(2);
+    await expect(roomRows(page).filter({ hasText: names[1] })).toBeFocused();
+    await page.getByTestId('server-admin-back').click();
+    await expect(heading(page)).toHaveText(person.name);
+    await expect(roomsRow(page)).toBeFocused();
+  });
+
   test("offers no action on the admin's own account", async ({
     page,
     request,
   }) => {
     const admin = await registerServerAdmin(request, 'own');
-    const { userId } = await apiSession(request, admin);
+    const adminApi = await apiSession(request, admin);
+    const { userId } = adminApi;
+    // In a room, so the page has its one row that leads on and changes nothing.
+    await createRoom(
+      request,
+      session.hs!,
+      adminApi,
+      `Office ${testResourceId('run')}`,
+    );
     await signInWithServerAdminOn(page, admin);
     await page.goto('/admin/users');
     await search(page).fill(userId);
@@ -289,7 +307,11 @@ test.describe('Users', () => {
       content.getByTestId('server-admin-user-device').first(),
     ).toBeVisible();
     await expect(content.getByRole('switch')).toHaveCount(0);
-    await expect(content.getByRole('button')).toHaveCount(0);
+    // One button, and it is that row.
+    await expect(content.getByRole('button')).toHaveAttribute(
+      'data-testid',
+      'server-admin-user-rooms',
+    );
   });
 });
 
@@ -305,6 +327,8 @@ test.describe('Users on a phone', () => {
     const admin = await registerServerAdmin(request, 'phone');
     const adminApi = await apiSession(request, admin);
     const person = await seedPerson(request, 'Petra');
+    const room = `Loft ${testResourceId('run')}`;
+    await createRoom(request, session.hs!, person.api, room);
     await signInWithServerAdminOn(page, admin);
 
     await openServerAdmin(page, adminApi.userId);
@@ -319,6 +343,15 @@ test.describe('Users on a phone', () => {
     await confirm(page);
     await expect(badges(page)).toHaveText('Suspended');
     expect(await isSuspended(request, adminApi, person.api.userId)).toBe(true);
+
+    await roomsRow(page).click();
+    await expect(heading(page)).toHaveText('Rooms');
+    await roomRows(page).filter({ hasText: room }).click();
+    await expect(heading(page)).toHaveText(room);
+    await page.getByTestId('server-admin-mobile-back').click();
+    await expect(heading(page)).toHaveText('Rooms');
+    await page.getByTestId('server-admin-mobile-back').click();
+    await expect(heading(page)).toHaveText(person.name);
 
     await page.getByTestId('server-admin-mobile-back').click();
     await expect(heading(page)).toHaveText('Users');

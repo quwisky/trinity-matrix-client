@@ -357,6 +357,28 @@ describe('ServerAdminRoomsService', () => {
     await expect(firstValueFrom(rooms.room(ME, ROOM))).rejects.toBe(error);
   });
 
+  it('sums up one room with one request', async () => {
+    const { rooms, get } = setup(RAW_ROOM);
+
+    expect(await firstValueFrom(rooms.summary(ME, ROOM))).toEqual({
+      roomId: ROOM,
+      name: 'Lounge',
+      alias: '#lounge:hs',
+      members: 12,
+      encrypted: true,
+    });
+    expect(get).toHaveBeenCalledExactlyOnceWith(ME, `/v1/rooms/${ROOM_PATH}`);
+  });
+
+  it('does not sum up a room that is gone', async () => {
+    const { rooms, get } = setup();
+    get.mockReturnValue(failing(new ServerAdminError('not-found')));
+
+    await expect(firstValueFrom(rooms.summary(ME, ROOM))).rejects.toEqual(
+      new ServerAdminError('not-found'),
+    );
+  });
+
   it('lists the members', async () => {
     const { rooms, get } = setup({ members: ['@a:hs'], total: 1 });
 

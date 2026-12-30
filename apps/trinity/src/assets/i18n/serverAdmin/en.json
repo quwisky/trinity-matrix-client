@@ -57,7 +57,7 @@
     },
     "deactivate": {
       "title": "Deactivate {name}?",
-      "message": "This signs them out, removes them from all rooms, and can't be undone in Trinity. To go on, type their user ID: {userId}",
+      "message": "This signs them out, removes them from all rooms, and can't be undone in Trinity. To remove their messages too, do that first and let it finish: some servers can't do it afterwards. To go on, type their user ID: {userId}",
       "confirm": "Deactivate"
     },
     "roomId": "The room's ID: {roomId}",
@@ -75,11 +75,18 @@
       "title": "Delete “{name}” from {server}?",
       "message": "This {count, plural, =0 {deletes the server's copy of the room} one {removes # person on {server} from the room and deletes the server's copy} other {removes # people on {server} from the room and deletes the server's copy}}. People on other servers keep theirs. Reports about the room's messages will no longer appear. This can't be undone.",
       "confirm": "Delete room"
+    },
+    "removeContent": {
+      "title": "Remove what {name} posted?",
+      "message": "This can't be undone.",
+      "confirm": "Remove"
     }
   },
   "warning": {
     "admin": "This person is a server admin.",
-    "bridge": "A bridge manages this account."
+    "bridge": "A bridge manages this account.",
+    "canStillPost": "They can still post more: lock them first to stop that.",
+    "suspendedRemoval": "Some servers can't remove messages while someone is suspended. To be sure, lock them and lift the suspension first."
   },
   "suspension": {
     "label": "Suspended",
@@ -95,19 +102,22 @@
       "reports": "Loading reports…",
       "users": "Loading users…",
       "rooms": "Loading rooms…",
-      "members": "Loading members…"
+      "members": "Loading members…",
+      "joinedRooms": "Loading rooms…"
     },
     "empty": {
       "reports": "No reports",
       "users": "No users found",
       "rooms": "No rooms found",
-      "members": "No members"
+      "members": "No members",
+      "joinedRooms": "Not in any rooms"
     },
     "unsupported": {
       "reports": "This server doesn't offer reports.",
       "users": "This server doesn't offer a list of users.",
       "rooms": "This server doesn't offer a list of rooms.",
-      "members": "This server doesn't offer a list of members."
+      "members": "This server doesn't offer a list of members.",
+      "joinedRooms": "This server doesn't offer a list of a person's rooms."
     }
   },
   "reports": {
@@ -174,6 +184,8 @@
     "lockedHint": "Can't use the account at all",
     "lockFailed": "Couldn't change the lock.",
     "lockUncertain": "It isn't certain whether the lock was changed, because your server didn't answer clearly.",
+    "rooms": "Rooms",
+    "inRooms": "{name} is in {count, plural, one {# room} other {# rooms}}.",
     "devices": "Devices",
     "noDevices": "No devices",
     "devicesFailed": "Couldn't load the devices.",
@@ -202,7 +214,33 @@
     "loading": "Loading user…",
     "loadFailed": "Couldn't load the user.",
     "notFound": "This user isn't on the server.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "remove": {
+      "row": "Remove messages and files",
+      "messages": "Messages",
+      "messagesHint": "In the rooms your server still lists for them, including ones they left, up to their newest 10,000 in each. Their name and picture go from those rooms too. Reactions stay, and so do stickers and polls in unencrypted rooms.",
+      "files": "Files",
+      "filesHint": "{count, plural, =0 {They have uploaded no files.} one {# file they uploaded, including any profile picture. Other servers may keep copies.} other {# files they uploaded, including any profile picture. Other servers may keep copies.}}",
+      "filesHintUnknown": "The files they uploaded, including any profile picture. Other servers may keep copies.",
+      "typeId": "To go on, type their user ID: {userId}",
+      "mismatch": "That doesn't match their user ID.",
+      "nothing": "Choose messages, files or both.",
+      "cancel": "Cancel",
+      "messagesRunning": "Removing their messages. This can take a while and carries on if you leave this page, but only this page says whether any couldn't be removed.",
+      "messagesDone": "Their messages were removed from the rooms your server lists for them.",
+      "messagesLeft": "{count, plural, one {# message or room join} other {# messages or room joins}} couldn't be removed. Some servers can't remove them from rooms the person has left, or while the person is suspended.",
+      "messagesFailed": "Couldn't remove their messages. Some may be gone already.",
+      "messagesUnknown": "The server is no longer reporting on the removal of their messages, so it isn't certain whether all are gone.",
+      "messagesUncertain": "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes. If it shows nothing about it, remove them again to be sure.",
+      "noRooms": "Your server knows no rooms of theirs, so no messages were removed.",
+      "unsupported": "This server can't remove a person's messages. Nothing was removed.",
+      "failed": "Couldn't remove their messages. Nothing was removed.",
+      "filesRunning": "Deleting their files. Keep Trinity open until this is done.",
+      "filesDone": "Their files were deleted.",
+      "filesLeft": "{count, plural, one {# file} other {# files}} couldn't be deleted.",
+      "filesFailed": "Some of their files may not have been deleted. Choose “Remove messages and files” again to see how many are left.",
+      "filesUnsupported": "This server can't delete a person's files."
+    }
   },
   "rooms": {
     "search": "Search by name, address or ID",

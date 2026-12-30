@@ -1,0 +1,57 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin.user.remove'">
+  <!-- Always there, because a screen reader announces only a change inside it. While it is empty,
+       the margin takes back the gap that the column gives it. -->
+  <div
+    class="flex flex-col gap-2 text-13 text-[color:var(--trinity-text-muted)]"
+    [class.-mb-4]="!hasStatus()"
+    role="status"
+    data-testid="server-admin-removal-status"
+  >
+    @if (messagesProblem() === null) {
+      @switch (messages()?.kind) {
+        @case ('running') {
+          <p class="m-0 flex items-center gap-2">
+            <trn-spinner size="sm" aria-hidden="true" />
+            {{ t('messagesRunning') }}
+          </p>
+        }
+        @case ('done') {
+          <p class="m-0">{{ t('messagesDone') }}</p>
+        }
+        @case ('no-rooms') {
+          <p class="m-0">{{ t('noRooms') }}</p>
+        }
+      }
+    }
+    @switch (files()?.kind) {
+      @case ('running') {
+        <p class="m-0 flex items-center gap-2">
+          <trn-spinner size="sm" aria-hidden="true" />
+          {{ t('filesRunning') }}
+        </p>
+      }
+      @case ('done') {
+        <p class="m-0">{{ t('filesDone') }}</p>
+      }
+    }
+  </div>
+  <!-- One alert each, so that a later one does not repeat the other. -->
+  @if (messagesProblem(); as message) {
+    <p
+      class="m-0 text-13 text-danger"
+      role="alert"
+      data-testid="server-admin-removal-messages-problem"
+    >
+      {{ message }}
+    </p>
+  }
+  @if (filesProblem(); as message) {
+    <p
+      class="m-0 text-13 text-danger"
+      role="alert"
+      data-testid="server-admin-removal-files-problem"
+    >
+      {{ message }}
+    </p>
+  }
+</ng-container>

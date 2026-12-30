@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import {
   TrnAlertService,
@@ -11,6 +12,7 @@ import {
   ServerAdminAccessService,
   ServerAdminError,
   ServerAdminRoomsService,
+  ServerAdminUserContentService,
   ServerAdminUsersService,
   type AdminDevice,
   type AdminUser,
@@ -37,6 +39,7 @@ import {
 } from '../server-admin-navigation';
 import { RoomMembersStore } from '../rooms/room-members-store';
 import type { NewPassword } from './reset-password-dialog.component';
+import { UserRoomsStore } from './user-rooms-store';
 import { UserPage } from './user.page';
 import { UsersStore } from './users-store';
 
@@ -77,6 +80,10 @@ async function openUser(
     readonly user?: Partial<AdminUser>;
     readonly devices?: readonly AdminDevice[];
     readonly deviceList?: Observable<never>;
+    /** The IDs of the rooms they are in. */
+    readonly rooms?: readonly string[];
+    readonly roomList?: Observable<never>;
+    readonly returnedFrom?: string;
     /** Answers the request for the user in place of `user`. */
     readonly answer?: Observable<never>;
   } = {},
@@ -90,6 +97,10 @@ async function openUser(
   const loadDevices = vi.fn(
     (): Observable<readonly AdminDevice[]> =>
       options.deviceList ?? of(options.devices ?? [PHONE, NAMELESS]),
+  );
+  const loadRooms = vi.fn(
+    (): Observable<readonly string[]> =>
+      options.roomList ?? of(options.rooms ?? ['!a:one.example']),
   );
   const succeed = () => vi.fn((): Observable<void> => of(undefined));
   const commands = {
@@ -116,6 +127,7 @@ async function openUser(
     close: closeDialog,
   }));
   const showToast = vi.fn();
+  const openItem = vi.fn();
   const accountId = signal(ME);
   const access = signal(
     new Map<string, ServerAdminAccess>([
@@ -133,11 +145,15 @@ async function openUser(
       provideI18nTesting(['common', 'serverAdmin']),
       UsersStore,
       RoomMembersStore,
+      UserRoomsStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
         accountId,
+        path: signal(`users/${encodeRoomSegment(shown.userId)}`),
+        returnedFrom: signal(options.returnedFrom ?? null),
         itemTitle,
         itemIdentity,
+        openItem,
       }),
       MockProvider(ServerAdminAccessService, { access }),
       MockProvider(ServerAdminUsersService, {
@@ -145,7 +161,12 @@ async function openUser(
           of({ items: [shown, { ...USER, userId: BOB }], next: null }),
         user: loadUser,
         devices: loadDevices,
+        joinedRooms: loadRooms,
         ...commands,
+      }),
+      MockProvider(ServerAdminUserContentService, {
+        runningMessageRemoval: () => of(null),
+        fileCount: () => of(0),
       }),
       MockProvider(ServerAdminRoomsService, {
         members: () => of([DEALS, BOB]),
@@ -164,6 +185,8 @@ async function openUser(
     shown,
     loadUser,
     loadDevices,
+    loadRooms,
+    openItem,
     asked,
     confirm$,
     prompt$,
@@ -195,8 +218,11 @@ const locked = () => screen.getByRole('switch', { name: 'Locked' });
 const devices = () => screen.queryAllByTestId('server-admin-user-device');
 const signOutAll = () => screen.queryByTestId('server-admin-user-sign-out-all');
 const resetRow = () => screen.getByRole('button', { name: 'Reset password' });
+const roomsRow = () => screen.queryByRole('button', { name: /^Rooms/ });
 const deactivateRow = () =>
   screen.getByRole('button', { name: 'Deactivate account' });
+const removeRow = () =>
+  screen.getByRole('button', { name: 'Remove messages and files' });
 const NOT_REFRESHED =
   "The change was made, but this page couldn't be refreshed.";
 const uncertain = (change: string) =>
@@ -212,14 +238,17 @@ async function askEverything(
   }
   await page.choose(deactivateRow());
   await page.choose(resetRow());
-  const [, dialog] = page.openDialog.mock.calls[0] as [
+  page.password$.complete();
+  await page.settle();
+  await page.choose(removeRow());
+  const dialogs = page.openDialog.mock.calls as unknown as readonly [
     unknown,
     { inputs: { question: { message: string } } },
-  ];
+  ][];
   return [
     ...page.confirm$.mock.calls.map(([{ message }]) => message ?? ''),
     page.prompt$.mock.calls[0][0].message ?? '',
-    dialog.inputs.question.message,
+    ...dialogs.map(([, { inputs }]) => inputs.question.message),
   ];
 }
 
@@ -315,7 +344,7 @@ describe('UserPage', () => {
     });
   });
 
-  describe('has nothing to act with', () => {
+  describe('has little to act with', () => {
     it("on the acting account's own page", async () => {
       await openUser({ userId: ME });
 
@@ -323,7 +352,7 @@ describe('UserPage', () => {
         screen.getByText('Manage your own account in Settings.'),
       ).toBeVisible();
       expect(screen.queryByRole('switch')).toBeNull();
-      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getAllByRole('button')).toEqual([roomsRow()]);
       expect(devices()).toHaveLength(2);
     });
 
@@ -332,7 +361,81 @@ describe('UserPage', () => {
 
       expect(page.badges()).toEqual(['Deactivated']);
       expect(screen.queryByRole('switch')).toBeNull();
-      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getAllByRole('button')).toEqual([removeRow()]);
+    });
+  });
+
+  describe('Rooms', () => {
+    it('leads to the rooms, with how many there are', async () => {
+      const page = await openUser({
+        rooms: ['!a:one.example', '!b:one.example'],
+      });
+      expect(page.loadRooms).toHaveBeenCalledExactlyOnceWith(ME, DEALS);
+      expect(roomsRow()).toHaveTextContent(/Rooms\s*2/);
+
+      roomsRow()!.click();
+
+      expect(page.openItem).toHaveBeenCalledExactlyOnceWith(
+        'users',
+        encodeRoomSegment(DEALS),
+        'rooms',
+      );
+    });
+
+    it('is not there for a user in no rooms', async () => {
+      await openUser({ rooms: [] });
+
+      expect(suspended()).toBeVisible();
+      expect(roomsRow()).toBeNull();
+    });
+
+    it('has no number when that could not load', async () => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      await openUser({ roomList: failing(new Error('x')) });
+
+      expect(roomsRow()?.textContent?.trim()).toBe('Rooms');
+      expect(suspended()).toBeVisible();
+      expect(devices()).toHaveLength(2);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('deals');
+    });
+
+    it('goes at once with a deactivation, also while the server still counts rooms', async () => {
+      const page = await openUser();
+      const reloaded$ = new Subject<AdminUser>();
+      page.loadUser.mockReturnValue(reloaded$);
+
+      await page.choose(deactivateRow());
+      expect(roomsRow()).toBeNull();
+
+      reloaded$.next({ ...page.shown, deactivated: true });
+      reloaded$.complete();
+      await page.settle();
+      expect(page.loadRooms).toHaveBeenCalledTimes(2);
+      expect(roomsRow()).toBeNull();
+    });
+
+    it.each([
+      ['takes focus on return from its page', '/rooms', true],
+      ['leaves focus alone on return from elsewhere', '/other', false],
+    ])('%s', async (_case, left, isMarked) => {
+      await openUser({
+        returnedFrom: `users/${encodeRoomSegment(DEALS)}${left}`,
+      });
+
+      expect(roomsRow()!.hasAttribute('data-route-focus')).toBe(isMarked);
+    });
+
+    it('forgets the rooms read before, so its page reads them anew', async () => {
+      const page = await openUser();
+      const store = page.fixture.debugElement.injector.get(UserRoomsStore);
+      const forget = vi.spyOn(store, 'forget');
+
+      TestBed.createComponent(UserPage);
+
+      expect(forget).toHaveBeenCalledOnce();
     });
   });
 
@@ -696,16 +799,16 @@ describe('UserPage', () => {
 
       expect(page.prompt$.mock.calls[0][0]).toMatchObject({
         header: 'Deactivate Crypto Deals?',
-        message: `This signs them out, removes them from all rooms, and can't be undone in Trinity. To go on, type their user ID: ${DEALS}`,
+        message: `This signs them out, removes them from all rooms, and can't be undone in Trinity. To remove their messages too, do that first and let it finish: some servers can't do it afterwards. To go on, type their user ID: ${DEALS}`,
         inputLabel: 'User ID',
         variant: 'danger',
       });
       expect(page.deactivate).toHaveBeenCalledExactlyOnceWith(ME, DEALS);
       expect(page.badges()).toEqual(['Deactivated']);
-      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getAllByRole('button')).toEqual([removeRow()]);
     });
 
-    it('offers nothing more when the user cannot be loaded again', async () => {
+    it('offers only to remove what they posted when the user cannot be loaded again', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const page = await openUser();
       page.loadUser.mockReturnValue(failing(new Error('x')));
@@ -716,7 +819,7 @@ describe('UserPage', () => {
       expect(page.itemTitle()).toBe('Crypto Deals');
       expect(page.badges()).toEqual(['Deactivated']);
       expect(screen.queryByRole('switch')).toBeNull();
-      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getAllByRole('button')).toEqual([removeRow()]);
       expect(devices()).toHaveLength(0);
     });
 
@@ -896,10 +999,14 @@ describe('UserPage', () => {
 
     const messages = await askEverything(page);
 
-    expect(messages).toHaveLength(6);
-    for (const message of messages) {
+    expect(messages).toHaveLength(7);
+    for (const message of messages.slice(0, -1)) {
       expect(message.split(DEALS)).toHaveLength(2);
     }
+    // The last dialog asks for the ID itself, so its message leaves it out.
+    expect(page.openDialog.mock.lastCall![1]).toMatchObject({
+      inputs: { user: { userId: DEALS } },
+    });
   });
 
   it('does not repeat the ID of a person without a name', async () => {
@@ -926,7 +1033,7 @@ describe('UserPage', () => {
 
       const messages = await askEverything(page);
 
-      expect(messages).toHaveLength(6);
+      expect(messages).toHaveLength(7);
       for (const message of messages) expect(message).toContain(warning);
     });
   });

@@ -8,6 +8,7 @@ import { RoomPage } from './rooms/room.page';
 import { RoomsListComponent } from './rooms/rooms-list.component';
 import { PARENT_SEGMENTS } from './server-admin-navigation';
 import { ServerAdminPage } from './server-admin.page';
+import { UserRoomsPage } from './users/user-rooms.page';
 import { UserPage } from './users/user.page';
 import { UsersListComponent } from './users/users-list.component';
 
@@ -29,10 +30,17 @@ export const serverAdminRoutes: Routes = [
       { path: 'users', component: UsersListComponent },
       {
         path: 'users/:user',
-        component: UserPage,
         canMatch: [
           (_route: unknown, [, user]: UrlSegment[]) =>
             decodeUserSegment(user.path) !== null,
+        ],
+        children: [
+          { path: '', component: UserPage },
+          {
+            path: 'rooms',
+            component: UserRoomsPage,
+            data: { [PARENT_SEGMENTS]: 2 },
+          },
         ],
       },
       // An address that names no user.
