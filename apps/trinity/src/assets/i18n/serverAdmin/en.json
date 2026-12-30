@@ -227,7 +227,7 @@
       "cancel": "Cancel",
       "messagesRunning": "Removing their messages. This can take a while and carries on if you leave this page.",
       "messagesDone": "Their messages were removed.",
-      "messagesLeft": "{count, plural, one {# message} other {# messages}} couldn't be removed. Some servers can't remove messages from rooms the person has left.",
+      "messagesLeft": "{count, plural, one {# message or room join} other {# messages or room joins}} couldn't be removed. Some servers can't remove them from rooms the person has left.",
       "messagesFailed": "Couldn't remove their messages. Some may be gone already.",
       "messagesUnknown": "The server is no longer reporting on the removal of their messages, so it isn't certain whether all are gone.",
       "messagesUncertain": "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes. If it shows nothing about it, remove them again to be sure.",

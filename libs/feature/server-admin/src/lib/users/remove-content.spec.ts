@@ -516,14 +516,14 @@ describe('Remove messages and files', () => {
         { kind: 'done', notRemoved: 2 },
         '',
         [
-          "2 messages couldn't be removed. Some servers can't remove messages from rooms the person has left.",
+          "2 messages or room joins couldn't be removed. Some servers can't remove them from rooms the person has left.",
         ],
       ],
       [
         { kind: 'done', notRemoved: 1 },
         '',
         [
-          "1 message couldn't be removed. Some servers can't remove messages from rooms the person has left.",
+          "1 message or room join couldn't be removed. Some servers can't remove them from rooms the person has left.",
         ],
       ],
       [
