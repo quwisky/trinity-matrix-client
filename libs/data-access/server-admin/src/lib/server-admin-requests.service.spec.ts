@@ -8,7 +8,9 @@ import { Observable, firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACCOUNT_RESTORE } from './account-restore.port';
 import {
+  forbidden,
   grantFor,
+  neverAnswer,
   plain401,
   stubAdminNetwork,
   type Answer,
@@ -21,6 +23,7 @@ import { ServerAdminSessionsService } from './server-admin-sessions.service';
 const ME = '@me:hs';
 
 function setup(authedRequest = vi.fn(async (): Promise<unknown> => ({}))) {
+  const chatClient = { http: { authedRequest } };
   const checkStarted = vi.fn();
   const refresh = vi.fn(
     () =>
@@ -34,8 +37,7 @@ function setup(authedRequest = vi.fn(async (): Promise<unknown> => ({}))) {
     providers: [
       MockProvider(MatrixClientService, {
         accountIds: signal([ME]),
-        clientFor: (id: string) =>
-          (id === ME ? { http: { authedRequest } } : null) as never,
+        clientFor: (id: string) => (id === ME ? chatClient : null) as never,
       }),
       MockProvider(ServerAdminAccessService, { refresh }),
       MockProvider(FeatureFlagsService, { serverAdmin: signal(true) }),
@@ -176,6 +178,41 @@ describe('ServerAdminRequests', () => {
 
       expect(sessions.sessionOf(ME)).toBeNull();
       expect(sessions.endedByServer()).toEqual(new Set([ME]));
+    });
+
+    it('never gives up on a slow write', async () => {
+      vi.useFakeTimers();
+      const { requests } = setupAdmin(neverAnswer);
+      const failed = vi.fn();
+      requests.send(ME, 'POST', '/v1/x').subscribe({ error: failed });
+
+      await vi.advanceTimersByTimeAsync(3_600_000);
+
+      expect(failed).not.toHaveBeenCalled();
+      vi.useRealTimers();
+    });
+
+    it('checks the access again after a 403', async () => {
+      const { requests, refresh } = setupAdmin(forbidden);
+
+      await failureOf(requests.get(ME, '/v1/x'));
+
+      expect(refresh).toHaveBeenCalledExactlyOnceWith(ME);
+    });
+
+    it('checks nothing after a 403 for an access that has ended since', async () => {
+      let answer!: (response: Response) => void;
+      const { requests, sessions, refresh } = setupAdmin(
+        () => new Promise((resolve) => (answer = resolve)),
+      );
+      const failure = failureOf(requests.get(ME, '/v1/x'));
+      await vi.waitFor(() => expect(answer).toBeDefined());
+
+      sessions.end(ME);
+      answer(forbidden());
+
+      expect(await failure).toHaveProperty('errcode', 'M_FORBIDDEN');
+      expect(refresh).not.toHaveBeenCalled();
     });
 
     it('keeps the access when it could not be renewed for lack of a connection', async () => {

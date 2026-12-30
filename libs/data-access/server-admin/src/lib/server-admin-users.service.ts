@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, untracked } from '@angular/core';
 import { MatrixError } from 'matrix-js-sdk';
 import {
   Observable,
@@ -102,28 +102,27 @@ export class ServerAdminUsersService {
   ): Observable<AdminPage<AdminUserSummary>> {
     const { deactivated, from } = query;
     const name = searchedName(query.search, accountId);
-    return this.requests
-      .get<RawNextPage & { readonly users: readonly RawUser[] }>(
-        accountId,
-        '/v3/users',
-        {
-          limit: PAGE_SIZE,
-          // The server leaves locked users out unless asked, and they must stay findable.
-          locked: true,
-          ...(name && { name }),
-          // With MAS, Synapse refuses a list that may have guests in it.
-          ...(this.sessions.sessionOf(accountId) && { guests: false }),
-          // Without the parameter the server returns both.
-          ...(!deactivated && { deactivated: false }),
-          ...(from !== null && { from }),
-        },
-      )
-      .pipe(
-        map((page) => ({
-          items: page.users.map(toSummary),
-          next: nextPage(page),
-        })),
-      );
+    return defer(() => {
+      const session = untracked(() => this.sessions.sessionOf(accountId));
+      return this.requests.get<
+        RawNextPage & { readonly users: readonly RawUser[] }
+      >(accountId, '/v3/users', {
+        limit: PAGE_SIZE,
+        // The server leaves locked users out unless asked, and they must stay findable.
+        locked: true,
+        ...(name && { name }),
+        // With MAS, Synapse refuses a list that may have guests in it.
+        ...(session && { guests: false }),
+        // Without the parameter the server returns both.
+        ...(!deactivated && { deactivated: false }),
+        ...(from !== null && { from }),
+      });
+    }).pipe(
+      map((page) => ({
+        items: page.users.map(toSummary),
+        next: nextPage(page),
+      })),
+    );
   }
 
   user(accountId: string, userId: string): Observable<AdminUser> {

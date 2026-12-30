@@ -30,6 +30,7 @@ const CONSOLE_METHODS = ['trace', 'debug', 'log', 'info', 'warn', 'error'];
 
 describe('createAdminSession', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -109,6 +110,37 @@ describe('createAdminSession', () => {
       );
     },
   );
+
+  it('renews without a revocation endpoint in the grant, and then revokes nowhere', async () => {
+    const network = stubAdminNetwork();
+    const session = createAdminSession(
+      grantFor(ME, { revocationEndpoint: undefined }),
+    );
+
+    expect(await session.client.http.refreshOAuthTokens()).toBe(true);
+    network.addresses.length = 0;
+    session.close();
+    await new Promise((done) => setTimeout(done));
+
+    expect(network.addresses).toEqual([]);
+  });
+
+  it('sends the request after 30 s when the metadata for renewing never comes', async () => {
+    vi.useFakeTimers();
+    const network = stubAdminNetwork();
+    network.metadataStalls = true;
+    const { client } = createAdminSession(
+      grantFor(ME, { expiresAt: Date.now() + 100 }),
+    );
+    const answered = read(client);
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(network.asked).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(network.asked).toHaveLength(1);
+    await expect(answered).resolves.toEqual({});
+  });
 
   it('writes no user ID or token to the console, whatever goes wrong', async () => {
     const logged = CONSOLE_METHODS.map((method) =>

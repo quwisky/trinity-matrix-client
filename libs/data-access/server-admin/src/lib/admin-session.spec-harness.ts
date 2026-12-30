@@ -35,7 +35,9 @@ export function grantFor(
 }
 
 /** How the fake homeserver answers one request. */
-export type Answer = () => Response | Promise<Response>;
+export type Answer = (
+  signal?: AbortSignal | null,
+) => Response | Promise<Response>;
 
 /**
  * Replaces `fetch` with a sign-in service that renews to `at-2`, `at-3`…, and a homeserver that
@@ -45,7 +47,11 @@ export function stubAdminNetwork(...answers: Answer[]) {
   const remaining = [...answers];
   const network = {
     metadata: METADATA as Record<string, unknown>,
+    /** Metadata that never comes, until the request is aborted. */
+    metadataStalls: false,
     renewal: 'accepted' as 'accepted' | 'refused' | 'unavailable' | 'down',
+    /** Holds back the answer of a renewal the service has already done. */
+    renewalHeld: undefined as Promise<void> | undefined,
     revocation: 'accepted' as 'accepted' | 'down',
     /** Method, address without its query, and access token of each homeserver request. */
     asked: [] as string[],
@@ -63,7 +69,9 @@ export function stubAdminNetwork(...answers: Answer[]) {
       const form = new URLSearchParams(String(init.body ?? ''));
       network.addresses.push(url.origin + url.pathname);
       if (url.pathname === '/_matrix/client/v1/auth_metadata') {
-        return Response.json(network.metadata);
+        return network.metadataStalls
+          ? neverAnswer(init.signal)
+          : Response.json(network.metadata);
       }
       if (url.pathname.endsWith('/oauth2/token')) {
         network.renewed.push(form.get('refresh_token') ?? '');
@@ -75,12 +83,14 @@ export function stubAdminNetwork(...answers: Answer[]) {
           return Response.json({ error: 'invalid_grant' }, { status: 400 });
         }
         issued += 1;
-        return Response.json({
+        const tokens = {
           token_type: 'Bearer',
           access_token: `at-${issued}`,
           refresh_token: `rt-${issued}`,
           expires_in: 300,
-        });
+        };
+        await network.renewalHeld;
+        return Response.json(tokens);
       }
       if (url.pathname.endsWith('/oauth2/revoke')) {
         network.revoked.push(form.get('token') ?? '');
@@ -94,10 +104,19 @@ export function stubAdminNetwork(...answers: Answer[]) {
         `${init.method ?? 'GET'} ${url.pathname} ${token?.replace('Bearer ', '')}`,
       );
       const answer = remaining.length > 1 ? remaining.shift() : remaining[0];
-      return answer ? answer() : Response.json({});
+      return answer ? answer(init.signal) : Response.json({});
     }),
   );
   return network;
+}
+
+/** Like `fetch`, fails once `signal` aborts. */
+export function neverAnswer(signal?: AbortSignal | null): Promise<never> {
+  return new Promise((_, reject) =>
+    signal?.addEventListener('abort', () =>
+      reject(new DOMException('The operation was aborted.', 'AbortError')),
+    ),
+  );
 }
 
 /** How a sign-in service refuses a token: without the `errcode` the SDK looks for. */

@@ -147,6 +147,41 @@ describe('ServerAdminSessionsService', () => {
     expect(ended).toEqual([]);
   });
 
+  it.each([
+    ['ends', (sessions: ServerAdminSessionsService) => sessions.end(ME)],
+    [
+      'is replaced',
+      (sessions: ServerAdminSessionsService) =>
+        sessions.begin(
+          grantFor(ME, { accessToken: 'new-at', refreshToken: 'new-rt' }),
+        ),
+    ],
+  ])(
+    'revokes tokens that a renewal brings after the access %s',
+    async (_how, close) => {
+      let release!: () => void;
+      network.renewalHeld = new Promise((done) => (release = done));
+      const { sessions } = setup();
+      sessions.begin(grantFor(ME));
+      const renewed = sessions.sessionOf(ME)!.client.http.refreshOAuthTokens();
+      await vi.waitFor(() => expect(network.renewed).toEqual(['rt-1']));
+
+      close(sessions);
+      await vi.waitFor(() => expect(network.revoked).toHaveLength(2));
+      release();
+      await renewed;
+
+      await vi.waitFor(() =>
+        expect([...network.revoked].sort()).toEqual([
+          'at-1',
+          'at-2',
+          'rt-1',
+          'rt-2',
+        ]),
+      );
+    },
+  );
+
   it('ends every access when server administration is turned off', () => {
     const { sessions, ended, serverAdmin } = setup();
     sessions.begin(grantFor(ME));

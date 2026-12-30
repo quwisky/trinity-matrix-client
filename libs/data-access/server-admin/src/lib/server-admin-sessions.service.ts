@@ -12,7 +12,11 @@ import { HttpApiEvent, type MatrixClient } from 'matrix-js-sdk';
 import { Observable, Subject } from 'rxjs';
 import type { AdminGrant } from '@trinity/util/matrix';
 import { ACCOUNT_RESTORE } from './account-restore.port';
-import { createAdminSession, type AdminSession } from './admin-session-client';
+import {
+  createAdminSession,
+  type AdminSession,
+  type HeldAdminSession,
+} from './admin-session-client';
 
 /** The separate admin access of each account that signed in for one, held in memory only. */
 @Injectable({ providedIn: 'root' })
@@ -21,7 +25,7 @@ export class ServerAdminSessionsService {
   private readonly flags = inject(FeatureFlagsService);
   private readonly restore = inject(ACCOUNT_RESTORE);
 
-  private readonly sessions = signal<ReadonlyMap<string, AdminSession>>(
+  private readonly sessions = signal<ReadonlyMap<string, HeldAdminSession>>(
     new Map(),
   );
   private readonly _endedByServer = signal<ReadonlySet<string>>(new Set());
@@ -55,7 +59,7 @@ export class ServerAdminSessionsService {
     this._endedByServer.update(
       (ended) => new Set([...ended].filter((id) => id !== accountId)),
     );
-    if (replaced) revoke(replaced);
+    replaced?.close();
   }
 
   /** Forgets it at once and revokes it without waiting. */
@@ -65,7 +69,7 @@ export class ServerAdminSessionsService {
     this.sessions.update(
       (held) => new Map([...held].filter(([id]) => id !== accountId)),
     );
-    revoke(session);
+    session.close();
     this._ended.next(accountId);
   }
 
@@ -110,9 +114,4 @@ export class ServerAdminSessionsService {
         ['idle', 'cancelled', 'failed'].includes(phase))
     );
   }
-}
-
-/** Best effort: nobody has the tokens any more. */
-function revoke({ client }: AdminSession): void {
-  void client.http.revokeOAuthTokens().catch(() => undefined);
 }

@@ -64,20 +64,24 @@ export class ServerAdminRequests {
         return throwError(() => new ServerAdminError('not-signed-in'));
       }
       const request = adminRequest<T>(client, method, path, query, body);
-      return session
-        ? authorizedRequest(session, method, () => firstValueFrom(request))
-        : request;
-    }).pipe(
-      catchError((error: unknown) => {
-        const failure = throwError(() => error);
-        // The account may have lost its admin rights.
-        return error instanceof HTTPError && error.httpStatus === 403
-          ? concat(
-              this.access.refresh(accountId).pipe(ignoreElements()),
-              failure,
-            )
-          : failure;
-      }),
-    );
+      return (
+        session
+          ? authorizedRequest(session, method, () => firstValueFrom(request))
+          : request
+      ).pipe(
+        catchError((error: unknown) => {
+          const failure = throwError(() => error);
+          // The account may have lost its admin rights. An ended access says nothing about now.
+          return error instanceof HTTPError &&
+            error.httpStatus === 403 &&
+            untracked(() => this.sessions.clientFor(accountId)) === client
+            ? concat(
+                this.access.refresh(accountId).pipe(ignoreElements()),
+                failure,
+              )
+            : failure;
+        }),
+      );
+    });
   }
 }

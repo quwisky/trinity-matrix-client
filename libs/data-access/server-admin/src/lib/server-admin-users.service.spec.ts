@@ -1,3 +1,4 @@
+import { effect, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ConnectionError, MatrixError, createClient } from 'matrix-js-sdk';
@@ -214,6 +215,33 @@ describe('ServerAdminUsersService', () => {
       locked: true,
       guests: false,
     });
+  });
+
+  it('decides on the guests when the list is asked for, and only then', () => {
+    const session = signal<object | null>(null);
+    const get = vi.fn((..._request: unknown[]) => of({ users: [] }));
+    TestBed.configureTestingModule({
+      providers: [
+        MockProvider(ServerAdminRequests, { get } as never),
+        MockProvider(ServerAdminSessionsService, {
+          sessionOf: () => session() as never,
+        }),
+      ],
+    });
+    const list = TestBed.inject(ServerAdminUsersService).users(ME, {
+      search: '',
+      deactivated: true,
+      from: null,
+    });
+    session.set({});
+    TestBed.runInInjectionContext(() => effect(() => void list.subscribe()));
+    TestBed.tick();
+    expect(get.mock.lastCall?.[2]).toHaveProperty('guests', false);
+
+    session.set(null);
+    TestBed.tick();
+
+    expect(get).toHaveBeenCalledOnce();
   });
 
   it('lists devices, newest first and never-seen last', async () => {

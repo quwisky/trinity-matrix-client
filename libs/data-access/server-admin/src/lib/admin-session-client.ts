@@ -10,12 +10,19 @@ import {
 import type { Logger } from 'matrix-js-sdk/lib/logger';
 import { Observable, defer } from 'rxjs';
 import { type AdminGrant, isSameUrl } from '@trinity/util/matrix';
+import { READ_TIMEOUT_MS } from './admin-request';
 import { ServerAdminError } from './server-admin-error';
 
 export interface AdminSession {
   readonly client: MatrixClient;
   /** Ends in `/`; MAS's admin interface is below it. */
   readonly signInServiceUrl: string;
+}
+
+/** What whoever holds the access gets; others only use it. */
+export interface HeldAdminSession extends AdminSession {
+  /** Revokes its tokens, also those a renewal still under way brings. Waits for nothing. */
+  close(): void;
 }
 
 const AUTH_METADATA_PATH = '/_matrix/client/v1/auth_metadata';
@@ -33,13 +40,27 @@ const SILENT_LOGGER: Logger = {
 };
 
 /** The client is never started, so it only sends requests and renews its token, in memory. */
-export function createAdminSession(grant: AdminGrant): AdminSession {
+export function createAdminSession(grant: AdminGrant): HeldAdminSession {
+  let isClosed = false;
+  const revoke = (): void => {
+    if (!grant.revocationEndpoint) return;
+    // Best effort: nobody has the tokens any more.
+    void client.http.revokeOAuthTokens().catch(ignore);
+  };
   const client: MatrixClient = createClient({
     baseUrl: grant.homeserverUrl,
     accessToken: grant.accessToken,
     refreshToken: grant.refreshToken,
     oauthClientId: grant.clientId,
-    onTokenRefresh: ignore,
+    // Limits the metadata request, which has no limit of its own: a renewal waits for it, and
+    // every other request for the renewal.
+    localTimeoutMs: READ_TIMEOUT_MS,
+    onTokenRefresh: ({ accessToken, refreshToken }) => {
+      if (!isClosed) return;
+      // The SDK takes the new pair over only after this, and `revoke` sends the client's.
+      Object.assign(client.http.opts, { accessToken, refreshToken });
+      revoke();
+    },
     // Without its refresh token the SDK doesn't try again, and neither does `renew`.
     fetchFn: pinnedFetch(grant, () => {
       client.http.opts.refreshToken = undefined;
@@ -57,6 +78,10 @@ export function createAdminSession(grant: AdminGrant): AdminSession {
     client,
     // The token endpoint is `oauth2/token` below the service's own address.
     signInServiceUrl: new URL('..', grant.tokenEndpoint).href,
+    close: () => {
+      isClosed = true;
+      revoke();
+    },
   };
 }
 
@@ -98,8 +123,8 @@ function namesGrantingService(metadata: unknown, grant: AdminGrant): boolean {
   return (
     named['issuer'] === grant.issuer &&
     isSameUrl(named['token_endpoint'], grant.tokenEndpoint) &&
-    grant.revocationEndpoint !== undefined &&
-    isSameUrl(named['revocation_endpoint'], grant.revocationEndpoint)
+    (grant.revocationEndpoint === undefined ||
+      isSameUrl(named['revocation_endpoint'], grant.revocationEndpoint))
   );
 }
 
