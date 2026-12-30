@@ -70,7 +70,10 @@ export class UserRoomsStore {
     name: "user's name",
     fallbackKey: 'serverAdmin.user.loadFailed',
   });
-  /** Null until the first page is there or has failed: the title follows this, and focus the title. */
+  /**
+   * Null until the rooms of the first page are described or that has failed, and also when the IDs
+   * themselves can't be read: the title follows this, and focus the title.
+   */
   private readonly roomIds = signal<readonly string[] | 'not-found' | null>(
     null,
   );
