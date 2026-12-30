@@ -57,7 +57,7 @@
     },
     "deactivate": {
       "title": "Deaktiválod {name} fiókját?",
-      "message": "Ezzel kijelentkezteted, eltávolítod minden szobából, és ez a Trinityben nem vonható vissza. A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
+      "message": "Ezzel kijelentkezteted, eltávolítod minden szobából, és ez a Trinityben nem vonható vissza. Ha az üzeneteit is el szeretnéd távolítani, azt végezd el előbb, és várd meg, amíg befejeződik: egyes kiszolgálók utána már nem tudják megtenni. A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
       "confirm": "Deaktiválás"
     },
     "roomId": "A szoba azonosítója: {roomId}",
@@ -215,6 +215,7 @@
     "notFound": "Ez a felhasználó nincs a kiszolgálón.",
     "tryAgain": "Próbáld újra",
     "remove": {
+      "row": "Üzenetek és fájlok eltávolítása",
       "messages": "Üzenetek",
       "messagesHint": "Minden szobában, amelynek tagja vagy tagja volt, szobánként legfeljebb a 10 000 legújabb. A neve és a képe is eltűnik ezekből a szobákból. A reakciók megmaradnak, ahogy a titkosítatlan szobákban a matricák és a szavazások is.",
       "files": "Fájlok",
@@ -223,7 +224,21 @@
       "typeId": "A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
       "mismatch": "Nem egyezik a felhasználói azonosítójával.",
       "nothing": "Válaszd az üzeneteket, a fájlokat vagy mindkettőt.",
-      "cancel": "Mégse"
+      "cancel": "Mégse",
+      "messagesRunning": "Az üzenetei eltávolítása folyamatban van. Ez eltarthat egy ideig, és akkor is folytatódik, ha elhagyod ezt az oldalt.",
+      "messagesDone": "Az üzenetei eltávolítása megtörtént.",
+      "messagesLeft": "{count, plural, one {# üzenetet} other {# üzenetet}} nem sikerült eltávolítani. Egyes kiszolgálók nem tudják eltávolítani az üzeneteket azokból a szobákból, amelyekből az illető kilépett.",
+      "messagesFailed": "Nem sikerült eltávolítani az üzeneteit. Lehet, hogy néhány már eltűnt.",
+      "messagesUnknown": "A kiszolgáló már nem ad hírt az üzenetei eltávolításáról, ezért nem biztos, hogy mind eltűnt.",
+      "messagesUncertain": "Nem biztos, hogy az üzenetei eltávolítása elindult, mert a kiszolgálód nem adott egyértelmű választ. Néhány perc múlva nyisd meg újra ezt az oldalt, és nézd meg.",
+      "noRooms": "A kiszolgálód egyetlen szobáját sem ismeri, ezért egy üzenet sem lett eltávolítva.",
+      "unsupported": "Ez a kiszolgáló nem tudja eltávolítani egy felhasználó üzeneteit. Semmi sem lett eltávolítva.",
+      "failed": "Nem sikerült eltávolítani az üzeneteit. Semmi sem lett eltávolítva.",
+      "filesRunning": "A fájljai törlése folyamatban van. Tartsd nyitva a Trinityt, amíg be nem fejeződik.",
+      "filesDone": "A fájljai törlése megtörtént.",
+      "filesLeft": "{count, plural, one {# fájlt} other {# fájlt}} nem sikerült törölni.",
+      "filesFailed": "Lehet, hogy néhány fájlja nem lett törölve. Válaszd újra az „Üzenetek és fájlok eltávolítása” lehetőséget, hogy lásd, mennyi maradt.",
+      "filesUnsupported": "Ez a kiszolgáló nem tudja törölni egy felhasználó fájljait."
     }
   },
   "rooms": {

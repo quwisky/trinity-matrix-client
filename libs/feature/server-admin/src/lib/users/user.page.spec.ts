@@ -12,6 +12,7 @@ import {
   ServerAdminAccessService,
   ServerAdminError,
   ServerAdminRoomsService,
+  ServerAdminUserContentService,
   ServerAdminUsersService,
   type AdminDevice,
   type AdminUser,
@@ -163,6 +164,10 @@ async function openUser(
         joinedRooms: loadRooms,
         ...commands,
       }),
+      MockProvider(ServerAdminUserContentService, {
+        runningMessageRemoval: () => of(null),
+        fileCount: () => of(0),
+      }),
       MockProvider(ServerAdminRoomsService, {
         members: () => of([DEALS, BOB]),
         room: () => NEVER,
@@ -216,6 +221,8 @@ const resetRow = () => screen.getByRole('button', { name: 'Reset password' });
 const roomsRow = () => screen.queryByRole('button', { name: /^Rooms/ });
 const deactivateRow = () =>
   screen.getByRole('button', { name: 'Deactivate account' });
+const removeRow = () =>
+  screen.getByRole('button', { name: 'Remove messages and files' });
 const NOT_REFRESHED =
   "The change was made, but this page couldn't be refreshed.";
 const uncertain = (change: string) =>
@@ -231,14 +238,17 @@ async function askEverything(
   }
   await page.choose(deactivateRow());
   await page.choose(resetRow());
-  const [, dialog] = page.openDialog.mock.calls[0] as [
+  page.password$.complete();
+  await page.settle();
+  await page.choose(removeRow());
+  const dialogs = page.openDialog.mock.calls as unknown as readonly [
     unknown,
     { inputs: { question: { message: string } } },
-  ];
+  ][];
   return [
     ...page.confirm$.mock.calls.map(([{ message }]) => message ?? ''),
     page.prompt$.mock.calls[0][0].message ?? '',
-    dialog.inputs.question.message,
+    ...dialogs.map(([, { inputs }]) => inputs.question.message),
   ];
 }
 
@@ -334,7 +344,7 @@ describe('UserPage', () => {
     });
   });
 
-  describe('has nothing to act with', () => {
+  describe('has little to act with', () => {
     it("on the acting account's own page", async () => {
       await openUser({ userId: ME });
 
@@ -351,7 +361,7 @@ describe('UserPage', () => {
 
       expect(page.badges()).toEqual(['Deactivated']);
       expect(screen.queryByRole('switch')).toBeNull();
-      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getAllByRole('button')).toEqual([removeRow()]);
     });
   });
 
@@ -789,16 +799,16 @@ describe('UserPage', () => {
 
       expect(page.prompt$.mock.calls[0][0]).toMatchObject({
         header: 'Deactivate Crypto Deals?',
-        message: `This signs them out, removes them from all rooms, and can't be undone in Trinity. To go on, type their user ID: ${DEALS}`,
+        message: `This signs them out, removes them from all rooms, and can't be undone in Trinity. To remove their messages too, do that first and let it finish: some servers can't do it afterwards. To go on, type their user ID: ${DEALS}`,
         inputLabel: 'User ID',
         variant: 'danger',
       });
       expect(page.deactivate).toHaveBeenCalledExactlyOnceWith(ME, DEALS);
       expect(page.badges()).toEqual(['Deactivated']);
-      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getAllByRole('button')).toEqual([removeRow()]);
     });
 
-    it('offers nothing more when the user cannot be loaded again', async () => {
+    it('offers only to remove what they posted when the user cannot be loaded again', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const page = await openUser();
       page.loadUser.mockReturnValue(failing(new Error('x')));
@@ -809,7 +819,7 @@ describe('UserPage', () => {
       expect(page.itemTitle()).toBe('Crypto Deals');
       expect(page.badges()).toEqual(['Deactivated']);
       expect(screen.queryByRole('switch')).toBeNull();
-      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getAllByRole('button')).toEqual([removeRow()]);
       expect(devices()).toHaveLength(0);
     });
 
@@ -989,10 +999,14 @@ describe('UserPage', () => {
 
     const messages = await askEverything(page);
 
-    expect(messages).toHaveLength(6);
-    for (const message of messages) {
+    expect(messages).toHaveLength(7);
+    for (const message of messages.slice(0, -1)) {
       expect(message.split(DEALS)).toHaveLength(2);
     }
+    // The last dialog asks for the ID itself, so its message leaves it out.
+    expect(page.openDialog.mock.lastCall![1]).toMatchObject({
+      inputs: { user: { userId: DEALS } },
+    });
   });
 
   it('does not repeat the ID of a person without a name', async () => {
@@ -1019,7 +1033,7 @@ describe('UserPage', () => {
 
       const messages = await askEverything(page);
 
-      expect(messages).toHaveLength(6);
+      expect(messages).toHaveLength(7);
       for (const message of messages) expect(message).toContain(warning);
     });
   });

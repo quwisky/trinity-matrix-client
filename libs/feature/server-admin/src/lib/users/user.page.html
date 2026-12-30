@@ -68,6 +68,10 @@
               {{ message }}
             </p>
           }
+          <trn-server-admin-removal-status
+            [messages]="removal.messages()"
+            [files]="removal.files()"
+          />
 
           @if (canAct) {
             <div trnInsetGroup>
@@ -127,7 +131,7 @@
             (signOutAll)="signOutDevices()"
           />
 
-          @if (canAct) {
+          @if (removalTarget()) {
             <section
               class="flex flex-col gap-2"
               aria-labelledby="server-admin-user-account"
@@ -139,40 +143,62 @@
                 {{ t('user.account') }}
               </h2>
               <div trnInsetGroup>
-                <button
-                  trnBtn
-                  trnInsetRow
-                  variant="secondary"
-                  shape="row"
-                  [trnActionAllowed]="!action.busy()"
-                  [trnActionDisabledReason]="t('user.busy')"
-                  data-testid="server-admin-user-reset"
-                  (click)="resetPassword()"
-                >
-                  <trn-icon name="key-round" size="xl" />
-                  <span class="min-w-0 flex-1 text-start">{{
-                    t('user.resetPassword')
-                  }}</span>
-                  <ng-container [ngTemplateOutlet]="chevron" />
-                </button>
-                <trn-inset-divider />
+                @if (canAct) {
+                  <button
+                    trnBtn
+                    trnInsetRow
+                    variant="secondary"
+                    shape="row"
+                    [trnActionAllowed]="!action.busy()"
+                    [trnActionDisabledReason]="t('user.busy')"
+                    data-testid="server-admin-user-reset"
+                    (click)="resetPassword()"
+                  >
+                    <trn-icon name="key-round" size="xl" />
+                    <span class="min-w-0 flex-1 text-start">{{
+                      t('user.resetPassword')
+                    }}</span>
+                    <ng-container [ngTemplateOutlet]="chevron" />
+                  </button>
+                  <trn-inset-divider />
+                }
                 <button
                   trnBtn
                   trnInsetRow
                   variant="danger"
                   presentation="ghost"
                   shape="row"
-                  [trnActionAllowed]="!action.busy()"
+                  [trnActionAllowed]="!action.busy() && !removal.isRunning()"
                   [trnActionDisabledReason]="t('user.busy')"
-                  data-testid="server-admin-user-deactivate"
-                  (click)="deactivate()"
+                  data-testid="server-admin-user-remove"
+                  (click)="removeContent()"
                 >
-                  <trn-icon name="user-x" size="xl" />
+                  <trn-icon name="trash-2" size="xl" />
                   <span class="min-w-0 flex-1 text-start">{{
-                    t('user.deactivateAccount')
+                    t('user.remove.row')
                   }}</span>
                   <ng-container [ngTemplateOutlet]="chevron" />
                 </button>
+                @if (canAct) {
+                  <trn-inset-divider />
+                  <button
+                    trnBtn
+                    trnInsetRow
+                    variant="danger"
+                    presentation="ghost"
+                    shape="row"
+                    [trnActionAllowed]="!action.busy()"
+                    [trnActionDisabledReason]="t('user.busy')"
+                    data-testid="server-admin-user-deactivate"
+                    (click)="deactivate()"
+                  >
+                    <trn-icon name="user-x" size="xl" />
+                    <span class="min-w-0 flex-1 text-start">{{
+                      t('user.deactivateAccount')
+                    }}</span>
+                    <ng-container [ngTemplateOutlet]="chevron" />
+                  </button>
+                }
               </div>
             </section>
           }

@@ -57,7 +57,7 @@
     },
     "deactivate": {
       "title": "Deactivate {name}?",
-      "message": "This signs them out, removes them from all rooms, and can't be undone in Trinity. To go on, type their user ID: {userId}",
+      "message": "This signs them out, removes them from all rooms, and can't be undone in Trinity. To remove their messages too, do that first and let it finish: some servers can't do it afterwards. To go on, type their user ID: {userId}",
       "confirm": "Deactivate"
     },
     "roomId": "The room's ID: {roomId}",
@@ -215,6 +215,7 @@
     "notFound": "This user isn't on the server.",
     "tryAgain": "Try again",
     "remove": {
+      "row": "Remove messages and files",
       "messages": "Messages",
       "messagesHint": "In every room they are or were in, up to their newest 10,000 in each. Their name and picture go from those rooms too. Reactions stay, and so do stickers and polls in unencrypted rooms.",
       "files": "Files",
@@ -223,7 +224,21 @@
       "typeId": "To go on, type their user ID: {userId}",
       "mismatch": "That doesn't match their user ID.",
       "nothing": "Choose messages, files or both.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "messagesRunning": "Removing their messages. This can take a while and carries on if you leave this page.",
+      "messagesDone": "Their messages were removed.",
+      "messagesLeft": "{count, plural, one {# message} other {# messages}} couldn't be removed. Some servers can't remove messages from rooms the person has left.",
+      "messagesFailed": "Couldn't remove their messages. Some may be gone already.",
+      "messagesUnknown": "The server is no longer reporting on the removal of their messages, so it isn't certain whether all are gone.",
+      "messagesUncertain": "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes to check.",
+      "noRooms": "Your server knows no rooms of theirs, so no messages were removed.",
+      "unsupported": "This server can't remove a person's messages. Nothing was removed.",
+      "failed": "Couldn't remove their messages. Nothing was removed.",
+      "filesRunning": "Deleting their files. Keep Trinity open until this is done.",
+      "filesDone": "Their files were deleted.",
+      "filesLeft": "{count, plural, one {# file} other {# files}} couldn't be deleted.",
+      "filesFailed": "Some of their files may not have been deleted. Choose “Remove messages and files” again to see how many are left.",
+      "filesUnsupported": "This server can't delete a person's files."
     }
   },
   "rooms": {
