@@ -199,7 +199,11 @@ describe('ServerAdminAccessService', () => {
       '/v2/users/%40me%3Ahs',
       undefined,
       undefined,
-      expect.objectContaining({ prefix: '/_synapse/admin' }),
+      expect.objectContaining({
+        prefix: '/_synapse/admin',
+        rawResponseBody: true,
+        headers: { Accept: 'application/json' },
+      }),
     );
     expect(other.http.authedRequest).not.toHaveBeenCalled();
   });

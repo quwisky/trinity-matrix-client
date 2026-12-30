@@ -25,7 +25,7 @@ export function adminRequest<T>(
   path: string,
   query?: QueryDict,
   body?: object,
-  options?: Pick<IRequestOpts, 'rawResponseBody'>,
+  options?: Pick<IRequestOpts, 'rawResponseBody' | 'headers'>,
 ): Observable<T> {
   return defer(() =>
     client.http.authedRequest<T>(method, path, query, body, {

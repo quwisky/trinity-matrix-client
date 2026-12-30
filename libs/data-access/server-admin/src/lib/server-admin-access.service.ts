@@ -170,7 +170,7 @@ export class ServerAdminAccessService {
       undefined,
       undefined,
       // Parsed by the SDK, a web page and a server error with a broken body fail alike.
-      { rawResponseBody: true },
+      { rawResponseBody: true, headers: { Accept: 'application/json' } },
     ).pipe(
       switchMap((body) => body.text()),
       map((body) => (userIdIn(body) === accountId ? 'admin' : 'unavailable')),
