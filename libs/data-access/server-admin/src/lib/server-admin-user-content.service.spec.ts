@@ -129,31 +129,71 @@ describe('ServerAdminUserContentService', () => {
     });
   });
 
-  it.each(['scheduled', 'active'])('finds a %s removal', async (status) => {
-    const { content, get } = setup({
-      scheduled_tasks: [
-        { id: 'old', status: 'complete' },
-        { id: 'now', status },
-      ],
+  describe('finding the latest removal', () => {
+    const ended = (timestamp_ms: number, failed_redactions = {}) => ({
+      id: `t${timestamp_ms}`,
+      status: 'complete',
+      timestamp_ms,
+      result: { failed_redactions },
     });
+    const find = async (tasks: readonly unknown[]) => {
+      const { content, get } = setup({ scheduled_tasks: tasks });
+      const removal = await firstValueFrom(
+        content.latestMessageRemoval(ME, DEALS),
+      );
+      return { removal, get };
+    };
 
-    expect(await firstValueFrom(content.runningMessageRemoval(ME, DEALS))).toBe(
-      'now',
+    it.each(['scheduled', 'active'])(
+      'prefers a %s one to one that ended',
+      async (status) => {
+        const { removal, get } = await find([
+          ended(9_000),
+          { id: 'now', status, timestamp_ms: 2_000 },
+        ]);
+
+        expect(removal).toEqual({ kind: 'running', id: 'now' });
+        expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/scheduled_tasks', {
+          resource_id: DEALS,
+          action_name: 'redact_all_events',
+        });
+      },
     );
-    expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/scheduled_tasks', {
-      resource_id: DEALS,
-      action_name: 'redact_all_events',
-    });
-  });
 
-  it('finds no removal once it has ended', async () => {
-    const { content } = setup({
-      scheduled_tasks: [{ id: 'old', status: 'complete' }],
+    it('answers when and how the last one ended, whatever the order', async () => {
+      const { removal } = await find([
+        ended(1_000),
+        ended(3_000, { $a: 'why', $b: 'why' }),
+        ended(2_000),
+      ]);
+
+      expect(removal).toEqual({
+        kind: 'ended',
+        endedAt: 3_000,
+        result: { kind: 'done', notRemoved: 2 },
+      });
     });
 
-    expect(
-      await firstValueFrom(content.runningMessageRemoval(ME, DEALS)),
-    ).toBeNull();
+    it.each(['failed', 'cancelled'])('knows a %s one', async (status) => {
+      const { removal } = await find([
+        { id: 'old', status, timestamp_ms: 1_000, result: null },
+      ]);
+
+      expect(removal).toEqual({
+        kind: 'ended',
+        endedAt: 1_000,
+        result: { kind: 'failed' },
+      });
+    });
+
+    it.each([
+      ['an empty list', []],
+      ['one without a time', [{ id: 'old', status: 'complete' }]],
+      ['one in a state it does not know', [{ ...ended(1_000), status: 'new' }]],
+      ['a running one without an ID', [{ status: 'active' }]],
+    ])('finds nothing in %s', async (_case, tasks) => {
+      expect((await find(tasks)).removal).toBeNull();
+    });
   });
 
   describe('following a removal', () => {

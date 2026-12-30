@@ -248,7 +248,7 @@ test.describe("Remove a person's messages and files", () => {
     expect(await fileCount(request, adminApi, person.api)).toBe(1);
   });
 
-  test('removes only the messages, also from a room the person has left if the server can', async ({
+  test('removes only the messages, also from a room the person has left if the server can, and tells it again on return', async ({
     page,
     request,
   }) => {
@@ -274,6 +274,13 @@ test.describe("Remove a person's messages and files", () => {
       await expectMessagesKept(request, room);
     }
     expect(await fileCount(request, adminApi, person.api)).toBe(1);
+
+    await page.reload();
+    await expect(status(page)).toContainText('Last removal: ');
+    await expect(status(page)).toContainText(
+      session.kind === 'synapse' ? MESSAGES_REMOVED : MESSAGES_LEFT,
+    );
+    await expect(messagesProblem(page)).toHaveCount(0);
   });
 
   test('removes the messages of a suspended person, if need be after locking them instead', async ({

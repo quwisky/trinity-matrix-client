@@ -18,6 +18,9 @@
         @case ('done') {
           <p class="m-0">{{ t('messagesDone') }}</p>
         }
+        @case ('ended') {
+          <p class="m-0">{{ endedText() }}</p>
+        }
         @case ('no-rooms') {
           <p class="m-0">{{ t('noRooms') }}</p>
         }

@@ -6,6 +6,7 @@ import {
   ServerAdminUsersService,
   type AdminDevice,
   type AdminUser,
+  type KnownRemoval,
 } from '@trinity/data-access/server-admin';
 import {
   decodeUserSegment,
@@ -56,8 +57,8 @@ interface ShownUser {
   readonly devices: readonly AdminDevice[] | null;
   /** How many rooms they are in; null when that could not be read. */
   readonly rooms: number | null;
-  /** The ID of a removal of their messages that is under way. */
-  readonly removalId: string | null;
+  /** The latest removal of their messages; null when the server knows none or doesn't say. */
+  readonly removal: KnownRemoval | null;
 }
 
 /** The user the address names. Provided by UserPage. */
@@ -89,7 +90,7 @@ export class UserState {
             .pipe(map(({ length }) => length)),
           "count a user's rooms",
         ),
-        removalId: this.findRemoval(accountId, userId),
+        removal: this.findRemoval(accountId, userId),
       }),
     name: 'server user',
     fallbackKey: 'serverAdmin.user.loadFailed',
@@ -111,9 +112,9 @@ export class UserState {
   private findRemoval(
     accountId: string,
     userId: string,
-  ): Observable<string | null> {
+  ): Observable<KnownRemoval | null> {
     if (userId === accountId) return of(null);
-    return this.content.runningMessageRemoval(accountId, userId).pipe(
+    return this.content.latestMessageRemoval(accountId, userId).pipe(
       catchError((error: unknown) => {
         if (!isUnsupported(error)) {
           reportMatrixRequestFailure('look for a removal of messages', error);

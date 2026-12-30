@@ -24,9 +24,22 @@ export type MessageRemoval =
   /** The server no longer knows this removal. */
   | { readonly kind: 'unknown' };
 
+/** A removal of a user's messages in the server's own list, which forgets old ones. */
+export type KnownRemoval =
+  | { readonly kind: 'running'; readonly id: string }
+  | {
+      readonly kind: 'ended';
+      /** In milliseconds. */
+      readonly endedAt: number;
+      readonly result: MessageRemoval;
+    };
+
 interface RawTask {
   readonly id?: unknown;
   readonly status?: unknown;
+  /** When the status last changed. */
+  readonly timestamp_ms?: unknown;
+  readonly result?: Pick<RawRedaction, 'failed_redactions'> | null;
 }
 
 interface RawRedaction {
@@ -62,11 +75,11 @@ export class ServerAdminUserContentService {
     );
   }
 
-  /** The ID of a removal that is scheduled or under way. */
-  runningMessageRemoval(
+  /** The removal that is scheduled or under way, or else the last one that ended. */
+  latestMessageRemoval(
     accountId: string,
     userId: string,
-  ): Observable<string | null> {
+  ): Observable<KnownRemoval | null> {
     return this.requests
       .get<{ readonly scheduled_tasks: readonly RawTask[] }>(
         accountId,
@@ -78,7 +91,9 @@ export class ServerAdminUserContentService {
           const running = scheduled_tasks.find(
             ({ status }) => status === 'scheduled' || status === 'active',
           );
-          return typeof running?.id === 'string' ? running.id : null;
+          return typeof running?.id === 'string'
+            ? { kind: 'running', id: running.id }
+            : lastEnded(scheduled_tasks);
         }),
       );
   }
@@ -205,6 +220,18 @@ function afterDeleting(error: unknown): unknown {
   return error instanceof ServerAdminError
     ? new Error('Deleting files stopped part of the way.', { cause: error })
     : error;
+}
+
+function lastEnded(tasks: readonly RawTask[]): KnownRemoval | null {
+  let last: (KnownRemoval & { kind: 'ended' }) | null = null;
+  for (const { status, timestamp_ms: endedAt, result: details } of tasks) {
+    const result = toRemoval({ ...details, status });
+    if (result.kind === 'running' || typeof endedAt !== 'number') continue;
+    if (last === null || endedAt > last.endedAt) {
+      last = { kind: 'ended', endedAt, result };
+    }
+  }
+  return last;
 }
 
 function toRemoval({
