@@ -121,7 +121,7 @@ export class UserPage {
       this.suspension.run({
         ...target,
         suspended,
-        reload: (user) => this.state.reload(user && { user }),
+        reload: (change) => this.state.reload(change),
       });
     }
   }

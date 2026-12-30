@@ -38,7 +38,7 @@ export class RoomMembersStore {
   private readonly room = new AddressedItem<RoomAddress, AdminRoom>({
     address: this.address,
     read: ({ accountId, roomId }) => this.rooms.room(accountId, roomId),
-    operation: "load a room's name",
+    name: "room's name",
     fallbackKey: 'serverAdmin.room.loadFailed',
   });
   /** Null until the server answered. */

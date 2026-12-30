@@ -125,8 +125,6 @@
     "roomsNotListed": "A kiszolgálód nem listázza a szobákról szóló bejelentéseket."
   },
   "report": {
-    "said": "{reporter} ezt írta: „{reason}”",
-    "gaveNoReason": "{reporter} nem adott meg okot",
     "content": {
       "media": "Fénykép vagy fájl: {name}",
       "formatted": "A legtöbb alkalmazás így jeleníti meg",

@@ -175,7 +175,7 @@ export class ReportPage {
           }),
         ),
       done: () => this.nav.up(),
-      recheck: () => this.state.recheck(),
+      reload: () => this.state.recheck(),
       fallback: text('serverAdmin.report.dismissFailed'),
     });
   }

@@ -125,8 +125,6 @@
     "roomsNotListed": "Your server doesn't list reports about rooms."
   },
   "report": {
-    "said": "{reporter} said “{reason}”",
-    "gaveNoReason": "{reporter} gave no reason",
     "content": {
       "media": "Photo or file: {name}",
       "formatted": "How most apps show it",

@@ -64,6 +64,9 @@ const ROOM: AdminRoom = {
   blocked: false,
 };
 
+const refused = throwError(
+  () => new MatrixError({ errcode: 'M_UNKNOWN' }, 400),
+);
 const failing = (error: unknown): Observable<never> => throwError(() => error);
 
 async function openRoom(
@@ -222,6 +225,8 @@ const statusText = () =>
     .replace(/\s+/g, ' ');
 const UNCERTAIN =
   "It isn't certain whether the deletion started, because your server didn't answer clearly. Open this room again in a few minutes to check.";
+const UNCERTAIN_CHANGE =
+  "It isn't certain whether the change was made, because your server didn't answer clearly.";
 const UNKNOWN =
   'The server is no longer reporting on this deletion. Open this room again later to see whether it is gone.';
 
@@ -462,6 +467,44 @@ describe('RoomPage', () => {
       expect(blocked()).toBeChecked();
       expect(page.itemTitle()).toBe('Free coins 4 u');
     });
+
+    it.each([
+      ['shows what the server says by then', { ...ROOM, blocked: true }, true],
+      ['stays as it was when the server cannot be asked', null, false],
+    ])(
+      'is uncertain after a lost answer, and %s',
+      async (_case, room, isBlocked) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openRoom();
+        page.setBlocked.mockReturnValue(failing(new ConnectionError('x')));
+        page.loadRoom.mockReturnValue(
+          room === null ? failing(new ConnectionError('x')) : of(room),
+        );
+
+        await page.choose(blocked());
+
+        expect(alertText()).toBe(UNCERTAIN_CHANGE);
+        expect(blocked().getAttribute('aria-checked')).toBe(`${isBlocked}`);
+      },
+    );
+
+    it('shows a block accepted after the page was left and returned to', async () => {
+      const page = await openRoom();
+      const block$ = new Subject<void>();
+      page.setBlocked.mockReturnValueOnce(block$);
+      await page.choose(blocked());
+      await page.moveTo(LOUNGE);
+      await page.moveTo(COINS);
+      expect(blocked()).not.toBeChecked();
+
+      page.loadRoom.mockReturnValue(of({ ...ROOM, blocked: true }));
+      block$.next();
+      block$.complete();
+      await page.settle();
+
+      expect(blocked()).toBeChecked();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
   });
 
   describe('Delete room', () => {
@@ -587,7 +630,7 @@ describe('RoomPage', () => {
       await page.confirmDeletion();
       await page.report({ kind: 'failed' });
 
-      page.setBlocked.mockReturnValue(failing(new Error('x')));
+      page.setBlocked.mockReturnValue(refused);
       await page.choose(blocked());
       expect(alertText()).toBe("Couldn't change the block.");
 
@@ -1090,7 +1133,7 @@ describe('RoomPage', () => {
       await page.choose(blocked());
 
       await page.moveTo(LOUNGE);
-      response$.error(new Error('x'));
+      refused.subscribe(response$);
       await page.settle();
 
       expect(page.itemTitle()).toBe('Lounge');

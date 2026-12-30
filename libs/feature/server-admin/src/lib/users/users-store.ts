@@ -36,6 +36,17 @@ export class UsersStore {
   readonly failure = this.searched.failure;
   readonly isSettled = this.searched.isSettled;
 
+  /** Show the state the server has just given to `accountId`, when the user's row says otherwise. */
+  refresh(
+    accountId: string,
+    { userId, locked, deactivated }: AdminUserSummary,
+  ): void {
+    const row = this.list.items().find((user) => user.userId === userId);
+    if (row && (row.locked !== locked || row.deactivated !== deactivated)) {
+      this.update(accountId, userId, { locked, deactivated });
+    }
+  }
+
   /** Show what `accountId` changed about a user; one the filter now hides leaves the list. */
   update(
     accountId: string,

@@ -11,6 +11,7 @@ import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminAction } from './admin-action';
+import { LeftChanges, type AcceptedChange } from './left-changes';
 
 /** The server's own no, whose text may hold IDs. */
 const refusal = (errcode = 'M_UNKNOWN', status = 400) =>
@@ -44,8 +45,14 @@ function setup() {
     (_result: unknown): Observable<unknown> | void => undefined,
   );
   const afterLeaving = vi.fn((_result: unknown): string | null => null);
-  const recheck = vi.fn((): Observable<unknown> => of(null));
-  const changedAfterLeaving = vi.fn();
+  const change = vi.fn((result: unknown): AcceptedChange => ({
+    user: { displayName: String(result) },
+  }));
+  const reload = vi.fn((_change: AcceptedChange | null): Observable<unknown> =>
+    of(null),
+  );
+  const leftChange = vi.fn();
+  TestBed.inject(LeftChanges).made$.subscribe(leftChange);
   const withdrawn = vi.fn();
   const move = () => {
     address.set('13');
@@ -67,8 +74,8 @@ function setup() {
       request,
       done,
       afterLeaving,
-      recheck,
-      changedAfterLeaving,
+      change,
+      reload,
       fallback: "Couldn't do that.",
       reason,
     });
@@ -85,8 +92,9 @@ function setup() {
     request,
     done,
     afterLeaving,
-    recheck,
-    changedAfterLeaving,
+    change,
+    reload,
+    leftChange,
     run,
   };
 }
@@ -95,7 +103,16 @@ describe('AdminAction', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('asks, sends the answer, and is done once the request completes', () => {
-    const { action, answer$, response$, request, done, run } = setup();
+    const {
+      action,
+      answer$,
+      response$,
+      request,
+      done,
+      reload,
+      leftChange,
+      run,
+    } = setup();
 
     run();
     expect(action.busy()).toBe(true);
@@ -108,6 +125,10 @@ describe('AdminAction', () => {
     response$.next('answer');
     response$.complete();
     expect(done).toHaveBeenCalledExactlyOnceWith('answer');
+    expect(reload).toHaveBeenCalledExactlyOnceWith({
+      user: { displayName: 'answer' },
+    });
+    expect(leftChange).not.toHaveBeenCalled();
     expect(action.busy()).toBe(false);
     expect(action.error()).toBeNull();
   });
@@ -201,9 +222,9 @@ describe('AdminAction', () => {
         const warn = vi
           .spyOn(console, 'warn')
           .mockImplementation(() => undefined);
-        const { action, answer$, response$, recheck, done, run } = setup();
+        const { action, answer$, response$, reload, done, run } = setup();
         const reread$ = new Subject<unknown>();
-        recheck.mockReturnValue(reread$);
+        reload.mockReturnValue(reread$);
 
         run(() => 'The server refused.');
         answer$.next('yes');
@@ -215,6 +236,7 @@ describe('AdminAction', () => {
         reread$.complete();
         expect(action.busy()).toBe(false);
         expect(action.error()).toBe(UNCERTAIN);
+        expect(reload).toHaveBeenCalledExactlyOnceWith(null);
         expect(done).not.toHaveBeenCalled();
       },
     );
@@ -232,28 +254,47 @@ describe('AdminAction', () => {
         `About @deals:one.example: ${UNCERTAIN}`,
         { variant: 'danger', duration: 0 },
       );
-      expect(context.recheck).not.toHaveBeenCalled();
-      expect(context.changedAfterLeaving).toHaveBeenCalledExactlyOnceWith(
-        false,
-      );
+      expect(context.reload).not.toHaveBeenCalled();
+      expect(context.leftChange).toHaveBeenCalledExactlyOnceWith({
+        id: '@deals:one.example',
+        change: null,
+      });
+    });
+
+    it('tells no other page when it changes nothing about its subject', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { action, move, response$, reload, leftChange } = setup();
+      action.run({
+        operation: 'do something',
+        subject: '@deals:one.example',
+        confirm$: () => of(true),
+        request: () => response$,
+        reload,
+        fallback: "Couldn't do that.",
+      });
+
+      move();
+      response$.error(LOST[0][1]);
+
+      expect(leftChange).not.toHaveBeenCalled();
     });
 
     it('reads nothing again after a refusal', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      const { answer$, response$, recheck, run } = setup();
+      const { answer$, response$, reload, run } = setup();
       run();
       answer$.next('yes');
 
       response$.error(refusal());
 
-      expect(recheck).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
     });
   });
 
   it('stays busy while the page reloads what it shows', () => {
-    const { action, answer$, response$, done, run } = setup();
+    const { action, answer$, response$, reload, run } = setup();
     const reload$ = new Subject<unknown>();
-    done.mockReturnValue(reload$);
+    reload.mockReturnValue(reload$);
 
     run();
     answer$.next('yes');
@@ -291,7 +332,22 @@ describe('AdminAction', () => {
 
       expect(context.done).not.toHaveBeenCalled();
       expect(context.showToast).not.toHaveBeenCalled();
-      expect(context.changedAfterLeaving).toHaveBeenCalledExactlyOnceWith(true);
+      expect(context.reload).not.toHaveBeenCalled();
+    });
+
+    it('tells the page that shows the same by then what was accepted', () => {
+      const context = setup();
+      context.run(undefined, '@deals:one.example');
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.next('Bob');
+      context.response$.complete();
+
+      expect(context.leftChange).toHaveBeenCalledExactlyOnceWith({
+        id: '@deals:one.example',
+        change: { user: { displayName: 'Bob' } },
+      });
     });
 
     it('says what the action has to say of the answer', () => {
@@ -376,7 +432,7 @@ describe('AdminAction', () => {
     it('stops reloading what the page showed', () => {
       const context = setup();
       const reload$ = new Subject<unknown>();
-      context.done.mockReturnValue(reload$);
+      context.reload.mockReturnValue(reload$);
       context.run();
       context.answer$.next('yes');
       context.response$.complete();

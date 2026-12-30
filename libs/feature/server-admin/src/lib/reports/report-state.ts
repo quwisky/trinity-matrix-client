@@ -27,7 +27,7 @@ import {
 } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AddressedItem, type ItemView } from '../shared/addressed-item';
-import { LeftSuspensions } from '../shared/left-suspensions';
+import { LeftChanges, type AcceptedChange } from '../shared/left-changes';
 import {
   isNotFound,
   loadFailureReporter,
@@ -117,7 +117,7 @@ export class ReportState {
   >({
     address: this.address,
     read: (address) => this.read(address),
-    operation: 'load a server report',
+    name: 'server report',
     fallbackKey: 'serverAdmin.report.loadFailed',
   });
   readonly loading = this.item.loading;
@@ -142,10 +142,10 @@ export class ReportState {
   });
 
   constructor() {
-    inject(LeftSuspensions)
-      .finished$.pipe(
-        filter(({ userId }) => userId === this.personId),
-        mergeMap(({ userId, change }) => this.reloadUser(userId, change)),
+    inject(LeftChanges)
+      .made$.pipe(
+        filter(({ id }) => id === this.personId),
+        mergeMap(({ id, change }) => this.reloadUser(id, change)),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -157,7 +157,7 @@ export class ReportState {
 
   /** Read the report again after a change the server may not have accepted. Never fails. */
   recheck(): Observable<unknown> {
-    return this.item.reload('reload a server report', null);
+    return this.item.reload(null);
   }
 
   /**
@@ -167,12 +167,12 @@ export class ReportState {
    */
   reloadUser(
     personId: string,
-    change: Partial<AdminUser> | null,
+    change: AcceptedChange | null,
   ): Observable<unknown> {
     return this.readUser(personId, (error) => {
       reportMatrixRequestFailure('reload a reported account', error);
       if (change === null) return this.userFailure();
-      this.user.update((user) => user && { ...user, ...change });
+      this.user.update((user) => user && { ...user, ...change.user });
       return this.translate()('serverAdmin.reloadFailed');
     });
   }

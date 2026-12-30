@@ -67,8 +67,8 @@ export class UserActions {
         this.users
           .setLocked(accountId, user.userId, locked)
           .pipe(tap(() => this.store.update(accountId, user.userId, change))),
-      done: () => this.state.reload({ user: change }),
-      recheck: () => this.state.reload(null),
+      change: () => ({ user: change }),
+      reload: (change) => this.state.reload(change),
       fallback: text('serverAdmin.user.lockFailed'),
     });
   }
@@ -108,13 +108,12 @@ export class UserActions {
         this.users
           .resetPassword(accountId, user.userId, change)
           .pipe(map(() => change.signOutDevices)),
-      done: (signsOut) => {
+      done: () =>
         this.toast.show(text('serverAdmin.user.resetDone'), {
           variant: 'success',
-        });
-        return this.state.reload({ isSignedOut: () => signsOut });
-      },
-      recheck: () => this.state.reload(null),
+        }),
+      change: (signsOut) => ({ isSignedOut: () => signsOut }),
+      reload: (change) => this.state.reload(change),
       fallback: text('serverAdmin.user.resetFailed'),
       reason: (error) => {
         const { errcode } = describeMatrixRequestFailure(error).diagnostic;
@@ -150,8 +149,8 @@ export class UserActions {
         this.users
           .deactivate(accountId, user.userId)
           .pipe(tap(() => this.store.update(accountId, user.userId, change))),
-      done: () => this.state.reload({ user: change }),
-      recheck: () => this.state.reload(null),
+      change: () => ({ user: change }),
+      reload: (change) => this.state.reload(change),
       fallback: text('serverAdmin.user.deactivateFailed'),
     });
   }
@@ -169,11 +168,10 @@ export class UserActions {
         this.alert.confirm$({ ...question, closeWhen: left$ }),
       request: () =>
         this.users.signOutDevices(accountId, user.userId, deviceIds),
-      done: () =>
-        this.state.reload({
-          isSignedOut: ({ deviceId }) => deviceIds.includes(deviceId),
-        }),
-      recheck: () => this.state.reload(null),
+      change: () => ({
+        isSignedOut: ({ deviceId }) => deviceIds.includes(deviceId),
+      }),
+      reload: (change) => this.state.reload(change),
       fallback: this.translate()('serverAdmin.user.signOutFailed'),
     });
   }

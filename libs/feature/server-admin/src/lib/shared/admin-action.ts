@@ -14,11 +14,13 @@ import {
   Observable,
   Subject,
   catchError,
+  concat,
   finalize,
   last,
   switchMap,
   takeUntil,
 } from 'rxjs';
+import { LeftChanges, type AcceptedChange } from './left-changes';
 import { isRefusal } from './server-admin-failure';
 import { serverAdminTranslator } from './server-admin-translator';
 
@@ -35,25 +37,23 @@ interface AdminRun<T, R> {
   /** Runs to its end wherever the page has gone, so it must not touch what the page shows. */
   readonly request: (answer: T) => Observable<R>;
   /**
-   * Updates what the page shows, given the last value of `request`; busy until what it may
+   * Once the server accepted it, given the last value of `request`; busy until what it may
    * return has completed.
    */
-  readonly done: (result: R) => Observable<unknown> | void;
+  readonly done?: (result: R) => Observable<unknown> | void;
+  /** What the server has then accepted about `subject`, for `reload`. */
+  readonly change?: (result: R) => AcceptedChange;
+  /**
+   * Reads the item again, busy until then: after `done` with the `change`, or with null after a
+   * failure that is no refusal, when the server may have accepted it all the same. Without this,
+   * every failure is worded as one.
+   */
+  readonly reload?: (change: AcceptedChange | null) => Observable<unknown>;
   /**
    * What to say of the last value of `request` once the page was left. It must name the action,
    * and no ID; null says nothing.
    */
   readonly afterLeaving?: (result: R) => string | null;
-  /**
-   * Reads the item again, busy until then, when the request failed without a refusal: the server
-   * may have made the change. Without it, every failure is worded as one.
-   */
-  readonly recheck?: () => Observable<unknown>;
-  /**
-   * For another page about the same: the server made the change once this one was left, or may
-   * have when it isn't certain.
-   */
-  readonly changedAfterLeaving?: (isCertain: boolean) => void;
   /** Says that the action failed, for a page left meanwhile, so it must name the action, and no ID. */
   readonly fallback: string;
   /** Why, for a failure only this action has; null to use the shared text or `fallback`. */
@@ -67,15 +67,17 @@ interface Visit {
 }
 
 /**
- * Asks, runs once, then `done`. Ignores a second call until the first has settled.
+ * Asks, runs once, then `done` and `reload`. Ignores a second call until the first has settled.
  *
  * A run belongs to the address it started at, because the router keeps a page when only the item
  * in its address changes. Leaving that address, or ending the injection context this is built in,
  * withdraws the question. A request already sent still finishes, and shows only a failure or
- * what `afterLeaving` says, in a toast.
+ * what `afterLeaving` says, in a toast. The page that shows the same by then hears of the change
+ * through {@link LeftChanges}.
  */
 export class AdminAction {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly leftChanges = inject(LeftChanges);
   private readonly toast = inject(TrnToastService);
   private readonly translate = serverAdminTranslator();
   private readonly left = new Subject<void>();
@@ -112,11 +114,11 @@ export class AdminAction {
         ),
         switchMap((result) => {
           if (!this.isLeft(visit)) {
-            return (options.done(result) || EMPTY).pipe(takeUntil(this.left));
+            return this.finish(options, result).pipe(takeUntil(this.left));
           }
           const text = options.afterLeaving?.(result) ?? null;
           if (text !== null) this.showAfterLeaving(options.subject, text);
-          options.changedAfterLeaving?.(true);
+          this.tellOthers(options, options.change?.(result));
           return EMPTY;
         }),
         catchError((error: unknown) => this.fail(error, options, visit)),
@@ -129,23 +131,42 @@ export class AdminAction {
     return this.destroyRef.destroyed || this.visit() !== visit;
   }
 
+  private finish<T, R>(
+    { done, change, reload }: AdminRun<T, R>,
+    result: R,
+  ): Observable<unknown> {
+    const finished = done?.(result) || EMPTY;
+    return change && reload
+      ? concat(finished, reload(change(result)))
+      : finished;
+  }
+
+  private tellOthers<T, R>(
+    { subject }: AdminRun<T, R>,
+    change: AcceptedChange | null | undefined,
+  ): void {
+    if (subject !== null && change !== undefined) {
+      this.leftChanges.made$.next({ id: subject, change });
+    }
+  }
+
   private fail<T, R>(
     error: unknown,
     options: AdminRun<T, R>,
     visit: Visit,
   ): Observable<unknown> {
-    const { operation, subject, fallback, recheck } = options;
+    const { operation, subject, fallback, reload } = options;
     const text = this.translate();
     const handling = matrixRequestErrorHandling(operation, text, fallback);
     handling.reportError(error);
-    if (recheck && !isRefusal(error)) {
+    if (reload && !isRefusal(error)) {
       const uncertain = text('serverAdmin.uncertain');
       if (!this.isLeft(visit)) {
         visit.error.set(uncertain);
-        return recheck().pipe(takeUntil(this.left));
+        return reload(null).pipe(takeUntil(this.left));
       }
       this.showAfterLeaving(subject, uncertain);
-      options.changedAfterLeaving?.(false);
+      this.tellOthers(options, options.change && null);
       return EMPTY;
     }
     const reason = options.reason?.(error) ?? handling.formatError(error);

@@ -149,10 +149,9 @@ export class RoomPage {
         }),
       // The list of rooms does not show a block, so its row needs no update.
       request: () => this.rooms.setBlocked(accountId, roomId, blocked),
-      done: () => {
-        this.deletion.blockChanged();
-        return this.state.reload({ blocked });
-      },
+      done: () => this.deletion.blockChanged(),
+      change: () => ({ room: { blocked } }),
+      reload: (change) => this.state.reload(change),
       fallback: text('serverAdmin.room.blockFailed'),
     });
   }

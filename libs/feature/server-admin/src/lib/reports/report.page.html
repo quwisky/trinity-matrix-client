@@ -54,12 +54,12 @@
             <p class="m-0">
               {{
                 report.reason
-                  ? t('report.said', {
-                      reporter: report.reporterId,
-                      reason: report.reason,
-                    })
-                  : t('report.gaveNoReason', { reporter: report.reporterId })
+                  ? t('reports.reason', { reason: report.reason })
+                  : t('reports.noReason')
               }}
+            </p>
+            <p class="m-0 text-13 text-[color:var(--trinity-text-muted)]">
+              {{ t('reports.reportedBy', { reporter: report.reporterId }) }}
             </p>
             @if (whereAndWhen(report); as text) {
               <p class="m-0 text-13 text-[color:var(--trinity-text-muted)]">

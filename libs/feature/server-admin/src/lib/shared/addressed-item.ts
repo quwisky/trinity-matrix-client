@@ -12,12 +12,18 @@ import { reportMatrixRequestFailure } from '@trinity/util/matrix';
 import {
   EMPTY,
   Observable,
+  Subject,
   Subscription,
   catchError,
+  defer,
+  filter,
   map,
+  mergeMap,
   of,
+  takeUntil,
   tap,
 } from 'rxjs';
+import { LeftChanges, type AcceptedChange } from './left-changes';
 import { isNotFound, loadFailureReporter } from './server-admin-failure';
 import { serverAdminTranslator } from './server-admin-translator';
 
@@ -46,6 +52,8 @@ export class AddressedItem<A extends object, T extends object> {
     readonly view: ItemView<T>;
   } | null>(null);
   private request = Subscription.EMPTY;
+  /** Ends a reload under way, whose answer may be older than the next one's. */
+  private readonly newerRead$ = new Subject<void>();
 
   readonly loading = signal(false);
   readonly view = computed<ItemView<T>>(() => {
@@ -60,31 +68,45 @@ export class AddressedItem<A extends object, T extends object> {
       /** Must be a new object only for another item. */
       readonly address: Signal<A | null>;
       readonly read: (address: A) => Observable<T>;
-      /** Names the request in a diagnostic, so without any ID. */
-      readonly operation: string;
+      /** What it is, such as `server room`, for a diagnostic, so without any ID. */
+      readonly name: string;
       /** Says that the item could not load. */
       readonly fallbackKey: string;
+      /** For a user or a room, which an admin can change from this page or another. */
+      readonly changeable?: {
+        readonly idOf: (address: A) => string;
+        /** The item with what the server accepted about it. */
+        readonly apply: (shown: T, change: AcceptedChange) => T;
+      };
     },
   ) {
     effect(() => {
       options.address();
       untracked(() => this.load());
     });
+    inject(LeftChanges)
+      .made$.pipe(
+        filter(({ id }) => id === this.changeableId()),
+        mergeMap(({ change }) => this.readAnew(change)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
   }
 
   /** Keeps what is shown until the answer, so Try again keeps focus. */
   load(): void {
     this.request.unsubscribe();
+    this.newerRead$.next();
     const address = this.options.address();
     if (address === null) return;
-    const { operation, fallbackKey } = this.options;
+    const { name, fallbackKey } = this.options;
     this.loading.set(true);
     this.request = this.read(address)
       .pipe(
         catchError((error: unknown) =>
           of<ItemView<T>>({
             kind: 'failed',
-            text: this.reportFailure(error, operation, fallbackKey),
+            text: this.reportFailure(error, `load a ${name}`, fallbackKey),
           }),
         ),
         takeUntilDestroyed(this.destroyRef),
@@ -97,22 +119,23 @@ export class AddressedItem<A extends object, T extends object> {
 
   /**
    * Read the item again after a change the server accepted. Never fails: it keeps the item, with
-   * what `change` makes of it, and says so instead. A null `change` is for one the server may not
-   * have accepted: the item then stays as it is. `operation` names it in a diagnostic.
+   * that change, and says so instead. A null `change` is for one the server may not have
+   * accepted: the item then stays as it is. Completes early when a newer reading starts.
    */
-  reload(
-    operation: string,
-    change: ((shown: T) => T) | null,
-  ): Observable<unknown> {
+  reload(change: AcceptedChange | null): Observable<unknown> {
     const address = this.options.address();
     const shown = this.view();
     if (address === null || shown.kind !== 'loaded') return EMPTY;
-    return this.read(address).pipe(
+    return defer(() => {
+      this.newerRead$.next();
+      return this.read(address).pipe(takeUntil(this.newerRead$));
+    }).pipe(
       catchError((error: unknown) => {
-        reportMatrixRequestFailure(operation, error);
+        const { name, changeable } = this.options;
+        reportMatrixRequestFailure(`reload a ${name}`, error);
         if (change === null) return of(shown);
         return of<ItemView<T>>({
-          ...change(shown),
+          ...(changeable?.apply(shown, change) ?? shown),
           kind: 'loaded',
           outdated: this.translate()('serverAdmin.reloadFailed'),
         });
@@ -124,6 +147,21 @@ export class AddressedItem<A extends object, T extends object> {
         }
       }),
     );
+  }
+
+  private changeableId(): string | null {
+    const address = this.options.address();
+    const { changeable } = this.options;
+    return address && changeable ? changeable.idOf(address) : null;
+  }
+
+  /** Also when the item is still being read, because that answer may be from before the change. */
+  private readAnew(change: AcceptedChange | null): Observable<unknown> {
+    if (this.view().kind === 'loaded' && !this.loading()) {
+      return this.reload(change);
+    }
+    this.load();
+    return EMPTY;
   }
 
   private read(address: A): Observable<ItemView<T>> {

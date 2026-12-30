@@ -10,10 +10,12 @@ import {
   decodeUserSegment,
   reportMatrixRequestFailure,
 } from '@trinity/util/matrix';
-import { Observable, catchError, forkJoin, of } from 'rxjs';
+import { Observable, catchError, forkJoin, of, tap } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AddressedItem } from '../shared/addressed-item';
+import type { AcceptedChange } from '../shared/left-changes';
 import { isNotFound } from '../shared/server-admin-failure';
+import { UsersStore } from './users-store';
 
 /** Which user the address names, and the account they are read as. */
 interface UserAddress {
@@ -27,16 +29,11 @@ interface ShownUser {
   readonly devices: readonly AdminDevice[] | null;
 }
 
-/** What the server accepted about a user and their devices. */
-export interface UserChange {
-  readonly user?: Partial<AdminUser>;
-  readonly isSignedOut?: (device: AdminDevice) => boolean;
-}
-
 /** The user the address names. Provided by UserPage. */
 @Injectable()
 export class UserState {
   private readonly users = inject(ServerAdminUsersService);
+  private readonly store = inject(UsersStore);
   private readonly nav = inject(ServerAdminNavigation);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, {
     requireSync: true,
@@ -58,11 +55,14 @@ export class UserState {
     address: this.address,
     read: ({ accountId, userId }) =>
       forkJoin({
-        user: this.users.user(accountId, userId),
+        user: this.users
+          .user(accountId, userId)
+          .pipe(tap((user) => this.store.refresh(accountId, user))),
         devices: this.readDevices(accountId, userId),
       }),
-    operation: 'load a server user',
+    name: 'server user',
     fallbackKey: 'serverAdmin.user.loadFailed',
+    changeable: { idOf: ({ userId }) => userId, apply: changed },
   });
   readonly loading = this.item.loading;
   readonly view = this.item.view;
@@ -72,11 +72,8 @@ export class UserState {
   }
 
   /** Read the user again after a change; see {@link AddressedItem.reload}. */
-  reload(change: UserChange | null): Observable<unknown> {
-    return this.item.reload(
-      'reload a server user',
-      change && ((shown) => changed(shown, change)),
-    );
+  reload(change: AcceptedChange | null): Observable<unknown> {
+    return this.item.reload(change);
   }
 
   /** Never fails: the user is worth showing without them. */
@@ -95,10 +92,13 @@ export class UserState {
   }
 }
 
-function changed(shown: ShownUser, change: UserChange): ShownUser {
-  const user = { ...shown.user, ...change.user };
+function changed(
+  shown: ShownUser,
+  { user: change, isSignedOut }: AcceptedChange,
+): ShownUser {
+  const user = { ...shown.user, ...change };
   // Deactivating signs out every device.
   if (user.deactivated) return { user, devices: [] };
-  const isKept = (device: AdminDevice) => !change.isSignedOut?.(device);
+  const isKept = (device: AdminDevice) => !isSignedOut?.(device);
   return { user, devices: shown.devices?.filter(isKept) ?? null };
 }

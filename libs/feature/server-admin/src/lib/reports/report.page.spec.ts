@@ -256,11 +256,9 @@ describe('ReportPage', () => {
     );
     await openReport();
 
-    const summary = screen.getByTestId('server-admin-report-summary');
-    expect(summary).toHaveTextContent(
-      '@sam:one.example said “keeps posting ads”',
+    expect(screen.getByTestId('server-admin-report-summary')).toHaveTextContent(
+      /^“keeps posting ads”\s*Reported by @sam:one.example\s*Lounge · 14 Nov 2023, 22:13$/,
     );
-    expect(summary).toHaveTextContent('Lounge · 14 Nov 2023, 22:13');
   });
 
   it('leaves out a date the server does not give', async () => {
@@ -273,7 +271,7 @@ describe('ReportPage', () => {
     const page = await openReport({ kind: 'person' });
 
     expect(screen.getByTestId('server-admin-report-summary')).toHaveTextContent(
-      '@sam:one.example gave no reason',
+      /^No reason given\s*Reported by @sam:one.example/,
     );
     expect(
       screen.queryByTestId('server-admin-report-content'),
@@ -1140,7 +1138,7 @@ describe('ReportPage', () => {
       );
       expect(
         screen.getByTestId('server-admin-report-summary'),
-      ).toHaveTextContent('@sam:one.example said “keeps posting ads”');
+      ).toHaveTextContent('“keeps posting ads”');
       expect(page.itemTitle()).toBe('Unknown sender');
       expect(page.itemIdentity()).toBeNull();
       expect(page.store.messages.items()).toHaveLength(1);
