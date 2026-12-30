@@ -485,6 +485,15 @@ async function ensureSecondaryConfig(ctx) {
   if (!/^registration_requires_token:/m.test(yaml)) {
     additions.push('registration_requires_token: true');
   }
+  // By default Synapse lets one address sign in five times and then once in five minutes.
+  if (!/^rc_login:/m.test(yaml)) {
+    additions.push(
+      'rc_login:',
+      '  address:',
+      '    per_second: 100',
+      '    burst_count: 100',
+    );
+  }
   if (!/^federation_verify_certificates:/m.test(yaml)) {
     additions.push('federation_verify_certificates: false');
   }

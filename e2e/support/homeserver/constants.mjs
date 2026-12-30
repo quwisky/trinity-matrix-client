@@ -50,6 +50,8 @@ export function offsetPorts(text, offset = PORT_OFFSET) {
 export const HOMESERVER_HTTP = `http://localhost:${PORTS.homeserver}`;
 export const SECONDARY_HTTP = `http://localhost:${PORTS.secondary}`;
 export const HS_TLS = `https://localhost:${PORTS.tls}`;
+/** The second server for the app, which only talks to `https:` ones. Caddy's port is fixed. */
+export const SECONDARY_TLS = 'https://localhost:9448';
 export const SERVER_NAME = 'localhost';
 export const REGISTRATION_SHARED_SECRET = 'trinity-e2e-shared-secret';
 

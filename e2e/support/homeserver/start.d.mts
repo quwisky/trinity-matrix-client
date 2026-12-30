@@ -18,6 +18,7 @@ export { PORT_OFFSET, PORTS } from './constants.mjs';
 export declare const HOMESERVER_HTTP: string;
 export declare const SECONDARY_HTTP: string;
 export declare const HS_TLS: string;
+export declare const SECONDARY_TLS: string;
 export declare const SERVER_NAME: string;
 export declare const REGISTRATION_SHARED_SECRET: string;
 export declare const TEST_USER: string;

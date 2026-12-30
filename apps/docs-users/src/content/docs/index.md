@@ -814,10 +814,10 @@ app does not receive shares yet.
 
 ## Manage your own server {#server-administration}
 
-If you are an admin of your homeserver, you can handle reports, people's accounts and rooms in
-Trinity, without a separate admin tool. This is for people who run a server; a room's admins manage their
-room in its settings. It is off by default, and while it is off Trinity asks your server nothing
-about it.
+If you are an admin of your homeserver, you can handle reports, people's accounts, rooms and sign-up
+codes in Trinity, without a separate admin tool. This is for people who run a server; a room's admins
+manage their room in its settings. It is off by default, and while it is off Trinity asks your
+server nothing about it.
 
 Open **Settings › Server** and turn on **Server administration**. The switch applies to this
 device. Trinity then asks the server of each signed-in account whether that account is an admin,
@@ -958,6 +958,29 @@ backup first, so that older encrypted messages stay readable.
 
 On a Tuwunel server, don't delete the server's own admin room: being in that room is what makes
 someone an admin, so you would lose access to this area.
+
+**Sign-up codes** lets people create their own account on a server that asks for a code when they
+sign up. Anyone who has a code can use it: they choose your server, pick a username and a password,
+and enter the code when asked. Trinity's sign-up page calls it the registration token. Each code in
+the list shows how many accounts were created with it and until when it works.
+
+**New code**, beside the heading, asks for two things: how many accounts the code is for (1, 5, 10,
+25, 100 or no limit), and how long it works (1 day, 7 days, 30 days or no end). Your server makes up
+the code itself. Trinity then shows it, so that you can pass it on.
+
+Choose a code in the list to open it:
+
+- **Copy code** copies it, so that you can paste it into a message.
+- **Delete code** stops it from working, after asking you. Accounts that were already created with it
+  stay. A code that is set in the server's configuration file can only be removed there. Trinity then
+  says that your server doesn't allow deleting it.
+
+Codes that no longer work are marked **Used up** or **Expired**. Some servers remove them from the
+list instead. A Tuwunel server doesn't count how often the code from its configuration file was used,
+so that one always says "Not used yet".
+
+Codes do nothing while sign-up is turned off on your server, or while anyone can sign up without one.
+Trinity says so above the list. You can still create accounts yourself under **Users**.
 
 ## Get help {#get-help}
 
