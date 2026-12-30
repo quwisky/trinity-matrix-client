@@ -18,22 +18,21 @@ import {
   OidcStateStore,
   SignInRedirectService,
   SsoStateStore,
-  type OidcGrantContext,
   type SignInOutcome,
 } from '@trinity/data-access/auth';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { KeyedError } from '@trinity/util/matrix';
 import { AuthCardComponent } from '../auth-card/auth-card.component';
 import {
   accountEstablishmentError,
-  knownSignInError,
   signInDestination,
 } from '../account-establishment-outcome';
 import { authMessageText, type AuthMessage } from '../auth-message';
-
-function rawMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+import { AdminSignInCallback } from './admin-sign-in-callback';
+import {
+  callbackErrorMessage,
+  forgetRejectedClient,
+  oidcGrantContext,
+} from './oidc-callback';
 
 /** How long a web callback that matches no live stash waits for one that does. */
 export const UNMATCHED_CALLBACK_WAIT_MS = 3_000;
@@ -74,6 +73,9 @@ export class SsoCallbackPage implements OnInit {
 
   private readonly errorMessage = signal<AuthMessage | null>(null);
   readonly error = authMessageText(this.errorMessage);
+  readonly adminSignIn = new AdminSignInCallback((message) =>
+    this.errorMessage.set(message),
+  );
   /** An unmatched deep link was ignored; the genuine one may never come. */
   readonly waiting = signal(false);
   /** Set once a callback's state matches and the exchange begins; later ones are ignored. */
@@ -169,7 +171,7 @@ export class SsoCallbackPage implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => this.finish(outcome),
-        error: (err) => this.errorMessage.set(this.messageOf(err)),
+        error: (err) => this.errorMessage.set(callbackErrorMessage(err)),
       });
   }
 
@@ -195,6 +197,10 @@ export class SsoCallbackPage implements OnInit {
     // Best effort: the state is verified and claimed, so a failed clear must not strand it.
     await this.oidcState.clear().catch(() => undefined);
 
+    if (stash.adminReturnPath !== null) {
+      this.adminSignIn.handle(stash, stash.adminReturnPath, params);
+      return;
+    }
     if (authError) {
       const description = params.get('error_description');
       this.errorMessage.set(
@@ -207,55 +213,19 @@ export class SsoCallbackPage implements OnInit {
       );
       return;
     }
-    // Every field is needed to rebuild the OAuth2 client; matrix-js-sdk keeps no sign-in
-    // state of its own, so the stash is the only source.
-    if (
-      !code ||
-      !stash.baseUrl ||
-      !stash.redirectUri ||
-      !stash.clientId ||
-      !stash.deviceId ||
-      !stash.codeVerifier ||
-      !stash.issuer ||
-      !stash.authorizationEndpoint ||
-      !stash.tokenEndpoint
-    ) {
+    const context = oidcGrantContext(stash, params.get('iss'));
+    if (!code || !context) {
       this.errorMessage.set({ key: 'auth.ssoCallback.error.missingDetails' });
       return;
     }
-
-    // RFC 9207 `iss`: the exchange checks that the sign-in response comes from the
-    // provider it started with.
-    const iss = params.get('iss');
-    const context: OidcGrantContext = {
-      baseUrl: stash.baseUrl,
-      redirectUri: stash.redirectUri,
-      clientId: stash.clientId,
-      deviceId: stash.deviceId,
-      codeVerifier: stash.codeVerifier,
-      issuer: stash.issuer,
-      authorizationEndpoint: stash.authorizationEndpoint,
-      tokenEndpoint: stash.tokenEndpoint,
-      ...(stash.revocationEndpoint
-        ? { revocationEndpoint: stash.revocationEndpoint }
-        : {}),
-      ...(iss !== null ? { iss } : {}),
-    };
     this.auth
       .completeOidcLogin(code, context, stash.expectedUserId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => this.finish(outcome),
         error: (err) => {
-          // A provider that pruned our dynamic registration fails with invalid_client
-          // forever; forget the cached client id so the next attempt re-registers.
-          if (/invalid_client/i.test(rawMessage(err))) {
-            this.auth
-              .forgetOidcClientId(context.baseUrl, context.issuer)
-              .pipe(takeUntilDestroyed(this.destroyRef))
-              .subscribe({ error: () => undefined });
-          }
-          this.errorMessage.set(this.messageOf(err));
+          forgetRejectedClient(this.auth, context, err);
+          this.errorMessage.set(callbackErrorMessage(err));
         },
       });
   }
@@ -301,16 +271,11 @@ export class SsoCallbackPage implements OnInit {
     }
   }
 
-  /** Errors the auth library neither names nor keys keep their own words: the provider's, mostly. */
-  private messageOf(err: unknown): AuthMessage {
-    const known = knownSignInError(err);
-    if (known) return known;
-    return err instanceof KeyedError
-      ? { key: err.messageKey, params: err.messageParams }
-      : { text: rawMessage(err) };
-  }
-
   back(): void {
+    if (this.adminSignIn.inCharge()) {
+      this.adminSignIn.returnToAdmin();
+      return;
+    }
     // Someone adding an account beside a live one keeps adding, and isn't sent to another
     // account's re-auth.
     const adding = !this.reauthFor && this.matrix.activeUserId();

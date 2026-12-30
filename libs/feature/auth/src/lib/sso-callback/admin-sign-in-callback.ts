@@ -1,0 +1,95 @@
+import { DestroyRef, computed, inject, signal } from '@angular/core';
+import { Router, type ParamMap } from '@angular/router';
+import {
+  ADMIN_ACCESS_RECEIVER,
+  AdminSignInService,
+  AuthService,
+  SignedInAsOtherError,
+  type OidcStateStash,
+} from '@trinity/data-access/auth';
+import type { AdminGrant } from '@trinity/util/matrix';
+import type { AuthMessage } from '../auth-message';
+import {
+  callbackErrorMessage,
+  forgetRejectedClient,
+  oidcGrantContext,
+} from './oidc-callback';
+
+/** Where an admin sign-in was started from. */
+interface AdminOrigin {
+  readonly path: string;
+  readonly accountId: string | null;
+}
+
+/**
+ * What the callback page does for a sign-in that asked for admin rights: it hands the access to
+ * server administration and never establishes an account. Create it in an injection context.
+ */
+export class AdminSignInCallback {
+  private readonly adminSignIn = inject(AdminSignInService);
+  private readonly access = inject(ADMIN_ACCESS_RECEIVER);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly origin = signal<AdminOrigin | null>(null);
+  /** Whether the answer the page is handling is one to an admin sign-in. */
+  readonly inCharge = computed(() => this.origin() !== null);
+
+  constructor(private readonly report: (message: AuthMessage) => void) {}
+
+  /** Takes over a callback whose state matched `stash`. */
+  handle(stash: OidcStateStash, returnPath: string, params: ParamMap): void {
+    const accountId = stash.expectedUserId;
+    this.origin.set({ path: returnPath, accountId });
+    if (params.get('error')) {
+      const description = params.get('error_description');
+      this.report(
+        description
+          ? { text: description }
+          : { key: 'auth.ssoCallback.admin.failed' },
+      );
+      return;
+    }
+    const code = params.get('code');
+    const context = oidcGrantContext(stash, params.get('iss'));
+    if (!code || !context || !accountId) {
+      this.report({ key: 'auth.ssoCallback.error.missingDetails' });
+      return;
+    }
+    // Goes on when the page is left: unsubscribing during the exchange would leave admin tokens
+    // at the provider that nobody holds or revokes.
+    this.adminSignIn.complete(code, context, accountId).subscribe({
+      next: (grant) => this.begin(grant),
+      error: (err: unknown) => {
+        forgetRejectedClient(this.auth, context, err);
+        this.report(messageOf(err, accountId));
+      },
+    });
+  }
+
+  /** Opens the admin page the sign-in was started from, as the same account. */
+  returnToAdmin(): void {
+    const origin = this.origin();
+    if (!origin) return;
+    const segments = origin.path === '' ? [] : origin.path.split('/');
+    void this.router.navigate(['/admin', ...segments], {
+      queryParams: { account: origin.accountId },
+      replaceUrl: true,
+    });
+  }
+
+  private begin(grant: AdminGrant): void {
+    this.access.begin(grant);
+    if (!this.destroyRef.destroyed) this.returnToAdmin();
+  }
+}
+
+function messageOf(err: unknown, expected: string): AuthMessage {
+  return err instanceof SignedInAsOtherError
+    ? {
+        key: 'auth.ssoCallback.admin.other',
+        params: { signedIn: err.userId, expected },
+      }
+    : callbackErrorMessage(err);
+}

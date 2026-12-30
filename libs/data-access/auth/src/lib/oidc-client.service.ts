@@ -254,6 +254,13 @@ export class OidcClientService {
         if (who.user_id !== accountId) {
           throw new SignedInAsOtherError(who.user_id);
         }
+        // An ordinary sign-in's token, not one asked for admin rights.
+        if (who.device_id) {
+          throw new KeyedError(
+            'The provider signed in a device instead of granting admin rights.',
+            'auth.ssoCallback.admin.failed',
+          );
+        }
         return {
           accountId,
           homeserverUrl: context.baseUrl,

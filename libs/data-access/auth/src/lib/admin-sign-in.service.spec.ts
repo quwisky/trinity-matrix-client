@@ -87,7 +87,8 @@ const jsonResponse = (body: unknown, status = 200) => ({
 describe('AdminSignInService', () => {
   const realFetch = globalThis.fetch;
   const getAuthMetadata = vi.fn<() => Promise<ValidatedAuthMetadata>>();
-  const whoami = vi.fn<() => Promise<{ user_id: string }>>();
+  const whoami =
+    vi.fn<() => Promise<{ user_id: string; device_id?: string }>>();
   const redeem = vi.fn<() => Promise<unknown>>();
   const open = vi.fn((_request: { url: string }) =>
     of({ kind: 'completed' as const }),
@@ -340,6 +341,15 @@ describe('AdminSignInService', () => {
 
       await expect(complete()).rejects.toMatchObject({
         userId: '@other:one.example',
+      });
+      expect(revoked()).toEqual(['refresh_token', 'access_token']);
+    });
+
+    it('refuses the session of a device, which an ordinary sign-in brings', async () => {
+      whoami.mockResolvedValue({ user_id: ALICE, device_id: 'DEVICE' });
+
+      await expect(complete()).rejects.toMatchObject({
+        messageKey: 'auth.ssoCallback.admin.failed',
       });
       expect(revoked()).toEqual(['refresh_token', 'access_token']);
     });

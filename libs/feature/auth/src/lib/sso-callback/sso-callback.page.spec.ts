@@ -3,6 +3,8 @@ import { signal } from '@angular/core';
 import { ActivatedRoute, Router, type ParamMap } from '@angular/router';
 import { render, screen } from '@trinity/testing';
 import {
+  ADMIN_ACCESS_RECEIVER,
+  AdminSignInService,
   ReauthAccountMismatchError,
   AuthService,
   OidcStateStore,
@@ -97,6 +99,8 @@ async function renderPage(opts: {
     providers: [
       provideI18nTesting(['common', 'auth']),
       MockProvider(AuthService, opts.auth),
+      MockProvider(AdminSignInService),
+      MockProvider(ADMIN_ACCESS_RECEIVER, { begin: vi.fn() }),
       MockProvider(MatrixClientService, {
         activeUserId: signal(opts.activeUserId ?? null).asReadonly(),
         reauthTargets: signal(opts.reauthTargets ?? []).asReadonly(),

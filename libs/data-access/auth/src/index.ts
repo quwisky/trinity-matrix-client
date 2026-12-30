@@ -3,6 +3,7 @@
 // named re-export pulls every file below back into it.
 export * from './lib/auth.service';
 export * from './lib/account-server-api';
+export * from './lib/admin-access-receiver.port';
 export * from './lib/admin-sign-in.service';
 export * from './lib/registration.service';
 export * from './lib/account-errors';

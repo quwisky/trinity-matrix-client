@@ -1,23 +1,40 @@
 <trn-auth-card *transloco="let t; prefix: 'auth.ssoCallback'">
+  @let admin = adminSignIn.inCharge();
   <!-- Utilities, not a stylesheet: must not reach for the login form's `.login-card__*`
        rules (see scripts/component-styling.spec.mjs). -->
   <p
     trnAuthCardSubtitle
     class="m-0 text-base/[1.4] text-[var(--trinity-text-muted)]"
+    data-testid="sso-callback-status"
   >
-    {{ error() ? t('failed') : t('completing') }}
+    @if (error()) {
+      {{ admin ? t('admin.title') : t('failed') }}
+    } @else {
+      {{ admin ? t('admin.working') : t('completing') }}
+    }
   </p>
   <h1 class="sr-only">{{ t('title') }}</h1>
   @if (error(); as e) {
-    <p class="mt-3 text-center text-sm text-danger" role="alert">{{ e }}</p>
+    <p
+      class="mt-3 text-center text-sm text-danger"
+      role="alert"
+      data-testid="sso-callback-error"
+    >
+      {{ e }}
+    </p>
   } @else {
     <div class="pt-4 text-center" data-testid="sso-callback-body">
       <trn-spinner />
     </div>
   }
   @if (error() || waiting()) {
-    <button trnBtn class="mt-5 block w-full" (click)="back()">
-      {{ t('backToSignIn') }}
+    <button
+      trnBtn
+      class="mt-5 block w-full"
+      data-testid="sso-callback-back"
+      (click)="back()"
+    >
+      {{ admin ? t('admin.back') : t('backToSignIn') }}
     </button>
   }
 </trn-auth-card>
