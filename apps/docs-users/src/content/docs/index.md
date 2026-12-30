@@ -875,6 +875,11 @@ Open a report to deal with it:
 people stay in the list, marked **Locked**. Deactivated people are hidden until you choose
 **Show deactivated users**, the button in the search field.
 
+**New account**, beside the heading, creates an account for someone. Type a username, a display name
+if you like, and a password. The username becomes part of their user ID and can never be changed. A
+deactivated account keeps its username, so nobody else can have it. Trinity doesn't send the password
+to the person, so pass it on to them together with the user ID.
+
 Open a person to see when they joined, when they were last seen and which devices they are signed
 in on, as far as the server says. **Rooms** lists the rooms they are in; choose one to open its
 page. Trinity asks before each of these changes:
@@ -903,13 +908,18 @@ page. Trinity asks before each of these changes:
   a week, and older servers don't keep it at all. Keep Trinity open until the files are deleted.
   Some servers can't remove messages from rooms the person has left, so remove them before you
   deactivate the account.
-- **Deactivate their account.** This signs them out, removes them from all rooms, and can't be
-  undone in Trinity. To go on, you type their user ID. What they wrote stays in the rooms unless
-  you remove it first.
+- **Deactivate their account.** This signs them out and removes them from all rooms. You can
+  reactivate the account later, but its rooms and devices don't come back. To go on, you type their
+  user ID. What they wrote stays in the rooms unless you remove it first.
+- **Reactivate their account.** This is on the page of a deactivated person. Type a new password and
+  pass it on to them, so that they can sign in again. They aren't put back into their rooms, and may
+  not be able to read their older encrypted messages. If they were locked or suspended before, they
+  still are, until you turn that off.
 
 Your own account has none of these actions here, so you can't lock yourself out. Manage it in
 Trinity's settings. It still has the **Rooms** row if you are in any room. A deactivated account
-doesn't have that row, and its only action is **Remove messages and files**.
+doesn't have that row, and its only actions are **Reactivate account** and **Remove messages and
+files**.
 
 **Rooms** lists the rooms your server knows, also those you aren't in, with how many members each
 has and whether it is encrypted. To find one, search by its name, its main address, starting with

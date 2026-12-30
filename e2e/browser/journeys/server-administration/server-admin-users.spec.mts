@@ -8,10 +8,10 @@ import {
 } from '../../../fixtures.mts';
 import { apiLogin, type ApiUser } from '../../../support/account.mts';
 import { homeserverSession } from '../../../support/app.mts';
-import { describeFailure } from '../../../support/http-failure.mts';
 import { sendWithRetry } from '../../support/cs-api.mts';
 import {
   apiSession,
+  isSignedIn,
   isSuspended,
   openServerAdmin,
   openUser,
@@ -19,6 +19,7 @@ import {
   seedPerson,
   serverAccount,
   signInWithServerAdminOn,
+  whoAmI,
   type Person,
 } from '../../support/server-admin.mts';
 import { createRoom } from '../../support/space-journey.mts';
@@ -42,20 +43,6 @@ async function signInOn(
     ),
   );
   return device;
-}
-
-const whoAmI = (request: APIRequestContext, { headers }: ApiUser) =>
-  request.get(`${session.hs}/_matrix/client/v3/account/whoami`, { headers });
-
-/** Whether the server accepts this session or refuses it; any other answer says neither. */
-async function isSignedIn(
-  request: APIRequestContext,
-  api: ApiUser,
-): Promise<boolean> {
-  const response = await whoAmI(request, api);
-  if (response.ok()) return true;
-  if (response.status() === 401) return false;
-  throw new Error(await describeFailure('check a session', response));
 }
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });

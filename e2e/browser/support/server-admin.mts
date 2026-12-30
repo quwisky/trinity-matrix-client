@@ -16,6 +16,7 @@ import {
   seedPreference,
   type HomeserverSession,
 } from '../../support/app.mts';
+import { describeFailure } from '../../support/http-failure.mts';
 import { openSettingsSection } from '../../support/journeys/navigation.mts';
 import { sendWithRetry } from './cs-api.mts';
 import { freshAccount, type FreshAccount } from './encryption-journey.mts';
@@ -231,6 +232,7 @@ export interface ServerAccount {
   readonly suspended: boolean;
   readonly locked: boolean;
   readonly deactivated: boolean;
+  readonly admin: boolean;
 }
 
 /** `userId` as the server holds it, asked as `admin`. */
@@ -255,4 +257,34 @@ export async function isSuspended(
   userId: string,
 ): Promise<boolean> {
   return (await serverAccount(request, admin, userId)).suspended;
+}
+
+/** Deactivate `userId` without erasing what they sent, as `admin`. */
+export async function deactivateAccount(
+  request: APIRequestContext,
+  admin: ApiUser,
+  userId: string,
+): Promise<void> {
+  await sendWithRetry('deactivate an account', () =>
+    request.post(
+      `${homeserverSession().hs}/_synapse/admin/v1/deactivate/${encodeURIComponent(userId)}`,
+      { headers: admin.headers, data: { erase: false } },
+    ),
+  );
+}
+
+export const whoAmI = (request: APIRequestContext, { headers }: ApiUser) =>
+  request.get(`${homeserverSession().hs}/_matrix/client/v3/account/whoami`, {
+    headers,
+  });
+
+/** Whether the server accepts this session or refuses it; any other answer says neither. */
+export async function isSignedIn(
+  request: APIRequestContext,
+  api: ApiUser,
+): Promise<boolean> {
+  const response = await whoAmI(request, api);
+  if (response.ok()) return true;
+  if (response.status() === 401) return false;
+  throw new Error(await describeFailure('check a session', response));
 }
