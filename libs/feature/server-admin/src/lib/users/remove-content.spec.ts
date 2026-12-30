@@ -49,6 +49,7 @@ import { UserPage } from './user.page';
 import { UsersStore } from './users-store';
 
 const ME = '@me:one.example';
+const OTHER_ME = '@other:one.example';
 const DEALS = '@deals:one.example';
 const BOB = '@bob:one.example';
 const BOTH: RemoveContentChoice = { messages: true, files: true };
@@ -109,6 +110,7 @@ async function openUser(
     return { closed: answer$, close: closeDialog };
   });
   const showToast = vi.fn();
+  const accountId = signal(ME);
   const itemTitle = signal<string | null>(null);
   const address = (userId: string) =>
     convertToParamMap({ user: encodeRoomSegment(userId) });
@@ -121,14 +123,19 @@ async function openUser(
       UserRoomsStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
-        accountId: signal(ME),
+        accountId,
         path: signal('users'),
         returnedFrom: signal(null),
         itemTitle,
         itemIdentity: signal<ItemIdentity | null>(null),
       }),
       MockProvider(ServerAdminAccessService, {
-        access: signal(new Map<string, ServerAdminAccess>([[ME, 'admin']])),
+        access: signal(
+          new Map<string, ServerAdminAccess>([
+            [ME, 'admin'],
+            [OTHER_ME, 'admin'],
+          ]),
+        ),
       }),
       MockProvider(ServerAdminUsersService, {
         users: () => of({ items: [], next: null }),
@@ -165,6 +172,7 @@ async function openUser(
     closeDialog,
     showToast,
     itemTitle,
+    accountId,
     settle,
     choose,
     answerDialog,
@@ -199,7 +207,7 @@ const MESSAGES_RUNNING =
   'Removing their messages. This can take a while and carries on if you leave this page.';
 const MESSAGES_DONE = 'Their messages were removed.';
 const MESSAGES_UNCERTAIN =
-  "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes to check.";
+  "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes. If it shows nothing about it, remove them again to be sure.";
 const NO_ROOMS =
   'Your server knows no rooms of theirs, so no messages were removed.';
 const FAILED = "Couldn't remove their messages. Nothing was removed.";
@@ -729,6 +737,19 @@ describe('Remove messages and files', () => {
       await page.report({ kind: 'done', notRemoved: 0 });
       expect(statusText()).toBe(`${MESSAGES_DONE} ${FILES_DONE}`);
     });
+
+    it('is not followed again once it has ended, though a new start is refused', async () => {
+      const page = await openUser({ running: of('r1') });
+      await page.report({ kind: 'done', notRemoved: 0 });
+      page.startMessageRemoval.mockReturnValue(
+        failing(refusal('M_FORBIDDEN', 403)),
+      );
+
+      await page.remove(MESSAGES);
+
+      expect(page.followMessageRemoval).toHaveBeenCalledOnce();
+      expect(statusText()).toBe('');
+    });
   });
 
   describe('left', () => {
@@ -798,8 +819,20 @@ describe('Remove messages and files', () => {
     });
 
     it.each<
-      [string, () => Observable<string>, () => Observable<number>, string]
+      [
+        string,
+        () => Observable<string | null>,
+        () => Observable<number>,
+        string,
+      ]
     >([
+      ['that no rooms are known', () => of(null), () => of(0), NO_ROOMS],
+      [
+        'that no rooms are known, and files that are left',
+        () => of(null),
+        () => of(2),
+        `${NO_ROOMS} 2 files couldn't be deleted.`,
+      ],
       [
         'a lost start',
         () => failing(new ConnectionError('x')),
@@ -934,6 +967,100 @@ describe('Remove messages and files', () => {
         expect(alertTexts()).toEqual([MESSAGES_UNCERTAIN]);
         expect(statusText()).toBe('');
       });
+
+      it.each([
+        [
+          'is refused',
+          refusal('M_FORBIDDEN', 403),
+          'You do not have permission to do that.',
+        ],
+        [
+          'is not sent',
+          new ChangeNotSentError(new ConnectionError('x')),
+          expect.any(String),
+        ],
+      ])(
+        'keeps following them when a new start %s',
+        async (_case, error, reason) => {
+          const page = await findDuringQuestion();
+          page.startMessageRemoval.mockReturnValue(failing(error));
+
+          await page.answerDialog(MESSAGES);
+          expect(alertTexts()).toEqual([reason]);
+          expect(statusText()).toBe(MESSAGES_RUNNING);
+          expect(removeRow()).toHaveAttribute('aria-disabled', 'true');
+
+          await page.report({ kind: 'done', notRemoved: 0 });
+          expect(statusText()).toBe(MESSAGES_DONE);
+        },
+      );
+    });
+
+    it('before the messages have started, leaves the removal shown elsewhere followed', async () => {
+      const page = await openUser();
+      const start$ = new Subject<string>();
+      page.startMessageRemoval.mockReturnValueOnce(start$);
+      await page.remove(MESSAGES);
+      page.runningMessageRemoval.mockReturnValue(of('r9'));
+      await page.moveTo(BOB);
+      expect(statusText()).toBe(MESSAGES_RUNNING);
+
+      start$.next('r1');
+      start$.complete();
+      await page.report({ kind: 'done', notRemoved: 0 });
+
+      expect(page.followMessageRemoval).toHaveBeenCalledExactlyOnceWith(
+        ME,
+        'r9',
+      );
+      expect(statusText()).toBe(MESSAGES_DONE);
+    });
+
+    it('for another acting account while files are deleted, takes what it showed away', async () => {
+      const page = await openUser();
+      page.deleteFiles.mockReturnValue(NEVER);
+      await page.remove(BOTH);
+      expect(statusText()).toBe(`${MESSAGES_RUNNING} ${FILES_RUNNING}`);
+
+      page.accountId.set(OTHER_ME);
+      await page.settle();
+
+      expect(statusText()).toBe('');
+      expect(removeRow()).not.toHaveAttribute('aria-disabled');
+    });
+
+    it('for another acting account before the start, shows it nothing and goes on as the first', async () => {
+      const page = await openUser();
+      const start$ = new Subject<string>();
+      const files$ = new Subject<number>();
+      page.startMessageRemoval.mockReturnValue(start$);
+      page.deleteFiles.mockReturnValue(files$);
+      await page.remove(BOTH);
+
+      page.accountId.set(OTHER_ME);
+      await page.settle();
+      start$.next('r1');
+      start$.complete();
+      await page.settle();
+      expect(statusText()).toBe('');
+      expect(removeRow()).not.toHaveAttribute('aria-disabled');
+
+      files$.next(3);
+      files$.complete();
+      await page.settle();
+
+      expect(page.startMessageRemoval).toHaveBeenCalledExactlyOnceWith(
+        ME,
+        DEALS,
+      );
+      expect(page.deleteFiles).toHaveBeenCalledExactlyOnceWith(ME, DEALS);
+      expect(page.followMessageRemoval).not.toHaveBeenCalled();
+      expect(statusText()).toBe('');
+      expect(alertTexts()).toEqual([]);
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        `About ${DEALS}: 3 files couldn't be deleted.`,
+        { variant: 'danger', duration: 0 },
+      );
     });
   });
 });

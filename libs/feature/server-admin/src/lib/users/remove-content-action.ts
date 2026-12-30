@@ -138,7 +138,7 @@ export class RemoveContentAction {
             ),
           ),
           tap((choice) => {
-            if (choice) this.clearResults(choice);
+            if (choice) this.clearResults();
           }),
         ),
       request: (choice) => this.remove(address, choice),
@@ -150,7 +150,13 @@ export class RemoveContentAction {
       // A page returned to meanwhile finds the removal by reading the user again.
       change: () => null,
       afterLeaving: ({ messages, files }) =>
-        [messagesProblem(text, messages), filesProblem(text, files)]
+        [
+          // Silence would mean that the messages are being removed.
+          messages?.kind === 'no-rooms'
+            ? text('serverAdmin.user.remove.noRooms')
+            : messagesProblem(text, messages),
+          filesProblem(text, files),
+        ]
           .filter(Boolean)
           .join(' ') || null,
       fallback: text('serverAdmin.user.remove.failed'),
@@ -177,13 +183,13 @@ export class RemoveContentAction {
     );
   }
 
-  /** So that a screen reader announces the same result again. */
-  private clearResults({ messages }: RemoveContentChoice): void {
-    // A removal found while the dialog was open must not end in place of the new one.
-    if (messages) this.following.unsubscribe();
-    const isStillFollowed = !messages && this.messages()?.kind === 'running';
+  /**
+   * So that a screen reader announces the same result again. A removal found while the dialog was
+   * open stays: it runs on even if the server refuses the new one.
+   */
+  private clearResults(): void {
     this.latest.update((latest) =>
-      latest && isStillFollowed ? { ...latest, files: null } : null,
+      latest?.messages?.kind === 'running' ? { ...latest, files: null } : null,
     );
   }
 
@@ -194,6 +200,12 @@ export class RemoveContentAction {
   ): Observable<Start & Progress> {
     const start$ = choice.messages ? this.start(address) : of(NOT_CHOSEN);
     return start$.pipe(
+      tap(({ messages }) => {
+        // The end of an earlier removal must not pass for that of this one.
+        if (messages !== null && address === this.state.address()) {
+          this.following.unsubscribe();
+        }
+      }),
       switchMap((start) => {
         if (!choice.files) return of({ ...start, files: null });
         this.show(address, {

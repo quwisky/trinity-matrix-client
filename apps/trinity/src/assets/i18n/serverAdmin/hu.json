@@ -230,7 +230,7 @@
       "messagesLeft": "{count, plural, one {# üzenetet} other {# üzenetet}} nem sikerült eltávolítani. Egyes kiszolgálók nem tudják eltávolítani az üzeneteket azokból a szobákból, amelyekből az illető kilépett.",
       "messagesFailed": "Nem sikerült eltávolítani az üzeneteit. Lehet, hogy néhány már eltűnt.",
       "messagesUnknown": "A kiszolgáló már nem ad hírt az üzenetei eltávolításáról, ezért nem biztos, hogy mind eltűnt.",
-      "messagesUncertain": "Nem biztos, hogy az üzenetei eltávolítása elindult, mert a kiszolgálód nem adott egyértelmű választ. Néhány perc múlva nyisd meg újra ezt az oldalt, és nézd meg.",
+      "messagesUncertain": "Nem biztos, hogy az üzenetei eltávolítása elindult, mert a kiszolgálód nem adott egyértelmű választ. Néhány perc múlva nyisd meg újra ezt az oldalt. Ha semmit sem ír róla, a biztonság kedvéért távolítsd el őket újra.",
       "noRooms": "A kiszolgálód egyetlen szobáját sem ismeri, ezért egy üzenet sem lett eltávolítva.",
       "unsupported": "Ez a kiszolgáló nem tudja eltávolítani egy felhasználó üzeneteit. Semmi sem lett eltávolítva.",
       "failed": "Nem sikerült eltávolítani az üzeneteit. Semmi sem lett eltávolítva.",

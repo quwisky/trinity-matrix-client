@@ -230,7 +230,7 @@
       "messagesLeft": "{count, plural, one {# message} other {# messages}} couldn't be removed. Some servers can't remove messages from rooms the person has left.",
       "messagesFailed": "Couldn't remove their messages. Some may be gone already.",
       "messagesUnknown": "The server is no longer reporting on the removal of their messages, so it isn't certain whether all are gone.",
-      "messagesUncertain": "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes to check.",
+      "messagesUncertain": "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes. If it shows nothing about it, remove them again to be sure.",
       "noRooms": "Your server knows no rooms of theirs, so no messages were removed.",
       "unsupported": "This server can't remove a person's messages. Nothing was removed.",
       "failed": "Couldn't remove their messages. Nothing was removed.",
