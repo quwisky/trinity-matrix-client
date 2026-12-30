@@ -15,7 +15,10 @@ const OTHER = '@other:hs';
 const matrixError = (errcode: string, status: number) =>
   new MatrixError({ errcode, error: 'x' }, status);
 
-/** A client whose server answers each request with the next of `answers`, then the last again. */
+/**
+ * A client whose server answers each request with the next of `answers`, then the last again. A
+ * string is the body itself; anything else is sent as JSON.
+ */
 function fakeClient(...answers: unknown[]) {
   return {
     http: {
@@ -24,7 +27,9 @@ function fakeClient(...answers: unknown[]) {
           ? answers.shift()
           : answers[0]);
         if (answer instanceof Error) throw answer;
-        return answer;
+        return new Blob([
+          typeof answer === 'string' ? answer : JSON.stringify(answer),
+        ]);
       }),
     },
   };
@@ -118,17 +123,19 @@ describe('ServerAdminAccessService', () => {
       'unavailable',
     ],
     ['405', new HTTPError('x', 405), 'legacy', 'unavailable'],
-    [
-      '200 with a web page',
-      new SyntaxError('Unexpected token <'),
-      'legacy',
-      'unavailable',
-    ],
+    ['200 with a web page', '<!doctype html>', 'legacy', 'unavailable'],
+    ['200 with nothing', '', 'legacy', 'unavailable'],
     ['200 with other JSON', { hello: 1 }, 'legacy', 'unavailable'],
     ['200 with null', null, 'legacy', 'unavailable'],
     ['200 with another user', { name: OTHER }, 'legacy', 'unavailable'],
     ['429', matrixError('M_LIMIT_EXCEEDED', 429), 'legacy', 'unreachable'],
     ['502', new HTTPError('x', 502), 'legacy', 'unreachable'],
+    [
+      '502 with a broken body labelled JSON',
+      new SyntaxError('Unexpected token <'),
+      'legacy',
+      'unreachable',
+    ],
     ['no connection', new ConnectionError('x'), 'legacy', 'unreachable'],
   ] as const)('%s', async (_answer, answer, signIn, expected) => {
     const { service, accessOf } = setup(
@@ -280,6 +287,19 @@ describe('ServerAdminAccessService', () => {
     await firstValueFrom(service.load(ME));
     expect(accessOf(ME)).toBe('admin');
     expect(mine.http.authedRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps nobody waiting for a stalled check once the switch goes off', async () => {
+    const { service, setFlag } = setup({
+      [ME]: fakeClient(new Promise(() => undefined)),
+    });
+    const one = firstValueFrom(service.refresh(ME));
+    const all = firstValueFrom(service.refreshAll());
+
+    setFlag(false);
+
+    await expect(Promise.all([one, all])).resolves.toBeDefined();
+    expect(service.access().size).toBe(0);
   });
 
   it('drops an answer that arrives after the switch went off', async () => {
