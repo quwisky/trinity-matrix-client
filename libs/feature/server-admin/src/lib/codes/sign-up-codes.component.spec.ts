@@ -534,7 +534,7 @@ describe('SignUpCodesComponent', () => {
       const opened = screen.getByTestId('server-admin-code-dialog');
       expect(within(opened).getByText(state)).toBeVisible();
       expect(opened).toHaveTextContent(
-        'To sign up, the person chooses one.example as their server and enters the code when asked.',
+        'To sign up, the person chooses one.example as their server and enters the code when asked for a registration token.',
       );
       expect(openItem).not.toHaveBeenCalled();
       expect(location.href).toBe(address);

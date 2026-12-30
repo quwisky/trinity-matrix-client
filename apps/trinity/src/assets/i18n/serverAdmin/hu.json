@@ -379,7 +379,7 @@
     },
     "code": {
       "title": "Regisztrációs kód",
-      "howTo": "A regisztrációhoz az illetőnek ezt a kiszolgálót kell választania: {server}, és meg kell adnia a kódot, amikor a rendszer kéri.",
+      "howTo": "A regisztrációhoz az illetőnek ezt a kiszolgálót kell választania: {server}, és meg kell adnia a kódot, amikor a rendszer regisztrációs tokent kér.",
       "copy": "Kód másolása",
       "copied": "Kód másolva",
       "copyFailed": "Nem sikerült másolni a kódot.",

@@ -379,7 +379,7 @@
     },
     "code": {
       "title": "Sign-up code",
-      "howTo": "To sign up, the person chooses {server} as their server and enters the code when asked.",
+      "howTo": "To sign up, the person chooses {server} as their server and enters the code when asked for a registration token.",
       "copy": "Copy code",
       "copied": "Code copied",
       "copyFailed": "Couldn't copy the code.",
