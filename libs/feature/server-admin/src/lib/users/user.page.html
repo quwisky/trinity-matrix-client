@@ -95,6 +95,30 @@
             </div>
           }
 
+          @if (hasRooms()) {
+            <div trnInsetGroup>
+              <button
+                trnBtn
+                trnInsetRow
+                variant="secondary"
+                shape="row"
+                [attr.data-route-focus]="isReturnedFromRooms() ? '' : null"
+                data-testid="server-admin-user-rooms"
+                (click)="openRooms()"
+              >
+                <trn-icon name="hash" size="xl" />
+                <span class="min-w-0 flex-1 text-start">{{
+                  t('user.rooms')
+                }}</span>
+                <span
+                  class="font-normal text-[color:var(--trinity-text-muted)]"
+                  >{{ shown.rooms }}</span
+                >
+                <ng-container [ngTemplateOutlet]="chevron" />
+              </button>
+            </div>
+          }
+
           <trn-server-admin-user-devices
             [devices]="shown.devices"
             [canAct]="canAct"

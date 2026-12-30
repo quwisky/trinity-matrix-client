@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import {
   TrnAlertService,
@@ -37,6 +38,7 @@ import {
 } from '../server-admin-navigation';
 import { RoomMembersStore } from '../rooms/room-members-store';
 import type { NewPassword } from './reset-password-dialog.component';
+import { UserRoomsStore } from './user-rooms-store';
 import { UserPage } from './user.page';
 import { UsersStore } from './users-store';
 
@@ -77,6 +79,10 @@ async function openUser(
     readonly user?: Partial<AdminUser>;
     readonly devices?: readonly AdminDevice[];
     readonly deviceList?: Observable<never>;
+    /** The IDs of the rooms they are in. */
+    readonly rooms?: readonly string[];
+    readonly roomList?: Observable<never>;
+    readonly returnedFrom?: string;
     /** Answers the request for the user in place of `user`. */
     readonly answer?: Observable<never>;
   } = {},
@@ -90,6 +96,10 @@ async function openUser(
   const loadDevices = vi.fn(
     (): Observable<readonly AdminDevice[]> =>
       options.deviceList ?? of(options.devices ?? [PHONE, NAMELESS]),
+  );
+  const loadRooms = vi.fn(
+    (): Observable<readonly string[]> =>
+      options.roomList ?? of(options.rooms ?? ['!a:one.example']),
   );
   const succeed = () => vi.fn((): Observable<void> => of(undefined));
   const commands = {
@@ -116,6 +126,7 @@ async function openUser(
     close: closeDialog,
   }));
   const showToast = vi.fn();
+  const openItem = vi.fn();
   const accountId = signal(ME);
   const access = signal(
     new Map<string, ServerAdminAccess>([
@@ -133,11 +144,15 @@ async function openUser(
       provideI18nTesting(['common', 'serverAdmin']),
       UsersStore,
       RoomMembersStore,
+      UserRoomsStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
         accountId,
+        path: signal(`users/${encodeRoomSegment(shown.userId)}`),
+        returnedFrom: signal(options.returnedFrom ?? null),
         itemTitle,
         itemIdentity,
+        openItem,
       }),
       MockProvider(ServerAdminAccessService, { access }),
       MockProvider(ServerAdminUsersService, {
@@ -145,6 +160,7 @@ async function openUser(
           of({ items: [shown, { ...USER, userId: BOB }], next: null }),
         user: loadUser,
         devices: loadDevices,
+        joinedRooms: loadRooms,
         ...commands,
       }),
       MockProvider(ServerAdminRoomsService, {
@@ -164,6 +180,8 @@ async function openUser(
     shown,
     loadUser,
     loadDevices,
+    loadRooms,
+    openItem,
     asked,
     confirm$,
     prompt$,
@@ -195,6 +213,7 @@ const locked = () => screen.getByRole('switch', { name: 'Locked' });
 const devices = () => screen.queryAllByTestId('server-admin-user-device');
 const signOutAll = () => screen.queryByTestId('server-admin-user-sign-out-all');
 const resetRow = () => screen.getByRole('button', { name: 'Reset password' });
+const roomsRow = () => screen.queryByRole('button', { name: /^Rooms/ });
 const deactivateRow = () =>
   screen.getByRole('button', { name: 'Deactivate account' });
 const NOT_REFRESHED =
@@ -323,7 +342,7 @@ describe('UserPage', () => {
         screen.getByText('Manage your own account in Settings.'),
       ).toBeVisible();
       expect(screen.queryByRole('switch')).toBeNull();
-      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getAllByRole('button')).toEqual([roomsRow()]);
       expect(devices()).toHaveLength(2);
     });
 
@@ -333,6 +352,80 @@ describe('UserPage', () => {
       expect(page.badges()).toEqual(['Deactivated']);
       expect(screen.queryByRole('switch')).toBeNull();
       expect(screen.queryByRole('button')).toBeNull();
+    });
+  });
+
+  describe('Rooms', () => {
+    it('leads to the rooms, with how many there are', async () => {
+      const page = await openUser({
+        rooms: ['!a:one.example', '!b:one.example'],
+      });
+      expect(page.loadRooms).toHaveBeenCalledExactlyOnceWith(ME, DEALS);
+      expect(roomsRow()).toHaveTextContent(/Rooms\s*2/);
+
+      roomsRow()!.click();
+
+      expect(page.openItem).toHaveBeenCalledExactlyOnceWith(
+        'users',
+        encodeRoomSegment(DEALS),
+        'rooms',
+      );
+    });
+
+    it('is not there for a user in no rooms', async () => {
+      await openUser({ rooms: [] });
+
+      expect(suspended()).toBeVisible();
+      expect(roomsRow()).toBeNull();
+    });
+
+    it('has no number when that could not load', async () => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      await openUser({ roomList: failing(new Error('x')) });
+
+      expect(roomsRow()?.textContent?.trim()).toBe('Rooms');
+      expect(suspended()).toBeVisible();
+      expect(devices()).toHaveLength(2);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('deals');
+    });
+
+    it('goes at once with a deactivation, also while the server still counts rooms', async () => {
+      const page = await openUser();
+      const reloaded$ = new Subject<AdminUser>();
+      page.loadUser.mockReturnValue(reloaded$);
+
+      await page.choose(deactivateRow());
+      expect(roomsRow()).toBeNull();
+
+      reloaded$.next({ ...page.shown, deactivated: true });
+      reloaded$.complete();
+      await page.settle();
+      expect(page.loadRooms).toHaveBeenCalledTimes(2);
+      expect(roomsRow()).toBeNull();
+    });
+
+    it.each([
+      ['takes focus on return from its page', '/rooms', true],
+      ['leaves focus alone on return from elsewhere', '/other', false],
+    ])('%s', async (_case, left, isMarked) => {
+      await openUser({
+        returnedFrom: `users/${encodeRoomSegment(DEALS)}${left}`,
+      });
+
+      expect(roomsRow()!.hasAttribute('data-route-focus')).toBe(isMarked);
+    });
+
+    it('forgets the rooms read before, so its page reads them anew', async () => {
+      const page = await openUser();
+      const store = page.fixture.debugElement.injector.get(UserRoomsStore);
+      const forget = vi.spyOn(store, 'forget');
+
+      TestBed.createComponent(UserPage);
+
+      expect(forget).toHaveBeenCalledOnce();
     });
   });
 

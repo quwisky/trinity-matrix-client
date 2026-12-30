@@ -17,6 +17,7 @@ import {
 } from '@trinity/components/overlay';
 import type { AdminDevice, AdminUser } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
+import { encodeRoomSegment } from '@trinity/util/matrix';
 import {
   ServerAdminNavigation,
   type ItemIdentity,
@@ -28,6 +29,7 @@ import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { SuspendAction } from '../shared/suspend-action';
 import { UserActions, type UserTarget } from './user-actions';
 import { UserDevicesComponent } from './user-devices.component';
+import { UserRoomsStore } from './user-rooms-store';
 import { UserState } from './user-state';
 
 /** One user of the acting account's server, their devices, and what an admin can do. */
@@ -72,6 +74,15 @@ export class UserPage {
     loading: this.action.busy,
   };
 
+  /** Deactivating takes a user out of every room, which can take the server a while. */
+  protected readonly hasRooms = computed(() => {
+    const shown = this.loaded();
+    return shown !== null && !shown.user.deactivated && shown.rooms !== 0;
+  });
+  /** Whether the page of rooms was just left, and so its row takes focus. */
+  protected readonly isReturnedFromRooms = computed(
+    () => this.nav.returnedFrom() === `${this.nav.path()}/rooms`,
+  );
   protected readonly isOwn = computed(
     () => this.loaded()?.user.userId === this.nav.accountId(),
   );
@@ -106,6 +117,8 @@ export class UserPage {
   });
 
   constructor() {
+    // Rooms opened from here are read anew.
+    inject(UserRoomsStore).forget();
     effect(() => {
       const user = this.loaded()?.user;
       this.nav.itemTitle.set(user ? (user.displayName ?? user.userId) : null);
@@ -119,6 +132,13 @@ export class UserPage {
           : null,
       );
     });
+  }
+
+  protected openRooms(): void {
+    const userId = this.loaded()?.user.userId;
+    if (userId !== undefined) {
+      this.nav.openItem('users', encodeRoomSegment(userId), 'rooms');
+    }
   }
 
   protected setSuspended(suspended: boolean): void {
