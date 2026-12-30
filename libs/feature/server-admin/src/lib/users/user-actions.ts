@@ -149,6 +149,51 @@ export class UserActions {
     });
   }
 
+  reactivate({ accountId, user }: UserTarget): void {
+    const text = this.translate();
+    const change = { deactivated: false };
+    this.action.run({
+      operation: 'reactivate an account',
+      subject: user.userId,
+      confirm$: (left$) =>
+        askInDialog$<NewPassword>(
+          this.surfaces,
+          NewPasswordDialogComponent,
+          {
+            question: accountQuestion(text, 'reactivate', user),
+            offersSignOut: false,
+          },
+          left$,
+        ),
+      request: ({ newPassword }) =>
+        this.users
+          .reactivate(accountId, user.userId, newPassword)
+          .pipe(tap(() => this.store.update(accountId, user.userId, change))),
+      done: (answer) => {
+        if (answer === 'reactivated') {
+          this.toast.show(text('serverAdmin.user.reactivated'), {
+            variant: 'success',
+          });
+        } else {
+          // Stays until it is closed, or the admin may pass on a password that doesn't work.
+          this.toast.show(text('serverAdmin.user.alreadyActive'), {
+            variant: 'warning',
+            duration: 0,
+          });
+        }
+      },
+      change: () => ({ user: change }),
+      reload: (change) => this.state.reload(change),
+      afterLeaving: (answer) =>
+        answer === 'already-active'
+          ? text('serverAdmin.user.alreadyActive')
+          : null,
+      fallback: text('serverAdmin.user.reactivateFailed'),
+      uncertain: text('serverAdmin.user.reactivateUncertain'),
+      reason: (error) => this.passwordRefusal(error, accountId),
+    });
+  }
+
   private signOut(
     { accountId, user }: UserTarget,
     question: AccountQuestion,

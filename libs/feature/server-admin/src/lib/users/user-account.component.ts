@@ -38,6 +38,7 @@ export class UserAccountComponent {
   readonly isRemoving = input.required<boolean>();
 
   readonly resetPassword = output<void>();
+  readonly reactivate = output<void>();
   readonly removeContent = output<void>();
   readonly deactivate = output<void>();
 }

@@ -18,6 +18,7 @@ type QuestionName =
   | 'signOutDevices'
   | 'resetPassword'
   | 'deactivate'
+  | 'reactivate'
   | 'removeContent';
 
 /**
@@ -46,6 +47,12 @@ export function accountQuestion(
       paragraphs.push(text('serverAdmin.warning.suspendedRemoval'));
     } else if (!user.locked) {
       paragraphs.push(text('serverAdmin.warning.canStillPost'));
+    }
+  }
+  if (question === 'reactivate') {
+    if (user.locked) paragraphs.push(text('serverAdmin.warning.staysLocked'));
+    if (user.suspended === true) {
+      paragraphs.push(text('serverAdmin.warning.staysSuspended'));
     }
   }
   if (user.admin) paragraphs.push(text('serverAdmin.warning.admin'));

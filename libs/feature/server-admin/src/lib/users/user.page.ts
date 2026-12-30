@@ -90,7 +90,7 @@ export class UserPage {
   protected readonly isOwn = computed(
     () => this.loaded()?.user.userId === this.nav.accountId(),
   );
-  /** Whose messages and files can go. Null for the admin's own account. */
+  /** Whose messages and files can go, or whose account can come back. Null for the admin's own. */
   protected readonly removalTarget = computed<UserTarget | null>(() => {
     const address = this.state.address();
     const user = this.loaded()?.user;
@@ -179,6 +179,11 @@ export class UserPage {
   protected resetPassword(): void {
     const target = this.target();
     if (target) this.actions.resetPassword(target);
+  }
+
+  protected reactivate(): void {
+    const target = this.removalTarget();
+    if (target) this.actions.reactivate(target);
   }
 
   protected removeContent(): void {

@@ -102,6 +102,7 @@ export const TRN_ICON_NAMES = [
   'trash-2',
   'triangle-alert',
   'user',
+  'user-check',
   'user-plus',
   'user-x',
   'users',

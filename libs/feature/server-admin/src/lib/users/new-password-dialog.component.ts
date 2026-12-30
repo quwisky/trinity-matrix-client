@@ -75,12 +75,17 @@ export class NewPasswordDialogComponent {
   });
 
   readonly question = input.required<AccountQuestion>();
+  /** Whether to offer to sign out their devices; without it `signOutDevices` is false. */
+  readonly offersSignOut = input(true);
 
   protected submitPassword(): void {
     void submit(this.passwordForm, async () => {
-      const change = this.model();
+      const { newPassword, signOutDevices } = this.model();
       this.passwordForm().reset(EMPTY);
-      this.dialogRef.close(change);
+      this.dialogRef.close({
+        newPassword,
+        signOutDevices: this.offersSignOut() && signOutDevices,
+      });
     });
     if (this.passwordForm.newPassword().invalid()) {
       this.passwordInput()?.nativeElement.focus();

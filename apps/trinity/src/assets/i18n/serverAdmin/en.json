@@ -57,8 +57,13 @@
     },
     "deactivate": {
       "title": "Deactivate {name}?",
-      "message": "This signs them out, removes them from all rooms, and can't be undone in Trinity. To remove their messages too, do that first and let it finish: some servers can't do it afterwards. To go on, type their user ID: {userId}",
+      "message": "This signs them out and removes them from all rooms. You can reactivate the account later, but not bring back its rooms or devices. To remove their messages too, do that first and let it finish: some servers can't do it afterwards. To go on, type their user ID: {userId}",
       "confirm": "Deactivate"
+    },
+    "reactivate": {
+      "title": "Reactivate {name}?",
+      "message": "They can sign in again with the new password, so pass it on to them. They aren't put back into their rooms, and may not be able to read their older encrypted messages.",
+      "confirm": "Reactivate"
     },
     "roomId": "The room's ID: {roomId}",
     "blockRoom": {
@@ -86,7 +91,9 @@
     "admin": "This person is a server admin.",
     "bridge": "A bridge manages this account.",
     "canStillPost": "They can still post more: lock them first to stop that.",
-    "suspendedRemoval": "Some servers can't remove messages while someone is suspended. To be sure, lock them and lift the suspension first."
+    "suspendedRemoval": "Some servers can't remove messages while someone is suspended. To be sure, lock them and lift the suspension first.",
+    "staysLocked": "The account is locked and stays locked until you unlock it.",
+    "staysSuspended": "The account is suspended and stays suspended until you lift that."
   },
   "suspension": {
     "label": "Suspended",
@@ -210,6 +217,11 @@
     "deactivateMismatch": "That didn't match. Nothing was changed.",
     "deactivateFailed": "Couldn't deactivate the account.",
     "deactivateUncertain": "It isn't certain whether the account was deactivated, because your server didn't answer clearly.",
+    "reactivateAccount": "Reactivate account",
+    "reactivated": "The account was reactivated.",
+    "alreadyActive": "This account is already active. Nothing was changed, and its password is still the old one.",
+    "reactivateFailed": "Couldn't reactivate the account.",
+    "reactivateUncertain": "It isn't certain whether the account was reactivated, because your server didn't answer clearly.",
     "busy": "Working…",
     "loading": "Loading user…",
     "loadFailed": "Couldn't load the user.",

@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { NewPasswordDialogComponent } from './new-password-dialog.component';
 
-async function openDialog() {
+async function openDialog(inputs: { readonly offersSignOut?: boolean } = {}) {
   const close = vi.fn();
   const view = await render(NewPasswordDialogComponent, {
     inputs: {
@@ -14,6 +14,7 @@ async function openDialog() {
         message: 'They need the new password.',
         confirmText: 'Reset password',
       },
+      ...inputs,
     },
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
@@ -77,6 +78,20 @@ describe('NewPasswordDialogComponent', () => {
 
     expect(screen.queryByText(warning)).toBeNull();
     expect(signOut()).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('signs out nothing when it does not offer to', async () => {
+    const { close, settle } = await openDialog({ offersSignOut: false });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+
+    fireEvent.input(password(), { target: { value: 'hunter2' } });
+    submit().click();
+    await settle();
+
+    expect(close).toHaveBeenCalledExactlyOnceWith({
+      newPassword: 'hunter2',
+      signOutDevices: false,
+    });
   });
 
   it('does not submit an empty password', async () => {
