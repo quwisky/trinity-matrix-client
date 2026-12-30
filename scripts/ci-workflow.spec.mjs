@@ -274,6 +274,25 @@ describe('split E2E jobs', () => {
   });
 });
 
+/** A step that runs one more journey file, also after a failed one, and uploads its own results. */
+const expectSeparateInvocation = (job, id, surface, env) => {
+  const step = job.steps.find((candidate) => candidate.id === id);
+  expect(step.env).toEqual(env);
+  expect(step.run).toContain('-- pnpm exec nx run trinity-e2e-browser:e2e\n');
+  expect(step.run).toMatch(/--timeout-ms \d+ --/);
+  // A failed earlier journey must not hide the results of this one.
+  expect(step.if).toContain('!cancelled()');
+  expect(step.if).toContain("steps.prerequisites.outcome == 'success'");
+  const uploads = job.steps.filter(
+    (candidate) => candidate.with?.surface === surface,
+  );
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0].uses).toBe(
+    './.github/actions/upload-playwright-diagnostics',
+  );
+  expect(uploads[0].if).toContain(`steps.${id}.outputs.started == 'true'`);
+};
+
 describe('QR sign-in journeys on Tuwunel OAuth', () => {
   const jobs = workflow.jobs;
   const job = jobs['tuwunel-oauth-e2e'];
@@ -284,7 +303,7 @@ describe('QR sign-in journeys on Tuwunel OAuth', () => {
     expect(job.if).toBe(jobs['mas-e2e'].if);
   });
 
-  it('starts Tuwunel OAuth for every step and runs only the QR journeys', () => {
+  it('starts Tuwunel OAuth for every step and runs the QR journeys', () => {
     // At job level, so the prerequisites step pulls this kind's images too.
     expect(job.env).toEqual({ TRINITY_E2E_HOMESERVER: 'tuwunel-oauth' });
     expect(browser.env).toEqual({
@@ -298,6 +317,12 @@ describe('QR sign-in journeys on Tuwunel OAuth', () => {
     expect(
       job.steps.some((candidate) => candidate.id === 'prerequisites'),
     ).toBe(true);
+  });
+
+  it('runs the server admin journey as a second invocation, with its own diagnostics', () => {
+    expectSeparateInvocation(job, 'admin', 'browser-tuwunel-oauth-admin', {
+      TRINITY_E2E_SPEC: 'server-administration/server-admin-oauth.spec.mts',
+    });
   });
 
   it('keeps its diagnostics apart from the other browser jobs', () => {
@@ -340,25 +365,15 @@ describe('MAS sign-in journeys', () => {
     ).toBe(true);
   });
 
-  it('runs QR sign-in as a second invocation, with its own diagnostics', () => {
-    const qr = step('qr');
-    expect(qr.env).toEqual({
+  it('runs QR sign-in and the admin sign-in as further invocations, with their own diagnostics', () => {
+    expectSeparateInvocation(job, 'qr', 'browser-mas-qr', {
       TRINITY_E2E_MAS: '1',
       TRINITY_E2E_SPEC: 'accounts/qr-sign-in.spec.mts',
     });
-    expect(qr.run).toContain('-- pnpm exec nx run trinity-e2e-browser:e2e\n');
-    expect(qr.run).toMatch(/--timeout-ms \d+ --/);
-    // A failed MAS session journey must not hide the QR results.
-    expect(qr.if).toContain("steps.prerequisites.outcome == 'success'");
-    const uploads = job.steps.filter(
-      (candidate) =>
-        candidate.uses === './.github/actions/upload-playwright-diagnostics',
-    );
-    expect(uploads.map((upload) => upload.with.surface)).toEqual([
-      'browser-mas',
-      'browser-mas-qr',
-    ]);
-    expect(uploads[1].if).toContain("steps.qr.outputs.started == 'true'");
+    expectSeparateInvocation(job, 'admin', 'browser-mas-admin', {
+      TRINITY_E2E_MAS: '1',
+      TRINITY_E2E_SPEC: 'server-administration/server-admin-mas.spec.mts',
+    });
   });
 
   it('leaves every other job off the MAS stack, but the Android MAS job', () => {
@@ -543,6 +558,12 @@ describe('MAS sign-in journeys', () => {
       'libs/feature/settings/src/lib/devices/link-device/link-device.component.ts',
       'libs/data-access/trust/src/lib/trust-devices.service.ts',
       'libs/feature/settings/src/lib/devices/devices-section.component.html',
+      'libs/data-access/server-admin/src/lib/admin-session-client.ts',
+      'libs/feature/server-admin/src/lib/sign-in/admin-sign-in.component.ts',
+      'e2e/browser/journeys/server-administration/server-admin-mas.spec.mts',
+      'e2e/browser/journeys/server-administration/server-admin-oauth.spec.mts',
+      'e2e/browser/support/server-admin.mts',
+      'e2e/support/mas-account.mts',
     ])('runs the journeys when a pull request changes %s', (path) => {
       expect(detect({ [path]: 'changed\n' })).toBe('run=true');
     });
@@ -564,6 +585,7 @@ describe('MAS sign-in journeys', () => {
       'libs/util/matrix/src/lib/markdown-render.ts',
       'e2e/support/homeserver/Caddyfile.mas',
       'e2e/browser/journeys/accounts/oidc-login.spec.mts',
+      'e2e/browser/journeys/server-administration/server-admin-users.spec.mts',
       'apps/trinity/src/main.ts',
     ])('skips the journeys when a pull request changes only %s', (path) => {
       expect(detect({ [path]: 'changed\n' })).toBe('run=false');
