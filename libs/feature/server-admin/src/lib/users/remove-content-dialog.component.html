@@ -58,7 +58,11 @@
         </p>
       </div>
       @if (choosesNothing()) {
-        <p class="m-0 text-sm text-danger" role="alert">
+        <p
+          class="m-0 text-sm text-danger"
+          role="alert"
+          data-testid="server-admin-remove-nothing"
+        >
           {{ t('user.remove.nothing') }}
         </p>
       }
@@ -91,6 +95,7 @@
             id="server-admin-remove-mismatch"
             class="m-0 text-sm text-danger"
             role="alert"
+            data-testid="server-admin-remove-mismatch"
           >
             {{ t('user.remove.mismatch') }}
           </p>
