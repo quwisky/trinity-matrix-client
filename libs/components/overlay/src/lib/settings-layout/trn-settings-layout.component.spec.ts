@@ -52,6 +52,7 @@ const renderLayout = (
       [directoryVisible]="directoryVisible()"
       (sectionSelected)="selected.set($event)"
     >
+      <small settings-topbar-context>Acting account</small>
       <span settings-context>Context</span>
       <p settings-warning>Warning</p>
       <p settings-directory-header>Directory controls</p>
@@ -316,6 +317,24 @@ describe('TrnSettingsLayoutComponent', () => {
       const title = rule('.settings-layout__column h1');
       expect(title).toContain('font-size: var(--trinity-text-lg)');
       expect(title).toContain('font-weight: 700');
+    });
+
+    it('renders the top bar context between Back and Close of a compact section only', async () => {
+      const { container, fixture, getByText, getByRole } = await render(
+        SettingsLayoutHostComponent,
+        { providers: [provideTrnIcons()] },
+      );
+      expect(container.querySelector('small')).toBeNull();
+
+      fixture.componentInstance.compact.set(true);
+      fixture.componentInstance.directoryVisible.set(false);
+      fixture.detectChanges();
+
+      const context = getByText('Acting account');
+      expect(context.previousElementSibling).toBe(
+        getByRole('button', { name: 'Back to sections' }),
+      );
+      expect(context.nextElementSibling).toHaveClass('settings-layout__close');
     });
 
     it('renders the context and warning before the section title', async () => {

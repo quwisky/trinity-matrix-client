@@ -16,7 +16,9 @@
   >
     <div class="flex flex-col gap-4">
       <label class="flex cursor-pointer items-center gap-2 text-sm">
+        <!-- The box, not the wider touch target around it, lines up with the field below. -->
         <trn-checkbox
+          class="-mx-[max(0px,(var(--trinity-interaction-target-min-size)-1rem)/2)]"
           [checked]="deletionForm.block().value()"
           data-testid="server-admin-delete-block"
           (checkedChange)="deletionForm.block().value.set($event)"

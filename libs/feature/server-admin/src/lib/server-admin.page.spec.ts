@@ -371,11 +371,13 @@ describe('ServerAdminPage', () => {
       expect(screen.queryByTestId('server-admin-account-picker')).toBeNull();
     });
 
-    it('is named above a section on a phone', async () => {
+    it('is named beside Back above a section on a phone', async () => {
       await openArea({ wide: false, path: '/admin/reports' });
 
-      expect(screen.getByTestId('server-admin-context')).toHaveTextContent(
-        'one.example · @alice',
+      const context = screen.getByTestId('server-admin-context');
+      expect(context).toHaveTextContent('one.example · @alice');
+      expect(context.previousElementSibling).toBe(
+        screen.getByTestId('server-admin-mobile-back'),
       );
     });
   });
