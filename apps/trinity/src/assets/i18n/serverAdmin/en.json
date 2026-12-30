@@ -7,7 +7,8 @@
   "sections": {
     "reports": "Reports",
     "users": "Users",
-    "rooms": "Rooms"
+    "rooms": "Rooms",
+    "codes": "Sign-up codes"
   },
   "state": {
     "checking": "Checking…",
@@ -85,6 +86,11 @@
       "title": "Remove what {name} posted?",
       "message": "This can't be undone.",
       "confirm": "Remove"
+    },
+    "deleteCode": {
+      "title": "Delete this sign-up code?",
+      "message": "Nobody can sign up with it any more. Accounts already created with it stay.",
+      "confirm": "Delete"
     }
   },
   "warning": {
@@ -110,21 +116,24 @@
       "users": "Loading users…",
       "rooms": "Loading rooms…",
       "members": "Loading members…",
-      "joinedRooms": "Loading rooms…"
+      "joinedRooms": "Loading rooms…",
+      "codes": "Loading sign-up codes…"
     },
     "empty": {
       "reports": "No reports",
       "users": "No users found",
       "rooms": "No rooms found",
       "members": "No members",
-      "joinedRooms": "Not in any rooms"
+      "joinedRooms": "Not in any rooms",
+      "codes": "No sign-up codes"
     },
     "unsupported": {
       "reports": "This server doesn't offer reports.",
       "users": "This server doesn't offer a list of users.",
       "rooms": "This server doesn't offer a list of rooms.",
       "members": "This server doesn't offer a list of members.",
-      "joinedRooms": "This server doesn't offer a list of a person's rooms."
+      "joinedRooms": "This server doesn't offer a list of a person's rooms.",
+      "codes": "This server doesn't offer sign-up codes."
     }
   },
   "reports": {
@@ -339,5 +348,47 @@
     "loadFailed": "Couldn't load the room.",
     "notFound": "This room isn't on the server.",
     "tryAgain": "Try again"
+  },
+  "codes": {
+    "loadFailed": "Couldn't load the sign-up codes.",
+    "lead": "Anyone who has a code can create an account on {server} with it.",
+    "off": "Sign-up is turned off on this server, so nobody can use a code. You can still create accounts yourself under Users.",
+    "open": "Anyone can sign up on this server without a code, so codes make no difference here.",
+    "unused": "Not used yet, for {allowed, plural, one {# account} other {# accounts}}",
+    "used": "{created, number} of {allowed, plural, one {# account} other {# accounts}} created",
+    "noLimit": "{created, plural, =0 {Not used yet, no limit} one {# account created, no limit} other {# accounts created, no limit}}",
+    "until": "until {time}",
+    "ended": "ended {time}",
+    "noEnd": "no end",
+    "usedUp": "Used up",
+    "expired": "Expired",
+    "new": {
+      "button": "New code",
+      "title": "New sign-up code",
+      "message": "Your server makes up the code.",
+      "accounts": "How many accounts",
+      "accountsOption": "{count, number}",
+      "noLimit": "No limit",
+      "days": "Works for",
+      "daysOption": "{count, plural, one {# day} other {# days}}",
+      "noEnd": "No end",
+      "create": "Create code",
+      "cancel": "Cancel",
+      "failed": "Couldn't create the code.",
+      "uncertain": "It isn't certain whether the code was created, because your server didn't answer clearly. If it was, it is in the list below."
+    },
+    "code": {
+      "title": "Sign-up code",
+      "howTo": "To sign up, the person chooses {server} as their server and enters the code when asked.",
+      "copy": "Copy code",
+      "copied": "Code copied",
+      "copyFailed": "Couldn't copy the code.",
+      "delete": "Delete code",
+      "close": "Close"
+    },
+    "deleted": "The code was deleted.",
+    "deleteFailed": "Couldn't delete the code.",
+    "deleteRefused": "Your server doesn't allow deleting this code. It may be set in the server's configuration file.",
+    "deleteUncertain": "It isn't certain whether the code was deleted, because your server didn't answer clearly."
   }
 }

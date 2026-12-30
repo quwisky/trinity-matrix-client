@@ -52,6 +52,7 @@ const SECTIONS: readonly {
   { id: 'reports', icon: 'flag' },
   { id: 'users', icon: 'users' },
   { id: 'rooms', icon: 'hash' },
+  { id: 'codes', icon: 'ticket' },
 ];
 
 /**

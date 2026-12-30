@@ -7,7 +7,8 @@
   "sections": {
     "reports": "Bejelentések",
     "users": "Felhasználók",
-    "rooms": "Szobák"
+    "rooms": "Szobák",
+    "codes": "Regisztrációs kódok"
   },
   "state": {
     "checking": "Ellenőrzés…",
@@ -85,6 +86,11 @@
       "title": "Eltávolítod, amit {name} közzétett?",
       "message": "Ez nem vonható vissza.",
       "confirm": "Eltávolítás"
+    },
+    "deleteCode": {
+      "title": "Törlöd ezt a regisztrációs kódot?",
+      "message": "Többé senki sem regisztrálhat vele. A vele már létrehozott fiókok megmaradnak.",
+      "confirm": "Törlés"
     }
   },
   "warning": {
@@ -110,21 +116,24 @@
       "users": "Felhasználók betöltése…",
       "rooms": "Szobák betöltése…",
       "members": "Tagok betöltése…",
-      "joinedRooms": "Szobák betöltése…"
+      "joinedRooms": "Szobák betöltése…",
+      "codes": "Regisztrációs kódok betöltése…"
     },
     "empty": {
       "reports": "Nincsenek bejelentések",
       "users": "Nem található felhasználó",
       "rooms": "Nem található szoba",
       "members": "Nincsenek tagok",
-      "joinedRooms": "Egyetlen szobának sem tagja"
+      "joinedRooms": "Egyetlen szobának sem tagja",
+      "codes": "Nincsenek regisztrációs kódok"
     },
     "unsupported": {
       "reports": "Ez a kiszolgáló nem kínál bejelentéseket.",
       "users": "Ez a kiszolgáló nem kínál felhasználólistát.",
       "rooms": "Ez a kiszolgáló nem kínál szobalistát.",
       "members": "Ez a kiszolgáló nem kínál taglistát.",
-      "joinedRooms": "Ez a kiszolgáló nem kínál listát egy személy szobáiról."
+      "joinedRooms": "Ez a kiszolgáló nem kínál listát egy személy szobáiról.",
+      "codes": "Ez a kiszolgáló nem kínál regisztrációs kódokat."
     }
   },
   "reports": {
@@ -339,5 +348,47 @@
     "loadFailed": "Nem sikerült betölteni a szobát.",
     "notFound": "Ez a szoba nincs a kiszolgálón.",
     "tryAgain": "Próbáld újra"
+  },
+  "codes": {
+    "loadFailed": "Nem sikerült betölteni a regisztrációs kódokat.",
+    "lead": "Akinek van kódja, fiókot hozhat létre vele ezen a kiszolgálón: {server}.",
+    "off": "A regisztráció ki van kapcsolva ezen a kiszolgálón, ezért senki sem használhat kódot. Te a Felhasználók között továbbra is létrehozhatsz fiókokat.",
+    "open": "Ezen a kiszolgálón kód nélkül is bárki regisztrálhat, ezért a kódoknak itt nincs jelentőségük.",
+    "unused": "Még nem használták, {allowed, plural, one {# fiókhoz} other {# fiókhoz}}",
+    "used": "{allowed, plural, one {# fiókból} other {# fiókból}} {created, number} létrehozva",
+    "noLimit": "{created, plural, =0 {Még nem használták, korlátlan} one {# fiók létrehozva, korlátlan} other {# fiók létrehozva, korlátlan}}",
+    "until": "eddig érvényes: {time}",
+    "ended": "lejárt: {time}",
+    "noEnd": "nem jár le",
+    "usedUp": "Elhasználva",
+    "expired": "Lejárt",
+    "new": {
+      "button": "Új kód",
+      "title": "Új regisztrációs kód",
+      "message": "A kódot a kiszolgálód találja ki.",
+      "accounts": "Hány fiókhoz",
+      "accountsOption": "{count, number}",
+      "noLimit": "Korlátlan",
+      "days": "Meddig érvényes",
+      "daysOption": "{count, plural, one {# napig} other {# napig}}",
+      "noEnd": "Nem jár le",
+      "create": "Kód létrehozása",
+      "cancel": "Mégse",
+      "failed": "Nem sikerült létrehozni a kódot.",
+      "uncertain": "Nem biztos, hogy a kód létrehozása megtörtént, mert a kiszolgálód nem adott egyértelmű választ. Ha igen, a kód szerepel az alábbi listában."
+    },
+    "code": {
+      "title": "Regisztrációs kód",
+      "howTo": "A regisztrációhoz az illetőnek ezt a kiszolgálót kell választania: {server}, és meg kell adnia a kódot, amikor a rendszer kéri.",
+      "copy": "Kód másolása",
+      "copied": "Kód másolva",
+      "copyFailed": "Nem sikerült másolni a kódot.",
+      "delete": "Kód törlése",
+      "close": "Bezárás"
+    },
+    "deleted": "A kód törölve.",
+    "deleteFailed": "Nem sikerült törölni a kódot.",
+    "deleteRefused": "A kiszolgálód nem engedi törölni ezt a kódot. Lehet, hogy a kiszolgáló konfigurációs fájljában van beállítva.",
+    "deleteUncertain": "Nem biztos, hogy a kód törlése megtörtént, mert a kiszolgálód nem adott egyértelmű választ."
   }
 }

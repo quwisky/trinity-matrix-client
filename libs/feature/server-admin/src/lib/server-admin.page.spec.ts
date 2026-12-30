@@ -227,6 +227,9 @@ describe('ServerAdminPage', () => {
       'page',
     );
     expect(heading()).toHaveTextContent('Reports');
+    expect(screen.getByTestId('server-admin-tab-codes')).toHaveTextContent(
+      'Sign-up codes',
+    );
     expect(screen.queryByTestId('server-admin-message')).toBeNull();
   });
 

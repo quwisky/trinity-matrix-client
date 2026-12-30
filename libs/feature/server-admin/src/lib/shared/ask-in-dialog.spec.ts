@@ -5,6 +5,9 @@ import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { screen, waitFor } from '@trinity/testing';
 import { NEVER } from 'rxjs';
 import { describe, expect, it } from 'vitest';
+import { NewCodeDialogComponent } from '../codes/new-code-dialog.component';
+import { SignUpCodeDialogComponent } from '../codes/sign-up-code-dialog.component';
+import type { ListedCode } from '../codes/sign-up-codes-store';
 import { RemoveContentDialogComponent } from '../users/remove-content-dialog.component';
 import { NewPasswordDialogComponent } from '../users/new-password-dialog.component';
 import type { AccountQuestion } from './account-question';
@@ -26,6 +29,13 @@ const user: AdminUser = {
   createdAt: null,
   bridgeId: null,
 };
+const code: ListedCode = {
+  code: 'abc',
+  accountsAllowed: 1,
+  accountsCreated: 0,
+  endsAt: null,
+  state: 'usable',
+};
 
 describe('askInDialog$', () => {
   it.each([
@@ -40,6 +50,18 @@ describe('askInDialog$', () => {
       RemoveContentDialogComponent,
       { question, user, fileCount: 1 },
       () => screen.getByRole('checkbox', { name: 'Messages' }),
+    ],
+    [
+      'a select',
+      NewCodeDialogComponent,
+      {},
+      () => screen.getByRole('combobox', { name: 'How many accounts' }),
+    ],
+    [
+      'a button',
+      SignUpCodeDialogComponent,
+      { code, server: 'one.example' },
+      () => screen.getByRole('button', { name: 'Copy code' }),
     ],
   ])('opens with the focus on %s', async (_case, dialog, inputs, control) => {
     TestBed.configureTestingModule({

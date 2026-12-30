@@ -1,0 +1,58 @@
+<trn-dialog-shell
+  *transloco="let t; prefix: 'serverAdmin.codes.code'"
+  [title]="t('title')"
+  [cancelText]="t('close')"
+  size="sm"
+  closeTestId="server-admin-code-close"
+  data-testid="server-admin-code-dialog"
+>
+  <div class="flex flex-col gap-4">
+    <p
+      class="m-0 py-4 text-center font-mono text-lg wrap-anywhere text-[color:var(--trinity-text-bright)] select-text"
+      data-testid="server-admin-code-value"
+    >
+      {{ code().code }}
+    </p>
+    <p class="m-0 text-sm wrap-anywhere">{{ usage() }}</p>
+    <p class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]">
+      {{ t('howTo', { server: server() }) }}
+    </p>
+  </div>
+
+  <div trnDialogActions>
+    <!-- In a sheet the danger row is the last one; in a dialog the main action is. -->
+    @if (isSheet) {
+      <ng-container [ngTemplateOutlet]="copyButton" />
+      <ng-container [ngTemplateOutlet]="deleteButton" />
+    } @else {
+      <ng-container [ngTemplateOutlet]="deleteButton" />
+      <ng-container [ngTemplateOutlet]="copyButton" />
+    }
+    <ng-template #copyButton>
+      <button
+        trnBtn
+        type="button"
+        data-autofocus
+        data-testid="server-admin-code-copy"
+        (click)="copy()"
+      >
+        @if (!isSheet) {
+          <trn-icon name="copy" />
+        }
+        {{ t('copy') }}
+      </button>
+    </ng-template>
+    <ng-template #deleteButton>
+      <button
+        trnBtn
+        type="button"
+        variant="danger"
+        presentation="link"
+        data-testid="server-admin-code-delete"
+        (click)="delete()"
+      >
+        {{ t('delete') }}
+      </button>
+    </ng-template>
+  </div>
+</trn-dialog-shell>

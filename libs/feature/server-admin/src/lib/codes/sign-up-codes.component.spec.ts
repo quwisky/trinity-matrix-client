@@ -1,0 +1,794 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
+import {
+  TrnDialogRef,
+  TrnSurfaceService,
+  TrnToastService,
+} from '@trinity/components/overlay';
+import {
+  ServerAdminAccessService,
+  ServerAdminError,
+  ServerAdminSignUpCodesService,
+  type ServerAdminAccess,
+  type SignUpCode,
+  type SignUpMode,
+} from '@trinity/data-access/server-admin';
+import { DateTimeFormatService } from '@trinity/platform-native';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { fireEvent, render, screen, waitFor, within } from '@trinity/testing';
+import { ConnectionError, MatrixError } from '@trinity/util/matrix';
+import { MockProvider } from 'ng-mocks';
+import { NEVER, Subject } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ServerAdminNavigation,
+  type HeadingAction,
+} from '../server-admin-navigation';
+import { SignUpCodeDialogComponent } from './sign-up-code-dialog.component';
+import { SignUpCodesComponent } from './sign-up-codes.component';
+
+const ALICE = '@alice:one.example';
+const BOB = '@bob:two.example';
+const PAST = 1_000;
+const FUTURE = Date.now() + 86_400_000;
+
+const code = (name: string, part: Partial<SignUpCode> = {}): SignUpCode => ({
+  code: name,
+  accountsAllowed: 1,
+  accountsCreated: 0,
+  endsAt: null,
+  ...part,
+});
+const A = code('code-a');
+const B = code('code-b');
+const USED_UP = code('code-used-up', { accountsCreated: 1 });
+const EXPIRED = code('code-expired', { endsAt: PAST });
+
+const LEAD =
+  'Anyone who has a code can create an account on one.example with it.';
+const OFF =
+  'Sign-up is turned off on this server, so nobody can use a code. You can still create accounts yourself under Users.';
+const OPEN =
+  'Anyone can sign up on this server without a code, so codes make no difference here.';
+const CREATE_UNCERTAIN =
+  "It isn't certain whether the code was created, because your server didn't answer clearly. If it was, it is in the list below.";
+const DELETE_REFUSED =
+  "Your server doesn't allow deleting this code. It may be set in the server's configuration file.";
+const DELETE_UNCERTAIN =
+  "It isn't certain whether the code was deleted, because your server didn't answer clearly.";
+
+const refusal = (errcode: string, status: number) =>
+  new MatrixError(
+    { errcode, error: 'no' },
+    status,
+    'https://one.example/_synapse/admin/v1/registration_tokens/code-a',
+  );
+
+/** The section with its real dialogs; the test answers each request. */
+async function openCodes(
+  options: {
+    readonly mode?: SignUpMode | null;
+    readonly listed?: readonly SignUpCode[];
+  } = {},
+) {
+  const lists: Subject<readonly SignUpCode[]>[] = [];
+  const modes: Subject<SignUpMode | null>[] = [];
+  const creations: Subject<SignUpCode>[] = [];
+  const deletions: Subject<void>[] = [];
+  const sentTo = <T>(sent: Subject<T>[]) => {
+    const answer$ = new Subject<T>();
+    sent.push(answer$);
+    return answer$;
+  };
+  const codes = vi.fn((_accountId: string) => sentTo(lists));
+  const signUpMode = vi.fn((_accountId: string) => sentTo(modes));
+  const create = vi.fn(
+    (
+      _accountId: string,
+      _limits: { accounts: number | null; days: number | null },
+    ) => sentTo(creations),
+  );
+  const deleteCode = vi.fn((_accountId: string, _code: string) =>
+    sentTo(deletions),
+  );
+  const accountId = signal<string | null>(ALICE);
+  const access = signal(
+    new Map<string, ServerAdminAccess>([
+      [ALICE, 'admin'],
+      [BOB, 'admin'],
+    ]),
+  );
+  const path = signal('codes');
+  const headingAction = signal<HeadingAction | null>(null);
+  const openItem = vi.fn();
+  const showToast = vi.fn();
+  const view = await render(SignUpCodesComponent, {
+    providers: [
+      provideI18nTesting(['common', 'serverAdmin']),
+      MockProvider(ServerAdminNavigation, {
+        accountId,
+        path,
+        headingAction,
+        openItem,
+      }),
+      MockProvider(ServerAdminAccessService, { access }),
+      MockProvider(ServerAdminSignUpCodesService, {
+        codes,
+        signUpMode,
+        create,
+        delete: deleteCode,
+      }),
+      MockProvider(TrnToastService, { show: showToast }),
+    ],
+  });
+  const settle = () => view.fixture.whenStable();
+  const answer = async <T>(request: Subject<T>, value: T) => {
+    request.next(value);
+    request.complete();
+    await settle();
+  };
+  const fail = async <T>(request: Subject<T>, error: unknown) => {
+    request.error(error);
+    await settle();
+  };
+  const press = async (testId: string) => {
+    (await screen.findByTestId(testId)).click();
+    await settle();
+  };
+  const openCode = async (name: string) => {
+    const row = rowOf(name);
+    row.focus();
+    row.click();
+    await screen.findByRole('dialog', { name: 'Sign-up code' });
+  };
+  const askForCode = async () => {
+    headingAction()!.run();
+    await screen.findByRole('dialog', { name: 'New sign-up code' });
+  };
+  const askToDelete = async (name: string) => {
+    await openCode(name);
+    await press('server-admin-code-delete');
+    await screen.findByRole('dialog', { name: 'Delete this sign-up code?' });
+  };
+  if (options.mode !== undefined) await answer(modes[0], options.mode);
+  if (options.listed) await answer(lists[0], options.listed);
+  return {
+    lists,
+    modes,
+    creations,
+    deletions,
+    codes,
+    signUpMode,
+    create,
+    deleteCode,
+    accountId,
+    access,
+    path,
+    headingAction,
+    openItem,
+    showToast,
+    settle,
+    answer,
+    fail,
+    press,
+    openCode,
+    askForCode,
+    askToDelete,
+    sendNewCode: async () => {
+      await askForCode();
+      await press('server-admin-new-code-submit');
+    },
+    sendDeletion: async (name: string) => {
+      await askToDelete(name);
+      await press('alert-confirm');
+    },
+    destroy: () => view.fixture.destroy(),
+  };
+}
+
+const rows = () => screen.queryAllByTestId('server-admin-code');
+const rowOf = (name: string) =>
+  rows().find((row) => within(row).queryByText(name) !== null)!;
+const listed = () =>
+  rows().map((row) => /code-(?:used-up|expired|\w)/.exec(row.textContent!)![0]);
+const note = () => screen.queryByTestId('server-admin-codes-note');
+const failure = () => screen.queryByTestId('server-admin-codes-error');
+const dialog = () => screen.queryByRole('dialog');
+const select = (name: string) => screen.getByRole('combobox', { name });
+const choose = async (name: string, option: string) => {
+  fireEvent.click(select(name));
+  fireEvent.click(await screen.findByRole('option', { name: option }));
+};
+const optionsOf = async (name: string) => {
+  fireEvent.click(select(name));
+  const options = await screen.findAllByRole('option');
+  const labels = options.map((option) => option.textContent!.trim());
+  fireEvent.click(options[0]);
+  await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
+  return labels;
+};
+
+describe('SignUpCodesComponent', () => {
+  const logged = vi.fn((..._data: unknown[]) => undefined);
+
+  beforeEach(() => {
+    logged.mockClear();
+    for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, level).mockImplementation(logged);
+    }
+    // jsdom has none, and an open select asks for it.
+    Element.prototype.scrollIntoView = vi.fn();
+    const format = DateTimeFormatService.prototype;
+    vi.spyOn(format, 'dateOnly').mockImplementation((ts) => `day ${ts}`);
+    vi.spyOn(format, 'dateTime').mockImplementation((ts) => `time ${ts}`);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  describe('the list', () => {
+    it('puts usable codes first, and otherwise keeps the order', async () => {
+      const { codes } = await openCodes({ listed: [EXPIRED, USED_UP, A, B] });
+
+      expect(codes).toHaveBeenCalledExactlyOnceWith(ALICE);
+      expect(listed()).toEqual([
+        'code-a',
+        'code-b',
+        'code-expired',
+        'code-used-up',
+      ]);
+    });
+
+    it.each([
+      [
+        'unused',
+        { endsAt: FUTURE },
+        `Not used yet, for 1 account · until day ${FUTURE}`,
+      ],
+      [
+        'partly used',
+        { accountsAllowed: 25, accountsCreated: 3 },
+        '3 of 25 accounts created · no end',
+      ],
+      [
+        'without a limit',
+        { accountsAllowed: null, accountsCreated: 12, endsAt: FUTURE },
+        `12 accounts created, no limit · until day ${FUTURE}`,
+      ],
+      [
+        'unused without a limit',
+        { accountsAllowed: null },
+        'Not used yet, no limit · no end',
+      ],
+      [
+        'used up',
+        { accountsCreated: 1, endsAt: FUTURE },
+        'Used up 1 of 1 account created',
+      ],
+      [
+        'expired',
+        { accountsAllowed: 10, accountsCreated: 4, endsAt: PAST },
+        `Expired 4 of 10 accounts created · ended day ${PAST}`,
+      ],
+      [
+        'both used up and expired',
+        { accountsCreated: 1, endsAt: PAST },
+        'Used up 1 of 1 account created',
+      ],
+    ])('says how far a code is used that is %s', async (_state, part, text) => {
+      await openCodes({ listed: [code('code-a', part)] });
+
+      const words = [...rows()[0].querySelectorAll('span')]
+        .filter((element) => element.childElementCount === 0)
+        .map((element) => element.textContent!.trim());
+      expect(words.join(' ')).toBe(`code-a ${text}`);
+    });
+
+    it('has no button but its rows', async () => {
+      await openCodes({ listed: [A, USED_UP] });
+
+      expect(screen.getAllByRole('button')).toEqual(rows());
+    });
+
+    it('says that there are none, and why it could not load', async () => {
+      const { answer, fail, lists, press } = await openCodes();
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Loading sign-up codes…',
+      );
+      await fail(lists[0], new Error('https://one.example/secret'));
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "Couldn't load the sign-up codes.",
+      );
+      expect(logged).toHaveBeenCalledExactlyOnceWith(
+        '[trinity] Matrix request failed',
+        expect.objectContaining({ operation: 'load sign-up codes' }),
+      );
+
+      await press('server-admin-codes-retry');
+      await answer(lists[1], []);
+      expect(screen.getByTestId('server-admin-codes-empty')).toHaveTextContent(
+        'No sign-up codes',
+      );
+    });
+  });
+
+  describe('the note', () => {
+    it.each([
+      ['a code is asked for', 'code', LEAD],
+      ['the server does not say', null, LEAD],
+      ['sign-up is off', 'off', OFF],
+      ['sign-up is open', 'open', OPEN],
+    ] as const)('says what codes do when %s', async (_case, mode, text) => {
+      const { signUpMode } = await openCodes({ mode, listed: [A] });
+
+      expect(note()).toHaveTextContent(text);
+      expect(screen.getAllByTestId('server-admin-codes-note')).toHaveLength(1);
+      expect(signUpMode).toHaveBeenCalledExactlyOnceWith(ALICE);
+    });
+
+    it('shows no error when the server could not be asked', async () => {
+      const { fail, modes } = await openCodes({ listed: [A] });
+
+      await fail(modes[0], new ServerAdminError('not-signed-in'));
+
+      expect(note()).toHaveTextContent(LEAD);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('is gone with New code while the server has no codes', async () => {
+      const { fail, lists, headingAction } = await openCodes({ mode: 'off' });
+      expect(note()).toBeVisible();
+
+      await fail(lists[0], new ServerAdminError('unsupported'));
+
+      expect(
+        screen.getByTestId('server-admin-codes-unsupported'),
+      ).toHaveTextContent("This server doesn't offer sign-up codes.");
+      expect(note()).toBeNull();
+      expect(headingAction()).toBeNull();
+    });
+  });
+
+  describe('New code', () => {
+    it('is the button of the section, again after its address changed', async () => {
+      const { headingAction, path, settle } = await openCodes();
+      const newCode = {
+        text: 'New code',
+        icon: 'plus',
+        testId: 'server-admin-codes-new',
+      };
+      expect(headingAction()).toMatchObject(newCode);
+
+      // As the navigation does.
+      headingAction.set(null);
+      path.set('codes/');
+      await settle();
+      expect(headingAction()).toMatchObject(newCode);
+
+      TestBed.inject(TranslocoService).setTranslationKey(
+        'codes.new.button',
+        'Új kód',
+        { lang: 'serverAdmin/en' },
+      );
+      await settle();
+      expect(headingAction()?.text).toBe('Új kód');
+    });
+
+    it('offers how many accounts and how long, starting at 1 and 7 days', async () => {
+      const { askForCode } = await openCodes({ listed: [] });
+      await askForCode();
+
+      expect(screen.getByText('Your server makes up the code.')).toBeVisible();
+      expect(select('How many accounts')).toHaveTextContent(/^1$/);
+      expect(select('Works for')).toHaveTextContent(/^7 days$/);
+      expect(await optionsOf('How many accounts')).toEqual([
+        '1',
+        '5',
+        '10',
+        '25',
+        '100',
+        'No limit',
+      ]);
+      expect(await optionsOf('Works for')).toEqual([
+        '1 day',
+        '7 days',
+        '30 days',
+        'No end',
+      ]);
+    });
+
+    it.each([
+      ['what it starts with', null, null, { accounts: 1, days: 7 }],
+      ['other numbers', '25', '30 days', { accounts: 25, days: 30 }],
+      [
+        'no limit and no end',
+        'No limit',
+        'No end',
+        { accounts: null, days: null },
+      ],
+    ])('sends %s', async (_case, accounts, days, limits) => {
+      const { askForCode, press, create } = await openCodes({ listed: [] });
+      await askForCode();
+      if (accounts !== null) await choose('How many accounts', accounts);
+      if (days !== null) await choose('Works for', days);
+      expect(create).not.toHaveBeenCalled();
+
+      await press('server-admin-new-code-submit');
+
+      expect(create).toHaveBeenCalledExactlyOnceWith(ALICE, limits);
+    });
+
+    it('reads the list again and opens the new code', async () => {
+      const section = await openCodes({ listed: [A] });
+      await section.sendNewCode();
+      expect(dialog()).toBeNull();
+
+      await section.answer(section.creations[0], B);
+
+      expect(section.lists).toHaveLength(2);
+      expect(rows()).toHaveLength(1);
+      expect(
+        await screen.findByRole('dialog', { name: 'Sign-up code' }),
+      ).toHaveTextContent('code-b');
+      await section.answer(section.lists[1], [A, B]);
+      expect(listed()).toEqual(['code-a', 'code-b']);
+      expect(section.signUpMode).toHaveBeenCalledOnce();
+      expect(section.openItem).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing when it is cancelled', async () => {
+      const { askForCode, press, create } = await openCodes({ listed: [] });
+      await askForCode();
+
+      await press('server-admin-new-code-cancel');
+
+      await waitFor(() => expect(dialog()).toBeNull());
+      expect(create).not.toHaveBeenCalled();
+      expect(failure()).toBeNull();
+    });
+
+    it.each([
+      ['a refusal', refusal('M_UNKNOWN', 400), "Couldn't create the code."],
+      [
+        'too many requests',
+        refusal('M_LIMIT_EXCEEDED', 429),
+        'Too many requests. Try again shortly.',
+      ],
+    ])('says why it failed after %s', async (_case, error, text) => {
+      const section = await openCodes({ listed: [A] });
+      await section.sendNewCode();
+
+      await section.fail(section.creations[0], error);
+
+      expect(failure()).toHaveTextContent(text);
+      expect(failure()).toHaveAttribute('role', 'alert');
+      expect(section.lists).toHaveLength(1);
+    });
+
+    it('reads the list again after a lost answer, and never sends twice', async () => {
+      const section = await openCodes({ listed: [A] });
+      await section.sendNewCode();
+
+      await section.fail(section.creations[0], new ConnectionError('lost'));
+
+      expect(failure()).toHaveTextContent(CREATE_UNCERTAIN);
+      expect(section.lists).toHaveLength(2);
+      await section.answer(section.lists[1], [A, B]);
+      expect(rows()).toHaveLength(2);
+      expect(dialog()).toBeNull();
+      expect(section.create).toHaveBeenCalledOnce();
+    });
+
+    it('waits while another change is on its way', async () => {
+      const section = await openCodes({ listed: [A, B] });
+      await section.sendDeletion('code-a');
+
+      section.headingAction()!.run();
+      rowOf('code-b').click();
+      await section.settle();
+
+      expect(dialog()).toBeNull();
+      expect(rowOf('code-b')).toHaveAttribute('aria-disabled', 'true');
+      await section.answer(section.deletions[0], undefined);
+      await section.askForCode();
+    });
+  });
+
+  describe('a code', () => {
+    it.each([
+      [A, 'Not used yet, for 1 account · no end'],
+      [
+        code('code-a', { endsAt: FUTURE }),
+        `Not used yet, for 1 account · until time ${FUTURE}`,
+      ],
+      [USED_UP, '1 of 1 account created'],
+      [EXPIRED, `Not used yet, for 1 account · ended time ${PAST}`],
+    ])('opens in a dialog, not at an address: %o', async (shown, state) => {
+      const { openCode, openItem } = await openCodes({ listed: [shown] });
+      const address = location.href;
+
+      await openCode(shown.code);
+
+      expect(screen.getByTestId('server-admin-code-value')).toHaveTextContent(
+        shown.code,
+      );
+      const opened = screen.getByTestId('server-admin-code-dialog');
+      expect(within(opened).getByText(state)).toBeVisible();
+      expect(opened).toHaveTextContent(
+        'To sign up, the person chooses one.example as their server and enters the code when asked.',
+      );
+      expect(openItem).not.toHaveBeenCalled();
+      expect(location.href).toBe(address);
+    });
+
+    it.each([
+      ['Code copied', () => Promise.resolve()],
+      ["Couldn't copy the code.", () => Promise.reject(new Error('no'))],
+    ])('says "%s" after copying, and stays open', async (text, write) => {
+      const writeText = vi.fn(write);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      const { openCode, press, showToast } = await openCodes({ listed: [A] });
+      await openCode('code-a');
+      expect(screen.getByTestId('server-admin-code-copy')).toHaveFocus();
+
+      await press('server-admin-code-copy');
+
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('code-a');
+      await waitFor(() =>
+        expect(showToast).toHaveBeenCalledExactlyOnceWith(
+          text,
+          expect.anything(),
+        ),
+      );
+      expect(dialog()).toBeVisible();
+    });
+
+    it.each([
+      ['dialog', ['Delete code', 'Copy code']],
+      ['sheet', ['Copy code', 'Delete code', 'Close']],
+    ] as const)('orders its actions for a %s', async (presentation, names) => {
+      await render(SignUpCodeDialogComponent, {
+        inputs: { code: { ...A, state: 'usable' }, server: 'one.example' },
+        providers: [
+          provideI18nTesting(['common', 'serverAdmin']),
+          {
+            provide: TrnDialogRef,
+            useValue: new TrnDialogRef(
+              { closed: NEVER, close: () => undefined },
+              presentation,
+            ),
+          },
+        ],
+      });
+
+      const actions = within(screen.getByTestId('dialog-footer')).getAllByRole(
+        'button',
+      );
+
+      expect(actions.map((action) => action.textContent!.trim())).toEqual(
+        names,
+      );
+    });
+
+    it('is deleted once, after a question, and its neighbour takes focus', async () => {
+      const section = await openCodes({ listed: [A, B, USED_UP] });
+      await section.askToDelete('code-a');
+
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      expect(dialog()).toHaveTextContent(
+        'Nobody can sign up with it any more. Accounts already created with it stay.',
+      );
+      expect(screen.getByTestId('alert-confirm')).toHaveTextContent('Delete');
+      expect(section.deleteCode).not.toHaveBeenCalled();
+      await section.press('alert-confirm');
+      expect(section.deleteCode).toHaveBeenCalledExactlyOnceWith(
+        ALICE,
+        'code-a',
+      );
+      await waitFor(() => expect(rowOf('code-a')).toHaveFocus());
+
+      await section.answer(section.deletions[0], undefined);
+
+      expect(listed()).toEqual(['code-b', 'code-used-up']);
+      expect(rowOf('code-b')).toHaveFocus();
+      expect(section.showToast).toHaveBeenCalledExactlyOnceWith(
+        'The code was deleted.',
+        { variant: 'success' },
+      );
+      expect(section.lists).toHaveLength(1);
+    });
+
+    it('leaves focus on the empty list after the last one', async () => {
+      const section = await openCodes({ listed: [A] });
+      await section.sendDeletion('code-a');
+      await waitFor(() => expect(rowOf('code-a')).toHaveFocus());
+
+      await section.answer(section.deletions[0], undefined);
+
+      expect(
+        screen.getByRole('group', { name: 'Sign-up codes' }),
+      ).toHaveFocus();
+    });
+
+    it('stays when its dialog or the question is closed', async () => {
+      const section = await openCodes({ listed: [A] });
+      await section.openCode('code-a');
+      await section.press('server-admin-code-close');
+      await waitFor(() => expect(dialog()).toBeNull());
+
+      await section.askToDelete('code-a');
+      await section.press('alert-cancel');
+      await waitFor(() => expect(dialog()).toBeNull());
+
+      expect(section.deleteCode).not.toHaveBeenCalled();
+      expect(rows()).toHaveLength(1);
+    });
+
+    it('stays, with the reason, when the server refuses to delete it', async () => {
+      const section = await openCodes({ listed: [A] });
+      await section.sendDeletion('code-a');
+
+      await section.fail(section.deletions[0], refusal('M_FORBIDDEN', 403));
+
+      expect(failure()).toHaveTextContent(DELETE_REFUSED);
+      expect(listed()).toEqual(['code-a']);
+      expect(section.lists).toHaveLength(1);
+    });
+
+    it('says that the admin rights are gone when they are', async () => {
+      const section = await openCodes({ listed: [A] });
+      await section.sendDeletion('code-a');
+
+      // The page goes with the rights.
+      section.access.set(new Map([[ALICE, 'not-admin']]));
+      section.destroy();
+      section.deletions[0].error(refusal('M_FORBIDDEN', 403));
+
+      expect(section.showToast).toHaveBeenCalledOnce();
+      expect(section.showToast.mock.lastCall![0]).toMatch(
+        /^Couldn't delete the code\. /,
+      );
+      expect(section.showToast.mock.lastCall![0]).not.toContain(DELETE_REFUSED);
+    });
+
+    it('is looked for again after a lost answer', async () => {
+      const section = await openCodes({ listed: [A, B] });
+      await section.sendDeletion('code-a');
+
+      await section.fail(section.deletions[0], new ConnectionError('code-a'));
+
+      expect(failure()).toHaveTextContent(DELETE_UNCERTAIN);
+      expect(section.lists).toHaveLength(2);
+      await section.answer(section.lists[1], [B]);
+      expect(listed()).toEqual(['code-b']);
+      expect(section.deleteCode).toHaveBeenCalledOnce();
+    });
+
+    it('takes the message about the last change away once another starts', async () => {
+      const section = await openCodes({ listed: [A] });
+      await section.sendNewCode();
+      await section.fail(section.creations[0], refusal('M_UNKNOWN', 400));
+      expect(failure()).toBeVisible();
+
+      await section.openCode('code-a');
+
+      expect(failure()).toBeNull();
+    });
+  });
+
+  describe('another acting account', () => {
+    it.each([
+      ['New code', 'askForCode'],
+      ['a code', 'openCode'],
+      ['the question', 'askToDelete'],
+    ] as const)('closes %s, and nothing is sent', async (_case, open) => {
+      const section = await openCodes({ listed: [A] });
+      await section[open]('code-a');
+
+      section.accountId.set(BOB);
+      await section.settle();
+
+      await waitFor(() => expect(dialog()).toBeNull());
+      expect(section.create).not.toHaveBeenCalled();
+      expect(section.deleteCode).not.toHaveBeenCalled();
+      expect(rows()).toEqual([]);
+    });
+
+    it("gets its own list and note, whatever the first one's server still answers", async () => {
+      const section = await openCodes();
+      section.accountId.set(BOB);
+      await section.settle();
+      expect(section.codes).toHaveBeenLastCalledWith(BOB);
+      expect(section.signUpMode).toHaveBeenLastCalledWith(BOB);
+
+      await section.answer(section.lists[1], [B]);
+      await section.answer(section.lists[0], [A]);
+      await section.answer(section.modes[0], 'off');
+
+      expect(listed()).toEqual(['code-b']);
+      expect(note()).toHaveTextContent(
+        LEAD.replace('one.example', 'two.example'),
+      );
+    });
+
+    it.each([
+      ['a new code', 'creations', B],
+      ['a deletion', 'deletions', undefined],
+    ] as const)(
+      'sees nothing of a late answer about %s',
+      async (_case, kind, value) => {
+        const section = await openCodes({ listed: [A] });
+        if (kind === 'creations') await section.sendNewCode();
+        else await section.sendDeletion('code-a');
+        section.accountId.set(BOB);
+        await section.settle();
+        await section.answer(section.lists[1], [A]);
+
+        await section.answer(section[kind][0] as Subject<unknown>, value);
+
+        expect(listed()).toEqual(['code-a']);
+        expect(section.lists).toHaveLength(2);
+        expect(dialog()).toBeNull();
+        expect(failure()).toBeNull();
+        expect(section.showToast).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  it.each([
+    [
+      'a refused new code',
+      'creations',
+      refusal('M_UNKNOWN', 400),
+      "Couldn't create the code.",
+    ],
+    [
+      'an uncertain new code',
+      'creations',
+      new ConnectionError('code-a'),
+      CREATE_UNCERTAIN,
+    ],
+    [
+      'a refused deletion',
+      'deletions',
+      refusal('M_FORBIDDEN', 403),
+      `Couldn't delete the code. ${DELETE_REFUSED}`,
+    ],
+    [
+      'an uncertain deletion',
+      'deletions',
+      new ConnectionError('code-a'),
+      DELETE_UNCERTAIN,
+    ],
+  ] as const)(
+    'names no code in the message or the log about %s after leaving',
+    async (_case, kind, error, text) => {
+      const section = await openCodes({ listed: [A] });
+      if (kind === 'creations') await section.sendNewCode();
+      else await section.sendDeletion('code-a');
+      section.destroy();
+
+      section[kind][0].error(error);
+
+      expect(section.showToast).toHaveBeenCalledExactlyOnceWith(text, {
+        variant: 'danger',
+        duration: 0,
+      });
+      expect(logged).toHaveBeenCalledOnce();
+      expect(JSON.stringify(logged.mock.calls)).not.toContain('code-a');
+    },
+  );
+
+  it('closes its dialogs when it is left', async () => {
+    const section = await openCodes({ listed: [A] });
+    await section.openCode('code-a');
+
+    section.destroy();
+
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(TestBed.inject(TrnSurfaceService).hasOpen()).toBe(false);
+  });
+});

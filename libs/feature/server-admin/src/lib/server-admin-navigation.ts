@@ -32,7 +32,7 @@ import {
 } from '@trinity/util/ui';
 import { filter, map, of, pairwise, startWith } from 'rxjs';
 
-export type ServerAdminSection = 'reports' | 'users' | 'rooms';
+export type ServerAdminSection = 'reports' | 'users' | 'rooms' | 'codes';
 
 const FIRST_SECTION: ServerAdminSection = 'reports';
 
