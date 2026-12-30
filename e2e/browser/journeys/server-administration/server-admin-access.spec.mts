@@ -71,6 +71,24 @@ test.describe('Server administration access', () => {
     expect(adminRequests).not.toEqual([]);
   });
 
+  test('keeps focus on the page when it is turned off over its own area', async ({
+    page,
+  }) => {
+    await login(page, session);
+    await openSettingsSection(page, 'server');
+    await turnOnServerAdmin(page);
+    await page.goto('/admin');
+    await backToSettings(page).click();
+
+    await page.getByTestId('server-admin-switch').getByRole('switch').click();
+    await expectRooms(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('settings-dialog')).toBeHidden();
+
+    await expect(page.locator('body')).not.toBeFocused();
+    await expect(page.locator(':focus')).toHaveCount(1);
+  });
+
   test('recognises an admin of the server', async ({ page, request }) => {
     const admin = await registerServerAdmin(request, 'access');
     await signInWithServerAdminOn(page, admin);

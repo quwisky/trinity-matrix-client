@@ -2,6 +2,7 @@ import {
   HTTPError,
   MatrixError,
   Method,
+  type IRequestOpts,
   type MatrixClient,
 } from 'matrix-js-sdk';
 import type { QueryDict } from 'matrix-js-sdk/lib/utils';
@@ -24,11 +25,13 @@ export function adminRequest<T>(
   path: string,
   query?: QueryDict,
   body?: object,
+  options?: Pick<IRequestOpts, 'rawResponseBody' | 'headers'>,
 ): Observable<T> {
   return defer(() =>
     client.http.authedRequest<T>(method, path, query, body, {
       prefix: ADMIN_PREFIX,
       localTimeoutMs: method === Method.Get ? READ_TIMEOUT_MS : NO_TIMEOUT_MS,
+      ...options,
     }),
   ).pipe(catchError((error: unknown) => throwError(() => typedFailure(error))));
 }

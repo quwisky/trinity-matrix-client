@@ -214,6 +214,7 @@
                   [ngTemplateOutletContext]="{ $implicit: sectionHeading() }"
                 />
               }
+              <ng-content select="[settings-topbar-context]" />
               <ng-container [ngTemplateOutlet]="closeButton" />
             </div>
           }

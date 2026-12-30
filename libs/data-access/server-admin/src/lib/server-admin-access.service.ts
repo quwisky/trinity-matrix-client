@@ -1,4 +1,11 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import {
+  Injectable,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import {
   HTTPError,
   MatrixError,
@@ -7,13 +14,17 @@ import {
 } from 'matrix-js-sdk';
 import {
   Observable,
+  Subject,
   catchError,
   defer,
   finalize,
   forkJoin,
   map,
   of,
+  raceWith,
   shareReplay,
+  switchMap,
+  take,
   timeout,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -60,6 +71,8 @@ export class ServerAdminAccessService {
     new Map(),
   );
   private readonly running = new Map<string, RunningCheck>();
+  /** Every running check no longer matters. */
+  private readonly forgotten$ = new Subject<void>();
 
   /** No entry: not checked yet. */
   readonly access = computed<ReadonlyMap<string, ServerAdminAccess>>(
@@ -68,7 +81,7 @@ export class ServerAdminAccessService {
 
   constructor() {
     effect(() => {
-      if (!this.flags.serverAdmin()) this.forgetAll();
+      if (!this.flags.serverAdmin()) untracked(() => this.forgetAll());
     });
     // Re-adding an account gives the same ID a new client; either signal can be what changes.
     effect(() => {
@@ -132,6 +145,9 @@ export class ServerAdminAccessService {
         map((access) => {
           if (isLatest()) this.store(accountId, { client, access });
         }),
+        // A stalled server must not keep whoever waits busy with a check that was forgotten.
+        raceWith(this.forgotten$),
+        take(1),
         finalize(() => {
           if (isLatest()) this.running.delete(accountId);
         }),
@@ -147,12 +163,17 @@ export class ServerAdminAccessService {
     accountId: string,
     client: MatrixClient,
   ): Observable<ServerAdminAccess> {
-    return adminRequest<{ readonly name?: unknown } | null>(
+    return adminRequest<Blob>(
       client,
       Method.Get,
       `/v2/users/${encodeURIComponent(accountId)}`,
+      undefined,
+      undefined,
+      // Parsed by the SDK, a web page and a server error with a broken body fail alike.
+      { rawResponseBody: true, headers: { Accept: 'application/json' } },
     ).pipe(
-      map((user) => (user?.name === accountId ? 'admin' : 'unavailable')),
+      switchMap((body) => body.text()),
+      map((body) => (userIdIn(body) === accountId ? 'admin' : 'unavailable')),
       catchError((error: unknown) =>
         error instanceof MatrixError &&
         error.httpStatus === 403 &&
@@ -187,6 +208,7 @@ export class ServerAdminAccessService {
 
   private forgetAll(): void {
     this.running.clear();
+    this.forgotten$.next();
     this.checked.update((held) => (held.size ? new Map() : held));
   }
 
@@ -201,13 +223,19 @@ export class ServerAdminAccessService {
   }
 }
 
-function accessAfterFailure(error: unknown): ServerAdminAccess {
-  // The SDK parses a success body as JSON, so a web page there fails as a syntax error. An
-  // error body labelled as JSON is parsed too, so one that isn't JSON fails the same way.
-  if (error instanceof ServerAdminError || error instanceof SyntaxError) {
-    return 'unavailable';
+/** Undefined for anything but a user of the admin interface, such as a web page. */
+function userIdIn(body: string): unknown {
+  try {
+    return (JSON.parse(body) as { readonly name?: unknown } | null)?.name;
+  } catch {
+    return undefined;
   }
-  return isRefusedByProxy(error) ? 'unavailable' : 'unreachable';
+}
+
+function accessAfterFailure(error: unknown): ServerAdminAccess {
+  return error instanceof ServerAdminError || isRefusedByProxy(error)
+    ? 'unavailable'
+    : 'unreachable';
 }
 
 /** Synapse always names a reason; a 403 without one comes from something in front of it. */

@@ -1,20 +1,6 @@
 <ng-container *transloco="let t; prefix: 'serverAdmin'">
   @if (!list().items().length) {
-    @let loading = list().loading();
-    @if (loading || unsupported()) {
-      <!-- One element for both, as a screen reader announces a change inside a region it already
-           knows, but not always a region that is new. -->
-      <trn-empty-state
-        role="status"
-        [icon]="loading ? undefined : icon()"
-        [body]="
-          t((loading ? 'list.loading.' : 'list.unsupported.') + section())
-        "
-        [attr.data-testid]="
-          'server-admin-' + section() + (loading ? '-loading' : '-unsupported')
-        "
-      />
-    } @else if (failure(); as message) {
+    @if (failure(); as message) {
       <trn-empty-state
         icon="cloud-off"
         role="alert"
@@ -31,19 +17,35 @@
           {{ t('list.tryAgain') }}
         </button>
       </trn-empty-state>
-    } @else if (list().hasMore()) {
-      <!-- The server has more to look through. -->
-      <trn-empty-state [icon]="icon()" [body]="t('list.nothingYet')">
-        <button
-          trnEmptyStateActions
-          trnBtn
-          variant="secondary"
-          size="sm"
-          [attr.data-testid]="'server-admin-' + section() + '-load-more'"
-          (click)="list().loadMore()"
-        >
-          {{ t('list.loadMore') }}
-        </button>
+    } @else if (gap(); as gap) {
+      <!-- One element for all, so Load more keeps focus, and as a screen reader announces a change
+           inside a region it already knows, but not always a region that is new. The page itself
+           announces that nothing was found yet. -->
+      <trn-empty-state
+        [attr.role]="gap === 'nothing-yet' ? null : 'status'"
+        aria-atomic="false"
+        [icon]="gap === 'loading' && !list().hasMore() ? undefined : icon()"
+        [body]="
+          gap === 'nothing-yet'
+            ? t('list.nothingYet')
+            : t('list.' + gap + '.' + section())
+        "
+        [attr.data-testid]="'server-admin-' + section() + '-' + gap"
+      >
+        @if (gap !== 'unsupported' && list().hasMore()) {
+          <button
+            trnEmptyStateActions
+            trnBtn
+            variant="secondary"
+            size="sm"
+            [trnActionAllowed]="gap !== 'loading'"
+            [trnActionDisabledReason]="t('list.loading.' + section())"
+            [attr.data-testid]="'server-admin-' + section() + '-load-more'"
+            (click)="list().loadMore()"
+          >
+            {{ t('list.loadMore') }}
+          </button>
+        }
       </trn-empty-state>
     } @else {
       <trn-empty-state

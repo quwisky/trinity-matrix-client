@@ -314,7 +314,7 @@ describe('RoomMembersPage', () => {
   );
 
   it('shows only the members of the room it moved to', async () => {
-    const page = await openMembers(['@ines:one.example']);
+    const page = await openMembers(['@ines:one.example', '@sam:one.example']);
 
     await page.moveTo(LOUNGE);
 

@@ -5,6 +5,7 @@ import {
   linkedSignal,
   untracked,
   type Signal,
+  type WritableSignal,
 } from '@angular/core';
 import type { AdminPage } from '@trinity/data-access/server-admin';
 import type { Observable } from 'rxjs';
@@ -15,25 +16,30 @@ import { PagedList } from './paged-list';
 const TYPING_PAUSE_MS = 300;
 
 /**
+ * State that starts over with another acting account, but not while the account is only gone for a
+ * moment, as when its client restarts. Call it in an injection context.
+ */
+export function perAccountSignal<T>(initial: T): WritableSignal<T> {
+  const lastAccountId = linkedSignal<string | null, string | null>({
+    source: inject(ServerAdminNavigation).accountId,
+    computation: (accountId, previous) => accountId ?? previous?.value ?? null,
+  });
+  return linkedSignal({ source: lastAccountId, computation: () => initial });
+}
+
+/**
  * A list of the acting account's server and the text it is searched by. Build it in an injection
  * context.
  *
  * Another account starts with an empty search: the text may name someone on the first server.
  */
 export class SearchedList<T> {
-  private readonly accountId = inject(ServerAdminNavigation).accountId;
   private readonly requests: AdminListRequests;
   /** The text the rows answer; `search` is ahead of it while the user types. */
-  private readonly settledSearch = linkedSignal({
-    source: this.accountId,
-    computation: () => '',
-  });
+  private readonly settledSearch = perAccountSignal('');
 
   /** The text in the search field. */
-  readonly search = linkedSignal({
-    source: this.accountId,
-    computation: () => '',
-  });
+  readonly search = perAccountSignal('');
   readonly list: PagedList<T>;
   /** Why the list could not load, in the user's language. */
   readonly failure = computed(() =>
@@ -78,11 +84,15 @@ export class SearchedList<T> {
       );
       onCleanup(() => clearTimeout(timer));
     });
+    let listedFor: string | null = null;
     effect(() => {
-      this.requests.adminId();
+      const adminId = this.requests.adminId();
       this.settledSearch();
       options.filter?.();
-      untracked(() => this.list.reload());
+      // Another account's rows may be another server's.
+      const keepItems = adminId === listedFor;
+      listedFor = adminId;
+      untracked(() => this.list.reload({ keepItems }));
     });
   }
 }

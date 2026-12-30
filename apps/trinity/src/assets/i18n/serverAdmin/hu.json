@@ -162,7 +162,7 @@
     "locked": "Zárolva",
     "deactivated": "Deaktiválva",
     "found": "{count, plural, =0 {Nem található felhasználó} one {# felhasználó található} other {# felhasználó található}}",
-    "shownFirst": "Az első {count, plural, one {# felhasználó} other {# felhasználó}} látható",
+    "shownFirst": "{count, plural, =0 {Eddig nincs találat} one {Az első # felhasználó látható} other {Az első # felhasználó látható}}",
     "loadFailed": "Nem sikerült betölteni a felhasználókat."
   },
   "user": {

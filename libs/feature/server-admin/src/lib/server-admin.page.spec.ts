@@ -372,11 +372,13 @@ describe('ServerAdminPage', () => {
       expect(screen.queryByTestId('server-admin-account-picker')).toBeNull();
     });
 
-    it('is named above a section on a phone', async () => {
+    it('is named beside Back above a section on a phone', async () => {
       await openArea({ wide: false, path: '/admin/reports' });
 
-      expect(screen.getByTestId('server-admin-context')).toHaveTextContent(
-        'one.example · @alice',
+      const context = screen.getByTestId('server-admin-context');
+      expect(context).toHaveTextContent('one.example · @alice');
+      expect(context.previousElementSibling).toBe(
+        screen.getByTestId('server-admin-mobile-back'),
       );
     });
   });
@@ -544,6 +546,25 @@ describe('ServerAdminPage', () => {
       expect(filter()).toHaveAttribute('aria-pressed', 'true');
       expect(found()[1]).toHaveFocus();
       expect(area.users).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the only one', LOUNGE, 0],
+      ['one of many', COINS, 30],
+    ])('focuses the member that was opened, %s', async (_case, room, index) => {
+      const area = await openArea({
+        path: `/admin/rooms/${encodeRoomSegment(room)}/members`,
+      });
+      const members = () => screen.getAllByTestId('server-admin-room-member');
+      members()[index].click();
+      await area.settle();
+      expect(area.nav.section()).toBe('users');
+
+      screen.getByTestId('server-admin-back').click();
+      await area.settle();
+
+      expect(heading()).toHaveTextContent('Members');
+      expect(members()[index]).toHaveFocus();
     });
 
     it('leaves focus to the heading when the row is not there', async () => {

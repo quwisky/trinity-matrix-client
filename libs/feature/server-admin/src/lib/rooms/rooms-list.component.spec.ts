@@ -166,6 +166,19 @@ describe('RoomsListComponent', () => {
     expect(screen.getByTestId('server-admin-rooms-empty')).toBeVisible();
   });
 
+  it('keeps the rows, marked as busy, until a search is answered', async () => {
+    const { requests, answer, search } = await renderList();
+    await answer(requests[0], [LOUNGE, ALIASED]);
+
+    await search('lounge');
+
+    expect(rows()).toHaveLength(2);
+    expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true');
+    await answer(requests[1], [LOUNGE]);
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+  });
+
   it('loads more from where the last page ended', async () => {
     const { rooms, requests, answer } = await renderList();
     await answer(requests[0], [LOUNGE], '50');

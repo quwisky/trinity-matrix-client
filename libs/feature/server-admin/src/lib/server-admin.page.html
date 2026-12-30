@@ -44,23 +44,23 @@
     }
   </div>
 
+  @if (!nav.wide() && !pickerInMessage() && acting(); as account) {
+    <p
+      settings-topbar-context
+      class="m-0 min-w-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+      data-testid="server-admin-context"
+    >
+      {{ account.server }} · {{ account.handle }}
+    </p>
+  }
   <div settings-context>
-    @if (!nav.wide() && acting(); as account) {
-      @if (pickerInMessage()) {
-        <div class="mb-4">
-          <ng-container
-            [ngTemplateOutlet]="accountPicker"
-            [ngTemplateOutletContext]="{ $implicit: account }"
-          />
-        </div>
-      } @else {
-        <p
-          class="mt-0 mb-2 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
-          data-testid="server-admin-context"
-        >
-          {{ account.server }} · {{ account.handle }}
-        </p>
-      }
+    @if (pickerInMessage() && acting(); as account) {
+      <div class="mb-4">
+        <ng-container
+          [ngTemplateOutlet]="accountPicker"
+          [ngTemplateOutletContext]="{ $implicit: account }"
+        />
+      </div>
     }
     @if (nav.wide() && isAdmin() && nav.itemOpen()) {
       <button
