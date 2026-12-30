@@ -27,6 +27,7 @@ import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { SuspendAction } from '../shared/suspend-action';
 import { UserActions, type UserTarget } from './user-actions';
+import { UserDevicesComponent } from './user-devices.component';
 import { UserState } from './user-state';
 
 /** One user of the acting account's server, their devices, and what an admin can do. */
@@ -47,6 +48,7 @@ import { UserState } from './user-state';
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    UserDevicesComponent,
   ],
 })
 export class UserPage {
@@ -84,16 +86,20 @@ export class UserPage {
   protected readonly times = computed(() => {
     const text = this.translate();
     const createdAt = this.loaded()?.user.createdAt ?? null;
-    const lastSeen = this.devices()
-      .map((device) => this.lastSeen(device))
-      .find((seen) => seen !== null);
+    const lastSeenAt =
+      this.devices().find((device) => device.lastSeenAt !== null)?.lastSeenAt ??
+      null;
     return [
       createdAt === null
         ? null
         : text('serverAdmin.user.joined', {
             date: this.format.dateOnly(createdAt),
           }),
-      lastSeen,
+      lastSeenAt === null
+        ? null
+        : text('serverAdmin.user.lastSeen', {
+            time: this.format.dateTime(lastSeenAt),
+          }),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -149,14 +155,6 @@ export class UserPage {
   protected deactivate(): void {
     const target = this.target();
     if (target) this.actions.deactivate(target);
-  }
-
-  protected lastSeen({ lastSeenAt }: AdminDevice): string | null {
-    return lastSeenAt === null
-      ? null
-      : this.translate()('serverAdmin.user.lastSeen', {
-          time: this.format.dateTime(lastSeenAt),
-        });
   }
 
   private badgesOf(user: AdminUser): NonNullable<ItemIdentity['badges']> {
