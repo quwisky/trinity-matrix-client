@@ -2,6 +2,7 @@ import { Injectable, computed, inject, type Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import {
+  ServerAdminUserContentService,
   ServerAdminUsersService,
   type AdminDevice,
   type AdminUser,
@@ -15,7 +16,7 @@ import { ServerAdminNavigation } from '../server-admin-navigation';
 import { RoomMembersStore } from '../rooms/room-members-store';
 import { AddressedItem } from '../shared/addressed-item';
 import type { AcceptedChange } from '../shared/left-changes';
-import { isNotFound } from '../shared/server-admin-failure';
+import { isNotFound, isUnsupported } from '../shared/server-admin-failure';
 import { UsersStore } from './users-store';
 
 /** Which user the address names, and the account they are read as. */
@@ -55,12 +56,15 @@ interface ShownUser {
   readonly devices: readonly AdminDevice[] | null;
   /** How many rooms they are in; null when that could not be read. */
   readonly rooms: number | null;
+  /** The ID of a removal of their messages that is under way. */
+  readonly removalId: string | null;
 }
 
 /** The user the address names. Provided by UserPage. */
 @Injectable()
 export class UserState {
   private readonly users = inject(ServerAdminUsersService);
+  private readonly content = inject(ServerAdminUserContentService);
   private readonly store = inject(UsersStore);
   private readonly members = inject(RoomMembersStore);
 
@@ -85,6 +89,7 @@ export class UserState {
             .pipe(map(({ length }) => length)),
           "count a user's rooms",
         ),
+        removalId: this.findRemoval(accountId, userId),
       }),
     name: 'server user',
     fallbackKey: 'serverAdmin.user.loadFailed',
@@ -100,6 +105,22 @@ export class UserState {
   /** Read the user again after a change; see {@link AddressedItem.reload}. */
   reload(change: AcceptedChange | null): Observable<unknown> {
     return this.item.reload(change);
+  }
+
+  /** Never fails, and never asks about the admin's own account, whose messages stay. */
+  private findRemoval(
+    accountId: string,
+    userId: string,
+  ): Observable<string | null> {
+    if (userId === accountId) return of(null);
+    return this.content.runningMessageRemoval(accountId, userId).pipe(
+      catchError((error: unknown) => {
+        if (!isUnsupported(error)) {
+          reportMatrixRequestFailure('look for a removal of messages', error);
+        }
+        return of(null);
+      }),
+    );
   }
 }
 

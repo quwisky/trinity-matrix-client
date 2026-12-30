@@ -6,6 +6,7 @@ import {
   type AdminPage,
   type RawNextPage,
 } from './admin-page.model';
+import { changeOther } from './own-account';
 import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 import { visibleName } from './visible-name';
@@ -219,15 +220,12 @@ export class ServerAdminUsersService {
     );
   }
 
-  /** No admin changes their own account here. */
   private change(
     accountId: string,
     userId: string,
     request: () => Observable<unknown>,
   ): Observable<void> {
-    return userId === accountId
-      ? throwError(() => new ServerAdminError('own-account'))
-      : request().pipe(map(() => undefined));
+    return changeOther(accountId, userId, request).pipe(map(() => undefined));
   }
 }
 

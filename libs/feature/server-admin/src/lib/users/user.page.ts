@@ -27,6 +27,8 @@ import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { SuspendAction } from '../shared/suspend-action';
+import { RemovalStatusComponent } from './removal-status.component';
+import { RemoveContentAction } from './remove-content-action';
 import { UserActions, type UserTarget } from './user-actions';
 import { UserDevicesComponent } from './user-devices.component';
 import { UserRoomsStore } from './user-rooms-store';
@@ -43,6 +45,7 @@ import { UserState } from './user-state';
     EmptyStateComponent,
     KeepListFocusDirective,
     NgTemplateOutlet,
+    RemovalStatusComponent,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
@@ -60,6 +63,7 @@ export class UserPage {
 
   protected readonly state = inject(UserState);
   protected readonly action = new AdminAction(this.state.address);
+  protected readonly removal = new RemoveContentAction(this.action, this.state);
   private readonly suspension = new SuspendAction(this.action);
   private readonly actions = new UserActions(this.action, this.state);
 
@@ -86,13 +90,18 @@ export class UserPage {
   protected readonly isOwn = computed(
     () => this.loaded()?.user.userId === this.nav.accountId(),
   );
-  /** Null while there is nothing to act on: the admin's own account, or a deactivated one. */
-  protected readonly target = computed<UserTarget | null>(() => {
+  /** Whose messages and files can go. Null for the admin's own account. */
+  protected readonly removalTarget = computed<UserTarget | null>(() => {
     const address = this.state.address();
     const user = this.loaded()?.user;
-    return address && user && !this.isOwn() && !user.deactivated
+    return address && user && !this.isOwn()
       ? { accountId: address.accountId, user }
       : null;
+  });
+  /** Whose account can be changed: as `removalTarget`, but null for a deactivated one. */
+  protected readonly target = computed<UserTarget | null>(() => {
+    const target = this.removalTarget();
+    return target?.user.deactivated ? null : target;
   });
   protected readonly times = computed(() => {
     const text = this.translate();
@@ -170,6 +179,11 @@ export class UserPage {
   protected resetPassword(): void {
     const target = this.target();
     if (target) this.actions.resetPassword(target);
+  }
+
+  protected removeContent(): void {
+    const target = this.removalTarget();
+    if (target) this.removal.run(target);
   }
 
   protected deactivate(): void {

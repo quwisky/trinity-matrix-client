@@ -11,43 +11,19 @@ import { homeserverSession } from '../../../support/app.mts';
 import { describeFailure } from '../../../support/http-failure.mts';
 import { sendWithRetry } from '../../support/cs-api.mts';
 import {
-  freshAccount,
-  type FreshAccount,
-} from '../../support/encryption-journey.mts';
-import {
   apiSession,
   isSuspended,
   openServerAdmin,
+  openUser,
   registerServerAdmin,
+  seedPerson,
   serverAccount,
   signInWithServerAdminOn,
+  type Person,
 } from '../../support/server-admin.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
 const session = homeserverSession();
-
-interface Person {
-  readonly account: FreshAccount;
-  readonly api: ApiUser;
-  readonly name: string;
-}
-
-/** Someone on the server, whose name and ID both hold this test's run ID. */
-async function seedPerson(
-  request: APIRequestContext,
-  label: string,
-): Promise<Person> {
-  const account = await freshAccount(request, session.hs!, label.toLowerCase());
-  const api = await apiSession(request, account);
-  const name = `${label} ${testResourceId('run')}`;
-  await sendWithRetry('name an account', () =>
-    request.put(
-      `${session.hs}/_matrix/client/v3/profile/${encodeURIComponent(api.userId)}/displayname`,
-      { headers: api.headers, data: { displayname: name } },
-    ),
-  );
-  return { account, api, name };
-}
 
 /** Sign a person in once more, on a device with a name of its own. */
 async function signInOn(
@@ -95,14 +71,6 @@ const deviceRow = (page: Page, deviceName: string) =>
 const confirm = (page: Page) => page.getByTestId('alert-confirm').click();
 const roomsRow = (page: Page) => page.getByTestId('server-admin-user-rooms');
 const roomRows = (page: Page) => page.getByTestId('server-admin-user-room');
-
-/** Open a person's page from the list of users. */
-async function openUser(page: Page, person: Person): Promise<void> {
-  await page.goto('/admin/users');
-  await search(page).fill(person.name);
-  await userRow(page, person).click();
-  await expect(heading(page)).toHaveText(person.name);
-}
 
 test.describe('Users', () => {
   test.skip(!session.available, 'needs a homeserver');

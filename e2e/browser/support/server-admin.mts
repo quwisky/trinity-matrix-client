@@ -18,7 +18,7 @@ import {
 } from '../../support/app.mts';
 import { openSettingsSection } from '../../support/journeys/navigation.mts';
 import { sendWithRetry } from './cs-api.mts';
-import { freshAccount } from './encryption-journey.mts';
+import { freshAccount, type FreshAccount } from './encryption-journey.mts';
 import { createRoom, membership } from './space-journey.mts';
 
 /** Turn on Settings › Server › Server administration; the Server section must be open. */
@@ -71,6 +71,44 @@ export function apiSession(
   { hs, user, pass }: Pick<HomeserverSession, 'hs' | 'user' | 'pass'>,
 ): Promise<ApiUser> {
   return apiLogin(request, hs!, user!, pass!);
+}
+
+export interface Person {
+  readonly account: FreshAccount;
+  readonly api: ApiUser;
+  readonly name: string;
+}
+
+/** Someone on the server, whose name and ID both hold this test's run ID. */
+export async function seedPerson(
+  request: APIRequestContext,
+  label: string,
+): Promise<Person> {
+  const hs = homeserverSession().hs!;
+  const account = await freshAccount(request, hs, label.toLowerCase());
+  const api = await apiSession(request, account);
+  const name = `${label} ${testResourceId('run')}`;
+  await sendWithRetry('name an account', () =>
+    request.put(
+      `${hs}/_matrix/client/v3/profile/${encodeURIComponent(api.userId)}/displayname`,
+      { headers: api.headers, data: { displayname: name } },
+    ),
+  );
+  return { account, api, name };
+}
+
+/** Open a person's page from the list of users. */
+export async function openUser(
+  page: Page,
+  { api, name }: Person,
+): Promise<void> {
+  await page.goto('/admin/users');
+  await page.getByTestId('server-admin-users-search').fill(name);
+  await page
+    .getByTestId('server-admin-user')
+    .filter({ hasText: api.userId })
+    .click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
 }
 
 export interface ReportedMessage {

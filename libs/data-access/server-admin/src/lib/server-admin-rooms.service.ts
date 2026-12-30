@@ -1,18 +1,11 @@
 import { Injectable, inject } from '@angular/core';
-import { HTTPError } from 'matrix-js-sdk';
 import {
-  EMPTY,
   Observable,
   catchError,
-  exhaustMap,
-  filter,
   forkJoin,
-  interval,
   map,
   of,
-  startWith,
   switchMap,
-  take,
   throwError,
   timeout,
 } from 'rxjs';
@@ -23,6 +16,7 @@ import {
   type RawNextPage,
 } from './admin-page.model';
 import { READ_TIMEOUT_MS } from './admin-request';
+import { followJob } from './follow-job';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 import { visibleName } from './visible-name';
@@ -74,7 +68,6 @@ interface RawDeletion {
   } | null;
 }
 
-const POLL_MS = 2000;
 /** How far one request looks for an address before it leaves it to the admin to go on. */
 const MAX_PAGES = 5;
 
@@ -238,35 +231,14 @@ export class ServerAdminRoomsService {
     accountId: string,
     deleteId: string,
   ): Observable<RoomDeletion> {
-    return interval(POLL_MS).pipe(
-      // A slow answer must not be overtaken by the next question.
-      exhaustMap(() => this.ended(accountId, deleteId)),
-      take(1),
-      startWith<RoomDeletion>({ kind: 'running' }),
+    return followJob(() =>
+      this.requests
+        .get<RawDeletion>(
+          accountId,
+          `/v2/rooms/delete_status/${encodeURIComponent(deleteId)}`,
+        )
+        .pipe(map(toDeletion)),
     );
-  }
-
-  /** One question about a deletion; answers only once it has ended. */
-  private ended(accountId: string, deleteId: string): Observable<RoomDeletion> {
-    return this.requests
-      .get<RawDeletion>(
-        accountId,
-        `/v2/rooms/delete_status/${encodeURIComponent(deleteId)}`,
-      )
-      .pipe(
-        map(toDeletion),
-        filter(({ kind }) => kind !== 'running'),
-        catchError((error: unknown) => {
-          if (
-            error instanceof ServerAdminError &&
-            error.failure !== 'not-signed-in'
-          ) {
-            return of<RoomDeletion>({ kind: 'unknown' });
-          }
-          // Anything passing is asked again at the next turn.
-          return isFinal(error) ? throwError(() => error) : EMPTY;
-        }),
-      );
   }
 
   /** Tuwunel's list is not searched by ID. */
@@ -327,15 +299,6 @@ function roomPath(roomId: string): string {
 
 function deletionPath(roomId: string): string {
   return `/v2/rooms/${encodeURIComponent(roomId)}`;
-}
-
-/** Whether asking again cannot help. */
-function isFinal(error: unknown): boolean {
-  if (error instanceof ServerAdminError) return true;
-  const status = error instanceof HTTPError ? error.httpStatus : undefined;
-  return (
-    status !== undefined && status < 500 && status !== 408 && status !== 429
-  );
 }
 
 function toDeletion({ status, shutdown_room }: RawDeletion): RoomDeletion {
