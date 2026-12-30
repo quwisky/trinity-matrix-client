@@ -9,6 +9,7 @@ export class PagedList<T> {
   private readonly _items = signal<readonly T[]>([]);
   private readonly _loading = signal(false);
   private readonly _error = signal<unknown>(null);
+  private readonly _isReplacing = signal(false);
   private readonly next = signal<string | null>(null);
   private request = Subscription.EMPTY;
 
@@ -17,6 +18,8 @@ export class PagedList<T> {
   /** Why the last request failed; null once another has started. */
   readonly error = this._error.asReadonly();
   readonly hasMore = computed(() => this.next() !== null);
+  /** Whether the items are old ones, kept until the first page of the reload replaces them. */
+  readonly isReplacing = this._isReplacing.asReadonly();
 
   constructor(
     private readonly fetch: (from: string | null) => Observable<AdminPage<T>>,
@@ -24,10 +27,10 @@ export class PagedList<T> {
   ) {}
 
   /** Start over from the first page. */
-  reload(): void {
+  reload(options: { readonly keepItems?: boolean } = {}): void {
     this.request.unsubscribe();
-    this._items.set([]);
-    this.next.set(null);
+    if (options.keepItems && this._items().length) this._isReplacing.set(true);
+    else this.clear();
     this.load(null);
   }
 
@@ -64,9 +67,15 @@ export class PagedList<T> {
     if (this._loading()) this.askAgain();
   }
 
+  private clear(): void {
+    this._items.set([]);
+    this.next.set(null);
+    this._isReplacing.set(false);
+  }
+
   private askAgain(): void {
     this.request.unsubscribe();
-    this.load(this.next());
+    this.load(this._isReplacing() ? null : this.next());
   }
 
   private load(from: string | null): void {
@@ -76,11 +85,13 @@ export class PagedList<T> {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (page) => {
+          if (this._isReplacing()) this.clear();
           this.append(page.items);
           this.next.set(page.next);
           this._loading.set(false);
         },
         error: (error: unknown) => {
+          if (this._isReplacing()) this.clear();
           this._error.set(error);
           this._loading.set(false);
         },

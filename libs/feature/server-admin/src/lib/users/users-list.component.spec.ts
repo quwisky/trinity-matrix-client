@@ -233,6 +233,46 @@ describe('UsersListComponent', () => {
       expect(field()).toHaveFocus();
     });
 
+    it('keeps the rows, marked as busy, until the answer', async () => {
+      const { requests, search, answer } = await renderList();
+      await answer(requests[0], [user('Ines'), user('Sam')]);
+      const list = screen.getByRole('list');
+      expect(list).toHaveAttribute('aria-busy', 'false');
+
+      await search('sam');
+      expect(rows()).toHaveLength(2);
+      expect(list).toHaveAttribute('aria-busy', 'true');
+
+      await answer(requests[1], [user('Sam')]);
+      expect(rows()).toHaveLength(1);
+      expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+    });
+
+    it.each(['nothing', 'a failure'])(
+      'keeps focus in the results when %s takes the place of a focused row',
+      async (outcome) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { requests, search, answer, fail } = await renderList();
+        await answer(requests[0], [user('Ines')]);
+        await search('sam');
+        rows()[0].focus();
+
+        if (outcome === 'nothing') await answer(requests[1], []);
+        else await fail(requests[1], new Error('x'));
+
+        expect(rows()).toHaveLength(0);
+        expect(screen.getByRole('group', { name: 'Users' })).toHaveFocus();
+      },
+    );
+
+    it('says that it found nothing so far when there may be more', async () => {
+      const { requests, answer } = await renderList();
+
+      await answer(requests[0], [], '50');
+
+      expect(announced()).toHaveTextContent(/^Nothing found so far$/);
+    });
+
     it('says how many it found, or that it found none', async () => {
       const { requests, search, answer } = await renderList();
       const region = announced();

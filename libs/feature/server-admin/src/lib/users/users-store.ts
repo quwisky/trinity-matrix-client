@@ -1,10 +1,10 @@
-import { Injectable, inject, linkedSignal } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import {
   ServerAdminUsersService,
   type AdminUserSummary,
 } from '@trinity/data-access/server-admin';
 import { ServerAdminNavigation } from '../server-admin-navigation';
-import { SearchedList } from '../shared/searched-list';
+import { SearchedList, perAccountSignal } from '../shared/searched-list';
 
 /**
  * The users of the acting account's server, and what they are searched by. Provided by
@@ -16,10 +16,7 @@ export class UsersStore {
   private readonly accountId = inject(ServerAdminNavigation).accountId;
 
   /** Whether deactivated users are listed too. */
-  readonly deactivated = linkedSignal({
-    source: this.accountId,
-    computation: () => false,
-  });
+  readonly deactivated = perAccountSignal(false);
   private readonly searched = new SearchedList<AdminUserSummary>({
     operation: 'load server users',
     fallbackKey: 'serverAdmin.users.loadFailed',

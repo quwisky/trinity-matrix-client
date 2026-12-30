@@ -34,7 +34,11 @@ export class AdminListStatusComponent {
   /** Why the last request failed, in the user's language. */
   readonly failure = input.required<string | null>();
 
-  protected readonly unsupported = computed(() =>
-    isUnsupported(this.list().error()),
-  );
+  /** Why there are no rows, while that is neither a failure nor known to be the end. */
+  protected readonly gap = computed(() => {
+    const list = this.list();
+    if (list.loading()) return 'loading';
+    if (isUnsupported(list.error())) return 'unsupported';
+    return list.hasMore() ? 'nothing-yet' : null;
+  });
 }

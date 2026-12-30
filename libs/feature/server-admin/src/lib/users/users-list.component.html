@@ -49,48 +49,51 @@
     [attr.tabindex]="list.items().length ? null : 0"
     [trnKeepListFocus]="list"
   >
-    @if (list.items().length) {
-      <ul class="m-0 list-none p-0">
-        @for (user of list.items(); track user.userId) {
-          <li class="border-b border-[color:var(--trinity-border-overlay)]">
-            <trn-server-admin-list-row
-              [address]="['users', encodeRoomSegment(user.userId)]"
-              [itemId]="user.userId"
-              [name]="user.displayName ?? user.userId"
-              [avatarMxc]="user.avatarMxc"
-              testId="server-admin-user"
-            >
-              <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span
-                  class="min-w-0 font-semibold wrap-anywhere text-[color:var(--trinity-text-bright)]"
-                  >{{ user.displayName ?? user.userId }}</span
-                >
-                @if (user.admin) {
-                  <span trnBadge>{{ t('admin') }}</span>
+    <!-- Always there: the directive notes focus only before a nested block changes. -->
+    @if (list.items(); as users) {
+      @if (users.length) {
+        <ul class="m-0 list-none p-0" [attr.aria-busy]="list.isReplacing()">
+          @for (user of users; track user.userId) {
+            <li class="border-b border-[color:var(--trinity-border-overlay)]">
+              <trn-server-admin-list-row
+                [address]="['users', encodeRoomSegment(user.userId)]"
+                [itemId]="user.userId"
+                [name]="user.displayName ?? user.userId"
+                [avatarMxc]="user.avatarMxc"
+                testId="server-admin-user"
+              >
+                <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span
+                    class="min-w-0 font-semibold wrap-anywhere text-[color:var(--trinity-text-bright)]"
+                    >{{ user.displayName ?? user.userId }}</span
+                  >
+                  @if (user.admin) {
+                    <span trnBadge>{{ t('admin') }}</span>
+                  }
+                  @if (user.locked) {
+                    <span trnBadge variant="danger">{{ t('locked') }}</span>
+                  }
+                  @if (user.deactivated) {
+                    <span trnBadge>{{ t('deactivated') }}</span>
+                  }
+                </span>
+                @if (user.displayName) {
+                  <span
+                    class="wrap-anywhere text-[color:var(--trinity-text-muted)]"
+                    >{{ user.userId }}</span
+                  >
                 }
-                @if (user.locked) {
-                  <span trnBadge variant="danger">{{ t('locked') }}</span>
-                }
-                @if (user.deactivated) {
-                  <span trnBadge>{{ t('deactivated') }}</span>
-                }
-              </span>
-              @if (user.displayName) {
-                <span
-                  class="wrap-anywhere text-[color:var(--trinity-text-muted)]"
-                  >{{ user.userId }}</span
-                >
-              }
-            </trn-server-admin-list-row>
-          </li>
-        }
-      </ul>
+              </trn-server-admin-list-row>
+            </li>
+          }
+        </ul>
+      }
+      <trn-server-admin-list-status
+        [list]="list"
+        section="users"
+        icon="users"
+        [failure]="store.failure()"
+      />
     }
-    <trn-server-admin-list-status
-      [list]="list"
-      section="users"
-      icon="users"
-      [failure]="store.failure()"
-    />
   </div>
 </ng-container>

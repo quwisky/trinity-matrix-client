@@ -21,39 +21,42 @@
     [attr.tabindex]="list.items().length ? null : 0"
     [trnKeepListFocus]="list"
   >
-    @if (list.items().length) {
-      <ul class="m-0 list-none p-0">
-        @for (room of list.items(); track room.roomId) {
-          <li class="border-b border-[color:var(--trinity-border-overlay)]">
-            <trn-server-admin-list-row
-              [address]="['rooms', encodeRoomSegment(room.roomId)]"
-              [itemId]="room.roomId"
-              [name]="roomLabel(room)"
-              shape="place"
-              testId="server-admin-room"
-            >
-              <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span
-                  class="min-w-0 font-semibold wrap-anywhere text-[color:var(--trinity-text-bright)]"
-                  >{{ roomLabel(room) }}</span
-                >
-                @if (room.encrypted) {
-                  <span trnBadge>{{ t('encrypted') }}</span>
-                }
-              </span>
-              <span class="text-[color:var(--trinity-text-muted)]">{{
-                t('members', { count: room.members })
-              }}</span>
-            </trn-server-admin-list-row>
-          </li>
-        }
-      </ul>
+    <!-- Always there: the directive notes focus only before a nested block changes. -->
+    @if (list.items(); as rooms) {
+      @if (rooms.length) {
+        <ul class="m-0 list-none p-0" [attr.aria-busy]="list.isReplacing()">
+          @for (room of rooms; track room.roomId) {
+            <li class="border-b border-[color:var(--trinity-border-overlay)]">
+              <trn-server-admin-list-row
+                [address]="['rooms', encodeRoomSegment(room.roomId)]"
+                [itemId]="room.roomId"
+                [name]="roomLabel(room)"
+                shape="place"
+                testId="server-admin-room"
+              >
+                <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span
+                    class="min-w-0 font-semibold wrap-anywhere text-[color:var(--trinity-text-bright)]"
+                    >{{ roomLabel(room) }}</span
+                  >
+                  @if (room.encrypted) {
+                    <span trnBadge>{{ t('encrypted') }}</span>
+                  }
+                </span>
+                <span class="text-[color:var(--trinity-text-muted)]">{{
+                  t('members', { count: room.members })
+                }}</span>
+              </trn-server-admin-list-row>
+            </li>
+          }
+        </ul>
+      }
+      <trn-server-admin-list-status
+        [list]="list"
+        section="rooms"
+        icon="hash"
+        [failure]="store.failure()"
+      />
     }
-    <trn-server-admin-list-status
-      [list]="list"
-      section="rooms"
-      icon="hash"
-      [failure]="store.failure()"
-    />
   </div>
 </ng-container>
