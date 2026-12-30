@@ -888,12 +888,21 @@ page. Trinity asks before each of these changes:
 - **Reset their password.** Type a new password and pass it on to the person, because Trinity
   doesn't send it to them. **Sign out all their devices** is on to begin with, and what is said
   above about encrypted messages applies. Turn it off to leave their devices signed in.
+- **Remove their messages and files.** Choose messages, files or both, and type their user ID to go
+  on. This can't be undone. Messages go from every room the person is or was in, up to their newest
+  10,000 in each, and so do their name and picture there. Reactions stay, and so do stickers and
+  polls in unencrypted rooms. Files are everything they uploaded, including their profile picture;
+  other servers may keep copies. The page shows how it goes. Your server carries on with the
+  messages if you leave the page or close Trinity, but keep Trinity open until the files are
+  deleted. Some servers can't remove messages from rooms the person has left, so remove them before
+  you deactivate the account.
 - **Deactivate their account.** This signs them out, removes them from all rooms, and can't be
-  undone in Trinity. To go on, you type their user ID. What they wrote stays in the rooms.
+  undone in Trinity. To go on, you type their user ID. What they wrote stays in the rooms unless
+  you remove it first.
 
 Your own account has none of these actions here, so you can't lock yourself out. Manage it in
 Trinity's settings. It still has the **Rooms** row if you are in any room. A deactivated account
-has neither the actions nor that row.
+doesn't have that row, and its only action is **Remove messages and files**.
 
 **Rooms** lists the rooms your server knows, also those you aren't in, with how many members each
 has and whether it is encrypted. To find one, search by its name, its main address, starting with
