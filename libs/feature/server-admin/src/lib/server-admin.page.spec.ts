@@ -607,6 +607,17 @@ describe('ServerAdminPage', () => {
       expect(button()).toBeNull();
     });
 
+    it('is gone once a user is opened from the list that set it', async () => {
+      const area = await openArea({ path: '/admin/users' });
+      expect(button()).toBeVisible();
+
+      screen.getAllByTestId('server-admin-user')[0].click();
+      await area.settle();
+
+      expect(area.nav.itemOpen()).toBe(true);
+      expect(button()).toBeNull();
+    });
+
     it('takes focus back when New account is cancelled', async () => {
       const area = await openArea({ path: '/admin/users' });
       button()!.focus();
