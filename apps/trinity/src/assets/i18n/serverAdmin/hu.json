@@ -95,19 +95,22 @@
       "reports": "Bejelentések betöltése…",
       "users": "Felhasználók betöltése…",
       "rooms": "Szobák betöltése…",
-      "members": "Tagok betöltése…"
+      "members": "Tagok betöltése…",
+      "joinedRooms": "Szobák betöltése…"
     },
     "empty": {
       "reports": "Nincsenek bejelentések",
       "users": "Nem található felhasználó",
       "rooms": "Nem található szoba",
-      "members": "Nincsenek tagok"
+      "members": "Nincsenek tagok",
+      "joinedRooms": "Egyetlen szobának sem tagja"
     },
     "unsupported": {
       "reports": "Ez a kiszolgáló nem kínál bejelentéseket.",
       "users": "Ez a kiszolgáló nem kínál felhasználólistát.",
       "rooms": "Ez a kiszolgáló nem kínál szobalistát.",
-      "members": "Ez a kiszolgáló nem kínál taglistát."
+      "members": "Ez a kiszolgáló nem kínál taglistát.",
+      "joinedRooms": "Ez a kiszolgáló nem kínál listát egy személy szobáiról."
     }
   },
   "reports": {
@@ -174,6 +177,8 @@
     "lockedHint": "Egyáltalán nem használhatja a fiókot",
     "lockFailed": "Nem sikerült módosítani a zárolást.",
     "lockUncertain": "Nem biztos, hogy a zárolás módosult, mert a kiszolgálód nem adott egyértelmű választ.",
+    "rooms": "Szobák",
+    "inRooms": "{name} {count, plural, one {# szobának} other {# szobának}} a tagja.",
     "devices": "Eszközök",
     "noDevices": "Nincsenek eszközök",
     "devicesFailed": "Nem sikerült betölteni az eszközöket.",

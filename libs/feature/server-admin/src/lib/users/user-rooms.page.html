@@ -1,0 +1,67 @@
+<!-- Outside every block: the directive notes focus only before a nested block changes. -->
+<div
+  class="outline-none"
+  tabindex="-1"
+  [trnKeepListFocus]="focusable"
+  data-testid="server-admin-user-rooms-page"
+>
+  <ng-container *transloco="let t; prefix: 'serverAdmin'">
+    @if (store.isLoaded() && store.total()) {
+      <p
+        class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+        data-testid="server-admin-user-rooms-count"
+      >
+        {{
+          t('user.inRooms', { name: store.userName(), count: store.total() })
+        }}
+      </p>
+    }
+    @if (store.rooms().length) {
+      <ul class="m-0 list-none p-0">
+        @for (room of store.rooms(); track room.roomId) {
+          @let summary = room.summary;
+          @let name = summary ? roomLabel(summary) : room.roomId;
+          <li class="border-b border-[color:var(--trinity-border-overlay)]">
+            <trn-server-admin-list-row
+              [address]="['rooms', encodeRoomSegment(room.roomId)]"
+              [itemId]="room.roomId"
+              [name]="name"
+              shape="place"
+              testId="server-admin-user-room"
+            >
+              <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span
+                  class="min-w-0 font-semibold wrap-anywhere text-[color:var(--trinity-text-bright)]"
+                  >{{ name }}</span
+                >
+                @if (summary?.encrypted) {
+                  <span trnBadge>{{ t('rooms.encrypted') }}</span>
+                }
+              </span>
+              @if (summary) {
+                <span class="text-[color:var(--trinity-text-muted)]">{{
+                  t('rooms.members', { count: summary.members })
+                }}</span>
+              }
+            </trn-server-admin-list-row>
+          </li>
+        }
+      </ul>
+    }
+    @if (store.isNotFound()) {
+      <trn-empty-state
+        icon="user"
+        role="status"
+        [body]="t('user.notFound')"
+        data-testid="server-admin-user-not-found"
+      />
+    } @else {
+      <trn-server-admin-list-status
+        [list]="store.list"
+        section="joinedRooms"
+        icon="hash"
+        [failure]="store.failure()"
+      />
+    }
+  </ng-container>
+</div>

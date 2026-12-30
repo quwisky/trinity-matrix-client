@@ -112,6 +112,26 @@ export class ServerAdminUsersService {
       );
   }
 
+  /** The IDs of the rooms a user is in, all at once: the server has no pages for this. */
+  joinedRooms(
+    accountId: string,
+    userId: string,
+  ): Observable<readonly string[]> {
+    return this.requests
+      .get<{ readonly joined_rooms?: readonly string[] | null }>(
+        accountId,
+        `/v1/users/${encodeURIComponent(userId)}/joined_rooms`,
+      )
+      .pipe(
+        map(({ joined_rooms }) => {
+          if (!Array.isArray(joined_rooms)) {
+            throw new ServerAdminError('unsupported');
+          }
+          return joined_rooms;
+        }),
+      );
+  }
+
   /** A suspended user can read messages but not send any. */
   setSuspended(
     accountId: string,

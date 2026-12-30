@@ -12,7 +12,9 @@ import {
   ServerAdminError,
   ServerAdminReportsService,
   ServerAdminRoomsService,
+  ServerAdminUsersService,
   type AdminRoom,
+  type AdminUser,
   type RoomDeletion,
   type ServerAdminAccess,
 } from '@trinity/data-access/server-admin';
@@ -42,6 +44,7 @@ import {
 } from '../server-admin-navigation';
 import { ReportsStore } from '../reports/reports-store';
 import { LeftChanges } from '../shared/left-changes';
+import { UserRoomsStore } from '../users/user-rooms-store';
 import type { DeleteRoomChoice } from './delete-room-dialog.component';
 import { RoomMembersStore } from './room-members-store';
 import { RoomPage } from './room.page';
@@ -133,6 +136,7 @@ async function openRoom(
       provideI18nTesting(['common', 'serverAdmin']),
       RoomsStore,
       RoomMembersStore,
+      UserRoomsStore,
       ReportsStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
@@ -160,10 +164,17 @@ async function openRoom(
         rooms: () =>
           of({ items: [shown, { ...ROOM, roomId: LOUNGE }], next: null }),
         room: loadRoom,
+        summary: (_accountId: string, roomId: string) =>
+          of({ ...ROOM, roomId }),
         setBlocked,
         startDeletion,
         runningDeletion,
         followDeletion,
+      }),
+      MockProvider(ServerAdminUsersService, {
+        user: (_accountId: string, userId: string) =>
+          of({ userId, displayName: null } as AdminUser),
+        joinedRooms: () => of([COINS, LOUNGE]),
       }),
       MockProvider(TrnSurfaceService, { open: openDialog as never }),
       MockProvider(TrnAlertService, { confirm$ }),
@@ -610,6 +621,20 @@ describe('RoomPage', () => {
       expect(page.itemTitle()).toBe('Free coins 4 u');
       expect(page.listed()).toEqual([LOUNGE]);
       expect(page.messageReports).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes the room from the rooms of the user it was opened from', async () => {
+      const page = await openRoom();
+      const userRooms = page.fixture.debugElement.injector.get(UserRoomsStore);
+      userRooms.open({ accountId: ME, userId: '@deals:one.example' });
+      await page.settle();
+      expect(userRooms.total()).toBe(2);
+
+      await page.confirmDeletion();
+      await page.report({ kind: 'done', notRemoved: 0 });
+
+      expect(userRooms.rooms().map(({ roomId }) => roomId)).toEqual([LOUNGE]);
+      expect(userRooms.total()).toBe(1);
     });
 
     it.each([

@@ -17,6 +17,7 @@ import {
 } from '@trinity/components/overlay';
 import type { AdminDevice, AdminUser } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
+import { encodeRoomSegment } from '@trinity/util/matrix';
 import {
   ServerAdminNavigation,
   type ItemIdentity,
@@ -27,6 +28,8 @@ import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { SuspendAction } from '../shared/suspend-action';
 import { UserActions, type UserTarget } from './user-actions';
+import { UserDevicesComponent } from './user-devices.component';
+import { UserRoomsStore } from './user-rooms-store';
 import { UserState } from './user-state';
 
 /** One user of the acting account's server, their devices, and what an admin can do. */
@@ -47,6 +50,7 @@ import { UserState } from './user-state';
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    UserDevicesComponent,
   ],
 })
 export class UserPage {
@@ -70,6 +74,15 @@ export class UserPage {
     loading: this.action.busy,
   };
 
+  /** Deactivating takes a user out of every room, which can take the server a while. */
+  protected readonly hasRooms = computed(() => {
+    const shown = this.loaded();
+    return shown !== null && !shown.user.deactivated && shown.rooms !== 0;
+  });
+  /** Whether the page of rooms was just left, and so its row takes focus. */
+  protected readonly isReturnedFromRooms = computed(
+    () => this.nav.returnedFrom() === `${this.nav.path()}/rooms`,
+  );
   protected readonly isOwn = computed(
     () => this.loaded()?.user.userId === this.nav.accountId(),
   );
@@ -84,22 +97,28 @@ export class UserPage {
   protected readonly times = computed(() => {
     const text = this.translate();
     const createdAt = this.loaded()?.user.createdAt ?? null;
-    const lastSeen = this.devices()
-      .map((device) => this.lastSeen(device))
-      .find((seen) => seen !== null);
+    const lastSeenAt =
+      this.devices().find((device) => device.lastSeenAt !== null)?.lastSeenAt ??
+      null;
     return [
       createdAt === null
         ? null
         : text('serverAdmin.user.joined', {
             date: this.format.dateOnly(createdAt),
           }),
-      lastSeen,
+      lastSeenAt === null
+        ? null
+        : text('serverAdmin.user.lastSeen', {
+            time: this.format.dateTime(lastSeenAt),
+          }),
     ]
       .filter(Boolean)
       .join(' · ');
   });
 
   constructor() {
+    // Rooms opened from here are read anew.
+    inject(UserRoomsStore).forget();
     effect(() => {
       const user = this.loaded()?.user;
       this.nav.itemTitle.set(user ? (user.displayName ?? user.userId) : null);
@@ -113,6 +132,13 @@ export class UserPage {
           : null,
       );
     });
+  }
+
+  protected openRooms(): void {
+    const userId = this.loaded()?.user.userId;
+    if (userId !== undefined) {
+      this.nav.openItem('users', encodeRoomSegment(userId), 'rooms');
+    }
   }
 
   protected setSuspended(suspended: boolean): void {
@@ -149,14 +175,6 @@ export class UserPage {
   protected deactivate(): void {
     const target = this.target();
     if (target) this.actions.deactivate(target);
-  }
-
-  protected lastSeen({ lastSeenAt }: AdminDevice): string | null {
-    return lastSeenAt === null
-      ? null
-      : this.translate()('serverAdmin.user.lastSeen', {
-          time: this.format.dateTime(lastSeenAt),
-        });
   }
 
   private badgesOf(user: AdminUser): NonNullable<ItemIdentity['badges']> {

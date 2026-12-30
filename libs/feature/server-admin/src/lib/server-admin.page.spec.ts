@@ -13,6 +13,8 @@ import {
   ServerAdminRoomsService,
   ServerAdminUsersService,
   type AdminRoom,
+  type AdminRoomSummary,
+  type AdminUser,
   type AdminUserSummary,
   type MessageReport,
   type ServerAdminAccess,
@@ -25,11 +27,12 @@ import {
 import { fireEvent, screen, waitFor, within } from '@trinity/testing';
 import { encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, Subject, of, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServerAdminNavigation } from './server-admin-navigation';
 import { ServerAdminPage } from './server-admin.page';
 import { serverAdminRoutes } from './server-admin.routes';
+import { UserPage } from './users/user.page';
 
 @Component({ template: '' })
 class BlankComponent {}
@@ -65,6 +68,14 @@ const user = (name: string): AdminUserSummary => ({
 const COINS = '!coins:one.example';
 const LOUNGE = '!lounge:one.example';
 
+const summaryOf = (roomId: string): AdminRoomSummary => ({
+  roomId,
+  name: roomId,
+  alias: null,
+  members: 1,
+  encrypted: false,
+});
+
 const originalWidth = window.innerWidth;
 
 async function openArea(
@@ -73,6 +84,8 @@ async function openArea(
     readonly accountIds?: readonly string[];
     readonly wide?: boolean;
     readonly path?: string;
+    /** The page of a user, which is blank unless a test needs the real one. */
+    readonly userPage?: typeof UserPage;
   } = {},
 ) {
   window.innerWidth = (options.wide ?? true) ? 1280 : 390;
@@ -94,6 +107,10 @@ async function openArea(
         : ['@noor:one.example'],
     ),
   );
+  const summary = vi.fn(
+    (_accountId: string, roomId: string): Observable<AdminRoomSummary> =>
+      of(summaryOf(roomId)),
+  );
   TestBed.configureTestingModule({
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
@@ -106,7 +123,10 @@ async function openArea(
             ...route,
             children: [
               { path: 'reports/:kind/:id', component: BlankComponent },
-              { path: 'users/:user', component: BlankComponent },
+              {
+                path: 'users/:user',
+                component: options.userPage ?? BlankComponent,
+              },
               ...(route.children ?? []),
             ],
           })),
@@ -137,13 +157,20 @@ async function openArea(
         messageReports,
         personReports: () => of({ items: [], next: null }),
       }),
-      MockProvider(ServerAdminUsersService, { users }),
+      MockProvider(ServerAdminUsersService, {
+        users,
+        user: (_accountId: string, userId: string) =>
+          of({ userId, displayName: null } as AdminUser),
+        devices: () => of([]),
+        joinedRooms: () => of([COINS, LOUNGE]),
+      }),
       MockProvider(ServerAdminRoomsService, {
         rooms: () => of({ items: [], next: null }),
         room: (_accountId: string, roomId: string) =>
           of({ roomId, name: roomId } as AdminRoom),
         runningDeletion: () => of(null),
         members,
+        summary,
       }),
       MockProvider(FeatureFlagsService, { serverAdmin }),
       MockProvider(WorkspaceApplicationSurfaceService, { open: openSurface }),
@@ -167,6 +194,7 @@ async function openArea(
     messageReports,
     users,
     members,
+    summary,
     nav: harness.routeDebugElement!.injector.get(ServerAdminNavigation),
     page: harness.routeDebugElement!.componentInstance as ServerAdminPage,
     outlet: () =>
@@ -565,6 +593,58 @@ describe('ServerAdminPage', () => {
 
       expect(heading()).toHaveTextContent('Members');
       expect(members()[index]).toHaveFocus();
+    });
+
+    describe("focuses the room that was opened from a user's rooms", () => {
+      const rows = () => screen.queryAllByTestId('server-admin-user-room');
+      const openRoom = async () => {
+        const area = await openArea({
+          path: `/admin/users/${encodeRoomSegment('@sam:one.example')}/rooms`,
+          userPage: UserPage,
+        });
+        rows()[1].click();
+        await area.settle();
+        expect(area.nav.path()).toBe(`rooms/${encodeRoomSegment(LOUNGE)}`);
+        area.summary.mockClear();
+        return area;
+      };
+
+      it('with the rows it kept', async () => {
+        const area = await openRoom();
+
+        screen.getByTestId('server-admin-back').click();
+        await area.settle();
+
+        expect(area.summary).not.toHaveBeenCalled();
+        expect(rows()[1]).toHaveFocus();
+      });
+
+      it("with rows read again, after a member's page ended the list", async () => {
+        const area = await openRoom();
+        screen.getByTestId('server-admin-room-members').click();
+        await area.settle();
+        screen.getByTestId('server-admin-room-member').click();
+        await area.settle();
+        expect(screen.getByTestId('server-admin-user-page')).toBeVisible();
+        const lounge$ = new Subject<AdminRoomSummary>();
+        area.summary.mockImplementation((_accountId, roomId) =>
+          roomId === LOUNGE ? lounge$ : of(summaryOf(roomId)),
+        );
+
+        for (let step = 0; step < 3; step++) {
+          screen.getByTestId('server-admin-back').click();
+          await area.settle();
+        }
+        expect(area.summary).toHaveBeenCalledTimes(2);
+        expect(rows()).toHaveLength(0);
+
+        lounge$.next(summaryOf(LOUNGE));
+        lounge$.complete();
+        await area.settle();
+
+        expect(heading()).toHaveTextContent('Rooms');
+        expect(rows()[1]).toHaveFocus();
+      });
     });
 
     it('leaves focus to the heading when the row is not there', async () => {

@@ -131,6 +131,13 @@ export class ServerAdminRoomsService {
       );
   }
 
+  /** What a list shows of one room: one request, unlike `room`. */
+  summary(accountId: string, roomId: string): Observable<AdminRoomSummary> {
+    return this.requests
+      .get<RawRoom>(accountId, roomPath(roomId))
+      .pipe(map(toSummary));
+  }
+
   room(accountId: string, roomId: string): Observable<AdminRoom> {
     return forkJoin([
       this.requests.get<RawRoom>(accountId, roomPath(roomId)),
@@ -267,8 +274,8 @@ export class ServerAdminRoomsService {
     accountId: string,
     roomId: string,
   ): Observable<AdminPage<AdminRoomSummary>> {
-    return this.requests.get<RawRoom>(accountId, roomPath(roomId)).pipe(
-      map((raw) => ({ items: [toSummary(raw)], next: null })),
+    return this.summary(accountId, roomId).pipe(
+      map((room) => ({ items: [room], next: null })),
       catchError((error: unknown) =>
         error instanceof ServerAdminError && error.failure === 'not-found'
           ? of({ items: [], next: null })

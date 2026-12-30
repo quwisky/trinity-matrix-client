@@ -95,19 +95,22 @@
       "reports": "Loading reports…",
       "users": "Loading users…",
       "rooms": "Loading rooms…",
-      "members": "Loading members…"
+      "members": "Loading members…",
+      "joinedRooms": "Loading rooms…"
     },
     "empty": {
       "reports": "No reports",
       "users": "No users found",
       "rooms": "No rooms found",
-      "members": "No members"
+      "members": "No members",
+      "joinedRooms": "Not in any rooms"
     },
     "unsupported": {
       "reports": "This server doesn't offer reports.",
       "users": "This server doesn't offer a list of users.",
       "rooms": "This server doesn't offer a list of rooms.",
-      "members": "This server doesn't offer a list of members."
+      "members": "This server doesn't offer a list of members.",
+      "joinedRooms": "This server doesn't offer a list of a person's rooms."
     }
   },
   "reports": {
@@ -174,6 +177,8 @@
     "lockedHint": "Can't use the account at all",
     "lockFailed": "Couldn't change the lock.",
     "lockUncertain": "It isn't certain whether the lock was changed, because your server didn't answer clearly.",
+    "rooms": "Rooms",
+    "inRooms": "{name} is in {count, plural, one {# room} other {# rooms}}.",
     "devices": "Devices",
     "noDevices": "No devices",
     "devicesFailed": "Couldn't load the devices.",

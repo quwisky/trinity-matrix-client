@@ -25,6 +25,7 @@ import type { AdminAction } from '../shared/admin-action';
 import { askInDialog$ } from '../shared/ask-in-dialog';
 import { isRefusal } from '../shared/server-admin-failure';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
+import { UserRoomsStore } from '../users/user-rooms-store';
 import {
   DeleteRoomDialogComponent,
   type DeleteRoomChoice,
@@ -54,6 +55,7 @@ const PROBLEMS = new Set<Progress['kind']>(['failed', 'unknown', 'uncertain']);
 export class DeleteRoomAction {
   private readonly rooms = inject(ServerAdminRoomsService);
   private readonly store = inject(RoomsStore);
+  private readonly userRooms = inject(UserRoomsStore);
   private readonly reports = inject(ReportsStore);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly translate = serverAdminTranslator();
@@ -229,6 +231,7 @@ export class DeleteRoomAction {
   /** The server no longer lists the reports about the room's messages. */
   private forget({ accountId, roomId }: RoomAddress): void {
     this.store.remove(accountId, roomId);
+    this.userRooms.remove(accountId, roomId);
     this.reports.reloadMessages(accountId);
   }
 }
