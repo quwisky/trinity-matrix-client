@@ -27,6 +27,7 @@ import { MockProvider } from 'ng-mocks';
 import {
   BehaviorSubject,
   Subject,
+  TimeoutError,
   defer,
   of,
   takeWhile,
@@ -219,6 +220,8 @@ const statusText = () =>
     .replace(/\s+/g, ' ');
 const UNCERTAIN =
   "It isn't certain whether the deletion started, because your server didn't answer clearly. Open this room again in a few minutes to check.";
+const UNKNOWN =
+  'The server is no longer reporting on this deletion. Open this room again later to see whether it is gone.';
 
 describe('RoomPage', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -293,6 +296,20 @@ describe('RoomPage', () => {
       await page.choose(tryAgain);
 
       expect(membersRow()).toBeVisible();
+      expect(screen.getByTestId('server-admin-room-page')).toHaveFocus();
+    });
+
+    it('that the room is gone after trying again, without losing focus', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openRoom({ answer: failing(new Error('x')) });
+      const tryAgain = screen.getByRole('button', { name: 'Try again' });
+      tryAgain.focus();
+      expect(tryAgain).toHaveFocus();
+
+      page.loadRoom.mockReturnValue(failing(new ServerAdminError('not-found')));
+      await page.choose(tryAgain);
+
+      expect(screen.getByText("This room isn't on the server.")).toBeVisible();
       expect(screen.getByTestId('server-admin-room-page')).toHaveFocus();
     });
   });
@@ -378,6 +395,18 @@ describe('RoomPage', () => {
 
       expect(screen.queryByRole('switch')).toBeNull();
       expect(membersRow()).toBeVisible();
+    });
+
+    it('keeps focus on the page when the server no longer says after a change', async () => {
+      const page = await openRoom();
+      page.loadRoom.mockReturnValue(of({ ...page.shown, blocked: null }));
+      blocked().focus();
+      expect(blocked()).toHaveFocus();
+
+      await page.choose(blocked());
+
+      expect(screen.queryByRole('switch')).toBeNull();
+      expect(screen.getByTestId('server-admin-room-page')).toHaveFocus();
     });
 
     it('goes back when the answer is no', async () => {
@@ -588,9 +617,7 @@ describe('RoomPage', () => {
 
       await page.report({ kind: 'unknown' });
 
-      expect(alertText()).toBe(
-        'The server is no longer reporting on this deletion.',
-      );
+      expect(alertText()).toBe(UNKNOWN);
       expect(page.loadRoom).toHaveBeenCalledTimes(2);
     });
 
@@ -604,9 +631,7 @@ describe('RoomPage', () => {
       page.deletion$.error(new MatrixError({ errcode: 'M_FORBIDDEN' }, 403));
       await page.settle();
 
-      expect(alertText()).toBe(
-        'The server is no longer reporting on this deletion.',
-      );
+      expect(alertText()).toBe(UNKNOWN);
       expect(warn).toHaveBeenCalledOnce();
       expect(JSON.stringify(warn.mock.calls)).not.toContain('coins');
     });
@@ -694,9 +719,7 @@ describe('RoomPage', () => {
         page.deletion$.error(new MatrixError({ errcode: 'M_UNKNOWN' }, 400));
         await page.settle();
 
-        expect(alertText()).toBe(
-          'The server is no longer reporting on this deletion.',
-        );
+        expect(alertText()).toBe(UNKNOWN);
         expect(membersRow()).toBeVisible();
         expect(deleteRow()).toBeNull();
         expect(screen.queryByRole('switch')).toBeNull();
@@ -745,6 +768,7 @@ describe('RoomPage', () => {
     describe.each([
       ['a dropped connection', new ConnectionError('x')],
       ['a timeout', Object.assign(new Error('x'), { name: 'AbortError' })],
+      ['a server that never answers', new TimeoutError()],
       ['a failing server', new MatrixError({ errcode: 'M_UNKNOWN' }, 502)],
       ['an unreadable answer', new SyntaxError('x')],
       ["a proxy's refusal", new HTTPError('x', 403)],
@@ -855,7 +879,7 @@ describe('RoomPage', () => {
       const badRequest = () =>
         failing(new MatrixError({ errcode: 'M_UNKNOWN' }, 400));
       const BLOCK_IN_DOUBT =
-        'A deletion of this room was already running, so your choice to block it from being joined again may not have been applied.';
+        'A deletion of this room was already running, so your choice about blocking it may not have been applied.';
 
       async function openRefusing() {
         const warn = vi
@@ -866,32 +890,52 @@ describe('RoomPage', () => {
         return { ...page, warn };
       }
 
-      it('is followed when one runs already, with the choice to block in doubt', async () => {
+      it.each([true, false])(
+        'is followed when one runs already, with the choice to block in doubt: %s',
+        async (block) => {
+          const page = await openRefusing();
+          page.runningDeletion.mockReturnValue(of('d0'));
+
+          await page.confirmDeletion({ block });
+          await page.report({ kind: 'running' });
+
+          expect(page.followDeletion).toHaveBeenCalledExactlyOnceWith(ME, 'd0');
+          expect(statusText()).toBe(`Deleting… ${BLOCK_IN_DOUBT}`);
+          expect(screen.queryByRole('alert')).toBeNull();
+
+          await page.report({ kind: 'done', notRemoved: 0 });
+          expect(statusText()).toBe(`Room deleted ${BLOCK_IN_DOUBT}`);
+        },
+      );
+
+      it('keeps the choice in doubt when the page finds the same deletion by itself', async () => {
         const page = await openRefusing();
         page.runningDeletion.mockReturnValue(of('d0'));
+        await page.confirmDeletion();
+        await page.report({ kind: 'unknown' });
+        expect(alertText()).toBe(UNKNOWN);
+        expect(statusText()).toBe(BLOCK_IN_DOUBT);
 
-        await page.confirmDeletion({ block: true });
         await page.report({ kind: 'running' });
 
-        expect(page.followDeletion).toHaveBeenCalledExactlyOnceWith(ME, 'd0');
+        expect(page.followDeletion).toHaveBeenCalledTimes(2);
+        expect(page.followDeletion).toHaveBeenLastCalledWith(ME, 'd0');
         expect(statusText()).toBe(`Deleting… ${BLOCK_IN_DOUBT}`);
-        expect(screen.queryByRole('alert')).toBeNull();
-
-        await page.report({ kind: 'done', notRemoved: 0 });
-        expect(statusText()).toBe(`Room deleted ${BLOCK_IN_DOUBT}`);
       });
 
-      it('says nothing of a block that was not asked for', async () => {
+      it('leaves the choice in doubt here when another room is shown', async () => {
         const page = await openRefusing();
-        page.runningDeletion.mockReturnValue(of('d0'));
-
-        await page.confirmDeletion({ block: false });
+        page.runningDeletion.mockReturnValueOnce(of('d0'));
+        await page.confirmDeletion();
         await page.report({ kind: 'running' });
 
-        expect(statusText()).toBe('Deleting…');
+        await page.moveTo(LOUNGE);
+
+        expect(page.itemTitle()).toBe('Lounge');
+        expect(statusText()).toBe('');
       });
 
-      it('puts the block in doubt, no more, when the one running may be their own', async () => {
+      it('puts the choice in doubt, no more, when the one running may be their own', async () => {
         const page = await openRefusing();
         page.startDeletion.mockReturnValueOnce(
           failing(new ConnectionError('x')),
@@ -901,7 +945,7 @@ describe('RoomPage', () => {
 
         // The server did begin the first one, but did not list it at once.
         page.runningDeletion.mockReturnValue(of('d1'));
-        await page.confirmDeletion({ block: true });
+        await page.confirmDeletion({ block: false });
         await page.report({ kind: 'running' });
 
         expect(page.startDeletion).toHaveBeenCalledTimes(2);
@@ -914,6 +958,8 @@ describe('RoomPage', () => {
         page.runningDeletion.mockReturnValueOnce(of('d0'));
         await page.confirmDeletion({ block: true });
         await page.report({ kind: 'failed' });
+        expect(alertText()).toBe("Couldn't delete the room.");
+        expect(statusText()).toBe(BLOCK_IN_DOUBT);
 
         page.startDeletion.mockReturnValue(of('d1'));
         await page.confirmDeletion({ block: true });
@@ -923,7 +969,7 @@ describe('RoomPage', () => {
         expect(statusText()).toBe('Deleting…');
       });
 
-      it('says nothing of the block for a deletion found only later', async () => {
+      it('no longer doubts the choice once the switch made another', async () => {
         const page = await openRefusing();
         await page.confirmDeletion({ block: true });
         expect(alertText()).toBe("Couldn't delete the room.");
@@ -967,6 +1013,7 @@ describe('RoomPage', () => {
         await page.confirmDeletion();
 
         expect(alertText()).toBe("Couldn't delete the room.");
+        expect(statusText()).toBe(BLOCK_IN_DOUBT);
         expect(page.loadRoom).toHaveBeenCalledTimes(2);
         expect(deleteRow()).toBeVisible();
         expect(page.warn).toHaveBeenCalledOnce();
@@ -984,6 +1031,7 @@ describe('RoomPage', () => {
         expect(
           screen.getByText("This room isn't on the server."),
         ).toBeVisible();
+        expect(statusText()).toBe(BLOCK_IN_DOUBT);
         expect(screen.queryByRole('alert')).toBeNull();
         expect(page.listed()).toEqual([LOUNGE]);
       });
@@ -1000,7 +1048,7 @@ describe('RoomPage', () => {
         expect(page.warn).toHaveBeenCalledTimes(2);
       });
 
-      it('is uncertain once the page was left, and asks nothing', async () => {
+      it('puts the choice in doubt in a toast once the page was left, and asks nothing', async () => {
         const page = await openRefusing();
         const answer$ = new Subject<string>();
         page.startDeletion.mockReturnValue(answer$);
@@ -1013,7 +1061,7 @@ describe('RoomPage', () => {
 
         expect(page.runningDeletion).not.toHaveBeenCalled();
         expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
-          `About ${COINS}: ${UNCERTAIN}`,
+          `About ${COINS}: ${BLOCK_IN_DOUBT}`,
           { variant: 'danger', duration: 0 },
         );
       });

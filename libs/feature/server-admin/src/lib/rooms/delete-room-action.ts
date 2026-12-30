@@ -40,7 +40,7 @@ type Answer =
   /** The server may or may not have begun. */
   | { readonly kind: 'lost' }
   /** Synapse's refusal while another deletion of the room runs, with no code of its own. */
-  | { readonly kind: 'bad-request'; readonly block: boolean };
+  | { readonly kind: 'bad-request' };
 
 /** The texts under `serverAdmin.room.delete` for a deletion that did not visibly succeed. */
 const PROBLEMS = new Set<Progress['kind']>(['failed', 'unknown', 'uncertain']);
@@ -60,22 +60,24 @@ export class DeleteRoomAction {
   private readonly latest = signal<{
     readonly address: RoomAddress;
     readonly progress: Progress;
-    readonly isBlockInDoubt: boolean;
   } | null>(null);
   private readonly shown = computed(() => {
     const latest = this.latest();
     return latest?.address === this.state.address() ? latest : null;
   });
+  /** Where the server refused the last try because a deletion was already running. */
+  private readonly refusedAt = signal<RoomAddress | null>(null);
 
   /** Null when the page knows of no deletion. */
   readonly progress = computed(() => this.shown()?.progress ?? null);
   /**
-   * Whether the deletion was already running when a block was asked for. It may be an earlier try
-   * of the same admin, with a block of its own.
+   * Whether the last try was refused because a deletion was already running, however that one
+   * goes on. It may be an earlier try of the same admin, with another choice about the block.
    */
-  readonly isBlockInDoubt = computed(
-    () => this.shown()?.isBlockInDoubt ?? false,
-  );
+  readonly isBlockInDoubt = computed(() => {
+    const refusedAt = this.refusedAt();
+    return refusedAt !== null && refusedAt === this.state.address();
+  });
   /** What went wrong with the deletion, in the user's language. */
   readonly problem = computed(() => {
     const kind = this.progress()?.kind;
@@ -125,18 +127,30 @@ export class DeleteRoomAction {
           left$,
         ).pipe(
           // Or a screen reader would not announce the same problem again.
-          tap((choice) => choice && this.latest.set(null)),
+          tap((choice) => {
+            if (!choice) return;
+            this.latest.set(null);
+            this.refusedAt.set(null);
+          }),
         ),
       request: (choice) => this.start(address, choice),
       done: (answer) => this.settle(address, answer),
-      afterLeaving: ({ kind }) =>
-        kind === 'started' ? null : text('serverAdmin.room.delete.uncertain'),
+      afterLeaving: ({ kind }) => {
+        if (kind === 'started') return null;
+        return text(
+          `serverAdmin.room.delete.${kind === 'lost' ? 'uncertain' : 'blockInDoubt'}`,
+        );
+      },
       fallback: text('serverAdmin.room.delete.failed'),
     });
   }
 
-  /** For when the admin has moved on. What is uncertain stays so, and is still said. */
-  forgetFailure(): void {
+  /**
+   * The admin has moved on from a failure and from the earlier choice about the block. What is
+   * uncertain stays so, and is still said.
+   */
+  blockChanged(): void {
+    this.refusedAt.set(null);
     if (this.progress()?.kind === 'failed') this.latest.set(null);
   }
 
@@ -150,11 +164,7 @@ export class DeleteRoomAction {
         const isBadRequest = isRefusal(error) && httpStatusOf(error) === 400;
         if (isRefusal(error) && !isBadRequest) return throwError(() => error);
         reportMatrixRequestFailure('start a room deletion', error);
-        return of<Answer>(
-          isBadRequest
-            ? { kind: 'bad-request', block: choice.block }
-            : { kind: 'lost' },
-        );
+        return of<Answer>({ kind: isBadRequest ? 'bad-request' : 'lost' });
       }),
     );
   }
@@ -167,15 +177,13 @@ export class DeleteRoomAction {
         this.show(address, { kind: 'uncertain' });
         return EMPTY;
       case 'bad-request':
-        return this.followRunning(address, answer.block);
+        this.refusedAt.set(address);
+        return this.followRunning(address);
     }
   }
 
   /** Follows the deletion because of which the server refused this one, if there is one. */
-  private followRunning(
-    address: RoomAddress,
-    block: boolean,
-  ): Observable<unknown> {
+  private followRunning(address: RoomAddress): Observable<unknown> {
     const { accountId, roomId } = address;
     return this.rooms.runningDeletion(accountId, roomId).pipe(
       catchError((error: unknown) => {
@@ -184,7 +192,7 @@ export class DeleteRoomAction {
         return EMPTY;
       }),
       switchMap((deleteId) => {
-        if (deleteId !== null) return this.follow(address, deleteId, block);
+        if (deleteId !== null) return this.follow(address, deleteId);
         this.show(address, { kind: 'failed' });
         return EMPTY;
       }),
@@ -194,23 +202,18 @@ export class DeleteRoomAction {
   private follow(
     address: RoomAddress,
     deleteId: string,
-    isBlockInDoubt = false,
   ): Observable<RoomDeletion> {
     return this.rooms.followDeletion(address.accountId, deleteId).pipe(
       catchError((error: unknown) => {
         reportMatrixRequestFailure('follow a room deletion', error);
         return of<RoomDeletion>({ kind: 'unknown' });
       }),
-      tap((deletion) => this.show(address, deletion, isBlockInDoubt)),
+      tap((deletion) => this.show(address, deletion)),
     );
   }
 
-  private show(
-    address: RoomAddress,
-    progress: Progress,
-    isBlockInDoubt = false,
-  ): void {
-    this.latest.set({ address, progress, isBlockInDoubt });
+  private show(address: RoomAddress, progress: Progress): void {
+    this.latest.set({ address, progress });
     if (progress.kind === 'done') this.forget(address);
     // The room may be gone, blocked or without members all the same, or a deletion under way.
     else if (progress.kind !== 'running') this.state.load();

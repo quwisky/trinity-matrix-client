@@ -917,8 +917,9 @@ was deleted, the page says "This room isn't on the server."
 Sometimes Trinity can't be sure. If the server didn't answer clearly, the page says "It isn't
 certain whether the deletion started"; open the room again in a few minutes before you try once
 more. "The server is no longer reporting on this deletion" means that it started, but Trinity can't
-say how it ended. If the room was already being deleted, Trinity follows that deletion, and tells you
-that your choice to block the room may not have been applied.
+say how it ended; open the room again later to see whether it is gone. If the room was already being
+deleted, Trinity follows that deletion if it is still running, and tells you that your choice about
+blocking the room may not have been applied.
 
 People aren't told why a room is gone. Some servers don't even tell every app that it is, above all
 one that was closed or offline at the time. Such an app still lists the room, but nothing can be sent

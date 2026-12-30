@@ -2,8 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { ConnectionError, HTTPError, MatrixError } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
 import {
+  NEVER,
   Observable,
   Subject,
+  TimeoutError,
   firstValueFrom,
   map,
   of,
@@ -11,6 +13,7 @@ import {
   timer,
 } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { READ_TIMEOUT_MS } from './admin-request';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 import {
@@ -412,6 +415,21 @@ describe('ServerAdminRoomsService', () => {
 
     await expect(answer).rejects.toThrow('no ID');
     await expect(answer).rejects.not.toBeInstanceOf(ServerAdminError);
+  });
+
+  it('gives up on a deletion the server never answers, without taking it for a refusal', () => {
+    vi.useFakeTimers();
+    const { rooms, send } = setup();
+    send.mockReturnValue(NEVER);
+    const failed = vi.fn();
+    rooms.startDeletion(ME, ROOM, { block: true }).subscribe({ error: failed });
+
+    vi.advanceTimersByTime(READ_TIMEOUT_MS - 1);
+    expect(failed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+
+    expect(failed).toHaveBeenCalledExactlyOnceWith(expect.any(TimeoutError));
+    vi.useRealTimers();
   });
 
   it.each([
