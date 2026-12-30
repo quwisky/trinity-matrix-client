@@ -41,10 +41,12 @@ export function accountQuestion(
   if (user.displayName !== null && !asksForId) {
     paragraphs.unshift(text('serverAdmin.question.userId', words));
   }
-  const canStillPost =
-    user.suspended !== true && !user.locked && !user.deactivated;
-  if (question === 'removeContent' && canStillPost) {
-    paragraphs.push(text('serverAdmin.warning.canStillPost'));
+  if (question === 'removeContent' && !user.deactivated) {
+    if (user.suspended === true) {
+      paragraphs.push(text('serverAdmin.warning.suspendedRemoval'));
+    } else if (!user.locked) {
+      paragraphs.push(text('serverAdmin.warning.canStillPost'));
+    }
   }
   if (user.admin) paragraphs.push(text('serverAdmin.warning.admin'));
   if (user.bridgeId !== null) {

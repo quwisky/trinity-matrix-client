@@ -66,7 +66,7 @@ describe('RemoveContentDialogComponent', () => {
     expect(screen.getByText("This can't be undone.")).toBeVisible();
     expect(field()).toHaveAccessibleName(`To go on, type their user ID: ${ID}`);
     expect(messages()).toHaveAccessibleDescription(
-      'In every room they are or were in, up to their newest 10,000 in each. Their name and picture go from those rooms too. Reactions stay, and so do stickers and polls in unencrypted rooms.',
+      'In the rooms your server still lists for them, including ones they left, up to their newest 10,000 in each. Their name and picture go from those rooms too. Reactions stay, and so do stickers and polls in unencrypted rooms.',
     );
     expect(files()).toHaveAccessibleDescription(
       '37 files they uploaded, including any profile picture. Other servers may keep copies.',
@@ -180,6 +180,7 @@ describe('the question to remove what a user posted', () => {
     }).message.split('\n\n');
   const MESSAGE = 'serverAdmin.question.removeContent.message';
   const CAN_POST = 'serverAdmin.warning.canStillPost';
+  const SUSPENDED = 'serverAdmin.warning.suspendedRemoval';
 
   it.each([false, null])(
     'warns that they can still post with suspended: %s, without their ID',
@@ -188,12 +189,27 @@ describe('the question to remove what a user posted', () => {
     },
   );
 
+  it.each([false, true])(
+    'warns that a suspension can get in the way, with locked: %s',
+    (locked) => {
+      expect(lines({ suspended: true, locked })).toEqual([MESSAGE, SUSPENDED]);
+    },
+  );
+
   it.each<[string, Partial<AdminUser>]>([
-    ['suspended', { suspended: true }],
     ['locked', { locked: true }],
     ['deactivated', { deactivated: true }],
-  ])('does not warn of that for a user who is %s', (_case, user) => {
+    ['deactivated while suspended', { deactivated: true, suspended: true }],
+  ])('warns of neither for a user who is %s', (_case, user) => {
     expect(lines(user)).toEqual([MESSAGE]);
+  });
+
+  it('keeps that warning to the removal', () => {
+    const { message } = accountQuestion((key) => key, 'lock', {
+      ...USER,
+      suspended: true,
+    });
+    expect(message).not.toContain(SUSPENDED);
   });
 
   it('keeps the warnings about an admin and a bridge', () => {

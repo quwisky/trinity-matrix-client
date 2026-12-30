@@ -204,8 +204,9 @@ const statusText = () =>
 const alertTexts = () => screen.queryAllByRole('alert').map(textOf);
 
 const MESSAGES_RUNNING =
-  'Removing their messages. This can take a while and carries on if you leave this page.';
-const MESSAGES_DONE = 'Their messages were removed.';
+  "Removing their messages. This can take a while and carries on if you leave this page, but only this page says whether any couldn't be removed.";
+const MESSAGES_DONE =
+  'Their messages were removed from the rooms your server lists for them.';
 const MESSAGES_UNCERTAIN =
   "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes. If it shows nothing about it, remove them again to be sure.";
 const NO_ROOMS =
@@ -516,14 +517,14 @@ describe('Remove messages and files', () => {
         { kind: 'done', notRemoved: 2 },
         '',
         [
-          "2 messages or room joins couldn't be removed. Some servers can't remove them from rooms the person has left.",
+          "2 messages or room joins couldn't be removed. Some servers can't remove them from rooms the person has left, or while the person is suspended.",
         ],
       ],
       [
         { kind: 'done', notRemoved: 1 },
         '',
         [
-          "1 message or room join couldn't be removed. Some servers can't remove them from rooms the person has left.",
+          "1 message or room join couldn't be removed. Some servers can't remove them from rooms the person has left, or while the person is suspended.",
         ],
       ],
       [

@@ -85,7 +85,8 @@
   "warning": {
     "admin": "This person is a server admin.",
     "bridge": "A bridge manages this account.",
-    "canStillPost": "They can still post more: suspend them first to stop that."
+    "canStillPost": "They can still post more: lock them first to stop that.",
+    "suspendedRemoval": "Some servers can't remove messages while someone is suspended. To be sure, lock them and lift the suspension first."
   },
   "suspension": {
     "label": "Suspended",
@@ -217,7 +218,7 @@
     "remove": {
       "row": "Remove messages and files",
       "messages": "Messages",
-      "messagesHint": "In every room they are or were in, up to their newest 10,000 in each. Their name and picture go from those rooms too. Reactions stay, and so do stickers and polls in unencrypted rooms.",
+      "messagesHint": "In the rooms your server still lists for them, including ones they left, up to their newest 10,000 in each. Their name and picture go from those rooms too. Reactions stay, and so do stickers and polls in unencrypted rooms.",
       "files": "Files",
       "filesHint": "{count, plural, =0 {They have uploaded no files.} one {# file they uploaded, including any profile picture. Other servers may keep copies.} other {# files they uploaded, including any profile picture. Other servers may keep copies.}}",
       "filesHintUnknown": "The files they uploaded, including any profile picture. Other servers may keep copies.",
@@ -225,9 +226,9 @@
       "mismatch": "That doesn't match their user ID.",
       "nothing": "Choose messages, files or both.",
       "cancel": "Cancel",
-      "messagesRunning": "Removing their messages. This can take a while and carries on if you leave this page.",
-      "messagesDone": "Their messages were removed.",
-      "messagesLeft": "{count, plural, one {# message or room join} other {# messages or room joins}} couldn't be removed. Some servers can't remove them from rooms the person has left.",
+      "messagesRunning": "Removing their messages. This can take a while and carries on if you leave this page, but only this page says whether any couldn't be removed.",
+      "messagesDone": "Their messages were removed from the rooms your server lists for them.",
+      "messagesLeft": "{count, plural, one {# message or room join} other {# messages or room joins}} couldn't be removed. Some servers can't remove them from rooms the person has left, or while the person is suspended.",
       "messagesFailed": "Couldn't remove their messages. Some may be gone already.",
       "messagesUnknown": "The server is no longer reporting on the removal of their messages, so it isn't certain whether all are gone.",
       "messagesUncertain": "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes. If it shows nothing about it, remove them again to be sure.",
