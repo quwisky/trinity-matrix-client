@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { MatrixError, createClient } from 'matrix-js-sdk';
+import { ConnectionError, MatrixError, createClient } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom, of, throwError } from 'rxjs';
+import { Observable, firstValueFrom, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ServerAdminAccessService } from './server-admin-access.service';
 import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
@@ -26,7 +26,7 @@ const RAW_USER = {
 };
 
 function setup(answer: unknown = {}) {
-  const get = vi.fn(() => of(answer));
+  const get = vi.fn((..._request: unknown[]) => of(answer));
   const send = vi.fn((..._request: unknown[]) => of({}));
   TestBed.configureTestingModule({
     providers: [MockProvider(ServerAdminRequests, { get, send } as never)],
@@ -299,8 +299,160 @@ describe('ServerAdminUsersService', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith(ME, method, path, body);
   });
 
+  const NEW_ACCOUNT = { username: 'lena', displayName: '', password: ' pw ' };
+
+  it('creates an account once its name is known to be free', async () => {
+    const { users, get, send } = setup({ available: true });
+    const account = { ...NEW_ACCOUNT, username: 'a/b+c' };
+
+    expect(await firstValueFrom(users.create(ME, account))).toEqual({
+      kind: 'created',
+      userId: '@a/b+c:hs',
+    });
+    expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/username_available', {
+      username: 'a/b+c',
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      ME,
+      'PUT',
+      '/v2/users/%40a%2Fb%2Bc%3Ahs',
+      { password: ' pw ' },
+    );
+  });
+
+  it("creates on the admin's own server, port and capitals included", async () => {
+    const { users } = setup({ available: true });
+
+    expect(
+      await firstValueFrom(users.create('@me:HS.example:8448', NEW_ACCOUNT)),
+    ).toEqual({ kind: 'created', userId: '@lena:HS.example:8448' });
+  });
+
+  it('sends the display name of a new account', async () => {
+    const { users, send } = setup({ available: true });
+
+    await firstValueFrom(
+      users.create(ME, { ...NEW_ACCOUNT, displayName: 'Lena' }),
+    );
+
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      ME,
+      'PUT',
+      '/v2/users/%40lena%3Ahs',
+      { password: ' pw ', displayname: 'Lena' },
+    );
+  });
+
+  it('does not say that an account was never created when its own answer is lost', async () => {
+    const { users, send } = setup({ available: true });
+    const lost = new TypeError('Failed to fetch');
+    send.mockReturnValue(throwError(() => lost));
+
+    await expect(firstValueFrom(users.create(ME, NEW_ACCOUNT))).rejects.toBe(
+      lost,
+    );
+  });
+
+  const refusal = (status: number, errcode?: string) =>
+    new MatrixError({ errcode }, status);
+
+  it('takes a name the server calls unavailable for taken', async () => {
+    const { users, send } = setup({ available: false });
+
+    expect(await firstValueFrom(users.create(ME, NEW_ACCOUNT))).toEqual({
+      kind: 'taken',
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ['suspends', (u: ServerAdminUsersService) => u.setSuspended(ME, ME, true)],
+    ['taken', 400, 'M_USER_IN_USE'],
+    ['refused', 400, 'M_INVALID_USERNAME'],
+    ['refused', 400, 'M_EXCLUSIVE'],
+    ['refused', 409, 'M_UNKNOWN'],
+  ])('answers %s to %i %s and creates nothing', async (kind, status, code) => {
+    const { users, get, send } = setup();
+    get.mockReturnValue(throwError(() => refusal(status, code)));
+
+    expect(await firstValueFrom(users.create(ME, NEW_ACCOUNT))).toEqual({
+      kind,
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the sign-in is refused', refusal(401, 'M_UNKNOWN_TOKEN')],
+    ['the admin is refused', refusal(403, 'M_FORBIDDEN')],
+    ['the server is busy', refusal(429, 'M_LIMIT_EXCEEDED')],
+    ['the server cannot ask', new ServerAdminError('unsupported')],
+    ['the connection fails', new ConnectionError('offline')],
+    ['a proxy fails', refusal(502)],
+    ['the server fails', refusal(500, 'M_UNKNOWN')],
+  ])('creates nothing when %s', async (_why, failure) => {
+    const { users, get, send } = setup();
+    get.mockReturnValue(throwError(() => failure));
+
+    await expect(firstValueFrom(users.create(ME, NEW_ACCOUNT))).rejects.toEqual(
+      new ChangeNotSentError(failure),
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([{}, { available: 'true' }])(
+    'creates nothing on the answer %o',
+    async (answer) => {
+      const { users, send } = setup(answer);
+
+      await expect(
+        firstValueFrom(users.create(ME, NEW_ACCOUNT)),
+      ).rejects.toEqual(
+        new ChangeNotSentError(new ServerAdminError('unsupported')),
+      );
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
+  it('reactivates a deactivated user it has just read', async () => {
+    const { users, get, send } = setup({ ...RAW_USER, deactivated: true });
+
+    expect(await firstValueFrom(users.reactivate(ME, DEALS, ' pw '))).toBe(
+      'reactivated',
+    );
+    expect(get).toHaveBeenCalledExactlyOnceWith(ME, `/v2/users/${DEALS_PATH}`);
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      ME,
+      'PUT',
+      `/v2/users/${DEALS_PATH}`,
+      { deactivated: false, password: ' pw ' },
+    );
+  });
+
+  it('leaves the password of an active user alone', async () => {
+    const { users, send } = setup(RAW_USER);
+
+    expect(await firstValueFrom(users.reactivate(ME, DEALS, 'pw'))).toBe(
+      'already-active',
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('never reactivates a user it could not read', async () => {
+    const { users, get, send } = setup();
+    const missing = new ServerAdminError('not-found');
+    get.mockReturnValue(throwError(() => missing));
+
+    await expect(
+      firstValueFrom(users.reactivate(ME, DEALS, 'pw')),
+    ).rejects.toEqual(new ChangeNotSentError(missing));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'suspends',
+      (u: ServerAdminUsersService): Observable<unknown> =>
+        u.setSuspended(ME, ME, true),
+    ],
     ['locks', (u: ServerAdminUsersService) => u.setLocked(ME, ME, true)],
     [
       'resets the password of',
@@ -315,6 +467,10 @@ describe('ServerAdminUsersService', () => {
       (u: ServerAdminUsersService) => u.signOutDevices(ME, ME, ['A']),
     ],
     ['deactivates', (u: ServerAdminUsersService) => u.deactivate(ME, ME)],
+    [
+      'reactivates',
+      (u: ServerAdminUsersService) => u.reactivate(ME, ME, 'hunter2'),
+    ],
   ])('never %s the acting account itself', async (_name, command) => {
     const { users, get, send } = setup();
 

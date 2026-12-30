@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, concatMap, map, throwError } from 'rxjs';
+import { MatrixError } from 'matrix-js-sdk';
+import { Observable, catchError, concatMap, map, of, throwError } from 'rxjs';
 import {
   PAGE_SIZE,
   nextPage,
@@ -35,6 +36,21 @@ export interface AdminDevice {
   /** In milliseconds. */
   readonly lastSeenAt: number | null;
 }
+
+export interface NewAccount {
+  readonly username: string;
+  /** Empty for none. */
+  readonly displayName: string;
+  readonly password: string;
+}
+
+/** `taken` and `refused` are about the username; nothing was created then. */
+export type NewAccountAnswer =
+  | { readonly kind: 'created'; readonly userId: string }
+  | { readonly kind: 'taken' }
+  | { readonly kind: 'refused' };
+
+type NameAnswer = 'free' | 'taken' | 'refused';
 
 interface RawUser {
   readonly name: string;
@@ -133,6 +149,53 @@ export class ServerAdminUsersService {
       );
   }
 
+  /**
+   * Asks whether the name is free, then creates the account once. The request would change the
+   * account and password of a name in use. Fails with a {@link ChangeNotSentError} when that
+   * question had no answer.
+   */
+  create(accountId: string, account: NewAccount): Observable<NewAccountAnswer> {
+    const { username, displayName, password } = account;
+    const userId = `@${username}:${splitUserId(accountId).server}`;
+    return this.askName(accountId, username).pipe(
+      concatMap((name): Observable<NewAccountAnswer> => {
+        if (name !== 'free') return of({ kind: name });
+        return this.requests
+          .send(accountId, 'PUT', userPath(userId), {
+            password,
+            ...(displayName && { displayname: displayName }),
+          })
+          .pipe(map(() => ({ kind: 'created', userId })));
+      }),
+    );
+  }
+
+  /**
+   * Reads the user first: the same request would change the password of an active account, and
+   * then nothing is sent. Fails with a {@link ChangeNotSentError} when they could not be read.
+   */
+  reactivate(
+    accountId: string,
+    userId: string,
+    newPassword: string,
+  ): Observable<'reactivated' | 'already-active'> {
+    const path = userPath(userId);
+    return changeOther(accountId, userId, () =>
+      this.requests.get<RawUser>(accountId, path).pipe(
+        catchError(notSent),
+        concatMap((user) => {
+          if (!user.deactivated) return of('already-active' as const);
+          return this.requests
+            .send(accountId, 'PUT', path, {
+              deactivated: false,
+              password: newPassword,
+            })
+            .pipe(map(() => 'reactivated' as const));
+        }),
+      ),
+    );
+  }
+
   /** A suspended user can read messages but not send any. */
   setSuspended(
     accountId: string,
@@ -165,9 +228,7 @@ export class ServerAdminUsersService {
       // Read first: the PUT would create a user who doesn't exist.
       () =>
         this.requests.get(accountId, path).pipe(
-          catchError((error: unknown) =>
-            throwError(() => new ChangeNotSentError(error)),
-          ),
+          catchError(notSent),
           concatMap(() =>
             this.requests.send(accountId, 'PUT', path, { locked }),
           ),
@@ -220,6 +281,26 @@ export class ServerAdminUsersService {
     );
   }
 
+  private askName(accountId: string, username: string): Observable<NameAnswer> {
+    return this.requests
+      .get<{ readonly available?: unknown }>(
+        accountId,
+        '/v1/username_available',
+        { username },
+      )
+      .pipe(
+        map(({ available }): NameAnswer => {
+          if (available === true) return 'free';
+          if (available === false) return 'taken';
+          throw new ServerAdminError('unsupported');
+        }),
+        catchError((error: unknown) => {
+          const refusal = nameRefusal(error);
+          return refusal ? of(refusal) : notSent(error);
+        }),
+      );
+  }
+
   private change(
     accountId: string,
     userId: string,
@@ -236,13 +317,32 @@ export class ServerAdminUsersService {
 function searchedName(search: string, accountId: string): string {
   if (!search.startsWith('@')) return search;
   const [typed, own] = [splitUserId(search), splitUserId(accountId)];
-  return own.server.startsWith(typed.server) ? typed.localpart : search;
+  return own.server.toLowerCase().startsWith(typed.server.toLowerCase())
+    ? typed.localpart
+    : search;
 }
 
 /** Also of an ID typed in part. A server name may hold a `:` of its own, before a port. */
 function splitUserId(userId: string): { localpart: string; server: string } {
   const [localpart, ...server] = userId.slice(1).split(':');
-  return { localpart, server: server.join(':').toLowerCase() };
+  return { localpart, server: server.join(':') };
+}
+
+function notSent(cause: unknown): Observable<never> {
+  return throwError(() => new ChangeNotSentError(cause));
+}
+
+/**
+ * What a failed question about a name says about the name, or null when it says nothing: a 401,
+ * 403 or 429 is about the admin's request.
+ */
+function nameRefusal(error: unknown): 'taken' | 'refused' | null {
+  if (!(error instanceof MatrixError) || !error.errcode) return null;
+  if (error.errcode === 'M_USER_IN_USE') return 'taken';
+  const status = error.httpStatus ?? 0;
+  const isAboutName =
+    status >= 400 && status < 500 && ![401, 403, 429].includes(status);
+  return isAboutName ? 'refused' : null;
 }
 
 function userPath(userId: string): string {
