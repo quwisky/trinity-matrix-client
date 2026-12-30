@@ -50,7 +50,7 @@ const HOMESERVER = 'https://hs.example';
 const REDIRECT_URI = 'https://app/sso-callback';
 const CLIENT_ID = 'client-123';
 /** Where the dynamic-registration client id is cached (prefix + homeserver + issuer). */
-const CLIENT_ID_KEY = 'oidc.clientId.v4:https://hs.example https://op.example';
+const CLIENT_ID_KEY = 'oidc.clientId.v5:https://hs.example https://op.example';
 
 const PARAMS: OidcAuthorizationParams = {
   baseUrl: HOMESERVER,
@@ -231,11 +231,51 @@ describe('OidcClientService', () => {
       // camelCase wrapper (applicationType / redirectUris).
       expect(jsonBody(fetchMock.mock.calls[0][1])).toMatchObject({
         client_name: 'Trinity',
-        client_uri: 'https://trinity.trinityproject.dev',
         application_type: 'web',
         redirect_uris: [REDIRECT_URI],
       });
     });
+
+    it.each([
+      {
+        name: 'its own origin for a self-hosted web app',
+        applicationType: 'web',
+        redirectUri: 'https://chat.example.org:8443/sso-callback',
+        clientUri: 'https://chat.example.org:8443',
+      },
+      {
+        name: "the app's page for a web app on plain http",
+        applicationType: 'web',
+        redirectUri: 'http://localhost:8080/sso-callback',
+        clientUri: 'https://trinity.trinityproject.dev',
+      },
+      {
+        name: "the app's page for a native app",
+        applicationType: 'native',
+        redirectUri: 'dev.trinityproject.trinity:/sso-callback',
+        clientUri: 'https://trinity.trinityproject.dev',
+      },
+    ] as const)(
+      'registers $name as the client_uri',
+      async ({ applicationType, redirectUri, clientUri }) => {
+        const fetchMock = stubFetch({
+          registration: () => jsonResponse({ client_id: CLIENT_ID }),
+        });
+
+        await firstValueFrom(
+          svc.buildAuthorizationRequest({
+            ...PARAMS,
+            applicationType,
+            redirectUri,
+          }),
+        );
+
+        expect(jsonBody(fetchMock.mock.calls[0][1])).toMatchObject({
+          client_uri: clientUri,
+          redirect_uris: [redirectUri],
+        });
+      },
+    );
 
     it('gives up on a provider that never answers the registration', async () => {
       vi.useFakeTimers();

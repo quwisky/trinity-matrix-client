@@ -91,6 +91,12 @@ is a complete reference configuration.
 Serve Trinity over HTTPS (or `localhost`). Browsers only install the app and run its service
 worker on secure origins, and Trinity needs one to run at all: it uses the Web Locks API to run
 in one tab at a time, so over plain HTTP on another address it shows "Trinity needs a secure
-connection" and does not start. Third-party notices are in `3rdpartylicenses.txt` and
+connection" and does not start.
+
+HTTPS also matters for sign-in. Over HTTPS, Trinity registers with the homeserver's sign-in
+provider (Matrix Authentication Service, or Tuwunel's built-in one) under the address you serve
+it from. Both refuse the plain HTTP address of a `localhost` copy by default.
+
+Third-party notices are in `3rdpartylicenses.txt` and
 `assets/licences/`, which Settings shows under About; see
 [Third-party licences](../../reference/third-party-licences/).
