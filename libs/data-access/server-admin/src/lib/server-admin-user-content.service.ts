@@ -112,7 +112,10 @@ export class ServerAdminUserContentService {
       );
   }
 
-  /** Delete until the server has nothing more to delete; answers how many files are left. */
+  /**
+   * Delete until the server has nothing more to delete; answers how many files are left. Fails
+   * with a ServerAdminError only when the first request does, so that nothing was deleted.
+   */
   deleteFiles(accountId: string, userId: string): Observable<number> {
     return changeOther(accountId, userId, () => {
       const deleteBatch = () =>
@@ -122,14 +125,21 @@ export class ServerAdminUserContentService {
           mediaPath(userId),
         );
       return deleteBatch().pipe(
-        // Ends on a batch that deleted nothing: files the server can't delete stay listed.
-        expand(({ deleted_media }) =>
-          Array.isArray(deleted_media) && deleted_media.length
-            ? deleteBatch()
-            : EMPTY,
+        concatMap((first) =>
+          of(first).pipe(
+            // Ends on a batch that deleted nothing: files the server can't delete stay listed.
+            expand(({ deleted_media }) =>
+              Array.isArray(deleted_media) && deleted_media.length
+                ? deleteBatch()
+                : EMPTY,
+            ),
+            last(),
+            concatMap(() => this.fileCount(accountId, userId)),
+            catchError((error: unknown) =>
+              throwError(() => afterDeleting(error)),
+            ),
+          ),
         ),
-        last(),
-        concatMap(() => this.fileCount(accountId, userId)),
       );
     });
   }
@@ -146,7 +156,11 @@ export class ServerAdminUserContentService {
       )
       .pipe(
         map(({ memberships }) => {
-          if (!memberships || typeof memberships !== 'object') {
+          if (
+            !memberships ||
+            typeof memberships !== 'object' ||
+            Array.isArray(memberships)
+          ) {
             throw new ServerAdminError('unsupported');
           }
           return Object.keys(memberships);
@@ -184,6 +198,13 @@ export class ServerAdminUserContentService {
 
 function mediaPath(userId: string): string {
   return `/v1/users/${encodeURIComponent(userId)}/media`;
+}
+
+/** A ServerAdminError says that nothing was done, which is untrue once files were deleted. */
+function afterDeleting(error: unknown): unknown {
+  return error instanceof ServerAdminError
+    ? new Error('Deleting files stopped part of the way.', { cause: error })
+    : error;
 }
 
 function toRemoval({

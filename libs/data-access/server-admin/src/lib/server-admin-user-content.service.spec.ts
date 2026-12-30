@@ -43,6 +43,8 @@ const deleted = (count: number) =>
 
 describe('ServerAdminUserContentService', () => {
   describe('starting to remove messages', () => {
+    afterEach(() => void vi.useRealTimers());
+
     it('names every room, also those the user has left', async () => {
       const { content, get, send } = setup(
         { memberships: { '!a:hs': 'join', '!b:hs': 'leave' } },
@@ -87,17 +89,19 @@ describe('ServerAdminUserContentService', () => {
       expect(send).not.toHaveBeenCalled();
     });
 
-    it.each([{}, { memberships: null }, { memberships: 'no' }])(
-      'does not take %o as the rooms of a user',
-      async (answer) => {
-        const { content, send } = setup(answer);
+    it.each([
+      {},
+      { memberships: null },
+      { memberships: 'no' },
+      { memberships: ['!a:hs'] },
+    ])('does not take %o as the rooms of a user', async (answer) => {
+      const { content, send } = setup(answer);
 
-        await expect(
-          firstValueFrom(content.startMessageRemoval(ME, DEALS)),
-        ).rejects.toBeInstanceOf(ChangeNotSentError);
-        expect(send).not.toHaveBeenCalled();
-      },
-    );
+      await expect(
+        firstValueFrom(content.startMessageRemoval(ME, DEALS)),
+      ).rejects.toBeInstanceOf(ChangeNotSentError);
+      expect(send).not.toHaveBeenCalled();
+    });
 
     it('does not take an answer without an ID as a start, nor as a refusal', async () => {
       const { content } = setup({ memberships: { '!a:hs': 'join' } });
@@ -122,7 +126,6 @@ describe('ServerAdminUserContentService', () => {
 
       expect(failed).toHaveBeenCalledExactlyOnceWith(expect.any(TimeoutError));
       expect(send).toHaveBeenCalledOnce();
-      vi.useRealTimers();
     });
   });
 
@@ -190,6 +193,21 @@ describe('ServerAdminUserContentService', () => {
       ]);
     });
 
+    it('keeps following an active removal until it is complete', async () => {
+      const { content, get } = setup();
+      get
+        .mockReturnValueOnce(of({ status: 'active' }))
+        .mockReturnValueOnce(of({ status: 'complete' }));
+      const seen = firstValueFrom(
+        content.followMessageRemoval(ME, 'r1').pipe(toArray()),
+      );
+
+      await vi.advanceTimersByTimeAsync(4000);
+
+      expect(await seen).toEqual([RUNNING, { kind: 'done', notRemoved: 0 }]);
+      expect(get).toHaveBeenCalledTimes(2);
+    });
+
     it('ends on a removal the server no longer knows', async () => {
       expect(await follow(failing(new ServerAdminError('not-found')))).toEqual([
         RUNNING,
@@ -251,6 +269,51 @@ describe('ServerAdminUserContentService', () => {
       expect(send).toHaveBeenCalledTimes(2);
       expect(get).not.toHaveBeenCalled();
     });
+
+    it('says the server cannot delete files when the first batch does', async () => {
+      const error = new ServerAdminError('unsupported');
+      const { content, send } = setup();
+      send.mockReturnValue(failing(error));
+
+      await expect(firstValueFrom(content.deleteFiles(ME, DEALS))).rejects.toBe(
+        error,
+      );
+    });
+
+    it.each(['unsupported', 'not-found', 'not-signed-in'] as const)(
+      'does not say nothing happened when a later batch fails as %s',
+      async (failure) => {
+        const cause = new ServerAdminError(failure);
+        const { content, send } = setup({ total: 0 });
+        send
+          .mockReturnValueOnce(deleted(100))
+          .mockReturnValueOnce(failing(cause));
+
+        const error: unknown = await firstValueFrom(
+          content.deleteFiles(ME, DEALS),
+        ).catch((error: unknown) => error);
+
+        expect(error).not.toBeInstanceOf(ServerAdminError);
+        expect((error as Error).cause).toBe(cause);
+      },
+    );
+
+    it.each([100, 0])(
+      'does not call deleting unsupported when only the count is, after %i files',
+      async (count) => {
+        const { content, send } = setup({});
+        send.mockReturnValueOnce(deleted(count)).mockReturnValue(deleted(0));
+
+        const error: unknown = await firstValueFrom(
+          content.deleteFiles(ME, DEALS),
+        ).catch((error: unknown) => error);
+
+        expect(error).not.toBeInstanceOf(ServerAdminError);
+        expect((error as Error).cause).toEqual(
+          new ServerAdminError('unsupported'),
+        );
+      },
+    );
   });
 
   it.each<
