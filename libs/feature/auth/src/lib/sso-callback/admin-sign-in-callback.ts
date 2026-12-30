@@ -4,6 +4,7 @@ import {
   ADMIN_ACCESS_RECEIVER,
   AdminSignInService,
   AuthService,
+  SignInTimedOutError,
   SignedInAsOtherError,
   type OidcStateStash,
 } from '@trinity/data-access/auth';
@@ -86,10 +87,15 @@ export class AdminSignInCallback {
 }
 
 function messageOf(err: unknown, expected: string): AuthMessage {
-  return err instanceof SignedInAsOtherError
-    ? {
-        key: 'auth.ssoCallback.admin.other',
-        params: { signedIn: err.userId, expected },
-      }
-    : callbackErrorMessage(err);
+  if (err instanceof SignedInAsOtherError) {
+    return {
+      key: 'auth.ssoCallback.admin.other',
+      params: { signedIn: err.userId, expected },
+    };
+  }
+  // The usual text warns of a new device, which an admin sign-in never adds.
+  if (err instanceof SignInTimedOutError) {
+    return { key: 'auth.ssoCallback.admin.failed' };
+  }
+  return callbackErrorMessage(err);
 }

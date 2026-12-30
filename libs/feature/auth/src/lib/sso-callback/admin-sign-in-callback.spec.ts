@@ -8,6 +8,7 @@ import {
   AuthService,
   OidcStateStore,
   SignInRedirectService,
+  SignInTimedOutError,
   SignedInAsOtherError,
   SsoStateStore,
   type OidcStateStash,
@@ -114,6 +115,8 @@ describe('an admin sign-in that comes back', () => {
   }
 
   const address = () => TestBed.inject(Router).url;
+  const status = () =>
+    screen.getByTestId('sso-callback-status').textContent?.trim();
 
   async function expectWayBack(): Promise<void> {
     fireEvent.click(
@@ -163,7 +166,7 @@ describe('an admin sign-in that comes back', () => {
 
     await open(ANSWER);
 
-    expect(screen.getByText('Getting admin access…')).toBeTruthy();
+    expect(status()).toBe('Getting admin access…');
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -175,7 +178,7 @@ describe('an admin sign-in that comes back', () => {
     async (description, reason) => {
       await open(`/sso-callback?error=access_denied&state=STATE${description}`);
 
-      expect(screen.getByText("Couldn't get admin access")).toBeTruthy();
+      expect(status()).toBe("Couldn't get admin access");
       expect(screen.getByRole('alert').textContent?.trim()).toBe(reason);
       expect(complete).not.toHaveBeenCalled();
       expect(completeOidcLogin).not.toHaveBeenCalled();
@@ -190,7 +193,7 @@ describe('an admin sign-in that comes back', () => {
 
     await open(ANSWER);
 
-    expect(screen.getByText("Couldn't get admin access")).toBeTruthy();
+    expect(status()).toBe("Couldn't get admin access");
     expect(screen.getByRole('alert').textContent?.trim()).toBe(
       'You signed in as @other:one.example. Sign in as @alice:one.example to manage this server.',
     );
@@ -204,13 +207,37 @@ describe('an admin sign-in that comes back', () => {
 
     await open(ANSWER);
 
-    expect(screen.getByText("Couldn't get admin access")).toBeTruthy();
+    expect(status()).toBe("Couldn't get admin access");
     expect(screen.getByRole('alert').textContent?.trim()).toBe(
       'Failed to fetch',
     );
     expect(forgetOidcClientId).not.toHaveBeenCalled();
     expect(completeOidcLogin).not.toHaveBeenCalled();
     await expectWayBack();
+  });
+
+  it('does not speak of a new device when the server never answers', async () => {
+    complete.mockReturnValue(throwError(() => new SignInTimedOutError()));
+
+    await open(ANSWER);
+
+    expect(screen.getByRole('alert').textContent?.trim()).toBe(
+      "Your server's sign-in page didn't give Trinity admin access.",
+    );
+  });
+
+  it('names the page after what it is doing, then after the failure', async () => {
+    const exchange = new Subject<AdminGrant>();
+    complete.mockReturnValue(exchange);
+    await open(ANSWER);
+    const heading = () =>
+      screen.getByRole('heading', { level: 1 }).textContent?.trim();
+    expect(heading()).toBe('Getting admin access…');
+
+    exchange.error(new Error('Failed to fetch'));
+    await settle();
+
+    expect(heading()).toBe("Couldn't get admin access");
   });
 
   it('forgets a registration the provider no longer knows', async () => {
@@ -232,7 +259,7 @@ describe('an admin sign-in that comes back', () => {
     async (field) => {
       await open(ANSWER, { [field]: null });
 
-      expect(screen.getByText("Couldn't get admin access")).toBeTruthy();
+      expect(status()).toBe("Couldn't get admin access");
       expect(screen.getByRole('alert').textContent).toMatch(/Missing/);
       expect(complete).not.toHaveBeenCalled();
       expect(completeOidcLogin).not.toHaveBeenCalled();
