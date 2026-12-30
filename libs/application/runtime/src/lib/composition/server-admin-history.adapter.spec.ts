@@ -20,6 +20,7 @@ class BlankComponent {}
 
 const ALICE = '@alice:one.example';
 const BOB = '@bob:two.example';
+const CAROL = '@carol:three.example';
 
 /** Alice's area, opened from the rooms at its first path, then followed along the others. */
 async function openArea(paths: readonly string[], allowed = true) {
@@ -126,6 +127,29 @@ describe('ServerAdminHistoryAdapter', () => {
     },
   );
 
+  it('opens only the account picked last during the step back, one step back in all', async () => {
+    const area = await openArea(['/admin/users', '/admin/users/x']);
+    // A browser takes the step in a task of its own, unlike the test's Location.
+    const stepNow = area.location.historyGo.bind(area.location);
+    const historyGo = vi
+      .spyOn(area.location, 'historyGo')
+      .mockImplementation((steps) => void setTimeout(() => stepNow(steps)));
+
+    const replaced = [
+      area.history.replaceArea('users', BOB),
+      area.history.replaceArea(null, CAROL),
+    ];
+
+    await expect(Promise.all(replaced)).resolves.toEqual([false, true]);
+    await area.settle();
+    expect(area.shown).toEqual([`/admin?account=${CAROL}`]);
+    expect(historyGo).toHaveBeenCalledExactlyOnceWith(-1);
+
+    area.location.back();
+    await area.settle();
+    expect(area.router.url).toBe('/rooms');
+  });
+
   describe('when the step back never comes', () => {
     async function openWithoutStep() {
       const area = await openArea(['/admin/users', '/admin/users/x']);
@@ -143,6 +167,19 @@ describe('ServerAdminHistoryAdapter', () => {
       await expect(area.replaced).resolves.toBe(true);
       expect(area.router.url).toBe(`/admin/users?account=${BOB}`);
       expect(area.record()).toEqual({ depth: 0, cold: true });
+    });
+
+    it('opens the account picked last meanwhile', async () => {
+      const area = await openWithoutStep();
+      await vi.advanceTimersByTimeAsync(2_000);
+      const pickedLast = area.history.replaceArea('users', CAROL);
+
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await expect(area.replaced).resolves.toBe(false);
+      await expect(pickedLast).resolves.toBe(true);
+      expect(area.shown).toEqual([`/admin/users?account=${CAROL}`]);
+      expect(area.location.historyGo).toHaveBeenCalledOnce();
     });
 
     it('gives up once another page was opened, and leaves later steps alone', async () => {

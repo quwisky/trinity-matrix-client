@@ -206,7 +206,7 @@ export class ServerAdminNavigation {
 
   /**
    * Act as another account; an open item closes, as it was the previous account's. Workspace
-   * puts the new area in place of all of this one, so Back finds nothing of that account.
+   * steps back to the first entry of this area and puts the new one in its place.
    */
   changeAccount(accountId: string): void {
     if (accountId === this.accountId()) return;

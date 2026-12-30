@@ -20,31 +20,49 @@ import {
 /** How long the step back may take to start before the other area opens where it is. */
 const STEP_START_MS = 3_000;
 
+/** The area to open. */
+interface Area {
+  readonly section: string | null;
+  readonly accountId?: string;
+}
+
 /** The browser history entries of the server administration area. */
 @Injectable({ providedIn: 'root' })
 export class ServerAdminHistoryAdapter {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
+  /** The step back that is awaited, and the area picked last meanwhile. */
+  private pending: {
+    area: Area;
+    /** The area that opened, if one did. */
+    readonly opened: Promise<Area | null>;
+  } | null = null;
 
   /**
-   * Opens the area of another account in place of the one shown, so that Back finds nothing of
-   * this one. Resolves with whether it opened.
+   * Opens the area of another account in place of the first entry of the one shown. Its later
+   * entries stay within reach of Forward, and of Back when the step back never comes. Resolves
+   * with whether it opened, which it does not when another is asked for during the step.
    */
-  replaceArea(section: string | null, accountId?: string): Promise<boolean> {
+  async replaceArea(
+    section: string | null,
+    accountId?: string,
+  ): Promise<boolean> {
+    const area: Area = { section, accountId };
+    if (this.pending) {
+      this.pending.area = area;
+      return (await this.pending.opened) === area;
+    }
     const state = this.location.getState();
     const { depth, cold } = serverAdminHistoryOf(state);
     const above = depth + this.sheetSections(state);
-    const open = (record: ServerAdminHistory) =>
-      this.router.navigate(
-        [section === null ? '/admin' : `/admin/${section}`],
-        {
-          queryParams: { account: accountId },
-          replaceUrl: true,
-          state: { [SERVER_ADMIN_HISTORY]: record },
-        },
-      );
-    if (above === 0) return open({ depth: 0, cold });
+    if (above === 0) return this.open(area, { depth: 0, cold });
 
+    this.pending = { area, opened: this.openAfterStep(above, cold) };
+    return (await this.pending.opened) === area;
+  }
+
+  /** Steps back over `above` entries, then opens the area picked last. */
+  private openAfterStep(above: number, cold: boolean): Promise<Area | null> {
     // Opens as the step back starts: the router then drops that step before the previous
     // account's page shows, or a guard takes it for Back.
     const opened = firstValueFrom(
@@ -54,15 +72,32 @@ export class ServerAdminHistoryAdapter {
       ).pipe(
         take(1),
         switchMap(async (navigation) => {
-          if (navigation === 'other') return false;
+          const area = this.pending?.area;
+          this.pending = null;
+          if (!area || navigation === 'other') return null;
           // Without a step, some entries of the previous account may remain and Back can show them.
           // How many is unknown, so Close must not count on them.
-          return open({ depth: 0, cold: navigation === 'none' || cold });
+          const record = { depth: 0, cold: navigation === 'none' || cold };
+          return (await this.open(area, record)) ? area : null;
         }),
       ),
     );
     this.location.historyGo(-above);
     return opened;
+  }
+
+  private open(
+    { section, accountId }: Area,
+    record: ServerAdminHistory,
+  ): Promise<boolean> {
+    return this.router.navigate(
+      [section === null ? '/admin' : `/admin/${section}`],
+      {
+        queryParams: { account: accountId },
+        replaceUrl: true,
+        state: { [SERVER_ADMIN_HISTORY]: record },
+      },
+    );
   }
 
   /** How many entries a compact Settings sheet added over the area's. */
