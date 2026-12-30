@@ -1,8 +1,10 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, inject, untracked } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { ROUTED_PAGE_CLASS, isBackgroundNavigation } from '@trinity/util/ui';
 import { isWorkspacePanelChange } from '@trinity/application/workspace';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { Observable, filter } from 'rxjs';
 
 /** Landmarks focus can fall back to when the control holding it is removed. */
@@ -21,12 +23,16 @@ interface FocusRecord {
  * Moves DOM focus into each entering routed page for keyboard and screen-reader users.
  *
  * A navigation the person did not make (Router `info` marked as a background navigation,
- * such as a Workspace repair) leaves focus where it is, unless the control holding focus was removed.
+ * such as a Workspace repair) leaves focus where it is, unless the control holding focus was
+ * removed. When a dialog covers the page, that is checked again as it closes: focus is due back
+ * on the control that opened it, which may have been removed with the page.
  */
 @Injectable({ providedIn: 'root' })
 export class NavigationFocusService {
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
+  private readonly dialogOpen = inject(TrnSurfaceService).openState;
+  private readonly dialogOpen$ = toObservable(this.dialogOpen);
 
   /** The Application Runtime owns this subscription for exactly one application session. */
   run(): Observable<void> {
@@ -44,6 +50,7 @@ export class NavigationFocusService {
       };
       let lastFocus: FocusRecord | null = null;
       let lastUrl: string | null = null;
+      let changedBeneathDialog = false;
       const onFocusIn = (event: FocusEvent): void => {
         if (event.target instanceof Element) {
           lastFocus = {
@@ -79,6 +86,7 @@ export class NavigationFocusService {
               });
               return;
             }
+            changedBeneathDialog ||= untracked(this.dialogOpen);
             // Look once the navigation has settled, and again a frame later: the view it
             // commits can render after the first frame and remove the focused control then.
             frame(() => {
@@ -91,8 +99,14 @@ export class NavigationFocusService {
           },
           error: (error: unknown) => subscriber.error(error),
         });
+      const dialogs = this.dialogOpen$.subscribe((isOpen) => {
+        if (isOpen || !changedBeneathDialog) return;
+        changedBeneathDialog = false;
+        frame(() => this.recoverRemovedFocus(lastFocus));
+      });
       return () => {
         navigation.unsubscribe();
+        dialogs.unsubscribe();
         this.document.removeEventListener('focusin', onFocusIn);
         for (const frameId of pendingFrames) cancelAnimationFrame(frameId);
         pendingFrames.clear();

@@ -7,6 +7,7 @@ import {
   type Event as RouterEvent,
   type Navigation,
 } from '@angular/router';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { BACKGROUND_NAVIGATION_INFO } from '@trinity/util/ui';
 import { MockProvider } from 'ng-mocks';
 import { Subject } from 'rxjs';
@@ -17,16 +18,19 @@ describe('NavigationFocusService', () => {
   let events: Subject<RouterEvent>;
   let service: NavigationFocusService;
   const lastSuccessfulNavigation = signal<Navigation | null>(null);
+  const dialogOpen = signal(false);
 
   beforeEach(() => {
     events = new Subject<RouterEvent>();
     lastSuccessfulNavigation.set(null);
+    dialogOpen.set(false);
     TestBed.configureTestingModule({
       providers: [
         MockProvider(Router, {
           events,
           lastSuccessfulNavigation: lastSuccessfulNavigation.asReadonly(),
         }),
+        MockProvider(TrnSurfaceService, { openState: dialogOpen.asReadonly() }),
       ],
     });
     service = TestBed.inject(NavigationFocusService);
@@ -235,6 +239,91 @@ describe('NavigationFocusService', () => {
 
       expect(document.activeElement).toBe(rail());
       lifetime.unsubscribe();
+    });
+
+    describe('beneath an open dialog', () => {
+      const main = () => document.querySelector('main');
+      let frames: FrameRequestCallback[];
+
+      // Angular schedules its own work in frames too, which may not run as they are asked for.
+      beforeEach(() => {
+        frames = [];
+        vi.stubGlobal(
+          'requestAnimationFrame',
+          (callback: FrameRequestCallback) => frames.push(callback),
+        );
+      });
+
+      function settle(): void {
+        TestBed.tick();
+        while (frames.length) frames.shift()?.(0);
+      }
+
+      /** Opens a dialog from `opener`, as Settings from a page, and focuses its button. */
+      function openDialog(opener: HTMLElement): HTMLElement {
+        opener.focus();
+        dialogOpen.set(true);
+        settle();
+        const dialog = document.createElement('div');
+        dialog.innerHTML =
+          '<section aria-label="Settings"><button>Close</button></section>';
+        document.body.append(dialog);
+        dialog.querySelector('button')!.focus();
+        return dialog;
+      }
+
+      /** Closes it the way CDK does: focus returns to the opener, if it is still there. */
+      function closeDialog(dialog: HTMLElement, opener: HTMLElement): void {
+        dialog.remove();
+        opener.focus();
+        dialogOpen.set(false);
+        settle();
+      }
+
+      it('gives focus to the new page once the dialog closes, as its opener went with the old one', () => {
+        const lifetime = service.run().subscribe();
+        const opener = pill();
+        const dialog = openDialog(opener);
+        const close = dialog.querySelector('button');
+        opener.remove();
+
+        endNavigation(BACKGROUND_NAVIGATION_INFO);
+        settle();
+        expect(document.activeElement).toBe(close);
+        closeDialog(dialog, opener);
+
+        expect(document.activeElement).toBe(main());
+        lifetime.unsubscribe();
+      });
+
+      it('leaves focus to an opener that is still there', () => {
+        const lifetime = service.run().subscribe();
+        const opener = pill();
+        const dialog = openDialog(opener);
+
+        endNavigation(BACKGROUND_NAVIGATION_INFO);
+        settle();
+        closeDialog(dialog, opener);
+
+        expect(document.activeElement).toBe(opener);
+        lifetime.unsubscribe();
+      });
+
+      it('leaves a later dialog alone', () => {
+        const lifetime = service.run().subscribe();
+        const opener = pill();
+        const covering = openDialog(opener);
+        endNavigation(BACKGROUND_NAVIGATION_INFO);
+        settle();
+        closeDialog(covering, opener);
+
+        const later = openDialog(opener);
+        opener.remove();
+        closeDialog(later, opener);
+
+        expect(document.activeElement).toBe(document.body);
+        lifetime.unsubscribe();
+      });
     });
   });
 });
