@@ -22,7 +22,7 @@ import {
   takeUntil,
 } from 'rxjs';
 import { LeftChanges, type AcceptedChange } from './left-changes';
-import { isRefusal } from './server-admin-failure';
+import { isUncertain } from './server-admin-failure';
 import { serverAdminTranslator } from './server-admin-translator';
 
 interface AdminRun<T, R> {
@@ -37,6 +37,12 @@ interface AdminRun<T, R> {
   readonly confirm$: (left$: Observable<void>) => Observable<T | null | false>;
   /** Runs to its end wherever the page has gone, so it must not touch what the page shows. */
   readonly request: (answer: T) => Observable<R>;
+  /**
+   * Why the last value of `request` means that nothing was done, though nothing failed; null when
+   * it was done. Shown like a failure but not logged, and `done`, `change`, `reload` and
+   * `afterLeaving` are skipped. It must name no ID.
+   */
+  readonly notDone?: (result: R) => string | null;
   /**
    * Once the server accepted it, given the last value of `request`; busy until what it may
    * return has completed.
@@ -129,6 +135,11 @@ export class AdminAction {
             : options.request(answer).pipe(last(null, undefined as R)),
         ),
         switchMap((result) => {
+          const notDone = options.notDone?.(result) ?? null;
+          if (notDone !== null) {
+            this.showError(notDone, options, visit);
+            return EMPTY;
+          }
           if (!this.isLeft(visit)) {
             return this.finish(options, result).pipe(takeUntil(this.left));
           }
@@ -173,12 +184,12 @@ export class AdminAction {
     visit: Visit,
   ): Observable<unknown> {
     const { operation, subject, fallback, uncertain } = options;
-    const isNotSent = failure instanceof ChangeNotSentError;
-    const error = isNotSent ? failure.cause : failure;
+    const error =
+      failure instanceof ChangeNotSentError ? failure.cause : failure;
     const text = this.translate();
     const handling = matrixRequestErrorHandling(operation, text, fallback);
     handling.reportError(error);
-    if (uncertain !== undefined && !isNotSent && !isRefusal(error)) {
+    if (uncertain !== undefined && isUncertain(failure)) {
       if (!this.isLeft(visit)) {
         visit.error.set(uncertain);
         return options.reload?.(null).pipe(takeUntil(this.left)) ?? EMPTY;
@@ -194,6 +205,15 @@ export class AdminAction {
       visit.error.set(reason);
     }
     return EMPTY;
+  }
+
+  private showError<T, R>(
+    text: string,
+    { subject }: AdminRun<T, R>,
+    visit: Visit,
+  ): void {
+    if (this.isLeft(visit)) this.showAfterLeaving(subject, text);
+    else visit.error.set(text);
   }
 
   /** A shared reason, such as a timeout, does not say what failed. */

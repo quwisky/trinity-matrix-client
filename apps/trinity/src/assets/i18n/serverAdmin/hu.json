@@ -57,8 +57,13 @@
     },
     "deactivate": {
       "title": "Deaktiválod {name} fiókját?",
-      "message": "Ezzel kijelentkezteted, eltávolítod minden szobából, és ez a Trinityben nem vonható vissza. Ha az üzeneteit is el szeretnéd távolítani, azt végezd el előbb, és várd meg, amíg befejeződik: egyes kiszolgálók utána már nem tudják megtenni. A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
+      "message": "Ezzel kijelentkezteted, és eltávolítod minden szobából. A fiókot később újraaktiválhatod, de a szobáit és az eszközeit nem hozhatod vissza. Ha az üzeneteit is el szeretnéd távolítani, azt végezd el előbb, és várd meg, amíg befejeződik: egyes kiszolgálók utána már nem tudják megtenni. A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
       "confirm": "Deaktiválás"
+    },
+    "reactivate": {
+      "title": "Újraaktiválod {name} fiókját?",
+      "message": "Az új jelszóval újra bejelentkezhet, ezért add át neki. Nem kerül vissza a szobáiba, és lehet, hogy a régebbi titkosított üzeneteit nem tudja majd elolvasni.",
+      "confirm": "Újraaktiválás"
     },
     "roomId": "A szoba azonosítója: {roomId}",
     "blockRoom": {
@@ -86,7 +91,9 @@
     "admin": "Ez a személy a kiszolgáló adminisztrátora.",
     "bridge": "Ezt a fiókot egy híd kezeli.",
     "canStillPost": "Még tud újabbakat közzétenni: ha ezt meg akarod akadályozni, előbb zárold a fiókját.",
-    "suspendedRemoval": "Egyes kiszolgálók nem tudják eltávolítani valakinek az üzeneteit, amíg fel van függesztve. A biztonság kedvéért előbb zárold a fiókját, és oldd fel a felfüggesztését."
+    "suspendedRemoval": "Egyes kiszolgálók nem tudják eltávolítani valakinek az üzeneteit, amíg fel van függesztve. A biztonság kedvéért előbb zárold a fiókját, és oldd fel a felfüggesztését.",
+    "staysLocked": "A fiók zárolva van, és zárolva is marad, amíg fel nem oldod a zárolást.",
+    "staysSuspended": "A fiók fel van függesztve, és az is marad, amíg fel nem oldod a felfüggesztést."
   },
   "suspension": {
     "label": "Felfüggesztve",
@@ -175,6 +182,26 @@
     "shownFirst": "{count, plural, =0 {Eddig nincs találat} one {Az első # felhasználó látható} other {Az első # felhasználó látható}}",
     "loadFailed": "Nem sikerült betölteni a felhasználókat."
   },
+  "newAccount": {
+    "title": "Új fiók",
+    "message": "A felhasználói azonosítót és a jelszót neked kell átadnod az illetőnek.",
+    "username": "Felhasználónév",
+    "userId": "A felhasználói azonosítója ez lesz: {userId}. Később sem módosítható.",
+    "displayName": "Megjelenítendő név (nem kötelező)",
+    "password": "Jelszó",
+    "create": "Fiók létrehozása",
+    "cancel": "Mégse",
+    "noUsername": "Adj meg egy felhasználónevet.",
+    "characters": "Csak ezeket használd: a–z, 0–9 és . _ = - / +",
+    "underscore": "A felhasználónév nem kezdődhet ezzel: _.",
+    "digits": "A felhasználónév nem állhat csak számjegyekből.",
+    "noPassword": "Adj meg egy jelszót.",
+    "taken": "Ez a felhasználónév foglalt. A deaktivált fiókok megtartják a nevüket.",
+    "refused": "A kiszolgálód nem fogadja el ezt a felhasználónevet.",
+    "created": "A fiók létrehozása megtörtént. Add át a felhasználói azonosítót és a jelszót az illetőnek.",
+    "failed": "Nem sikerült létrehozni a fiókot.",
+    "uncertain": "Nem biztos, hogy a fiók létrehozása megtörtént, mert a kiszolgálód nem adott egyértelmű választ. Mielőtt újra próbálkozol, keresd meg a Felhasználók között."
+  },
   "user": {
     "joined": "Csatlakozott: {date}",
     "lastSeen": "Utoljára aktív: {time}",
@@ -210,6 +237,12 @@
     "deactivateMismatch": "Nem egyezik. Semmi sem változott.",
     "deactivateFailed": "Nem sikerült deaktiválni a fiókot.",
     "deactivateUncertain": "Nem biztos, hogy a fiók deaktiválása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
+    "reactivateAccount": "Fiók újraaktiválása",
+    "reactivated": "A fiók újraaktiválása megtörtént.",
+    "alreadyActive": "Ez a fiók már aktív. Semmi sem változott, és a jelszava is a régi maradt.",
+    "reactivateFailed": "Nem sikerült újraaktiválni a fiókot.",
+    "reactivateUncertain": "Nem biztos, hogy a fiók újraaktiválása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
+    "underWay": "A Trinity még a kiszolgálód válaszára vár ezzel a fiókkal kapcsolatban. Próbáld újra, ha megérkezett.",
     "busy": "Folyamatban…",
     "loading": "Felhasználó betöltése…",
     "loadFailed": "Nem sikerült betölteni a felhasználót.",

@@ -257,13 +257,17 @@ describe('Remove messages and files', () => {
       expect(removeRow()).toHaveAttribute('data-trn-variant', 'danger');
     });
 
-    it('is all there is to do about a deactivated user, under Account', async () => {
+    it('is red and last for a deactivated user too, under Account', async () => {
       const page = await openUser({ user: { deactivated: true } });
 
       expect(screen.getByRole('region', { name: 'Account' })).toContainElement(
         removeRow(),
       );
-      expect(screen.getAllByRole('button')).toEqual([removeRow()]);
+      expect(screen.getAllByRole('button').map(textOf)).toEqual([
+        'Reactivate account',
+        'Remove messages and files',
+      ]);
+      expect(removeRow()).toHaveAttribute('data-trn-variant', 'danger');
 
       await page.remove(BOTH);
       expect(page.startMessageRemoval).toHaveBeenCalledOnce();

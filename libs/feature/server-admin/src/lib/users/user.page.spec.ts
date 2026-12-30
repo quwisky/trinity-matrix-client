@@ -9,19 +9,27 @@ import {
   type PromptOptions,
 } from '@trinity/components/overlay';
 import {
+  ChangeNotSentError,
   ServerAdminAccessService,
   ServerAdminError,
   ServerAdminRoomsService,
   ServerAdminUserContentService,
   ServerAdminUsersService,
   type AdminDevice,
+  type AdminPage,
   type AdminUser,
+  type AdminUserSummary,
+  type ReactivationAnswer,
   type ServerAdminAccess,
 } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen } from '@trinity/testing';
-import { MatrixError, encodeRoomSegment } from '@trinity/util/matrix';
+import {
+  ConnectionError,
+  MatrixError,
+  encodeRoomSegment,
+} from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import {
   BehaviorSubject,
@@ -38,7 +46,7 @@ import {
   type ItemIdentity,
 } from '../server-admin-navigation';
 import { RoomMembersStore } from '../rooms/room-members-store';
-import type { NewPassword } from './reset-password-dialog.component';
+import type { NewPassword } from './new-password-dialog.component';
 import { UserRoomsStore } from './user-rooms-store';
 import { UserPage } from './user.page';
 import { UsersStore } from './users-store';
@@ -89,6 +97,9 @@ async function openUser(
   } = {},
 ) {
   const shown = { ...USER, userId: options.userId ?? DEALS, ...options.user };
+  const loadUsers = vi.fn((): Observable<AdminPage<AdminUserSummary>> =>
+    of({ items: [shown, { ...USER, userId: BOB }], next: null }),
+  );
   const loadUser = vi.fn(
     (_accountId: string, userId: string): Observable<AdminUser> =>
       options.answer ??
@@ -109,6 +120,7 @@ async function openUser(
     signOutDevices: succeed(),
     resetPassword: succeed(),
     deactivate: succeed(),
+    reactivate: vi.fn((): Observable<ReactivationAnswer> => of('reactivated')),
   };
   const asked = vi.fn();
   const confirm$ = vi.fn((_options: ConfirmOptions) =>
@@ -157,8 +169,7 @@ async function openUser(
       }),
       MockProvider(ServerAdminAccessService, { access }),
       MockProvider(ServerAdminUsersService, {
-        users: () =>
-          of({ items: [shown, { ...USER, userId: BOB }], next: null }),
+        users: loadUsers,
         user: loadUser,
         devices: loadDevices,
         joinedRooms: loadRooms,
@@ -183,6 +194,7 @@ async function openUser(
     ...view,
     ...commands,
     shown,
+    loadUsers,
     loadUser,
     loadDevices,
     loadRooms,
@@ -221,6 +233,8 @@ const resetRow = () => screen.getByRole('button', { name: 'Reset password' });
 const roomsRow = () => screen.queryByRole('button', { name: /^Rooms/ });
 const deactivateRow = () =>
   screen.getByRole('button', { name: 'Deactivate account' });
+const reactivateRow = () =>
+  screen.getByRole('button', { name: 'Reactivate account' });
 const removeRow = () =>
   screen.getByRole('button', { name: 'Remove messages and files' });
 const NOT_REFRESHED =
@@ -361,7 +375,10 @@ describe('UserPage', () => {
 
       expect(page.badges()).toEqual(['Deactivated']);
       expect(screen.queryByRole('switch')).toBeNull();
-      expect(screen.getAllByRole('button')).toEqual([removeRow()]);
+      expect(screen.getAllByRole('button')).toEqual([
+        reactivateRow(),
+        removeRow(),
+      ]);
     });
   });
 
@@ -641,6 +658,21 @@ describe('UserPage', () => {
       page.loadUser.mockReturnValue(of({ ...page.shown, deactivated: true }));
       await focusAndChoose(page, deactivateRow());
     });
+
+    it('when the user is reactivated', async () => {
+      const page = await openUser({ user: { deactivated: true } });
+      page.loadUser.mockReturnValue(of({ ...page.shown, deactivated: false }));
+      document.body.append(page.fixture.nativeElement);
+      const row = reactivateRow();
+      row.focus();
+
+      await page.choose(row);
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: false });
+      await page.settle();
+
+      expect(row.isConnected).toBe(false);
+      expect(screen.getByTestId('server-admin-user-page')).toHaveFocus();
+    });
   });
 
   describe('Reset password', () => {
@@ -788,6 +820,284 @@ describe('UserPage', () => {
     });
   });
 
+  describe('Reactivate account', () => {
+    const ALREADY_ACTIVE =
+      'This account is already active. Nothing was changed, and its password is still the old one.';
+    const openDeactivated = (user: Partial<AdminUser> = {}) =>
+      openUser({ user: { ...user, deactivated: true }, devices: [] });
+    const UNDER_WAY =
+      "Trinity is still waiting for your server's answer about this account. Try again once it has come.";
+    type Page = Awaited<ReturnType<typeof openUser>>;
+    const chooseAndAnswer = async (page: Page) => {
+      await page.choose(reactivateRow());
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: false });
+      await page.settle();
+    };
+
+    it('is not there for an active user', async () => {
+      await openUser();
+
+      expect(
+        screen.queryByRole('button', { name: 'Reactivate account' }),
+      ).toBeNull();
+    });
+
+    it('brings the account back with a new password, then shows it as the server does', async () => {
+      const page = await openDeactivated();
+      page.loadUser.mockReturnValue(
+        of({
+          ...page.shown,
+          deactivated: false,
+          locked: true,
+          suspended: true,
+          displayName: 'Read again',
+        }),
+      );
+      page.loadRooms.mockReturnValue(of(['!a:one.example', '!b:one.example']));
+
+      await page.choose(reactivateRow());
+      expect(page.reactivate).not.toHaveBeenCalled();
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: false });
+      await page.settle();
+
+      expect(page.reactivate).toHaveBeenCalledExactlyOnceWith(
+        ME,
+        DEALS,
+        'hunter2',
+      );
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        'The account was reactivated.',
+        { variant: 'success' },
+      );
+      expect(page.itemTitle()).toBe('Read again');
+      expect(page.badges()).toEqual(['Suspended', 'Locked']);
+      expect(suspended()).toBeChecked();
+      expect(locked()).toBeChecked();
+      expect(roomsRow()).toHaveTextContent(/Rooms\s*2/);
+      expect(screen.getAllByRole('button')).toEqual([
+        roomsRow(),
+        resetRow(),
+        removeRow(),
+        deactivateRow(),
+      ]);
+    });
+
+    it('shows the account as active when the user cannot be loaded again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openDeactivated();
+      page.loadUser.mockReturnValue(failing(new Error('x')));
+
+      await chooseAndAnswer(page);
+
+      expect(alertText()).toBe(NOT_REFRESHED);
+      expect(page.badges()).toEqual([]);
+      expect(deactivateRow()).toBeVisible();
+    });
+
+    it.each<[string, Partial<AdminUser>, readonly string[]]>([
+      ['nothing more', {}, []],
+      ['nothing about an unknown suspension', { suspended: null }, []],
+      [
+        'that a lock stays',
+        { locked: true },
+        ['The account is locked and stays locked until you unlock it.'],
+      ],
+      [
+        'that a suspension stays',
+        { suspended: true },
+        ['The account is suspended and stays suspended until you lift that.'],
+      ],
+      [
+        'that it is an admin',
+        { admin: true },
+        ['This person is a server admin.'],
+      ],
+      [
+        "that it is a bridge's",
+        { bridgeId: 'irc' },
+        ['A bridge manages this account.'],
+      ],
+    ])(
+      'asks for a password alone, and says %s',
+      async (_case, user, warnings) => {
+        const page = await openDeactivated(user);
+
+        await page.choose(reactivateRow());
+
+        expect(page.openDialog.mock.calls[0][1]).toMatchObject({
+          inputs: {
+            offersSignOut: false,
+            question: {
+              header: 'Reactivate Crypto Deals?',
+              message: [
+                `Their user ID: ${DEALS}`,
+                "They can sign in again with the new password, so pass it on to them. They aren't put back into their rooms, and may not be able to read their older encrypted messages.",
+                ...warnings,
+              ].join('\n\n'),
+              confirmText: 'Reactivate',
+            },
+          },
+        });
+      },
+    );
+
+    it('sends nothing when the dialog is dismissed', async () => {
+      const page = await openDeactivated();
+      await page.choose(reactivateRow());
+
+      page.password$.next(undefined);
+      page.password$.complete();
+
+      expect(page.reactivate).not.toHaveBeenCalled();
+    });
+
+    it('says that the old password still counts when the account was active already', async () => {
+      const page = await openDeactivated();
+      page.reactivate.mockReturnValue(of('already-active'));
+      page.loadUser.mockReturnValue(
+        of({ ...page.shown, deactivated: false, displayName: 'Read again' }),
+      );
+
+      await chooseAndAnswer(page);
+
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(ALREADY_ACTIVE, {
+        variant: 'warning',
+        duration: 0,
+      });
+      expect(page.itemTitle()).toBe('Read again');
+      expect(page.badges()).toEqual([]);
+    });
+
+    it('claims no change when the account was active already, though the user cannot be loaded again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openDeactivated();
+      page.reactivate.mockReturnValue(of('already-active'));
+      page.loadUser.mockReturnValue(failing(new Error('x')));
+
+      await chooseAndAnswer(page);
+
+      expect(page.loadUser).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(page.badges()).toEqual(['Deactivated']);
+    });
+
+    it('claims no change either once the page was left and returned to', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openDeactivated();
+      const answer$ = new Subject<'already-active'>();
+      page.reactivate.mockReturnValue(answer$);
+      await chooseAndAnswer(page);
+      await page.moveTo(BOB);
+      await page.moveTo(DEALS);
+      page.loadUser.mockClear().mockReturnValue(failing(new Error('x')));
+
+      answer$.next('already-active');
+      answer$.complete();
+      await page.settle();
+
+      expect(page.loadUser).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(page.badges()).toEqual(['Deactivated']);
+    });
+
+    it('says after a return that the first request is still under way, and claims no change', async () => {
+      const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(
+        (level) => vi.spyOn(console, level).mockImplementation(() => undefined),
+      );
+      const page = await openDeactivated();
+      page.reactivate.mockReturnValue(NEVER);
+      await chooseAndAnswer(page);
+      await page.moveTo(BOB);
+      await page.moveTo(DEALS);
+      page.loadUser.mockClear();
+      page.reactivate.mockReturnValue(of('under-way'));
+
+      await chooseAndAnswer(page);
+
+      expect(alertText()).toBe(UNDER_WAY);
+      expect(page.badges()).toEqual(['Deactivated']);
+      expect(page.showToast).not.toHaveBeenCalled();
+      expect(page.loadUser).not.toHaveBeenCalled();
+      expect(logs.flatMap((log) => log.mock.calls)).toEqual([]);
+    });
+
+    it.each([
+      ['under-way', [`About ${DEALS}: ${UNDER_WAY}`]],
+      ['already-active', [`About ${DEALS}: ${ALREADY_ACTIVE}`]],
+      ['reactivated', []],
+    ] as const)(
+      'says once the page was left only what the admin must know: %s',
+      async (answer, texts) => {
+        const page = await openDeactivated();
+        const answer$ = new Subject<ReactivationAnswer>();
+        page.reactivate.mockReturnValue(answer$);
+        await chooseAndAnswer(page);
+
+        await page.moveTo(BOB);
+        answer$.next(answer);
+        answer$.complete();
+
+        expect(page.showToast.mock.calls.map(([text]) => text)).toEqual(texts);
+      },
+    );
+
+    it('is uncertain after a lost answer, and shows what the server says by then', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openDeactivated();
+      page.reactivate.mockReturnValue(failing(new ConnectionError('offline')));
+      page.loadUser.mockReturnValue(of({ ...page.shown, deactivated: false }));
+
+      await chooseAndAnswer(page);
+
+      expect(alertText()).toBe(uncertain('the account was reactivated'));
+      expect(page.loadUser).toHaveBeenCalledTimes(2);
+      expect(page.badges()).toEqual([]);
+      expect(page.showToast).not.toHaveBeenCalled();
+    });
+
+    it('is certain that nothing changed when the request was never sent', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openDeactivated();
+      page.reactivate.mockReturnValue(
+        failing(new ChangeNotSentError(new ConnectionError('offline'))),
+      );
+
+      await chooseAndAnswer(page);
+
+      expect(alertText()).toBe('Check your connection and try again.');
+      expect(page.loadUser).toHaveBeenCalledOnce();
+      expect(page.badges()).toEqual(['Deactivated']);
+    });
+
+    it.each([
+      [
+        'M_WEAK_PASSWORD',
+        400,
+        'Your server refused that password. Try a longer one.',
+      ],
+      ['M_FORBIDDEN', 403, "This server doesn't let you set passwords here."],
+      ['M_UNKNOWN', 400, "Couldn't reactivate the account."],
+    ])(
+      'says what %s means, and logs neither who nor the password',
+      async (errcode, status, text) => {
+        const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(
+          (level) =>
+            vi.spyOn(console, level).mockImplementation(() => undefined),
+        );
+        const page = await openDeactivated();
+        page.reactivate.mockReturnValue(refusal(errcode, status));
+
+        await chooseAndAnswer(page);
+
+        expect(alertText()).toBe(text);
+        const logged = JSON.stringify(logs.map((log) => log.mock.calls));
+        expect(logged).toContain(errcode);
+        expect(logged).not.toContain('hunter2');
+        expect(logged).not.toContain(DEALS);
+      },
+    );
+  });
+
   describe('Deactivate account', () => {
     it('says what it does, and goes ahead once the ID is typed', async () => {
       const page = await openUser();
@@ -799,16 +1109,19 @@ describe('UserPage', () => {
 
       expect(page.prompt$.mock.calls[0][0]).toMatchObject({
         header: 'Deactivate Crypto Deals?',
-        message: `This signs them out, removes them from all rooms, and can't be undone in Trinity. To remove their messages too, do that first and let it finish: some servers can't do it afterwards. To go on, type their user ID: ${DEALS}`,
+        message: `This signs them out and removes them from all rooms. You can reactivate the account later, but not bring back its rooms or devices. To remove their messages too, do that first and let it finish: some servers can't do it afterwards. To go on, type their user ID: ${DEALS}`,
         inputLabel: 'User ID',
         variant: 'danger',
       });
       expect(page.deactivate).toHaveBeenCalledExactlyOnceWith(ME, DEALS);
       expect(page.badges()).toEqual(['Deactivated']);
-      expect(screen.getAllByRole('button')).toEqual([removeRow()]);
+      expect(screen.getAllByRole('button')).toEqual([
+        reactivateRow(),
+        removeRow(),
+      ]);
     });
 
-    it('offers only to remove what they posted when the user cannot be loaded again', async () => {
+    it('shows the account as deactivated when the user cannot be loaded again', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const page = await openUser();
       page.loadUser.mockReturnValue(failing(new Error('x')));
@@ -819,7 +1132,10 @@ describe('UserPage', () => {
       expect(page.itemTitle()).toBe('Crypto Deals');
       expect(page.badges()).toEqual(['Deactivated']);
       expect(screen.queryByRole('switch')).toBeNull();
-      expect(screen.getAllByRole('button')).toEqual([removeRow()]);
+      expect(screen.getAllByRole('button')).toEqual([
+        reactivateRow(),
+        removeRow(),
+      ]);
       expect(devices()).toHaveLength(0);
     });
 
@@ -1123,6 +1439,75 @@ describe('UserPage', () => {
       lock$.complete();
 
       expect(row(page)).toMatchObject({ deactivated: true, locked: true });
+    });
+
+    describe('after a reactivation', () => {
+      const openAndReactivate = async () => {
+        const page = await openUser({ user: { deactivated: true } });
+        const answer$ = new Subject<'reactivated'>();
+        page.reactivate.mockReturnValue(answer$);
+        await page.choose(reactivateRow());
+        page.password$.next({ newPassword: 'hunter2', signOutDevices: false });
+        return {
+          page,
+          accept: async () => {
+            answer$.next('reactivated');
+            answer$.complete();
+            await page.settle();
+          },
+        };
+      };
+
+      it('changes the row of the user, without reading the list again', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { page, accept } = await openAndReactivate();
+        page.loadUser.mockReturnValue(failing(new Error('x')));
+        page.loadUsers.mockClear();
+
+        await accept();
+
+        expect(row(page)?.deactivated).toBe(false);
+        expect(page.loadUsers).not.toHaveBeenCalled();
+      });
+
+      it('stays as it is when an earlier request is still under way', async () => {
+        const page = await openUser({ user: { deactivated: true } });
+        page.reactivate.mockReturnValue(of('under-way'));
+        await page.choose(reactivateRow());
+
+        page.password$.next({ newPassword: 'hunter2', signOutDevices: false });
+        await page.settle();
+
+        expect(row(page)?.deactivated).toBe(true);
+      });
+
+      it('is read again when it has no row for the user', async () => {
+        const { page, accept } = await openAndReactivate();
+        page.store.list.remove(DEALS);
+        const read$ = new Subject<AdminPage<AdminUserSummary>>();
+        page.loadUsers.mockClear().mockReturnValue(read$);
+
+        await accept();
+        expect(page.loadUsers).toHaveBeenCalledOnce();
+        expect(page.store.list.items()).toHaveLength(1);
+
+        read$.next({ items: [USER, { ...USER, userId: BOB }], next: null });
+        expect(row(page)?.deactivated).toBe(false);
+      });
+
+      it("is not read again when it is another account's by then", async () => {
+        const { page, accept } = await openAndReactivate();
+        page.loadUsers.mockReturnValue(
+          of({ items: [{ ...USER, userId: BOB }], next: null }),
+        );
+        page.accountId.set(OTHER_ME);
+        await page.settle();
+        page.loadUsers.mockClear();
+
+        await accept();
+
+        expect(page.loadUsers).not.toHaveBeenCalled();
+      });
     });
 
     it("is left alone when it is another account's by then", async () => {
