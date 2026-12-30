@@ -19,6 +19,7 @@ import {
   type AdminPage,
   type AdminUser,
   type AdminUserSummary,
+  type ReactivationAnswer,
   type ServerAdminAccess,
 } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
@@ -119,9 +120,7 @@ async function openUser(
     signOutDevices: succeed(),
     resetPassword: succeed(),
     deactivate: succeed(),
-    reactivate: vi.fn((): Observable<'reactivated' | 'already-active'> =>
-      of('reactivated'),
-    ),
+    reactivate: vi.fn((): Observable<ReactivationAnswer> => of('reactivated')),
   };
   const asked = vi.fn();
   const confirm$ = vi.fn((_options: ConfirmOptions) =>
@@ -826,6 +825,8 @@ describe('UserPage', () => {
       'This account is already active. Nothing was changed, and its password is still the old one.';
     const openDeactivated = (user: Partial<AdminUser> = {}) =>
       openUser({ user: { ...user, deactivated: true }, devices: [] });
+    const UNDER_WAY =
+      "Trinity is still waiting for your server's answer about this account. Try again once it has come.";
     type Page = Awaited<ReturnType<typeof openUser>>;
     const chooseAndAnswer = async (page: Page) => {
       await page.choose(reactivateRow());
@@ -999,14 +1000,36 @@ describe('UserPage', () => {
       expect(page.badges()).toEqual(['Deactivated']);
     });
 
+    it('says after a return that the first request is still under way, and claims no change', async () => {
+      const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(
+        (level) => vi.spyOn(console, level).mockImplementation(() => undefined),
+      );
+      const page = await openDeactivated();
+      page.reactivate.mockReturnValue(NEVER);
+      await chooseAndAnswer(page);
+      await page.moveTo(BOB);
+      await page.moveTo(DEALS);
+      page.loadUser.mockClear();
+      page.reactivate.mockReturnValue(of('under-way'));
+
+      await chooseAndAnswer(page);
+
+      expect(alertText()).toBe(UNDER_WAY);
+      expect(page.badges()).toEqual(['Deactivated']);
+      expect(page.showToast).not.toHaveBeenCalled();
+      expect(page.loadUser).not.toHaveBeenCalled();
+      expect(logs.flatMap((log) => log.mock.calls)).toEqual([]);
+    });
+
     it.each([
+      ['under-way', [`About ${DEALS}: ${UNDER_WAY}`]],
       ['already-active', [`About ${DEALS}: ${ALREADY_ACTIVE}`]],
       ['reactivated', []],
     ] as const)(
       'says once the page was left only what the admin must know: %s',
       async (answer, texts) => {
         const page = await openDeactivated();
-        const answer$ = new Subject<'reactivated' | 'already-active'>();
+        const answer$ = new Subject<ReactivationAnswer>();
         page.reactivate.mockReturnValue(answer$);
         await chooseAndAnswer(page);
 
@@ -1445,6 +1468,17 @@ describe('UserPage', () => {
 
         expect(row(page)?.deactivated).toBe(false);
         expect(page.loadUsers).not.toHaveBeenCalled();
+      });
+
+      it('stays as it is when an earlier request is still under way', async () => {
+        const page = await openUser({ user: { deactivated: true } });
+        page.reactivate.mockReturnValue(of('under-way'));
+        await page.choose(reactivateRow());
+
+        page.password$.next({ newPassword: 'hunter2', signOutDevices: false });
+        await page.settle();
+
+        expect(row(page)?.deactivated).toBe(true);
       });
 
       it('is read again when it has no row for the user', async () => {

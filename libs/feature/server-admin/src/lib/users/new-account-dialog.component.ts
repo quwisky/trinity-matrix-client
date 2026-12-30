@@ -44,7 +44,7 @@ import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { passwordRefusal } from './password-refusal';
 
 /** What the server said against a username. */
-type NameRefusal = Exclude<NewAccountAnswer['kind'], 'created'>;
+type NameRefusal = Exclude<NewAccountAnswer['kind'], 'created' | 'under-way'>;
 
 const EMPTY: NewAccount = { username: '', displayName: '', password: '' };
 
@@ -160,12 +160,19 @@ export class NewAccountDialogComponent {
             },
           }),
         ),
+      notDone: ({ kind }) =>
+        kind === 'under-way' ? text('serverAdmin.user.underWay') : null,
       done: (answer) => {
-        if (answer.kind === 'created') this.dialogRef.close(answer.userId);
-        else this.refuseName(account.username, answer.kind);
+        if (answer.kind === 'created') {
+          this.dialogRef.close(answer.userId);
+        } else if (answer.kind !== 'under-way') {
+          this.refuseName(account.username, answer.kind);
+        }
       },
       afterLeaving: ({ kind }) =>
-        kind === 'created' ? null : text(`serverAdmin.newAccount.${kind}`),
+        kind === 'taken' || kind === 'refused'
+          ? text(`serverAdmin.newAccount.${kind}`)
+          : null,
       fallback: text('serverAdmin.newAccount.failed'),
       uncertain: text('serverAdmin.newAccount.uncertain'),
       reason: (error) => this.passwordRefusal(error, accountId),

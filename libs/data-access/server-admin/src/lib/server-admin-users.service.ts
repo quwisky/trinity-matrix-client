@@ -1,6 +1,15 @@
 import { Injectable, inject } from '@angular/core';
 import { MatrixError } from 'matrix-js-sdk';
-import { Observable, catchError, concatMap, map, of, throwError } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  concatMap,
+  defer,
+  finalize,
+  map,
+  of,
+  throwError,
+} from 'rxjs';
 import {
   PAGE_SIZE,
   nextPage,
@@ -44,11 +53,18 @@ export interface NewAccount {
   readonly password: string;
 }
 
-/** `taken` and `refused` are about the username; nothing was created then. */
+/**
+ * `taken` and `refused` are about the username; nothing was created then. `under-way` is about
+ * an earlier request for the same account that has no answer yet; nothing was sent then.
+ */
 export type NewAccountAnswer =
   | { readonly kind: 'created'; readonly userId: string }
   | { readonly kind: 'taken' }
-  | { readonly kind: 'refused' };
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'under-way' };
+
+/** `under-way` as in {@link NewAccountAnswer}. */
+export type ReactivationAnswer = 'reactivated' | 'already-active' | 'under-way';
 
 type NameAnswer = 'free' | 'taken' | 'refused';
 
@@ -75,6 +91,8 @@ interface RawDevice {
 @Injectable({ providedIn: 'root' })
 export class ServerAdminUsersService {
   private readonly requests = inject(ServerAdminRequests);
+  /** The IDs of the accounts being created or reactivated, in lower case as the server has them. */
+  private readonly underWay = new Set<string>();
 
   users(
     accountId: string,
@@ -157,16 +175,26 @@ export class ServerAdminUsersService {
   create(accountId: string, account: NewAccount): Observable<NewAccountAnswer> {
     const { username, displayName, password } = account;
     const userId = `@${username}:${splitUserId(accountId).server}`;
-    return this.askName(accountId, username).pipe(
-      concatMap((name): Observable<NewAccountAnswer> => {
-        if (name !== 'free') return of({ kind: name });
-        return this.requests
-          .send(accountId, 'PUT', userPath(userId), {
-            password,
-            ...(displayName && { displayname: displayName }),
-          })
-          .pipe(map(() => ({ kind: 'created', userId })));
-      }),
+    return this.oneAtATime(userId, { kind: 'under-way' }, () =>
+      this.askName(accountId, username).pipe(
+        concatMap((name): Observable<NewAccountAnswer> => {
+          if (name !== 'free') return of({ kind: name });
+          return this.requests
+            .send(accountId, 'PUT', userPath(userId), {
+              password,
+              ...(displayName && { displayname: displayName }),
+            })
+            .pipe(
+              map(() => ({ kind: 'created' as const, userId })),
+              // Some servers refuse a name only here, and somebody may just have taken it.
+              catchError((error: unknown) =>
+                isNameInUse(error)
+                  ? of({ kind: 'taken' as const })
+                  : throwError(() => error),
+              ),
+            );
+        }),
+      ),
     );
   }
 
@@ -178,20 +206,22 @@ export class ServerAdminUsersService {
     accountId: string,
     userId: string,
     newPassword: string,
-  ): Observable<'reactivated' | 'already-active'> {
+  ): Observable<ReactivationAnswer> {
     const path = userPath(userId);
     return changeOther(accountId, userId, () =>
-      this.requests.get<RawUser>(accountId, path).pipe(
-        catchError(notSent),
-        concatMap((user) => {
-          if (!user.deactivated) return of('already-active' as const);
-          return this.requests
-            .send(accountId, 'PUT', path, {
-              deactivated: false,
-              password: newPassword,
-            })
-            .pipe(map(() => 'reactivated' as const));
-        }),
+      this.oneAtATime(userId, 'under-way', () =>
+        this.requests.get<RawUser>(accountId, path).pipe(
+          catchError(notSent),
+          concatMap((user): Observable<ReactivationAnswer> => {
+            if (!user.deactivated) return of('already-active');
+            return this.requests
+              .send(accountId, 'PUT', path, {
+                deactivated: false,
+                password: newPassword,
+              })
+              .pipe(map(() => 'reactivated'));
+          }),
+        ),
       ),
     );
   }
@@ -281,6 +311,24 @@ export class ServerAdminUsersService {
     );
   }
 
+  /**
+   * Answers `underWay` and sends nothing while another request for the same account runs: both
+   * set its password, so the later one would win unseen. Unsubscribing doesn't stop a request
+   * already sent but lets the next one through, so callers wait for the end.
+   */
+  private oneAtATime<T>(
+    userId: string,
+    underWay: T,
+    request: () => Observable<T>,
+  ): Observable<T> {
+    return defer(() => {
+      const id = userId.toLowerCase();
+      if (this.underWay.has(id)) return of(underWay);
+      this.underWay.add(id);
+      return request().pipe(finalize(() => this.underWay.delete(id)));
+    });
+  }
+
   private askName(accountId: string, username: string): Observable<NameAnswer> {
     return this.requests
       .get<{ readonly available?: unknown }>(
@@ -338,11 +386,15 @@ function notSent(cause: unknown): Observable<never> {
  */
 function nameRefusal(error: unknown): 'taken' | 'refused' | null {
   if (!(error instanceof MatrixError) || !error.errcode) return null;
-  if (error.errcode === 'M_USER_IN_USE') return 'taken';
+  if (isNameInUse(error)) return 'taken';
   const status = error.httpStatus ?? 0;
   const isAboutName =
     status >= 400 && status < 500 && ![401, 403, 429].includes(status);
   return isAboutName ? 'refused' : null;
+}
+
+function isNameInUse(error: unknown): boolean {
+  return error instanceof MatrixError && error.errcode === 'M_USER_IN_USE';
 }
 
 function userPath(userId: string): string {

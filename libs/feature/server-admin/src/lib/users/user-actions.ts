@@ -165,15 +165,21 @@ export class UserActions {
           left$,
         ),
       request: ({ newPassword }) =>
-        this.users
-          .reactivate(accountId, user.userId, newPassword)
-          .pipe(tap(() => this.listAsActive(accountId, user.userId))),
+        this.users.reactivate(accountId, user.userId, newPassword).pipe(
+          tap((answer) => {
+            if (answer !== 'under-way') {
+              this.listAsActive(accountId, user.userId);
+            }
+          }),
+        ),
+      notDone: (answer) =>
+        answer === 'under-way' ? text('serverAdmin.user.underWay') : null,
       done: (answer) => {
         if (answer === 'reactivated') {
           this.toast.show(text('serverAdmin.user.reactivated'), {
             variant: 'success',
           });
-        } else {
+        } else if (answer === 'already-active') {
           // Stays until it is closed, or the admin may pass on a password that doesn't work.
           this.toast.show(text('serverAdmin.user.alreadyActive'), {
             variant: 'warning',

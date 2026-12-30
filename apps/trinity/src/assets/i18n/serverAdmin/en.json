@@ -242,6 +242,7 @@
     "alreadyActive": "This account is already active. Nothing was changed, and its password is still the old one.",
     "reactivateFailed": "Couldn't reactivate the account.",
     "reactivateUncertain": "It isn't certain whether the account was reactivated, because your server didn't answer clearly.",
+    "underWay": "Trinity is still waiting for your server's answer about this account. Try again once it has come.",
     "busy": "Working…",
     "loading": "Loading user…",
     "loadFailed": "Couldn't load the user.",

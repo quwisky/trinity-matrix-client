@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ConnectionError, MatrixError, createClient } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
-import { Observable, firstValueFrom, of, throwError } from 'rxjs';
+import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ServerAdminAccessService } from './server-admin-access.service';
 import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
@@ -445,6 +445,105 @@ describe('ServerAdminUsersService', () => {
       firstValueFrom(users.reactivate(ME, DEALS, 'pw')),
     ).rejects.toEqual(new ChangeNotSentError(missing));
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('takes a name for taken when the server says so only as it creates', async () => {
+    const { users, send } = setup({ available: true });
+    send.mockReturnValue(throwError(() => refusal(400, 'M_USER_IN_USE')));
+
+    expect(await firstValueFrom(users.create(ME, NEW_ACCOUNT))).toEqual({
+      kind: 'taken',
+    });
+  });
+
+  it('fails when the server refuses anything but the name as it creates', async () => {
+    const { users, send } = setup({ available: true });
+    const failure = refusal(400, 'M_WEAK_PASSWORD');
+    send.mockReturnValue(throwError(() => failure));
+
+    await expect(firstValueFrom(users.create(ME, NEW_ACCOUNT))).rejects.toBe(
+      failure,
+    );
+  });
+
+  const create = (
+    users: ServerAdminUsersService,
+    username: string,
+  ): Observable<unknown> => users.create(ME, { ...NEW_ACCOUNT, username });
+  const reactivate = (
+    users: ServerAdminUsersService,
+    username: string,
+  ): Observable<unknown> => users.reactivate(ME, `@${username}:hs`, 'pw');
+
+  describe.each([
+    {
+      name: 'create',
+      command: create,
+      goAhead: { available: true },
+      underWay: { kind: 'under-way' },
+    },
+    {
+      name: 'reactivate',
+      command: reactivate,
+      goAhead: { ...RAW_USER, deactivated: true },
+      underWay: 'under-way',
+    },
+  ])('$name, run twice', ({ command, goAhead, underWay }) => {
+    it('sends one request for an account until it is answered', () => {
+      const { users, get, send } = setup();
+      const read$ = new Subject<object>();
+      get.mockReturnValue(read$);
+      send.mockReturnValue(new Subject<object>());
+      const [first, second, third] = [vi.fn(), vi.fn(), vi.fn()];
+      command(users, 'lena'); // Cold, so it holds nothing up.
+
+      command(users, 'lena').subscribe(first);
+      command(users, 'lena').subscribe(second);
+      expect(second).toHaveBeenCalledExactlyOnceWith(underWay);
+
+      read$.next(goAhead);
+      command(users, 'lena').subscribe(third);
+      expect(third).toHaveBeenCalledExactlyOnceWith(underWay);
+      expect(first).not.toHaveBeenCalled();
+      expect(get).toHaveBeenCalledOnce();
+      expect(send).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['success', of({})],
+      ['a failure', throwError(() => new ConnectionError('offline'))],
+    ])('sends another after %s', (_outcome, answer) => {
+      const { users, send } = setup(goAhead);
+      send.mockReturnValue(answer as Observable<object>);
+      const ignore = { error: () => undefined };
+
+      command(users, 'lena').subscribe(ignore);
+      command(users, 'lena').subscribe(ignore);
+
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not hold up another account', () => {
+      const { users, send } = setup(goAhead);
+      send.mockReturnValue(new Subject<object>());
+
+      command(users, 'lena').subscribe();
+      command(users, 'bob').subscribe();
+
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('does not create and reactivate the same account at once, however its ID is written', () => {
+    const { users, get } = setup();
+    get.mockReturnValue(new Subject<object>());
+    const answer = vi.fn();
+
+    create(users, 'lena').subscribe();
+    reactivate(users, 'Lena').subscribe(answer);
+
+    expect(answer).toHaveBeenCalledExactlyOnceWith('under-way');
+    expect(get).toHaveBeenCalledOnce();
   });
 
   it.each([

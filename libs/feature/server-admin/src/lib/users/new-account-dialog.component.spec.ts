@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { TrnDialogRef, TrnToastService } from '@trinity/components/overlay';
 import {
   ChangeNotSentError,
@@ -42,7 +43,8 @@ async function openDialog() {
       MockProvider(TrnToastService, { show: showToast }),
     ],
   });
-  const settle = () => view.fixture.whenStable();
+  let fixture = view.fixture;
+  const settle = () => fixture.whenStable();
   return {
     create,
     close,
@@ -52,7 +54,13 @@ async function openDialog() {
     /** Closed by the admin or because the page was left. */
     leave: () => {
       closed$.next(undefined);
-      view.fixture.destroy();
+      fixture.destroy();
+    },
+    reopen: async () => {
+      fixture = TestBed.createComponent(NewAccountDialogComponent);
+      fixture.componentRef.setInput('accountId', ME);
+      fixture.componentRef.setInput('mayHaveCreated', mayHaveCreated);
+      await settle();
     },
     fill: async (account: Partial<NewAccount>) => {
       const fields = { username, displayName, password };
@@ -88,6 +96,8 @@ const userIdHint = () => screen.queryByTestId('server-admin-new-user-id');
 
 const TAKEN = 'This username is taken. A deactivated account keeps its name.';
 const REFUSED = "Your server doesn't accept this username.";
+const UNDER_WAY =
+  "Trinity is still waiting for your server's answer about this account. Try again once it has come.";
 const UNCERTAIN =
   "It isn't certain whether the account was created, because your server didn't answer clearly. Look for it in Users before you try again.";
 const weakPassword = () =>
@@ -331,10 +341,30 @@ describe('NewAccountDialogComponent', () => {
       expect(dialog.close).not.toHaveBeenCalled();
     });
 
+    it('says when it is opened again that the same account is still being created', async () => {
+      const dialog = await leaveWhileCreating();
+      const logs = muteConsole();
+      await dialog.reopen();
+      await dialog.fill({ username: 'lena', password: 'other' });
+      await dialog.submit();
+
+      await dialog.answer({ kind: 'under-way' });
+
+      expect(screen.getByRole('alert')).toHaveTextContent(UNDER_WAY);
+      expect(username()).toHaveValue('lena');
+      expect(password()).toHaveValue('other');
+      expect(submit()).not.toHaveAttribute('aria-disabled');
+      expect(dialog.close).not.toHaveBeenCalled();
+      expect(dialog.mayHaveCreated).not.toHaveBeenCalled();
+      expect(dialog.showToast).not.toHaveBeenCalled();
+      expect(logs.flatMap((log) => log.mock.calls)).toEqual([]);
+    });
+
     it.each([
       ['taken', TAKEN],
       ['refused', REFUSED],
-    ] as const)('says that the name was %s', async (kind, text) => {
+      ['under-way', UNDER_WAY],
+    ] as const)('says why nothing was created: %s', async (kind, text) => {
       const dialog = await leaveWhileCreating();
 
       await dialog.answer({ kind });

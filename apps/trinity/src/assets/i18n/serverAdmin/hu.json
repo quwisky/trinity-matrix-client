@@ -242,6 +242,7 @@
     "alreadyActive": "Ez a fiók már aktív. Semmi sem változott, és a jelszava is a régi maradt.",
     "reactivateFailed": "Nem sikerült újraaktiválni a fiókot.",
     "reactivateUncertain": "Nem biztos, hogy a fiók újraaktiválása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
+    "underWay": "A Trinity még a kiszolgálód válaszára vár ezzel a fiókkal kapcsolatban. Próbáld újra, ha megérkezett.",
     "busy": "Folyamatban…",
     "loading": "Felhasználó betöltése…",
     "loadFailed": "Nem sikerült betölteni a felhasználót.",

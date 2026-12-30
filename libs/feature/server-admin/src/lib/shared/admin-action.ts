@@ -38,6 +38,12 @@ interface AdminRun<T, R> {
   /** Runs to its end wherever the page has gone, so it must not touch what the page shows. */
   readonly request: (answer: T) => Observable<R>;
   /**
+   * Why the last value of `request` means that nothing was done, though nothing failed; null when
+   * it was done. Shown like a failure but not logged, and `done`, `change`, `reload` and
+   * `afterLeaving` are skipped. It must name no ID.
+   */
+  readonly notDone?: (result: R) => string | null;
+  /**
    * Once the server accepted it, given the last value of `request`; busy until what it may
    * return has completed.
    */
@@ -129,6 +135,11 @@ export class AdminAction {
             : options.request(answer).pipe(last(null, undefined as R)),
         ),
         switchMap((result) => {
+          const notDone = options.notDone?.(result) ?? null;
+          if (notDone !== null) {
+            this.showError(notDone, options, visit);
+            return EMPTY;
+          }
           if (!this.isLeft(visit)) {
             return this.finish(options, result).pipe(takeUntil(this.left));
           }
@@ -194,6 +205,15 @@ export class AdminAction {
       visit.error.set(reason);
     }
     return EMPTY;
+  }
+
+  private showError<T, R>(
+    text: string,
+    { subject }: AdminRun<T, R>,
+    visit: Visit,
+  ): void {
+    if (this.isLeft(visit)) this.showAfterLeaving(subject, text);
+    else visit.error.set(text);
   }
 
   /** A shared reason, such as a timeout, does not say what failed. */
