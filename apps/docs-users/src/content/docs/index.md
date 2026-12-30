@@ -913,8 +913,8 @@ page. Trinity asks before each of these changes:
   user ID. What they wrote stays in the rooms unless you remove it first.
 - **Reactivate their account.** This is on the page of a deactivated person. Type a new password and
   pass it on to them, so that they can sign in again. They aren't put back into their rooms, and may
-  not be able to read their older encrypted messages. If they were locked or suspended before, they
-  still are, until you turn that off.
+  not be able to read their older encrypted messages. Some servers also forget their display name.
+  If they were locked or suspended before, they still are, until you turn that off.
 
 Your own account has none of these actions here, so you can't lock yourself out. Manage it in
 Trinity's settings. It still has the **Rooms** row if you are in any room. A deactivated account
