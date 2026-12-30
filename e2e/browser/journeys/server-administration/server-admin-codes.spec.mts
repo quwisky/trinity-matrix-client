@@ -41,9 +41,6 @@ test.describe('Sign-up codes', () => {
     const { hs, serverName } = session.secondary!;
     const admin = await registerServerAdmin(request, 'codes', 'secondary');
     await openCodesOnSecondServer(page, admin);
-    await expect(page.getByTestId('server-admin-codes-note')).toHaveText(
-      `Anyone who has a code can create an account on ${serverName} with it.`,
-    );
 
     const code = await createCode(page);
     await expect(codeDialog(page)).toContainText('Not used yet, for 1 account');
@@ -55,6 +52,10 @@ test.describe('Sign-up codes', () => {
     await closeCode(page).click();
     await expect(codeRow(page, code)).toContainText(
       'Not used yet, for 1 account',
+    );
+    // Not sooner: it says the same until the page has shown what the server asks for.
+    await expect(page.getByTestId('server-admin-codes-note')).toHaveText(
+      `Anyone who has a code can create an account on ${serverName} with it.`,
     );
 
     const friend = newcomer('friend');
@@ -134,6 +135,7 @@ test.describe('Sign-up codes', () => {
     await expect(page.getByTestId('server-admin-codes-error')).toHaveText(
       "Your server doesn't allow deleting this code. It may be set in the server's configuration file.",
     );
+    await page.reload();
     await expect(codeRow(page, CONFIGURED_CODE)).toBeVisible();
   });
 });
@@ -180,6 +182,7 @@ test.describe('Sign-up codes on a phone', () => {
   });
 });
 
+/** Returns once the server has said what signing up asks for. */
 async function openCodesOnSecondServer(
   page: Page,
   admin: HomeserverSession,
@@ -187,7 +190,13 @@ async function openCodesOnSecondServer(
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await reachSecondServer(page);
   await signInWithServerAdminOn(page, { ...admin, hs: SECONDARY_TLS });
+  const signUpQuestion = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/_matrix/client/v3/register') &&
+      response.request().method() === 'POST',
+  );
   await page.goto('/admin/codes');
+  await (await signUpQuestion).finished();
 }
 
 /** Create a code with the limits the dialog begins with; its own dialog is then open. */
