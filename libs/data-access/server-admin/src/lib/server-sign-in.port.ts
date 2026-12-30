@@ -1,0 +1,17 @@
+import { InjectionToken } from '@angular/core';
+import type { Observable } from 'rxjs';
+
+/** Who signs a server's accounts in: an OAuth provider, or the server itself (`legacy`). */
+export type ServerSignInKind = 'oauth' | 'legacy' | 'unknown';
+
+/** App-composed, because Accounts owns how a server signs in. */
+export interface ServerSignInPort {
+  /** `unknown` when the server could not be asked. */
+  accountManagementFor(
+    accountId: string,
+  ): Observable<{ readonly kind: ServerSignInKind }>;
+}
+
+export const SERVER_SIGN_IN = new InjectionToken<ServerSignInPort>(
+  'server-admin.server-sign-in',
+);

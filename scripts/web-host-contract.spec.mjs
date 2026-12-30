@@ -98,7 +98,10 @@ function validInput() {
   };
 }
 
-const LAZY_CHUNKS = ['/config-editor.component-*.js'];
+const LAZY_CHUNKS = [
+  '/config-editor.component-*.js',
+  '/server-admin.routes-*.js',
+];
 const ENGLISH_CATALOGS = '/assets/i18n/*/en.json';
 
 function errorsAfter(mutate) {
@@ -171,7 +174,7 @@ describe('web host contract', () => {
     );
   });
 
-  it('keeps the config editor chunk out of the install prefetch', () => {
+  it.each(LAZY_CHUNKS)('keeps %s out of the install prefetch', (chunk) => {
     const prefetched = errorsAfter((input) => {
       const app = input.ngsw.assetGroups.find((g) => g.name === 'app');
       app.resources.files = ['/manifest.webmanifest', '/*.js'];
@@ -183,11 +186,9 @@ describe('web host contract', () => {
     });
 
     expect(prefetched).toContain(
-      'Web service worker must not prefetch /config-editor.component-*.js',
+      `Web service worker must not prefetch ${chunk}`,
     );
-    expect(missing).toContain(
-      'Web service worker must cache /config-editor.component-*.js lazily',
-    );
+    expect(missing).toContain(`Web service worker must cache ${chunk} lazily`);
   });
 
   it('prefetches the English catalogs and leaves other languages lazy', () => {

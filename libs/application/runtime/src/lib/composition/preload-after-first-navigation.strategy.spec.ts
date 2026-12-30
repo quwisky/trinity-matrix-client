@@ -43,6 +43,36 @@ describe('PreloadAfterFirstNavigation', () => {
     expect(loadComponent).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves a route with data.preload false unloaded and loads its neighbour', async () => {
+    vi.useFakeTimers();
+    const loadOptedOut = vi.fn(() => Promise.resolve(StubPage));
+    const loadNeighbour = vi.fn(() => Promise.resolve(StubPage));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(
+          [
+            { path: '', component: StubPage },
+            {
+              path: 'opted-out',
+              data: { preload: false },
+              loadComponent: loadOptedOut,
+            },
+            { path: 'lazy', loadComponent: loadNeighbour },
+          ],
+          withPreloading(PreloadAfterFirstNavigation),
+        ),
+      ],
+    });
+    const router = TestBed.inject(Router);
+    TestBed.inject(RouterPreloader).setUpPreloading();
+
+    await router.navigateByUrl('/');
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(loadNeighbour).toHaveBeenCalledTimes(1);
+    expect(loadOptedOut).not.toHaveBeenCalled();
+  });
+
   describe('with requestIdleCallback', () => {
     afterEach(() => vi.unstubAllGlobals());
 

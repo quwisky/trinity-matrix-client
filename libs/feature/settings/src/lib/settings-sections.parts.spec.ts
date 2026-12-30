@@ -45,6 +45,7 @@ import {
   SpaceRoomOrderService,
   provideRoomLibraryPreferences,
 } from '@trinity/data-access/room-library';
+import { ServerAdminAccessService } from '@trinity/data-access/server-admin';
 import {
   CONVERSATION_PRIVACY_PREFERENCES,
   UrlPreviewService,
@@ -306,6 +307,8 @@ const SETUPS: Record<string, () => Setup> = {
           avatarMxc: null,
         }),
       }),
+      MockProvider(FeatureFlagsService, { serverAdmin: signal(false) }),
+      MockProvider(ServerAdminAccessService),
     ],
   }),
   gifs: () => ({

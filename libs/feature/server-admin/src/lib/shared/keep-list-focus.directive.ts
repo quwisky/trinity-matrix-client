@@ -1,0 +1,59 @@
+import { DOCUMENT } from '@angular/common';
+import {
+  Directive,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  effect,
+  inject,
+  input,
+} from '@angular/core';
+import type { PagedList } from './paged-list';
+
+/**
+ * Goes on the element around a {@link PagedList}, or around other content whose `items` and
+ * `loading` say when it changes. When a change removes the control in it that has focus, such as
+ * Load more, focus moves to the first new row (a button in an `<li>`, or an `<li>` with a
+ * `tabindex`), or else the last one.
+ * Without such rows it moves to the element itself, which must then be focusable. Focus the user
+ * moved elsewhere stays there.
+ */
+@Directive({ selector: '[trnKeepListFocus]' })
+export class KeepListFocusDirective {
+  private readonly host =
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+
+  readonly trnKeepListFocus =
+    input.required<Pick<PagedList<unknown>, 'items' | 'loading'>>();
+
+  constructor() {
+    let shown = 0;
+    // Runs before the template updates, so a control about to be removed still has focus.
+    effect(() => {
+      const list = this.trnKeepListFocus();
+      list.loading();
+      const firstNew = shown;
+      shown = list.items().length;
+      if (!this.host.contains(this.document.activeElement)) return;
+      afterNextRender(() => this.restoreFocus(firstNew), {
+        injector: this.injector,
+      });
+    });
+  }
+
+  private restoreFocus(firstNew: number): void {
+    const active = this.document.activeElement;
+    // A browser can take a moment to drop focus from an element that lost its tabindex.
+    const isLost =
+      active === null ||
+      active === this.document.body ||
+      (active === this.host && !this.host.hasAttribute('tabindex'));
+    if (!isLost) return;
+    const rows = this.host.querySelectorAll<HTMLElement>(
+      'li button, li[tabindex]',
+    );
+    (rows[firstNew] ?? rows[rows.length - 1] ?? this.host).focus();
+  }
+}

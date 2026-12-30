@@ -812,6 +812,122 @@ Safari and Firefox do not offer installed web apps as share targets, so this doe
 iPhone or iPad. If you are signed out, sign in and the picker opens afterwards. The desktop
 app does not receive shares yet.
 
+## Manage your own server {#server-administration}
+
+If you are an admin of your homeserver, you can handle reports, people's accounts and rooms in
+Trinity, without a separate admin tool. This is for people who run a server; a room's admins manage their
+room in its settings. It is off by default, and while it is off Trinity asks your server nothing
+about it.
+
+Open **Settings › Server** and turn on **Server administration**. The switch applies to this
+device. Trinity then asks the server of each signed-in account whether that account is an admin,
+and shows the answer in the account's part of the page:
+
+- **Open server admin**: the account is an admin. Choose it to open the admin area.
+- **Not an admin on this server**: the server says this account isn't an admin.
+- **Admin access needs a separate sign-in that Trinity doesn't support yet**: people sign in to
+  this server through its own sign-in page (OAuth 2.0), and it accepts admin requests only from a
+  special sign-in. People who aren't admins see this too. If you are one, use the server's other
+  admin tools for now.
+- **This server's admin interface isn't available from here**: the server has no admin interface
+  that Trinity knows, or whoever runs it keeps the interface closed to the internet, which is
+  common.
+- **Couldn't check**: the server didn't answer properly. Choose **Try again**.
+
+Trinity remembers the answer until you restart it. **Check again**, under the switch, asks once
+more, for example after someone made you an admin.
+
+The admin area always shows which server and account it works with. If you are an admin with
+several accounts, choose the account there to change to another; your rooms stay on the account
+you were using.
+
+**Reports** has two lists, newest first: **Messages** and **People**. Each report shows who it is
+about, the reason given and who reported it. Choose **Load more** for older ones. Reports about
+rooms are missing, because servers don't list them. Some servers keep no lists at all, and Trinity
+then says "This server doesn't offer reports."
+
+Open a report to deal with it:
+
+- **Read the message.** If your account is in the room, **Open message** goes to the message there,
+  and switches to that account if you were using another. If it isn't, the report shows the
+  message's text, or the name of a photo or file with its caption. The server doesn't say whether
+  the message was edited later, so a note under it reminds you: "If this message was edited, the
+  change isn't shown here." A message can carry a second text that most apps show instead; if it
+  differs, you see it too, under **How most apps show it**. An encrypted message can only be read
+  from inside the room, and the report says so. The text of a deleted message may stay visible to
+  admins for some days, and until then **Open message** may lead to a message that is already
+  deleted. After that, the report says the message is no longer on the server.
+- **Suspend the person.** With **Suspended** on, they can read messages but not send any. Trinity
+  asks first, and you can turn it off again. The switch is missing for your own account and for
+  people from another server, which the report names. It is also missing when Trinity can't read
+  the person's account, or when the server doesn't say whether they are suspended.
+- **Look at the person's account.** **View user** opens their page, described below. It is missing
+  for people from another server.
+- **Look at the room.** **View room** opens the room's page, also described below. Reports about
+  people don't have it.
+- **Dismiss the report.** **Dismiss report** deletes it from the server for every admin, after
+  asking you. The person and what they wrote stay as they are. Suspending someone doesn't dismiss
+  the report.
+
+**Users** lists the accounts on your server. Search by name or user ID to find someone. Locked
+people stay in the list, marked **Locked**. Deactivated people are hidden until you choose
+**Show deactivated users**, the button in the search field.
+
+Open a person to see when they joined, when they were last seen and which devices they are signed
+in on, as far as the server says. Trinity asks before each of these changes:
+
+- **Suspend or lock them.** A suspended person can still read messages but not send any. A locked
+  person can't use their account at all, though their devices stay signed in and work again once
+  you unlock it. You can turn both off again.
+- **Sign out their devices.** Choose one device, or **Sign out all devices**. A device that is
+  signed out loses its keys, so without a key backup the person may no longer be able to read
+  their older encrypted messages.
+- **Reset their password.** Type a new password and pass it on to the person, because Trinity
+  doesn't send it to them. **Sign out all their devices** is on to begin with, and what is said
+  above about encrypted messages applies. Turn it off to leave their devices signed in.
+- **Deactivate their account.** This signs them out, removes them from all rooms, and can't be
+  undone in Trinity. To go on, you type their user ID. What they wrote stays in the rooms.
+
+Your own account has none of these actions here, so you can't lock yourself out. Manage it in
+Trinity's settings. A deactivated account has none either.
+
+**Rooms** lists the rooms your server knows, also those you aren't in, with how many members each
+has and whether it is encrypted. To find one, search by its name, its main address, starting with
+`#`, or its room ID. A name or an address can be typed in part; a room ID has to be complete.
+
+Open a room to see who can join it, whether it is encrypted and who created it. **Members** lists
+everyone in it; choose someone from your server to open their page in **Users**. **Room details**
+has the room ID and the room version. You don't see the room's messages here. Trinity asks before
+each of these changes:
+
+- **Block the room.** With **Blocked** on, nobody on your server can join the room. People who are
+  already in it stay in it. You can turn it off again. The switch is missing when the server doesn't
+  say whether the room is blocked.
+- **Delete the room.** **Delete room** removes everyone on your server from the room, and deletes
+  the server's copy of it. The reports about its messages no longer appear in **Reports**. **This
+  can't be undone.** To go on, you type the room's name or its ID. **Block it from being joined
+  again** is on to begin with. Decide before you delete: once the room is gone, Trinity can't turn
+  the block off again. People on other servers keep the room and what was written in it.
+
+A deletion runs on the server, so it carries on if you leave the page. While the page is open it
+shows "Deleting…" and then "Room deleted", and says so if some members could not be removed.
+Trinity doesn't tell you the result once you have left. Open the room's page again to check: if it
+was deleted, the page says "This room isn't on the server."
+
+Sometimes Trinity can't be sure. If the server didn't answer clearly, the page says "It isn't
+certain whether the deletion started"; open the room again in a few minutes before you try once
+more. "The server is no longer reporting on this deletion" means that it started, but Trinity can't
+say how it ended. If the room was already being deleted, Trinity follows that deletion, and tells you
+that your choice to block the room may not have been applied.
+
+People aren't told why a room is gone. Some servers don't even tell every app that it is, above all
+one that was closed or offline at the time. Such an app still lists the room, but nothing can be sent
+there. In Trinity, removing the account from the device and signing in again clears it; turn on key
+backup first, so that older encrypted messages stay readable.
+
+On a Tuwunel server, don't delete the server's own admin room: being in that room is what makes
+someone an admin, so you would lose access to this area.
+
 ## Get help {#get-help}
 
 Report problems on [GitHub Issues](https://github.com/quwisky/trinity-matrix-client/issues).

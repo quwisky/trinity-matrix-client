@@ -195,7 +195,7 @@ describe('Nightly Synapse workflow', () => {
     const { jobs } = workflow();
     expect(jobs.mas.env.TRINITY_E2E_MAS).toBe('1');
     expect(commands(jobs.mas)).toContain(
-      '--timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts',
+      '--timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-access.spec.mts',
     );
     // The Synapse browser shards stay MAS-free: the MAS stack is opt-in and has its own job.
     expect(jobs.browser.env?.TRINITY_E2E_MAS).toBeUndefined();

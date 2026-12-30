@@ -1,6 +1,7 @@
+import { Location } from '@angular/common';
 import { Component, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { NavigationStart, Router } from '@angular/router';
+import { DefaultUrlSerializer, NavigationStart, Router } from '@angular/router';
 import {
   ENCRYPTION_DIALOG_COMPONENTS,
   SETTINGS_DIALOG_COMPONENT,
@@ -48,9 +49,11 @@ describe('Workspace application-surface composition adapter', () => {
   const dialogOpen = vi.fn();
   const close = vi.fn();
   let lifetime: Subscription;
+  let routerUrl: string;
   let settingsLoad: () => Observable<Type<unknown>>;
 
   beforeEach(() => {
+    routerUrl = '/rooms';
     platform.native = false;
     platform.mobile = false;
     settingsLoad = () => of(StubSettingsComponent as Type<unknown>);
@@ -66,7 +69,17 @@ describe('Workspace application-surface composition adapter', () => {
       providers: [
         provideI18nTesting(),
         WorkspaceApplicationSurfacePresenterAdapter,
-        { provide: Router, useValue: { navigate, events } },
+        {
+          provide: Router,
+          useFactory: () => ({
+            navigate,
+            events,
+            get url() {
+              return routerUrl;
+            },
+            parseUrl: (url: string) => new DefaultUrlSerializer().parse(url),
+          }),
+        },
         {
           provide: TrnSurfaceService,
           useValue: { open: dialogOpen, isTopmost: vi.fn(() => true) },
@@ -153,6 +166,132 @@ describe('Workspace application-surface composition adapter', () => {
     expect(navigate).toHaveBeenCalledWith(['/encryption/unlock'], {
       queryParams: { reset: '1', account: '@a:hs' },
     });
+  });
+
+  it.each([
+    [null, '/admin'],
+    ['reports', '/admin/reports'],
+  ])(
+    'opens server administration section %s at %s as the first entry of the area',
+    async (section, path) => {
+      const surface = {
+        kind: 'server-admin',
+        section,
+        accountId: '@a:hs',
+      } as const;
+
+      await expect(
+        firstValueFrom(presenter().present({ surface })),
+      ).resolves.toEqual({ kind: 'presented', surface });
+
+      expect(navigate).toHaveBeenCalledWith([path], {
+        queryParams: { account: '@a:hs' },
+        state: { trnServerAdmin: { depth: 0, cold: false } },
+      });
+    },
+  );
+
+  it('closes the Settings dialog once server administration is reached', async () => {
+    await firstValueFrom(
+      presenter().present({ surface: { kind: 'settings', section: 'admin' } }),
+    );
+    let reach!: (accepted: boolean) => void;
+    navigate.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => (reach = resolve)),
+    );
+
+    const outcome = firstValueFrom(
+      presenter().present({ surface: { kind: 'server-admin', section: null } }),
+    );
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    reach(true);
+
+    await expect(outcome).resolves.toMatchObject({ kind: 'presented' });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['@a:hs', 0],
+    ['@b:hs', 1],
+  ])(
+    'over the server administration of @a:hs, opening it as %s navigates %i times',
+    async (accountId, navigations) => {
+      routerUrl = `/admin/reports?account=${encodeURIComponent('@a:hs')}`;
+      await firstValueFrom(
+        presenter().present({
+          surface: { kind: 'settings', section: 'server' },
+        }),
+      );
+
+      await expect(
+        firstValueFrom(
+          presenter().present({
+            surface: { kind: 'server-admin', section: null, accountId },
+          }),
+        ),
+      ).resolves.toMatchObject({ kind: 'presented' });
+
+      expect(navigate).toHaveBeenCalledTimes(navigations);
+      expect(close).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([true, false])(
+    'puts the area of another account in place of the one shown, reached by link: %s',
+    async (cold) => {
+      const location = TestBed.inject(Location);
+      routerUrl = `/admin/reports?account=${encodeURIComponent('@a:hs')}`;
+      vi.spyOn(location, 'getState').mockReturnValue({
+        trnServerAdmin: { depth: 2, cold },
+      });
+      const historyGo = vi
+        .spyOn(location, 'historyGo')
+        .mockImplementation(() => undefined);
+      await firstValueFrom(
+        presenter().present({
+          surface: { kind: 'settings', section: 'server' },
+        }),
+      );
+
+      // The step back can take away the Settings section that asked.
+      presenter()
+        .present({
+          surface: { kind: 'server-admin', section: null, accountId: '@b:hs' },
+        })
+        .subscribe()
+        .unsubscribe();
+      expect(historyGo).toHaveBeenCalledExactlyOnceWith(-2);
+      expect(navigate).not.toHaveBeenCalled();
+      events.next(new NavigationStart(9, '/admin/reports', 'popstate'));
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(['/admin'], {
+        queryParams: { account: '@b:hs' },
+        replaceUrl: true,
+        state: { trnServerAdmin: { depth: 0, cold } },
+      });
+      await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+    },
+  );
+
+  it('does not open server administration over a trust dialog', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: true })),
+    );
+    await firstValueFrom(
+      presenter().present({ surface: { kind: 'trust', flow: 'verify' } }),
+    );
+    expect(dialogOpen).toHaveBeenCalledOnce();
+
+    await expect(
+      firstValueFrom(
+        presenter().present({
+          surface: { kind: 'server-admin', section: null },
+        }),
+      ),
+    ).resolves.toMatchObject({ kind: 'unavailable' });
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('passes the requested Settings part through as the dialog initial part', async () => {

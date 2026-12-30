@@ -220,10 +220,19 @@
           <ng-content select="[settings-context]" />
           <ng-content select="[settings-warning]" />
           @if (detailView() && !(compact() && framing !== 'fullscreen')) {
-            <ng-container
-              [ngTemplateOutlet]="heading"
-              [ngTemplateOutletContext]="{ $implicit: sectionHeading() }"
-            />
+            <div class="settings-layout__heading">
+              <ng-content select="[settings-heading-lead]" />
+              <div class="min-w-0">
+                <div class="settings-layout__title">
+                  <ng-container
+                    [ngTemplateOutlet]="heading"
+                    [ngTemplateOutletContext]="{ $implicit: sectionHeading() }"
+                  />
+                  <ng-content select="[settings-heading-badges]" />
+                </div>
+                <ng-content select="[settings-heading-detail]" />
+              </div>
+            </div>
           }
           @if (compact() && detailView() && hasParts()) {
             <nav

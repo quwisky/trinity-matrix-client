@@ -1,0 +1,33 @@
+<div class="-mx-2.5 my-1">
+  <button
+    trnBtn
+    variant="secondary"
+    presentation="ghost"
+    shape="row"
+    [attr.data-route-focus]="isReturnedFrom() ? '' : null"
+    [attr.data-testid]="testId()"
+    (click)="nav.openItem(...address())"
+  >
+    <span class="flex w-full items-start gap-3 py-3 font-normal">
+      <trn-avatar
+        [mxc]="avatarMxc()"
+        [accountId]="nav.accountId()"
+        [name]="itemId()"
+        [initial]="initialOf(name())"
+        [shape]="shape()"
+        size="xl"
+        aria-hidden="true"
+      />
+      <span
+        class="flex min-w-0 flex-1 flex-col justify-center gap-0.5 self-stretch"
+      >
+        <ng-content />
+      </span>
+      <trn-icon
+        name="chevron-right"
+        variant="muted"
+        class="self-center rtl:-scale-x-100"
+      />
+    </span>
+  </button>
+</div>

@@ -218,6 +218,26 @@
     outline: none;
   }
 
+  // A picture projected beside the heading, as for a person's page.
+  .settings-layout__heading:has(> [settings-heading-lead]) {
+    display: flex;
+    align-items: center;
+    gap: var(--trinity-space-4);
+    margin-block-end: var(--trinity-space-4);
+
+    .settings-layout__title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--trinity-space-1) var(--trinity-space-3);
+    }
+
+    h1 {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
   // The close is the dialog shell's own icon button; this only places it.
   .settings-layout__close {
     position: sticky;

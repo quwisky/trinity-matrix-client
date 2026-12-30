@@ -2,19 +2,24 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { TrnButton } from '@trinity/components/controls';
+import { TrnButton, TrnSwitchComponent } from '@trinity/components/controls';
 import { HomeserverInfoService } from '@trinity/data-access/homeserver';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { BUILD_INFO } from '@trinity/platform-native';
+import { ServerAdminAccessService } from '@trinity/data-access/server-admin';
+import { BUILD_INFO, FeatureFlagsService } from '@trinity/platform-native';
 import {
   BELOW_MD_QUERY,
   mediaQuerySignal,
   runWithBusy,
 } from '@trinity/util/ui';
+import { forkJoin } from 'rxjs';
 import { HomeserverBlockComponent } from './homeserver-block.component';
 import {
   TrnSettingsGroupComponent,
@@ -45,16 +50,19 @@ import {
     TrnSettingsRowComponent,
     TrnSettingsGroupComponent,
     TrnButton,
+    TrnSwitchComponent,
     HomeserverBlockComponent,
   ],
 })
 export class ServerSectionComponent {
   private readonly matrix = inject(MatrixClientService);
   private readonly homeservers = inject(HomeserverInfoService);
+  private readonly serverAdminAccess = inject(ServerAdminAccessService);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly build = inject(BUILD_INFO);
 
+  protected readonly flags = inject(FeatureFlagsService);
   protected readonly accounts = this.matrix.accountIds;
   /** Only where the shell's own build line is hidden — see the class doc. */
   protected readonly showBuildLine = mediaQuerySignal(
@@ -69,12 +77,30 @@ export class ServerSectionComponent {
    */
   protected readonly refreshError = signal<string | null>(null);
 
+  constructor() {
+    effect(() => {
+      // Read here so an account that signs in while the section is open is checked too.
+      this.accounts();
+      if (!this.flags.serverAdmin()) return;
+      untracked(() =>
+        this.serverAdminAccess
+          .loadAll()
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe(),
+      );
+    });
+  }
+
   /**
    * Re-probe every account, ignoring the per-session cache. Each block updates as its own
-   * answer lands, since it renders from the service's signal.
+   * answer lands, since it renders from the services' signals.
    */
   protected checkAgain(): void {
-    runWithBusy(this.homeservers.refreshAll(), {
+    const checks = [this.homeservers.refreshAll()];
+    if (this.flags.serverAdmin()) {
+      checks.push(this.serverAdminAccess.refreshAll());
+    }
+    runWithBusy(forkJoin(checks), {
       busy: this.refreshing,
       error: this.refreshError,
       destroyRef: this.destroyRef,

@@ -67,7 +67,7 @@ export class WorkspaceRoutedSurfaceAdapter {
           error: (error: unknown) => subscriber.error(error),
         });
       const unregister = this.back.register({
-        surface: this.active,
+        surface: () => this.dismissibleSurface(),
         dismiss: (surface) => this.dismiss(surface),
       });
       return () => {
@@ -80,6 +80,15 @@ export class WorkspaceRoutedSurfaceAdapter {
         this.previousUrl = null;
       };
     });
+  }
+
+  /** Server administration's page registers its own Back, which knows its history. */
+  private dismissibleSurface(): WorkspaceSurface | null {
+    const active = this.active();
+    return active?.layer === 'application' &&
+      active.surface.kind === 'server-admin'
+      ? null
+      : active;
   }
 
   private dismiss(
@@ -171,6 +180,9 @@ export class WorkspaceRoutedSurfaceAdapter {
     if (!segments?.length) return null;
     if (segments[0] === 'settings') {
       return { kind: 'settings', section: segments[1] ?? null };
+    }
+    if (segments[0] === 'admin') {
+      return { kind: 'server-admin', section: segments[1] ?? null };
     }
     if (segments[0] !== 'encryption') return null;
     const flow = segments[1];

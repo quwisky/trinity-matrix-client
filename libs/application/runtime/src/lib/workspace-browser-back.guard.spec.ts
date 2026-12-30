@@ -109,7 +109,14 @@ describe('workspaceBrowserBackGuard', () => {
     expect(back).toHaveBeenCalledOnce();
   });
 
-  it('allows the real routed adapter owner through without consuming Back again', () => {
+  it.each([
+    ['Settings', '/settings/security', null],
+    [
+      'a server administration item, whose page takes Back itself',
+      '/admin/users/QGE6aHM?account=x',
+      { kind: 'server-admin', section: 'users' },
+    ],
+  ] as const)('lets browser history leave %s', (_page, url, ownSurface) => {
     const events = new Subject<never>();
     const serializer = new DefaultUrlSerializer();
     TestBed.configureTestingModule({
@@ -118,7 +125,7 @@ describe('workspaceBrowserBackGuard', () => {
         {
           provide: Router,
           useValue: {
-            url: '/settings/security',
+            url,
             events,
             parseUrl: (url: string) => serializer.parse(url),
             currentNavigation: () => ({ trigger: 'popstate' }),
@@ -140,8 +147,15 @@ describe('workspaceBrowserBackGuard', () => {
     });
     const adapter = TestBed.inject(WorkspaceRoutedSurfaceAdapter);
     const lifetime = adapter.run().subscribe();
+    const dismiss = vi.fn(() => of('dismissed' as const));
+    TestBed.inject(WorkspaceBackService).register({
+      surface: () =>
+        ownSurface && { layer: 'application', surface: ownSurface },
+      dismiss,
+    });
 
     expect(TestBed.runInInjectionContext(workspaceBrowserBackGuard)).toBe(true);
+    expect(dismiss).not.toHaveBeenCalled();
     lifetime.unsubscribe();
   });
 

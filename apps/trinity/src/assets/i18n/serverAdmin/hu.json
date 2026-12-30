@@ -1,0 +1,264 @@
+{
+  "title": "Kiszolgáló adminisztrálása",
+  "changeAccount": "Fiókváltás",
+  "back": "Vissza",
+  "backTo": "Vissza ide: {section}",
+  "backToSettings": "Vissza a kiszolgáló beállításaihoz",
+  "sections": {
+    "reports": "Bejelentések",
+    "users": "Felhasználók",
+    "rooms": "Szobák"
+  },
+  "state": {
+    "checking": "Ellenőrzés…",
+    "not-admin": "Nem vagy adminisztrátor ezen a kiszolgálón",
+    "separate-sign-in": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity még nem támogat",
+    "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",
+    "unreachable": "Nem sikerült ellenőrizni"
+  },
+  "reloadFailed": "A módosítás megtörtént, de ezt az oldalt nem sikerült frissíteni.",
+  "failureAbout": "{subject}: {failure}",
+  "question": {
+    "userId": "A felhasználói azonosítója: {userId}",
+    "suspend": {
+      "title": "Felfüggeszted {name} fiókját?",
+      "message": "Olvashat üzeneteket, de nem küldhet.",
+      "confirm": "Felfüggesztés"
+    },
+    "liftSuspension": {
+      "title": "Feloldod {name} fiókjának felfüggesztését?",
+      "message": "Újra küldhet üzeneteket.",
+      "confirm": "Feloldás"
+    },
+    "lock": {
+      "title": "Zárolod {name} fiókját?",
+      "message": "Egyáltalán nem használhatja a fiókot, amíg fel nem oldod a zárolást.",
+      "confirm": "Zárolás"
+    },
+    "unlock": {
+      "title": "Feloldod {name} fiókjának zárolását?",
+      "message": "Újra használhatja a fiókot.",
+      "confirm": "Feloldás"
+    },
+    "signOutDevice": {
+      "title": "Kijelentkezteted {name} fiókját erről az eszközről: {device}?",
+      "message": "Elveszítheti a titkosított előzményeit, ha nincs kulcsmentése.",
+      "confirm": "Kijelentkeztetés"
+    },
+    "signOutDevices": {
+      "title": "Kijelentkezteted {name} fiókját minden eszközről?",
+      "message": "Elveszítheti a titkosított előzményeit, ha nincs kulcsmentése.",
+      "confirm": "Kijelentkeztetés"
+    },
+    "resetPassword": {
+      "title": "Visszaállítod {name} jelszavát?",
+      "message": "A bejelentkezéshez szüksége lesz az új jelszóra, ezért add át neki.",
+      "confirm": "Jelszó visszaállítása"
+    },
+    "deactivate": {
+      "title": "Deaktiválod {name} fiókját?",
+      "message": "Ezzel kijelentkezteted, eltávolítod minden szobából, és ez a Trinityben nem vonható vissza. A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
+      "confirm": "Deaktiválás"
+    },
+    "roomId": "A szoba azonosítója: {roomId}",
+    "blockRoom": {
+      "title": "Letiltod ezt a szobát: {name}?",
+      "message": "Amíg fel nem oldod a letiltást, senki sem csatlakozhat a szobához innen: {server}. Aki már benne van, bent marad.",
+      "confirm": "Letiltás"
+    },
+    "unblockRoom": {
+      "title": "Feloldod ennek a szobának a letiltását: {name}?",
+      "message": "Innen újra lehet csatlakozni a szobához: {server}.",
+      "confirm": "Feloldás"
+    },
+    "deleteRoom": {
+      "title": "Törlöd a kiszolgálóról ({server}) ezt a szobát: „{name}”?",
+      "message": "Ezzel {count, plural, =0 {törlöd a szobának a kiszolgálón lévő példányát} one {# embert távolítasz el a szobából innen: {server}, és törlöd a kiszolgáló példányát} other {# embert távolítasz el a szobából innen: {server}, és törlöd a kiszolgáló példányát}}. A más kiszolgálókon lévők megtartják a sajátjukat. A szoba üzeneteiről szóló bejelentések többé nem jelennek meg. Ez nem vonható vissza.",
+      "confirm": "Szoba törlése"
+    }
+  },
+  "warning": {
+    "admin": "Ez a személy a kiszolgáló adminisztrátora.",
+    "bridge": "Ezt a fiókot egy híd kezeli."
+  },
+  "suspension": {
+    "label": "Felfüggesztve",
+    "hint": "Olvashat üzeneteket, de nem küldhet",
+    "failed": "Nem sikerült módosítani a felfüggesztést."
+  },
+  "list": {
+    "loadMore": "Továbbiak betöltése",
+    "tryAgain": "Próbáld újra",
+    "nothingYet": "Eddig nincs találat",
+    "loading": {
+      "reports": "Bejelentések betöltése…",
+      "users": "Felhasználók betöltése…",
+      "rooms": "Szobák betöltése…",
+      "members": "Tagok betöltése…"
+    },
+    "empty": {
+      "reports": "Nincsenek bejelentések",
+      "users": "Nem található felhasználó",
+      "rooms": "Nem található szoba",
+      "members": "Nincsenek tagok"
+    },
+    "unsupported": {
+      "reports": "Ez a kiszolgáló nem kínál bejelentéseket.",
+      "users": "Ez a kiszolgáló nem kínál felhasználólistát.",
+      "rooms": "Ez a kiszolgáló nem kínál szobalistát.",
+      "members": "Ez a kiszolgáló nem kínál taglistát."
+    }
+  },
+  "reports": {
+    "kinds": "Bejelentések fajtái",
+    "kind": {
+      "message": "Üzenetek",
+      "person": "Emberek"
+    },
+    "inRoom": "itt: {room}",
+    "unknownSender": "Ismeretlen feladó",
+    "reason": "„{reason}”",
+    "noReason": "Nincs megadva ok",
+    "reportedBy": "Bejelentette: {reporter}",
+    "loadFailed": "Nem sikerült betölteni a bejelentéseket.",
+    "roomsNotListed": "A kiszolgálód nem listázza a szobákról szóló bejelentéseket."
+  },
+  "report": {
+    "said": "{reporter} ezt írta: „{reason}”",
+    "gaveNoReason": "{reporter} nem adott meg okot",
+    "content": {
+      "media": "Fénykép vagy fájl: {name}",
+      "formatted": "A legtöbb alkalmazás így jeleníti meg",
+      "laterEdit": "Ha ezt az üzenetet szerkesztették, a módosítás itt nem látható.",
+      "encrypted": "Ez az üzenet titkosított. Csak a szobán belül olvasható.",
+      "gone": "Ez az üzenet már nincs a kiszolgálón.",
+      "other": "Ez itt nem jeleníthető meg. Típusa: {type}."
+    },
+    "openMessage": "Üzenet megnyitása",
+    "openFailed": "Nem sikerült megnyitni az üzenetet.",
+    "viewUser": "Felhasználó megtekintése",
+    "viewRoom": "Szoba megtekintése",
+    "otherServer": "Ez a személy ehhez a kiszolgálóhoz tartozik: {server}.",
+    "dismiss": "Bejelentés elvetése",
+    "dismissing": {
+      "title": "Elveted ezt a bejelentést?",
+      "message": "Ezzel minden adminisztrátor számára törlöd a bejelentést a kiszolgálóról. A személy és az, amit írt, változatlan marad.",
+      "confirm": "Elvetés"
+    },
+    "dismissFailed": "Nem sikerült elvetni a bejelentést.",
+    "gone": "Ez a bejelentés már nem érhető el.",
+    "busy": "Folyamatban…",
+    "loading": "Bejelentés betöltése…",
+    "loadFailed": "Nem sikerült betölteni a bejelentést.",
+    "loadUserFailed": "Nem sikerült betölteni ennek a személynek a fiókját.",
+    "tryAgain": "Próbáld újra"
+  },
+  "users": {
+    "search": "Keresés név vagy azonosító alapján",
+    "showDeactivated": "Deaktivált felhasználók megjelenítése",
+    "results": "Felhasználók",
+    "admin": "Adminisztrátor",
+    "locked": "Zárolva",
+    "deactivated": "Deaktiválva",
+    "found": "{count, plural, =0 {Nem található felhasználó} one {# felhasználó található} other {# felhasználó található}}",
+    "shownFirst": "Az első {count, plural, one {# felhasználó} other {# felhasználó}} látható",
+    "loadFailed": "Nem sikerült betölteni a felhasználókat."
+  },
+  "user": {
+    "joined": "Csatlakozott: {date}",
+    "lastSeen": "Utoljára aktív: {time}",
+    "bridge": "Híd",
+    "ownAccount": "A saját fiókodat a Beállításokban kezelheted.",
+    "locked": "Zárolva",
+    "lockedHint": "Egyáltalán nem használhatja a fiókot",
+    "lockFailed": "Nem sikerült módosítani a zárolást.",
+    "devices": "Eszközök",
+    "noDevices": "Nincsenek eszközök",
+    "devicesFailed": "Nem sikerült betölteni az eszközöket.",
+    "signOutAll": "Kijelentkeztetés minden eszközről",
+    "signOutFailed": "Nem sikerült kijelentkeztetni.",
+    "account": "Fiók",
+    "resetPassword": "Jelszó visszaállítása",
+    "reset": {
+      "newPassword": "Új jelszó",
+      "required": "Adj meg egy új jelszót.",
+      "signOutDevices": "Kijelentkeztetés minden eszközéről",
+      "cancel": "Mégse"
+    },
+    "resetDone": "A jelszó visszaállítása megtörtént.",
+    "resetFailed": "Nem sikerült visszaállítani a jelszót.",
+    "passwordRefused": "A kiszolgálód elutasította ezt a jelszót. Próbálj hosszabbat.",
+    "deactivateAccount": "Fiók deaktiválása",
+    "userId": "Felhasználói azonosító",
+    "deactivateMismatch": "Nem egyezik. Semmi sem változott.",
+    "deactivateFailed": "Nem sikerült deaktiválni a fiókot.",
+    "busy": "Folyamatban…",
+    "loading": "Felhasználó betöltése…",
+    "loadFailed": "Nem sikerült betölteni a felhasználót.",
+    "notFound": "Ez a felhasználó nincs a kiszolgálón.",
+    "tryAgain": "Próbáld újra"
+  },
+  "rooms": {
+    "search": "Keresés név, cím vagy azonosító alapján",
+    "results": "Szobák",
+    "encrypted": "Titkosított",
+    "members": "{count, plural, one {# tag} other {# tag}}",
+    "found": "{count, plural, =0 {Nem található szoba} one {# szoba található} other {# szoba található}}",
+    "shownFirst": "{count, plural, =0 {Eddig nincs találat} one {Az első # szoba látható} other {Az első # szoba látható}}",
+    "loadFailed": "Nem sikerült betölteni a szobákat."
+  },
+  "room": {
+    "access": {
+      "public": "Bárki csatlakozhat",
+      "invite": "Csak meghívással",
+      "knock": "Kérni lehet a csatlakozást",
+      "restricted": "Bizonyos szobák vagy terek tagjai csatlakozhatnak",
+      "knock_restricted": "Bizonyos szobák vagy terek tagjai csatlakozhatnak, mások kérhetik"
+    },
+    "encrypted": "Titkosított",
+    "notEncrypted": "Nem titkosított",
+    "createdBy": "Létrehozta: {creator}",
+    "members": "Tagok",
+    "localMembers": "{count, number} innen: {server}",
+    "memberCount": "{count, number}",
+    "memberServer": "Innen: {server}",
+    "membersFailed": "Nem sikerült betölteni a tagokat.",
+    "details": "Szoba részletei",
+    "detail": {
+      "id": "Szobaazonosító",
+      "creator": "Létrehozta",
+      "version": "Szobaverzió",
+      "access": "Hozzáférés",
+      "encryption": "Titkosítás"
+    },
+    "unknown": "Ismeretlen",
+    "blocked": "Letiltva",
+    "blockedHint": "Innen senki sem csatlakozhat: {server}",
+    "blockFailed": "Nem sikerült módosítani a letiltást.",
+    "delete": {
+      "room": "Szoba törlése",
+      "block": "Letiltás, hogy ne lehessen újra csatlakozni",
+      "confirm": {
+        "name": "A megerősítéshez írd be ezt: „{name}”, vagy a szoba azonosítóját.",
+        "id": "A megerősítéshez írd be ezt: „{name}”."
+      },
+      "mismatch": {
+        "name": "Nem egyezik a szoba nevével.",
+        "id": "Nem egyezik a szoba azonosítójával."
+      },
+      "cancel": "Mégse",
+      "running": "Törlés…",
+      "done": "A szoba törölve",
+      "notRemoved": "{count, plural, one {# tagot} other {# tagot}} nem sikerült eltávolítani.",
+      "blockInDoubt": "A szoba törlése már folyamatban volt, ezért lehet, hogy az újbóli csatlakozás letiltására vonatkozó választásod nem érvényesült.",
+      "failed": "Nem sikerült törölni a szobát.",
+      "unknown": "A kiszolgáló már nem ad hírt erről a törlésről.",
+      "uncertain": "Nem biztos, hogy a törlés elindult, mert a kiszolgálód nem adott egyértelmű választ. Néhány perc múlva nyisd meg újra ezt a szobát, és nézd meg."
+    },
+    "busy": "Folyamatban…",
+    "loading": "Szoba betöltése…",
+    "loadFailed": "Nem sikerült betölteni a szobát.",
+    "notFound": "Ez a szoba nincs a kiszolgálón.",
+    "tryAgain": "Próbáld újra"
+  }
+}

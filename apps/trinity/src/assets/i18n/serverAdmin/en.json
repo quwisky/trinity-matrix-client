@@ -1,0 +1,264 @@
+{
+  "title": "Server admin",
+  "changeAccount": "Change account",
+  "back": "Back",
+  "backTo": "Back to {section}",
+  "backToSettings": "Back to server settings",
+  "sections": {
+    "reports": "Reports",
+    "users": "Users",
+    "rooms": "Rooms"
+  },
+  "state": {
+    "checking": "Checking…",
+    "not-admin": "Not an admin on this server",
+    "separate-sign-in": "Admin access needs a separate sign-in that Trinity doesn't support yet",
+    "unavailable": "This server's admin interface isn't available from here",
+    "unreachable": "Couldn't check"
+  },
+  "reloadFailed": "The change was made, but this page couldn't be refreshed.",
+  "failureAbout": "About {subject}: {failure}",
+  "question": {
+    "userId": "Their user ID: {userId}",
+    "suspend": {
+      "title": "Suspend {name}?",
+      "message": "They can read messages but not send any.",
+      "confirm": "Suspend"
+    },
+    "liftSuspension": {
+      "title": "Lift the suspension of {name}?",
+      "message": "They can send messages again.",
+      "confirm": "Lift suspension"
+    },
+    "lock": {
+      "title": "Lock {name}?",
+      "message": "They can't use the account at all until you unlock it.",
+      "confirm": "Lock"
+    },
+    "unlock": {
+      "title": "Unlock {name}?",
+      "message": "They can use the account again.",
+      "confirm": "Unlock"
+    },
+    "signOutDevice": {
+      "title": "Sign {name} out of {device}?",
+      "message": "They may lose encrypted history if they don't have a key backup.",
+      "confirm": "Sign out"
+    },
+    "signOutDevices": {
+      "title": "Sign {name} out of all devices?",
+      "message": "They may lose encrypted history if they don't have a key backup.",
+      "confirm": "Sign out"
+    },
+    "resetPassword": {
+      "title": "Reset the password of {name}?",
+      "message": "They need the new password to sign in, so pass it on to them.",
+      "confirm": "Reset password"
+    },
+    "deactivate": {
+      "title": "Deactivate {name}?",
+      "message": "This signs them out, removes them from all rooms, and can't be undone in Trinity. To go on, type their user ID: {userId}",
+      "confirm": "Deactivate"
+    },
+    "roomId": "The room's ID: {roomId}",
+    "blockRoom": {
+      "title": "Block {name}?",
+      "message": "Nobody on {server} can join this room until you unblock it. People who are already in it stay in it.",
+      "confirm": "Block"
+    },
+    "unblockRoom": {
+      "title": "Unblock {name}?",
+      "message": "People on {server} can join this room again.",
+      "confirm": "Unblock"
+    },
+    "deleteRoom": {
+      "title": "Delete “{name}” from {server}?",
+      "message": "This {count, plural, =0 {deletes the server's copy of the room} one {removes # person on {server} from the room and deletes the server's copy} other {removes # people on {server} from the room and deletes the server's copy}}. People on other servers keep theirs. Reports about the room's messages will no longer appear. This can't be undone.",
+      "confirm": "Delete room"
+    }
+  },
+  "warning": {
+    "admin": "This person is a server admin.",
+    "bridge": "A bridge manages this account."
+  },
+  "suspension": {
+    "label": "Suspended",
+    "hint": "Can read messages but not send any",
+    "failed": "Couldn't change the suspension."
+  },
+  "list": {
+    "loadMore": "Load more",
+    "tryAgain": "Try again",
+    "nothingYet": "Nothing found so far",
+    "loading": {
+      "reports": "Loading reports…",
+      "users": "Loading users…",
+      "rooms": "Loading rooms…",
+      "members": "Loading members…"
+    },
+    "empty": {
+      "reports": "No reports",
+      "users": "No users found",
+      "rooms": "No rooms found",
+      "members": "No members"
+    },
+    "unsupported": {
+      "reports": "This server doesn't offer reports.",
+      "users": "This server doesn't offer a list of users.",
+      "rooms": "This server doesn't offer a list of rooms.",
+      "members": "This server doesn't offer a list of members."
+    }
+  },
+  "reports": {
+    "kinds": "Kinds of report",
+    "kind": {
+      "message": "Messages",
+      "person": "People"
+    },
+    "inRoom": "in {room}",
+    "unknownSender": "Unknown sender",
+    "reason": "“{reason}”",
+    "noReason": "No reason given",
+    "reportedBy": "Reported by {reporter}",
+    "loadFailed": "Couldn't load the reports.",
+    "roomsNotListed": "Your server doesn't list reports about rooms."
+  },
+  "report": {
+    "said": "{reporter} said “{reason}”",
+    "gaveNoReason": "{reporter} gave no reason",
+    "content": {
+      "media": "Photo or file: {name}",
+      "formatted": "How most apps show it",
+      "laterEdit": "If this message was edited, the change isn't shown here.",
+      "encrypted": "This message is encrypted. It can only be read from inside the room.",
+      "gone": "This message is no longer on the server.",
+      "other": "This can't be shown here. Its type is {type}."
+    },
+    "openMessage": "Open message",
+    "openFailed": "Couldn't open the message.",
+    "viewUser": "View user",
+    "viewRoom": "View room",
+    "otherServer": "This person belongs to {server}.",
+    "dismiss": "Dismiss report",
+    "dismissing": {
+      "title": "Dismiss this report?",
+      "message": "This deletes the report from the server for every admin. The person and what they wrote stay as they are.",
+      "confirm": "Dismiss"
+    },
+    "dismissFailed": "Couldn't dismiss the report.",
+    "gone": "This report is no longer available.",
+    "busy": "Working…",
+    "loading": "Loading report…",
+    "loadFailed": "Couldn't load the report.",
+    "loadUserFailed": "Couldn't load this person's account.",
+    "tryAgain": "Try again"
+  },
+  "users": {
+    "search": "Search by name or ID",
+    "showDeactivated": "Show deactivated users",
+    "results": "Users",
+    "admin": "Admin",
+    "locked": "Locked",
+    "deactivated": "Deactivated",
+    "found": "{count, plural, =0 {No users found} one {# user found} other {# users found}}",
+    "shownFirst": "Showing the first {count, plural, one {# user} other {# users}}",
+    "loadFailed": "Couldn't load the users."
+  },
+  "user": {
+    "joined": "Joined {date}",
+    "lastSeen": "Last seen {time}",
+    "bridge": "Bridge",
+    "ownAccount": "Manage your own account in Settings.",
+    "locked": "Locked",
+    "lockedHint": "Can't use the account at all",
+    "lockFailed": "Couldn't change the lock.",
+    "devices": "Devices",
+    "noDevices": "No devices",
+    "devicesFailed": "Couldn't load the devices.",
+    "signOutAll": "Sign out all devices",
+    "signOutFailed": "Couldn't sign them out.",
+    "account": "Account",
+    "resetPassword": "Reset password",
+    "reset": {
+      "newPassword": "New password",
+      "required": "Enter a new password.",
+      "signOutDevices": "Sign out all their devices",
+      "cancel": "Cancel"
+    },
+    "resetDone": "The password was reset.",
+    "resetFailed": "Couldn't reset the password.",
+    "passwordRefused": "Your server refused that password. Try a longer one.",
+    "deactivateAccount": "Deactivate account",
+    "userId": "User ID",
+    "deactivateMismatch": "That didn't match. Nothing was changed.",
+    "deactivateFailed": "Couldn't deactivate the account.",
+    "busy": "Working…",
+    "loading": "Loading user…",
+    "loadFailed": "Couldn't load the user.",
+    "notFound": "This user isn't on the server.",
+    "tryAgain": "Try again"
+  },
+  "rooms": {
+    "search": "Search by name, address or ID",
+    "results": "Rooms",
+    "encrypted": "Encrypted",
+    "members": "{count, plural, one {# member} other {# members}}",
+    "found": "{count, plural, =0 {No rooms found} one {# room found} other {# rooms found}}",
+    "shownFirst": "{count, plural, =0 {Nothing found so far} one {Showing the first # room} other {Showing the first # rooms}}",
+    "loadFailed": "Couldn't load the rooms."
+  },
+  "room": {
+    "access": {
+      "public": "Anyone can join",
+      "invite": "Invite only",
+      "knock": "People can ask to join",
+      "restricted": "Members of certain rooms or spaces can join",
+      "knock_restricted": "Members of certain rooms or spaces can join, others can ask"
+    },
+    "encrypted": "Encrypted",
+    "notEncrypted": "Not encrypted",
+    "createdBy": "Created by {creator}",
+    "members": "Members",
+    "localMembers": "{count, number} on {server}",
+    "memberCount": "{count, number}",
+    "memberServer": "From {server}",
+    "membersFailed": "Couldn't load the members.",
+    "details": "Room details",
+    "detail": {
+      "id": "Room ID",
+      "creator": "Created by",
+      "version": "Room version",
+      "access": "Access",
+      "encryption": "Encryption"
+    },
+    "unknown": "Unknown",
+    "blocked": "Blocked",
+    "blockedHint": "Nobody on {server} can join",
+    "blockFailed": "Couldn't change the block.",
+    "delete": {
+      "room": "Delete room",
+      "block": "Block it from being joined again",
+      "confirm": {
+        "name": "Type “{name}” or the room's ID to confirm.",
+        "id": "Type “{name}” to confirm."
+      },
+      "mismatch": {
+        "name": "That doesn't match the room's name.",
+        "id": "That doesn't match the room's ID."
+      },
+      "cancel": "Cancel",
+      "running": "Deleting…",
+      "done": "Room deleted",
+      "notRemoved": "{count, plural, one {# member} other {# members}} could not be removed.",
+      "blockInDoubt": "A deletion of this room was already running, so your choice to block it from being joined again may not have been applied.",
+      "failed": "Couldn't delete the room.",
+      "unknown": "The server is no longer reporting on this deletion.",
+      "uncertain": "It isn't certain whether the deletion started, because your server didn't answer clearly. Open this room again in a few minutes to check."
+    },
+    "busy": "Working…",
+    "loading": "Loading room…",
+    "loadFailed": "Couldn't load the room.",
+    "notFound": "This room isn't on the server.",
+    "tryAgain": "Try again"
+  }
+}

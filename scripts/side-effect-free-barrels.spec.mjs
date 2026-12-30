@@ -83,6 +83,7 @@ describe('side-effect-free barrels', () => {
         'libs/data-access/notifications',
         'libs/data-access/room-administration',
         'libs/data-access/room-library',
+        'libs/data-access/server-admin',
         'libs/util/matrix',
       ]),
     );

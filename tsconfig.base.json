@@ -75,6 +75,9 @@
       "@trinity/feature/crypto": ["./libs/feature/crypto/src/index.ts"],
       "@trinity/feature/whats-new": ["./libs/feature/whats-new/src/index.ts"],
       "@trinity/feature/rooms": ["./libs/feature/rooms/src/index.ts"],
+      "@trinity/feature/server-admin": [
+        "./libs/feature/server-admin/src/index.ts"
+      ],
       "@trinity/feature/settings": ["./libs/feature/settings/src/index.ts"],
       "@trinity/helm/button": ["./libs/spartan/button/src/index.ts"],
       "@trinity/helm/utils": ["./libs/spartan/utils/src/index.ts"],
@@ -114,6 +117,9 @@
       "@trinity/runtime/host": ["./libs/runtime/host/src/index.ts"],
       "@trinity/data-access/room-administration": [
         "./libs/data-access/room-administration/src/index.ts"
+      ],
+      "@trinity/data-access/server-admin": [
+        "./libs/data-access/server-admin/src/index.ts"
       ],
       "@trinity/application/search": ["./libs/application/search/src/index.ts"],
       "@trinity/components/foundations": [

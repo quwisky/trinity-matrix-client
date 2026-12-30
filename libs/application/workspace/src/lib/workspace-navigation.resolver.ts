@@ -101,8 +101,9 @@ export function resolveWorkspaceNavigation(
           // Choosing the open Room again keeps its panel, so it stays a no-op. The wide
           // layout's roster is a column the person keeps open, so it follows them to the
           // Account's next Room; on a phone it is a page over the Room, and the Room opened
-          // is what they asked to see.
+          // is what they asked to see. So is the message a Room is opened at.
           panel:
+            !(history.compact && intent.eventId) &&
             current.accountId === intent.accountId &&
             (current.roomId === intent.roomId ||
               (!history.compact && current.panel?.kind === 'members'))

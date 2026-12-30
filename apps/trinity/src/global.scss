@@ -166,12 +166,19 @@
 @layer overrides {
   /* Disabled interaction is a semantic invariant, not a component default. A public
    * locked-selection row is the exception: its checked value is guaranteed, not excluded. The
-   * select trigger draws the text field's dashed disabled look at full opacity instead. */
+   * select trigger draws the text field's dashed disabled look at full opacity instead. A
+   * checkbox, radio or switch lays its invisible native input over the control it draws next to
+   * it, so there the drawn one fades. */
   button:disabled:not(
       [data-trn-selection-locked],
       [data-slot='select-trigger']
     ),
-  [aria-disabled='true']:not([data-trn-selection-locked]) {
+  [aria-disabled='true']:not(
+    [data-trn-selection-locked],
+    [type='checkbox'],
+    [type='radio']
+  ),
+  :is([type='checkbox'], [type='radio'])[aria-disabled='true'] + * {
     opacity: var(--trinity-disabled-opacity);
   }
 

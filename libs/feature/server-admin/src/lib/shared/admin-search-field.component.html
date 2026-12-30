@@ -1,0 +1,21 @@
+<trn-icon
+  name="search"
+  size="sm"
+  variant="muted"
+  class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2"
+/>
+<input
+  trnInput
+  type="search"
+  class="w-full ps-8"
+  [placeholder]="label()"
+  [attr.aria-label]="label()"
+  autocomplete="off"
+  autocapitalize="off"
+  autocorrect="off"
+  spellcheck="false"
+  [value]="value()"
+  (input)="value.set($any($event.target).value)"
+  [attr.data-testid]="testId()"
+/>
+<ng-content />

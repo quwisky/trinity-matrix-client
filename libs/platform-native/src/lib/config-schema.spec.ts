@@ -72,6 +72,7 @@ describe('config key ledger', () => {
       'trinity.flags.defer-media-while-scrolling',
       'trinity.flags.fling-placeholders',
       'trinity.flags.rich-text-composer',
+      'trinity.flags.server-admin',
       'trinity.flags.sliding-sync',
       'trinity.format.date',
       'trinity.format.time',

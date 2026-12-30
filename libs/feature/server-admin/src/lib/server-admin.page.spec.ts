@@ -1,0 +1,576 @@
+import { Component, computed, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
+import { TrnSurfaceService } from '@trinity/components/overlay';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
+import { AccountIdentitiesService } from '@trinity/data-access/identity';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import {
+  ServerAdminAccessService,
+  ServerAdminReportsService,
+  ServerAdminUsersService,
+  type AdminUserSummary,
+  type MessageReport,
+  type ServerAdminAccess,
+} from '@trinity/data-access/server-admin';
+import { FeatureFlagsService } from '@trinity/platform-native';
+import {
+  provideI18nTesting,
+  sourceMessage,
+} from '@trinity/runtime/i18n-testing';
+import { fireEvent, screen, waitFor, within } from '@trinity/testing';
+import { encodeRoomSegment } from '@trinity/util/matrix';
+import { MockProvider } from 'ng-mocks';
+import { EMPTY, of } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ServerAdminNavigation } from './server-admin-navigation';
+import { ServerAdminPage } from './server-admin.page';
+import { serverAdminRoutes } from './server-admin.routes';
+
+@Component({ template: '' })
+class BlankComponent {}
+
+/** Settings, open over the area. */
+@Component({ template: '<button data-testid="in-dialog">Try again</button>' })
+class DialogComponent {}
+
+const ALICE = '@alice:one.example';
+const BOB = '@bob:two.example';
+
+const report = (id: number): MessageReport => ({
+  id,
+  receivedAt: 0,
+  roomId: '!room:one.example',
+  eventId: `$${id}`,
+  roomName: 'Lounge',
+  senderId: '@deals:one.example',
+  reporterId: '@sam:one.example',
+  reason: null,
+});
+
+const user = (name: string): AdminUserSummary => ({
+  userId: `@${name}:one.example`,
+  displayName: name,
+  avatarMxc: null,
+  admin: false,
+  locked: false,
+  deactivated: false,
+});
+
+const originalWidth = window.innerWidth;
+
+async function openArea(
+  options: {
+    readonly answers?: Readonly<Record<string, ServerAdminAccess>>;
+    readonly accountIds?: readonly string[];
+    readonly wide?: boolean;
+    readonly path?: string;
+  } = {},
+) {
+  window.innerWidth = (options.wide ?? true) ? 1280 : 390;
+  const accountIds = signal(options.accountIds ?? [ALICE]);
+  const answers = signal(options.answers ?? { [ALICE]: 'admin' as const });
+  const serverAdmin = signal(true);
+  const loadAll = vi.fn(() => of(undefined));
+  const openSurface = vi.fn(() => EMPTY);
+  const messageReports = vi.fn(() =>
+    of({ items: [report(13), report(12)], next: null }),
+  );
+  const users = vi.fn((..._query: unknown[]) =>
+    of({ items: [user('ines'), user('sam')], next: null }),
+  );
+  TestBed.configureTestingModule({
+    providers: [
+      provideI18nTesting(['common', 'serverAdmin']),
+      provideRouter([
+        { path: 'rooms', component: BlankComponent },
+        {
+          path: 'admin',
+          // Blank item pages, in place of the real ones.
+          children: serverAdminRoutes.map((route) => ({
+            ...route,
+            children: [
+              { path: 'reports/:kind/:id', component: BlankComponent },
+              { path: 'users/:user', component: BlankComponent },
+              { path: 'rooms/:room', component: BlankComponent },
+              ...(route.children ?? []),
+            ],
+          })),
+        },
+      ]),
+      MockProvider(MatrixClientService, {
+        accountIds,
+        activeUserId: signal(ALICE),
+        restarting: signal<ReadonlySet<string>>(new Set()),
+      }),
+      MockProvider(AccountRuntimeService, {
+        restoringAccountIds: signal<ReadonlySet<string>>(new Set()),
+      }),
+      MockProvider(AccountIdentitiesService, {
+        identityOf: (userId: string) => ({
+          userId,
+          displayName: userId,
+          avatarMxc: null,
+        }),
+      }),
+      MockProvider(ServerAdminAccessService, {
+        access: computed<ReadonlyMap<string, ServerAdminAccess>>(
+          () => new Map(Object.entries(answers())),
+        ),
+        loadAll,
+      }),
+      MockProvider(ServerAdminReportsService, {
+        messageReports,
+        personReports: () => of({ items: [], next: null }),
+      }),
+      MockProvider(ServerAdminUsersService, { users }),
+      MockProvider(FeatureFlagsService, { serverAdmin }),
+      MockProvider(WorkspaceApplicationSurfaceService, { open: openSurface }),
+    ],
+  });
+  const harness = await RouterTestingHarness.create('/rooms');
+  // Focus moves only inside the document.
+  document.body.append(harness.fixture.nativeElement as HTMLElement);
+  const router = TestBed.inject(Router);
+  router.setUpLocationChangeListener();
+  const account = encodeURIComponent(ALICE);
+  await router.navigateByUrl(`${options.path ?? '/admin'}?account=${account}`);
+  await harness.fixture.whenStable();
+  return {
+    router,
+    accountIds,
+    answers,
+    serverAdmin,
+    loadAll,
+    openSurface,
+    messageReports,
+    users,
+    nav: harness.routeDebugElement!.injector.get(ServerAdminNavigation),
+    page: harness.routeDebugElement!.componentInstance as ServerAdminPage,
+    outlet: () =>
+      harness.routeNativeElement?.querySelector('router-outlet') ?? null,
+    settle: async () => {
+      // The router starts a history step in a task of its own.
+      await new Promise((resolve) => setTimeout(resolve));
+      await harness.fixture.whenStable();
+    },
+  };
+}
+
+const heading = () => screen.getByRole('heading', { level: 1 });
+
+describe('ServerAdminPage', () => {
+  afterEach(() => {
+    window.innerWidth = originalWidth;
+  });
+
+  it('shows the directory and the open section to an admin', async () => {
+    const area = await openArea();
+
+    expect(area.loadAll).toHaveBeenCalledOnce();
+    expect(area.outlet()).not.toBeNull();
+    expect(screen.getByTestId('server-admin-tab-reports')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(heading()).toHaveTextContent('Reports');
+    expect(screen.queryByTestId('server-admin-message')).toBeNull();
+  });
+
+  it('checks an account that signs in while the area is open', async () => {
+    const area = await openArea();
+
+    area.accountIds.set([ALICE, BOB]);
+    await area.settle();
+
+    expect(area.loadAll).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['not-admin', 'notAdmin'],
+    ['separate-sign-in', 'separateSignIn'],
+    ['unavailable', 'unavailable'],
+    ['unreachable', 'unreachable'],
+  ] as const)(
+    'says what %s means, as Settings does, with a way back there',
+    async (answer, settingsKey) => {
+      const area = await openArea({ answers: { [ALICE]: answer } });
+
+      expect(screen.getByTestId('server-admin-message')).toHaveTextContent(
+        sourceMessage('settings', `server.admin.${settingsKey}`)!,
+      );
+      expect(area.outlet()).toBeNull();
+      expect(screen.queryByTestId('server-admin-tab-reports')).toBeNull();
+
+      screen.getByRole('button', { name: 'Back to server settings' }).click();
+      expect(area.openSurface).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'settings', section: 'server' },
+      });
+    },
+  );
+
+  it('shows the message on a phone too, in place of the directory', async () => {
+    await openArea({ answers: { [ALICE]: 'not-admin' }, wide: false });
+
+    expect(screen.getByTestId('server-admin-message')).toBeVisible();
+    expect(screen.getByTestId('server-admin-detail')).not.toHaveClass(
+      'settings-pane--hidden',
+    );
+  });
+
+  it('only says that it is checking until the answer is there', async () => {
+    const area = await openArea({ answers: {} });
+
+    expect(screen.getByTestId('server-admin-message')).toHaveTextContent(
+      'Checking…',
+    );
+    expect(area.outlet()).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Back to server settings' }),
+    ).toBeNull();
+  });
+
+  it('takes the pages away once the account is no longer an admin', async () => {
+    const area = await openArea();
+
+    area.answers.set({ [ALICE]: 'not-admin' });
+    await area.settle();
+
+    expect(area.outlet()).toBeNull();
+    expect(screen.getByTestId('server-admin-message')).toHaveTextContent(
+      'Not an admin on this server',
+    );
+    expect(heading()).toHaveFocus();
+  });
+
+  it('leaves for the rooms when server administration is turned off', async () => {
+    const area = await openArea();
+
+    area.serverAdmin.set(false);
+    await area.settle();
+
+    expect(area.router.url).toBe('/rooms');
+  });
+
+  describe('the account', () => {
+    it('is plain text while there is no other to change to', async () => {
+      await openArea({
+        accountIds: [ALICE, BOB],
+        answers: { [ALICE]: 'admin', [BOB]: 'not-admin' },
+      });
+
+      expect(screen.getByTestId('server-admin-account')).toHaveTextContent(
+        /one\.example\s*@alice:one\.example/,
+      );
+      expect(screen.queryByTestId('server-admin-account-picker')).toBeNull();
+    });
+
+    it('is picked among the accounts that are admins', async () => {
+      const area = await openArea({
+        accountIds: [ALICE, BOB, '@carol:three.example'],
+        answers: {
+          [ALICE]: 'admin',
+          [BOB]: 'admin',
+          '@carol:three.example': 'not-admin',
+        },
+      });
+
+      screen
+        .getByRole('button', { name: /Change account.*one\.example/ })
+        .click();
+      await area.settle();
+      const choices = within(screen.getByRole('menu')).getAllByRole(
+        'menuitemradio',
+      );
+      expect(choices.map((choice) => choice.textContent)).toEqual([
+        expect.stringContaining(ALICE),
+        expect.stringContaining(BOB),
+      ]);
+      expect(choices[0]).toHaveAttribute('aria-checked', 'true');
+
+      choices[1].click();
+      expect(area.openSurface).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'server-admin', section: 'reports', accountId: BOB },
+      });
+    });
+
+    it('can still be changed to an admin when this one is not', async () => {
+      await openArea({
+        accountIds: [ALICE, BOB],
+        answers: { [ALICE]: 'not-admin', [BOB]: 'admin' },
+      });
+
+      expect(
+        screen.getByTestId('server-admin-account-picker'),
+      ).toHaveTextContent(ALICE);
+    });
+
+    it('can be changed on a phone too when this one is not an admin', async () => {
+      const area = await openArea({
+        accountIds: [ALICE, BOB],
+        answers: { [ALICE]: 'not-admin', [BOB]: 'admin' },
+        wide: false,
+      });
+      expect(
+        screen.getByRole('button', { name: 'Back to server settings' }),
+      ).toBeVisible();
+      const picker = screen.getByTestId('server-admin-account-picker');
+      expect(screen.getByTestId('server-admin-detail')).toContainElement(
+        picker,
+      );
+
+      picker.click();
+      await area.settle();
+      screen.getByRole('menuitemradio', { name: new RegExp(BOB) }).click();
+      expect(area.openSurface).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'server-admin', section: null, accountId: BOB },
+      });
+    });
+
+    it('leaves focus on the heading once a phone shows the directory again', async () => {
+      const area = await openArea({
+        answers: { [ALICE]: 'not-admin' },
+        wide: false,
+      });
+
+      area.answers.set({ [ALICE]: 'admin' });
+      await area.settle();
+
+      expect(screen.queryByTestId('server-admin-message')).toBeNull();
+      expect(heading()).toHaveTextContent('Server admin');
+      expect(heading()).toHaveFocus();
+    });
+
+    it('is only named on a phone when there is no other to change to', async () => {
+      await openArea({ answers: { [ALICE]: 'not-admin' }, wide: false });
+
+      expect(screen.getByTestId('server-admin-context')).toHaveTextContent(
+        'one.example · @alice',
+      );
+      expect(screen.queryByTestId('server-admin-account-picker')).toBeNull();
+    });
+
+    it('is named above a section on a phone', async () => {
+      await openArea({ wide: false, path: '/admin/reports' });
+
+      expect(screen.getByTestId('server-admin-context')).toHaveTextContent(
+        'one.example · @alice',
+      );
+    });
+  });
+
+  describe('the heading', () => {
+    it('names the open item, and takes focus when it changes', async () => {
+      const area = await openArea();
+      expect(heading()).toHaveFocus();
+      heading().blur();
+
+      area.nav.itemTitle.set('Crypto Deals');
+      await area.settle();
+
+      expect(heading()).toHaveTextContent('Crypto Deals');
+      expect(heading()).toHaveFocus();
+    });
+
+    it("shows the open item's picture and ID beside its name", async () => {
+      const area = await openArea({ path: '/admin/reports/message/12' });
+      expect(screen.queryByTestId('server-admin-item-id')).toBeNull();
+
+      area.nav.itemTitle.set('Crypto Deals');
+      area.nav.itemIdentity.set({ id: '@deals:one.example', avatarMxc: null });
+      await area.settle();
+      expect(screen.getByTestId('server-admin-item-avatar')).toBeVisible();
+      expect(screen.getByTestId('server-admin-item-id')).toHaveTextContent(
+        '@deals:one.example',
+      );
+      expect(screen.queryByTestId('server-admin-item-badges')).toBeNull();
+
+      area.nav.itemIdentity.set({
+        id: '@deals:one.example',
+        avatarMxc: null,
+        badges: [{ text: 'Suspended', variant: 'warning' }],
+      });
+      await area.settle();
+      const badges = screen.getByTestId('server-admin-item-badges');
+      expect(badges).toHaveTextContent('Suspended');
+      expect(heading()).toHaveAccessibleName('Crypto Deals');
+      // The picture and badges sit in the heading, not in the page below it.
+      expect(heading().nextElementSibling).toBe(badges);
+      expect(
+        screen.getByTestId('server-admin-item-avatar').nextElementSibling,
+      ).toContainElement(heading());
+
+      // Without a name the ID is the heading, and is not said twice.
+      area.nav.itemTitle.set('@deals:one.example');
+      await area.settle();
+      expect(screen.getByTestId('server-admin-item-avatar')).toBeVisible();
+      expect(screen.queryByTestId('server-admin-item-id')).toBeNull();
+
+      screen.getByTestId('server-admin-back').click();
+      await area.settle();
+      expect(screen.queryByTestId('server-admin-item-avatar')).toBeNull();
+    });
+
+    it('shows a room in its shape, with its address in place of its ID', async () => {
+      const area = await openArea({ path: '/admin/reports/message/12' });
+
+      area.nav.itemTitle.set('Lounge');
+      area.nav.itemIdentity.set({
+        id: '!lounge:one.example',
+        detail: '#lounge:one.example',
+        shape: 'place',
+        avatarMxc: null,
+      });
+      await area.settle();
+
+      expect(screen.getByTestId('server-admin-item-avatar')).toHaveAttribute(
+        'data-shape',
+        'place',
+      );
+      expect(screen.getByTestId('server-admin-item-id')).toHaveTextContent(
+        /^#lounge:one\.example$/,
+      );
+    });
+
+    it('waits for an open dialog to close before it takes focus', async () => {
+      const area = await openArea({ answers: { [ALICE]: 'unreachable' } });
+      screen.getByTestId('server-admin-back-to-settings').focus();
+      const dialog = TestBed.inject(TrnSurfaceService).open(DialogComponent);
+      await area.settle();
+      screen.getByTestId('in-dialog').focus();
+
+      area.answers.set({ [ALICE]: 'admin' });
+      await area.settle();
+      expect(area.outlet()).not.toBeNull();
+      expect(screen.getByTestId('in-dialog')).toHaveFocus();
+
+      // The button that opened the dialog is gone, so focus can't return to it.
+      dialog.close();
+      await area.settle();
+      expect(heading()).toHaveTextContent('Reports');
+      expect(heading()).toHaveFocus();
+    });
+
+    it('leaves focus to the opener of a dialog that changed nothing', async () => {
+      const area = await openArea({ answers: { [ALICE]: 'unreachable' } });
+      const opener = screen.getByTestId('server-admin-back-to-settings');
+      opener.focus();
+      const dialog = TestBed.inject(TrnSurfaceService).open(DialogComponent);
+      await area.settle();
+
+      dialog.close();
+      await area.settle();
+
+      expect(opener).toHaveFocus();
+    });
+  });
+
+  describe('a list, on return from an item', () => {
+    const rows = () => screen.getAllByTestId('server-admin-report');
+
+    it.each([
+      ['whose name was shown', 'Crypto Deals'],
+      ['whose name never loaded', null],
+    ])(
+      'keeps its rows and focuses the one that was opened, %s',
+      async (_case, title) => {
+        const area = await openArea();
+        rows()[1].click();
+        await area.settle();
+        expect(area.nav.path()).toBe('reports/message/12');
+        area.nav.itemTitle.set(title);
+        await area.settle();
+
+        screen.getByTestId('server-admin-back').click();
+        await area.settle();
+
+        expect(rows()).toHaveLength(2);
+        expect(area.messageReports).toHaveBeenCalledOnce();
+        expect(rows()[1]).toHaveFocus();
+        // The app moves focus once more, to what the page marks.
+        expect(rows()[1]).toHaveAttribute('data-route-focus');
+        expect(rows()[0]).not.toHaveAttribute('data-route-focus');
+      },
+    );
+
+    it('keeps the search, the filter and the users found', async () => {
+      const area = await openArea({ path: '/admin/users' });
+      expect(area.messageReports).not.toHaveBeenCalled();
+      const found = () => screen.getAllByTestId('server-admin-user');
+      const field = () => screen.getByRole('searchbox');
+      const filter = () => screen.getByTestId('server-admin-users-deactivated');
+      filter().click();
+      fireEvent.input(field(), { target: { value: 'example' } });
+      await waitFor(() =>
+        expect(area.users).toHaveBeenLastCalledWith(
+          ALICE,
+          expect.objectContaining({ search: 'example', deactivated: true }),
+        ),
+      );
+      await area.settle();
+      area.users.mockClear();
+
+      found()[1].click();
+      await area.settle();
+      expect(area.nav.path()).toBe(
+        `users/${encodeRoomSegment('@sam:one.example')}`,
+      );
+      screen.getByRole('button', { name: 'Back to Users' }).click();
+      await area.settle();
+
+      expect(field()).toHaveValue('example');
+      expect(filter()).toHaveAttribute('aria-pressed', 'true');
+      expect(found()[1]).toHaveFocus();
+      expect(area.users).not.toHaveBeenCalled();
+    });
+
+    it('leaves focus to the heading when the row is not there', async () => {
+      const area = await openArea({ path: '/admin/reports/message/99' });
+
+      screen.getByTestId('server-admin-back').click();
+      await area.settle();
+
+      expect(heading()).toHaveFocus();
+    });
+  });
+
+  it('leads back from an open item to its section beside the directory', async () => {
+    const area = await openArea({ path: '/admin/reports/message/1' });
+
+    screen.getByRole('button', { name: 'Back to Reports' }).click();
+    await area.settle();
+
+    expect(area.nav.itemOpen()).toBe(false);
+    expect(screen.queryByTestId('server-admin-back')).toBeNull();
+  });
+
+  it('names no list on Back when it leads to another item', async () => {
+    const area = await openArea({ path: '/admin/reports/message/12' });
+    area.nav.openItem('users', encodeRoomSegment('@sam:one.example'));
+    await area.settle();
+
+    screen.getByRole('button', { name: 'Back' }).click();
+    await area.settle();
+
+    expect(area.nav.path()).toBe('reports/message/12');
+    expect(
+      screen.getByRole('button', { name: 'Back to Reports' }),
+    ).toBeVisible();
+  });
+
+  it('opens a section from the directory on a phone and steps back to it', async () => {
+    const area = await openArea({ wide: false });
+    expect(heading()).toHaveTextContent('Server admin');
+
+    screen.getByTestId('server-admin-tab-reports').click();
+    await area.settle();
+    expect(area.nav.section()).toBe('reports');
+    expect(heading()).toHaveTextContent('Reports');
+
+    screen.getByTestId('server-admin-mobile-back').click();
+    await area.settle();
+    expect(area.nav.section()).toBeNull();
+  });
+});

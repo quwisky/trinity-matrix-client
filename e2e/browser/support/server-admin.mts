@@ -1,0 +1,220 @@
+import {
+  expect,
+  testResourceId,
+  type APIRequestContext,
+  type Page,
+} from '../../fixtures.mts';
+import {
+  apiLogin,
+  registerUser,
+  type AccountSession,
+  type ApiUser,
+} from '../../support/account.mts';
+import {
+  homeserverSession,
+  login,
+  seedPreference,
+  type HomeserverSession,
+} from '../../support/app.mts';
+import { openSettingsSection } from '../../support/journeys/navigation.mts';
+import { sendWithRetry } from './cs-api.mts';
+import { freshAccount } from './encryption-journey.mts';
+import { createRoom, membership } from './space-journey.mts';
+
+/** Turn on Settings › Server › Server administration; the Server section must be open. */
+export async function turnOnServerAdmin(page: Page): Promise<void> {
+  const toggle = page.getByTestId('server-admin-switch').getByRole('switch');
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+}
+
+/** Have the switch on from the app's first start. */
+export const seedServerAdminOn = (page: Page): Promise<void> =>
+  seedPreference(page, 'trinity.flags.server-admin', 'true');
+
+/** Register a throwaway account that is an admin on the running homeserver. */
+export async function registerServerAdmin(
+  request: APIRequestContext,
+  suffix: string,
+): Promise<HomeserverSession> {
+  const user = `server-admin-${suffix}-${testResourceId('run')}`;
+  const pass = `${user}-pass`;
+  await registerUser(request, user, pass, true);
+  return { ...homeserverSession(), user, pass };
+}
+
+/** Sign in to the app with the switch on. */
+export async function signInWithServerAdminOn(
+  page: Page,
+  account: HomeserverSession,
+): Promise<void> {
+  await seedServerAdminOn(page);
+  await login(page, account);
+}
+
+/** From Rooms, open the area for `userId` through its block in Settings › Server. */
+export async function openServerAdmin(
+  page: Page,
+  userId: string,
+): Promise<void> {
+  await openSettingsSection(page, 'server');
+  await page
+    .locator(`[data-testid="server-block"][data-account="${userId}"]`)
+    .getByTestId('server-admin-open')
+    .click();
+  await expect(page.getByTestId('settings-dialog')).toBeHidden();
+}
+
+/** An API session for an account registered here. */
+export function apiSession(
+  request: APIRequestContext,
+  { hs, user, pass }: Pick<HomeserverSession, 'hs' | 'user' | 'pass'>,
+): Promise<ApiUser> {
+  return apiLogin(request, hs!, user!, pass!);
+}
+
+export interface ReportedMessage {
+  readonly sender: AccountSession;
+  /** What the server shows for the sender: a new account is named after its username. */
+  readonly senderName: string;
+  readonly body: string;
+  readonly eventId: string;
+  /** Unique to this report, so it finds the report's row. */
+  readonly reason: string;
+}
+
+/**
+ * A reported message in an unencrypted room that holds only its sender and its reporter.
+ * `formattedBody` is the HTML most apps show in place of its plain text.
+ */
+export async function seedReportedMessage(
+  request: APIRequestContext,
+  label: string,
+  formattedBody?: string,
+): Promise<ReportedMessage> {
+  const hs = homeserverSession().hs!;
+  const senderAccount = await freshAccount(request, hs, `${label}-sender`);
+  const sender = await apiSession(request, senderAccount);
+  const reporter = await apiSession(
+    request,
+    await freshAccount(request, hs, `${label}-reporter`),
+  );
+  const run = testResourceId('run');
+  const body = `${label} message ${run}`;
+  const reason = `${label} reason ${run}`;
+  const roomId = await createRoom(request, hs, sender, `${label} room ${run}`, {
+    invite: [reporter.userId],
+  });
+  await membership(request, hs, reporter, roomId, 'join');
+  const sent = await sendWithRetry('send the message to report', () =>
+    request.put(
+      `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${label}`,
+      {
+        headers: sender.headers,
+        data: {
+          msgtype: 'm.text',
+          body,
+          ...(formattedBody !== undefined && {
+            format: 'org.matrix.custom.html',
+            formatted_body: formattedBody,
+          }),
+        },
+      },
+    ),
+  );
+  const { event_id: eventId } = (await sent.json()) as { event_id: string };
+  await reportMessage(request, reporter, roomId, eventId, reason);
+  return { sender, senderName: senderAccount.user, body, eventId, reason };
+}
+
+/** Report a message to the server's admins; `reporter` must be in the room. */
+export async function reportMessage(
+  request: APIRequestContext,
+  reporter: ApiUser,
+  roomId: string,
+  eventId: string,
+  reason: string,
+): Promise<void> {
+  await sendWithRetry('report a message', () =>
+    request.post(
+      `${homeserverSession().hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/report/${encodeURIComponent(eventId)}`,
+      { headers: reporter.headers, data: { reason } },
+    ),
+  );
+}
+
+async function reportIdOf(
+  request: APIRequestContext,
+  admin: ApiUser,
+  eventId: string,
+): Promise<number> {
+  const reports = await sendWithRetry('list the reports', () =>
+    request.get(
+      `${homeserverSession().hs}/_synapse/admin/v1/event_reports?limit=100`,
+      { headers: admin.headers },
+    ),
+  );
+  const { event_reports: listed } = (await reports.json()) as {
+    event_reports: { id: number; event_id: string }[];
+  };
+  const report = listed.find((candidate) => candidate.event_id === eventId);
+  if (!report) throw new Error('The server does not list the report.');
+  return report.id;
+}
+
+/** The address of a message's report page, as `admin` would be sent it. */
+export async function reportPath(
+  request: APIRequestContext,
+  admin: ApiUser,
+  eventId: string,
+): Promise<string> {
+  return `/admin/reports/message/${await reportIdOf(request, admin, eventId)}`;
+}
+
+/** The type of a reported event as the server stores it, asked as `admin`. */
+export async function reportedEventType(
+  request: APIRequestContext,
+  admin: ApiUser,
+  eventId: string,
+): Promise<string> {
+  const id = await reportIdOf(request, admin, eventId);
+  const report = await sendWithRetry('read a report', () =>
+    request.get(
+      `${homeserverSession().hs}/_synapse/admin/v1/event_reports/${id}`,
+      { headers: admin.headers },
+    ),
+  );
+  return ((await report.json()) as { event_json: { type: string } }).event_json
+    .type;
+}
+
+/** What the server's admin API says about an account. */
+export interface ServerAccount {
+  readonly suspended: boolean;
+  readonly locked: boolean;
+  readonly deactivated: boolean;
+}
+
+/** `userId` as the server holds it, asked as `admin`. */
+export async function serverAccount(
+  request: APIRequestContext,
+  admin: ApiUser,
+  userId: string,
+): Promise<ServerAccount> {
+  const user = await sendWithRetry('read an account', () =>
+    request.get(
+      `${homeserverSession().hs}/_synapse/admin/v2/users/${encodeURIComponent(userId)}`,
+      { headers: admin.headers },
+    ),
+  );
+  return (await user.json()) as ServerAccount;
+}
+
+/** Whether the server holds `userId` as suspended, asked as `admin`. */
+export async function isSuspended(
+  request: APIRequestContext,
+  admin: ApiUser,
+  userId: string,
+): Promise<boolean> {
+  return (await serverAccount(request, admin, userId)).suspended;
+}

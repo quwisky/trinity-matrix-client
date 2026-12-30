@@ -36,7 +36,10 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
         </p>
       }
     </div>
-    <div class="ms-auto max-w-full min-w-0"><ng-content /></div>
+    <!-- A switch is inline and would sit on a text baseline, above the row's middle. -->
+    <div class="ms-auto max-w-full min-w-0 [&:has(>trn-switch)]:flex">
+      <ng-content />
+    </div>
   `,
 })
 export class TrnSettingsRowComponent {

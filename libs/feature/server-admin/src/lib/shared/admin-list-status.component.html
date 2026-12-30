@@ -1,0 +1,78 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin'">
+  @if (!list().items().length) {
+    @let loading = list().loading();
+    @if (loading || unsupported()) {
+      <!-- One element for both, as a screen reader announces a change inside a region it already
+           knows, but not always a region that is new. -->
+      <trn-empty-state
+        role="status"
+        [icon]="loading ? undefined : icon()"
+        [body]="
+          t((loading ? 'list.loading.' : 'list.unsupported.') + section())
+        "
+        [attr.data-testid]="
+          'server-admin-' + section() + (loading ? '-loading' : '-unsupported')
+        "
+      />
+    } @else if (failure(); as message) {
+      <trn-empty-state
+        icon="cloud-off"
+        role="alert"
+        [body]="message"
+        [attr.data-testid]="'server-admin-' + section() + '-failed'"
+      >
+        <button
+          trnEmptyStateActions
+          trnBtn
+          size="sm"
+          [attr.data-testid]="'server-admin-' + section() + '-retry'"
+          (click)="list().hasMore() ? list().loadMore() : list().reload()"
+        >
+          {{ t('list.tryAgain') }}
+        </button>
+      </trn-empty-state>
+    } @else if (list().hasMore()) {
+      <!-- The server has more to look through. -->
+      <trn-empty-state [icon]="icon()" [body]="t('list.nothingYet')">
+        <button
+          trnEmptyStateActions
+          trnBtn
+          variant="secondary"
+          size="sm"
+          [attr.data-testid]="'server-admin-' + section() + '-load-more'"
+          (click)="list().loadMore()"
+        >
+          {{ t('list.loadMore') }}
+        </button>
+      </trn-empty-state>
+    } @else {
+      <trn-empty-state
+        [icon]="icon()"
+        [body]="t('list.empty.' + section())"
+        [attr.data-testid]="'server-admin-' + section() + '-empty'"
+      />
+    }
+  } @else if (list().hasMore()) {
+    @if (failure(); as message) {
+      <p
+        class="mt-4 mb-0 text-13 text-danger"
+        role="alert"
+        [attr.data-testid]="'server-admin-' + section() + '-more-failed'"
+      >
+        {{ message }}
+      </p>
+    }
+    <button
+      trnBtn
+      variant="secondary"
+      size="sm"
+      class="mt-4 w-full"
+      [trnActionAllowed]="!list().loading()"
+      [trnActionDisabledReason]="t('list.loading.' + section())"
+      [attr.data-testid]="'server-admin-' + section() + '-load-more'"
+      (click)="list().loadMore()"
+    >
+      {{ t('list.loadMore') }}
+    </button>
+  }
+</ng-container>

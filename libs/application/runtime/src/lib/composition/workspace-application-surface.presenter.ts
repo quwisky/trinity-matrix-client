@@ -8,8 +8,10 @@ import {
   type EncryptionDialogKind,
 } from '../application-dialog-loaders';
 import {
+  SERVER_ADMIN_HISTORY,
   WorkspaceBackService,
   sameWorkspaceApplicationSurface,
+  type ServerAdminHistory,
   type WorkspaceApplicationSurface,
   type WorkspaceApplicationSurfaceOutcome,
   type WorkspaceApplicationSurfacePresenter,
@@ -23,6 +25,7 @@ import {
 } from '@trinity/components/overlay';
 import { isTrustDialogResult } from '@trinity/data-access/trust';
 import { MD_QUERY, matchesQuery } from '@trinity/util/ui';
+import { ServerAdminHistoryAdapter } from './server-admin-history.adapter';
 import {
   Observable,
   Subject,
@@ -47,12 +50,19 @@ interface ActiveApplicationDialog {
   readonly dismissible: boolean;
 }
 
+type ServerAdminSurface = Extract<
+  WorkspaceApplicationSurface,
+  { kind: 'server-admin' }
+>;
+
 function routeFor(surface: WorkspaceApplicationSurface): string {
   switch (surface.kind) {
     case 'settings':
       return surface.section ? `/settings/${surface.section}` : '/settings';
     case 'trust':
       return `/encryption/${surface.flow}`;
+    case 'server-admin':
+      return surface.section ? `/admin/${surface.section}` : '/admin';
     case 'system-status':
     case 'account-menu':
       // Not routed: its owner presents it over whatever route is showing.
@@ -68,6 +78,7 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
   private readonly dialog = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
   private readonly back = inject(WorkspaceBackService);
+  private readonly serverAdminHistory = inject(ServerAdminHistoryAdapter);
   private readonly encryptionLoaders = inject(ENCRYPTION_DIALOG_COMPONENTS, {
     optional: true,
   });
@@ -160,7 +171,17 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
         detents: ['medium', 'large'],
       });
     }
-    if (surface.flow === 'setup') return this.navigate(request);
+    if (surface.kind === 'server-admin' && this.isShowingAdmin()) {
+      if (this.isShowingAdminOf(surface)) {
+        // Settings was opened from the area itself: closing it is all that is left to do.
+        this.closeDialogs();
+        return of({ kind: 'presented', surface });
+      }
+      return from(this.replaceAdminArea(surface));
+    }
+    if (surface.kind === 'server-admin' || surface.flow === 'setup') {
+      return this.navigate(request);
+    }
     const load = this.encryptionLoader(surface.flow);
     if (load && (context?.placement === 'nested' || matchesQuery(MD_QUERY))) {
       return this.presentDialog(request, load, false, {
@@ -277,12 +298,25 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
       request.context?.accountId
         ? { account: request.context.accountId }
         : {}),
+      ...(request.surface.kind === 'server-admin' && request.surface.accountId
+        ? { account: request.surface.accountId }
+        : {}),
     };
     return from(
       this.router.navigate([routeFor(request.surface)], {
         ...(Object.keys(queryParams).length > 0 ? { queryParams } : {}),
         ...(request.surface.kind === 'settings' && request.surface.part
           ? { fragment: request.surface.part }
+          : {}),
+        ...(request.surface.kind === 'server-admin'
+          ? {
+              state: {
+                [SERVER_ADMIN_HISTORY]: {
+                  depth: 0,
+                  cold: false,
+                } satisfies ServerAdminHistory,
+              },
+            }
           : {}),
       }),
     ).pipe(
@@ -295,6 +329,34 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
         surface: request.surface,
       })),
     );
+  }
+
+  private isShowingAdmin(): boolean {
+    const { root } = this.router.parseUrl(this.router.url);
+    return root.children['primary']?.segments[0]?.path === 'admin';
+  }
+
+  private isShowingAdminOf({
+    accountId,
+    section,
+  }: ServerAdminSurface): boolean {
+    const { queryParamMap } = this.router.parseUrl(this.router.url);
+    return section === null && queryParamMap.get('account') === accountId;
+  }
+
+  /**
+   * A promise, as it must finish without its subscriber: on a phone the step back in history
+   * can take away the Settings section that asked.
+   */
+  private async replaceAdminArea(
+    surface: ServerAdminSurface,
+  ): Promise<WorkspaceApplicationSurfaceOutcome> {
+    const accepted = await this.serverAdminHistory.replaceArea(
+      surface.section,
+      surface.accountId,
+    );
+    if (accepted) this.closeDialogs();
+    return { kind: accepted ? 'presented' : 'unavailable', surface };
   }
 
   private closeDialogs(): void {
@@ -328,8 +390,9 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
     return (
       active.length === 1 &&
       owner?.kind === 'settings' &&
-      request.surface.kind === 'trust' &&
-      request.context?.placement === 'nested'
+      (request.surface.kind === 'server-admin' ||
+        (request.surface.kind === 'trust' &&
+          request.context?.placement === 'nested'))
     );
   }
 

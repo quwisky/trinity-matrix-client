@@ -1,0 +1,96 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin.users'">
+  <trn-server-admin-search-field
+    [(value)]="store.search"
+    [label]="t('search')"
+    testId="server-admin-users-search"
+  >
+    <span class="absolute inset-y-0 end-0.5 flex items-center">
+      <!-- On touch the button is as tall as the field, so its fill is inset to spare the border. -->
+      <span
+        class="relative flex before:absolute before:inset-0.5 before:rounded-md has-[[aria-pressed=true]]:before:bg-[var(--trinity-state-selected-surface)]"
+      >
+        <button
+          trnBtn
+          type="button"
+          variant="secondary"
+          presentation="ghost"
+          shape="icon"
+          size="sm"
+          class="relative"
+          [trnTooltip]="t('showDeactivated')"
+          [attr.aria-label]="t('showDeactivated')"
+          [attr.aria-pressed]="store.deactivated()"
+          data-testid="server-admin-users-deactivated"
+          (click)="store.deactivated.set(!store.deactivated())"
+        >
+          <trn-icon
+            name="list-filter"
+            motion="pop"
+            [variant]="store.deactivated() ? 'accent' : null"
+          />
+        </button>
+      </span>
+    </span>
+  </trn-server-admin-search-field>
+  <!-- Outside the list, so it stays while the rows and the empty states take turns. -->
+  <p class="sr-only" role="status" data-testid="server-admin-users-status">
+    @if (store.isSettled()) {
+      {{
+        t(list.hasMore() ? 'shownFirst' : 'found', {
+          count: list.items().length,
+        })
+      }}
+    }
+  </p>
+
+  <div
+    role="group"
+    [attr.aria-label]="t('results')"
+    [attr.tabindex]="list.items().length ? null : 0"
+    [trnKeepListFocus]="list"
+  >
+    @if (list.items().length) {
+      <ul class="m-0 list-none p-0">
+        @for (user of list.items(); track user.userId) {
+          <li class="border-b border-[color:var(--trinity-border-overlay)]">
+            <trn-server-admin-list-row
+              [address]="['users', encodeRoomSegment(user.userId)]"
+              [itemId]="user.userId"
+              [name]="user.displayName ?? user.userId"
+              [avatarMxc]="user.avatarMxc"
+              testId="server-admin-user"
+            >
+              <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span
+                  class="min-w-0 font-semibold wrap-anywhere text-[color:var(--trinity-text-bright)]"
+                  >{{ user.displayName ?? user.userId }}</span
+                >
+                @if (user.admin) {
+                  <span trnBadge>{{ t('admin') }}</span>
+                }
+                @if (user.locked) {
+                  <span trnBadge variant="danger">{{ t('locked') }}</span>
+                }
+                @if (user.deactivated) {
+                  <span trnBadge>{{ t('deactivated') }}</span>
+                }
+              </span>
+              @if (user.displayName) {
+                <span
+                  class="wrap-anywhere text-[color:var(--trinity-text-muted)]"
+                  >{{ user.userId }}</span
+                >
+              }
+            </trn-server-admin-list-row>
+          </li>
+        }
+      </ul>
+    }
+    <trn-server-admin-list-status
+      [list]="list"
+      section="users"
+      icon="users"
+      [failure]="store.failure()"
+    />
+  </div>
+</ng-container>

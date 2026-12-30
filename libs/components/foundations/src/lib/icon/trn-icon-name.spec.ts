@@ -24,9 +24,10 @@ describe('TrnIconName', () => {
    * every icon reference itself through this library's own union. A second version fixed
    * that but still counted any literal in feature code — measured, that left **10 of 82**
    * names unfalsifiable, because `'shield'`, `'play'`, `'user'` and friends appear in specs
-   * and unrelated code. So three narrow channels: the `name="…"` attribute, literals inside
-   * a `[name]` binding, and literals in the files that name `TrnIconName` — the five typed
-   * maps, which is a different and much smaller set than "files importing the icon alias".
+   * and unrelated code. So three narrow channels: the `name="…"` and `icon="…"`
+   * attributes, literals inside a `[name]` binding, and literals in the files that name
+   * `TrnIconName` — the five typed maps, which is a different and much smaller set than
+   * "files importing the icon alias".
    */
   const grep = (args: readonly string[]): string =>
     execFileSync('grep', args, {
@@ -52,11 +53,11 @@ describe('TrnIconName', () => {
     '-rho',
     '--include=*.html',
     '-E',
-    'name="[a-z0-9-]+"',
+    '(name|icon)="[a-z0-9-]+"',
     ...CALL_SITES,
   ])
     .split('\n')
-    .map((line) => line.replace(/^name="|"$/g, ''))
+    .map((line) => line.replace(/^(name|icon)="|"$/g, ''))
     .filter(Boolean);
 
   // The typed maps, and only those: files naming `TrnIconName` itself. Matching the alias

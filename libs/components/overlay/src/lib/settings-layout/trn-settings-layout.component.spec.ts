@@ -67,6 +67,19 @@ class SettingsLayoutHostComponent {
   readonly directoryVisible = signal(true);
 }
 
+@Component({
+  imports: [TrnSettingsLayoutComponent],
+  template: `
+    <trn-settings-layout title="People" heading="Ada" [sections]="[]">
+      <i settings-heading-lead></i>
+      <b settings-heading-badges>Admin</b>
+      <p settings-heading-detail>@ada</p>
+      <p>Body</p>
+    </trn-settings-layout>
+  `,
+})
+class HeadedLayoutHostComponent {}
+
 describe('TrnSettingsLayoutComponent', () => {
   it('leaves the main landmark to the page and names its content column', async () => {
     const { container } = await renderLayout({
@@ -314,11 +327,26 @@ describe('TrnSettingsLayoutComponent', () => {
         (el) =>
           el.getAttribute('settings-context') ??
           el.getAttribute('settings-warning') ??
-          el.tagName,
+          el.querySelector('h1')?.tagName,
       );
       expect(order.slice(0, 3)).toEqual(['', '', 'H1']);
       expect(column.children[0]?.textContent).toContain('Context');
       expect(column.children[1]?.textContent).toContain('Warning');
+    });
+
+    it('renders a picture, badges and a detail with the section title', async () => {
+      const { container, getByRole } = await render(HeadedLayoutHostComponent, {
+        providers: [provideTrnIcons()],
+      });
+      const heading = container.querySelector('.settings-layout__heading')!;
+
+      expect(heading.firstElementChild?.tagName).toBe('I');
+      const title = getByRole('heading', { level: 1, name: 'Ada' });
+      expect(title.nextElementSibling?.tagName).toBe('B');
+      expect(title.parentElement!.nextElementSibling).toBe(
+        heading.querySelector('[settings-heading-detail]'),
+      );
+      expect(heading).not.toHaveTextContent('Body');
     });
 
     it('closes from the same icon button as every other dialog', async () => {
@@ -709,5 +737,25 @@ describe('TrnSettingsLayoutComponent heading', () => {
     expect(list.container.querySelector('h1')?.textContent?.trim()).toBe(
       'Preferences',
     );
+  });
+
+  describe('focusSectionHeading', () => {
+    it.each([
+      ["the section's", false, 'General'],
+      ["the directory's while a phone shows only that", true, 'Preferences'],
+    ])('focuses the heading: %s', async (_which, directoryVisible, name) => {
+      const view = await renderLayout({
+        title: 'Preferences',
+        heading: 'General',
+        sections,
+        selectedSection: 'general',
+        compact: true,
+        directoryVisible,
+      });
+
+      view.fixture.componentInstance.focusSectionHeading();
+
+      expect(view.getByRole('heading', { level: 1, name })).toHaveFocus();
+    });
   });
 });

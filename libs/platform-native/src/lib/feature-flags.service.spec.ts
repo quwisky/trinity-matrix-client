@@ -106,6 +106,30 @@ describe('FeatureFlagsService', () => {
     });
   });
 
+  describe('server administration', () => {
+    const SERVER_ADMIN_KEY = 'trinity.flags.server-admin';
+
+    it('is off until the person opts in, and persists the choice', async () => {
+      const svc = service();
+      await svc.init();
+      expect(svc.serverAdmin()).toBe(false);
+
+      svc.setServerAdmin(true);
+      expect(svc.serverAdmin()).toBe(true);
+      expect(set).toHaveBeenCalledWith({
+        key: SERVER_ADMIN_KEY,
+        value: 'true',
+      });
+    });
+
+    it('restores a stored opt-in on init', async () => {
+      stored({ [SERVER_ADMIN_KEY]: 'true' });
+      const svc = service();
+      await expect(svc.init()).resolves.toEqual({ kind: 'ready' });
+      expect(svc.serverAdmin()).toBe(true);
+    });
+  });
+
   describe('fling placeholders', () => {
     it('is off until the person opts in', async () => {
       const svc = service();

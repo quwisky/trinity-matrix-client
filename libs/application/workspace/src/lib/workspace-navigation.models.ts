@@ -27,6 +27,8 @@ export interface WorkspaceRoomNavigationIntent {
   readonly roomId: string;
   readonly scope?: WorkspaceNavigationScope;
   readonly origin: WorkspaceRoomNavigationOrigin;
+  /** A message to open the Room at. */
+  readonly eventId?: string;
   /**
    * The sidebar lists that show this Room (Recent, Home, Rooms or a Space's own list),
    * supplied by the caller that can see the Room Library. A `'rail-unread'` open keeps the

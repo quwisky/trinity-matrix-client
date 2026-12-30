@@ -982,6 +982,18 @@
     "checking": "Ellenőrzés…",
     "checkAgain": "Újraellenőrzés",
     "noAccount": "Egyetlen fiók sincs bejelentkezve.",
+    "admin": {
+      "label": "Kiszolgáló adminisztrálása",
+      "description": "Kezeld a bejelentéseket, a felhasználókat és a szobákat azokon a kiszolgálókon, amelyeknek adminisztrátora vagy.",
+      "checking": "Ellenőrzés…",
+      "admin": "Adminisztrátor vagy ezen a kiszolgálón",
+      "open": "Kiszolgáló adminisztrálásának megnyitása",
+      "notAdmin": "Nem vagy adminisztrátor ezen a kiszolgálón",
+      "separateSignIn": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity még nem támogat",
+      "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",
+      "unreachable": "Nem sikerült ellenőrizni",
+      "tryAgain": "Próbáld újra"
+    },
     "block": {
       "regionLabel": "{name} Matrix-kiszolgálója",
       "regionLabelUnverified": "{name} Matrix-kiszolgálója, nincs ellenőrizve",

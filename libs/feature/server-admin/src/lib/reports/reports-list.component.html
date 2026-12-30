@@ -1,0 +1,84 @@
+<div
+  *transloco="let t; prefix: 'serverAdmin.reports'"
+  trnTabs
+  appearance="underline"
+  [value]="kind()"
+  (valueChange)="showKind($event)"
+>
+  <div trnTabList [attr.aria-label]="t('kinds')">
+    @for (tab of kinds; track tab) {
+      <button
+        class="flex-none"
+        [trnTab]="tab"
+        [attr.data-testid]="'server-admin-reports-tab-' + tab"
+      >
+        {{ t('kind.' + tab) }}
+      </button>
+    }
+  </div>
+
+  @for (tab of kinds; track tab) {
+    <div
+      [trnTabPanel]="tab"
+      [focusable]="!rows().length"
+      [trnKeepListFocus]="list()"
+    >
+      @if (tab === kind()) {
+        @if (rows().length) {
+          <ul class="m-0 list-none p-0">
+            @for (row of rows(); track row.id) {
+              <li class="border-b border-[color:var(--trinity-border-overlay)]">
+                <trn-server-admin-list-row
+                  [address]="['reports', kind(), '' + row.id]"
+                  [itemId]="row.personId ?? ''"
+                  [name]="row.personId ?? ''"
+                  testId="server-admin-report"
+                >
+                  <span class="flex items-baseline gap-2">
+                    <span class="min-w-0 flex-1 wrap-anywhere">
+                      <span
+                        class="font-semibold text-[color:var(--trinity-text-bright)]"
+                        >{{ row.personId ?? t('unknownSender') }}</span>&ngsp;
+                      @if (row.room; as room) {
+                        <span class="text-[color:var(--trinity-text-muted)]">{{
+                          t('inRoom', { room })
+                        }}</span>
+                      }
+                    </span>
+                    <span
+                      class="shrink-0 text-xs text-[color:var(--trinity-text-muted)]"
+                      >{{ age(row) }}</span
+                    >
+                  </span>
+                  <span class="wrap-anywhere">{{
+                    row.reason
+                      ? t('reason', { reason: row.reason })
+                      : t('noReason')
+                  }}</span>
+                  <span
+                    class="text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+                    >{{ t('reportedBy', { reporter: row.reporterId }) }}</span
+                  >
+                </trn-server-admin-list-row>
+              </li>
+            }
+          </ul>
+        }
+        <trn-server-admin-list-status
+          [list]="list()"
+          section="reports"
+          icon="flag"
+          [failure]="failure()"
+        />
+        @if (!unsupported()) {
+          <p
+            class="mt-4 mb-0 text-13 text-[color:var(--trinity-text-muted)]"
+            data-testid="server-admin-reports-rooms-note"
+          >
+            {{ t('roomsNotListed') }}
+          </p>
+        }
+      }
+    </div>
+  }
+</div>

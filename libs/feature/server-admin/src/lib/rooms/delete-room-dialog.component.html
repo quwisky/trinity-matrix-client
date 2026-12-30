@@ -1,0 +1,84 @@
+<!-- `[formRoot]` sets novalidate and prevents the native submit. -->
+<form
+  *transloco="let t; prefix: 'serverAdmin'"
+  [formRoot]="deletionForm"
+  (submit)="confirm()"
+  data-testid="server-admin-delete-room"
+>
+  @let kind = room().name === null ? 'id' : 'name';
+  <trn-dialog-shell
+    [title]="t('question.deleteRoom.title', { name: name(), server: server() })"
+    [description]="message()"
+    [cancelText]="t('room.delete.cancel')"
+    size="md"
+    closeTestId="server-admin-delete-close"
+    (closed)="cancel()"
+  >
+    <div class="flex flex-col gap-4">
+      <label class="flex cursor-pointer items-center gap-2 text-sm">
+        <trn-checkbox
+          [checked]="deletionForm.block().value()"
+          data-testid="server-admin-delete-block"
+          (checkedChange)="deletionForm.block().value.set($event)"
+        />
+        {{ t('room.delete.block') }}
+      </label>
+      <trn-field [invalid]="mismatches()">
+        <trn-field-label
+          class="wrap-anywhere [&_label]:leading-snug"
+          controlId="server-admin-delete-typed"
+          [invalid]="mismatches()"
+          >{{
+            t('room.delete.confirm.' + kind, { name: name() })
+          }}</trn-field-label
+        >
+        <input
+          #typedInput
+          trnInput
+          id="server-admin-delete-typed"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          [formField]="deletionForm.typed"
+          [aria-describedby]="
+            mismatches() ? 'server-admin-delete-mismatch' : null
+          "
+          data-autofocus
+          data-testid="server-admin-delete-typed"
+        />
+        @if (mismatches()) {
+          <p
+            id="server-admin-delete-mismatch"
+            class="m-0 text-sm text-danger"
+            role="alert"
+          >
+            {{ t('room.delete.mismatch.' + kind) }}
+          </p>
+        }
+      </trn-field>
+    </div>
+
+    <div trnDialogActions>
+      <button
+        trnBtn
+        trnDialogDismiss
+        type="button"
+        variant="secondary"
+        presentation="link"
+        data-testid="server-admin-delete-cancel"
+        (click)="cancel()"
+      >
+        {{ t('room.delete.cancel') }}
+      </button>
+      <button
+        trnBtn
+        type="submit"
+        variant="danger"
+        data-testid="server-admin-delete-submit"
+      >
+        {{ t('question.deleteRoom.confirm') }}
+      </button>
+    </div>
+  </trn-dialog-shell>
+</form>

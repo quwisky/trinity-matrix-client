@@ -1629,6 +1629,29 @@ describe('WorkspaceNavigationService', () => {
     });
   });
 
+  it('opens a Room at the message a Room intent names, and clears it without one', async () => {
+    const h = harness({ routeAccountId: ALICE });
+    const target = h.service.eventTarget;
+
+    await go(h, {
+      kind: 'room',
+      accountId: BOB,
+      roomId: ROOM,
+      eventId: '$e',
+      origin: 'deep-link',
+    });
+    expect(h.service.view()).toMatchObject({ accountId: BOB, roomId: ROOM });
+    expect(target()).toEqual({ eventId: '$e' });
+
+    await go(h, {
+      kind: 'room',
+      accountId: BOB,
+      roomId: ROOM,
+      origin: 'deep-link',
+    });
+    expect(target()).toBeNull();
+  });
+
   it('transitions when selecting a different pane for the active Room', async () => {
     const h = harness({ routeAccountId: ALICE, routeRoomId: ROOM });
     h.navigate.mockClear();

@@ -31,6 +31,7 @@ import {
   DEFAULT_DEFER_MEDIA_WHILE_SCROLLING,
   DEFAULT_FLING_PLACEHOLDERS,
   DEFAULT_RICH_TEXT_COMPOSER,
+  DEFAULT_SERVER_ADMIN,
   DEFAULT_SLIDING_SYNC,
   FeatureFlagsService,
 } from './feature-flags.service';
@@ -277,6 +278,15 @@ function flagEntries(flags: FeatureFlagsService): readonly ConfigEntry[] {
       read: () => flags.richTextComposer(),
       reset: () => flags.setRichTextComposer(DEFAULT_RICH_TEXT_COMPOSER),
       ...flagSetting((on) => flags.setRichTextComposer(on)),
+    },
+    {
+      path: 'flags.serverAdmin',
+      key: 'trinity.flags.server-admin',
+      description:
+        'Whether Settings offers server administration for accounts that are admins on their homeserver.',
+      read: () => flags.serverAdmin(),
+      reset: () => flags.setServerAdmin(DEFAULT_SERVER_ADMIN),
+      ...flagSetting((on) => flags.setServerAdmin(on)),
     },
   ];
 }
