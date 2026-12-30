@@ -25,6 +25,7 @@ import {
 } from '@trinity/components/overlay';
 import { isTrustDialogResult } from '@trinity/data-access/trust';
 import { MD_QUERY, matchesQuery } from '@trinity/util/ui';
+import { ServerAdminHistoryAdapter } from './server-admin-history.adapter';
 import {
   Observable,
   Subject,
@@ -49,6 +50,11 @@ interface ActiveApplicationDialog {
   readonly dismissible: boolean;
 }
 
+type ServerAdminSurface = Extract<
+  WorkspaceApplicationSurface,
+  { kind: 'server-admin' }
+>;
+
 function routeFor(surface: WorkspaceApplicationSurface): string {
   switch (surface.kind) {
     case 'settings':
@@ -72,6 +78,7 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
   private readonly dialog = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
   private readonly back = inject(WorkspaceBackService);
+  private readonly serverAdminHistory = inject(ServerAdminHistoryAdapter);
   private readonly encryptionLoaders = inject(ENCRYPTION_DIALOG_COMPONENTS, {
     optional: true,
   });
@@ -164,10 +171,13 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
         detents: ['medium', 'large'],
       });
     }
-    if (surface.kind === 'server-admin' && this.isShowingAdminOf(surface)) {
-      // Settings was opened from the area itself: closing it is all that is left to do.
-      this.closeDialogs();
-      return of({ kind: 'presented', surface });
+    if (surface.kind === 'server-admin' && this.isShowingAdmin()) {
+      if (this.isShowingAdminOf(surface)) {
+        // Settings was opened from the area itself: closing it is all that is left to do.
+        this.closeDialogs();
+        return of({ kind: 'presented', surface });
+      }
+      return from(this.replaceAdminArea(surface));
     }
     if (surface.kind === 'server-admin' || surface.flow === 'setup') {
       return this.navigate(request);
@@ -321,16 +331,32 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
     );
   }
 
+  private isShowingAdmin(): boolean {
+    const { root } = this.router.parseUrl(this.router.url);
+    return root.children['primary']?.segments[0]?.path === 'admin';
+  }
+
   private isShowingAdminOf({
     accountId,
     section,
-  }: Extract<WorkspaceApplicationSurface, { kind: 'server-admin' }>): boolean {
-    const address = this.router.parseUrl(this.router.url);
-    return (
-      section === null &&
-      address.root.children['primary']?.segments[0]?.path === 'admin' &&
-      address.queryParamMap.get('account') === accountId
+  }: ServerAdminSurface): boolean {
+    const { queryParamMap } = this.router.parseUrl(this.router.url);
+    return section === null && queryParamMap.get('account') === accountId;
+  }
+
+  /**
+   * A promise, as it must finish without its subscriber: on a phone the step back in history
+   * can take away the Settings section that asked.
+   */
+  private async replaceAdminArea(
+    surface: ServerAdminSurface,
+  ): Promise<WorkspaceApplicationSurfaceOutcome> {
+    const accepted = await this.serverAdminHistory.replaceArea(
+      surface.section,
+      surface.accountId,
     );
+    if (accepted) this.closeDialogs();
+    return { kind: accepted ? 'presented' : 'unavailable', surface };
   }
 
   private closeDialogs(): void {

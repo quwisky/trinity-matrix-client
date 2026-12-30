@@ -25,7 +25,10 @@ import {
   TrnSettingsLayoutComponent,
   type TrnSettingsLayoutSection,
 } from '@trinity/components/overlay';
-import { WorkspaceBackService } from '@trinity/application/workspace';
+import {
+  SETTINGS_SHEET_HISTORY,
+  WorkspaceBackService,
+} from '@trinity/application/workspace';
 import {
   BUG_REPORT_CONFIG,
   BUILD_INFO,
@@ -52,9 +55,6 @@ import {
   settingsScopeLoaded,
   settingsTranslator,
 } from '../shared/settings-translator';
-
-/** History-state key on an entry a compact Settings sheet pushed for one of its sections. */
-const SHEET_SECTION = 'trinitySettingsSection';
 
 /** The sheet that pushed the entry, the section it opened, and how many entries it stands on. */
 interface SheetSectionMark {
@@ -295,7 +295,7 @@ export class SettingsDialogComponent {
       this.depth += 1;
       this.location.go(this.location.path(true), '', {
         ...(typeof state === 'object' ? state : {}),
-        [SHEET_SECTION]: {
+        [SETTINGS_SHEET_HISTORY]: {
           sheet: this.sheet,
           section: path,
           depth: this.depth,
@@ -359,7 +359,9 @@ export class SettingsDialogComponent {
 
   private markOf(state: unknown): SheetSectionMark | null {
     if (typeof state !== 'object' || state === null) return null;
-    const mark: unknown = (state as Record<string, unknown>)[SHEET_SECTION];
+    const mark: unknown = (state as Record<string, unknown>)[
+      SETTINGS_SHEET_HISTORY
+    ];
     return typeof mark === 'object' &&
       mark !== null &&
       (mark as SheetSectionMark).sheet === this.sheet &&

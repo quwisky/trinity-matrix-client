@@ -125,6 +125,9 @@ test.describe('Reports', () => {
     await expect(page.getByTestId('server-admin-report-content')).toHaveText(
       report.body,
     );
+    await expect(
+      page.getByTestId('server-admin-report-edit-note'),
+    ).toBeVisible();
     await expect(page.getByTestId('server-admin-report-open')).toHaveCount(0);
 
     await suspendedSwitch(page).click();
@@ -162,7 +165,7 @@ test.describe('Reports', () => {
     await reportRow(page, report.reason).click();
     const content = page.getByTestId('server-admin-report-content');
     await expect(content).toContainText(report.body);
-    await expect(content).toContainText('How others see it');
+    await expect(content).toContainText('How most apps show it');
     await expect(page.getByTestId('server-admin-report-formatted')).toHaveText(
       'Nobody wants you here.',
     );

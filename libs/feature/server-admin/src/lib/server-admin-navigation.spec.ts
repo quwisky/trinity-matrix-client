@@ -5,8 +5,10 @@ import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
   SERVER_ADMIN_HISTORY,
+  WorkspaceApplicationSurfaceService,
   WorkspaceBackService,
   type ServerAdminHistory,
+  type WorkspaceApplicationSurfaceRequest,
 } from '@trinity/application/workspace';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -14,7 +16,7 @@ import { FeatureFlagsService } from '@trinity/platform-native';
 import { encodeRoomSegment } from '@trinity/util/matrix';
 import { isBackgroundNavigation } from '@trinity/util/ui';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom } from 'rxjs';
+import { EMPTY, firstValueFrom, from, map } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PARENT_SEGMENTS,
@@ -57,8 +59,25 @@ async function openAt(
   const activeUserId = signal<string | null>(ALICE);
   const serverAdmin = signal(true);
   const restoring = signal<ReadonlySet<string>>(new Set(options.restoring));
+  // The area in place of the one shown, as Workspace opens it.
+  const openSurface = vi.fn(
+    ({ surface }: WorkspaceApplicationSurfaceRequest) => {
+      if (surface.kind !== 'server-admin') return EMPTY;
+      return from(
+        TestBed.inject(Router).navigate(
+          ['/admin', ...(surface.section ? [surface.section] : [])],
+          {
+            queryParams: { account: surface.accountId },
+            replaceUrl: true,
+            state: { [SERVER_ADMIN_HISTORY]: { depth: 0, cold: false } },
+          },
+        ),
+      ).pipe(map(() => ({ kind: 'presented', surface }) as const));
+    },
+  );
   TestBed.configureTestingModule({
     providers: [
+      MockProvider(WorkspaceApplicationSurfaceService, { open: openSurface }),
       provideRouter([
         { path: 'rooms', component: BlankComponent },
         {
@@ -96,6 +115,7 @@ async function openAt(
   const area = harness.routeDebugElement?.componentInstance as AreaComponent;
   return {
     nav: area.nav,
+    openSurface,
     router,
     location,
     accountIds,
@@ -347,7 +367,7 @@ describe('ServerAdminNavigation', () => {
       expect(area.router.url).toBe(`/admin/users/${USER}?${FROM_ALICE}`);
     });
 
-    it('takes an open item back to its list when it changes', async () => {
+    it('opens the area anew at the section of an open item when it changes', async () => {
       const area = await openAt(`/admin/users?${FROM_ALICE}`);
       area.nav.openItem('users', USER);
       await area.settle();
@@ -355,9 +375,38 @@ describe('ServerAdminNavigation', () => {
       area.nav.changeAccount(BOB);
       await area.settle();
 
+      expect(area.openSurface).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'server-admin', section: 'users', accountId: BOB },
+      });
       expect(area.router.url).toBe(`/admin/users?${FROM_BOB}`);
-      expect(area.nav.accountId()).toBe(BOB);
-      expect(area.history()).toMatchObject({ depth: 1, cold: true });
+    });
+
+    it('puts the directory beneath the section when it changes on a phone', async () => {
+      const area = await openAt(`/admin?${FROM_ALICE}`, {
+        wide: false,
+        history: { depth: 0, cold: false },
+      });
+      area.nav.openSection('users');
+      await area.settle();
+
+      area.nav.changeAccount(BOB);
+      await area.settle();
+
+      expect(area.router.url).toBe(`/admin/users?${FROM_BOB}`);
+      expect(area.history()).toEqual({ depth: 1, cold: false, beneath: '' });
+      area.location.back();
+      await area.settle();
+      expect(area.router.url).toBe(`/admin?${FROM_BOB}`);
+    });
+
+    it('adds no directory beneath a linked section on a phone', async () => {
+      const area = await openAt(`/admin/users?${FROM_ALICE}`, { wide: false });
+
+      area.nav.changeAccount(BOB);
+      await area.settle();
+
+      expect(area.router.url).toBe(`/admin/users?${FROM_BOB}`);
+      expect(area.history()).toMatchObject({ depth: 0 });
     });
 
     it('keeps an open item when the same account is picked again', async () => {

@@ -182,7 +182,7 @@ describe('ServerAdminReportsService', () => {
           type: 'm.room.message',
           content: { msgtype: 'm.text', body: 'Buy now' },
         },
-        { kind: 'text', text: 'Buy now', formatted: null },
+        { kind: 'text', text: 'Buy now', formatted: null, isEdit: false },
       ],
       [
         'an image with a caption',
@@ -194,7 +194,13 @@ describe('ServerAdminReportsService', () => {
             body: 'My cat',
           },
         },
-        { kind: 'media', name: 'cat.jpg', caption: 'My cat', formatted: null },
+        {
+          kind: 'media',
+          name: 'cat.jpg',
+          caption: 'My cat',
+          formatted: null,
+          isEdit: false,
+        },
       ],
       [
         'an image whose body repeats its filename',
@@ -206,7 +212,13 @@ describe('ServerAdminReportsService', () => {
             body: 'cat.jpg',
           },
         },
-        { kind: 'media', name: 'cat.jpg', caption: null, formatted: null },
+        {
+          kind: 'media',
+          name: 'cat.jpg',
+          caption: null,
+          formatted: null,
+          isEdit: false,
+        },
       ],
       [
         'a file whose filename is not text',
@@ -214,7 +226,13 @@ describe('ServerAdminReportsService', () => {
           type: 'm.room.message',
           content: { msgtype: 'm.file', filename: 5, body: 'notes.pdf' },
         },
-        { kind: 'media', name: 'notes.pdf', caption: null, formatted: null },
+        {
+          kind: 'media',
+          name: 'notes.pdf',
+          caption: null,
+          formatted: null,
+          isEdit: false,
+        },
       ],
       [
         'a file named only by its body',
@@ -222,7 +240,13 @@ describe('ServerAdminReportsService', () => {
           type: 'm.room.message',
           content: { msgtype: 'm.file', body: 'notes.pdf' },
         },
-        { kind: 'media', name: 'notes.pdf', caption: null, formatted: null },
+        {
+          kind: 'media',
+          name: 'notes.pdf',
+          caption: null,
+          formatted: null,
+          isEdit: false,
+        },
       ],
       [
         'an encrypted message',
@@ -268,6 +292,7 @@ describe('ServerAdminReportsService', () => {
           kind: 'text',
           text: '',
           formatted: 'Go away',
+          isEdit: false,
         });
       },
     );
@@ -286,6 +311,7 @@ describe('ServerAdminReportsService', () => {
         kind: 'text',
         text: body,
         formatted: 'Hi',
+        isEdit: false,
       });
     });
 
@@ -303,8 +329,87 @@ describe('ServerAdminReportsService', () => {
         name: 'cat.jpg',
         caption: 'My cat',
         formatted: 'Go away',
+        isEdit: false,
       });
     });
+
+    describe('that is an edit', () => {
+      const edit = (newContent: unknown) =>
+        contentOf({
+          type: 'm.room.message',
+          content: {
+            msgtype: 'm.text',
+            body: '* Hi',
+            format: 'org.matrix.custom.html',
+            formatted_body: '* <b>Hello</b>',
+            'm.new_content': newContent,
+            'm.relates_to': { rel_type: 'm.replace', event_id: '$1' },
+          },
+        });
+
+      it('reads the text it changes the message to', async () => {
+        expect(
+          await edit({
+            msgtype: 'm.text',
+            body: 'Buy now',
+            format: 'org.matrix.custom.html',
+            formatted_body: '<b>Go away</b>',
+          }),
+        ).toEqual({
+          kind: 'text',
+          text: 'Buy now',
+          formatted: 'Go away',
+          isEdit: true,
+        });
+      });
+
+      it('reads the caption it changes the message to', async () => {
+        expect(
+          await edit({
+            msgtype: 'm.image',
+            filename: 'cat.jpg',
+            body: 'Go away',
+          }),
+        ).toEqual({
+          kind: 'media',
+          name: 'cat.jpg',
+          caption: 'Go away',
+          formatted: null,
+          isEdit: true,
+        });
+      });
+
+      it.each([undefined, null, 'Go away'])(
+        'reads its own text when the new content is %s',
+        async (newContent) => {
+          expect(await edit(newContent)).toEqual({
+            kind: 'text',
+            text: '* Hi',
+            formatted: '* Hello',
+            isEdit: false,
+          });
+        },
+      );
+    });
+
+    it.each([undefined, null, { rel_type: 'm.thread', event_id: '$1' }])(
+      'does not take a message for an edit when its relation is %o',
+      async (relation) => {
+        const content = {
+          msgtype: 'm.text',
+          body: 'Go away',
+          'm.new_content': { msgtype: 'm.text', body: 'Hi' },
+          'm.relates_to': relation,
+        };
+
+        expect(await contentOf({ type: 'm.room.message', content })).toEqual({
+          kind: 'text',
+          text: 'Go away',
+          formatted: null,
+          isEdit: false,
+        });
+      },
+    );
   });
 
   it.each([

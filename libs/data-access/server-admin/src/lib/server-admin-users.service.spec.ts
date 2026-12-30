@@ -176,23 +176,25 @@ describe('ServerAdminUsersService', () => {
     const { users, get } = setup({
       devices: [
         { device_id: 'NEVER', display_name: '', last_seen_ts: null },
-        { device_id: 'OLD', last_seen_ts: 1_700_000_000_000 },
+        {
+          device_id: 'OLD',
+          display_name: ' \u200b',
+          last_seen_ts: 1_700_000_000_000,
+        },
         {
           device_id: 'NEW',
           display_name: 'Phone',
           last_seen_ts: 1_800_000_000_000,
-          last_seen_ip: '192.0.2.1',
         },
       ],
     });
-    const unseen = { name: null, lastSeenAt: null, lastSeenIp: null };
+    const unseen = { name: null, lastSeenAt: null };
 
     expect(await firstValueFrom(users.devices(ME, DEALS))).toEqual([
       {
         deviceId: 'NEW',
         name: 'Phone',
         lastSeenAt: 1_800_000_000_000,
-        lastSeenIp: '192.0.2.1',
       },
       { ...unseen, deviceId: 'OLD', lastSeenAt: 1_700_000_000_000 },
       { ...unseen, deviceId: 'NEVER' },

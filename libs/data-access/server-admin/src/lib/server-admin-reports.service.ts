@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { EventType, MsgType } from 'matrix-js-sdk';
+import { newContentOf } from '@trinity/util/matrix';
+import { EventType, MatrixEvent, MsgType, RelationType } from 'matrix-js-sdk';
 import { Observable, catchError, defer, forkJoin, map, of } from 'rxjs';
 import {
   PAGE_SIZE,
@@ -44,6 +45,8 @@ export type ReportedContent =
       readonly text: string;
       /** See {@link formattedText}. */
       readonly formatted: string | null;
+      /** Whether the reported event is itself an edit; this is then what it changes to. */
+      readonly isEdit: boolean;
     }
   | {
       readonly kind: 'media';
@@ -51,6 +54,7 @@ export type ReportedContent =
       readonly caption: string | null;
       /** See {@link formattedText}. */
       readonly formatted: string | null;
+      readonly isEdit: boolean;
     }
   | { readonly kind: 'other'; readonly eventType: string }
   | { readonly kind: 'encrypted' }
@@ -217,26 +221,37 @@ function toPersonReport(raw: RawPersonReport): PersonReport {
 
 function toReportedContent(event?: RawEvent | null): ReportedContent {
   const content = event?.content;
-  // Deleting a message empties its content.
+  // The server empties a deleted message only after some days; until then it sends the original.
   if (!content || !Object.keys(content).length) return { kind: 'gone' };
   if (event.type === EventType.RoomMessageEncrypted) {
     return { kind: 'encrypted' };
   }
   if (event.type === EventType.RoomMessage) {
-    const { msgtype, body, filename } = content;
-    const formatted = formattedText(content);
+    const newContent = editedContent(content);
+    const isEdit = newContent !== null;
+    const message = newContent ?? content;
+    const { msgtype, body, filename } = message;
+    const formatted = formattedText(message);
     if (MEDIA_TYPES.includes(msgtype)) {
       const name = typeof filename === 'string' ? filename : body;
       // With a filename, the body is the caption.
       const caption = typeof body === 'string' && body !== name ? body : null;
       if (typeof name === 'string') {
-        return { kind: 'media', name, caption, formatted };
+        return { kind: 'media', name, caption, formatted, isEdit };
       }
     }
     const text = typeof body === 'string' ? body : '';
     if (text === body || formatted !== null) {
-      return { kind: 'text', text, formatted };
+      return { kind: 'text', text, formatted, isEdit };
     }
   }
   return { kind: 'other', eventType: event.type };
+}
+
+/** What an edit changes its message to, or null when the event isn't an edit. */
+function editedContent(
+  content: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> | null {
+  const event = new MatrixEvent({ content });
+  return event.isRelation(RelationType.Replace) ? newContentOf(event) : null;
 }
