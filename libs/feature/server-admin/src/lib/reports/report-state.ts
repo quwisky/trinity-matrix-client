@@ -81,6 +81,8 @@ export class ReportState {
   });
   /** Whose account the page is about, also while it is being read. */
   private personId: string | null = null;
+  /** Whether `user` holds a change that no reading has confirmed yet. */
+  private isUserChanged = false;
   /** Ends the reading of an account under way, whose answer may be older than the next one's. */
   private readonly newerRead$ = new Subject<void>();
 
@@ -144,7 +146,10 @@ export class ReportState {
   constructor() {
     inject(LeftChanges)
       .made$.pipe(
-        filter(({ id }) => id === this.personId),
+        filter(
+          ({ accountId, id }) =>
+            id === this.personId && this.isOnThisServer(accountId),
+        ),
         mergeMap(({ id, change }) => this.reloadUser(id, change)),
         takeUntilDestroyed(),
       )
@@ -161,19 +166,25 @@ export class ReportState {
   }
 
   /**
-   * Read the person again after a change the server accepted. Never fails: when they can't be
-   * read, the page keeps what it shows of them, with that change, and says so. A null `change`
-   * is for one the server may not have accepted: they then stay as they are.
+   * Show a change the server accepted and read the person again. Never fails: when they can't be
+   * read, the page says that what it shows is outdated. A null `change` is for one the server may
+   * not have accepted: they then stay as they are until the answer.
    */
   reloadUser(
     personId: string,
     change: AcceptedChange | null,
   ): Observable<unknown> {
-    return this.readUser(personId, (error) => {
-      reportMatrixRequestFailure('reload a reported account', error);
-      if (change === null) return this.userFailure();
-      this.user.update((user) => user && { ...user, ...change.user });
-      return this.translate()('serverAdmin.reloadFailed');
+    return defer(() => {
+      if (change !== null) {
+        this.user.update((user) => user && { ...user, ...change.user });
+        this.isUserChanged = true;
+      }
+      return this.readUser(personId, (error) => {
+        reportMatrixRequestFailure('reload a reported account', error);
+        return this.isUserChanged
+          ? this.translate()('serverAdmin.reloadFailed')
+          : this.userFailure();
+      });
     });
   }
 
@@ -185,6 +196,7 @@ export class ReportState {
     // Read again, the person stays until the answer.
     if (this.item.view().kind !== 'loaded') {
       this.personId = null;
+      this.isUserChanged = false;
       this.user.set(null);
       this.userFailure.set(null);
     }
@@ -234,6 +246,7 @@ export class ReportState {
         .pipe(takeUntil(this.newerRead$));
     }).pipe(
       tap((user) => {
+        this.isUserChanged = false;
         this.user.set(user);
         this.userFailure.set(null);
       }),

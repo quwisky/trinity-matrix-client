@@ -12,6 +12,7 @@ import {
 } from '@trinity/data-access/server-admin';
 import { describeMatrixRequestFailure } from '@trinity/util/matrix';
 import { map, tap } from 'rxjs';
+import { RoomMembersStore } from '../rooms/room-members-store';
 import {
   accountQuestion,
   type AccountQuestion,
@@ -42,6 +43,7 @@ export class UserActions {
   private readonly users = inject(ServerAdminUsersService);
   private readonly access = inject(ServerAdminAccessService);
   private readonly store = inject(UsersStore);
+  private readonly members = inject(RoomMembersStore);
   private readonly alert = inject(TrnAlertService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
@@ -70,6 +72,7 @@ export class UserActions {
       change: () => ({ user: change }),
       reload: (change) => this.state.reload(change),
       fallback: text('serverAdmin.user.lockFailed'),
+      uncertain: text('serverAdmin.user.lockUncertain'),
     });
   }
 
@@ -115,6 +118,7 @@ export class UserActions {
       change: (signsOut) => ({ isSignedOut: () => signsOut }),
       reload: (change) => this.state.reload(change),
       fallback: text('serverAdmin.user.resetFailed'),
+      uncertain: text('serverAdmin.user.resetUncertain'),
       reason: (error) => {
         const { errcode } = describeMatrixRequestFailure(error).diagnostic;
         if (errcode === undefined) return null;
@@ -146,12 +150,16 @@ export class UserActions {
           })
           .pipe(map((typed) => this.isUserId(typed, user.userId))),
       request: () =>
-        this.users
-          .deactivate(accountId, user.userId)
-          .pipe(tap(() => this.store.update(accountId, user.userId, change))),
+        this.users.deactivate(accountId, user.userId).pipe(
+          tap(() => {
+            this.store.update(accountId, user.userId, change);
+            this.members.remove(user.userId);
+          }),
+        ),
       change: () => ({ user: change }),
       reload: (change) => this.state.reload(change),
       fallback: text('serverAdmin.user.deactivateFailed'),
+      uncertain: text('serverAdmin.user.deactivateUncertain'),
     });
   }
 
@@ -160,6 +168,7 @@ export class UserActions {
     question: AccountQuestion,
     devices: readonly AdminDevice[],
   ): void {
+    const text = this.translate();
     const deviceIds = devices.map(({ deviceId }) => deviceId);
     this.action.run({
       operation: "sign out a user's devices",
@@ -172,7 +181,8 @@ export class UserActions {
         isSignedOut: ({ deviceId }) => deviceIds.includes(deviceId),
       }),
       reload: (change) => this.state.reload(change),
-      fallback: this.translate()('serverAdmin.user.signOutFailed'),
+      fallback: text('serverAdmin.user.signOutFailed'),
+      uncertain: text('serverAdmin.user.signOutUncertain'),
     });
   }
 

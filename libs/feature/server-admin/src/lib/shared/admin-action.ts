@@ -8,6 +8,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { TrnToastService } from '@trinity/components/overlay';
+import { ChangeNotSentError } from '@trinity/data-access/server-admin';
 import { matrixRequestErrorHandling } from '@trinity/util/matrix';
 import {
   EMPTY,
@@ -41,12 +42,14 @@ interface AdminRun<T, R> {
    * return has completed.
    */
   readonly done?: (result: R) => Observable<unknown> | void;
-  /** What the server has then accepted about `subject`, for `reload`. */
-  readonly change?: (result: R) => AcceptedChange;
   /**
-   * Reads the item again, busy until then: after `done` with the `change`, or with null after a
-   * failure that is no refusal, when the server may have accepted it all the same. Without this,
-   * every failure is worded as one.
+   * What the server has then accepted about `subject`, for `reload` and for the page that shows
+   * the same once this one was left. Null when only the server can tell.
+   */
+  readonly change?: (result: R) => AcceptedChange | null;
+  /**
+   * Reads the item again, busy until then: after `done` with the `change`, or with null after an
+   * `uncertain` failure.
    */
   readonly reload?: (change: AcceptedChange | null) => Observable<unknown>;
   /**
@@ -56,12 +59,19 @@ interface AdminRun<T, R> {
   readonly afterLeaving?: (result: R) => string | null;
   /** Says that the action failed, for a page left meanwhile, so it must name the action, and no ID. */
   readonly fallback: string;
+  /**
+   * Says that the server may or may not have done it, after a failure that is no refusal. It must
+   * name the action, and no ID. Without this, every failure is worded as one.
+   */
+  readonly uncertain?: string;
   /** Why, for a failure only this action has; null to use the shared text or `fallback`. */
   readonly reason?: (error: unknown) => string | null;
 }
 
 /** One stay at an address. */
 interface Visit {
+  /** The account acting there. */
+  readonly accountId: string | null;
   readonly busy: WritableSignal<boolean>;
   readonly error: WritableSignal<string | null>;
 }
@@ -83,8 +93,12 @@ export class AdminAction {
   private readonly left = new Subject<void>();
   /** Fresh for every address, so a run that was left behind reports to nobody. */
   private readonly visit = computed<Visit>(() => {
-    this.address();
-    return { busy: signal(false), error: signal<string | null>(null) };
+    const accountId = this.address()?.accountId ?? null;
+    return {
+      accountId,
+      busy: signal(false),
+      error: signal<string | null>(null),
+    };
   });
 
   readonly busy = computed(() => this.visit().busy());
@@ -92,7 +106,9 @@ export class AdminAction {
   readonly error = computed(() => this.visit().error());
 
   /** `address` names the item the page shows. */
-  constructor(private readonly address: Signal<unknown>) {
+  constructor(
+    private readonly address: Signal<{ readonly accountId: string } | null>,
+  ) {
     effect((onCleanup) => {
       this.visit();
       onCleanup(() => this.left.next());
@@ -118,7 +134,7 @@ export class AdminAction {
           }
           const text = options.afterLeaving?.(result) ?? null;
           if (text !== null) this.showAfterLeaving(options.subject, text);
-          this.tellOthers(options, options.change?.(result));
+          this.tellOthers(options, visit, options.change?.(result));
           return EMPTY;
         }),
         catchError((error: unknown) => this.fail(error, options, visit)),
@@ -143,30 +159,32 @@ export class AdminAction {
 
   private tellOthers<T, R>(
     { subject }: AdminRun<T, R>,
+    { accountId }: Visit,
     change: AcceptedChange | null | undefined,
   ): void {
-    if (subject !== null && change !== undefined) {
-      this.leftChanges.made$.next({ id: subject, change });
+    if (subject !== null && accountId !== null && change !== undefined) {
+      this.leftChanges.made$.next({ accountId, id: subject, change });
     }
   }
 
   private fail<T, R>(
-    error: unknown,
+    failure: unknown,
     options: AdminRun<T, R>,
     visit: Visit,
   ): Observable<unknown> {
-    const { operation, subject, fallback, reload } = options;
+    const { operation, subject, fallback, uncertain } = options;
+    const isNotSent = failure instanceof ChangeNotSentError;
+    const error = isNotSent ? failure.cause : failure;
     const text = this.translate();
     const handling = matrixRequestErrorHandling(operation, text, fallback);
     handling.reportError(error);
-    if (reload && !isRefusal(error)) {
-      const uncertain = text('serverAdmin.uncertain');
+    if (uncertain !== undefined && !isNotSent && !isRefusal(error)) {
       if (!this.isLeft(visit)) {
         visit.error.set(uncertain);
-        return reload(null).pipe(takeUntil(this.left));
+        return options.reload?.(null).pipe(takeUntil(this.left)) ?? EMPTY;
       }
       this.showAfterLeaving(subject, uncertain);
-      this.tellOthers(options, options.change && null);
+      this.tellOthers(options, visit, options.change && null);
       return EMPTY;
     }
     const reason = options.reason?.(error) ?? handling.formatError(error);

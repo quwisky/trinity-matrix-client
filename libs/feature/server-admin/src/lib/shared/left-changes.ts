@@ -21,9 +21,11 @@ export interface AcceptedChange {
 @Injectable({ providedIn: 'root' })
 export class LeftChanges {
   readonly made$ = new Subject<{
+    /** The account that made it, whose server alone it is about. */
+    readonly accountId: string;
     /** The user's or the room's. */
     readonly id: string;
-    /** Null when it isn't certain that the server accepted it. */
+    /** Null when only the server can tell what came of it. */
     readonly change: AcceptedChange | null;
   }>();
 }

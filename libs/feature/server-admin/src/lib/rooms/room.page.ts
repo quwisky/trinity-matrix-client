@@ -153,6 +153,7 @@ export class RoomPage {
       change: () => ({ room: { blocked } }),
       reload: (change) => this.state.reload(change),
       fallback: text('serverAdmin.room.blockFailed'),
+      uncertain: text('serverAdmin.room.blockUncertain'),
     });
   }
 }

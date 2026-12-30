@@ -158,6 +158,30 @@ describe('RoomMembersPage', () => {
     expect(rows()[50]).toHaveFocus();
   });
 
+  it.each([
+    ['listed', '@user7:two.example', 49],
+    ['not listed yet', '@user51:two.example', 50],
+  ])(
+    'skips nobody after a member is gone who was %s',
+    async (_case, userId, shown) => {
+      const page = await openMembers(
+        Array.from({ length: 53 }, (_, i) => `@user${i}:two.example`),
+      );
+      const store = page.fixture.debugElement.injector.get(RoomMembersStore);
+
+      store.remove(userId);
+      await page.fixture.whenStable();
+      expect(rows()).toHaveLength(shown);
+      loadMore()!.click();
+      await page.fixture.whenStable();
+
+      expect(rows()).toHaveLength(52);
+      expect(store.userIds()).not.toContain(userId);
+      expect(loadMore()).toBeNull();
+      expect(page.members).toHaveBeenCalledOnce();
+    },
+  );
+
   it('says that a room has no members', async () => {
     await openMembers([]);
 

@@ -5,6 +5,7 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TrnToastService } from '@trinity/components/overlay';
+import { ChangeNotSentError } from '@trinity/data-access/server-admin';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { HTTPError, MatrixError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
@@ -18,8 +19,8 @@ const refusal = (errcode = 'M_UNKNOWN', status = 400) =>
   new MatrixError({ errcode, error: 'no to @deals:one.example' }, status);
 const rateLimit = () => refusal('M_LIMIT_EXCEEDED', 429);
 const TOO_MANY = 'Too many requests. Try again shortly.';
-const UNCERTAIN =
-  "It isn't certain whether the change was made, because your server didn't answer clearly.";
+const UNCERTAIN = "It isn't certain whether that was done.";
+const ME = '@me:one.example';
 
 /** An action whose question and request are answered by hand. */
 function setup() {
@@ -34,7 +35,7 @@ function setup() {
     [],
     TestBed.inject(EnvironmentInjector),
   );
-  const address = signal('12');
+  const address = signal({ accountId: ME, id: 12 });
   const action = injector.runInContext(() => new AdminAction(address));
   TestBed.tick();
   const asked = vi.fn();
@@ -55,7 +56,7 @@ function setup() {
   TestBed.inject(LeftChanges).made$.subscribe(leftChange);
   const withdrawn = vi.fn();
   const move = () => {
-    address.set('13');
+    address.set({ accountId: ME, id: 13 });
     TestBed.tick();
   };
   const run = (
@@ -77,6 +78,7 @@ function setup() {
       change,
       reload,
       fallback: "Couldn't do that.",
+      uncertain: UNCERTAIN,
       reason,
     });
   return {
@@ -256,6 +258,7 @@ describe('AdminAction', () => {
       );
       expect(context.reload).not.toHaveBeenCalled();
       expect(context.leftChange).toHaveBeenCalledExactlyOnceWith({
+        accountId: ME,
         id: '@deals:one.example',
         change: null,
       });
@@ -271,12 +274,46 @@ describe('AdminAction', () => {
         request: () => response$,
         reload,
         fallback: "Couldn't do that.",
+        uncertain: UNCERTAIN,
       });
 
       move();
       response$.error(LOST[0][1]);
 
       expect(leftChange).not.toHaveBeenCalled();
+    });
+
+    it('is a plain failure when the change was never sent', () => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const { action, answer$, response$, reload, run } = setup();
+      run();
+      answer$.next('yes');
+
+      response$.error(new ChangeNotSentError(refusal('M_UNKNOWN', 502)));
+
+      expect(action.error()).toBe('The homeserver is unavailable. Try again.');
+      expect(reload).not.toHaveBeenCalled();
+      expect(warn.mock.calls[0][1]).toMatchObject({ httpStatus: 502 });
+    });
+
+    it('says what is uncertain of an action without anything to read again', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { action, response$ } = setup();
+      action.run({
+        operation: 'do something',
+        subject: null,
+        confirm$: () => of(true),
+        request: () => response$,
+        fallback: "Couldn't do that.",
+        uncertain: UNCERTAIN,
+      });
+
+      response$.error(LOST[0][1]);
+
+      expect(action.error()).toBe(UNCERTAIN);
+      expect(action.busy()).toBe(false);
     });
 
     it('reads nothing again after a refusal', () => {
@@ -345,6 +382,7 @@ describe('AdminAction', () => {
       context.response$.complete();
 
       expect(context.leftChange).toHaveBeenCalledExactlyOnceWith({
+        accountId: ME,
         id: '@deals:one.example',
         change: { user: { displayName: 'Bob' } },
       });
@@ -448,7 +486,7 @@ describe('AdminAction', () => {
     const { address, answer$, request, run } = setup();
     run();
 
-    address.set('13');
+    address.set({ accountId: ME, id: 13 });
     answer$.next('yes');
 
     expect(request).not.toHaveBeenCalled();

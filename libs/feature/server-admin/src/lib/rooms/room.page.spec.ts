@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import {
   TrnAlertService,
@@ -40,6 +41,7 @@ import {
   type ItemIdentity,
 } from '../server-admin-navigation';
 import { ReportsStore } from '../reports/reports-store';
+import { LeftChanges } from '../shared/left-changes';
 import type { DeleteRoomChoice } from './delete-room-dialog.component';
 import { RoomMembersStore } from './room-members-store';
 import { RoomPage } from './room.page';
@@ -47,6 +49,7 @@ import { RoomsStore } from './rooms-store';
 
 const ME = '@me:one.example';
 const OTHER_ME = '@other:one.example';
+const ELSEWHERE_ME = '@me:two.example';
 const COINS = '!coins:one.example';
 const LOUNGE = '!lounge:one.example';
 
@@ -145,6 +148,7 @@ async function openRoom(
           new Map<string, ServerAdminAccess>([
             [ME, 'admin'],
             [OTHER_ME, 'admin'],
+            [ELSEWHERE_ME, 'admin'],
           ]),
         ),
       }),
@@ -226,7 +230,7 @@ const statusText = () =>
 const UNCERTAIN =
   "It isn't certain whether the deletion started, because your server didn't answer clearly. Open this room again in a few minutes to check.";
 const UNCERTAIN_CHANGE =
-  "It isn't certain whether the change was made, because your server didn't answer clearly.";
+  "It isn't certain whether the block was changed, because your server didn't answer clearly.";
 const UNKNOWN =
   'The server is no longer reporting on this deletion. Open this room again later to see whether it is gone.';
 
@@ -505,6 +509,30 @@ describe('RoomPage', () => {
       expect(blocked()).toBeChecked();
       expect(screen.queryByRole('alert')).toBeNull();
     });
+
+    it.each([
+      ["not under another server's account", ELSEWHERE_ME, false],
+      ['also under another account of the server', OTHER_ME, true],
+    ])(
+      'shows a block accepted after the page was left, %s',
+      async (_case, accountId, isBlocked) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openRoom();
+        const block$ = new Subject<void>();
+        page.setBlocked.mockReturnValueOnce(block$);
+        await page.choose(blocked());
+        page.accountId.set(accountId);
+        await page.settle();
+
+        page.loadRoom.mockReturnValue(failing(new ConnectionError('x')));
+        block$.next();
+        block$.complete();
+        await page.settle();
+
+        expect(blocked().getAttribute('aria-checked')).toBe(`${isBlocked}`);
+        expect(screen.queryAllByRole('alert')).toHaveLength(isBlocked ? 1 : 0);
+      },
+    );
   });
 
   describe('Delete room', () => {
@@ -720,6 +748,26 @@ describe('RoomPage', () => {
         expect(page.showToast).not.toHaveBeenCalled();
       });
 
+      it('before it has started, follows it once returned to', async () => {
+        const page = await openRoom();
+        const answer$ = new Subject<string>();
+        page.startDeletion.mockReturnValue(answer$);
+        await page.confirmDeletion();
+        await page.moveTo(LOUNGE);
+        await page.moveTo(COINS);
+        expect(statusText()).toBe('');
+
+        page.runningDeletion.mockReturnValue(of('d1'));
+        answer$.next('d1');
+        answer$.complete();
+        await page.settle();
+        await page.report({ kind: 'running' });
+
+        expect(page.followDeletion).toHaveBeenCalledExactlyOnceWith(ME, 'd1');
+        expect(statusText()).toBe('Deleting…');
+        expect(deleteRow()).toBeNull();
+      });
+
       it('before the answer was lost, says so in a toast and asks nothing', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const page = await openRoom();
@@ -769,6 +817,40 @@ describe('RoomPage', () => {
         expect(deleteRow()).toBeNull();
         expect(screen.queryByRole('switch')).toBeNull();
       });
+
+      it.each<[RoomDeletion, () => void]>([
+        [
+          { kind: 'done', notRemoved: 0 },
+          () => expect(statusText()).toBe('Room deleted'),
+        ],
+        [
+          { kind: 'failed' },
+          () => expect(alertText()).toBe("Couldn't delete the room."),
+        ],
+        [{ kind: 'unknown' }, () => expect(alertText()).toBe(UNKNOWN)],
+      ])(
+        'is followed to its end though a later reading does not list it: %o',
+        async (end, expectResult) => {
+          const page = await openRoom({ running: of('d0') });
+          await page.report({ kind: 'running' });
+
+          page.runningDeletion.mockReturnValue(of(null));
+          TestBed.inject(LeftChanges).made$.next({
+            accountId: ME,
+            id: COINS,
+            change: null,
+          });
+          await page.settle();
+          expect(page.loadRoom).toHaveBeenCalledTimes(2);
+          expect(statusText()).toBe('Deleting…');
+          expect(deleteRow()).toBeNull();
+
+          await page.report(end);
+          expect(page.followDeletion).toHaveBeenCalledOnce();
+          expect(statusText()).not.toContain('Deleting…');
+          expectResult();
+        },
+      );
 
       it('has ended when the room is gone, which leaves the lists too', async () => {
         const page = await openRoom({

@@ -12,6 +12,7 @@ import {
 } from '@trinity/util/matrix';
 import { Observable, catchError, forkJoin, of, tap } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import { RoomMembersStore } from '../rooms/room-members-store';
 import { AddressedItem } from '../shared/addressed-item';
 import type { AcceptedChange } from '../shared/left-changes';
 import { isNotFound } from '../shared/server-admin-failure';
@@ -34,6 +35,7 @@ interface ShownUser {
 export class UserState {
   private readonly users = inject(ServerAdminUsersService);
   private readonly store = inject(UsersStore);
+  private readonly members = inject(RoomMembersStore);
   private readonly nav = inject(ServerAdminNavigation);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, {
     requireSync: true,
@@ -55,9 +57,12 @@ export class UserState {
     address: this.address,
     read: ({ accountId, userId }) =>
       forkJoin({
-        user: this.users
-          .user(accountId, userId)
-          .pipe(tap((user) => this.store.refresh(accountId, user))),
+        user: this.users.user(accountId, userId).pipe(
+          tap((user) => {
+            this.store.refresh(accountId, user);
+            if (user.deactivated) this.members.remove(userId);
+          }),
+        ),
         devices: this.readDevices(accountId, userId),
       }),
     name: 'server user',

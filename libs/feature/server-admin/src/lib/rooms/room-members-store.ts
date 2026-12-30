@@ -86,6 +86,16 @@ export class RoomMembersStore {
     this.address.set(null);
   }
 
+  /** Drop somebody whose account was deactivated, which takes them out of every room. */
+  remove(userId: string): void {
+    this.members.update((members) =>
+      members === null || members === 'not-found'
+        ? members
+        : members.filter((member) => member !== userId),
+    );
+    this.list.remove(userId);
+  }
+
   private load(): Observable<AdminPage<string>> {
     this.members.set(null);
     const address = this.address();

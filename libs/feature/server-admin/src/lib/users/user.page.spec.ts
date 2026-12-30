@@ -10,6 +10,7 @@ import {
 import {
   ServerAdminAccessService,
   ServerAdminError,
+  ServerAdminRoomsService,
   ServerAdminUsersService,
   type AdminDevice,
   type AdminUser,
@@ -22,6 +23,7 @@ import { MatrixError, encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import {
   BehaviorSubject,
+  NEVER,
   Subject,
   defer,
   of,
@@ -33,6 +35,7 @@ import {
   ServerAdminNavigation,
   type ItemIdentity,
 } from '../server-admin-navigation';
+import { RoomMembersStore } from '../rooms/room-members-store';
 import type { NewPassword } from './reset-password-dialog.component';
 import { UserPage } from './user.page';
 import { UsersStore } from './users-store';
@@ -129,6 +132,7 @@ async function openUser(
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
       UsersStore,
+      RoomMembersStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
         accountId,
@@ -142,6 +146,10 @@ async function openUser(
         user: loadUser,
         devices: loadDevices,
         ...commands,
+      }),
+      MockProvider(ServerAdminRoomsService, {
+        members: () => of([DEALS, BOB]),
+        room: () => NEVER,
       }),
       MockProvider(TrnAlertService, { confirm$, prompt$ }),
       MockProvider(TrnSurfaceService, { open: openDialog as never }),
@@ -191,8 +199,8 @@ const deactivateRow = () =>
   screen.getByRole('button', { name: 'Deactivate account' });
 const NOT_REFRESHED =
   "The change was made, but this page couldn't be refreshed.";
-const UNCERTAIN =
-  "It isn't certain whether the change was made, because your server didn't answer clearly.";
+const uncertain = (change: string) =>
+  `It isn't certain whether ${change}, because your server didn't answer clearly.`;
 const alertText = () => screen.getByRole('alert').textContent?.trim();
 
 /** Use every action of the page; the messages of the questions they ask. */
@@ -740,14 +748,14 @@ describe('UserPage', () => {
 
   describe('after an answer that got lost', () => {
     it.each([
-      ['suspension', suspended, 'setSuspended'],
-      ['lock', locked, 'setLocked'],
-      ['sign-out', () => signOutAll()!, 'signOutDevices'],
-      ['deactivation', deactivateRow, 'deactivate'],
-      ['reset', resetRow, 'resetPassword'],
+      ['the suspension was changed', suspended, 'setSuspended'],
+      ['the lock was changed', locked, 'setLocked'],
+      ['they were signed out', () => signOutAll()!, 'signOutDevices'],
+      ['the account was deactivated', deactivateRow, 'deactivate'],
+      ['the password was reset', resetRow, 'resetPassword'],
     ] as const)(
-      'says that it is uncertain and shows what the server says by then: %s',
-      async (_case, control, command) => {
+      'is uncertain whether %s, and shows what the server says by then',
+      async (change, control, command) => {
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const page = await openUser();
         page[command].mockReturnValue(failing(new TypeError('x')));
@@ -759,7 +767,7 @@ describe('UserPage', () => {
         page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
         await page.settle();
 
-        expect(alertText()).toBe(UNCERTAIN);
+        expect(alertText()).toBe(uncertain(change));
         expect(page.itemTitle()).toBe('Read again');
         expect(page.showToast).not.toHaveBeenCalled();
       },
@@ -773,9 +781,25 @@ describe('UserPage', () => {
 
       await page.choose(locked());
 
-      expect(alertText()).toBe(UNCERTAIN);
+      expect(alertText()).toBe(uncertain('the lock was changed'));
       expect(locked()).not.toBeChecked();
       expect(devices()).toHaveLength(2);
+    });
+
+    it('names the change in a toast once the page was left', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      const lock$ = new Subject<void>();
+      page.setLocked.mockReturnValue(lock$);
+      await page.choose(locked());
+
+      await page.moveTo(BOB);
+      lock$.error(new TypeError('x'));
+
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        `About ${DEALS}: ${uncertain('the lock was changed')}`,
+        { variant: 'danger', duration: 0 },
+      );
     });
   });
 
@@ -1007,6 +1031,44 @@ describe('UserPage', () => {
 
       expect(row(page)?.locked).toBe(false);
     });
+  });
+
+  describe('the members of a room', () => {
+    const openWithMembers = async () => {
+      const page = await openUser();
+      const members = page.fixture.debugElement.injector.get(RoomMembersStore);
+      members.open({ accountId: ME, roomId: '!coins:one.example' });
+      await page.settle();
+      expect(members.userIds()).toEqual([DEALS, BOB]);
+      return { page, members };
+    };
+
+    it('lose a deactivated user, though the user cannot be read again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { page, members } = await openWithMembers();
+      page.loadUser.mockReturnValue(failing(new Error('x')));
+
+      await page.choose(deactivateRow());
+
+      expect(members.userIds()).toEqual([BOB]);
+    });
+
+    it.each([
+      [true, [BOB]],
+      [false, [DEALS, BOB]],
+    ])(
+      'follow what the server says after a lost answer: deactivated %s',
+      async (deactivated, left) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { page, members } = await openWithMembers();
+        page.deactivate.mockReturnValue(failing(new TypeError('x')));
+        page.loadUser.mockReturnValue(of({ ...page.shown, deactivated }));
+
+        await page.choose(deactivateRow());
+
+        expect(members.userIds()).toEqual(left);
+      },
+    );
   });
 
   describe('moved to another user', () => {

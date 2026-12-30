@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import {
   WorkspaceNavigationService,
@@ -40,6 +41,7 @@ import {
   ServerAdminNavigation,
   type ItemIdentity,
 } from '../server-admin-navigation';
+import { LeftChanges } from '../shared/left-changes';
 import { ReportPage } from './report.page';
 import { ReportsStore } from './reports-store';
 
@@ -106,8 +108,8 @@ const USER: AdminUser = {
 
 const failing = (error: unknown): Observable<never> => throwError(() => error);
 const refused = failing(new MatrixError({ errcode: 'M_UNKNOWN' }, 400));
-const UNCERTAIN =
-  "It isn't certain whether the change was made, because your server didn't answer clearly.";
+const uncertain = (change: string) =>
+  `It isn't certain whether ${change}, because your server didn't answer clearly.`;
 const notFound = failing(new ServerAdminError('not-found'));
 
 async function openReport(
@@ -718,7 +720,9 @@ describe('ReportPage', () => {
         suspended()!.click();
         await page.settle();
 
-        expect(screen.getByRole('alert')).toHaveTextContent(UNCERTAIN);
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          uncertain('the suspension was changed'),
+        );
         expect(suspended()!.getAttribute('aria-checked')).toBe(
           `${isSuspended}`,
         );
@@ -785,13 +789,17 @@ describe('ReportPage', () => {
 
       dismissRow().click();
       await page.settle();
-      expect(screen.getByRole('alert')).toHaveTextContent(UNCERTAIN);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        uncertain('the report was dismissed'),
+      );
       expect(page.itemTitle()).toBe('Crypto Deals');
       expect(suspended()).toBeVisible();
 
       report$.error(new TypeError('x'));
       await page.settle();
-      expect(screen.getByRole('alert')).toHaveTextContent(UNCERTAIN);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        uncertain('the report was dismissed'),
+      );
       expect(content()).toBeVisible();
       expect(page.store.messages.items()).toHaveLength(1);
       expect(page.up).not.toHaveBeenCalled();
@@ -984,6 +992,51 @@ describe('ReportPage', () => {
       );
     });
 
+    it('keeps it when an uncertain change cancels its reading and cannot read either', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { page, suspension$ } = await startSuspension();
+      await page.moveTo(NEXT_REPORT.id);
+      page.loadUser.mockReturnValueOnce(new Subject());
+      accept(suspension$);
+      await page.settle();
+      expect(suspended()).toBeChecked();
+
+      page.loadUser.mockReturnValue(failing(new Error('x')));
+      TestBed.inject(LeftChanges).made$.next({
+        accountId: ME,
+        id: DEALS,
+        change: null,
+      });
+      await page.settle();
+
+      expect(suspended()).toBeChecked();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "The change was made, but this page couldn't be refreshed.",
+      );
+    });
+
+    it.each([
+      ["another server's", OTHER_ME, false],
+      ['another admin of the same server', '@other:one.example', true],
+    ])(
+      'heeds the account that made it: %s',
+      async (_case, accountId, isSuspended) => {
+        const page = await openReport();
+        page.loadUser.mockReturnValue(of({ ...page.user, suspended: true }));
+
+        TestBed.inject(LeftChanges).made$.next({
+          accountId,
+          id: DEALS,
+          change: { user: { suspended: true } },
+        });
+        await page.settle();
+
+        expect(suspended()!.getAttribute('aria-checked')).toBe(
+          `${isSuspended}`,
+        );
+      },
+    );
+
     it('reads the person again after a lost answer too', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const { page, suspension$ } = await startSuspension();
@@ -995,7 +1048,7 @@ describe('ReportPage', () => {
 
       expect(suspended()).toBeChecked();
       expect(page.showToast.mock.calls[0][0]).toBe(
-        `About ${DEALS}: ${UNCERTAIN}`,
+        `About ${DEALS}: ${uncertain('the suspension was changed')}`,
       );
     });
   });

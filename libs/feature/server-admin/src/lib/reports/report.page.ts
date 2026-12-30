@@ -177,6 +177,7 @@ export class ReportPage {
       done: () => this.nav.up(),
       reload: () => this.state.recheck(),
       fallback: text('serverAdmin.report.dismissFailed'),
+      uncertain: text('serverAdmin.report.dismissUncertain'),
     });
   }
 

@@ -12,6 +12,7 @@ import {
 import {
   EMPTY,
   Observable,
+  Subscription,
   catchError,
   map,
   of,
@@ -96,14 +97,18 @@ export class DeleteRoomAction {
       const view = state.view();
       return view.kind === 'loaded' ? view.deleteId : null;
     });
+    let following = Subscription.EMPTY;
     effect((onCleanup) => {
+      state.address();
+      onCleanup(() => following.unsubscribe());
+    });
+    effect(() => {
       const address = state.address();
       const deleteId = found();
+      // A later reading without one does not say how the deletion ended; following it does.
       if (address === null || deleteId === null) return;
-      const following = untracked(() =>
-        this.follow(address, deleteId).subscribe(),
-      );
-      onCleanup(() => following.unsubscribe());
+      following.unsubscribe();
+      following = untracked(() => this.follow(address, deleteId).subscribe());
     });
     effect(() => {
       const address = state.address();
@@ -135,6 +140,8 @@ export class DeleteRoomAction {
         ),
       request: (choice) => this.start(address, choice),
       done: (answer) => this.settle(address, answer),
+      // A page returned to meanwhile finds the deletion by reading the room again.
+      change: () => null,
       afterLeaving: ({ kind }) => {
         if (kind === 'started') return null;
         return text(

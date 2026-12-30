@@ -26,7 +26,7 @@ export class SuspendAction {
     readonly accountId: string;
     readonly user: AdminUser;
     readonly suspended: boolean;
-    /** Reads the person again, knowing what the server accepted; null when that isn't certain. */
+    /** Reads the person again, given what the server accepted; null when that isn't certain. */
     readonly reload: (change: AcceptedChange | null) => Observable<unknown>;
   }): void {
     const { accountId, user, suspended, reload } = options;
@@ -47,6 +47,7 @@ export class SuspendAction {
       change: () => ({ user: { suspended } }),
       reload,
       fallback: text('serverAdmin.suspension.failed'),
+      uncertain: text('serverAdmin.suspension.uncertain'),
     });
   }
 }

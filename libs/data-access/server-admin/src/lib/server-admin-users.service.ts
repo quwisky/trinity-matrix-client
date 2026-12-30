@@ -1,12 +1,12 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, concatMap, map, throwError } from 'rxjs';
+import { Observable, catchError, concatMap, map, throwError } from 'rxjs';
 import {
   PAGE_SIZE,
   nextPage,
   type AdminPage,
   type RawNextPage,
 } from './admin-page.model';
-import { ServerAdminError } from './server-admin-error';
+import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 import { visibleName } from './visible-name';
 
@@ -128,7 +128,10 @@ export class ServerAdminUsersService {
     );
   }
 
-  /** A locked user stays signed in but can't use the account. */
+  /**
+   * A locked user stays signed in but can't use the account. Fails with a
+   * {@link ChangeNotSentError} when nothing was sent.
+   */
   setLocked(
     accountId: string,
     userId: string,
@@ -140,13 +143,14 @@ export class ServerAdminUsersService {
       userId,
       // Read first: the PUT would create a user who doesn't exist.
       () =>
-        this.requests
-          .get(accountId, path)
-          .pipe(
-            concatMap(() =>
-              this.requests.send(accountId, 'PUT', path, { locked }),
-            ),
+        this.requests.get(accountId, path).pipe(
+          catchError((error: unknown) =>
+            throwError(() => new ChangeNotSentError(error)),
           ),
+          concatMap(() =>
+            this.requests.send(accountId, 'PUT', path, { locked }),
+          ),
+        ),
     );
   }
 

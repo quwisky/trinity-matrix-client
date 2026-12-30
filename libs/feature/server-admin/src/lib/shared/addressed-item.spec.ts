@@ -12,6 +12,7 @@ import { AddressedItem } from './addressed-item';
 import { LeftChanges, type AcceptedChange } from './left-changes';
 
 interface Address {
+  readonly accountId: string;
   readonly id: string;
 }
 interface Item {
@@ -19,8 +20,9 @@ interface Item {
   readonly isBlocked: boolean;
 }
 
-const ALICE: Address = { id: 'alice' };
-const BOB: Address = { id: 'bob' };
+const ME = '@me:one.example';
+const ALICE: Address = { accountId: ME, id: 'alice' };
+const BOB: Address = { accountId: ME, id: 'bob' };
 const BLOCKED: AcceptedChange = { room: { blocked: true } };
 const NAMED_ALICE: Item = { name: 'Alice', isBlocked: false };
 const NAMED_BOB: Item = { name: 'Bob', isBlocked: false };
@@ -160,6 +162,44 @@ describe('AddressedItem', () => {
     expect(item.view()).toEqual(loaded(NAMED_ALICE));
   });
 
+  it('shows an accepted change before the item was read again', () => {
+    const { item, requests, answer } = setup();
+    answer(requests[0], NAMED_ALICE);
+
+    item.reload(BLOCKED).subscribe();
+
+    expect(item.view()).toEqual(loaded({ ...NAMED_ALICE, isBlocked: true }));
+  });
+
+  it('keeps an accepted change, and says that it is outdated, when an uncertain one cancels its reading and fails', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { item, requests, answer } = setup();
+    answer(requests[0], NAMED_ALICE);
+    item.reload(BLOCKED).subscribe();
+
+    item.reload(null).subscribe();
+    expect(requests[1].observed).toBe(false);
+    requests[2].error(new Error('x'));
+
+    expect(item.view()).toEqual({
+      ...loaded({ ...NAMED_ALICE, isBlocked: true }),
+      outdated: "The change was made, but this page couldn't be refreshed.",
+    });
+  });
+
+  it('is not outdated by an uncertain change once an accepted one was read', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { item, requests, answer } = setup();
+    answer(requests[0], NAMED_ALICE);
+    item.reload(BLOCKED).subscribe();
+    answer(requests[1], { ...NAMED_ALICE, isBlocked: true });
+
+    item.reload(null).subscribe();
+    requests[2].error(new Error('x'));
+
+    expect(item.view()).toEqual(loaded({ ...NAMED_ALICE, isBlocked: true }));
+  });
+
   it('keeps the item, with the change, when it cannot be read again', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { item, requests, answer } = setup();
@@ -214,18 +254,22 @@ describe('AddressedItem', () => {
   });
 
   describe('told of a change made from a page that was left', () => {
-    const tell = (id: string, change: AcceptedChange | null = BLOCKED) =>
-      TestBed.inject(LeftChanges).made$.next({ id, change });
+    const tell = (id: string, accountId = ME) =>
+      TestBed.inject(LeftChanges).made$.next({
+        accountId,
+        id,
+        change: BLOCKED,
+      });
 
-    it('reads the item again and keeps it meanwhile', () => {
+    it('shows it, and reads the item again', () => {
       const { item, requests, answer } = setup();
       answer(requests[0], NAMED_ALICE);
 
       tell('alice');
-      expect(item.view()).toEqual(loaded(NAMED_ALICE));
-      answer(requests[1], { ...NAMED_ALICE, isBlocked: true });
-
       expect(item.view()).toEqual(loaded({ ...NAMED_ALICE, isBlocked: true }));
+      answer(requests[1], { name: 'Alice 2', isBlocked: true });
+
+      expect(item.view()).toEqual(loaded({ name: 'Alice 2', isBlocked: true }));
     });
 
     it('starts over a reading under way, which may be from before it', () => {
@@ -259,6 +303,18 @@ describe('AddressedItem', () => {
       tell('bob');
 
       expect(read).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["another server's", '@me:two.example', 1],
+      ['another admin of the same server', '@other:one.example', 2],
+    ])('heeds the account that made it: %s', (_case, accountId, reads) => {
+      const { read, requests, answer } = setup();
+      answer(requests[0], NAMED_ALICE);
+
+      tell('alice', accountId);
+
+      expect(read).toHaveBeenCalledTimes(reads);
     });
 
     it('stops listening once its page is gone', () => {
