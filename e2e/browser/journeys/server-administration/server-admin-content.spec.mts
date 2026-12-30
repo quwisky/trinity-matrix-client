@@ -41,6 +41,7 @@ interface SharedRoom {
 async function seedSharedRoom(
   request: APIRequestContext,
   { api: person }: Person,
+  options: { readonly roomVersion?: string } = {},
 ): Promise<SharedRoom> {
   const { api: witness } = await seedPerson(request, 'Wendy');
   const id = await createRoom(
@@ -48,7 +49,7 @@ async function seedSharedRoom(
     session.hs!,
     witness,
     `Garden ${testResourceId('run')}`,
-    { invite: [person.userId] },
+    { ...options, invite: [person.userId] },
   );
   await membership(request, session.hs!, person, id, 'join');
   return {
@@ -166,13 +167,22 @@ const dialog = (page: Page) => page.getByRole('dialog');
 const messagesBox = (page: Page) =>
   page.getByRole('checkbox', { name: 'Messages' });
 const filesBox = (page: Page) => page.getByRole('checkbox', { name: 'Files' });
+const accountSwitch = (page: Page, name: 'Suspended' | 'Locked') =>
+  page.getByRole('switch', { name });
+const confirm = (page: Page) => page.getByTestId('alert-confirm').click();
 const typedId = (page: Page) => page.getByTestId('server-admin-remove-typed');
 const submit = (page: Page) => page.getByTestId('server-admin-remove-submit');
 const status = (page: Page) => page.getByTestId('server-admin-removal-status');
 const messagesProblem = (page: Page) =>
   page.getByTestId('server-admin-removal-messages-problem');
 
-const MESSAGES_REMOVED = 'Their messages were removed.';
+const MESSAGES_REMOVED =
+  'Their messages were removed from the rooms your server lists for them.';
+/** Of `seedSharedRoom`: the two messages, and the person's joining of the room. */
+const MESSAGES_LEFT =
+  "3 messages or room joins couldn't be removed. Some servers can't remove them from rooms the person has left, or while the person is suspended.";
+const SUSPENDED_WARNING =
+  "Some servers can't remove messages while someone is suspended. To be sure, lock them and lift the suspension first.";
 const FILES_DELETED = 'Their files were deleted.';
 /** The page asks how it went only every two seconds. */
 const REMOVAL = { timeout: 30_000 };
@@ -259,15 +269,51 @@ test.describe("Remove a person's messages and files", () => {
       await expect(status(page)).toHaveText(MESSAGES_REMOVED, REMOVAL);
       await expectMessagesRemoved(request, room);
     } else {
-      // The two messages, and the person's joining of the room.
-      await expect(messagesProblem(page)).toHaveText(
-        "3 messages or room joins couldn't be removed. Some servers can't remove them from rooms the person has left.",
-        REMOVAL,
-      );
+      await expect(messagesProblem(page)).toHaveText(MESSAGES_LEFT, REMOVAL);
       await expect(status(page)).toHaveText('');
       await expectMessagesKept(request, room);
     }
     expect(await fileCount(request, adminApi, person.api)).toBe(1);
+  });
+
+  test('removes the messages of a suspended person, if need be after locking them instead', async ({
+    page,
+    request,
+  }) => {
+    const admin = await registerServerAdmin(request, 'suspended');
+    const person = await seedPerson(request, 'Sybil');
+    // Synapse can remove a suspended person's messages from rooms of version 11 and later.
+    const room = await seedSharedRoom(request, person, { roomVersion: '10' });
+    await signInWithServerAdminOn(page, admin);
+    await openUser(page, person);
+    await accountSwitch(page, 'Suspended').click();
+    await confirm(page);
+    await expect(accountSwitch(page, 'Suspended')).toBeChecked();
+
+    await removeRow(page).click();
+    await expect(dialog(page)).toContainText(SUSPENDED_WARNING);
+    await typedId(page).fill(person.api.userId);
+    await submit(page).click();
+
+    if (session.kind === 'synapse') {
+      await expect(messagesProblem(page)).toHaveText(MESSAGES_LEFT, REMOVAL);
+      await expectMessagesKept(request, room);
+
+      await accountSwitch(page, 'Locked').click();
+      await confirm(page);
+      await expect(accountSwitch(page, 'Locked')).toBeChecked();
+      await accountSwitch(page, 'Suspended').click();
+      await confirm(page);
+      await expect(accountSwitch(page, 'Suspended')).not.toBeChecked();
+
+      await removeRow(page).click();
+      await expect(dialog(page)).not.toContainText(SUSPENDED_WARNING);
+      await typedId(page).fill(person.api.userId);
+      await submit(page).click();
+    }
+    await expect(status(page)).toContainText(MESSAGES_REMOVED, REMOVAL);
+    await expect(messagesProblem(page)).toHaveCount(0);
+    await expectMessagesRemoved(request, room);
   });
 });
 
@@ -327,10 +373,16 @@ test.describe("Remove a person's messages and files on a phone", () => {
         (node) => node.scrollWidth - node.clientWidth,
       ),
     ).toBeLessThanOrEqual(0);
-    // The field below the choices has the focus, which must not scroll them away.
-    await expect(typedId(page)).toBeFocused();
+    await expect(messagesBox(page)).toBeFocused();
     await expect(messagesBox(page)).toBeInViewport({ ratio: 1 });
     await expect(submit(page)).toBeInViewport({ ratio: 1 });
+    await page.getByTestId('server-admin-remove-close').click();
+
+    // On a short screen the choices must not start scrolled away.
+    await page.setViewportSize({ width: 390, height: 500 });
+    await removeRow(page).click();
+    await expect(messagesBox(page)).toBeFocused();
+    await expect(messagesBox(page)).toBeInViewport({ ratio: 1 });
     await typedId(page).fill(person.api.userId);
     await submit(page).click();
     await expect(status(page)).toContainText(MESSAGES_REMOVED, REMOVAL);

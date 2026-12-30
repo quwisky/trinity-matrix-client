@@ -889,10 +889,16 @@ page. Trinity asks before each of these changes:
   doesn't send it to them. **Sign out all their devices** is on to begin with, and what is said
   above about encrypted messages applies. Turn it off to leave their devices signed in.
 - **Remove their messages and files.** Choose messages, files or both, and type their user ID to go
-  on. This can't be undone. Messages go from every room the person is or was in, up to their newest
-  10,000 in each, and so do their name and picture there. Reactions stay, and so do stickers and
-  polls in unencrypted rooms. Files are everything they uploaded, including their profile picture;
-  other servers may keep copies. The page shows how it goes. Your server carries on with the
+  on. This can't be undone. Messages go from the rooms your server still lists for the person,
+  including ones they left, up to their newest 10,000 in each, and so do their name and picture
+  there. In a room that the server no longer lists for them, their messages stay, and Trinity can't
+  tell you so; that can be a room they left and removed from their list, or one that nobody from
+  your server is in any more. Reactions stay, and so do stickers and polls in unencrypted rooms.
+  Files are everything they uploaded, including their profile picture; other servers may keep
+  copies. To stop them from posting more in the meantime, lock them rather than suspend them: some
+  servers can't remove messages while someone is suspended. If they are suspended already, lock them
+  and lift the suspension first. Stay on the page until it is done to learn whether something
+  couldn't be removed, because Trinity says so nowhere else. Your server carries on with the
   messages if you leave the page or close Trinity, but keep Trinity open until the files are
   deleted. Some servers can't remove messages from rooms the person has left, so remove them before
   you deactivate the account.
