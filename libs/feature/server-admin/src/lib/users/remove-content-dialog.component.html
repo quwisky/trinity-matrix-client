@@ -1,0 +1,123 @@
+<!-- `[formRoot]` sets novalidate and prevents the native submit. -->
+<form
+  *transloco="let t; prefix: 'serverAdmin'"
+  [formRoot]="removalForm"
+  (submit)="confirm()"
+  data-testid="server-admin-remove-content"
+>
+  <trn-dialog-shell
+    [title]="question().header"
+    [description]="question().message"
+    [cancelText]="t('user.remove.cancel')"
+    size="md"
+    closeTestId="server-admin-remove-close"
+    (closed)="cancel()"
+  >
+    <div class="flex flex-col gap-4">
+      <!-- The hints are outside the labels, so that they don't become part of the names. -->
+      <div class="flex flex-col">
+        <label class="flex cursor-pointer items-center gap-2 text-sm">
+          <!-- The box, not the wider touch target around it, lines up with the field below. -->
+          <trn-checkbox
+            class="-mx-[max(0px,(var(--trinity-interaction-target-min-size)-1rem)/2)]"
+            [checked]="removalForm.messages().value()"
+            aria-describedby="server-admin-remove-messages-hint"
+            data-testid="server-admin-remove-messages"
+            (checkedChange)="removalForm.messages().value.set($event)"
+          />
+          {{ t('user.remove.messages') }}
+        </label>
+        <p
+          id="server-admin-remove-messages-hint"
+          class="m-0 ps-6 text-sm text-[color:var(--trinity-text-muted)]"
+        >
+          {{ t('user.remove.messagesHint') }}
+        </p>
+      </div>
+      <div class="flex flex-col">
+        <label class="flex cursor-pointer items-center gap-2 text-sm">
+          <trn-checkbox
+            class="-mx-[max(0px,(var(--trinity-interaction-target-min-size)-1rem)/2)]"
+            [checked]="hasFiles() && removalForm.files().value()"
+            [disabled]="!hasFiles()"
+            aria-describedby="server-admin-remove-files-hint"
+            data-testid="server-admin-remove-files"
+            (checkedChange)="removalForm.files().value.set($event)"
+          />
+          {{ t('user.remove.files') }}
+        </label>
+        <p
+          id="server-admin-remove-files-hint"
+          class="m-0 ps-6 text-sm text-[color:var(--trinity-text-muted)]"
+        >
+          {{
+            fileCount() === null
+              ? t('user.remove.filesHintUnknown')
+              : t('user.remove.filesHint', { count: fileCount() })
+          }}
+        </p>
+      </div>
+      @if (choosesNothing()) {
+        <p class="m-0 text-sm text-danger" role="alert">
+          {{ t('user.remove.nothing') }}
+        </p>
+      }
+      <trn-field [invalid]="mismatches()">
+        <trn-field-label
+          class="wrap-anywhere [&_label]:leading-snug"
+          controlId="server-admin-remove-typed"
+          [invalid]="mismatches()"
+          >{{
+            t('user.remove.typeId', { userId: user().userId })
+          }}</trn-field-label
+        >
+        <input
+          #typedInput
+          trnInput
+          id="server-admin-remove-typed"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          [formField]="removalForm.typed"
+          [aria-describedby]="
+            mismatches() ? 'server-admin-remove-mismatch' : null
+          "
+          data-autofocus
+          data-testid="server-admin-remove-typed"
+        />
+        @if (mismatches()) {
+          <p
+            id="server-admin-remove-mismatch"
+            class="m-0 text-sm text-danger"
+            role="alert"
+          >
+            {{ t('user.remove.mismatch') }}
+          </p>
+        }
+      </trn-field>
+    </div>
+
+    <div trnDialogActions>
+      <button
+        trnBtn
+        trnDialogDismiss
+        type="button"
+        variant="secondary"
+        presentation="link"
+        data-testid="server-admin-remove-cancel"
+        (click)="cancel()"
+      >
+        {{ t('user.remove.cancel') }}
+      </button>
+      <button
+        trnBtn
+        type="submit"
+        variant="danger"
+        data-testid="server-admin-remove-submit"
+      >
+        {{ question().confirmText }}
+      </button>
+    </div>
+  </trn-dialog-shell>
+</form>

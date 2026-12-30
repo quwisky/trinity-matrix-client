@@ -17,7 +17,8 @@ type QuestionName =
   | 'signOutDevice'
   | 'signOutDevices'
   | 'resetPassword'
-  | 'deactivate';
+  | 'deactivate'
+  | 'removeContent';
 
 /**
  * Words a question, with a warning for the account of another admin or of a bridge. It gives the
@@ -35,9 +36,15 @@ export function accountQuestion(
     userId: user.userId,
   };
   const paragraphs = [text(`serverAdmin.question.${question}.message`, words)];
-  // The question to deactivate asks for the ID itself.
-  if (user.displayName !== null && question !== 'deactivate') {
+  // The dialogs to deactivate and to remove content ask for the ID themselves.
+  const asksForId = question === 'deactivate' || question === 'removeContent';
+  if (user.displayName !== null && !asksForId) {
     paragraphs.unshift(text('serverAdmin.question.userId', words));
+  }
+  const canStillPost =
+    user.suspended !== true && !user.locked && !user.deactivated;
+  if (question === 'removeContent' && canStillPost) {
+    paragraphs.push(text('serverAdmin.warning.canStillPost'));
   }
   if (user.admin) paragraphs.push(text('serverAdmin.warning.admin'));
   if (user.bridgeId !== null) {
