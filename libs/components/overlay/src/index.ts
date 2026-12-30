@@ -16,6 +16,7 @@ export * from './lib/alert/trn-alert-dialog.component';
 export type * from './lib/action-sheet/trn-action-list.component';
 export * from './lib/inset-group/trn-inset-group';
 export * from './lib/action-sheet/trn-action-sheet-ref';
+export * from './lib/toast/copy-text';
 export * from './lib/toast/trn-toast.service';
 export * from './lib/toast/trn-toaster.component';
 export * from './lib/surface/trn-overlay-surface.directive';
