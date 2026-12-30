@@ -38,7 +38,7 @@ export class SignUpCodesStore {
   readonly failure = computed(() =>
     this.requests.failureText(this.list.error()),
   );
-  /** Null until the server has said. Asked once per account, as servers limit how often. */
+  /** Null until the server has said. Not asked again with the list, as servers limit how often. */
   readonly mode = toSignal(
     toObservable(this.requests.adminId).pipe(
       switchMap((accountId) =>

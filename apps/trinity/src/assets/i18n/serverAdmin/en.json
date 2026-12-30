@@ -386,6 +386,7 @@
       "delete": "Delete code",
       "close": "Close"
     },
+    "createdElsewhere": "A sign-up code was created on {server}. Open Sign-up codes again to see it.",
     "deleted": "The code was deleted.",
     "deleteFailed": "Couldn't delete the code.",
     "deleteRefused": "Your server doesn't allow deleting this code. It may be set in the server's configuration file.",

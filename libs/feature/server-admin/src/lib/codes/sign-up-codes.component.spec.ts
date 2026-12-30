@@ -25,6 +25,7 @@ import {
   ServerAdminNavigation,
   type HeadingAction,
 } from '../server-admin-navigation';
+import { LeftChanges } from '../shared/left-changes';
 import { SignUpCodeDialogComponent } from './sign-up-code-dialog.component';
 import { SignUpCodesComponent } from './sign-up-codes.component';
 
@@ -57,6 +58,10 @@ const DELETE_REFUSED =
   "Your server doesn't allow deleting this code. It may be set in the server's configuration file.";
 const DELETE_UNCERTAIN =
   "It isn't certain whether the code was deleted, because your server didn't answer clearly.";
+
+const CREATED_ELSEWHERE =
+  'A sign-up code was created on one.example. Open Sign-up codes again to see it.';
+const STAYING_SUCCESS = { variant: 'success', duration: 0 };
 
 const refusal = (errcode: string, status: number) =>
   new MatrixError(
@@ -678,7 +683,7 @@ describe('SignUpCodesComponent', () => {
 
       expect(section.showToast).toHaveBeenCalledOnce();
       expect(section.showToast.mock.lastCall![0]).toMatch(
-        /^Couldn't delete the code\. /,
+        /^About one\.example: Couldn't delete the code\. /,
       );
       expect(section.showToast.mock.lastCall![0]).not.toContain(DELETE_REFUSED);
     });
@@ -744,11 +749,11 @@ describe('SignUpCodesComponent', () => {
     });
 
     it.each([
-      ['a new code', 'creations', B],
-      ['a deletion', 'deletions', undefined],
+      ['a new code', 'creations', B, [[CREATED_ELSEWHERE, STAYING_SUCCESS]]],
+      ['a deletion', 'deletions', undefined, []],
     ] as const)(
-      'sees nothing of a late answer about %s',
-      async (_case, kind, value) => {
+      'keeps its page as it is after a late answer about %s',
+      async (_case, kind, value, toasts) => {
         const section = await openCodes({ listed: [A] });
         if (kind === 'creations') await section.sendNewCode();
         else await section.sendDeletion('code-a');
@@ -762,12 +767,52 @@ describe('SignUpCodesComponent', () => {
         expect(section.lists).toHaveLength(2);
         expect(dialog()).toBeNull();
         expect(failure()).toBeNull();
-        expect(section.showToast).not.toHaveBeenCalled();
+        expect(section.showToast.mock.calls).toEqual(toasts);
       },
     );
   });
 
-  it.each([
+  describe('a code created after leaving', () => {
+    it('is mentioned with its server, but not shown', async () => {
+      const section = await openCodes({ listed: [A] });
+      await section.sendNewCode();
+      section.destroy();
+
+      section.creations[0].next(B);
+      section.creations[0].complete();
+
+      expect(section.showToast.mock.calls).toEqual([
+        [CREATED_ELSEWHERE, STAYING_SUCCESS],
+      ]);
+      expect(dialog()).toBeNull();
+    });
+
+    it('is mentioned too when the first account acts again by then', async () => {
+      const section = await openCodes({ listed: [A] });
+      await section.sendNewCode();
+      for (const accountId of [BOB, ALICE]) {
+        section.accountId.set(accountId);
+        await section.settle();
+      }
+
+      await section.answer(section.creations[0], B);
+
+      expect(section.showToast.mock.calls).toEqual([
+        [CREATED_ELSEWHERE, STAYING_SUCCESS],
+      ]);
+    });
+
+    it('needs no such message while its section is open', async () => {
+      const section = await openCodes({ listed: [A] });
+      await section.sendNewCode();
+
+      await section.answer(section.creations[0], B);
+
+      expect(section.showToast).not.toHaveBeenCalled();
+    });
+  });
+
+  describe.each([
     [
       'a refused new code',
       'creations',
@@ -792,24 +837,38 @@ describe('SignUpCodesComponent', () => {
       new ConnectionError('code-a'),
       DELETE_UNCERTAIN,
     ],
-  ] as const)(
-    'names no code in the message or the log about %s after leaving',
-    async (_case, kind, error, text) => {
-      const section = await openCodes({ listed: [A] });
-      if (kind === 'creations') await section.sendNewCode();
-      else await section.sendDeletion('code-a');
-      section.destroy();
+  ] as const)('after %s', (_case, kind, error, text) => {
+    it.each([
+      ['the section is left', 'destroy'],
+      ['another account acts', 'switch'],
+    ] as const)(
+      'names the server, but no code, once %s',
+      async (_reason, way) => {
+        const section = await openCodes({ listed: [A] });
+        const leftChange = vi.fn();
+        TestBed.inject(LeftChanges).made$.subscribe(leftChange);
+        if (kind === 'creations') await section.sendNewCode();
+        else await section.sendDeletion('code-a');
+        if (way === 'destroy') section.destroy();
+        else {
+          section.accountId.set(BOB);
+          await section.settle();
+        }
 
-      section[kind][0].error(error);
+        section[kind][0].error(error);
 
-      expect(section.showToast).toHaveBeenCalledExactlyOnceWith(text, {
-        variant: 'danger',
-        duration: 0,
-      });
-      expect(logged).toHaveBeenCalledOnce();
-      expect(JSON.stringify(logged.mock.calls)).not.toContain('code-a');
-    },
-  );
+        expect(section.showToast).toHaveBeenCalledExactlyOnceWith(
+          `About one.example: ${text}`,
+          { variant: 'danger', duration: 0 },
+        );
+        expect(leftChange).not.toHaveBeenCalled();
+        expect(logged).toHaveBeenCalledOnce();
+        expect(JSON.stringify(logged.mock.calls)).not.toMatch(
+          /code-a|one\.example/,
+        );
+      },
+    );
+  });
 
   it('closes its dialogs when it is left', async () => {
     const section = await openCodes({ listed: [A] });

@@ -386,6 +386,7 @@
       "delete": "Kód törlése",
       "close": "Bezárás"
     },
+    "createdElsewhere": "Létrejött egy regisztrációs kód ezen a kiszolgálón: {server}. Nyisd meg újra a Regisztrációs kódokat, hogy lásd.",
     "deleted": "A kód törölve.",
     "deleteFailed": "Nem sikerült törölni a kódot.",
     "deleteRefused": "A kiszolgálód nem engedi törölni ezt a kódot. Lehet, hogy a kiszolgáló konfigurációs fájljában van beállítva.",

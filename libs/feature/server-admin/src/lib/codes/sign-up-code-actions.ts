@@ -1,4 +1,4 @@
-import { computed, inject, signal } from '@angular/core';
+import { DestroyRef, computed, inject, signal } from '@angular/core';
 import {
   TrnAlertService,
   TrnSurfaceService,
@@ -11,7 +11,7 @@ import {
   type SignUpCode,
 } from '@trinity/data-access/server-admin';
 import { describeMatrixRequestFailure } from '@trinity/util/matrix';
-import { EMPTY, Observable, of, switchMap } from 'rxjs';
+import { EMPTY, Observable, of, switchMap, tap } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AdminAction } from '../shared/admin-action';
 import { askInDialog$ } from '../shared/ask-in-dialog';
@@ -28,8 +28,8 @@ import {
 } from './sign-up-codes-store';
 
 /**
- * Creates sign-up codes, and opens one to copy or delete it. One at a time. No run names its code
- * as its `subject`, which would show it in a message. Build it in an injection context.
+ * Creates sign-up codes, and opens one to copy or delete it. One at a time. The `subject` of each
+ * run is the server and never the code, as a message shows it. Build it in an injection context.
  */
 export class SignUpCodeActions {
   private readonly nav = inject(ServerAdminNavigation);
@@ -39,6 +39,7 @@ export class SignUpCodeActions {
   private readonly alert = inject(TrnAlertService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly translate = serverAdminTranslator();
   private readonly address = computed(() => {
     const accountId = this.nav.accountId();
@@ -57,10 +58,15 @@ export class SignUpCodeActions {
     const accountId = this.nav.accountId();
     if (accountId === null || this.busy()) return;
     const text = this.translate();
+    const server = serverNameOfUserId(accountId);
+    const address = this.address();
+    // A new address even for the same account, once another one acted in between.
+    const isLeft = () =>
+      this.destroyRef.destroyed || this.address() !== address;
     this.latest.set(this.creating);
     this.creating.run({
       operation: 'create a sign-up code',
-      subject: null,
+      subject: server,
       confirm$: (left$) =>
         askInDialog$<NewCodeLimits>(
           this.surfaces,
@@ -68,7 +74,12 @@ export class SignUpCodeActions {
           {},
           left$,
         ),
-      request: (limits) => this.codes.create(accountId, limits),
+      request: (limits) =>
+        this.codes.create(accountId, limits).pipe(
+          tap(() => {
+            if (isLeft()) this.announceCreatedElsewhere(server);
+          }),
+        ),
       done: (code) => {
         this.store.reload();
         this.openFor(accountId, code);
@@ -86,15 +97,16 @@ export class SignUpCodeActions {
 
   private openFor(accountId: string, code: SignUpCode): void {
     const text = this.translate();
+    const server = serverNameOfUserId(accountId);
     this.latest.set(this.opening);
     this.opening.run({
       operation: 'delete a sign-up code',
-      subject: null,
+      subject: server,
       confirm$: (left$) =>
         askInDialog$<'delete'>(
           this.surfaces,
           SignUpCodeDialogComponent,
-          { code: withState(code), server: serverNameOfUserId(accountId) },
+          { code: withState(code), server },
           left$,
         ).pipe(
           switchMap((answer) =>
@@ -113,6 +125,14 @@ export class SignUpCodeActions {
       uncertain: text('serverAdmin.codes.deleteUncertain'),
       reason: (error) => this.deletionRefusal(error, accountId),
     });
+  }
+
+  /** Without it, the admin may take the code for lost and create a second one. */
+  private announceCreatedElsewhere(server: string | null): void {
+    this.toast.show(
+      this.translate()('serverAdmin.codes.createdElsewhere', { server }),
+      { variant: 'success', duration: 0 },
+    );
   }
 
   private confirmDeletion(left$: Observable<void>): Observable<boolean> {
