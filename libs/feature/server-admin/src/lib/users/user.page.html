@@ -135,7 +135,7 @@
             (signOutAll)="signOutDevices()"
           />
 
-          @if (removalTarget()) {
+          @if (otherUser()) {
             <trn-server-admin-user-account
               [isDeactivated]="shown.user.deactivated"
               [busy]="action.busy()"

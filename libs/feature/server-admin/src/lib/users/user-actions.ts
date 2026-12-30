@@ -151,7 +151,6 @@ export class UserActions {
 
   reactivate({ accountId, user }: UserTarget): void {
     const text = this.translate();
-    const change = { deactivated: false };
     this.action.run({
       operation: 'reactivate an account',
       subject: user.userId,
@@ -168,7 +167,7 @@ export class UserActions {
       request: ({ newPassword }) =>
         this.users
           .reactivate(accountId, user.userId, newPassword)
-          .pipe(tap(() => this.store.update(accountId, user.userId, change))),
+          .pipe(tap(() => this.listAsActive(accountId, user.userId))),
       done: (answer) => {
         if (answer === 'reactivated') {
           this.toast.show(text('serverAdmin.user.reactivated'), {
@@ -182,7 +181,8 @@ export class UserActions {
           });
         }
       },
-      change: () => ({ user: change }),
+      change: (answer) =>
+        answer === 'reactivated' ? { user: { deactivated: false } } : null,
       reload: (change) => this.state.reload(change),
       afterLeaving: (answer) =>
         answer === 'already-active'
@@ -215,6 +215,18 @@ export class UserActions {
       fallback: text('serverAdmin.user.signOutFailed'),
       uncertain: text('serverAdmin.user.signOutUncertain'),
     });
+  }
+
+  /** Deactivating may have taken the user out of the list. */
+  private listAsActive(accountId: string, userId: string): void {
+    const isListed = this.store.list
+      .items()
+      .some((user) => user.userId === userId);
+    if (isListed) {
+      this.store.update(accountId, userId, { deactivated: false });
+    } else {
+      this.store.reload(accountId);
+    }
   }
 
   /** Null is a cancelled question, which needs no word about it. */

@@ -90,17 +90,17 @@ export class UserPage {
   protected readonly isOwn = computed(
     () => this.loaded()?.user.userId === this.nav.accountId(),
   );
-  /** Whose messages and files can go, or whose account can come back. Null for the admin's own. */
-  protected readonly removalTarget = computed<UserTarget | null>(() => {
+  /** The user shown; null for the admin's own account. */
+  protected readonly otherUser = computed<UserTarget | null>(() => {
     const address = this.state.address();
     const user = this.loaded()?.user;
     return address && user && !this.isOwn()
       ? { accountId: address.accountId, user }
       : null;
   });
-  /** Whose account can be changed: as `removalTarget`, but null for a deactivated one. */
+  /** Whose account can be changed: as `otherUser`, but null for a deactivated one. */
   protected readonly target = computed<UserTarget | null>(() => {
-    const target = this.removalTarget();
+    const target = this.otherUser();
     return target?.user.deactivated ? null : target;
   });
   protected readonly times = computed(() => {
@@ -182,12 +182,12 @@ export class UserPage {
   }
 
   protected reactivate(): void {
-    const target = this.removalTarget();
+    const target = this.otherUser();
     if (target) this.actions.reactivate(target);
   }
 
   protected removeContent(): void {
-    const target = this.removalTarget();
+    const target = this.otherUser();
     if (target) this.removal.run(target);
   }
 

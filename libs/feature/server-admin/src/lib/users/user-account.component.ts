@@ -14,7 +14,7 @@ import {
   TrnInsetRow,
 } from '@trinity/components/overlay';
 
-/** What an admin can do to the account of a user. Its owner does it. */
+/** The rows for what an admin can do to a user's account. The page runs the actions. */
 @Component({
   selector: 'trn-server-admin-user-account',
   changeDetection: ChangeDetectionStrategy.OnPush,
