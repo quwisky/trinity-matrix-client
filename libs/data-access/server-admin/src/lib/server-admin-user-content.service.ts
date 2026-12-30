@@ -44,8 +44,8 @@ export class ServerAdminUserContentService {
   private readonly requests = inject(ServerAdminRequests);
 
   /**
-   * Start removing what a user sent in every room they are or were in. Answers the removal's ID;
-   * null when the server knows no such room, and then nothing was sent. Fails with a
+   * Start removing what a user sent in the rooms the server still lists for them. Answers the
+   * removal's ID; null when it lists none, and then nothing was sent. Fails with a
    * ChangeNotSentError when the rooms could not be read.
    */
   startMessageRemoval(
@@ -144,7 +144,7 @@ export class ServerAdminUserContentService {
     });
   }
 
-  /** Also the rooms the user has left. */
+  /** Also rooms the user has left, but not all: the server leaves out some without saying so. */
   private roomsEverIn(
     accountId: string,
     userId: string,

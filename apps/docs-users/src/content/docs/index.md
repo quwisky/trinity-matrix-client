@@ -897,7 +897,7 @@ page. Trinity asks before each of these changes:
   Files are everything they uploaded, including their profile picture; other servers may keep
   copies. To stop them from posting more in the meantime, lock them rather than suspend them: some
   servers can't remove messages while someone is suspended. If they are suspended already, lock them
-  and lift the suspension first. Stay on the page until it is done to learn whether something
+  and lift the suspension first. Stay on the page until it is done to learn whether any messages
   couldn't be removed, because Trinity says so nowhere else. Your server carries on with the
   messages if you leave the page or close Trinity, but keep Trinity open until the files are
   deleted. Some servers can't remove messages from rooms the person has left, so remove them before

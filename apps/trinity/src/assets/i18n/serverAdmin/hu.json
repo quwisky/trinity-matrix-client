@@ -218,7 +218,7 @@
     "remove": {
       "row": "Üzenetek és fájlok eltávolítása",
       "messages": "Üzenetek",
-      "messagesHint": "Azokban a szobákban, amelyeket a kiszolgálód még nyilvántart nála, azokban is, amelyekből kilépett, szobánként legfeljebb a 10 000 legújabb. A neve és a képe is eltűnik ezekből a szobákból. A reakciók megmaradnak, ahogy a titkosítatlan szobákban a matricák és a szavazások is.",
+      "messagesHint": "Azokban a szobákban, amelyeket a kiszolgálód még a szobái között tart nyilván, azokban is, amelyekből kilépett, szobánként legfeljebb a 10 000 legújabb. A neve és a képe is eltűnik ezekből a szobákból. A reakciók megmaradnak, ahogy a titkosítatlan szobákban a matricák és a szavazások is.",
       "files": "Fájlok",
       "filesHint": "{count, plural, =0 {Nem töltött fel fájlokat.} one {# fájlt töltött fel, az esetleges profilképével együtt. Más kiszolgálók megtarthatnak másolatokat.} other {# fájlt töltött fel, az esetleges profilképével együtt. Más kiszolgálók megtarthatnak másolatokat.}}",
       "filesHintUnknown": "A feltöltött fájljai, az esetleges profilképével együtt. Más kiszolgálók megtarthatnak másolatokat.",
@@ -227,7 +227,7 @@
       "nothing": "Válaszd az üzeneteket, a fájlokat vagy mindkettőt.",
       "cancel": "Mégse",
       "messagesRunning": "Az üzenetei eltávolítása folyamatban van. Ez eltarthat egy ideig, és akkor is folytatódik, ha elhagyod ezt az oldalt, de csak ez az oldal írja ki, ha valamelyiket nem sikerült eltávolítani.",
-      "messagesDone": "Az üzenetei eltávolítása megtörtént azokból a szobákból, amelyeket a kiszolgálód nyilvántart nála.",
+      "messagesDone": "Az üzenetei eltávolítása megtörtént azokból a szobákból, amelyeket a kiszolgálód a szobái között tart nyilván.",
       "messagesLeft": "{count, plural, one {# üzenetet vagy csatlakozást} other {# üzenetet vagy csatlakozást}} nem sikerült eltávolítani. Egyes kiszolgálók nem tudják ezeket eltávolítani azokból a szobákból, amelyekből az illető kilépett, vagy amíg az illető fel van függesztve.",
       "messagesFailed": "Nem sikerült eltávolítani az üzeneteit. Lehet, hogy néhány már eltűnt.",
       "messagesUnknown": "A kiszolgáló már nem ad hírt az üzenetei eltávolításáról, ezért nem biztos, hogy mind eltűnt.",
