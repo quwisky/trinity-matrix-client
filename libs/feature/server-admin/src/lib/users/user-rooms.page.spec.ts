@@ -252,26 +252,37 @@ describe('UserRoomsPage', () => {
     });
   });
 
-  it('fails when the connection does while it reads the rooms, and tries again', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const page = await openRooms([LOUNGE, COINS], {
-      summary: (roomId) =>
-        roomId === COINS
-          ? failing(new ConnectionError('offline'))
-          : of(summaryOf(roomId)),
-    });
-    expect(screen.getByRole('alert')).toBeVisible();
-    expect(rows()).toHaveLength(0);
+  it.each([
+    ['the connection is lost', new ConnectionError('offline')],
+    [
+      'the server wants fewer requests',
+      new MatrixError({ errcode: 'M_LIMIT_EXCEEDED' }, 429),
+    ],
+    [
+      'the sign-in has expired',
+      new MatrixError({ errcode: 'M_UNKNOWN_TOKEN' }, 401),
+    ],
+  ])(
+    'fails when %s while it reads the rooms, and tries again',
+    async (_case, error) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openRooms([LOUNGE, COINS], {
+        summary: (roomId) =>
+          roomId === COINS ? failing(error) : of(summaryOf(roomId)),
+      });
+      expect(screen.getByRole('alert')).toBeVisible();
+      expect(rows()).toHaveLength(0);
 
-    page.summary.mockImplementation((_accountId, roomId) =>
-      of(summaryOf(roomId)),
-    );
-    tryAgain().click();
-    await page.settle();
+      page.summary.mockImplementation((_accountId, roomId) =>
+        of(summaryOf(roomId)),
+      );
+      tryAgain().click();
+      await page.settle();
 
-    expect(rows()).toHaveLength(2);
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
+      expect(rows()).toHaveLength(2);
+      expect(screen.queryByRole('alert')).toBeNull();
+    },
+  );
 
   it('says why the rooms could not load, and tries again', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -292,6 +303,7 @@ describe('UserRoomsPage', () => {
     await openRooms([]);
 
     expect(screen.getByText('Not in any rooms')).toBeVisible();
+    expect(screen.queryByText(/is in/)).toBeNull();
   });
 
   it('says that the server has no such list', async () => {

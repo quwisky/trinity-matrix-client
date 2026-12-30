@@ -6,7 +6,7 @@
   data-testid="server-admin-user-rooms-page"
 >
   <ng-container *transloco="let t; prefix: 'serverAdmin'">
-    @if (store.isLoaded()) {
+    @if (store.isLoaded() && store.total()) {
       <p
         class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
         data-testid="server-admin-user-rooms-count"

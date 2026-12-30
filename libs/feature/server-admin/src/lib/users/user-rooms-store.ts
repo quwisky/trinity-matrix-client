@@ -13,7 +13,10 @@ import {
   type AdminRoomSummary,
   type AdminUser,
 } from '@trinity/data-access/server-admin';
-import { reportMatrixRequestFailure } from '@trinity/util/matrix';
+import {
+  describeMatrixRequestFailure,
+  reportMatrixRequestFailure,
+} from '@trinity/util/matrix';
 import {
   NEVER,
   Observable,
@@ -178,14 +181,16 @@ export class UserRoomsStore {
     );
   }
 
-  /** Null when the server refuses. Any other failure is likely to meet every room, so it is thrown. */
+  /** Null when the server refuses this room. A failure that would meet every room is thrown. */
   private describe(
     accountId: string,
     roomId: string,
   ): Observable<AdminRoomSummary | null> {
     return this.roomDetails.summary(accountId, roomId).pipe(
       catchError((error: unknown) => {
-        if (!isRefusal(error)) return throwError(() => error);
+        if (!isRefusal(error) || isAboutEveryRequest(error)) {
+          return throwError(() => error);
+        }
         if (!isNotFound(error)) {
           reportMatrixRequestFailure("describe a user's room", error);
         }
@@ -193,4 +198,10 @@ export class UserRoomsStore {
       }),
     );
   }
+}
+
+/** An expired sign-in or a rate limit, which say nothing about the room asked for. */
+function isAboutEveryRequest(error: unknown): boolean {
+  const { httpStatus } = describeMatrixRequestFailure(error).diagnostic;
+  return httpStatus === 401 || httpStatus === 429;
 }
