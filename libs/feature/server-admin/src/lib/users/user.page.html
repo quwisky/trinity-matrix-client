@@ -1,12 +1,12 @@
-<ng-container *transloco="let t; prefix: 'serverAdmin'">
-  @let shown = state.view();
-  <!-- Outside the switch: the directive notes focus only before a nested block changes. -->
-  <div
-    class="outline-none"
-    tabindex="-1"
-    [trnKeepListFocus]="focusable"
-    data-testid="server-admin-user-page"
-  >
+<!-- Outside every block: the directive notes focus only before a nested block changes. -->
+<div
+  class="outline-none"
+  tabindex="-1"
+  [trnKeepListFocus]="focusable"
+  data-testid="server-admin-user-page"
+>
+  <ng-container *transloco="let t; prefix: 'serverAdmin'">
+    @let shown = state.view();
     @switch (shown.kind) {
       @case ('loading') {
         <trn-empty-state
@@ -228,8 +228,8 @@
         </div>
       }
     }
-  </div>
-  <ng-template #chevron>
-    <trn-icon name="chevron-right" size="lg" class="rtl:-scale-x-100" />
-  </ng-template>
-</ng-container>
+    <ng-template #chevron>
+      <trn-icon name="chevron-right" size="lg" class="rtl:-scale-x-100" />
+    </ng-template>
+  </ng-container>
+</div>

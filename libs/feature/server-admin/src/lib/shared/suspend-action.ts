@@ -7,6 +7,7 @@ import {
 import type { Observable } from 'rxjs';
 import { accountQuestion } from './account-question';
 import type { AdminAction } from './admin-action';
+import { LeftSuspensions } from './left-suspensions';
 import { serverAdminTranslator } from './server-admin-translator';
 
 /**
@@ -16,6 +17,7 @@ import { serverAdminTranslator } from './server-admin-translator';
 export class SuspendAction {
   private readonly users = inject(ServerAdminUsersService);
   private readonly alert = inject(TrnAlertService);
+  private readonly leftSuspensions = inject(LeftSuspensions);
   private readonly translate = serverAdminTranslator();
 
   /** The list of users does not show who is suspended, so its row needs no update. */
@@ -25,11 +27,12 @@ export class SuspendAction {
     readonly accountId: string;
     readonly user: AdminUser;
     readonly suspended: boolean;
-    /** Reads the person again, knowing what the server has just accepted. */
-    readonly reload: (change: Partial<AdminUser>) => Observable<unknown>;
+    /** Reads the person again, knowing what the server accepted; null when that isn't certain. */
+    readonly reload: (change: Partial<AdminUser> | null) => Observable<unknown>;
   }): void {
     const { accountId, user, suspended, reload } = options;
     const text = this.translate();
+    const change = { suspended };
     this.action.run({
       operation: 'change a suspension',
       subject: user.userId,
@@ -43,7 +46,13 @@ export class SuspendAction {
           closeWhen: left$,
         }),
       request: () => this.users.setSuspended(accountId, user.userId, suspended),
-      done: () => reload({ suspended }),
+      done: () => reload(change),
+      recheck: () => reload(null),
+      changedAfterLeaving: (isCertain) =>
+        this.leftSuspensions.finished$.next({
+          userId: user.userId,
+          change: isCertain ? change : null,
+        }),
       fallback: text('serverAdmin.suspension.failed'),
     });
   }

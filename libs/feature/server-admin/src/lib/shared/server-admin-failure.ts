@@ -1,5 +1,8 @@
 import { ServerAdminError } from '@trinity/data-access/server-admin';
-import { matrixRequestErrorHandling } from '@trinity/util/matrix';
+import {
+  describeMatrixRequestFailure,
+  matrixRequestErrorHandling,
+} from '@trinity/util/matrix';
 import { serverAdminTranslator } from './server-admin-translator';
 
 /** Whether the server has no such list or action. */
@@ -9,6 +12,17 @@ export function isUnsupported(error: unknown): boolean {
 
 export function isNotFound(error: unknown): boolean {
   return error instanceof ServerAdminError && error.failure === 'not-found';
+}
+
+/**
+ * Whether the server itself said no. Any other failure, a proxy's error page included, leaves
+ * open whether it did what it was asked.
+ */
+export function isRefusal(error: unknown): boolean {
+  if (error instanceof ServerAdminError) return true;
+  const { errcode, httpStatus = 0 } =
+    describeMatrixRequestFailure(error).diagnostic;
+  return errcode !== undefined && httpStatus >= 400 && httpStatus < 500;
 }
 
 /**

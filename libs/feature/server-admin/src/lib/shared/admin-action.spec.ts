@@ -6,10 +6,19 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { TrnToastService } from '@trinity/components/overlay';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { HTTPError, MatrixError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminAction } from './admin-action';
+
+/** The server's own no, whose text may hold IDs. */
+const refusal = (errcode = 'M_UNKNOWN', status = 400) =>
+  new MatrixError({ errcode, error: 'no to @deals:one.example' }, status);
+const rateLimit = () => refusal('M_LIMIT_EXCEEDED', 429);
+const TOO_MANY = 'Too many requests. Try again shortly.';
+const UNCERTAIN =
+  "It isn't certain whether the change was made, because your server didn't answer clearly.";
 
 /** An action whose question and request are answered by hand. */
 function setup() {
@@ -35,6 +44,8 @@ function setup() {
     (_result: unknown): Observable<unknown> | void => undefined,
   );
   const afterLeaving = vi.fn((_result: unknown): string | null => null);
+  const recheck = vi.fn((): Observable<unknown> => of(null));
+  const changedAfterLeaving = vi.fn();
   const withdrawn = vi.fn();
   const move = () => {
     address.set('13');
@@ -56,6 +67,8 @@ function setup() {
       request,
       done,
       afterLeaving,
+      recheck,
+      changedAfterLeaving,
       fallback: "Couldn't do that.",
       reason,
     });
@@ -72,6 +85,8 @@ function setup() {
     request,
     done,
     afterLeaving,
+    recheck,
+    changedAfterLeaving,
     run,
   };
 }
@@ -137,11 +152,11 @@ describe('AdminAction', () => {
   it('says why it failed, in the words of the action when it has some', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { action, showToast, answer$, response$, done, run } = setup();
-    const refusal = new Error('https://one.example/@deals');
+    const refused = refusal();
 
-    run((error) => (error === refusal ? 'The server refused.' : null));
+    run((error) => (error === refused ? 'The server refused.' : null));
     answer$.next('yes');
-    response$.error(refusal);
+    response$.error(refused);
 
     expect(action.error()).toBe('The server refused.');
     expect(showToast).not.toHaveBeenCalled();
@@ -149,7 +164,12 @@ describe('AdminAction', () => {
     expect(done).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       '[trinity] Matrix request failed',
-      { operation: 'do something', kind: 'unexpected', errorName: 'Error' },
+      {
+        operation: 'do something',
+        kind: 'http',
+        httpStatus: 400,
+        errcode: 'M_UNKNOWN',
+      },
     );
 
     run();
@@ -162,9 +182,72 @@ describe('AdminAction', () => {
 
     run(() => null, '@deals:one.example');
     answer$.next('yes');
-    response$.error(Object.assign(new Error('x'), { name: 'TimeoutError' }));
+    response$.error(rateLimit());
 
-    expect(action.error()).toBe('The request timed out. Try again.');
+    expect(action.error()).toBe(TOO_MANY);
+  });
+
+  describe('without an answer of the server itself', () => {
+    const LOST: [string, unknown][] = [
+      ['a lost connection', new TypeError('Failed to fetch')],
+      ['a timeout', Object.assign(new Error('x'), { name: 'TimeoutError' })],
+      ['a failing server', refusal('M_UNKNOWN', 502)],
+      ["a proxy's page", new HTTPError('x', 403)],
+    ];
+
+    it.each(LOST)(
+      'says that it is uncertain after %s, and is busy until the page read again',
+      (_case, error) => {
+        const warn = vi
+          .spyOn(console, 'warn')
+          .mockImplementation(() => undefined);
+        const { action, answer$, response$, recheck, done, run } = setup();
+        const reread$ = new Subject<unknown>();
+        recheck.mockReturnValue(reread$);
+
+        run(() => 'The server refused.');
+        answer$.next('yes');
+        response$.error(error);
+        expect(action.error()).toBe(UNCERTAIN);
+        expect(action.busy()).toBe(true);
+        expect(warn).toHaveBeenCalledOnce();
+
+        reread$.complete();
+        expect(action.busy()).toBe(false);
+        expect(action.error()).toBe(UNCERTAIN);
+        expect(done).not.toHaveBeenCalled();
+      },
+    );
+
+    it('says so in a toast once the page was left, and reads nothing for it', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const context = setup();
+      context.run(undefined, '@deals:one.example');
+      context.answer$.next('yes');
+
+      context.move();
+      context.response$.error(LOST[0][1]);
+
+      expect(context.showToast).toHaveBeenCalledExactlyOnceWith(
+        `About @deals:one.example: ${UNCERTAIN}`,
+        { variant: 'danger', duration: 0 },
+      );
+      expect(context.recheck).not.toHaveBeenCalled();
+      expect(context.changedAfterLeaving).toHaveBeenCalledExactlyOnceWith(
+        false,
+      );
+    });
+
+    it('reads nothing again after a refusal', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { answer$, response$, recheck, run } = setup();
+      run();
+      answer$.next('yes');
+
+      response$.error(refusal());
+
+      expect(recheck).not.toHaveBeenCalled();
+    });
   });
 
   it('stays busy while the page reloads what it shows', () => {
@@ -208,6 +291,7 @@ describe('AdminAction', () => {
 
       expect(context.done).not.toHaveBeenCalled();
       expect(context.showToast).not.toHaveBeenCalled();
+      expect(context.changedAfterLeaving).toHaveBeenCalledExactlyOnceWith(true);
     });
 
     it('says what the action has to say of the answer', () => {
@@ -236,12 +320,10 @@ describe('AdminAction', () => {
       context.answer$.next('yes');
 
       leave(context);
-      context.response$.error(
-        Object.assign(new Error('x'), { name: 'TimeoutError' }),
-      );
+      context.response$.error(rateLimit());
 
       expect(context.showToast).toHaveBeenCalledExactlyOnceWith(
-        "Couldn't do that. The request timed out. Try again.",
+        `Couldn't do that. ${TOO_MANY}`,
         { variant: 'danger', duration: 0 },
       );
       expect(warn).toHaveBeenCalledOnce();
@@ -254,7 +336,7 @@ describe('AdminAction', () => {
       context.answer$.next('yes');
 
       leave(context);
-      context.response$.error(new Error('x'));
+      context.response$.error(refusal());
 
       expect(context.showToast.mock.calls[0][0]).toBe(
         "Couldn't do that. The server refused.",
@@ -268,7 +350,7 @@ describe('AdminAction', () => {
       context.answer$.next('yes');
 
       leave(context);
-      context.response$.error(new Error('x'));
+      context.response$.error(refusal());
 
       expect(context.showToast.mock.calls[0][0]).toBe("Couldn't do that.");
     });
@@ -282,7 +364,7 @@ describe('AdminAction', () => {
       context.answer$.next('yes');
 
       leave(context);
-      context.response$.error(new Error('x'));
+      context.response$.error(refusal());
 
       expect(context.showToast.mock.calls[0][0]).toBe(
         "About @deals:one.example: Couldn't do that. The server refused.",
@@ -326,7 +408,7 @@ describe('AdminAction', () => {
     expect(action.busy()).toBe(false);
     run();
     expect(asked).toHaveBeenCalledTimes(2);
-    response$.error(new Error('x'));
+    response$.error(refusal());
 
     expect(action.error()).toBeNull();
     expect(action.busy()).toBe(true);
@@ -337,7 +419,7 @@ describe('AdminAction', () => {
     const { action, answer$, response$, move, run } = setup();
     run();
     answer$.next('yes');
-    response$.error(new Error('x'));
+    response$.error(refusal());
     expect(action.error()).toBe("Couldn't do that.");
 
     move();

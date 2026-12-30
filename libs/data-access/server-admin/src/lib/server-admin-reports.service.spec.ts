@@ -118,6 +118,24 @@ describe('ServerAdminReportsService', () => {
       expect(items).toEqual([{ ...MESSAGE_REPORT, roomName: null }]);
     });
 
+    it.each([undefined, null, 0, 'now', Number.NaN, 1e20])(
+      'knows no date when the server says %s',
+      async (received_ts) => {
+        const { reports } = setup({
+          event_reports: [{ ...RAW_MESSAGE_REPORT, received_ts }],
+          user_reports: [{ ...RAW_PERSON_REPORT, received_ts }],
+        });
+
+        const messages = await firstValueFrom(reports.messageReports(ME, null));
+        const people = await firstValueFrom(reports.personReports(ME, null));
+
+        expect(messages.items).toEqual([
+          { ...MESSAGE_REPORT, receivedAt: null },
+        ]);
+        expect(people.items).toEqual([{ ...PERSON_REPORT, receivedAt: null }]);
+      },
+    );
+
     it('leaves out the sender and the room name the server lost', async () => {
       const { reports } = setup({
         event_reports: [{ ...RAW_MESSAGE_REPORT, sender: null, name: null }],
@@ -151,6 +169,7 @@ describe('ServerAdminReportsService', () => {
 
         expect(await firstValueFrom(reports.messageReport(ME, 12))).toEqual({
           report: MESSAGE_REPORT,
+          messageId: '$event',
           content: { kind: 'gone' },
           joined,
         });
@@ -182,7 +201,13 @@ describe('ServerAdminReportsService', () => {
           type: 'm.room.message',
           content: { msgtype: 'm.text', body: 'Buy now' },
         },
-        { kind: 'text', text: 'Buy now', formatted: null, isEdit: false },
+        {
+          kind: 'text',
+          text: 'Buy now',
+          formatted: null,
+          isEdit: false,
+          outer: null,
+        },
       ],
       [
         'an image with a caption',
@@ -200,6 +225,7 @@ describe('ServerAdminReportsService', () => {
           caption: 'My cat',
           formatted: null,
           isEdit: false,
+          outer: null,
         },
       ],
       [
@@ -218,6 +244,7 @@ describe('ServerAdminReportsService', () => {
           caption: null,
           formatted: null,
           isEdit: false,
+          outer: null,
         },
       ],
       [
@@ -232,6 +259,7 @@ describe('ServerAdminReportsService', () => {
           caption: null,
           formatted: null,
           isEdit: false,
+          outer: null,
         },
       ],
       [
@@ -246,6 +274,7 @@ describe('ServerAdminReportsService', () => {
           caption: null,
           formatted: null,
           isEdit: false,
+          outer: null,
         },
       ],
       [
@@ -293,6 +322,7 @@ describe('ServerAdminReportsService', () => {
           text: '',
           formatted: 'Go away',
           isEdit: false,
+          outer: null,
         });
       },
     );
@@ -312,6 +342,7 @@ describe('ServerAdminReportsService', () => {
         text: body,
         formatted: 'Hi',
         isEdit: false,
+        outer: null,
       });
     });
 
@@ -330,18 +361,22 @@ describe('ServerAdminReportsService', () => {
         caption: 'My cat',
         formatted: 'Go away',
         isEdit: false,
+        outer: null,
       });
     });
 
     describe('that is an edit', () => {
-      const edit = (newContent: unknown) =>
+      const OWN_TEXT = {
+        msgtype: 'm.text',
+        body: '* Hi',
+        format: 'org.matrix.custom.html',
+        formatted_body: '* <b>Hello</b>',
+      };
+      const edit = (newContent: unknown, own: object = OWN_TEXT) =>
         contentOf({
           type: 'm.room.message',
           content: {
-            msgtype: 'm.text',
-            body: '* Hi',
-            format: 'org.matrix.custom.html',
-            formatted_body: '* <b>Hello</b>',
+            ...own,
             'm.new_content': newContent,
             'm.relates_to': { rel_type: 'm.replace', event_id: '$1' },
           },
@@ -360,6 +395,7 @@ describe('ServerAdminReportsService', () => {
           text: 'Buy now',
           formatted: 'Go away',
           isEdit: true,
+          outer: '* Hi\n* Hello',
         });
       });
 
@@ -376,20 +412,109 @@ describe('ServerAdminReportsService', () => {
           caption: 'Go away',
           formatted: null,
           isEdit: true,
+          outer: '* Hi\n* Hello',
         });
       });
 
-      it.each([undefined, null, 'Go away'])(
-        'reads its own text when the new content is %s',
+      it.each([
+        ['the same text', { body: 'Buy  now' }],
+        ['the same text after a star', { body: '* Buy now' }],
+        [
+          'the same formatted text after a star',
+          {
+            body: '* Buy now',
+            format: 'org.matrix.custom.html',
+            formatted_body: '* <p>Go away</p>',
+          },
+        ],
+        ['no text', { body: ' ' }],
+        ['a body that is not text', { body: 5 }],
+      ])('says nothing of an own content with %s', async (_case, own) => {
+        const newContent = {
+          msgtype: 'm.text',
+          body: 'Buy now',
+          format: 'org.matrix.custom.html',
+          formatted_body: 'Go away',
+        };
+
+        expect(await edit(newContent, own)).toMatchObject({
+          text: 'Buy now',
+          formatted: 'Go away',
+          outer: null,
+        });
+      });
+
+      it('tells the own text, once, when only that differs', async () => {
+        expect(
+          await edit(
+            { msgtype: 'm.text', body: 'Buy now' },
+            {
+              body: '* Go away',
+              format: 'org.matrix.custom.html',
+              formatted_body: '* Buy now',
+            },
+          ),
+        ).toMatchObject({ text: 'Buy now', outer: '* Go away' });
+      });
+
+      it.each([
+        undefined,
+        null,
+        'Go away',
+        {},
+        { msgtype: 'm.text', body: 5 },
+        { msgtype: 'm.text', body: ' ' },
+      ])(
+        'reads its own text when the new content is %o',
         async (newContent) => {
           expect(await edit(newContent)).toEqual({
             kind: 'text',
             text: '* Hi',
             formatted: '* Hello',
             isEdit: false,
+            outer: null,
           });
         },
       );
+    });
+
+    describe('names the message to open', () => {
+      const messageIdOf = async (event: object) => {
+        const { reports } = setup({ ...RAW_MESSAGE_REPORT, event_json: event });
+        return (await firstValueFrom(reports.messageReport(ME, 12))).messageId;
+      };
+      const editOf = (eventId: unknown) => ({
+        'm.relates_to': { rel_type: 'm.replace', event_id: eventId },
+      });
+
+      it.each(['m.room.message', 'm.room.encrypted'])(
+        'by the edited message for an edit of type %s',
+        async (type) => {
+          expect(await messageIdOf({ type, content: editOf('$edited') })).toBe(
+            '$edited',
+          );
+        },
+      );
+
+      it.each<[string, object]>([
+        ['the ID of something else', { content: editOf('!room:hs') }],
+        ['an ID that is not text', { content: editOf(['$edited']) }],
+        ['an ID with a space', { content: editOf('$edited $other') }],
+        ['no ID', { content: editOf(undefined) }],
+        [
+          'a reply',
+          {
+            content: {
+              'm.relates_to': { rel_type: 'm.thread', event_id: '$edited' },
+            },
+          },
+        ],
+        ['a state event', { state_key: '', content: editOf('$edited') }],
+      ])('by the reported event for %s', async (_case, event) => {
+        expect(await messageIdOf({ type: 'm.room.message', ...event })).toBe(
+          '$event',
+        );
+      });
     });
 
     it.each([undefined, null, { rel_type: 'm.thread', event_id: '$1' }])(
@@ -407,6 +532,7 @@ describe('ServerAdminReportsService', () => {
           text: 'Go away',
           formatted: null,
           isEdit: false,
+          outer: null,
         });
       },
     );

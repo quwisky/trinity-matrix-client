@@ -169,6 +169,17 @@ describe('AddressedItem', () => {
     });
   });
 
+  it('stays as it is when it cannot be read again after an uncertain change', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { item, requests, answer } = setup();
+    answer(requests[0], NAMED_ALICE);
+
+    item.reload('reload a test item', null).subscribe();
+    requests[1].error(new Error('x'));
+
+    expect(item.view()).toEqual(loaded(NAMED_ALICE));
+  });
+
   it('stops asking once its page is gone', () => {
     const { requests, injector } = setup();
 

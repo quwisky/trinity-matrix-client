@@ -17,6 +17,7 @@
     "unreachable": "Couldn't check"
   },
   "reloadFailed": "The change was made, but this page couldn't be refreshed.",
+  "uncertain": "It isn't certain whether the change was made, because your server didn't answer clearly.",
   "failureAbout": "About {subject}: {failure}",
   "question": {
     "userId": "Their user ID: {userId}",
@@ -129,6 +130,7 @@
     "content": {
       "media": "Photo or file: {name}",
       "formatted": "How most apps show it",
+      "outer": "How apps that don't support edits show it",
       "laterEdit": "If this message was edited, the change isn't shown here.",
       "encrypted": "This message is encrypted. It can only be read from inside the room.",
       "gone": "This message is no longer on the server.",
@@ -188,6 +190,7 @@
     "resetDone": "The password was reset.",
     "resetFailed": "Couldn't reset the password.",
     "passwordRefused": "Your server refused that password. Try a longer one.",
+    "passwordsOff": "This server doesn't let you set passwords here.",
     "deactivateAccount": "Deactivate account",
     "userId": "User ID",
     "deactivateMismatch": "That didn't match. Nothing was changed.",

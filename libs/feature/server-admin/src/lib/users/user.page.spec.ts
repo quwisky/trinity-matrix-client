@@ -65,8 +65,8 @@ const NAMELESS: AdminDevice = {
 };
 
 const failing = (error: unknown): Observable<never> => throwError(() => error);
-const refusal = (errcode: string) =>
-  failing(new MatrixError({ errcode, error: 'no' }, 400));
+const refusal = (errcode: string, status = 400) =>
+  failing(new MatrixError({ errcode, error: 'no' }, status));
 
 async function openUser(
   options: {
@@ -114,6 +114,12 @@ async function openUser(
   }));
   const showToast = vi.fn();
   const accountId = signal(ME);
+  const access = signal(
+    new Map<string, ServerAdminAccess>([
+      [ME, 'admin'],
+      [OTHER_ME, 'admin'],
+    ]),
+  );
   const itemTitle = signal<string | null>(null);
   const itemIdentity = signal<ItemIdentity | null>(null);
   const address = (userId: string) =>
@@ -129,14 +135,7 @@ async function openUser(
         itemTitle,
         itemIdentity,
       }),
-      MockProvider(ServerAdminAccessService, {
-        access: signal(
-          new Map<string, ServerAdminAccess>([
-            [ME, 'admin'],
-            [OTHER_ME, 'admin'],
-          ]),
-        ),
-      }),
+      MockProvider(ServerAdminAccessService, { access }),
       MockProvider(ServerAdminUsersService, {
         users: () =>
           of({ items: [shown, { ...USER, userId: BOB }], next: null }),
@@ -164,6 +163,7 @@ async function openUser(
     openDialog,
     closeDialog,
     showToast,
+    access,
     accountId,
     itemTitle,
     itemIdentity,
@@ -191,6 +191,8 @@ const deactivateRow = () =>
   screen.getByRole('button', { name: 'Deactivate account' });
 const NOT_REFRESHED =
   "The change was made, but this page couldn't be refreshed.";
+const UNCERTAIN =
+  "It isn't certain whether the change was made, because your server didn't answer clearly.";
 const alertText = () => screen.getByRole('alert').textContent?.trim();
 
 /** Use every action of the page; the messages of the questions they ask. */
@@ -450,6 +452,24 @@ describe('UserPage', () => {
       expect(page.loadDevices).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      ['it', () => devices()[0], ['NAMELESS']],
+      ['any', () => signOutAll()!, []],
+    ])(
+      'does not list %s once signed out when the page cannot be refreshed',
+      async (_case, control, left) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openUser();
+        page.loadUser.mockReturnValue(failing(new Error('x')));
+
+        await page.choose(control());
+
+        expect(alertText()).toBe(NOT_REFRESHED);
+        expect(devices()).toHaveLength(left.length);
+        for (const id of left) expect(screen.getByText(id)).toBeVisible();
+      },
+    );
+
     it('is signed out with all the others', async () => {
       const page = await openUser();
 
@@ -487,6 +507,22 @@ describe('UserPage', () => {
       const page = await openUser({ devices: [PHONE] });
       page.loadDevices.mockReturnValue(of([]));
       await focusAndChoose(page, devices()[0]);
+    });
+
+    it('when somebody else deactivated the user before a suspension', async () => {
+      const page = await openUser();
+      page.loadUser.mockReturnValue(of({ ...page.shown, deactivated: true }));
+      await focusAndChoose(page, suspended());
+    });
+
+    it('when another try finds no such user', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser({ answer: failing(new Error('x')) });
+      page.loadUser.mockReturnValue(failing(new ServerAdminError('not-found')));
+      await focusAndChoose(
+        page,
+        screen.getByRole('button', { name: 'Try again' }),
+      );
     });
 
     it('when the user is deactivated', async () => {
@@ -529,6 +565,49 @@ describe('UserPage', () => {
         'The password was reset.',
         { variant: 'success' },
       );
+    });
+
+    it.each([
+      ['no device after signing them out', true, 0],
+      ['the devices it left signed in', false, 2],
+    ])(
+      'lists %s when the page cannot be refreshed',
+      async (_case, signOutDevices, count) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openUser();
+        page.loadUser.mockReturnValue(failing(new Error('x')));
+
+        await page.choose(resetRow());
+        page.password$.next({ newPassword: 'hunter2', signOutDevices });
+        await page.settle();
+
+        expect(alertText()).toBe(NOT_REFRESHED);
+        expect(devices()).toHaveLength(count);
+      },
+    );
+
+    it.each<[string, ServerAdminAccess, string]>([
+      [
+        'an account that is still an admin',
+        'admin',
+        "This server doesn't let you set passwords here.",
+      ],
+      [
+        'one that no longer is',
+        'not-admin',
+        'You do not have permission to do that.',
+      ],
+    ])('says what a 403 means for %s', async (_case, access, text) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      page.resetPassword.mockReturnValue(refusal('M_FORBIDDEN', 403));
+      page.access.set(new Map([[ME, access]]));
+
+      await page.choose(resetRow());
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+      await page.settle();
+
+      expect(alertText()).toBe(text);
     });
 
     it('sends nothing when the dialog is dismissed', async () => {
@@ -656,6 +735,47 @@ describe('UserPage', () => {
 
       expect(page.deactivate).not.toHaveBeenCalled();
       expect(page.showToast).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('after an answer that got lost', () => {
+    it.each([
+      ['suspension', suspended, 'setSuspended'],
+      ['lock', locked, 'setLocked'],
+      ['sign-out', () => signOutAll()!, 'signOutDevices'],
+      ['deactivation', deactivateRow, 'deactivate'],
+      ['reset', resetRow, 'resetPassword'],
+    ] as const)(
+      'says that it is uncertain and shows what the server says by then: %s',
+      async (_case, control, command) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openUser();
+        page[command].mockReturnValue(failing(new TypeError('x')));
+        page.loadUser.mockReturnValue(
+          of({ ...page.shown, displayName: 'Read again' }),
+        );
+
+        await page.choose(control());
+        page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+        await page.settle();
+
+        expect(alertText()).toBe(UNCERTAIN);
+        expect(page.itemTitle()).toBe('Read again');
+        expect(page.showToast).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps the page as it was when that fails too', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      page.setLocked.mockReturnValue(failing(new TypeError('x')));
+      page.loadUser.mockReturnValue(failing(new TypeError('x')));
+
+      await page.choose(locked());
+
+      expect(alertText()).toBe(UNCERTAIN);
+      expect(locked()).not.toBeChecked();
+      expect(devices()).toHaveLength(2);
     });
   });
 
@@ -835,7 +955,7 @@ describe('UserPage', () => {
     await page.choose(deactivateRow());
 
     page.fixture.destroy();
-    deactivation$.error(new Error('x'));
+    refusal('M_UNKNOWN').subscribe(deactivation$);
 
     expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
       "About @deals:one.example: Couldn't deactivate the account.",

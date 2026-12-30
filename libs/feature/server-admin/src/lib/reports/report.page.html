@@ -1,238 +1,261 @@
-<ng-container *transloco="let t; prefix: 'serverAdmin'">
-  @let shown = state.view();
-  @switch (shown.kind) {
-    @case ('loading') {
-      <trn-empty-state
-        aria-live="polite"
-        [body]="t('report.loading')"
-        data-testid="server-admin-report-loading"
-      />
-    }
-    @case ('dismissed') {
-      <trn-empty-state
-        icon="flag"
-        role="status"
-        [body]="t('report.gone')"
-        data-testid="server-admin-report-dismissed"
-      />
-    }
-    @case ('failed') {
-      <trn-empty-state
-        icon="cloud-off"
-        role="alert"
-        [body]="shown.text"
-        data-testid="server-admin-report-failed"
-      >
-        <button
-          trnEmptyStateActions
-          trnBtn
-          size="sm"
-          [trnActionAllowed]="!state.loading()"
-          [trnActionDisabledReason]="t('report.loading')"
-          data-testid="server-admin-report-retry"
-          (click)="state.load()"
+<!-- Outside every block: the directive notes focus only before a nested block changes. -->
+<div
+  class="outline-none"
+  tabindex="-1"
+  [trnKeepListFocus]="focusable"
+  data-testid="server-admin-report-page"
+>
+  <ng-container *transloco="let t; prefix: 'serverAdmin'">
+    @let shown = state.view();
+    @switch (shown.kind) {
+      @case ('loading') {
+        <trn-empty-state
+          aria-live="polite"
+          [body]="t('report.loading')"
+          data-testid="server-admin-report-loading"
+        />
+      }
+      @case ('dismissed') {
+        <trn-empty-state
+          icon="flag"
+          role="status"
+          [body]="t('report.gone')"
+          data-testid="server-admin-report-dismissed"
+        />
+      }
+      @case ('failed') {
+        <trn-empty-state
+          icon="cloud-off"
+          role="alert"
+          [body]="shown.text"
+          data-testid="server-admin-report-failed"
         >
-          {{ t('report.tryAgain') }}
-        </button>
-      </trn-empty-state>
-    }
-    @case ('loaded') {
-      @let report = shown.report;
-      <div class="flex flex-col gap-4">
-        <div
-          trnInsetGroup
-          class="gap-1 p-4 wrap-anywhere"
-          data-testid="server-admin-report-summary"
-        >
-          <p class="m-0">
-            {{
-              report.reason
-                ? t('report.said', {
-                    reporter: report.reporterId,
-                    reason: report.reason,
-                  })
-                : t('report.gaveNoReason', { reporter: report.reporterId })
-            }}
-          </p>
-          <p class="m-0 text-13 text-[color:var(--trinity-text-muted)]">
-            @if (report.message; as message) {
-              {{ message.room }} ·
-            }
-            {{ time(report) }}
-          </p>
-        </div>
-
-        @if (report.message; as message) {
-          @if (message.canOpen) {
-            <button
-              trnBtn
-              size="lg"
-              class="self-start max-md:w-full"
-              data-testid="server-admin-report-open"
-              (click)="openMessage(message)"
-            >
-              <trn-icon name="message-square" />
-              {{ t('report.openMessage') }}
-            </button>
-          } @else {
-            <p
-              trnInsetGroup
-              class="m-0 block p-4 wrap-anywhere"
-              dir="auto"
-              data-testid="server-admin-report-content"
-            >
-              @switch (message.content.kind) {
-                @case ('text') {
-                  <span class="whitespace-pre-wrap">{{
-                    message.content.text
-                  }}</span>
-                }
-                @case ('media') {
-                  {{
-                    t('report.content.media', { name: message.content.name })
-                  }}
-                  @if (message.content.caption; as caption) {
-                    <span class="mt-2 block whitespace-pre-wrap" dir="auto">{{
-                      caption
-                    }}</span>
-                  }
-                }
-                @case ('other') {
-                  {{
-                    t('report.content.other', {
-                      type: message.content.eventType,
+          <button
+            trnEmptyStateActions
+            trnBtn
+            size="sm"
+            [trnActionAllowed]="!state.loading()"
+            [trnActionDisabledReason]="t('report.loading')"
+            data-testid="server-admin-report-retry"
+            (click)="state.load()"
+          >
+            {{ t('report.tryAgain') }}
+          </button>
+        </trn-empty-state>
+      }
+      @case ('loaded') {
+        @let report = shown.report;
+        <div class="flex flex-col gap-4">
+          <div
+            trnInsetGroup
+            class="gap-1 p-4 wrap-anywhere"
+            data-testid="server-admin-report-summary"
+          >
+            <p class="m-0">
+              {{
+                report.reason
+                  ? t('report.said', {
+                      reporter: report.reporterId,
+                      reason: report.reason,
                     })
-                  }}
-                }
-                @default {
-                  {{ t('report.content.' + message.content.kind) }}
-                }
-              }
-              @if (
-                'formatted' in message.content && message.content.formatted;
-                as formatted
-              ) {
-                <span
-                  class="mt-3 block text-13 text-[color:var(--trinity-text-muted)]"
-                  >{{ t('report.content.formatted') }}</span
-                >
-                <span
-                  class="block whitespace-pre-wrap"
-                  dir="auto"
-                  data-testid="server-admin-report-formatted"
-                  >{{ formatted }}</span
-                >
-              }
+                  : t('report.gaveNoReason', { reporter: report.reporterId })
+              }}
             </p>
-            @if ('isEdit' in message.content && !message.content.isEdit) {
-              <p
-                class="m-0 text-13 text-[color:var(--trinity-text-muted)]"
-                data-testid="server-admin-report-edit-note"
-              >
-                {{ t('report.content.laterEdit') }}
+            @if (whereAndWhen(report); as text) {
+              <p class="m-0 text-13 text-[color:var(--trinity-text-muted)]">
+                {{ text }}
               </p>
             }
-          }
-        }
+          </div>
 
-        @if (state.otherServer(); as server) {
-          <p
-            class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
-            data-testid="server-admin-report-other-server"
-          >
-            {{ t('report.otherServer', { server }) }}
-          </p>
-        }
-        @if (action.error() ?? state.userFailure(); as message) {
-          <p
-            class="m-0 text-13 text-danger"
-            role="alert"
-            data-testid="server-admin-report-error"
-          >
-            {{ message }}
-          </p>
-        }
-
-        @let userId = state.otherServer() === null ? report.personId : null;
-        @if (userId !== null || report.message) {
-          <div trnInsetGroup>
-            @if (userId !== null) {
-              <button
-                trnBtn
-                trnInsetRow
-                variant="secondary"
-                shape="row"
-                data-testid="server-admin-report-user"
-                (click)="viewUser(userId)"
+          @if (report.message; as message) {
+            @if (message.content.kind !== 'encrypted' || !message.canOpen) {
+              <p
+                trnInsetGroup
+                class="m-0 block p-4 wrap-anywhere"
+                dir="auto"
+                data-testid="server-admin-report-content"
               >
-                <trn-icon name="user" size="xl" />
-                <span class="min-w-0 flex-1 text-start">{{
-                  t('report.viewUser')
-                }}</span>
-                <trn-icon
-                  name="chevron-right"
-                  size="lg"
-                  class="rtl:-scale-x-100"
-                />
-              </button>
-            }
-            @if (report.message; as message) {
-              @if (userId !== null) {
-                <trn-inset-divider />
+                @switch (message.content.kind) {
+                  @case ('text') {
+                    <span class="whitespace-pre-wrap">{{
+                      message.content.text
+                    }}</span>
+                  }
+                  @case ('media') {
+                    {{
+                      t('report.content.media', { name: message.content.name })
+                    }}
+                    @if (message.content.caption; as caption) {
+                      <span class="mt-2 block whitespace-pre-wrap" dir="auto">{{
+                        caption
+                      }}</span>
+                    }
+                  }
+                  @case ('other') {
+                    {{
+                      t('report.content.other', {
+                        type: message.content.eventType,
+                      })
+                    }}
+                  }
+                  @default {
+                    {{ t('report.content.' + message.content.kind) }}
+                  }
+                }
+                @if (
+                  'formatted' in message.content && message.content.formatted;
+                  as formatted
+                ) {
+                  <span
+                    class="mt-3 block text-13 text-[color:var(--trinity-text-muted)]"
+                    >{{ t('report.content.formatted') }}</span
+                  >
+                  <span
+                    class="block whitespace-pre-wrap"
+                    dir="auto"
+                    data-testid="server-admin-report-formatted"
+                    >{{ formatted }}</span
+                  >
+                }
+                @if (
+                  'outer' in message.content && message.content.outer;
+                  as outer
+                ) {
+                  <span
+                    class="mt-3 block text-13 text-[color:var(--trinity-text-muted)]"
+                    >{{ t('report.content.outer') }}</span
+                  >
+                  <span
+                    class="block whitespace-pre-wrap"
+                    dir="auto"
+                    data-testid="server-admin-report-outer"
+                    >{{ outer }}</span
+                  >
+                }
+              </p>
+              @if ('isEdit' in message.content && !message.content.isEdit) {
+                <p
+                  class="m-0 text-13 text-[color:var(--trinity-text-muted)]"
+                  data-testid="server-admin-report-edit-note"
+                >
+                  {{ t('report.content.laterEdit') }}
+                </p>
               }
+            }
+            @if (message.canOpen) {
               <button
                 trnBtn
-                trnInsetRow
-                variant="secondary"
-                shape="row"
-                data-testid="server-admin-report-room"
-                (click)="viewRoom(message.roomId)"
+                size="lg"
+                class="self-start max-md:w-full"
+                data-testid="server-admin-report-open"
+                (click)="openMessage(message)"
               >
-                <trn-icon name="hash" size="xl" />
-                <span class="min-w-0 flex-1 text-start">{{
-                  t('report.viewRoom')
-                }}</span>
-                <trn-icon
-                  name="chevron-right"
-                  size="lg"
-                  class="rtl:-scale-x-100"
-                />
+                <trn-icon name="message-square" />
+                {{ t('report.openMessage') }}
               </button>
             }
-          </div>
-        }
+          }
 
-        @if (suspended() !== null) {
+          @if (state.otherServer(); as server) {
+            <p
+              class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+              data-testid="server-admin-report-other-server"
+            >
+              {{ t('report.otherServer', { server }) }}
+            </p>
+          }
+          @if (action.error() ?? state.userFailure(); as message) {
+            <p
+              class="m-0 text-13 text-danger"
+              role="alert"
+              data-testid="server-admin-report-error"
+            >
+              {{ message }}
+            </p>
+          }
+
+          @let userId = state.otherServer() === null ? report.personId : null;
+          @if (userId !== null || report.message) {
+            <div trnInsetGroup>
+              @if (userId !== null) {
+                <button
+                  trnBtn
+                  trnInsetRow
+                  variant="secondary"
+                  shape="row"
+                  data-testid="server-admin-report-user"
+                  (click)="viewUser(userId)"
+                >
+                  <trn-icon name="user" size="xl" />
+                  <span class="min-w-0 flex-1 text-start">{{
+                    t('report.viewUser')
+                  }}</span>
+                  <trn-icon
+                    name="chevron-right"
+                    size="lg"
+                    class="rtl:-scale-x-100"
+                  />
+                </button>
+              }
+              @if (report.message; as message) {
+                @if (userId !== null) {
+                  <trn-inset-divider />
+                }
+                <button
+                  trnBtn
+                  trnInsetRow
+                  variant="secondary"
+                  shape="row"
+                  data-testid="server-admin-report-room"
+                  (click)="viewRoom(message.roomId)"
+                >
+                  <trn-icon name="hash" size="xl" />
+                  <span class="min-w-0 flex-1 text-start">{{
+                    t('report.viewRoom')
+                  }}</span>
+                  <trn-icon
+                    name="chevron-right"
+                    size="lg"
+                    class="rtl:-scale-x-100"
+                  />
+                </button>
+              }
+            </div>
+          }
+
+          @if (suspended() !== null) {
+            <div trnInsetGroup>
+              <trn-server-admin-switch-row
+                switchId="server-admin-suspended"
+                icon="ban"
+                [label]="t('suspension.label')"
+                [hint]="t('suspension.hint')"
+                [checked]="suspended()!"
+                [busy]="action.busy()"
+                (checkedChange)="setSuspended($event)"
+              />
+            </div>
+          }
+
           <div trnInsetGroup>
-            <trn-server-admin-switch-row
-              switchId="server-admin-suspended"
-              icon="ban"
-              [label]="t('suspension.label')"
-              [hint]="t('suspension.hint')"
-              [checked]="suspended()!"
-              [busy]="action.busy()"
-              (checkedChange)="setSuspended($event)"
-            />
+            <button
+              trnBtn
+              trnInsetRow
+              variant="danger"
+              presentation="ghost"
+              shape="row"
+              [trnActionAllowed]="!action.busy()"
+              [trnActionDisabledReason]="t('report.busy')"
+              data-testid="server-admin-report-dismiss"
+              (click)="dismiss()"
+            >
+              <trn-icon name="trash-2" size="xl" />
+              {{ t('report.dismiss') }}
+            </button>
           </div>
-        }
-
-        <div trnInsetGroup>
-          <button
-            trnBtn
-            trnInsetRow
-            variant="danger"
-            presentation="ghost"
-            shape="row"
-            [trnActionAllowed]="!action.busy()"
-            [trnActionDisabledReason]="t('report.busy')"
-            data-testid="server-admin-report-dismiss"
-            (click)="dismiss()"
-          >
-            <trn-icon name="trash-2" size="xl" />
-            {{ t('report.dismiss') }}
-          </button>
         </div>
-      </div>
+      }
     }
-  }
-</ng-container>
+  </ng-container>
+</div>

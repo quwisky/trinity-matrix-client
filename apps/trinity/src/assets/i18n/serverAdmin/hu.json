@@ -17,6 +17,7 @@
     "unreachable": "Nem sikerült ellenőrizni"
   },
   "reloadFailed": "A módosítás megtörtént, de ezt az oldalt nem sikerült frissíteni.",
+  "uncertain": "Nem biztos, hogy a módosítás megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
   "failureAbout": "{subject}: {failure}",
   "question": {
     "userId": "A felhasználói azonosítója: {userId}",
@@ -129,6 +130,7 @@
     "content": {
       "media": "Fénykép vagy fájl: {name}",
       "formatted": "A legtöbb alkalmazás így jeleníti meg",
+      "outer": "A szerkesztést nem támogató alkalmazások így jelenítik meg",
       "laterEdit": "Ha ezt az üzenetet szerkesztették, a módosítás itt nem látható.",
       "encrypted": "Ez az üzenet titkosított. Csak a szobán belül olvasható.",
       "gone": "Ez az üzenet már nincs a kiszolgálón.",
@@ -188,6 +190,7 @@
     "resetDone": "A jelszó visszaállítása megtörtént.",
     "resetFailed": "Nem sikerült visszaállítani a jelszót.",
     "passwordRefused": "A kiszolgálód elutasította ezt a jelszót. Próbálj hosszabbat.",
+    "passwordsOff": "Ezen a kiszolgálón itt nem állíthatsz be jelszót.",
     "deactivateAccount": "Fiók deaktiválása",
     "userId": "Felhasználói azonosító",
     "deactivateMismatch": "Nem egyezik. Semmi sem változott.",

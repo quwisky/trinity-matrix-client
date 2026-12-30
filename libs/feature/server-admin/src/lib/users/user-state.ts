@@ -27,6 +27,12 @@ interface ShownUser {
   readonly devices: readonly AdminDevice[] | null;
 }
 
+/** What the server accepted about a user and their devices. */
+export interface UserChange {
+  readonly user?: Partial<AdminUser>;
+  readonly isSignedOut?: (device: AdminDevice) => boolean;
+}
+
 /** The user the address names. Provided by UserPage. */
 @Injectable()
 export class UserState {
@@ -65,13 +71,12 @@ export class UserState {
     this.item.load();
   }
 
-  /** Read the user again after the server accepted `change`; see {@link AddressedItem.reload}. */
-  reload(change: Partial<AdminUser> = {}): Observable<unknown> {
-    return this.item.reload('reload a server user', (shown) => {
-      const user = { ...shown.user, ...change };
-      // Deactivating signs out every device.
-      return { user, devices: user.deactivated ? [] : shown.devices };
-    });
+  /** Read the user again after a change; see {@link AddressedItem.reload}. */
+  reload(change: UserChange | null): Observable<unknown> {
+    return this.item.reload(
+      'reload a server user',
+      change && ((shown) => changed(shown, change)),
+    );
   }
 
   /** Never fails: the user is worth showing without them. */
@@ -88,4 +93,12 @@ export class UserState {
       }),
     );
   }
+}
+
+function changed(shown: ShownUser, change: UserChange): ShownUser {
+  const user = { ...shown.user, ...change.user };
+  // Deactivating signs out every device.
+  if (user.deactivated) return { user, devices: [] };
+  const isKept = (device: AdminDevice) => !change.isSignedOut?.(device);
+  return { user, devices: shown.devices?.filter(isKept) ?? null };
 }

@@ -5,12 +5,13 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import {
+  ServerAdminAccessService,
   ServerAdminUsersService,
   type AdminDevice,
   type AdminUser,
 } from '@trinity/data-access/server-admin';
 import { describeMatrixRequestFailure } from '@trinity/util/matrix';
-import { Observable, map, tap } from 'rxjs';
+import { map, tap } from 'rxjs';
 import {
   accountQuestion,
   type AccountQuestion,
@@ -22,6 +23,7 @@ import {
   ResetPasswordDialogComponent,
   type NewPassword,
 } from './reset-password-dialog.component';
+import type { UserState } from './user-state';
 import { UsersStore } from './users-store';
 
 /** Whose account to change, and the account to do it as. */
@@ -38,18 +40,16 @@ const REFUSED_PASSWORD = new Set(['M_WEAK_PASSWORD', 'M_PASSWORD_TOO_SHORT']);
  */
 export class UserActions {
   private readonly users = inject(ServerAdminUsersService);
+  private readonly access = inject(ServerAdminAccessService);
   private readonly store = inject(UsersStore);
   private readonly alert = inject(TrnAlertService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
   private readonly translate = serverAdminTranslator();
 
-  /** `reload` reads the page's user again, knowing what the server has just accepted. */
   constructor(
     private readonly action: AdminAction,
-    private readonly reload: (
-      change?: Partial<AdminUser>,
-    ) => Observable<unknown>,
+    private readonly state: UserState,
   ) {}
 
   setLocked({ accountId, user }: UserTarget, locked: boolean): void {
@@ -67,7 +67,8 @@ export class UserActions {
         this.users
           .setLocked(accountId, user.userId, locked)
           .pipe(tap(() => this.store.update(accountId, user.userId, change))),
-      done: () => this.reload(change),
+      done: () => this.state.reload({ user: change }),
+      recheck: () => this.state.reload(null),
       fallback: text('serverAdmin.user.lockFailed'),
     });
   }
@@ -104,18 +105,27 @@ export class UserActions {
           left$,
         ),
       request: (change) =>
-        this.users.resetPassword(accountId, user.userId, change),
-      done: () => {
+        this.users
+          .resetPassword(accountId, user.userId, change)
+          .pipe(map(() => change.signOutDevices)),
+      done: (signsOut) => {
         this.toast.show(text('serverAdmin.user.resetDone'), {
           variant: 'success',
         });
-        return this.reload();
+        return this.state.reload({ isSignedOut: () => signsOut });
       },
+      recheck: () => this.state.reload(null),
       fallback: text('serverAdmin.user.resetFailed'),
       reason: (error) => {
         const { errcode } = describeMatrixRequestFailure(error).diagnostic;
-        return errcode !== undefined && REFUSED_PASSWORD.has(errcode)
-          ? text('serverAdmin.user.passwordRefused')
+        if (errcode === undefined) return null;
+        if (REFUSED_PASSWORD.has(errcode)) {
+          return text('serverAdmin.user.passwordRefused');
+        }
+        // The admin rights were checked again after the refusal, so they aren't what is missing.
+        return errcode === 'M_FORBIDDEN' &&
+          this.access.access().get(accountId) === 'admin'
+          ? text('serverAdmin.user.passwordsOff')
           : null;
       },
     });
@@ -140,7 +150,8 @@ export class UserActions {
         this.users
           .deactivate(accountId, user.userId)
           .pipe(tap(() => this.store.update(accountId, user.userId, change))),
-      done: () => this.reload(change),
+      done: () => this.state.reload({ user: change }),
+      recheck: () => this.state.reload(null),
       fallback: text('serverAdmin.user.deactivateFailed'),
     });
   }
@@ -150,18 +161,19 @@ export class UserActions {
     question: AccountQuestion,
     devices: readonly AdminDevice[],
   ): void {
+    const deviceIds = devices.map(({ deviceId }) => deviceId);
     this.action.run({
       operation: "sign out a user's devices",
       subject: user.userId,
       confirm$: (left$) =>
         this.alert.confirm$({ ...question, closeWhen: left$ }),
       request: () =>
-        this.users.signOutDevices(
-          accountId,
-          user.userId,
-          devices.map(({ deviceId }) => deviceId),
-        ),
-      done: () => this.reload(),
+        this.users.signOutDevices(accountId, user.userId, deviceIds),
+      done: () =>
+        this.state.reload({
+          isSignedOut: ({ deviceId }) => deviceIds.includes(deviceId),
+        }),
+      recheck: () => this.state.reload(null),
       fallback: this.translate()('serverAdmin.user.signOutFailed'),
     });
   }

@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, linkedSignal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { serverNameOfUserId } from '@trinity/data-access/room-administration';
 import {
@@ -11,9 +11,23 @@ import {
   type ReportedContent,
 } from '@trinity/data-access/server-admin';
 import { reportMatrixRequestFailure } from '@trinity/util/matrix';
-import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  catchError,
+  defaultIfEmpty,
+  defer,
+  filter,
+  map,
+  mergeMap,
+  of,
+  switchMap,
+  takeUntil,
+  tap,
+} from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AddressedItem, type ItemView } from '../shared/addressed-item';
+import { LeftSuspensions } from '../shared/left-suspensions';
 import {
   isNotFound,
   loadFailureReporter,
@@ -34,10 +48,11 @@ export interface ShownReport {
   readonly personId: string | null;
   readonly reporterId: string;
   readonly reason: string | null;
-  readonly receivedAt: number;
+  readonly receivedAt: number | null;
   /** Null for a reported person. */
   readonly message: {
     readonly roomId: string;
+    /** The message to open. */
     readonly eventId: string;
     readonly room: string;
     readonly content: ReportedContent;
@@ -64,6 +79,10 @@ export class ReportState {
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, {
     requireSync: true,
   });
+  /** Whose account the page is about, also while it is being read. */
+  private personId: string | null = null;
+  /** Ends the reading of an account under way, whose answer may be older than the next one's. */
+  private readonly newerRead$ = new Subject<void>();
 
   readonly address = computed<ReportAddress | null>(
     () => {
@@ -122,20 +141,37 @@ export class ReportState {
       : serverNameOfUserId(personId);
   });
 
+  constructor() {
+    inject(LeftSuspensions)
+      .finished$.pipe(
+        filter(({ userId }) => userId === this.personId),
+        mergeMap(({ userId, change }) => this.reloadUser(userId, change)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+  }
+
   load(): void {
     this.item.load();
   }
 
+  /** Read the report again after a change the server may not have accepted. Never fails. */
+  recheck(): Observable<unknown> {
+    return this.item.reload('reload a server report', null);
+  }
+
   /**
    * Read the person again after a change the server accepted. Never fails: when they can't be
-   * read, the page keeps what it shows of them, with that change, and says so.
+   * read, the page keeps what it shows of them, with that change, and says so. A null `change`
+   * is for one the server may not have accepted: they then stay as they are.
    */
   reloadUser(
     personId: string,
-    change: Partial<AdminUser>,
+    change: Partial<AdminUser> | null,
   ): Observable<unknown> {
     return this.readUser(personId, (error) => {
       reportMatrixRequestFailure('reload a reported account', error);
+      if (change === null) return this.userFailure();
       this.user.update((user) => user && { ...user, ...change });
       return this.translate()('serverAdmin.reloadFailed');
     });
@@ -145,12 +181,18 @@ export class ReportState {
   private read(
     address: ReportAddress,
   ): Observable<{ readonly report: ShownReport }> {
-    this.user.set(null);
-    this.userFailure.set(null);
+    this.newerRead$.next();
+    // Read again, the person stays until the answer.
+    if (this.item.view().kind !== 'loaded') {
+      this.personId = null;
+      this.user.set(null);
+      this.userFailure.set(null);
+    }
     return this.readReport(address).pipe(
-      switchMap((report) =>
-        this.loadUser(report.personId).pipe(map(() => ({ report }))),
-      ),
+      switchMap((report) => {
+        this.personId = report.personId;
+        return this.loadUser(report.personId).pipe(map(() => ({ report })));
+      }),
       tap({
         error: (error: unknown) => {
           if (isNotFound(error) && !this.purgedReport()) {
@@ -175,7 +217,7 @@ export class ReportState {
   private readUser(
     personId: string | null,
     /** Words the failure for the page. */
-    onFailure: (error: unknown) => string,
+    onFailure: (error: unknown) => string | null,
   ): Observable<unknown> {
     const accountId = this.nav.accountId();
     if (
@@ -185,7 +227,12 @@ export class ReportState {
     ) {
       return of(null);
     }
-    return this.users.user(accountId, personId).pipe(
+    return defer(() => {
+      this.newerRead$.next();
+      return this.users
+        .user(accountId, personId)
+        .pipe(takeUntil(this.newerRead$));
+    }).pipe(
       tap((user) => {
         this.user.set(user);
         this.userFailure.set(null);
@@ -195,6 +242,8 @@ export class ReportState {
         else this.userFailure.set(onFailure(error));
         return of(null);
       }),
+      // A report whose person is being read anew is worth showing meanwhile.
+      defaultIfEmpty(null),
     );
   }
 
@@ -207,8 +256,8 @@ export class ReportState {
       ? this.reports
           .messageReport(accountId, id)
           .pipe(
-            map(({ report, content, joined }) =>
-              shownMessageReport(report, content, joined),
+            map(({ report, messageId, content, joined }) =>
+              shownMessageReport(report, messageId, content, joined),
             ),
           )
       : this.reports.personReport(accountId, id).pipe(
@@ -231,7 +280,7 @@ export class ReportState {
       .items()
       .find(({ id }) => id === address.id);
     return listed?.senderId === null
-      ? shownMessageReport(listed, { kind: 'gone' }, false)
+      ? shownMessageReport(listed, listed.eventId, { kind: 'gone' }, false)
       : null;
   }
 
@@ -245,6 +294,7 @@ export class ReportState {
 
 function shownMessageReport(
   report: MessageReport,
+  messageId: string,
   content: ReportedContent,
   joined: boolean,
 ): ShownReport {
@@ -255,7 +305,7 @@ function shownMessageReport(
     receivedAt: report.receivedAt,
     message: {
       roomId: report.roomId,
-      eventId: report.eventId,
+      eventId: messageId,
       room: report.roomName ?? report.roomId,
       content,
       canOpen: joined && content.kind !== 'gone',

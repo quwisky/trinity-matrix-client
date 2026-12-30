@@ -53,22 +53,20 @@ export class UserPage {
   private readonly nav = inject(ServerAdminNavigation);
   private readonly format = inject(DateTimeFormatService);
   private readonly translate = serverAdminTranslator();
-  private readonly reload = (change?: Partial<AdminUser>) =>
-    this.state.reload(change);
 
   protected readonly state = inject(UserState);
   protected readonly action = new AdminAction(this.state.address);
   private readonly suspension = new SuspendAction(this.action);
-  private readonly actions = new UserActions(this.action, this.reload);
+  private readonly actions = new UserActions(this.action, this.state);
 
   private readonly loaded = computed(() => {
     const view = this.state.view();
     return view.kind === 'loaded' ? view : null;
   });
   private readonly devices = computed(() => this.loaded()?.devices ?? []);
-  /** What a finished action may take away together with the focus on it. */
+  /** Whatever may take a control away together with the focus on it. */
   protected readonly focusable = {
-    items: this.devices,
+    items: computed(() => [this.state.view()]),
     loading: this.action.busy,
   };
 
@@ -120,7 +118,11 @@ export class UserPage {
   protected setSuspended(suspended: boolean): void {
     const target = this.target();
     if (target) {
-      this.suspension.run({ ...target, suspended, reload: this.reload });
+      this.suspension.run({
+        ...target,
+        suspended,
+        reload: (user) => this.state.reload(user && { user }),
+      });
     }
   }
 

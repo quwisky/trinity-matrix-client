@@ -97,15 +97,20 @@ export class AddressedItem<A extends object, T extends object> {
 
   /**
    * Read the item again after a change the server accepted. Never fails: it keeps the item, with
-   * what `change` makes of it, and says so instead. `operation` names it in a diagnostic.
+   * what `change` makes of it, and says so instead. A null `change` is for one the server may not
+   * have accepted: the item then stays as it is. `operation` names it in a diagnostic.
    */
-  reload(operation: string, change: (shown: T) => T): Observable<unknown> {
+  reload(
+    operation: string,
+    change: ((shown: T) => T) | null,
+  ): Observable<unknown> {
     const address = this.options.address();
     const shown = this.view();
     if (address === null || shown.kind !== 'loaded') return EMPTY;
     return this.read(address).pipe(
       catchError((error: unknown) => {
         reportMatrixRequestFailure(operation, error);
+        if (change === null) return of(shown);
         return of<ItemView<T>>({
           ...change(shown),
           kind: 'loaded',

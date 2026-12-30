@@ -22,7 +22,7 @@ interface ReportRow {
   readonly room: string | null;
   readonly reason: string | null;
   readonly reporterId: string;
-  readonly receivedAt: number;
+  readonly receivedAt: number | null;
 }
 
 /** The reports the acting account's server holds. */
@@ -73,7 +73,9 @@ export class ReportsListComponent {
     if (kind === 'message' || kind === 'person') this.kind.set(kind);
   }
 
-  protected age(row: ReportRow): string {
-    return this.format.relative(row.receivedAt, this.now);
+  protected age({ receivedAt }: ReportRow): string | null {
+    return receivedAt === null
+      ? null
+      : this.format.relative(receivedAt, this.now);
   }
 }

@@ -1,7 +1,6 @@
 import { computed, effect, inject, signal, untracked } from '@angular/core';
 import { TrnSurfaceService } from '@trinity/components/overlay';
 import {
-  ServerAdminError,
   ServerAdminRoomsService,
   type AdminRoom,
   type RoomDeletion,
@@ -23,6 +22,7 @@ import {
 import { ReportsStore } from '../reports/reports-store';
 import type { AdminAction } from '../shared/admin-action';
 import { askInDialog$ } from '../shared/ask-in-dialog';
+import { isRefusal } from '../shared/server-admin-failure';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import {
   DeleteRoomDialogComponent,
@@ -224,17 +224,6 @@ export class DeleteRoomAction {
     this.store.remove(accountId, roomId);
     this.reports.reloadMessages(accountId);
   }
-}
-
-/**
- * Whether the server itself said no. Any other failure, a proxy's error page included, leaves
- * open whether it began to delete.
- */
-function isRefusal(error: unknown): boolean {
-  if (error instanceof ServerAdminError) return true;
-  const { errcode } = describeMatrixRequestFailure(error).diagnostic;
-  const status = httpStatusOf(error);
-  return errcode !== undefined && status >= 400 && status < 500;
 }
 
 function httpStatusOf(error: unknown): number {

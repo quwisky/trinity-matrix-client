@@ -138,6 +138,23 @@ describe('ReportsListComponent', () => {
     shown(rows()[1], 'Unknown sender in !room:one.example', 'No reason given');
   });
 
+  it('leaves out a date the server does not give', async () => {
+    const { messages, answer } = await renderList();
+    const relative = vi.spyOn(
+      TestBed.inject(DateTimeFormatService),
+      'relative',
+    );
+
+    await answer(messages.requests[0], [
+      messageReport(12, { receivedAt: null }),
+    ]);
+
+    expect(rows()[0]).toHaveTextContent(
+      /@deals:one.example in Lounge\s*“keeps posting ads”/,
+    );
+    expect(relative).not.toHaveBeenCalled();
+  });
+
   it('opens a report from anywhere in its row', async () => {
     const { messages, answer, openItem } = await renderList();
     await answer(messages.requests[0], [messageReport(12)]);

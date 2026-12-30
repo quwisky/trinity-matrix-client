@@ -86,6 +86,6 @@ function isMention(link: Element): boolean {
   return target?.kind === 'user' && isWellFormedUserId(target.userId);
 }
 
-function collapseSpace(text: string): string {
+export function collapseSpace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }

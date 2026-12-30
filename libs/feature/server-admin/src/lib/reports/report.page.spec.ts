@@ -25,7 +25,7 @@ import {
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen } from '@trinity/testing';
-import { encodeRoomSegment } from '@trinity/util/matrix';
+import { MatrixError, encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import {
   BehaviorSubject,
@@ -64,6 +64,12 @@ const BOBS_REPORT: MessageReport = {
   eventId: '$13',
   senderId: BOB,
 };
+/** About the same person as MESSAGE_REPORT. */
+const NEXT_REPORT: MessageReport = {
+  ...MESSAGE_REPORT,
+  id: 14,
+  eventId: '$14',
+};
 const PERSON_REPORT: PersonReport = {
   id: 3,
   receivedAt: 1_700_000_000_000,
@@ -76,6 +82,7 @@ const TEXT = {
   text: 'Buy now',
   formatted: null,
   isEdit: false,
+  outer: null,
 } as const;
 const FILE = {
   kind: 'media',
@@ -83,6 +90,7 @@ const FILE = {
   caption: null,
   formatted: null,
   isEdit: false,
+  outer: null,
 } as const;
 const USER: AdminUser = {
   userId: DEALS,
@@ -97,6 +105,9 @@ const USER: AdminUser = {
 };
 
 const failing = (error: unknown): Observable<never> => throwError(() => error);
+const refused = failing(new MatrixError({ errcode: 'M_UNKNOWN' }, 400));
+const UNCERTAIN =
+  "It isn't certain whether the change was made, because your server didn't answer clearly.";
 const notFound = failing(new ServerAdminError('not-found'));
 
 async function openReport(
@@ -105,6 +116,7 @@ async function openReport(
     readonly report?: Partial<MessageReport>;
     readonly personId?: string;
     readonly content?: ReportedContent;
+    readonly messageId?: string;
     readonly joined?: boolean;
     readonly user?: Partial<AdminUser>;
     /** Answers the request for the reported account. */
@@ -121,7 +133,9 @@ async function openReport(
     (_accountId: string, id: number) =>
       options.answer ??
       of({
-        report: id === BOBS_REPORT.id ? BOBS_REPORT : report,
+        report:
+          [BOBS_REPORT, NEXT_REPORT].find((other) => other.id === id) ?? report,
+        messageId: options.messageId ?? report.eventId,
         content: options.content ?? TEXT,
         joined: options.joined ?? false,
       }),
@@ -196,6 +210,11 @@ async function openReport(
     ],
   });
   await view.fixture.whenStable();
+  /** The router keeps the page when only the report in its address changes. */
+  const moveTo = async (id: number) => {
+    params$.next(convertToParamMap({ kind: 'message', id: `${id}` }));
+    await view.fixture.whenStable();
+  };
   return {
     ...view,
     messageReport,
@@ -214,17 +233,15 @@ async function openReport(
     user,
     accountId,
     settle: () => view.fixture.whenStable(),
-    /** The router keeps the page when only the report in its address changes. */
-    moveToBobsReport: async () => {
-      params$.next(convertToParamMap({ kind: 'message', id: '13' }));
-      await view.fixture.whenStable();
-    },
+    moveTo,
+    moveToBobsReport: () => moveTo(BOBS_REPORT.id),
   };
 }
 
 const content = () => screen.getByTestId('server-admin-report-content');
 const editNote = () => screen.queryByTestId('server-admin-report-edit-note');
 const formatted = () => screen.queryByTestId('server-admin-report-formatted');
+const outer = () => screen.queryByTestId('server-admin-report-outer');
 const suspended = () => screen.queryByRole('switch', { name: 'Suspended' });
 const viewUserRow = () => screen.queryByTestId('server-admin-report-user');
 const viewRoomRow = () => screen.queryByTestId('server-admin-report-room');
@@ -244,6 +261,12 @@ describe('ReportPage', () => {
       '@sam:one.example said “keeps posting ads”',
     );
     expect(summary).toHaveTextContent('Lounge · 14 Nov 2023, 22:13');
+  });
+
+  it('leaves out a date the server does not give', async () => {
+    await openReport({ report: { receivedAt: null } });
+
+    expect(screen.getByText('Lounge')).toBeVisible();
   });
 
   it('says that a reported person was reported without a reason', async () => {
@@ -269,9 +292,6 @@ describe('ReportPage', () => {
         viewRoomRow(),
         dismissRow(),
       ]);
-      expect(
-        screen.queryByTestId('server-admin-report-content'),
-      ).not.toBeInTheDocument();
       open.click();
 
       expect(page.navigate).toHaveBeenCalledExactlyOnceWith({
@@ -281,6 +301,45 @@ describe('ReportPage', () => {
         eventId: '$12',
         origin: 'deep-link',
       });
+    });
+
+    it.each<[string, ReportedContent, string]>([
+      ['a text', TEXT, 'Buy now'],
+      ['a file', FILE, 'Photo or file: cat.jpg'],
+      [
+        'anything else',
+        { kind: 'other', eventType: 'm.poll.start' },
+        "This can't be shown here. Its type is m.poll.start.",
+      ],
+    ])(
+      'shows what the server holds of %s beside the way into the room',
+      async (_case, reported, text) => {
+        await openReport({ joined: true, content: reported });
+
+        expect(content()).toHaveTextContent(text);
+        expect(
+          screen.getByRole('button', { name: 'Open message' }),
+        ).toBeVisible();
+      },
+    );
+
+    it('says nothing of an encrypted one that can be opened', async () => {
+      await openReport({ joined: true, content: { kind: 'encrypted' } });
+
+      expect(screen.queryByTestId('server-admin-report-content')).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Open message' }),
+      ).toBeVisible();
+    });
+
+    it('opens as the message that the reported edit changes', async () => {
+      const page = await openReport({ joined: true, messageId: '$edited' });
+
+      screen.getByRole('button', { name: 'Open message' }).click();
+
+      expect(page.navigate).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ eventId: '$edited' }),
+      );
     });
 
     it('goes on opening once the page has made way for the room', async () => {
@@ -369,6 +428,24 @@ describe('ReportPage', () => {
       },
     );
 
+    it.each<[string, ReportedContent]>([
+      ['a text', { ...TEXT, isEdit: true, outer: '<b>Go away</b>' }],
+      [
+        'a file',
+        { ...FILE, caption: 'Buy now', isEdit: true, outer: '<b>Go away</b>' },
+      ],
+    ])(
+      'shows what apps without edits show of an edit to %s when that differs',
+      async (_case, reported) => {
+        await openReport({ content: reported });
+
+        expect(content()).toHaveTextContent(
+          /Buy now\s*How apps that don't support edits show it\s*<b>Go away<\/b>$/,
+        );
+        expect(outer()).toHaveAttribute('dir', 'auto');
+      },
+    );
+
     it('is shown as most apps show it when it has no plain text', async () => {
       await openReport({
         content: { ...TEXT, text: '', formatted: 'Go away' },
@@ -382,6 +459,7 @@ describe('ReportPage', () => {
 
       expect(content()).toHaveTextContent(/^Buy now$/);
       expect(formatted()).toBeNull();
+      expect(outer()).toBeNull();
     });
 
     it.each<[string, ReportedContent]>([
@@ -408,10 +486,10 @@ describe('ReportPage', () => {
       expect(editNote()).toBeNull();
     });
 
-    it('says nothing about edits when it can be opened instead', async () => {
+    it('says so also when it can be opened', async () => {
       await openReport({ joined: true });
 
-      expect(editNote()).toBeNull();
+      expect(editNote()).toBeVisible();
     });
 
     it('takes the direction of each text from that text', async () => {
@@ -624,10 +702,36 @@ describe('ReportPage', () => {
       expect(suspended()).toHaveAttribute('aria-disabled', 'true');
     });
 
+    it.each([
+      ['shows what the server says by then', false, true],
+      ['stays as it was when the server cannot be asked', true, false],
+    ])(
+      'is uncertain after a lost answer, and %s',
+      async (_case, isUnreachable, isSuspended) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openReport();
+        page.setSuspended.mockReturnValue(failing(new TypeError('x')));
+        page.loadUser.mockReturnValue(
+          isUnreachable
+            ? failing(new TypeError('x'))
+            : of({ ...page.user, suspended: true }),
+        );
+
+        suspended()!.click();
+        await page.settle();
+
+        expect(screen.getByRole('alert')).toHaveTextContent(UNCERTAIN);
+        expect(suspended()!.getAttribute('aria-checked')).toBe(
+          `${isSuspended}`,
+        );
+        expect(page.itemTitle()).toBe('Crypto Deals');
+      },
+    );
+
     it('says why it failed and changes nothing', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const page = await openReport();
-      page.setSuspended.mockReturnValue(failing(new Error('x')));
+      page.setSuspended.mockReturnValue(refused);
 
       suspended()!.click();
       await page.settle();
@@ -674,10 +778,46 @@ describe('ReportPage', () => {
       expect(page.up).toHaveBeenCalledOnce();
     });
 
+    it('is uncertain after a lost answer, and keeps a report that is still there', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openReport();
+      page.dismiss.mockReturnValue(failing(new TypeError('x')));
+      const report$ = new Subject<never>();
+      page.messageReport.mockReturnValueOnce(report$);
+
+      dismissRow().click();
+      await page.settle();
+      expect(screen.getByRole('alert')).toHaveTextContent(UNCERTAIN);
+      expect(page.itemTitle()).toBe('Crypto Deals');
+      expect(suspended()).toBeVisible();
+
+      report$.error(new TypeError('x'));
+      await page.settle();
+      expect(screen.getByRole('alert')).toHaveTextContent(UNCERTAIN);
+      expect(content()).toBeVisible();
+      expect(page.store.messages.items()).toHaveLength(1);
+      expect(page.up).not.toHaveBeenCalled();
+    });
+
+    it('takes the report off the list when it is gone after a lost answer', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openReport();
+      page.dismiss.mockReturnValue(failing(new TypeError('x')));
+      page.messageReport.mockReturnValue(notFound);
+
+      dismissRow().click();
+      await page.settle();
+
+      expect(
+        screen.getByText('This report is no longer available.'),
+      ).toBeVisible();
+      expect(page.store.messages.items()).toEqual([]);
+    });
+
     it('stays on the report when it failed', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const page = await openReport();
-      page.dismiss.mockReturnValue(failing(new Error('x')));
+      page.dismiss.mockReturnValue(refused);
 
       dismissRow().click();
       await page.settle();
@@ -734,7 +874,7 @@ describe('ReportPage', () => {
       control().click();
 
       await page.moveToBobsReport();
-      response$.error(new Error('x'));
+      refused.subscribe(response$);
 
       expect(page.showToast.mock.calls[0][0]).toBe(
         `About ${DEALS}: ${failure}`,
@@ -744,7 +884,7 @@ describe('ReportPage', () => {
     it('leaves the error behind', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const page = await openReport();
-      page.dismiss.mockReturnValue(failing(new Error('x')));
+      page.dismiss.mockReturnValue(refused);
       dismissRow().click();
       await page.settle();
       expect(screen.getByRole('alert')).toBeVisible();
@@ -771,6 +911,167 @@ describe('ReportPage', () => {
 
       expect(page.setSuspended).not.toHaveBeenCalled();
       expect(page.dismiss).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('moved to another report about the same person during a suspension', () => {
+    const startSuspension = async () => {
+      const page = await openReport();
+      const suspension$ = new Subject<void>();
+      page.setSuspended.mockReturnValueOnce(suspension$);
+      suspended()!.click();
+      return { page, suspension$ };
+    };
+    const accept = (suspension$: Subject<void>) => {
+      suspension$.next();
+      suspension$.complete();
+    };
+
+    it('shows it once the server has accepted it', async () => {
+      const { page, suspension$ } = await startSuspension();
+      await page.moveTo(NEXT_REPORT.id);
+      expect(suspended()).not.toBeChecked();
+
+      page.loadUser.mockReturnValue(of({ ...page.user, suspended: true }));
+      accept(suspension$);
+      await page.settle();
+
+      expect(suspended()).toBeChecked();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('shows it when the person was being read before it was accepted', async () => {
+      const { page, suspension$ } = await startSuspension();
+      const before$ = new Subject<AdminUser>();
+      const after$ = new Subject<AdminUser>();
+      page.loadUser.mockReturnValueOnce(before$).mockReturnValueOnce(after$);
+      await page.moveTo(NEXT_REPORT.id);
+
+      accept(suspension$);
+      after$.next({ ...page.user, suspended: true });
+      before$.next({ ...page.user, suspended: false });
+      await page.settle();
+
+      expect(suspended()).toBeChecked();
+    });
+
+    it('shows a later change made there, whichever reading answers last', async () => {
+      const { page, suspension$ } = await startSuspension();
+      const accepted$ = new Subject<AdminUser>();
+      await page.moveTo(NEXT_REPORT.id);
+      page.loadUser.mockReturnValueOnce(accepted$);
+      accept(suspension$);
+      page.loadUser.mockReturnValue(of({ ...page.user, suspended: false }));
+      suspended()!.click();
+      await page.settle();
+
+      accepted$.next({ ...page.user, suspended: true });
+      await page.settle();
+
+      expect(suspended()).not.toBeChecked();
+    });
+
+    it('shows it, and that it could not refresh, when the person cannot be read', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { page, suspension$ } = await startSuspension();
+      await page.moveTo(NEXT_REPORT.id);
+
+      page.loadUser.mockReturnValue(failing(new Error('x')));
+      accept(suspension$);
+      await page.settle();
+
+      expect(suspended()).toBeChecked();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "The change was made, but this page couldn't be refreshed.",
+      );
+    });
+
+    it('reads the person again after a lost answer too', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { page, suspension$ } = await startSuspension();
+      await page.moveTo(NEXT_REPORT.id);
+
+      page.loadUser.mockReturnValue(of({ ...page.user, suspended: true }));
+      suspension$.error(new TypeError('x'));
+      await page.settle();
+
+      expect(suspended()).toBeChecked();
+      expect(page.showToast.mock.calls[0][0]).toBe(
+        `About ${DEALS}: ${UNCERTAIN}`,
+      );
+    });
+  });
+
+  describe('left for another report and returned to before the answer', () => {
+    it('shows a suspension once the server has accepted it', async () => {
+      const page = await openReport();
+      const suspension$ = new Subject<void>();
+      page.setSuspended.mockReturnValueOnce(suspension$);
+      suspended()!.click();
+      await page.moveToBobsReport();
+      await page.moveTo(MESSAGE_REPORT.id);
+      expect(suspended()).not.toBeChecked();
+      expect(suspended()).not.toHaveAttribute('aria-disabled', 'true');
+
+      page.loadUser.mockReturnValue(of({ ...page.user, suspended: true }));
+      suspension$.next();
+      suspension$.complete();
+      await page.settle();
+
+      expect(suspended()).toBeChecked();
+      expect(page.itemTitle()).toBe('Crypto Deals');
+    });
+
+    it('keeps showing a dismissed report, which dismissing again closes', async () => {
+      const page = await openReport();
+      const dismissal$ = new Subject<void>();
+      page.dismiss.mockReturnValueOnce(dismissal$);
+      dismissRow().click();
+      await page.moveToBobsReport();
+      await page.moveTo(MESSAGE_REPORT.id);
+
+      dismissal$.next();
+      dismissal$.complete();
+      await page.settle();
+      expect(page.store.messages.items()).toEqual([]);
+      expect(content()).toBeVisible();
+      expect(page.up).not.toHaveBeenCalled();
+      expect(page.showToast).not.toHaveBeenCalled();
+
+      page.dismiss.mockReturnValue(notFound);
+      dismissRow().click();
+      await page.settle();
+      expect(page.up).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('keeps focus on the page', () => {
+    const focusAndChoose = async (
+      page: Awaited<ReturnType<typeof openReport>>,
+      control: HTMLElement,
+    ) => {
+      document.body.append(page.fixture.nativeElement);
+      control.focus();
+      control.click();
+      await page.settle();
+      expect(control.isConnected).toBe(false);
+      expect(screen.getByTestId('server-admin-report-page')).toHaveFocus();
+    };
+
+    it('when another try finds the report gone', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openReport({ answer: failing(new Error('x')) });
+      page.messageReport.mockReturnValue(notFound);
+      await focusAndChoose(
+        page,
+        screen.getByRole('button', { name: 'Try again' }),
+      );
+    });
+
+    it('when the person turns out to be deactivated after a suspension', async () => {
+      const page = await openReport();
+      page.loadUser.mockReturnValue(of({ ...page.user, deactivated: true }));
+      await focusAndChoose(page, suspended()!);
     });
   });
 
@@ -813,6 +1114,19 @@ describe('ReportPage', () => {
       expect(screen.queryByRole('button')).toBeNull();
       expect(page.store.messages.items()).toEqual([]);
       expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('is not said to be dismissed when it was opened by a link and only its message is gone', async () => {
+      const page = await openReport({
+        answer: notFound,
+        // The first page of the list, which does not reach back to the report.
+        listed: of({ items: [NEXT_REPORT], next: '50' }),
+      });
+
+      expect(
+        screen.getByText('This report is no longer available.'),
+      ).toBeVisible();
+      expect(page.store.messages.items()).toEqual([NEXT_REPORT]);
     });
 
     it('is shown from the list when only its message is gone', async () => {
