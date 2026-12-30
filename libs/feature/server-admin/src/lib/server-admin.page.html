@@ -124,6 +124,8 @@
       variant="secondary"
       presentation="outline"
       size="sm"
+      [trnActionAllowed]="!action.busy"
+      [trnActionDisabledReason]="t('user.busy')"
       [attr.data-testid]="action.testId"
       (click)="action.run()"
     >

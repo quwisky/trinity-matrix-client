@@ -375,7 +375,7 @@
       "create": "Kód létrehozása",
       "cancel": "Mégse",
       "failed": "Nem sikerült létrehozni a kódot.",
-      "uncertain": "Nem biztos, hogy a kód létrehozása megtörtént, mert a kiszolgálód nem adott egyértelmű választ. Ha igen, a kód szerepel az alábbi listában."
+      "uncertain": "Nem biztos, hogy a kód létrehozása megtörtént, mert a kiszolgálód nem adott egyértelmű választ. Keresd meg a Regisztrációs kódok között."
     },
     "code": {
       "title": "Regisztrációs kód",

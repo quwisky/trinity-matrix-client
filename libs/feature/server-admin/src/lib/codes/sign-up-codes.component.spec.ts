@@ -52,7 +52,7 @@ const OFF =
 const OPEN =
   'Anyone can sign up on this server without a code, so codes make no difference here.';
 const CREATE_UNCERTAIN =
-  "It isn't certain whether the code was created, because your server didn't answer clearly. If it was, it is in the list below.";
+  "It isn't certain whether the code was created, because your server didn't answer clearly. Look for it under Sign-up codes.";
 const DELETE_REFUSED =
   "Your server doesn't allow deleting this code. It may be set in the server's configuration file.";
 const DELETE_UNCERTAIN =
@@ -278,6 +278,11 @@ describe('SignUpCodesComponent', () => {
         { accountsCreated: 1, endsAt: PAST },
         'Used up 1 of 1 account created',
       ],
+      [
+        'for no accounts at all',
+        { accountsAllowed: 0 },
+        'Used up 0 of 0 accounts created',
+      ],
     ])('says how far a code is used that is %s', async (_state, part, text) => {
       await openCodes({ listed: [code('code-a', part)] });
 
@@ -482,6 +487,17 @@ describe('SignUpCodesComponent', () => {
       expect(section.create).toHaveBeenCalledOnce();
     });
 
+    it('shows that a code is being made, also without a list', async () => {
+      const section = await openCodes({ listed: [] });
+      expect(section.headingAction()?.busy).toBe(false);
+
+      await section.sendNewCode();
+      expect(section.headingAction()?.busy).toBe(true);
+
+      await section.fail(section.creations[0], refusal('M_UNKNOWN', 400));
+      expect(section.headingAction()?.busy).toBe(false);
+    });
+
     it('waits while another change is on its way', async () => {
       const section = await openCodes({ listed: [A, B] });
       await section.sendDeletion('code-a');
@@ -522,6 +538,19 @@ describe('SignUpCodesComponent', () => {
       );
       expect(openItem).not.toHaveBeenCalled();
       expect(location.href).toBe(address);
+    });
+
+    it('is no longer usable once its time has passed since the list loaded', async () => {
+      const { openCode } = await openCodes({
+        listed: [code('code-a', { endsAt: FUTURE })],
+      });
+      vi.spyOn(Date, 'now').mockReturnValue(FUTURE + 1);
+
+      await openCode('code-a');
+
+      expect(screen.getByTestId('server-admin-code-dialog')).toHaveTextContent(
+        `ended time ${FUTURE}`,
+      );
     });
 
     it.each([

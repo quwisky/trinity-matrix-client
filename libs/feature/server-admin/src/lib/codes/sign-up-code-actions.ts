@@ -4,9 +4,11 @@ import {
   TrnSurfaceService,
   TrnToastService,
 } from '@trinity/components/overlay';
+import { serverNameOfUserId } from '@trinity/data-access/room-administration';
 import {
   ServerAdminAccessService,
   ServerAdminSignUpCodesService,
+  type SignUpCode,
 } from '@trinity/data-access/server-admin';
 import { describeMatrixRequestFailure } from '@trinity/util/matrix';
 import { EMPTY, Observable, of, switchMap } from 'rxjs';
@@ -19,7 +21,6 @@ import {
   type NewCodeLimits,
 } from './new-code-dialog.component';
 import { SignUpCodeDialogComponent } from './sign-up-code-dialog.component';
-import { serverOf } from './sign-up-code-text';
 import {
   SignUpCodesStore,
   withState,
@@ -70,7 +71,7 @@ export class SignUpCodeActions {
       request: (limits) => this.codes.create(accountId, limits),
       done: (code) => {
         this.store.reload();
-        this.openFor(accountId, withState(code));
+        this.openFor(accountId, code);
       },
       reload: () => this.reloadList(),
       fallback: text('serverAdmin.codes.new.failed'),
@@ -83,7 +84,7 @@ export class SignUpCodeActions {
     if (accountId !== null && !this.busy()) this.openFor(accountId, code);
   }
 
-  private openFor(accountId: string, code: ListedCode): void {
+  private openFor(accountId: string, code: SignUpCode): void {
     const text = this.translate();
     this.latest.set(this.opening);
     this.opening.run({
@@ -93,7 +94,7 @@ export class SignUpCodeActions {
         askInDialog$<'delete'>(
           this.surfaces,
           SignUpCodeDialogComponent,
-          { code, server: serverOf(accountId) },
+          { code: withState(code), server: serverNameOfUserId(accountId) },
           left$,
         ).pipe(
           switchMap((answer) =>

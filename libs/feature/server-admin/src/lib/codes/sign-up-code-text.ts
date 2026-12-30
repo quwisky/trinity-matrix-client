@@ -1,11 +1,6 @@
 import type { MatrixRequestFailureTranslate } from '@trinity/util/matrix';
 import type { ListedCode } from './sign-up-codes-store';
 
-/** The name of an account's server. */
-export function serverOf(accountId: string): string {
-  return accountId.slice(accountId.indexOf(':') + 1);
-}
-
 /** How many accounts were created with a code, and until when it works unless it is used up. */
 export function codeUsage(
   text: MatrixRequestFailureTranslate,
@@ -20,10 +15,10 @@ export function codeUsage(
 
 function accountsText(
   text: MatrixRequestFailureTranslate,
-  { accountsAllowed: allowed, accountsCreated: created }: ListedCode,
+  { state, accountsAllowed: allowed, accountsCreated: created }: ListedCode,
 ): string {
   if (allowed === null) return text('serverAdmin.codes.noLimit', { created });
-  return created === 0
+  return created === 0 && state !== 'used-up'
     ? text('serverAdmin.codes.unused', { allowed })
     : text('serverAdmin.codes.used', { created, allowed });
 }

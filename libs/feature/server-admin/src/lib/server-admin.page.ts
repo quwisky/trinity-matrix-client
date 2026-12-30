@@ -16,7 +16,7 @@ import { RouterOutlet } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
-import { TrnButton } from '@trinity/components/controls';
+import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import {
   TrnIconComponent,
   type TrnIconName,
@@ -78,6 +78,7 @@ const SECTIONS: readonly {
     NgTemplateOutlet,
     RouterOutlet,
     TranslocoDirective,
+    TrnActionAvailability,
     TrnBadge,
     TrnButton,
     TrnDropdownMenuImports,

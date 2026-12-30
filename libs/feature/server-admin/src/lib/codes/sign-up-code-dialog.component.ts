@@ -51,7 +51,7 @@ export class SignUpCodeDialogComponent {
 
   readonly code = input.required<ListedCode>();
   /** The name of the server that accepts it. */
-  readonly server = input.required<string>();
+  readonly server = input.required<string | null>();
 
   protected copy(): void {
     const text = this.translate();

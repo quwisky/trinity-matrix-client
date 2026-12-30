@@ -9,6 +9,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnBadge } from '@trinity/components/generic-content';
+import { serverNameOfUserId } from '@trinity/data-access/room-administration';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AdminListStatusComponent } from '../shared/admin-list-status.component';
@@ -16,7 +17,7 @@ import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { isUnsupported } from '../shared/server-admin-failure';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { SignUpCodeActions } from './sign-up-code-actions';
-import { codeUsage, serverOf } from './sign-up-code-text';
+import { codeUsage } from './sign-up-code-text';
 import { SignUpCodesStore, type ListedCode } from './sign-up-codes-store';
 
 /** The codes people can sign up with on the acting account's server. */
@@ -47,7 +48,7 @@ export class SignUpCodesComponent {
     isUnsupported(this.list.error()),
   );
   protected readonly server = computed(() =>
-    serverOf(this.nav.accountId() ?? ''),
+    serverNameOfUserId(this.nav.accountId() ?? ''),
   );
   /** Why codes have no effect on this server; null while they do or may. */
   protected readonly noEffect = computed(() => {
@@ -66,6 +67,7 @@ export class SignUpCodesComponent {
               text: this.translate()('serverAdmin.codes.new.button'),
               icon: 'plus',
               testId: 'server-admin-codes-new',
+              busy: this.actions.busy(),
               run: () => this.actions.create(),
             },
       );

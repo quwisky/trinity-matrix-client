@@ -74,6 +74,8 @@ export interface HeadingAction {
   readonly text: string;
   readonly icon: TrnIconName;
   readonly testId: string;
+  /** Whether it has to wait for something that is still running. */
+  readonly busy?: boolean;
   readonly run: () => void;
 }
 

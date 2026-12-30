@@ -375,7 +375,7 @@
       "create": "Create code",
       "cancel": "Cancel",
       "failed": "Couldn't create the code.",
-      "uncertain": "It isn't certain whether the code was created, because your server didn't answer clearly. If it was, it is in the list below."
+      "uncertain": "It isn't certain whether the code was created, because your server didn't answer clearly. Look for it under Sign-up codes."
     },
     "code": {
       "title": "Sign-up code",
