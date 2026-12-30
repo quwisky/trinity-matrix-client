@@ -38,7 +38,7 @@ import {
   type ItemIdentity,
 } from '../server-admin-navigation';
 import { RoomMembersStore } from '../rooms/room-members-store';
-import type { NewPassword } from './reset-password-dialog.component';
+import type { NewPassword } from './new-password-dialog.component';
 import { UserRoomsStore } from './user-rooms-store';
 import { UserPage } from './user.page';
 import { UsersStore } from './users-store';

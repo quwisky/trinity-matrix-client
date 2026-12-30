@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -29,6 +28,7 @@ import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { SuspendAction } from '../shared/suspend-action';
 import { RemovalStatusComponent } from './removal-status.component';
 import { RemoveContentAction } from './remove-content-action';
+import { UserAccountComponent } from './user-account.component';
 import { UserActions, type UserTarget } from './user-actions';
 import { UserDevicesComponent } from './user-devices.component';
 import { UserRoomsStore } from './user-rooms-store';
@@ -44,7 +44,6 @@ import { UserState } from './user-state';
     AdminSwitchRowComponent,
     EmptyStateComponent,
     KeepListFocusDirective,
-    NgTemplateOutlet,
     RemovalStatusComponent,
     TranslocoDirective,
     TrnActionAvailability,
@@ -53,6 +52,7 @@ import { UserState } from './user-state';
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    UserAccountComponent,
     UserDevicesComponent,
   ],
 })

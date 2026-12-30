@@ -5,12 +5,10 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import {
-  ServerAdminAccessService,
   ServerAdminUsersService,
   type AdminDevice,
   type AdminUser,
 } from '@trinity/data-access/server-admin';
-import { describeMatrixRequestFailure } from '@trinity/util/matrix';
 import { map, tap } from 'rxjs';
 import { RoomMembersStore } from '../rooms/room-members-store';
 import {
@@ -21,9 +19,10 @@ import type { AdminAction } from '../shared/admin-action';
 import { askInDialog$ } from '../shared/ask-in-dialog';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import {
-  ResetPasswordDialogComponent,
+  NewPasswordDialogComponent,
   type NewPassword,
-} from './reset-password-dialog.component';
+} from './new-password-dialog.component';
+import { passwordRefusal } from './password-refusal';
 import type { UserState } from './user-state';
 import { UsersStore } from './users-store';
 
@@ -33,21 +32,19 @@ export interface UserTarget {
   readonly user: AdminUser;
 }
 
-const REFUSED_PASSWORD = new Set(['M_WEAK_PASSWORD', 'M_PASSWORD_TOO_SHORT']);
-
 /**
  * What the page of a user can do to their account, besides suspending it. Each asks first. Build
  * it in an injection context.
  */
 export class UserActions {
   private readonly users = inject(ServerAdminUsersService);
-  private readonly access = inject(ServerAdminAccessService);
   private readonly store = inject(UsersStore);
   private readonly members = inject(RoomMembersStore);
   private readonly alert = inject(TrnAlertService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
   private readonly translate = serverAdminTranslator();
+  private readonly passwordRefusal = passwordRefusal();
 
   constructor(
     private readonly action: AdminAction,
@@ -103,7 +100,7 @@ export class UserActions {
       confirm$: (left$) =>
         askInDialog$<NewPassword>(
           this.surfaces,
-          ResetPasswordDialogComponent,
+          NewPasswordDialogComponent,
           { question: accountQuestion(text, 'resetPassword', user) },
           left$,
         ),
@@ -119,18 +116,7 @@ export class UserActions {
       reload: (change) => this.state.reload(change),
       fallback: text('serverAdmin.user.resetFailed'),
       uncertain: text('serverAdmin.user.resetUncertain'),
-      reason: (error) => {
-        const { errcode } = describeMatrixRequestFailure(error).diagnostic;
-        if (errcode === undefined) return null;
-        if (REFUSED_PASSWORD.has(errcode)) {
-          return text('serverAdmin.user.passwordRefused');
-        }
-        // The admin rights were checked again after the refusal, so they aren't what is missing.
-        return errcode === 'M_FORBIDDEN' &&
-          this.access.access().get(accountId) === 'admin'
-          ? text('serverAdmin.user.passwordsOff')
-          : null;
-      },
+      reason: (error) => this.passwordRefusal(error, accountId),
     });
   }
 

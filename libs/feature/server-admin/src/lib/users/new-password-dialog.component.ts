@@ -42,9 +42,9 @@ const EMPTY: NewPassword = { newPassword: '', signOutDevices: true };
 
 /** Asks for someone's new password, which leaves only through `close()` and is not kept. */
 @Component({
-  selector: 'trn-server-admin-reset-password-dialog',
+  selector: 'trn-server-admin-new-password-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './reset-password-dialog.component.html',
+  templateUrl: './new-password-dialog.component.html',
   providers: [provideTranslocoScope('serverAdmin')],
   imports: [
     FormField,
@@ -60,7 +60,7 @@ const EMPTY: NewPassword = { newPassword: '', signOutDevices: true };
     TrnPasswordInputComponent,
   ],
 })
-export class ResetPasswordDialogComponent {
+export class NewPasswordDialogComponent {
   private readonly dialogRef = inject<TrnDialogRef<NewPassword>>(TrnDialogRef);
   private readonly translate = serverAdminTranslator();
   private readonly model = signal(EMPTY);

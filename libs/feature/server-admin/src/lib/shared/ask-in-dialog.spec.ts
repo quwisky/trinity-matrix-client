@@ -6,7 +6,7 @@ import { screen, waitFor } from '@trinity/testing';
 import { NEVER } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { RemoveContentDialogComponent } from '../users/remove-content-dialog.component';
-import { ResetPasswordDialogComponent } from '../users/reset-password-dialog.component';
+import { NewPasswordDialogComponent } from '../users/new-password-dialog.component';
 import type { AccountQuestion } from './account-question';
 import { askInDialog$ } from './ask-in-dialog';
 
@@ -31,7 +31,7 @@ describe('askInDialog$', () => {
   it.each([
     [
       'a field',
-      ResetPasswordDialogComponent,
+      NewPasswordDialogComponent,
       { question },
       () => screen.getByLabelText('New password'),
     ],
