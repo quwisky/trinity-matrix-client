@@ -307,6 +307,47 @@ describe('ServerAdminNavigation', () => {
     });
   });
 
+  describe('what was just left', () => {
+    it('is an item opened from the page of another, on return there', async () => {
+      const members = `/admin/rooms/${ROOM}/members?${FROM_ALICE}`;
+      const area = await openAt(members);
+      area.nav.openItem('users', USER);
+      await area.settle();
+      expect(area.nav.returnedFrom()).toBeNull();
+
+      area.nav.up();
+      await area.settle();
+
+      expect(area.router.url).toBe(members);
+      expect(area.nav.returnedFrom()).toBe(`users/${USER}`);
+    });
+
+    it('is nothing on the way forward again', async () => {
+      const area = await openAt(`/admin/users?${FROM_ALICE}`);
+      area.nav.openItem('users', USER);
+      await area.settle();
+      area.nav.up();
+      await area.settle();
+      expect(area.nav.returnedFrom()).toBe(`users/${USER}`);
+
+      area.location.forward();
+      await area.settle();
+
+      expect(area.nav.path()).toBe(`users/${USER}`);
+      expect(area.nav.returnedFrom()).toBeNull();
+    });
+
+    it("is not another account's item", async () => {
+      const area = await openAt(`/admin/users/${USER}?${FROM_BOB}`);
+
+      area.accountIds.set([ALICE]);
+      await area.settle();
+
+      expect(area.router.url).toBe(`/admin/users?${FROM_ALICE}`);
+      expect(area.nav.returnedFrom()).toBeNull();
+    });
+  });
+
   describe('closing', () => {
     it('steps over every entry of the area to what lies beneath', async () => {
       const area = await openAt(`/admin/users/${USER}?${FROM_ALICE}`, {

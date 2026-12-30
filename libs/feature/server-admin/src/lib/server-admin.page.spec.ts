@@ -10,7 +10,9 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   ServerAdminAccessService,
   ServerAdminReportsService,
+  ServerAdminRoomsService,
   ServerAdminUsersService,
+  type AdminRoom,
   type AdminUserSummary,
   type MessageReport,
   type ServerAdminAccess,
@@ -59,6 +61,9 @@ const user = (name: string): AdminUserSummary => ({
   deactivated: false,
 });
 
+const COINS = '!coins:one.example';
+const LOUNGE = '!lounge:one.example';
+
 const originalWidth = window.innerWidth;
 
 async function openArea(
@@ -80,6 +85,13 @@ async function openArea(
   );
   const users = vi.fn((..._query: unknown[]) =>
     of({ items: [user('ines'), user('sam')], next: null }),
+  );
+  const members = vi.fn((_accountId: string, roomId: string) =>
+    of(
+      roomId === COINS
+        ? Array.from({ length: 120 }, (_, i) => `@user${i}:one.example`)
+        : ['@noor:one.example'],
+    ),
   );
   TestBed.configureTestingModule({
     providers: [
@@ -126,6 +138,13 @@ async function openArea(
         personReports: () => of({ items: [], next: null }),
       }),
       MockProvider(ServerAdminUsersService, { users }),
+      MockProvider(ServerAdminRoomsService, {
+        rooms: () => of({ items: [], next: null }),
+        room: (_accountId: string, roomId: string) =>
+          of({ roomId, name: roomId } as AdminRoom),
+        runningDeletion: () => of(null),
+        members,
+      }),
       MockProvider(FeatureFlagsService, { serverAdmin }),
       MockProvider(WorkspaceApplicationSurfaceService, { open: openSurface }),
     ],
@@ -524,6 +543,25 @@ describe('ServerAdminPage', () => {
       expect(filter()).toHaveAttribute('aria-pressed', 'true');
       expect(found()[1]).toHaveFocus();
       expect(area.users).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the only one', LOUNGE, 0],
+      ['one of many', COINS, 30],
+    ])('focuses the member that was opened, %s', async (_case, room, index) => {
+      const area = await openArea({
+        path: `/admin/rooms/${encodeRoomSegment(room)}/members`,
+      });
+      const members = () => screen.getAllByTestId('server-admin-room-member');
+      members()[index].click();
+      await area.settle();
+      expect(area.nav.section()).toBe('users');
+
+      screen.getByTestId('server-admin-back').click();
+      await area.settle();
+
+      expect(heading()).toHaveTextContent('Members');
+      expect(members()[index]).toHaveFocus();
     });
 
     it('leaves focus to the heading when the row is not there', async () => {

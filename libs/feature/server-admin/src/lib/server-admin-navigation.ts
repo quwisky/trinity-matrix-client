@@ -48,6 +48,12 @@ interface Place {
   readonly accountId: string | null;
 }
 
+/** A history entry of the area, as it was reached. */
+interface Arrival {
+  readonly place: Place;
+  readonly history: ServerAdminHistory;
+}
+
 /** Who or what an open item is, shown beside its name. */
 export interface ItemIdentity {
   readonly id: string;
@@ -118,13 +124,18 @@ export class ServerAdminNavigation {
     const above = depth === 0 ? this.parentPath().join('/') : beneath;
     return above === this.section();
   });
-  /** The path of the item or page just left for the one above, whose row takes focus; else null. */
+  /**
+   * The path of the item or page just left for the one it lies above, in the address or in
+   * history. Its row takes focus. Else null.
+   */
   readonly returnedFrom = toSignal(
     this.arrivals$.pipe(
       startWith(this.place()),
-      map(({ path }) => path.join('/')),
+      map((place): Arrival => ({ place, history: this.history() })),
       pairwise(),
-      map(([left, path]) => (left.startsWith(`${path}/`) ? left : null)),
+      map(([left, arrived]) =>
+        isReturn(left, arrived) ? left.place.path.join('/') : null,
+      ),
     ),
     { initialValue: null },
   );
@@ -307,4 +318,14 @@ export class ServerAdminNavigation {
       accountId: address.queryParamMap.get('account'),
     };
   }
+}
+
+/** Whether this leads one step up, so not to the list of another account. */
+function isReturn(left: Arrival, arrived: Arrival): boolean {
+  if (left.place.accountId !== arrived.place.accountId) return false;
+  const path = arrived.place.path.join('/');
+  const isOpenedFromHere =
+    left.history.depth === arrived.history.depth + 1 &&
+    left.history.beneath === path;
+  return isOpenedFromHere || left.place.path.join('/').startsWith(`${path}/`);
 }
