@@ -1,4 +1,9 @@
-import { expect, type APIRequestContext, type Page } from '../../fixtures.mts';
+import {
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from '../../fixtures.mts';
 import {
   fillLabeledInput,
   settleSignIn,
@@ -8,6 +13,7 @@ import type { MasAccount } from '../../support/mas-account.mts';
 import type { AuthPlatform } from '../../support/platform-contracts.mts';
 
 export {
+  registerMasAdmin,
   registerMasUser,
   type MasAccount,
 } from '../../support/mas-account.mts';
@@ -21,6 +27,7 @@ export interface MasEndpoints {
 export interface MasTokenResponse {
   readonly access_token: string;
   readonly refresh_token?: string;
+  readonly scope?: string;
 }
 
 /** The provider endpoints, read the way the app reads them: from the homeserver. */
@@ -94,6 +101,16 @@ export async function continueThroughMas(
 ): Promise<void> {
   const start = page.getByTestId('oidc-continue');
   await expect(start).toBeVisible({ timeout: 30_000 });
+  await passMasPages(page, authPlatform, account, start);
+}
+
+/** Press `start`, which opens MAS, then sign in there if it asks and consent. */
+export async function passMasPages(
+  page: Page,
+  authPlatform: AuthPlatform,
+  account: MasAccount,
+  start: Locator,
+): Promise<void> {
   const provider = await authPlatform.waitForExternalPage(page, () =>
     start.click(),
   );

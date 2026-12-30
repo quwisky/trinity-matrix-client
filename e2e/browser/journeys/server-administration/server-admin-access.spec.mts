@@ -12,13 +12,11 @@ import {
 } from '../../../support/app.mts';
 import { openSettingsSection } from '../../../support/journeys/navigation.mts';
 import { freshAccount } from '../../support/encryption-journey.mts';
-import { signInWithMas } from '../../support/mas.mts';
 import { addAccountViaUi } from '../../support/multi-account-journey.mts';
 import {
   apiSession,
   openServerAdmin,
   registerServerAdmin,
-  seedServerAdminOn,
   signInWithServerAdminOn,
   turnOnServerAdmin,
 } from '../../support/server-admin.mts';
@@ -243,20 +241,5 @@ test.describe('Changing the account of the server administration area on a phone
     await expectActingAs(page, admin.userId);
     await page.goBack();
     await expectRooms(page);
-  });
-});
-
-test.describe('Server administration access through MAS', () => {
-  test.skip(!session.mas, 'needs the opt-in MAS stack (TRINITY_E2E_MAS=1)');
-
-  test('says that admin access needs a separate sign-in', async ({
-    page,
-    authPlatform,
-  }) => {
-    if (!session.mas) return;
-    await seedServerAdminOn(page);
-    await signInWithMas(page, authPlatform, session.mas);
-
-    await expectAdminState(page, 'separate-sign-in');
   });
 });
