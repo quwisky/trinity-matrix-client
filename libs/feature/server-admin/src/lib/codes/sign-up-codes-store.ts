@@ -5,7 +5,16 @@ import {
   type SignUpCode,
   type SignUpMode,
 } from '@trinity/data-access/server-admin';
-import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
+import {
+  NEVER,
+  Observable,
+  catchError,
+  map,
+  of,
+  startWith,
+  switchMap,
+} from 'rxjs';
+import { actingOffer } from '../shared/acting-offer';
 import { AdminListRequests } from '../shared/admin-list-requests';
 import { PagedList } from '../shared/paged-list';
 
@@ -17,22 +26,30 @@ export interface ListedCode extends SignUpCode {
 @Injectable()
 export class SignUpCodesStore {
   private readonly codes = inject(ServerAdminSignUpCodesService);
+  private readonly offer = actingOffer();
   private readonly requests = new AdminListRequests(
     'load sign-up codes',
     'serverAdmin.codes.loadFailed',
   );
 
+  /** Null also while codes can't be managed, so that nothing is asked for. */
+  private readonly accountId = computed(() =>
+    this.offer()?.accounts === 'available' ? this.requests.adminId() : null,
+  );
+
   /** Usable codes first, otherwise in the server's order. */
   readonly list = new PagedList<ListedCode>(
     () =>
-      this.requests.load((accountId) =>
-        this.codes.codes(accountId).pipe(
-          map((codes) => ({
-            items: usableFirst(codes.map(withState)),
-            next: null,
-          })),
-        ),
-      ),
+      this.accountId() === null
+        ? NEVER
+        : this.requests.load((accountId) =>
+            this.codes.codes(accountId).pipe(
+              map((codes) => ({
+                items: usableFirst(codes.map(withState)),
+                next: null,
+              })),
+            ),
+          ),
     ({ code }) => code,
   );
   readonly failure = computed(() =>
@@ -40,7 +57,7 @@ export class SignUpCodesStore {
   );
   /** Null until the server has said. Not asked again with the list, as servers limit how often. */
   readonly mode = toSignal(
-    toObservable(this.requests.adminId).pipe(
+    toObservable(this.accountId).pipe(
       switchMap((accountId) =>
         accountId === null ? of(null) : this.modeOf(accountId),
       ),
@@ -50,7 +67,7 @@ export class SignUpCodesStore {
 
   constructor() {
     effect(() => {
-      this.requests.adminId();
+      this.accountId();
       untracked(() => this.list.reload());
     });
   }

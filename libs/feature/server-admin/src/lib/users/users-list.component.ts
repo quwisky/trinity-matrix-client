@@ -14,6 +14,7 @@ import { TrnSurfaceService } from '@trinity/components/overlay';
 import { encodeRoomSegment } from '@trinity/util/matrix';
 import { Subject } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import { actingOffer } from '../shared/acting-offer';
 import { AdminListRowComponent } from '../shared/admin-list-row.component';
 import { AdminListStatusComponent } from '../shared/admin-list-status.component';
 import { AdminSearchFieldComponent } from '../shared/admin-search-field.component';
@@ -45,6 +46,7 @@ export class UsersListComponent {
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = serverAdminTranslator();
+  private readonly offer = actingOffer();
   /** The acting account changed, or the section was left. */
   private readonly left$ = new Subject<void>();
 
@@ -56,12 +58,16 @@ export class UsersListComponent {
     effect(() => {
       // Read because `headingAction` starts over with the path.
       this.nav.path();
-      this.nav.headingAction.set({
-        text: this.translate()('serverAdmin.newAccount.title'),
-        icon: 'user-plus',
-        testId: 'server-admin-users-new',
-        run: () => this.openNewAccount(),
-      });
+      this.nav.headingAction.set(
+        this.offer()?.accounts === 'available'
+          ? {
+              text: this.translate()('serverAdmin.newAccount.title'),
+              icon: 'user-plus',
+              testId: 'server-admin-users-new',
+              run: () => this.openNewAccount(),
+            }
+          : null,
+      );
     });
     effect((onCleanup) => {
       this.nav.accountId();

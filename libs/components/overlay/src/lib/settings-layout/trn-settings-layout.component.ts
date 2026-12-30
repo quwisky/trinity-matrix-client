@@ -35,6 +35,8 @@ export interface TrnSettingsLayoutSection {
   readonly label: string;
   readonly icon: TrnIconName;
   readonly group?: string;
+  /** Acts when chosen instead of opening a page, so it is never the selected one. Goes last. */
+  readonly isAction?: boolean;
 }
 
 @Component({
@@ -260,12 +262,14 @@ export class TrnSettingsLayoutComponent {
 
   protected isGroupStart(index: number): boolean {
     const section = this.sections()[index];
-    return (
-      !!section?.group && this.sections()[index - 1]?.group !== section.group
-    );
+    const previous = this.sections()[index - 1];
+    return section?.isAction
+      ? !previous?.isAction
+      : !!section?.group && previous?.group !== section.group;
   }
 
   protected sectionTestId(section: TrnSettingsLayoutSection): string {
+    if (section.isAction) return `${this.testId()}-${section.id}`;
     return `${this.navItemTestIdPrefix() ?? `${this.testId()}-tab-`}${section.id}`;
   }
 

@@ -73,7 +73,8 @@
             [files]="removal.files()"
           />
 
-          @if (canAct) {
+          @let canLock = accounts() === 'available';
+          @if (canAct && (canLock || shown.user.suspended !== null)) {
             <div trnInsetGroup>
               @if (shown.user.suspended !== null) {
                 <trn-server-admin-switch-row
@@ -85,17 +86,21 @@
                   [busy]="action.busy()"
                   (checkedChange)="setSuspended($event)"
                 />
-                <trn-inset-divider />
               }
-              <trn-server-admin-switch-row
-                switchId="server-admin-locked"
-                icon="lock"
-                [label]="t('user.locked')"
-                [hint]="t('user.lockedHint')"
-                [checked]="shown.user.locked"
-                [busy]="action.busy()"
-                (checkedChange)="setLocked($event)"
-              />
+              @if (canLock) {
+                @if (shown.user.suspended !== null) {
+                  <trn-inset-divider />
+                }
+                <trn-server-admin-switch-row
+                  switchId="server-admin-locked"
+                  icon="lock"
+                  [label]="t('user.locked')"
+                  [hint]="t('user.lockedHint')"
+                  [checked]="shown.user.locked"
+                  [busy]="action.busy()"
+                  (checkedChange)="setLocked($event)"
+                />
+              }
             </div>
           }
 
@@ -137,6 +142,7 @@
 
           @if (otherUser()) {
             <trn-server-admin-user-account
+              [accounts]="accounts()"
               [isDeactivated]="shown.user.deactivated"
               [busy]="action.busy()"
               [isRemoving]="removal.isRunning()"

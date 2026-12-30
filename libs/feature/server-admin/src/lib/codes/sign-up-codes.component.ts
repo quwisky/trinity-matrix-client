@@ -12,10 +12,12 @@ import { TrnBadge } from '@trinity/components/generic-content';
 import { serverNameOfUserId } from '@trinity/data-access/room-administration';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import { actingOffer } from '../shared/acting-offer';
 import { AdminListStatusComponent } from '../shared/admin-list-status.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { isUnsupported } from '../shared/server-admin-failure';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
+import { UnmanagedNoteComponent } from '../shared/unmanaged-note.component';
 import { SignUpCodeActions } from './sign-up-code-actions';
 import { codeUsage, endedStateText } from './sign-up-code-text';
 import { SignUpCodesStore, type ListedCode } from './sign-up-codes-store';
@@ -34,6 +36,7 @@ import { SignUpCodesStore, type ListedCode } from './sign-up-codes-store';
     TrnBadge,
     TrnButton,
     TrnIconComponent,
+    UnmanagedNoteComponent,
   ],
 })
 export class SignUpCodesComponent {
@@ -41,6 +44,7 @@ export class SignUpCodesComponent {
   private readonly format = inject(DateTimeFormatService);
   private readonly translate = serverAdminTranslator();
 
+  protected readonly offer = actingOffer();
   protected readonly store = inject(SignUpCodesStore);
   protected readonly list = this.store.list;
   protected readonly actions = new SignUpCodeActions();
@@ -60,15 +64,15 @@ export class SignUpCodesComponent {
       // Read because `headingAction` starts over with the path.
       this.nav.path();
       this.nav.headingAction.set(
-        this.isUnsupported()
-          ? null
-          : {
+        this.offer()?.accounts === 'available' && !this.isUnsupported()
+          ? {
               text: this.translate()('serverAdmin.codes.new.button'),
               icon: 'plus',
               testId: 'server-admin-codes-new',
               busy: this.actions.busy(),
               run: () => this.actions.create(),
-            },
+            }
+          : null,
       );
     });
   }

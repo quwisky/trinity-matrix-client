@@ -17,43 +17,33 @@ import { NgTemplateOutlet } from '@angular/common';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
-import {
-  TrnIconComponent,
-  type TrnIconName,
-} from '@trinity/components/foundations';
+import { TrnIconComponent } from '@trinity/components/foundations';
 import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
 import {
   TrnDropdownMenuImports,
   TrnSettingsLayoutComponent,
   TrnSurfaceService,
-  type TrnSettingsLayoutSection,
 } from '@trinity/components/overlay';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { ServerAdminAccessService } from '@trinity/data-access/server-admin';
+import {
+  ServerAdminAccessService,
+  ServerAdminSessionsService,
+} from '@trinity/data-access/server-admin';
 import { initialOf } from '@trinity/util/matrix';
 import { markRoutedPage } from '@trinity/util/ui';
 import { ReportsStore } from './reports/reports-store';
 import { RoomMembersStore } from './rooms/room-members-store';
 import { RoomsStore } from './rooms/rooms-store';
+import { END_ACCESS, serverAdminDirectory } from './server-admin-directory';
 import {
   ServerAdminNavigation,
   type ServerAdminSection,
 } from './server-admin-navigation';
 import { serverAdminTranslator } from './shared/server-admin-translator';
+import { AdminSignInComponent } from './sign-in/admin-sign-in.component';
 import { UserRoomsStore } from './users/user-rooms-store';
 import { UsersStore } from './users/users-store';
-
-/** The directory, in order. */
-const SECTIONS: readonly {
-  readonly id: ServerAdminSection;
-  readonly icon: TrnIconName;
-}[] = [
-  { id: 'reports', icon: 'flag' },
-  { id: 'users', icon: 'users' },
-  { id: 'rooms', icon: 'hash' },
-  { id: 'codes', icon: 'ticket' },
-];
 
 /**
  * The server administration area: which account it acts as, its sections, and the open page. An
@@ -74,6 +64,7 @@ const SECTIONS: readonly {
     provideTranslocoScope('serverAdmin'),
   ],
   imports: [
+    AdminSignInComponent,
     AvatarComponent,
     NgTemplateOutlet,
     RouterOutlet,
@@ -89,6 +80,7 @@ const SECTIONS: readonly {
 export class ServerAdminPage {
   private readonly matrix = inject(MatrixClientService);
   private readonly access = inject(ServerAdminAccessService);
+  private readonly sessions = inject(ServerAdminSessionsService);
   private readonly identities = inject(AccountIdentitiesService);
   private readonly surfaces = inject(WorkspaceApplicationSurfaceService);
   private readonly dialogs = inject(TrnSurfaceService);
@@ -102,7 +94,10 @@ export class ServerAdminPage {
   protected readonly markRoutedPage = markRoutedPage;
   protected readonly initialOf = initialOf;
 
-  /** What the acting account's check answered; keys under `serverAdmin.state`. */
+  /**
+   * What the acting account's check answered; keys under `serverAdmin.state`, except for
+   * `sign-in-needed`, which has a page of its own.
+   */
   protected readonly state = computed(() => {
     const accountId = this.nav.accountId();
     return (accountId && this.access.access().get(accountId)) || 'checking';
@@ -130,16 +125,14 @@ export class ServerAdminPage {
     () => !this.nav.wide() && !this.isAdmin() && this.choices().length > 0,
   );
 
-  protected readonly directory = computed<readonly TrnSettingsLayoutSection[]>(
-    () => {
-      if (!this.isAdmin()) return [];
-      const text = this.translate();
-      return SECTIONS.map(({ id, icon }) => ({
-        id,
-        icon,
-        label: text(`serverAdmin.sections.${id}`),
-      }));
-    },
+  private readonly hasSeparateAccess = computed(() => {
+    const accountId = this.nav.accountId();
+    return accountId !== null && this.sessions.sessionOf(accountId) !== null;
+  });
+  protected readonly directory = computed(() =>
+    this.isAdmin()
+      ? serverAdminDirectory(this.translate(), this.hasSeparateAccess())
+      : [],
   );
   protected readonly sectionName = computed(
     () =>
@@ -167,8 +160,10 @@ export class ServerAdminPage {
 
   constructor() {
     effect(() => {
-      // Read here so an account that signs in while the area is open is checked too.
-      this.matrix.accountIds();
+      // Read here so an account that signs in, also as admin, while the area is open is checked too.
+      for (const accountId of this.matrix.accountIds()) {
+        this.sessions.sessionOf(accountId);
+      }
       untracked(() =>
         this.access
           .loadAll()
@@ -200,8 +195,12 @@ export class ServerAdminPage {
   }
 
   protected openSection(id: string): void {
-    const section = SECTIONS.find((candidate) => candidate.id === id);
-    if (section) this.nav.openSection(section.id);
+    if (id === END_ACCESS) {
+      const accountId = this.nav.accountId();
+      if (accountId !== null) this.sessions.end(accountId);
+      return;
+    }
+    this.nav.openSection(id as ServerAdminSection);
   }
 
   protected openServerSettings(): void {

@@ -1,0 +1,58 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin'">
+  @if (isEnded()) {
+    <div
+      class="mb-4 rounded-xl bg-[color:var(--trinity-neutral-fill-surface)] px-3.5 py-3 text-13"
+      data-testid="server-admin-sign-in-ended"
+    >
+      <h2
+        class="mt-0 mb-1 text-13 font-semibold text-[color:var(--trinity-text-bright)]"
+      >
+        {{ t('signIn.ended') }}
+      </h2>
+      <p class="m-0 text-[color:var(--trinity-text-muted)]">
+        {{ t('signIn.endedMessage') }}
+      </p>
+    </div>
+  }
+  <p class="mt-0 mb-3 text-sm wrap-anywhere">
+    {{ t('signIn.lead', { server: server() }) }}
+  </p>
+  <p class="mt-0 mb-5 text-sm text-[color:var(--trinity-text-muted)]">
+    {{ t('signIn.howLong') }}
+  </p>
+  @if (attempt().page?.outside; as outside) {
+    <p
+      #notice
+      class="mt-0 mb-4 rounded-md border border-border p-3 text-sm wrap-anywhere"
+      role="status"
+      tabindex="-1"
+      data-testid="server-admin-sign-in-other-site"
+    >
+      {{
+        t('signIn.otherSite', {
+          provider: outside.provider,
+          homeserver: outside.homeserver,
+        })
+      }}
+    </p>
+  }
+  @if (attempt().hasFailed) {
+    <p
+      class="mt-0 mb-4 text-13 text-danger"
+      role="alert"
+      data-testid="server-admin-sign-in-failed"
+    >
+      {{ t('signIn.failed') }}
+    </p>
+  }
+  <button
+    trnBtn
+    class="max-md:w-full"
+    [trnActionAllowed]="!attempt().isRunning"
+    [trnActionDisabledReason]="t('user.busy')"
+    data-testid="server-admin-sign-in"
+    (click)="pressed$.next()"
+  >
+    {{ attempt().page ? t('signIn.continue') : t('signIn.button') }}
+  </button>
+</ng-container>

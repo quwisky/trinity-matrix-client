@@ -5,10 +5,12 @@ import { AVATAR_RESOLVER } from '@trinity/components/generic-content';
 import { TrnSurfaceService } from '@trinity/components/overlay';
 import {
   ServerAdminAccessService,
+  ServerAdminOfferService,
   ServerAdminUsersService,
   type AdminPage,
   type AdminUserSummary,
   type ServerAdminAccess,
+  type ServerAdminOffer,
 } from '@trinity/data-access/server-admin';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -62,6 +64,7 @@ async function renderList(
   );
   const accountId = signal<string | null>(ALICE);
   const access = signal(new Map(Object.entries(answers)));
+  const accounts = signal<ServerAdminOffer['accounts']>('available');
   const openItem = vi.fn();
   const path = signal('users');
   const headingAction = signal<HeadingAction | null>(null);
@@ -96,6 +99,13 @@ async function renderList(
         open: openDialog as unknown as TrnSurfaceService['open'],
       }),
       MockProvider(ServerAdminAccessService, { access }),
+      MockProvider(ServerAdminOfferService, {
+        offerOf: () => ({
+          accounts: accounts(),
+          passwords: true,
+          by: 'homeserver',
+        }),
+      }),
       MockProvider(ServerAdminUsersService, { users }),
       MockProvider(MatrixClientService),
       { provide: AVATAR_RESOLVER, useValue: loadAvatar },
@@ -107,6 +117,7 @@ async function renderList(
     requests,
     accountId,
     access,
+    accounts,
     openItem,
     path,
     headingAction,
@@ -451,6 +462,23 @@ describe('UsersListComponent', () => {
 
       expect(headingAction()).toMatchObject(newAccount);
     });
+
+    it.each(['unreachable', 'checking'] as const)(
+      'is not offered while managing accounts is %s, though the list is',
+      async (state) => {
+        const { accounts, headingAction, requests, answer, settle } =
+          await renderList();
+        accounts.set(state);
+        await settle();
+        expect(headingAction()).toBeNull();
+        await answer(requests[0], [user('Sam', { locked: true })]);
+        expect(rows()[0]).toHaveTextContent('Locked');
+
+        accounts.set('available');
+        await settle();
+        expect(headingAction()?.testId).toBe('server-admin-users-new');
+      },
+    );
 
     it('is named in the language the app changes to', async () => {
       const { headingAction, settle } = await renderList();

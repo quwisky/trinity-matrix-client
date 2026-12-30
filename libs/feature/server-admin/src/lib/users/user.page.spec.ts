@@ -12,6 +12,7 @@ import {
   ChangeNotSentError,
   ServerAdminAccessService,
   ServerAdminError,
+  ServerAdminOfferService,
   ServerAdminRoomsService,
   ServerAdminUserContentService,
   ServerAdminUsersService,
@@ -21,6 +22,7 @@ import {
   type AdminUserSummary,
   type ReactivationAnswer,
   type ServerAdminAccess,
+  type ServerAdminOffer,
 } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -94,6 +96,7 @@ async function openUser(
     readonly returnedFrom?: string;
     /** Answers the request for the user in place of `user`. */
     readonly answer?: Observable<never>;
+    readonly accounts?: ServerAdminOffer['accounts'];
   } = {},
 ) {
   const shown = { ...USER, userId: options.userId ?? DEALS, ...options.user };
@@ -168,6 +171,13 @@ async function openUser(
         openItem,
       }),
       MockProvider(ServerAdminAccessService, { access }),
+      MockProvider(ServerAdminOfferService, {
+        offerOf: () => ({
+          accounts: options.accounts ?? 'available',
+          passwords: true,
+          by: 'homeserver',
+        }),
+      }),
       MockProvider(ServerAdminUsersService, {
         users: loadUsers,
         user: loadUser,
@@ -461,6 +471,55 @@ describe('UserPage', () => {
 
     expect(screen.queryByRole('switch', { name: 'Suspended' })).toBeNull();
     expect(locked()).toBeVisible();
+  });
+
+  describe('when accounts cannot be managed', () => {
+    const unmanagedNote = () => screen.queryByTestId('server-admin-unmanaged');
+    const controls = () => screen.getAllByRole('button');
+
+    it('says so in place of what changes the account', async () => {
+      const page = await openUser({
+        accounts: 'unreachable',
+        user: { locked: true },
+        devices: [],
+      });
+
+      expect(unmanagedNote()).toHaveTextContent(
+        "Accounts and sign-up codes can't be managed here",
+      );
+      expect(suspended()).toBeVisible();
+      expect(screen.queryByRole('switch', { name: 'Locked' })).toBeNull();
+      expect(controls()).toEqual([roomsRow(), removeRow()]);
+      expect(page.badges()).toEqual(['Locked']);
+
+      await page.choose(removeRow());
+      expect(page.openDialog).toHaveBeenCalledOnce();
+    });
+
+    it('says so for a deactivated user too', async () => {
+      const page = await openUser({
+        accounts: 'unreachable',
+        user: { deactivated: true },
+      });
+
+      expect(unmanagedNote()).toBeVisible();
+      expect(controls()).toEqual([removeRow()]);
+      expect(page.badges()).toEqual(['Deactivated']);
+    });
+
+    it('says nothing while that is being checked', async () => {
+      await openUser({ accounts: 'checking', devices: [] });
+
+      expect(unmanagedNote()).toBeNull();
+      expect(screen.queryByRole('switch', { name: 'Locked' })).toBeNull();
+      expect(controls()).toEqual([roomsRow(), removeRow()]);
+    });
+
+    it("says nothing on the acting account's own page", async () => {
+      await openUser({ accounts: 'unreachable', userId: ME });
+
+      expect(unmanagedNote()).toBeNull();
+    });
   });
 
   describe('Suspended and Locked', () => {

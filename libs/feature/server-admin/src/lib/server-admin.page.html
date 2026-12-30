@@ -136,6 +136,8 @@
 
   @if (isAdmin()) {
     <router-outlet #outlet (activate)="markRoutedPage(outlet)" />
+  } @else if (state() === 'sign-in-needed' && nav.accountId(); as accountId) {
+    <trn-server-admin-sign-in [accountId]="accountId" />
   } @else {
     <p
       class="mt-0 mb-4 text-sm text-[color:var(--trinity-text-muted)]"

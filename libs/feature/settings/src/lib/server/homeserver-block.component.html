@@ -53,16 +53,19 @@
         tabindex="-1"
         class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 max-sm:justify-start"
       >
-        @if (adminState() === 'admin') {
+        @let isAdmin = adminState() === 'admin';
+        @if (isAdmin || adminState() === 'sign-in-needed') {
           <button
             trnBtn
             presentation="ghost"
             size="sm"
             shape="inline"
-            data-testid="server-admin-open"
+            [attr.data-testid]="
+              isAdmin ? 'server-admin-open' : 'server-admin-sign-in-open'
+            "
             (click)="openServerAdmin()"
           >
-            {{ adminText('open') }}
+            {{ adminText(isAdmin ? 'open' : 'signIn') }}
             <trn-icon name="chevron-right" class="rtl:-scale-x-100" />
           </button>
         } @else {

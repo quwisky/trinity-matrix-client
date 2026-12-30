@@ -17,6 +17,22 @@
     "unavailable": "This server's admin interface isn't available from here",
     "unreachable": "Couldn't check"
   },
+  "signIn": {
+    "lead": "On {server}, admin access has its own sign-in. Your server's sign-in page opens and asks whether Trinity may manage the server. It only lets admins through.",
+    "howLong": "Trinity never saves this access. It ends when you close or reload Trinity, or when you choose End admin access.",
+    "button": "Sign in as admin",
+    "otherSite": "You'll sign in with {provider}, which isn't part of {homeserver}. Continue only if you expect {homeserver} to use this provider.",
+    "continue": "Continue",
+    "failed": "Couldn't open your server's sign-in page.",
+    "ended": "Your admin access has ended",
+    "endedMessage": "Your server no longer accepts it. If a change was still running, check whether it was made."
+  },
+  "endAccess": "End admin access",
+  "unmanaged": {
+    "title": "Accounts and sign-up codes can't be managed here",
+    "message": "Trinity can't reach the admin interface of your server's sign-in service. It is turned off unless the server's owner turned it on.",
+    "tryAgain": "Try again"
+  },
   "reloadFailed": "The change was made, but this page couldn't be refreshed.",
   "failureAbout": "About {subject}: {failure}",
   "question": {

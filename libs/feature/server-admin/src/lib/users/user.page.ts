@@ -21,6 +21,7 @@ import {
   ServerAdminNavigation,
   type ItemIdentity,
 } from '../server-admin-navigation';
+import { actingOffer } from '../shared/acting-offer';
 import { AdminAction } from '../shared/admin-action';
 import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
@@ -60,6 +61,7 @@ export class UserPage {
   private readonly nav = inject(ServerAdminNavigation);
   private readonly format = inject(DateTimeFormatService);
   private readonly translate = serverAdminTranslator();
+  private readonly offer = actingOffer();
 
   protected readonly state = inject(UserState);
   protected readonly action = new AdminAction(this.state.address);
@@ -103,6 +105,10 @@ export class UserPage {
     const target = this.otherUser();
     return target?.user.deactivated ? null : target;
   });
+  /** Whether accounts can be locked, given a password or deactivated. */
+  protected readonly accounts = computed(
+    () => this.offer()?.accounts ?? 'checking',
+  );
   protected readonly times = computed(() => {
     const text = this.translate();
     const createdAt = this.loaded()?.user.createdAt ?? null;

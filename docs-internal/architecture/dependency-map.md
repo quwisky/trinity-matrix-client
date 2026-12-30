@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **89 Nx projects** and **403 dependencies**. No project cycles detected.
+This snapshot contains **89 Nx projects** and **404 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -171,7 +171,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `feature-auth`                      | `libs/feature/auth`                      | role:capability; capability:accounts               |                  15 |
 | `feature-crypto`                    | `libs/feature/crypto`                    | role:capability; capability:trust                  |                  12 |
 | `feature-rooms`                     | `libs/feature/rooms`                     | role:application; capability:workspace             |                  29 |
-| `feature-server-admin`              | `libs/feature/server-admin`              | role:application; capability:server-administration |                  15 |
+| `feature-server-admin`              | `libs/feature/server-admin`              | role:application; capability:server-administration |                  16 |
 | `feature-settings`                  | `libs/feature/settings`                  | role:application; capability:settings              |                  31 |
 | `feature-whats-new`                 | `libs/feature/whats-new`                 | role:application; capability:whats-new             |                   7 |
 | `label`                             | `libs/spartan/label`                     | role:design-system; capability:design-system       |                   1 |

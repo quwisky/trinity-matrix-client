@@ -13,6 +13,8 @@ import {
   TrnInsetGroup,
   TrnInsetRow,
 } from '@trinity/components/overlay';
+import type { ServerAdminOffer } from '@trinity/data-access/server-admin';
+import { UnmanagedNoteComponent } from '../shared/unmanaged-note.component';
 
 /** The rows for what an admin can do to a user's account. The page runs the actions. */
 @Component({
@@ -29,9 +31,12 @@ import {
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    UnmanagedNoteComponent,
   ],
 })
 export class UserAccountComponent {
+  /** Without them only what the user posted can be removed. */
+  readonly accounts = input.required<ServerAdminOffer['accounts']>();
   readonly isDeactivated = input.required<boolean>();
   readonly busy = input.required<boolean>();
   /** Whether their messages or files are being removed. */

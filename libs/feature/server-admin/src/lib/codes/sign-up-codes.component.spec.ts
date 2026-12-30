@@ -9,8 +9,10 @@ import {
 import {
   ServerAdminAccessService,
   ServerAdminError,
+  ServerAdminOfferService,
   ServerAdminSignUpCodesService,
   type ServerAdminAccess,
+  type ServerAdminOffer,
   type SignUpCode,
   type SignUpMode,
 } from '@trinity/data-access/server-admin';
@@ -75,6 +77,7 @@ async function openCodes(
   options: {
     readonly mode?: SignUpMode | null;
     readonly listed?: readonly SignUpCode[];
+    readonly accounts?: ServerAdminOffer['accounts'];
   } = {},
 ) {
   const lists: Subject<readonly SignUpCode[]>[] = [];
@@ -104,6 +107,7 @@ async function openCodes(
       [BOB, 'admin'],
     ]),
   );
+  const accounts = signal(options.accounts ?? 'available');
   const path = signal('codes');
   const headingAction = signal<HeadingAction | null>(null);
   const openItem = vi.fn();
@@ -118,6 +122,13 @@ async function openCodes(
         openItem,
       }),
       MockProvider(ServerAdminAccessService, { access }),
+      MockProvider(ServerAdminOfferService, {
+        offerOf: () => ({
+          accounts: accounts(),
+          passwords: true,
+          by: 'homeserver',
+        }),
+      }),
       MockProvider(ServerAdminSignUpCodesService, {
         codes,
         signUpMode,
@@ -169,6 +180,7 @@ async function openCodes(
     deleteCode,
     accountId,
     access,
+    accounts,
     path,
     headingAction,
     openItem,
@@ -886,6 +898,38 @@ describe('SignUpCodesComponent', () => {
         );
       },
     );
+  });
+
+  describe('when codes cannot be managed', () => {
+    const unmanagedNote = () => screen.queryByTestId('server-admin-unmanaged');
+
+    it('says so in place of the list, and asks for no codes', async () => {
+      const section = await openCodes({ accounts: 'unreachable' });
+
+      expect(unmanagedNote()).toHaveTextContent(
+        /can't be managed here\s*Trinity can't reach the admin interface/,
+      );
+      expect(screen.queryByRole('group', { name: 'Sign-up codes' })).toBeNull();
+      expect(note()).toBeNull();
+      expect(section.headingAction()).toBeNull();
+      expect(section.codes).not.toHaveBeenCalled();
+      expect(section.signUpMode).not.toHaveBeenCalled();
+    });
+
+    it('waits while that is being checked, then asks for the codes', async () => {
+      const section = await openCodes({ accounts: 'checking' });
+      expect(unmanagedNote()).toBeNull();
+      expect(section.headingAction()).toBeNull();
+      expect(section.codes).not.toHaveBeenCalled();
+      expect(section.signUpMode).not.toHaveBeenCalled();
+
+      section.accounts.set('available');
+      await section.settle();
+
+      expect(section.codes).toHaveBeenCalledExactlyOnceWith(ALICE);
+      expect(section.signUpMode).toHaveBeenCalledExactlyOnceWith(ALICE);
+      expect(section.headingAction()?.testId).toBe('server-admin-codes-new');
+    });
   });
 
   it('closes its dialogs when it is left', async () => {
