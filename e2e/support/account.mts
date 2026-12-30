@@ -41,21 +41,19 @@ export async function registerUser(
   username: string,
   password: string,
   admin = false,
+  server = HOMESERVER_HTTP,
 ): Promise<void> {
   const { nonce } = await request
-    .get(`${HOMESERVER_HTTP}/_synapse/admin/v1/register`)
+    .get(`${server}/_synapse/admin/v1/register`)
     .then((r) => r.json());
   const mac = createHmac('sha1', REGISTRATION_SHARED_SECRET)
     .update(
       `${nonce}\0${username}\0${password}\0${admin ? 'admin' : 'notadmin'}`,
     )
     .digest('hex');
-  const res = await request.post(
-    `${HOMESERVER_HTTP}/_synapse/admin/v1/register`,
-    {
-      data: { nonce, username, password, admin, mac },
-    },
-  );
+  const res = await request.post(`${server}/_synapse/admin/v1/register`, {
+    data: { nonce, username, password, admin, mac },
+  });
   if (!res.ok()) {
     const text = await res.text();
     // Synapse says "User ID already taken"; Tuwunel only "User ID is not available". Both

@@ -482,6 +482,9 @@ async function ensureSecondaryConfig(ctx) {
   if (!/^enable_registration_without_verification:/m.test(yaml)) {
     additions.push('enable_registration_without_verification: true');
   }
+  if (!/^registration_requires_token:/m.test(yaml)) {
+    additions.push('registration_requires_token: true');
+  }
   if (!/^federation_verify_certificates:/m.test(yaml)) {
     additions.push('federation_verify_certificates: false');
   }
