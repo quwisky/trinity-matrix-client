@@ -87,6 +87,7 @@ const submit = () => screen.getByRole('button', { name: 'Create account' });
 const userIdHint = () => screen.queryByTestId('server-admin-new-user-id');
 
 const TAKEN = 'This username is taken. A deactivated account keeps its name.';
+const REFUSED = "Your server doesn't accept this username.";
 const UNCERTAIN =
   "It isn't certain whether the account was created, because your server didn't answer clearly. Look for it in Users before you try again.";
 const weakPassword = () =>
@@ -196,9 +197,10 @@ describe('NewAccountDialogComponent', () => {
     expect(password().value === '').toBe(true);
   });
 
-  it('forgets the password when it is cancelled', async () => {
+  it('forgets the password when it is cancelled, also while creating', async () => {
     const dialog = await openDialog();
     await dialog.fill({ username: 'lena', password: 'hunter2' });
+    await dialog.submit();
 
     screen.getByRole('button', { name: 'Cancel' }).click();
     await dialog.settle();
@@ -209,7 +211,7 @@ describe('NewAccountDialogComponent', () => {
 
   it.each([
     ['taken', TAKEN],
-    ['refused', "Your server doesn't accept this username."],
+    ['refused', REFUSED],
   ] as const)('says at the field that a name is %s', async (kind, text) => {
     const dialog = await openDialog();
     await dialog.fill({
@@ -287,6 +289,25 @@ describe('NewAccountDialogComponent', () => {
     expect(submit()).not.toHaveAttribute('aria-disabled');
   });
 
+  it('keeps what was sent in its fields until the answer', async () => {
+    const dialog = await openDialog();
+    const fields = [username(), displayName(), password()];
+    await dialog.fill({ username: 'lena', password: 'hunter2' });
+    for (const field of fields) expect(field).not.toHaveAttribute('readonly');
+    password().focus();
+
+    fireEvent.submit(screen.getByTestId('server-admin-new-account'));
+    await dialog.settle();
+    for (const field of fields) expect(field).toHaveAttribute('readonly');
+    expect(password()).toHaveFocus();
+    expect(userIdHint()).toHaveTextContent(LENA);
+
+    await dialog.answer({ kind: 'taken' });
+    for (const field of fields) expect(field).not.toHaveAttribute('readonly');
+    expect(username()).toHaveAccessibleDescription(TAKEN);
+    expect(username()).toHaveFocus();
+  });
+
   describe('closed before the answer', () => {
     async function leaveWhileCreating() {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -297,26 +318,29 @@ describe('NewAccountDialogComponent', () => {
       return dialog;
     }
 
-    it('still says that the account was created', async () => {
+    it('says which account was created', async () => {
       const dialog = await leaveWhileCreating();
 
       await dialog.answer({ kind: 'created', userId: LENA });
 
       expect(dialog.showToast).toHaveBeenCalledExactlyOnceWith(
-        'The account was created. Pass the user ID and the password on to the person.',
-        { variant: 'success' },
+        `About ${LENA}: The account was created. Pass the user ID and the password on to the person.`,
+        { variant: 'success', duration: 0 },
       );
       expect(dialog.mayHaveCreated).toHaveBeenCalledOnce();
       expect(dialog.close).not.toHaveBeenCalled();
     });
 
-    it('says that the name was taken', async () => {
+    it.each([
+      ['taken', TAKEN],
+      ['refused', REFUSED],
+    ] as const)('says that the name was %s', async (kind, text) => {
       const dialog = await leaveWhileCreating();
 
-      await dialog.answer({ kind: 'taken' });
+      await dialog.answer({ kind });
 
       expect(dialog.showToast).toHaveBeenCalledExactlyOnceWith(
-        `About ${LENA}: ${TAKEN}`,
+        `About ${LENA}: ${text}`,
         { variant: 'danger', duration: 0 },
       );
       expect(dialog.mayHaveCreated).not.toHaveBeenCalled();

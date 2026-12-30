@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   inject,
   input,
@@ -10,6 +11,7 @@ import {
   FormField,
   FormRoot,
   form,
+  readonly,
   required,
   submit,
   validate,
@@ -70,6 +72,7 @@ export class NewAccountDialogComponent {
   private readonly dialogRef = inject<TrnDialogRef<string>>(TrnDialogRef);
   private readonly users = inject(ServerAdminUsersService);
   private readonly toast = inject(TrnToastService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly translate = serverAdminTranslator();
   private readonly passwordRefusal = passwordRefusal();
   private readonly model = signal(EMPTY);
@@ -83,6 +86,8 @@ export class NewAccountDialogComponent {
     computed(() => ({ accountId: this.accountId() })),
   );
   protected readonly accountForm = form(this.model, (path) => {
+    // The answer is shown beside what was sent; read-only fields, unlike disabled ones, keep focus.
+    readonly(path, { when: () => this.action.busy() });
     validate(path.username, ({ value }) => {
       const username = value().trim();
       const refused = this.refusedName();
@@ -144,8 +149,11 @@ export class NewAccountDialogComponent {
       request: () =>
         this.users.create(accountId, account).pipe(
           tap({
-            next: ({ kind }) => {
-              if (kind === 'created') this.announceCreated();
+            next: (answer) => {
+              if (answer.kind === 'created') {
+                this.announceCreated(answer.userId);
+                this.mayHaveCreated()();
+              }
             },
             error: (error: unknown) => {
               if (isUncertain(error)) this.mayHaveCreated()();
@@ -164,11 +172,18 @@ export class NewAccountDialogComponent {
     });
   }
 
-  private announceCreated(): void {
-    this.toast.show(this.translate()('serverAdmin.newAccount.created'), {
-      variant: 'success',
-    });
-    this.mayHaveCreated()();
+  /** Once the dialog is gone another may be open for someone else, so the toast then says who. */
+  private announceCreated(userId: string): void {
+    const text = this.translate();
+    const created = text('serverAdmin.newAccount.created');
+    if (this.destroyRef.destroyed) {
+      this.toast.show(
+        text('serverAdmin.failureAbout', { subject: userId, failure: created }),
+        { variant: 'success', duration: 0 },
+      );
+    } else {
+      this.toast.show(created, { variant: 'success' });
+    }
   }
 
   private refuseName(username: string, refusal: NameRefusal): void {
