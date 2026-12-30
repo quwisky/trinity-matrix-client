@@ -40,6 +40,7 @@ const EMPTY_OIDC: OidcStateStash = {
   deviceId: null,
   codeVerifier: null,
   expectedUserId: null,
+  adminReturnPath: null,
 };
 const READY_OUTCOME = {
   kind: 'ready',
@@ -606,6 +607,7 @@ describe('SsoCallbackPage', () => {
       deviceId: 'DEVICE1',
       codeVerifier: 'VERIFIER1',
       expectedUserId: null,
+      adminReturnPath: null,
     };
     /** What the stash must be handed to the exchange as (matrix-js-sdk 42 keeps none of it). */
     const GRANT_CONTEXT = {

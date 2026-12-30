@@ -5,6 +5,7 @@ import {
   OAuthGrantType,
   createClient,
   type BearerTokenResponse,
+  type MatrixClient,
   type OAuthRegistrationRequest,
   type ValidatedAuthMetadata,
 } from 'matrix-js-sdk';
@@ -22,12 +23,14 @@ import {
 import { DevicePreferenceStorageService } from '@trinity/platform-native';
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
 import {
+  type AdminGrant,
   KeyedError,
   type OidcSessionBinding,
   verifiedDeviceGrantMetadata,
   verifiedEndpoints,
   type VerifiedEndpoints,
 } from '@trinity/util/matrix';
+import { SignedInAsOtherError } from './account-errors';
 import { checkIssuer, checkSavedEndpoints } from './oidc-issuer-check';
 import { OidcRevocation } from './oidc-revocation';
 import { requestDeadline, signInDeadline } from './request-deadline';
@@ -91,6 +94,8 @@ export interface OidcAuthorizationParams {
    * the user having to verify a fresh device again.
    */
   deviceId?: string;
+  /** Asks for exactly this instead of the ordinary scope, which names a device. */
+  scope?: string;
 }
 
 /**
@@ -146,6 +151,16 @@ export interface OidcGrant {
   oidc: OidcSessionBinding;
 }
 
+/** What the provider gave for a code, before anyone knows whose it is. */
+interface ExchangedCode {
+  readonly token: BearerTokenResponse;
+  readonly metadata: ValidatedAuthMetadata;
+  readonly endpoints: VerifiedEndpoints;
+  readonly expiresAt: number | undefined;
+}
+
+type WhoAmI = Awaited<ReturnType<MatrixClient['whoami']>>;
+
 /**
  * Owns the matrix-js-sdk OIDC ("next-gen auth", MSC3861) orchestration: dynamic client
  * registration, building the PKCE authorization URL, and exchanging the returned code
@@ -193,43 +208,85 @@ export class OidcClientService {
     code: string,
     context: OidcGrantContext,
   ): Observable<OidcGrant> {
+    return this.redeem(
+      code,
+      context,
+      ({ token, metadata, endpoints, expiresAt }, who) => {
+        if (!who.device_id) {
+          throw new KeyedError(
+            'The provider returned no device for this session.',
+            'auth.ssoCallback.error.noDevice',
+          );
+        }
+        return {
+          homeserverUrl: context.baseUrl,
+          userId: who.user_id,
+          deviceId: who.device_id,
+          accessToken: token.access_token,
+          ...(token.refresh_token ? { refreshToken: token.refresh_token } : {}),
+          ...(expiresAt !== undefined
+            ? { accessTokenExpiresAt: expiresAt }
+            : {}),
+          oidc: {
+            issuer: metadata.issuer,
+            clientId: context.clientId,
+            redirectUri: context.redirectUri,
+            ...endpoints,
+          },
+        };
+      },
+    );
+  }
+
+  /**
+   * {@link completeGrant} for an admin sign-in, which has no device and must come back as
+   * `accountId`.
+   */
+  completeAdminGrant(
+    code: string,
+    context: OidcGrantContext,
+    accountId: string,
+  ): Observable<AdminGrant> {
+    return this.redeem(
+      code,
+      context,
+      ({ token, metadata, endpoints, expiresAt }, who) => {
+        if (who.user_id !== accountId) {
+          throw new SignedInAsOtherError(who.user_id);
+        }
+        return {
+          accountId,
+          homeserverUrl: context.baseUrl,
+          accessToken: token.access_token,
+          ...(token.refresh_token ? { refreshToken: token.refresh_token } : {}),
+          ...(expiresAt !== undefined ? { expiresAt } : {}),
+          issuer: metadata.issuer,
+          clientId: context.clientId,
+          ...endpoints,
+        };
+      },
+    );
+  }
+
+  /**
+   * Exchange the code, ask whose tokens came back, and make the result with `accept`. The
+   * tokens are revoked when any step after the exchange fails, `accept` included.
+   */
+  private redeem<T>(
+    code: string,
+    context: OidcGrantContext,
+    accept: (exchanged: ExchangedCode, who: WhoAmI) => T,
+  ): Observable<T> {
     return defer(() => from(this.exchange(code, context))).pipe(
-      switchMap(({ token, metadata, endpoints, requestedAt }) =>
+      switchMap((exchanged) =>
         from(
           createClient({
             baseUrl: context.baseUrl,
-            accessToken: token.access_token,
+            accessToken: exchanged.token.access_token,
           }).whoami(),
         ).pipe(
           signInDeadline(),
-          map((who) => {
-            if (!who.device_id) {
-              throw new KeyedError(
-                'The provider returned no device for this session.',
-                'auth.ssoCallback.error.noDevice',
-              );
-            }
-            const expiresAt = this.expiresAt(token, requestedAt);
-            const result: OidcGrant = {
-              homeserverUrl: context.baseUrl,
-              userId: who.user_id,
-              deviceId: who.device_id,
-              accessToken: token.access_token,
-              ...(token.refresh_token
-                ? { refreshToken: token.refresh_token }
-                : {}),
-              ...(expiresAt !== undefined
-                ? { accessTokenExpiresAt: expiresAt }
-                : {}),
-              oidc: {
-                issuer: metadata.issuer,
-                clientId: context.clientId,
-                redirectUri: context.redirectUri,
-                ...endpoints,
-              },
-            };
-            return result;
-          }),
+          map((who) => accept(exchanged, who)),
           // Live tokens exist and, under MSC3861, the OAuth session IS the Matrix device.
           // The code is spent and the caller has already cleared the stash, so this grant is
           // unrecoverable; without a revocation the provider is left holding a ghost device
@@ -242,6 +299,7 @@ export class OidcClientService {
           // against a host that black-holes the connection. Nothing consumes the result, so
           // the user gets the real failure now.
           catchError((err: unknown) => {
+            const { token, metadata, endpoints } = exchanged;
             const { revocationEndpoint } = endpoints;
             if (revocationEndpoint) {
               void this.revocation
@@ -262,12 +320,7 @@ export class OidcClientService {
   private async exchange(
     code: string,
     context: OidcGrantContext,
-  ): Promise<{
-    token: BearerTokenResponse;
-    metadata: ValidatedAuthMetadata;
-    endpoints: VerifiedEndpoints;
-    requestedAt: number;
-  }> {
+  ): Promise<ExchangedCode> {
     const metadata = await firstValueFrom(
       from(createClient({ baseUrl: context.baseUrl }).getAuthMetadata()).pipe(
         signInDeadline(),
@@ -303,7 +356,12 @@ export class OidcClientService {
         signInDeadline(),
       ),
     );
-    return { token, metadata, endpoints, requestedAt };
+    return {
+      token,
+      metadata,
+      endpoints,
+      expiresAt: this.expiresAt(token, requestedAt),
+    };
   }
 
   /**
@@ -499,6 +557,7 @@ export class OidcClientService {
       params.redirectUri,
       'query',
       params.prompt,
+      params.scope,
     );
     return {
       url,

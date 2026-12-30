@@ -48,6 +48,15 @@ export function hasSecureEndpoints(metadata: ValidatedAuthMetadata): boolean {
   ].every((url) => url === undefined || isSecureAddress(url));
 }
 
+/** MAS is known by its token endpoint, whose path always ends this way. */
+export function isMasTokenEndpoint(tokenEndpoint: string): boolean {
+  try {
+    return new URL(tokenEndpoint).pathname.endsWith('/oauth2/token');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The URL comes from homeserver-controlled metadata, so it is validated as https before
  * it is surfaced; a non-https value is rejected, not opened.
@@ -66,6 +75,7 @@ export function serverApi(baseUrl: string): Observable<AccountServerApi> {
                   config.account_management_actions_supported ?? [],
               }
             : null,
+        isMas: isMasTokenEndpoint(config.token_endpoint),
       };
     }),
     catchError((err: unknown) =>

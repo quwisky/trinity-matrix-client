@@ -17,6 +17,7 @@ export * from './lib/media.model';
 export * from './lib/display-mime';
 export * from './lib/display-text';
 export * from './lib/session.model';
+export * from './lib/admin-grant';
 export * from './lib/rust-crypto-store';
 export * from './lib/presence';
 export * from './lib/mention-text';

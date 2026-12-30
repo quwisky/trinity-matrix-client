@@ -10,9 +10,9 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { FeatureFlagsService } from '@trinity/platform-native';
 import { HttpApiEvent, type MatrixClient } from 'matrix-js-sdk';
 import { Observable, Subject } from 'rxjs';
+import type { AdminGrant } from '@trinity/util/matrix';
 import { ACCOUNT_RESTORE } from './account-restore.port';
 import { createAdminSession, type AdminSession } from './admin-session-client';
-import type { AdminGrant } from './server-sign-in.port';
 
 /** The separate admin access of each account that signed in for one, held in memory only. */
 @Injectable({ providedIn: 'root' })

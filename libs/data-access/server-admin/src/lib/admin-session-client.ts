@@ -9,9 +9,8 @@ import {
 } from 'matrix-js-sdk';
 import type { Logger } from 'matrix-js-sdk/lib/logger';
 import { Observable, defer } from 'rxjs';
-import { isSameUrl } from '@trinity/util/matrix';
+import { type AdminGrant, isSameUrl } from '@trinity/util/matrix';
 import { ServerAdminError } from './server-admin-error';
-import type { AdminGrant } from './server-sign-in.port';
 
 export interface AdminSession {
   readonly client: MatrixClient;

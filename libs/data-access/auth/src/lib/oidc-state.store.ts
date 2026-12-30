@@ -15,6 +15,7 @@ const CLIENT_ID_KEY = 'oidc.clientId';
 const DEVICE_ID_KEY = 'oidc.deviceId';
 const CODE_VERIFIER_KEY = 'oidc.codeVerifier';
 const EXPECTED_USER_ID_KEY = 'oidc.expectedUserId';
+const ADMIN_RETURN_PATH_KEY = 'oidc.adminReturnPath';
 /**
  * Keys of an older format whose blob held a PKCE code_verifier in plaintext. Nothing
  * writes them now; {@link OidcStateStore.clear} purges them rather than leaving an
@@ -45,13 +46,18 @@ export interface OidcStateSave {
   /** SECRET. The PKCE code_verifier the token exchange must present. */
   codeVerifier: string;
   /**
-   * Re-auth only: the account this round-trip is meant to reconnect. A provider holding
+   * Re-auth and admin sign-in: the account this round-trip is for. A provider holding
    * a browser session can authorize with no interaction and return a DIFFERENT account,
    * and nothing in the token response says whose it is — so the callback compares this
    * against `whoami` before anything is persisted. Null for an ordinary login, where any
    * account the user picks is the right answer.
    */
   expectedUserId: string | null;
+  /**
+   * Marks an admin sign-in, which must never establish an account: the admin page to return
+   * to, `''` for the directory. Null for every other sign-in.
+   */
+  adminReturnPath: string | null;
 }
 
 /** The single-use OIDC stash read back on the callback (each field may be absent). */
@@ -67,6 +73,7 @@ export interface OidcStateStash {
   deviceId: string | null;
   codeVerifier: string | null;
   expectedUserId: string | null;
+  adminReturnPath: string | null;
 }
 
 const EMPTY_STASH: OidcStateStash = {
@@ -81,6 +88,7 @@ const EMPTY_STASH: OidcStateStash = {
   deviceId: null,
   codeVerifier: null,
   expectedUserId: null,
+  adminReturnPath: null,
 };
 
 /**
@@ -114,6 +122,9 @@ export class OidcStateStore {
     if (!params.expectedUserId) {
       await firstValueFrom(this.storage.remove(EXPECTED_USER_ID_KEY));
     }
+    if (params.adminReturnPath === null) {
+      await firstValueFrom(this.storage.remove(ADMIN_RETURN_PATH_KEY));
+    }
     await firstValueFrom(
       this.storage.setMany([
         { key: STATE_KEY, value: params.state },
@@ -132,6 +143,9 @@ export class OidcStateStore {
         { key: CODE_VERIFIER_KEY, value: params.codeVerifier },
         ...(params.expectedUserId
           ? [{ key: EXPECTED_USER_ID_KEY, value: params.expectedUserId }]
+          : []),
+        ...(params.adminReturnPath !== null
+          ? [{ key: ADMIN_RETURN_PATH_KEY, value: params.adminReturnPath }]
           : []),
       ]),
     );
@@ -157,6 +171,7 @@ export class OidcStateStore {
       authorizationEndpoint,
       tokenEndpoint,
       revocationEndpoint,
+      adminReturnPath,
     ] = await firstValueFrom(
       this.storage.getMany([
         STATE_KEY,
@@ -171,6 +186,7 @@ export class OidcStateStore {
         AUTHORIZATION_ENDPOINT_KEY,
         TOKEN_ENDPOINT_KEY,
         REVOCATION_ENDPOINT_KEY,
+        ADMIN_RETURN_PATH_KEY,
       ]),
     );
 
@@ -200,6 +216,7 @@ export class OidcStateStore {
       deviceId,
       codeVerifier,
       expectedUserId,
+      adminReturnPath,
     };
   }
 
@@ -219,6 +236,7 @@ export class OidcStateStore {
         AUTHORIZATION_ENDPOINT_KEY,
         TOKEN_ENDPOINT_KEY,
         REVOCATION_ENDPOINT_KEY,
+        ADMIN_RETURN_PATH_KEY,
         ...LEGACY_KEYS,
       ]),
     );

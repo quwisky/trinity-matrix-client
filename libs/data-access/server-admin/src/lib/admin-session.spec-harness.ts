@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { AdminGrant } from './server-sign-in.port';
+import type { AdminGrant } from '@trinity/util/matrix';
 
 export const HOMESERVER = 'https://hs.example';
 export const SIGN_IN_SERVICE = 'https://mas.example/auth/';

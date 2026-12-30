@@ -18,6 +18,8 @@ export type AccountServerApi =
       readonly kind: 'oauth';
       /** Null when the provider publishes no usable account page. */
       readonly management: AccountManagement | null;
+      /** Whether the provider is a Matrix Authentication Service, which grants admin rights. */
+      readonly isMas: boolean;
     };
 
 const ACCOUNT_DEACTIVATE_ACTION = 'org.matrix.account_deactivate';
