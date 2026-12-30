@@ -3,17 +3,18 @@ import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { ResetPasswordDialogComponent } from './reset-password-dialog.component';
+import { NewPasswordDialogComponent } from './new-password-dialog.component';
 
-async function openDialog() {
+async function openDialog(inputs: { readonly offersSignOut?: boolean } = {}) {
   const close = vi.fn();
-  const view = await render(ResetPasswordDialogComponent, {
+  const view = await render(NewPasswordDialogComponent, {
     inputs: {
       question: {
         header: 'Reset the password of Crypto Deals?',
         message: 'They need the new password.',
         confirmText: 'Reset password',
       },
+      ...inputs,
     },
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
@@ -28,7 +29,7 @@ const signOut = () =>
   screen.getByRole('checkbox', { name: 'Sign out all their devices' });
 const submit = () => screen.getByRole('button', { name: 'Reset password' });
 
-describe('ResetPasswordDialogComponent', () => {
+describe('NewPasswordDialogComponent', () => {
   it('says whose password it is, and hides what is typed', async () => {
     await openDialog();
 
@@ -77,6 +78,20 @@ describe('ResetPasswordDialogComponent', () => {
 
     expect(screen.queryByText(warning)).toBeNull();
     expect(signOut()).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('signs out nothing when it does not offer to', async () => {
+    const { close, settle } = await openDialog({ offersSignOut: false });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+
+    fireEvent.input(password(), { target: { value: 'hunter2' } });
+    submit().click();
+    await settle();
+
+    expect(close).toHaveBeenCalledExactlyOnceWith({
+      newPassword: 'hunter2',
+      signOutDevices: false,
+    });
   });
 
   it('does not submit an empty password', async () => {

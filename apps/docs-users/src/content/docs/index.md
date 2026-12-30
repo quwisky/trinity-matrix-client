@@ -814,10 +814,10 @@ app does not receive shares yet.
 
 ## Manage your own server {#server-administration}
 
-If you are an admin of your homeserver, you can handle reports, people's accounts and rooms in
-Trinity, without a separate admin tool. This is for people who run a server; a room's admins manage their
-room in its settings. It is off by default, and while it is off Trinity asks your server nothing
-about it.
+If you are an admin of your homeserver, you can handle reports, people's accounts, rooms and sign-up
+codes in Trinity, without a separate admin tool. This is for people who run a server; a room's admins
+manage their room in its settings. It is off by default, and while it is off Trinity asks your
+server nothing about it.
 
 Open **Settings › Server** and turn on **Server administration**. The switch applies to this
 device. Trinity then asks the server of each signed-in account whether that account is an admin,
@@ -875,6 +875,11 @@ Open a report to deal with it:
 people stay in the list, marked **Locked**. Deactivated people are hidden until you choose
 **Show deactivated users**, the button in the search field.
 
+**New account**, beside the heading, creates an account for someone. Type a username, a display name
+if you like, and a password. The username becomes part of their user ID and can never be changed. A
+deactivated account keeps its username, so nobody else can have it. Trinity doesn't send the password
+to the person, so pass it on to them together with the user ID.
+
 Open a person to see when they joined, when they were last seen and which devices they are signed
 in on, as far as the server says. **Rooms** lists the rooms they are in; choose one to open its
 page. Trinity asks before each of these changes:
@@ -903,13 +908,18 @@ page. Trinity asks before each of these changes:
   a week, and older servers don't keep it at all. Keep Trinity open until the files are deleted.
   Some servers can't remove messages from rooms the person has left, so remove them before you
   deactivate the account.
-- **Deactivate their account.** This signs them out, removes them from all rooms, and can't be
-  undone in Trinity. To go on, you type their user ID. What they wrote stays in the rooms unless
-  you remove it first.
+- **Deactivate their account.** This signs them out and removes them from all rooms. You can
+  reactivate the account later, but its rooms and devices don't come back. To go on, you type their
+  user ID. What they wrote stays in the rooms unless you remove it first.
+- **Reactivate their account.** This is on the page of a deactivated person. Type a new password and
+  pass it on to them, so that they can sign in again. They aren't put back into their rooms, and may
+  not be able to read their older encrypted messages. Some servers also forget their display name.
+  If they were locked or suspended before, they still are, until you turn that off.
 
 Your own account has none of these actions here, so you can't lock yourself out. Manage it in
 Trinity's settings. It still has the **Rooms** row if you are in any room. A deactivated account
-doesn't have that row, and its only action is **Remove messages and files**.
+doesn't have that row, and its only actions are **Reactivate account** and **Remove messages and
+files**.
 
 **Rooms** lists the rooms your server knows, also those you aren't in, with how many members each
 has and whether it is encrypted. To find one, search by its name, its main address, starting with
@@ -948,6 +958,29 @@ backup first, so that older encrypted messages stay readable.
 
 On a Tuwunel server, don't delete the server's own admin room: being in that room is what makes
 someone an admin, so you would lose access to this area.
+
+**Sign-up codes** lets people create their own account on a server that asks for a code when they
+sign up. Anyone who has a code can use it: they choose your server, pick a username and a password,
+and enter the code when asked. Trinity's sign-up page calls it the registration token. Each code in
+the list shows how many accounts were created with it and until when it works.
+
+**New code**, beside the heading, asks for two things: how many accounts the code is for (1, 5, 10,
+25, 100 or no limit), and how long it works (1 day, 7 days, 30 days or no end). Your server makes up
+the code itself. Trinity then shows it, so that you can pass it on.
+
+Choose a code in the list to open it:
+
+- **Copy code** copies it, so that you can paste it into a message.
+- **Delete code** stops it from working, after asking you. Accounts that were already created with it
+  stay. A code that is set in the server's configuration file can only be removed there. Trinity then
+  says that your server doesn't allow deleting it.
+
+Codes that no longer work are marked **Used up** or **Expired**. Some servers remove them from the
+list instead. A Tuwunel server doesn't count how often the code from its configuration file was used,
+so that one always says "Not used yet".
+
+Codes do nothing while sign-up is turned off on your server, or while anyone can sign up without one.
+Trinity says so above the list. You can still create accounts yourself under **Users**.
 
 ## Get help {#get-help}
 

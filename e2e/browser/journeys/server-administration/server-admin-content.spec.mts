@@ -12,6 +12,7 @@ import { describeFailure } from '../../../support/http-failure.mts';
 import { sendWithRetry } from '../../support/cs-api.mts';
 import {
   apiSession,
+  deactivateAccount,
   openUser,
   registerServerAdmin,
   seedPerson,
@@ -339,7 +340,7 @@ test.describe("Remove a deactivated person's messages", () => {
     const adminApi = await apiSession(request, admin);
     const person = await seedPerson(request, 'Gustav');
     const room = await seedSharedRoom(request, person);
-    await deactivate(request, adminApi, person.api);
+    await deactivateAccount(request, adminApi, person.api.userId);
     await expect
       .poll(() => membershipSeenByWitness(request, room, person.api))
       .toBe('leave');
@@ -399,19 +400,6 @@ test.describe("Remove a person's messages and files on a phone", () => {
     expect(await fileCount(request, adminApi, person.api)).toBe(0);
   });
 });
-
-async function deactivate(
-  request: APIRequestContext,
-  admin: ApiUser,
-  { userId }: ApiUser,
-): Promise<void> {
-  await sendWithRetry('deactivate an account', () =>
-    request.post(
-      `${session.hs}/_synapse/admin/v1/deactivate/${encodeURIComponent(userId)}`,
-      { headers: admin.headers, data: { erase: false } },
-    ),
-  );
-}
 
 async function membershipSeenByWitness(
   request: APIRequestContext,

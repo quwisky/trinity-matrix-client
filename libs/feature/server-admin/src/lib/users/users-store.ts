@@ -55,4 +55,10 @@ export class UsersStore {
     if (change.deactivated && !this.deactivated()) this.list.remove(userId);
     else this.list.update(userId, change);
   }
+
+  /** Read the list again after `accountId` may have added someone to it. */
+  reload(accountId: string): void {
+    // Another account's list may be another server's.
+    if (accountId === this.accountId()) this.list.reload({ keepItems: true });
+  }
 }

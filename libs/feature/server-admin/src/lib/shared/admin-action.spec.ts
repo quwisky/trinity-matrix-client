@@ -46,6 +46,7 @@ function setup() {
     (_result: unknown): Observable<unknown> | void => undefined,
   );
   const afterLeaving = vi.fn((_result: unknown): string | null => null);
+  const notDone = vi.fn((_result: unknown): string | null => null);
   const change = vi.fn((result: unknown): AcceptedChange => ({
     user: { displayName: String(result) },
   }));
@@ -73,6 +74,7 @@ function setup() {
           return answer$.subscribe(subscriber);
         }),
       request,
+      notDone,
       done,
       afterLeaving,
       change,
@@ -92,6 +94,7 @@ function setup() {
     answer$,
     response$,
     request,
+    notDone,
     done,
     afterLeaving,
     change,
@@ -208,6 +211,31 @@ describe('AdminAction', () => {
     response$.error(rateLimit());
 
     expect(action.error()).toBe(TOO_MANY);
+  });
+
+  it.each([
+    ['on the page', false],
+    ['in a toast once the page was left', true],
+  ])('says %s why nothing was done, and claims no change', (_where, leaves) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const page = setup();
+    page.notDone.mockReturnValue('Not now.');
+    page.run();
+    page.answer$.next('yes');
+    page.answer$.complete();
+    if (leaves) page.move();
+
+    page.response$.next('answer');
+    page.response$.complete();
+
+    expect(page.action.error()).toBe(leaves ? null : 'Not now.');
+    expect(page.showToast.mock.calls).toEqual(
+      leaves ? [['Not now.', { variant: 'danger', duration: 0 }]] : [],
+    );
+    expect(page.action.busy()).toBe(false);
+    for (const skipped of [page.done, page.reload, page.leftChange, warn]) {
+      expect(skipped).not.toHaveBeenCalled();
+    }
   });
 
   describe('without an answer of the server itself', () => {

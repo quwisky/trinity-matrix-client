@@ -139,7 +139,7 @@ desktop notifications, and
 on servers that support it. It can
 [watch moderation ban lists](https://trinity.trinityproject.dev/users/#ban-lists) and mark
 the people on them; it does not ban anyone for you. Homeserver admins can
-[manage reports, users and rooms](https://trinity.trinityproject.dev/users/#server-administration)
+[manage reports, accounts, rooms and sign-up codes](https://trinity.trinityproject.dev/users/#server-administration)
 of their server; this is off by default and needs an admin account.
 
 Other clients: each client's GitHub repository (code, changelogs and issues) and its

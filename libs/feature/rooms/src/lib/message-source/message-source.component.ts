@@ -6,9 +6,9 @@ import {
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
-import { copyText } from '../shared/copy-text';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import {
+  copyText,
   TrnDialogRef,
   TrnDialogActions,
   TrnDialogDismiss,

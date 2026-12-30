@@ -218,8 +218,9 @@
     outline: none;
   }
 
-  // A picture projected beside the heading, as for a person's page.
-  .settings-layout__heading:has(> [settings-heading-lead]) {
+  // A picture projected beside the heading, as for a person's page, or a button after it.
+  .settings-layout__heading:has(> [settings-heading-lead]),
+  .settings-layout__heading:has(> [settings-heading-action]) {
     display: flex;
     align-items: center;
     gap: var(--trinity-space-4);
@@ -236,6 +237,10 @@
       margin: 0;
       overflow-wrap: anywhere;
     }
+  }
+
+  .settings-layout__heading:has(> [settings-heading-action]) > div {
+    flex: 1;
   }
 
   // The close is the dialog shell's own icon button; this only places it.

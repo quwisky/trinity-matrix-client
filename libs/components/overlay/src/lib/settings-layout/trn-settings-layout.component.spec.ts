@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   ApplicationRef,
   Component,
+  input,
   signal,
   type Provider,
 } from '@angular/core';
@@ -80,6 +81,30 @@ class SettingsLayoutHostComponent {
   `,
 })
 class HeadedLayoutHostComponent {}
+
+@Component({
+  imports: [TrnSettingsLayoutComponent],
+  template: `
+    <trn-settings-layout
+      title="People"
+      heading="Everybody"
+      [sections]="sections"
+      selectedSection="general"
+      [compact]="compact()"
+      [directoryVisible]="false"
+    >
+      @if (hasAction()) {
+        <button settings-heading-action>Invite</button>
+      }
+      <p>Body</p>
+    </trn-settings-layout>
+  `,
+})
+class HeadingActionHostComponent {
+  readonly sections = sections;
+  readonly compact = input(false);
+  readonly hasAction = input(true);
+}
 
 describe('TrnSettingsLayoutComponent', () => {
   it('leaves the main landmark to the page and names its content column', async () => {
@@ -366,6 +391,37 @@ describe('TrnSettingsLayoutComponent', () => {
         heading.querySelector('[settings-heading-detail]'),
       );
       expect(heading).not.toHaveTextContent('Body');
+    });
+
+    it.each([
+      ['wide', false],
+      ['compact', true],
+    ])('puts an action at the end of the heading, %s', async (_, compact) => {
+      const { container, getByRole, fixture } = await render(
+        HeadingActionHostComponent,
+        { inputs: { compact }, providers: [provideTrnIcons()] },
+      );
+      const heading = container.querySelector('.settings-layout__heading')!;
+
+      expect(heading.lastElementChild).toBe(
+        getByRole('button', { name: 'Invite' }),
+      );
+      expect(heading.firstElementChild).toContainElement(
+        getByRole('heading', { level: 1, name: 'Everybody' }),
+      );
+
+      fixture.componentRef.setInput('hasAction', false);
+      fixture.detectChanges();
+      expect(heading.children).toHaveLength(1);
+    });
+
+    it('gives the action its width, and the heading the rest of the row', () => {
+      const row = '.settings-layout__heading:has(> [settings-heading-action])';
+      const ruleOf = (selector: string): string =>
+        css.split(`${selector} {`)[1]?.split('}')[0] ?? '';
+
+      expect(ruleOf(row)).toContain('display: flex');
+      expect(ruleOf(`${row} > div`)).toContain('flex: 1');
     });
 
     it('closes from the same icon button as every other dialog', async () => {

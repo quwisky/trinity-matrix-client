@@ -15,8 +15,9 @@ export function askInDialog$<T>(
   return defer(() => {
     const ref = surfaces.open<T>(dialog, {
       inputs,
-      // The second is for a `trn-checkbox`, whose control is an input of its own.
-      autoFocus: 'input[data-autofocus], [data-autofocus] input',
+      // The last two are for a `trn-checkbox` and a `trn-select`, whose control is inside them.
+      autoFocus:
+        'input[data-autofocus], button[data-autofocus], [data-autofocus] input, [data-autofocus] [role="combobox"]',
     });
     left$.pipe(takeUntil(ref.closed)).subscribe(() => ref.close());
     return ref.closed.pipe(map((answer) => answer ?? null));

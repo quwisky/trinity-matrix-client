@@ -117,6 +117,22 @@
       {{ detail }}
     </p>
   }
+  @if (isAdmin() && nav.headingAction(); as action) {
+    <button
+      settings-heading-action
+      trnBtn
+      variant="secondary"
+      presentation="outline"
+      size="sm"
+      [trnActionAllowed]="!action.busy"
+      [trnActionDisabledReason]="t('user.busy')"
+      [attr.data-testid]="action.testId"
+      (click)="action.run()"
+    >
+      <trn-icon [name]="action.icon" />
+      {{ action.text }}
+    </button>
+  }
 
   @if (isAdmin()) {
     <router-outlet #outlet (activate)="markRoutedPage(outlet)" />

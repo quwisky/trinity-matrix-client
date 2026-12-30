@@ -10,6 +10,7 @@ import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { FormField, form } from '@angular/forms/signals';
 import { TrnButton, TrnInput } from '@trinity/components/controls';
 import {
+  copyText,
   TrnDialogActions,
   TrnDialogDismiss,
   TrnDialogRef,
@@ -17,7 +18,6 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import type { RoomStateEntry } from '@trinity/data-access/room-administration';
-import { copyText } from '../shared/copy-text';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 

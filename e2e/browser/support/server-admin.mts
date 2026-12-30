@@ -16,6 +16,8 @@ import {
   seedPreference,
   type HomeserverSession,
 } from '../../support/app.mts';
+import { SECONDARY_TLS } from '../../support/homeserver/start.mjs';
+import { describeFailure } from '../../support/http-failure.mts';
 import { openSettingsSection } from '../../support/journeys/navigation.mts';
 import { sendWithRetry } from './cs-api.mts';
 import { freshAccount, type FreshAccount } from './encryption-journey.mts';
@@ -32,15 +34,35 @@ export async function turnOnServerAdmin(page: Page): Promise<void> {
 export const seedServerAdminOn = (page: Page): Promise<void> =>
   seedPreference(page, 'trinity.flags.server-admin', 'true');
 
-/** Register a throwaway account that is an admin on the running homeserver. */
+/**
+ * Register a throwaway account that is an admin on the running homeserver, or on the second one.
+ * The `hs` of a session there is for API calls; the app signs in at `SECONDARY_TLS`.
+ */
 export async function registerServerAdmin(
   request: APIRequestContext,
   suffix: string,
+  on?: 'secondary',
 ): Promise<HomeserverSession> {
+  const session = homeserverSession();
+  const hs = on && session.secondary!.hs;
   const user = `server-admin-${suffix}-${testResourceId('run')}`;
   const pass = `${user}-pass`;
-  await registerUser(request, user, pass, true);
-  return { ...homeserverSession(), user, pass };
+  await registerUser(request, user, pass, true, hs);
+  return { ...session, ...(hs && { hs }), user, pass };
+}
+
+/**
+ * Let the app keep accounts of the second server. It asks the address in their user IDs whether
+ * they belong to `SECONDARY_TLS`, and that address exists only between the containers.
+ */
+export async function reachSecondServer(page: Page): Promise<void> {
+  const { serverName } = homeserverSession().secondary!;
+  await page.route(`https://${serverName}/.well-known/matrix/client`, (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { 'm.homeserver': { base_url: SECONDARY_TLS } },
+    }),
+  );
 }
 
 /** Sign in to the app with the switch on. */
@@ -231,6 +253,7 @@ export interface ServerAccount {
   readonly suspended: boolean;
   readonly locked: boolean;
   readonly deactivated: boolean;
+  readonly admin: boolean;
 }
 
 /** `userId` as the server holds it, asked as `admin`. */
@@ -255,4 +278,46 @@ export async function isSuspended(
   userId: string,
 ): Promise<boolean> {
   return (await serverAccount(request, admin, userId)).suspended;
+}
+
+/** Deactivate `userId` without erasing what they sent, as `admin`. */
+export async function deactivateAccount(
+  request: APIRequestContext,
+  admin: ApiUser,
+  userId: string,
+): Promise<void> {
+  await sendWithRetry('deactivate an account', () =>
+    request.post(
+      `${homeserverSession().hs}/_synapse/admin/v1/deactivate/${encodeURIComponent(userId)}`,
+      { headers: admin.headers, data: { erase: false } },
+    ),
+  );
+}
+
+export const whoAmI = (request: APIRequestContext, { headers }: ApiUser) =>
+  request.get(`${homeserverSession().hs}/_matrix/client/v3/account/whoami`, {
+    headers,
+  });
+
+/** Whether the server accepts this session or refuses it; any other answer says neither. */
+export async function isSignedIn(
+  request: APIRequestContext,
+  api: ApiUser,
+): Promise<boolean> {
+  const response = await whoAmI(request, api);
+  if (response.ok()) return true;
+  if (response.status() === 401) return false;
+  throw new Error(await describeFailure('check a session', response));
+}
+
+/** The sheet slides up as it opens, so this waits until it has settled. */
+export async function expectSheetAtBottomEdge(page: Page): Promise<void> {
+  const sheet = page.getByRole('dialog').getByTestId('dialog-surface');
+  await expect(sheet).toHaveAttribute('data-trn-layout', 'sheet');
+  await expect
+    .poll(async () => {
+      const box = await sheet.boundingBox();
+      return box && page.viewportSize()!.height - (box.y + box.height);
+    })
+    .toBeCloseTo(0, 0);
 }

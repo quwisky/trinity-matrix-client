@@ -1,5 +1,8 @@
 import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { AVATAR_RESOLVER } from '@trinity/components/generic-content';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import {
   ServerAdminAccessService,
   ServerAdminUsersService,
@@ -14,7 +17,11 @@ import { encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { NEVER, Observable, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ServerAdminNavigation } from '../server-admin-navigation';
+import {
+  ServerAdminNavigation,
+  type HeadingAction,
+} from '../server-admin-navigation';
+import { NewAccountDialogComponent } from './new-account-dialog.component';
 import { UsersListComponent } from './users-list.component';
 import { UsersStore } from './users-store';
 
@@ -56,6 +63,23 @@ async function renderList(
   const accountId = signal<string | null>(ALICE);
   const access = signal(new Map(Object.entries(answers)));
   const openItem = vi.fn();
+  const path = signal('users');
+  const headingAction = signal<HeadingAction | null>(null);
+  const dialogClosed$ = new Subject<string | undefined>();
+  const openDialog = vi.fn(
+    (
+      _dialog: unknown,
+      _options: {
+        readonly inputs: {
+          readonly accountId: string;
+          readonly mayHaveCreated: () => void;
+        };
+      },
+    ) => ({
+      closed: dialogClosed$,
+      close: (userId?: string) => dialogClosed$.next(userId),
+    }),
+  );
   const loadAvatar = vi.fn((..._request: unknown[]) => NEVER);
   const view = await render(UsersListComponent, {
     providers: [
@@ -63,8 +87,13 @@ async function renderList(
       UsersStore,
       MockProvider(ServerAdminNavigation, {
         accountId,
+        path,
+        headingAction,
         returnedFrom: signal(null),
         openItem,
+      }),
+      MockProvider(TrnSurfaceService, {
+        open: openDialog as unknown as TrnSurfaceService['open'],
       }),
       MockProvider(ServerAdminAccessService, { access }),
       MockProvider(ServerAdminUsersService, { users }),
@@ -79,8 +108,18 @@ async function renderList(
     accountId,
     access,
     openItem,
+    path,
+    headingAction,
+    openDialog,
+    dialogClosed$,
     loadAvatar,
     settle,
+    destroy: () => view.fixture.destroy(),
+    /** Press New account; answers with what the dialog was given. */
+    askForAccount: () => {
+      headingAction()!.run();
+      return openDialog.mock.lastCall![1].inputs;
+    },
     answer: async (
       request: Subject<AdminPage<AdminUserSummary>>,
       items: readonly AdminUserSummary[],
@@ -390,5 +429,109 @@ describe('UsersListComponent', () => {
       ALICE,
       expect.objectContaining({ search: 'ines' }),
     );
+  });
+
+  describe('New account', () => {
+    const LENA = '@lena:one.example';
+
+    it('is the button of the section, again after its address changed', async () => {
+      const { headingAction, path, settle } = await renderList();
+      const newAccount = {
+        text: 'New account',
+        icon: 'user-plus',
+        testId: 'server-admin-users-new',
+      };
+      expect(headingAction()).toMatchObject(newAccount);
+
+      // As the navigation does.
+      headingAction.set(null);
+      path.set('');
+      path.set('users/');
+      await settle();
+
+      expect(headingAction()).toMatchObject(newAccount);
+    });
+
+    it('is named in the language the app changes to', async () => {
+      const { headingAction, settle } = await renderList();
+
+      TestBed.inject(TranslocoService).setTranslationKey(
+        'newAccount.title',
+        'Új fiók',
+        { lang: 'serverAdmin/en' },
+      );
+      await settle();
+
+      expect(headingAction()?.text).toBe('Új fiók');
+    });
+
+    it('asks as the acting account, and opens the page of the new user', async () => {
+      const { askForAccount, openDialog, dialogClosed$, openItem } =
+        await renderList();
+
+      expect(askForAccount().accountId).toBe(ALICE);
+      expect(openDialog).toHaveBeenCalledOnce();
+      expect(openDialog.mock.lastCall![0]).toBe(NewAccountDialogComponent);
+
+      dialogClosed$.next(LENA);
+      expect(openItem).toHaveBeenCalledExactlyOnceWith(
+        'users',
+        encodeRoomSegment(LENA),
+      );
+    });
+
+    it('opens nothing when it is cancelled', async () => {
+      const { askForAccount, dialogClosed$, openItem } = await renderList();
+      askForAccount();
+
+      dialogClosed$.next(undefined);
+
+      expect(openItem).not.toHaveBeenCalled();
+    });
+
+    it.each(['the acting account changes', 'the section is left'])(
+      'closes when %s',
+      async (reason) => {
+        const list = await renderList();
+        list.askForAccount();
+        const closed = vi.fn();
+        list.dialogClosed$.subscribe(closed);
+
+        if (reason === 'the section is left') list.destroy();
+        else list.accountId.set(BOB);
+        await list.settle();
+
+        expect(closed).toHaveBeenCalledExactlyOnceWith(undefined);
+        expect(list.openItem).not.toHaveBeenCalled();
+      },
+    );
+
+    it('reads the list again once there may be an account, keeping its rows', async () => {
+      const { askForAccount, requests, answer, settle } = await renderList();
+      await answer(requests[0], [user('Ines')]);
+
+      askForAccount().mayHaveCreated();
+      await settle();
+      expect(requests).toHaveLength(2);
+      expect(rows()).toHaveLength(1);
+
+      await answer(requests[1], [user('Ines'), user('Lena')]);
+      expect(rows()).toHaveLength(2);
+    });
+
+    it("leaves another account's list alone", async () => {
+      const { askForAccount, requests, accountId, answer, settle } =
+        await renderList();
+      const { mayHaveCreated } = askForAccount();
+      accountId.set(BOB);
+      await settle();
+      await answer(requests[1], [user('Sam')]);
+
+      mayHaveCreated();
+      await settle();
+
+      expect(requests).toHaveLength(2);
+      expect(rows()).toHaveLength(1);
+    });
   });
 });

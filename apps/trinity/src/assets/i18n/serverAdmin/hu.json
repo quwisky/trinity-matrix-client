@@ -7,7 +7,8 @@
   "sections": {
     "reports": "Bejelentések",
     "users": "Felhasználók",
-    "rooms": "Szobák"
+    "rooms": "Szobák",
+    "codes": "Regisztrációs kódok"
   },
   "state": {
     "checking": "Ellenőrzés…",
@@ -57,8 +58,13 @@
     },
     "deactivate": {
       "title": "Deaktiválod {name} fiókját?",
-      "message": "Ezzel kijelentkezteted, eltávolítod minden szobából, és ez a Trinityben nem vonható vissza. Ha az üzeneteit is el szeretnéd távolítani, azt végezd el előbb, és várd meg, amíg befejeződik: egyes kiszolgálók utána már nem tudják megtenni. A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
+      "message": "Ezzel kijelentkezteted, és eltávolítod minden szobából. A fiókot később újraaktiválhatod, de a szobáit és az eszközeit nem hozhatod vissza. Ha az üzeneteit is el szeretnéd távolítani, azt végezd el előbb, és várd meg, amíg befejeződik: egyes kiszolgálók utána már nem tudják megtenni. A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
       "confirm": "Deaktiválás"
+    },
+    "reactivate": {
+      "title": "Újraaktiválod {name} fiókját?",
+      "message": "Az új jelszóval újra bejelentkezhet, ezért add át neki. Nem kerül vissza a szobáiba, és lehet, hogy a régebbi titkosított üzeneteit nem tudja majd elolvasni.",
+      "confirm": "Újraaktiválás"
     },
     "roomId": "A szoba azonosítója: {roomId}",
     "blockRoom": {
@@ -80,13 +86,20 @@
       "title": "Eltávolítod, amit {name} közzétett?",
       "message": "Ez nem vonható vissza.",
       "confirm": "Eltávolítás"
+    },
+    "deleteCode": {
+      "title": "Törlöd ezt a regisztrációs kódot?",
+      "message": "Többé senki sem regisztrálhat vele. A vele már létrehozott fiókok megmaradnak.",
+      "confirm": "Törlés"
     }
   },
   "warning": {
     "admin": "Ez a személy a kiszolgáló adminisztrátora.",
     "bridge": "Ezt a fiókot egy híd kezeli.",
     "canStillPost": "Még tud újabbakat közzétenni: ha ezt meg akarod akadályozni, előbb zárold a fiókját.",
-    "suspendedRemoval": "Egyes kiszolgálók nem tudják eltávolítani valakinek az üzeneteit, amíg fel van függesztve. A biztonság kedvéért előbb zárold a fiókját, és oldd fel a felfüggesztését."
+    "suspendedRemoval": "Egyes kiszolgálók nem tudják eltávolítani valakinek az üzeneteit, amíg fel van függesztve. A biztonság kedvéért előbb zárold a fiókját, és oldd fel a felfüggesztését.",
+    "staysLocked": "A fiók zárolva van, és zárolva is marad, amíg fel nem oldod a zárolást.",
+    "staysSuspended": "A fiók fel van függesztve, és az is marad, amíg fel nem oldod a felfüggesztést."
   },
   "suspension": {
     "label": "Felfüggesztve",
@@ -103,21 +116,24 @@
       "users": "Felhasználók betöltése…",
       "rooms": "Szobák betöltése…",
       "members": "Tagok betöltése…",
-      "joinedRooms": "Szobák betöltése…"
+      "joinedRooms": "Szobák betöltése…",
+      "codes": "Regisztrációs kódok betöltése…"
     },
     "empty": {
       "reports": "Nincsenek bejelentések",
       "users": "Nem található felhasználó",
       "rooms": "Nem található szoba",
       "members": "Nincsenek tagok",
-      "joinedRooms": "Egyetlen szobának sem tagja"
+      "joinedRooms": "Egyetlen szobának sem tagja",
+      "codes": "Nincsenek regisztrációs kódok"
     },
     "unsupported": {
       "reports": "Ez a kiszolgáló nem kínál bejelentéseket.",
       "users": "Ez a kiszolgáló nem kínál felhasználólistát.",
       "rooms": "Ez a kiszolgáló nem kínál szobalistát.",
       "members": "Ez a kiszolgáló nem kínál taglistát.",
-      "joinedRooms": "Ez a kiszolgáló nem kínál listát egy személy szobáiról."
+      "joinedRooms": "Ez a kiszolgáló nem kínál listát egy személy szobáiról.",
+      "codes": "Ez a kiszolgáló nem kínál regisztrációs kódokat."
     }
   },
   "reports": {
@@ -175,6 +191,26 @@
     "shownFirst": "{count, plural, =0 {Eddig nincs találat} one {Az első # felhasználó látható} other {Az első # felhasználó látható}}",
     "loadFailed": "Nem sikerült betölteni a felhasználókat."
   },
+  "newAccount": {
+    "title": "Új fiók",
+    "message": "A felhasználói azonosítót és a jelszót neked kell átadnod az illetőnek.",
+    "username": "Felhasználónév",
+    "userId": "A felhasználói azonosítója ez lesz: {userId}. Később sem módosítható.",
+    "displayName": "Megjelenítendő név (nem kötelező)",
+    "password": "Jelszó",
+    "create": "Fiók létrehozása",
+    "cancel": "Mégse",
+    "noUsername": "Adj meg egy felhasználónevet.",
+    "characters": "Csak ezeket használd: a–z, 0–9 és . _ = - / +",
+    "underscore": "A felhasználónév nem kezdődhet ezzel: _.",
+    "digits": "A felhasználónév nem állhat csak számjegyekből.",
+    "noPassword": "Adj meg egy jelszót.",
+    "taken": "Ez a felhasználónév foglalt. A deaktivált fiókok megtartják a nevüket.",
+    "refused": "A kiszolgálód nem fogadja el ezt a felhasználónevet.",
+    "created": "A fiók létrehozása megtörtént. Add át a felhasználói azonosítót és a jelszót az illetőnek.",
+    "failed": "Nem sikerült létrehozni a fiókot.",
+    "uncertain": "Nem biztos, hogy a fiók létrehozása megtörtént, mert a kiszolgálód nem adott egyértelmű választ. Mielőtt újra próbálkozol, keresd meg a Felhasználók között."
+  },
   "user": {
     "joined": "Csatlakozott: {date}",
     "lastSeen": "Utoljára aktív: {time}",
@@ -210,6 +246,12 @@
     "deactivateMismatch": "Nem egyezik. Semmi sem változott.",
     "deactivateFailed": "Nem sikerült deaktiválni a fiókot.",
     "deactivateUncertain": "Nem biztos, hogy a fiók deaktiválása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
+    "reactivateAccount": "Fiók újraaktiválása",
+    "reactivated": "A fiók újraaktiválása megtörtént.",
+    "alreadyActive": "Ez a fiók már aktív. Semmi sem változott, és a jelszava is a régi maradt.",
+    "reactivateFailed": "Nem sikerült újraaktiválni a fiókot.",
+    "reactivateUncertain": "Nem biztos, hogy a fiók újraaktiválása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
+    "underWay": "A Trinity még a kiszolgálód válaszára vár ezzel a fiókkal kapcsolatban. Próbáld újra, ha megérkezett.",
     "busy": "Folyamatban…",
     "loading": "Felhasználó betöltése…",
     "loadFailed": "Nem sikerült betölteni a felhasználót.",
@@ -306,5 +348,48 @@
     "loadFailed": "Nem sikerült betölteni a szobát.",
     "notFound": "Ez a szoba nincs a kiszolgálón.",
     "tryAgain": "Próbáld újra"
+  },
+  "codes": {
+    "loadFailed": "Nem sikerült betölteni a regisztrációs kódokat.",
+    "lead": "Akinek van kódja, fiókot hozhat létre vele ezen a kiszolgálón: {server}.",
+    "off": "A regisztráció ki van kapcsolva ezen a kiszolgálón, ezért senki sem használhat kódot. Te a Felhasználók között továbbra is létrehozhatsz fiókokat.",
+    "open": "Ezen a kiszolgálón kód nélkül is bárki regisztrálhat, ezért a kódoknak itt nincs jelentőségük.",
+    "unused": "Még nem használták, {allowed, plural, one {# fiókhoz} other {# fiókhoz}}",
+    "used": "{allowed, plural, one {# fiókból} other {# fiókból}} {created, number} létrehozva",
+    "noLimit": "{created, plural, =0 {Még nem használták, korlátlan} one {# fiók létrehozva, korlátlan} other {# fiók létrehozva, korlátlan}}",
+    "until": "eddig érvényes: {time}",
+    "ended": "lejárt: {time}",
+    "noEnd": "nem jár le",
+    "usedUp": "Elhasználva",
+    "expired": "Lejárt",
+    "new": {
+      "button": "Új kód",
+      "title": "Új regisztrációs kód",
+      "message": "A kódot a kiszolgálód találja ki.",
+      "accounts": "Hány fiókhoz",
+      "accountsOption": "{count, number}",
+      "noLimit": "Korlátlan",
+      "days": "Meddig érvényes",
+      "daysOption": "{count, plural, one {# napig} other {# napig}}",
+      "noEnd": "Nem jár le",
+      "create": "Kód létrehozása",
+      "cancel": "Mégse",
+      "failed": "Nem sikerült létrehozni a kódot.",
+      "uncertain": "Nem biztos, hogy a kód létrehozása megtörtént, mert a kiszolgálód nem adott egyértelmű választ. Keresd meg a Regisztrációs kódok között."
+    },
+    "code": {
+      "title": "Regisztrációs kód",
+      "howTo": "A regisztrációhoz az illetőnek ezt a kiszolgálót kell választania: {server}, és meg kell adnia a kódot, amikor a rendszer regisztrációs tokent kér.",
+      "copy": "Kód másolása",
+      "copied": "Kód másolva",
+      "copyFailed": "Nem sikerült másolni a kódot.",
+      "delete": "Kód törlése",
+      "close": "Bezárás"
+    },
+    "createdElsewhere": "Létrejött egy regisztrációs kód ezen a kiszolgálón: {server}. Nyisd meg újra a Regisztrációs kódokat, hogy lásd.",
+    "deleted": "A kód törölve.",
+    "deleteFailed": "Nem sikerült törölni a kódot.",
+    "deleteRefused": "A kiszolgálód nem engedi törölni ezt a kódot. Lehet, hogy a kiszolgáló konfigurációs fájljában van beállítva.",
+    "deleteUncertain": "Nem biztos, hogy a kód törlése megtörtént, mert a kiszolgálód nem adott egyértelmű választ."
   }
 }

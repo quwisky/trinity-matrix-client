@@ -29,7 +29,10 @@ import { encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { EMPTY, Subject, of, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ServerAdminNavigation } from './server-admin-navigation';
+import {
+  ServerAdminNavigation,
+  type HeadingAction,
+} from './server-admin-navigation';
 import { ServerAdminPage } from './server-admin.page';
 import { serverAdminRoutes } from './server-admin.routes';
 import { UserPage } from './users/user.page';
@@ -224,6 +227,9 @@ describe('ServerAdminPage', () => {
       'page',
     );
     expect(heading()).toHaveTextContent('Reports');
+    expect(screen.getByTestId('server-admin-tab-codes')).toHaveTextContent(
+      'Sign-up codes',
+    );
     expect(screen.queryByTestId('server-admin-message')).toBeNull();
   });
 
@@ -514,6 +520,125 @@ describe('ServerAdminPage', () => {
       await area.settle();
 
       expect(opener).toHaveFocus();
+    });
+  });
+
+  describe('the button beside the heading', () => {
+    const button = () => screen.queryByTestId('server-admin-users-new');
+    const newAccount = (run = vi.fn()): HeadingAction => ({
+      text: 'New account',
+      icon: 'user-plus',
+      testId: 'server-admin-users-new',
+      run,
+    });
+
+    it.each([
+      ['wide', true],
+      ['on a phone', false],
+    ])('is the one the section sets, %s', async (_case, wide) => {
+      const area = await openArea({ path: '/admin/reports', wide });
+      expect(button()).toBeNull();
+      const run = vi.fn();
+
+      area.nav.headingAction.set(newAccount(run));
+      await area.settle();
+      expect(button()).toHaveAccessibleName('New account');
+      expect(button()!.parentElement).toContainElement(heading());
+      expect(button()!.parentElement).not.toContainElement(
+        screen.getByTestId('server-admin-close'),
+      );
+
+      button()!.click();
+      expect(run).toHaveBeenCalledOnce();
+    });
+
+    it('stays the same element when its text changes', async () => {
+      const area = await openArea();
+      area.nav.headingAction.set(newAccount());
+      await area.settle();
+      const before = button();
+
+      area.nav.headingAction.set({ ...newAccount(), text: 'Új fiók' });
+      await area.settle();
+
+      expect(button()).toHaveTextContent('Új fiók');
+      expect(button()).toBe(before);
+    });
+
+    it('waits, with a reason and its focus, while it is busy', async () => {
+      const area = await openArea();
+      const run = vi.fn();
+      area.nav.headingAction.set(newAccount(run));
+      await area.settle();
+      expect(button()).not.toHaveAttribute('aria-disabled');
+      button()!.focus();
+
+      area.nav.headingAction.set({ ...newAccount(run), busy: true });
+      await area.settle();
+      expect(button()).toHaveAttribute('aria-disabled', 'true');
+      expect(button()).toHaveAccessibleDescription('Working…');
+      expect(button()).toHaveFocus();
+      button()!.click();
+      expect(run).not.toHaveBeenCalled();
+
+      area.nav.headingAction.set({ ...newAccount(run), busy: false });
+      await area.settle();
+      expect(button()).toHaveFocus();
+      button()!.click();
+      expect(run).toHaveBeenCalledOnce();
+    });
+
+    it('goes with its section, for an item as for the directory', async () => {
+      const area = await openArea({ path: '/admin/reports', wide: false });
+      area.nav.headingAction.set(newAccount());
+      await area.settle();
+
+      screen.getAllByTestId('server-admin-report')[0].click();
+      await area.settle();
+      expect(area.nav.itemOpen()).toBe(true);
+      expect(button()).toBeNull();
+
+      area.nav.headingAction.set(newAccount());
+      screen.getByTestId('server-admin-mobile-back').click();
+      await area.settle();
+      screen.getByTestId('server-admin-mobile-back').click();
+      await area.settle();
+      expect(area.nav.path()).toBe('');
+      expect(button()).toBeNull();
+    });
+
+    it('is gone once a user is opened from the list that set it', async () => {
+      const area = await openArea({ path: '/admin/users' });
+      expect(button()).toBeVisible();
+
+      screen.getAllByTestId('server-admin-user')[0].click();
+      await area.settle();
+
+      expect(area.nav.itemOpen()).toBe(true);
+      expect(button()).toBeNull();
+    });
+
+    it('takes focus back when New account is cancelled', async () => {
+      const area = await openArea({ path: '/admin/users' });
+      button()!.focus();
+      button()!.click();
+      await area.settle();
+      expect(screen.getByLabelText('Username')).toHaveFocus();
+
+      screen.getByTestId('server-admin-new-account-cancel').click();
+      await area.settle();
+
+      expect(screen.queryByLabelText('Username')).toBeNull();
+      expect(button()).toHaveFocus();
+    });
+
+    it('is not there for an account that is no admin', async () => {
+      const area = await openArea();
+      area.nav.headingAction.set(newAccount());
+      area.answers.set({ [ALICE]: 'not-admin' });
+      await area.settle();
+
+      expect(button()).toBeNull();
     });
   });
 

@@ -202,4 +202,18 @@ describe('AdminListStatusComponent', () => {
 
     expect(row('Cellar')).toHaveFocus();
   });
+
+  it.each([
+    ['the next one', 'Garden', 'Hall'],
+    ['the one before when it was the last', 'Attic', 'Hall'],
+  ])('moves focus from a row that is gone to %s', async (_case, gone, next) => {
+    const { list, answer, settle } = await openList();
+    await answer(null, 'Lounge', 'Garden', 'Hall', 'Attic');
+    row(gone).focus();
+
+    list.remove(gone);
+    await settle();
+
+    expect(row(next)).toHaveFocus();
+  });
 });

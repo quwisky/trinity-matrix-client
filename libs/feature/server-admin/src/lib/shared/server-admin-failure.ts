@@ -1,4 +1,7 @@
-import { ServerAdminError } from '@trinity/data-access/server-admin';
+import {
+  ChangeNotSentError,
+  ServerAdminError,
+} from '@trinity/data-access/server-admin';
 import {
   describeMatrixRequestFailure,
   matrixRequestErrorHandling,
@@ -23,6 +26,11 @@ export function isRefusal(error: unknown): boolean {
   const { errcode, httpStatus = 0 } =
     describeMatrixRequestFailure(error).diagnostic;
   return errcode !== undefined && httpStatus >= 400 && httpStatus < 500;
+}
+
+/** Whether the server may have done what failed: it was sent, and not refused. */
+export function isUncertain(error: unknown): boolean {
+  return !(error instanceof ChangeNotSentError) && !isRefusal(error);
 }
 
 /**
