@@ -14,8 +14,12 @@ const SECTIONS: readonly {
   { id: 'codes', icon: 'ticket' },
 ];
 
-/** The ID of the row that ends a separate admin access. Every other row opens its section. */
+/** The ID of the row that ends a separate admin access. */
 export const END_ACCESS = 'end-access';
+
+export function isServerAdminSection(id: string): id is ServerAdminSection {
+  return SECTIONS.some((section) => section.id === id);
+}
 
 export function serverAdminDirectory(
   translate: MatrixRequestFailureTranslate,

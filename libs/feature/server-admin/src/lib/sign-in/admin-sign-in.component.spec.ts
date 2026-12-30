@@ -124,7 +124,7 @@ describe('AdminSignInComponent', () => {
     ).toBeVisible();
     expect(screen.getAllByRole('button')).toEqual([button()]);
     expect(button()).toHaveAccessibleName('Sign in as admin');
-    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByTestId('server-admin-sign-in-ended')).toBeNull();
     expect(find).not.toHaveBeenCalled();
   });
 
@@ -295,9 +295,7 @@ describe('AdminSignInComponent', () => {
 
   it('says above the rest that the server ended the access of this account', async () => {
     const signIn = await openSignIn([ALICE]);
-    const ended = screen.getByRole('heading', {
-      name: 'Your admin access has ended',
-    });
+    const ended = screen.getByText('Your admin access has ended');
 
     expect(ended.nextElementSibling).toHaveTextContent(
       'Your server no longer accepts it. If a change was still running, check whether it was made.',
@@ -307,6 +305,6 @@ describe('AdminSignInComponent', () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     await signIn.actAs(BOB);
-    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByText('Your admin access has ended')).toBeNull();
   });
 });

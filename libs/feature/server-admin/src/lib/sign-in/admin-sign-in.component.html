@@ -1,20 +1,25 @@
 <ng-container *transloco="let t; prefix: 'serverAdmin'">
+  <!-- `aria-hidden` is what the area's status already says to screen readers. -->
   @if (isEnded()) {
     <div
       class="mb-4 rounded-xl bg-[color:var(--trinity-neutral-fill-surface)] px-3.5 py-3 text-13"
+      aria-hidden="true"
       data-testid="server-admin-sign-in-ended"
     >
-      <h2
+      <p
         class="mt-0 mb-1 text-13 font-semibold text-[color:var(--trinity-text-bright)]"
       >
         {{ t('signIn.ended') }}
-      </h2>
+      </p>
       <p class="m-0 text-[color:var(--trinity-text-muted)]">
         {{ t('signIn.endedMessage') }}
       </p>
     </div>
   }
-  <p class="mt-0 mb-3 text-sm wrap-anywhere">
+  <p
+    class="mt-0 mb-3 text-sm wrap-anywhere"
+    [attr.aria-hidden]="isEnded() ? null : 'true'"
+  >
     {{ t('signIn.lead', { server: server() }) }}
   </p>
   <p class="mt-0 mb-5 text-sm text-[color:var(--trinity-text-muted)]">

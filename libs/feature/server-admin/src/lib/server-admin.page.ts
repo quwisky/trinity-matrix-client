@@ -35,11 +35,13 @@ import { markRoutedPage } from '@trinity/util/ui';
 import { ReportsStore } from './reports/reports-store';
 import { RoomMembersStore } from './rooms/room-members-store';
 import { RoomsStore } from './rooms/rooms-store';
-import { END_ACCESS, serverAdminDirectory } from './server-admin-directory';
 import {
-  ServerAdminNavigation,
-  type ServerAdminSection,
-} from './server-admin-navigation';
+  END_ACCESS,
+  isServerAdminSection,
+  serverAdminDirectory,
+} from './server-admin-directory';
+import { ServerAdminStatusComponent } from './server-admin-status.component';
+import { ServerAdminNavigation } from './server-admin-navigation';
 import { serverAdminTranslator } from './shared/server-admin-translator';
 import { AdminSignInComponent } from './sign-in/admin-sign-in.component';
 import { UserRoomsStore } from './users/user-rooms-store';
@@ -68,6 +70,7 @@ import { UsersStore } from './users/users-store';
     AvatarComponent,
     NgTemplateOutlet,
     RouterOutlet,
+    ServerAdminStatusComponent,
     TranslocoDirective,
     TrnActionAvailability,
     TrnBadge,
@@ -94,10 +97,7 @@ export class ServerAdminPage {
   protected readonly markRoutedPage = markRoutedPage;
   protected readonly initialOf = initialOf;
 
-  /**
-   * What the acting account's check answered; keys under `serverAdmin.state`, except for
-   * `sign-in-needed`, which has a page of its own.
-   */
+  /** What the acting account's check answered. */
   protected readonly state = computed(() => {
     const accountId = this.nav.accountId();
     return (accountId && this.access.access().get(accountId)) || 'checking';
@@ -198,9 +198,9 @@ export class ServerAdminPage {
     if (id === END_ACCESS) {
       const accountId = this.nav.accountId();
       if (accountId !== null) this.sessions.end(accountId);
-      return;
+    } else if (isServerAdminSection(id)) {
+      this.nav.openSection(id);
     }
-    this.nav.openSection(id as ServerAdminSection);
   }
 
   protected openServerSettings(): void {

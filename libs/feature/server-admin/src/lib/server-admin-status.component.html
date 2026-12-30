@@ -1,0 +1,19 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin'">
+  @if (state() !== 'admin') {
+    <p
+      class="mt-0 mb-4 text-sm text-[color:var(--trinity-text-muted)]"
+      [class.sr-only]="state() === 'sign-in-needed'"
+      data-testid="server-admin-message"
+      [attr.data-state]="state()"
+    >
+      <!-- The sign-in page shows the same words, hidden from screen readers. -->
+      @if (state() !== 'sign-in-needed') {
+        {{ t('state.' + state()) }}
+      } @else if (isEndedByServer()) {
+        {{ t('signIn.ended') }}. {{ t('signIn.endedMessage') }}
+      } @else {
+        {{ t('signIn.lead', { server: server() }) }}
+      }
+    </p>
+  }
+</ng-container>

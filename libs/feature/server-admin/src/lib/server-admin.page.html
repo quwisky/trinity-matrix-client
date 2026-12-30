@@ -134,30 +134,21 @@
     </button>
   }
 
+  <trn-server-admin-status [state]="state()" [accountId]="nav.accountId()" />
   @if (isAdmin()) {
     <router-outlet #outlet (activate)="markRoutedPage(outlet)" />
   } @else if (state() === 'sign-in-needed' && nav.accountId(); as accountId) {
     <trn-server-admin-sign-in [accountId]="accountId" />
-  } @else {
-    <p
-      class="mt-0 mb-4 text-sm text-[color:var(--trinity-text-muted)]"
-      role="status"
-      data-testid="server-admin-message"
-      [attr.data-state]="state()"
+  } @else if (state() !== 'checking') {
+    <button
+      trnBtn
+      variant="secondary"
+      presentation="outline"
+      data-testid="server-admin-back-to-settings"
+      (click)="openServerSettings()"
     >
-      {{ t('state.' + state()) }}
-    </p>
-    @if (state() !== 'checking') {
-      <button
-        trnBtn
-        variant="secondary"
-        presentation="outline"
-        data-testid="server-admin-back-to-settings"
-        (click)="openServerSettings()"
-      >
-        {{ t('backToSettings') }}
-      </button>
-    }
+      {{ t('backToSettings') }}
+    </button>
   }
 
   <ng-template #accountPicker let-account>

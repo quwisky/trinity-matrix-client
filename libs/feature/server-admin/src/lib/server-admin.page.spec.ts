@@ -107,7 +107,9 @@ async function openArea(
     sessions.set(new Set([...sessions()].filter((id) => id !== accountId)));
     answers.update((held) => ({ ...held, [accountId]: 'sign-in-needed' }));
   });
+  const endedByServer = signal<ReadonlySet<string>>(new Set());
   const loadAll = vi.fn(() => of(undefined));
+  const refresh = vi.fn(() => of(undefined));
   const openSurface = vi.fn(() => EMPTY);
   const messageReports = vi.fn(() =>
     of({ items: [report(13), report(12)], next: null }),
@@ -168,7 +170,7 @@ async function openArea(
           sessions().has(accountId)
             ? ({} as ReturnType<ServerAdminSessionsService['sessionOf']>)
             : null,
-        endedByServer: signal<ReadonlySet<string>>(new Set()),
+        endedByServer,
         end,
       }),
       MockProvider(AdminSignInService),
@@ -177,6 +179,8 @@ async function openArea(
           () => new Map(Object.entries(answers())),
         ),
         loadAll,
+        refresh,
+        refreshAll: refresh,
       }),
       MockProvider(ServerAdminReportsService, {
         messageReports,
@@ -215,8 +219,10 @@ async function openArea(
     answers,
     sessions,
     end,
+    endedByServer,
     serverAdmin,
     loadAll,
+    refresh,
     openSurface,
     messageReports,
     users,
@@ -292,10 +298,62 @@ describe('ServerAdminPage', () => {
       );
       expect(screen.getByTestId('server-admin-close')).toBeVisible();
       expect(screen.queryByTestId('server-admin-back-to-settings')).toBeNull();
-      expect(screen.queryByTestId('server-admin-message')).toBeNull();
       expect(screen.queryByTestId('server-admin-tab-reports')).toBeNull();
       expect(area.outlet()).toBeNull();
     });
+
+    const LEAD =
+      "On one.example, admin access has its own sign-in. Your server's sign-in page opens and asks whether Trinity may manage the server. It only lets admins through.";
+    /** What a screen reader finds of a text that the page also shows. */
+    const readable = (text: string) =>
+      screen
+        .getAllByText(text)
+        .filter((element) => !element.closest('[aria-hidden="true"]'));
+
+    it('announces it in the element that said Checking…', async () => {
+      const area = await openArea({ answers: {} });
+      const region = screen.getByRole('status');
+      const message = screen.getByTestId('server-admin-message');
+      expect(region).toHaveTextContent(/^Checking…$/);
+
+      area.answers.set({ [ALICE]: 'sign-in-needed' });
+      await area.settle();
+
+      expect(screen.getByRole('status')).toBe(region);
+      expect(screen.getByTestId('server-admin-message')).toBe(message);
+      expect(region.textContent?.trim()).toBe(LEAD);
+      expect(message).toHaveClass('sr-only');
+      expect(readable(LEAD)).toEqual([message]);
+    });
+
+    it('announces that the server ended the access, in an element that was there before', async () => {
+      const area = await openArea({ sessions: [ALICE] });
+      const region = screen
+        .getAllByRole('status')
+        .find((element) => element.textContent?.trim() === '')!;
+
+      area.endedByServer.set(new Set([ALICE]));
+      area.sessions.set(new Set());
+      area.answers.set({ [ALICE]: 'sign-in-needed' });
+      await area.settle();
+
+      expect(region).toBeInTheDocument();
+      expect(region).toHaveTextContent(
+        /^Your admin access has ended\. Your server no longer accepts it\. If a change was still running, check whether it was made\.$/,
+      );
+      expect(heading()).toHaveFocus();
+      expect(readable('Your admin access has ended')).toEqual([]);
+      expect(readable(LEAD)).toHaveLength(1);
+    });
+  });
+
+  it('opens nothing for a row it does not know', async () => {
+    const area = await openArea({ path: '/admin/users' });
+
+    area.page['openSection']('unknown');
+    await area.settle();
+
+    expect(area.nav.path()).toBe('users');
   });
 
   describe('End admin access', () => {
@@ -328,6 +386,9 @@ describe('ServerAdminPage', () => {
         await area.settle();
 
         expect(area.end).toHaveBeenCalledExactlyOnceWith(ALICE);
+        // Once more than on opening, which the answer kept by the service serves: a refresh would ask.
+        expect(area.loadAll).toHaveBeenCalledTimes(2);
+        expect(area.refresh).not.toHaveBeenCalled();
         expect(TestBed.inject(TrnSurfaceService).hasOpen()).toBe(false);
         expect(area.router.url).toBe(url);
         expect(screen.getByTestId('server-admin-sign-in')).toBeVisible();
