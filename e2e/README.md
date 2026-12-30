@@ -97,11 +97,12 @@ Mobile layer rule: a test belongs in `e2e/mobile` only if it needs the installed
   on macOS with Xcode, `caddy` and a Python 3 new enough for the pinned Synapse (the system Python 3.9 is too old) on `PATH`, plus `dex` (`brew install dexidp`) for the
   SSO spec, which skips without it. That spec signs in through Dex's form-free mock connector,
   because the Simulator drops keystrokes typed into the Safari view; without
-  `TRINITY_E2E_SSO_PROVIDER=mock` the homeserver keeps Dex's password form and the spec skips. It boots (or reuses) the pinned `iPhone 17` on `iOS 27.0`
-  (override with `TRINITY_IOS_DEVICE`, `TRINITY_IOS_RUNTIME` or `TRINITY_IOS_UDID`), builds and
-  installs the simulator app, trusts the run's Caddy root in the Simulator keychain and installs
-  the pinned XCUITest driver. The first session builds
-  WebDriverAgent (about 7 minutes) into `dist/ios-wda`. Artifacts land under `mobile.ios/`.
+  `TRINITY_E2E_SSO_PROVIDER=mock` the homeserver keeps Dex's password form and the spec skips. It builds the simulator app, installs
+  the pinned XCUITest driver, then boots (or reuses) the pinned `iPhone 17` on `iOS 27.0`
+  (override with `TRINITY_IOS_DEVICE`, `TRINITY_IOS_RUNTIME` or `TRINITY_IOS_UDID`), installs the
+  app and trusts the run's Caddy root in the Simulator keychain. The first session builds
+  WebDriverAgent (about 7 minutes) into `dist/ios-wda`. The nightly builds both before the suite
+  (`TRINITY_IOS_PREBUILT_APP=1`, `TRINITY_IOS_PREBUILT_WDA=1`). Artifacts land under `mobile.ios/`.
 - Platform-only tests call `onlyOn('android' | 'ios', reason)`, which skips with the reason in
   the run log; Back for open panels, attachments, location, notifications, share and App
   lock's app-switcher cover (`app-lock.e2e.mts` reads `FLAG_SECURE` from the window manager)

@@ -79,8 +79,8 @@ function failureText(error: unknown): string {
   return `${String(error)}\n${stdout}\n${stderr}`;
 }
 
-/** Use the pinned device (a booted one first), booting it only if nobody else has. */
-async function selectAndBoot(): Promise<Simulator> {
+/** The pinned device, a booted one first. */
+async function selectDevice(): Promise<Simulator> {
   const chosen = selectSimulator(
     parseSimulators(await simctl('list', '-j', 'devices', 'available')),
     {
@@ -93,12 +93,19 @@ async function selectAndBoot(): Promise<Simulator> {
   console.log(
     `[mobile] iOS Simulator: ${chosen.name} (${chosen.runtime}) ${chosen.udid}`,
   );
-  if (!chosen.booted) {
-    await simctl('boot', chosen.udid);
+  return chosen;
+}
+
+/** Boot the device only if nobody else has, even while the builds ran. */
+async function ensureBooted(udid: string): Promise<void> {
+  const devices = parseSimulators(
+    await simctl('list', '-j', 'devices', 'available'),
+  );
+  if (!devices.find((device) => device.udid === udid)?.booted) {
+    await simctl('boot', udid);
     ownsBoot = true;
   }
-  await simctl('bootstatus', chosen.udid, '-b');
-  return chosen;
+  await simctl('bootstatus', udid, '-b');
 }
 
 async function main(invocation: E2EInvocation): Promise<void> {
@@ -113,7 +120,7 @@ async function main(invocation: E2EInvocation): Promise<void> {
         'and TRINITY_E2E_HOMESERVER_RUNTIME=native',
     );
   }
-  const { udid } = await selectAndBoot();
+  const { udid } = await selectDevice();
   if (!prebuilt) {
     await run('pnpm', ['exec', 'nx', 'run', 'trinity:build']);
     await run(process.execPath, [
@@ -123,7 +130,12 @@ async function main(invocation: E2EInvocation): Promise<void> {
     ]);
   }
   // sync-prebuilt verifies www against the manifest before and after `cap sync ios`.
-  await run('pnpm', ['exec', 'nx', 'run', 'trinity-ios:build-e2e']);
+  if (process.env['TRINITY_IOS_PREBUILT_APP'] !== '1') {
+    await run('pnpm', ['exec', 'nx', 'run', 'trinity-ios:build-e2e']);
+  }
+  await run(process.execPath, ['scripts/setup-appium.mjs', 'xcuitest']);
+  // Only now: builds next to a booted Simulator have timed out or hung on the hosted Mac.
+  await ensureBooted(udid);
   await simctl('install', udid, appPath);
   // WKWebView has no certificate-bypass hook: trust this run's Caddy CA in the Simulator.
   await simctl('keychain', udid, 'add-root-cert', caddyRoot);
@@ -158,7 +170,6 @@ async function main(invocation: E2EInvocation): Promise<void> {
       ]),
     ].join('\n'),
   );
-  await run(process.execPath, ['scripts/setup-appium.mjs', 'xcuitest']);
   process.env['APPIUM_HOME'] = join(workspaceRoot, '.appium');
   await run('pnpm', [
     'exec',
