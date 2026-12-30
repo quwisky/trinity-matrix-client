@@ -152,7 +152,7 @@ describe('RemoveContentDialogComponent', () => {
   it.each([37, 0])(
     'stays open with neither box on, with %s files',
     async (fileCount) => {
-      const { close, confirm } = await openDialog(fileCount);
+      const { close, confirm, settle } = await openDialog(fileCount);
       messages().click();
       if (fileCount > 0) files().click();
 
@@ -160,6 +160,22 @@ describe('RemoveContentDialogComponent', () => {
 
       expect(close).not.toHaveBeenCalled();
       expect(screen.getByRole('alert')).toHaveTextContent(NOTHING);
+      for (const box of [messages(), files()]) {
+        expect(box).toHaveAttribute('aria-invalid', 'true');
+        expect(box).toHaveAccessibleDescription(
+          expect.stringMatching(new RegExp(`\\S ${NOTHING}$`)),
+        );
+      }
+
+      messages().click();
+      await settle();
+
+      for (const box of [messages(), files()]) {
+        expect(box).not.toHaveAttribute('aria-invalid');
+        expect(box).not.toHaveAccessibleDescription(
+          expect.stringContaining(NOTHING),
+        );
+      }
     },
   );
 

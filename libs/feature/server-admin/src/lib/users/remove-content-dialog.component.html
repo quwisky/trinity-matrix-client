@@ -21,7 +21,13 @@
           <trn-checkbox
             class="-mx-[max(0px,(var(--trinity-interaction-target-min-size)-1rem)/2)]"
             [checked]="removalForm.messages().value()"
-            aria-describedby="server-admin-remove-messages-hint"
+            [invalid]="choosesNothing()"
+            [aria-describedby]="
+              choosesNothing()
+                ? 'server-admin-remove-messages-hint server-admin-remove-nothing'
+                : 'server-admin-remove-messages-hint'
+            "
+            data-autofocus
             data-testid="server-admin-remove-messages"
             (checkedChange)="removalForm.messages().value.set($event)"
           />
@@ -35,12 +41,19 @@
         </p>
       </div>
       <div class="flex flex-col">
-        <label class="flex cursor-pointer items-center gap-2 text-sm">
+        <label
+          class="flex cursor-pointer items-center gap-2 text-sm has-[:disabled]:cursor-default has-[:disabled]:text-[color:var(--trinity-text-muted)]"
+        >
           <trn-checkbox
             class="-mx-[max(0px,(var(--trinity-interaction-target-min-size)-1rem)/2)]"
             [checked]="hasFiles() && removalForm.files().value()"
             [disabled]="!hasFiles()"
-            aria-describedby="server-admin-remove-files-hint"
+            [invalid]="choosesNothing()"
+            [aria-describedby]="
+              choosesNothing()
+                ? 'server-admin-remove-files-hint server-admin-remove-nothing'
+                : 'server-admin-remove-files-hint'
+            "
             data-testid="server-admin-remove-files"
             (checkedChange)="removalForm.files().value.set($event)"
           />
@@ -59,6 +72,7 @@
       </div>
       @if (choosesNothing()) {
         <p
+          id="server-admin-remove-nothing"
           class="m-0 text-sm text-danger"
           role="alert"
           data-testid="server-admin-remove-nothing"
@@ -87,7 +101,6 @@
           [aria-describedby]="
             mismatches() ? 'server-admin-remove-mismatch' : null
           "
-          data-autofocus
           data-testid="server-admin-remove-typed"
         />
         @if (mismatches()) {
