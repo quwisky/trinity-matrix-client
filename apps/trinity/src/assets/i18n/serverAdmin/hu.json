@@ -182,6 +182,26 @@
     "shownFirst": "{count, plural, =0 {Eddig nincs találat} one {Az első # felhasználó látható} other {Az első # felhasználó látható}}",
     "loadFailed": "Nem sikerült betölteni a felhasználókat."
   },
+  "newAccount": {
+    "title": "Új fiók",
+    "message": "A felhasználói azonosítót és a jelszót neked kell átadnod az illetőnek.",
+    "username": "Felhasználónév",
+    "userId": "A felhasználói azonosítója ez lesz: {userId}. Később sem módosítható.",
+    "displayName": "Megjelenítendő név (nem kötelező)",
+    "password": "Jelszó",
+    "create": "Fiók létrehozása",
+    "cancel": "Mégse",
+    "noUsername": "Adj meg egy felhasználónevet.",
+    "characters": "Csak ezeket használd: a–z, 0–9 és . _ = - / +",
+    "underscore": "A felhasználónév nem kezdődhet ezzel: _.",
+    "digits": "A felhasználónév nem állhat csak számjegyekből.",
+    "noPassword": "Adj meg egy jelszót.",
+    "taken": "Ez a felhasználónév foglalt. A deaktivált fiókok megtartják a nevüket.",
+    "refused": "A kiszolgálód nem fogadja el ezt a felhasználónevet.",
+    "created": "A fiók létrehozása megtörtént. Add át a felhasználói azonosítót és a jelszót az illetőnek.",
+    "failed": "Nem sikerült létrehozni a fiókot.",
+    "uncertain": "Nem biztos, hogy a fiók létrehozása megtörtént, mert a kiszolgálód nem adott egyértelmű választ. Mielőtt újra próbálkozol, keresd meg a Felhasználók között."
+  },
   "user": {
     "joined": "Csatlakozott: {date}",
     "lastSeen": "Utoljára aktív: {time}",

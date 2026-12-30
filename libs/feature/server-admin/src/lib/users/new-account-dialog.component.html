@@ -1,0 +1,137 @@
+<!-- `[formRoot]` sets novalidate and prevents the native submit. -->
+<form
+  *transloco="let t; prefix: 'serverAdmin'"
+  [formRoot]="accountForm"
+  (submit)="submitAccount()"
+  data-testid="server-admin-new-account"
+>
+  <trn-dialog-shell
+    [title]="t('newAccount.title')"
+    [description]="t('newAccount.message')"
+    [cancelText]="t('newAccount.cancel')"
+    size="sm"
+    closeTestId="server-admin-new-account-close"
+    (closed)="cancel()"
+  >
+    <div class="flex flex-col gap-4">
+      @let usernameError = shownError(accountForm.username);
+      <trn-field [invalid]="!!usernameError">
+        <trn-field-label
+          controlId="server-admin-new-username"
+          [invalid]="!!usernameError"
+          >{{ t('newAccount.username') }}</trn-field-label
+        >
+        <input
+          trnInput
+          id="server-admin-new-username"
+          autocomplete="off"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
+          [formField]="accountForm.username"
+          [aria-describedby]="
+            usernameError
+              ? 'server-admin-new-username-error'
+              : newUserId()
+                ? 'server-admin-new-user-id'
+                : null
+          "
+          data-autofocus
+          data-testid="server-admin-new-username"
+        />
+        @if (usernameError) {
+          <p
+            id="server-admin-new-username-error"
+            class="m-0 text-sm text-danger"
+            role="alert"
+            data-testid="server-admin-new-username-error"
+          >
+            {{ usernameError.message }}
+          </p>
+        } @else if (newUserId(); as userId) {
+          <p
+            id="server-admin-new-user-id"
+            class="m-0 text-sm wrap-anywhere text-[color:var(--trinity-text-muted)]"
+            data-testid="server-admin-new-user-id"
+          >
+            {{ t('newAccount.userId', { userId }) }}
+          </p>
+        }
+      </trn-field>
+      <trn-field>
+        <trn-field-label controlId="server-admin-new-display-name">{{
+          t('newAccount.displayName')
+        }}</trn-field-label>
+        <input
+          trnInput
+          id="server-admin-new-display-name"
+          autocomplete="off"
+          [formField]="accountForm.displayName"
+          data-testid="server-admin-new-display-name"
+        />
+      </trn-field>
+      @let passwordError = shownError(accountForm.password);
+      <trn-field [invalid]="!!passwordError">
+        <trn-field-label
+          controlId="server-admin-new-account-password"
+          [invalid]="!!passwordError"
+          >{{ t('newAccount.password') }}</trn-field-label
+        >
+        <trn-password-input>
+          <input
+            trnInput
+            id="server-admin-new-account-password"
+            autocomplete="new-password"
+            [formField]="accountForm.password"
+            [aria-describedby]="
+              passwordError ? 'server-admin-new-account-password-error' : null
+            "
+            data-testid="server-admin-new-account-password"
+          />
+        </trn-password-input>
+        @if (passwordError) {
+          <p
+            id="server-admin-new-account-password-error"
+            class="m-0 text-sm text-danger"
+            role="alert"
+            data-testid="server-admin-new-account-password-error"
+          >
+            {{ passwordError.message }}
+          </p>
+        }
+      </trn-field>
+      @if (action.error(); as message) {
+        <p
+          class="m-0 text-sm text-danger"
+          role="alert"
+          data-testid="server-admin-new-account-error"
+        >
+          {{ message }}
+        </p>
+      }
+    </div>
+
+    <div trnDialogActions>
+      <button
+        trnBtn
+        trnDialogDismiss
+        type="button"
+        variant="secondary"
+        presentation="link"
+        data-testid="server-admin-new-account-cancel"
+        (click)="cancel()"
+      >
+        {{ t('newAccount.cancel') }}
+      </button>
+      <button
+        trnBtn
+        type="submit"
+        [trnActionAllowed]="!action.busy()"
+        [trnActionDisabledReason]="t('user.busy')"
+        data-testid="server-admin-new-account-submit"
+      >
+        {{ t('newAccount.create') }}
+      </button>
+    </div>
+  </trn-dialog-shell>
+</form>

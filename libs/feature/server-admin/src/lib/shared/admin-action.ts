@@ -22,7 +22,7 @@ import {
   takeUntil,
 } from 'rxjs';
 import { LeftChanges, type AcceptedChange } from './left-changes';
-import { isRefusal } from './server-admin-failure';
+import { isUncertain } from './server-admin-failure';
 import { serverAdminTranslator } from './server-admin-translator';
 
 interface AdminRun<T, R> {
@@ -173,12 +173,12 @@ export class AdminAction {
     visit: Visit,
   ): Observable<unknown> {
     const { operation, subject, fallback, uncertain } = options;
-    const isNotSent = failure instanceof ChangeNotSentError;
-    const error = isNotSent ? failure.cause : failure;
+    const error =
+      failure instanceof ChangeNotSentError ? failure.cause : failure;
     const text = this.translate();
     const handling = matrixRequestErrorHandling(operation, text, fallback);
     handling.reportError(error);
-    if (uncertain !== undefined && !isNotSent && !isRefusal(error)) {
+    if (uncertain !== undefined && isUncertain(failure)) {
       if (!this.isLeft(visit)) {
         visit.error.set(uncertain);
         return options.reload?.(null).pipe(takeUntil(this.left)) ?? EMPTY;

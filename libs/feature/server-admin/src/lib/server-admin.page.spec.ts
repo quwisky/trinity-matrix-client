@@ -581,6 +581,20 @@ describe('ServerAdminPage', () => {
       expect(button()).toBeNull();
     });
 
+    it('takes focus back when New account is cancelled', async () => {
+      const area = await openArea({ path: '/admin/users' });
+      button()!.focus();
+      button()!.click();
+      await area.settle();
+      expect(screen.getByLabelText('Username')).toHaveFocus();
+
+      screen.getByTestId('server-admin-new-account-cancel').click();
+      await area.settle();
+
+      expect(screen.queryByLabelText('Username')).toBeNull();
+      expect(button()).toHaveFocus();
+    });
+
     it('is not there for an account that is no admin', async () => {
       const area = await openArea();
       area.nav.headingAction.set(newAccount());

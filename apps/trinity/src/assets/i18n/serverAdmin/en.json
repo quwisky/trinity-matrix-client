@@ -182,6 +182,26 @@
     "shownFirst": "{count, plural, =0 {Nothing found so far} one {Showing the first # user} other {Showing the first # users}}",
     "loadFailed": "Couldn't load the users."
   },
+  "newAccount": {
+    "title": "New account",
+    "message": "Pass the user ID and the password on to the person yourself.",
+    "username": "Username",
+    "userId": "Their user ID will be {userId}. It can never be changed.",
+    "displayName": "Display name (optional)",
+    "password": "Password",
+    "create": "Create account",
+    "cancel": "Cancel",
+    "noUsername": "Enter a username.",
+    "characters": "Use only a–z, 0–9 and . _ = - / +",
+    "underscore": "A username can't begin with _.",
+    "digits": "A username can't be only digits.",
+    "noPassword": "Enter a password.",
+    "taken": "This username is taken. A deactivated account keeps its name.",
+    "refused": "Your server doesn't accept this username.",
+    "created": "The account was created. Pass the user ID and the password on to the person.",
+    "failed": "Couldn't create the account.",
+    "uncertain": "It isn't certain whether the account was created, because your server didn't answer clearly. Look for it in Users before you try again."
+  },
   "user": {
     "joined": "Joined {date}",
     "lastSeen": "Last seen {time}",
