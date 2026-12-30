@@ -23,6 +23,7 @@ import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { DeleteRoomAction } from './delete-room-action';
+import { RoomMembersStore } from './room-members-store';
 import { DeletableRoomState, RoomState } from './room-state';
 import { RoomStatusComponent } from './room-status.component';
 import { roomAccess, roomEncryption, roomLabel } from './room-text';
@@ -87,6 +88,8 @@ export class RoomPage {
   });
 
   constructor() {
+    // Members opened from here are read anew.
+    inject(RoomMembersStore).forget();
     effect(() => {
       const room = this.room();
       this.nav.itemTitle.set(room && roomLabel(room));

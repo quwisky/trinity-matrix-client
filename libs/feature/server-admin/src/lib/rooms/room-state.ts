@@ -20,6 +20,13 @@ export interface RoomAddress {
   readonly roomId: string;
 }
 
+export function isSameRoom(
+  a: RoomAddress | null,
+  b: RoomAddress | null,
+): boolean {
+  return a?.accountId === b?.accountId && a?.roomId === b?.roomId;
+}
+
 /** The room in the address of a page; a new object only for another room or account. */
 export function injectRoomAddress(): Signal<RoomAddress | null> {
   const { accountId } = inject(ServerAdminNavigation);
@@ -34,9 +41,7 @@ export function injectRoomAddress(): Signal<RoomAddress | null> {
         ? null
         : { accountId: acting, roomId };
     },
-    {
-      equal: (a, b) => a?.accountId === b?.accountId && a?.roomId === b?.roomId,
-    },
+    { equal: isSameRoom },
   );
 }
 

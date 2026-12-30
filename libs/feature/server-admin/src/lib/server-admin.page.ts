@@ -34,6 +34,7 @@ import { ServerAdminAccessService } from '@trinity/data-access/server-admin';
 import { initialOf } from '@trinity/util/matrix';
 import { markRoutedPage } from '@trinity/util/ui';
 import { ReportsStore } from './reports/reports-store';
+import { RoomMembersStore } from './rooms/room-members-store';
 import { RoomsStore } from './rooms/rooms-store';
 import {
   ServerAdminNavigation,
@@ -66,6 +67,7 @@ const SECTIONS: readonly {
     ReportsStore,
     UsersStore,
     RoomsStore,
+    RoomMembersStore,
     provideTranslocoScope('serverAdmin'),
   ],
   imports: [

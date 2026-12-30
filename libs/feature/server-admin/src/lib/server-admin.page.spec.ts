@@ -10,7 +10,9 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   ServerAdminAccessService,
   ServerAdminReportsService,
+  ServerAdminRoomsService,
   ServerAdminUsersService,
+  type AdminRoom,
   type AdminUserSummary,
   type MessageReport,
   type ServerAdminAccess,
@@ -38,6 +40,7 @@ class DialogComponent {}
 
 const ALICE = '@alice:one.example';
 const BOB = '@bob:two.example';
+const CAROL = '@carol:one.example';
 
 const report = (id: number): MessageReport => ({
   id,
@@ -58,6 +61,9 @@ const user = (name: string): AdminUserSummary => ({
   locked: false,
   deactivated: false,
 });
+
+const COINS = '!coins:one.example';
+const LOUNGE = '!lounge:one.example';
 
 const originalWidth = window.innerWidth;
 
@@ -81,6 +87,13 @@ async function openArea(
   const users = vi.fn((..._query: unknown[]) =>
     of({ items: [user('ines'), user('sam')], next: null }),
   );
+  const members = vi.fn((_accountId: string, roomId: string) =>
+    of(
+      roomId === COINS
+        ? Array.from({ length: 120 }, (_, i) => `@user${i}:one.example`)
+        : ['@noor:one.example'],
+    ),
+  );
   TestBed.configureTestingModule({
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
@@ -94,7 +107,6 @@ async function openArea(
             children: [
               { path: 'reports/:kind/:id', component: BlankComponent },
               { path: 'users/:user', component: BlankComponent },
-              { path: 'rooms/:room', component: BlankComponent },
               ...(route.children ?? []),
             ],
           })),
@@ -126,6 +138,13 @@ async function openArea(
         personReports: () => of({ items: [], next: null }),
       }),
       MockProvider(ServerAdminUsersService, { users }),
+      MockProvider(ServerAdminRoomsService, {
+        rooms: () => of({ items: [], next: null }),
+        room: (_accountId: string, roomId: string) =>
+          of({ roomId, name: roomId } as AdminRoom),
+        runningDeletion: () => of(null),
+        members,
+      }),
       MockProvider(FeatureFlagsService, { serverAdmin }),
       MockProvider(WorkspaceApplicationSurfaceService, { open: openSurface }),
     ],
@@ -147,6 +166,7 @@ async function openArea(
     openSurface,
     messageReports,
     users,
+    members,
     nav: harness.routeDebugElement!.injector.get(ServerAdminNavigation),
     page: harness.routeDebugElement!.componentInstance as ServerAdminPage,
     outlet: () =>
@@ -533,6 +553,94 @@ describe('ServerAdminPage', () => {
       await area.settle();
 
       expect(heading()).toHaveFocus();
+    });
+  });
+
+  describe('the members of a room', () => {
+    const rows = () => screen.queryAllByTestId('server-admin-room-member');
+    const membersOf = (roomId: string) =>
+      `/admin/rooms/${encodeRoomSegment(roomId)}/members`;
+
+    /** Shows 100 members, then opens the page of one. */
+    async function openMember(area: Awaited<ReturnType<typeof openArea>>) {
+      screen.getByTestId('server-admin-members-load-more').click();
+      await area.settle();
+      expect(rows()).toHaveLength(100);
+      rows()[70].click();
+      await area.settle();
+      expect(area.nav.section()).toBe('users');
+    }
+
+    it("stay as they were on return from a member's page", async () => {
+      const area = await openArea({ path: membersOf(COINS) });
+      await openMember(area);
+
+      screen.getByTestId('server-admin-back').click();
+      await area.settle();
+
+      expect(rows()).toHaveLength(100);
+      expect(heading()).toHaveTextContent('Members');
+      expect(area.members).toHaveBeenCalledOnce();
+    });
+
+    it("are read anew when opened from the room's page again", async () => {
+      const area = await openArea({
+        path: `/admin/rooms/${encodeRoomSegment(COINS)}`,
+      });
+      screen.getByTestId('server-admin-room-members').click();
+      await area.settle();
+      await openMember(area);
+      screen.getByTestId('server-admin-back').click();
+      await area.settle();
+      screen.getByTestId('server-admin-back').click();
+      await area.settle();
+      expect(area.members).toHaveBeenCalledOnce();
+
+      screen.getByTestId('server-admin-room-members').click();
+      await area.settle();
+
+      expect(rows()).toHaveLength(50);
+      expect(area.members).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['another room', LOUNGE, ALICE, 1],
+      ['another account', COINS, CAROL, 50],
+    ])(
+      "are read anew for %s after a member's page",
+      async (_case, roomId, accountId, shown) => {
+        const area = await openArea({
+          path: membersOf(COINS),
+          accountIds: [ALICE, CAROL],
+          answers: { [ALICE]: 'admin', [CAROL]: 'admin' },
+        });
+        await openMember(area);
+
+        await area.router.navigateByUrl(
+          `${membersOf(roomId)}?account=${encodeURIComponent(accountId)}`,
+        );
+        await area.settle();
+
+        expect(rows()).toHaveLength(shown);
+        expect(area.members).toHaveBeenCalledTimes(2);
+        expect(area.members).toHaveBeenLastCalledWith(accountId, roomId);
+      },
+    );
+
+    it("are not asked for as another account while a member's page is open", async () => {
+      const area = await openArea({
+        path: membersOf(COINS),
+        accountIds: [ALICE, CAROL],
+        answers: { [ALICE]: 'admin', [CAROL]: 'admin' },
+      });
+      await openMember(area);
+
+      await area.router.navigateByUrl(
+        `/admin/users?account=${encodeURIComponent(CAROL)}`,
+      );
+      await area.settle();
+
+      expect(area.members).toHaveBeenCalledOnce();
     });
   });
 

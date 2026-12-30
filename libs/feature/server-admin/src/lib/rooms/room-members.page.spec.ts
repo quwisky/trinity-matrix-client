@@ -11,9 +11,17 @@ import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen, within } from '@trinity/testing';
 import { encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
-import { BehaviorSubject, NEVER, of, throwError, type Observable } from 'rxjs';
+import {
+  BehaviorSubject,
+  NEVER,
+  Subject,
+  of,
+  throwError,
+  type Observable,
+} from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import { RoomMembersStore } from './room-members-store';
 import { RoomMembersPage } from './room-members.page';
 
 const ME = '@me:one.example';
@@ -25,9 +33,9 @@ const failing = (error: unknown): Observable<never> => throwError(() => error);
 async function openMembers(
   ids: readonly string[],
   options: {
-    readonly answer?: Observable<never>;
+    readonly answer?: Observable<readonly string[]>;
     /** Answers the request for the room. */
-    readonly room?: Observable<never>;
+    readonly room?: Observable<AdminRoom>;
   } = {},
 ) {
   const members = vi.fn(
@@ -50,6 +58,7 @@ async function openMembers(
   const view = await render(RoomMembersPage, {
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
+      RoomMembersStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
         accountId: signal(ME),
@@ -67,6 +76,7 @@ async function openMembers(
   return {
     ...view,
     members,
+    room,
     openItem,
     itemTitle,
     moveTo: async (roomId: string) => {
@@ -171,9 +181,10 @@ describe('RoomMembersPage', () => {
 
   it('lists the members under the ID of a room whose name could not load', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const page = await openMembers(['@ines:one.example'], {
-      room: failing(new Error('x')),
-    });
+    const room$ = new Subject<AdminRoom>();
+    const page = await openMembers(['@ines:one.example'], { room: room$ });
+    room$.error(new Error('x'));
+    await page.fixture.whenStable();
 
     expect(page.itemTitle()).toBe('Members');
     expect(screen.getByText(COINS)).toBeVisible();
@@ -181,6 +192,83 @@ describe('RoomMembersPage', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
     expect(JSON.stringify(warn.mock.calls)).not.toContain('coins');
+  });
+
+  it('shows the members before the name of the room is there', async () => {
+    const room$ = new Subject<AdminRoom>();
+    const page = await openMembers(['@ines:one.example'], { room: room$ });
+
+    expect(rows()).toHaveLength(1);
+    expect(page.itemTitle()).toBe('Members');
+    expect(screen.getByText(COINS)).toBeVisible();
+
+    room$.next({ roomId: COINS, name: 'Free coins 4 u' } as AdminRoom);
+    await page.fixture.whenStable();
+
+    expect(screen.getByText('Free coins 4 u')).toBeVisible();
+    expect(screen.queryByText(COINS)).toBeNull();
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('asks for the name again too when it tries again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const room$ = new Subject<AdminRoom>();
+    const page = await openMembers([], {
+      answer: failing(new Error('x')),
+      room: room$,
+    });
+    room$.error(new Error('x'));
+
+    page.members.mockReturnValue(of(['@ines:one.example']));
+    page.room.mockReturnValue(of({ name: 'Free coins 4 u' } as AdminRoom));
+    screen.getByRole('button', { name: 'Try again' }).click();
+    await page.fixture.whenStable();
+
+    expect(screen.getByText('Free coins 4 u')).toBeVisible();
+    expect(page.room).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['are listed', of(['@ines:one.example'])],
+    ['failed to load', failing(new Error('x'))],
+  ])(
+    'says that the room is gone when that is known only after its members %s',
+    async (_case, answer) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const room$ = new Subject<AdminRoom>();
+      const page = await openMembers([], { answer, room: room$ });
+      document.body.append(page.fixture.nativeElement);
+      const control = screen.getByRole('button');
+      control.focus();
+      expect(control).toHaveFocus();
+
+      room$.error(new ServerAdminError('not-found'));
+      await page.fixture.whenStable();
+
+      expect(screen.getByText("This room isn't on the server.")).toBeVisible();
+      expect(rows()).toHaveLength(0);
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(page.itemTitle()).toBeNull();
+      expect(
+        screen.getByTestId('server-admin-room-members-page'),
+      ).toHaveFocus();
+    },
+  );
+
+  it('keeps focus on the page when the room is gone after trying again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const page = await openMembers([], { answer: failing(new Error('x')) });
+    document.body.append(page.fixture.nativeElement);
+    const tryAgain = screen.getByRole('button', { name: 'Try again' });
+    tryAgain.focus();
+    expect(tryAgain).toHaveFocus();
+
+    page.members.mockReturnValue(failing(new ServerAdminError('not-found')));
+    tryAgain.click();
+    await page.fixture.whenStable();
+
+    expect(screen.getByText("This room isn't on the server.")).toBeVisible();
+    expect(screen.getByTestId('server-admin-room-members-page')).toHaveFocus();
   });
 
   it.each(['room', 'answer'])(

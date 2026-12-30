@@ -41,6 +41,7 @@ import {
 } from '../server-admin-navigation';
 import { ReportsStore } from '../reports/reports-store';
 import type { DeleteRoomChoice } from './delete-room-dialog.component';
+import { RoomMembersStore } from './room-members-store';
 import { RoomPage } from './room.page';
 import { RoomsStore } from './rooms-store';
 
@@ -125,6 +126,7 @@ async function openRoom(
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
       RoomsStore,
+      RoomMembersStore,
       ReportsStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
