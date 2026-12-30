@@ -892,8 +892,8 @@ page. Trinity asks before each of these changes:
   undone in Trinity. To go on, you type their user ID. What they wrote stays in the rooms.
 
 Your own account has none of these actions here, so you can't lock yourself out. Manage it in
-Trinity's settings. It still has the **Rooms** row. A deactivated account has none of the
-actions either.
+Trinity's settings. It still has the **Rooms** row if you are in any room. A deactivated account
+has neither the actions nor that row.
 
 **Rooms** lists the rooms your server knows, also those you aren't in, with how many members each
 has and whether it is encrypted. To find one, search by its name, its main address, starting with
