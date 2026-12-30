@@ -328,7 +328,6 @@ describe('SignUpCodesComponent', () => {
   describe('the note', () => {
     it.each([
       ['a code is asked for', 'code', LEAD],
-      ['the server does not say', null, LEAD],
       ['sign-up is off', 'off', OFF],
       ['sign-up is open', 'open', OPEN],
     ] as const)('says what codes do when %s', async (_case, mode, text) => {
@@ -339,12 +338,21 @@ describe('SignUpCodesComponent', () => {
       expect(signUpMode).toHaveBeenCalledExactlyOnceWith(ALICE);
     });
 
-    it('shows no error when the server could not be asked', async () => {
+    it('is not there while the server has not said, nor when it does not say', async () => {
+      const { answer, modes } = await openCodes({ listed: [A] });
+      expect(note()).toBeNull();
+
+      await answer(modes[0], null);
+
+      expect(note()).toBeNull();
+    });
+
+    it('is not there, and neither is an error, when the server could not be asked', async () => {
       const { fail, modes } = await openCodes({ listed: [A] });
 
       await fail(modes[0], new ServerAdminError('not-signed-in'));
 
-      expect(note()).toHaveTextContent(LEAD);
+      expect(note()).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
@@ -520,13 +528,16 @@ describe('SignUpCodesComponent', () => {
 
   describe('a code', () => {
     it.each([
-      [A, 'Not used yet, for 1 account · no end'],
+      [A, ['Not used yet, for 1 account · no end']],
       [
         code('code-a', { endsAt: FUTURE }),
-        `Not used yet, for 1 account · until time ${FUTURE}`,
+        [`Not used yet, for 1 account · until time ${FUTURE}`],
       ],
-      [USED_UP, '1 of 1 account created'],
-      [EXPIRED, `Not used yet, for 1 account · ended time ${PAST}`],
+      [USED_UP, ['Used up', '1 of 1 account created']],
+      [
+        EXPIRED,
+        ['Expired', `Not used yet, for 1 account · ended time ${PAST}`],
+      ],
     ])('opens in a dialog, not at an address: %o', async (shown, state) => {
       const { openCode, openItem } = await openCodes({ listed: [shown] });
       const address = location.href;
@@ -537,10 +548,14 @@ describe('SignUpCodesComponent', () => {
         shown.code,
       );
       const opened = screen.getByTestId('server-admin-code-dialog');
-      expect(within(opened).getByText(state)).toBeVisible();
-      expect(opened).toHaveTextContent(
+      const paragraphs = within(opened)
+        .getAllByRole('paragraph')
+        .map((paragraph) => paragraph.textContent!.trim());
+      expect(paragraphs).toEqual([
+        shown.code,
+        ...state,
         'To sign up, the person chooses one.example as their server and enters the code when asked for a registration token.',
-      );
+      ]);
       expect(openItem).not.toHaveBeenCalled();
       expect(location.href).toBe(address);
     });
@@ -553,9 +568,9 @@ describe('SignUpCodesComponent', () => {
 
       await openCode('code-a');
 
-      expect(screen.getByTestId('server-admin-code-dialog')).toHaveTextContent(
-        `ended time ${FUTURE}`,
-      );
+      const opened = screen.getByTestId('server-admin-code-dialog');
+      expect(within(opened).getByText('Expired')).toBeVisible();
+      expect(opened).toHaveTextContent(`ended time ${FUTURE}`);
     });
 
     it.each([
@@ -743,6 +758,9 @@ describe('SignUpCodesComponent', () => {
       await section.answer(section.modes[0], 'off');
 
       expect(listed()).toEqual(['code-b']);
+      expect(note()).toBeNull();
+
+      await section.answer(section.modes[1], 'code');
       expect(note()).toHaveTextContent(
         LEAD.replace('one.example', 'two.example'),
       );

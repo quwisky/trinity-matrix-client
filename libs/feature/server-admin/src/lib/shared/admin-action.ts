@@ -30,7 +30,8 @@ interface AdminRun<T, R> {
   readonly operation: string;
   /**
    * Who or what it is done to, such as a user's ID or a room's name. Only for the text shown
-   * once the page was left; never for a diagnostic. Null when unknown.
+   * once the page was left; never for a diagnostic. Null when unknown. With a `change`,
+   * `tellOthers` publishes it as the item's ID, so a run whose subject is no item must have none.
    */
   readonly subject: string | null;
   /** Null or false declines. Give a dialog `left$` as its `closeWhen`. */

@@ -17,7 +17,7 @@ import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { isUnsupported } from '../shared/server-admin-failure';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { SignUpCodeActions } from './sign-up-code-actions';
-import { codeUsage } from './sign-up-code-text';
+import { codeUsage, endedStateText } from './sign-up-code-text';
 import { SignUpCodesStore, type ListedCode } from './sign-up-codes-store';
 
 /** The codes people can sign up with on the acting account's server. */
@@ -50,11 +50,10 @@ export class SignUpCodesComponent {
   protected readonly server = computed(() =>
     serverNameOfUserId(this.nav.accountId() ?? ''),
   );
-  /** Why codes have no effect on this server; null while they do or may. */
-  protected readonly noEffect = computed(() => {
-    const mode = this.store.mode();
-    return mode === 'code' ? null : mode;
-  });
+  /** What the server asks for at sign-up; null for no note, as long as that isn't known. */
+  protected readonly note = computed(() =>
+    this.isUnsupported() ? null : this.store.mode(),
+  );
 
   constructor() {
     effect(() => {
@@ -72,6 +71,10 @@ export class SignUpCodesComponent {
             },
       );
     });
+  }
+
+  protected endedState(code: ListedCode): string | null {
+    return endedStateText(this.translate(), code);
   }
 
   protected usage(code: ListedCode): string {

@@ -9,6 +9,7 @@ import {
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
+import { TrnBadge } from '@trinity/components/generic-content';
 import {
   TrnDialogActions,
   TrnDialogRef,
@@ -18,7 +19,7 @@ import {
 } from '@trinity/components/overlay';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
-import { codeUsage } from './sign-up-code-text';
+import { codeUsage, endedStateText } from './sign-up-code-text';
 import type { ListedCode } from './sign-up-codes-store';
 
 /** Shows one code to pass on, and closes with 'delete' when it should go. */
@@ -30,6 +31,7 @@ import type { ListedCode } from './sign-up-codes-store';
   imports: [
     NgTemplateOutlet,
     TranslocoDirective,
+    TrnBadge,
     TrnButton,
     TrnDialogActions,
     TrnDialogShellComponent,
@@ -43,6 +45,9 @@ export class SignUpCodeDialogComponent {
   private readonly translate = serverAdminTranslator();
 
   protected readonly isSheet = this.dialogRef.presentation === 'sheet';
+  protected readonly endedState = computed(() =>
+    endedStateText(this.translate(), this.code()),
+  );
   protected readonly usage = computed(() =>
     codeUsage(this.translate(), this.code(), (time) =>
       this.format.dateTime(time),

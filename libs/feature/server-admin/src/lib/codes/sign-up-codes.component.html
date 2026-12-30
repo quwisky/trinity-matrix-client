@@ -1,17 +1,18 @@
 <ng-container *transloco="let t; prefix: 'serverAdmin'">
-  @if (!isUnsupported()) {
-    @let reason = noEffect();
+  @if (note(); as mode) {
     <p
       class="mt-0 mb-4 text-sm wrap-anywhere"
       [class]="
-        reason
-          ? 'rounded-[var(--trinity-radius-xl)] bg-[color:var(--trinity-neutral-fill-surface)] px-3 py-2'
-          : 'text-[color:var(--trinity-text-muted)]'
+        mode === 'code'
+          ? 'text-[color:var(--trinity-text-muted)]'
+          : 'rounded-[var(--trinity-radius-xl)] bg-[color:var(--trinity-neutral-fill-surface)] px-3 py-2'
       "
       data-testid="server-admin-codes-note"
     >
       {{
-        reason ? t('codes.' + reason) : t('codes.lead', { server: server() })
+        mode === 'code'
+          ? t('codes.lead', { server: server() })
+          : t('codes.' + mode)
       }}
     </p>
   }
@@ -55,13 +56,8 @@
                           class="min-w-0 font-mono wrap-anywhere text-[color:var(--trinity-text-bright)]"
                           >{{ code.code }}</span
                         >
-                        @switch (code.state) {
-                          @case ('used-up') {
-                            <span trnBadge>{{ t('codes.usedUp') }}</span>
-                          }
-                          @case ('expired') {
-                            <span trnBadge>{{ t('codes.expired') }}</span>
-                          }
+                        @if (endedState(code); as state) {
+                          <span trnBadge>{{ state }}</span>
                         }
                       </span>
                       <span

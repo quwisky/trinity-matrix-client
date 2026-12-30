@@ -7,12 +7,19 @@
   data-testid="server-admin-code-dialog"
 >
   <div class="flex flex-col gap-4">
-    <p
-      class="m-0 py-4 text-center font-mono text-lg wrap-anywhere text-[color:var(--trinity-text-bright)] select-text"
-      data-testid="server-admin-code-value"
-    >
-      {{ code().code }}
-    </p>
+    <div class="flex flex-col items-center gap-2 py-4 text-center">
+      <p
+        class="m-0 font-mono text-lg wrap-anywhere text-[color:var(--trinity-text-bright)] select-text"
+        data-testid="server-admin-code-value"
+      >
+        {{ code().code }}
+      </p>
+      @if (endedState(); as state) {
+        <p class="m-0">
+          <span trnBadge>{{ state }}</span>
+        </p>
+      }
+    </div>
     <p class="m-0 text-sm wrap-anywhere">{{ usage() }}</p>
     <p class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]">
       {{ t('howTo', { server: server() }) }}

@@ -1,6 +1,17 @@
 import type { MatrixRequestFailureTranslate } from '@trinity/util/matrix';
 import type { ListedCode } from './sign-up-codes-store';
 
+/** Why a code no longer works; null while it does. */
+export function endedStateText(
+  text: MatrixRequestFailureTranslate,
+  { state }: ListedCode,
+): string | null {
+  if (state === 'usable') return null;
+  return text(
+    `serverAdmin.codes.${state === 'expired' ? 'expired' : 'usedUp'}`,
+  );
+}
+
 /** How many accounts were created with a code, and until when it works unless it is used up. */
 export function codeUsage(
   text: MatrixRequestFailureTranslate,
