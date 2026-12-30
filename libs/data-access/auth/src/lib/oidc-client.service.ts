@@ -32,7 +32,7 @@ import { checkIssuer, checkSavedEndpoints } from './oidc-issuer-check';
 import { OidcRevocation } from './oidc-revocation';
 import { requestDeadline, signInDeadline } from './request-deadline';
 
-/** Stable https identifier for the app (dynamic-registration `client_uri`). */
+/** The app's own https page: the `client_uri` where the redirect is not an https page. */
 const CLIENT_URI = 'https://trinity.trinityproject.dev';
 /**
  * Preferences key prefix for the dynamic-registration client id, cached per homeserver
@@ -43,7 +43,7 @@ const CLIENT_URI = 'https://trinity.trinityproject.dev';
  * that {@link OidcClientService.forgetClientId} recovers from). Bump on any change to
  * the registered metadata to force a clean re-registration.
  */
-const CLIENT_ID_KEY_PREFIX = 'oidc.clientId.v4:';
+const CLIENT_ID_KEY_PREFIX = 'oidc.clientId.v5:';
 /**
  * Preferences key prefix for the QR sign-in client id, cached per homeserver and issuer
  * apart from the PKCE client. Versioned like {@link CLIENT_ID_KEY_PREFIX}.
@@ -455,7 +455,7 @@ export class OidcClientService {
     // application_type, client_uri) need a bump of the key prefix when they change.
     const request: OAuthRegistrationRequest = {
       client_name: this.handoff.deviceDisplayName(),
-      client_uri: CLIENT_URI,
+      client_uri: clientUriFor(applicationType, redirectUris[0]),
       application_type: applicationType,
       redirect_uris: redirectUris as OAuthRegistrationRequest['redirect_uris'],
     };
@@ -521,6 +521,21 @@ export class OidcClientService {
       ? requestedAt + token.expires_in * 1000
       : undefined;
   }
+}
+
+/**
+ * MSC2966 requires a web client's redirect to be on the `client_uri` host or a subdomain,
+ * so a hosted copy registers its own origin. `client_uri` must be https, which rules that
+ * out for a copy served over plain http (localhost).
+ */
+function clientUriFor(
+  applicationType: OidcApplicationType,
+  redirectUri: string,
+): string {
+  const { protocol, origin } = new URL(redirectUri);
+  return applicationType === 'web' && protocol === 'https:'
+    ? origin
+    : CLIENT_URI;
 }
 
 /**
