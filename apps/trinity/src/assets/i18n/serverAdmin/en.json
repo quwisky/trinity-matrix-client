@@ -84,7 +84,8 @@
   "suspension": {
     "label": "Suspended",
     "hint": "Can read messages but not send any",
-    "failed": "Couldn't change the suspension."
+    "failed": "Couldn't change the suspension.",
+    "uncertain": "It isn't certain whether the suspension was changed, because your server didn't answer clearly."
   },
   "list": {
     "loadMore": "Load more",
@@ -124,11 +125,10 @@
     "roomsNotListed": "Your server doesn't list reports about rooms."
   },
   "report": {
-    "said": "{reporter} said “{reason}”",
-    "gaveNoReason": "{reporter} gave no reason",
     "content": {
       "media": "Photo or file: {name}",
       "formatted": "How most apps show it",
+      "outer": "How apps that don't support edits show it",
       "laterEdit": "If this message was edited, the change isn't shown here.",
       "encrypted": "This message is encrypted. It can only be read from inside the room.",
       "gone": "This message is no longer on the server.",
@@ -146,6 +146,7 @@
       "confirm": "Dismiss"
     },
     "dismissFailed": "Couldn't dismiss the report.",
+    "dismissUncertain": "It isn't certain whether the report was dismissed, because your server didn't answer clearly.",
     "gone": "This report is no longer available.",
     "busy": "Working…",
     "loading": "Loading report…",
@@ -172,11 +173,13 @@
     "locked": "Locked",
     "lockedHint": "Can't use the account at all",
     "lockFailed": "Couldn't change the lock.",
+    "lockUncertain": "It isn't certain whether the lock was changed, because your server didn't answer clearly.",
     "devices": "Devices",
     "noDevices": "No devices",
     "devicesFailed": "Couldn't load the devices.",
     "signOutAll": "Sign out all devices",
     "signOutFailed": "Couldn't sign them out.",
+    "signOutUncertain": "It isn't certain whether they were signed out, because your server didn't answer clearly.",
     "account": "Account",
     "resetPassword": "Reset password",
     "reset": {
@@ -187,11 +190,14 @@
     },
     "resetDone": "The password was reset.",
     "resetFailed": "Couldn't reset the password.",
+    "resetUncertain": "It isn't certain whether the password was reset, because your server didn't answer clearly.",
     "passwordRefused": "Your server refused that password. Try a longer one.",
+    "passwordsOff": "This server doesn't let you set passwords here.",
     "deactivateAccount": "Deactivate account",
     "userId": "User ID",
     "deactivateMismatch": "That didn't match. Nothing was changed.",
     "deactivateFailed": "Couldn't deactivate the account.",
+    "deactivateUncertain": "It isn't certain whether the account was deactivated, because your server didn't answer clearly.",
     "busy": "Working…",
     "loading": "Loading user…",
     "loadFailed": "Couldn't load the user.",
@@ -235,6 +241,7 @@
     "blocked": "Blocked",
     "blockedHint": "Nobody on {server} can join",
     "blockFailed": "Couldn't change the block.",
+    "blockUncertain": "It isn't certain whether the block was changed, because your server didn't answer clearly.",
     "delete": {
       "room": "Delete room",
       "block": "Block it from being joined again",
@@ -250,9 +257,9 @@
       "running": "Deleting…",
       "done": "Room deleted",
       "notRemoved": "{count, plural, one {# member} other {# members}} could not be removed.",
-      "blockInDoubt": "A deletion of this room was already running, so your choice to block it from being joined again may not have been applied.",
+      "blockInDoubt": "A deletion of this room was already running, so your choice about blocking it may not have been applied.",
       "failed": "Couldn't delete the room.",
-      "unknown": "The server is no longer reporting on this deletion.",
+      "unknown": "The server is no longer reporting on this deletion. Open this room again later to see whether it is gone.",
       "uncertain": "It isn't certain whether the deletion started, because your server didn't answer clearly. Open this room again in a few minutes to check."
     },
     "busy": "Working…",

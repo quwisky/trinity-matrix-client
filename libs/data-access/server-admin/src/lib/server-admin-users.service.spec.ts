@@ -5,7 +5,7 @@ import { MockProvider } from 'ng-mocks';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ServerAdminAccessService } from './server-admin-access.service';
-import { ServerAdminError } from './server-admin-error';
+import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 import { ServerAdminUsersService } from './server-admin-users.service';
 
@@ -225,10 +225,20 @@ describe('ServerAdminUsersService', () => {
     const missing = new ServerAdminError('not-found');
     get.mockReturnValue(throwError(() => missing));
 
-    await expect(firstValueFrom(users.setLocked(ME, DEALS, true))).rejects.toBe(
-      missing,
-    );
+    await expect(
+      firstValueFrom(users.setLocked(ME, DEALS, true)),
+    ).rejects.toEqual(new ChangeNotSentError(missing));
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('does not say that a lock was never sent when its own answer is lost', async () => {
+    const { users, send } = setup(RAW_USER);
+    const lost = new TypeError('Failed to fetch');
+    send.mockReturnValue(throwError(() => lost));
+
+    await expect(firstValueFrom(users.setLocked(ME, DEALS, true))).rejects.toBe(
+      lost,
+    );
   });
 
   it.each([

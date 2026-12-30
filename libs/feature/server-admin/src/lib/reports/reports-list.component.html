@@ -45,10 +45,12 @@
                         }}</span>
                       }
                     </span>
-                    <span
-                      class="shrink-0 text-xs text-[color:var(--trinity-text-muted)]"
-                      >{{ age(row) }}</span
-                    >
+                    @if (age(row); as text) {
+                      <span
+                        class="shrink-0 text-xs text-[color:var(--trinity-text-muted)]"
+                        >{{ text }}</span
+                      >
+                    }
                   </span>
                   <span class="wrap-anywhere">{{
                     row.reason

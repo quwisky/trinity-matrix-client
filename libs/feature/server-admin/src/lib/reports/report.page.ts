@@ -24,6 +24,7 @@ import { catchError, of, tap, throwError } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AdminAction } from '../shared/admin-action';
 import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
+import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { isNotFound } from '../shared/server-admin-failure';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { SuspendAction } from '../shared/suspend-action';
@@ -39,6 +40,7 @@ import { ReportsStore } from './reports-store';
   imports: [
     AdminSwitchRowComponent,
     EmptyStateComponent,
+    KeepListFocusDirective,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
@@ -72,6 +74,11 @@ export class ReportPage {
       this.translate()('serverAdmin.reports.unknownSender')
     );
   });
+  /** Whatever may take a control away together with the focus on it. */
+  protected readonly focusable = {
+    items: computed(() => [this.state.view(), this.state.user()]),
+    loading: this.action.busy,
+  };
   /** Null for no switch: the acting account, a deactivated one, or a server that doesn't say. */
   protected readonly suspended = computed(() => {
     const user = this.state.user();
@@ -168,11 +175,14 @@ export class ReportPage {
           }),
         ),
       done: () => this.nav.up(),
+      reload: () => this.state.recheck(),
       fallback: text('serverAdmin.report.dismissFailed'),
+      uncertain: text('serverAdmin.report.dismissUncertain'),
     });
   }
 
-  protected time(report: ShownReport): string {
-    return this.format.dateTime(report.receivedAt);
+  protected whereAndWhen({ message, receivedAt }: ShownReport): string {
+    const time = receivedAt === null ? null : this.format.dateTime(receivedAt);
+    return [message?.room, time].filter(Boolean).join(' · ');
   }
 }

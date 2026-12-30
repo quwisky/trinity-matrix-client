@@ -5,11 +5,22 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TrnToastService } from '@trinity/components/overlay';
+import { ChangeNotSentError } from '@trinity/data-access/server-admin';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { HTTPError, MatrixError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminAction } from './admin-action';
+import { LeftChanges, type AcceptedChange } from './left-changes';
+
+/** The server's own no, whose text may hold IDs. */
+const refusal = (errcode = 'M_UNKNOWN', status = 400) =>
+  new MatrixError({ errcode, error: 'no to @deals:one.example' }, status);
+const rateLimit = () => refusal('M_LIMIT_EXCEEDED', 429);
+const TOO_MANY = 'Too many requests. Try again shortly.';
+const UNCERTAIN = "It isn't certain whether that was done.";
+const ME = '@me:one.example';
 
 /** An action whose question and request are answered by hand. */
 function setup() {
@@ -24,7 +35,7 @@ function setup() {
     [],
     TestBed.inject(EnvironmentInjector),
   );
-  const address = signal('12');
+  const address = signal({ accountId: ME, id: 12 });
   const action = injector.runInContext(() => new AdminAction(address));
   TestBed.tick();
   const asked = vi.fn();
@@ -35,9 +46,17 @@ function setup() {
     (_result: unknown): Observable<unknown> | void => undefined,
   );
   const afterLeaving = vi.fn((_result: unknown): string | null => null);
+  const change = vi.fn((result: unknown): AcceptedChange => ({
+    user: { displayName: String(result) },
+  }));
+  const reload = vi.fn((_change: AcceptedChange | null): Observable<unknown> =>
+    of(null),
+  );
+  const leftChange = vi.fn();
+  TestBed.inject(LeftChanges).made$.subscribe(leftChange);
   const withdrawn = vi.fn();
   const move = () => {
-    address.set('13');
+    address.set({ accountId: ME, id: 13 });
     TestBed.tick();
   };
   const run = (
@@ -56,7 +75,10 @@ function setup() {
       request,
       done,
       afterLeaving,
+      change,
+      reload,
       fallback: "Couldn't do that.",
+      uncertain: UNCERTAIN,
       reason,
     });
   return {
@@ -72,6 +94,9 @@ function setup() {
     request,
     done,
     afterLeaving,
+    change,
+    reload,
+    leftChange,
     run,
   };
 }
@@ -80,7 +105,16 @@ describe('AdminAction', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('asks, sends the answer, and is done once the request completes', () => {
-    const { action, answer$, response$, request, done, run } = setup();
+    const {
+      action,
+      answer$,
+      response$,
+      request,
+      done,
+      reload,
+      leftChange,
+      run,
+    } = setup();
 
     run();
     expect(action.busy()).toBe(true);
@@ -93,6 +127,10 @@ describe('AdminAction', () => {
     response$.next('answer');
     response$.complete();
     expect(done).toHaveBeenCalledExactlyOnceWith('answer');
+    expect(reload).toHaveBeenCalledExactlyOnceWith({
+      user: { displayName: 'answer' },
+    });
+    expect(leftChange).not.toHaveBeenCalled();
     expect(action.busy()).toBe(false);
     expect(action.error()).toBeNull();
   });
@@ -137,11 +175,11 @@ describe('AdminAction', () => {
   it('says why it failed, in the words of the action when it has some', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { action, showToast, answer$, response$, done, run } = setup();
-    const refusal = new Error('https://one.example/@deals');
+    const refused = refusal();
 
-    run((error) => (error === refusal ? 'The server refused.' : null));
+    run((error) => (error === refused ? 'The server refused.' : null));
     answer$.next('yes');
-    response$.error(refusal);
+    response$.error(refused);
 
     expect(action.error()).toBe('The server refused.');
     expect(showToast).not.toHaveBeenCalled();
@@ -149,7 +187,12 @@ describe('AdminAction', () => {
     expect(done).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       '[trinity] Matrix request failed',
-      { operation: 'do something', kind: 'unexpected', errorName: 'Error' },
+      {
+        operation: 'do something',
+        kind: 'http',
+        httpStatus: 400,
+        errcode: 'M_UNKNOWN',
+      },
     );
 
     run();
@@ -162,15 +205,133 @@ describe('AdminAction', () => {
 
     run(() => null, '@deals:one.example');
     answer$.next('yes');
-    response$.error(Object.assign(new Error('x'), { name: 'TimeoutError' }));
+    response$.error(rateLimit());
 
-    expect(action.error()).toBe('The request timed out. Try again.');
+    expect(action.error()).toBe(TOO_MANY);
+  });
+
+  describe('without an answer of the server itself', () => {
+    const LOST: [string, unknown][] = [
+      ['a lost connection', new TypeError('Failed to fetch')],
+      ['a timeout', Object.assign(new Error('x'), { name: 'TimeoutError' })],
+      ['a failing server', refusal('M_UNKNOWN', 502)],
+      ["a proxy's page", new HTTPError('x', 403)],
+    ];
+
+    it.each(LOST)(
+      'says that it is uncertain after %s, and is busy until the page read again',
+      (_case, error) => {
+        const warn = vi
+          .spyOn(console, 'warn')
+          .mockImplementation(() => undefined);
+        const { action, answer$, response$, reload, done, run } = setup();
+        const reread$ = new Subject<unknown>();
+        reload.mockReturnValue(reread$);
+
+        run(() => 'The server refused.');
+        answer$.next('yes');
+        response$.error(error);
+        expect(action.error()).toBe(UNCERTAIN);
+        expect(action.busy()).toBe(true);
+        expect(warn).toHaveBeenCalledOnce();
+
+        reread$.complete();
+        expect(action.busy()).toBe(false);
+        expect(action.error()).toBe(UNCERTAIN);
+        expect(reload).toHaveBeenCalledExactlyOnceWith(null);
+        expect(done).not.toHaveBeenCalled();
+      },
+    );
+
+    it('says so in a toast once the page was left, and reads nothing for it', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const context = setup();
+      context.run(undefined, '@deals:one.example');
+      context.answer$.next('yes');
+
+      context.move();
+      context.response$.error(LOST[0][1]);
+
+      expect(context.showToast).toHaveBeenCalledExactlyOnceWith(
+        `About @deals:one.example: ${UNCERTAIN}`,
+        { variant: 'danger', duration: 0 },
+      );
+      expect(context.reload).not.toHaveBeenCalled();
+      expect(context.leftChange).toHaveBeenCalledExactlyOnceWith({
+        accountId: ME,
+        id: '@deals:one.example',
+        change: null,
+      });
+    });
+
+    it('tells no other page when it changes nothing about its subject', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { action, move, response$, reload, leftChange } = setup();
+      action.run({
+        operation: 'do something',
+        subject: '@deals:one.example',
+        confirm$: () => of(true),
+        request: () => response$,
+        reload,
+        fallback: "Couldn't do that.",
+        uncertain: UNCERTAIN,
+      });
+
+      move();
+      response$.error(LOST[0][1]);
+
+      expect(leftChange).not.toHaveBeenCalled();
+    });
+
+    it('is a plain failure when the change was never sent', () => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const { action, answer$, response$, reload, run } = setup();
+      run();
+      answer$.next('yes');
+
+      response$.error(new ChangeNotSentError(refusal('M_UNKNOWN', 502)));
+
+      expect(action.error()).toBe('The homeserver is unavailable. Try again.');
+      expect(reload).not.toHaveBeenCalled();
+      expect(warn.mock.calls[0][1]).toMatchObject({ httpStatus: 502 });
+    });
+
+    it('says what is uncertain of an action without anything to read again', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { action, response$ } = setup();
+      action.run({
+        operation: 'do something',
+        subject: null,
+        confirm$: () => of(true),
+        request: () => response$,
+        fallback: "Couldn't do that.",
+        uncertain: UNCERTAIN,
+      });
+
+      response$.error(LOST[0][1]);
+
+      expect(action.error()).toBe(UNCERTAIN);
+      expect(action.busy()).toBe(false);
+    });
+
+    it('reads nothing again after a refusal', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { answer$, response$, reload, run } = setup();
+      run();
+      answer$.next('yes');
+
+      response$.error(refusal());
+
+      expect(reload).not.toHaveBeenCalled();
+    });
   });
 
   it('stays busy while the page reloads what it shows', () => {
-    const { action, answer$, response$, done, run } = setup();
+    const { action, answer$, response$, reload, run } = setup();
     const reload$ = new Subject<unknown>();
-    done.mockReturnValue(reload$);
+    reload.mockReturnValue(reload$);
 
     run();
     answer$.next('yes');
@@ -208,6 +369,23 @@ describe('AdminAction', () => {
 
       expect(context.done).not.toHaveBeenCalled();
       expect(context.showToast).not.toHaveBeenCalled();
+      expect(context.reload).not.toHaveBeenCalled();
+    });
+
+    it('tells the page that shows the same by then what was accepted', () => {
+      const context = setup();
+      context.run(undefined, '@deals:one.example');
+      context.answer$.next('yes');
+
+      leave(context);
+      context.response$.next('Bob');
+      context.response$.complete();
+
+      expect(context.leftChange).toHaveBeenCalledExactlyOnceWith({
+        accountId: ME,
+        id: '@deals:one.example',
+        change: { user: { displayName: 'Bob' } },
+      });
     });
 
     it('says what the action has to say of the answer', () => {
@@ -236,12 +414,10 @@ describe('AdminAction', () => {
       context.answer$.next('yes');
 
       leave(context);
-      context.response$.error(
-        Object.assign(new Error('x'), { name: 'TimeoutError' }),
-      );
+      context.response$.error(rateLimit());
 
       expect(context.showToast).toHaveBeenCalledExactlyOnceWith(
-        "Couldn't do that. The request timed out. Try again.",
+        `Couldn't do that. ${TOO_MANY}`,
         { variant: 'danger', duration: 0 },
       );
       expect(warn).toHaveBeenCalledOnce();
@@ -254,7 +430,7 @@ describe('AdminAction', () => {
       context.answer$.next('yes');
 
       leave(context);
-      context.response$.error(new Error('x'));
+      context.response$.error(refusal());
 
       expect(context.showToast.mock.calls[0][0]).toBe(
         "Couldn't do that. The server refused.",
@@ -268,7 +444,7 @@ describe('AdminAction', () => {
       context.answer$.next('yes');
 
       leave(context);
-      context.response$.error(new Error('x'));
+      context.response$.error(refusal());
 
       expect(context.showToast.mock.calls[0][0]).toBe("Couldn't do that.");
     });
@@ -282,7 +458,7 @@ describe('AdminAction', () => {
       context.answer$.next('yes');
 
       leave(context);
-      context.response$.error(new Error('x'));
+      context.response$.error(refusal());
 
       expect(context.showToast.mock.calls[0][0]).toBe(
         "About @deals:one.example: Couldn't do that. The server refused.",
@@ -294,7 +470,7 @@ describe('AdminAction', () => {
     it('stops reloading what the page showed', () => {
       const context = setup();
       const reload$ = new Subject<unknown>();
-      context.done.mockReturnValue(reload$);
+      context.reload.mockReturnValue(reload$);
       context.run();
       context.answer$.next('yes');
       context.response$.complete();
@@ -310,7 +486,7 @@ describe('AdminAction', () => {
     const { address, answer$, request, run } = setup();
     run();
 
-    address.set('13');
+    address.set({ accountId: ME, id: 13 });
     answer$.next('yes');
 
     expect(request).not.toHaveBeenCalled();
@@ -326,7 +502,7 @@ describe('AdminAction', () => {
     expect(action.busy()).toBe(false);
     run();
     expect(asked).toHaveBeenCalledTimes(2);
-    response$.error(new Error('x'));
+    response$.error(refusal());
 
     expect(action.error()).toBeNull();
     expect(action.busy()).toBe(true);
@@ -337,7 +513,7 @@ describe('AdminAction', () => {
     const { action, answer$, response$, move, run } = setup();
     run();
     answer$.next('yes');
-    response$.error(new Error('x'));
+    response$.error(refusal());
     expect(action.error()).toBe("Couldn't do that.");
 
     move();

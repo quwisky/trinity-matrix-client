@@ -14,6 +14,7 @@ import {
   switchMap,
   take,
   throwError,
+  timeout,
 } from 'rxjs';
 import {
   PAGE_SIZE,
@@ -21,6 +22,7 @@ import {
   type AdminPage,
   type RawNextPage,
 } from './admin-page.model';
+import { READ_TIMEOUT_MS } from './admin-request';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 import { visibleName } from './visible-name';
@@ -166,7 +168,8 @@ export class ServerAdminRoomsService {
 
   /**
    * Remove the server's members and purge its copy. Answers the deletion's ID; the server
-   * carries on by itself, see {@link followDeletion}.
+   * carries on by itself, see {@link followDeletion}. As it only schedules the deletion, this
+   * gives up after a time, unlike other writes; the server may be deleting all the same.
    */
   startDeletion(
     accountId: string,
@@ -188,6 +191,7 @@ export class ServerAdminRoomsService {
           }
           return delete_id;
         }),
+        timeout(READ_TIMEOUT_MS),
       );
   }
 

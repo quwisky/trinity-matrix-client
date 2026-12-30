@@ -10,7 +10,7 @@ import { render, screen } from '@trinity/testing';
 import { encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { of, throwError, type Observable } from 'rxjs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { RoomDetailsPage } from './room-details.page';
 
@@ -30,7 +30,8 @@ const ROOM: AdminRoom = {
 
 async function openDetails(answer: Observable<AdminRoom>) {
   const itemTitle = signal<string | null>(null);
-  await render(RoomDetailsPage, {
+  const room = vi.fn(() => answer);
+  const { fixture } = await render(RoomDetailsPage, {
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
       MockProvider(ActivatedRoute, {
@@ -42,10 +43,10 @@ async function openDetails(answer: Observable<AdminRoom>) {
         accountId: signal('@me:one.example'),
         itemTitle,
       }),
-      MockProvider(ServerAdminRoomsService, { room: () => answer }),
+      MockProvider(ServerAdminRoomsService, { room }),
     ],
   });
-  return { itemTitle };
+  return { itemTitle, room, fixture };
 }
 
 /** Each term with its value. */
@@ -58,6 +59,8 @@ const details = () =>
     ]);
 
 describe('RoomDetailsPage', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('lists what the server knows of the room', async () => {
     const { itemTitle } = await openDetails(of(ROOM));
 
@@ -98,5 +101,24 @@ describe('RoomDetailsPage', () => {
 
     expect(screen.getByText("This room isn't on the server.")).toBeVisible();
     expect(itemTitle()).toBeNull();
+  });
+
+  it('keeps focus on the page when the room is gone after trying again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const page = await openDetails(throwError(() => new Error('x')));
+    const tryAgain = screen.getByRole('button', { name: 'Try again' });
+    tryAgain.focus();
+    expect(tryAgain).toHaveFocus();
+
+    page.room.mockReturnValue(
+      throwError(() => new ServerAdminError('not-found')),
+    );
+    tryAgain.click();
+    await page.fixture.whenStable();
+
+    expect(screen.getByText("This room isn't on the server.")).toBeVisible();
+    expect(
+      screen.getByTestId('server-admin-room-details-status'),
+    ).toHaveFocus();
   });
 });

@@ -11,7 +11,7 @@
     <!-- Always there, because a screen reader announces only a change inside it. -->
     <div
       role="status"
-      [class.mb-4]="progress?.kind === 'running'"
+      [class.mb-4]="progress?.kind === 'running' || deletion.isBlockInDoubt()"
       data-testid="server-admin-room-deletion"
     >
       @if (progress?.kind === 'running') {
@@ -24,10 +24,7 @@
           </p>
         }
       }
-      @if (
-        deletion.isBlockInDoubt() &&
-        (progress?.kind === 'running' || progress?.kind === 'done')
-      ) {
+      @if (deletion.isBlockInDoubt()) {
         <p class="mt-1 mb-0 text-13 text-[color:var(--trinity-text-muted)]">
           {{ t('delete.blockInDoubt') }}
         </p>

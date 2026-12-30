@@ -9,7 +9,7 @@ import {
   type AdminPage,
   type RawNextPage,
 } from './admin-page.model';
-import { formattedText } from './formatted-text';
+import { collapseSpace, formattedText } from './formatted-text';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 import { visibleName } from './visible-name';
@@ -18,8 +18,8 @@ export type ReportKind = 'message' | 'person';
 
 export interface MessageReport {
   readonly id: number;
-  /** In milliseconds. */
-  readonly receivedAt: number;
+  /** In milliseconds; null when the server doesn't say. */
+  readonly receivedAt: number | null;
   readonly roomId: string;
   readonly eventId: string;
   readonly roomName: string | null;
@@ -31,8 +31,8 @@ export interface MessageReport {
 
 export interface PersonReport {
   readonly id: number;
-  /** In milliseconds. */
-  readonly receivedAt: number;
+  /** In milliseconds; null when the server doesn't say. */
+  readonly receivedAt: number | null;
   readonly userId: string;
   readonly reporterId: string;
   readonly reason: string | null;
@@ -47,6 +47,8 @@ export type ReportedContent =
       readonly formatted: string | null;
       /** Whether the reported event is itself an edit; this is then what it changes to. */
       readonly isEdit: boolean;
+      /** What an app that doesn't know edits shows instead of an edit, when that differs. */
+      readonly outer: string | null;
     }
   | {
       readonly kind: 'media';
@@ -55,14 +57,20 @@ export type ReportedContent =
       /** See {@link formattedText}. */
       readonly formatted: string | null;
       readonly isEdit: boolean;
+      readonly outer: string | null;
     }
   | { readonly kind: 'other'; readonly eventType: string }
   | { readonly kind: 'encrypted' }
   | { readonly kind: 'gone' };
 
+type ReportedMessage = Extract<
+  ReportedContent,
+  { readonly kind: 'text' | 'media' }
+>;
+
 interface RawMessageReport {
   readonly id: number;
-  readonly received_ts: number;
+  readonly received_ts?: unknown;
   readonly room_id: string;
   readonly event_id: string;
   readonly name?: string | null;
@@ -75,7 +83,7 @@ interface RawMessageReport {
 
 interface RawPersonReport {
   readonly id: number;
-  readonly received_ts: number;
+  readonly received_ts?: unknown;
   readonly target_user_id: string;
   readonly user_id: string;
   readonly reason?: string | null;
@@ -83,6 +91,8 @@ interface RawPersonReport {
 
 interface RawEvent {
   readonly type: string;
+  /** Only in a state event. */
+  readonly state_key?: string;
   /** Written by the sender, so nothing in it can be relied on. */
   readonly content?: Readonly<Record<string, unknown>> | null;
 }
@@ -91,6 +101,8 @@ const REPORT_PATHS: Record<ReportKind, string> = {
   message: '/v1/event_reports',
   person: '/v1/user_reports',
 };
+
+const EVENT_ID = /^\$\S{1,254}$/;
 
 const MEDIA_TYPES: readonly unknown[] = [
   MsgType.Image,
@@ -139,12 +151,16 @@ export class ServerAdminReportsService {
       );
   }
 
-  /** `joined`: whether the account is in the room, and so can open the message there. */
+  /**
+   * `messageId` is the message to open: the edited one for an edit, which has no place of its own
+   * in a room. `joined`: whether the account is in the room, and so can open the message there.
+   */
   messageReport(
     accountId: string,
     id: number,
   ): Observable<{
     report: MessageReport;
+    messageId: string;
     content: ReportedContent;
     joined: boolean;
   }> {
@@ -157,6 +173,7 @@ export class ServerAdminReportsService {
     ]).pipe(
       map(([raw, joinedRooms]) => ({
         report: toMessageReport(raw),
+        messageId: editedMessageId(raw.event_json) ?? raw.event_id,
         content: toReportedContent(raw.event_json),
         joined: joinedRooms.includes(raw.room_id),
       })),
@@ -199,7 +216,7 @@ function pageQuery(from: string | null) {
 function toMessageReport(raw: RawMessageReport): MessageReport {
   return {
     id: raw.id,
-    receivedAt: raw.received_ts,
+    receivedAt: toTime(raw.received_ts),
     roomId: raw.room_id,
     eventId: raw.event_id,
     roomName: visibleName(raw.name),
@@ -212,7 +229,7 @@ function toMessageReport(raw: RawMessageReport): MessageReport {
 function toPersonReport(raw: RawPersonReport): PersonReport {
   return {
     id: raw.id,
-    receivedAt: raw.received_ts,
+    receivedAt: toTime(raw.received_ts),
     userId: raw.target_user_id,
     reporterId: raw.user_id,
     reason: raw.reason || null,
@@ -226,32 +243,89 @@ function toReportedContent(event?: RawEvent | null): ReportedContent {
   if (event.type === EventType.RoomMessageEncrypted) {
     return { kind: 'encrypted' };
   }
-  if (event.type === EventType.RoomMessage) {
-    const newContent = editedContent(content);
-    const isEdit = newContent !== null;
-    const message = newContent ?? content;
-    const { msgtype, body, filename } = message;
-    const formatted = formattedText(message);
-    if (MEDIA_TYPES.includes(msgtype)) {
-      const name = typeof filename === 'string' ? filename : body;
-      // With a filename, the body is the caption.
-      const caption = typeof body === 'string' && body !== name ? body : null;
-      if (typeof name === 'string') {
-        return { kind: 'media', name, caption, formatted, isEdit };
-      }
-    }
-    const text = typeof body === 'string' ? body : '';
-    if (text === body || formatted !== null) {
-      return { kind: 'text', text, formatted, isEdit };
-    }
-  }
-  return { kind: 'other', eventType: event.type };
+  const message =
+    event.type === EventType.RoomMessage
+      ? (readEdit(event) ?? readMessage(content))
+      : null;
+  return message ?? { kind: 'other', eventType: event.type };
 }
 
-/** What an edit changes its message to, or null when the event isn't an edit. */
-function editedContent(
+/** What an edit changes its message to; null when that can't be read, or this isn't an edit. */
+function readEdit(event: RawEvent): ReportedMessage | null {
+  const edit = asEdit(event);
+  const newContent = edit && newContentOf(edit);
+  const message = newContent && readMessage(newContent);
+  if (!message) return null;
+  const isBlank =
+    message.kind === 'text' && !message.text.trim() && !message.formatted;
+  return isBlank
+    ? null
+    : {
+        ...message,
+        isEdit: true,
+        outer: outerText(event.content ?? {}, message),
+      };
+}
+
+function readMessage(
+  message: Readonly<Record<string, unknown>>,
+): ReportedMessage | null {
+  const { msgtype, body, filename } = message;
+  const formatted = formattedText(message);
+  const notAnEdit = { isEdit: false, outer: null };
+  if (MEDIA_TYPES.includes(msgtype)) {
+    const name = typeof filename === 'string' ? filename : body;
+    // With a filename, the body is the caption.
+    const caption = typeof body === 'string' && body !== name ? body : null;
+    if (typeof name === 'string') {
+      return { kind: 'media', name, caption, formatted, ...notAnEdit };
+    }
+  }
+  const text = typeof body === 'string' ? body : '';
+  return text === body || formatted !== null
+    ? { kind: 'text', text, formatted, ...notAnEdit }
+    : null;
+}
+
+/** The text of an edit's own content, without what `shown` says too, also after the usual `*`. */
+function outerText(
   content: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> | null {
-  const event = new MatrixEvent({ content });
-  return event.isRelation(RelationType.Replace) ? newContentOf(event) : null;
+  shown: ReportedMessage,
+): string | null {
+  const known = new Set(
+    [
+      ...(shown.kind === 'media' ? [shown.name, shown.caption] : [shown.text]),
+      shown.formatted,
+    ].flatMap((text) => {
+      const same = collapseSpace(text ?? '');
+      return [same, `* ${same}`.trim()];
+    }),
+  );
+  const texts = [content['body'], formattedText(content)].filter(
+    (text) =>
+      typeof text === 'string' &&
+      text.trim() !== '' &&
+      !known.has(collapseSpace(text)),
+  );
+  return texts.join('\n') || null;
+}
+
+/** The event when it is an edit, also an encrypted one: its relation is never encrypted. */
+function asEdit({ content, state_key }: RawEvent): MatrixEvent | null {
+  const event = new MatrixEvent({ content: content ?? {}, state_key });
+  return event.isRelation(RelationType.Replace) ? event : null;
+}
+
+function editedMessageId(event?: RawEvent | null): string | null {
+  const id: unknown = event && asEdit(event)?.getRelation()?.event_id;
+  return typeof id === 'string' && EVENT_ID.test(id) ? id : null;
+}
+
+/** Null unless it is a time that can be shown. */
+function toTime(value: unknown): number | null {
+  const isTime =
+    typeof value === 'number' &&
+    value > 0 &&
+    !Number.isNaN(new Date(value).getTime());
+  return isTime ? value : null;
 }

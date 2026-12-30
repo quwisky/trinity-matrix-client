@@ -18,5 +18,12 @@
     </dl>
   </div>
 } @else {
-  <trn-server-admin-room-status />
+  <div
+    class="outline-none"
+    tabindex="-1"
+    [trnKeepListFocus]="focusable"
+    data-testid="server-admin-room-details-status"
+  >
+    <trn-server-admin-room-status />
+  </div>
 }

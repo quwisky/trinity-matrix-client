@@ -23,6 +23,7 @@ import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { DeleteRoomAction } from './delete-room-action';
+import { RoomMembersStore } from './room-members-store';
 import { DeletableRoomState, RoomState } from './room-state';
 import { RoomStatusComponent } from './room-status.component';
 import { roomAccess, roomEncryption, roomLabel } from './room-text';
@@ -87,6 +88,8 @@ export class RoomPage {
   });
 
   constructor() {
+    // Members opened from here are read anew.
+    inject(RoomMembersStore).forget();
     effect(() => {
       const room = this.room();
       this.nav.itemTitle.set(room && roomLabel(room));
@@ -146,11 +149,11 @@ export class RoomPage {
         }),
       // The list of rooms does not show a block, so its row needs no update.
       request: () => this.rooms.setBlocked(accountId, roomId, blocked),
-      done: () => {
-        this.deletion.forgetFailure();
-        return this.state.reload({ blocked });
-      },
+      done: () => this.deletion.blockChanged(),
+      change: () => ({ room: { blocked } }),
+      reload: (change) => this.state.reload(change),
       fallback: text('serverAdmin.room.blockFailed'),
+      uncertain: text('serverAdmin.room.blockUncertain'),
     });
   }
 }

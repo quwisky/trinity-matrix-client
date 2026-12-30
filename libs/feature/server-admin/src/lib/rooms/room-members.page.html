@@ -1,16 +1,22 @@
-<ng-container *transloco="let t; prefix: 'serverAdmin.room'">
-  @if (loaded(); as shown) {
-    <p
-      class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
-      data-testid="server-admin-room-name"
-    >
-      {{ shown.room }}
-    </p>
-  }
-  <div class="outline-none" tabindex="-1" [trnKeepListFocus]="list">
-    @if (list.items().length) {
+<!-- Outside every block: the directive notes focus only before a nested block changes. -->
+<div
+  class="outline-none"
+  tabindex="-1"
+  [trnKeepListFocus]="focusable"
+  data-testid="server-admin-room-members-page"
+>
+  <ng-container *transloco="let t; prefix: 'serverAdmin.room'">
+    @if (store.isLoaded()) {
+      <p
+        class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+        data-testid="server-admin-room-name"
+      >
+        {{ store.roomName() }}
+      </p>
+    }
+    @if (store.userIds().length) {
       <ul class="m-0 list-none p-0">
-        @for (userId of list.items(); track userId) {
+        @for (userId of store.userIds(); track userId) {
           @if (isLocal(userId)) {
             <li class="border-b border-[color:var(--trinity-border-overlay)]">
               <trn-server-admin-list-row
@@ -49,7 +55,7 @@
         }
       </ul>
     }
-    @if (answer() === 'not-found') {
+    @if (store.isNotFound()) {
       <trn-empty-state
         icon="hash"
         role="status"
@@ -58,11 +64,11 @@
       />
     } @else {
       <trn-server-admin-list-status
-        [list]="list"
+        [list]="store.list"
         section="members"
         icon="users"
-        [failure]="failure()"
+        [failure]="store.failure()"
       />
     }
-  </div>
-</ng-container>
+  </ng-container>
+</div>

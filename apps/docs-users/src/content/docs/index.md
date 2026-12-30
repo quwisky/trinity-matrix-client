@@ -848,15 +848,17 @@ then says "This server doesn't offer reports."
 
 Open a report to deal with it:
 
-- **Read the message.** If your account is in the room, **Open message** goes to the message there,
-  and switches to that account if you were using another. If it isn't, the report shows the
-  message's text, or the name of a photo or file with its caption. The server doesn't say whether
-  the message was edited later, so a note under it reminds you: "If this message was edited, the
-  change isn't shown here." A message can carry a second text that most apps show instead; if it
-  differs, you see it too, under **How most apps show it**. An encrypted message can only be read
-  from inside the room, and the report says so. The text of a deleted message may stay visible to
-  admins for some days, and until then **Open message** may lead to a message that is already
-  deleted. After that, the report says the message is no longer on the server.
+- **Read the message.** The report shows the message's text, or the name of a photo or file with its
+  caption. The server doesn't say whether the message was edited later, so a note under it reminds
+  you: "If this message was edited, the change isn't shown here." A message can carry a second text
+  that most apps show instead; if it differs, you see it too, under **How most apps show it**. If the
+  report is about an edit, you see the text after the edit. Apps that don't support edits show a text
+  of their own; if that differs, it is there too, under **How apps that don't support edits show it**.
+  If your account is in the room, **Open message** goes to the message there, and switches to that
+  account if you were using another. An encrypted message can only be read from inside the room, and
+  the report says so if you aren't in it. The text of a deleted message may stay visible to admins
+  for some days, and until then **Open message** may lead to a message that is already deleted.
+  After that, the report says the message is no longer on the server.
 - **Suspend the person.** With **Suspended** on, they can read messages but not send any. Trinity
   asks first, and you can turn it off again. The switch is missing for your own account and for
   people from another server, which the report names. It is also missing when Trinity can't read
@@ -917,8 +919,9 @@ was deleted, the page says "This room isn't on the server."
 Sometimes Trinity can't be sure. If the server didn't answer clearly, the page says "It isn't
 certain whether the deletion started"; open the room again in a few minutes before you try once
 more. "The server is no longer reporting on this deletion" means that it started, but Trinity can't
-say how it ended. If the room was already being deleted, Trinity follows that deletion, and tells you
-that your choice to block the room may not have been applied.
+say how it ended; open the room again later to see whether it is gone. If the room was already being
+deleted, Trinity follows that deletion if it is still running, and tells you that your choice about
+blocking the room may not have been applied.
 
 People aren't told why a room is gone. Some servers don't even tell every app that it is, above all
 one that was closed or offline at the time. Such an app still lists the room, but nothing can be sent

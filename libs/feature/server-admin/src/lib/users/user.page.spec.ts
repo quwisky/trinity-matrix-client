@@ -10,6 +10,7 @@ import {
 import {
   ServerAdminAccessService,
   ServerAdminError,
+  ServerAdminRoomsService,
   ServerAdminUsersService,
   type AdminDevice,
   type AdminUser,
@@ -22,6 +23,7 @@ import { MatrixError, encodeRoomSegment } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import {
   BehaviorSubject,
+  NEVER,
   Subject,
   defer,
   of,
@@ -33,6 +35,7 @@ import {
   ServerAdminNavigation,
   type ItemIdentity,
 } from '../server-admin-navigation';
+import { RoomMembersStore } from '../rooms/room-members-store';
 import type { NewPassword } from './reset-password-dialog.component';
 import { UserPage } from './user.page';
 import { UsersStore } from './users-store';
@@ -65,8 +68,8 @@ const NAMELESS: AdminDevice = {
 };
 
 const failing = (error: unknown): Observable<never> => throwError(() => error);
-const refusal = (errcode: string) =>
-  failing(new MatrixError({ errcode, error: 'no' }, 400));
+const refusal = (errcode: string, status = 400) =>
+  failing(new MatrixError({ errcode, error: 'no' }, status));
 
 async function openUser(
   options: {
@@ -114,6 +117,12 @@ async function openUser(
   }));
   const showToast = vi.fn();
   const accountId = signal(ME);
+  const access = signal(
+    new Map<string, ServerAdminAccess>([
+      [ME, 'admin'],
+      [OTHER_ME, 'admin'],
+    ]),
+  );
   const itemTitle = signal<string | null>(null);
   const itemIdentity = signal<ItemIdentity | null>(null);
   const address = (userId: string) =>
@@ -123,26 +132,24 @@ async function openUser(
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
       UsersStore,
+      RoomMembersStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
         accountId,
         itemTitle,
         itemIdentity,
       }),
-      MockProvider(ServerAdminAccessService, {
-        access: signal(
-          new Map<string, ServerAdminAccess>([
-            [ME, 'admin'],
-            [OTHER_ME, 'admin'],
-          ]),
-        ),
-      }),
+      MockProvider(ServerAdminAccessService, { access }),
       MockProvider(ServerAdminUsersService, {
         users: () =>
           of({ items: [shown, { ...USER, userId: BOB }], next: null }),
         user: loadUser,
         devices: loadDevices,
         ...commands,
+      }),
+      MockProvider(ServerAdminRoomsService, {
+        members: () => of([DEALS, BOB]),
+        room: () => NEVER,
       }),
       MockProvider(TrnAlertService, { confirm$, prompt$ }),
       MockProvider(TrnSurfaceService, { open: openDialog as never }),
@@ -164,6 +171,7 @@ async function openUser(
     openDialog,
     closeDialog,
     showToast,
+    access,
     accountId,
     itemTitle,
     itemIdentity,
@@ -191,6 +199,8 @@ const deactivateRow = () =>
   screen.getByRole('button', { name: 'Deactivate account' });
 const NOT_REFRESHED =
   "The change was made, but this page couldn't be refreshed.";
+const uncertain = (change: string) =>
+  `It isn't certain whether ${change}, because your server didn't answer clearly.`;
 const alertText = () => screen.getByRole('alert').textContent?.trim();
 
 /** Use every action of the page; the messages of the questions they ask. */
@@ -450,6 +460,24 @@ describe('UserPage', () => {
       expect(page.loadDevices).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      ['it', () => devices()[0], ['NAMELESS']],
+      ['any', () => signOutAll()!, []],
+    ])(
+      'does not list %s once signed out when the page cannot be refreshed',
+      async (_case, control, left) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openUser();
+        page.loadUser.mockReturnValue(failing(new Error('x')));
+
+        await page.choose(control());
+
+        expect(alertText()).toBe(NOT_REFRESHED);
+        expect(devices()).toHaveLength(left.length);
+        for (const id of left) expect(screen.getByText(id)).toBeVisible();
+      },
+    );
+
     it('is signed out with all the others', async () => {
       const page = await openUser();
 
@@ -487,6 +515,22 @@ describe('UserPage', () => {
       const page = await openUser({ devices: [PHONE] });
       page.loadDevices.mockReturnValue(of([]));
       await focusAndChoose(page, devices()[0]);
+    });
+
+    it('when somebody else deactivated the user before a suspension', async () => {
+      const page = await openUser();
+      page.loadUser.mockReturnValue(of({ ...page.shown, deactivated: true }));
+      await focusAndChoose(page, suspended());
+    });
+
+    it('when another try finds no such user', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser({ answer: failing(new Error('x')) });
+      page.loadUser.mockReturnValue(failing(new ServerAdminError('not-found')));
+      await focusAndChoose(
+        page,
+        screen.getByRole('button', { name: 'Try again' }),
+      );
     });
 
     it('when the user is deactivated', async () => {
@@ -529,6 +573,49 @@ describe('UserPage', () => {
         'The password was reset.',
         { variant: 'success' },
       );
+    });
+
+    it.each([
+      ['no device after signing them out', true, 0],
+      ['the devices it left signed in', false, 2],
+    ])(
+      'lists %s when the page cannot be refreshed',
+      async (_case, signOutDevices, count) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openUser();
+        page.loadUser.mockReturnValue(failing(new Error('x')));
+
+        await page.choose(resetRow());
+        page.password$.next({ newPassword: 'hunter2', signOutDevices });
+        await page.settle();
+
+        expect(alertText()).toBe(NOT_REFRESHED);
+        expect(devices()).toHaveLength(count);
+      },
+    );
+
+    it.each<[string, ServerAdminAccess, string]>([
+      [
+        'an account that is still an admin',
+        'admin',
+        "This server doesn't let you set passwords here.",
+      ],
+      [
+        'one that no longer is',
+        'not-admin',
+        'You do not have permission to do that.',
+      ],
+    ])('says what a 403 means for %s', async (_case, access, text) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      page.resetPassword.mockReturnValue(refusal('M_FORBIDDEN', 403));
+      page.access.set(new Map([[ME, access]]));
+
+      await page.choose(resetRow());
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+      await page.settle();
+
+      expect(alertText()).toBe(text);
     });
 
     it('sends nothing when the dialog is dismissed', async () => {
@@ -659,6 +746,151 @@ describe('UserPage', () => {
     });
   });
 
+  describe('after an answer that got lost', () => {
+    it.each([
+      ['the suspension was changed', suspended, 'setSuspended'],
+      ['the lock was changed', locked, 'setLocked'],
+      ['they were signed out', () => signOutAll()!, 'signOutDevices'],
+      ['the account was deactivated', deactivateRow, 'deactivate'],
+      ['the password was reset', resetRow, 'resetPassword'],
+    ] as const)(
+      'is uncertain whether %s, and shows what the server says by then',
+      async (change, control, command) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openUser();
+        page[command].mockReturnValue(failing(new TypeError('x')));
+        page.loadUser.mockReturnValue(
+          of({ ...page.shown, displayName: 'Read again' }),
+        );
+
+        await page.choose(control());
+        page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+        await page.settle();
+
+        expect(alertText()).toBe(uncertain(change));
+        expect(page.itemTitle()).toBe('Read again');
+        expect(page.showToast).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps the page as it was when that fails too', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      page.setLocked.mockReturnValue(failing(new TypeError('x')));
+      page.loadUser.mockReturnValue(failing(new TypeError('x')));
+
+      await page.choose(locked());
+
+      expect(alertText()).toBe(uncertain('the lock was changed'));
+      expect(locked()).not.toBeChecked();
+      expect(devices()).toHaveLength(2);
+    });
+
+    it('names the change in a toast once the page was left', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      const lock$ = new Subject<void>();
+      page.setLocked.mockReturnValue(lock$);
+      await page.choose(locked());
+
+      await page.moveTo(BOB);
+      lock$.error(new TypeError('x'));
+
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        `About ${DEALS}: ${uncertain('the lock was changed')}`,
+        { variant: 'danger', duration: 0 },
+      );
+    });
+  });
+
+  describe('left during a change and returned to before the answer', () => {
+    const CHANGES = [
+      ['suspension', suspended, 'setSuspended', { suspended: true }],
+      ['lock', locked, 'setLocked', { locked: true }],
+      ['deactivation', deactivateRow, 'deactivate', { deactivated: true }],
+      ['sign-out', () => signOutAll()!, 'signOutDevices', {}],
+      ['reset', resetRow, 'resetPassword', {}],
+    ] as const;
+    type Command = (typeof CHANGES)[number][2];
+
+    const leaveAndReturn = async (
+      control: () => HTMLElement,
+      command: Command,
+    ) => {
+      const page = await openUser();
+      const response$ = new Subject<void>();
+      page[command].mockReturnValueOnce(response$);
+      await page.choose(control());
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+      await page.moveTo(BOB);
+      await page.moveTo(DEALS);
+      return {
+        page,
+        accept: async () => {
+          response$.next();
+          response$.complete();
+          await page.settle();
+        },
+      };
+    };
+
+    it.each(CHANGES)(
+      'shows it as the server says once accepted: %s',
+      async (_case, control, command, change) => {
+        const { page, accept } = await leaveAndReturn(control, command);
+        page.loadUser.mockReturnValue(
+          of({ ...page.shown, ...change, displayName: 'Read again' }),
+        );
+
+        await accept();
+
+        expect(page.itemTitle()).toBe('Read again');
+        expect(screen.queryByRole('alert')).toBeNull();
+      },
+    );
+
+    it.each([
+      ['suspension', suspended, 'setSuspended', ['Suspended'], 2],
+      ['lock', locked, 'setLocked', ['Locked'], 2],
+      ['deactivation', deactivateRow, 'deactivate', ['Deactivated'], 0],
+      ['sign-out', () => signOutAll()!, 'signOutDevices', [], 0],
+      ['reset', resetRow, 'resetPassword', [], 0],
+    ] as const)(
+      'shows it, and that it could not refresh, when the user cannot be read: %s',
+      async (_case, control, command, badges, count) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { page, accept } = await leaveAndReturn(control, command);
+        page.loadUser.mockReturnValue(failing(new Error('x')));
+
+        await accept();
+
+        expect(alertText()).toBe(NOT_REFRESHED);
+        expect(page.badges()).toEqual(badges);
+        expect(devices()).toHaveLength(count);
+      },
+    );
+
+    it('shows it when the user was being read before it was accepted', async () => {
+      const page = await openUser();
+      const lock$ = new Subject<void>();
+      const before$ = new Subject<AdminUser>();
+      page.setLocked.mockReturnValueOnce(lock$);
+      await page.choose(locked());
+      await page.moveTo(BOB);
+      page.loadUser.mockReturnValueOnce(before$);
+      await page.moveTo(DEALS);
+
+      page.loadUser.mockReturnValue(of({ ...page.shown, locked: true }));
+      lock$.next();
+      lock$.complete();
+      before$.next(page.shown);
+      before$.complete();
+      await page.settle();
+
+      expect(locked()).toBeChecked();
+    });
+  });
+
   it('names the person by their ID in every question, whatever they call themselves', async () => {
     const page = await openUser({ user: { displayName: BOB } });
 
@@ -718,6 +950,36 @@ describe('UserPage', () => {
       expect(page.showToast).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['lock', locked, 'setLocked', { locked: true }],
+      ['deactivation', deactivateRow, 'deactivate', { deactivated: true }],
+    ] as const)(
+      'shows what the server says after a lost answer: %s',
+      async (_case, control, command, change) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openUser();
+        page.store.deactivated.set(true);
+        await page.settle();
+        page[command].mockReturnValue(failing(new TypeError('x')));
+        page.loadUser.mockReturnValue(of({ ...page.shown, ...change }));
+
+        await page.choose(control());
+
+        expect(row(page)).toMatchObject(change);
+      },
+    );
+
+    it('stays as it is after a lost answer when the server cannot be asked', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      page.setLocked.mockReturnValue(failing(new TypeError('x')));
+      page.loadUser.mockReturnValue(failing(new TypeError('x')));
+
+      await page.choose(locked());
+
+      expect(row(page)?.locked).toBe(false);
+    });
+
     it('drops a deactivated user while it hides them', async () => {
       const page = await openUser();
 
@@ -731,6 +993,7 @@ describe('UserPage', () => {
       const page = await openUser();
       page.store.deactivated.set(true);
       await page.settle();
+      page.loadUser.mockReturnValue(of({ ...page.shown, deactivated: true }));
 
       await page.choose(deactivateRow());
 
@@ -745,8 +1008,10 @@ describe('UserPage', () => {
       await page.choose(locked());
       await page.moveTo(BOB);
       await page.moveTo(DEALS);
+      page.loadUser.mockReturnValue(of({ ...page.shown, deactivated: true }));
       await page.choose(deactivateRow());
 
+      page.loadUser.mockReturnValue(new Subject());
       lock$.next();
       lock$.complete();
 
@@ -766,6 +1031,44 @@ describe('UserPage', () => {
 
       expect(row(page)?.locked).toBe(false);
     });
+  });
+
+  describe('the members of a room', () => {
+    const openWithMembers = async () => {
+      const page = await openUser();
+      const members = page.fixture.debugElement.injector.get(RoomMembersStore);
+      members.open({ accountId: ME, roomId: '!coins:one.example' });
+      await page.settle();
+      expect(members.userIds()).toEqual([DEALS, BOB]);
+      return { page, members };
+    };
+
+    it('lose a deactivated user, though the user cannot be read again', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { page, members } = await openWithMembers();
+      page.loadUser.mockReturnValue(failing(new Error('x')));
+
+      await page.choose(deactivateRow());
+
+      expect(members.userIds()).toEqual([BOB]);
+    });
+
+    it.each([
+      [true, [BOB]],
+      [false, [DEALS, BOB]],
+    ])(
+      'follow what the server says after a lost answer: deactivated %s',
+      async (deactivated, left) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { page, members } = await openWithMembers();
+        page.deactivate.mockReturnValue(failing(new TypeError('x')));
+        page.loadUser.mockReturnValue(of({ ...page.shown, deactivated }));
+
+        await page.choose(deactivateRow());
+
+        expect(members.userIds()).toEqual(left);
+      },
+    );
   });
 
   describe('moved to another user', () => {
@@ -835,7 +1138,7 @@ describe('UserPage', () => {
     await page.choose(deactivateRow());
 
     page.fixture.destroy();
-    deactivation$.error(new Error('x'));
+    refusal('M_UNKNOWN').subscribe(deactivation$);
 
     expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
       "About @deals:one.example: Couldn't deactivate the account.",

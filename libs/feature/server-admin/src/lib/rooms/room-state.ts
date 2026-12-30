@@ -12,12 +12,20 @@ import {
 import { catchError, forkJoin, of, type Observable } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AddressedItem } from '../shared/addressed-item';
+import type { AcceptedChange } from '../shared/left-changes';
 import { isUnsupported } from '../shared/server-admin-failure';
 
 /** Which room the address names, and the account it is read as. */
 export interface RoomAddress {
   readonly accountId: string;
   readonly roomId: string;
+}
+
+export function isSameRoom(
+  a: RoomAddress | null,
+  b: RoomAddress | null,
+): boolean {
+  return a?.accountId === b?.accountId && a?.roomId === b?.roomId;
 }
 
 /** The room in the address of a page; a new object only for another room or account. */
@@ -34,9 +42,7 @@ export function injectRoomAddress(): Signal<RoomAddress | null> {
         ? null
         : { accountId: acting, roomId };
     },
-    {
-      equal: (a, b) => a?.accountId === b?.accountId && a?.roomId === b?.roomId,
-    },
+    { equal: isSameRoom },
   );
 }
 
@@ -59,8 +65,15 @@ export class RoomState {
         room: this.rooms.room(address.accountId, address.roomId),
         deleteId: this.findDeletion(address),
       }),
-    operation: 'load a server room',
+    name: 'server room',
     fallbackKey: 'serverAdmin.room.loadFailed',
+    changeable: {
+      idOf: ({ roomId }) => roomId,
+      apply: (shown, { room }) => ({
+        ...shown,
+        room: { ...shown.room, ...room },
+      }),
+    },
   });
   readonly loading = this.item.loading;
   readonly view = this.item.view;
@@ -69,12 +82,9 @@ export class RoomState {
     this.item.load();
   }
 
-  /** Read the room again after the server accepted `change`; see {@link AddressedItem.reload}. */
-  reload(change: Partial<AdminRoom>): Observable<unknown> {
-    return this.item.reload('reload a server room', (shown) => ({
-      ...shown,
-      room: { ...shown.room, ...change },
-    }));
+  /** Read the room again after a change; see {@link AddressedItem.reload}. */
+  reload(change: AcceptedChange | null): Observable<unknown> {
+    return this.item.reload(change);
   }
 
   /** Must not fail. */
