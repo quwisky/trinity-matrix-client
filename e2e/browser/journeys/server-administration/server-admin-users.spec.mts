@@ -306,6 +306,7 @@ test.describe('Users', () => {
     await page.getByTestId('server-admin-back').click();
     await expect(heading(page)).toHaveText('Rooms');
     await expect(roomRows(page)).toHaveCount(2);
+    await expect(roomRows(page).filter({ hasText: names[1] })).toBeFocused();
     await page.getByTestId('server-admin-back').click();
     await expect(heading(page)).toHaveText(person.name);
     await expect(roomsRow(page)).toBeFocused();

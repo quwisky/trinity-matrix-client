@@ -7,6 +7,7 @@ import {
   untracked,
 } from '@angular/core';
 import {
+  ServerAdminError,
   ServerAdminRoomsService,
   ServerAdminUsersService,
   type AdminPage,
@@ -33,7 +34,7 @@ import {
 import { AddressedItem } from '../shared/addressed-item';
 import { AdminListRequests } from '../shared/admin-list-requests';
 import { PagedList } from '../shared/paged-list';
-import { isNotFound, isRefusal } from '../shared/server-admin-failure';
+import { isNotFound } from '../shared/server-admin-failure';
 import { isSameUser, type UserAddress } from './user-state';
 
 export interface UserRoom {
@@ -69,7 +70,7 @@ export class UserRoomsStore {
     name: "user's name",
     fallbackKey: 'serverAdmin.user.loadFailed',
   });
-  /** Null until the server answered. */
+  /** Null until the first page is there or has failed: the title follows this, and focus the title. */
   private readonly roomIds = signal<readonly string[] | 'not-found' | null>(
     null,
   );
@@ -86,7 +87,7 @@ export class UserRoomsStore {
     () => this.roomIds() !== null && !this.isNotFound(),
   );
   readonly rooms = computed(() => (this.isNotFound() ? [] : this.list.items()));
-  readonly total = computed(() => this.knownIds().length);
+  readonly total = computed(() => listOf(this.roomIds()).length);
   /** The user's name, or their ID while the name is not known. */
   readonly userName = computed(() => {
     const user = this.user.view();
@@ -130,38 +131,41 @@ export class UserRoomsStore {
     this.list.remove(roomId);
   }
 
-  private knownIds(): readonly string[] {
-    const ids = this.roomIds();
-    return ids === null || ids === 'not-found' ? [] : ids;
-  }
-
   private load(start: string | null): Observable<AdminPage<UserRoom>> {
     const address = this.address();
     return this.requests.load((accountId) => {
       // The acting account can change while the page of a room is open.
       if (address?.accountId !== accountId) return NEVER;
-      if (start !== null) return this.readPage(accountId, Number(start));
+      if (start !== null) {
+        return this.readPage(accountId, listOf(this.roomIds()), Number(start));
+      }
       if (this.user.view().kind === 'failed') this.user.load();
-      return this.readIds(address).pipe(
-        switchMap(() => this.readPage(accountId, 0)),
-      );
+      return this.readFirstPage(address);
     });
   }
 
-  private readIds({ accountId, userId }: UserAddress): Observable<unknown> {
+  private readFirstPage({
+    accountId,
+    userId,
+  }: UserAddress): Observable<AdminPage<UserRoom>> {
     return this.users.joinedRooms(accountId, userId).pipe(
       catchError((error: unknown) =>
         isNotFound(error) ? of('not-found' as const) : throwError(() => error),
       ),
-      tap((ids) => this.roomIds.set(ids)),
+      switchMap((ids) => {
+        const publish = () => this.roomIds.set(ids);
+        return this.readPage(accountId, listOf(ids), 0).pipe(
+          tap({ next: publish, error: publish }),
+        );
+      }),
     );
   }
 
   private readPage(
     accountId: string,
+    ids: readonly string[],
     start: number,
   ): Observable<AdminPage<UserRoom>> {
-    const ids = this.knownIds();
     const end = start + ROOMS_PER_PAGE;
     return from(ids.slice(start, end)).pipe(
       mergeMap(
@@ -181,16 +185,14 @@ export class UserRoomsStore {
     );
   }
 
-  /** Null when the server refuses this room. A failure that would meet every room is thrown. */
+  /** Null when the server can't describe this room. A failure that would meet every room is thrown. */
   private describe(
     accountId: string,
     roomId: string,
   ): Observable<AdminRoomSummary | null> {
     return this.roomDetails.summary(accountId, roomId).pipe(
       catchError((error: unknown) => {
-        if (!isRefusal(error) || isAboutEveryRequest(error)) {
-          return throwError(() => error);
-        }
+        if (!isAnswerAboutRoom(error)) return throwError(() => error);
         if (!isNotFound(error)) {
           reportMatrixRequestFailure("describe a user's room", error);
         }
@@ -200,8 +202,21 @@ export class UserRoomsStore {
   }
 }
 
-/** An expired sign-in or a rate limit, which say nothing about the room asked for. */
-function isAboutEveryRequest(error: unknown): boolean {
-  const { httpStatus } = describeMatrixRequestFailure(error).diagnostic;
-  return httpStatus === 401 || httpStatus === 429;
+function listOf(
+  ids: readonly string[] | 'not-found' | null,
+): readonly string[] {
+  return ids === null || ids === 'not-found' ? [] : ids;
+}
+
+/**
+ * Whether the server itself answered about the room, with a refusal or an error of its own. An
+ * expired sign-in, a rate limit and a proxy's error page say nothing about it.
+ */
+function isAnswerAboutRoom(error: unknown): boolean {
+  if (error instanceof ServerAdminError) {
+    return error.failure !== 'not-signed-in';
+  }
+  const { errcode, httpStatus } =
+    describeMatrixRequestFailure(error).diagnostic;
+  return errcode !== undefined && httpStatus !== 401 && httpStatus !== 429;
 }

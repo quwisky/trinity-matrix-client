@@ -14,6 +14,7 @@ import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen, within } from '@trinity/testing';
 import {
   ConnectionError,
+  HTTPError,
   MatrixError,
   encodeRoomSegment,
 } from '@trinity/util/matrix';
@@ -153,6 +154,21 @@ describe('UserRoomsPage', () => {
     expect(screen.getByText('Crypto Deals is in 1 room.')).toBeVisible();
   });
 
+  it('takes its title, with which focus moves, only with the first rooms', async () => {
+    const answer$ = new Subject<AdminRoomSummary>();
+    const page = await openRooms([LOUNGE], { summary: () => answer$ });
+    expect(page.itemTitle()).toBeNull();
+    expect(screen.queryByText(/is in/)).toBeNull();
+
+    answer$.next(summaryOf(LOUNGE));
+    answer$.complete();
+    await page.settle();
+
+    expect(page.itemTitle()).toBe('Rooms');
+    expect(screen.getByText('Crypto Deals is in 1 room.')).toBeVisible();
+    expect(rows()).toHaveLength(1);
+  });
+
   it('opens a room from its row, which says what the room is', async () => {
     const page = await openRooms([LOUNGE, COINS]);
     expect(rows()[0]).toHaveTextContent(/Lounge\s*Encrypted\s*26 members/);
@@ -237,16 +253,23 @@ describe('UserRoomsPage', () => {
       expect(warn).not.toHaveBeenCalled();
     });
 
-    it('is logged without its ID when the server says no', async () => {
+    it.each([
+      ['refuses', new MatrixError({ errcode: 'M_FORBIDDEN' }, 403)],
+      [
+        'fails over that room each time',
+        new MatrixError({ errcode: 'M_UNKNOWN' }, 500),
+      ],
+    ])('is logged without its ID when the server %s', async (_case, error) => {
       const warn = vi
         .spyOn(console, 'warn')
         .mockImplementation(() => undefined);
-      await openRooms([COINS], {
-        summary: () =>
-          failing(new MatrixError({ errcode: 'M_FORBIDDEN' }, 403)),
+      await openRooms([LOUNGE, COINS], {
+        summary: (roomId) =>
+          roomId === COINS ? failing(error) : of(summaryOf(roomId)),
       });
 
-      expect(rows()[0]).toHaveTextContent(COINS);
+      expect(rows()[0]).toHaveTextContent('Lounge');
+      expect(rows()[1]).toHaveTextContent(COINS);
       expect(warn).toHaveBeenCalledOnce();
       expect(JSON.stringify(warn.mock.calls)).not.toContain('coins');
     });
@@ -262,6 +285,8 @@ describe('UserRoomsPage', () => {
       'the sign-in has expired',
       new MatrixError({ errcode: 'M_UNKNOWN_TOKEN' }, 401),
     ],
+    ['the account is signed out', new ServerAdminError('not-signed-in')],
+    ['a proxy answers', new HTTPError('unavailable', 503)],
   ])(
     'fails when %s while it reads the rooms, and tries again',
     async (_case, error) => {
@@ -271,6 +296,7 @@ describe('UserRoomsPage', () => {
           roomId === COINS ? failing(error) : of(summaryOf(roomId)),
       });
       expect(screen.getByRole('alert')).toBeVisible();
+      expect(page.itemTitle()).toBe('Rooms');
       expect(rows()).toHaveLength(0);
 
       page.summary.mockImplementation((_accountId, roomId) =>
