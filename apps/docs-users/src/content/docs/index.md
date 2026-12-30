@@ -876,7 +876,8 @@ people stay in the list, marked **Locked**. Deactivated people are hidden until 
 **Show deactivated users**, the button in the search field.
 
 Open a person to see when they joined, when they were last seen and which devices they are signed
-in on, as far as the server says. Trinity asks before each of these changes:
+in on, as far as the server says. **Rooms** lists the rooms they are in; choose one to open its
+page. Trinity asks before each of these changes:
 
 - **Suspend or lock them.** A suspended person can still read messages but not send any. A locked
   person can't use their account at all, though their devices stay signed in and work again once
@@ -891,7 +892,8 @@ in on, as far as the server says. Trinity asks before each of these changes:
   undone in Trinity. To go on, you type their user ID. What they wrote stays in the rooms.
 
 Your own account has none of these actions here, so you can't lock yourself out. Manage it in
-Trinity's settings. A deactivated account has none either.
+Trinity's settings. It still has the **Rooms** row. A deactivated account has none of the
+actions either.
 
 **Rooms** lists the rooms your server knows, also those you aren't in, with how many members each
 has and whether it is encrypted. To find one, search by its name, its main address, starting with
