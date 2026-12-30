@@ -87,6 +87,16 @@ describe('ServerAdminSignUpCodesService', () => {
     expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/registration_tokens');
   });
 
+  it('takes a limit or an end the server leaves out as none', async () => {
+    const { codes } = setup({
+      read: { registration_tokens: [{ token: 'aaa', completed: 0 }] },
+    });
+
+    expect(await firstValueFrom(codes.codes(ME))).toEqual([
+      { code: 'aaa', accountsAllowed: null, accountsCreated: 0, endsAt: null },
+    ]);
+  });
+
   it.each([{}, { registration_tokens: null }, { registration_tokens: {} }])(
     'does not take %o as a list of codes',
     async (read) => {

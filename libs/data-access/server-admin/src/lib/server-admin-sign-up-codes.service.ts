@@ -20,9 +20,9 @@ export type SignUpMode = 'code' | 'open' | 'off';
 
 interface RawCode {
   readonly token: string;
-  readonly uses_allowed: number | null;
+  readonly uses_allowed?: number | null;
   readonly completed: number;
-  readonly expiry_time: number | null;
+  readonly expiry_time?: number | null;
 }
 
 const CODES_PATH = '/v1/registration_tokens';
@@ -107,9 +107,9 @@ export class ServerAdminSignUpCodesService {
 function toCode(raw: RawCode): SignUpCode {
   return {
     code: raw.token,
-    accountsAllowed: raw.uses_allowed,
+    accountsAllowed: raw.uses_allowed ?? null,
     accountsCreated: raw.completed,
-    endsAt: raw.expiry_time,
+    endsAt: raw.expiry_time ?? null,
   };
 }
 
