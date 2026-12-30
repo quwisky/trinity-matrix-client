@@ -3,6 +3,7 @@ import {
   ConversationRuntime,
   PRIVACY_PREFERENCE_DESCRIPTORS,
 } from '@trinity/data-access/timeline';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import {
   AppLockService,
   type AppLockStatus,
@@ -48,7 +49,10 @@ import {
   QR_SIGN_IN_COMPLETION,
   QrSignInAvailability,
 } from '@trinity/data-access/auth';
-import { SERVER_SIGN_IN } from '@trinity/data-access/server-admin';
+import {
+  ACCOUNT_RESTORE,
+  SERVER_SIGN_IN,
+} from '@trinity/data-access/server-admin';
 import { AccountRemovalLauncherAdapter } from './account-removal-launcher.adapter';
 import { AccountSwitchLauncherAdapter } from './account-switch-launcher.adapter';
 import { applicationCapabilityProviders } from './application-capability.providers';
@@ -535,6 +539,9 @@ describe('Trinity application provider composition', () => {
         TestBed.inject(AuthService),
       );
       expect(TestBed.inject(SERVER_SIGN_IN)).toBe(TestBed.inject(AuthService));
+      expect(TestBed.inject(ACCOUNT_RESTORE)).toBe(
+        TestBed.inject(AccountRuntimeService),
+      );
       expect(TestBed.inject(QR_LINK_IDENTITY_CHECK)).toBe(
         TestBed.inject(TrustDevicesService),
       );

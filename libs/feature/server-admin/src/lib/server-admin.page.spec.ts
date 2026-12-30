@@ -11,6 +11,7 @@ import {
   ServerAdminAccessService,
   ServerAdminReportsService,
   ServerAdminRoomsService,
+  ServerAdminSessionsService,
   ServerAdminUsersService,
   type AdminRoom,
   type AdminRoomSummary,
@@ -150,6 +151,7 @@ async function openArea(
           avatarMxc: null,
         }),
       }),
+      MockProvider(ServerAdminSessionsService, { clientFor: () => null }),
       MockProvider(ServerAdminAccessService, {
         access: computed<ReadonlyMap<string, ServerAdminAccess>>(
           () => new Map(Object.entries(answers())),

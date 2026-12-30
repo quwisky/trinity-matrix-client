@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ServerAdminAccessService } from './server-admin-access.service';
 import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
+import { ServerAdminSessionsService } from './server-admin-sessions.service';
 import { ServerAdminUsersService } from './server-admin-users.service';
 
 const ME = '@me:hs';
@@ -25,11 +26,16 @@ const RAW_USER = {
   appservice_id: 'irc',
 };
 
-function setup(answer: unknown = {}) {
+function setup(answer: unknown = {}, session: object | null = null) {
   const get = vi.fn((..._request: unknown[]) => of(answer));
   const send = vi.fn((..._request: unknown[]) => of({}));
   TestBed.configureTestingModule({
-    providers: [MockProvider(ServerAdminRequests, { get, send } as never)],
+    providers: [
+      MockProvider(ServerAdminRequests, { get, send } as never),
+      MockProvider(ServerAdminSessionsService, {
+        sessionOf: () => session as never,
+      }),
+    ],
   });
   return { users: TestBed.inject(ServerAdminUsersService), get, send };
 }
@@ -193,6 +199,20 @@ describe('ServerAdminUsersService', () => {
       limit: 50,
       locked: true,
       from: '50',
+    });
+  });
+
+  it('leaves guests out with a separate admin access, whose server refuses to list them', async () => {
+    const { users, get } = setup({ users: [] }, {});
+
+    await firstValueFrom(
+      users.users(ME, { search: '', deactivated: true, from: null }),
+    );
+
+    expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v3/users', {
+      limit: 50,
+      locked: true,
+      guests: false,
     });
   });
 
@@ -606,6 +626,10 @@ describe('ServerAdminUsersService', () => {
       providers: [
         MockProvider(MatrixClientService, { clientFor: () => client }),
         MockProvider(ServerAdminAccessService),
+        MockProvider(ServerAdminSessionsService, {
+          clientFor: () => client,
+          sessionOf: () => null,
+        }),
       ],
     });
 

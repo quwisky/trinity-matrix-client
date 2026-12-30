@@ -19,6 +19,7 @@ import {
 import { changeOther } from './own-account';
 import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
+import { ServerAdminSessionsService } from './server-admin-sessions.service';
 import { visibleName } from './visible-name';
 
 export interface AdminUserSummary {
@@ -91,6 +92,7 @@ interface RawDevice {
 @Injectable({ providedIn: 'root' })
 export class ServerAdminUsersService {
   private readonly requests = inject(ServerAdminRequests);
+  private readonly sessions = inject(ServerAdminSessionsService);
   /** The IDs of the accounts being created or reactivated, in lower case as the server has them. */
   private readonly underWay = new Set<string>();
 
@@ -109,6 +111,8 @@ export class ServerAdminUsersService {
           // The server leaves locked users out unless asked, and they must stay findable.
           locked: true,
           ...(name && { name }),
+          // With MAS, Synapse refuses a list that may have guests in it.
+          ...(this.sessions.sessionOf(accountId) && { guests: false }),
           // Without the parameter the server returns both.
           ...(!deactivated && { deactivated: false }),
           ...(from !== null && { from }),

@@ -1,12 +1,22 @@
+import { effect, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { FeatureFlagsService } from '@trinity/platform-native';
 import { HTTPError, MatrixError, Method } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
 import { Observable, firstValueFrom } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ACCOUNT_RESTORE } from './account-restore.port';
+import {
+  grantFor,
+  plain401,
+  stubAdminNetwork,
+  type Answer,
+} from './admin-session.spec-harness';
 import { ServerAdminAccessService } from './server-admin-access.service';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
+import { ServerAdminSessionsService } from './server-admin-sessions.service';
 
 const ME = '@me:hs';
 
@@ -23,14 +33,18 @@ function setup(authedRequest = vi.fn(async (): Promise<unknown> => ({}))) {
   TestBed.configureTestingModule({
     providers: [
       MockProvider(MatrixClientService, {
+        accountIds: signal([ME]),
         clientFor: (id: string) =>
           (id === ME ? { http: { authedRequest } } : null) as never,
       }),
       MockProvider(ServerAdminAccessService, { refresh }),
+      MockProvider(FeatureFlagsService, { serverAdmin: signal(true) }),
+      { provide: ACCOUNT_RESTORE, useValue: {} },
     ],
   });
   return {
     requests: TestBed.inject(ServerAdminRequests),
+    sessions: TestBed.inject(ServerAdminSessionsService),
     authedRequest,
     refresh,
     checkStarted,
@@ -109,5 +123,96 @@ describe('ServerAdminRequests', () => {
 
     expect(failure).toBeInstanceOf(ServerAdminError);
     expect(failure).toHaveProperty('failure', 'not-signed-in');
+  });
+
+  describe('with a separate admin access', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    const setupAdmin = (...answers: Answer[]) => {
+      const network = stubAdminNetwork(...answers);
+      const parts = setup();
+      parts.sessions.begin(grantFor(ME));
+      return { ...parts, network };
+    };
+    const NOT_ACCEPTED = new ServerAdminError('not-accepted');
+
+    it('sends the request with that access only', async () => {
+      const { requests, network, authedRequest } = setupAdmin();
+
+      await firstValueFrom(requests.send(ME, 'PUT', '/v1/x', { on: true }));
+
+      expect(network.asked).toEqual(['PUT /_synapse/admin/v1/x at-1']);
+      expect(authedRequest).not.toHaveBeenCalled();
+    });
+
+    it('repeats a read once with a renewed token', async () => {
+      const { requests, network } = setupAdmin(plain401, () =>
+        Response.json({ a: 1 }),
+      );
+
+      expect(await firstValueFrom(requests.get(ME, '/v1/x'))).toEqual({ a: 1 });
+
+      expect(network.asked).toEqual([
+        'GET /_synapse/admin/v1/x at-1',
+        'GET /_synapse/admin/v1/x at-2',
+      ]);
+    });
+
+    it('never repeats a write, and keeps the renewed access', async () => {
+      const { requests, network, sessions } = setupAdmin(plain401);
+
+      expect(await failureOf(requests.send(ME, 'POST', '/v1/x'))).toEqual(
+        NOT_ACCEPTED,
+      );
+
+      expect(network.asked).toEqual(['POST /_synapse/admin/v1/x at-1']);
+      expect(sessions.sessionOf(ME)).not.toBeNull();
+    });
+
+    it('ends the access when a renewed token is refused too', async () => {
+      const { requests, sessions } = setupAdmin(plain401);
+
+      expect(await failureOf(requests.get(ME, '/v1/x'))).toEqual(NOT_ACCEPTED);
+
+      expect(sessions.sessionOf(ME)).toBeNull();
+      expect(sessions.endedByServer()).toEqual(new Set([ME]));
+    });
+
+    it('keeps the access when it could not be renewed for lack of a connection', async () => {
+      const { requests, sessions, network } = setupAdmin(plain401);
+      network.renewal = 'down';
+
+      expect(await failureOf(requests.get(ME, '/v1/x'))).toHaveProperty(
+        'httpStatus',
+        401,
+      );
+      expect(sessions.sessionOf(ME)).not.toBeNull();
+    });
+  });
+
+  it('passes a 401 of the chat client on without repeating anything', async () => {
+    const refused = new HTTPError('x', 401);
+    const { requests, authedRequest } = setup(
+      vi.fn().mockRejectedValue(refused),
+    );
+
+    expect(await failureOf(requests.get(ME, '/v1/x'))).toBe(refused);
+    expect(authedRequest).toHaveBeenCalledOnce();
+  });
+
+  it('gives an effect that sends a request no reason to run again', async () => {
+    const network = stubAdminNetwork();
+    const { requests, sessions, authedRequest } = setup();
+    TestBed.runInInjectionContext(() =>
+      effect(() => void requests.get(ME, '/v1/x').subscribe()),
+    );
+    TestBed.tick();
+
+    sessions.begin(grantFor(ME));
+    TestBed.tick();
+
+    expect(authedRequest).toHaveBeenCalledOnce();
+    expect(network.asked).toEqual([]);
+    vi.unstubAllGlobals();
   });
 });

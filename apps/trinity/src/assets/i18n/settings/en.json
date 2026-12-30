@@ -989,6 +989,7 @@
       "admin": "You're an admin on this server",
       "open": "Open server admin",
       "notAdmin": "Not an admin on this server",
+      "signIn": "Sign in as admin",
       "separateSignIn": "Admin access needs a separate sign-in that Trinity doesn't support yet",
       "unavailable": "This server's admin interface isn't available from here",
       "unreachable": "Couldn't check",
