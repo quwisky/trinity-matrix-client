@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
+import { DateTimeFormatService } from '@trinity/platform-native';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import {
   filesProblem,
@@ -24,6 +26,7 @@ import {
   imports: [TranslocoDirective, TrnSpinnerComponent],
 })
 export class RemovalStatusComponent {
+  private readonly format = inject(DateTimeFormatService);
   private readonly translate = serverAdminTranslator();
 
   protected readonly messagesProblem = computed(() =>
@@ -32,6 +35,18 @@ export class RemovalStatusComponent {
   protected readonly filesProblem = computed(() =>
     filesProblem(this.translate(), this.files()),
   );
+  /** Not an alert, even about a failure: nothing went wrong just now. */
+  protected readonly endedText = computed(() => {
+    const messages = this.messages();
+    if (messages?.kind !== 'ended') return null;
+    const text = this.translate();
+    return text('serverAdmin.user.remove.lastRemoval', {
+      time: this.format.dateTime(messages.endedAt),
+      result:
+        messagesProblem(text, messages.result) ??
+        text('serverAdmin.user.remove.messagesDone'),
+    });
+  });
   protected readonly hasStatus = computed(
     () =>
       (this.messages() !== null && this.messagesProblem() === null) ||

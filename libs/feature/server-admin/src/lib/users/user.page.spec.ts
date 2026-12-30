@@ -165,7 +165,7 @@ async function openUser(
         ...commands,
       }),
       MockProvider(ServerAdminUserContentService, {
-        runningMessageRemoval: () => of(null),
+        latestMessageRemoval: () => of(null),
         fileCount: () => of(0),
       }),
       MockProvider(ServerAdminRoomsService, {

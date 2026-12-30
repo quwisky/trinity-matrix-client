@@ -13,6 +13,7 @@ import {
   ServerAdminUserContentService,
   ServerAdminUsersService,
   type AdminUser,
+  type KnownRemoval,
   type MessageRemoval,
   type ServerAdminAccess,
 } from '@trinity/data-access/server-admin';
@@ -68,6 +69,12 @@ const USER: AdminUser = {
   bridgeId: null,
 };
 
+const running = (id: string): Observable<KnownRemoval> =>
+  of({ kind: 'running', id });
+const ended = (
+  endedAt: number,
+  result: MessageRemoval,
+): Observable<KnownRemoval> => of({ kind: 'ended', endedAt, result });
 const failing = (error: unknown): Observable<never> => throwError(() => error);
 const refusal = (errcode: string, status: number) =>
   new MatrixError({ errcode, error: `${DEALS} no` }, status);
@@ -78,8 +85,8 @@ async function openUser(
   options: {
     readonly userId?: string;
     readonly user?: Partial<AdminUser>;
-    /** What the server says about a removal that is under way. */
-    readonly running?: Observable<string | null>;
+    /** What the server says about the latest removal. */
+    readonly known?: Observable<KnownRemoval | null>;
   } = {},
 ) {
   const shown = { ...USER, userId: options.userId ?? DEALS, ...options.user };
@@ -92,9 +99,9 @@ async function openUser(
   const removal$ = new Subject<MessageRemoval>();
   const content = {
     startMessageRemoval: vi.fn((): Observable<string | null> => of('r1')),
-    runningMessageRemoval: vi.fn(
-      (_accountId: string, userId: string): Observable<string | null> =>
-        userId === BOB ? of(null) : (options.running ?? of(null)),
+    latestMessageRemoval: vi.fn(
+      (_accountId: string, userId: string): Observable<KnownRemoval | null> =>
+        userId === BOB ? of(null) : (options.known ?? of(null)),
     ),
     followMessageRemoval: vi.fn((): Observable<MessageRemoval> =>
       concat(of<MessageRemoval>({ kind: 'running' }), removal$),
@@ -204,11 +211,15 @@ const statusText = () =>
 const alertTexts = () => screen.queryAllByRole('alert').map(textOf);
 
 const MESSAGES_RUNNING =
-  "Removing their messages. This can take a while and carries on if you leave this page, but only this page says whether any couldn't be removed.";
+  'Removing their messages. This can take a while and carries on if you leave this page. When you come back, the page says how it went if your server still knows.';
 const MESSAGES_DONE =
   'Their messages were removed from the rooms your server lists for them.';
 const MESSAGES_UNCERTAIN =
-  "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes. If it shows nothing about it, remove them again to be sure.";
+  "It isn't certain whether the removal of their messages started, because your server didn't answer clearly. Open this page again in a few minutes. If it shows no new removal, remove them again to be sure.";
+const MESSAGES_LEFT =
+  "3 messages or room joins couldn't be removed. Some servers can't remove them from rooms the person has left, or while the person is suspended.";
+const MESSAGES_FAILED =
+  "Couldn't remove their messages. Some may be gone already.";
 const NO_ROOMS =
   'Your server knows no rooms of theirs, so no messages were removed.';
 const FAILED = "Couldn't remove their messages. Nothing was removed.";
@@ -225,6 +236,7 @@ describe('Remove messages and files', () => {
     warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const prototype = DateTimeFormatService.prototype;
     vi.spyOn(prototype, 'dateOnly').mockImplementation((ts) => `day ${ts}`);
+    vi.spyOn(prototype, 'dateTime').mockImplementation((ts) => `time ${ts}`);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -258,10 +270,10 @@ describe('Remove messages and files', () => {
     });
 
     it("is not on the admin's own page, which looks for no removal either", async () => {
-      const page = await openUser({ userId: ME, running: of('r1') });
+      const page = await openUser({ userId: ME, known: running('r1') });
 
       expect(removeRow()).toBeNull();
-      expect(page.runningMessageRemoval).not.toHaveBeenCalled();
+      expect(page.latestMessageRemoval).not.toHaveBeenCalled();
       expect(statusText()).toBe('');
     });
 
@@ -449,7 +461,7 @@ describe('Remove messages and files', () => {
       'ends with a start that is %s, and no file is deleted',
       async (_case, error, reason) => {
         const page = await openUser();
-        page.runningMessageRemoval.mockClear();
+        page.latestMessageRemoval.mockClear();
         page.startMessageRemoval.mockReturnValue(failing(error));
 
         await page.remove(BOTH);
@@ -458,7 +470,7 @@ describe('Remove messages and files', () => {
         expect(statusText()).toBe('');
         expect(page.deleteFiles).not.toHaveBeenCalled();
         expect(page.followMessageRemoval).not.toHaveBeenCalled();
-        expect(page.runningMessageRemoval).not.toHaveBeenCalled();
+        expect(page.latestMessageRemoval).not.toHaveBeenCalled();
         expect(warn).toHaveBeenCalledOnce();
         expect(logged()).not.toContain('deals');
       },
@@ -622,17 +634,17 @@ describe('Remove messages and files', () => {
     const refuse = async () => {
       const page = await openUser();
       page.startMessageRemoval.mockReturnValue(failing(ALREADY_RUNNING));
-      page.runningMessageRemoval.mockClear();
+      page.latestMessageRemoval.mockClear();
       return page;
     };
 
     it('follows that one, after deleting the files', async () => {
       const page = await refuse();
-      page.runningMessageRemoval.mockReturnValue(of('r0'));
+      page.latestMessageRemoval.mockReturnValue(running('r0'));
 
       await page.remove(BOTH);
 
-      expect(page.runningMessageRemoval).toHaveBeenCalledExactlyOnceWith(
+      expect(page.latestMessageRemoval).toHaveBeenCalledExactlyOnceWith(
         ME,
         DEALS,
       );
@@ -658,7 +670,7 @@ describe('Remove messages and files', () => {
 
     it('is uncertain when the server does not say, and goes on to the files', async () => {
       const page = await refuse();
-      page.runningMessageRemoval.mockReturnValue(
+      page.latestMessageRemoval.mockReturnValue(
         failing(refusal('M_FORBIDDEN', 403)),
       );
 
@@ -674,9 +686,9 @@ describe('Remove messages and files', () => {
 
   describe('a removal of messages under way', () => {
     it('is found when the page opens, and followed to its end', async () => {
-      const page = await openUser({ running: of('r1') });
+      const page = await openUser({ known: running('r1') });
 
-      expect(page.runningMessageRemoval).toHaveBeenCalledExactlyOnceWith(
+      expect(page.latestMessageRemoval).toHaveBeenCalledExactlyOnceWith(
         ME,
         DEALS,
       );
@@ -695,7 +707,7 @@ describe('Remove messages and files', () => {
       ['reports a failure', new ConnectionError('x'), 1],
       ['is quiet on a server that cannot tell', UNSUPPORTED, 0],
     ])('shows the user all the same and %s', async (_case, error, reports) => {
-      const page = await openUser({ running: failing(error) });
+      const page = await openUser({ known: failing(error) });
 
       expect(page.itemTitle()).toBe('Crypto Deals');
       expect(removeRow()).not.toHaveAttribute('aria-disabled');
@@ -704,7 +716,7 @@ describe('Remove messages and files', () => {
     });
 
     it('is still followed after a suspension', async () => {
-      const page = await openUser({ running: of('r1') });
+      const page = await openUser({ known: running('r1') });
 
       await page.choose(suspended());
       expect(page.setSuspended).toHaveBeenCalledOnce();
@@ -716,8 +728,8 @@ describe('Remove messages and files', () => {
     });
 
     it('is still followed when a suspension reads nothing of it any more', async () => {
-      const page = await openUser({ running: of('r1') });
-      page.runningMessageRemoval.mockReturnValue(of(null));
+      const page = await openUser({ known: running('r1') });
+      page.latestMessageRemoval.mockReturnValue(of(null));
 
       await page.choose(suspended());
       expect(statusText()).toBe(MESSAGES_RUNNING);
@@ -729,7 +741,7 @@ describe('Remove messages and files', () => {
     it('is followed only once when a suspension finds the one started here', async () => {
       const page = await openUser();
       await page.remove(BOTH);
-      page.runningMessageRemoval.mockReturnValue(of('r1'));
+      page.latestMessageRemoval.mockReturnValue(running('r1'));
 
       await page.choose(suspended());
 
@@ -740,7 +752,7 @@ describe('Remove messages and files', () => {
     });
 
     it('is not followed again once it has ended, though a new start is refused', async () => {
-      const page = await openUser({ running: of('r1') });
+      const page = await openUser({ known: running('r1') });
       await page.report({ kind: 'done', notRemoved: 0 });
       page.startMessageRemoval.mockReturnValue(
         failing(refusal('M_FORBIDDEN', 403)),
@@ -753,12 +765,113 @@ describe('Remove messages and files', () => {
     });
   });
 
+  describe('a removal of messages that ended before the page opened', () => {
+    const DONE: MessageRemoval = { kind: 'done', notRemoved: 0 };
+
+    it.each<[string, MessageRemoval, string]>([
+      ['removed all', DONE, MESSAGES_DONE],
+      ['left some', { kind: 'done', notRemoved: 3 }, MESSAGES_LEFT],
+      ['failed', { kind: 'failed' }, MESSAGES_FAILED],
+    ])(
+      'and %s is told with its time, without an alarm',
+      async (_case, result, text) => {
+        const page = await openUser({ known: ended(5_000, result) });
+
+        expect(statusText()).toBe(`Last removal: time 5000. ${text}`);
+        expect(alertTexts()).toEqual([]);
+        expect(page.followMessageRemoval).not.toHaveBeenCalled();
+        expect(removeRow()).not.toHaveAttribute('aria-disabled');
+      },
+    );
+
+    it('stays while a new run is only a question, and gives way to it', async () => {
+      const page = await openUser({ known: ended(5_000, DONE) });
+
+      await page.choose(removeRow()!);
+      await page.answerDialog();
+      expect(statusText()).toBe(`Last removal: time 5000. ${MESSAGES_DONE}`);
+
+      await page.remove(MESSAGES);
+      expect(statusText()).toBe(MESSAGES_RUNNING);
+    });
+
+    it('gives way to a later one', async () => {
+      const page = await openUser({ known: ended(5_000, { kind: 'failed' }) });
+      page.latestMessageRemoval.mockReturnValue(ended(9_000, DONE));
+
+      await page.choose(suspended());
+
+      expect(statusText()).toBe(`Last removal: time 9000. ${MESSAGES_DONE}`);
+    });
+
+    it('does not replace what the page followed itself', async () => {
+      const page = await openUser();
+      await page.remove(BOTH);
+      page.latestMessageRemoval.mockReturnValue(ended(5_000, DONE));
+
+      await page.choose(suspended());
+      expect(statusText()).toBe(`${MESSAGES_RUNNING} ${FILES_DONE}`);
+
+      await page.report({ kind: 'done', notRemoved: 0 });
+      page.latestMessageRemoval.mockReturnValue(ended(5_000, DONE));
+      await page.choose(suspended());
+      expect(statusText()).toBe(`${MESSAGES_DONE} ${FILES_DONE}`);
+    });
+
+    it('is told on return to a page that was left during the removal', async () => {
+      const page = await openUser();
+      await page.remove(MESSAGES);
+      await page.moveTo(BOB);
+      page.latestMessageRemoval.mockImplementation((_accountId, userId) =>
+        userId === DEALS
+          ? ended(5_000, { kind: 'done', notRemoved: 3 })
+          : of(null),
+      );
+
+      await page.moveTo(DEALS);
+      expect(statusText()).toBe(`Last removal: time 5000. ${MESSAGES_LEFT}`);
+
+      await page.moveTo(BOB);
+      expect(statusText()).toBe('');
+    });
+
+    it('does not pass for the end of a start that got lost', async () => {
+      const page = await openUser();
+      page.startMessageRemoval.mockReturnValue(
+        failing(new ConnectionError('x')),
+      );
+      page.latestMessageRemoval.mockReturnValue(ended(5_000, DONE));
+
+      await page.remove(MESSAGES);
+      await page.choose(suspended());
+      expect(alertTexts()).toEqual([MESSAGES_UNCERTAIN]);
+      expect(statusText()).toBe('');
+
+      await page.remove(FILES);
+      page.latestMessageRemoval.mockReturnValue(ended(5_000, DONE));
+      await page.choose(suspended());
+      expect(alertTexts()).toEqual([MESSAGES_UNCERTAIN]);
+      expect(statusText()).toBe(FILES_DONE);
+    });
+
+    it('does not explain a refusal', async () => {
+      const page = await openUser({ known: ended(5_000, DONE) });
+      page.startMessageRemoval.mockReturnValue(failing(ALREADY_RUNNING));
+
+      await page.remove(MESSAGES);
+
+      expect(alertTexts()).toEqual([FAILED]);
+      expect(statusText()).toBe('');
+      expect(page.followMessageRemoval).not.toHaveBeenCalled();
+    });
+  });
+
   describe('left', () => {
     it('while messages are removed, shows nothing of it elsewhere and follows it on return', async () => {
       const page = await openUser();
       await page.remove(MESSAGES);
-      page.runningMessageRemoval.mockImplementation((_accountId, userId) =>
-        of(userId === DEALS ? 'r1' : null),
+      page.latestMessageRemoval.mockImplementation((_accountId, userId) =>
+        userId === DEALS ? running('r1') : of(null),
       );
 
       await page.moveTo(BOB);
@@ -904,7 +1017,7 @@ describe('Remove messages and files', () => {
       page.deleteFiles.mockReturnValue(NEVER);
       await page.remove(BOTH);
       await page.moveTo(BOB);
-      page.runningMessageRemoval.mockReturnValue(of('r1'));
+      page.latestMessageRemoval.mockReturnValue(running('r1'));
 
       await page.moveTo(DEALS);
 
@@ -919,7 +1032,7 @@ describe('Remove messages and files', () => {
       await page.moveTo(BOB);
       await page.moveTo(DEALS);
       expect(statusText()).toBe('');
-      page.runningMessageRemoval.mockReturnValue(of('r1'));
+      page.latestMessageRemoval.mockReturnValue(running('r1'));
 
       start$.next('r1');
       start$.complete();
@@ -938,7 +1051,7 @@ describe('Remove messages and files', () => {
         await page.moveTo(BOB);
         await page.moveTo(DEALS);
         await page.choose(removeRow()!);
-        page.runningMessageRemoval.mockReturnValue(of('r1'));
+        page.latestMessageRemoval.mockReturnValue(running('r1'));
         files$.next(0);
         files$.complete();
         await page.settle();
@@ -1002,7 +1115,7 @@ describe('Remove messages and files', () => {
       const start$ = new Subject<string>();
       page.startMessageRemoval.mockReturnValueOnce(start$);
       await page.remove(MESSAGES);
-      page.runningMessageRemoval.mockReturnValue(of('r9'));
+      page.latestMessageRemoval.mockReturnValue(running('r9'));
       await page.moveTo(BOB);
       expect(statusText()).toBe(MESSAGES_RUNNING);
 

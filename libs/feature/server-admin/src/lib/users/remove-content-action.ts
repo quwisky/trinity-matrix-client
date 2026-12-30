@@ -3,6 +3,7 @@ import { TrnSurfaceService } from '@trinity/components/overlay';
 import {
   ChangeNotSentError,
   ServerAdminUserContentService,
+  type KnownRemoval,
   type MessageRemoval,
 } from '@trinity/data-access/server-admin';
 import {
@@ -34,9 +35,13 @@ import {
 import type { UserTarget } from './user-actions';
 import type { UserAddress, UserState } from './user-state';
 
+export type EndedRemoval = Extract<KnownRemoval, { kind: 'ended' }>;
+
 /** How the removal of messages stands; `uncertain` when the server may or may not have begun. */
 export type MessagesProgress =
   | MessageRemoval
+  /** One that this page did not follow to its end. */
+  | EndedRemoval
   | { readonly kind: 'uncertain' }
   /** The server knows no room of theirs, so nothing was sent. */
   | { readonly kind: 'no-rooms' };
@@ -69,8 +74,9 @@ const FILE_COUNT_TIMEOUT_MS = 5_000;
 
 /**
  * Removes what the user of a page posted, and follows how that goes, also for a removal of
- * messages that was under way when the page opened. Only following ends with the page: the server
- * carries on, and files are deleted to the end. Build it in an injection context.
+ * messages that was under way when the page opened; one that had ended is shown with its time.
+ * Only following ends with the page: the server carries on, and files are deleted to the end.
+ * Build it in an injection context.
  */
 export class RemoveContentAction {
   private readonly content = inject(ServerAdminUserContentService);
@@ -100,7 +106,11 @@ export class RemoveContentAction {
   ) {
     const found = computed(() => {
       const view = state.view();
-      return view.kind === 'loaded' ? view.removalId : null;
+      return view.kind === 'loaded' ? view.removal : null;
+    });
+    const runningId = computed(() => {
+      const removal = found();
+      return removal?.kind === 'running' ? removal.id : null;
     });
     effect((onCleanup) => {
       state.address();
@@ -108,10 +118,19 @@ export class RemoveContentAction {
     });
     effect(() => {
       const address = state.address();
-      const removalId = found();
+      const removalId = runningId();
       // A later reading without one does not say how the removal ended; following it does.
       if (address === null || removalId === null) return;
       untracked(() => this.follow(address, removalId));
+    });
+    effect(() => {
+      const address = state.address();
+      const removal = found();
+      if (address === null || removal?.kind !== 'ended') return;
+      const shown = untracked(this.messages);
+      // What the page followed itself, or could not make sure of, says more.
+      if (shown !== null && shown.kind !== 'ended') return;
+      untracked(() => this.show(address, { messages: removal, files: null }));
     });
   }
 
@@ -138,7 +157,7 @@ export class RemoveContentAction {
             ),
           ),
           tap((choice) => {
-            if (choice) this.clearResults();
+            if (choice) this.clearResults(choice);
           }),
         ),
       request: (choice) => this.remove(address, choice),
@@ -185,11 +204,14 @@ export class RemoveContentAction {
 
   /**
    * So that a screen reader announces the same result again. A removal found while the dialog was
-   * open stays: it runs on even if the server refuses the new one.
+   * open stays: it runs on even if the server refuses the new one. So does what is known about
+   * the messages when only files are chosen.
    */
-  private clearResults(): void {
+  private clearResults({ messages }: RemoveContentChoice): void {
     this.latest.update((latest) =>
-      latest?.messages?.kind === 'running' ? { ...latest, files: null } : null,
+      latest && (!messages || latest.messages?.kind === 'running')
+        ? { ...latest, files: null }
+        : null,
     );
   }
 
@@ -241,8 +263,10 @@ export class RemoveContentAction {
     { accountId, userId }: UserAddress,
     refusal: unknown,
   ): Observable<Start> {
-    return this.content.runningMessageRemoval(accountId, userId).pipe(
-      map((removalId) => (removalId === null ? null : startedWith(removalId))),
+    return this.content.latestMessageRemoval(accountId, userId).pipe(
+      map((removal) =>
+        removal?.kind === 'running' ? startedWith(removal.id) : null,
+      ),
       catchError((error: unknown) => {
         reportMatrixRequestFailure('look for a removal of messages', error);
         return of(UNCERTAIN);
