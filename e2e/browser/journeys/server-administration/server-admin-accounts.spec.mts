@@ -16,6 +16,7 @@ import { sendWithRetry } from '../../support/cs-api.mts';
 import {
   apiSession,
   deactivateAccount,
+  expectSheetAtBottomEdge,
   isSignedIn,
   registerServerAdmin,
   seedPerson,
@@ -176,18 +177,6 @@ test.describe('New accounts on a phone', () => {
     await apiLogin(request, session.hs!, user, pass);
   });
 });
-
-/** The sheet slides up as it opens, so this waits until it has settled. */
-async function expectSheetAtBottomEdge(page: Page): Promise<void> {
-  const sheet = page.getByRole('dialog').getByTestId('dialog-surface');
-  await expect(sheet).toHaveAttribute('data-trn-layout', 'sheet');
-  await expect
-    .poll(async () => {
-      const box = await sheet.boundingBox();
-      return box && page.viewportSize()!.height - (box.y + box.height);
-    })
-    .toBeCloseTo(0, 0);
-}
 
 /**
  * A new Synapse refuses to reactivate anyone while it still works on its database, which

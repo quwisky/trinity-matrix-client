@@ -1,0 +1,63 @@
+<!-- `[formRoot]` sets novalidate and prevents the native submit. -->
+<form
+  *transloco="let t; prefix: 'serverAdmin.codes.new'"
+  [formRoot]="limitsForm"
+  (submit)="submitLimits()"
+  data-testid="server-admin-new-code"
+>
+  <trn-dialog-shell
+    [title]="t('title')"
+    [description]="t('message')"
+    [cancelText]="t('cancel')"
+    size="sm"
+    closeTestId="server-admin-new-code-close"
+    (closed)="cancel()"
+  >
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-1">
+        <span
+          id="server-admin-new-code-accounts-label"
+          class="text-sm font-medium"
+          >{{ t('accounts') }}</span
+        >
+        <trn-select
+          aria-labelledby="server-admin-new-code-accounts-label"
+          [options]="accountsOptions()"
+          [formField]="limitsForm.accounts"
+          data-autofocus
+          data-testid="server-admin-new-code-accounts"
+        />
+      </div>
+      <div class="flex flex-col gap-1">
+        <span
+          id="server-admin-new-code-days-label"
+          class="text-sm font-medium"
+          >{{ t('days') }}</span
+        >
+        <trn-select
+          aria-labelledby="server-admin-new-code-days-label"
+          [options]="daysOptions()"
+          [formField]="limitsForm.days"
+          data-testid="server-admin-new-code-days"
+        />
+      </div>
+    </div>
+
+    <div trnDialogActions>
+      <button
+        trnBtn
+        trnDialogDismiss
+        type="button"
+        variant="secondary"
+        presentation="link"
+        data-testid="server-admin-new-code-cancel"
+        (click)="cancel()"
+      >
+        {{ t('cancel') }}
+      </button>
+      <button trnBtn type="submit" data-testid="server-admin-new-code-submit">
+        {{ t('create') }}
+      </button>
+    </div>
+  </trn-dialog-shell>
+</form>

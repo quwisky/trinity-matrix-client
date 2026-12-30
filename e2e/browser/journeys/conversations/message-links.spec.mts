@@ -38,19 +38,8 @@ async function registerRemote(
   password: string,
 ): Promise<Auth> {
   const hs = session.secondary?.hs as string;
-  const response = await request.post(`${hs}/_matrix/client/v3/register`, {
-    data: {
-      auth: { type: 'm.login.dummy' },
-      username,
-      password,
-    },
-  });
-  expect(response.ok(), await describeFailure('register', response)).toBe(true);
-  const body = await response.json();
-  return {
-    accessToken: body.access_token as string,
-    userId: body.user_id as string,
-  };
+  await registerUser(request, username, password, false, hs);
+  return passwordLogin(request, hs, username, password);
 }
 
 async function createRoom(

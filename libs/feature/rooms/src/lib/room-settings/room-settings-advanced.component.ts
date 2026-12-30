@@ -12,6 +12,7 @@ import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import {
+  copyText,
   TrnSurfaceService,
   TrnSettingsGroupComponent,
   TrnToastService,
@@ -34,7 +35,6 @@ import {
   ROOM_UPGRADE_WARNING_ID,
   RoomUpgradeDialogComponent,
 } from '../room-upgrade/room-upgrade-dialog.component';
-import { copyText } from '../shared/copy-text';
 import { roomsTranslator } from '../shared/rooms-translator';
 
 const VERSION_NOTES = {

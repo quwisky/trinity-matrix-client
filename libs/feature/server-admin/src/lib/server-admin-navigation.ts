@@ -32,7 +32,7 @@ import {
 } from '@trinity/util/ui';
 import { filter, map, of, pairwise, startWith } from 'rxjs';
 
-export type ServerAdminSection = 'reports' | 'users' | 'rooms';
+export type ServerAdminSection = 'reports' | 'users' | 'rooms' | 'codes';
 
 const FIRST_SECTION: ServerAdminSection = 'reports';
 
@@ -74,6 +74,8 @@ export interface HeadingAction {
   readonly text: string;
   readonly icon: TrnIconName;
   readonly testId: string;
+  /** Whether it has to wait for something that is still running. */
+  readonly busy?: boolean;
   readonly run: () => void;
 }
 

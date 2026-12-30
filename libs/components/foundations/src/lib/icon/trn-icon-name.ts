@@ -99,6 +99,7 @@ export const TRN_ICON_NAMES = [
   'star',
   'strikethrough',
   'text-quote',
+  'ticket',
   'trash-2',
   'triangle-alert',
   'user',

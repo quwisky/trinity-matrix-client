@@ -1,5 +1,6 @@
 import type { Routes, UrlSegment } from '@angular/router';
 import { decodeRoomSegment, decodeUserSegment } from '@trinity/util/matrix';
+import { SignUpCodesComponent } from './codes/sign-up-codes.component';
 import { ReportPage } from './reports/report.page';
 import { ReportsListComponent } from './reports/reports-list.component';
 import { RoomDetailsPage } from './rooms/room-details.page';
@@ -69,6 +70,8 @@ export const serverAdminRoutes: Routes = [
       },
       // An address that names no room.
       { path: 'rooms/:room', pathMatch: 'full', redirectTo: 'rooms' },
+      // A code opens in a dialog, so that it is never in an address.
+      { path: 'codes', component: SignUpCodesComponent },
     ],
   },
 ];

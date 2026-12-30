@@ -1,4 +1,4 @@
-import type { TrnToastService } from '@trinity/components/overlay';
+import type { TrnToastService } from './trn-toast.service';
 
 /**
  * Copy `text` and toast the outcome once the write settles, never before. A missing Clipboard API

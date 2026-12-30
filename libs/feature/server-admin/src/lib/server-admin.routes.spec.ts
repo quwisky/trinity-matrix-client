@@ -36,6 +36,8 @@ describe('serverAdminRoutes', () => {
     ['/rooms/!a.b:one.example?account=me', '/rooms?account=me'],
     [`/rooms/${USER}`, '/rooms'],
     [`/rooms/${encodeRoomSegment('#alias:one.example')}`, '/rooms'],
+    ['/codes?account=me', '/codes?account=me'],
+    ['/codes/x', '/elsewhere'],
   ])('leads %s to %s', async (address, destination) => {
     TestBed.configureTestingModule({
       providers: [

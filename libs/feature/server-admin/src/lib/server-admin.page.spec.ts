@@ -227,6 +227,9 @@ describe('ServerAdminPage', () => {
       'page',
     );
     expect(heading()).toHaveTextContent('Reports');
+    expect(screen.getByTestId('server-admin-tab-codes')).toHaveTextContent(
+      'Sign-up codes',
+    );
     expect(screen.queryByTestId('server-admin-message')).toBeNull();
   });
 
@@ -560,6 +563,29 @@ describe('ServerAdminPage', () => {
 
       expect(button()).toHaveTextContent('Új fiók');
       expect(button()).toBe(before);
+    });
+
+    it('waits, with a reason and its focus, while it is busy', async () => {
+      const area = await openArea();
+      const run = vi.fn();
+      area.nav.headingAction.set(newAccount(run));
+      await area.settle();
+      expect(button()).not.toHaveAttribute('aria-disabled');
+      button()!.focus();
+
+      area.nav.headingAction.set({ ...newAccount(run), busy: true });
+      await area.settle();
+      expect(button()).toHaveAttribute('aria-disabled', 'true');
+      expect(button()).toHaveAccessibleDescription('Working…');
+      expect(button()).toHaveFocus();
+      button()!.click();
+      expect(run).not.toHaveBeenCalled();
+
+      area.nav.headingAction.set({ ...newAccount(run), busy: false });
+      await area.settle();
+      expect(button()).toHaveFocus();
+      button()!.click();
+      expect(run).toHaveBeenCalledOnce();
     });
 
     it('goes with its section, for an item as for the directory', async () => {
