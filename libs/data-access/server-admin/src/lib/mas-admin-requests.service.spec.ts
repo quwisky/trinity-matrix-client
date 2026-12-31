@@ -113,19 +113,20 @@ describe('MasAdminRequests', () => {
   });
 
   it.each([
-    [404, TITLE, 'not-found'],
-    [409, TITLE, 'conflict'],
-    [400, 'Password is too weak', 'weak-password'],
-    [400, TITLE, 'refused'],
-    [403, TITLE, 'refused'],
+    [404, TITLE, 'not-found', undefined],
+    [409, TITLE, 'conflict', undefined],
+    [400, 'Password is too weak', 'weak-password', undefined],
+    [400, TITLE, 'refused', 400],
+    [403, TITLE, 'refused', 403],
+    [429, TITLE, 'refused', 429],
   ] as const)(
     'types a %i titled "%s" as %s',
-    async (status, title, failure) => {
+    async (status, title, failure, httpStatus) => {
       const { requests } = setup(masError(status, title));
 
       const error = await failureOf(requests.post(ME, '/users'));
 
-      expect(error).toEqual(new ServerAdminError(failure));
+      expect(error).toEqual(new ServerAdminError(failure, httpStatus));
       expect(error).toHaveProperty('failure', failure);
     },
   );

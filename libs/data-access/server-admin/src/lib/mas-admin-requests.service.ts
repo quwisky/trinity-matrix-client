@@ -113,11 +113,9 @@ function typedFailure(error: unknown): unknown {
   if (status === 401) return new ServerAdminError('not-accepted');
   if (status === 404) return new ServerAdminError('not-found');
   if (status === 409) return new ServerAdminError('conflict');
-  return new ServerAdminError(
-    status === 400 && titles.includes('Password is too weak')
-      ? 'weak-password'
-      : 'refused',
-  );
+  return status === 400 && titles.includes('Password is too weak')
+    ? new ServerAdminError('weak-password')
+    : new ServerAdminError('refused', status);
 }
 
 /** Null unless the service itself answered: `{ "errors": [{ "title": "…" }] }`. */

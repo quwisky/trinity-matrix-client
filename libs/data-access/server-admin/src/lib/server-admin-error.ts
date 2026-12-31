@@ -14,7 +14,11 @@ export type ServerAdminFailure =
 
 /** A typed admin failure; the message is never the server's own text. */
 export class ServerAdminError extends Error {
-  constructor(readonly failure: ServerAdminFailure) {
+  constructor(
+    readonly failure: ServerAdminFailure,
+    /** Only of a `refused` one, for a caller that must tell what was refused. */
+    readonly httpStatus?: number,
+  ) {
     super(`The server admin request failed: ${failure}.`);
     this.name = 'ServerAdminError';
   }

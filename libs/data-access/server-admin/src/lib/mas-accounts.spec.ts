@@ -20,6 +20,7 @@ import {
   ServerAdminError,
 } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
+import { ServerAdminSessionsService } from './server-admin-sessions.service';
 
 const ME = '@me:hs';
 const DEALS = '@deals/x:hs';
@@ -99,11 +100,17 @@ function setup() {
       return of(MAS_DEALS);
     }),
   );
+  let hasAccess = true;
+  const ended$ = new Subject<string>();
   TestBed.configureTestingModule({
     providers: [
       MockProvider(ServerAdminRequests, requests as never),
       MockProvider(MasAdminRequests, mas as never),
       MockProvider(MasUsers, { find }),
+      MockProvider(ServerAdminSessionsService, {
+        sessionOf: () => (hasAccess ? ({} as never) : null),
+        ended$,
+      }),
     ],
   });
   return {
@@ -114,6 +121,10 @@ function setup() {
     answers,
     mas,
     find,
+    endAccess: () => {
+      hasAccess = false;
+      ended$.next(ME);
+    },
   };
 }
 
@@ -332,6 +343,31 @@ describe('MasAccounts', () => {
       expect(done).toHaveBeenCalledOnce();
     });
 
+    it('stops at once, and reads nothing more, when the access ends', async () => {
+      const { accounts, requests, endAccess } = setup();
+      requests.get.mockReturnValue(NOT_YET);
+      const failure = failed(lock(accounts));
+
+      endAccess();
+
+      expect(await failure).toBeInstanceOf(ChangeNotConfirmedError);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(requests.get).toHaveBeenCalledOnce();
+    });
+
+    it('reads nothing when the access ended before the change was answered', async () => {
+      const { accounts, answers, requests, endAccess } = setup();
+      const locked$ = new Subject<void>();
+      answers.set('/users/01ID/lock', locked$);
+      const failure = failed(lock(accounts));
+
+      endAccess();
+      locked$.next();
+
+      expect(await failure).toBeInstanceOf(ChangeNotConfirmedError);
+      expect(requests.get).not.toHaveBeenCalled();
+    });
+
     it('ends after 10 s although every read hangs', async () => {
       const { accounts, requests } = setup();
       requests.get.mockReturnValue(NEVER);
@@ -499,6 +535,8 @@ describe('MasAccounts', () => {
       ['no answer', LOST],
       ['a server error', PROXY_502],
       ['a refused access', new ServerAdminError('not-accepted')],
+      ['a 403, which is about the admin', new ServerAdminError('refused', 403)],
+      ['a 429, which is about the admin', new ServerAdminError('refused', 429)],
     ])('passes %s on', async (_name, error) => {
       const { accounts, answers, mas } = setup();
       answers.set('/users', failing(error));
@@ -544,6 +582,23 @@ describe('MasAccounts', () => {
         password: 'failed',
       });
       expect(mas.post).toHaveBeenCalledOnce();
+    });
+
+    it('says that the password is missing although the homeserver never hears of the account', async () => {
+      const { accounts, answers, requests } = setup();
+      answers.set('/users/02ID/set-password', failing(LOST));
+      requests.get
+        .mockReturnValueOnce(of({ available: true }))
+        .mockReturnValue(failing(NOT_FOUND));
+      const answer = finished(accounts.create(ME, NEW_ACCOUNT));
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(await answer).toEqual({
+        kind: 'created-without-password',
+        userId: LENA,
+        password: 'uncertain',
+      });
     });
 
     it('is uncertain when the homeserver never hears of it', async () => {

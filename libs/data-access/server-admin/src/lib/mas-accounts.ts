@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, untracked } from '@angular/core';
 import {
   EMPTY,
   Observable,
@@ -8,6 +8,7 @@ import {
   forkJoin,
   interval,
   map,
+  merge,
   mergeMap,
   of,
   startWith,
@@ -32,6 +33,7 @@ import {
   ServerAdminError,
 } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
+import { ServerAdminSessionsService } from './server-admin-sessions.service';
 import { splitUserId } from './user-id';
 import { UsernameCheck } from './username-check';
 
@@ -57,6 +59,7 @@ export class MasAccounts implements AccountActions {
   private readonly mas = inject(MasAdminRequests);
   private readonly masUsers = inject(MasUsers);
   private readonly homeserver = inject(ServerAdminRequests);
+  private readonly sessions = inject(ServerAdminSessionsService);
   private readonly names = inject(UsernameCheck);
 
   create(accountId: string, account: NewAccount): Observable<NewAccountAnswer> {
@@ -166,23 +169,26 @@ export class MasAccounts implements AccountActions {
         concatMap((created) =>
           this.setFirstPassword(accountId, created?.data?.id, password),
         ),
-        concatMap((failure) =>
-          this.untilHomeserver(
+        concatMap((failure): Observable<NewAccountAnswer> => {
+          const known = this.untilHomeserver(
             accountId,
             userId,
             ({ name }) => name === userId,
-          ).pipe(
-            map((): NewAccountAnswer =>
-              failure === null
-                ? { kind: 'created', userId }
-                : {
-                    kind: 'created-without-password',
-                    userId,
-                    password: failure,
-                  },
-            ),
-          ),
-        ),
+          );
+          if (failure === null) {
+            return known.pipe(map(() => ({ kind: 'created', userId })));
+          }
+          const answer: NewAccountAnswer = {
+            kind: 'created-without-password',
+            userId,
+            password: failure,
+          };
+          return known.pipe(
+            map(() => answer),
+            // That it has no password matters more than that the homeserver is late.
+            catchError(() => of(answer)),
+          );
+        }),
         // Only creating can fail so: the steps after it word their own failures.
         catchError((error: unknown) => {
           const refusal = nameRefusal(error);
@@ -298,20 +304,25 @@ export class MasAccounts implements AccountActions {
     );
   }
 
-  /** Reads the user at once and then every second, until the homeserver shows the change. */
+  /**
+   * Reads the user at once and then every second, until the homeserver shows the change. Gives up
+   * when the access ends: the reads would then go out as the chat account, and be refused.
+   */
   private untilHomeserver(
     accountId: string,
     userId: string,
     shows: (user: RawUser) => boolean,
   ): Observable<void> {
-    return interval(READ_AGAIN_MS).pipe(
+    return merge(interval(READ_AGAIN_MS), this.sessions.ended$).pipe(
       startWith(null),
       // Not one after the other: a read that hangs must not hold up the next.
       mergeMap(() =>
-        this.homeserver.get<RawUser>(accountId, userPath(userId)).pipe(
-          filter(shows),
-          catchError(() => EMPTY),
-        ),
+        untracked(() => this.sessions.sessionOf(accountId))
+          ? this.homeserver.get<RawUser>(accountId, userPath(userId)).pipe(
+              filter(shows),
+              catchError(() => EMPTY),
+            )
+          : throwError(() => new ChangeNotConfirmedError()),
       ),
       take(1),
       map(() => undefined),
@@ -330,7 +341,9 @@ function masUserPath(masId: string): string {
 function nameRefusal(error: unknown): 'taken' | 'refused' | null {
   if (!(error instanceof ServerAdminError)) return null;
   if (error.failure === 'conflict') return 'taken';
-  return error.failure === 'refused' ? 'refused' : null;
+  // These two are about the admin's request, as for `UsernameCheck`.
+  const isAboutName = error.httpStatus !== 403 && error.httpStatus !== 429;
+  return error.failure === 'refused' && isAboutName ? 'refused' : null;
 }
 
 function passwordFailure(error: unknown): PasswordFailure {
