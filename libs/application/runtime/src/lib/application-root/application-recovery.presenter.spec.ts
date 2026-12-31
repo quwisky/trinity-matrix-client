@@ -9,7 +9,7 @@ import { ApplicationRecoveryPresenter } from './application-recovery.presenter';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const ACCOUNT_REMOVAL_CONSEQUENCES =
-  'Remove this account from Trinity on this device? Trinity will try to remove its push registration and sign out from its homeserver and identity provider, then delete its credentials, drafts, cached messages and local encryption keys. Other devices, the server account, rooms and messages are not deleted.';
+  'Remove this account from Trinity Chat on this device? Trinity Chat will try to remove its push registration and sign out from its homeserver and identity provider, then delete its credentials, drafts, cached messages and local encryption keys. Other devices, the server account, rooms and messages are not deleted.';
 const MENTION_HISTORY_LOSS =
   "This also deletes this account's mention history on this device.";
 
@@ -136,7 +136,7 @@ describe('ApplicationRecoveryPresenter', () => {
     expect(prompt$).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         message: expect.stringMatching(
-          /^Any accounts signed in on this device will be signed out here\.\n\nEvery Trinity account[^]*\n\nType RESET TRINITY to confirm\.$/,
+          /^Any accounts signed in on this device will be signed out here\.\n\nEvery Trinity Chat account[^]*\n\nType RESET TRINITY to confirm\.$/,
         ),
       }),
     );

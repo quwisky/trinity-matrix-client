@@ -30,7 +30,7 @@ describe('remote debugging in release builds', () => {
     (name) => {
       expect(launch(true, [name])).toBe(false);
       expect(electronDialog.showErrorBox).toHaveBeenCalledExactlyOnceWith(
-        'Trinity cannot start',
+        'Trinity Chat cannot start',
         'Remote debugging is not available in release builds.',
       );
       expect(electronApp.exit).toHaveBeenCalledExactlyOnceWith(1);

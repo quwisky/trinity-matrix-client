@@ -55,7 +55,7 @@ describe('BanListMarkerComponent', () => {
     );
     expect(
       screen.getByText(
-        'From a list you watch. Trinity has not checked it and does nothing on its own.',
+        'From a list you watch. Trinity Chat has not checked it and does nothing on its own.',
       ),
     ).toBeVisible();
   });

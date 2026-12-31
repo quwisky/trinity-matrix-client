@@ -155,7 +155,7 @@ describe('IdentityServerRowComponent', () => {
     expect(test.alert.confirm$).toHaveBeenCalledWith(
       expect.objectContaining({
         message:
-          'Trinity will first stop vector.im from finding you by 2 addresses.',
+          'Trinity Chat will first stop vector.im from finding you by 2 addresses.',
       }),
     );
     test.confirmed.next(true);
@@ -175,7 +175,7 @@ describe('IdentityServerRowComponent', () => {
     expect(test.alert.confirm$).toHaveBeenCalledWith(
       expect.objectContaining({
         message:
-          'Trinity will first stop vector.im from finding you by 1 address.',
+          'Trinity Chat will first stop vector.im from finding you by 1 address.',
       }),
     );
   });
@@ -204,7 +204,7 @@ describe('IdentityServerRowComponent', () => {
     expect(test.changed).toHaveBeenCalledTimes(1);
     expect(
       screen.getByTestId('identity-server-row-error').textContent,
-    ).toContain('Trinity couldn’t reach vector.im. Try again later.');
+    ).toContain('Trinity Chat couldn’t reach vector.im. Try again later.');
   });
 
   it('turns off anyway when that is confirmed after a refused unpublish', async () => {
@@ -235,7 +235,9 @@ describe('IdentityServerRowComponent', () => {
 
     expect(
       screen.getByTestId('identity-server-row-error').textContent,
-    ).toContain('Trinity couldn’t save that change on example.org. Try again.');
+    ).toContain(
+      'Trinity Chat couldn’t save that change on example.org. Try again.',
+    );
     expect(test.changed).not.toHaveBeenCalled();
   });
 
@@ -253,7 +255,10 @@ describe('IdentityServerRowComponent', () => {
   it('emits changed and shows the message after a partial dialog close', async () => {
     const test = await setup(SET, ['a@b.c']);
     fireEvent.click(screen.getByTestId('identity-server-change'));
-    test.closed.next({ kind: 'partial', message: 'Trinity couldn’t reach x.' });
+    test.closed.next({
+      kind: 'partial',
+      message: 'Trinity Chat couldn’t reach x.',
+    });
     test.fixture.detectChanges();
 
     expect(test.changed).toHaveBeenCalledTimes(1);

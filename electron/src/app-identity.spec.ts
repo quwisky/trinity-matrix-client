@@ -130,7 +130,7 @@ describe('app identity', () => {
     const identity = await load('0.5.0-beta.1');
     expect(identity.alignDevelopmentNameOrExit()).toBe(false);
     expect(electronDialog.showErrorBox).toHaveBeenCalledExactlyOnceWith(
-      'Trinity cannot start',
+      'Trinity Chat cannot start',
       expect.stringMatching(/Unknown release channel/),
     );
     expect(electronApp.exit).toHaveBeenCalledExactlyOnceWith(1);

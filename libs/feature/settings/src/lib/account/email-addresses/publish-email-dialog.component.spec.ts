@@ -73,7 +73,7 @@ describe('PublishEmailDialogComponent', () => {
     );
 
     expect(screen.getByTestId('publish-email-stopped').textContent).toContain(
-      'Trinity couldn’t reach vector.im. Try again later.',
+      'Trinity Chat couldn’t reach vector.im. Try again later.',
     );
     fireEvent.click(screen.getByTestId('publish-email-close'));
     expect(close).toHaveBeenCalled();
@@ -137,7 +137,7 @@ describe('PublishEmailDialogComponent', () => {
 
     expect(
       screen.getByTestId('publish-email-resend-error').textContent,
-    ).toContain('Trinity couldn’t reach vector.im. Try again later.');
+    ).toContain('Trinity Chat couldn’t reach vector.im. Try again later.');
     expect(
       (screen.getByTestId('publish-email-continue') as HTMLButtonElement)
         .disabled,

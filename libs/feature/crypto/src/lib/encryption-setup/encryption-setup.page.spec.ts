@@ -88,7 +88,7 @@ function startSetUp(
 }
 
 function continueButton(): HTMLElement {
-  return screen.getByRole('button', { name: /Continue to Trinity/i });
+  return screen.getByRole('button', { name: /Continue to Trinity Chat/i });
 }
 
 describe('EncryptionSetupPage', () => {

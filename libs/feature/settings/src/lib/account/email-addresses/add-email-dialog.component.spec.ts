@@ -279,7 +279,7 @@ describe('AddEmailDialogComponent', () => {
 
     expect(screen.getByTestId('add-email-sent')).toBeTruthy();
     expect(screen.getByTestId('add-email-resend-error').textContent).toContain(
-      'Trinity couldn’t reach example.org.',
+      'Trinity Chat couldn’t reach example.org.',
     );
     const continueButton = screen.getByTestId(
       'add-email-continue',

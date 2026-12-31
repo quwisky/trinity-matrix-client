@@ -180,7 +180,7 @@ describe('RoomWidgetFrameComponent', () => {
     expect(
       container.querySelector('[data-testid="widget-frame-status"]'),
     ).toHaveTextContent(
-      'Trinity could not start this widget. No third-party page was loaded.',
+      'Trinity Chat could not start this widget. No third-party page was loaded.',
     );
   });
 

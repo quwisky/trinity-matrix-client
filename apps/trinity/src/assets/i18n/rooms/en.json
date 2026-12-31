@@ -66,7 +66,7 @@
     "messageNamed": "Faster sync isn't available for {account} any more.",
     "switch": "Switch to classic sync",
     "switching": "Switching…",
-    "restart": "Restart Trinity",
+    "restart": "Restart Trinity Chat",
     "restarting": "Restarting…"
   },
   "accountSuspended": {
@@ -230,7 +230,7 @@
       "jitsiOpens": "Opens {host} in your browser",
       "jitsiJoin": "Join Jitsi call",
       "jitsiJoinAt": "Join Jitsi call, opens {host} in your browser",
-      "jitsiSignInRequired": "This Jitsi call needs a sign-in that Trinity cannot provide. Join it from an app that supports it."
+      "jitsiSignInRequired": "This Jitsi call needs a sign-in that Trinity Chat cannot provide. Join it from an app that supports it."
     }
   },
   "sidePanel": {
@@ -374,9 +374,9 @@
     "accountsShownFailed": "Unable to update the accounts shown right now.",
     "openAccountFailed": "Unable to open that account right now.",
     "openDestinationFailed": "Unable to open that destination right now.",
-    "roomNotReadyLink": "Could not open that room yet. Try the link again once Trinity has connected.",
+    "roomNotReadyLink": "Could not open that room yet. Try the link again once Trinity Chat has connected.",
     "notInRoom": "You're not in that room.",
-    "roomNotReady": "Could not open that room yet. Try again once Trinity has connected.",
+    "roomNotReady": "Could not open that room yet. Try again once Trinity Chat has connected.",
     "messageLoadFailed": "Could not load that message.",
     "spaceNotReady": "Joined, but the space is not ready yet.",
     "switchAccountFailed": "Unable to switch accounts right now.",
@@ -389,7 +389,7 @@
     "unpinFailed": "Could not unpin the message.",
     "jumpFailed": "Could not jump to that date.",
     "jump": {
-      "tooFar": "That date is further back than Trinity can load here. Scroll up to load more history first.",
+      "tooFar": "That date is further back than Trinity Chat can load here. Scroll up to load more history first.",
       "noEvent": "No messages on or after that date.",
       "unsupported": "This homeserver cannot jump to a date.",
       "failed": "Could not reach your homeserver. Try that date again."
@@ -457,7 +457,7 @@
     "loadingSpace": "Loading space…",
     "inviteNeedsRoom": "Open a room before inviting people.",
     "switchToSpaceOwner": "Switch to the account that owns this space.",
-    "welcome": "Welcome to Trinity",
+    "welcome": "Welcome to Trinity Chat",
     "reconnecting": "Reconnecting…",
     "connecting": "Connecting…",
     "inboxLoadFailed": "Could not load the inbox. Reload to try again.",
@@ -476,7 +476,7 @@
     "notInSpace": "That room is not in this space.",
     "nameRequired": "A name is required.",
     "accountGone": "This account is no longer available.",
-    "roomSyncStopped": "Trinity isn't syncing right now, so the room can't be opened yet. Check your connection and try again.",
+    "roomSyncStopped": "Trinity Chat isn't syncing right now, so the room can't be opened yet. Check your connection and try again.",
     "roomSyncTimedOut": "The room is taking longer than usual to appear. It will show up in your list once it has synced.",
     "orderUnreadable": "Could not read room ordering preferences."
   },

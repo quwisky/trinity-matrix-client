@@ -72,10 +72,10 @@
         "search-memory": {
           "option": {
             "room-open": "Amíg a szoba nyitva van",
-            "session": "Amíg ki nem jelentkezem vagy be nem zárom a Trinityt"
+            "session": "Amíg ki nem jelentkezem vagy be nem zárom a Trinity Chatet"
           },
           "label": "Keresett üzenetek megtartása a memóriában",
-          "description": "Ha egy titkosított szobában régebbi üzenetek között keresel, a Trinity beolvassa és visszafejti őket. Ez azt szabja meg, meddig marad ez a szöveg a memóriában. Lemezre soha nem kerül."
+          "description": "Ha egy titkosított szobában régebbi üzenetek között keresel, a Trinity Chat beolvassa és visszafejti őket. Ez azt szabja meg, meddig marad ez a szöveg a memóriában. Lemezre soha nem kerül."
         },
         "send-read-receipts": {
           "label": "Olvasási visszaigazolások küldése",
@@ -87,11 +87,11 @@
         },
         "link-previews-encrypted": {
           "label": "Hivatkozások előnézete titkosított szobákban",
-          "description": "⚠ Alapértelmezés szerint kikapcsolva. Ha bekapcsolod, a titkosított üzeneteidben lévő hivatkozásokat a Trinity elküldi a Matrix-kiszolgálódnak az előnézet lekéréséhez – így az olyan hivatkozást ismer meg, amelyet egyébként nem láthatna."
+          "description": "⚠ Alapértelmezés szerint kikapcsolva. Ha bekapcsolod, a titkosított üzeneteidben lévő hivatkozásokat a Trinity Chat elküldi a Matrix-kiszolgálódnak az előnézet lekéréséhez – így az olyan hivatkozást ismer meg, amelyet egyébként nem láthatna."
         },
         "save-captures-to-gallery": {
           "label": "Az általam készített fényképek és videók mentése az eszköz galériájába",
-          "description": "Alapértelmezés szerint kikapcsolva. Bekapcsolva a Trinityben készített fényképek és videók a fényképtáradba is bekerülnek, a Trinityn kívül."
+          "description": "Alapértelmezés szerint kikapcsolva. Bekapcsolva a Trinity Chatben készített fényképek és videók a fényképtáradba is bekerülnek, az alkalmazáson kívül."
         },
         "keep-photo-metadata": {
           "label": "Fényképek és videók metaadatainak megtartása",
@@ -164,11 +164,11 @@
   },
   "language": {
     "label": "Nyelv",
-    "description": "Válaszd ki, milyen nyelven jelenjen meg a Trinity."
+    "description": "Válaszd ki, milyen nyelven jelenjen meg a Trinity Chat."
   },
   "account": {
     "description": "A Matrix-kiszolgálód által biztosított hitelesítő adatok és fiókbeállítások kezelése.",
-    "optionsLoadFailed": "A Trinity nem tudta betölteni a fiókbeállításokat innen: {server}. Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "optionsLoadFailed": "A Trinity Chat nem tudta betölteni a fiókbeállításokat innen: {server}. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "optionsStillFailed": "A fiókbeállításokat továbbra sem sikerült betölteni.",
     "optionsLoaded": "A fiókbeállítások betöltve.",
     "tryAgain": "Próbáld újra",
@@ -197,7 +197,7 @@
       "password": "Jelszó",
       "passwordTitle": "Add meg a jelszavad",
       "openPage": "Megerősítő oldal megnyitása",
-      "openFailed": "A Trinity nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
+      "openFailed": "A Trinity Chat nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
       "browserTitle": "Erősítsd meg a böngésződben",
       "browserBody": "{server} azt kéri, hogy ezt a böngésződben erősítsd meg. Ha végeztél, gyere vissza ide.",
       "browserPending": "{server} még nem kapta meg a megerősítésedet. Fejezd be a böngésződben, majd próbáld újra."
@@ -207,7 +207,7 @@
       "groupDescription": "A fiókodhoz tartozó címek, amelyekkel visszaállíthatod a jelszavad.",
       "providerLine": "Az e-mail-címeidet az azonosítószolgáltatód kezeli.",
       "readOnlyLine": "A fiókhoz tartozó címeket {server} kezeli.",
-      "loadFailed": "A Trinity nem tudta betölteni az e-mail-címeidet innen: {server}.",
+      "loadFailed": "A Trinity Chat nem tudta betölteni az e-mail-címeidet innen: {server}.",
       "empty": "Még nincs e-mail-cím. Adj hozzá egyet, hogy vissza tudd állítani a jelszavad.",
       "remove": "Eltávolítás",
       "removeLabel": "{address} eltávolítása",
@@ -246,7 +246,7 @@
       "serverFieldLabel": "Azonosítási kiszolgáló címe",
       "useServer": "Ennek a kiszolgálónak a használata",
       "notHttps": "Olyan címet adj meg, amely így kezdődik: https://.",
-      "notIdentityServer": "A Trinity nem talált azonosítási kiszolgálót ezen a címen.",
+      "notIdentityServer": "A Trinity Chat nem talált azonosítási kiszolgálót ezen a címen.",
       "turnOffButton": "Kikapcsolás",
       "turnOffAriaLabel": "Azonosítási kiszolgáló kikapcsolása",
       "turnOffTitle": "Kikapcsolod az azonosítási kiszolgálót?",
@@ -254,9 +254,9 @@
       "turnOffAnywayTitle": "Mégis kikapcsolod?",
       "turnOffAnyway": "Kikapcsolás mindenképp",
       "mayStillFindAll": "{host} továbbra is lehetővé teheti, hogy az e-mail-címeid és a telefonszámaid alapján rád találjanak.",
-      "unpublishBody": "{count, plural, one {A Trinity előbb megszünteti # címed kereshetőségét itt: {host}.} other {A Trinity előbb megszünteti # címed kereshetőségét itt: {host}.}}",
-      "serverUnreachable": "A Trinity nem tudta elérni ezt: {host}. Próbáld újra később.",
-      "saveFailed": "A Trinity nem tudta menteni a módosítást itt: {server}. Próbáld újra.",
+      "unpublishBody": "{count, plural, one {A Trinity Chat előbb megszünteti # címed kereshetőségét itt: {host}.} other {A Trinity Chat előbb megszünteti # címed kereshetőségét itt: {host}.}}",
+      "serverUnreachable": "A Trinity Chat nem tudta elérni ezt: {host}. Próbáld újra később.",
+      "saveFailed": "A Trinity Chat nem tudta menteni a módosítást itt: {server}. Próbáld újra.",
       "findableLabel": "Megtalálható",
       "findableAriaLabel": "Megtalálható: mások rád találhatnak ezzel: {email}",
       "stillFindable": "{host} továbbra is lehetővé teheti, hogy rád találjanak ezzel: {email}.",
@@ -273,9 +273,9 @@
         "cannotSend": "{server} most nem tud e-mailt küldeni.",
         "rateLimited": "Túl sok próbálkozás. Próbáld újra hamarosan.",
         "rateLimitedSeconds": "{seconds, plural, one {Túl sok próbálkozás. Próbáld újra # másodperc múlva.} other {Túl sok próbálkozás. Próbáld újra # másodperc múlva.}}",
-        "unreachable": "A Trinity nem tudta elérni ezt: {server}. Ellenőrizd a kapcsolatot, és próbáld újra.",
+        "unreachable": "A Trinity Chat nem tudta elérni ezt: {server}. Ellenőrizd a kapcsolatot, és próbáld újra.",
         "attemptsExceeded": "Túl sok helytelen jelszó. A cím nem lett hozzáadva.",
-        "noUsableStage": "{server} olyan megerősítési lépést kér, amelyet a Trinity nem tud elvégezni. Add hozzá a címet egy másik Matrix-alkalmazásból, vagy fordulj a kiszolgáló adminisztrátorához. A cím nem lett hozzáadva.",
+        "noUsableStage": "{server} olyan megerősítési lépést kér, amelyet a Trinity Chat nem tud elvégezni. Add hozzá a címet egy másik Matrix-alkalmazásból, vagy fordulj a kiszolgáló adminisztrátorához. A cím nem lett hozzáadva.",
         "failed": "Valami hiba történt. Próbáld újra."
       }
     },
@@ -309,15 +309,15 @@
         "inUse": "Ezt a számot már egy másik fiók használja.",
         "denied": "{server} nem engedélyezi ezt a telefonszámot.",
         "notSupported": "{server} nem tud telefonszámot ellenőrizni, ezért itt nem adhatsz hozzá számot.",
-        "cannotConfirm": "A Trinity nem tudja megerősíteni ezt a számot itt: {server}. Ha SMS-t kapsz, hagyd figyelmen kívül, és add hozzá a számot egy másik Matrix-alkalmazásból.",
+        "cannotConfirm": "A Trinity Chat nem tudja megerősíteni ezt a számot itt: {server}. Ha SMS-t kapsz, hagyd figyelmen kívül, és add hozzá a számot egy másik Matrix-alkalmazásból.",
         "attemptsExceeded": "Túl sok helytelen jelszó. A szám nem lett hozzáadva.",
-        "noUsableStage": "{server} olyan megerősítési lépést kér, amelyet a Trinity nem tud elvégezni. Add hozzá a számot egy másik Matrix-alkalmazásból, vagy fordulj a kiszolgáló adminisztrátorához. A szám nem lett hozzáadva."
+        "noUsableStage": "{server} olyan megerősítési lépést kér, amelyet a Trinity Chat nem tud elvégezni. Add hozzá a számot egy másik Matrix-alkalmazásból, vagy fordulj a kiszolgáló adminisztrátorához. A szám nem lett hozzáadva."
       }
     },
     "delete": {
       "title": "Fiók törlése",
       "groupDescription": "A fiók végleges törlése a kiszolgálójáról.",
-      "planUnknown": "A Trinity nem tudta betölteni, hogyan törölhető ez a fiók innen: {server}. Ellenőrizd a kapcsolatot, és próbáld újra.",
+      "planUnknown": "A Trinity Chat nem tudta betölteni, hogyan törölhető ez a fiók innen: {server}. Ellenőrizd a kapcsolatot, és próbáld újra.",
       "planStillFailed": "Továbbra sem sikerült betölteni, hogyan törölhető ez a fiók.",
       "planLoaded": "A fióktörlési lehetőségek betöltve.",
       "rowDescription": "A fiók ({accountId}) végleges megszüntetése. Ez nem vonható vissza.",
@@ -325,8 +325,8 @@
       "providerRowDescription": "A fiókodat a kiszolgáló ({server}) bejelentkezési szolgáltatója kezeli. Ott tudod törölni.",
       "openProvider": "Fiók törlése a szolgáltatónál",
       "providerHint": "Megnyitja ezt a böngésződben: {host}.",
-      "providerOpened": "Miután ott törölted a fiókodat, gyere vissza a Trinitybe. Amint észleli, eltávolítja a fiókot erről az eszközről.",
-      "providerOpenedMentions": "Miután ott törölted a fiókodat, gyere vissza a Trinitybe. Amint észleli, eltávolítja a fiókot erről az eszközről. Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
+      "providerOpened": "Miután ott törölted a fiókodat, gyere vissza a Trinity Chatbe. Amint észleli, eltávolítja a fiókot erről az eszközről.",
+      "providerOpenedMentions": "Miután ott törölted a fiókodat, gyere vissza a Trinity Chatbe. Amint észleli, eltávolítja a fiókot erről az eszközről. Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
       "providerMissing": "{server} nem kínál oldalt a fiókok törléséhez. Kérd meg az adminisztrátorát, hogy törölje.",
       "checkNow": "Ellenőrzés most",
       "stillExists": "A fiókod még létezik. Ha törölted, várj egy kicsit, és ellenőrizd újra.",
@@ -340,7 +340,7 @@
         "keys": "A titkosítási kulcsaid törlődnek, így elveszíted a hozzáférést a titkosított üzeneteidhez. Mások megtartják a saját példányaikat.",
         "messages": "Az elküldött üzeneteid láthatók maradnak azoknak, akik eddig is láthatták őket."
       },
-      "othersUnaffected": "A Trinityben lévő többi fiókot ez nem érinti.",
+      "othersUnaffected": "A Trinity Chatben lévő többi fiókot ez nem érinti.",
       "mentionHistoryLoss": "Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
       "eraseLabel": "Az üzeneteim is törlődjenek",
       "eraseDescription": "Arra kéri a kiszolgálót ({server}), hogy rejtse el az üzeneteidet a szobákhoz később csatlakozók elől, és törölje a fiókadataidat és az e-mail-címeidet. Akik már látták az üzeneteidet, megtartják őket, és más kiszolgálók is megőrizhetik a saját példányaikat.",
@@ -351,23 +351,23 @@
       "passwordRejected": "Ez a jelszó helytelen. Semmi sem lett törölve.",
       "browserDone": "Megerősítettem, fiók törlése",
       "deletingTitle": "A fiókod törlése…",
-      "deletingBody": "Tartsd nyitva a Trinityt, amíg ez befejeződik.",
+      "deletingBody": "Tartsd nyitva a Trinity Chatet, amíg ez befejeződik.",
       "stoppedTitle": "Semmi sem lett törölve",
       "unconfirmedTitle": "A törlés nincs megerősítve",
-      "unconfirmed": "A Trinity nem tudta megerősíteni, hogy a fiókod törlődött-e.",
+      "unconfirmed": "A Trinity Chat nem tudta megerősíteni, hogy a fiókod törlődött-e.",
       "removeFromDevice": "Eltávolítás erről az eszközről",
       "checkAgain": "Újraellenőrzés",
       "refusal": {
         "attemptsExceeded": "Túl sok helytelen jelszó. Semmi sem lett törölve.",
-        "noUsableStage": "{server} olyan megerősítési lépést kér, amelyet a Trinity nem tud elvégezni. Töröld a fiókot egy másik Matrix-alkalmazásból, vagy fordulj a kiszolgáló adminisztrátorához. Semmi sem lett törölve.",
+        "noUsableStage": "{server} olyan megerősítési lépést kér, amelyet a Trinity Chat nem tud elvégezni. Töröld a fiókot egy másik Matrix-alkalmazásból, vagy fordulj a kiszolgáló adminisztrátorához. Semmi sem lett törölve.",
         "unsupported": "{server} nem engedi, hogy alkalmazások fiókot töröljenek. Fordulj az adminisztrátorához.",
         "forbidden": "{server} nem engedélyezi a fiókok törlését. Fordulj az adminisztrátorához.",
         "rateLimited": "Túl sok kérés. Próbáld újra hamarosan. Semmi sem lett törölve.",
         "rateLimitedSeconds": "{seconds, plural, one {Túl sok kérés. Próbáld újra # másodperc múlva. Semmi sem lett törölve.} other {Túl sok kérés. Próbáld újra # másodperc múlva. Semmi sem lett törölve.}}",
-        "unreachable": "A Trinity nem tudta elérni ezt: {server}. Semmi sem lett törölve.",
+        "unreachable": "A Trinity Chat nem tudta elérni ezt: {server}. Semmi sem lett törölve.",
         "stillActive": "A fiókod nem lett törölve. Próbáld újra.",
         "signedOut": "Ez az eszköz kijelentkezett a fiókból, mielőtt azt törölni lehetett volna. Semmi sem lett törölve.",
-        "busy": "A Trinity éppen kijelentkezést vagy fiókváltást végez. Próbáld újra egy pillanat múlva.",
+        "busy": "A Trinity Chat éppen kijelentkezést vagy fiókváltást végez. Próbáld újra egy pillanat múlva.",
         "failed": "Valami hiba történt. Semmi sem lett törölve. Próbáld újra."
       }
     }
@@ -455,13 +455,13 @@
     "keyBackupOffReady": "A kulcsmentés ki van kapcsolva, ezért az üzenetkulcsaid nincsenek mentve a kiszolgálón. Az alábbi Szobakulcsok exportálása gombbal készíthetsz róluk másolatot.",
     "keyBackupUnavailable": "A kulcsmentés jelenlegi állapota nem érhető el.",
     "noKeyring": "Nincs kulcstartó ezen az eszközön",
-    "noKeyringBody": "A Trinity nem tud kulcstartót használni ezen az eszközön, ezért a bejelentkezési és titkosítási kulcsaid védelem nélkül tárolódnak a lemezen. Bárki, aki olvasni tudja a fájljaidat, felhasználhatja őket az üzeneteid elolvasására.",
+    "noKeyringBody": "A Trinity Chat nem tud kulcstartót használni ezen az eszközön, ezért a bejelentkezési és titkosítási kulcsaid védelem nélkül tárolódnak a lemezen. Bárki, aki olvasni tudja a fájljaidat, felhasználhatja őket az üzeneteid elolvasására.",
     "localData": "Helyi adatok ezen az eszközön",
-    "localDataBody": "Az iOS törölheti a Trinity helyi adatait, ha a telefonodon nagyon kevés a szabad hely.",
-    "localDataBackedUp": "Az iOS törölheti a Trinity helyi adatait, ha a telefonodon nagyon kevés a szabad hely. A helyreállítási kulcsoddal visszaállíthatod a titkosított üzeneteidet.",
-    "localDataNoBackup": "Az iOS törölheti a Trinity helyi adatait, ha a telefonodon nagyon kevés a szabad hely. A titkosított üzeneteid ekkor olvashatatlanná válnának ezen az eszközön. Állítsd be a helyreállítást, hogy vissza tudd állítani őket.",
+    "localDataBody": "Az iOS törölheti a Trinity Chat helyi adatait, ha a telefonodon nagyon kevés a szabad hely.",
+    "localDataBackedUp": "Az iOS törölheti a Trinity Chat helyi adatait, ha a telefonodon nagyon kevés a szabad hely. A helyreállítási kulcsoddal visszaállíthatod a titkosított üzeneteidet.",
+    "localDataNoBackup": "Az iOS törölheti a Trinity Chat helyi adatait, ha a telefonodon nagyon kevés a szabad hely. A titkosított üzeneteid ekkor olvashatatlanná válnának ezen az eszközön. Állítsd be a helyreállítást, hogy vissza tudd állítani őket.",
     "lowSpace": "Szabad hely ezen az eszközön",
-    "lowSpaceBody": "Ezen az eszközön fogytán a szabad hely, ezért előfordulhat, hogy a Trinity hamarosan nem tudja menteni az új titkosítási kulcsokat. Szabadíts fel helyet az eszközön, hogy az üzeneteid olvashatók maradjanak.",
+    "lowSpaceBody": "Ezen az eszközön fogytán a szabad hely, ezért előfordulhat, hogy a Trinity Chat hamarosan nem tudja menteni az új titkosítási kulcsokat. Szabadíts fel helyet az eszközön, hogy az üzeneteid olvashatók maradjanak.",
     "storedKeys": "Kulcsok ezen az eszközön",
     "storedKeysNoBackup": "A kulcsmentés ki van kapcsolva, ezért előbb mentsd a szobakulcsaidat az alábbi Titkosított kulcsexportálással: a kijelentkezés törli az eszközön lévő kulcsokat. Ezután jelentkezz ki, majd újra be ezen az eszközön, hogy a tárolt kulcsaid titkosítva legyenek.",
     "storedKeysBody": "Jelentkezz ki, majd újra be ezen az eszközön, hogy a tárolt kulcsaid titkosítva legyenek. A kijelentkezés törli az eszközön lévő kulcsokat, ezért előbb ellenőrizd, hogy a kulcsmentés be van-e kapcsolva, és megvan-e a helyreállítási kulcsod.",
@@ -628,7 +628,7 @@
     "link": {
       "scanTitle": "Olvasd be az új eszközödön látható kódot",
       "scanBody": "Az új eszközödön válaszd a „Bejelentkezés QR-kóddal” lehetőséget.",
-      "notSignInCode": "Ez nem Trinity bejelentkezési kód",
+      "notSignInCode": "Ez nem a Trinity Chat bejelentkezési kódja",
       "checkTitle": "Írd be ezt a számot az új eszközödön",
       "checkBody": "Ha az új eszközöd elfogadta, folytasd itt. Ha az új eszközöd nem kéri a számot, hanem mutat egyet, csak akkor folytasd, ha a kettő megegyezik.",
       "checkCodeSpoken": "Ellenőrző kód: {code}",
@@ -642,7 +642,7 @@
       "connectingTitle": "Kapcsolódás",
       "connecting": "Kapcsolódás az új eszközödhöz…",
       "approveTitle": "Hagyd jóvá a bejelentkezést",
-      "approveBody": "Nyisd meg a jóváhagyási oldalt, és hagyd jóvá az új eszközt, mielőtt lejár a kódja. A Trinity ezután megosztja vele a titkosítási kulcsaidat.",
+      "approveBody": "Nyisd meg a jóváhagyási oldalt, és hagyd jóvá az új eszközt, mielőtt lejár a kódja. A Trinity Chat ezután megosztja vele a titkosítási kulcsaidat.",
       "approveAnnouncement": "Nyisd meg a jóváhagyási oldalt, és hagyd jóvá a bejelentkezést.",
       "openFailed": "Nem sikerült megnyitni az oldalt. Használd az alábbi hivatkozást.",
       "openPage": "Jóváhagyási oldal megnyitása",
@@ -663,7 +663,7 @@
   },
   "privacy": {
     "general": "Általános",
-    "description": "A visszaigazolások, a hivatkozás-előnézetek, a fényképek és videók metaadatai, valamint a Trinity által az eszközön tárolt adatok szabályozása.",
+    "description": "A visszaigazolások, a hivatkozás-előnézetek, a fényképek és videók metaadatai, valamint a Trinity Chat által az eszközön tárolt adatok szabályozása.",
     "noLinkPreviews": "⚠ A Matrix-kiszolgálód nem biztosít hivatkozás-előnézeteket, ezért egy sem fog megjelenni.",
     "invites": {
       "title": "Meghívók",
@@ -693,11 +693,11 @@
     },
     "banLists": {
       "title": "Kitiltási listák",
-      "description": "A Trinity megjelöli azokat, akik szerepelnek egy általad figyelt kitiltási listán, így te döntheted el, mit teszel. Helyetted soha nem tilt ki, távolít el vagy rejt el senkit.",
-      "accountDescription": "A(z) {account} által figyelt kitiltási listák. A Trinity megjelöli azokat, akik szerepelnek valamelyiken, így te döntheted el, mit teszel. Helyetted soha nem tilt ki, távolít el vagy rejt el senkit.",
+      "description": "A Trinity Chat megjelöli azokat, akik szerepelnek egy általad figyelt kitiltási listán, így te döntheted el, mit teszel. Helyetted soha nem tilt ki, távolít el vagy rejt el senkit.",
+      "accountDescription": "A(z) {account} által figyelt kitiltási listák. A Trinity Chat megjelöli azokat, akik szerepelnek valamelyiken, így te döntheted el, mit teszel. Helyetted soha nem tilt ki, távolít el vagy rejt el senkit.",
       "empty": "Nem figyelsz egyetlen kitiltási listát sem.",
       "rules": "{count, plural, one {# szabály} other {# szabály}}",
-      "rulesTruncated": "{count} szabály számít; a listán több van, mint amennyit a Trinity beolvas",
+      "rulesTruncated": "{count} szabály számít; a listán több van, mint amennyit a Trinity Chat beolvas",
       "noRules": "Ebben a szobában nincsenek kitiltási szabályok.",
       "aliasNote": "{count, plural, one {# mentett lista álnévvel van megadva, ezért itt nincs figyelve. A figyeléséhez add hozzá a címével.} other {# mentett lista álnévvel van megadva, ezért itt nincsenek figyelve. A figyelésükhöz add hozzá őket a címükkel.}}",
       "notJoined": "Nem vagy tagja a lista szobájának, ezért a szabályai nem olvashatók.",
@@ -713,7 +713,7 @@
       "cancel": "Mégse",
       "added": "Figyelve: {address}.",
       "addFailed": "Nem sikerült figyelni ezt a listát. Ellenőrizd a címet, és próbáld újra.",
-      "tooManyLists": "Már {max} listát figyelsz, a Trinity ennél többet nem olvas be. Előbb távolíts el egyet.",
+      "tooManyLists": "Már {max} listát figyelsz, a Trinity Chat ennél többet nem olvas be. Előbb távolíts el egyet.",
       "joinedNotSaved": "Csatlakoztál a szobához, de nem sikerült figyelt listaként menteni. Próbáld újra.",
       "unreadable": "A mentett kitiltási listáid nem olvashatók, ezért semmi sem változott.",
       "removed": "{name} figyelése leállt. A szobájának továbbra is tagja vagy.",
@@ -779,7 +779,7 @@
     },
     "dateTime": {
       "title": "Dátum és idő",
-      "description": "Válaszd ki, hogyan jelenjenek meg az időbélyegek a Trinityben.",
+      "description": "Válaszd ki, hogyan jelenjenek meg az időbélyegek a Trinity Chatben.",
       "timeLabel": "Időformátum",
       "timeDescription": "12 órás, 24 órás vagy a rendszer beállítása",
       "timePlaceholder": "Válassz időformátumot",
@@ -821,7 +821,7 @@
       "title": "Ablak",
       "description": "Válaszd ki, hogyan rajzolja meg az asztali alkalmazás az ablakkeretét.",
       "systemTitleBar": "A rendszer címsorának használata",
-      "systemTitleBarDescription": "Az operációs rendszered ablakkerete és menüsora jelenik meg a Trinity címsora helyett.",
+      "systemTitleBarDescription": "Az operációs rendszered ablakkerete és menüsora jelenik meg a Trinity Chat címsora helyett.",
       "restartPrompt": "A módosításhoz újra kell indítani",
       "restart": "Újraindítás"
     }
@@ -874,7 +874,7 @@
     }
   },
   "about": {
-    "trinity": "Trinity",
+    "trinity": "Trinity Chat",
     "version": "Verzió: {version} ({commit})",
     "versionBuilt": "Verzió: {version} ({commit}), összeállítva: {date}",
     "mitLicence": "MIT-licenc",
@@ -884,7 +884,7 @@
     },
     "thirdParty": {
       "title": "Harmadik féltől származó licencek",
-      "description": "A Trinity más projektek szoftvereit is tartalmazza. Mindegyik itt szerepel a licencével együtt.",
+      "description": "A Trinity Chat más projektek szoftvereit is tartalmazza. Mindegyik itt szerepel a licencével együtt.",
       "loading": "Licencek betöltése…",
       "absent": "Ez a kiadás nem tartalmaz licencinformációkat.",
       "failed": "A licenceket nem sikerült betölteni.",
@@ -909,19 +909,19 @@
     "description": "Válaszd ki, miről kapj értesítést. Ezek a szabályok a fiókodba bejelentkezett minden eszközre érvényesek.",
     "reactions": {
       "label": "Amikor valaki reagál az üzenetemre",
-      "description": "Amíg a Trinity fut, az üzeneteidre érkező reakciókat üzenetenként egy értesítésbe csoportosítja."
+      "description": "Amíg a Trinity Chat fut, az üzeneteidre érkező reakciókat üzenetenként egy értesítésbe csoportosítja."
     },
     "sound": {
       "label": "Hang lejátszása",
-      "description": "Minden olyan értesítésre vonatkozik, amelyet a Trinity itt megjelenít, és a fiókoddal együtt tárolódik. Nem változtat azon a hangon, amelyet a telefonod a push-értesítéseknél ad, és a Trinity saját beállítása – más Matrix-alkalmazások megtartják a sajátjukat."
+      "description": "Minden olyan értesítésre vonatkozik, amelyet a Trinity Chat itt megjelenít, és a fiókoddal együtt tárolódik. Nem változtat azon a hangon, amelyet a telefonod a push-értesítéseknél ad, és a Trinity Chat saját beállítása – más Matrix-alkalmazások megtartják a sajátjukat."
     },
     "updateFailed": "Nem sikerült frissíteni az értesítési beállításaidat.",
     "webPush": {
-      "title": "Amikor a Trinity be van zárva",
-      "label": "Értesítés, amikor a Trinity be van zárva",
-      "description": "Ez a böngésző a feladó és a szöveg nélkül, „Új üzenet” felirattal értesít, mert a Trinity bezárva nem tudja elolvasni az üzeneteidet. Csak erre a böngészőre érvényes.",
-      "denied": "Ebben a böngészőben a Trinity értesítései le vannak tiltva. Engedélyezd őket a böngésző webhelybeállításaiban, majd kapcsold be ezt.",
-      "needsInstall": "Ha akkor is szeretnél értesítést kapni, amikor a Trinity be van zárva, add hozzá a Főképernyőhöz: a Safariban koppints a Megosztás gombra, majd a Főképernyőhöz adás lehetőségre. Ezután onnan nyisd meg a Trinityt, és térj vissza erre az oldalra."
+      "title": "Amikor a Trinity Chat be van zárva",
+      "label": "Értesítés, amikor a Trinity Chat be van zárva",
+      "description": "Ez a böngésző a feladó és a szöveg nélkül, „Új üzenet” felirattal értesít, mert a Trinity Chat bezárva nem tudja elolvasni az üzeneteidet. Csak erre a böngészőre érvényes.",
+      "denied": "Ebben a böngészőben a Trinity Chat értesítései le vannak tiltva. Engedélyezd őket a böngésző webhelybeállításaiban, majd kapcsold be ezt.",
+      "needsInstall": "Ha akkor is szeretnél értesítést kapni, amikor a Trinity Chat be van zárva, add hozzá a Főképernyőhöz: a Safariban koppints a Megosztás gombra, majd a Főképernyőhöz adás lehetőségre. Ezután onnan nyisd meg a Trinity Chatet, és térj vissza erre az oldalra."
     },
     "keywords": {
       "title": "Kulcsszavak",
@@ -956,14 +956,14 @@
         "label": "Megemlítések nyilvántartása ezen az eszközön",
         "description": "Így a postaládában a régebbi megemlítések és a titkosított szobák megemlítései is megjelenhetnek. Azt tárolja, mely üzenetek említettek meg, azt nem, hogy mi állt bennük. A legújabb 2000 megemlítésedet őrzi meg."
       },
-      "notRecording": "A Trinity nem tudta beolvasni a postaláda beállításait, ezért most nem rögzíti a megemlítéseket.",
+      "notRecording": "A Trinity Chat nem tudta beolvasni a postaláda beállításait, ezért most nem rögzíti a megemlítéseket.",
       "deleteFailed": "Nem sikerült törölni a nyilvántartást. Próbáld újra.",
       "retry": "Próbáld újra",
       "saveFailed": "Nem sikerült menteni ezt a beállítást. Próbáld újra.",
       "confirmDelete": {
         "header": "Törlöd az eszköz megemlítési előzményeit?",
-        "message": "{count, plural, one {A Trinity törli az ezen az eszközön tárolt, {formatted} megemlítésről szóló nyilvántartását.} other {A Trinity törli az ezen az eszközön tárolt, {formatted} megemlítésről szóló nyilvántartását.}} Ezt nem lehet visszaállítani. A titkosított szobák régebbi megemlítései, valamint a csak megemlítésekre állított szobákból származók nem jelennek meg újra a postaládában. Maguk az üzeneteid nem törlődnek.",
-        "messageUnknown": "A Trinity törli az ezen az eszközön tárolt, megemlítésekről szóló nyilvántartását. Ezt nem lehet visszaállítani. A titkosított szobák régebbi megemlítései, valamint a csak megemlítésekre állított szobákból származók nem jelennek meg újra a postaládában. Maguk az üzeneteid nem törlődnek.",
+        "message": "{count, plural, one {A Trinity Chat törli az ezen az eszközön tárolt, {formatted} megemlítésről szóló nyilvántartását.} other {A Trinity Chat törli az ezen az eszközön tárolt, {formatted} megemlítésről szóló nyilvántartását.}} Ezt nem lehet visszaállítani. A titkosított szobák régebbi megemlítései, valamint a csak megemlítésekre állított szobákból származók nem jelennek meg újra a postaládában. Maguk az üzeneteid nem törlődnek.",
+        "messageUnknown": "A Trinity Chat törli az ezen az eszközön tárolt, megemlítésekről szóló nyilvántartását. Ezt nem lehet visszaállítani. A titkosított szobák régebbi megemlítései, valamint a csak megemlítésekre állított szobákból származók nem jelennek meg újra a postaládában. Maguk az üzeneteid nem törlődnek.",
         "confirm": "Törlés és kikapcsolás",
         "cancel": "Mégse"
       }
@@ -997,7 +997,7 @@
       "open": "Kiszolgáló adminisztrálásának megnyitása",
       "notAdmin": "Nem vagy adminisztrátor ezen a kiszolgálón",
       "signIn": "Bejelentkezés adminisztrátorként",
-      "separateSignIn": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity még nem támogat",
+      "separateSignIn": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity Chat még nem támogat",
       "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",
       "unreachable": "Nem sikerült ellenőrizni",
       "tryAgain": "Próbáld újra"
@@ -1050,13 +1050,13 @@
     "stable": "Stabil",
     "legacy": "Örökölt",
     "useFor": "A csomag használata ehhez",
-    "usageNote": "Ezek a választások szinkronizálódnak a Trinityt futtató eszközeid között. Az egyéni emodzsik beírása üzenetbe még nem érhető el.",
+    "usageNote": "Ezek a választások szinkronizálódnak a Trinity Chatet futtató eszközeid között. Az egyéni emodzsik beírása üzenetbe még nem érhető el.",
     "removeLabel": "{name} eltávolítása a fiókodból",
     "remove": "Eltávolítás",
     "noneInstalled": "Még nincs telepített képcsomagod.",
     "install": {
       "title": "Telepítés szobából",
-      "description": "Ha megadsz egy szobát, a Trinity szükség esetén csatlakozik hozzá. A csomag későbbi eltávolításával nem hagyod el a szobát.",
+      "description": "Ha megadsz egy szobát, a Trinity Chat szükség esetén csatlakozik hozzá. A csomag későbbi eltávolításával nem hagyod el a szobát.",
       "sourceLabel": "Szobaazonosító vagy álnév",
       "finding": "Keresés…",
       "find": "Csomagok keresése",
@@ -1168,15 +1168,15 @@
     },
     "slidingSync": {
       "label": "Gyorsabb szinkronizálás (sliding sync)",
-      "description": "Először a legutóbbi szobáidat tölti be, a többit a háttérben, ha a szerver támogatja (MSC4186). A szobák megmaradnak az indítások között, ezért a Trinity azonnal megmutatja őket, kapcsolat nélkül is. A Trinity következő indításakor lép életbe.",
+      "description": "Először a legutóbbi szobáidat tölti be, a többit a háttérben, ha a szerver támogatja (MSC4186). A szobák megmaradnak az indítások között, ezért a Trinity Chat azonnal megmutatja őket, kapcsolat nélkül is. A Trinity Chat következő indításakor lép életbe.",
       "turnOn": {
         "header": "Bekapcsolod a sliding sync-et?",
-        "message": "Ez kísérleti funkció, és előfordulhat, hogy nem a várt módon működik.\n\nA Trinity megőrzi a szobáidat az indítások között, és azonnal megmutatja őket, akkor is, ha kapcsolat nélkül indul.\n\nA változás a Trinity következő indításakor lép életbe.",
+        "message": "Ez kísérleti funkció, és előfordulhat, hogy nem a várt módon működik.\n\nA Trinity Chat megőrzi a szobáidat az indítások között, és azonnal megmutatja őket, akkor is, ha kapcsolat nélkül indul.\n\nA változás a Trinity Chat következő indításakor lép életbe.",
         "confirm": "Bekapcsolás"
       },
       "turnOff": {
         "header": "Kikapcsolod a sliding sync-et?",
-        "message": "A Trinity a következő indításakor visszatér a megszokott szinkronizáláshoz. Az utána következő első szinkronizálás eltarthat egy ideig, ha a sliding sync régóta be volt kapcsolva.",
+        "message": "A Trinity Chat a következő indításakor visszatér a megszokott szinkronizáláshoz. Az utána következő első szinkronizálás eltarthat egy ideig, ha a sliding sync régóta be volt kapcsolva.",
         "confirm": "Kikapcsolás"
       }
     },
@@ -1187,11 +1187,11 @@
   },
   "advanced": {
     "description": "Az ezen az eszközön tárolt beállítások megtekintése, áthelyezése vagy alaphelyzetbe állítása.",
-    "intro": "Minden beállítás, amelyet a Trinity ezen az eszközön tárol, egyetlen dokumentumban – hogy átmásolhasd egy másik eszközre, kísérletezés előtt elmenthess egy példányt, vagy beilleszthesd egy támogatási beszélgetésbe. Csak beállításokat tartalmaz: fiókokat, hozzáférési tokeneket és el nem küldött piszkozatokat nem.",
+    "intro": "Minden beállítás, amelyet a Trinity Chat ezen az eszközön tárol, egyetlen dokumentumban – hogy átmásolhasd egy másik eszközre, kísérletezés előtt elmenthess egy példányt, vagy beilleszthesd egy támogatási beszélgetésbe. Csak beállításokat tartalmaz: fiókokat, hozzáférési tokeneket és el nem küldött piszkozatokat nem.",
     "gifKeyNote": "Az általad mentett GIF API-kulcs viszont benne van, amely egy külső szolgáltatás kulcsa – a megosztott példánnyal bánj úgy, ahogy magával a kulccsal bánnál.",
-    "canEdit": "Itt szerkesztheted, vagy importálhatsz egyet egy másik eszközről; a Trinity a teljes dokumentumot ellenőrzi, és mielőtt bármit kiírna, pontosan megmutatja, mi fog változni.",
+    "canEdit": "Itt szerkesztheted, vagy importálhatsz egyet egy másik eszközről; a Trinity Chat a teljes dokumentumot ellenőrzi, és mielőtt bármit kiírna, pontosan megmutatja, mi fog változni.",
     "json": "Beállítások JSON-ja",
-    "editedNote": "A saját példányodat szerkeszted, ezért ez a mező már nem követi az élő beállításaidat. Még semmi sem változott – alkalmazd, vagy vesd el, hogy visszatérj ahhoz, amit a Trinity jelenleg tárol.",
+    "editedNote": "A saját példányodat szerkeszted, ezért ez a mező már nem követi az élő beállításaidat. Még semmi sem változott – alkalmazd, vagy vesd el, hogy visszatérj ahhoz, amit a Trinity Chat jelenleg tárol.",
     "copy": "Másolás",
     "export": "Exportálás fájlba",
     "importFile": "Importálás fájlból",
@@ -1223,9 +1223,9 @@
       "notDocument": "Ez nem beállításdokumentum: verziót és beállításblokkot tartalmazó JSON-objektumnak kellene lennie.",
       "noVersion": "Ez nem beállításdokumentum: nincs verziószáma, ezért nem olvasható be exportként.",
       "noSettings": "Ez nem beállításdokumentum: hiányzik a beállításblokkja, vagy az nem JSON-objektum.",
-      "newerVersion": "Ezt a dokumentumot a Trinity egy újabb verziója írta ({version}. formátumverzió; ez a kiadás a(z) {supported}. verziót olvassa). Az általa hozzáadott beállítások alább szerepelnek, és nem lesznek alkalmazva.",
+      "newerVersion": "Ezt a dokumentumot a Trinity Chat egy újabb verziója írta ({version}. formátumverzió; ez a kiadás a(z) {supported}. verziót olvassa). Az általa hozzáadott beállítások alább szerepelnek, és nem lesznek alkalmazva.",
       "migratedAppearance": "Az 1-es hordozható formátumverzió megjelenési beállításai át lettek helyezve a jelenlegi útvonalukra.",
-      "unknownSetting": "{path} nem olyan beállítás, amely a Trinity ezen verziójában létezik, ezért nem lesz alkalmazva.",
+      "unknownSetting": "{path} nem olyan beállítás, amely a Trinity Chat ezen verziójában létezik, ezért nem lesz alkalmazva.",
       "notAChoice": "{value} nem olyan érték, amelyet ez a beállítás elfogad (elfogadott értékek: {options})",
       "notAFlag": "{value} nem true vagy false",
       "notANumber": "{value} nem szám (ez a beállítás {min} és {max} közötti értéket fogad el)",
@@ -1234,13 +1234,13 @@
       "notShortcutBindings": "{value} nem gyorsbillentyű-kiosztások halmaza (gyorsbillentyű-azonosítókhoz kiosztást rendelő objektumnak kellene lennie)",
       "notAChord": "a(z) {id} kiosztása nem billentyűkombináció (az accel, alt és shift értéke true vagy false legyen, és kell egy key is)",
       "noModifier": "a(z) {id} kiosztásában nincs Ctrl/Cmd vagy Alt, így gépelés közben is aktiválódna",
-      "unknownShortcuts": "{count, plural, one {{ids} nem olyan gyorsbillentyű, amely a Trinity ezen verziójában létezik, ezért nem lesz alkalmazva} other {{ids} nem olyan gyorsbillentyűk, amelyek a Trinity ezen verziójában léteznek, ezért nem lesznek alkalmazva}}",
+      "unknownShortcuts": "{count, plural, one {{ids} nem olyan gyorsbillentyű, amely a Trinity Chat ezen verziójában létezik, ezért nem lesz alkalmazva} other {{ids} nem olyan gyorsbillentyűk, amelyek a Trinity Chat ezen verziójában léteznek, ezért nem lesznek alkalmazva}}",
       "fixedShortcuts": "{count, plural, one {{ids} nem állítható át, ezért nem lesz alkalmazva} other {{ids} nem állíthatók át, ezért nem lesznek alkalmazva}}",
       "browserReservedShortcuts": "{count, plural, one {a(z) {ids} kiosztását a böngésző magának tartja fenn, ezért csak az asztali alkalmazásban fog működni} other {a(z) {ids} kiosztásait a böngésző magának tartja fenn, ezért csak az asztali alkalmazásban fognak működni}}",
       "shiftOnlyShortcuts": "{count, plural, one {a(z) {ids} kiosztásában nincs Ctrl/Cmd vagy Alt, ezért gyorsbillentyű nélkül marad} other {a(z) {ids} kiosztásaiban nincs Ctrl/Cmd vagy Alt, ezért gyorsbillentyű nélkül maradnak}}",
       "replacedDesktopKeys": "{count, plural, one {a(z) {ids} az asztali alkalmazás rögzített billentyűit használja, ezért ott azok helyett fog működni} other {a(z) {ids} az asztali alkalmazás rögzített billentyűit használják, ezért ott azok helyett fognak működni}}",
       "shadowedShortcuts": "{count, plural, one {a(z) {ids} ugyanazokat a billentyűket használja, mint egy másik gyorsbillentyű, ezért nem fog működni} other {a(z) {ids} ugyanazokat a billentyűket használják, mint más gyorsbillentyűk, ezért nem fognak működni}}",
-      "retiredGifProvider": "A(z) {retired} már nem olyan GIF-szolgáltató, amellyel a Trinity kapcsolatba tud lépni, ezért ez {replacement} értékként lett beolvasva. A régi kulcsod ezzel nem működik – illessz be egy újat a Beállítások › GIF-ek alatt."
+      "retiredGifProvider": "A(z) {retired} már nem olyan GIF-szolgáltató, amellyel a Trinity Chat kapcsolatba tud lépni, ezért ez {replacement} értékként lett beolvasva. A régi kulcsod ezzel nem működik – illessz be egy újat a Beállítások › GIF-ek alatt."
     },
     "leavesOut": {
       "title": "Mi marad ki ebből a dokumentumból",
@@ -1264,7 +1264,7 @@
         "what": "Félbehagyott bejelentkezés állapota",
         "reason": "Az átmeneti `oidc.*` és `sso.*` értékek csak addig léteznek, amíg a bejelentkezési oldalra lépsz, majd onnan visszatérsz; ha máshol állítanál vissza egyet, az csak egy már lezárult folyamatot folytathatna."
       },
-      "otherPlatform": "Egy másik platformon készült dokumentum olyan beállításokat is megnevezhet, amelyeknek ezen a platformon nincs értelmük – például asztali gyorsbillentyűt telefonon. A Trinity a többit alkalmazza, és megmondja, melyeket hagyta ki, ahelyett hogy szó nélkül törölné őket a dokumentumodból."
+      "otherPlatform": "Egy másik platformon készült dokumentum olyan beállításokat is megnevezhet, amelyeknek ezen a platformon nincs értelmük – például asztali gyorsbillentyűt telefonon. A Trinity Chat a többit alkalmazza, és megmondja, melyeket hagyta ki, ahelyett hogy szó nélkül törölné őket a dokumentumodból."
     },
     "review": {
       "unreadable": "Semmi sem lett alkalmazva. Ez a dokumentum nem olvasható:",
@@ -1380,7 +1380,7 @@
           "description": "Lekéri-e a hivatkozások előnézetét titkosított szobákban is, ahol a lekérés elárulja a Matrix-kiszolgálódnak, hogy valaki elküldött egy hivatkozást."
         },
         "saveCapturesToGallery": {
-          "description": "Bekerülnek-e a Trinityben készített fényképek és videók az eszköz galériájába is."
+          "description": "Bekerülnek-e a Trinity Chatben készített fényképek és videók az eszköz galériájába is."
         },
         "keepPhotoMetadata": {
           "description": "Megtartják-e az üzenetben küldött fényképek és videók a helyadatokat, a kamera adatait és az egyéb metaadatokat. A profilképek és a szobák képei soha."
@@ -1407,7 +1407,7 @@
           "description": "Üres sorként jelennek-e meg a gyors görgetés közben elsuhanó üzenetek, amíg a görgetés le nem lassul, így kevesebb memória kell."
         },
         "slidingSync": {
-          "description": "Szinkronizál-e a Trinity sliding sync-kel (MSC4186) a támogató szervereken, a következő indítástól."
+          "description": "Szinkronizál-e a Trinity Chat sliding sync-kel (MSC4186) a támogató szervereken, a következő indítástól."
         }
       },
       "gif": {

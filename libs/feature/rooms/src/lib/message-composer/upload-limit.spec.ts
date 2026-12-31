@@ -57,7 +57,7 @@ describe('tooLargeMessage', () => {
         translate,
       ),
     ).toBe(
-      'That photo is too large to send. Trinity can send files up to 256 MB on this device.',
+      'That photo is too large to send. Trinity Chat can send files up to 256 MB on this device.',
     );
   });
 
@@ -70,7 +70,7 @@ describe('tooLargeMessage', () => {
         3,
       ),
     ).toBe(
-      '3 files are too large to send. Trinity can send files up to 512 MB on this device.',
+      '3 files are too large to send. Trinity Chat can send files up to 512 MB on this device.',
     );
   });
 

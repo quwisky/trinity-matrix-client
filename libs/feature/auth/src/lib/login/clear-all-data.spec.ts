@@ -143,7 +143,7 @@ describe('confirmClearDataIntent', () => {
 
     expect(alert.prompt$).toHaveBeenCalledWith(
       expect.objectContaining({
-        header: 'Erase all Trinity data',
+        header: 'Erase all Trinity Chat data',
         variant: 'danger',
         confirmText: 'Erase everything',
         message: expect.stringContaining('@a:hs'),
@@ -186,7 +186,7 @@ describe('installationResetFailureMessage', () => {
         issues: [issue('retry'), issue('restart-application')],
       }),
     ).toBe(
-      'Some cleanup could not be completed. Restart Trinity before trying again.',
+      'Some cleanup could not be completed. Restart Trinity Chat before trying again.',
     );
     expect(
       installationResetFailureMessage({

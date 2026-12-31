@@ -925,7 +925,7 @@ describe('SignUpCodesComponent', () => {
       const section = await openCodes({ accounts: 'unreachable' });
 
       expect(unmanagedNote()).toHaveTextContent(
-        /can't be managed here\s*Trinity can't reach the admin interface/,
+        /can't be managed here\s*Trinity Chat can't reach the admin interface/,
       );
       expect(screen.queryByRole('group', { name: 'Sign-up codes' })).toBeNull();
       expect(note()).toBeNull();
@@ -1001,7 +1001,7 @@ describe('SignUpCodesComponent', () => {
       answer$.complete();
       await section.settle();
 
-      expect(region).toHaveTextContent("Trinity can't reach");
+      expect(region).toHaveTextContent("Trinity Chat can't reach");
       expect(button).toHaveFocus();
       expect(button).not.toHaveAttribute('aria-disabled');
     });

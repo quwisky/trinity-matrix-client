@@ -797,10 +797,10 @@ describe('ApplicationRootComponent', () => {
     );
 
     expect(getByTestId('app-startup-blocked').textContent).toContain(
-      'Your system keychain is locked or unavailable. Unlock it, then restart Trinity.',
+      'Your system keychain is locked or unavailable. Unlock it, then restart Trinity Chat.',
     );
     const restart = getByTestId('app-startup-recovery');
-    expect(restart.textContent).toContain('Restart Trinity');
+    expect(restart.textContent).toContain('Restart Trinity Chat');
     restart.click();
 
     expect(relaunch).toHaveBeenCalledOnce();
@@ -848,7 +848,7 @@ describe('ApplicationRootComponent', () => {
       }),
     );
     expect(getByTestId('app-startup-blocked').textContent).toContain(
-      'Trinity could not read its saved data on this device. Try again before removing anything.',
+      'Trinity Chat could not read its saved data on this device. Try again before removing anything.',
     );
     expect(getByTestId('app-startup-recovery').textContent).toContain(
       'Retry startup',
@@ -1145,7 +1145,7 @@ describe('ApplicationRootComponent', () => {
     );
     expect(screen.getByRole('heading', { name: 'Overview' })).toBeTruthy();
     expect(screen.getByTestId('system-status').textContent).toContain(
-      'Trinity could not finish starting',
+      'Trinity Chat could not finish starting',
     );
 
     screen.getByRole('button', { name: 'Support details' }).click();
@@ -1320,7 +1320,7 @@ describe('ApplicationRootComponent', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Trinity is open in another tab',
+        name: 'Trinity Chat is open in another tab',
       }),
     ).toBeInTheDocument();
     expect(queryByTestId('app-booting')).toBeNull();
@@ -1343,7 +1343,7 @@ describe('ApplicationRootComponent', () => {
     lockState.set('taking-over');
     fixture.detectChanges();
     expect(screen.getByTestId('session-lock-status')).toHaveTextContent(
-      'Moving Trinity to this tab…',
+      'Moving Trinity Chat to this tab…',
     );
 
     lockState.set('handover-timed-out');
@@ -1370,7 +1370,7 @@ describe('ApplicationRootComponent', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Trinity needs a secure connection',
+        name: 'Trinity Chat needs a secure connection',
       }),
     ).toBeInTheDocument();
     expect(queryByTestId('app-startup-blocked')).toBeNull();

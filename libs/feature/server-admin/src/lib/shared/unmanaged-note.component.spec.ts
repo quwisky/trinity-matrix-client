@@ -22,7 +22,7 @@ describe('UnmanagedNoteComponent', () => {
     const retry = await renderNote();
 
     expect(screen.getByTestId('server-admin-unmanaged')).toHaveTextContent(
-      "Accounts and sign-up codes can't be managed here Trinity can't reach the admin interface of your server's sign-in service. It is turned off unless the server's owner turned it on.",
+      "Accounts and sign-up codes can't be managed here Trinity Chat can't reach the admin interface of your server's sign-in service. It is turned off unless the server's owner turned it on.",
     );
     screen.getByRole('button', { name: 'Try again' }).click();
 
@@ -53,7 +53,7 @@ describe('UnmanagedNoteComponent', () => {
 
     expect(retry).not.toHaveBeenCalled();
     expect(screen.getByTestId('server-admin-unmanaged')).toHaveTextContent(
-      "Trinity can't reach the admin interface",
+      "Trinity Chat can't reach the admin interface",
     );
   });
 });

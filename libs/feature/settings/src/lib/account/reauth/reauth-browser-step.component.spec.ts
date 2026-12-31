@@ -72,7 +72,7 @@ describe('ReauthBrowserStepComponent', () => {
     await test.fixture.whenStable();
 
     expect(TestBed.inject(TrnToastService).show).toHaveBeenCalledWith(
-      'Trinity couldn’t open the page in your browser. Try again.',
+      'Trinity Chat couldn’t open the page in your browser. Try again.',
       expect.objectContaining({ variant: 'danger' }),
     );
     expect(

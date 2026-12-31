@@ -81,7 +81,7 @@ describe('LoginPage', () => {
       text: heading.textContent?.trim(),
     }));
 
-    expect(outline).toEqual([{ level: 1, text: 'Sign in to Trinity' }]);
+    expect(outline).toEqual([{ level: 1, text: 'Sign in to Trinity Chat' }]);
   });
 
   it('discovers the homeserver and surfaces its login flows', async () => {
@@ -327,7 +327,7 @@ describe('LoginPage', () => {
     // A homeserver offering no supported method must surface an explanation rather
     // than leaving the user on a blank card.
     expect(cmp.error()).toBe(
-      "This homeserver doesn't offer a sign-in method Trinity supports.",
+      "This homeserver doesn't offer a sign-in method Trinity Chat supports.",
     );
   });
 
@@ -1426,7 +1426,7 @@ describe('LoginPage', () => {
 
         expect(restart.restart).not.toHaveBeenCalled();
         expect(cmp.erasing()).toBe(false);
-        expect(cmp.error()).toMatch(/Restart Trinity/i);
+        expect(cmp.error()).toMatch(/Restart Trinity Chat/i);
         expect(warn).toHaveBeenCalledWith(expect.any(String), [
           { scope: 'indexed-db', recovery: 'restart-application' },
         ]);

@@ -957,7 +957,7 @@ describe('AccountRoutingService.openInboxRow', () => {
     routing.openInboxRow(row);
 
     expect(showError).toHaveBeenCalledExactlyOnceWith(
-      'Could not open that room yet. Try again once Trinity has connected.',
+      'Could not open that room yet. Try again once Trinity Chat has connected.',
     );
     expect(navigate).not.toHaveBeenCalled();
   });

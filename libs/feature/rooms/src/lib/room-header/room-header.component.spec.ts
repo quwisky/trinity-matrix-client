@@ -712,7 +712,7 @@ describe('RoomHeaderComponent Jitsi call', () => {
     expect(item?.textContent?.trim()).toBe('Join Jitsi call');
     expect(item?.getAttribute('aria-disabled')).toBe('true');
     expect(document.body.textContent).toContain(
-      'needs a sign-in that Trinity cannot provide',
+      'needs a sign-in that Trinity Chat cannot provide',
     );
     expect(joinItem()).toBeNull();
     expect(actions).toEqual([]);

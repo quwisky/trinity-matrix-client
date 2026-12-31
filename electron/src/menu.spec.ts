@@ -126,7 +126,7 @@ describe('application menu', () => {
     const items = helpItems();
     expect(items.some((entry) => entry.label === 'Learn More')).toBe(false);
     items
-      .find((entry) => entry.label === 'Trinity on GitHub')
+      .find((entry) => entry.label === 'Trinity Chat on GitHub')
       ?.click?.({} as never, undefined, {} as never);
     expect(mocks.openExternal).toHaveBeenCalledWith(
       'https://github.com/quwisky/trinity-matrix-client',

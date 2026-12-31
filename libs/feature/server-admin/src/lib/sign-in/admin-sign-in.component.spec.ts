@@ -110,7 +110,7 @@ describe('AdminSignInComponent', () => {
 
     expect(
       screen.getByText(
-        'Trinity never saves this access. It ends when you close or reload Trinity, or when you choose End admin access.',
+        'Trinity Chat never saves this access. It ends when you close or reload the app, or when you choose End admin access.',
       ),
     ).toBeVisible();
     expect(screen.getAllByRole('button')).toEqual([button()]);

@@ -66,7 +66,7 @@
     "messageNamed": "A gyorsabb szinkronizálás már nem érhető el ennél a fióknál: {account}.",
     "switch": "Váltás klasszikus szinkronizálásra",
     "switching": "Váltás…",
-    "restart": "A Trinity újraindítása",
+    "restart": "A Trinity Chat újraindítása",
     "restarting": "Újraindítás…"
   },
   "accountSuspended": {
@@ -230,7 +230,7 @@
       "jitsiOpens": "Megnyitás a böngésződben: {host}",
       "jitsiJoin": "Csatlakozás a Jitsi-híváshoz",
       "jitsiJoinAt": "Csatlakozás a Jitsi-híváshoz, megnyitás a böngésződben: {host}",
-      "jitsiSignInRequired": "Ehhez a Jitsi-híváshoz olyan bejelentkezés kell, amelyet a Trinity nem tud biztosítani. Csatlakozz olyan alkalmazásból, amely támogatja."
+      "jitsiSignInRequired": "Ehhez a Jitsi-híváshoz olyan bejelentkezés kell, amelyet a Trinity Chat nem tud biztosítani. Csatlakozz olyan alkalmazásból, amely támogatja."
     }
   },
   "sidePanel": {
@@ -374,9 +374,9 @@
     "accountsShownFailed": "A megjelenített fiókok most nem módosíthatók.",
     "openAccountFailed": "Ez a fiók most nem nyitható meg.",
     "openDestinationFailed": "Ez a célhely most nem nyitható meg.",
-    "roomNotReadyLink": "Ezt a szobát még nem sikerült megnyitni. Próbáld újra a hivatkozást, miután a Trinity csatlakozott.",
+    "roomNotReadyLink": "Ezt a szobát még nem sikerült megnyitni. Próbáld újra a hivatkozást, miután a Trinity Chat csatlakozott.",
     "notInRoom": "Nem vagy tagja ennek a szobának.",
-    "roomNotReady": "Ezt a szobát még nem sikerült megnyitni. Próbáld újra, miután a Trinity csatlakozott.",
+    "roomNotReady": "Ezt a szobát még nem sikerült megnyitni. Próbáld újra, miután a Trinity Chat csatlakozott.",
     "messageLoadFailed": "Nem sikerült betölteni ezt az üzenetet.",
     "spaceNotReady": "Csatlakoztál, de a tér még nem áll készen.",
     "switchAccountFailed": "Most nem lehet fiókot váltani.",
@@ -389,7 +389,7 @@
     "unpinFailed": "Nem sikerült megszüntetni az üzenet kitűzését.",
     "jumpFailed": "Nem sikerült erre a dátumra ugrani.",
     "jump": {
-      "tooFar": "Ez a dátum régebbi annál, mint amit a Trinity itt be tud tölteni. Előbb görgess felfelé, hogy több előzmény töltődjön be.",
+      "tooFar": "Ez a dátum régebbi annál, mint amit a Trinity Chat itt be tud tölteni. Előbb görgess felfelé, hogy több előzmény töltődjön be.",
       "noEvent": "Ezen a napon és utána nincsenek üzenetek.",
       "unsupported": "Ez a Matrix-kiszolgáló nem tud dátumra ugrani.",
       "failed": "Nem sikerült elérni a Matrix-kiszolgálód. Próbáld újra ezt a dátumot."
@@ -457,7 +457,7 @@
     "loadingSpace": "Tér betöltése…",
     "inviteNeedsRoom": "Személyek meghívása előtt nyiss meg egy szobát.",
     "switchToSpaceOwner": "Válts arra a fiókra, amelyhez ez a tér tartozik.",
-    "welcome": "Üdvözöl a Trinity",
+    "welcome": "Üdvözöl a Trinity Chat",
     "reconnecting": "Újracsatlakozás…",
     "connecting": "Csatlakozás…",
     "inboxLoadFailed": "Nem sikerült betölteni a postaládát. Az újrapróbáláshoz töltsd újra az oldalt.",
@@ -476,7 +476,7 @@
     "notInSpace": "Ez a szoba nincs ebben a térben.",
     "nameRequired": "A nevet kötelező megadni.",
     "accountGone": "Ez a fiók már nem érhető el.",
-    "roomSyncStopped": "A Trinity most nem szinkronizál, ezért a szoba még nem nyitható meg. Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "roomSyncStopped": "A Trinity Chat most nem szinkronizál, ezért a szoba még nem nyitható meg. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "roomSyncTimedOut": "A szoba megjelenése a szokásosnál tovább tart. Amint szinkronizálódott, megjelenik a listádban.",
     "orderUnreadable": "Nem sikerült beolvasni a szobasorrend beállításait."
   },

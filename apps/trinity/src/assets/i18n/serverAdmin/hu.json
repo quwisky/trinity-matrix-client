@@ -13,13 +13,13 @@
   "state": {
     "checking": "Ellenőrzés…",
     "not-admin": "Nem vagy adminisztrátor ezen a kiszolgálón",
-    "separate-sign-in": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity még nem támogat",
+    "separate-sign-in": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity Chat még nem támogat",
     "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",
     "unreachable": "Nem sikerült ellenőrizni"
   },
   "signIn": {
-    "lead": "Ezen a kiszolgálón ({server}) az adminisztrátori hozzáféréshez külön bejelentkezés kell. Megnyílik a kiszolgálód bejelentkezési oldala, és megkérdezi, hogy a Trinity kezelheti-e a kiszolgálót. Csak az adminisztrátorokat engedi tovább.",
-    "howLong": "A Trinity soha nem menti ezt a hozzáférést. Akkor ér véget, ha bezárod vagy újratöltöd a Trinityt, vagy ha az „Adminisztrátori hozzáférés befejezése” lehetőséget választod.",
+    "lead": "Ezen a kiszolgálón ({server}) az adminisztrátori hozzáféréshez külön bejelentkezés kell. Megnyílik a kiszolgálód bejelentkezési oldala, és megkérdezi, hogy a Trinity Chat kezelheti-e a kiszolgálót. Csak az adminisztrátorokat engedi tovább.",
+    "howLong": "A Trinity Chat soha nem menti ezt a hozzáférést. Akkor ér véget, ha bezárod vagy újratöltöd az alkalmazást, vagy ha az „Adminisztrátori hozzáférés befejezése” lehetőséget választod.",
     "button": "Bejelentkezés adminisztrátorként",
     "otherSite": "A bejelentkezés ezzel a szolgáltatóval történik: {provider}, amely nem része ennek: {homeserver}. Csak akkor folytasd, ha tudod, hogy ez a kiszolgáló ({homeserver}) ezt a szolgáltatót használja.",
     "continue": "Folytatás",
@@ -30,7 +30,7 @@
   "endAccess": "Adminisztrátori hozzáférés befejezése",
   "unmanaged": {
     "title": "A fiókok és a regisztrációs kódok itt nem kezelhetők",
-    "message": "A Trinity nem éri el a kiszolgálód bejelentkezési szolgáltatásának adminisztrációs felületét. Ez ki van kapcsolva, hacsak a kiszolgáló tulajdonosa be nem kapcsolta.",
+    "message": "A Trinity Chat nem éri el a kiszolgálód bejelentkezési szolgáltatásának adminisztrációs felületét. Ez ki van kapcsolva, hacsak a kiszolgáló tulajdonosa be nem kapcsolta.",
     "tryAgain": "Próbáld újra",
     "reached": "A fiókok és a regisztrációs kódok most már kezelhetők."
   },
@@ -297,7 +297,7 @@
     "alreadyActiveNoPassword": "Ez a fiók már aktív. Semmi sem változott.",
     "reactivateFailed": "Nem sikerült újraaktiválni a fiókot.",
     "reactivateUncertain": "Nem biztos, hogy a fiók újraaktiválása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
-    "underWay": "A Trinity még a kiszolgálód válaszára vár ezzel a fiókkal kapcsolatban. Próbáld újra, ha megérkezett.",
+    "underWay": "A Trinity Chat még a kiszolgálód válaszára vár ezzel a fiókkal kapcsolatban. Próbáld újra, ha megérkezett.",
     "busy": "Folyamatban…",
     "loading": "Felhasználó betöltése…",
     "loadFailed": "Nem sikerült betölteni a felhasználót.",
@@ -324,7 +324,7 @@
       "noRooms": "A kiszolgálód egyetlen szobáját sem ismeri, ezért egy üzenet sem lett eltávolítva.",
       "unsupported": "Ez a kiszolgáló nem tudja eltávolítani egy felhasználó üzeneteit. Semmi sem lett eltávolítva.",
       "failed": "Nem sikerült eltávolítani az üzeneteit. Semmi sem lett eltávolítva.",
-      "filesRunning": "A fájljai törlése folyamatban van. Tartsd nyitva a Trinityt, amíg be nem fejeződik.",
+      "filesRunning": "A fájljai törlése folyamatban van. Tartsd nyitva a Trinity Chatet, amíg be nem fejeződik.",
       "filesDone": "A fájljai törlése megtörtént.",
       "filesLeft": "{count, plural, one {# fájlt} other {# fájlt}} nem sikerült törölni.",
       "filesFailed": "Lehet, hogy néhány fájlja nem lett törölve. Válaszd újra az „Üzenetek és fájlok eltávolítása” lehetőséget, hogy lásd, hány maradt.",

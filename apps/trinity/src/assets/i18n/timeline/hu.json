@@ -429,7 +429,7 @@
     },
     "unverifiedIdentity": {
       "reason": "Olyan felhasználó küldte, akit nem ellenőriztél.",
-      "explanation": "A Trinity nem tudja megerősíteni, hogy valóban tőle származik. A bizonyossághoz ellenőrizd ezt a személyt."
+      "explanation": "A Trinity Chat nem tudja megerősíteni, hogy valóban tőle származik. A bizonyossághoz ellenőrizd ezt a személyt."
     },
     "unsignedDevice": {
       "reason": "Olyan eszközről küldték, amelyet a tulajdonosa nem ellenőrzött.",
@@ -457,7 +457,7 @@
     },
     "unknown": {
       "reason": "Az üzenet hitelességét nem sikerült ellenőrizni.",
-      "explanation": "A Trinity nem tudta megállapítani, melyik eszköz küldte."
+      "explanation": "A Trinity Chat nem tudta megállapítani, melyik eszköz küldte."
     }
   }
 }

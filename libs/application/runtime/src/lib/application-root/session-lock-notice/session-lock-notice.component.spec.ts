@@ -23,12 +23,12 @@ describe('SessionLockNoticeComponent', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Trinity is open in another tab',
+        name: 'Trinity Chat is open in another tab',
       }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Trinity runs in one tab at a time so your encrypted messages stay readable. You can move it to this tab.',
+        'Trinity Chat runs in one tab at a time so your encrypted messages stay readable. You can move it to this tab.',
       ),
     ).toBeInTheDocument();
     const status = screen.getByTestId('session-lock-status');
@@ -47,7 +47,7 @@ describe('SessionLockNoticeComponent', () => {
     const { useHere } = await renderNotice('taking-over');
 
     const status = screen.getByTestId('session-lock-status');
-    expect(status).toHaveTextContent('Moving Trinity to this tab…');
+    expect(status).toHaveTextContent('Moving Trinity Chat to this tab…');
     expect(status.querySelector('trn-spinner')).not.toBeNull();
     const button = screen.getByRole('button', { name: 'Use here' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
@@ -63,7 +63,7 @@ describe('SessionLockNoticeComponent', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Trinity is open in another tab',
+        name: 'Trinity Chat is open in another tab',
       }),
     ).toBeInTheDocument();
     const status = screen.getByTestId('session-lock-status');
@@ -86,11 +86,13 @@ describe('SessionLockNoticeComponent', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Trinity needs a secure connection',
+        name: 'Trinity Chat needs a secure connection',
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Open Trinity over HTTPS to use it in this browser.'),
+      screen.getByText(
+        'Open Trinity Chat over HTTPS to use it in this browser.',
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole('button').map((button) => button.textContent?.trim()),

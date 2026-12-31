@@ -146,7 +146,7 @@ describe('BanListsComponent', () => {
     expect(rows[1]).toContain('!one:b.c');
     expect(rows[1]).toContain('1 rule');
     expect(rows[2]).toContain(
-      '5000 rules are used; this list has more than Trinity reads',
+      '5000 rules are used; this list has more than Trinity Chat reads',
     );
     expect(rows[3]).toContain(
       "You're not in this list's room, so its rules can't be read.",
@@ -176,7 +176,7 @@ describe('BanListsComponent', () => {
   it.each([
     [
       'too-many-lists',
-      'You already watch 20 lists, the most Trinity reads. Remove one first.',
+      'You already watch 20 lists, the most Trinity Chat reads. Remove one first.',
     ],
     [
       'joined-not-saved',
@@ -218,7 +218,7 @@ describe('BanListsComponent', () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(watch).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'You already watch 20 lists, the most Trinity reads. Remove one first.',
+      'You already watch 20 lists, the most Trinity Chat reads. Remove one first.',
     );
   });
 

@@ -33,7 +33,9 @@ async function setup(
     ],
   });
   const toggle = () =>
-    screen.getByRole('switch', { name: 'Notify me when Trinity is closed' });
+    screen.getByRole('switch', {
+      name: 'Notify me when Trinity Chat is closed',
+    });
   return { ...rendered, state, enable, disable, show, toggle };
 }
 
@@ -95,7 +97,7 @@ describe('WebPushSettingsGroupComponent', () => {
 
     expect(toggle()).not.toBeChecked();
     expect(toggle()).toHaveAccessibleDescription(
-      /Notifications are blocked for Trinity in this browser/,
+      /Notifications are blocked for Trinity Chat in this browser/,
     );
   });
 

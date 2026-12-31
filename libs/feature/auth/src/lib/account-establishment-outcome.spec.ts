@@ -74,7 +74,7 @@ describe('accountEstablishmentError', () => {
   it.each([
     [
       new SignInPageNotOpenedError(),
-      "Trinity couldn't open the sign-in page. Check that this device has a web browser it can use, then try again.",
+      "Trinity Chat couldn't open the sign-in page. Check that this device has a web browser it can use, then try again.",
     ],
     [
       new SignInTimedOutError(),

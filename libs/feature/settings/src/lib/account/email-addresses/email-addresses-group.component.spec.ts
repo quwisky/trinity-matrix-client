@@ -165,7 +165,7 @@ describe('EmailAddressesGroupComponent', () => {
 
     expect(
       screen.getByText(
-        'Trinity couldn’t load your email addresses from example.org.',
+        'Trinity Chat couldn’t load your email addresses from example.org.',
       ),
     ).toBeTruthy();
 
@@ -349,7 +349,7 @@ describe('EmailAddressesGroupComponent', () => {
     expect(test.alert.confirm$).toHaveBeenLastCalledWith(
       expect.objectContaining({
         message:
-          'Trinity will first stop vector.im from finding you by 1 address.',
+          'Trinity Chat will first stop vector.im from finding you by 1 address.',
       }),
     );
     test.confirmed.next(true);
@@ -370,7 +370,7 @@ describe('EmailAddressesGroupComponent', () => {
     expect(screen.queryByTestId('identity-server-row')).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove a@b.c' })).toBeTruthy();
     expect(screen.getByTestId('identity-server-error').textContent).toContain(
-      'Trinity couldn’t reach example.org. Try again later.',
+      'Trinity Chat couldn’t reach example.org. Try again later.',
     );
 
     test.identity.choice.mockReturnValue(of({ kind: 'off' }));
@@ -500,7 +500,7 @@ describe('EmailAddressesGroupComponent findable switches', () => {
     expect(toggle().checked).toBe(false);
     expect(toggle().disabled).toBe(true);
     expect(screen.getByTestId('findable-error').textContent).toContain(
-      'Trinity couldn’t reach vector.im. Try again later.',
+      'Trinity Chat couldn’t reach vector.im. Try again later.',
     );
   });
 
@@ -532,7 +532,7 @@ describe('EmailAddressesGroupComponent findable switches', () => {
       expect(test.alert.confirm$).toHaveBeenCalledWith(
         expect.objectContaining({
           message:
-            'Trinity will first stop vector.im from finding you by 3 addresses.',
+            'Trinity Chat will first stop vector.im from finding you by 3 addresses.',
         }),
       );
       test.confirmed.next(true);
@@ -746,7 +746,7 @@ describe('EmailAddressesGroupComponent findable switches', () => {
 
     expect(test.surfaces.open).not.toHaveBeenCalled();
     expect(screen.getByTestId('email-addresses-error').textContent).toContain(
-      'Trinity couldn’t reach vector.im.',
+      'Trinity Chat couldn’t reach vector.im.',
     );
   });
 

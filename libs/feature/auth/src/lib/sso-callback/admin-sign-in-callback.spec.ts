@@ -177,7 +177,7 @@ describe('an admin sign-in that comes back', () => {
 
   it.each([
     ['&error_description=Not%20today', 'Not today'],
-    ['', "Your server's sign-in page didn't give Trinity admin access."],
+    ['', "Your server's sign-in page didn't give Trinity Chat admin access."],
   ])(
     'explains a refusal by the sign-in page (%s)',
     async (description, reason) => {
@@ -227,7 +227,7 @@ describe('an admin sign-in that comes back', () => {
     await open(ANSWER);
 
     expect(screen.getByRole('alert').textContent?.trim()).toBe(
-      "Your server's sign-in page didn't give Trinity admin access.",
+      "Your server's sign-in page didn't give Trinity Chat admin access.",
     );
   });
 
