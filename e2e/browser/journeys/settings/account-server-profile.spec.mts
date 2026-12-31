@@ -212,7 +212,8 @@ test.describe('Settings', () => {
   });
 
   test('opens the old Presence address on Profile', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    // Short enough that Presence starts below the fold and has to be scrolled to.
+    await page.setViewportSize({ width: 390, height: 480 });
     await page.goto('/settings/presence');
 
     const heading = page.getByRole('heading', { name: 'Presence' });
@@ -221,6 +222,11 @@ test.describe('Settings', () => {
     // The rows above it fill in after the page has opened; the heading stays in view.
     await expect(page.locator('#profile-name-value')).toHaveText(/\S/);
     await expect(heading).toBeInViewport();
+    expect(
+      await page
+        .getByTestId('settings-detail')
+        .evaluate((pane) => pane.scrollTop),
+    ).toBeGreaterThan(0);
 
     await page.getByRole('button', { name: 'Back to sections' }).click();
     await expect(page.getByTestId('settings-nav-profile')).toBeVisible();
@@ -388,6 +394,7 @@ test.describe('Your own profile', () => {
       await page.evaluate(() => {
         document.documentElement.style.fontSize = '250%';
       });
+      await expect(page.locator('html')).toHaveCSS('font-size', '40px');
 
       await page.getByTestId('profile-name').click();
       const nameField = page.getByTestId('display-name-input');
