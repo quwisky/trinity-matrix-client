@@ -862,8 +862,9 @@ interface. That is off unless whoever runs the server turned it on. While Trinit
 person's page says "Accounts and sign-up codes can't be managed here", and locking, **Reset
 password**, **Deactivate account**, **Reactivate account** and **New account** are missing. Choose
 **Try again** once the interface is on. The rest of what is described below works without it, such as
-reports, suspending someone, their devices and rooms. **Sign-up codes** can't be managed in Trinity
-on these servers yet, even with the interface on.
+reports, suspending someone, their devices and rooms. Devices you sign out then may come back,
+though, and Trinity says so. **Sign-up codes** can't be managed in Trinity on these servers yet, even
+with the interface on.
 
 With the interface on, accounts work as described below, with these differences:
 
@@ -874,6 +875,12 @@ With the interface on, accounts work as described below, with these differences:
 - **Deactivating never erases the person.** A server can also be told to erase someone when their
   account is deactivated. Trinity never asks for that. The person is signed out and removed from all
   rooms, and what they wrote stays unless you remove it first.
+- **Signing out devices doesn't sign out the person's browser.** The devices stay out, but a browser
+  that is signed in at your server's sign-in page stays signed in there, so whoever uses it can sign
+  in to an app again without a password. **Reset password** with **Sign out all their devices** on
+  ends that too.
+- **MAS may not know an account**, for example one that a bridge made. Such an account can't be
+  locked, deactivated or given a password, and its page says so.
 - **An account can be without a password.** Trinity creates the account first and sets its password
   after that. If your server finds the password too weak, or doesn't set it for another reason, the
   account is there all the same. Trinity opens its page and says that it has no password yet. Nobody
