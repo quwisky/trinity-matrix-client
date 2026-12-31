@@ -873,7 +873,7 @@ stays a draft. Inspect each available artifact and the failed platform, fix the 
 re-package the tag. The workflow does not upload to mobile stores or check signing status
 for you. The release itself is the update feed: see [Desktop auto-update](#desktop-auto-update).
 
-A `-next` tag packages **Trinity Next**: `electron/electron-builder.config.ts` merges
+A `-next` tag packages **Trinity Chat Next**: `electron/electron-builder.config.ts` merges
 `electron/electron-builder.next.yml` (app ID `dev.trinityproject.trinity.next`, product
 name, URL scheme, Linux package `trinity-next`, NEXT-badged icons) onto
 `electron-builder.yml`; a stable tag packages `electron-builder.yml` as written. Both lines
@@ -955,7 +955,7 @@ needs two consecutive published prereleases that both carry the metadata, here `
 2. **macOS.** Remove any Homebrew copy (`brew uninstall --cask trinity-chat@next`). Install
    prerelease `N` from its `.dmg` into `/Applications` and start it once `N+1` is
    published. The check runs ten seconds after launch; when the download finishes, a few
-   minutes later, a notification says Trinity Next `N+1` is ready and
+   minutes later, a notification says Trinity Chat Next `N+1` is ready and
    **Help → Restart to Update** appears. Confirm that the app did not restart by itself, then choose the menu item: the
    app restarts, **Settings → About** shows `N+1`, and you are still signed in.
 3. **macOS, on quit.** Repeat from `N`, but quit with Cmd+Q instead once the menu item
@@ -981,7 +981,7 @@ needs two consecutive published prereleases that both carry the metadata, here `
    **Help → Check for Updates…** offers the release page. For Homebrew, also check
    `xattr -p com.apple.quarantine "/Applications/Trinity Chat Next.app"`: it must name
    `Homebrew Cask`, which is what a custom-prefix install is recognised by.
-9. **Both apps.** With stable Trinity and Trinity Next both installed as AppImages, let one
+9. **Both apps.** With stable Trinity Chat and Trinity Chat Next both installed as AppImages, let one
    download an update, then start the other and let it check. Quit the first: it must
    update, and its AppImage must still exist. `~/.cache/trinity-desktop-updater` and
    `~/.cache/trinity-next-updater` each hold only their own app's download.
@@ -994,8 +994,8 @@ needs two consecutive published prereleases that both carry the metadata, here `
     dialog must still come (the app asks the system updater itself there), and quitting
     instead installs `N+1`. Choosing the item several times while it downloads or while
     macOS checks the bundle must give one restart dialog, not several.
-11. **Channels.** While a newer stable release exists, Trinity Next `N` must still move
-    only to `N+1`, and stable Trinity must not react to `N+1`. Repeat steps 2 to 4 between
+11. **Channels.** While a newer stable release exists, Trinity Chat Next `N` must still move
+    only to `N+1`, and stable Trinity Chat must not react to `N+1`. Repeat steps 2 to 4 between
     the first two stable releases that carry the metadata (`latest-mac.yml` and
     `latest-linux.yml`).
 

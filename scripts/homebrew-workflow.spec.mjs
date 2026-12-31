@@ -201,7 +201,8 @@ describe('Homebrew tap workflow', () => {
     expect(writes('0.10.0', '0.9.1', 'trinity-chat')).toBe(false);
   });
 
-  it('writes a release under both names and audits both, then has nothing to push', () => {
+  /** The step's script on a throwaway tap that holds both casks under their old names. */
+  function openTap() {
     const resolve = job.steps[stepIndex('Resolve the release')].run;
     const write = job.steps[stepIndex('Write, check and push the cask')];
     const dir = mkdtempSync(join(tmpdir(), 'homebrew-tap-'));
@@ -213,7 +214,7 @@ describe('Homebrew tap workflow', () => {
         ['-c', 'user.name=t', '-c', 'user.email=t', ...args],
         { cwd: join(dir, 'tap'), encoding: 'utf8', env },
       ).trim();
-    const publish = (tag) => {
+    const publish = (tag, brew = 'echo "brew $*"') => {
       const output = join(dir, 'output');
       writeFileSync(output, '');
       execFileSync('bash', ['-e', '-c', resolve], {
@@ -236,7 +237,7 @@ describe('Homebrew tap workflow', () => {
       // Homebrew itself is the only stand-in.
       const log = execFileSync(
         'bash',
-        ['-e', '-c', `brew() { echo "brew $*"; }\n${write.run}`],
+        ['-e', '-c', `brew() { ${brew}; }\n${write.run}`],
         {
           cwd: dir,
           encoding: 'utf8',
@@ -257,23 +258,31 @@ describe('Homebrew tap workflow', () => {
         checks: log.match(/^brew (style|audit) .*$/gm),
       };
     };
-    try {
-      symlinkSync(import.meta.dirname, join(dir, 'scripts'));
-      mkdirSync(join(dir, 'tap/Casks'), { recursive: true });
-      mkdirSync(join(dir, 'tap/audit_exceptions'));
-      writeFileSync(join(dir, 'tap/Casks/trinity.rb'), 'old');
-      writeFileSync(join(dir, 'tap/Casks/trinity@next.rb'), 'old');
-      writeFileSync(
-        join(dir, 'tap/audit_exceptions/github_prerelease_allowlist.json'),
-        '{ "trinity@next": "all" }',
-      );
-      git('init', '-q', '--bare', join(dir, 'origin'));
-      git('init', '-q', '-b', 'main');
-      git('add', '.');
-      git('commit', '-qm', 'old names');
-      git('remote', 'add', 'origin', join(dir, 'origin'));
-      git('push', '-qu', 'origin', 'main');
+    symlinkSync(import.meta.dirname, join(dir, 'scripts'));
+    mkdirSync(join(dir, 'tap/Casks'), { recursive: true });
+    mkdirSync(join(dir, 'tap/audit_exceptions'));
+    writeFileSync(join(dir, 'tap/Casks/trinity.rb'), 'old');
+    writeFileSync(join(dir, 'tap/Casks/trinity@next.rb'), 'old');
+    writeFileSync(
+      join(dir, 'tap/audit_exceptions/github_prerelease_allowlist.json'),
+      '{ "trinity@next": "all" }',
+    );
+    git('init', '-q', '--bare', join(dir, 'origin'));
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-qm', 'old names');
+    git('remote', 'add', 'origin', join(dir, 'origin'));
+    git('push', '-qu', 'origin', 'main');
+    return {
+      git,
+      publish,
+      close: () => rmSync(dir, { recursive: true, force: true }),
+    };
+  }
 
+  it('writes a release under both names and audits both, then has nothing to push', () => {
+    const { git, publish, close } = openTap();
+    try {
       const prereleases = { 'trinity@next': 'all', 'trinity-chat@next': 'all' };
       expect(publish('v0.2.0-next.1')).toEqual({
         casks: [
@@ -317,9 +326,25 @@ describe('Homebrew tap workflow', () => {
       }
       expect(publish('v0.2.0')).toEqual({ ...stable, checks: null });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      close();
     }
   });
+
+  it.each(['trinity-chat', 'trinity'])(
+    'fails and leaves the tap as it was when the audit of %s fails',
+    (refused) => {
+      const { git, publish, close } = openTap();
+      try {
+        const before = git('ls-remote', 'origin');
+        expect(() =>
+          publish('v0.2.0', `[[ "$*" != audit*/${refused} ]]`),
+        ).toThrow(expect.objectContaining({ status: 1 }));
+        expect(git('ls-remote', 'origin')).toBe(before);
+      } finally {
+        close();
+      }
+    },
+  );
 
   it('refuses drafts before downloading', () => {
     const check = stepIndex('Release is published');

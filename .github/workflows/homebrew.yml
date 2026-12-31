@@ -1,10 +1,11 @@
 name: Homebrew
 
-# Publishes the macOS app to the quwisky/homebrew-trinity tap when a release is
-# published. Publishing is a maintainer action, so drafts never reach Homebrew.
-# Prereleases update trinity-chat@next and stable releases update trinity-chat. Only a signed,
-# notarized and stapled app passes the gate; anything else fails here and leaves the
-# tap untouched. workflow_dispatch regenerates the cask for an already-published release.
+# Publishes the macOS app to the quwisky/homebrew-trinity tap when a release is published.
+# Publishing is a maintainer action, so drafts never reach Homebrew. Prereleases update
+# trinity-chat@next and its old name trinity@next, stable releases update trinity-chat and its old
+# name trinity. Only a signed, notarized and stapled app passes the gate; anything else fails here
+# and leaves the tap untouched. workflow_dispatch regenerates the cask for an already-published
+# release.
 on:
   release:
     types: [published]
