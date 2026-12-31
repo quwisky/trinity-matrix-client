@@ -88,9 +88,10 @@ test.describe('Application screens pass an Axe scan', () => {
     expect(await signedInViolations(page)).toEqual([]);
 
     await openSettingsFromRooms(page);
-    await expect(
-      page.getByTestId('settings-detail').getByText(room.account.userId),
-    ).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('profile-user-id')).toContainText(
+      room.account.userId,
+      { timeout: 20_000 },
+    );
     expect(await signedInViolations(page)).toEqual([]);
   });
 });

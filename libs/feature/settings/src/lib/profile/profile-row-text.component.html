@@ -1,4 +1,5 @@
-<span [id]="rowId() + '-label'">{{ label() }}</span>
+<!-- The space keeps label and value apart for tools that read the row's text. -->
+<span [id]="rowId() + '-label'">{{ label() }}</span>&ngsp;
 <span class="flex items-center gap-2 font-normal text-muted-foreground">
   @if (dotClass(); as dot) {
     <span
