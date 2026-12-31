@@ -8,15 +8,17 @@ import {
   shareReplay,
   timeout,
 } from 'rxjs';
-import { reportMatrixRequestFailure } from '@trinity/util/matrix';
 import type { AdminPage } from './admin-page.model';
 import type { AdminSession } from './admin-session-client';
 import type { AdminUser, AdminUserSummary } from './admin-user.model';
+import { reportMasFailure } from './mas-admin-requests.service';
 import { MasUsers } from './mas-users';
 import { splitUserId } from './user-id';
 
 /** Longer than this, a list of users is shown without its admin marks. */
 const MARKS_TIMEOUT_MS = 5_000;
+/** Longer than this, a user is shown as the homeserver knows them. */
+const USER_TIMEOUT_MS = 10_000;
 
 /** Adds what only the sign-in service (MAS) knows about users to what the homeserver says. */
 @Injectable({ providedIn: 'root' })
@@ -55,9 +57,13 @@ export class MasUserDetails {
     userId: string,
     user: Observable<AdminUser>,
   ): Observable<AdminUser> {
-    const found = this.masUsers
-      .find(accountId, userId)
-      .pipe(catchError(() => of('unreachable' as const)));
+    const found = this.masUsers.find(accountId, userId).pipe(
+      timeout(USER_TIMEOUT_MS),
+      catchError((error: unknown) => {
+        reportMasFailure("load a user's sign-in account", error);
+        return of('unreachable' as const);
+      }),
+    );
     return forkJoin([user, found]).pipe(
       map(([user, masUser]): AdminUser => {
         if (masUser === 'unreachable') {
@@ -81,7 +87,7 @@ export class MasUserDetails {
     return this.masUsers.admins(accountId).pipe(
       timeout(MARKS_TIMEOUT_MS),
       catchError((error: unknown) => {
-        reportMatrixRequestFailure('load server admins', error);
+        reportMasFailure('load server admins', error);
         return of(new Set<string>());
       }),
       shareReplay({ bufferSize: 1, refCount: true }),

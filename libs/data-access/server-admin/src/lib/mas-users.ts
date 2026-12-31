@@ -92,9 +92,12 @@ export class MasUsers {
       .pipe(
         map((answer) => {
           if (!Array.isArray(answer?.data)) throw unsupported();
+          const next = nextPlace(answer.links?.next);
+          // Following it would never end.
+          if (next !== null && next === after) throw unsupported();
           return {
             usernames: answer.data.map((user) => toUser(user).username),
-            next: nextPlace(answer.links?.next),
+            next,
           };
         }),
       );

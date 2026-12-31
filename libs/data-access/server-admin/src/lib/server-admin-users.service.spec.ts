@@ -5,6 +5,7 @@ import { ConnectionError, MatrixError, createClient } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NoMasInterfaceError } from './mas-admin-requests.service';
 import { MasUsers, type MasUser } from './mas-users';
 import { ServerAdminAccessService } from './server-admin-access.service';
 import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
@@ -385,15 +386,52 @@ describe('ServerAdminUsersService', () => {
       });
     });
 
-    it("keeps the homeserver's answer when the sign-in service can't be reached", async () => {
+    it('waits 10 s for the sign-in service about a user, and no longer', async () => {
+      vi.useFakeTimers();
+      const warn = silenceWarnings();
       const { users, find } = setup(RAW_USER, {});
-      find.mockReturnValue(throwError(() => new TypeError('x')));
+      find.mockReturnValue(new Subject());
+      const shown = vi.fn();
+      users.user(ME, DEALS).subscribe(shown);
+
+      await vi.advanceTimersByTimeAsync(9_900);
+      expect(shown).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+
+      expect(shown).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ userId: DEALS, manageable: 'unreachable' }),
+      );
+      expect(warn).toHaveBeenCalledOnce();
+    });
+
+    it('logs nothing about a sign-in service without an admin interface', async () => {
+      const warn = silenceWarnings();
+      const { users, find, admins } = setup({ ...RAW_USER, users: [] }, {});
+      const missing = throwError(() => new NoMasInterfaceError());
+      find.mockReturnValue(missing);
+      admins.mockReturnValue(missing);
+
+      expect(await firstValueFrom(users.user(ME, DEALS))).toHaveProperty(
+        'manageable',
+        'unreachable',
+      );
+      await firstValueFrom(users.users(ME, FIRST));
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("keeps the homeserver's answer when the sign-in service can't be reached, and logs why", async () => {
+      const warn = silenceWarnings();
+      const { users, find } = setup(RAW_USER, {});
+      find.mockReturnValue(throwError(() => new Error(`about ${DEALS}`)));
 
       expect(await firstValueFrom(users.user(ME, DEALS))).toMatchObject({
         userId: DEALS,
         locked: true,
         manageable: 'unreachable',
       });
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/deals|me:hs/);
     });
 
     it('fails as a whole when the homeserver does not answer', async () => {

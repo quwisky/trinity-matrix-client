@@ -2,6 +2,7 @@ import { Injectable, inject, untracked } from '@angular/core';
 import { HTTPError, MatrixError, Method } from 'matrix-js-sdk';
 import type { QueryDict } from 'matrix-js-sdk/lib/utils';
 import { Observable, catchError, defer, throwError } from 'rxjs';
+import { reportMatrixRequestFailure } from '@trinity/util/matrix';
 import { timeLimitOf } from './admin-request';
 import { authorizedRequest, type AdminSession } from './admin-session-client';
 import { ServerAdminError } from './server-admin-error';
@@ -77,14 +78,27 @@ function send<T>(
   );
 }
 
+/** Its admin interface is off, or something else answers there. */
+export class NoMasInterfaceError extends ServerAdminError {
+  constructor() {
+    super('unsupported');
+  }
+}
+
+/** Logs why something went without the service. An interface that is off is no failure. */
+export function reportMasFailure(operation: string, error: unknown): void {
+  if (!(error instanceof NoMasInterfaceError)) {
+    reportMatrixRequestFailure(operation, error);
+  }
+}
+
 /** An answer that isn't the service's own, such as a proxy's, doesn't say what was done. */
 function typedFailure(error: unknown): unknown {
   if (!(error instanceof HTTPError)) return error;
   const status = error.httpStatus ?? 0;
   const titles = titlesIn(error);
   if (!titles) {
-    // Its admin interface is off, or something else answers there.
-    return status === 404 ? new ServerAdminError('unsupported') : error;
+    return status === 404 ? new NoMasInterfaceError() : error;
   }
   if (status < 400 || status >= 500) return error;
   if (status === 404) return new ServerAdminError('not-found');

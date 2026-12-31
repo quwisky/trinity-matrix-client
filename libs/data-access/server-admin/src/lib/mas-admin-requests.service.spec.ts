@@ -15,7 +15,10 @@ import {
   stubAdminNetwork,
   type Answer,
 } from './admin-session.spec-harness';
-import { MasAdminRequests } from './mas-admin-requests.service';
+import {
+  MasAdminRequests,
+  NoMasInterfaceError,
+} from './mas-admin-requests.service';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminSessionsService } from './server-admin-sessions.service';
 
@@ -136,10 +139,10 @@ describe('MasAdminRequests', () => {
   ])('does not take a 404 with %s for a missing thing', async (_, answer) => {
     const { requests } = setup(answer);
 
-    expect(await failureOf(requests.get(ME, '/users/1'))).toHaveProperty(
-      'failure',
-      'unsupported',
-    );
+    const error = await failureOf(requests.get(ME, '/users/1'));
+
+    expect(error).toBeInstanceOf(NoMasInterfaceError);
+    expect(error).toHaveProperty('failure', 'unsupported');
   });
 
   it.each([

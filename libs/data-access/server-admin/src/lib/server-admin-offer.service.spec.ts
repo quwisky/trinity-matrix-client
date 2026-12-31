@@ -2,9 +2,11 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
-import { MasAdminRequests } from './mas-admin-requests.service';
-import { ServerAdminError } from './server-admin-error';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  MasAdminRequests,
+  NoMasInterfaceError,
+} from './mas-admin-requests.service';
 import { ServerAdminOfferService } from './server-admin-offer.service';
 import { ServerAdminSessionsService } from './server-admin-sessions.service';
 
@@ -36,6 +38,14 @@ function setup(answer: Observable<unknown> = of(CONFIG)) {
 }
 
 describe('ServerAdminOfferService', () => {
+  const warn = vi.fn();
+
+  beforeEach(() => {
+    warn.mockClear();
+    vi.spyOn(console, 'warn').mockImplementation(warn);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
   it('offers accounts through the homeserver without a separate admin access, and asks nobody', async () => {
     const { offer, get } = setup();
 
@@ -71,15 +81,28 @@ describe('ServerAdminOfferService', () => {
     ['another server', of({ ...CONFIG, server_name: 'one.example' })],
     ['null', of(null)],
     ['no word about passwords', of({ server_name: CONFIG.server_name })],
-    ['no interface', throwError(() => new ServerAdminError('unsupported'))],
     ['a web page', throwError(() => new SyntaxError('x'))],
     ['a lost connection', throwError(() => new TypeError('x'))],
-  ])('finds the service unreachable after %s', async (_name, answer) => {
-    const { offer } = setup(answer);
+  ])(
+    'finds the service unreachable after %s, and logs it',
+    async (_name, answer) => {
+      const { offer } = setup(answer);
+
+      await firstValueFrom(offer.load(ME));
+
+      expect(offer.offerOf(ME)).toEqual(byMas('unreachable'));
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('one.example');
+    },
+  );
+
+  it('logs nothing when the service has no admin interface', async () => {
+    const { offer } = setup(throwError(() => new NoMasInterfaceError()));
 
     await firstValueFrom(offer.load(ME));
 
     expect(offer.offerOf(ME)).toEqual(byMas('unreachable'));
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('asks once while the answer is awaited, and never again once it is known', async () => {

@@ -136,6 +136,16 @@ describe('MasUsers', () => {
       ]);
     });
 
+    it('stops at a next page that is the same one again', async () => {
+      const again = { data: [], links: { next: '/users?page[after]=1' } };
+      const { users, get } = setup(again, again, again);
+
+      await expect(firstValueFrom(users.admins(ME))).rejects.toEqual(
+        UNSUPPORTED,
+      );
+      expect(get).toHaveBeenCalledTimes(2);
+    });
+
     it('answers with nobody for an empty list', async () => {
       const { users } = setup({ data: [] });
 

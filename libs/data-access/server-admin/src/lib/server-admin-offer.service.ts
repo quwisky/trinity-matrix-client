@@ -15,7 +15,11 @@ import {
   shareReplay,
 } from 'rxjs';
 import type { AdminSession } from './admin-session-client';
-import { MasAdminRequests } from './mas-admin-requests.service';
+import {
+  MasAdminRequests,
+  reportMasFailure,
+} from './mas-admin-requests.service';
+import { ServerAdminError } from './server-admin-error';
 import { ServerAdminSessionsService } from './server-admin-sessions.service';
 import { splitUserId } from './user-id';
 
@@ -88,8 +92,11 @@ export class ServerAdminOfferService {
 
   private ask(accountId: string, asked: Asked): Observable<void> {
     return this.requests.get<unknown>(accountId, '/site-config').pipe(
-      map((answer) => siteConfigIn(answer, accountId) ?? 'unreachable'),
-      catchError(() => of('unreachable' as const)),
+      map((answer) => siteConfigIn(answer, accountId)),
+      catchError((error: unknown) => {
+        reportMasFailure('ask what the sign-in service offers', error);
+        return of('unreachable' as const);
+      }),
       map((answer) => asked.answer.set(answer)),
       finalize(() => (asked.running = null)),
       // `refCount: false`: a caller that leaves must not cancel the question for the others.
@@ -114,11 +121,14 @@ function bySignInService(
   return { accounts, passwords, by: 'sign-in-service' };
 }
 
-/** Null for anything but the description of the sign-in service of the account's server. */
-function siteConfigIn(answer: unknown, accountId: string): SiteConfig | null {
+/** Fails for anything but the description of the sign-in service of the account's server. */
+function siteConfigIn(answer: unknown, accountId: string): SiteConfig {
   const config = answer as Partial<SiteConfig> | null | undefined;
-  return config?.server_name === splitUserId(accountId).server &&
-    typeof config.password_login_enabled === 'boolean'
-    ? (config as SiteConfig)
-    : null;
+  if (
+    config?.server_name !== splitUserId(accountId).server ||
+    typeof config.password_login_enabled !== 'boolean'
+  ) {
+    throw new ServerAdminError('unsupported');
+  }
+  return config as SiteConfig;
 }
