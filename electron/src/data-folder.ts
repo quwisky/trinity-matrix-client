@@ -50,6 +50,7 @@ export function prepareDataFolder(): boolean {
   }
   app.setPath('userData', oldFolder);
   if (oldContent === 'unreadable' || !mayMoveData()) return true;
+  if (isStartedByUpdate()) return true;
   return moveDataFolder(oldFolder, newFolder);
 }
 
@@ -77,6 +78,17 @@ function isMissing(folder: string): boolean {
 /** A development run must not take the installed app's data away from it. */
 function mayMoveData(): boolean {
   return app.isPackaged || process.env['TRINITY_E2E_MOVE_DATA'] === '1';
+}
+
+/**
+ * An older AppImage that updates itself starts this one, gives up its lock and only then quits, so
+ * it may still be writing to the old folder. electron-updater marks that start. The mark is
+ * removed, because the app passes its environment on when it relaunches itself.
+ */
+function isStartedByUpdate(): boolean {
+  const isMarked = process.env['APPIMAGE_SILENT_INSTALL'] === 'true';
+  delete process.env['APPIMAGE_SILENT_INSTALL'];
+  return isMarked;
 }
 
 function moveDataFolder(oldFolder: string, newFolder: string): boolean {

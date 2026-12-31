@@ -123,6 +123,7 @@ describe('data folder', () => {
     unreadable.clear();
     runOn('linux');
     vi.stubEnv('TRINITY_E2E_MOVE_DATA', undefined);
+    vi.stubEnv('APPIMAGE_SILENT_INSTALL', undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
 
@@ -417,6 +418,37 @@ describe('data folder', () => {
       expect(accountIn('Trinity Chat')).toBe('old');
     },
   );
+
+  describe('when an older AppImage starts it to update', () => {
+    beforeEach(() => vi.stubEnv('APPIMAGE_SILENT_INSTALL', 'true'));
+
+    it('stays on the old folder, which the older app still writes, and moves it next time', async () => {
+      writeData('Trinity', 'old');
+
+      expect(await prepare()).toBe(true);
+      expect(electron.userData).toBe(folder('Trinity'));
+      expect(electron.calls).toEqual([]);
+      expect(fs.readdirSync(electron.appData)).toEqual(['Trinity']);
+
+      // The next start can be the app relaunching itself, which passes its environment on.
+      expect(await prepare()).toBe(true);
+      expect(electron.userData).toBe(folder('Trinity Chat'));
+      expect(accountIn('Trinity Chat')).toBe('old');
+    });
+
+    it('uses a new folder that has data', async () => {
+      writeData('Trinity', 'old');
+      writeData('Trinity Chat', 'new');
+
+      expect(await prepare()).toBe(true);
+      expect(electron.userData).toBe(folder('Trinity Chat'));
+    });
+
+    it('starts in the new folder when there is no old data', async () => {
+      expect(await prepare()).toBe(true);
+      expect(electron.userData).toBe(folder('Trinity Chat'));
+    });
+  });
 
   it('keeps --user-data-dir', async () => {
     writeData('Trinity', 'old');
