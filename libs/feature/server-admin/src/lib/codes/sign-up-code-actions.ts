@@ -13,6 +13,7 @@ import {
 import { describeMatrixRequestFailure } from '@trinity/util/matrix';
 import { EMPTY, Observable, of, switchMap, tap } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import { actingOffer } from '../shared/acting-offer';
 import { AdminAction } from '../shared/admin-action';
 import { askInDialog$ } from '../shared/ask-in-dialog';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
@@ -27,9 +28,28 @@ import {
   type ListedCode,
 } from './sign-up-codes-store';
 
+/** What taking a code out of use is called, by whether the server can delete codes. */
+const RETIRING = {
+  delete: {
+    operation: 'delete a sign-up code',
+    question: 'deleteCode',
+    done: 'serverAdmin.codes.deleted',
+    failed: 'serverAdmin.codes.deleteFailed',
+    uncertain: 'serverAdmin.codes.deleteUncertain',
+  },
+  revoke: {
+    operation: 'revoke a sign-up code',
+    question: 'revokeCode',
+    done: 'serverAdmin.codes.wasRevoked',
+    failed: 'serverAdmin.codes.revokeFailed',
+    uncertain: 'serverAdmin.codes.revokeUncertain',
+  },
+} as const;
+
 /**
- * Creates sign-up codes, and opens one to copy or delete it. One at a time. The `subject` of each
- * run is the server and never the code, as a message shows it. Build it in an injection context.
+ * Creates sign-up codes, and opens one to copy it or to delete or revoke it. One at a time. The
+ * `subject` of each run is the server and never the code, as a message shows it. Build it in an
+ * injection context.
  */
 export class SignUpCodeActions {
   private readonly nav = inject(ServerAdminNavigation);
@@ -39,6 +59,7 @@ export class SignUpCodeActions {
   private readonly alert = inject(TrnAlertService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
+  private readonly offer = actingOffer();
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = serverAdminTranslator();
   private readonly address = computed(() => {
@@ -98,31 +119,35 @@ export class SignUpCodeActions {
   private openFor(accountId: string, code: SignUpCode): void {
     const text = this.translate();
     const server = serverNameOfUserId(accountId);
+    const revokes = this.offer()?.by === 'sign-in-service';
+    const words = RETIRING[revokes ? 'revoke' : 'delete'];
     this.latest.set(this.opening);
     this.opening.run({
-      operation: 'delete a sign-up code',
+      operation: words.operation,
       subject: server,
       confirm$: (left$) =>
-        askInDialog$<'delete'>(
+        askInDialog$<'retire'>(
           this.surfaces,
           SignUpCodeDialogComponent,
-          { code: withState(code), server },
+          { code: withState(code), server, revokes },
           left$,
+          code.revoked ? 'dialog' : undefined,
         ).pipe(
           switchMap((answer) =>
-            answer === 'delete' ? this.confirmDeletion(left$) : of(false),
+            answer === 'retire'
+              ? this.confirmRetiring(words.question, left$)
+              : of(false),
           ),
         ),
-      request: () => this.codes.delete(accountId, code.code),
+      request: () => this.codes.retire(accountId, code.id),
       done: () => {
-        this.store.list.remove(code.code);
-        this.toast.show(text('serverAdmin.codes.deleted'), {
-          variant: 'success',
-        });
+        if (revokes) this.store.markRevoked(code.id);
+        else this.store.list.remove(code.id);
+        this.toast.show(text(words.done), { variant: 'success' });
       },
       reload: () => this.reloadList(),
-      fallback: text('serverAdmin.codes.deleteFailed'),
-      uncertain: text('serverAdmin.codes.deleteUncertain'),
+      fallback: text(words.failed),
+      uncertain: text(words.uncertain),
       reason: (error) => this.deletionRefusal(error, accountId),
     });
   }
@@ -135,12 +160,15 @@ export class SignUpCodeActions {
     );
   }
 
-  private confirmDeletion(left$: Observable<void>): Observable<boolean> {
+  private confirmRetiring(
+    question: string,
+    left$: Observable<void>,
+  ): Observable<boolean> {
     const text = this.translate();
     return this.alert.confirm$({
-      header: text('serverAdmin.question.deleteCode.title'),
-      message: text('serverAdmin.question.deleteCode.message'),
-      confirmText: text('serverAdmin.question.deleteCode.confirm'),
+      header: text(`serverAdmin.question.${question}.title`),
+      message: text(`serverAdmin.question.${question}.message`),
+      confirmText: text(`serverAdmin.question.${question}.confirm`),
       variant: 'danger',
       closeWhen: left$,
     });

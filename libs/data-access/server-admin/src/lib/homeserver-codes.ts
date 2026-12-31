@@ -58,9 +58,9 @@ export class HomeserverCodes implements CodeActions {
     ).pipe(map(toCode));
   }
 
-  delete(accountId: string, code: string): Observable<void> {
+  retire(accountId: string, id: string): Observable<void> {
     return this.requests
-      .send(accountId, 'DELETE', `${CODES_PATH}/${encodeURIComponent(code)}`)
+      .send(accountId, 'DELETE', `${CODES_PATH}/${encodeURIComponent(id)}`)
       .pipe(
         map(() => undefined),
         catchError((error: unknown) =>
@@ -96,10 +96,12 @@ export class HomeserverCodes implements CodeActions {
 
 function toCode(raw: RawCode): SignUpCode {
   return {
+    id: raw.token,
     code: raw.token,
     accountsAllowed: raw.uses_allowed ?? null,
     accountsCreated: raw.completed,
     endsAt: raw.expiry_time ?? null,
+    revoked: false,
   };
 }
 

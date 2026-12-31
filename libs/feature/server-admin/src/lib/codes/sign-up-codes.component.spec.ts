@@ -37,10 +37,12 @@ const PAST = 1_000;
 const FUTURE = Date.now() + 86_400_000;
 
 const code = (name: string, part: Partial<SignUpCode> = {}): SignUpCode => ({
+  id: name,
   code: name,
   accountsAllowed: 1,
   accountsCreated: 0,
   endsAt: null,
+  revoked: false,
   ...part,
 });
 const A = code('code-a');
@@ -136,7 +138,7 @@ async function openCodes(
         codes,
         signUpMode,
         create,
-        delete: deleteCode,
+        retire: deleteCode,
       }),
       MockProvider(TrnToastService, { show: showToast }),
     ],
@@ -973,6 +975,7 @@ describe('SignUpCodesComponent', () => {
     it('shows the codes once that helped, with focus on the section', async () => {
       const section = await openCodes({ accounts: 'unreachable' });
       const { answer$ } = await pressTryAgain(section);
+      const region = unmanagedNote()!.closest('[role="status"]')!;
 
       section.accounts.set('available');
       answer$.next();
@@ -980,19 +983,210 @@ describe('SignUpCodesComponent', () => {
       await section.settle();
 
       expect(unmanagedNote()).toBeNull();
+      expect(region.isConnected).toBe(true);
+      expect(region).toHaveTextContent(
+        'Accounts and sign-up codes can be managed now.',
+      );
       expect(section.codes).toHaveBeenCalledExactlyOnceWith(ALICE);
       expect(section.headingAction()?.testId).toBe('server-admin-codes-new');
       expect(screen.getByTestId('server-admin-codes')).toHaveFocus();
     });
+  });
 
-    it('says so too, with nothing to try, while a sign-in service has the codes', async () => {
-      const section = await openCodes({ by: 'sign-in-service' });
+  describe('on a server whose sign-in service keeps the codes', () => {
+    const FAILED = "Couldn't revoke the code.";
+    const UNCERTAIN =
+      "It isn't certain whether the code was revoked, because your server didn't answer clearly.";
+    const REFUSED = new ServerAdminError('refused', 400);
+    const ofService = (id: string, part: Partial<SignUpCode> = {}) =>
+      code(`code-${id}`, { id: `id-${id}`, ...part });
+    const [C, E, G] = ['c', 'e', 'g'].map((id) => ofService(id));
+    const GONE = ofService('x', { revoked: true });
+    const open = (listed: readonly SignUpCode[], mode?: SignUpMode) =>
+      openCodes({ by: 'sign-in-service', listed, mode });
+    const askToRevoke = async (
+      section: Awaited<ReturnType<typeof openCodes>>,
+      name: string,
+    ) => {
+      await section.openCode(name);
+      await section.press('server-admin-code-revoke');
+      await screen.findByRole('dialog', { name: 'Revoke this sign-up code?' });
+    };
+    const sendRevocation = async (
+      section: Awaited<ReturnType<typeof openCodes>>,
+      name: string,
+    ) => {
+      await askToRevoke(section, name);
+      await section.press('alert-confirm');
+      await waitFor(() => expect(rowOf(name)).toHaveFocus());
+    };
 
-      expect(unmanagedNote()).toBeVisible();
-      expect(tryAgain()).toBeNull();
-      expect(section.headingAction()).toBeNull();
-      expect(section.codes).not.toHaveBeenCalled();
-      expect(section.signUpMode).not.toHaveBeenCalled();
+    it('lists the codes and offers new ones', async () => {
+      const section = await open([GONE, C], 'code');
+
+      expect(note()).toHaveTextContent(LEAD);
+      expect(listed()).toEqual(['code-c', 'code-x']);
+      expect(section.headingAction()?.testId).toBe('server-admin-codes-new');
+    });
+
+    it('says in place of the lead that nobody can sign up with a password', async () => {
+      await open([C], 'no-passwords');
+
+      expect(note()).toHaveTextContent(
+        /^Nobody can sign up with a password on this server, so codes have no effect\.$/,
+      );
+    });
+
+    it.each([
+      [{}, 'Revoked 0 of 1 account created'],
+      [{ accountsCreated: 1 }, 'Revoked 1 of 1 account created'],
+      [
+        { accountsAllowed: 3, accountsCreated: 1, endsAt: PAST },
+        'Revoked 1 of 3 accounts created',
+      ],
+    ])('calls a revoked code only that: %o', async (part, text) => {
+      await open([ofService('x', { ...part, revoked: true })]);
+
+      const words = [...rows()[0].querySelectorAll('span')]
+        .filter((element) => element.childElementCount === 0)
+        .map((element) => element.textContent!.trim());
+      expect(words.join(' ')).toBe(`code-x ${text}`);
+    });
+
+    it('opens a revoked code with nothing to do but close it', async () => {
+      const { openCode } = await open([GONE]);
+      await openCode('code-x');
+
+      const opened = screen.getByTestId('server-admin-code-dialog');
+      expect(within(opened).getByText('Revoked')).toBeVisible();
+      expect(within(opened).queryByText(/To sign up/)).toBeNull();
+      expect(
+        within(opened)
+          .getAllByRole('button')
+          .map((button) => button.textContent!.trim() || button.ariaLabel),
+      ).toEqual(['Close']);
+      await waitFor(() =>
+        expect(dialog()!.contains(document.activeElement)).toBe(true),
+      );
+    });
+
+    it('revokes a code after a question, and keeps it and its focus', async () => {
+      const section = await open([C, E, G, GONE]);
+      await askToRevoke(section, 'code-c');
+
+      expect(dialog()).toHaveTextContent(
+        'Nobody can sign up with it any more. Accounts already created with it stay, and so does its entry in the list.',
+      );
+      expect(screen.getByTestId('alert-confirm')).toHaveTextContent('Revoke');
+      expect(section.deleteCode).not.toHaveBeenCalled();
+      await section.press('alert-confirm');
+      expect(section.deleteCode).toHaveBeenCalledExactlyOnceWith(ALICE, 'id-c');
+      await waitFor(() => expect(rowOf('code-c')).toHaveFocus());
+
+      await section.answer(section.deletions[0], undefined);
+
+      expect(listed()).toEqual(['code-e', 'code-g', 'code-c', 'code-x']);
+      expect(rowOf('code-c')).toHaveTextContent('Revoked');
+      expect(rowOf('code-c')).toHaveFocus();
+      expect(section.lists).toHaveLength(1);
+      expect(section.showToast).toHaveBeenCalledExactlyOnceWith(
+        'The code was revoked.',
+        { variant: 'success' },
+      );
+    });
+
+    it('keeps focus on the row of the last usable code too', async () => {
+      const section = await open([C]);
+      await sendRevocation(section, 'code-c');
+
+      await section.answer(section.deletions[0], undefined);
+
+      expect(rowOf('code-c')).toHaveFocus();
+    });
+
+    it('sends nothing when the question is declined', async () => {
+      const section = await open([C]);
+      await askToRevoke(section, 'code-c');
+
+      await section.press('alert-cancel');
+
+      expect(section.deleteCode).not.toHaveBeenCalled();
+    });
+
+    it('leaves the code as it was when the service refuses', async () => {
+      const section = await open([C, E]);
+      await sendRevocation(section, 'code-c');
+
+      await section.fail(section.deletions[0], REFUSED);
+
+      expect(failure()).toHaveTextContent(FAILED);
+      expect(rowOf('code-c')).not.toHaveTextContent('Revoked');
+      expect(section.lists).toHaveLength(1);
+      expect(section.deleteCode).toHaveBeenCalledOnce();
+    });
+
+    it('reads the list again after a lost answer, with focus on the same code', async () => {
+      const section = await open([C, E]);
+      await sendRevocation(section, 'code-c');
+
+      await section.fail(section.deletions[0], new ConnectionError('id-c'));
+      expect(failure()).toHaveTextContent(UNCERTAIN);
+      await section.answer(section.lists[1], [
+        ofService('c', { revoked: true }),
+        E,
+      ]);
+
+      expect(listed()).toEqual(['code-e', 'code-c']);
+      expect(rowOf('code-c')).toHaveFocus();
+      expect(section.deleteCode).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['refused', REFUSED, FAILED],
+      ['uncertain', new ConnectionError('id-c code-c'), UNCERTAIN],
+    ])(
+      'tells of a revocation that is %s once the page was left, without the code',
+      async (_case, error, text) => {
+        const section = await open([C]);
+        const address = location.href;
+        await sendRevocation(section, 'code-c');
+        section.destroy();
+
+        section.deletions[0].error(error);
+
+        expect(section.showToast).toHaveBeenCalledExactlyOnceWith(
+          `About one.example: ${text}`,
+          { variant: 'danger', duration: 0 },
+        );
+        expect(logged).toHaveBeenCalledOnce();
+        expect(JSON.stringify(logged.mock.calls)).not.toMatch(
+          /code-c|id-c|one\.example/,
+        );
+        expect(section.openItem).not.toHaveBeenCalled();
+        expect(location.href).toBe(address);
+      },
+    );
+
+    it('has no ID in the page', async () => {
+      const { openCode } = await open([C, GONE]);
+      await openCode('code-c');
+
+      expect(document.body.innerHTML).toContain('code-c');
+      expect(document.body.innerHTML).not.toMatch(/id-[cx]/);
+    });
+
+    it('opens a new code, to copy or revoke', async () => {
+      const section = await open([C]);
+      await section.sendNewCode();
+
+      await section.answer(section.creations[0], E);
+
+      const opened = await screen.findByTestId('server-admin-code-dialog');
+      expect(opened).toHaveTextContent('code-e');
+      expect(screen.getByTestId('server-admin-code-revoke')).toHaveTextContent(
+        'Revoke code',
+      );
+      expect(screen.queryByText('Delete code')).toBeNull();
     });
   });
 

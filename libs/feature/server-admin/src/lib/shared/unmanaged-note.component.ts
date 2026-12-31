@@ -20,7 +20,6 @@ import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
   imports: [TranslocoDirective, TrnActionAvailability, TrnButton],
 })
 export class UnmanagedNoteComponent {
-  readonly canRetry = input(false);
   /** Whether Try again has to wait. */
   readonly busy = input(false);
   /** Whether it is being tried again. */

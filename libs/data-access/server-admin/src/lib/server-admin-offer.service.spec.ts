@@ -144,6 +144,52 @@ describe('ServerAdminOfferService', () => {
     expect(offer.offerOf(ME)).toEqual(byMas('available'));
   });
 
+  describe('what signing up asks for', () => {
+    it.each([
+      ['no-passwords', { password_registration_enabled: false }],
+      [
+        'no-passwords',
+        {
+          password_registration_enabled: false,
+          password_registration_token_required: true,
+        },
+      ],
+      ['code', { password_registration_token_required: true }],
+      ['code', { registration_token_required: true }],
+      [
+        'open',
+        {
+          password_registration_token_required: false,
+          registration_token_required: true,
+        },
+      ],
+      [
+        'open',
+        {
+          password_registration_enabled: true,
+          registration_token_required: false,
+        },
+      ],
+      ['open', {}],
+    ])('is %s for %o', async (mode, config) => {
+      const { offer } = setup(of({ ...CONFIG, ...config }));
+
+      await firstValueFrom(offer.load(ME));
+
+      expect(offer.signUpModeOf(ME)).toBe(mode);
+    });
+
+    it('is not known before the answer, without one, or without a separate admin access', async () => {
+      const { offer } = setup(throwError(() => new NoMasInterfaceError()));
+      expect(offer.signUpModeOf(ME)).toBeNull();
+
+      await firstValueFrom(offer.load(ME));
+
+      expect(offer.signUpModeOf(ME)).toBeNull();
+      expect(offer.signUpModeOf(OTHER)).toBeNull();
+    });
+  });
+
   it('drops the late answer for an access that was replaced', async () => {
     const late = new Subject<unknown>();
     const { offer, get, session } = setup(late);

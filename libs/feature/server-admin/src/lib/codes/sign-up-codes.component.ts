@@ -4,13 +4,17 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnBadge } from '@trinity/components/generic-content';
 import { serverNameOfUserId } from '@trinity/data-access/room-administration';
-import { ServerAdminOfferService } from '@trinity/data-access/server-admin';
+import {
+  ServerAdminOfferService,
+  type ServerAdminOffer,
+} from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { of } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
@@ -63,6 +67,15 @@ export class SignUpCodesComponent {
     items: computed(() => [this.offer()]),
     loading: this.asking.busy,
   };
+  /** Said once the note is gone, as the codes take its place without a word. */
+  protected readonly isReached = linkedSignal<
+    ServerAdminOffer['accounts'] | undefined,
+    boolean
+  >({
+    source: () => this.offer()?.accounts,
+    computation: (now, before) =>
+      now === 'available' && before?.source === 'unreachable',
+  });
   protected readonly isUnsupported = computed(() =>
     isUnsupported(this.list.error()),
   );
@@ -79,7 +92,7 @@ export class SignUpCodesComponent {
       // Read because `headingAction` starts over with the path.
       this.nav.path();
       this.nav.headingAction.set(
-        this.store.management() === 'available' && !this.isUnsupported()
+        this.offer()?.accounts === 'available' && !this.isUnsupported()
           ? {
               text: this.translate()('serverAdmin.codes.new.button'),
               icon: 'plus',
