@@ -99,18 +99,22 @@ The desktop app stores its data in a folder named after the app under the operat
 
 Before the rename to Trinity Chat, the folder carried the [internal name](#release-channels): `Trinity` or `Trinity Next`. `prepareDataFolder` in `electron/src/data-folder.ts` moves it once, with a single rename, before anything opens it. Nothing is copied, merged or deleted. A folder has data when it contains `Local Storage`, `IndexedDB` or `trinity-secure-store.json`:
 
-| New folder                              | Old folder | At start                                                                             |
-| --------------------------------------- | ---------- | ------------------------------------------------------------------------------------ |
-| Has data                                | Any        | Uses the new folder and leaves the old one alone                                     |
-| No data                                 | No data    | Uses the new folder                                                                  |
-| Missing or empty                        | Has data   | Moves the old folder, unless a copy is running on it: that one comes forward instead |
-| Has files or is a link, but has no data | Has data   | Stays on the old folder and tries again at every start                               |
+| New folder             | Old folder    | At start                                                                             |
+| ---------------------- | ------------- | ------------------------------------------------------------------------------------ |
+| Has data               | Any           | Uses the new folder and leaves the old one alone                                     |
+| Can't be read          | Any           | Keeps the new folder; the app can't lock it, so it quits                             |
+| No data                | No data       | Uses the new folder                                                                  |
+| No data                | Can't be read | Keeps the old folder; the app can't lock it, so it quits                             |
+| Missing or empty       | Has data      | Moves the old folder, unless a copy is running on it: that one comes forward instead |
+| Has files, but no data | Has data      | Stays on the old folder and tries again at every start                               |
+
+A folder can't be read when access is denied, or when it is a link whose target is gone, for example on a disk that isn't mounted yet. Then nobody can tell whether it holds an account, so the app never replaces it with another folder. It quits without a message, as it did before the rename, and works again once the folder can be read. A new folder that is a link to an existing folder without data stays in place on Linux and macOS, and the app stays on the old folder. On Windows the link is removed and the move goes ahead.
 
 If the rename fails, for example because another program holds a file open, the app also stays on the old folder and tries again at the next start. It logs `[data-folder] could not move the data` with the error code and no path. When someone stays on the old folder, look for a `Trinity Chat` folder with other files in it; once that is renamed or removed, the next start moves the data.
 
-Linux and macOS keep the single-instance lock during the rename, because it moves along with the folder and a second start then still reaches the running app. Windows can't rename a folder while the lock file in it is open, so there the app releases the lock first, and takes it again if the rename fails. A copy that quits because another one runs can leave the old folder behind with a few cache files, but no data.
+Linux and macOS keep the single-instance lock during the rename, because it moves along with the folder and a second start then still reaches the running app. Electron would leave that moved lock in the new folder, so the app that moved it removes it when it quits. Windows can't rename a folder while the lock file in it is open, so there the app releases the lock first, and takes it again if the rename fails. A copy that quits because another one runs can leave the old folder behind with a few cache files, but no data.
 
-A version from before the rename only knows the old folder, so going back to one shows an empty app. The data is still in the new folder.
+A version from before the rename only knows the old folder, so going back to one shows an empty app. The data is still in the new folder. What someone does in the old version stays in the old folder and is not used after updating again, because the new folder has data. Don't run the old version beside the app that has just moved the data: when that app quits, Electron removes the lock at the old path, so the old version could then be started twice.
 
 A `--user-data-dir=<path>` switch, as the E2E launcher passes, keeps its own folder. An unpackaged run never moves anything, so it can't take the data of an installed app: it takes its channel from the version in `electron/package.json`, and uses the old folder while only that one has data, otherwise the new one. `TRINITY_E2E_MOVE_DATA=1` lets it move, for `e2e/electron/data-move.electron.spec.mts`; packaged apps ignore the variable.
 

@@ -47,7 +47,9 @@ test.skip(
 );
 
 function hasData(configHome: string, folder: string): boolean {
-  return existsSync(path.join(configHome, folder, 'IndexedDB'));
+  return ['Local Storage', 'IndexedDB', 'trinity-secure-store.json'].some(
+    (entry) => existsSync(path.join(configHome, folder, entry)),
+  );
 }
 
 function isLocked(configHome: string): boolean {
@@ -167,7 +169,9 @@ test('keeps the sign-in and an encrypted message, and still starts only once', a
     const secondStarts = await countSecondStarts(app);
     expect(await startCopyThatQuits(configHome)).toBe(0);
     await expect.poll(secondStarts).toBe(1);
+    expect(isLocked(configHome)).toBe(true);
     await app.close();
+    expect(isLocked(configHome)).toBe(false);
 
     app = await launchAppMovingData(configHome);
     const restarted = await app.firstWindow();

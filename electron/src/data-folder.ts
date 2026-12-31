@@ -1,5 +1,13 @@
 import { app } from 'electron';
-import { existsSync, renameSync, rmdirSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readlinkSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+} from 'node:fs';
 import * as path from 'node:path';
 import { appIdentity } from './app-identity';
 
@@ -9,6 +17,9 @@ const DATA_ENTRIES = [
   'IndexedDB',
   'trinity-secure-store.json',
 ];
+
+/** What Electron's single-instance lock consists of on Linux and macOS. */
+const LOCK_LINKS = ['SingletonSocket', 'SingletonCookie', 'SingletonLock'];
 
 /**
  * Pick this run's data folder, and move the data once from the folder named after the internal
@@ -21,41 +32,73 @@ export function prepareDataFolder(): boolean {
   if (app.commandLine.getSwitchValue('user-data-dir') !== '') return true;
 
   const { internalName, productName } = appIdentity();
-  const oldFolder = path.join(app.getPath('appData'), internalName);
-  const newFolder = path.join(app.getPath('appData'), productName);
+  // Absolute, because setPath refuses the relative path a relative XDG_CONFIG_HOME gives.
+  const appData = path.resolve(app.getPath('appData'));
+  const oldFolder = path.join(appData, internalName);
+  const newFolder = path.join(appData, productName);
 
-  if (hasData(newFolder) || !hasData(oldFolder)) {
+  // An unreadable folder may hold the data, so it is used rather than replaced by another one.
+  // The single-instance lock can't be taken in it, so the app quits, as it always has.
+  if (contentOf(newFolder) !== 'no data') {
+    app.setPath('userData', newFolder);
+    return true;
+  }
+  const oldContent = contentOf(oldFolder);
+  if (oldContent === 'no data') {
     app.setPath('userData', newFolder);
     return true;
   }
   app.setPath('userData', oldFolder);
-  // A development run must not take the installed app's data away from it.
-  if (!app.isPackaged && process.env['TRINITY_E2E_MOVE_DATA'] !== '1') {
-    return true;
-  }
+  if (oldContent === 'unreadable' || !mayMoveData()) return true;
   return moveDataFolder(oldFolder, newFolder);
 }
 
-function hasData(folder: string): boolean {
-  return DATA_ENTRIES.some((entry) => existsSync(path.join(folder, entry)));
+function contentOf(folder: string): 'data' | 'no data' | 'unreadable' {
+  try {
+    const entries = readdirSync(folder);
+    return DATA_ENTRIES.some((entry) => entries.includes(entry))
+      ? 'data'
+      : 'no data';
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') return 'no data';
+    return isMissing(folder) ? 'no data' : 'unreadable';
+  }
+}
+
+/** False for a link whose target is gone, such as one to a disk that isn't mounted yet. */
+function isMissing(folder: string): boolean {
+  try {
+    return lstatSync(folder, { throwIfNoEntry: false }) === undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** A development run must not take the installed app's data away from it. */
+function mayMoveData(): boolean {
+  return app.isPackaged || process.env['TRINITY_E2E_MOVE_DATA'] === '1';
 }
 
 function moveDataFolder(oldFolder: string, newFolder: string): boolean {
   if (!app.requestSingleInstanceLock()) return false;
-  if (hasData(newFolder)) {
+  if (contentOf(newFolder) !== 'no data') {
     useFolderMovedByAnotherStart(newFolder);
     return true;
   }
   // Linux and macOS: keep the lock. It moves along with the folder and stays valid. Released
   // before the rename, a second start could open an empty app or, after 20 s, kill this one.
   // Windows refuses to rename a folder while the lock file in it is open.
-  if (process.platform === 'win32') app.releaseSingleInstanceLock();
+  const lockMovesAlong = process.platform !== 'win32';
+  if (!lockMovesAlong) app.releaseSingleInstanceLock();
   if (renameFolder(oldFolder, newFolder)) {
     app.setPath('userData', newFolder);
+    if (lockMovesAlong) removeMovedLockOnQuit(newFolder);
     return true;
   }
   if (!app.requestSingleInstanceLock()) return false;
-  if (hasData(newFolder)) useFolderMovedByAnotherStart(newFolder);
+  if (contentOf(newFolder) !== 'no data') {
+    useFolderMovedByAnotherStart(newFolder);
+  }
   return true;
 }
 
@@ -77,6 +120,30 @@ function renameFolder(oldFolder: string, newFolder: string): boolean {
       '[data-folder] could not move the data; staying on the old folder',
       (error as NodeJS.ErrnoException).code,
     );
+    return false;
+  }
+}
+
+/**
+ * Electron removes its lock where it was taken, in the old folder. Left in the new one, it names
+ * a process number that another program can get later, and a start could then hang and kill that
+ * program if it is called `chrome`.
+ */
+function removeMovedLockOnQuit(newFolder: string): void {
+  app.once('quit', () => {
+    if (!app.hasSingleInstanceLock() || !isOwnLock(newFolder)) return;
+    for (const link of LOCK_LINKS) {
+      rmSync(path.join(newFolder, link), { force: true });
+    }
+  });
+}
+
+/** The lock is a link to `<host name>-<process number>`. */
+function isOwnLock(folder: string): boolean {
+  try {
+    const owner = readlinkSync(path.join(folder, 'SingletonLock'));
+    return owner.endsWith(`-${process.pid}`);
+  } catch {
     return false;
   }
 }

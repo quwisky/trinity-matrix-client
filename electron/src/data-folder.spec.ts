@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** Electron's app as far as the data folder needs it, with the calls in order. */
@@ -12,6 +12,7 @@ const electron = vi.hoisted(() => ({
   userDataDirSwitch: '',
   lockHeld: false,
   calls: [] as string[],
+  quitHandlers: [] as (() => void)[],
   /** Runs when the lock is asked for; false means another copy has it. */
   onLockRequest: (): boolean => true,
 }));
@@ -25,8 +26,13 @@ vi.mock('electron', () => ({
     getVersion: () => electron.version,
     getPath: (name: 'appData' | 'userData') => electron[name],
     setPath: (_name: 'userData', path: string) => {
+      if (!isAbsolute(path)) throw new Error('Path must be absolute');
       electron.userData = path;
     },
+    once: (_event: 'quit', handler: () => void) => {
+      electron.quitHandlers.push(handler);
+    },
+    hasSingleInstanceLock: () => electron.lockHeld,
     commandLine: { getSwitchValue: () => electron.userDataDirSwitch },
     requestSingleInstanceLock: () => {
       if (electron.lockHeld) return true;
@@ -41,12 +47,21 @@ vi.mock('electron', () => ({
   },
 }));
 
-/** Real file calls, with a hook that runs just before the rename. */
+/** Real file calls, with a hook just before the rename and folders that refuse to be read. */
 const beforeRename = vi.hoisted(() => ({ run: (): void => undefined }));
+const unreadable = vi.hoisted(() => new Set<string>());
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>();
   return {
     ...actual,
+    existsSync: (path: string) =>
+      !unreadable.has(dirname(path)) && actual.existsSync(path),
+    readdirSync: (path: string) => {
+      if (unreadable.has(path)) {
+        throw Object.assign(new Error('no access'), { code: 'EACCES' });
+      }
+      return actual.readdirSync(path);
+    },
     renameSync: (from: string, to: string) => {
       electron.calls.push('rename');
       beforeRename.run();
@@ -75,6 +90,17 @@ function accountIn(name: string): string {
   return fs.readFileSync(join(folder(name), 'IndexedDB', 'account'), 'utf8');
 }
 
+/** The links Electron's lock consists of on Linux and macOS, as process `pid` leaves them. */
+function writeLockLinks(name: string, pid: number): void {
+  fs.symlinkSync(`devbox-${pid}`, join(folder(name), 'SingletonLock'));
+  fs.symlinkSync('1234', join(folder(name), 'SingletonCookie'));
+  fs.symlinkSync('/tmp/gone/socket', join(folder(name), 'SingletonSocket'));
+}
+
+function quit(): void {
+  electron.quitHandlers.forEach((handler) => handler());
+}
+
 /** app-identity caches the channel for the process, so each run loads fresh copies. */
 async function prepare(): Promise<boolean> {
   vi.resetModules();
@@ -91,8 +117,10 @@ describe('data folder', () => {
     electron.userDataDirSwitch = '';
     electron.lockHeld = false;
     electron.calls = [];
+    electron.quitHandlers = [];
     electron.onLockRequest = () => true;
     beforeRename.run = () => undefined;
+    unreadable.clear();
     runOn('linux');
     vi.stubEnv('TRINITY_E2E_MOVE_DATA', undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -186,6 +214,67 @@ describe('data folder', () => {
     expect(fs.lstatSync(folder('Trinity Chat')).isSymbolicLink()).toBe(true);
   });
 
+  it('stays on the old folder and moves nothing when its link leads nowhere', async () => {
+    fs.symlinkSync(folder('unmounted'), folder('Trinity'));
+
+    expect(await prepare()).toBe(true);
+    expect(electron.userData).toBe(folder('Trinity'));
+    expect(electron.calls).toEqual([]);
+    expect(fs.readdirSync(electron.appData)).toEqual(['Trinity']);
+  });
+
+  it('stays on the old folder and moves nothing when it cannot be read', async () => {
+    writeData('Trinity', 'old');
+    unreadable.add(folder('Trinity'));
+
+    expect(await prepare()).toBe(true);
+    expect(electron.userData).toBe(folder('Trinity'));
+    expect(electron.calls).toEqual([]);
+    expect(fs.readdirSync(electron.appData)).toEqual(['Trinity']);
+  });
+
+  it('stays on the new folder when it cannot be read, and leaves the old one alone', async () => {
+    writeData('Trinity', 'old');
+    writeData('Trinity Chat', 'new');
+    unreadable.add(folder('Trinity Chat'));
+
+    expect(await prepare()).toBe(true);
+    expect(electron.userData).toBe(folder('Trinity Chat'));
+    expect(electron.calls).toEqual([]);
+    expect(accountIn('Trinity')).toBe('old');
+  });
+
+  it('stays on the new folder when its link leads nowhere, and leaves the old one alone', async () => {
+    writeData('Trinity', 'old');
+    fs.symlinkSync(folder('unmounted'), folder('Trinity Chat'));
+
+    expect(await prepare()).toBe(true);
+    expect(electron.userData).toBe(folder('Trinity Chat'));
+    expect(electron.calls).toEqual([]);
+    expect(accountIn('Trinity')).toBe('old');
+  });
+
+  it('stays on the old folder when a file has the new name', async () => {
+    writeData('Trinity', 'old');
+    fs.writeFileSync(folder('Trinity Chat'), 'not a folder');
+
+    expect(await prepare()).toBe(true);
+    expect(electron.userData).toBe(folder('Trinity'));
+    expect(fs.readFileSync(folder('Trinity Chat'), 'utf8')).toBe(
+      'not a folder',
+    );
+  });
+
+  it('works with a relative application-data folder', async () => {
+    writeData('Trinity', 'old');
+    const absolute = folder('Trinity Chat');
+    electron.appData = relative(process.cwd(), electron.appData);
+
+    expect(await prepare()).toBe(true);
+    expect(electron.userData).toBe(absolute);
+    expect(accountIn('Trinity Chat')).toBe('old');
+  });
+
   it('quits when an older copy is running, and moves nothing', async () => {
     writeData('Trinity', 'old');
     electron.onLockRequest = () => false;
@@ -207,6 +296,42 @@ describe('data folder', () => {
       expect(electron.lockHeld).toBe(true);
     },
   );
+
+  it('removes the lock that moved along when the app quits', async () => {
+    writeData('Trinity', 'old');
+    writeLockLinks('Trinity', process.pid);
+
+    await prepare();
+    expect(fs.readdirSync(folder('Trinity Chat'))).toContain('SingletonLock');
+    quit();
+    expect(fs.readdirSync(folder('Trinity Chat'))).toEqual(['IndexedDB']);
+  });
+
+  it('leaves the lock alone at quit once this app has given it up', async () => {
+    writeData('Trinity', 'old');
+    writeLockLinks('Trinity', process.pid);
+
+    await prepare();
+    electron.lockHeld = false;
+    quit();
+    expect(fs.readdirSync(folder('Trinity Chat'))).toHaveLength(4);
+  });
+
+  it('leaves the lock alone at quit when it names another process', async () => {
+    writeData('Trinity', 'old');
+    writeLockLinks('Trinity', process.pid + 1);
+
+    await prepare();
+    quit();
+    expect(fs.readdirSync(folder('Trinity Chat'))).toHaveLength(4);
+  });
+
+  it('leaves the lock to Electron when this start moved nothing', async () => {
+    writeData('Trinity Chat', 'new');
+
+    await prepare();
+    expect(electron.quitHandlers).toEqual([]);
+  });
 
   it('releases the lock before the move on Windows, where its file blocks the rename', async () => {
     runOn('win32');
