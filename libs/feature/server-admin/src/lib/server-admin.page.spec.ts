@@ -26,6 +26,7 @@ import {
   type AdminUserSummary,
   type MessageReport,
   type ServerAdminAccess,
+  type ServerAdminOffer,
 } from '@trinity/data-access/server-admin';
 import { FeatureFlagsService } from '@trinity/platform-native';
 import {
@@ -95,6 +96,8 @@ async function openArea(
     readonly accountIds?: readonly string[];
     /** The accounts with a separate admin access. */
     readonly sessions?: readonly string[];
+    /** What each account can manage; `available` unless named, as without a separate access. */
+    readonly offers?: Readonly<Record<string, ServerAdminOffer['accounts']>>;
     readonly wide?: boolean;
     readonly path?: string;
     /** The page of a user, which is blank unless a test needs the real one. */
@@ -114,6 +117,9 @@ async function openArea(
     answers.update((held) => ({ ...held, [accountId]: 'sign-in-needed' }));
   });
   const endedByServer = signal<ReadonlySet<string>>(new Set());
+  const offers = signal<Readonly<Record<string, ServerAdminOffer['accounts']>>>(
+    options.offers ?? {},
+  );
   const loadOffer = vi.fn((_accountId: string) => of(undefined));
   const loadAll = vi.fn(() => of(undefined));
   const refresh = vi.fn(() => of(undefined));
@@ -182,8 +188,8 @@ async function openArea(
         end,
       }),
       MockProvider(ServerAdminOfferService, {
-        offerOf: () => ({
-          accounts: 'available',
+        offerOf: (accountId: string) => ({
+          accounts: offers()[accountId] ?? 'available',
           passwords: true,
           by: 'homeserver',
         }),
@@ -239,6 +245,7 @@ async function openArea(
     endedByServer,
     serverAdmin,
     loadAll,
+    offers,
     loadOffer,
     refresh,
     openSurface,
@@ -302,30 +309,58 @@ describe('ServerAdminPage', () => {
   });
 
   describe('what the account can manage', () => {
-    it('is asked for once it is known to be an admin', async () => {
-      const area = await openArea({ answers: {} });
+    const CHECKING = { [ALICE]: 'checking' } as const;
+
+    it.each([
+      undefined,
+      'not-admin',
+      'sign-in-needed',
+      'separate-sign-in',
+      'unavailable',
+      'unreachable',
+    ] as const)(
+      'is asked for only once it is an admin, not while its access is %s',
+      async (access) => {
+        const area = await openArea({
+          answers: access ? { [ALICE]: access } : {},
+          offers: CHECKING,
+        });
+        expect(area.loadOffer).not.toHaveBeenCalled();
+
+        area.answers.set({ [ALICE]: 'admin' });
+        await area.settle();
+
+        expect(area.loadOffer).toHaveBeenCalledExactlyOnceWith(ALICE);
+      },
+    );
+
+    it('is never asked for without a separate admin access', async () => {
+      const area = await openArea();
+
+      expect(area.outlet()).not.toBeNull();
       expect(area.loadOffer).not.toHaveBeenCalled();
-
-      area.answers.set({ [ALICE]: 'admin' });
-      await area.settle();
-
-      expect(area.loadOffer).toHaveBeenCalledExactlyOnceWith(ALICE);
     });
 
-    it('is asked for again with another admin access', async () => {
-      const area = await openArea();
-      area.loadOffer.mockClear();
+    it('is asked for once with each admin access', async () => {
+      const area = await openArea({ sessions: [ALICE], offers: CHECKING });
 
-      area.sessions.set(new Set([ALICE]));
+      area.offers.set({ [ALICE]: 'unreachable' });
       await area.settle();
-
+      area.offers.set({ [ALICE]: 'available' });
+      await area.settle();
       expect(area.loadOffer).toHaveBeenCalledExactlyOnceWith(ALICE);
+
+      // As with an access that has not asked yet.
+      area.offers.set(CHECKING);
+      await area.settle();
+      expect(area.loadOffer).toHaveBeenCalledTimes(2);
     });
 
     it('is asked for as the account that was changed to', async () => {
       const area = await openArea({
         accountIds: [ALICE, BOB],
         answers: { [ALICE]: 'admin', [BOB]: 'admin' },
+        offers: { ...CHECKING, [BOB]: 'checking' },
       });
       expect(area.loadOffer).toHaveBeenCalledExactlyOnceWith(ALICE);
 

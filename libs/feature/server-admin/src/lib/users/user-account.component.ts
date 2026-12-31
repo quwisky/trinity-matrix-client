@@ -59,14 +59,15 @@ export class UserAccountComponent {
   readonly hasPasswords = input.required<boolean>();
   readonly isDeactivated = input.required<boolean>();
   readonly busy = input.required<boolean>();
+  /** Whether Try again is running. */
+  readonly isAskingAgain = input.required<boolean>();
   /** Whether their messages or files are being removed. */
   readonly isRemoving = input.required<boolean>();
 
-  /** Said once the note is gone, as the rows that take its place appear without a word. */
+  /** Said when the rows appear on an open page, which they do without a word. */
   protected readonly isReached = linkedSignal<AccountManagement, boolean>({
     source: this.management,
-    computation: (now, before) =>
-      now === 'available' && before?.source === 'unreachable',
+    computation: (now, before) => now === 'available' && before !== undefined,
   });
 
   readonly tryAgain = output<void>();

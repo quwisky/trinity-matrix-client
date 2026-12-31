@@ -39,6 +39,7 @@
           <trn-server-admin-unmanaged-note
             [canRetry]="offer()?.accounts === 'unreachable'"
             [busy]="asking.busy()"
+            [asking]="asking.busy()"
             (retry)="tryAgain()"
           />
         }

@@ -9,7 +9,7 @@ import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 
 /**
  * Says why accounts and sign-up codes can't be managed on this server. Put it in an element with
- * `role="status"` that is there before it: its text changes while `busy`, so the same answer is
+ * `role="status"` that is there before it: its text changes while `asking`, so the same answer is
  * announced again.
  */
 @Component({
@@ -21,8 +21,10 @@ import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 })
 export class UnmanagedNoteComponent {
   readonly canRetry = input(false);
-  /** Whether it is being tried again. */
+  /** Whether Try again has to wait. */
   readonly busy = input(false);
+  /** Whether it is being tried again. */
+  readonly asking = input(false);
 
   readonly retry = output<void>();
 }

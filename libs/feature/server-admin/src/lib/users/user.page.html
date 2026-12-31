@@ -73,8 +73,7 @@
             [files]="removal.files()"
           />
 
-          @let canLock = management() === 'available';
-          @if (canAct && (canLock || shown.user.suspended !== null)) {
+          @if (canAct && (canLock() || shown.user.suspended !== null)) {
             <div trnInsetGroup>
               @if (shown.user.suspended !== null) {
                 <trn-server-admin-switch-row
@@ -87,7 +86,7 @@
                   (checkedChange)="setSuspended($event)"
                 />
               }
-              @if (canLock) {
+              @if (canLock()) {
                 @if (shown.user.suspended !== null) {
                   <trn-inset-divider />
                 }
@@ -146,6 +145,7 @@
               [hasPasswords]="offer()?.passwords ?? true"
               [isDeactivated]="shown.user.deactivated"
               [busy]="action.busy()"
+              [isAskingAgain]="actions.isAskingAgain()"
               [isRemoving]="removal.isRunning()"
               (tryAgain)="tryAgain()"
               (resetPassword)="resetPassword()"

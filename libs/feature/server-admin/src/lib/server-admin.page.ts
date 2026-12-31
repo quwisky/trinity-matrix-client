@@ -176,8 +176,8 @@ export class ServerAdminPage {
     effect(() => {
       const accountId = this.nav.accountId();
       if (accountId === null || !this.isAdmin()) return;
-      // Read here because another admin access has to ask anew.
-      this.sessions.sessionOf(accountId);
+      // Also so again with another admin access.
+      if (this.offers.offerOf(accountId).accounts !== 'checking') return;
       untracked(() =>
         this.offers
           .load(accountId)

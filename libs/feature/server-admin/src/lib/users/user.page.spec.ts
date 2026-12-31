@@ -28,7 +28,7 @@ import {
 } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { render, screen } from '@trinity/testing';
+import { render, screen, within } from '@trinity/testing';
 import {
   ConnectionError,
   MatrixError,
@@ -260,6 +260,9 @@ const removeRow = () =>
   screen.getByRole('button', { name: 'Remove messages and files' });
 const tryAgain = () => screen.getByRole('button', { name: 'Try again' });
 const unmanagedNote = () => screen.queryByTestId('server-admin-unmanaged');
+const accountStatus = () =>
+  within(screen.getByRole('region', { name: 'Account' })).getByRole('status');
+const REACHED = 'Accounts and sign-up codes can be managed now.';
 /** A server whose accounts are kept by a sign-in service (MAS). */
 const BY_SERVICE = { by: 'sign-in-service' } as const;
 const NOT_REFRESHED =
@@ -529,6 +532,48 @@ describe('UserPage', () => {
       expect(controls()).toEqual([roomsRow(), removeRow()]);
     });
 
+    it('announces what can be managed once that is known', async () => {
+      const page = await openUser({
+        offer: { ...BY_SERVICE, accounts: 'checking' },
+      });
+      const region = accountStatus();
+      expect(region).toBeEmptyDOMElement();
+
+      page.offer.set({ ...page.offer(), accounts: 'available' });
+      await page.settle();
+
+      expect(locked()).toBeVisible();
+      expect(accountStatus()).toBe(region);
+      expect(region).toHaveTextContent(REACHED);
+    });
+
+    it.each(['sign-in-service', 'homeserver'] as const)(
+      'announces nothing that was known when the page opened: %s',
+      async (by) => {
+        const page = await openUser({ offer: { by } });
+        page.loadUser.mockReturnValue(of({ ...page.shown, locked: true }));
+        await page.choose(locked());
+
+        expect(locked()).toBeChecked();
+        expect(accountStatus()).toBeEmptyDOMElement();
+      },
+    );
+
+    it('repeats nothing while another action runs', async () => {
+      const page = await openUser({
+        offer: { ...BY_SERVICE, accounts: 'unreachable' },
+      });
+      page.setSuspended.mockReturnValue(NEVER);
+      const text = accountStatus().textContent;
+
+      await page.choose(suspended());
+
+      expect(accountStatus().textContent).toBe(text);
+      expect(tryAgain()).toHaveAttribute('aria-disabled', 'true');
+      await page.choose(tryAgain());
+      expect(page.retry).not.toHaveBeenCalled();
+    });
+
     it("says nothing on the acting account's own page", async () => {
       await openUser({ accounts: 'unreachable', userId: ME });
 
@@ -536,7 +581,6 @@ describe('UserPage', () => {
     });
 
     describe('asks again on Try again', () => {
-      const REACHED = 'Accounts and sign-up codes can be managed now.';
       const openUnreachable = async () => {
         const page = await openUser({
           offer: { ...BY_SERVICE, accounts: 'unreachable' },
@@ -660,6 +704,72 @@ describe('UserPage', () => {
         expect(resetRow()).toBeVisible();
       },
     );
+  });
+
+  describe('the question to remove messages and files', () => {
+    const CAN_POST = 'They can still post more while this runs.';
+    const SUSPENDED =
+      "Some servers can't remove messages while someone is suspended. To be sure, lift the suspension first.";
+    const cannotBeLocked: [
+      string,
+      Partial<ServerAdminOffer>,
+      Partial<AdminUser>,
+    ][] = [
+      ['unknown to the sign-in service', BY_SERVICE, { manageable: 'unknown' }],
+      [
+        'the service did not answer about',
+        BY_SERVICE,
+        { manageable: 'unreachable' },
+      ],
+      [
+        'on a service out of reach',
+        { ...BY_SERVICE, accounts: 'unreachable' },
+        {},
+      ],
+      [
+        'on a service still being asked',
+        { ...BY_SERVICE, accounts: 'checking' },
+        {},
+      ],
+    ];
+    const askedAbout = async (
+      offer: Partial<ServerAdminOffer>,
+      user: Partial<AdminUser>,
+    ) => {
+      const page = await openUser({ offer, user });
+      await page.choose(removeRow());
+      const [, { inputs }] = page.openDialog.mock.calls[0] as unknown as [
+        unknown,
+        { inputs: { question: { message: string } } },
+      ];
+      return inputs.question.message.split('\n\n');
+    };
+
+    it.each(cannotBeLocked)(
+      'does not advise to lock a person %s',
+      async (_case, offer, user) => {
+        const message = await askedAbout(offer, user);
+
+        expect(message).toContain(CAN_POST);
+        expect(message.join()).not.toMatch(/\block\b/);
+      },
+    );
+
+    it.each(cannotBeLocked)(
+      'advises only to lift the suspension of a person %s',
+      async (_case, offer, user) => {
+        const message = await askedAbout(offer, { ...user, suspended: true });
+
+        expect(message).toContain(SUSPENDED);
+        expect(message.join()).not.toMatch(/\block\b/);
+      },
+    );
+
+    it('still advises to lock a person who can be locked', async () => {
+      expect(await askedAbout(BY_SERVICE, {})).toContain(
+        'They can still post more: lock them first to stop that.',
+      );
+    });
   });
 
   describe('Locked', () => {

@@ -67,7 +67,7 @@ export class UserPage {
   protected readonly action = new AdminAction(this.state.address);
   protected readonly removal = new RemoveContentAction(this.action, this.state);
   private readonly suspension = new SuspendAction(this.action);
-  private readonly actions = new UserActions(this.action, this.state);
+  protected readonly actions = new UserActions(this.action, this.state);
 
   private readonly loaded = computed(() => {
     const view = this.state.view();
@@ -110,6 +110,9 @@ export class UserPage {
   /** Whether the account can be locked, given a password or deactivated. */
   protected readonly management = computed(() =>
     managementOf(this.offer(), this.loaded()?.user),
+  );
+  protected readonly canLock = computed(
+    () => this.management() === 'available',
   );
   protected readonly times = computed(() => {
     const text = this.translate();
@@ -201,7 +204,7 @@ export class UserPage {
 
   protected removeContent(): void {
     const target = this.otherUser();
-    if (target) this.removal.run(target);
+    if (target) this.removal.run(target, this.canLock());
   }
 
   protected deactivate(): void {

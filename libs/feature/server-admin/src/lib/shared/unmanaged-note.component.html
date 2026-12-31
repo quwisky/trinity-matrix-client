@@ -7,7 +7,7 @@
     {{ t('unmanaged.title') }}
   </p>
   <p class="m-0 text-[color:var(--trinity-text-muted)]">
-    {{ busy() ? t('user.busy') : t('unmanaged.message') }}
+    {{ asking() ? t('user.busy') : t('unmanaged.message') }}
   </p>
   @if (canRetry()) {
     <button

@@ -1,4 +1,4 @@
-import { inject } from '@angular/core';
+import { inject, type Signal } from '@angular/core';
 import {
   TrnAlertService,
   TrnSurfaceService,
@@ -16,7 +16,7 @@ import {
   accountQuestion,
   type AccountQuestion,
 } from '../shared/account-question';
-import type { AdminAction } from '../shared/admin-action';
+import { AdminAction } from '../shared/admin-action';
 import { askInDialog$ } from '../shared/ask-in-dialog';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import {
@@ -48,14 +48,21 @@ export class UserActions {
   private readonly translate = serverAdminTranslator();
   private readonly passwordRefusal = passwordRefusal();
 
+  /** Apart from `action`, so that the page can tell Try again from the rest. */
+  private readonly asking: AdminAction;
+  readonly isAskingAgain: Signal<boolean>;
+
   constructor(
     private readonly action: AdminAction,
     private readonly state: UserState,
-  ) {}
+  ) {
+    this.asking = new AdminAction(state.address);
+    this.isAskingAgain = this.asking.busy;
+  }
 
   /** Asks the sign-in service again, and then what it knows about the user. Never fails. */
   askWhatIsOffered({ accountId }: UserTarget): void {
-    this.action.run({
+    this.asking.run({
       operation: 'ask again what can be managed',
       subject: null,
       confirm$: () => of(true),
