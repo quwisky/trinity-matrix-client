@@ -139,7 +139,22 @@ describe('toRoomAdmins', () => {
   describe('creators', () => {
     it.each([
       ['the sender in version 11', { room_version: '11' }, TOM],
+      [
+        'the sender in version 11, whatever else it names',
+        { room_version: '11', creator: ANNA },
+        TOM,
+      ],
+      [
+        'the sender in an unknown version',
+        { room_version: 'x', creator: ANNA },
+        TOM,
+      ],
       ['the one it names in version 1', { creator: ANNA }, ANNA],
+      [
+        'the one it names in version 10',
+        { room_version: '10', creator: ANNA },
+        ANNA,
+      ],
     ])(
       'without permissions, is the only admin: %s',
       (_case, content, admin) => {

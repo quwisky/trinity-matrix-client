@@ -54,6 +54,8 @@ interface RoomPowers {
 }
 
 const ADMIN_POWER = 100;
+/** Later versions ignore a creator named in the content: it is always the sender. */
+const VERSIONS_NAMING_THE_CREATOR = /^([1-9]|10)$/;
 const byName = new Intl.Collator();
 
 /** Reads a room's whole state, as the server's admin interface gives it. */
@@ -138,10 +140,14 @@ function creatorPowers(
 ): readonly (readonly [userId: string, power: number])[] {
   if (!creation) return [];
   const { sender, content } = creation;
-  const creator = text(content['creator']) ?? text(sender);
+  const version = text(content['room_version']) ?? '1';
+  const namedCreator = VERSIONS_NAMING_THE_CREATOR.test(version)
+    ? text(content['creator'])
+    : null;
+  const creator = namedCreator ?? text(sender);
   const creators = creator === null ? [] : [creator];
 
-  if (shouldUseHydraForRoomVersion(text(content['room_version']) ?? '1')) {
+  if (shouldUseHydraForRoomVersion(version)) {
     const additional = content['additional_creators'];
     const all = creators.concat(
       Array.isArray(additional)
