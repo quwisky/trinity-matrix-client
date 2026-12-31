@@ -68,3 +68,28 @@ test('the inline-end dialog becomes a viewport panel on mobile', async ({
   await page.getByTestId('story-dialog-close').tap();
   await expect(page.getByTestId('dialog-canonical-end')).toBeFocused();
 });
+
+for (const dir of ['ltr', 'rtl'] as const) {
+  test(`a toast leaves room for the header's Back button, with its close button away from it (${dir})`, async ({
+    page,
+  }) => {
+    // The app's overlay code reads the direction once, as it starts.
+    await page.addInitScript((value) => {
+      document.addEventListener('readystatechange', () => {
+        document.documentElement.dir = value;
+      });
+    }, dir);
+    await page.goto(overlayRecipeStory('feedback'));
+    await page.getByTestId('toast-warning').click();
+    const toast = page
+      .locator('[data-sonner-toast]')
+      .filter({ hasText: 'Canonical warning' });
+    const box = (await toast.boundingBox())!;
+    const close = (await toast.locator('[data-close-button]').boundingBox())!;
+    const width = page.viewportSize()!.width;
+    const left = box.x;
+    const right = width - box.x - box.width;
+    expect(dir === 'ltr' ? [left, right] : [right, left]).toEqual([64, 16]);
+    expect(close.x + close.width / 2 > width / 2).toBe(dir === 'ltr');
+  });
+}
