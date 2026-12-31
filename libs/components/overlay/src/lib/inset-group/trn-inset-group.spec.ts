@@ -37,6 +37,18 @@ describe('inset group primitives', () => {
     expect(row.classList).toContain('gap-[min(1rem,16px)]');
   });
 
+  it('gives muted text the stop measured on its fill', async () => {
+    await render(HostComponent);
+
+    // scripts/contrast-matrix.spec.mjs holds this token at 4.5:1 on the fill.
+    const card = screen.getByTestId('card');
+    for (const role of ['--muted-foreground', '--trinity-text-muted']) {
+      expect(card.classList).toContain(
+        `[${role}:var(--trinity-neutral-fill-muted-foreground)]`,
+      );
+    }
+  });
+
   it('divider insets past the icon by default and to the edge on request', async () => {
     await render(HostComponent);
 

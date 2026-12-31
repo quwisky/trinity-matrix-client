@@ -479,6 +479,9 @@
     --trinity-neutral-fill-hover-surface: var(
       --trinity-state-selected-hover-surface
     );
+
+    // Muted text on that fill, which is darker than the panes the usual muted role is set for.
+    --trinity-neutral-fill-muted-foreground: oklch(46% 0.014 60deg);
     --trinity-control-foreground: oklch(22% 0.012 60deg);
     --trinity-control-secondary-foreground: var(--trinity-control-foreground);
     --trinity-control-accent-foreground: var(--trinity-control-foreground);
@@ -634,6 +637,9 @@
     --trinity-tooltip-foreground: var(--trinity-control-foreground);
     --trinity-surface-control: oklch(25% 0.008 269deg);
     --trinity-control-muted-foreground: oklch(70% 0.008 269deg);
+    --trinity-neutral-fill-muted-foreground: var(
+      --trinity-control-muted-foreground
+    );
     --trinity-border-control: var(--trinity-control-muted-foreground);
   }
 
@@ -681,6 +687,9 @@
     --trinity-surface-control: oklch(95% 0.012 300deg);
     --trinity-control-foreground: oklch(20% 0.02 300deg);
     --trinity-control-muted-foreground: oklch(43% 0.025 300deg);
+    --trinity-neutral-fill-muted-foreground: var(
+      --trinity-control-muted-foreground
+    );
     --trinity-border-control: var(--trinity-control-muted-foreground);
     --trinity-surface-drop-overlay: oklch(99% 0.005 300deg / 82%);
   }
@@ -722,6 +731,7 @@
 
     // The pressed surface leaves a danger row's label below 4.5:1 here; one step darker.
     --trinity-neutral-fill-surface: oklch(35% 0.04 300deg);
+    --trinity-neutral-fill-muted-foreground: oklch(80% 0.025 300deg);
     --trinity-control-foreground: oklch(97% 0.008 300deg);
     --trinity-control-muted-foreground: oklch(74% 0.025 300deg);
     --trinity-border-control: var(--trinity-control-muted-foreground);
