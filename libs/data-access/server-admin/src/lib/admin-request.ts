@@ -24,7 +24,7 @@ export function timeLimitOf(method: Method): number {
 
 export type AdminRequestOptions = Pick<
   IRequestOpts,
-  'rawResponseBody' | 'headers' | 'localTimeoutMs'
+  'rawResponseBody' | 'headers' | 'abortSignal'
 >;
 
 /** One request to the homeserver's admin interface. Cold. */

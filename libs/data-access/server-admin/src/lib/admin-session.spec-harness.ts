@@ -66,6 +66,8 @@ export function stubAdminNetwork(...answers: Answer[]) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      // As `fetch`: with an aborted signal nothing is sent.
+      init.signal?.throwIfAborted();
       const url = new URL(input instanceof Request ? input.url : String(input));
       const form = new URLSearchParams(String(init.body ?? ''));
       network.addresses.push(url.origin + url.pathname);

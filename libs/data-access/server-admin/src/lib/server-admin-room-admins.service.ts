@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { injectNameCollator } from '@trinity/runtime/i18n';
+import { timeoutSignal } from 'matrix-js-sdk';
 import {
   Observable,
   catchError,
@@ -77,11 +78,12 @@ export class ServerAdminRoomAdminsService {
         'POST',
         `${roomPath(roomId)}/make_room_admin`,
         { user_id: userId },
-        // Aborts the request: without it the browser may deliver it once the network is back.
-        { localTimeoutMs: READ_TIMEOUT_MS },
+        // Runs from now, so the request is dropped, also one a token renewal held back: sent later,
+        // the person could have left the room.
+        { abortSignal: timeoutSignal(READ_TIMEOUT_MS) },
       )
       .pipe(
-        // Also covers the wait for a token, which the request's own limit doesn't.
+        // The signal doesn't end the wait for a token, so this stops it.
         timeout(READ_TIMEOUT_MS),
         concatMap(() =>
           this.admins(accountId, roomId).pipe(

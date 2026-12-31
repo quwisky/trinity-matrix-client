@@ -158,8 +158,7 @@ describe('ServerAdminRoomAdminsService', () => {
         'POST',
         `/v1/rooms/${ROOM_PATH}/make_room_admin`,
         { user_id: BOB },
-        // Without it the browser keeps the request and may deliver it much later.
-        { localTimeoutMs: READ_TIMEOUT_MS },
+        { abortSignal: expect.any(AbortSignal) },
       );
     });
 
@@ -250,6 +249,29 @@ describe('ServerAdminRoomAdminsService', () => {
       expect(await failure).toBeInstanceOf(TimeoutError);
       expect(send).toHaveBeenCalledOnce();
       expect(get).toHaveBeenCalledOnce();
+    });
+
+    it('aborts each request once its own time is up, and not before', async () => {
+      vi.useFakeTimers();
+      const { service, send } = setup({ states: [], sent: NEVER });
+      const signalOf = (run: number) =>
+        (send.mock.calls[run][4] as { abortSignal: AbortSignal }).abortSignal;
+      const start = () => {
+        vi.mocked(TestBed.inject(ServerAdminRequests).get).mockReturnValueOnce(
+          of({ state: WITH_BOB }),
+        );
+        service.makeAdmin(ME, ROOM, BOB).subscribe({ error: () => undefined });
+      };
+
+      start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      start();
+      await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS - 1_001);
+      expect(signalOf(0).aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(signalOf(0).aborted).toBe(true);
+      expect(signalOf(1).aborted).toBe(false);
     });
 
     it.each([
