@@ -3,9 +3,13 @@ import {
   HttpApiEvent,
   MatrixError,
   Method,
+  OAuth2,
   createClient,
   isOAuth2ErrorResponse,
+  timeoutSignal,
+  type AccessTokens,
   type MatrixClient,
+  type ValidatedAuthMetadata,
 } from 'matrix-js-sdk';
 import type { Logger } from 'matrix-js-sdk/lib/logger';
 import { Observable, defer } from 'rxjs';
@@ -42,11 +46,6 @@ const SILENT_LOGGER: Logger = {
 /** The client is never started, so it only sends requests and renews its token, in memory. */
 export function createAdminSession(grant: AdminGrant): HeldAdminSession {
   let isClosed = false;
-  const revoke = (): void => {
-    if (!grant.revocationEndpoint) return;
-    // Best effort: nobody has the tokens any more.
-    void client.http.revokeOAuthTokens().catch(ignore);
-  };
   const client: MatrixClient = createClient({
     baseUrl: grant.homeserverUrl,
     accessToken: grant.accessToken,
@@ -55,11 +54,8 @@ export function createAdminSession(grant: AdminGrant): HeldAdminSession {
     // Limits the metadata request, which has no limit of its own: a renewal waits for it, and
     // every other request for the renewal.
     localTimeoutMs: READ_TIMEOUT_MS,
-    onTokenRefresh: ({ accessToken, refreshToken }) => {
-      if (!isClosed) return;
-      // The SDK takes the new pair over only after this, and `revoke` sends the client's.
-      Object.assign(client.http.opts, { accessToken, refreshToken });
-      revoke();
+    onTokenRefresh: (tokens) => {
+      if (isClosed) revoke(grant, tokens);
     },
     // Without its refresh token the SDK doesn't try again, and neither does `renew`.
     fetchFn: pinnedFetch(grant, () => {
@@ -80,10 +76,40 @@ export function createAdminSession(grant: AdminGrant): HeldAdminSession {
     signInServiceUrl: new URL('..', grant.tokenEndpoint).href,
     close: () => {
       isClosed = true;
-      revoke();
+      const { accessToken, refreshToken } = client.http.opts;
+      revoke(grant, { accessToken, refreshToken });
     },
   };
 }
+
+/**
+ * Best effort, as nobody has the tokens any more. The SDK's own `revokeOAuthTokens` would first
+ * ask the homeserver where to, which may be down or name another service.
+ */
+function revoke(grant: AdminGrant, tokens: Partial<AccessTokens>): void {
+  if (!grant.revocationEndpoint) return;
+  // `revokeToken` reads only the revocation endpoint.
+  const metadata = {
+    issuer: grant.issuer,
+    revocation_endpoint: grant.revocationEndpoint,
+  } as ValidatedAuthMetadata;
+  const service = new OAuth2(
+    metadata,
+    { clientId: grant.clientId },
+    SILENT_LOGGER,
+    { fetchFn: fetchWithoutRedirects },
+  );
+  const send = (token: string, type: 'access_token' | 'refresh_token') =>
+    void service
+      .revokeToken(token, type, { abortSignal: timeoutSignal(READ_TIMEOUT_MS) })
+      .catch(ignore);
+  if (tokens.accessToken) send(tokens.accessToken, 'access_token');
+  if (tokens.refreshToken) send(tokens.refreshToken, 'refresh_token');
+}
+
+/** A redirect could take the tokens, or what a change says, to a host nobody verified. */
+const fetchWithoutRedirects: typeof globalThis.fetch = (input, init) =>
+  globalThis.fetch(input, { ...init, redirect: 'error' });
 
 /**
  * Refuses auth metadata that names another sign-in service than the one that granted the access,
@@ -95,7 +121,7 @@ function pinnedFetch(
   onRenewalRefused: () => void,
 ): typeof globalThis.fetch {
   return async (input, init) => {
-    const response = await globalThis.fetch(input, init);
+    const response = await fetchWithoutRedirects(input, init);
     const address = input instanceof Request ? input.url : String(input);
     if (isSameUrl(address, grant.tokenEndpoint)) {
       if (await isRefusedRenewal(response)) onRenewalRefused();
@@ -137,9 +163,9 @@ function bodyOf(response: Response): Promise<unknown> {
 
 /**
  * Sends a request that carries the session's token. After a 401 the token is renewed once; then a
- * read is repeated once, and a write never. Fails with `not-accepted` when the request was refused
- * for its token. If renewing didn't help, the client also emits `Session.logged_out`, which
- * ends the access. Cold.
+ * read is repeated once, and a write never, except by the SDK itself after `M_UNKNOWN_TOKEN`.
+ * Fails with `not-accepted` when the request was refused for its token. If renewing didn't help,
+ * the client also emits `Session.logged_out`, which ends the access. Cold.
  */
 export function authorizedRequest<T>(
   { client }: AdminSession,

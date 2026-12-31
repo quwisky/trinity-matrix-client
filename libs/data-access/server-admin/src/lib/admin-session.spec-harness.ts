@@ -47,12 +47,13 @@ export function stubAdminNetwork(...answers: Answer[]) {
   const remaining = [...answers];
   const network = {
     metadata: METADATA as Record<string, unknown>,
-    /** Metadata that never comes, until the request is aborted. */
-    metadataStalls: false,
-    renewal: 'accepted' as 'accepted' | 'refused' | 'unavailable' | 'down',
+    /** In place of `metadata`. */
+    metadataAnswer: undefined as Answer | undefined,
+    renewal: 'accepted' as
+      'accepted' | 'refused' | 'unavailable' | 'down' | 'redirected',
     /** Holds back the answer of a renewal the service has already done. */
     renewalHeld: undefined as Promise<void> | undefined,
-    revocation: 'accepted' as 'accepted' | 'down',
+    revocation: 'accepted' as 'accepted' | 'down' | 'stalled',
     /** Method, address without its query, and access token of each homeserver request. */
     asked: [] as string[],
     /** The refresh token each renewal spent, and where it was sent. */
@@ -69,8 +70,8 @@ export function stubAdminNetwork(...answers: Answer[]) {
       const form = new URLSearchParams(String(init.body ?? ''));
       network.addresses.push(url.origin + url.pathname);
       if (url.pathname === '/_matrix/client/v1/auth_metadata') {
-        return network.metadataStalls
-          ? neverAnswer(init.signal)
+        return network.metadataAnswer
+          ? network.metadataAnswer(init.signal)
           : Response.json(network.metadata);
       }
       if (url.pathname.endsWith('/oauth2/token')) {
@@ -79,7 +80,11 @@ export function stubAdminNetwork(...answers: Answer[]) {
         if (network.renewal === 'unavailable') {
           return new Response('Bad gateway', { status: 502 });
         }
-        if (network.renewal === 'refused') {
+        if (network.renewal === 'redirected' && init.redirect === 'error') {
+          throw new TypeError('Failed to fetch');
+        }
+        // Whoever a redirect names refuses.
+        if (network.renewal === 'refused' || network.renewal === 'redirected') {
           return Response.json({ error: 'invalid_grant' }, { status: 400 });
         }
         issued += 1;
@@ -97,6 +102,7 @@ export function stubAdminNetwork(...answers: Answer[]) {
         if (network.revocation === 'down') {
           throw new TypeError('Failed to fetch');
         }
+        if (network.revocation === 'stalled') return neverAnswer(init.signal);
         return new Response('', { status: 200 });
       }
       const token = new Headers(init.headers).get('authorization');

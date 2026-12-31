@@ -6,6 +6,7 @@ import {
   HOMESERVER,
   SIGN_IN_SERVICE,
   grantFor,
+  neverAnswer,
   plain401,
   stubAdminNetwork,
   unknownToken,
@@ -14,6 +15,9 @@ import {
 import { ServerAdminError } from './server-admin-error';
 
 const ME = '@me:hs';
+const REVOCATION = `${SIGN_IN_SERVICE}oauth2/revoke`;
+
+const settled = () => new Promise((done) => setTimeout(done));
 
 const read = (client: MatrixClient) =>
   client.http.authedRequest(
@@ -96,20 +100,91 @@ describe('createAdminSession', () => {
     ['token_endpoint', 'https://evil.example/oauth2/token'],
     ['revocation_endpoint', 'https://evil.example/oauth2/revoke'],
   ])(
-    'neither renews nor revokes when the homeserver names another %s',
+    'does not renew when the homeserver names another %s, but still revokes at the granting service',
     async (field, address) => {
       const network = stubAdminNetwork();
       network.metadata = { ...network.metadata, [field]: address };
-      const { client } = createAdminSession(grantFor(ME));
+      const session = createAdminSession(grantFor(ME));
 
-      expect(await client.http.refreshOAuthTokens()).toBe(false);
-      await expect(client.http.revokeOAuthTokens()).rejects.toThrow();
+      expect(await session.client.http.refreshOAuthTokens()).toBe(false);
+      expect(network.addresses).toEqual([
+        `${HOMESERVER}/_matrix/client/v1/auth_metadata`,
+      ]);
+      network.addresses.length = 0;
+      session.close();
+      await settled();
 
-      expect(new Set(network.addresses)).toEqual(
-        new Set([`${HOMESERVER}/_matrix/client/v1/auth_metadata`]),
-      );
+      expect(network.addresses).toEqual([REVOCATION, REVOCATION]);
+      expect([...network.revoked].sort()).toEqual(['at-1', 'rt-1']);
     },
   );
+
+  it.each<[string, Answer]>([
+    ['cannot be reached', () => Promise.reject(new TypeError('Failed'))],
+    ['answers 502', () => new Response('Bad gateway', { status: 502 })],
+    ['never answers', neverAnswer],
+  ])(
+    'revokes with the registered client, asking the homeserver nothing, when it %s',
+    async (_case, answer) => {
+      const network = stubAdminNetwork(answer);
+      network.metadataAnswer = answer;
+
+      createAdminSession(grantFor(ME)).close();
+      await settled();
+
+      expect(network.addresses).toEqual([REVOCATION, REVOCATION]);
+      expect([...network.revoked].sort()).toEqual(['at-1', 'rt-1']);
+      for (const [, init] of vi.mocked(fetch).mock.calls) {
+        expect(String(init?.body)).toContain('client_id=trinity');
+      }
+    },
+  );
+
+  it('revokes the access token of a grant without a refresh token', async () => {
+    const network = stubAdminNetwork();
+
+    createAdminSession(grantFor(ME, { refreshToken: undefined })).close();
+    await settled();
+
+    expect(network.revoked).toEqual(['at-1']);
+  });
+
+  it('gives up revoking after 30 s', async () => {
+    vi.useFakeTimers();
+    const network = stubAdminNetwork();
+    network.revocation = 'stalled';
+    createAdminSession(grantFor(ME)).close();
+    const aborted = () =>
+      vi.mocked(fetch).mock.calls.map(([, init]) => init?.signal?.aborted);
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(aborted()).toEqual([false, false]);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(aborted()).toEqual([true, true]);
+  });
+
+  it('follows no redirect with any request', async () => {
+    const network = stubAdminNetwork();
+    const session = createAdminSession(
+      grantFor(ME, { expiresAt: Date.now() + 100 }),
+    );
+
+    await read(session.client);
+    session.close();
+    await settled();
+
+    expect(network.addresses).toEqual([
+      `${HOMESERVER}/_matrix/client/v1/auth_metadata`,
+      `${SIGN_IN_SERVICE}oauth2/token`,
+      `${HOMESERVER}/_synapse/admin/v2/users/%40me%3Ahs`,
+      REVOCATION,
+      REVOCATION,
+    ]);
+    for (const [, init] of vi.mocked(fetch).mock.calls) {
+      expect(init?.redirect).toBe('error');
+    }
+  });
 
   it('renews without a revocation endpoint in the grant, and then revokes nowhere', async () => {
     const network = stubAdminNetwork();
@@ -120,7 +195,7 @@ describe('createAdminSession', () => {
     expect(await session.client.http.refreshOAuthTokens()).toBe(true);
     network.addresses.length = 0;
     session.close();
-    await new Promise((done) => setTimeout(done));
+    await settled();
 
     expect(network.addresses).toEqual([]);
   });
@@ -128,7 +203,7 @@ describe('createAdminSession', () => {
   it('sends the request after 30 s when the metadata for renewing never comes', async () => {
     vi.useFakeTimers();
     const network = stubAdminNetwork();
-    network.metadataStalls = true;
+    network.metadataAnswer = neverAnswer;
     const { client } = createAdminSession(
       grantFor(ME, { expiresAt: Date.now() + 100 }),
     );
@@ -239,8 +314,8 @@ describe('authorizedRequest', () => {
     },
   );
 
-  it.each(['down', 'unavailable'] as const)(
-    'keeps the access when the sign-in service is %s',
+  it.each(['down', 'unavailable', 'redirected'] as const)(
+    'keeps the access when renewing finds the sign-in service %s',
     async (renewal) => {
       const { network, request, signedOut } = setup(plain401, accepted);
       network.renewal = renewal;
