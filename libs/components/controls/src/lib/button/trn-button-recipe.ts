@@ -125,7 +125,7 @@ const rowShape = 'h-auto w-full justify-start text-start whitespace-normal';
 const wrapShape =
   'h-auto max-w-full py-0.5 text-center wrap-anywhere whitespace-normal';
 
-/** A shape that wraps keeps its size's height as a floor, so a one-line label is not squashed. */
+/** A shape that wraps starts at its size's height, so a one-line label is not squashed. */
 const wrappingMinHeight = {
   xs: 'min-h-6',
   sm: 'min-h-7',

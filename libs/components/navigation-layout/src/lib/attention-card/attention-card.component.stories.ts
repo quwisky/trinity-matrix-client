@@ -39,7 +39,7 @@ const signInAgain = `
 const slidingSyncLost = `
   <trn-attention-card icon="rotate-ccw" title="Faster sync stopped"
     body="Faster sync isn't available for @alice:example.org any more.">
-    <button trnBtn trnAttentionActions size="sm" type="button">Switch to classic sync</button>
+    <button trnBtn trnAttentionActions size="sm" shape="wrap" type="button">Switch to classic sync</button>
     <button trnBtn trnAttentionActions size="sm" presentation="outline" shape="wrap" type="button">
       Restart Trinity Chat
     </button>

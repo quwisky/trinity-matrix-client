@@ -73,7 +73,7 @@ function version1<T extends boolean | string>(
 }
 
 /**
- * Settings › Security › App lock › Lock Trinity. One value per installation, excluded from
+ * Settings › Security › App lock › Lock Trinity Chat. One value per installation, excluded from
  * the exported configuration (decision 8). Not in the preference catalog: the App lock
  * group renders it beside the PIN setup it governs.
  */

@@ -110,7 +110,7 @@ export class ShortcutsSectionComponent {
    * documents itself as rendering in): a group appears where its first shortcut does.
    */
   readonly groups = computed<ShortcutGroup[]>(() => {
-    // Lock Trinity is listed only where App lock can be on (not on the web).
+    // Lock Trinity Chat is listed only where App lock can be on (not on the web).
     const lockOffered = this.appLock.enabled() || this.appLock.offered();
     const byCategory = new Map<ShortcutRow['category'], ShortcutRow[]>();
     for (const row of this.rows()) {
@@ -129,7 +129,7 @@ export class ShortcutsSectionComponent {
 
   /**
    * Whether any listed shortcut carries a custom binding (enables "Reset all"). A hidden
-   * Lock Trinity binding (imported where App lock can't be on) doesn't count by itself.
+   * Lock Trinity Chat binding (imported where App lock can't be on) doesn't count by itself.
    */
   readonly hasCustomBindings = computed(() =>
     this.groups().some((group) => group.rows.some((row) => !row.isDefault)),
