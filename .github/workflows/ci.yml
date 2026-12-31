@@ -48,8 +48,8 @@ jobs:
       # libs/data-access/auth), the Settings link-device panel and the Devices list and trust
       # state it reads, the matrix-js-sdk or crypto-wasm version or its facade, the SDK patch,
       # and the MAS and Tuwunel OAuth harnesses with those journeys. `run` adds server
-      # administration, whose admin sign-in goes through MAS only in the browser journeys. It
-      # is a step here, not an `on.pull_request.paths` filter, so a pull request that skips the
+      # administration, which only the browser journeys check beyond its sign-in. It is a step
+      # here, not an `on.pull_request.paths` filter, so a pull request that skips the
       # journeys still reports the required check. Pushes skip them: the Synapse nightly runs
       # the MAS journeys against main, and no nightly runs the Tuwunel OAuth ones. The diffs
       # are read into variables first, and a missing base is rejected, so a failure fails the

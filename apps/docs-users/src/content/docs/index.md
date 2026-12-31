@@ -858,8 +858,7 @@ This admin access is separate from your chats and adds no device to your account
 it, so it ends when you close or reload Trinity. In a browser, signing in as admin with another
 account, or adding an account through a sign-in page, reloads Trinity and ends it too. Your server's account page may still list it among
 your sessions then, but nobody can use it any more. To end it sooner, choose **End admin access**,
-the last row in the list of sections. That also removes it from your server's account page. It also
-ends when you sign out of the account or turn off **Server administration**. Your chats go on as
+the last row in the list of sections, or on the page itself if Trinity couldn't check your access. That also removes it from your server's account page. It also ends when you sign out of the account or turn off **Server administration**. Your chats go on as
 before. If your server ends the access, the admin area says "Your admin access has ended", and you
 can choose **Sign in as admin** again.
 

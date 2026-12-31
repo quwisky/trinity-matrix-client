@@ -471,15 +471,18 @@ async function tapProviderContinue(): Promise<void> {
 }
 
 /**
- * From a page offering the provider step, sign in on MAS's real pages in the Custom Tab, read
- * through the accessibility tree: login.html and consent.html in MAS 1.28 both submit with
- * "Continue". MAS keeps its browser session in Chrome, so a later sign-in goes straight to
+ * Press `start`, which leads to the provider, and sign in on MAS's real pages in the Custom
+ * Tab, read through the accessibility tree: login.html and consent.html in MAS 1.28 both submit
+ * with "Continue". MAS keeps its browser session in Chrome, so a later sign-in goes straight to
  * consent. Ends in the app's WebView, where the callback landed.
  */
-export async function signInOnProviderPage(account: MasAccount): Promise<void> {
-  const start = $('[data-testid="oidc-continue"]');
-  await expect(start).toBeDisplayed({ wait: 30_000 });
-  await start.click();
+export async function signInOnProviderPage(
+  account: MasAccount,
+  start = '[data-testid="oidc-continue"]',
+): Promise<void> {
+  const button = $(start);
+  await expect(button).toBeDisplayed({ wait: 30_000 });
+  await button.click();
   await native();
   await waitForProviderPage();
   const username = $('//android.widget.EditText[@password="false"]');
