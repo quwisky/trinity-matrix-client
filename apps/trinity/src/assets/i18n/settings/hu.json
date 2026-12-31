@@ -377,6 +377,7 @@
     "changePicture": "Profilkép módosítása",
     "uploadingPicture": "Profilkép feltöltése",
     "displayName": "Megjelenítendő név",
+    "nameHint": "Ezt a nevet látják mások. Ha üresen hagyod, a felhasználóazonosítód jelenik meg.",
     "save": "Mentés",
     "loading": "Profil betöltése…",
     "notImage": "Válassz egy képfájlt.",

@@ -1,0 +1,50 @@
+<!-- The form wraps the shell, which only takes its footer actions as direct children. -->
+<form
+  *transloco="let t; prefix: 'settings.profile'"
+  [formRoot]="nameForm"
+  (submit)="submitName()"
+>
+  <trn-dialog-shell [title]="t('displayName')" size="sm">
+    <input
+      trnInput
+      id="display-name"
+      class="w-full"
+      autocomplete="off"
+      enterkeyhint="done"
+      data-autofocus
+      [formField]="nameForm.name"
+      [attr.aria-label]="t('displayName')"
+      [aria-describedby]="
+        save.error() ? 'display-name-hint name-error' : 'display-name-hint'
+      "
+      data-testid="display-name-input"
+    />
+    <p id="display-name-hint" class="m-0 pt-2 text-13 text-muted-foreground">
+      {{ t('nameHint') }}
+    </p>
+    @if (save.error(); as error) {
+      <p
+        id="name-error"
+        class="m-0 pt-2 text-13 wrap-anywhere text-danger"
+        role="alert"
+        data-testid="name-error"
+      >
+        {{ error }}
+      </p>
+    }
+    <div trnDialogActions>
+      <button
+        trnBtn
+        type="submit"
+        [loading]="save.busy()"
+        [disabled]="!isChanged()"
+        data-testid="save-name"
+      >
+        @if (save.busy()) {
+          <trn-spinner size="sm" aria-hidden="true" />
+        }
+        {{ t('save') }}
+      </button>
+    </div>
+  </trn-dialog-shell>
+</form>

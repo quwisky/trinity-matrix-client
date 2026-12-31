@@ -377,6 +377,7 @@
     "changePicture": "Change profile picture",
     "uploadingPicture": "Uploading profile picture",
     "displayName": "Display name",
+    "nameHint": "The name people see. Leave it empty to show your user ID.",
     "save": "Save",
     "loading": "Loading profile…",
     "notImage": "Please choose an image file.",
