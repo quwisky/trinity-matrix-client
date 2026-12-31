@@ -14,3 +14,4 @@ export * from './lib/server-admin-sign-up-codes.service';
 export * from './lib/server-admin-user-content.service';
 export * from './lib/server-admin-users.service';
 export * from './lib/server-sign-in.port';
+export * from './lib/sign-up-codes.model';
