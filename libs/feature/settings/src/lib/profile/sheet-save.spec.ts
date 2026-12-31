@@ -164,4 +164,18 @@ describe('SheetSave', () => {
 
     expect(showToast).not.toHaveBeenCalled();
   });
+
+  it('skips the check when the active account changed', () => {
+    const { save, request, activeUserId } = setup();
+    const check = vi.fn(() => 'Not applied.');
+
+    save.run(request, { check });
+    activeUserId.set('@work:hs');
+    request.next('old');
+    request.complete();
+
+    expect(check).not.toHaveBeenCalled();
+    expect(save.error()).toBeNull();
+    expect(save.busy()).toBe(false);
+  });
 });

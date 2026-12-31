@@ -6,7 +6,7 @@ import {
   input,
   linkedSignal,
 } from '@angular/core';
-import { FormField, FormRoot, form } from '@angular/forms/signals';
+import { FormField, FormRoot, form, readonly } from '@angular/forms/signals';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnInput } from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
@@ -39,7 +39,9 @@ export class NameSheetComponent {
   private readonly model = linkedSignal(() => ({ name: this.name() }));
 
   protected readonly save = new SheetSave();
-  protected readonly nameForm = form(this.model);
+  protected readonly nameForm = form(this.model, (path) => {
+    readonly(path.name, { when: () => this.save.busy() });
+  });
   protected readonly isChanged = computed(
     () => this.model().name.trim() !== this.name().trim(),
   );

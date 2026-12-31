@@ -26,7 +26,7 @@ export class SheetSave {
   /**
    * Closes the sheet when saved. `check` may return a message instead, for a server that
    * answered but did not do what was asked. Closing the sheet does not cancel the write; a
-   * failure after that is a toast, unless the active account changed.
+   * failure after that is a toast. After an account change there is no toast and no `check`.
    */
   run<T>(request: Observable<T>, options: SheetSaveOptions<T> = {}): void {
     if (this.busy()) {
@@ -37,7 +37,11 @@ export class SheetSave {
     this.busyState.set(true);
     this.clearError();
     request.subscribe({
-      next: (value) => (problem = options.check?.(value) ?? null),
+      next: (value) => {
+        if (accountId === this.identity.activeUserId()) {
+          problem = options.check?.(value) ?? null;
+        }
+      },
       error: (error: unknown) =>
         this.settle(
           options.formatError?.(error) ?? errorText(error, this.translate()),

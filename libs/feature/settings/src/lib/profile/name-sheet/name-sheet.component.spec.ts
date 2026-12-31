@@ -94,6 +94,23 @@ describe('NameSheetComponent', () => {
     expect(saveButton.querySelector('trn-spinner')).not.toBeNull();
   });
 
+  it('keeps the field focused but read-only while saving', async () => {
+    const { input, saveButton, request, detectChanges, type } = await setup();
+
+    type('Alicia');
+    input.focus();
+    saveButton.click();
+    detectChanges();
+
+    expect(input.readOnly).toBe(true);
+    expect(input.disabled).toBe(false);
+    expect(document.activeElement).toBe(input);
+
+    request.error(new Error('The server said no'));
+    detectChanges();
+    expect(input.readOnly).toBe(false);
+  });
+
   it('keeps the typed name and shows an error when saving fails', async () => {
     const { input, saveButton, request, close, detectChanges, type } =
       await setup();
@@ -109,6 +126,19 @@ describe('NameSheetComponent', () => {
     expect(input).toHaveAccessibleDescription(/The server said no/);
     expect(saveButton.disabled).toBe(false);
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it('drops the error when the user changes the name', async () => {
+    const { saveButton, request, detectChanges, type } = await setup();
+
+    type('Alicia');
+    saveButton.click();
+    request.error(new Error('The server said no'));
+    detectChanges();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    type('Alicia B');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('reports a failure as a toast when the sheet was closed while saving', async () => {

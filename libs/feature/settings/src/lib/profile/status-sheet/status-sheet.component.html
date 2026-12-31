@@ -1,0 +1,75 @@
+<!-- The form wraps the shell, which only takes its footer actions as direct children. -->
+<form
+  *transloco="let t; prefix: 'settings.presence'"
+  [formRoot]="statusForm"
+  (submit)="submitStatus()"
+>
+  <trn-dialog-shell [title]="t('statusMessage')" size="sm">
+    @let status = statusForm.status().value();
+    <div class="relative">
+      <input
+        #statusInput
+        trnInput
+        id="presence-status"
+        class="w-full pe-28"
+        autocomplete="off"
+        enterkeyhint="done"
+        data-autofocus
+        [formField]="statusForm.status"
+        [placeholder]="t('statusPlaceholder')"
+        [attr.aria-label]="t('statusMessage')"
+        [aria-describedby]="save.error() ? 'presence-status-error' : null"
+        (input)="onEdit()"
+        (keydown.enter)="onEnter($event)"
+        data-testid="presence-status"
+      />
+      <div class="absolute inset-y-0 end-2 flex items-center gap-1">
+        <span
+          class="text-xs text-muted-foreground tabular-nums"
+          data-testid="presence-status-count"
+        >
+          {{ t('statusCount', { count: status.length, max: maxLength }) }}
+        </span>
+        @if (status) {
+          <button
+            trnBtn
+            type="button"
+            variant="secondary"
+            presentation="ghost"
+            shape="icon"
+            size="xs"
+            [attr.aria-label]="t('clearStatus')"
+            (click)="clearStatus(statusInput)"
+            data-testid="presence-status-clear"
+          >
+            <trn-icon name="x" motion="rotate" />
+          </button>
+        }
+      </div>
+    </div>
+    @if (save.error(); as error) {
+      <p
+        id="presence-status-error"
+        class="m-0 pt-2 text-13 wrap-anywhere text-danger"
+        role="alert"
+        data-testid="presence-status-error"
+      >
+        {{ error }}
+      </p>
+    }
+    <div trnDialogActions>
+      <button
+        trnBtn
+        type="submit"
+        [loading]="save.busy()"
+        [disabled]="!canSave() && !save.busy()"
+        data-testid="presence-save"
+      >
+        @if (save.busy()) {
+          <trn-spinner size="sm" aria-hidden="true" />
+        }
+        {{ t('save') }}
+      </button>
+    </div>
+  </trn-dialog-shell>
+</form>
