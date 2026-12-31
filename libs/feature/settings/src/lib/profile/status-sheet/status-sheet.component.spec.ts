@@ -56,11 +56,16 @@ async function setup(status = 'Lunch') {
       fireEvent.input(input, { target: { value } });
       fixture.detectChanges();
     },
-    /** Submits as a browser does on Enter; jsdom has no implicit submission. */
+    /** Presses the form's first submit button, as a browser does on Enter; jsdom does not. */
     pressEnter(init: KeyboardEventInit = {}): void {
       const isAllowed = fireEvent.keyDown(input, { key: 'Enter', ...init });
-      if (isAllowed && !saveButton.disabled) {
-        input.form?.requestSubmit(saveButton);
+      if (isAllowed) {
+        // `click` does nothing on a disabled button.
+        input.form
+          ?.querySelector<HTMLButtonElement>(
+            'button:not([type]), button[type=submit]',
+          )
+          ?.click();
       }
       fixture.detectChanges();
     },

@@ -316,6 +316,21 @@ describe('TrnDialogShellComponent', () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  // An untyped button would submit a form around the shell, and Enter in a field presses the first.
+  it.each(['dialog', 'sheet'] as const)(
+    'has no submit button of its own in a %s',
+    async (presentation) => {
+      await render(BackHostComponent, {
+        providers: refFor(presentation).providers,
+      });
+
+      const types = screen
+        .getAllByRole<HTMLButtonElement>('button')
+        .map((button) => button.type);
+      expect(types).toEqual(['button', 'button']);
+    },
+  );
+
   it('collapses an actions card whose only row a sheet hides', async () => {
     await render(OnlyHiddenActionHostComponent, {
       providers: refFor('sheet').providers,
