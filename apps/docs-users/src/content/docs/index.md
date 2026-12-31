@@ -850,10 +850,12 @@ return to Trinity. Sign in as the same person as in Trinity. If you sign in as s
 names both accounts and doesn't give you access.
 
 This admin access is separate from your chats and adds no device to your account. Trinity never saves
-it, so it ends when you close or reload Trinity. To end it sooner, choose **End admin access**, the
-last row in the list of sections. It also ends when you sign out of the account or turn off **Server
-administration**. Your chats go on as before. If your server ends the access, the admin area says
-"Your admin access has ended", and you can choose **Sign in as admin** again.
+it, so it ends when you close or reload Trinity. Your server's account page may still list it among
+your sessions then, but nobody can use it any more. To end it sooner, choose **End admin access**,
+the last row in the list of sections. That also removes it from your server's account page. It also
+ends when you sign out of the account or turn off **Server administration**. Your chats go on as
+before. If your server ends the access, the admin area says "Your admin access has ended", and you
+can choose **Sign in as admin** again.
 
 On these servers, accounts and sign-up codes can't be managed in Trinity yet, and the admin area says
 so where they would be. That means locking someone, resetting a password, deactivating or
