@@ -11,10 +11,7 @@ import {
   throwError,
 } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  MasAdminRequests,
-  NoMasInterfaceError,
-} from './mas-admin-requests.service';
+import { MasAdminRequests } from './mas-admin-requests.service';
 import { MasUserSessions } from './mas-user-sessions';
 import { MasUsers, type MasUser } from './mas-users';
 import { ServerAdminError } from './server-admin-error';
@@ -283,19 +280,6 @@ describe('MasUserSessions', () => {
         ]);
       },
     );
-
-    it.each([
-      ['/personal-sessions', 'ended'],
-      ['/oauth2-sessions', 'failed'],
-    ])('answers for a service that has no %s: %s', async (path, expected) => {
-      const { sessions, failures } = setup();
-      failures.set(
-        path,
-        throwError(() => new NoMasInterfaceError()),
-      );
-
-      expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe(expected);
-    });
 
     it('goes on with the others when one list cannot be read', async () => {
       const { sessions, pages, failures, finished } = setup();

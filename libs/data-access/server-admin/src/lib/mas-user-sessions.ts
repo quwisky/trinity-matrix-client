@@ -13,7 +13,6 @@ import {
 } from 'rxjs';
 import {
   MasAdminRequests,
-  NoMasInterfaceError,
   reportMasFailure,
 } from './mas-admin-requests.service';
 import { allResources, firstResources, unsupported } from './mas-resources';
@@ -31,8 +30,6 @@ interface SessionList {
   /** Names the user in the filter of the list, and with `_id` in each session. */
   readonly whose: 'user' | 'actor_user';
   readonly endWith: 'finish' | 'revoke';
-  /** An older service has no such list, and so no such session. */
-  readonly mayBeMissing?: true;
 }
 
 const BROWSER_SESSIONS: SessionList = {
@@ -44,12 +41,7 @@ const APP_SESSIONS: readonly SessionList[] = [
   { path: '/compat-sessions', whose: 'user', endWith: 'finish' },
   { path: '/oauth2-sessions', whose: 'user', endWith: 'finish' },
   // Tokens that an admin made. The person they act as needn't be the one who owns them.
-  {
-    path: '/personal-sessions',
-    whose: 'actor_user',
-    endWith: 'revoke',
-    mayBeMissing: true,
-  },
+  { path: '/personal-sessions', whose: 'actor_user', endWith: 'revoke' },
 ];
 /** What names the device in a scope, stable and unstable. */
 const DEVICE_SCOPES = [
@@ -119,15 +111,7 @@ export class MasUserSessions {
   ): Observable<'ended'> {
     return from(lists).pipe(
       concatMap((list) =>
-        end(list).pipe(
-          catchError((error: unknown) =>
-            of(
-              list.mayBeMissing && error instanceof NoMasInterfaceError
-                ? null
-                : { error },
-            ),
-          ),
-        ),
+        end(list).pipe(catchError((error: unknown) => of({ error }))),
       ),
       reduce(firstFailure, null),
       map((failure) => {
