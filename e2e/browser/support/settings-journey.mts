@@ -1,4 +1,10 @@
-import { devices, expect, test, type Page } from '../../fixtures.mts';
+import {
+  devices,
+  expect,
+  test,
+  type Locator,
+  type Page,
+} from '../../fixtures.mts';
 import { login, homeserverSession } from '../../support/app.mts';
 import { openSettingsFromRooms } from '../../support/journeys/navigation.mts';
 
@@ -11,7 +17,6 @@ export const PIXEL_5 = devices['Pixel 5'];
 
 export const SECTIONS = [
   'profile',
-  'presence',
   'appearance',
   'devices',
   'account',
@@ -44,6 +49,32 @@ export const themeAttr = (page: Page): Promise<string | null> =>
 export async function openSection(page: Page, path: string): Promise<void> {
   await page.getByTestId(`settings-nav-${path}`).click();
   await expect(page.getByTestId('settings-detail')).not.toBeEmpty();
+}
+
+/** The dot on the Profile card, which shows the availability other people see. */
+export const publishedAvailability = (page: Page): Locator =>
+  page.getByTestId('profile-card').locator('.presence-dot');
+
+/** Choose an availability on Profile. It may still be on its way when the sheet is gone. */
+export async function chooseAvailability(
+  page: Page,
+  state: 'online' | 'unavailable' | 'offline',
+): Promise<void> {
+  await page.getByTestId('profile-availability').click();
+  const choice = page.getByTestId(`presence-${state}`);
+  await choice.click();
+  await expect(choice).toHaveCount(0);
+}
+
+/** Save a status message on Profile and wait until the card shows it. */
+export async function saveStatus(page: Page, status: string): Promise<void> {
+  await page.getByTestId('profile-status-message').click();
+  const field = page.getByTestId('presence-status');
+  await field.fill(status);
+  await page.getByTestId('presence-save').click();
+  // The sheet stays open while the write waits out a server's presence rate limit.
+  await expect(field).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId('profile-status')).toHaveText(status);
 }
 
 /** Register the shared authenticated settings setup in each focused spec. */

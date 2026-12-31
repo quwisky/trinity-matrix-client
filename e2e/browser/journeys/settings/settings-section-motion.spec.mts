@@ -149,7 +149,7 @@ test.describe('Settings sections on a phone', () => {
 
     // Browser Back from a section steps to the list, never past the room underneath.
     await page.getByTestId('settings-nav-profile').click();
-    await expect(page.getByTestId('display-name-input')).toBeVisible();
+    await expect(page.getByTestId('profile-name')).toBeVisible();
     expect(await historyIndex(page)).toBe(base + 1);
     await page.evaluate(() => history.back());
     await expect(page.getByTestId('settings-nav-profile')).toBeVisible();
@@ -305,8 +305,8 @@ test.describe('Settings sections on a phone', () => {
       await openPhoneSheet(page);
       const base = await historyIndex(page);
       await page.getByTestId('settings-nav-profile').click();
-      const field = page.getByTestId('display-name-input');
-      await expect(field).toBeVisible();
+      const nameRow = page.getByTestId('profile-name');
+      await expect(nameRow).toBeVisible();
       await expect(page.locator('[data-pane-slide]')).toHaveCount(0);
 
       const workspace = page.getByTestId('settings-workspace');
@@ -328,7 +328,7 @@ test.describe('Settings sections on a phone', () => {
 
       // Short of the threshold, it springs back and stays.
       await expect(workspace).not.toHaveAttribute('data-pane-swipe');
-      await expect(field).toBeVisible();
+      await expect(nameRow).toBeVisible();
       expect(
         await detail.evaluate(
           (element) => new DOMMatrix(getComputedStyle(element).transform).m41,
@@ -339,7 +339,7 @@ test.describe('Settings sections on a phone', () => {
       // Past it, the section goes back, and only one step.
       await swipe(page, edge, Math.round(box.x + box.width * 0.75));
       await expect(page.getByTestId('settings-nav-profile')).toBeVisible();
-      await expect(field).toBeHidden();
+      await expect(nameRow).toBeHidden();
       await expect(sheet(page)).toBeVisible();
       await expect.poll(() => historyIndex(page)).toBe(base);
     });

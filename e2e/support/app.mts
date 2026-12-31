@@ -130,8 +130,8 @@ export function homeserverSession(): HomeserverSession {
 /**
  * Fill a native `<input>` by its associated `<label hlmLabel for="…">`
  * (post-Ionic replacement for the old `<ion-input label="…">` targeting — every
- * current call site (login's Homeserver/Username/Password, settings' Display
- * name) has a real `<label for>` pointing at the input).
+ * current call site, such as login's Homeserver, Username and Password, has a real
+ * `<label for>` pointing at the input).
  */
 export async function fillLabeledInput(
   page: Page,

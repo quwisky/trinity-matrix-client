@@ -80,7 +80,9 @@ test.describe('Profile time zone', () => {
     };
 
     await openSettingsSection(page, 'profile');
-    await expect(page.getByTestId('profile-time-zone')).toBeVisible();
+    const timeZoneRow = page.getByTestId('profile-time-zone');
+    await expect(timeZoneRow).toContainText('Not shared');
+    await timeZoneRow.click();
     await expect(page.getByTestId('time-zone-none')).toHaveAttribute(
       'data-state',
       'selected',
@@ -97,6 +99,8 @@ test.describe('Profile time zone', () => {
 
     await page.getByTestId('time-zone-save').click();
     await expect.poll(ownTimeZones).toEqual(['Europe/Budapest', null]);
+    await expect(page.getByTestId('time-zone-save')).toHaveCount(0);
+    await expect(timeZoneRow).toContainText('Europe/Budapest');
 
     // A value another client left under the unstable name goes too.
     const stale = await request.put(
@@ -104,9 +108,11 @@ test.describe('Profile time zone', () => {
       { headers: viewer.headers, data: { [UNSTABLE_FIELD]: 'Asia/Tokyo' } },
     );
     expect(stale.ok()).toBe(true);
+    await timeZoneRow.click();
     await page.getByTestId('time-zone-none').click();
     await page.getByTestId('time-zone-save').click();
     await expect.poll(ownTimeZones).toEqual([null, null]);
+    await expect(timeZoneRow).toContainText('Not shared');
   });
 
   test('shows the shared zone without controls when the server forbids changing it', async ({
@@ -134,6 +140,7 @@ test.describe('Profile time zone', () => {
       pass,
     } as HomeserverSession);
     await openSettingsSection(page, 'profile');
+    await page.getByTestId('profile-time-zone').click();
 
     await expect(page.getByTestId('time-zone-shared')).toHaveText('Asia/Tokyo');
     await expect(page.getByTestId('time-zone-read-only')).toBeVisible();
@@ -168,6 +175,7 @@ test.describe('Profile time zone', () => {
       pass,
     } as HomeserverSession);
     await openSettingsSection(page, 'profile');
+    await page.getByTestId('profile-time-zone').click();
     await page.getByTestId('time-zone-none').click();
     await page.getByTestId('time-zone-save').click();
 

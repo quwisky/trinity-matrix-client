@@ -289,7 +289,7 @@ test.describe('Sheet detents on a 390 px phone with a 47 px status bar', () => {
     const sheet = surface(dialog);
     await expectMedium(sheet);
     await dialog.getByTestId('settings-nav-profile').click();
-    await expect(page.getByTestId('display-name-input')).toBeVisible();
+    await expect(page.getByTestId('profile-name')).toBeVisible();
     await expect(page.locator('[data-pane-slide]')).toHaveCount(0);
     const workspace = dialog.getByTestId('settings-workspace');
     let box = (await workspace.boundingBox())!;
@@ -298,7 +298,7 @@ test.describe('Sheet detents on a 390 px phone with a 47 px status bar', () => {
     const edge = { x: Math.round(box.x + 8), y: Math.round(box.y + 60) };
     await cdpSwipe(page, edge, { x: edge.x + 40, y: edge.y - 250 });
     await expectLarge(sheet);
-    await expect(page.getByTestId('display-name-input')).toBeVisible();
+    await expect(page.getByTestId('profile-name')).toBeVisible();
     await expect(workspace).not.toHaveAttribute('data-pane-swipe');
 
     // Mostly horizontal, from the edge: the section goes back and the height holds.
@@ -309,7 +309,7 @@ test.describe('Sheet detents on a 390 px phone with a 47 px status bar', () => {
       y: from.y + 60,
     });
     await expect(dialog.getByTestId('settings-nav-profile')).toBeVisible();
-    await expect(page.getByTestId('display-name-input')).toBeHidden();
+    await expect(page.getByTestId('profile-name')).toBeHidden();
     await expectLarge(sheet);
   });
 

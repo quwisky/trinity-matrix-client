@@ -4,6 +4,7 @@ import {
   openSettingsFromRooms,
 } from '../../../support/journeys/navigation.mts';
 import {
+  SECTIONS,
   configureSettingsSuite,
   openSection,
 } from '../../support/settings-journey.mts';
@@ -71,15 +72,15 @@ test.describe('Settings directory search', () => {
     await page.getByRole('button', { name: 'Clear search' }).click();
     await expect(field).toBeFocused();
     await expect(field).toBeEmpty();
-    await expect(resultStatus).toHaveText('15 sections found');
-    await expect(navItems(page)).toHaveCount(15);
+    await expect(resultStatus).toHaveText(`${SECTIONS.length} sections found`);
+    await expect(navItems(page)).toHaveCount(SECTIONS.length);
 
     // Keyboard activation follows the filtered directory without changing the URL owner.
     await field.fill('privacy');
     await field.press('ControlOrMeta+A');
     await field.press('Backspace');
     await expect(field).toBeEmpty();
-    await expect(resultStatus).toHaveText('15 sections found');
+    await expect(resultStatus).toHaveText(`${SECTIONS.length} sections found`);
     await field.fill('privacy');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');

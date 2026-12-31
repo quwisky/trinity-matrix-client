@@ -38,7 +38,7 @@ test.describe('Settings', () => {
     await expect(page).not.toHaveURL(/\/settings/);
 
     await expect(page.getByTestId('settings-nav-profile')).toBeVisible();
-    await expect(page.getByTestId('display-name-input')).toBeVisible();
+    await expect(page.getByTestId('profile-name')).toBeVisible();
     // The active section link is marked current for assistive tech.
     await expect(page.getByTestId('settings-nav-profile')).toHaveAttribute(
       'aria-current',
@@ -122,7 +122,7 @@ test.describe('Settings', () => {
         .getByTestId('settings-nav-profile')
         .evaluate((element) => getComputedStyle(element).backgroundColor),
       page
-        .getByTestId('settings-nav-presence')
+        .getByTestId('settings-nav-devices')
         .evaluate((element) => getComputedStyle(element).backgroundColor),
     ]);
     expect(activeBackground).not.toBe(idleBackground);
@@ -348,9 +348,7 @@ test.describe('Settings', () => {
     });
 
     await openSection(page, 'profile');
-    await expect(
-      page.getByText('Manage the name and avatar people see across Matrix.'),
-    ).toBeVisible();
+    await expect(page.getByTestId('profile-card')).toBeVisible();
     await openSection(page, 'advanced');
     await expect(
       page.getByText(
@@ -529,7 +527,7 @@ test.describe('Settings', () => {
     await expect(appearance).toBeFocused();
 
     await page.setViewportSize({ width: 1024, height: 700 });
-    await expect(page.getByTestId('display-name-input')).toBeVisible();
+    await expect(page.getByTestId('profile-name')).toBeVisible();
     await closeSettings(page);
     await expect(page).not.toHaveURL(/\/settings/);
   });

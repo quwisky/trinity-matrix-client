@@ -1,11 +1,25 @@
-import { expect, test, testResourceId } from '../../../fixtures.mts';
-import { fillLabeledInput, readPreference } from '../../../support/app.mts';
+import {
+  expect,
+  test,
+  testResourceId,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+  type Route,
+} from '../../../fixtures.mts';
+import { apiLogin, registerUser } from '../../../support/account.mts';
+import { login, readPreference } from '../../../support/app.mts';
+import { openSettingsSection } from '../../../support/journeys/navigation.mts';
 import {
   PNG_1x1,
+  chooseAvailability,
   configureSettingsSuite,
   openSection,
+  publishedAvailability,
+  saveStatus,
   session,
 } from '../../support/settings-journey.mts';
+import { createRoom, membership } from '../../support/space-journey.mts';
 import { isTuwunel } from '../../../support/homeserver/kind.mts';
 
 /** The software row for the homeserver this run selected (`TRINITY_E2E_HOMESERVER`). */
@@ -150,13 +164,15 @@ test.describe('Settings', () => {
   test('edits and saves the display name', async ({ page }) => {
     await openSection(page, 'profile');
     const name = `E2E ${testResourceId('display-name')}`;
-    await fillLabeledInput(page, 'Display name', name);
-    await page.getByTestId('save-name').click();
+    await page.getByTestId('profile-name').click();
+    const field = page.getByTestId('display-name-input');
+    await field.fill(name);
+    await field.press('Enter');
 
-    // The profile header reflects the persisted name (Save round-trips the HS).
-    await expect(page.getByTestId('profile-display-name')).toHaveText(name, {
-      timeout: 20_000,
-    });
+    // The sheet closes once the homeserver has the name; the card and the row show it.
+    await expect(field).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByTestId('profile-display-name')).toHaveText(name);
+    await expect(page.getByTestId('profile-name')).toContainText(name);
   });
 
   test('shows the app version and commit in the settings footer', async ({
@@ -171,51 +187,45 @@ test.describe('Settings', () => {
   });
 
   test('sets your presence state and status message', async ({ page }) => {
-    await openSection(page, 'presence');
+    await openSection(page, 'profile');
 
-    // Each presence state is offered; "Away" applies as soon as it is chosen.
-    await expect(page.getByTestId('presence-online')).toBeVisible();
-    await page.getByTestId('presence-unavailable').click();
-    const preview = page.getByTestId('presence-preview-text');
-    await expect(preview).toHaveText('Away', { timeout: 20_000 });
+    // "Away" applies as soon as it is chosen.
+    await chooseAvailability(page, 'unavailable');
+    await expect(publishedAvailability(page)).toHaveAttribute(
+      'data-presence',
+      'unavailable',
+      { timeout: 20_000 },
+    );
 
-    // The status message has its own Save, which keeps the availability.
-    await page.getByTestId('presence-status').fill('at lunch');
-    await page.getByTestId('presence-save').click();
-    await expect(page.getByTestId('presence-saved')).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(preview).toHaveText('Away · at lunch');
+    // Saving a status message keeps the availability.
+    await saveStatus(page, 'at lunch');
+    await expect(publishedAvailability(page)).toHaveAttribute(
+      'data-presence',
+      'unavailable',
+    );
+    await expect(page.getByTestId('profile-availability')).toContainText(
+      'Away',
+    );
+    await expect(page.getByTestId('profile-status-message')).toContainText(
+      'at lunch',
+    );
   });
 
-  test('changes the profile picture from the avatar corner badge', async ({
-    page,
-  }) => {
-    await openSection(page, 'profile');
-    const change = page.getByTestId('change-avatar');
-    await expect(change).toBeVisible();
-    // Icon-only control: a labelled button carrying an SVG icon, no "Change" text.
-    await expect(change).toHaveAttribute(
-      'aria-label',
-      'Change profile picture',
-    );
-    await expect(change.locator('svg')).toBeVisible();
-    await expect(change).not.toContainText('Change');
+  test('opens the old Presence address on Profile', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/settings/presence');
 
-    // Clicking the badge opens the hidden file input's chooser; upload a PNG.
-    const chooserPromise = page.waitForEvent('filechooser');
-    await change.click();
-    const chooser = await chooserPromise;
-    await chooser.setFiles({
-      name: 'avatar.png',
-      mimeType: 'image/png',
-      buffer: PNG_1x1,
-    });
+    const heading = page.getByRole('heading', { name: 'Presence' });
+    await expect(heading).toBeInViewport({ timeout: 20_000 });
+    await expect(page).toHaveURL(/\/settings\/profile#presence$/);
+    // The rows above it fill in after the page has opened; the heading stays in view.
+    await expect(page.locator('#profile-name-value')).toHaveText(/\S/);
+    await expect(heading).toBeInViewport();
 
-    // setAvatar patches the profile's mxc, so the picture round-trips the
-    // homeserver and the avatar (beside the badge) renders as an <img>.
-    const avatar = change.locator('..').locator('trn-avatar img');
-    await expect(avatar).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Back to sections' }).click();
+    await expect(page.getByTestId('settings-nav-profile')).toBeVisible();
+    await expect(page.getByTestId('settings-nav-presence')).toHaveCount(0);
+    await expect(heading).toBeHidden();
   });
 
   test('lists the current device under Devices', async ({ page }) => {
@@ -281,3 +291,289 @@ test.describe('Settings', () => {
     await expect.poll(read).toBe('false');
   });
 });
+
+// These change what other people see, so each journey signs in to an account of its own.
+test.describe('Your own profile', () => {
+  test.skip(!session.available, 'needs a homeserver (Docker)');
+
+  test('changes the profile picture from its row', async ({
+    page,
+    request,
+  }) => {
+    await openOwnProfile(page, request, 'picture');
+    const row = page.getByTestId('profile-picture');
+    const picture = page.getByTestId('profile-card').locator('trn-avatar img');
+    await expect(row).toContainText('None');
+    await expect(picture).toHaveCount(0);
+
+    // With no picture yet, the row opens the file chooser at once.
+    await pickPicture(page, row);
+    await expect(row).toContainText('Added', { timeout: 30_000 });
+    await expect(picture).toBeVisible({ timeout: 30_000 });
+    const firstPicture = (await picture.getAttribute('src')) as string;
+
+    await row.click();
+    await pickPicture(page, page.getByTestId('picture-choose'));
+    await expect(picture).not.toHaveAttribute('src', firstPicture, {
+      timeout: 30_000,
+    });
+    await expect(picture).toBeVisible();
+  });
+
+  test('removes the profile picture, and another person sees it gone', async ({
+    page,
+    request,
+  }) => {
+    const { pictureFriendSees } = await openOwnProfile(
+      page,
+      request,
+      'removal',
+    );
+    const row = page.getByTestId('profile-picture');
+    await pickPicture(page, row);
+    await expect
+      .poll(pictureFriendSees, { timeout: 30_000 })
+      .toMatch(/^mxc:\/\//);
+    await expect(row).toContainText('Added');
+
+    await row.click();
+    await page.getByTestId('picture-remove').click();
+    await expect(row).toContainText('None', { timeout: 20_000 });
+    await expect(
+      page.getByTestId('profile-card').locator('trn-avatar img'),
+    ).toHaveCount(0);
+    await expect.poll(pictureFriendSees, { timeout: 20_000 }).toBe('');
+  });
+
+  test('keeps an availability and a status saved right after it', async ({
+    page,
+    request,
+  }) => {
+    const { presenceFriendSees } = await openOwnProfile(
+      page,
+      request,
+      'both-saved',
+    );
+    const presenceAnswers = await refuseSecondPresenceWrite(page);
+
+    await chooseAvailability(page, 'unavailable');
+    await saveStatus(page, 'Back at 3');
+    expect(presenceAnswers).toEqual(['accepted', 'refused', 'accepted']);
+
+    await expect(publishedAvailability(page)).toHaveAttribute(
+      'data-presence',
+      'unavailable',
+    );
+    await expect
+      .poll(presenceFriendSees, { timeout: 60_000 })
+      .toEqual({ presence: 'unavailable', status: 'Back at 3' });
+  });
+
+  test.describe('on a 320 px phone', () => {
+    test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
+
+    test('wraps long values at the largest text size', async ({
+      page,
+      request,
+    }, testInfo) => {
+      const attachScreenshot = async (name: string) =>
+        testInfo.attach(name, {
+          body: await page.screenshot({ animations: 'disabled' }),
+          contentType: 'image/png',
+        });
+      const name = 'longname'.repeat(13).slice(0, 100);
+      const status = 'longstatus'.repeat(6);
+      await openOwnProfile(page, request, 'wrap');
+      // The most that the device's text size and the app's own reach together.
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '250%';
+      });
+
+      await page.getByTestId('profile-name').click();
+      const nameField = page.getByTestId('display-name-input');
+      await nameField.fill(name);
+      await attachScreenshot('name-sheet');
+      expect(await textRoomInEm(nameField)).toBeGreaterThan(2);
+      await saveInFittingSheet(page, 'save-name');
+
+      await page.getByTestId('profile-time-zone').click();
+      await page.getByTestId('time-zone-device').click();
+      await attachScreenshot('time-zone-sheet');
+      await saveInFittingSheet(page, 'time-zone-save');
+
+      await page.getByTestId('profile-status-message').click();
+      const statusField = page.getByTestId('presence-status');
+      await statusField.fill(status);
+      await attachScreenshot('status-sheet');
+      // The typed text stays visible beside the counter and the clear button.
+      expect(await textRoomInEm(statusField)).toBeGreaterThan(2);
+      await saveInFittingSheet(page, 'presence-save');
+
+      const pane = page.getByTestId('settings-detail');
+      expect(await sidewaysScroll(pane)).toBeLessThanOrEqual(1);
+      for (const [value, text] of [
+        [page.getByTestId('profile-display-name'), name],
+        [page.getByTestId('profile-status'), status],
+        [page.locator('#profile-name-value'), name],
+        [page.locator('#profile-status-message-value'), status],
+        [page.locator('#profile-user-id-value'), /^@.+:/],
+      ] as const) {
+        await expect(value).toHaveText(text);
+        await value.scrollIntoViewIfNeeded();
+        expect(await textOverrun(value, pane), String(text)).toBeLessThan(1);
+      }
+      await attachScreenshot('page');
+    });
+  });
+});
+
+interface OwnProfile {
+  /** The picture in the friend's member list, or empty when there is none. */
+  readonly pictureFriendSees: () => Promise<string>;
+  readonly presenceFriendSees: () => Promise<{
+    presence: unknown;
+    status: unknown;
+  }>;
+}
+
+/** Signs in to a new account that shares a room with a friend, and opens its Profile. */
+async function openOwnProfile(
+  page: Page,
+  request: APIRequestContext,
+  purpose: string,
+): Promise<OwnProfile> {
+  const hs = session.hs as string;
+  const user = testResourceId(purpose);
+  const friendUser = testResourceId(`friend-${purpose}`);
+  const pass = `${user}-pass`;
+  await registerUser(request, user, pass);
+  await registerUser(request, friendUser, pass);
+  const owner = await apiLogin(request, hs, user, pass);
+  const friend = await apiLogin(request, hs, friendUser, pass);
+  const roomId = await createRoom(request, hs, owner, `Room ${user}`, {
+    invite: [friend.userId],
+  });
+  await membership(request, hs, friend, roomId, 'join');
+
+  await login(page, { available: true, hs, user, pass });
+  await openSettingsSection(page, 'profile');
+
+  const readAsFriend = async (path: string) => {
+    const response = await request.get(`${hs}/_matrix/client/v3/${path}`, {
+      headers: friend.headers,
+    });
+    expect(response.ok(), path).toBe(true);
+    return (await response.json()) as Record<string, unknown>;
+  };
+  const ownerId = encodeURIComponent(owner.userId);
+  return {
+    pictureFriendSees: async () => {
+      const member = await readAsFriend(
+        `rooms/${encodeURIComponent(roomId)}/state/m.room.member/${ownerId}`,
+      );
+      return (member['avatar_url'] as string | undefined) ?? '';
+    },
+    presenceFriendSees: async () => {
+      const { presence, status_msg } = await readAsFriend(
+        `presence/${ownerId}/status`,
+      );
+      return { presence, status: status_msg };
+    },
+  };
+}
+
+/** Clicks `opener`, which opens the file chooser, and picks a picture. */
+async function pickPicture(page: Page, opener: Locator): Promise<void> {
+  const chooser = page.waitForEvent('filechooser');
+  await opener.click();
+  await (
+    await chooser
+  ).setFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG_1x1 });
+}
+
+/**
+ * Answers the second presence write as a server does that takes one per few seconds. The
+ * test homeservers have that limit lifted. Returns how each write was answered.
+ */
+async function refuseSecondPresenceWrite(page: Page): Promise<string[]> {
+  const answers: string[] = [];
+  await page.route(
+    '**/_matrix/client/v3/presence/*/status',
+    async (route: Route) => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      if (answers.length !== 1) {
+        answers.push('accepted');
+        return route.continue();
+      }
+      answers.push('refused');
+      return route.fulfill({
+        status: 429,
+        headers: { 'access-control-allow-origin': '*' },
+        json: {
+          errcode: 'M_LIMIT_EXCEEDED',
+          error: 'Too Many Requests',
+          retry_after_ms: 2_000,
+        },
+      });
+    },
+  );
+  return answers;
+}
+
+/** Reaches Save in an open sheet that does not scroll sideways, and saves. */
+async function saveInFittingSheet(
+  page: Page,
+  saveTestId: string,
+): Promise<void> {
+  const save = page.getByTestId(saveTestId);
+  const sheet = page.getByTestId('dialog-surface').filter({ has: save }).last();
+  expect(await sidewaysScroll(sheet)).toBeLessThanOrEqual(1);
+  await save.scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await save.click();
+  await expect(save).toHaveCount(0, { timeout: 20_000 });
+}
+
+/** The width a field leaves for its text, in the text's own size. */
+const textRoomInEm = (field: Locator): Promise<number> =>
+  field.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const taken = [
+      style.paddingLeft,
+      style.paddingRight,
+      style.borderLeftWidth,
+      style.borderRightWidth,
+    ].reduce((sum, width) => sum + Number.parseFloat(width), 0);
+    return (
+      ((element as HTMLElement).offsetWidth - taken) /
+      Number.parseFloat(style.fontSize)
+    );
+  });
+
+/** The furthest that `surface`, or anything in it, scrolls sideways. */
+const sidewaysScroll = (surface: Locator): Promise<number> =>
+  surface.evaluate((root) =>
+    Math.max(
+      0,
+      ...[root, ...root.querySelectorAll('*')]
+        .filter((element) =>
+          /^(auto|scroll)$/.test(getComputedStyle(element).overflowX),
+        )
+        .map((element) => element.scrollWidth - element.clientWidth),
+    ),
+  );
+
+/** How far text runs past the sides of `pane`; text that wraps does not. */
+async function textOverrun(value: Locator, pane: Locator): Promise<number> {
+  const paneBox = (await pane.boundingBox())!;
+  const text = await value.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const { left, right } = range.getBoundingClientRect();
+    return { left, right };
+  });
+  return Math.max(
+    paneBox.x - text.left,
+    text.right - (paneBox.x + paneBox.width),
+  );
+}

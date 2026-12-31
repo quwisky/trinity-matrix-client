@@ -128,13 +128,13 @@ test.describe('Settings scrollbars', () => {
     // section that rendered nothing at all would have satisfied it; and the rule has two
     // halves ("never the outer, only the inner when necessary"), of which only the first
     // survives a count. Notifications, Appearance and Privacy are the sections whose own
-    // content is long enough to scroll here; Presence's is not. The detail pane is a
+    // content is long enough to scroll here; GIFs' is not. The detail pane is a
     // `<section>`: the app shell owns the page's only `<main>` landmark.
     const expected: Record<string, string[]> = {
       notifications: ['SECTION[settings-detail]'],
       appearance: ['SECTION[settings-detail]'],
       privacy: ['SECTION[settings-detail]'],
-      presence: [],
+      gifs: [],
     };
 
     const viewports = [
