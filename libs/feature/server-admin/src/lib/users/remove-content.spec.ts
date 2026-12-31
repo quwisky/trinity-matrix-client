@@ -10,6 +10,7 @@ import {
   ServerAdminAccessService,
   ServerAdminError,
   ServerAdminOfferService,
+  ServerAdminRoomAdminsService,
   ServerAdminRoomsService,
   ServerAdminUserContentService,
   ServerAdminUsersService,
@@ -41,6 +42,7 @@ import {
   ServerAdminNavigation,
   type ItemIdentity,
 } from '../server-admin-navigation';
+import { RoomAdminsStore } from '../rooms/room-admins-store';
 import { RoomMembersStore } from '../rooms/room-members-store';
 import {
   RemoveContentDialogComponent,
@@ -129,6 +131,7 @@ async function openUser(
       provideI18nTesting(['common', 'serverAdmin']),
       UsersStore,
       RoomMembersStore,
+      RoomAdminsStore,
       UserRoomsStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
@@ -161,6 +164,7 @@ async function openUser(
         setSuspended,
       }),
       MockProvider(ServerAdminUserContentService, content),
+      MockProvider(ServerAdminRoomAdminsService),
       MockProvider(ServerAdminRoomsService, { room: () => NEVER }),
       MockProvider(TrnAlertService, { confirm$: () => of(true) }),
       MockProvider(TrnSurfaceService, { open: openDialog as never }),

@@ -404,6 +404,17 @@ describe('RoomAdminsStore', () => {
   const idsOf = (items: readonly RoomPerson[]) =>
     items.map(({ userId }) => userId);
 
+  // A deactivation can answer after the admin has come back here from the user's page.
+  it('reads them again when the store forgets them while they are shown', async () => {
+    const page = await openAdmins();
+
+    page.store.forget();
+    await page.settle();
+
+    expect(page.read).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Project X')).toBeVisible();
+  });
+
   it('pages and searches those who can be made an admin, without a request', async () => {
     const { store, read, settle } = await openAdmins(
       of(reading({ candidates: [...people(120, 'user'), ANNA] })),

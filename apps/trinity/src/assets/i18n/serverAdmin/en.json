@@ -75,7 +75,7 @@
     },
     "deactivate": {
       "title": "Deactivate {name}?",
-      "message": "This signs them out and removes them from all rooms. You can reactivate the account later, but not bring back its rooms or devices. To remove their messages too, do that first and let it finish: some servers can't do it afterwards. To go on, type their user ID: {userId}",
+      "message": "This signs them out and removes them from all rooms. You can reactivate the account later, but not bring back its rooms or devices.\n\nDo these first, if you need them: choose another admin for rooms where they are the only one, and remove their messages. Afterwards it may not be possible.\n\nTo go on, type their user ID: {userId}",
       "confirm": "Deactivate"
     },
     "reactivate": {

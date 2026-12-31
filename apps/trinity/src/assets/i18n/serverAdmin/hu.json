@@ -75,7 +75,7 @@
     },
     "deactivate": {
       "title": "Deaktiválod {name} fiókját?",
-      "message": "Ezzel kijelentkezteted, és eltávolítod minden szobából. A fiókot később újraaktiválhatod, de a szobáit és az eszközeit nem hozhatod vissza. Ha az üzeneteit is el szeretnéd távolítani, azt végezd el előbb, és várd meg, amíg befejeződik: egyes kiszolgálók utána már nem tudják megtenni. A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
+      "message": "Ezzel kijelentkezteted, és eltávolítod minden szobából. A fiókot később újraaktiválhatod, de a szobáit és az eszközeit nem hozhatod vissza.\n\nHa szükséged van rájuk, ezeket végezd el előbb: válassz másik adminisztrátort azokhoz a szobákhoz, ahol egyedül ő az, és távolítsd el az üzeneteit. Utána ez már nem biztos, hogy lehetséges.\n\nA folytatáshoz írd be a felhasználói azonosítóját: {userId}",
       "confirm": "Deaktiválás"
     },
     "reactivate": {

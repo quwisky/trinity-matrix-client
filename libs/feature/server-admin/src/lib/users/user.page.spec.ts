@@ -14,12 +14,14 @@ import {
   ServerAdminAccessService,
   ServerAdminError,
   ServerAdminOfferService,
+  ServerAdminRoomAdminsService,
   ServerAdminRoomsService,
   ServerAdminUserContentService,
   ServerAdminUsersService,
   type AdminDevice,
   type AdminPage,
   type AdminUser,
+  type RoomAdmins,
   type AdminUserSummary,
   type PasswordResetAnswer,
   type ReactivationAnswer,
@@ -50,6 +52,7 @@ import {
   ServerAdminNavigation,
   type ItemIdentity,
 } from '../server-admin-navigation';
+import { RoomAdminsStore } from '../rooms/room-admins-store';
 import { RoomMembersStore } from '../rooms/room-members-store';
 import type { NewPassword } from './new-password-dialog.component';
 import { UserRoomsStore } from './user-rooms-store';
@@ -122,6 +125,16 @@ async function openUser(
     (): Observable<readonly string[]> =>
       options.roomList ?? of(options.rooms ?? ['!a:one.example']),
   );
+  const loadAdmins = vi.fn((): Observable<RoomAdmins> =>
+    of({
+      roomId: '!coins:one.example',
+      name: null,
+      alias: null,
+      admins: [],
+      candidates: [],
+      handover: { kind: 'nobody' },
+    }),
+  );
   const succeed = () => vi.fn((): Observable<void> => of(undefined));
   const commands = {
     setSuspended: succeed(),
@@ -173,6 +186,7 @@ async function openUser(
       provideI18nTesting(['common', 'serverAdmin']),
       UsersStore,
       RoomMembersStore,
+      RoomAdminsStore,
       UserRoomsStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
       MockProvider(ServerAdminNavigation, {
@@ -199,6 +213,7 @@ async function openUser(
         latestMessageRemoval: () => of(null),
         fileCount: () => of(0),
       }),
+      MockProvider(ServerAdminRoomAdminsService, { admins: loadAdmins }),
       MockProvider(ServerAdminRoomsService, {
         members: () => of([DEALS, BOB]),
         room: () => NEVER,
@@ -218,6 +233,7 @@ async function openUser(
     loadUser,
     loadDevices,
     loadRooms,
+    loadAdmins,
     openItem,
     offer,
     retry,
@@ -1648,7 +1664,7 @@ describe('UserPage', () => {
 
       expect(page.prompt$.mock.calls[0][0]).toMatchObject({
         header: 'Deactivate Crypto Deals?',
-        message: `This signs them out and removes them from all rooms. You can reactivate the account later, but not bring back its rooms or devices. To remove their messages too, do that first and let it finish: some servers can't do it afterwards. To go on, type their user ID: ${DEALS}`,
+        message: `This signs them out and removes them from all rooms. You can reactivate the account later, but not bring back its rooms or devices.\n\nDo these first, if you need them: choose another admin for rooms where they are the only one, and remove their messages. Afterwards it may not be possible.\n\nTo go on, type their user ID: ${DEALS}`,
         inputLabel: 'User ID',
         variant: 'danger',
       });
@@ -2100,6 +2116,69 @@ describe('UserPage', () => {
         expect(members.userIds()).toEqual(left);
       },
     );
+  });
+
+  describe('the admins of a room', () => {
+    const address = { accountId: ME, roomId: '!coins:one.example' };
+    const openWithAdmins = async () => {
+      const page = await openUser();
+      const admins = page.fixture.debugElement.injector.get(RoomAdminsStore);
+      admins.open(address);
+      await page.settle();
+      page.loadAdmins.mockClear();
+      /** As the page of the room's admins does, on coming back to it. */
+      const comeBack = async () => {
+        admins.open(address);
+        await page.settle();
+      };
+      return { page, comeBack };
+    };
+
+    it('are read again after a deactivation', async () => {
+      const { page, comeBack } = await openWithAdmins();
+
+      await page.choose(deactivateRow());
+      await comeBack();
+
+      expect(page.loadAdmins).toHaveBeenCalledOnce();
+    });
+
+    it('are read again after a deactivation answered to a page that was left', async () => {
+      const { page, comeBack } = await openWithAdmins();
+      const deactivation$ = new Subject<void>();
+      page.deactivate.mockReturnValue(deactivation$);
+      await page.choose(deactivateRow());
+
+      page.fixture.destroy();
+      deactivation$.next();
+      deactivation$.complete();
+      await comeBack();
+
+      expect(page.loadAdmins).toHaveBeenCalledOnce();
+    });
+
+    it('are read again when a lost answer turns out to be a deactivation', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { page, comeBack } = await openWithAdmins();
+      page.deactivate.mockReturnValue(failing(new TypeError('x')));
+      page.loadUser.mockReturnValue(of({ ...page.shown, deactivated: true }));
+
+      await page.choose(deactivateRow());
+      await comeBack();
+
+      expect(page.loadAdmins).toHaveBeenCalledOnce();
+    });
+
+    it('are kept when the server refuses the deactivation', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { page, comeBack } = await openWithAdmins();
+      page.deactivate.mockReturnValue(refusal('M_UNKNOWN'));
+
+      await page.choose(deactivateRow());
+      await comeBack();
+
+      expect(page.loadAdmins).not.toHaveBeenCalled();
+    });
   });
 
   describe('moved to another user', () => {

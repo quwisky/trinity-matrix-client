@@ -112,6 +112,8 @@ export class RoomAdminsStore {
 
   /** Reads the admins, unless it already has those of this room. */
   open(address: RoomAddress | null): void {
+    // Read, so that the effect of an open page runs again when the store forgets under it.
+    this.address();
     this.address.set(address);
   }
 
