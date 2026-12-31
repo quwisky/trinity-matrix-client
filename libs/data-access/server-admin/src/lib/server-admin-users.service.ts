@@ -16,29 +16,14 @@ import {
   type AdminPage,
   type RawNextPage,
 } from './admin-page.model';
+import type { AdminUser, AdminUserSummary } from './admin-user.model';
+import { MasUserDetails } from './mas-user-details';
 import { changeOther } from './own-account';
 import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
 import { ServerAdminSessionsService } from './server-admin-sessions.service';
+import { splitUserId } from './user-id';
 import { visibleName } from './visible-name';
-
-export interface AdminUserSummary {
-  readonly userId: string;
-  readonly displayName: string | null;
-  readonly avatarMxc: string | null;
-  readonly admin: boolean;
-  readonly locked: boolean;
-  readonly deactivated: boolean;
-}
-
-export interface AdminUser extends AdminUserSummary {
-  /** Null when the server doesn't say. */
-  readonly suspended: boolean | null;
-  /** In milliseconds. */
-  readonly createdAt: number | null;
-  /** The bridge that manages the account. */
-  readonly bridgeId: string | null;
-}
 
 export interface AdminDevice {
   readonly deviceId: string;
@@ -93,6 +78,7 @@ interface RawDevice {
 export class ServerAdminUsersService {
   private readonly requests = inject(ServerAdminRequests);
   private readonly sessions = inject(ServerAdminSessionsService);
+  private readonly masDetails = inject(MasUserDetails);
   /** The IDs of the accounts being created or reactivated, in lower case as the server has them. */
   private readonly underWay = new Set<string>();
 
@@ -104,31 +90,43 @@ export class ServerAdminUsersService {
     const name = searchedName(query.search, accountId);
     return defer(() => {
       const session = untracked(() => this.sessions.sessionOf(accountId));
-      return this.requests.get<
-        RawNextPage & { readonly users: readonly RawUser[] }
-      >(accountId, '/v3/users', {
-        limit: PAGE_SIZE,
-        // The server leaves locked users out unless asked, and they must stay findable.
-        locked: true,
-        ...(name && { name }),
-        // With MAS, Synapse refuses a list that may have guests in it.
-        ...(session && { guests: false }),
-        // Without the parameter the server returns both.
-        ...(!deactivated && { deactivated: false }),
-        ...(from !== null && { from }),
-      });
-    }).pipe(
-      map((page) => ({
-        items: page.users.map(toSummary),
-        next: nextPage(page),
-      })),
-    );
+      const page = this.requests
+        .get<RawNextPage & { readonly users: readonly RawUser[] }>(
+          accountId,
+          '/v3/users',
+          {
+            limit: PAGE_SIZE,
+            // The server leaves locked users out unless asked, and they must stay findable.
+            locked: true,
+            ...(name && { name }),
+            // With MAS, Synapse refuses a list that may have guests in it.
+            ...(session && { guests: false }),
+            // Without the parameter the server returns both.
+            ...(!deactivated && { deactivated: false }),
+            ...(from !== null && { from }),
+          },
+        )
+        .pipe(
+          map((raw) => ({
+            items: raw.users.map(toSummary),
+            next: nextPage(raw),
+          })),
+        );
+      return session
+        ? this.masDetails.markAdmins(accountId, session, page, from === null)
+        : page;
+    });
   }
 
   user(accountId: string, userId: string): Observable<AdminUser> {
-    return this.requests
-      .get<RawUser>(accountId, userPath(userId))
-      .pipe(map(toUser));
+    return defer(() => {
+      const user = this.requests
+        .get<RawUser>(accountId, userPath(userId))
+        .pipe(map(toUser));
+      return untracked(() => this.sessions.sessionOf(accountId))
+        ? this.masDetails.complete(accountId, userId, user)
+        : user;
+    });
   }
 
   /** Newest first. */
@@ -373,12 +371,6 @@ function searchedName(search: string, accountId: string): string {
     : search;
 }
 
-/** Also of an ID typed in part. A server name may hold a `:` of its own, before a port. */
-function splitUserId(userId: string): { localpart: string; server: string } {
-  const [localpart, ...server] = userId.slice(1).split(':');
-  return { localpart, server: server.join(':') };
-}
-
 function notSent(cause: unknown): Observable<never> {
   return throwError(() => new ChangeNotSentError(cause));
 }
@@ -430,5 +422,6 @@ function toUser(raw: RawUser): AdminUser {
     // Some servers send 0 for a time they never stored.
     createdAt: raw.creation_ts ? raw.creation_ts * 1000 : null,
     bridgeId: raw.appservice_id || null,
+    manageable: 'yes',
   };
 }

@@ -1,5 +1,23 @@
-import { Injectable, inject } from '@angular/core';
+import {
+  Injectable,
+  inject,
+  signal,
+  untracked,
+  type WritableSignal,
+} from '@angular/core';
+import {
+  Observable,
+  catchError,
+  defer,
+  finalize,
+  map,
+  of,
+  shareReplay,
+} from 'rxjs';
+import type { AdminSession } from './admin-session-client';
+import { MasAdminRequests } from './mas-admin-requests.service';
 import { ServerAdminSessionsService } from './server-admin-sessions.service';
+import { splitUserId } from './user-id';
 
 export interface ServerAdminOffer {
   /** Whether accounts and sign-up codes can be managed. */
@@ -10,28 +28,97 @@ export interface ServerAdminOffer {
   readonly by: 'homeserver' | 'sign-in-service';
 }
 
+/** What a sign-in service (MAS) says about itself; as it answered, so it may hold more. */
+interface SiteConfig {
+  readonly server_name: string;
+  readonly password_login_enabled: boolean;
+}
+
+/** What the sign-in service answered to one admin access. */
+interface Asked {
+  /** Null until it has answered. */
+  readonly answer: WritableSignal<SiteConfig | 'unreachable' | null>;
+  running: Observable<void> | null;
+}
+
 const BY_HOMESERVER: ServerAdminOffer = {
   accounts: 'available',
   passwords: true,
   by: 'homeserver',
 };
 
-// shortcut: accounts and codes can't be managed through MAS, until its requests are built.
-const BY_SIGN_IN_SERVICE: ServerAdminOffer = {
-  accounts: 'unreachable',
-  passwords: true,
-  by: 'sign-in-service',
-};
-
 /** What an account can manage on its server. */
 @Injectable({ providedIn: 'root' })
 export class ServerAdminOfferService {
   private readonly sessions = inject(ServerAdminSessionsService);
+  private readonly requests = inject(MasAdminRequests);
+
+  /** An answer, a late one too, is gone with the access it was asked with. */
+  private readonly asked = new WeakMap<AdminSession, Asked>();
 
   /** Reads signals. */
   offerOf(accountId: string): ServerAdminOffer {
-    return this.sessions.sessionOf(accountId)
-      ? BY_SIGN_IN_SERVICE
-      : BY_HOMESERVER;
+    const session = this.sessions.sessionOf(accountId);
+    if (!session) return BY_HOMESERVER;
+    const answer = this.askedWith(session).answer();
+    if (answer === null) return bySignInService('checking');
+    if (answer === 'unreachable') return bySignInService('unreachable');
+    return bySignInService('available', answer.password_login_enabled);
   }
+
+  /** Asks an account's sign-in service what it offers, unless that is known. Cold; never fails. */
+  load(accountId: string): Observable<void> {
+    return defer(() =>
+      untracked(() => this.offerOf(accountId)).accounts === 'checking'
+        ? this.retry(accountId)
+        : of(undefined),
+    );
+  }
+
+  /** Asks again. Cold; never fails. */
+  retry(accountId: string): Observable<void> {
+    return defer(() => {
+      const session = untracked(() => this.sessions.sessionOf(accountId));
+      if (!session) return of(undefined);
+      const asked = this.askedWith(session);
+      asked.running ??= this.ask(accountId, asked);
+      return asked.running;
+    });
+  }
+
+  private ask(accountId: string, asked: Asked): Observable<void> {
+    return this.requests.get<unknown>(accountId, '/site-config').pipe(
+      map((answer) => siteConfigIn(answer, accountId) ?? 'unreachable'),
+      catchError(() => of('unreachable' as const)),
+      map((answer) => asked.answer.set(answer)),
+      finalize(() => (asked.running = null)),
+      // `refCount: false`: a caller that leaves must not cancel the question for the others.
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
+  }
+
+  private askedWith(session: AdminSession): Asked {
+    let asked = this.asked.get(session);
+    if (!asked) {
+      asked = { answer: signal(null), running: null };
+      this.asked.set(session, asked);
+    }
+    return asked;
+  }
+}
+
+function bySignInService(
+  accounts: ServerAdminOffer['accounts'],
+  passwords = true,
+): ServerAdminOffer {
+  return { accounts, passwords, by: 'sign-in-service' };
+}
+
+/** Null for anything but the description of the sign-in service of the account's server. */
+function siteConfigIn(answer: unknown, accountId: string): SiteConfig | null {
+  const config = answer as Partial<SiteConfig> | null | undefined;
+  return config?.server_name === splitUserId(accountId).server &&
+    typeof config.password_login_enabled === 'boolean'
+    ? (config as SiteConfig)
+    : null;
 }

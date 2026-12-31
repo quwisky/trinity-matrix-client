@@ -1,0 +1,106 @@
+import { Injectable, inject, untracked } from '@angular/core';
+import { HTTPError, MatrixError, Method } from 'matrix-js-sdk';
+import type { QueryDict } from 'matrix-js-sdk/lib/utils';
+import { Observable, catchError, defer, throwError } from 'rxjs';
+import { timeLimitOf } from './admin-request';
+import { authorizedRequest, type AdminSession } from './admin-session-client';
+import { ServerAdminError } from './server-admin-error';
+import { ServerAdminSessionsService } from './server-admin-sessions.service';
+
+const MAS_ADMIN_PREFIX = '/api/admin/v1';
+
+/**
+ * Requests to the admin interface of the sign-in service (MAS) of an account's server. Paths are
+ * encoded by the caller. Cold.
+ */
+@Injectable({ providedIn: 'root' })
+export class MasAdminRequests {
+  private readonly sessions = inject(ServerAdminSessionsService);
+
+  /** `path` is below `api/admin/v1`. Fails with `not-signed-in` without an admin access. */
+  get<T>(accountId: string, path: string, query?: QueryDict): Observable<T> {
+    return this.request(accountId, (session) =>
+      send<T>(session, Method.Get, path, query),
+    );
+  }
+
+  post<T = unknown>(
+    accountId: string,
+    path: string,
+    body?: object,
+  ): Observable<T> {
+    return this.request(accountId, (session) =>
+      send<T>(session, Method.Post, path, undefined, body),
+    );
+  }
+
+  private request<T>(
+    accountId: string,
+    sendWith: (session: AdminSession) => Observable<T>,
+  ): Observable<T> {
+    return defer(() => {
+      // Untracked: an effect that sends a request must not send it again when an access ends.
+      const session = untracked(() => this.sessions.sessionOf(accountId));
+      return session
+        ? sendWith(session)
+        : throwError(() => new ServerAdminError('not-signed-in'));
+    });
+  }
+}
+
+function send<T>(
+  session: AdminSession,
+  method: Method,
+  path: string,
+  query?: QueryDict,
+  body?: object,
+): Observable<T> {
+  return authorizedRequest(session, method, async () => {
+    const answer = await session.client.http.authedRequest<Blob>(
+      method,
+      path,
+      query,
+      body,
+      {
+        baseUrl: session.signInServiceUrl,
+        prefix: MAS_ADMIN_PREFIX,
+        localTimeoutMs: timeLimitOf(method),
+        // Parsed by the SDK, the empty answer to some changes would read as a failure.
+        rawResponseBody: true,
+        headers: { Accept: 'application/json' },
+      },
+    );
+    const text = await answer.text();
+    return (text ? JSON.parse(text) : undefined) as T;
+  }).pipe(
+    catchError((error: unknown) => throwError(() => typedFailure(error))),
+  );
+}
+
+/** An answer that isn't the service's own, such as a proxy's, doesn't say what was done. */
+function typedFailure(error: unknown): unknown {
+  if (!(error instanceof HTTPError)) return error;
+  const status = error.httpStatus ?? 0;
+  const titles = titlesIn(error);
+  if (!titles) {
+    // Its admin interface is off, or something else answers there.
+    return status === 404 ? new ServerAdminError('unsupported') : error;
+  }
+  if (status < 400 || status >= 500) return error;
+  if (status === 404) return new ServerAdminError('not-found');
+  if (status === 409) return new ServerAdminError('conflict');
+  return new ServerAdminError(
+    status === 400 && titles.includes('Password is too weak')
+      ? 'weak-password'
+      : 'refused',
+  );
+}
+
+/** Null unless the service itself answered: `{ "errors": [{ "title": "…" }] }`. */
+function titlesIn(error: HTTPError): readonly unknown[] | null {
+  const errors: unknown =
+    error instanceof MatrixError ? error.data['errors'] : undefined;
+  return Array.isArray(errors)
+    ? errors.map((item: { readonly title?: unknown } | null) => item?.title)
+    : null;
+}

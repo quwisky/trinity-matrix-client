@@ -5,7 +5,12 @@ export type ServerAdminFailure =
   | 'not-signed-in'
   /** The server refused the separate admin access, so it did nothing. */
   | 'not-accepted'
-  | 'own-account';
+  | 'own-account'
+  /** The name is in use. */
+  | 'conflict'
+  | 'weak-password'
+  /** The sign-in service refused for another reason, so it did nothing. */
+  | 'refused';
 
 /** A typed admin failure; the message is never the server's own text. */
 export class ServerAdminError extends Error {

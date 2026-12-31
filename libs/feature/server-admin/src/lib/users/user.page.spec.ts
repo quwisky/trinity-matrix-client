@@ -68,6 +68,7 @@ const USER: AdminUser = {
   suspended: false,
   createdAt: 1_000,
   bridgeId: null,
+  manageable: 'yes',
 };
 const PHONE: AdminDevice = {
   deviceId: 'PHONE',
