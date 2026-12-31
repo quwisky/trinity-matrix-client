@@ -32,6 +32,8 @@ describe('serverAdminRoutes', () => {
     [`/rooms/${ROOM}?account=me`, `/rooms/${ROOM}?account=me`],
     [`/rooms/${ROOM}/members`, `/rooms/${ROOM}/members`],
     [`/rooms/${ROOM}/admins`, `/rooms/${ROOM}/admins`],
+    [`/rooms/${ROOM}/admins/add`, `/rooms/${ROOM}/admins/add`],
+    [`/rooms/${ROOM}/admins/x`, '/elsewhere'],
     [`/rooms/${ROOM}/details`, `/rooms/${ROOM}/details`],
     [`/rooms/${ROOM}/notreal`, '/elsewhere'],
     ['/rooms/!a.b:one.example?account=me', '/rooms?account=me'],

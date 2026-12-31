@@ -99,6 +99,11 @@
       "message": "This {count, plural, =0 {deletes the server's copy of the room} one {removes # person on {server} from the room and deletes the server's copy} other {removes # people on {server} from the room and deletes the server's copy}}. People on other servers keep theirs. Reports about the room's messages will no longer appear. This can't be undone.",
       "confirm": "Delete room"
     },
+    "makeAdmin": {
+      "title": "Make {name} an admin of {room}?",
+      "message": "They can then change the room, remove people and choose more admins. The room will show this as done by an admin who is already in it, such as {by}.\n\nYou can't undo this here. Admins can't remove each other.",
+      "confirm": "Make admin"
+    },
     "removeContent": {
       "title": "Remove what {name} posted?",
       "message": "This can't be undone.",
@@ -143,6 +148,7 @@
       "rooms": "Loading rooms…",
       "members": "Loading members…",
       "roomAdmins": "Loading the room's admins…",
+      "roomCandidates": "Loading members…",
       "joinedRooms": "Loading rooms…",
       "codes": "Loading sign-up codes…"
     },
@@ -152,6 +158,7 @@
       "rooms": "No rooms found",
       "members": "No members",
       "roomAdmins": "This room has no admins",
+      "roomCandidates": "Nobody found",
       "joinedRooms": "Not in any rooms",
       "codes": "No sign-up codes"
     },
@@ -161,6 +168,7 @@
       "rooms": "This server doesn't offer a list of rooms.",
       "members": "This server doesn't offer a list of members.",
       "roomAdmins": "This server doesn't say who the admins of a room are.",
+      "roomCandidates": "This server doesn't say who the admins of a room are.",
       "joinedRooms": "This server doesn't offer a list of a person's rooms.",
       "codes": "This server doesn't offer sign-up codes."
     }
@@ -362,6 +370,21 @@
         "title": "Your server can't choose an admin for this room",
         "message": "Its admins are on other servers. Ask one of them, such as {name}, to do it."
       }
+    },
+    "choose": {
+      "title": "Choose an admin",
+      "lead": "Members of {room} on {server} who aren't admins yet.",
+      "search": "Search by name or ID",
+      "results": "People to choose from",
+      "found": "{count, plural, =0 {Nobody found} one {# person found} other {# people found}}",
+      "shownFirst": "{count, plural, one {Showing the first person} other {Showing the first # people}}",
+      "nobodyLeft": "Everyone from {server} who is in this room is already an admin.",
+      "notInRoom": "They aren't in this room any more. Nothing was changed.",
+      "noHandover": "Nobody in this room can make someone an admin any more. Nothing was changed.",
+      "notMade": "Your server accepted this, but they still aren't an admin of the room.",
+      "suspended": "The admin in this room is suspended, so your server can't act for them. Lift the suspension, then try again.",
+      "failed": "Couldn't make them an admin.",
+      "uncertain": "It isn't certain whether they were made an admin, because your server didn't answer clearly."
     },
     "details": "Room details",
     "detail": {

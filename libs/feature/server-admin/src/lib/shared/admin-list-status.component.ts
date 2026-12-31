@@ -29,7 +29,11 @@ export class AdminListStatusComponent {
   readonly list = input.required<Omit<PagedList<unknown>, 'remove'>>();
   /** Names the texts and the test IDs. */
   readonly section = input.required<
-    ServerAdminSection | 'members' | 'joinedRooms' | 'roomAdmins'
+    | ServerAdminSection
+    | 'members'
+    | 'joinedRooms'
+    | 'roomAdmins'
+    | 'roomCandidates'
   >();
   /** Shown when there is nothing to list. */
   readonly icon = input.required<TrnIconName>();

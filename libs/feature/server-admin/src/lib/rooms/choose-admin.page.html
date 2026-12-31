@@ -1,0 +1,116 @@
+<!-- Outside every block: the directive notes focus only before a nested block changes. -->
+<div
+  class="outline-none"
+  tabindex="-1"
+  [trnKeepListFocus]="list()"
+  data-testid="server-admin-room-choose-page"
+>
+  <ng-container *transloco="let t; prefix: 'serverAdmin.room'">
+    @if (action.error(); as message) {
+      <p
+        class="mt-0 mb-4 text-13 text-danger"
+        role="alert"
+        data-testid="server-admin-room-choose-error"
+      >
+        {{ message }}
+      </p>
+    }
+    <!-- Outside the list, so it stays while the rows and the empty states take turns. -->
+    <p
+      class="sr-only"
+      role="status"
+      data-testid="server-admin-room-candidates-status"
+    >
+      @if (view() === 'people') {
+        {{
+          t(store.candidates.hasMore() ? 'choose.shownFirst' : 'choose.found', {
+            count: store.candidates.items().length,
+          })
+        }}
+      }
+    </p>
+    @switch (view()) {
+      @case ('not-found') {
+        <trn-empty-state
+          icon="hash"
+          role="status"
+          [body]="t('notFound')"
+          data-testid="server-admin-room-not-found"
+        />
+      }
+      @case ('no-handover') {
+        @if (store.handover(); as handover) {
+          <trn-server-admin-handover-note [handover]="handover" />
+        }
+      }
+      @case ('nobody-left') {
+        <trn-empty-state
+          icon="users"
+          role="status"
+          [body]="t('choose.nobodyLeft', { server: server() })"
+          data-testid="server-admin-room-nobody-left"
+        />
+      }
+      @default {
+        @if (store.isLoaded()) {
+          <p
+            class="mt-0 mb-4 text-sm wrap-anywhere text-[color:var(--trinity-text-muted)]"
+            data-testid="server-admin-room-choose-lead"
+          >
+            {{ t('choose.lead', { room: store.roomName(), server: server() }) }}
+          </p>
+          <trn-server-admin-search-field
+            [(value)]="store.search"
+            [label]="t('choose.search')"
+            testId="server-admin-room-candidates-search"
+          />
+        }
+        <div role="group" [attr.aria-label]="t('choose.results')">
+          @if (store.candidates.items().length) {
+            <ul class="m-0 list-none p-0">
+              @for (person of store.candidates.items(); track person.userId) {
+                <li
+                  class="border-b border-[color:var(--trinity-border-overlay)]"
+                >
+                  <div class="-mx-2.5 my-1">
+                    <button
+                      trnBtn
+                      variant="secondary"
+                      presentation="ghost"
+                      shape="row"
+                      [trnActionAllowed]="!action.busy()"
+                      [trnActionDisabledReason]="t('busy')"
+                      data-testid="server-admin-room-candidate"
+                      (click)="choose(person)"
+                    >
+                      <span
+                        class="flex w-full items-center gap-3 py-3 font-normal"
+                      >
+                        <trn-server-admin-room-person
+                          [userId]="person.userId"
+                          [displayName]="person.displayName"
+                          [avatarMxc]="person.avatarMxc"
+                        />
+                        <trn-icon
+                          name="chevron-right"
+                          variant="muted"
+                          class="rtl:-scale-x-100"
+                        />
+                      </span>
+                    </button>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+          <trn-server-admin-list-status
+            [list]="list()"
+            section="roomCandidates"
+            icon="users"
+            [failure]="store.failure()"
+          />
+        </div>
+      }
+    }
+  </ng-container>
+</div>
