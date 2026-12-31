@@ -5,18 +5,16 @@ import {
   inject,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import {
-  AvatarComponent,
-  EmptyStateComponent,
-} from '@trinity/components/generic-content';
+import { EmptyStateComponent } from '@trinity/components/generic-content';
 import { serverNameOfUserId } from '@trinity/data-access/room-administration';
-import { encodeRoomSegment, initialOf } from '@trinity/util/matrix';
+import { encodeRoomSegment } from '@trinity/util/matrix';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AdminListRowComponent } from '../shared/admin-list-row.component';
 import { AdminListStatusComponent } from '../shared/admin-list-status.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { RoomMembersStore } from './room-members-store';
+import { RoomPersonComponent } from './room-person.component';
 import { injectRoomAddress } from './room-state';
 
 /** Who is in a room. */
@@ -27,9 +25,9 @@ import { injectRoomAddress } from './room-state';
   imports: [
     AdminListRowComponent,
     AdminListStatusComponent,
-    AvatarComponent,
     EmptyStateComponent,
     KeepListFocusDirective,
+    RoomPersonComponent,
     TranslocoDirective,
   ],
 })
@@ -45,7 +43,6 @@ export class RoomMembersPage {
   };
 
   protected readonly encodeRoomSegment = encodeRoomSegment;
-  protected readonly initialOf = initialOf;
   protected readonly serverNameOfUserId = serverNameOfUserId;
 
   constructor() {

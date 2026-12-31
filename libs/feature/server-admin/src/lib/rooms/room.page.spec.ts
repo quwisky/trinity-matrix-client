@@ -11,6 +11,7 @@ import {
   ServerAdminAccessService,
   ServerAdminError,
   ServerAdminReportsService,
+  ServerAdminRoomAdminsService,
   ServerAdminRoomsService,
   ServerAdminUsersService,
   type AdminRoom,
@@ -46,6 +47,7 @@ import { ReportsStore } from '../reports/reports-store';
 import { LeftChanges } from '../shared/left-changes';
 import { UserRoomsStore } from '../users/user-rooms-store';
 import type { DeleteRoomChoice } from './delete-room-dialog.component';
+import { RoomAdminsStore } from './room-admins-store';
 import { RoomMembersStore } from './room-members-store';
 import { RoomPage } from './room.page';
 import { RoomsStore } from './rooms-store';
@@ -136,6 +138,7 @@ async function openRoom(
       provideI18nTesting(['common', 'serverAdmin']),
       RoomsStore,
       RoomMembersStore,
+      RoomAdminsStore,
       UserRoomsStore,
       ReportsStore,
       MockProvider(ActivatedRoute, { paramMap: params$ }),
@@ -160,6 +163,7 @@ async function openRoom(
         messageReports,
         personReports: () => of({ items: [], next: null }),
       }),
+      MockProvider(ServerAdminRoomAdminsService),
       MockProvider(ServerAdminRoomsService, {
         rooms: () =>
           of({ items: [shown, { ...ROOM, roomId: LOUNGE }], next: null }),
@@ -230,6 +234,7 @@ async function openRoom(
 
 const blocked = () => screen.getByRole('switch', { name: 'Blocked' });
 const membersRow = () => screen.getByTestId('server-admin-room-members');
+const adminsRow = () => screen.getByRole('button', { name: 'Room admins' });
 const detailsRow = () => screen.getByRole('button', { name: 'Room details' });
 const deleteRow = () => screen.queryByRole('button', { name: 'Delete room' });
 const alertText = () => screen.getByRole('alert').textContent?.trim();
@@ -351,25 +356,57 @@ describe('RoomPage', () => {
     );
   });
 
-  it('leads to the details', async () => {
+  it.each([
+    ['admins', adminsRow],
+    ['details', detailsRow],
+  ])('leads to the %s', async (path, row) => {
     const page = await openRoom();
 
-    detailsRow().click();
+    row().click();
 
     expect(page.openItem).toHaveBeenCalledExactlyOnceWith(
       'rooms',
       encodeRoomSegment(COINS),
-      'details',
+      path,
     );
   });
 
-  it('marks the row of the page just left, to take focus', async () => {
-    await openRoom({
-      returnedFrom: `rooms/${encodeRoomSegment(COINS)}/details`,
-    });
+  it('lists the admins between the members and the details', async () => {
+    await openRoom();
 
-    expect(detailsRow()).toHaveAttribute('data-route-focus');
-    expect(membersRow()).not.toHaveAttribute('data-route-focus');
+    expect(screen.getAllByRole('button').slice(0, 3)).toEqual([
+      membersRow(),
+      adminsRow(),
+      detailsRow(),
+    ]);
+    expect(screen.getByTestId('server-admin-room-admins')).toBe(adminsRow());
+  });
+
+  it.each([
+    ['members', membersRow],
+    ['admins', adminsRow],
+    ['details', detailsRow],
+  ])(
+    'marks the row of the page just left, to take focus: %s',
+    async (path, row) => {
+      await openRoom({
+        returnedFrom: `rooms/${encodeRoomSegment(COINS)}/${path}`,
+      });
+
+      expect(
+        screen
+          .getAllByRole('button')
+          .filter((button) => button.hasAttribute('data-route-focus')),
+      ).toEqual([row()]);
+    },
+  );
+
+  it('has the admins read anew when they are opened from here', async () => {
+    const forget = vi.spyOn(RoomAdminsStore.prototype, 'forget');
+
+    await openRoom();
+
+    expect(forget).toHaveBeenCalledOnce();
   });
 
   describe('Blocked', () => {
@@ -597,6 +634,9 @@ describe('RoomPage', () => {
       // The same element, or a screen reader would not announce the change.
       expect(screen.getByTestId('server-admin-room-deletion')).toBe(status);
       expect(statusText()).toBe('Deleting…');
+      expect(membersRow()).toBeVisible();
+      expect(adminsRow()).toBeVisible();
+      expect(detailsRow()).toBeVisible();
       expect(deleteRow()).toBeNull();
       expect(screen.queryByRole('switch')).toBeNull();
       expect(screen.getByTestId('server-admin-room-page')).toHaveFocus();

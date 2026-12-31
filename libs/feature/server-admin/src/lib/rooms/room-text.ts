@@ -14,7 +14,11 @@ const KNOWN_ACCESS = new Set([
 ]);
 
 /** The room's name, or its address or ID when it has none. */
-export function roomLabel({ name, alias, roomId }: AdminRoomSummary): string {
+export function roomLabel({
+  name,
+  alias,
+  roomId,
+}: Pick<AdminRoomSummary, 'name' | 'alias' | 'roomId'>): string {
   return name ?? alias ?? roomId;
 }
 

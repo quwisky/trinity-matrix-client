@@ -23,10 +23,14 @@ import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { DeleteRoomAction } from './delete-room-action';
+import { RoomAdminsStore } from './room-admins-store';
 import { RoomMembersStore } from './room-members-store';
 import { DeletableRoomState, RoomState } from './room-state';
 import { RoomStatusComponent } from './room-status.component';
 import { roomAccess, roomEncryption, roomLabel } from './room-text';
+
+/** The pages that belong to the room. */
+type RoomSubpage = 'members' | 'admins' | 'details';
 
 /** One room the acting account's server knows, and what an admin can do about it. */
 @Component({
@@ -88,8 +92,9 @@ export class RoomPage {
   });
 
   constructor() {
-    // Members opened from here are read anew.
+    // Members and admins opened from here are read anew.
     inject(RoomMembersStore).forget();
+    inject(RoomAdminsStore).forget();
     effect(() => {
       const room = this.room();
       this.nav.itemTitle.set(room && roomLabel(room));
@@ -105,7 +110,7 @@ export class RoomPage {
     });
   }
 
-  protected open(page: 'members' | 'details'): void {
+  protected open(page: RoomSubpage): void {
     const roomId = this.room()?.roomId;
     if (roomId !== undefined) {
       this.nav.openItem('rooms', encodeRoomSegment(roomId), page);
@@ -113,7 +118,7 @@ export class RoomPage {
   }
 
   /** Whether `page` was just left, and so its row takes focus. */
-  protected isReturnedFrom(page: 'members' | 'details'): boolean {
+  protected isReturnedFrom(page: RoomSubpage): boolean {
     return this.nav.returnedFrom() === `${this.nav.path()}/${page}`;
   }
 

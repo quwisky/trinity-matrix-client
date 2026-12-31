@@ -142,6 +142,7 @@
       "users": "Loading users…",
       "rooms": "Loading rooms…",
       "members": "Loading members…",
+      "roomAdmins": "Loading the room's admins…",
       "joinedRooms": "Loading rooms…",
       "codes": "Loading sign-up codes…"
     },
@@ -150,6 +151,7 @@
       "users": "No users found",
       "rooms": "No rooms found",
       "members": "No members",
+      "roomAdmins": "This room has no admins",
       "joinedRooms": "Not in any rooms",
       "codes": "No sign-up codes"
     },
@@ -158,6 +160,7 @@
       "users": "This server doesn't offer a list of users.",
       "rooms": "This server doesn't offer a list of rooms.",
       "members": "This server doesn't offer a list of members.",
+      "roomAdmins": "This server doesn't say who the admins of a room are.",
       "joinedRooms": "This server doesn't offer a list of a person's rooms.",
       "codes": "This server doesn't offer sign-up codes."
     }
@@ -345,6 +348,21 @@
     "memberCount": "{count, number}",
     "memberServer": "From {server}",
     "membersFailed": "Couldn't load the members.",
+    "admins": {
+      "title": "Room admins",
+      "add": "Add admin",
+      "left": "Left the room",
+      "made": "{name} is now an admin of this room.",
+      "loadFailed": "Couldn't load the room's admins.",
+      "nobody": {
+        "title": "Nobody in the room can make someone an admin",
+        "message": "Your server can only do this through an admin who is still in the room. If you need the room, start a new one and invite its members."
+      },
+      "elsewhere": {
+        "title": "Your server can't choose an admin for this room",
+        "message": "Its admins are on other servers. Ask one of them, such as {name}, to do it."
+      }
+    },
     "details": "Room details",
     "detail": {
       "id": "Room ID",

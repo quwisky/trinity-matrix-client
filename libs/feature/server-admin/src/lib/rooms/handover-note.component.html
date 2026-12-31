@@ -1,0 +1,21 @@
+@let reason = handover();
+@if (reason.kind !== 'possible') {
+  <div
+    *transloco="let t; prefix: 'serverAdmin.room.admins'"
+    class="mb-4 rounded-xl bg-[color:var(--trinity-neutral-fill-surface)] px-3 py-2 text-sm wrap-anywhere"
+    data-testid="server-admin-handover-note"
+  >
+    <p class="m-0 font-semibold text-[color:var(--trinity-text-bright)]">
+      {{ t(reason.kind + '.title') }}
+    </p>
+    <p class="mt-1 mb-0 text-[color:var(--trinity-text-muted)]">
+      {{
+        reason.kind === 'elsewhere'
+          ? t('elsewhere.message', {
+              name: reason.ask.displayName ?? reason.ask.userId,
+            })
+          : t('nobody.message')
+      }}
+    </p>
+  </div>
+}

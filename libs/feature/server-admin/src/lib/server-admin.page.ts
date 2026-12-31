@@ -37,6 +37,7 @@ import {
 import { initialOf } from '@trinity/util/matrix';
 import { markRoutedPage } from '@trinity/util/ui';
 import { ReportsStore } from './reports/reports-store';
+import { RoomAdminsStore } from './rooms/room-admins-store';
 import { RoomMembersStore } from './rooms/room-members-store';
 import { RoomsStore } from './rooms/rooms-store';
 import {
@@ -66,6 +67,7 @@ import { UsersStore } from './users/users-store';
     UsersStore,
     RoomsStore,
     RoomMembersStore,
+    RoomAdminsStore,
     UserRoomsStore,
     provideTranslocoScope('serverAdmin'),
   ],

@@ -7,7 +7,6 @@ import {
   untracked,
 } from '@angular/core';
 import {
-  PAGE_SIZE,
   ServerAdminRoomsService,
   type AdminPage,
   type AdminRoom,
@@ -15,7 +14,7 @@ import {
 import { NEVER, Observable, catchError, map, of, throwError } from 'rxjs';
 import { AddressedItem } from '../shared/addressed-item';
 import { AdminListRequests } from '../shared/admin-list-requests';
-import { PagedList } from '../shared/paged-list';
+import { PagedList, pageOf } from '../shared/paged-list';
 import { isNotFound } from '../shared/server-admin-failure';
 import { isSameRoom, type RoomAddress } from './room-state';
 import { roomLabel } from './room-text';
@@ -47,7 +46,7 @@ export class RoomMembersStore {
   );
 
   readonly list = new PagedList<string>(
-    (from) => (from === null ? this.load() : of(this.pageFrom(Number(from)))),
+    (from) => (from === null ? this.load() : of(this.pageFrom(from))),
     (userId) => userId,
   );
   readonly isNotFound = computed(
@@ -111,21 +110,17 @@ export class RoomMembersStore {
         ),
         map((members) => {
           this.members.set(members);
-          return this.pageFrom(0);
+          return this.pageFrom(null);
         }),
       );
     });
   }
 
-  private pageFrom(start: number): AdminPage<string> {
+  private pageFrom(from: string | null): AdminPage<string> {
     const members = this.members();
-    if (members === null || members === 'not-found') {
-      return { items: [], next: null };
-    }
-    const end = start + PAGE_SIZE;
-    return {
-      items: members.slice(start, end),
-      next: end < members.length ? String(end) : null,
-    };
+    return pageOf(
+      members === null || members === 'not-found' ? [] : members,
+      from,
+    );
   }
 }

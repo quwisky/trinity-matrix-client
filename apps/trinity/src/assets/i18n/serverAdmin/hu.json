@@ -142,6 +142,7 @@
       "users": "Felhasználók betöltése…",
       "rooms": "Szobák betöltése…",
       "members": "Tagok betöltése…",
+      "roomAdmins": "A szoba adminisztrátorainak betöltése…",
       "joinedRooms": "Szobák betöltése…",
       "codes": "Regisztrációs kódok betöltése…"
     },
@@ -150,6 +151,7 @@
       "users": "Nem található felhasználó",
       "rooms": "Nem található szoba",
       "members": "Nincsenek tagok",
+      "roomAdmins": "Ennek a szobának nincs adminisztrátora",
       "joinedRooms": "Egyetlen szobának sem tagja",
       "codes": "Nincsenek regisztrációs kódok"
     },
@@ -158,6 +160,7 @@
       "users": "Ez a kiszolgáló nem kínál felhasználólistát.",
       "rooms": "Ez a kiszolgáló nem kínál szobalistát.",
       "members": "Ez a kiszolgáló nem kínál taglistát.",
+      "roomAdmins": "Ez a kiszolgáló nem adja meg, kik egy szoba adminisztrátorai.",
       "joinedRooms": "Ez a kiszolgáló nem kínál listát egy személy szobáiról.",
       "codes": "Ez a kiszolgáló nem kínál regisztrációs kódokat."
     }
@@ -345,6 +348,21 @@
     "memberCount": "{count, number}",
     "memberServer": "Innen: {server}",
     "membersFailed": "Nem sikerült betölteni a tagokat.",
+    "admins": {
+      "title": "A szoba adminisztrátorai",
+      "add": "Adminisztrátor hozzáadása",
+      "left": "Kilépett a szobából",
+      "made": "{name} mostantól a szoba adminisztrátora.",
+      "loadFailed": "Nem sikerült betölteni a szoba adminisztrátorait.",
+      "nobody": {
+        "title": "A szobában senki sem tehet mást adminisztrátorrá",
+        "message": "A kiszolgálód ezt csak olyan adminisztrátoron keresztül tudja megtenni, aki még a szobában van. Ha szükséged van a szobára, hozz létre egy újat, és hívd meg a tagjait."
+      },
+      "elsewhere": {
+        "title": "A kiszolgálód nem tud adminisztrátort választani ehhez a szobához",
+        "message": "Az adminisztrátorai más kiszolgálókon vannak. Kérd meg egyiküket, például őt: {name}."
+      }
+    },
     "details": "Szoba részletei",
     "detail": {
       "id": "Szobaazonosító",

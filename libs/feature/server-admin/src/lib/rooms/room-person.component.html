@@ -1,0 +1,34 @@
+<trn-avatar
+  [mxc]="avatarMxc()"
+  [accountId]="nav.accountId()"
+  [name]="userId()"
+  [initial]="initialOf(displayName() ?? userId())"
+  size="xl"
+  aria-hidden="true"
+/>
+<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+  <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <span
+      class="min-w-0 wrap-anywhere"
+      [class]="
+        displayName()
+          ? 'font-semibold text-[color:var(--trinity-text-bright)]'
+          : ''
+      "
+      >{{ displayName() ?? userId() }}</span
+    >
+    <ng-content />
+  </span>
+  @if (displayName()) {
+    <span class="wrap-anywhere text-[color:var(--trinity-text-muted)]">{{
+      userId()
+    }}</span>
+  }
+  @if (server(); as server) {
+    <span
+      *transloco="let t; prefix: 'serverAdmin.room'"
+      class="wrap-anywhere text-[color:var(--trinity-text-muted)]"
+      >{{ t('memberServer', { server }) }}</span
+    >
+  }
+</span>
