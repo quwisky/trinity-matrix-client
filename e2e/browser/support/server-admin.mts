@@ -2,6 +2,7 @@ import {
   expect,
   testResourceId,
   type APIRequestContext,
+  type Locator,
   type Page,
 } from '../../fixtures.mts';
 import {
@@ -88,6 +89,10 @@ export async function openServerAdmin(
     .click();
   await expect(page.getByTestId('settings-dialog')).toBeHidden();
 }
+
+/** Look for a message here, not on the whole page: a hidden element repeats it for screen readers. */
+export const toasts = (page: Page): Locator =>
+  page.getByLabel('Notifications alt+T');
 
 /** From the area's sign-in page, get admin access through MAS as `account`. */
 export const signInAsServerAdmin = (

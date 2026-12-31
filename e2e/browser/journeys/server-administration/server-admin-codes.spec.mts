@@ -17,6 +17,7 @@ import {
   reachSecondServer,
   registerServerAdmin,
   signInWithServerAdminOn,
+  toasts,
 } from '../../support/server-admin.mts';
 
 const session = homeserverSession();
@@ -48,7 +49,7 @@ test.describe('Sign-up codes', () => {
     const code = await createCode(page);
     await expect(codeDialog(page)).toContainText('Not used yet, for 1 account');
     await copyCode(page).click();
-    await expect(page.getByText('Code copied')).toBeVisible();
+    await expect(toasts(page).getByText('Code copied')).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       code,
     );
@@ -102,7 +103,7 @@ test.describe('Sign-up codes', () => {
 
     await codeRow(page, code).click();
     await deleteOpenCode(page);
-    await expect(page.getByText('The code was deleted.')).toBeVisible();
+    await expect(toasts(page).getByText('The code was deleted.')).toBeVisible();
     await expect(codeRow(page, code)).toHaveCount(0);
 
     const late = newcomer('deleted-code');
@@ -172,7 +173,7 @@ test.describe('Sign-up codes on a phone', () => {
     ).toBeInViewport({ ratio: 1 });
     await expect(copyCode(page)).toBeInViewport({ ratio: 1 });
     await copyCode(page).click();
-    await expect(page.getByText('Code copied')).toBeVisible();
+    await expect(toasts(page).getByText('Code copied')).toBeVisible();
 
     await expect(closeCode(page)).toBeInViewport({ ratio: 1 });
     await closeCode(page).click();

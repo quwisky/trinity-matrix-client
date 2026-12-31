@@ -23,6 +23,7 @@ import {
   expectSheetAtBottomEdge,
   seedServerAdminOn,
   signInAsServerAdmin,
+  toasts,
 } from '../../support/server-admin.mts';
 
 // Sign-up codes on a server that signs in through MAS, which keeps them and can't delete any.
@@ -86,7 +87,7 @@ async function revokeOpenCode(page: Page): Promise<void> {
     page.getByRole('dialog', { name: 'Revoke this sign-up code?' }),
   ).toContainText('and so does its entry in the list.');
   await page.getByTestId('alert-confirm').click();
-  await expect(page.getByText('The code was revoked.')).toBeVisible();
+  await expect(toasts(page).getByText('The code was revoked.')).toBeVisible();
 }
 
 async function choose(
