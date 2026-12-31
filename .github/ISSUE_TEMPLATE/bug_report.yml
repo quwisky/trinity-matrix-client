@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Trinity behaves incorrectly
+description: Something in Trinity Chat behaves incorrectly
 labels: [bug, needs-triage]
 body:
   - type: markdown
@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for taking the time to report this.
 
-        **Before you paste anything:** Trinity is an end-to-end encrypted client, and its
+        **Before you paste anything:** Trinity Chat is an end-to-end encrypted client, and its
         logs can contain access tokens, recovery keys and message content. Redact them.
         Report suspected security vulnerabilities privately to [quwisky@qwky.eu](mailto:quwisky@qwky.eu).
         Ordinary encryption, verification and sign-in bugs can use this form.
@@ -70,7 +70,7 @@ body:
       label: Environment
       description: |
         For each affected platform, give the OS, browser (for Web), and device if relevant.
-        Include how you installed or launched Trinity if known. Write "unknown" for missing details.
+        Include how you installed or launched Trinity Chat if known. Write "unknown" for missing details.
       placeholder: Desktop (Electron), Fedora 42, AppImage; Web, Firefox 141 on Fedora 42
     validations:
       required: true
@@ -78,9 +78,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: Trinity version
+      label: Trinity Chat version
       description: Copy the version and commit from Settings if available. Write "unknown" if you cannot access them.
-      placeholder: Trinity v0.1.0 · ae36459
+      placeholder: Trinity Chat v0.1.0 · ae36459
     validations:
       required: true
 

@@ -13,7 +13,7 @@ packages Linux AppImage and deb artifacts, macOS dmg and zip artifacts, and a
 Windows NSIS executable. [`electron-builder.config.ts`](../../../electron/electron-builder.config.ts)
 selects it by release channel; a `-next` version merges
 [`electron-builder.next.yml`](../../../electron/electron-builder.next.yml) onto it to
-package Trinity Next. Always pass `--config electron-builder.config.ts` (the `package*`
+package Trinity Chat Next. Always pass `--config electron-builder.config.ts` (the `package*`
 scripts do). The release workflow builds those desktop artifacts with publishing
 disabled, then creates or updates a draft GitHub release.
 

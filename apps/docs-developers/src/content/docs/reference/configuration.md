@@ -16,7 +16,7 @@ Configuration is split by owner. Do not create a second general-purpose environm
 
 Production mode also sets matrix-js-sdk console logging. `main.ts` passes `matrixSdkLogLevel` to `provideTrinityApplication()`, which applies it through `provideMatrixSdkLogging()` from `@trinity/data-access/matrix-client` before any client is created. Production builds, including the Web and Electron renderer, log the SDK's warnings and errors only. Development builds keep its debug and info output, which covers sync, crypto and request details. To see that output, use a development build.
 
-Nothing records console output: Trinity keeps no diagnostic log. See [diagnostics](../diagnostics/#diagnostic-log).
+Nothing records console output: Trinity Chat keeps no diagnostic log. See [diagnostics](../diagnostics/#diagnostic-log).
 
 `issueTracker.repositoryUrl` names the GitHub repository in which Report a bug opens a pre-filled issue (`BUG_REPORT_CONFIG` in `@trinity/platform-native`), from Settings › Advanced, the sign-in screen, System status and the desktop title bar alike. A fork sets its own repository, or `null` to hide Report a bug everywhere.
 
@@ -24,7 +24,7 @@ A push gateway URL and public application identifier are configuration; FCM/APNs
 
 ## Capacitor host {#capacitor-host}
 
-Root `capacitor.config.ts` owns application ID `dev.trinityproject.trinity`, application name `Trinity`, and `webDir: 'www'`. Keyboard resize is `none` on iOS, where the app shrinks itself in step with the on-screen keyboard through `--trinity-keyboard-inset`, with each move's duration from the keyboard notification (`KeyboardFramePlugin` in `MainViewController.swift`), and `ios.scrollEnabled: false` pins the WebView's own scroll view so WebKit cannot scroll the page to reveal a focused field; this also turns off the WebView's rubber-band bounce app-wide, while inner scroll panes keep their own. Android ignores `resize` and keeps resizing the WebView.
+Root `capacitor.config.ts` owns application ID `dev.trinityproject.trinity`, application name `Trinity Chat`, and `webDir: 'www'`. Keyboard resize is `none` on iOS, where the app shrinks itself in step with the on-screen keyboard through `--trinity-keyboard-inset`, with each move's duration from the keyboard notification (`KeyboardFramePlugin` in `MainViewController.swift`), and `ios.scrollEnabled: false` pins the WebView's own scroll view so WebKit cannot scroll the page to reveal a focused field; this also turns off the WebView's rubber-band bounce app-wide, while inner scroll panes keep their own. Android ignores `resize` and keeps resizing the WebView.
 
 Capacitor wires the native plugins it finds among the root `package.json` dependencies. Trinity's own push plugin is one of them: the workspace package `@trinity/capacitor-push`, which `pnpm install` links from `libs/native/capacitor-push`.
 

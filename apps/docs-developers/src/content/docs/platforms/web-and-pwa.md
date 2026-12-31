@@ -1,6 +1,6 @@
 ---
 title: Web and PWA
-description: Build, serve, and validate Trinity's browser and installable PWA delivery.
+description: Build, serve, and validate Trinity Chat's browser and installable PWA delivery.
 audience: developer
 contentChannel: develop
 canonicalTopic: platform-web-pwa
@@ -27,7 +27,7 @@ pnpm nx run trinity-e2e-web:production-pwa
 
 The `trinity` production target writes a flat bundle to root `www/`; `index.html` sits directly in that directory. The production-PWA journey checks the built host, navigation fallback, assets, and service worker without Docker.
 
-Releases ship this bundle as `Trinity-Web-<version>.zip` and as the `ghcr.io/quwisky/trinity-web` image built from it; see [Self-host a release](#self-host-release).
+Releases ship this bundle as `Trinity-Chat-Web-<version>.zip` and as the `ghcr.io/quwisky/trinity-chat-web` image built from it; see [Self-host a release](#self-host-release).
 
 ## Keep browser boundaries explicit {#browser-boundaries}
 
@@ -43,15 +43,16 @@ The browser opens `/share?title=…&text=…&url=…`. `captureWebShare` (`libs/
 
 ## Self-host a release {#self-host-release}
 
-Every Trinity release ships the web app in two forms. Both contain the same files.
+Every Trinity Chat release ships the web app in two forms. Both contain the same files.
 
 ### Container image {#self-host-container}
 
 ```sh
-docker run -d -p 8080:8080 ghcr.io/quwisky/trinity-web:latest
+docker run -d -p 8080:8080 ghcr.io/quwisky/trinity-chat-web:latest
 ```
 
-Use `:next` for prereleases.
+Use `:next` for prereleases. The image's old name, `ghcr.io/quwisky/trinity-web`, still gets every
+release too.
 
 Open `http://localhost:8080`. The image runs as a non-root user, listens on port 8080 and
 answers `/health` for health checks. It supports `linux/amd64` and `linux/arm64`.
@@ -69,7 +70,7 @@ The image serves the bundled Element Call under `/element-call/` with `Content-S
 
 ### Release zip {#self-host-zip}
 
-Download `Trinity-Web-X.Y.Z.zip` from the
+Download `Trinity-Chat-Web-X.Y.Z.zip` from the
 [releases page](https://github.com/quwisky/trinity-matrix-client/releases) and serve
 `trinity-web/www/` from any static web server. The server must:
 
@@ -88,12 +89,12 @@ is a complete reference configuration.
 
 ### HTTPS {#self-host-https}
 
-Serve Trinity over HTTPS (or `localhost`). Browsers only install the app and run its service
-worker on secure origins, and Trinity needs one to run at all: it uses the Web Locks API to run
-in one tab at a time, so over plain HTTP on another address it shows "Trinity needs a secure
+Serve Trinity Chat over HTTPS (or `localhost`). Browsers only install the app and run its service
+worker on secure origins, and Trinity Chat needs one to run at all: it uses the Web Locks API to run
+in one tab at a time, so over plain HTTP on another address it shows "Trinity Chat needs a secure
 connection" and does not start.
 
-HTTPS also matters for sign-in. Over HTTPS, Trinity registers with the homeserver's sign-in
+HTTPS also matters for sign-in. Over HTTPS, Trinity Chat registers with the homeserver's sign-in
 provider (Matrix Authentication Service, or Tuwunel's built-in one) under the address you serve
 it from. Both refuse the plain HTTP address of a `localhost` copy by default.
 

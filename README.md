@@ -1,8 +1,8 @@
-# Trinity
+# Trinity Chat
 
 [![CI](https://github.com/quwisky/trinity-matrix-client/actions/workflows/ci.yml/badge.svg)](https://github.com/quwisky/trinity-matrix-client/actions/workflows/ci.yml)
 
-Trinity is an end-to-end encrypted [Matrix](https://matrix.org) client for Web/PWA,
+Trinity Chat is an end-to-end encrypted [Matrix](https://matrix.org) client for Web/PWA,
 Android, iOS, and Electron desktop. One Angular application supplies the shared
 renderer; host capabilities handle platform-specific behavior.
 
@@ -21,7 +21,7 @@ the `main` branch and documents the current source tree.
 Apple Silicon, macOS 13 or later. With [Homebrew](https://brew.sh):
 
 ```bash
-brew install --cask quwisky/trinity/trinity
+brew install --cask quwisky/trinity/trinity-chat
 ```
 
 Or download the `.dmg` from
@@ -47,37 +47,35 @@ From the folder you downloaded to, replacing `<version>` with the release you
 downloaded:
 
 ```bash
-sudo apt install ./<downloaded-file>.deb                                # Debian and Ubuntu
-chmod +x Trinity-<version>.AppImage && ./Trinity-<version>.AppImage    # AppImage
+sudo apt install ./<downloaded-file>.deb                                      # Debian and Ubuntu
+chmod +x Trinity-Chat-<version>.AppImage && ./Trinity-Chat-<version>.AppImage # AppImage
 ```
 
 ### Prereleases
 
 `-next` builds are published on the
 [releases page](https://github.com/quwisky/trinity-matrix-client/releases) as
-pre-releases, for testing. From the first prerelease that includes Trinity Next (0.5.0-next.0
-and earlier do not), they install on the desktop as a separate app, **Trinity Next**,
-beside Trinity: it has its own icon, data and sign-in, so sign in to it as a new device.
-On macOS: `brew install --cask quwisky/trinity/trinity-chat@next`. On Linux the `.deb` keeps
-its `trinity-desktop_<version>_amd64.deb` file name but installs the package
-`trinity-next`.
-
-Earlier prereleases installed as "Trinity". With Homebrew, `brew upgrade` replaces that
-app with Trinity Next. If you installed it by hand and don't use stable Trinity, remove it.
+pre-releases, for testing. They install on the desktop as a separate app, **Trinity Chat
+Next**, beside Trinity Chat: it has its own icon, data and sign-in, so sign in to it as a
+new device. On macOS: `brew install --cask quwisky/trinity/trinity-chat@next`. On Linux the
+`.deb` installs the package `trinity-next`.
 
 ### Updates
 
 The macOS app installed from the `.dmg` and the Linux AppImage download new versions in
-the background and ask you to restart; Trinity never restarts on its own. Homebrew installs
-update with `brew upgrade`. On Windows and with the `.deb`, Trinity notifies you about a
+the background and ask you to restart; Trinity Chat never restarts on its own. Homebrew installs
+update with `brew upgrade`. On Windows and with the `.deb`, Trinity Chat notifies you about a
 new version and you install it yourself. See
 [desktop updates](https://trinity.trinityproject.dev/users/#updates) in the user guide.
 
+The app was called Trinity before. If you have that version, read
+[Coming from Trinity](https://trinity.trinityproject.dev/users/#coming-from-trinity).
+
 ### Web
 
-Self-host the web app from the release image, `docker run -d -p 8080:8080 ghcr.io/quwisky/trinity-web:latest`
+Self-host the web app from the release image, `docker run -d -p 8080:8080 ghcr.io/quwisky/trinity-chat-web:latest`
 (`:next` for prereleases),
-or from the `Trinity-Web-X.Y.Z.zip` attached to each
+or from the `Trinity-Chat-Web-X.Y.Z.zip` attached to each
 [release](https://github.com/quwisky/trinity-matrix-client/releases). See
 [Self-host a release](https://trinity.trinityproject.dev/developers/platforms/web-and-pwa/#self-host-release).
 
@@ -87,9 +85,11 @@ or from the `Trinity-Web-X.Y.Z.zip` attached to each
 [Android](https://trinity.trinityproject.dev/developers/platforms/android/),
 [iOS](https://trinity.trinityproject.dev/developers/platforms/ios/).
 
-## How Trinity compares
+<a id="how-trinity-compares"></a>
 
-| Platforms | Trinity            | Element Web/Desktop | Element X | FluffyChat | Cinny |
+## How Trinity Chat compares
+
+| Platforms | Trinity Chat       | Element Web/Desktop | Element X | FluffyChat | Cinny |
 | --------- | ------------------ | ------------------- | --------- | ---------- | ----- |
 | Web       | ✅ (PWA)           | ✅                  | —         | ✅         | ✅    |
 | Windows   | ✅                 | ✅                  | —         | ✅         | ✅    |
@@ -98,7 +98,7 @@ or from the `Trinity-Web-X.Y.Z.zip` attached to each
 | Android   | 🚧                 | —                   | ✅        | ✅         | —     |
 | iOS       | 🚧                 | —                   | ✅        | ✅         | —     |
 
-| Features                          | Trinity                         | Element Web/Desktop | Element X | FluffyChat | Cinny |
+| Features                          | Trinity Chat                    | Element Web/Desktop | Element X | FluffyChat | Cinny |
 | --------------------------------- | ------------------------------- | ------------------- | --------- | ---------- | ----- |
 | End-to-end encryption             | ✅                              | ✅                  | ✅        | ✅         | ✅    |
 | Spaces                            | ✅                              | ✅                  | ✅        | ✅         | ✅    |
@@ -117,7 +117,7 @@ or from the `Trinity-Web-X.Y.Z.zip` attached to each
 ✅ supported · 🟡 partial · ❌ not supported · ❔ unknown · 🚧 in development ·
 — not offered by that app. Element X is Element's mobile app, so Element Web/Desktop
 shows — for Android and iOS.
-Trinity starts and joins MatrixRTC calls from the room header with Element Call, and the
+Trinity Chat starts and joins MatrixRTC calls from the room header with Element Call, and the
 call keeps running in a card above your account when you leave the room. In a two-person
 room, a Compatible call option calls people whose app has no group calls, and their calls
 ring too. A room's Jitsi call opens in your browser from the same menu. An incoming call in a direct chat rings, and the room list marks rooms with a call going on. Calls
@@ -129,7 +129,7 @@ Matrix Authentication Service (MAS). On an older Synapse with MAS, accounts stop
 connecting when their access token expires but keep their local encryption keys; see
 [Server requirements](https://trinity.trinityproject.dev/users/#server-requirements).
 
-Trinity also supports polls, voice messages, location sharing, stickers, custom emoji
+Trinity Chat also supports polls, voice messages, location sharing, stickers, custom emoji
 and GIFs, room widgets, jump to date,
 [sending a text message later](https://trinity.trinityproject.dev/users/#send-later)
 on servers with delayed events, pinned messages, a media and files view for each
@@ -145,7 +145,7 @@ of their server; this is off by default and needs an admin account.
 Other clients: each client's GitHub repository (code, changelogs and issues) and its
 latest release, with [matrix.org client pages](https://matrix.org/ecosystem/clients/)
 for cross-checking, retrieved 2026-10-11. 🟡 marks a feature that is behind a Labs or
-developer setting, receive-only, or missing part of its scope. Trinity's column is
+developer setting, receive-only, or missing part of its scope. Trinity Chat's column is
 self-assessed from this repository against the same feature definitions.
 
 ## Run from source
@@ -189,5 +189,5 @@ homeserver or network access for first-time sign-in.
 
 ## License
 
-Trinity is licensed under the [MIT License](LICENSE). Third-party dependencies and
+Trinity Chat is licensed under the [MIT License](LICENSE). Third-party dependencies and
 vendored code retain their respective licenses.

@@ -18,7 +18,7 @@ export default defineConfig({
   },
   integrations: [
     starlight({
-      title: 'Trinity User Guide',
+      title: 'Trinity Chat User Guide',
       logo: {
         src: '@docs/shared-assets/trinity-mark.svg',
         alt: 'Trinity',

@@ -76,7 +76,7 @@ test('reaches the guides from the landing page by keyboard', async ({
   await page.goto('./');
 
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Trinity' }),
+    page.getByRole('heading', { level: 1, name: 'Trinity Chat' }),
   ).toBeVisible();
   const guides = page.getByRole('navigation', { name: 'Guides' });
   await expect(
@@ -205,7 +205,7 @@ test('shows release users the install guide and links across the Pages base', as
     page.getByRole('complementary', { name: 'Documentation channel' }),
   ).toContainText(/Release \d+\.\d+\.\d+/);
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Install Trinity' }),
+    page.getByRole('heading', { level: 1, name: 'Install Trinity Chat' }),
   ).toBeVisible();
   const selfHost = page
     .getByRole('main')
@@ -324,7 +324,7 @@ test('keeps the developer guide usable at a mobile viewport', async ({
   await page.goto('developers/');
 
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Develop Trinity' }),
+    page.getByRole('heading', { level: 1, name: 'Develop Trinity Chat' }),
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -332,6 +332,10 @@ test('keeps the developer guide usable at a mobile viewport', async ({
     ),
   ).toBe(true);
   await expect(page.getByRole('button', { name: /Menu/i })).toBeVisible();
+  const isTitleCut = await page
+    .locator('.site-title span')
+    .evaluate((title) => title.scrollWidth > title.clientWidth);
+  expect(isTitleCut).toBe(false);
 });
 
 test('has no automated accessibility violations in shared layouts', async ({

@@ -894,23 +894,23 @@ lists which install does what. There is no separate feed to maintain:
 
 - The `publish` block in `electron/electron-builder.yml` makes electron-builder write
   `app-update.yml` into the app and one metadata file per platform beside the artifacts.
-  Its `channel` names the file: `latest` for stable, `next` for Trinity Next
+  Its `channel` names the file: `latest` for stable, `next` for Trinity Chat Next
   (`electron-builder.next.yml`). The jobs still package with `--publish never`.
 - `release.yml` attaches `*-linux.yml` and `*-mac.yml` to the draft, and `publish` keeps
   the release a draft without them. The metadata holds the SHA-512 of the artifacts from
   the same job, so never replace an artifact on a release without its `.yml`.
 - A stable app asks GitHub for the repository's **latest** release, which
   `release-publish.mjs` sets only for the highest stable version, and reads its
-  `latest-*.yml`. Trinity Next reads the releases feed for the newest tag with a `-next.`
+  `latest-*.yml`. Trinity Chat Next reads the releases feed for the newest tag with a `-next.`
   part and reads its `next-*.yml`. The app also refuses an offered version of the other
   channel. Never mark a `-next` release as latest, and keep prereleases marked
   **Pre-release**.
 - The releases feed lists the ten newest releases. If ten stable releases follow the last
-  `-next` one, Trinity Next finds none and falls back to its notice until the next
+  `-next` one, Trinity Chat Next finds none and falls back to its notice until the next
   prerelease.
 - Windows is excluded until the installer is signed. To enable it then: add `'win32'` to
   `SELF_UPDATE_PLATFORMS` in `electron/src/auto-update.ts`, add
-  `electron/release/*.yml` to the Windows assets in `release.yml`, and give Trinity Next
+  `electron/release/*.yml` to the Windows assets in `release.yml`, and give Trinity Chat Next
   its own download folder on Windows too: `afterPack.cjs` skips `win32`, so both Windows
   apps still name `trinity-desktop-updater`.
 - Homebrew casks do not set `auto_updates`: a cask install is left to `brew upgrade`. It is
@@ -923,10 +923,10 @@ lists which install does what. There is no separate feed to maintain:
   installs on quit regardless, because Squirrel holds it. An AppImage downloaded that way
   installs only through **Restart to Update**, also after the setting is switched back on;
   the next download installs on quit again.
-- Trinity and Trinity Next keep their downloads apart: `trinity-desktop-updater` and
+- Trinity Chat and Trinity Chat Next keep their downloads apart: `trinity-desktop-updater` and
   `trinity-next-updater` under the user's cache folder. electron-builder names the folder
   after the package, which both apps share, and overwrites any `updaterCacheDirName` in
-  the `publish` block, so `electron/afterPack.cjs` rewrites it in Trinity Next's
+  the `publish` block, so `electron/afterPack.cjs` rewrites it in Trinity Chat Next's
   `app-update.yml` (macOS and Linux). In a shared folder each app would delete the other's
   downloaded update, and an AppImage installing a deleted download removes itself. The app
   also refuses to install an AppImage whose downloaded file is gone.
