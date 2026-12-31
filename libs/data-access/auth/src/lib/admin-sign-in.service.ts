@@ -1,20 +1,19 @@
 import { Injectable, inject } from '@angular/core';
 import type { ValidatedAuthMetadata } from 'matrix-js-sdk';
-import { Observable, defer, map, switchMap, take } from 'rxjs';
+import { Observable, catchError, defer, map, of, switchMap, take } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { SessionStorageService } from '@trinity/platform-native';
 import {
-  type AdminGrant,
-  accountUnavailableError,
-  type OidcSessionBinding,
-} from '@trinity/util/matrix';
+  SessionStorageService,
+  sameHomeserver,
+} from '@trinity/platform-native';
+import { type AdminGrant, accountUnavailableError } from '@trinity/util/matrix';
 import { isMasTokenEndpoint } from './account-server-api-lookup';
 import { AuthService } from './auth.service';
+import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
 import {
   OidcClientService,
   type OidcGrantContext,
 } from './oidc-client.service';
-import { matchesPinnedProvider } from './pinned-provider';
 import { providerOutside, type OutsideProvider } from './provider-outside';
 import { SignInRedirectService } from './sign-in-redirect.service';
 
@@ -38,6 +37,7 @@ export interface AdminSignInPage {
 @Injectable({ providedIn: 'root' })
 export class AdminSignInService {
   private readonly auth = inject(AuthService);
+  private readonly discovery = inject(AUTHENTICATION_HOMESERVER_DISCOVERY);
   private readonly matrix = inject(MatrixClientService);
   private readonly oidc = inject(OidcClientService);
   private readonly redirect = inject(SignInRedirectService);
@@ -52,16 +52,13 @@ export class AdminSignInService {
           this.matrix.clientFor(accountId)?.baseUrl ?? record?.baseUrl;
         if (!baseUrl) throw accountUnavailableError();
         return this.auth.getDelegatedAuthConfig(baseUrl).pipe(
-          map((metadata) => {
+          switchMap((metadata) => {
             if (!metadata || !isMasTokenEndpoint(metadata.token_endpoint)) {
               throw new Error("The server's sign-in grants no admin rights.");
             }
-            return {
-              accountId,
-              baseUrl,
-              metadata,
-              outside: outsideProvider(accountId, metadata, record?.oidc),
-            };
+            return this.outsideProvider(accountId, baseUrl, metadata).pipe(
+              map((outside) => ({ accountId, baseUrl, metadata, outside })),
+            );
           }),
         );
       }),
@@ -87,15 +84,27 @@ export class AdminSignInService {
   ): Observable<AdminGrant> {
     return this.oidc.completeAdminGrant(code, context, accountId);
   }
-}
 
-/** Null too for the provider the account signed in with, wherever it is. */
-function outsideProvider(
-  accountId: string,
-  metadata: ValidatedAuthMetadata,
-  binding: OidcSessionBinding | undefined,
-): OutsideProvider | null {
-  if (binding && matchesPinnedProvider(metadata, binding)) return null;
-  const serverName = accountId.slice(accountId.indexOf(':') + 1);
-  return providerOutside(metadata, serverName);
+  /**
+   * Also for the provider the account signed in with: a homeserver could name another server's
+   * provider, and would then be given admin rights there. It also chose the account's server name,
+   * so that counts only when the name itself leads to this homeserver.
+   */
+  private outsideProvider(
+    accountId: string,
+    baseUrl: string,
+    metadata: ValidatedAuthMetadata,
+  ): Observable<OutsideProvider | null> {
+    const outsideHost = providerOutside(metadata, new URL(baseUrl).host);
+    if (!outsideHost) return of(null);
+    const serverName = accountId.slice(accountId.indexOf(':') + 1);
+    const outsideName = providerOutside(metadata, serverName);
+    if (outsideName) return of(outsideName);
+    return this.discovery.lookUp(accountId).pipe(
+      map((named) =>
+        sameHomeserver(named.baseUrl, baseUrl) ? null : outsideHost,
+      ),
+      catchError(() => of(outsideHost)),
+    );
+  }
 }

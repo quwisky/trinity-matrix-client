@@ -19,7 +19,7 @@ import { AdminListRequests } from '../shared/admin-list-requests';
 import { PagedList } from '../shared/paged-list';
 
 export interface ListedCode extends SignUpCode {
-  readonly state: 'usable' | 'used-up' | 'expired';
+  readonly state: 'usable' | 'used-up' | 'expired' | 'revoked';
 }
 
 /** The acting account's sign-up codes, and what signing up on its server asks for. */
@@ -32,20 +32,12 @@ export class SignUpCodesStore {
     'serverAdmin.codes.loadFailed',
   );
 
-  /** A sign-in service keeps codes of its own, which can't be managed yet. */
-  readonly management = computed(() => {
-    const { accounts, by } = this.offer() ?? { accounts: 'checking' };
-    return accounts === 'available' && by === 'sign-in-service'
-      ? 'unreachable'
-      : accounts;
-  });
-
   /** Null also while codes can't be managed, so that nothing is asked for. */
   private readonly accountId = computed(() =>
-    this.management() === 'available' ? this.requests.adminId() : null,
+    this.offer()?.accounts === 'available' ? this.requests.adminId() : null,
   );
 
-  /** Usable codes first, otherwise in the server's order. */
+  /** In the server's order. */
   readonly list = new PagedList<ListedCode>(
     () =>
       this.accountId() === null
@@ -53,13 +45,15 @@ export class SignUpCodesStore {
         : this.requests.load((accountId) =>
             this.codes.codes(accountId).pipe(
               map((codes) => ({
-                items: usableFirst(codes.map(withState)),
+                items: codes.map(withState),
                 next: null,
               })),
             ),
           ),
-    ({ code }) => code,
+    ({ id }) => id,
   );
+  /** Usable codes first, otherwise in the server's order. */
+  readonly ordered = computed(() => usableFirst(this.list.items()));
   readonly failure = computed(() =>
     this.requests.failureText(this.list.error()),
   );
@@ -85,6 +79,10 @@ export class SignUpCodesStore {
     this.list.reload({ keepItems: true });
   }
 
+  markRevoked(id: string): void {
+    this.list.update(id, { revoked: true, state: 'revoked' });
+  }
+
   private modeOf(accountId: string): Observable<SignUpMode | null> {
     return this.codes.signUpMode(accountId).pipe(
       startWith(null),
@@ -96,6 +94,7 @@ export class SignUpCodesStore {
 /** Sign-ups still under way don't count, as they may be given up. */
 export function withState(code: SignUpCode): ListedCode {
   const { accountsAllowed, accountsCreated, endsAt } = code;
+  if (code.revoked) return { ...code, state: 'revoked' };
   if (accountsAllowed !== null && accountsCreated >= accountsAllowed) {
     return { ...code, state: 'used-up' };
   }

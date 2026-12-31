@@ -19,6 +19,7 @@ import {
   seedPerson,
   serverAccount,
   signInWithServerAdminOn,
+  toasts,
   whoAmI,
   type Person,
 } from '../../support/server-admin.mts';
@@ -152,7 +153,9 @@ test.describe('Users', () => {
     await page.getByTestId('server-admin-user-reset').click();
     await page.getByTestId('server-admin-new-password').fill(newPassword);
     await page.getByTestId('server-admin-reset-submit').click();
-    await expect(page.getByText('The password was reset.')).toBeVisible();
+    await expect(
+      toasts(page).getByText('The password was reset.'),
+    ).toBeVisible();
     await expect(page.getByTestId('server-admin-user-no-devices')).toHaveText(
       'No devices',
     );
@@ -201,7 +204,7 @@ test.describe('Users', () => {
     await userIdField.fill(other.api.userId);
     await confirm(page);
     await expect(
-      page.getByText("That didn't match. Nothing was changed."),
+      toasts(page).getByText("That didn't match. Nothing was changed."),
     ).toBeVisible();
     for (const { api } of [person, other]) {
       expect(await serverAccount(request, adminApi, api.userId)).toMatchObject({

@@ -22,7 +22,7 @@ import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { codeUsage, endedStateText } from './sign-up-code-text';
 import type { ListedCode } from './sign-up-codes-store';
 
-/** Shows one code to pass on, and closes with 'delete' when it should go. */
+/** Shows one code to pass on, and closes with 'retire' when it should no longer work. */
 @Component({
   selector: 'trn-server-admin-sign-up-code-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -39,7 +39,7 @@ import type { ListedCode } from './sign-up-codes-store';
   ],
 })
 export class SignUpCodeDialogComponent {
-  private readonly dialogRef = inject<TrnDialogRef<'delete'>>(TrnDialogRef);
+  private readonly dialogRef = inject<TrnDialogRef<'retire'>>(TrnDialogRef);
   private readonly toast = inject(TrnToastService);
   private readonly format = inject(DateTimeFormatService);
   private readonly translate = serverAdminTranslator();
@@ -57,6 +57,8 @@ export class SignUpCodeDialogComponent {
   readonly code = input.required<ListedCode>();
   /** The name of the server that accepts it. */
   readonly server = input.required<string | null>();
+  /** Whether the server can only revoke codes, not delete them. */
+  readonly revokes = input(false);
 
   protected copy(): void {
     const text = this.translate();
@@ -70,7 +72,7 @@ export class SignUpCodeDialogComponent {
     );
   }
 
-  protected delete(): void {
-    this.dialogRef.close('delete');
+  protected retire(): void {
+    this.dialogRef.close('retire');
   }
 }

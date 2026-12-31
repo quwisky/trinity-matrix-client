@@ -365,7 +365,7 @@ describe('MAS sign-in journeys', () => {
     ).toBe(true);
   });
 
-  it('runs QR sign-in, the admin sign-in and accounts as further invocations, with their own diagnostics', () => {
+  it('runs QR sign-in, the admin sign-in, accounts and codes as further invocations, with their own diagnostics', () => {
     expectSeparateInvocation(job, 'qr', 'browser-mas-qr', {
       TRINITY_E2E_MAS: '1',
       TRINITY_E2E_SPEC: 'accounts/qr-sign-in.spec.mts',
@@ -378,6 +378,10 @@ describe('MAS sign-in journeys', () => {
       TRINITY_E2E_MAS: '1',
       TRINITY_E2E_SPEC:
         'server-administration/server-admin-mas-accounts.spec.mts',
+    });
+    expectSeparateInvocation(job, 'codes', 'browser-mas-codes', {
+      TRINITY_E2E_MAS: '1',
+      TRINITY_E2E_SPEC: 'server-administration/server-admin-mas-codes.spec.mts',
     });
   });
 
@@ -577,10 +581,13 @@ describe('MAS sign-in journeys', () => {
       'libs/feature/server-admin/src/lib/sign-in/admin-sign-in.component.ts',
       'e2e/browser/journeys/server-administration/server-admin-mas.spec.mts',
       'e2e/browser/journeys/server-administration/server-admin-mas-accounts.spec.mts',
+      'e2e/browser/journeys/server-administration/server-admin-mas-codes.spec.mts',
       'e2e/browser/journeys/server-administration/server-admin-oauth.spec.mts',
       'e2e/browser/support/server-admin.mts',
       'e2e/browser/support/mas-admin.mts',
       'libs/feature/settings/src/lib/server/homeserver-block.component.ts',
+      'apps/trinity/src/assets/i18n/auth/en.json',
+      'apps/trinity/src/assets/i18n/serverAdmin/en.json',
     ])(
       'runs only the browser journeys when a pull request changes %s',
       (path) => {

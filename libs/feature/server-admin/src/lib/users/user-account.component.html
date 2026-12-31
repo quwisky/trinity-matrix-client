@@ -18,7 +18,6 @@
         } @else if (management() === 'unreachable') {
           <trn-server-admin-unmanaged-note
             class="mb-2"
-            [canRetry]="true"
             [busy]="busy() || isAskingAgain()"
             [asking]="isAskingAgain()"
             (retry)="tryAgain.emit()"

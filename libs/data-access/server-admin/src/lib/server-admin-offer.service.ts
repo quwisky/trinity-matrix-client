@@ -21,6 +21,7 @@ import {
 } from './mas-admin-requests.service';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminSessionsService } from './server-admin-sessions.service';
+import type { SignUpMode } from './sign-up-codes.model';
 import { splitUserId } from './user-id';
 
 export interface ServerAdminOffer {
@@ -36,6 +37,10 @@ export interface ServerAdminOffer {
 interface SiteConfig {
   readonly server_name: string;
   readonly password_login_enabled: boolean;
+  readonly password_registration_enabled?: unknown;
+  /** From MAS 1.19 on; before that the next one says it. */
+  readonly password_registration_token_required?: unknown;
+  readonly registration_token_required?: unknown;
 }
 
 /** What the sign-in service answered to one admin access. */
@@ -68,6 +73,18 @@ export class ServerAdminOfferService {
     if (answer === null) return bySignInService('checking');
     if (answer === 'unreachable') return bySignInService('unreachable');
     return bySignInService('available', answer.password_login_enabled);
+  }
+
+  /** What signing up asks for, by the sign-in service's own word; null while unknown. Reads signals. */
+  signUpModeOf(accountId: string): SignUpMode | null {
+    const session = this.sessions.sessionOf(accountId);
+    const answer = session && this.askedWith(session).answer();
+    if (!answer || answer === 'unreachable') return null;
+    if (answer.password_registration_enabled === false) return 'no-passwords';
+    const asksForCode =
+      answer.password_registration_token_required ??
+      answer.registration_token_required;
+    return asksForCode === true ? 'code' : 'not-reported';
   }
 
   /** Asks an account's sign-in service what it offers, unless that is known. Cold; never fails. */

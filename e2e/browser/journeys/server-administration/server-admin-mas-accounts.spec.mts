@@ -23,6 +23,7 @@ import {
   seedServerAdminOn,
   signInAsServerAdmin,
   synapseSettled,
+  toasts,
 } from '../../support/server-admin.mts';
 
 // Accounts on a server that signs in through MAS, which keeps them and tells Synapse of each
@@ -49,8 +50,6 @@ const newAccount = (page: Page) => page.getByTestId('server-admin-users-new');
 const unmanaged = (page: Page) => page.getByTestId('server-admin-unmanaged');
 const userRow = (page: Page, account: MasAccount) =>
   page.getByTestId('server-admin-user').filter({ hasText: idOf(account) });
-/** Not on the whole page: a hidden element repeats the message for screen readers. */
-const toasts = (page: Page) => page.getByLabel('Notifications alt+T');
 const confirm = (page: Page) => page.getByTestId('alert-confirm').click();
 
 /** Signs a new admin in to Trinity and to the area, which opens at Users. */

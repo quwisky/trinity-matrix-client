@@ -146,6 +146,19 @@ describe('MasUsers', () => {
       expect(get).toHaveBeenCalledTimes(2);
     });
 
+    it('stops at a page that was read before', async () => {
+      const pages = ['1', '2', '1'].map((place) => ({
+        data: [],
+        links: { next: `/users?page[after]=${place}` },
+      }));
+      const { users, get } = setup(...pages);
+
+      await expect(firstValueFrom(users.admins(ME))).rejects.toEqual(
+        UNSUPPORTED,
+      );
+      expect(get).toHaveBeenCalledTimes(3);
+    });
+
     it('answers with nobody for an empty list', async () => {
       const { users } = setup({ data: [] });
 

@@ -1,4 +1,4 @@
-import { EMPTY, Observable, expand, map, mergeMap, toArray } from 'rxjs';
+import { EMPTY, Observable, defer, expand, map, mergeMap, toArray } from 'rxjs';
 import type { MasAdminRequests } from './mas-admin-requests.service';
 import { ServerAdminError } from './server-admin-error';
 
@@ -14,11 +14,20 @@ interface ResourcePage {
   readonly next: string | null;
 }
 
+/** An answer of the sign-in service that is not as documented. */
+export class UnreadableAnswerError extends Error {
+  constructor() {
+    super("The sign-in service's answer could not be read.");
+    this.name = 'UnreadableAnswerError';
+  }
+}
+
 const PAGE_AFTER = 'page[after]';
 
 /**
- * Reads every page of a list. Fails when any page does. The number of pages is up to the service,
- * so callers limit the time. Cold.
+ * Reads every page of a list. Fails when any page does: with `unsupported` when there is no list
+ * at all, and with an {@link UnreadableAnswerError} when its pages don't fit together. The number
+ * of pages is up to the service, so callers limit the time. Cold.
  */
 export function allResources(
   requests: MasAdminRequests,
@@ -26,7 +35,10 @@ export function allResources(
   path: string,
   filter: Readonly<Record<string, boolean | string>> = {},
 ): Observable<readonly unknown[]> {
-  const page = (after: string | null): Observable<ResourcePage> =>
+  const page = (
+    after: string | null,
+    seen: ReadonlySet<string>,
+  ): Observable<ResourcePage> =>
     requests
       .get<RawAnswer | null>(accountId, path, {
         ...filter,
@@ -35,23 +47,27 @@ export function allResources(
       })
       .pipe(
         map((answer) => {
-          if (!Array.isArray(answer?.data)) throw unsupported();
+          if (!Array.isArray(answer?.data)) {
+            throw after === null ? unsupported() : new UnreadableAnswerError();
+          }
           const next = nextPlace(answer.links?.next);
           // Following it would never end.
-          if (next !== null && next === after) throw unsupported();
+          if (next !== null && seen.has(next)) {
+            throw new UnreadableAnswerError();
+          }
           return { resources: answer.data, next };
         }),
       );
-  return page(null).pipe(
-    expand(({ next }) => (next === null ? EMPTY : page(next))),
-    mergeMap(({ resources }) => resources),
-    toArray(),
-  );
-}
-
-export function hasHappened(time: unknown): boolean {
-  if (time != null && typeof time !== 'string') throw unsupported();
-  return time != null;
+  return defer(() => {
+    const seen = new Set<string>();
+    return page(null, seen).pipe(
+      expand(({ next }) =>
+        next === null ? EMPTY : page(next, seen.add(next)),
+      ),
+      mergeMap(({ resources }) => resources),
+      toArray(),
+    );
+  });
 }
 
 export function unsupported(): ServerAdminError {
@@ -62,6 +78,6 @@ export function unsupported(): ServerAdminError {
 function nextPlace(next: unknown): string | null {
   if (next == null) return null;
   const place = new URLSearchParams(String(next).split('?')[1]).get(PAGE_AFTER);
-  if (!place) throw unsupported();
+  if (!place) throw new UnreadableAnswerError();
   return place;
 }

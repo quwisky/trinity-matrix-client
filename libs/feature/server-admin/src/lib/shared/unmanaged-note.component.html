@@ -9,18 +9,16 @@
   <p class="m-0 text-[color:var(--trinity-text-muted)]">
     {{ asking() ? t('user.busy') : t('unmanaged.message') }}
   </p>
-  @if (canRetry()) {
-    <button
-      trnBtn
-      presentation="ghost"
-      size="sm"
-      shape="inline"
-      [trnActionAllowed]="!busy()"
-      [trnActionDisabledReason]="t('user.busy')"
-      data-testid="server-admin-unmanaged-retry"
-      (click)="retry.emit()"
-    >
-      {{ t('unmanaged.tryAgain') }}
-    </button>
-  }
+  <button
+    trnBtn
+    presentation="ghost"
+    size="sm"
+    shape="inline"
+    [trnActionAllowed]="!busy()"
+    [trnActionDisabledReason]="t('user.busy')"
+    data-testid="server-admin-unmanaged-retry"
+    (click)="retry.emit()"
+  >
+    {{ t('unmanaged.tryAgain') }}
+  </button>
 </div>

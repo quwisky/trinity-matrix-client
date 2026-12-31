@@ -2,8 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of, throwError } from 'rxjs';
 import { MasAdminRequests } from './mas-admin-requests.service';
 import {
+  UnreadableAnswerError,
   allResources,
-  hasHappened,
   unsupported,
   type RawAnswer,
 } from './mas-resources';
@@ -56,6 +56,11 @@ export class MasUsers {
       'filter[admin]': true,
     }).pipe(
       map((users) => new Set(users.map((user) => toUser(user).username))),
+      catchError((error: unknown) =>
+        throwError(() =>
+          error instanceof UnreadableAnswerError ? unsupported() : error,
+        ),
+      ),
     );
   }
 }
@@ -80,4 +85,9 @@ function toUser(resource: unknown): NamedMasUser {
       deactivated: hasHappened(deactivated_at),
     },
   };
+}
+
+function hasHappened(time: unknown): boolean {
+  if (time != null && typeof time !== 'string') throw unsupported();
+  return time != null;
 }

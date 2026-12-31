@@ -108,6 +108,11 @@
       "title": "Delete this sign-up code?",
       "message": "Nobody can sign up with it any more. Accounts already created with it stay.",
       "confirm": "Delete"
+    },
+    "revokeCode": {
+      "title": "Revoke this sign-up code?",
+      "message": "Nobody can sign up with it any more. Accounts already created with it stay, and so does its entry in the list.",
+      "confirm": "Revoke"
     }
   },
   "warning": {
@@ -383,6 +388,8 @@
     "loadFailed": "Couldn't load the sign-up codes.",
     "lead": "Anyone who has a code can create an account on {server} with it.",
     "off": "Sign-up is turned off on this server, so nobody can use a code. You can still create accounts yourself under Users.",
+    "no-passwords": "Nobody can sign up with a password on this server. Codes only matter if it asks for one when people sign up another way.",
+    "not-reported": "Your server doesn't report that people need a code to sign up. If it asks for one, they can use a code from here.",
     "open": "Anyone can sign up on this server without a code, so codes make no difference here.",
     "unused": "Not used yet, for {allowed, plural, one {# account} other {# accounts}}",
     "used": "{created, number} of {allowed, plural, one {# account} other {# accounts}} created",
@@ -392,6 +399,7 @@
     "noEnd": "no end",
     "usedUp": "Used up",
     "expired": "Expired",
+    "revoked": "Revoked",
     "new": {
       "button": "New code",
       "title": "New sign-up code",
@@ -414,12 +422,16 @@
       "copied": "Code copied",
       "copyFailed": "Couldn't copy the code.",
       "delete": "Delete code",
+      "revoke": "Revoke code",
       "close": "Close"
     },
     "createdElsewhere": "A sign-up code was created on {server}. Open Sign-up codes again to see it.",
     "deleted": "The code was deleted.",
     "deleteFailed": "Couldn't delete the code.",
     "deleteRefused": "Your server doesn't allow deleting this code. It may be set in the server's configuration file.",
-    "deleteUncertain": "It isn't certain whether the code was deleted, because your server didn't answer clearly."
+    "deleteUncertain": "It isn't certain whether the code was deleted, because your server didn't answer clearly.",
+    "wasRevoked": "The code was revoked.",
+    "revokeFailed": "Couldn't revoke the code.",
+    "revokeUncertain": "It isn't certain whether the code was revoked, because your server didn't answer clearly."
   }
 }

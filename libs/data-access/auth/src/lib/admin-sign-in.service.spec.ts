@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // In-memory @capacitor/preferences (hoisted so the vi.mock factory can see it).
@@ -42,7 +42,10 @@ import {
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
 import { AdminSignInService } from './admin-sign-in.service';
 import { AUTH_METADATA } from './auth-metadata.fixture';
-import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
+import {
+  AUTHENTICATION_HOMESERVER_DISCOVERY,
+  type AuthenticationHomeserverDiscovery,
+} from './homeserver-discovery.port';
 import { NEW_DEVICE_SIGN_IN } from './new-device-sign-in.port';
 import type { OidcGrantContext } from './oidc-client.service';
 import { OidcStateStore } from './oidc-state.store';
@@ -93,6 +96,8 @@ describe('AdminSignInService', () => {
   const open = vi.fn((_request: { url: string }) =>
     of({ kind: 'completed' as const }),
   );
+  /** What the well-known of a server name says. */
+  const lookUp = vi.fn<AuthenticationHomeserverDiscovery['lookUp']>();
   /** Every POST, as its address and form. */
   let posts: { url: string; form: URLSearchParams }[];
   let service: AdminSignInService;
@@ -101,6 +106,7 @@ describe('AdminSignInService', () => {
     prefs.clear();
     posts = [];
     open.mockClear();
+    lookUp.mockReset();
     getAuthMetadata.mockReset().mockResolvedValue(AUTH_METADATA);
     whoami.mockReset().mockResolvedValue({ user_id: ALICE });
     redeem.mockReset().mockResolvedValue(jsonResponse(TOKEN));
@@ -138,7 +144,7 @@ describe('AdminSignInService', () => {
         }),
         {
           provide: AUTHENTICATION_HOMESERVER_DISCOVERY,
-          useValue: { discover: vi.fn(), lookUp: vi.fn() },
+          useValue: { discover: vi.fn(), lookUp },
         },
         { provide: NEW_DEVICE_SIGN_IN, useValue: { confirm: vi.fn() } },
       ],
@@ -166,12 +172,12 @@ describe('AdminSignInService', () => {
   describe('find', () => {
     const find = () => firstValueFrom(service.find(ALICE));
 
-    it('opens the provider the account signed in with directly, even on another site', async () => {
+    it('has another site confirmed even when the account signed in with it', async () => {
       expect(await find()).toEqual({
         accountId: ALICE,
         baseUrl: HOMESERVER,
         metadata: AUTH_METADATA,
-        outside: null,
+        outside: { provider: 'op.example', homeserver: 'one.example' },
       });
     });
 
@@ -191,12 +197,52 @@ describe('AdminSignInService', () => {
       });
     });
 
-    it("needs no confirmation for a provider on the server's own site", async () => {
-      storeAccount({});
+    describe("for a provider on the site of the account's server name", () => {
+      const findFor = (accountId: string, baseUrl: string) => {
+        vi.mocked(
+          TestBed.inject(MatrixClientService).clientFor,
+        ).mockReturnValue({ baseUrl } as never);
+        return firstValueFrom(service.find(accountId));
+      };
 
-      const page = await firstValueFrom(service.find('@bob:op.example'));
+      it('needs no confirmation when the homeserver is there itself', async () => {
+        const page = await findFor('@bob:op.example', 'https://op.example');
 
-      expect(page.outside).toBeNull();
+        expect(page.outside).toBeNull();
+        expect(lookUp).not.toHaveBeenCalled();
+      });
+
+      it('needs no confirmation when that name leads to the homeserver', async () => {
+        lookUp.mockReturnValue(
+          of({ domain: 'op.example', baseUrl: 'https://matrix.op.example' }),
+        );
+
+        const page = await findFor(
+          '@bob:op.example',
+          'https://matrix.op.example/',
+        );
+
+        expect(page.outside).toBeNull();
+        expect(lookUp).toHaveBeenCalledWith('@bob:op.example');
+      });
+
+      // The homeserver chose the ID, and may have taken a name that covers many sites.
+      it.each([
+        [
+          'leads elsewhere',
+          of({ domain: 'example', baseUrl: 'https://example' }),
+        ],
+        ['leads nowhere', throwError(() => new Error('no well-known'))],
+      ])('has it confirmed when that name %s', async (_case, answer) => {
+        lookUp.mockReturnValue(answer);
+
+        const page = await findFor('@admin:example', 'https://evil.example');
+
+        expect(page.outside).toEqual({
+          provider: 'op.example',
+          homeserver: 'evil.example',
+        });
+      });
     });
 
     it('takes the server from the saved account while it has no client', async () => {

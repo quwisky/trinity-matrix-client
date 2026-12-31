@@ -31,7 +31,9 @@ const user: AdminUser = {
   manageable: 'yes',
 };
 const code: ListedCode = {
+  id: 'abc',
   code: 'abc',
+  revoked: false,
   accountsAllowed: 1,
   accountsCreated: 0,
   endsAt: null,

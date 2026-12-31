@@ -108,6 +108,11 @@
       "title": "Törlöd ezt a regisztrációs kódot?",
       "message": "Többé senki sem regisztrálhat vele. A vele már létrehozott fiókok megmaradnak.",
       "confirm": "Törlés"
+    },
+    "revokeCode": {
+      "title": "Visszavonod ezt a regisztrációs kódot?",
+      "message": "Többé senki sem regisztrálhat vele. A vele már létrehozott fiókok megmaradnak, és a kód is a listában marad.",
+      "confirm": "Visszavonás"
     }
   },
   "warning": {
@@ -383,6 +388,8 @@
     "loadFailed": "Nem sikerült betölteni a regisztrációs kódokat.",
     "lead": "Akinek van kódja, fiókot hozhat létre vele ezen a kiszolgálón: {server}.",
     "off": "A regisztráció ki van kapcsolva ezen a kiszolgálón, ezért senki sem használhat kódot. Te a Felhasználók között továbbra is létrehozhatsz fiókokat.",
+    "no-passwords": "Ezen a kiszolgálón senki sem regisztrálhat jelszóval. A kódoknak csak akkor van szerepük, ha a kiszolgáló más regisztrációs módnál kér kódot.",
+    "not-reported": "A kiszolgálód nem jelzi, hogy a regisztrációhoz kód kellene. Ha mégis kér egyet, egy itteni kód használható hozzá.",
     "open": "Ezen a kiszolgálón kód nélkül is bárki regisztrálhat, ezért a kódoknak itt nincs jelentőségük.",
     "unused": "Még nem használták, {allowed, plural, one {# fiókhoz} other {# fiókhoz}}",
     "used": "{allowed, plural, one {# fiókból} other {# fiókból}} {created, number} létrehozva",
@@ -392,6 +399,7 @@
     "noEnd": "nem jár le",
     "usedUp": "Elhasználva",
     "expired": "Lejárt",
+    "revoked": "Visszavonva",
     "new": {
       "button": "Új kód",
       "title": "Új regisztrációs kód",
@@ -414,12 +422,16 @@
       "copied": "Kód másolva",
       "copyFailed": "Nem sikerült másolni a kódot.",
       "delete": "Kód törlése",
+      "revoke": "Kód visszavonása",
       "close": "Bezárás"
     },
     "createdElsewhere": "Létrejött egy regisztrációs kód ezen a kiszolgálón: {server}. Nyisd meg újra a Regisztrációs kódokat, hogy lásd.",
     "deleted": "A kód törölve.",
     "deleteFailed": "Nem sikerült törölni a kódot.",
     "deleteRefused": "A kiszolgálód nem engedi törölni ezt a kódot. Lehet, hogy a kiszolgáló konfigurációs fájljában van beállítva.",
-    "deleteUncertain": "Nem biztos, hogy a kód törlése megtörtént, mert a kiszolgálód nem adott egyértelmű választ."
+    "deleteUncertain": "Nem biztos, hogy a kód törlése megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
+    "wasRevoked": "A kód visszavonva.",
+    "revokeFailed": "Nem sikerült visszavonni a kódot.",
+    "revokeUncertain": "Nem biztos, hogy a kód visszavonása megtörtént, mert a kiszolgálód nem adott egyértelmű választ."
   }
 }

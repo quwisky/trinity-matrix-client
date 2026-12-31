@@ -841,7 +841,8 @@ more, for example after someone made you an admin.
 
 The admin area always shows which server and account it works with. If you are an admin with
 several accounts, choose the account there to change to another; your rooms stay on the account
-you were using.
+you were using. An account on a server that uses MAS is in that list only while it has admin access;
+start its sign-in from **Settings › Server**.
 
 On a server that uses MAS, the admin area first explains the separate sign-in. Choose **Sign in as
 admin** there. Your server's sign-in page opens and shows what Trinity asks for. Choose **Continue**,
@@ -849,22 +850,26 @@ and you come back to the admin area. If you aren't an admin, the sign-in page sa
 return to Trinity. Sign in as the same person as in Trinity. If you sign in as somebody else, Trinity
 names both accounts and doesn't give you access.
 
+If the sign-in page is on another site than your server, Trinity names both and asks you first, every
+time. Continue only if you know that your server uses that site. A dishonest server could send you to
+the sign-in page of another server that you manage, and would then get your admin rights there.
+
 This admin access is separate from your chats and adds no device to your account. Trinity never saves
-it, so it ends when you close or reload Trinity. Your server's account page may still list it among
+it, so it ends when you close or reload Trinity. In a browser, signing in as admin with another
+account, or adding an account through a sign-in page, reloads Trinity and ends it too. Your server's account page may still list it among
 your sessions then, but nobody can use it any more. To end it sooner, choose **End admin access**,
 the last row in the list of sections. That also removes it from your server's account page. It also
 ends when you sign out of the account or turn off **Server administration**. Your chats go on as
 before. If your server ends the access, the admin area says "Your admin access has ended", and you
 can choose **Sign in as admin** again.
 
-On these servers, MAS keeps the accounts, so Trinity can only manage them through MAS's own admin
-interface. That is off unless whoever runs the server turned it on. While Trinity can't reach it, a
-person's page says "Accounts and sign-up codes can't be managed here", and locking, **Reset
-password**, **Deactivate account**, **Reactivate account** and **New account** are missing. Choose
-**Try again** once the interface is on. The rest of what is described below works without it, such as
-reports, suspending someone, their devices and rooms. Devices you sign out then may come back,
-though, and Trinity says so. **Sign-up codes** can't be managed in Trinity on these servers yet, even
-with the interface on.
+On these servers, MAS keeps the accounts and sign-up codes, so Trinity can only manage them through
+MAS's own admin interface. That is off unless whoever runs the server turned it on. While Trinity
+can't reach it, a person's page and **Sign-up codes** say "Accounts and sign-up codes can't be
+managed here", and locking, **Reset password**, **Deactivate account**, **Reactivate account**,
+**New account** and **New code** are missing. Choose **Try again** once the interface is on. The rest
+of what is described below works without it, such as reports, suspending someone, their devices and
+rooms. Devices you sign out then may come back, though, and Trinity says so.
 
 With the interface on, accounts work as described below, with these differences:
 
@@ -1030,13 +1035,19 @@ Choose a code in the list to open it:
 - **Delete code** stops it from working, after asking you. Accounts that were already created with it
   stay. A code that is set in the server's configuration file can only be removed there. Trinity then
   says that your server doesn't allow deleting it.
+- **Revoke code** is there instead of **Delete code** on a server that uses MAS, because MAS can't
+  delete codes. It stops the code from working too, after asking you. The code stays in the list,
+  marked **Revoked**, and Trinity can't make it work again.
 
-Codes that no longer work are marked **Used up** or **Expired**. Some servers remove them from the
+Codes that no longer work are marked **Used up**, **Expired** or **Revoked**. Some servers remove them from the
 list instead. A Tuwunel server doesn't count how often the code from its configuration file was used,
 so that one always says "Not used yet".
 
 Codes do nothing while sign-up is turned off on your server, or while anyone can sign up without one.
-Trinity says so above the list. You can still create accounts yourself under **Users**.
+Trinity says so above the list. On a server that uses MAS, Trinity can't always tell, because MAS
+doesn't report every setting that asks for a code, such as the one for people who sign up through
+another service. The note above the list then says only what is known. A code works whenever your
+server asks for one. You can still create accounts yourself under **Users**.
 
 ## Get help {#get-help}
 

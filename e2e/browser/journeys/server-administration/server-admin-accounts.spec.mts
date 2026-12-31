@@ -22,6 +22,7 @@ import {
   seedPerson,
   serverAccount,
   signInWithServerAdminOn,
+  toasts,
 } from '../../support/server-admin.mts';
 import { urlSegment } from '../../support/space-journey.mts';
 
@@ -129,7 +130,9 @@ test.describe('New accounts', () => {
     );
     await page.getByTestId('server-admin-new-password').fill(newPassword);
     await page.getByTestId('server-admin-reset-submit').click();
-    await expect(page.getByText('The account was reactivated.')).toBeVisible();
+    await expect(
+      toasts(page).getByText('The account was reactivated.'),
+    ).toBeVisible();
     await expect(badges(page)).toHaveText('Locked');
     await expect(lockedSwitch(page)).toBeChecked();
     expect(await serverAccount(request, adminApi, userId)).toMatchObject({
