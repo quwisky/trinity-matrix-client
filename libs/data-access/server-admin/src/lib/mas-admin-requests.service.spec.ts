@@ -77,16 +77,6 @@ describe('MasAdminRequests', () => {
     expect((url as URL).searchParams.get('page[first]')).toBe('100');
   });
 
-  it('reads how the service describes its interface', async () => {
-    const description = { paths: { '/api/admin/v1/users': {} } };
-    const { network, requests } = setup(() => Response.json(description));
-
-    expect(await firstValueFrom(requests.apiDescription(ME))).toEqual(
-      description,
-    );
-    expect(network.asked).toEqual(['GET /auth/api/spec.json at-1']);
-  });
-
   it('sends a change with its body and the admin token', async () => {
     const { network, requests } = setup(() => Response.json({ data: {} }));
 

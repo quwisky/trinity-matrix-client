@@ -3,6 +3,7 @@ import {
   Observable,
   catchError,
   concatMap,
+  filter,
   from,
   map,
   mergeMap,
@@ -11,7 +12,6 @@ import {
   timeout,
 } from 'rxjs';
 import {
-  MAS_ADMIN_PREFIX,
   MasAdminRequests,
   reportMasFailure,
 } from './mas-admin-requests.service';
@@ -27,31 +27,22 @@ export type SessionsAnswer = 'ended' | 'failed' | 'unknown-account';
 
 interface SessionList {
   readonly path: string;
-  /** The filter for whose sessions they are. */
-  readonly of: string;
-  readonly endWith: string;
+  /** Names the user in the filter of the list, and with `_id` in each session. */
+  readonly whose: 'user' | 'actor_user';
+  readonly endWith: 'finish' | 'revoke';
 }
 
-const COMPAT_SESSIONS: SessionList = {
-  path: '/compat-sessions',
-  of: 'filter[user]',
+const BROWSER_SESSIONS: SessionList = {
+  path: '/user-sessions',
+  whose: 'user',
   endWith: 'finish',
 };
-/** Tokens that an admin made. The person they act as needn't be the one who owns them. */
-const PERSONAL_SESSIONS: SessionList = {
-  path: '/personal-sessions',
-  of: 'filter[actor_user]',
-  endWith: 'revoke',
-};
 const APP_SESSIONS: readonly SessionList[] = [
-  COMPAT_SESSIONS,
-  { ...COMPAT_SESSIONS, path: '/oauth2-sessions' },
-  PERSONAL_SESSIONS,
+  { path: '/compat-sessions', whose: 'user', endWith: 'finish' },
+  { path: '/oauth2-sessions', whose: 'user', endWith: 'finish' },
+  // Tokens that an admin made. The person they act as needn't be the one who owns them.
+  { path: '/personal-sessions', whose: 'actor_user', endWith: 'revoke' },
 ];
-const BROWSER_SESSIONS: SessionList = {
-  ...COMPAT_SESSIONS,
-  path: '/user-sessions',
-};
 /** What names the device in a scope, stable and unstable. */
 const DEVICE_SCOPES = [
   'urn:matrix:client:device:',
@@ -65,6 +56,9 @@ interface MasSession {
   /** Not checked yet. */
   readonly attributes: Readonly<Record<string, unknown>>;
 }
+
+/** `in-part`: it is on another device too, so it can't be ended. */
+type Chosen = 'yes' | 'no' | 'in-part';
 
 /**
  * Ends the sessions a user has at the sign-in service (MAS). The devices of active ones come back
@@ -89,20 +83,24 @@ export class MasUserSessions {
     );
   }
 
-  /** Only those of the apps on these devices; none that names no device, or another one. */
+  /**
+   * Only those of the apps on these devices; none that names no device. One that names another
+   * device too is left, which counts as failed.
+   */
   endDevices(
     accountId: string,
     userId: string,
     deviceIds: readonly string[],
   ): Observable<SessionsAnswer> {
-    const isChosen = (session: MasSession) => {
+    const howChosen = (session: MasSession): Chosen => {
       const named = devicesOf(session);
-      return named.length > 0 && named.every((id) => deviceIds.includes(id));
+      if (!named.some((id) => deviceIds.includes(id))) return 'no';
+      return named.every((id) => deviceIds.includes(id)) ? 'yes' : 'in-part';
     };
     return this.masUsers.find(accountId, userId).pipe(
       concatMap((user) =>
         user
-          ? this.end(accountId, user.id, APP_SESSIONS, isChosen).pipe(
+          ? this.end(accountId, user.id, APP_SESSIONS, howChosen).pipe(
               map(() => 'ended' as const),
             )
           : of('unknown-account' as const),
@@ -117,18 +115,32 @@ export class MasUserSessions {
     accountId: string,
     masId: string,
     lists: readonly SessionList[],
-    isChosen: (session: MasSession) => boolean = () => true,
+    howChosen: (session: MasSession) => Chosen = () => 'yes',
   ): Observable<void> {
     return from(lists).pipe(
       concatMap((list) =>
-        this.active(accountId, masId, list).pipe(
-          mergeMap((resources) => resources.map(toSession).filter(isChosen)),
+        allResources(this.requests, accountId, list.path, {
+          [`filter[${list.whose}]`]: masId,
+          'filter[status]': 'active',
+        }).pipe(
+          // All are checked before the first is ended.
+          mergeMap((resources) =>
+            resources
+              .map((resource) => toSession(resource, list, masId))
+              .map((session) => ({
+                id: session.id,
+                chosen: howChosen(session),
+              })),
+          ),
+          filter(({ chosen }) => chosen !== 'no'),
           mergeMap(
-            ({ id }) =>
-              this.finish(
-                accountId,
-                `${list.path}/${encodeURIComponent(id)}/${list.endWith}`,
-              ),
+            ({ id, chosen }) =>
+              chosen === 'in-part'
+                ? of({ error: unsupported() })
+                : this.finish(
+                    accountId,
+                    `${list.path}/${encodeURIComponent(id)}/${list.endWith}`,
+                  ),
             ENDED_AT_ONCE,
           ),
           catchError((error: unknown) => of({ error })),
@@ -141,31 +153,6 @@ export class MasUserSessions {
       map((failure) => {
         if (failure) throw failure.error;
       }),
-    );
-  }
-
-  private active(
-    accountId: string,
-    masId: string,
-    list: SessionList,
-  ): Observable<readonly unknown[]> {
-    const sessions$ = allResources(this.requests, accountId, list.path, {
-      [list.of]: masId,
-      'filter[status]': 'active',
-    });
-    if (list !== PERSONAL_SESSIONS) return sessions$;
-    // MAS has had them since 1.5. A browser can't tell an address that an older one doesn't know
-    // from a lost connection, so only the service's own description can say that there are none.
-    return sessions$.pipe(
-      catchError((error: unknown) =>
-        this.requests.apiDescription(accountId).pipe(
-          catchError(() => of(null)),
-          map((description) => {
-            if (isWithoutPersonalSessions(description)) return [];
-            throw error;
-          }),
-        ),
-      ),
     );
   }
 
@@ -186,13 +173,6 @@ function reportedAsFailed(error: unknown): Observable<'failed'> {
   return of('failed');
 }
 
-function isWithoutPersonalSessions(description: unknown): boolean {
-  const { paths } = (description ?? {}) as { readonly paths?: object | null };
-  const has = ({ path }: SessionList) =>
-    Object.hasOwn(paths ?? {}, `${MAS_ADMIN_PREFIX}${path}`);
-  return has(COMPAT_SESSIONS) && !has(PERSONAL_SESSIONS);
-}
-
 /**
  * The service answers 400 for a session that has ended before, 409 for such a personal one, and
  * 404 for one it forgot.
@@ -206,10 +186,17 @@ function isOver(error: unknown): boolean {
   );
 }
 
-function toSession(resource: unknown): MasSession {
+/** The service ignores a filter it doesn't know, and would then answer with everybody's sessions. */
+function toSession(
+  resource: unknown,
+  { whose }: SessionList,
+  masId: string,
+): MasSession {
   const { id, attributes } = (resource ?? {}) as Partial<MasSession>;
-  if (typeof id !== 'string') throw unsupported();
-  return { id, attributes: attributes ?? {} };
+  if (typeof id !== 'string' || attributes?.[`${whose}_id`] !== masId) {
+    throw unsupported();
+  }
+  return { id, attributes };
 }
 
 function devicesOf({

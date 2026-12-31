@@ -8,7 +8,7 @@ import { authorizedRequest, type AdminSession } from './admin-session-client';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminSessionsService } from './server-admin-sessions.service';
 
-export const MAS_ADMIN_PREFIX = '/api/admin/v1';
+const MAS_ADMIN_PREFIX = '/api/admin/v1';
 
 /**
  * Requests to the admin interface of the sign-in service (MAS) of an account's server. Paths are
@@ -21,7 +21,7 @@ export class MasAdminRequests {
   /** `path` is below `api/admin/v1`. Fails with `not-signed-in` without an admin access. */
   get<T>(accountId: string, path: string, query?: QueryDict): Observable<T> {
     return this.request(accountId, (session) =>
-      send<T>(session, Method.Get, `${MAS_ADMIN_PREFIX}${path}`, query),
+      send<T>(session, Method.Get, path, query),
     );
   }
 
@@ -31,20 +31,7 @@ export class MasAdminRequests {
     body?: object,
   ): Observable<T> {
     return this.request(accountId, (session) =>
-      send<T>(
-        session,
-        Method.Post,
-        `${MAS_ADMIN_PREFIX}${path}`,
-        undefined,
-        body,
-      ),
-    );
-  }
-
-  /** The OpenAPI document in which the service lists what its version can do. */
-  apiDescription(accountId: string): Observable<unknown> {
-    return this.request(accountId, (session) =>
-      send(session, Method.Get, '/api/spec.json'),
+      send<T>(session, Method.Post, path, undefined, body),
     );
   }
 
@@ -77,7 +64,7 @@ function send<T>(
       body,
       {
         baseUrl: session.signInServiceUrl,
-        prefix: '',
+        prefix: MAS_ADMIN_PREFIX,
         localTimeoutMs: timeLimitOf(method),
         // Parsed by the SDK, the empty answer to some changes would read as a failure.
         rawResponseBody: true,

@@ -1005,7 +1005,7 @@ describe('UserPage', () => {
 
   describe('devices that may come back', () => {
     const MAY_RETURN =
-      "The devices were signed out, but your server's sign-in service couldn't be told, so they may come back.";
+      "The devices were signed out, but your server's sign-in service may still have sessions for them, so they may come back.";
 
     it.each([
       ['one', () => devices()[0], 1],

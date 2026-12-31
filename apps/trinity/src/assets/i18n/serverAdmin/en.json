@@ -267,7 +267,7 @@
     "resetFailed": "Couldn't reset the password.",
     "resetUncertain": "It isn't certain whether the password was reset, because your server didn't answer clearly.",
     "devicesRemain": "The password was reset, but not all of their devices could be signed out for good.",
-    "devicesMayReturn": "The devices were signed out, but your server's sign-in service couldn't be told, so they may come back.",
+    "devicesMayReturn": "The devices were signed out, but your server's sign-in service may still have sessions for them, so they may come back.",
     "passwordRefused": "Your server refused that password. Try a longer one.",
     "passwordsOff": "This server doesn't let you set passwords here.",
     "deactivateAccount": "Deactivate account",
