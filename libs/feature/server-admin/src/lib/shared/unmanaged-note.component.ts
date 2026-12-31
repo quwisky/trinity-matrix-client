@@ -6,6 +6,7 @@ import {
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
+import { TrnInsetGroup } from '@trinity/components/overlay';
 
 /**
  * Says why accounts and sign-up codes can't be managed on this server. Put it in an element with
@@ -17,7 +18,12 @@ import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './unmanaged-note.component.html',
   host: { class: 'block' },
-  imports: [TranslocoDirective, TrnActionAvailability, TrnButton],
+  imports: [
+    TranslocoDirective,
+    TrnActionAvailability,
+    TrnButton,
+    TrnInsetGroup,
+  ],
 })
 export class UnmanagedNoteComponent {
   /** Whether Try again has to wait. */

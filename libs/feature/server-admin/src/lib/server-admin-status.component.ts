@@ -6,6 +6,7 @@ import {
   input,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
+import { TrnInsetGroup } from '@trinity/components/overlay';
 import { serverNameOfUserId } from '@trinity/data-access/room-administration';
 import {
   ServerAdminSessionsService,
@@ -22,7 +23,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './server-admin-status.component.html',
   host: { class: 'block', role: 'status' },
-  imports: [TranslocoDirective],
+  imports: [TranslocoDirective, TrnInsetGroup],
 })
 export class ServerAdminStatusComponent {
   private readonly sessions = inject(ServerAdminSessionsService);

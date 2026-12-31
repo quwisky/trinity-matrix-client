@@ -2,7 +2,8 @@
 @if (reason.kind !== 'possible') {
   <div
     *transloco="let t; prefix: 'serverAdmin.room.admins'"
-    class="mb-4 rounded-xl bg-[color:var(--trinity-neutral-fill-surface)] px-3 py-2 text-sm wrap-anywhere"
+    trnInsetGroup
+    class="mb-4 px-3 py-2 text-sm wrap-anywhere"
     data-testid="server-admin-handover-note"
   >
     <p class="m-0 font-semibold text-[color:var(--trinity-text-bright)]">

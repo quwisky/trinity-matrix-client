@@ -2,7 +2,8 @@
   @if (state() !== 'admin') {
     @if (needsSignIn() && isEndedByServer()) {
       <div
-        class="mb-4 rounded-xl bg-[color:var(--trinity-neutral-fill-surface)] px-3.5 py-3 text-13"
+        trnInsetGroup
+        class="mb-4 px-3.5 py-3 text-13"
         data-testid="server-admin-sign-in-ended"
       >
         <p

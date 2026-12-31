@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
+import { TrnInsetGroup } from '@trinity/components/overlay';
 import type { Handover } from '@trinity/data-access/server-admin';
 
 /** Why the server can't make anybody an admin of the room. Draws nothing when it can. */
@@ -8,7 +9,7 @@ import type { Handover } from '@trinity/data-access/server-admin';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './handover-note.component.html',
   host: { class: 'block' },
-  imports: [TranslocoDirective],
+  imports: [TranslocoDirective, TrnInsetGroup],
 })
 export class HandoverNoteComponent {
   readonly handover = input.required<Handover>();

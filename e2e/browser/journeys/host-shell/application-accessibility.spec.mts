@@ -92,6 +92,10 @@ test.describe('Application screens pass an Axe scan', () => {
       room.account.userId,
       { timeout: 20_000 },
     );
+    // Hidden until the profile has loaded; the scan has to see the finished page.
+    await expect(page.getByTestId('profile-display-name')).toBeVisible({
+      timeout: 20_000,
+    });
     expect(await signedInViolations(page)).toEqual([]);
   });
 });
