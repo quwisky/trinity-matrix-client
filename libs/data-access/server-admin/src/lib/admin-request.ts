@@ -22,6 +22,11 @@ export function timeLimitOf(method: Method): number {
   return method === Method.Get ? READ_TIMEOUT_MS : NO_TIMEOUT_MS;
 }
 
+export type AdminRequestOptions = Pick<
+  IRequestOpts,
+  'rawResponseBody' | 'headers' | 'localTimeoutMs'
+>;
+
 /** One request to the homeserver's admin interface. Cold. */
 export function adminRequest<T>(
   client: MatrixClient,
@@ -29,7 +34,7 @@ export function adminRequest<T>(
   path: string,
   query?: QueryDict,
   body?: object,
-  options?: Pick<IRequestOpts, 'rawResponseBody' | 'headers'>,
+  options?: AdminRequestOptions,
 ): Observable<T> {
   return defer(() =>
     client.http.authedRequest<T>(method, path, query, body, {

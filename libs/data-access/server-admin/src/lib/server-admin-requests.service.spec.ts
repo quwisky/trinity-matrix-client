@@ -91,6 +91,20 @@ describe('ServerAdminRequests', () => {
     );
   });
 
+  it('limits a write only when told to', async () => {
+    const { requests, authedRequest } = setup();
+
+    await firstValueFrom(requests.send(ME, 'POST', '/v1/x'));
+    await firstValueFrom(
+      requests.send(ME, 'POST', '/v1/x', undefined, { localTimeoutMs: 5 }),
+    );
+
+    expect(authedRequest.mock.calls.map((call: unknown[]) => call[4])).toEqual([
+      { prefix: '/_synapse/admin', localTimeoutMs: 2_147_483_647 },
+      { prefix: '/_synapse/admin', localTimeoutMs: 5 },
+    ]);
+  });
+
   it.each([
     ['read', (requests: ServerAdminRequests) => requests.get(ME, '/v1/x')],
     [

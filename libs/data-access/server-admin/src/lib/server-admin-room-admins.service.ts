@@ -72,10 +72,16 @@ export class ServerAdminRoomAdminsService {
     userId: string,
   ): Observable<MadeAdmin> {
     return this.requests
-      .send(accountId, 'POST', `${roomPath(roomId)}/make_room_admin`, {
-        user_id: userId,
-      })
+      .send(
+        accountId,
+        'POST',
+        `${roomPath(roomId)}/make_room_admin`,
+        { user_id: userId },
+        // Aborts the request: without it the browser may deliver it once the network is back.
+        { localTimeoutMs: READ_TIMEOUT_MS },
+      )
       .pipe(
+        // Also covers the wait for a token, which the request's own limit doesn't.
         timeout(READ_TIMEOUT_MS),
         concatMap(() =>
           this.admins(accountId, roomId).pipe(

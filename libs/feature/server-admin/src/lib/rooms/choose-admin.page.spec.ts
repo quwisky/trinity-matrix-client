@@ -408,6 +408,7 @@ describe('ChooseAdminPage', () => {
     it.each([
       ['a lost connection', new ConnectionError(`lost ${ANNA.userId}`)],
       ['no answer in time', new TimeoutError()],
+      ['a dropped request', new DOMException('aborted', 'AbortError')],
       ['a change it could not read back', new ChangeNotConfirmedError()],
     ])('is uncertain after %s, and reads again', async (_case, error) => {
       const warn = vi

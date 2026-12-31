@@ -158,6 +158,8 @@ describe('ServerAdminRoomAdminsService', () => {
         'POST',
         `/v1/rooms/${ROOM_PATH}/make_room_admin`,
         { user_id: BOB },
+        // Without it the browser keeps the request and may deliver it much later.
+        { localTimeoutMs: READ_TIMEOUT_MS },
       );
     });
 
