@@ -143,7 +143,7 @@ test.describe('Room admins', () => {
     );
     await expect(admins(page)).toHaveCount(1);
     await expect(admins(page)).toContainText(owner.api.userId);
-    await expect(admins(page)).toContainText('Left the room');
+    await expect(admins(page)).toContainText('Not in the room');
     await expect(addAdmin(page)).toHaveCount(0);
   });
 

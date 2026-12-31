@@ -990,8 +990,8 @@ has and whether it is encrypted. To find one, search by its name, its main addre
 Open a room to see who can join it, whether it is encrypted and who created it. **Members** lists
 everyone in it; choose someone from your server to open their page in **Users**.
 
-**Room admins** lists the room's admins, also those on other servers. One who has left the room is
-marked **Left the room**. As on **Members**, you can open someone from your server. To make someone
+**Room admins** lists the room's admins, also those on other servers. One who isn't in the room,
+for example because they left or haven't accepted the invitation yet, is marked **Not in the room**. As on **Members**, you can open someone from your server. To make someone
 an admin, choose **Add admin** and then the person. You can choose among the people from your server
 who are in the room and aren't admins yet. Trinity asks first. The room shows the change as done by
 an admin who is already in it, and that person stays an admin. You can't undo it here, because

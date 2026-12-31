@@ -122,7 +122,7 @@ describe('RoomAdminsPage', () => {
     expect(note()).toBeNull();
   });
 
-  it('shows who they are, and who has left the room', async () => {
+  it('shows who they are, and who is not in the room', async () => {
     await openAdmins(
       of(
         reading({
@@ -131,6 +131,8 @@ describe('RoomAdminsPage', () => {
             person('@noname:one.example'),
             person('@gone:one.example', 'Gone', false),
             person('@away:other.example', null, false),
+            // Invited: given the rights, never joined.
+            person('@invited:one.example', 'Invited', false),
           ],
         }),
       ),
@@ -143,10 +145,11 @@ describe('RoomAdminsPage', () => {
     expect(
       rows().map(
         (row) =>
-          within(row).queryByTestId('server-admin-room-admin-left') !== null,
+          within(row).queryByTestId('server-admin-room-admin-not-in-room') !==
+          null,
       ),
-    ).toEqual([false, false, true, true]);
-    expect(within(rows()[2]).getByText('Left the room')).toHaveAttribute(
+    ).toEqual([false, false, true, true, true]);
+    expect(within(rows()[2]).getByText('Not in the room')).toHaveAttribute(
       'data-variant',
       'warning',
     );

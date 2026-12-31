@@ -359,7 +359,7 @@
     "admins": {
       "title": "Room admins",
       "add": "Add admin",
-      "left": "Left the room",
+      "notInRoom": "Not in the room",
       "made": "{name} is now an admin of this room.",
       "loadFailed": "Couldn't load the room's admins.",
       "nobody": {

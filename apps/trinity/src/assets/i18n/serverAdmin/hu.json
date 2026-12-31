@@ -359,7 +359,7 @@
     "admins": {
       "title": "A szoba adminisztrátorai",
       "add": "Adminisztrátor hozzáadása",
-      "left": "Kilépett a szobából",
+      "notInRoom": "Nincs a szobában",
       "made": "{name} mostantól a szoba adminisztrátora.",
       "loadFailed": "Nem sikerült betölteni a szoba adminisztrátorait.",
       "nobody": {
