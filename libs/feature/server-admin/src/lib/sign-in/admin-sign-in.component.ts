@@ -4,7 +4,6 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
-  computed,
   inject,
   input,
   linkedSignal,
@@ -18,8 +17,6 @@ import {
   AdminSignInService,
   type AdminSignInPage,
 } from '@trinity/data-access/auth';
-import { serverNameOfUserId } from '@trinity/data-access/room-administration';
-import { ServerAdminSessionsService } from '@trinity/data-access/server-admin';
 import { reportMatrixRequestFailure } from '@trinity/util/matrix';
 import {
   EMPTY,
@@ -42,7 +39,7 @@ interface Attempt {
 
 const NOT_STARTED: Attempt = { isRunning: false, hasFailed: false, page: null };
 
-/** Why an account needs a separate sign-in to manage its server, and the button for it. */
+/** How long a separate admin sign-in lasts, and the button for it; the area's status says why. */
 @Component({
   selector: 'trn-server-admin-sign-in',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,7 +49,6 @@ const NOT_STARTED: Attempt = { isRunning: false, hasFailed: false, page: null };
 })
 export class AdminSignInComponent {
   private readonly adminSignIn = inject(AdminSignInService);
-  private readonly sessions = inject(ServerAdminSessionsService);
   private readonly nav = inject(ServerAdminNavigation);
   private readonly dialogs = inject(TrnSurfaceService);
   private readonly injector = inject(Injector);
@@ -63,13 +59,6 @@ export class AdminSignInComponent {
     source: () => this.accountId(),
     computation: () => NOT_STARTED,
   });
-  protected readonly server = computed(() =>
-    serverNameOfUserId(this.accountId()),
-  );
-  /** Whether it was the server that ended an earlier access. */
-  protected readonly isEnded = computed(() =>
-    this.sessions.endedByServer().has(this.accountId()),
-  );
 
   readonly accountId = input.required<string>();
 

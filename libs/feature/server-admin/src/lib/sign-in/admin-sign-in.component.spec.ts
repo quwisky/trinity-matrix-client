@@ -5,7 +5,6 @@ import {
   AdminSignInService,
   type AdminSignInPage,
 } from '@trinity/data-access/auth';
-import { ServerAdminSessionsService } from '@trinity/data-access/server-admin';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -37,7 +36,7 @@ const OUTSIDE_PAGE = pageOf(ALICE, {
 });
 
 /** The page as Alice; the test answers each request. */
-async function openSignIn(ended: readonly string[] = []) {
+async function openSignIn() {
   const searches: Subject<AdminSignInPage>[] = [];
   const openings: Subject<void>[] = [];
   const find = vi.fn((_accountId: string) => {
@@ -56,9 +55,6 @@ async function openSignIn(ended: readonly string[] = []) {
       provideI18nTesting(['common', 'serverAdmin']),
       MockProvider(ServerAdminNavigation, {
         path: signal('users/sam'),
-      }),
-      MockProvider(ServerAdminSessionsService, {
-        endedByServer: signal<ReadonlySet<string>>(new Set(ended)),
       }),
       MockProvider(AdminSignInService, { find, open }),
     ],
@@ -109,14 +105,9 @@ describe('AdminSignInComponent', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('says why a sign-in is needed and how long it lasts, with one button', async () => {
+  it('says how long the access lasts, with one button', async () => {
     const { find } = await openSignIn();
 
-    expect(
-      screen.getByText(
-        "On one.example, admin access has its own sign-in. Your server's sign-in page opens and asks whether Trinity may manage the server. It only lets admins through.",
-      ),
-    ).toBeVisible();
     expect(
       screen.getByText(
         'Trinity never saves this access. It ends when you close or reload Trinity, or when you choose End admin access.',
@@ -124,7 +115,6 @@ describe('AdminSignInComponent', () => {
     ).toBeVisible();
     expect(screen.getAllByRole('button')).toEqual([button()]);
     expect(button()).toHaveAccessibleName('Sign in as admin');
-    expect(screen.queryByTestId('server-admin-sign-in-ended')).toBeNull();
     expect(find).not.toHaveBeenCalled();
   });
 
@@ -262,7 +252,6 @@ describe('AdminSignInComponent', () => {
       await signIn.found(pageOf(ALICE));
 
       expect(signIn.open).not.toHaveBeenCalled();
-      expect(screen.getByText(/^On two\.example/)).toBeVisible();
       expect(button()).not.toHaveAttribute('aria-disabled');
       await signIn.press();
       expect(signIn.find).toHaveBeenLastCalledWith(BOB);
@@ -291,20 +280,5 @@ describe('AdminSignInComponent', () => {
 
       expect(alert()).toBeNull();
     });
-  });
-
-  it('says above the rest that the server ended the access of this account', async () => {
-    const signIn = await openSignIn([ALICE]);
-    const ended = screen.getByText('Your admin access has ended');
-
-    expect(ended.nextElementSibling).toHaveTextContent(
-      'Your server no longer accepts it. If a change was still running, check whether it was made.',
-    );
-    expect(
-      ended.compareDocumentPosition(screen.getByText(/^On one\.example/)),
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-
-    await signIn.actAs(BOB);
-    expect(screen.queryByText('Your admin access has ended')).toBeNull();
   });
 });

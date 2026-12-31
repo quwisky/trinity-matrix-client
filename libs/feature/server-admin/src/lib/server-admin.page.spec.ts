@@ -304,11 +304,6 @@ describe('ServerAdminPage', () => {
 
     const LEAD =
       "On one.example, admin access has its own sign-in. Your server's sign-in page opens and asks whether Trinity may manage the server. It only lets admins through.";
-    /** What a screen reader finds of a text that the page also shows. */
-    const readable = (text: string) =>
-      screen
-        .getAllByText(text)
-        .filter((element) => !element.closest('[aria-hidden="true"]'));
 
     it('announces it in the element that said Checking…', async () => {
       const area = await openArea({ answers: {} });
@@ -316,17 +311,20 @@ describe('ServerAdminPage', () => {
       const message = screen.getByTestId('server-admin-message');
       expect(region).toHaveTextContent(/^Checking…$/);
 
+      // Only another account's access was ended by its server.
+      area.endedByServer.set(new Set([BOB]));
       area.answers.set({ [ALICE]: 'sign-in-needed' });
       await area.settle();
 
       expect(screen.getByRole('status')).toBe(region);
-      expect(screen.getByTestId('server-admin-message')).toBe(message);
       expect(region.textContent?.trim()).toBe(LEAD);
-      expect(message).toHaveClass('sr-only');
-      expect(readable(LEAD)).toEqual([message]);
+      expect(screen.getByText(LEAD)).toBe(message);
+      expect(message).toBeVisible();
+      expect(message).not.toHaveClass('sr-only');
+      expect(message.closest('[aria-hidden]')).toBeNull();
     });
 
-    it('announces that the server ended the access, in an element that was there before', async () => {
+    it('announces first that the server ended the access, in an element that was there before', async () => {
       const area = await openArea({ sessions: [ALICE] });
       const region = screen
         .getAllByRole('status')
@@ -337,13 +335,19 @@ describe('ServerAdminPage', () => {
       area.answers.set({ [ALICE]: 'sign-in-needed' });
       await area.settle();
 
-      expect(region).toBeInTheDocument();
-      expect(region).toHaveTextContent(
-        /^Your admin access has ended\. Your server no longer accepts it\. If a change was still running, check whether it was made\.$/,
+      const ended = screen.getByTestId('server-admin-sign-in-ended');
+      expect(ended).toHaveTextContent(
+        /^Your admin access has ended Your server no longer accepts it\. If a change was still running, check whether it was made\.$/,
+      );
+      expect(ended).toBeVisible();
+      expect(ended.closest('[aria-hidden]')).toBeNull();
+      expect(ended.nextElementSibling).toBe(screen.getByText(LEAD));
+      expect(region).toContainElement(ended);
+      expect(region).toContainElement(screen.getByText(LEAD));
+      expect(screen.getAllByText('Your admin access has ended')).toHaveLength(
+        1,
       );
       expect(heading()).toHaveFocus();
-      expect(readable('Your admin access has ended')).toEqual([]);
-      expect(readable(LEAD)).toHaveLength(1);
     });
   });
 

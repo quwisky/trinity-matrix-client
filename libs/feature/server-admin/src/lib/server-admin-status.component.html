@@ -1,19 +1,33 @@
 <ng-container *transloco="let t; prefix: 'serverAdmin'">
   @if (state() !== 'admin') {
+    @if (needsSignIn() && isEndedByServer()) {
+      <div
+        class="mb-4 rounded-xl bg-[color:var(--trinity-neutral-fill-surface)] px-3.5 py-3 text-13"
+        data-testid="server-admin-sign-in-ended"
+      >
+        <p
+          class="mt-0 mb-1 text-13 font-semibold text-[color:var(--trinity-text-bright)]"
+        >
+          {{ t('signIn.ended') }}
+        </p>
+        <p class="m-0 text-[color:var(--trinity-text-muted)]">
+          {{ t('signIn.endedMessage') }}
+        </p>
+      </div>
+    }
     <p
-      class="mt-0 mb-4 text-sm text-[color:var(--trinity-text-muted)]"
-      [class.sr-only]="state() === 'sign-in-needed'"
+      class="mt-0 text-sm wrap-anywhere"
+      [class]="
+        needsSignIn() ? 'mb-3' : 'mb-4 text-[color:var(--trinity-text-muted)]'
+      "
       data-testid="server-admin-message"
       [attr.data-state]="state()"
     >
-      <!-- The sign-in page shows the same words, hidden from screen readers. -->
-      @if (state() !== 'sign-in-needed') {
-        {{ t('state.' + state()) }}
-      } @else if (isEndedByServer()) {
-        {{ t('signIn.ended') }}. {{ t('signIn.endedMessage') }}
-      } @else {
-        {{ t('signIn.lead', { server: server() }) }}
-      }
+      {{
+        needsSignIn()
+          ? t('signIn.lead', { server: server() })
+          : t('state.' + state())
+      }}
     </p>
   }
 </ng-container>

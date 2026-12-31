@@ -13,8 +13,9 @@ import {
 } from '@trinity/data-access/server-admin';
 
 /**
- * Says why the area is not shown, and nothing to an admin. Keep it on the page in every state: a
- * screen reader announces a change inside a region it already knows, but not always a new region.
+ * Says why the area is not shown, or what its sign-in is for, and nothing to an admin. Keep it on
+ * the page in every state: a screen reader announces a change inside a region it already knows, but
+ * not always a new region.
  */
 @Component({
   selector: 'trn-server-admin-status',
@@ -29,6 +30,9 @@ export class ServerAdminStatusComponent {
   readonly state = input.required<ServerAdminAccess | 'checking'>();
   readonly accountId = input.required<string | null>();
 
+  protected readonly needsSignIn = computed(
+    () => this.state() === 'sign-in-needed',
+  );
   protected readonly server = computed(() =>
     serverNameOfUserId(this.accountId() ?? ''),
   );
