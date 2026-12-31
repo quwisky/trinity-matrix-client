@@ -358,8 +358,8 @@ importers:
         specifier: 13.0.0
         version: 13.0.0
       katex:
-        specifier: 0.19.3
-        version: 0.19.3
+        specifier: 0.19.4
+        version: 0.19.4
       libheif-js:
         specifier: ^1.23.5
         version: 1.23.7
@@ -7415,8 +7415,8 @@ packages:
     resolution: {integrity: sha512-HzvLbEQcoqN2LmGnloShxu2hLadi/rkOTU3zt61UeMICLS0wGDvbf8neIi6+bGkxMnAePIcFMFnbqV+r6YvwxA==}
     engines: {node: '>=16'}
 
-  katex@0.19.3:
-    resolution: {integrity: sha512-4iKRB0YN9h4gtFxOWZWS/Xhsn3+H7ltGNOcba6xU+TJVpqPmW3F8ExZtfJHiAZsbXUonadt9JNXRxxf6cvExzA==}
+  katex@0.19.4:
+    resolution: {integrity: sha512-A6BFAST8DIJsneMOcyX59AYfUi7CMul1Mr37YVBLGtXNaSvhY0LBLZPffzlrLtWz2eAtV2DYrR6RkK1rvq2aXw==}
     hasBin: true
 
   keyv@5.6.0:
@@ -17619,7 +17619,7 @@ snapshots:
       make-dir: 3.1.0
       xmlbuilder: 15.1.1
 
-  katex@0.19.3:
+  katex@0.19.4:
     dependencies:
       commander: 15.1.0
 
