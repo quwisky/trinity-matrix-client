@@ -6,6 +6,7 @@ import {
   map,
   of,
   shareReplay,
+  throwError,
   timeout,
 } from 'rxjs';
 import type { AdminPage } from './admin-page.model';
@@ -13,6 +14,7 @@ import type { AdminSession } from './admin-session-client';
 import type { AdminUser, AdminUserSummary } from './admin-user.model';
 import { reportMasFailure } from './mas-admin-requests.service';
 import { MasUsers } from './mas-users';
+import { ServerAdminError } from './server-admin-error';
 import { splitUserId } from './user-id';
 
 /** Longer than this, a list of users is shown without its admin marks. */
@@ -51,7 +53,10 @@ export class MasUserDetails {
     );
   }
 
-  /** Fails only if `user` does. */
+  /**
+   * Fails only if `user` does. Not as `not-found` for an account the service has: it tells the
+   * homeserver a little later.
+   */
   complete(
     accountId: string,
     userId: string,
@@ -64,8 +69,20 @@ export class MasUserDetails {
         return of('unreachable' as const);
       }),
     );
-    return forkJoin([user, found]).pipe(
+    const known = user.pipe(
+      catchError((error: unknown) =>
+        error instanceof ServerAdminError && error.failure === 'not-found'
+          ? of(error)
+          : throwError(() => error),
+      ),
+    );
+    return forkJoin([known, found]).pipe(
       map(([user, masUser]): AdminUser => {
+        if (user instanceof ServerAdminError) {
+          throw masUser === 'unreachable' || !masUser
+            ? user
+            : new Error("The homeserver doesn't have this account yet.");
+        }
         if (masUser === 'unreachable') {
           return { ...user, manageable: 'unreachable' };
         }
