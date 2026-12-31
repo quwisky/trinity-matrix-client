@@ -561,7 +561,7 @@ describe('AppLockLifecycleBinding', () => {
     expect(coverPainted).toHaveBeenCalledOnce();
   });
 
-  it('gives the desktop menu the Lock Trinity chord once one is bound, and none after Reset', () => {
+  it('gives the desktop menu the Lock Trinity Chat chord once one is bound, and none after Reset', () => {
     const { setState } = setup({
       desktop: true,
       providers: [KeyboardShortcutsService],
@@ -1026,7 +1026,7 @@ describe('AppLockLifecycleBinding', () => {
         ],
       });
       const prompt = TestBed.inject(HostUserPresenceService)
-        .verify({ reason: 'Unlock Trinity' })
+        .verify({ reason: 'Unlock Trinity Chat' })
         .subscribe();
       lifecycle.next({ kind: 'background' });
       advance(120_000);

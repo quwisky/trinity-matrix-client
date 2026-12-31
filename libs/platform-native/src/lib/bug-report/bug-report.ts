@@ -58,8 +58,8 @@ export interface BugReportFacts {
 /** `Trinity v0.4.0 · 261efbe9`, the shape the issue template's version field asks for. */
 export function buildLabel(build: BuildInfo | null): string {
   return build?.version
-    ? `Trinity v${build.version} · ${build.commit || 'unknown'}`
-    : 'Trinity (version unknown)';
+    ? `Trinity Chat v${build.version} · ${build.commit || 'unknown'}`
+    : 'Trinity Chat (version unknown)';
 }
 
 /** The issue form's facts: the build, the platform and each server's software, never its name. */

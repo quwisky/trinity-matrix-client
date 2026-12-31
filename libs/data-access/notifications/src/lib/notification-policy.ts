@@ -53,7 +53,7 @@ export class NotificationPolicy {
         intent: Object.freeze({
           id,
           // Twin of DEFAULT_APP_NAME (runtime/host); the policy stays free of the host.
-          title: input.appName || 'Trinity',
+          title: input.appName || 'Trinity Chat',
           body: genericBody,
           tag,
           silent: rules.silent,

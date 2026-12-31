@@ -136,7 +136,7 @@ describe('ApplicationRecoveryPresenter', () => {
     expect(prompt$).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         message: expect.stringMatching(
-          /^Any accounts signed in on this device will be signed out here\.\n\nEvery Trinity Chat account[^]*\n\nType RESET TRINITY to confirm\.$/,
+          /^Any accounts signed in on this device will be signed out here\.\n\nEvery Trinity Chat account[^]*\n\nType RESET TRINITY CHAT to confirm\.$/,
         ),
       }),
     );

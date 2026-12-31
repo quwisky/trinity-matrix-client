@@ -21,20 +21,20 @@ describe('injectHostAppName', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('names the app as the host does', () => {
-    expect(appNameWith(() => 'Trinity Next')).toBe('Trinity Next');
+    expect(appNameWith(() => 'Trinity Chat Next')).toBe('Trinity Chat Next');
   });
 
-  it('is Trinity without a host name of its own', () => {
-    expect(appNameWith()).toBe('Trinity');
+  it('is Trinity Chat without a host name of its own', () => {
+    expect(appNameWith()).toBe('Trinity Chat');
     TestBed.resetTestingModule();
-    expect(appNameWith(() => '')).toBe('Trinity');
+    expect(appNameWith(() => '')).toBe('Trinity Chat');
   });
 
-  it('is Trinity when the desktop shell reported no identity', () => {
+  it('is Trinity Chat when the desktop shell reported no identity', () => {
     expect(
       appNameWith(() => {
         throw new Error('The desktop shell did not report its app identity.');
       }),
-    ).toBe('Trinity');
+    ).toBe('Trinity Chat');
   });
 });

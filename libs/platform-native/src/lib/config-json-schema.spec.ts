@@ -80,7 +80,7 @@ describe('configJsonSchema', () => {
 
     expect(schema.$schema).toBe(CONFIG_SCHEMA_DIALECT);
     expect(schema.$id).toBe(CONFIG_SCHEMA_ID);
-    expect(schema.title).toBe('Trinity configuration export');
+    expect(schema.title).toBe('Trinity Chat configuration export');
     // The `$id` names a version of the format, so it cannot be paired with a document the
     // envelope stamps differently.
     expect(schema.$id).toContain(`v${CONFIG_EXPORT_VERSION}`);
@@ -146,9 +146,9 @@ describe('configJsonSchema', () => {
       "{
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "https://trinityproject.dev/trinity/config-v4.schema.json",
-        "title": "Trinity configuration export",
+        "title": "Trinity Chat configuration export",
         "type": "object",
-        "description": "A Trinity configuration export: the local preference layer of one device, in a versioned envelope. It carries no accounts, no access tokens and no message content.",
+        "description": "A Trinity Chat configuration export: the local preference layer of one device, in a versioned envelope. It carries no accounts, no access tokens and no message content.",
         "additionalProperties": false,
         "required": [
           "version",

@@ -460,8 +460,8 @@ describe('AppConfigService', () => {
 
       expect(plan.ok).toBe(true);
       expect(plan.warnings).toEqual([
-        'theme.shadows is not a setting this version of Trinity has, so it will not be applied.',
-        'matrix.accounts is not a setting this version of Trinity has, so it will not be applied.',
+        'theme.shadows is not a setting this version of Trinity Chat has, so it will not be applied.',
+        'matrix.accounts is not a setting this version of Trinity Chat has, so it will not be applied.',
       ]);
       expect(plan.ok && plan.changes.map((change) => change.path)).toEqual([
         'privacy.linkPreviews',

@@ -136,7 +136,7 @@ function privacyEntries(
       path: 'privacy.saveCapturesToGallery',
       key: 'trinity.privacy.save-captures-to-gallery',
       description:
-        'Whether photos and videos you take in Trinity are also saved to the gallery on this device.',
+        'Whether photos and videos you take in Trinity Chat are also saved to the gallery on this device.',
       read: () => privacy.saveCapturesToGallery(),
       reset: () => privacy.resetSaveCapturesToGallery(),
       ...flagSetting((on) => privacy.setSaveCapturesToGallery(on)),
@@ -265,7 +265,7 @@ function flagEntries(flags: FeatureFlagsService): readonly ConfigEntry[] {
       path: 'flags.slidingSync',
       key: 'trinity.flags.sliding-sync',
       description:
-        'Whether Trinity syncs with sliding sync (MSC4186) on servers that support it, from the next start.',
+        'Whether Trinity Chat syncs with sliding sync (MSC4186) on servers that support it, from the next start.',
       read: () => flags.slidingSync(),
       reset: () => flags.setSlidingSync(DEFAULT_SLIDING_SYNC),
       ...flagSetting((on) => flags.setSlidingSync(on)),

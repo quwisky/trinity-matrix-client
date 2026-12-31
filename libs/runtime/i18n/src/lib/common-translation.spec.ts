@@ -27,12 +27,12 @@ describe('commonTranslator', () => {
     TestBed.inject(TranslocoService).setActiveLang('de');
     const t = TestBed.runInInjectionContext(commonTranslator);
 
-    expect(t('appLock.locked', { appName: 'Trinity' })).toBe(
-      'Trinity is locked',
+    expect(t('appLock.locked', { appName: 'Trinity Chat' })).toBe(
+      'Trinity Chat is locked',
     );
     await TestBed.inject(ApplicationRef).whenStable();
-    expect(t('appLock.locked', { appName: 'Trinity' })).toBe(
-      'Trinity is locked',
+    expect(t('appLock.locked', { appName: 'Trinity Chat' })).toBe(
+      'Trinity Chat is locked',
     );
   });
 });

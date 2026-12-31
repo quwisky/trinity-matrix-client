@@ -78,7 +78,7 @@ describe('GIF config entries', () => {
 
     expect(plan.ok).toBe(false);
     expect(plan.ok === false && plan.problems).toEqual([
-      "gif.provider: 'giffy' is not a GIF provider Trinity can talk to (expected klipy or giphy)",
+      "gif.provider: 'giffy' is not a GIF provider Trinity Chat can talk to (expected klipy or giphy)",
     ]);
   });
 
@@ -169,6 +169,9 @@ describe('GIF config entries', () => {
 
       expect(plan.warnings).toHaveLength(1);
       expect(plan.warnings[0]).toContain('gif.provider');
+      expect(plan.warnings[0]).toContain(
+        'GIF provider Trinity Chat can talk to',
+      );
       expect(plan.warnings[0]).toContain('klipy');
       expect(plan.warnings[0]).toContain('key');
       expect(plan.issues[0]).toMatchObject({

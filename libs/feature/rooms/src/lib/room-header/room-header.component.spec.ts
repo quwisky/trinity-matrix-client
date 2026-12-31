@@ -180,7 +180,9 @@ describe('RoomHeaderComponent title', () => {
     const { root } = await build({ room: null });
     const h1 = root.querySelector('h1') as HTMLElement;
     expect(root.querySelectorAll('h1')).toHaveLength(1);
-    expect(h1.querySelector('.sr-only')?.textContent?.trim()).toBe('Trinity');
+    expect(h1.querySelector('.sr-only')?.textContent?.trim()).toBe(
+      'Trinity Chat',
+    );
     expect(h1.querySelector('[data-testid="room-title"]')).toBeNull();
     h1.querySelector('.sr-only')?.remove();
     expect(h1.textContent?.trim()).toBe('');

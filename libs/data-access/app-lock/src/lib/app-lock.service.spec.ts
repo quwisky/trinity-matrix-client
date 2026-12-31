@@ -159,7 +159,7 @@ function setup(options: Setup = {}) {
                 'The desktop shell did not report its app identity.',
               );
             }
-            return options.appName ?? 'Trinity';
+            return options.appName ?? 'Trinity Chat';
           },
         };
   TestBed.configureTestingModule({
@@ -540,13 +540,13 @@ describe('AppLockService', () => {
     });
 
     it('names the running app in the unlock prompt', async () => {
-      const next = setup({ appName: 'Trinity Next' });
+      const next = setup({ appName: 'Trinity Chat Next' });
       await hydrated(next.lock);
       await firstValueFrom(next.lock.unlockWithSystem());
       expect(next.adapter.verify).toHaveBeenCalledWith({
-        reason: 'Unlock Trinity Next',
+        reason: 'Unlock Trinity Chat Next',
       });
-      expect(next.lock.appName).toBe('Trinity Next');
+      expect(next.lock.appName).toBe('Trinity Chat Next');
     });
 
     it('falls back to Trinity when the host reports no app name', async () => {
@@ -554,9 +554,11 @@ describe('AppLockService', () => {
       await hydrated(broken.lock);
       await firstValueFrom(broken.lock.unlockWithSystem());
       expect(broken.adapter.verify).toHaveBeenCalledWith({
-        reason: 'Unlock Trinity',
+        reason: 'Unlock Trinity Chat',
       });
-      expect(PRESENCE_REASONS.unlock('Trinity')).toBe('Unlock Trinity');
+      expect(PRESENCE_REASONS.unlock('Trinity Chat')).toBe(
+        'Unlock Trinity Chat',
+      );
     });
 
     it('shows the reason the app words, except on a Mac Touch ID sheet', async () => {
@@ -566,7 +568,9 @@ describe('AppLockService', () => {
       const { lock, adapter } = setup();
       await hydrated(lock);
       await firstValueFrom(lock.unlockWithSystem());
-      expect(adapter.verify).toHaveBeenCalledWith({ reason: 'unlock:Trinity' });
+      expect(adapter.verify).toHaveBeenCalledWith({
+        reason: 'unlock:Trinity Chat',
+      });
 
       TestBed.resetTestingModule();
       TestBed.overrideProvider(APP_LOCK_PROMPT_REASON, {
@@ -586,7 +590,7 @@ describe('AppLockService', () => {
       await hydrated(mac.lock);
       await firstValueFrom(mac.lock.unlockWithSystem());
       expect(mac.adapter.verify).toHaveBeenCalledWith({
-        reason: 'Unlock Trinity',
+        reason: 'Unlock Trinity Chat',
       });
 
       TestBed.resetTestingModule();
@@ -607,7 +611,7 @@ describe('AppLockService', () => {
       await hydrated(ios.lock);
       await firstValueFrom(ios.lock.unlockWithSystem());
       expect(ios.adapter.verify).toHaveBeenCalledWith({
-        reason: 'unlock:Trinity',
+        reason: 'unlock:Trinity Chat',
       });
     });
 
@@ -725,7 +729,7 @@ describe('AppLockService', () => {
       expect(lock.status()).toBe('locked');
       expect(adapter.verify).toHaveBeenCalledTimes(2);
       expect(adapter.verify).toHaveBeenLastCalledWith({
-        reason: 'Unlock Trinity',
+        reason: 'Unlock Trinity Chat',
       });
       prompts[1].next({ kind: 'verified' });
       prompts[1].complete();

@@ -493,7 +493,7 @@ describe('NotificationService', () => {
       timelineHandler(client)(event(), room, false, false, live);
 
       expect(MockNotification.instances).toHaveLength(1);
-      expect(MockNotification.instances[0].title).toBe('Trinity');
+      expect(MockNotification.instances[0].title).toBe('Trinity Chat');
       expect(MockNotification.instances[0].options).toMatchObject({
         body: 'New message',
         tag: '@me:hs !r:hs',
@@ -507,13 +507,13 @@ describe('NotificationService', () => {
     it('names the running app in a hidden notification', () => {
       const { svc, client } = setup({
         textMode: () => 'always-hide',
-        appName: 'Trinity Next',
+        appName: 'Trinity Chat Next',
       });
       svc.connect();
 
       timelineHandler(client)(event(), room, false, false, live);
 
-      expect(MockNotification.instances[0].title).toBe('Trinity Next');
+      expect(MockNotification.instances[0].title).toBe('Trinity Chat Next');
     });
 
     it('reads the choice for each notification', () => {
@@ -532,7 +532,7 @@ describe('NotificationService', () => {
       );
 
       expect(MockNotification.instances.map((n) => n.title)).toEqual([
-        'Trinity',
+        'Trinity Chat',
         'Alice · General',
       ]);
     });

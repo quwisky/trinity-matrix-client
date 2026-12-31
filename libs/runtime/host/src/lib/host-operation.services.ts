@@ -85,7 +85,7 @@ const unavailableSupport = (): Extract<
 const unavailableOutcome = (): HostOperationOutcome => unavailableSupport();
 
 /** What a new Matrix device is called when the host does not name it. */
-const DEFAULT_DEVICE_DISPLAY_NAME = 'Trinity';
+const DEFAULT_DEVICE_DISPLAY_NAME = 'Trinity Chat';
 
 /**
  * Trinity's in-app browser sheet (Custom Tabs, Safari View Controller) as its own system UI,

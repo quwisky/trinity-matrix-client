@@ -48,7 +48,7 @@ function migrateRetired(
             value: replacement,
             warnings: [
               {
-                message: `${String(value)} is no longer a GIF provider Trinity can talk to, so this was read as ${replacement}. Your old key will not work with it — paste a new one in Settings › GIFs.`,
+                message: `${String(value)} is no longer a GIF provider Trinity Chat can talk to, so this was read as ${replacement}. Your old key will not work with it — paste a new one in Settings › GIFs.`,
                 messageKey: 'settings.advanced.issue.retiredGifProvider',
                 messageParams: { retired: String(value), replacement },
               },
@@ -89,7 +89,7 @@ export function provideGifConfigEntries(): EnvironmentProviders {
           choiceSetting({
             isValid: isGifProviderId,
             options: GIF_PROVIDERS.map((provider) => provider.id),
-            noun: 'a GIF provider Trinity can talk to',
+            noun: 'a GIF provider Trinity Chat can talk to',
             // Reads the key back rather than carrying it: both fields share one blob, so each
             // setter rewrites the other's current value and the pair converges.
             set: (value) => gif.save(value, gif.apiKey()),

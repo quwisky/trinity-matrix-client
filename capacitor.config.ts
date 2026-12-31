@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'dev.trinityproject.trinity',
-  appName: 'Trinity',
+  appName: 'Trinity Chat',
   webDir: 'www',
   // Capacitor's bridge logs every plugin call's arguments (Android) and the start of every
   // result (iOS) to the device log, which includes access tokens and stored sessions. Keep

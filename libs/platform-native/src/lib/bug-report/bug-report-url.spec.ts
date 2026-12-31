@@ -7,7 +7,7 @@ import {
 
 const REPOSITORY = 'https://github.com/quwisky/trinity-matrix-client';
 const FACTS = {
-  version: 'Trinity v0.4.0 · 261efbe9',
+  version: 'Trinity Chat v0.4.0 · 261efbe9',
   platform: 'Web, Firefox 141 on Linux',
   homeservers: ['Synapse 1.140.0'],
   syncStarts: [],
@@ -52,7 +52,7 @@ describe('buildBugReportUrl', () => {
     expect(fields(url)).toEqual({
       template: 'bug_report.yml',
       summary: 'Crash on send & "reply"',
-      version: 'Trinity v0.4.0 · 261efbe9',
+      version: 'Trinity Chat v0.4.0 · 261efbe9',
       os: 'Web, Firefox 141 on Linux',
       homeserver: 'Synapse 1.140.0',
     });

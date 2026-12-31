@@ -262,7 +262,7 @@ export class CapabilityStatusService {
     const attempt = 'attempt' in state ? state.attempt : 0;
     return JSON.stringify(
       {
-        generatedBy: 'Trinity System status',
+        generatedBy: 'Trinity Chat System status',
         diagnostics: this.health.diagnostics(
           stage,
           attempt,

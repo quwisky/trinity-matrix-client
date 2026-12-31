@@ -243,7 +243,7 @@ describe('ApplicationRootComponent', () => {
           visits: EMPTY,
         }),
         MockProvider(AppLockService, {
-          appName: 'Trinity',
+          appName: 'Trinity Chat',
           locked: locked.asReadonly(),
           status: computed(() =>
             locked() ? ('locked' as const) : ('off' as const),
@@ -859,7 +859,7 @@ describe('ApplicationRootComponent', () => {
     const erase = getByTestId('app-startup-secondary-recovery');
     expect(erase.textContent).toContain('Reset this installation');
 
-    prompt.mockReturnValueOnce(of('RESET TRINITY'));
+    prompt.mockReturnValueOnce(of('RESET TRINITY CHAT'));
     erase.click();
     fixture.detectChanges();
     expect(recover).toHaveBeenCalledExactlyOnceWith('reset-installation');
@@ -888,7 +888,7 @@ describe('ApplicationRootComponent', () => {
     );
   });
 
-  it('preserves exact RESET TRINITY and DEFAULTS confirmations', async () => {
+  it('preserves exact RESET TRINITY CHAT and DEFAULTS confirmations', async () => {
     const installation = await setup(
       blocked({
         stage: 'account-restoration',
@@ -897,12 +897,12 @@ describe('ApplicationRootComponent', () => {
         diagnostic: { code: 'account-local-state-unavailable' },
       }),
     );
-    installation.prompt.mockReturnValueOnce(of('RESET TRINITY'));
+    installation.prompt.mockReturnValueOnce(of('RESET TRINITY CHAT'));
     installation.getByTestId('app-startup-secondary-recovery').click();
     installation.fixture.detectChanges();
     expect(installation.recover).toHaveBeenCalledOnce();
     expect(installation.prompt).toHaveBeenCalledWith(
-      expect.objectContaining({ placeholder: 'RESET TRINITY' }),
+      expect.objectContaining({ placeholder: 'RESET TRINITY CHAT' }),
     );
 
     installation.state.set(

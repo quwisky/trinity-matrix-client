@@ -40,7 +40,7 @@ describe('BugReportFactsService', () => {
         of([synapse, { software: null, syncStarts: [] }, synapse]),
       ),
     ).toEqual({
-      version: 'Trinity v1.2.3 · abc1234',
+      version: 'Trinity Chat v1.2.3 · abc1234',
       platform: expect.any(String),
       homeservers: ['Synapse 1.140.0'],
       syncStarts: [],

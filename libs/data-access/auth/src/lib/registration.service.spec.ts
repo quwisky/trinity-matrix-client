@@ -838,7 +838,7 @@ describe('RegistrationService', () => {
     vi.spyOn(
       TestBed.inject(HostAuthenticationHandoffService),
       'deviceDisplayName',
-    ).mockReturnValue('Trinity Next');
+    ).mockReturnValue('Trinity Chat Next');
     const matrixClient = client({
       registerRequest: vi
         .fn()
@@ -853,7 +853,7 @@ describe('RegistrationService', () => {
     await vi.waitFor(() =>
       expect(matrixClient.registerRequest).toHaveBeenCalledWith(
         expect.objectContaining({
-          initial_device_display_name: 'Trinity Next',
+          initial_device_display_name: 'Trinity Chat Next',
         }),
       ),
     );

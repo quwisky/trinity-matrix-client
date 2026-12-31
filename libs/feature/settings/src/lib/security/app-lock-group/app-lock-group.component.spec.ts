@@ -150,7 +150,7 @@ async function setup(
     return of<AppLockCommandOutcome>({ kind: 'completed' });
   };
   const lock = {
-    appName: options.appName ?? 'Trinity',
+    appName: options.appName ?? 'Trinity Chat',
     enabled: enabled.asReadonly(),
     lockAfter: lockAfter.asReadonly(),
     support: support.asReadonly(),
@@ -244,7 +244,7 @@ async function setup(
   return { lock, open, view };
 }
 
-function lockSwitch(name = 'Lock Trinity'): HTMLInputElement {
+function lockSwitch(name = 'Lock Trinity Chat'): HTMLInputElement {
   return screen.getByRole('switch', { name }) as HTMLInputElement;
 }
 
@@ -301,7 +301,7 @@ describe('AppLockGroupComponent', () => {
         expect(open).not.toHaveBeenCalled();
         expect(lock.enable).not.toHaveBeenCalled();
         expect(alertText()).toBe(
-          'Trinity couldn’t confirm it’s you, so App lock is still off. Try again.',
+          'Trinity Chat couldn’t confirm it’s you, so App lock is still off. Try again.',
         );
       },
     );
@@ -338,11 +338,11 @@ describe('AppLockGroupComponent', () => {
     it.each<[AppLockCommandOutcome & { kind: 'failed' }, string]>([
       [
         { kind: 'failed', reason: 'not-offered' },
-        'Trinity can’t keep a PIN on this device right now, so App lock is still off.',
+        'Trinity Chat can’t keep a PIN on this device right now, so App lock is still off.',
       ],
       [
         { kind: 'failed', reason: 'not-verified' },
-        'Trinity couldn’t confirm it’s you, so App lock is still off. Try again.',
+        'Trinity Chat couldn’t confirm it’s you, so App lock is still off. Try again.',
       ],
       [
         { kind: 'failed', reason: 'pin-invalid' },
@@ -350,11 +350,11 @@ describe('AppLockGroupComponent', () => {
       ],
       [
         { kind: 'failed', reason: 'pin-not-saved' },
-        'Trinity couldn’t save your PIN, so App lock is still off. Try again.',
+        'Trinity Chat couldn’t save your PIN, so App lock is still off. Try again.',
       ],
       [
         { kind: 'failed', reason: 'setting-not-saved' },
-        'Trinity couldn’t save this setting, so App lock is still off. Try again.',
+        'Trinity Chat couldn’t save this setting, so App lock is still off. Try again.',
       ],
     ])(
       'shows the switch off and says why when enable gives %o',
@@ -446,11 +446,11 @@ describe('AppLockGroupComponent', () => {
     it.each<[AppLockCommandOutcome & { kind: 'failed' }, string]>([
       [
         { kind: 'failed', reason: 'not-verified' },
-        'Trinity couldn’t confirm it’s you, so App lock is still on. Try again.',
+        'Trinity Chat couldn’t confirm it’s you, so App lock is still on. Try again.',
       ],
       [
         { kind: 'failed', reason: 'setting-not-saved' },
-        'Trinity couldn’t save this setting, so App lock is still on. Try again.',
+        'Trinity Chat couldn’t save this setting, so App lock is still on. Try again.',
       ],
     ])('stays on and says why when disable gives %o', async (failure, text) => {
       await setup({ enabled: true, failures: { disable: failure } });
@@ -522,7 +522,7 @@ describe('AppLockGroupComponent', () => {
       await view.fixture.whenStable();
       view.fixture.detectChanges();
       expect(alertText()).toBe(
-        'Trinity couldn’t save this setting, so Lock after hasn’t changed. Try again.',
+        'Trinity Chat couldn’t save this setting, so Lock after hasn’t changed. Try again.',
       );
       expect(shownLockAfter()).toBe('After 1 minute');
     });
@@ -595,7 +595,7 @@ describe('AppLockGroupComponent', () => {
       await view.fixture.whenStable();
       view.fixture.detectChanges();
       expect(alertText()).toBe(
-        'Trinity couldn’t save this setting, so Notification text hasn’t changed. Try again.',
+        'Trinity Chat couldn’t save this setting, so Notification text hasn’t changed. Try again.',
       );
       expect(textChoice(/^Hide on the lock screen/).checked).toBe(true);
       expect(textChoice(/^Show/).checked).toBe(false);
@@ -667,7 +667,7 @@ describe('AppLockGroupComponent', () => {
     it.each<[AppLockCommandOutcome & { kind: 'failed' }, string]>([
       [
         { kind: 'failed', reason: 'pin-not-saved' },
-        'Trinity couldn’t save your PIN, so your PIN hasn’t changed. Try again.',
+        'Trinity Chat couldn’t save your PIN, so your PIN hasn’t changed. Try again.',
       ],
       [
         { kind: 'failed', reason: 'pin-invalid' },
@@ -675,7 +675,7 @@ describe('AppLockGroupComponent', () => {
       ],
       [
         { kind: 'failed', reason: 'not-verified' },
-        'Trinity couldn’t confirm it’s you, so your PIN hasn’t changed. Try again.',
+        'Trinity Chat couldn’t confirm it’s you, so your PIN hasn’t changed. Try again.',
       ],
     ])('says why when changePin gives %o', async (failure, text) => {
       await setup({
@@ -708,7 +708,7 @@ describe('AppLockGroupComponent', () => {
       expect(
         screen.getByTestId('app-lock-screen-privacy').textContent?.trim(),
       ).toBe(
-        'While App lock is on, Trinity also blocks screenshots and screen recording, and hides its preview in recent apps.',
+        'While App lock is on, Trinity Chat also blocks screenshots and screen recording, and hides its preview in recent apps.',
       );
     });
 
@@ -717,12 +717,12 @@ describe('AppLockGroupComponent', () => {
         enabled: true,
         screenPrivacy: true,
         blocksCapture: false,
-        appName: 'Trinity Next',
+        appName: 'Trinity Chat Next',
       });
       expect(
         screen.getByTestId('app-lock-screen-privacy').textContent?.trim(),
       ).toBe(
-        'While App lock is on, the app switcher shows the Trinity Next start screen instead of your conversations. On iPad, the start screen may also show while you use another app beside Trinity Next.',
+        'While App lock is on, the app switcher shows the Trinity Chat Next start screen instead of your conversations. On iPad, the start screen may also show while you use another app beside Trinity Chat Next.',
       );
     });
 
@@ -755,11 +755,11 @@ describe('AppLockGroupComponent', () => {
     it('offers to clear a damaged PIN store while App lock is off, after Try again', async () => {
       const { lock } = await setup({
         support: PIN_UNREADABLE,
-        appName: 'Trinity Next',
+        appName: 'Trinity Chat Next',
       });
       const note = screen.getByTestId('app-lock-pin-unreadable');
       expect(note.textContent).toContain(
-        'Trinity Next can’t read the PIN stored on this device. App lock is off, so that PIN isn’t used: clearing it lets you turn App lock on with a new PIN.',
+        'Trinity Chat Next can’t read the PIN stored on this device. App lock is off, so that PIN isn’t used: clearing it lets you turn App lock on with a new PIN.',
       );
       expect(note.textContent?.includes('Erase all data')).toBe(false);
       expect(screen.queryByRole('switch')).toBeNull();
@@ -771,7 +771,7 @@ describe('AppLockGroupComponent', () => {
       expect(lock.refreshSupport).toHaveBeenCalledTimes(2);
       expect(lock.clearUnreadablePin).not.toHaveBeenCalled();
       expect(screen.getByRole('status').textContent?.trim()).toBe(
-        'Trinity Next still can’t read the stored PIN.',
+        'Trinity Chat Next still can’t read the stored PIN.',
       );
     });
 
@@ -779,11 +779,11 @@ describe('AppLockGroupComponent', () => {
       const { lock } = await setup({
         support: PIN_UNREADABLE,
         canClear: false,
-        appName: 'Trinity Next',
+        appName: 'Trinity Chat Next',
       });
       const note = screen.getByTestId('app-lock-pin-unreadable');
       expect(note.textContent).toContain(
-        'Trinity Next can’t read the PIN stored on this device, so App lock can’t be turned on. Try again. If that doesn’t help, erase all data on this device: choose Add account, then Erase all data on this device on the sign-in page.',
+        'Trinity Chat Next can’t read the PIN stored on this device, so App lock can’t be turned on. Try again. If that doesn’t help, erase all data on this device: choose Add account, then Erase all data on this device on the sign-in page.',
       );
       expect(
         screen.queryByRole('button', { name: 'Clear the stored PIN' }),
@@ -811,11 +811,11 @@ describe('AppLockGroupComponent', () => {
     it.each<[AppLockCommandOutcome & { kind: 'failed' }, string]>([
       [
         { kind: 'failed', reason: 'pin-not-cleared' },
-        'Trinity couldn’t clear the stored PIN, so the stored PIN is still there. Try again.',
+        'Trinity Chat couldn’t clear the stored PIN, so the stored PIN is still there. Try again.',
       ],
       [
         { kind: 'failed', reason: 'not-allowed' },
-        'Trinity can’t clear the stored PIN right now, so the stored PIN is still there.',
+        'Trinity Chat can’t clear the stored PIN right now, so the stored PIN is still there.',
       ],
     ])(
       'keeps the note and says why when the clear gives %o',
@@ -886,7 +886,7 @@ describe('AppLockGroupComponent', () => {
       });
       expect(
         screen.getByTestId('app-lock-pin-unreadable').textContent,
-      ).toContain('lock Trinity and choose Erase all data on this device');
+      ).toContain('lock Trinity Chat and choose Erase all data on this device');
       // No system prompt and no readable PIN: a new PIN can't be set, so it isn't offered.
       expect(
         (
@@ -899,7 +899,7 @@ describe('AppLockGroupComponent', () => {
       expect(open).not.toHaveBeenCalled();
       expect(lock.disable).not.toHaveBeenCalled();
       expect(alertText()).toBe(
-        'Trinity can’t read your PIN right now, so it can’t confirm it’s you. Try again.',
+        'Trinity Chat can’t read your PIN right now, so it can’t confirm it’s you. Try again.',
       );
       expect(lockSwitch().checked).toBe(true);
     });
@@ -909,14 +909,14 @@ describe('AppLockGroupComponent', () => {
         enabled: true,
         recentlyVerified: false,
         guard: 'use-pin',
-        appName: 'Trinity Next',
+        appName: 'Trinity Chat Next',
         support: {
           system: { kind: 'unavailable', reason: 'not-supported' },
           pin: { kind: 'available', set: false, nextAttemptAt: null },
         },
       });
       expect(screen.getByTestId('app-lock-no-pin').textContent?.trim()).toBe(
-        'There’s no Trinity Next PIN on this device, so Trinity Next can’t confirm changes to App lock. To turn it off, erase all data on this device: choose Add account, then Erase all data on this device on the sign-in page.',
+        'There’s no Trinity Chat Next PIN on this device, so Trinity Chat Next can’t confirm changes to App lock. To turn it off, erase all data on this device: choose Add account, then Erase all data on this device on the sign-in page.',
       );
       expect(
         (
@@ -925,10 +925,10 @@ describe('AppLockGroupComponent', () => {
           }) as HTMLButtonElement
         ).disabled,
       ).toBe(true);
-      await click(lockSwitch('Lock Trinity Next'));
+      await click(lockSwitch('Lock Trinity Chat Next'));
       expect(lock.disable).not.toHaveBeenCalled();
       expect(alertText()).toBe(
-        'There’s no Trinity Next PIN on this device to confirm it’s you. To turn App lock off, choose Add account, then Erase all data on this device on the sign-in page.',
+        'There’s no Trinity Chat Next PIN on this device to confirm it’s you. To turn App lock off, choose Add account, then Erase all data on this device on the sign-in page.',
       );
     });
   });
@@ -1067,17 +1067,17 @@ describe('AppLockGroupComponent', () => {
 
   describe('accessibility', () => {
     it('names and describes the switch in its row, with the running app’s name', async () => {
-      await setup({ appName: 'Trinity Next' });
-      const control = lockSwitch('Lock Trinity Next');
+      await setup({ appName: 'Trinity Chat Next' });
+      const control = lockSwitch('Lock Trinity Chat Next');
       expect(control).toHaveAccessibleDescription(
-        'Unlock with Face ID, or with a Trinity Next PIN you set now.',
+        'Unlock with Face ID, or with a Trinity Chat Next PIN you set now.',
       );
     });
 
     it('describes a PIN-only lock without a system method', async () => {
       await setup({ support: PIN_ONLY });
       expect(lockSwitch()).toHaveAccessibleDescription(
-        'Unlock with a Trinity PIN you set now.',
+        'Unlock with a Trinity Chat PIN you set now.',
       );
     });
 

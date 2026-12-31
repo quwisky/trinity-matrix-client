@@ -15,7 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ReportBugDialogComponent } from './report-bug-dialog.component';
 
 const FACTS: BugReportFacts = {
-  version: 'Trinity v0.4.0 · abc1234',
+  version: 'Trinity Chat v0.4.0 · abc1234',
   platform: 'Web, Firefox 141 on Linux',
   homeservers: ['Synapse 1.140.0'],
   syncStarts: [],
@@ -88,7 +88,7 @@ describe('ReportBugDialogComponent', () => {
     expect(issueFields(open)).toMatchObject({
       template: 'bug_report.yml',
       summary: 'Crash on send',
-      version: 'Trinity v0.4.0 · abc1234',
+      version: 'Trinity Chat v0.4.0 · abc1234',
       os: 'Web, Firefox 141 on Linux',
       homeserver: 'Synapse 1.140.0',
     });

@@ -20,7 +20,7 @@ describe('app lock cover copy', () => {
     key === null
       ? null
       : TestBed.inject(TranslocoService).translate(key, {
-          appName: 'Trinity Next',
+          appName: 'Trinity Chat Next',
         });
 
   beforeEach(() => {
@@ -86,14 +86,14 @@ describe('app lock cover copy', () => {
         kind: 'partial-cleanup',
         issues: [{ scope: 'indexed-db', recovery: 'retry-installation-reset' }],
       },
-      'Trinity Next couldn’t erase everything on this device. Try again.',
+      'Trinity Chat Next couldn’t erase everything on this device. Try again.',
     ],
     [
       {
         kind: 'partial-cleanup',
         issues: [{ scope: 'secure-storage', recovery: 'restart-application' }],
       },
-      'Trinity Next couldn’t erase everything. Restart Trinity Next, then try again.',
+      'Trinity Chat Next couldn’t erase everything. Restart Trinity Chat Next, then try again.',
     ],
   ])('reports a reset that ended as %o', (outcome, expected) => {
     expect(text(resetFailure(outcome))).toBe(expected);

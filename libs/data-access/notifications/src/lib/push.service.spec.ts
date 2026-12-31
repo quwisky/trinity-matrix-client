@@ -168,6 +168,7 @@ describe('PushService', () => {
         app_id: 'dev.trinityproject.trinity.ios',
         pushkey: 'TOKEN123',
         kind: 'http',
+        app_display_name: 'Trinity Chat',
         // Must be true: all accounts share one device token, so `false` would make
         // each account's registration delete the previous account's pusher when both
         // live on the same homeserver (verified against Synapse).
@@ -298,6 +299,17 @@ describe('PushService', () => {
       expect(svc.backgroundDelivery()).toBe('push');
     });
 
+    it('names the pusher after the app when the client has no device ID', async () => {
+      const { svc, client } = setup();
+      client.getDeviceId.mockReturnValue(null as never);
+
+      await registerWithToken(svc);
+
+      expect(client.setPusher).toHaveBeenCalledWith(
+        expect.objectContaining({ device_display_name: 'Trinity Chat' }),
+      );
+    });
+
     it('keeps the background with the app on Android when permission is denied', async () => {
       h.state.platform = 'android';
       h.state.permission = 'denied';
@@ -307,6 +319,11 @@ describe('PushService', () => {
       await firstValueFrom(svc.register());
 
       expect(svc.runtimeStatus().status).toBe('disabled');
+      expect(svc.registration()).toEqual({
+        status: 'error',
+        message:
+          'Notifications are turned off for Trinity Chat in system settings.',
+      });
       expect(svc.backgroundDelivery()).toBe('app');
     });
 

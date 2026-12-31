@@ -1336,7 +1336,7 @@ describe('LoginPage', () => {
     it('erases and restarts once the word is typed', async () => {
       const { cmp, reset, restart } = await renderLogin(
         {} as unknown as Partial<AuthService>,
-        { typed: 'RESET TRINITY' },
+        { typed: 'RESET TRINITY CHAT' },
       );
 
       await cmp.clearAllData();
@@ -1391,7 +1391,7 @@ describe('LoginPage', () => {
 
       expect(reset.resetInstallation).not.toHaveBeenCalled();
       expect(restart.restart).not.toHaveBeenCalled();
-      expect(cmp.error()).toMatch(/Type RESET TRINITY exactly/);
+      expect(cmp.error()).toMatch(/Type RESET TRINITY CHAT exactly/);
     });
 
     it('erases nothing and stays quiet when cancelled', async () => {
@@ -1414,7 +1414,7 @@ describe('LoginPage', () => {
         const { cmp, restart } = await renderLogin(
           {} as unknown as Partial<AuthService>,
           {
-            typed: 'RESET TRINITY',
+            typed: 'RESET TRINITY CHAT',
             report: {
               blocked: ['matrix-js-sdk:trinity-sync:@a:hs'],
               failed: ['other-db'],
@@ -1439,7 +1439,7 @@ describe('LoginPage', () => {
     it('does not restart when another Account transition blocks the reset', async () => {
       const { cmp, reset, restart } = await renderLogin(
         {} as unknown as Partial<AuthService>,
-        { typed: 'RESET TRINITY' },
+        { typed: 'RESET TRINITY CHAT' },
       );
       vi.mocked(reset.resetInstallation).mockReturnValue(
         of({
@@ -1458,7 +1458,7 @@ describe('LoginPage', () => {
     it('does not call an observation timeout cancellation or restart', async () => {
       const { cmp, reset, restart } = await renderLogin(
         {} as unknown as Partial<AuthService>,
-        { typed: 'RESET TRINITY' },
+        { typed: 'RESET TRINITY CHAT' },
       );
       vi.mocked(reset.resetInstallation).mockReturnValue(
         of({

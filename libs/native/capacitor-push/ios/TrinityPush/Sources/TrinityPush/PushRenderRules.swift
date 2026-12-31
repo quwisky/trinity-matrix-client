@@ -69,7 +69,7 @@ public struct PushText: Equatable {
             bundle.localizedString(forKey: key, value: english, table: nil)
         }
         newMessage = string("trinity_push_new_message", "New message")
-        expiredToken = string("trinity_push_expired_token", "Open Trinity to read this message")
+        expiredToken = string("trinity_push_expired_token", "Open Trinity Chat to read this message")
         encryptedMessage = string("trinity_push_encrypted_message", "Encrypted message")
         sentImage = string("trinity_push_sent_image", "sent an image")
         sentVideo = string("trinity_push_sent_video", "sent a video")
@@ -91,7 +91,7 @@ public struct PushText: Equatable {
 /// Both run native/push-render/push-render-cases.json; change the fixture and both together.
 public enum PushRenderRules {
     /// The product name, the same in every language.
-    public static let fallbackTitle = "Trinity"
+    public static let fallbackTitle = "Trinity Chat"
     /// Registered by the app at launch with the placeholder "New message".
     public static let privateCategory = "trinity.message.private"
     static let maxBodyCodePoints = 200

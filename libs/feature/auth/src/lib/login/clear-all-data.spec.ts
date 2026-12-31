@@ -104,9 +104,9 @@ describe('clear-all-data copy', () => {
   });
 
   it('always asks for the word', () => {
-    expect(clearDataMessage([])).toMatch(/Type RESET TRINITY to confirm/);
+    expect(clearDataMessage([])).toMatch(/Type RESET TRINITY CHAT to confirm/);
     expect(clearDataMessage(['@a:hs'])).toMatch(
-      /Type RESET TRINITY to confirm/,
+      /Type RESET TRINITY CHAT to confirm/,
     );
   });
 });
@@ -114,7 +114,9 @@ describe('clear-all-data copy', () => {
 describe('confirmClearDataIntent', () => {
   it('accepts the word regardless of case or surrounding space', async () => {
     await expect(
-      firstValueFrom(confirmClearDataIntent(alertWith('  reset trinity '), [])),
+      firstValueFrom(
+        confirmClearDataIntent(alertWith('  reset trinity chat '), []),
+      ),
     ).resolves.toBe('confirmed');
   });
 
@@ -137,7 +139,7 @@ describe('confirmClearDataIntent', () => {
   });
 
   it('asks destructively, with the accounts named in the body', async () => {
-    const alert = alertWith('RESET TRINITY');
+    const alert = alertWith('RESET TRINITY CHAT');
 
     await firstValueFrom(confirmClearDataIntent(alert, ['@a:hs']));
 

@@ -158,8 +158,8 @@ describe('Trinity application provider composition', () => {
 
     expect(plan.ok).toBe(true);
     expect(plan.warnings).toEqual([
-      'push.gateway.gatewayUrl is not a setting this version of Trinity has, so it will not be applied.',
-      'push.gateway.appId is not a setting this version of Trinity has, so it will not be applied.',
+      'push.gateway.gatewayUrl is not a setting this version of Trinity Chat has, so it will not be applied.',
+      'push.gateway.appId is not a setting this version of Trinity Chat has, so it will not be applied.',
     ]);
     expect(plan.ok && plan.changes).toEqual([]);
   });
@@ -693,7 +693,7 @@ describe('Trinity application provider composition', () => {
         expect(
           document.querySelector('[data-testid="report-bug-probe"]')
             ?.textContent,
-        ).toBe('Trinity v1.2.3 · abc1234');
+        ).toBe('Trinity Chat v1.2.3 · abc1234');
       });
     } finally {
       TestBed.resetTestingModule();

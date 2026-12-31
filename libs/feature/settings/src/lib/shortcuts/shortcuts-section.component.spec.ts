@@ -69,7 +69,7 @@ describe('ShortcutsSectionComponent', () => {
           locked: locked.asReadonly(),
           enabled: signal(lock.enabled ?? false).asReadonly(),
           offered: signal(lock.offered ?? true).asReadonly(),
-          appName: lock.appName ?? 'Trinity',
+          appName: lock.appName ?? 'Trinity Chat',
         }),
       ],
     });
@@ -178,7 +178,7 @@ describe('ShortcutsSectionComponent', () => {
     expect(toast).toHaveBeenCalledWith(expect.stringContaining('desktop app'));
   });
 
-  describe('Lock Trinity', () => {
+  describe('Lock Trinity Chat', () => {
     const lockRow = (root: HTMLElement) =>
       root.querySelector<HTMLElement>('[data-testid="shortcut-lock.now"]');
 
@@ -191,7 +191,7 @@ describe('ShortcutsSectionComponent', () => {
       expect(general?.textContent?.trim()).toBe('General');
       const row = lockRow(container);
       expect(general?.nextElementSibling?.contains(row)).toBe(true);
-      expect(row?.textContent).toContain('Lock Trinity');
+      expect(row?.textContent).toContain('Lock Trinity Chat');
       expect(row?.textContent).toContain('Available when App lock is on');
       expect(
         row?.querySelector('[data-testid="shortcut-binding"]')?.textContent,
@@ -209,11 +209,11 @@ describe('ShortcutsSectionComponent', () => {
     it('names the running app and drops the hint while App lock is on', async () => {
       const { container } = await setup(signal(false), {
         enabled: true,
-        appName: 'Trinity Next',
+        appName: 'Trinity Chat Next',
       });
 
       const row = lockRow(container);
-      expect(row?.textContent).toContain('Lock Trinity Next');
+      expect(row?.textContent).toContain('Lock Trinity Chat Next');
       expect(row?.textContent).not.toContain('Available when App lock is on');
     });
 
@@ -289,7 +289,7 @@ describe('ShortcutsSectionComponent', () => {
     it('names it by the running app when another shortcut takes its chord', async () => {
       const { container, fixture, svc } = await setup(signal(false), {
         enabled: true,
-        appName: 'Trinity Next',
+        appName: 'Trinity Chat Next',
       });
       svc.rebind('lock.now', {
         accel: true,
@@ -308,7 +308,7 @@ describe('ShortcutsSectionComponent', () => {
       fixture.detectChanges();
 
       expect(toast).toHaveBeenCalledWith(
-        'Removed from “Lock Trinity Next” (now unset).',
+        'Removed from “Lock Trinity Chat Next” (now unset).',
       );
       expect(
         lockRow(container)?.querySelector('[data-testid="shortcut-binding"]')

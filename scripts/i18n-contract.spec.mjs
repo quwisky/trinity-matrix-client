@@ -97,12 +97,15 @@ describe('translation contract', () => {
 });
 
 describe('oldNames', () => {
-  it.each(['Trinity can’t', 'Trinityben', 'Trinity Next'])(
-    'reports a text that says Trinity without Chat: %s',
-    (text) => {
-      expect(oldNames([['a.b', text]])).toEqual(['a.b']);
-    },
-  );
+  it.each([
+    'Trinity can’t',
+    'Trinityben',
+    'Trinity Next',
+    'TrinityChat',
+    'Trinity-Chat',
+  ])('reports a text that says Trinity without Chat: %s', (text) => {
+    expect(oldNames([['a.b', text]])).toEqual(['a.b']);
+  });
 
   it.each([
     'Trinity Chat',

@@ -175,7 +175,7 @@ const SETUPS: Record<string, () => Setup> = {
       FILE_EXPORT,
       // The App lock group renders on a host that keeps a PIN (every app but the web).
       MockProvider(AppLockService, {
-        appName: 'Trinity',
+        appName: 'Trinity Chat',
         offered: signal(true).asReadonly(),
         enabled: signal(false).asReadonly(),
         lockAfter: signal('1m' as const).asReadonly(),

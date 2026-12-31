@@ -27,14 +27,14 @@ describe('SidebarUserPanelComponent', () => {
       providers: [
         MockProvider(AppLockService, {
           enabled: signal(false).asReadonly(),
-          appName: 'Trinity',
+          appName: 'Trinity Chat',
           lockNow: vi.fn(),
         }),
       ],
     });
   });
 
-  async function openMenuWithLock(enabled: boolean, appName = 'Trinity') {
+  async function openMenuWithLock(enabled: boolean, appName = 'Trinity Chat') {
     const lockNow = vi.fn();
     const rendered = await render(SidebarUserPanelComponent, {
       inputs: { user: USER, accounts: ACCOUNTS, activeUserId: '@alice:hs' },
@@ -51,12 +51,12 @@ describe('SidebarUserPanelComponent', () => {
     return { ...rendered, lockNow };
   }
 
-  it('puts Lock Trinity first in the account menu while App lock is on', async () => {
+  it('puts Lock Trinity Chat first in the account menu while App lock is on', async () => {
     const { fixture, lockNow } = await openMenuWithLock(true);
 
     const items = screen.getAllByRole('menuitem');
     expect(items[0]).toBe(
-      screen.getByRole('menuitem', { name: 'Lock Trinity' }),
+      screen.getByRole('menuitem', { name: 'Lock Trinity Chat' }),
     );
     expect(items[0].getAttribute('data-testid')).toBe('lock-trinity');
     items[0].click();
@@ -66,10 +66,10 @@ describe('SidebarUserPanelComponent', () => {
   });
 
   it('names the running app in the Lock item', async () => {
-    await openMenuWithLock(true, 'Trinity Next');
+    await openMenuWithLock(true, 'Trinity Chat Next');
 
     expect(
-      screen.getByRole('menuitem', { name: 'Lock Trinity Next' }),
+      screen.getByRole('menuitem', { name: 'Lock Trinity Chat Next' }),
     ).toBeTruthy();
   });
 
@@ -692,7 +692,7 @@ describe('SidebarUserPanelComponent', () => {
         providers: [
           MockProvider(AppLockService, {
             enabled: signal(lockOn).asReadonly(),
-            appName: 'Trinity',
+            appName: 'Trinity Chat',
             lockNow,
           }),
         ],

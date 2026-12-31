@@ -654,7 +654,7 @@ describe('Electron app identity', () => {
   const NEXT = {
     channel: 'next',
     deepLinkScheme: 'dev.trinityproject.trinity.next',
-    displayName: 'Trinity Next',
+    displayName: 'Trinity Chat Next',
   } as const;
   const SSO = {
     webUrl: 'trinity://app/sso-callback',
@@ -737,7 +737,7 @@ describe('Electron app identity', () => {
     configure({
       channel: 'stable',
       deepLinkScheme: 'dev.trinityproject.trinity',
-      displayName: 'Trinity',
+      displayName: 'Trinity Chat',
     });
     expect(
       TestBed.inject(HostAuthenticationHandoffService).callback(OIDC).url,
@@ -755,7 +755,7 @@ describe('Electron app identity', () => {
     configure(NEXT);
     expect(
       TestBed.inject(HostAuthenticationHandoffService).deviceDisplayName(),
-    ).toBe('Trinity Next');
+    ).toBe('Trinity Chat Next');
   });
 
   it('hands Trinity Next links to the renderer on the canonical scheme', () => {
@@ -790,7 +790,7 @@ describe('Electron app identity', () => {
     configure({
       channel: 'stable',
       deepLinkScheme: 'dev.trinityproject.trinity',
-      displayName: 'Trinity',
+      displayName: 'Trinity Chat',
     });
     const urls = receivedUrls(() =>
       emit('dev.trinityproject.trinity://matrix.to/#/!room:hs.example'),
@@ -809,12 +809,12 @@ describe('device display name off the desktop shell', () => {
   it.each([
     ['web', false],
     ['mobile', true],
-  ])('stays "Trinity" on %s', (_host, native) => {
+  ])('stays "Trinity Chat" on %s', (_host, native) => {
     cap.native = native;
     TestBed.configureTestingModule({ providers: [hostOperationProviders()] });
     expect(
       TestBed.inject(HostAuthenticationHandoffService).deviceDisplayName(),
-    ).toBe('Trinity');
+    ).toBe('Trinity Chat');
   });
 });
 
