@@ -116,12 +116,33 @@ describe('OidcStateStore', () => {
     expect(prefs.has('oidc.adminReturnPath')).toBe(false);
   });
 
-  it('forgets the admin mark of an expired stash', async () => {
-    await store.save({ ...SAVE, adminReturnPath: '' });
+  it('keeps of an expired admin sign-in only what leads its late answer back', async () => {
+    await store.save({
+      ...SAVE,
+      expectedUserId: '@a:hs',
+      adminReturnPath: 'users',
+    });
     prefs.set('oidc.startedAt', '0');
+    const expired = {
+      state: 'STATE1',
+      expectedUserId: '@a:hs',
+      adminReturnPath: 'users',
+      baseUrl: null,
+      clientId: null,
+      codeVerifier: null,
+    };
 
-    expect((await store.peek()).adminReturnPath).toBeNull();
-    expect(prefs.has('oidc.adminReturnPath')).toBe(false);
+    expect(await store.peek()).toMatchObject(expired);
+    // The app may look before the page does.
+    expect(await store.peek()).toMatchObject(expired);
+    expect([...prefs.keys()].sort()).toEqual([
+      'oidc.adminReturnPath',
+      'oidc.expectedUserId',
+      'oidc.state',
+    ]);
+
+    await store.clear();
+    expect(prefs.size).toBe(0);
   });
 
   it('peek returns the stash without clearing it (state can be verified first)', async () => {

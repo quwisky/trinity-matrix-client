@@ -145,7 +145,15 @@ export class TrinityHostNavigationAdapter {
           );
       }),
       switchMap(() =>
-        from(this.router.navigate(['/sso-callback'], { queryParams })),
+        from(
+          this.router.navigate(['/sso-callback'], {
+            queryParams,
+            // A second answer, after one that the page didn't take.
+            ...(this.router.url.startsWith('/sso-callback') && {
+              replaceUrl: true,
+            }),
+          }),
+        ),
       ),
       switchMap((navigated) =>
         navigated

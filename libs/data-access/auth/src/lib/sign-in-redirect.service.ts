@@ -133,7 +133,8 @@ export class SignInRedirectService {
     try {
       return (
         (await this.ssoState.peek()).state !== null ||
-        (await this.oidcState.peek()).state !== null
+        // An expired one of an admin still has its state.
+        (await this.oidcState.peek()).codeVerifier !== null
       );
     } catch {
       return true;

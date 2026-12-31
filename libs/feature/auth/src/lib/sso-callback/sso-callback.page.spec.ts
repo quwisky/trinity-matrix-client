@@ -105,7 +105,10 @@ async function renderPage(opts: {
         activeUserId: signal(opts.activeUserId ?? null).asReadonly(),
         reauthTargets: signal(opts.reauthTargets ?? []).asReadonly(),
       }),
-      MockProvider(Router, { navigateByUrl }),
+      MockProvider(Router, {
+        navigateByUrl,
+        currentNavigation: signal(null),
+      }),
       MockProvider(Location, { replaceState }),
       MockProvider(SsoStateStore, { peek: ssoPeek, clear: ssoClear }),
       MockProvider(OidcStateStore, { peek: oidcPeek, clear: oidcClear }),

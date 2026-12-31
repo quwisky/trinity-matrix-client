@@ -224,6 +224,7 @@
       "title": "Couldn't get admin access",
       "other": "You signed in as {signedIn}. Sign in as {expected} to manage this server.",
       "failed": "Your server's sign-in page didn't give Trinity admin access.",
+      "expired": "The sign-in took too long. Please try again.",
       "back": "Back to server admin"
     }
   }

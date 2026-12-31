@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router, type ParamMap } from '@angular/router';
 import {
@@ -31,7 +32,12 @@ export class AdminSignInCallback {
   private readonly access = inject(ADMIN_ACCESS_RECEIVER);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly destroyRef = inject(DestroyRef);
+  /** The page in the history entry beneath; null on the web, where the answer loads the app. */
+  private readonly beneath =
+    this.router.currentNavigation()?.previousNavigation?.finalUrl?.toString() ??
+    null;
 
   private readonly origin = signal<AdminOrigin | null>(null);
   /** Whether the answer the page is handling is one to an admin sign-in. */
@@ -55,7 +61,8 @@ export class AdminSignInCallback {
     const code = params.get('code');
     const context = oidcGrantContext(stash, params.get('iss'));
     if (!code || !context || !accountId) {
-      this.report({ key: 'auth.ssoCallback.error.missingDetails' });
+      // Only an expired sign-in has lost what it was started with.
+      this.report({ key: 'auth.ssoCallback.admin.expired' });
       return;
     }
     // Goes on when the page is left: unsubscribing during the exchange would leave admin tokens
@@ -74,10 +81,12 @@ export class AdminSignInCallback {
     const origin = this.origin();
     if (!origin) return;
     const segments = origin.path === '' ? [] : origin.path.split('/');
-    void this.router.navigate(['/admin', ...segments], {
+    const page = this.router.createUrlTree(['/admin', ...segments], {
       queryParams: { account: origin.accountId },
-      replaceUrl: true,
     });
+    // Its own entry still knows what lies beneath it, which Close and Back go by.
+    if (page.toString() === this.beneath) this.location.back();
+    else void this.router.navigateByUrl(page, { replaceUrl: true });
   }
 
   private begin(grant: AdminGrant): void {
