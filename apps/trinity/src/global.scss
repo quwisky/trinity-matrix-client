@@ -332,8 +332,29 @@
   /* Sonner places top toasts without the desktop title row, and at a fixed 20px on a phone, under
    * the notch; `translate` moves them clear without touching Sonner's own `transform`. */
   [data-sonner-toaster][data-y-position='top'] {
-    translate: 0
+    translate: var(--trinity-toast-shift, 0)
       max(var(--trinity-title-row-inset, 0px), env(safe-area-inset-top, 0px));
+  }
+
+  /* Up to 600px Sonner lets a toast fill the width. Leave the page header's Back button free, and
+   * put the toast's close button on the side away from it. */
+  @media (max-width: 600px) {
+    [data-sonner-toaster] {
+      --trinity-toast-back-space: max(48px, 2.25rem);
+      --trinity-toast-shift: var(--trinity-toast-back-space);
+      --brn-sonner-toast-close-button-start: auto;
+      --brn-sonner-toast-close-button-end: 0;
+      --brn-sonner-toast-close-button-transform: translate(35%, -35%);
+      --brn-sonner-rtl-toast-close-button-start: 0;
+      --brn-sonner-rtl-toast-close-button-end: auto;
+      --brn-sonner-rtl-toast-close-button-transform: translate(-35%, -35%);
+
+      max-width: calc(100% - var(--trinity-toast-back-space));
+    }
+
+    [data-sonner-toaster][dir='rtl'] {
+      --trinity-toast-shift: calc(-1 * var(--trinity-toast-back-space));
+    }
   }
 
   /* A long toast scrolls rather than growing down to the composer. */

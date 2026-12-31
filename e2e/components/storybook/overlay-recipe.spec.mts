@@ -128,6 +128,9 @@ test('alerts, sheets, and toasts render canonical semantic variants', async ({
     .filter({ hasText: 'Canonical warning' });
   await expect(warningToast).toBeVisible();
   await expect(warningToast).toHaveAttribute('data-type', 'warning');
+  // Centred here; only a phone leaves room for the header's Back button.
+  const box = (await warningToast.boundingBox())!;
+  expect(box.x + box.width / 2).toBe(page.viewportSize()!.width / 2);
 
   await page.getByTestId('toast-danger').click();
   const dangerToast = page
