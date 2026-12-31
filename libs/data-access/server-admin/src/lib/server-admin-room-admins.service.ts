@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import {
   Observable,
   catchError,
@@ -27,6 +28,7 @@ export interface MadeAdmin {
 @Injectable({ providedIn: 'root' })
 export class ServerAdminRoomAdminsService {
   private readonly requests = inject(ServerAdminRequests);
+  private readonly nameCollator = injectNameCollator();
 
   /** Reads the room's whole state, which is large for a room with many members. */
   admins(accountId: string, roomId: string): Observable<RoomAdmins> {
@@ -35,7 +37,7 @@ export class ServerAdminRoomAdminsService {
       .pipe(
         map(({ state }) => {
           if (!Array.isArray(state)) throw new ServerAdminError('unsupported');
-          return toRoomAdmins(accountId, roomId, state);
+          return toRoomAdmins(accountId, roomId, state, this.nameCollator());
         }),
       );
   }

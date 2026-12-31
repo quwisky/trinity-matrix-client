@@ -26,7 +26,8 @@ const powers = (content: object) => event('m.room.power_levels', content);
 /** `content` holds the version; the sender is Tom. */
 const created = (content: object) => event('m.room.create', content);
 
-const admins = (...state: unknown[]) => toRoomAdmins(ME, ROOM, state);
+const collator = new Intl.Collator('en');
+const admins = (...state: unknown[]) => toRoomAdmins(ME, ROOM, state, collator);
 const ids = (people: readonly RoomPerson[]) =>
   people.map(({ userId }) => userId);
 
@@ -199,7 +200,10 @@ describe('toRoomAdmins', () => {
 
       expect(ids(admins(...state).candidates)).toEqual([BOB]);
       expect(
-        ids(toRoomAdmins('@me:one.example:8448', ROOM, state).candidates),
+        ids(
+          toRoomAdmins('@me:one.example:8448', ROOM, state, collator)
+            .candidates,
+        ),
       ).toEqual([withPort]);
     });
   });
@@ -267,6 +271,21 @@ describe('toRoomAdmins', () => {
       });
     });
   });
+
+  it.each(['', 'junk', 'junk:one.example', '@junk', '@junk:'])(
+    "doesn't take %j for a person",
+    (key) => {
+      const result = admins(
+        created({ room_version: '12', additional_creators: [key] }),
+        member(key),
+        powers({ users: { [key]: 100 } }),
+      );
+
+      expect(ids(result.admins)).toEqual([TOM]);
+      expect(result.candidates).toEqual([]);
+      expect(admins(member(key)).candidates).toEqual([]);
+    },
+  );
 
   it('skips events of an unexpected shape', () => {
     expect(

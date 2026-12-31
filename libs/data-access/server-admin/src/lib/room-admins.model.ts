@@ -56,13 +56,15 @@ interface RoomPowers {
 const ADMIN_POWER = 100;
 /** Later versions ignore a creator named in the content: it is always the sender. */
 const VERSIONS_NAMING_THE_CREATOR = /^([1-9]|10)$/;
-const byName = new Intl.Collator();
+/** A room's state may name anything; only people can be admins. */
+const USER_ID = /^@[^:]*:./;
 
 /** Reads a room's whole state, as the server's admin interface gives it. */
 export function toRoomAdmins(
   accountId: string,
   roomId: string,
   state: readonly unknown[],
+  nameCollator: Intl.Collator,
 ): RoomAdmins {
   const events = state.flatMap(toStateEvent);
   const roomEvent = (type: string) =>
@@ -79,8 +81,9 @@ export function toRoomAdmins(
 
   const { server } = splitUserId(accountId);
   const people = [...new Set([...memberships.keys(), ...powers.named.keys()])]
+    .filter((key) => USER_ID.test(key))
     .map((userId) => toPerson(userId, memberships.get(userId), server))
-    .sort(comparePeople);
+    .sort((a, b) => comparePeople(a, b, nameCollator));
   // Default rights are only of use in the room, so they make nobody outside it an admin.
   const isAdmin = ({ userId, isInRoom }: RoomPerson) =>
     (powers.named.get(userId) ?? (isInRoom ? powers.byDefault : 0)) >=
@@ -173,11 +176,18 @@ function toPerson(
   };
 }
 
-function comparePeople(a: RoomPerson, b: RoomPerson): number {
+function comparePeople(
+  a: RoomPerson,
+  b: RoomPerson,
+  nameCollator: Intl.Collator,
+): number {
   return (
     Number(b.isInRoom) - Number(a.isInRoom) ||
-    byName.compare(a.displayName ?? a.userId, b.displayName ?? b.userId) ||
-    byName.compare(a.userId, b.userId)
+    nameCollator.compare(
+      a.displayName ?? a.userId,
+      b.displayName ?? b.userId,
+    ) ||
+    nameCollator.compare(a.userId, b.userId)
   );
 }
 

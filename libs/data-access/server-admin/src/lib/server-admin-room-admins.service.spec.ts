@@ -1,4 +1,7 @@
+import type { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { LocaleService } from '@trinity/runtime/i18n';
+import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
 import { MatrixError } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
 import {
@@ -27,11 +30,11 @@ const VIK = '@vik:elsewhere';
 const ROOM = '!a/b?:hs';
 const ROOM_PATH = '!a%2Fb%3F%3Ahs';
 
-const member = (userId: string, membership = 'join') => ({
+const member = (userId: string, membership = 'join', displayname?: string) => ({
   type: 'm.room.member',
   state_key: userId,
   sender: userId,
-  content: { membership },
+  content: { membership, displayname },
 });
 const powers = (users: Record<string, number>) => ({
   type: 'm.room.power_levels',
@@ -78,7 +81,10 @@ function setup({
   }
   const send = vi.fn((..._request: unknown[]) => sent);
   TestBed.configureTestingModule({
-    providers: [MockProvider(ServerAdminRequests, { get, send } as never)],
+    providers: [
+      provideLocaleStub(),
+      MockProvider(ServerAdminRequests, { get, send } as never),
+    ],
   });
   return { service: TestBed.inject(ServerAdminRoomAdminsService), get, send };
 }
@@ -97,6 +103,27 @@ describe('ServerAdminRoomAdminsService', () => {
       `/v1/rooms/${ROOM_PATH}/state`,
     );
   });
+
+  it.each([
+    ['de', ['Ärna', 'Zoe']],
+    ['sv', ['Zoe', 'Ärna']],
+  ])(
+    "sorts names as Trinity's format locale %s does",
+    async (locale, names) => {
+      const { service } = setup({
+        states: [[member(BOB, 'join', 'Zoe'), member(TOM, 'join', 'Ärna')]],
+      });
+      (
+        TestBed.inject(LocaleService).formatLocales as WritableSignal<
+          readonly string[] | undefined
+        >
+      ).set([locale]);
+
+      const { candidates } = await firstValueFrom(service.admins(ME, ROOM));
+
+      expect(candidates.map(({ displayName }) => displayName)).toEqual(names);
+    },
+  );
 
   it.each([{}, { state: null }, { state: {} }])(
     "can't read them from the answer %j",
@@ -160,15 +187,18 @@ describe('ServerAdminRoomAdminsService', () => {
 
     it('is cold', () => {
       const { service, get, send } = setup({ states: [] });
-      const read = vi.fn(() => NEVER);
+      const read = vi.fn(() => of({ state: WITH_BOB }));
+      const post = vi.fn(() => NEVER);
       get.mockReturnValue(defer(read));
+      send.mockReturnValue(defer(post));
 
       const command = service.makeAdmin(ME, ROOM, BOB);
 
       expect(read).not.toHaveBeenCalled();
+      expect(post).not.toHaveBeenCalled();
       command.subscribe();
       expect(read).toHaveBeenCalledOnce();
-      expect(send).not.toHaveBeenCalled();
+      expect(post).toHaveBeenCalledOnce();
     });
 
     it('says when the server accepted it without making them one', async () => {

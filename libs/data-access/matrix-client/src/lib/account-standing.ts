@@ -13,7 +13,7 @@ export function isAccountLocked(error: unknown): boolean {
  * Wraps an account's `fetch` to report its suspension: `true` when its homeserver refuses a
  * request with `M_USER_SUSPENDED`, `false` when it accepts an event the account sends.
  * Only `homeserver`'s answers count: the SDK sends other servers' requests through here too.
- * Its admin interface's don't either.
+ * Answers from its admin interface don't count.
  * `fetch` defaults to the global one, read at each request.
  */
 export function watchSuspension(
