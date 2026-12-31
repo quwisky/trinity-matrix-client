@@ -21,6 +21,8 @@ import {
   resolveSsoMock,
 } from '../e2e/support/homeserver/kind.mts';
 import {
+  MAS_ADMIN_CLIENT_ID,
+  MAS_ADMIN_CLIENT_SECRET,
   MAS_HS_TLS,
   MAS_ISSUER,
   MAS_SERVER_NAME,
@@ -195,7 +197,7 @@ describe('Nightly Synapse workflow', () => {
     const { jobs } = workflow();
     expect(jobs.mas.env.TRINITY_E2E_MAS).toBe('1');
     expect(commands(jobs.mas)).toContain(
-      '--timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-mas.spec.mts',
+      '--timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-mas.spec.mts server-administration/server-admin-mas-accounts.spec.mts',
     );
     // The Synapse browser shards stay MAS-free: the MAS stack is opt-in and has its own job.
     expect(jobs.browser.env?.TRINITY_E2E_MAS).toBeUndefined();
@@ -583,6 +585,18 @@ describe('Opt-in MAS stack', () => {
       parse(read(`${HERE}/synapse/docker-compose.yml`)).services.homeserver
         .image,
     );
+  });
+
+  it("lets the journeys' own client use MAS's admin interface", () => {
+    const { clients, policy } = masConfig();
+    expect(clients).toEqual([
+      {
+        client_id: MAS_ADMIN_CLIENT_ID,
+        client_auth_method: 'client_secret_basic',
+        client_secret: MAS_ADMIN_CLIENT_SECRET,
+      },
+    ]);
+    expect(policy.data.admin_clients).toEqual([MAS_ADMIN_CLIENT_ID]);
   });
 
   it("issues 60 s access tokens and accepts the web app's registration", () => {

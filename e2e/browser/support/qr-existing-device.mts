@@ -1,6 +1,4 @@
-import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { promisify } from 'node:util';
 import { QrCodeData } from '@matrix-org/matrix-sdk-crypto-wasm';
 import {
   ClientEvent,
@@ -16,8 +14,7 @@ import {
 } from 'matrix-js-sdk/lib/rendezvous/index.js';
 import decodeQr from 'qr/decode.js';
 import type { Locator } from '../../fixtures.mts';
-
-const exec = promisify(execFile);
+import { issueMasToken } from '../../support/mas-account.mts';
 
 /** Resolve once `check` holds, checking twice a second for 30 s. */
 async function poll(
@@ -115,17 +112,7 @@ async function accessTokenFor(
   }
   // MAS turns password login off; its CLI issues a compatibility token, the way the stack
   // seeds accounts.
-  const { stdout, stderr } = await exec('docker', [
-    'exec',
-    'trinity-e2e-mas',
-    'mas-cli',
-    'manage',
-    'issue-compatibility-token',
-    account.user,
-  ]);
-  const accessToken = /mct_[A-Za-z0-9_]+/.exec(`${stdout}\n${stderr}`)?.[0];
-  if (!accessToken) throw new Error('MAS issued no compatibility token');
-  return accessToken;
+  return issueMasToken(account.user);
 }
 
 /**

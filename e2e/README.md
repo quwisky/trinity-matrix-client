@@ -157,12 +157,13 @@ See [Run the call journey](../apps/docs-developers/src/content/docs/testing/matr
 ## Sign-in through MAS
 
 The journeys for a server that signs in through Matrix Authentication Service (MAS) skip unless
-`TRINITY_E2E_MAS=1` adds MAS and a Synapse of its own to the stack: sessions, QR sign-in, and the
-separate admin sign-in of server administration.
+`TRINITY_E2E_MAS=1` adds MAS and a Synapse of its own to the stack: sessions, QR sign-in, and
+server administration's separate admin sign-in and accounts.
 
 ```bash
 TRINITY_E2E_MAS=1 pnpm nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts
 TRINITY_E2E_MAS=1 pnpm nx run trinity-e2e-browser:e2e -- server-administration/server-admin-mas.spec.mts
+TRINITY_E2E_MAS=1 pnpm nx run trinity-e2e-browser:e2e -- server-administration/server-admin-mas-accounts.spec.mts
 ```
 
 See [Run the MAS journeys](../apps/docs-developers/src/content/docs/testing/matrix-e2e-tests.md#mas-journeys).

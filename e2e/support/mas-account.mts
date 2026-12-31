@@ -51,6 +51,28 @@ export async function registerMasAdmin(
 }
 
 /**
+ * An access token for a new device of `user`, one that doesn't expire, from MAS's CLI. With
+ * `synapse-admin`, for somebody from {@link registerMasAdmin}, Synapse's admin interface takes it.
+ */
+export async function issueMasToken(
+  user: string,
+  rights?: 'synapse-admin',
+): Promise<string> {
+  const { stdout, stderr } = await exec('docker', [
+    'exec',
+    'trinity-e2e-mas',
+    'mas-cli',
+    'manage',
+    'issue-compatibility-token',
+    ...(rights ? ['--yes-i-want-to-grant-synapse-admin-privileges'] : []),
+    user,
+  ]);
+  const token = /mct_[A-Za-z0-9_]+/.exec(`${stdout}\n${stderr}`)?.[0];
+  if (!token) throw new Error('MAS issued no compatibility token');
+  return token;
+}
+
+/**
  * Resolve once MAS has no provisioning or device sync left to run. register-user queues
  * both: the sync deletes every homeserver device MAS has no session for, so one that
  * lands while `mas-cli manage issue-compatibility-token` is between creating its device
