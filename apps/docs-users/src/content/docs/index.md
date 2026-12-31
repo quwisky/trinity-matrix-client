@@ -841,7 +841,8 @@ more, for example after someone made you an admin.
 
 The admin area always shows which server and account it works with. If you are an admin with
 several accounts, choose the account there to change to another; your rooms stay on the account
-you were using.
+you were using. An account on a server that uses MAS is in that list only while it has admin access;
+start its sign-in from **Settings › Server**.
 
 On a server that uses MAS, the admin area first explains the separate sign-in. Choose **Sign in as
 admin** there. Your server's sign-in page opens and shows what Trinity asks for. Choose **Continue**,
@@ -854,7 +855,8 @@ time. Continue only if you know that your server uses that site. A dishonest ser
 the sign-in page of another server that you manage, and would then get your admin rights there.
 
 This admin access is separate from your chats and adds no device to your account. Trinity never saves
-it, so it ends when you close or reload Trinity. Your server's account page may still list it among
+it, so it ends when you close or reload Trinity. In a browser, signing in as admin with another
+account, or adding an account through a sign-in page, reloads Trinity and ends it too. Your server's account page may still list it among
 your sessions then, but nobody can use it any more. To end it sooner, choose **End admin access**,
 the last row in the list of sections. That also removes it from your server's account page. It also
 ends when you sign out of the account or turn off **Server administration**. Your chats go on as

@@ -1,5 +1,6 @@
 // Only `export *` here: with `sideEffects: false` in ../package.json, the startup bundle then
-// takes the sign-in port without the services, and Settings the admin check without the rest.
+// takes the ports and the service that holds admin access without the rest, and Settings the
+// admin check.
 export * from './lib/account-actions.model';
 export * from './lib/account-restore.port';
 export * from './lib/admin-page.model';

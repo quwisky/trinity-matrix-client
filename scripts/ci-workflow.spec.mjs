@@ -586,6 +586,7 @@ describe('MAS sign-in journeys', () => {
       'e2e/browser/support/server-admin.mts',
       'e2e/browser/support/mas-admin.mts',
       'libs/feature/settings/src/lib/server/homeserver-block.component.ts',
+      'apps/trinity/src/assets/i18n/auth/en.json',
       'apps/trinity/src/assets/i18n/serverAdmin/en.json',
     ])(
       'runs only the browser journeys when a pull request changes %s',

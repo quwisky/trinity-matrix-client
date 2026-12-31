@@ -59,7 +59,7 @@ harness file the MAS stack uses changed (`e2e/support/homeserver/` `Caddyfile`, 
 `pnpm-workspace.yaml` (a version bump rewrites that dependency's entries; any other dependency leaves the
 answer `false`). It also answers `true` for server administration, whose admin sign-in goes through MAS:
 `libs/data-access/server-admin/`, `libs/feature/server-admin/`, the Settings server block
-(`homeserver-block*` in `libs/feature/settings/src/lib/server/`), the area's texts (`apps/trinity/src/assets/i18n/serverAdmin/`), the MAS or OAuth server administration
+(`homeserver-block*` in `libs/feature/settings/src/lib/server/`), the texts of the area and of signing in (`serverAdmin/` and `auth/` in `apps/trinity/src/assets/i18n/`), the MAS or OAuth server administration
 journeys, or their support files (`server-admin.mts` and `mas-admin.mts` in `e2e/browser/support/`). Its `sign-in` output leaves those paths out, for
 `android-mas` below. An empty base commit fails the step instead of answering `false`. Pushes answer
 `false`: the Synapse nightly runs the MAS journeys against `main`, while no nightly runs the
