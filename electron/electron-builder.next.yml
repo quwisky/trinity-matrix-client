@@ -44,7 +44,7 @@ linux:
   executableName: trinity-next
   desktop:
     entry:
-      StartupWMClass: Trinity Next
+      StartupWMClass: trinity-next
   icon: build/next/icon.png
 deb:
   packageName: trinity-next

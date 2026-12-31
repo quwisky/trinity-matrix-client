@@ -40,7 +40,7 @@ describe('writeAppImageMenuEntry', () => {
         'Exec="/home/me/Trinity-0.9.0.AppImage" %U',
         'TryExec=/home/me/Trinity-0.9.0.AppImage',
         `Icon=${mount}/resources/build/notificationIcon.png`,
-        'StartupWMClass=Trinity',
+        'StartupWMClass=trinity',
         'NoDisplay=true',
         'MimeType=x-scheme-handler/dev.trinityproject.trinity;',
       ]),
@@ -52,7 +52,7 @@ describe('writeAppImageMenuEntry', () => {
     expect(lines('trinity-next.desktop')).toEqual(
       expect.arrayContaining([
         'Name=Trinity Chat Next',
-        'StartupWMClass=Trinity Next',
+        'StartupWMClass=trinity-next',
         'MimeType=x-scheme-handler/dev.trinityproject.trinity.next;',
       ]),
     );

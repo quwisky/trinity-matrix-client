@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Configuration } from 'electron-builder';
 import { describe, expect, it } from 'vitest';
 import { builderConfigFor, mergeConfig } from '../electron-builder.config';
+import { desktopEntryId } from './appimage-menu-entry';
 import { CHANNEL_IDENTITY } from './release-channel';
 
 const electronRoot = join(import.meta.dirname, '..');
@@ -243,13 +244,22 @@ describe('electron-builder config by release channel', () => {
       const identity = CHANNEL_IDENTITY[channel];
       expect(config.appId).toBe(identity.appId);
       expect(config.productName).toBe(identity.productName);
-      expect(config.linux?.desktop?.entry?.StartupWMClass).toBe(
-        identity.internalName,
-      );
       const protocols = config.protocols as { readonly schemes: string[] }[];
       expect(protocols.flatMap((protocol) => protocol.schemes)).toEqual([
         identity.deepLinkScheme,
       ]);
+    },
+  );
+
+  it.each([
+    [STABLE_VERSION, 'trinity'],
+    [NEXT_VERSION, 'trinity-next'],
+  ])(
+    'ties the window of %s to its menu entry by the class Electron gives it, %s',
+    (version, windowClass) => {
+      const { channel, config } = builderConfigFor(version);
+      expect(config.linux?.desktop?.entry?.StartupWMClass).toBe(windowClass);
+      expect(desktopEntryId(CHANNEL_IDENTITY[channel])).toBe(windowClass);
     },
   );
 
