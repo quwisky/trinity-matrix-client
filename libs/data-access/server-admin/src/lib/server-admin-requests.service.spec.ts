@@ -218,6 +218,7 @@ describe('ServerAdminRequests', () => {
       expect(await failure).toHaveProperty('name', 'AbortError');
       expect(network.renewed).toEqual(['rt-1']);
       expect(network.asked).toEqual([]);
+      vi.useRealTimers();
     });
 
     it('never gives up on a slow write', async () => {
