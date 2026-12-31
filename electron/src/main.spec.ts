@@ -9,11 +9,13 @@ const {
   readyRef,
   requestSingleInstanceLock,
   alignDevelopmentNameOrExit,
+  prepareDataFolder,
   hasSwitch,
 } = vi.hoisted(() => ({
   readyRef: { cb: undefined as undefined | (() => void) },
   requestSingleInstanceLock: vi.fn(() => true),
   alignDevelopmentNameOrExit: vi.fn(() => true),
+  prepareDataFolder: vi.fn(() => true),
   hasSwitch: vi.fn((_name: string) => false),
 }));
 
@@ -85,6 +87,7 @@ vi.mock('./deep-link', () => ({
   processDeepLinkQueue: vi.fn(),
   registerDeepLinkProtocol: vi.fn(),
 }));
+vi.mock('./data-folder', () => ({ prepareDataFolder }));
 vi.mock('./app-identity', () => ({
   alignDevelopmentNameOrExit,
   appIdentity: vi.fn(() => ({
@@ -144,8 +147,11 @@ describe('main bootstrap', () => {
     expect(app.exit).not.toHaveBeenCalled();
   });
 
-  it('names an unpackaged run before taking the single-instance lock', () => {
+  it('names an unpackaged run, then settles the data folder, before taking the single-instance lock', () => {
     expect(firstOrder(alignDevelopmentNameOrExit)).toBeLessThan(
+      firstOrder(prepareDataFolder),
+    );
+    expect(firstOrder(prepareDataFolder)).toBeLessThan(
       firstOrder(requestSingleInstanceLock),
     );
   });
@@ -244,17 +250,36 @@ describe('main bootstrap', () => {
   });
 });
 
+describe('main bootstrap while an older copy runs on the old data folder', () => {
+  beforeAll(async () => {
+    prepareDataFolder.mockReturnValueOnce(false);
+    requestSingleInstanceLock.mockClear();
+    vi.mocked(app.quit).mockClear();
+    readyRef.cb = undefined;
+    vi.resetModules();
+    await import('./main');
+  });
+
+  it('quits without taking the lock or waiting for ready', () => {
+    expect(app.quit).toHaveBeenCalledOnce();
+    expect(requestSingleInstanceLock).not.toHaveBeenCalled();
+    expect(readyRef.cb).toBeUndefined();
+  });
+});
+
 describe('main bootstrap under an unknown release channel', () => {
   beforeAll(async () => {
     // alignDevelopmentNameOrExit has shown its error box and called app.exit(1).
     alignDevelopmentNameOrExit.mockReturnValue(false);
+    prepareDataFolder.mockClear();
     requestSingleInstanceLock.mockClear();
     readyRef.cb = undefined;
     vi.resetModules();
     await import('./main');
   });
 
-  it('stops before taking the single-instance lock or waiting for ready', () => {
+  it('stops before touching the data folder, taking the single-instance lock or waiting for ready', () => {
+    expect(prepareDataFolder).not.toHaveBeenCalled();
     expect(requestSingleInstanceLock).not.toHaveBeenCalled();
     expect(readyRef.cb).toBeUndefined();
   });

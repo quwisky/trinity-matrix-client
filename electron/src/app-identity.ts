@@ -48,23 +48,13 @@ export function releaseChannelArgument(): string {
 
 /**
  * Resolve this run's channel, so an unknown version shape stops startup, and give an
- * unpackaged run its channel's internal name and user-data folder. Data, single-instance lock
- * and cached OIDC client then sit where a packaged build of that channel keeps them, not
- * in the folder Electron picked before main.js ran (productName for `electron .`, Electron's
- * own name for `electron dist/main.js`; renaming the app alone does not move it). A
- * `--user-data-dir=<path>` switch (the E2E isolated profile) keeps its folder. Packaged
- * apps already carry both. Call before anything reads the user-data folder or takes the
- * single-instance lock.
+ * unpackaged run its channel's internal name (Electron picks productName for `electron .`, its
+ * own name for `electron dist/main.js`). Packaged apps already carry it. The data folder does
+ * not follow the name: see data-folder.ts.
  */
 export function alignDevelopmentName(): void {
   const { internalName } = appIdentity();
-  if (app.isPackaged) return;
-  app.setName(internalName);
-  // Chromium takes the profile only from `--user-data-dir=<path>`; a bare switch has an
-  // empty value and leaves the default folder in place, so it is moved like no switch.
-  if (app.commandLine.getSwitchValue('user-data-dir') === '') {
-    app.setPath('userData', path.join(app.getPath('appData'), internalName));
-  }
+  if (!app.isPackaged) app.setName(internalName);
 }
 
 /**

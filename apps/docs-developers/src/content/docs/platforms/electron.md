@@ -95,7 +95,24 @@ The launched-shell journey `e2e/electron/release-channel.electron.spec.mts` chec
 
 ## Data and updates {#data-updates}
 
-The desktop app stores its data in a folder named after its [internal name](#release-channels) under the operating system's application-data directory: `Trinity` for stable releases and `Trinity Next` for `-next` prereleases (for example `~/Library/Application Support/Trinity Next`, `%APPDATA%\Trinity Next`, `~/.config/Trinity Next`). An unpackaged run sets the same internal name and data folder at startup from the version in `electron/package.json`, so development runs on `main` use `Trinity Next`; a `--user-data-dir=<path>` switch, as the E2E launcher passes, keeps its own folder. The single-instance lock goes with the folder. Neither app copies the other's data, so Trinity Chat Next starts signed out. Renaming a folder after a release would strand users' sessions and encrypted keys.
+The desktop app stores its data in a folder named after the app under the operating system's application-data directory: `Trinity Chat` for stable releases and `Trinity Chat Next` for `-next` prereleases (for example `~/Library/Application Support/Trinity Chat Next`, `%APPDATA%\Trinity Chat Next`, `~/.config/Trinity Chat Next`). The single-instance lock goes with the folder. Neither app copies the other's data, so Trinity Chat Next starts signed out.
+
+Before the rename to Trinity Chat, the folder carried the [internal name](#release-channels): `Trinity` or `Trinity Next`. `prepareDataFolder` in `electron/src/data-folder.ts` moves it once, with a single rename, before anything opens it. Nothing is copied, merged or deleted. A folder has data when it contains `Local Storage`, `IndexedDB` or `trinity-secure-store.json`:
+
+| New folder                              | Old folder | At start                                                                             |
+| --------------------------------------- | ---------- | ------------------------------------------------------------------------------------ |
+| Has data                                | Any        | Uses the new folder and leaves the old one alone                                     |
+| No data                                 | No data    | Uses the new folder                                                                  |
+| Missing or empty                        | Has data   | Moves the old folder, unless a copy is running on it: that one comes forward instead |
+| Has files or is a link, but has no data | Has data   | Stays on the old folder and tries again at every start                               |
+
+If the rename fails, for example because another program holds a file open, the app also stays on the old folder and tries again at the next start. It logs `[data-folder] could not move the data` with the error code and no path. When someone stays on the old folder, look for a `Trinity Chat` folder with other files in it; once that is renamed or removed, the next start moves the data.
+
+Linux and macOS keep the single-instance lock during the rename, because it moves along with the folder and a second start then still reaches the running app. Windows can't rename a folder while the lock file in it is open, so there the app releases the lock first, and takes it again if the rename fails. A copy that quits because another one runs can leave the old folder behind with a few cache files, but no data.
+
+A version from before the rename only knows the old folder, so going back to one shows an empty app. The data is still in the new folder.
+
+A `--user-data-dir=<path>` switch, as the E2E launcher passes, keeps its own folder. An unpackaged run never moves anything, so it can't take the data of an installed app: it takes its channel from the version in `electron/package.json`, and uses the old folder while only that one has data, otherwise the new one. `TRINITY_E2E_MOVE_DATA=1` lets it move, for `e2e/electron/data-move.electron.spec.mts`; packaged apps ignore the variable.
 
 Packaged builds look for a newer release on their own channel shortly after launch and then daily. Trinity Chat and Trinity Chat Next are separate apps, so each follows only its own releases: stable builds read GitHub's latest release and its `latest-mac.yml` / `latest-linux.yml`, and `-next` builds read the newest `-next` prerelease and its `next-mac.yml` / `next-linux.yml`. `auto-update.ts` sets `allowPrerelease` from the channel and refuses any offered version of the other channel. Set `TRINITY_DISABLE_UPDATE_CHECK=1` to turn the background check off; unpackaged development runs never check.
 
