@@ -13,6 +13,7 @@ import type { MasAccount } from '../../support/mas-account.mts';
 import type { AuthPlatform } from '../../support/platform-contracts.mts';
 
 export {
+  masSettled,
   registerMasAdmin,
   registerMasUser,
   type MasAccount,

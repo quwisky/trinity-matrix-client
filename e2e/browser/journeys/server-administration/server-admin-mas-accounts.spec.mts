@@ -10,10 +10,14 @@ import { homeserverSession } from '../../../support/app.mts';
 import type { AuthPlatform } from '../../../support/platform-contracts.mts';
 import { MasServers } from '../../support/mas-admin.mts';
 import {
+  masEndpoints,
+  masSettled,
   registerMasAdmin,
   registerMasUser,
   signInWithMas,
+  trackMasTraffic,
   type MasAccount,
+  type MasTokenResponse,
 } from '../../support/mas.mts';
 import {
   seedServerAdminOn,
@@ -34,6 +38,7 @@ const lockedSwitch = (page: Page) =>
   page.getByRole('switch', { name: 'Locked' });
 const suspendedSwitch = (page: Page) =>
   page.getByRole('switch', { name: 'Suspended' });
+const deviceRows = (page: Page) => page.getByTestId('server-admin-user-device');
 const resetPassword = (page: Page) =>
   page.getByTestId('server-admin-user-reset');
 const deactivate = (page: Page) =>
@@ -92,6 +97,76 @@ const signIn = (
   { hs, user }: MasAccount,
   pass: string,
 ) => apiLogin(request, hs, user, pass);
+
+/** What whoever took over one of a person's devices would have kept. */
+interface KeptAccess {
+  /**
+   * How Synapse answers a token renewed with the kept refresh token, or `'not renewed'` when
+   * MAS refuses to renew it. The kept access token itself lives only 60 s.
+   */
+  renewed(): Promise<number | 'not renewed'>;
+  /** Whether MAS wants a password when an app in the same browser asks for a new sign-in. */
+  askedToSignInAgain(): Promise<boolean>;
+}
+
+/** Signs `person` in to Trinity in a browser of their own, which then leaves Trinity. */
+async function keepAccess(
+  request: APIRequestContext,
+  authPlatform: AuthPlatform,
+  person: MasAccount,
+): Promise<KeptAccess> {
+  const { page } = await authPlatform.openIsolatedPage();
+  const endpoints = await masEndpoints(request, person);
+  const traffic = trackMasTraffic(page, person, endpoints);
+  const asked = page.waitForRequest((sent) =>
+    sent.url().startsWith(endpoints.authorization),
+  );
+  await signInWithMas(page, authPlatform, person);
+  await traffic.latestAccessToken();
+  // The app would otherwise renew its tokens too, and each refresh token works once.
+  await page.goto('about:blank');
+  let refreshToken = traffic.tokenResponses.at(-1)!.refresh_token!;
+  return {
+    askedToSignInAgain: async () => {
+      await page.goto((await asked).url());
+      await page.waitForURL(/\/(login|consent\/)/);
+      return new URL(page.url()).pathname === '/login';
+    },
+    renewed: async () => {
+      const answer = await request.post(endpoints.token, {
+        form: {
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken,
+          client_id: traffic.clientId!,
+        },
+      });
+      if (!answer.ok()) return 'not renewed';
+      const tokens = (await answer.json()) as MasTokenResponse;
+      refreshToken = tokens.refresh_token!;
+      return (await whoami(request, person, tokens.access_token)).status();
+    },
+  };
+}
+
+const whoami = (
+  request: APIRequestContext,
+  { hs }: MasAccount,
+  token: string,
+) =>
+  request.get(`${hs}/_matrix/client/v3/account/whoami`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+/** MAS then tells Synapse anew which devices the person has. */
+async function lockAndUnlock(page: Page): Promise<void> {
+  await lockedSwitch(page).click();
+  await confirm(page);
+  await expect(lockedSwitch(page)).toBeChecked();
+  await lockedSwitch(page).click();
+  await confirm(page);
+  await expect(lockedSwitch(page)).not.toBeChecked();
+  await masSettled();
+}
 
 const onBoth = (state: { locked: boolean; deactivated: boolean }) => ({
   mas: state,
@@ -163,8 +238,12 @@ test.describe('Accounts through MAS', () => {
     authPlatform,
     request,
   }) => {
+    test.setTimeout(240_000);
     const person = await registerMasUser(mas!, nameFor('reset'));
+    // It doesn't expire.
     const before = await signIn(request, person, person.pass);
+    const kept = await keepAccess(request, authPlatform, person);
+    expect(await kept.renewed()).toBe(200);
     const newPassword = `${person.user}-new-pass`;
     await openUsersAsAdmin(page, authPlatform);
     await openPerson(page, person);
@@ -176,11 +255,14 @@ test.describe('Accounts through MAS', () => {
     await typeNewPassword(page, newPassword);
     await expect(page.getByText('The password was reset.')).toBeVisible();
 
-    const refused = await request.get(
-      `${person.hs}/_matrix/client/v3/account/whoami`,
-      { headers: before.headers },
-    );
-    expect(refused.status()).toBe(401);
+    expect((await whoami(request, person, before.token)).status()).toBe(401);
+    expect(await kept.renewed()).toBe('not renewed');
+
+    await lockAndUnlock(page);
+    expect((await whoami(request, person, before.token)).status()).toBe(401);
+    expect(await kept.renewed()).toBe('not renewed');
+    expect(await kept.askedToSignInAgain()).toBe(true);
+
     await expect(signIn(request, person, person.pass)).rejects.toThrow(
       /M_FORBIDDEN/,
     );
@@ -198,6 +280,39 @@ test.describe('Accounts through MAS', () => {
     await expect(
       page.getByTestId('account-row').filter({ hasText: idOf(person) }),
     ).toBeVisible();
+  });
+
+  test('signs single devices out for good, and leaves the others', async ({
+    page,
+    authPlatform,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    const person = await registerMasUser(mas!, nameFor('devices'));
+    const app = await keepAccess(request, authPlatform, person);
+    const phone = await signIn(request, person, person.pass);
+    const laptop = await signIn(request, person, person.pass);
+    const { device_id: phoneId } = await (
+      await whoami(request, person, phone.token)
+    ).json();
+    await openUsersAsAdmin(page, authPlatform);
+    await openPerson(page, person);
+    await expect(deviceRows(page)).toHaveCount(3);
+
+    // The app names its device, the API sign-ins don't.
+    await deviceRows(page).filter({ hasText: 'Trinity on' }).click();
+    await confirm(page);
+    await expect(deviceRows(page)).toHaveCount(2);
+    await deviceRows(page).filter({ hasText: phoneId }).click();
+    await confirm(page);
+    await expect(deviceRows(page)).toHaveCount(1);
+    await lockAndUnlock(page);
+
+    expect(await app.renewed()).toBe('not renewed');
+    expect((await whoami(request, person, phone.token)).status()).toBe(401);
+    expect((await whoami(request, person, laptop.token)).status()).toBe(200);
+    // Its browser is still signed in at MAS, and so needs no password.
+    expect(await app.askedToSignInAgain()).toBe(false);
   });
 
   test('creates, deactivates and reactivates an account', async ({
@@ -337,12 +452,14 @@ test.describe('Accounts through MAS', () => {
     await page.route(masInterface, (route) => route.abort());
     await openUsersAsAdmin(page, authPlatform);
     await expect(userRow(page, person)).toBeVisible();
-    await expect(newAccount(page)).toHaveCount(0);
 
     await page.getByTestId('server-admin-tab-codes').click();
     await expect(unmanaged(page)).toBeVisible();
 
     await page.getByTestId('server-admin-tab-users').click();
+    await expect(userRow(page, person)).toBeVisible();
+    // Only now: the button is missing too while it isn't known what can be managed.
+    await expect(newAccount(page)).toHaveCount(0);
     await openPerson(page, person);
     await expect(unmanaged(page)).toBeVisible();
     await expect(suspendedSwitch(page)).toBeVisible();
