@@ -1,0 +1,22 @@
+<div
+  *transloco="let t; prefix: 'serverAdmin.unmanaged'"
+  class="flex flex-col items-start gap-1 rounded-xl bg-[color:var(--trinity-neutral-fill-surface)] px-3.5 py-3 text-13"
+  data-testid="server-admin-unmanaged"
+>
+  <p class="m-0 font-semibold text-[color:var(--trinity-text-bright)]">
+    {{ t('title') }}
+  </p>
+  <p class="m-0 text-[color:var(--trinity-text-muted)]">{{ t('message') }}</p>
+  @if (canRetry()) {
+    <button
+      trnBtn
+      presentation="ghost"
+      size="sm"
+      shape="inline"
+      data-testid="server-admin-unmanaged-retry"
+      (click)="retry.emit()"
+    >
+      {{ t('tryAgain') }}
+    </button>
+  }
+</div>

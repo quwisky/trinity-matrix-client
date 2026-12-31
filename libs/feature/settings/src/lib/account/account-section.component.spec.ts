@@ -105,7 +105,7 @@ describe('AccountSectionComponent', () => {
   });
 
   it('shows the provider line in the Email addresses group on oauth', async () => {
-    await renderSection({ kind: 'oauth', management: null });
+    await renderSection({ kind: 'oauth', management: null, isMas: false });
     expect(
       screen.getByText(
         'Your email addresses are managed by your identity provider.',
@@ -127,7 +127,7 @@ describe('AccountSectionComponent', () => {
   });
 
   it('hides the password form on an OAuth server that publishes no account page', async () => {
-    await renderSection({ kind: 'oauth', management: null });
+    await renderSection({ kind: 'oauth', management: null, isMas: false });
 
     expect(screen.queryByTestId('change-password')).toBeNull();
     expect(screen.queryByTestId('manage-account')).toBeNull();
@@ -140,6 +140,7 @@ describe('AccountSectionComponent', () => {
         url: 'https://op.example/account',
         actionsSupported: [],
       },
+      isMas: false,
     });
 
     expect(cmp.accountManagement()?.url).toBe('https://op.example/account');
@@ -157,6 +158,7 @@ describe('AccountSectionComponent', () => {
     const { cmp, externalBrowser, toast } = await renderSection({
       kind: 'oauth',
       management: { url: 'https://op.example/account', actionsSupported: [] },
+      isMas: false,
     });
     vi.mocked(externalBrowser.open).mockReturnValue(of(false));
 

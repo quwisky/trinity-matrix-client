@@ -7,9 +7,11 @@ export type ServerSignInKind = 'oauth' | 'legacy' | 'unknown';
 /** App-composed, because Accounts owns how a server signs in. */
 export interface ServerSignInPort {
   /** `unknown` when the server could not be asked. */
-  accountManagementFor(
-    accountId: string,
-  ): Observable<{ readonly kind: ServerSignInKind }>;
+  accountManagementFor(accountId: string): Observable<{
+    readonly kind: ServerSignInKind;
+    /** Whether the provider is a Matrix Authentication Service, which grants admin rights. */
+    readonly isMas?: boolean;
+  }>;
 }
 
 export const SERVER_SIGN_IN = new InjectionToken<ServerSignInPort>(

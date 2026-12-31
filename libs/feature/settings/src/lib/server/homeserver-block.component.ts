@@ -33,6 +33,7 @@ const ADMIN_STATE_KEYS: Record<ServerAdminState, string> = {
   checking: 'checking',
   admin: 'admin',
   'not-admin': 'notAdmin',
+  'sign-in-needed': 'signIn',
   'separate-sign-in': 'separateSignIn',
   unavailable: 'unavailable',
   unreachable: 'unreachable',

@@ -290,6 +290,7 @@ describe('SignInRedirectService', () => {
         deviceId: 'DEVICE1',
         codeVerifier: 'VERIFIER1',
         expectedUserId: null,
+        adminReturnPath: null,
       });
       expect(events).toEqual(['save oidc', `open ${OIDC_REQUEST.url}`]);
     });
@@ -319,6 +320,18 @@ describe('SignInRedirectService', () => {
       expect(saveOidc.mock.calls[0][0]).toMatchObject({
         expectedUserId: '@bob:hs',
       });
+    });
+
+    it('passes on the scope and the admin return path, even an empty one', async () => {
+      const { service, build, saveOidc, events } = setup();
+
+      service
+        .startOidc({ ...request, scope: 'urn:mas:admin', adminReturnPath: '' })
+        .subscribe();
+      await vi.waitFor(() => expect(events).toHaveLength(2));
+
+      expect(build.mock.calls[0][0]).toMatchObject({ scope: 'urn:mas:admin' });
+      expect(saveOidc.mock.calls[0][0]).toMatchObject({ adminReturnPath: '' });
     });
 
     it('redirects only after the stash write has settled', async () => {

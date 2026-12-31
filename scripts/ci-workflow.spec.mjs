@@ -274,6 +274,25 @@ describe('split E2E jobs', () => {
   });
 });
 
+/** A step that runs one more journey file, also after a failed one, and uploads its own results. */
+const expectSeparateInvocation = (job, id, surface, env) => {
+  const step = job.steps.find((candidate) => candidate.id === id);
+  expect(step.env).toEqual(env);
+  expect(step.run).toContain('-- pnpm exec nx run trinity-e2e-browser:e2e\n');
+  expect(step.run).toMatch(/--timeout-ms \d+ --/);
+  // A failed earlier journey must not hide the results of this one.
+  expect(step.if).toContain('!cancelled()');
+  expect(step.if).toContain("steps.prerequisites.outcome == 'success'");
+  const uploads = job.steps.filter(
+    (candidate) => candidate.with?.surface === surface,
+  );
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0].uses).toBe(
+    './.github/actions/upload-playwright-diagnostics',
+  );
+  expect(uploads[0].if).toContain(`steps.${id}.outputs.started == 'true'`);
+};
+
 describe('QR sign-in journeys on Tuwunel OAuth', () => {
   const jobs = workflow.jobs;
   const job = jobs['tuwunel-oauth-e2e'];
@@ -284,7 +303,7 @@ describe('QR sign-in journeys on Tuwunel OAuth', () => {
     expect(job.if).toBe(jobs['mas-e2e'].if);
   });
 
-  it('starts Tuwunel OAuth for every step and runs only the QR journeys', () => {
+  it('starts Tuwunel OAuth for every step and runs the QR journeys', () => {
     // At job level, so the prerequisites step pulls this kind's images too.
     expect(job.env).toEqual({ TRINITY_E2E_HOMESERVER: 'tuwunel-oauth' });
     expect(browser.env).toEqual({
@@ -298,6 +317,12 @@ describe('QR sign-in journeys on Tuwunel OAuth', () => {
     expect(
       job.steps.some((candidate) => candidate.id === 'prerequisites'),
     ).toBe(true);
+  });
+
+  it('runs the server admin journey as a second invocation, with its own diagnostics', () => {
+    expectSeparateInvocation(job, 'admin', 'browser-tuwunel-oauth-admin', {
+      TRINITY_E2E_SPEC: 'server-administration/server-admin-oauth.spec.mts',
+    });
   });
 
   it('keeps its diagnostics apart from the other browser jobs', () => {
@@ -340,25 +365,15 @@ describe('MAS sign-in journeys', () => {
     ).toBe(true);
   });
 
-  it('runs QR sign-in as a second invocation, with its own diagnostics', () => {
-    const qr = step('qr');
-    expect(qr.env).toEqual({
+  it('runs QR sign-in and the admin sign-in as further invocations, with their own diagnostics', () => {
+    expectSeparateInvocation(job, 'qr', 'browser-mas-qr', {
       TRINITY_E2E_MAS: '1',
       TRINITY_E2E_SPEC: 'accounts/qr-sign-in.spec.mts',
     });
-    expect(qr.run).toContain('-- pnpm exec nx run trinity-e2e-browser:e2e\n');
-    expect(qr.run).toMatch(/--timeout-ms \d+ --/);
-    // A failed MAS session journey must not hide the QR results.
-    expect(qr.if).toContain("steps.prerequisites.outcome == 'success'");
-    const uploads = job.steps.filter(
-      (candidate) =>
-        candidate.uses === './.github/actions/upload-playwright-diagnostics',
-    );
-    expect(uploads.map((upload) => upload.with.surface)).toEqual([
-      'browser-mas',
-      'browser-mas-qr',
-    ]);
-    expect(uploads[1].if).toContain("steps.qr.outputs.started == 'true'");
+    expectSeparateInvocation(job, 'admin', 'browser-mas-admin', {
+      TRINITY_E2E_MAS: '1',
+      TRINITY_E2E_SPEC: 'server-administration/server-admin-mas.spec.mts',
+    });
   });
 
   it('leaves every other job off the MAS stack, but the Android MAS job', () => {
@@ -444,6 +459,8 @@ describe('MAS sign-in journeys', () => {
         'patchedDependencies:\n  matrix-js-sdk@43.0.0: patches/matrix-js-sdk@43.0.0.patch\n  pagefind@1.5.2: patches/pagefind@1.5.2.patch\n',
       'libs/data-access/media/src/index.ts': 'export {};\n',
     };
+    const EVERYTHING = { 'sign-in': 'true', run: 'true' };
+    const NOTHING = { 'sign-in': 'false', run: 'false' };
     const git = {
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_SYSTEM: '/dev/null',
@@ -485,7 +502,7 @@ describe('MAS sign-in journeys', () => {
       });
       return { result, output: readFileSync(output, 'utf8').trim() };
     };
-    /** The `run` output of the classifier's `mas` step for a change on top of the base. */
+    /** The outputs of the classifier's `mas` step for a change on top of the base. */
     const detect = (changes, event = 'pull_request') => {
       write(changes);
       sh('add', '-A');
@@ -495,7 +512,9 @@ describe('MAS sign-in journeys', () => {
         event === 'pull_request' ? base : '',
       );
       expect(result.status, result.stderr).toBe(0);
-      return output;
+      return Object.fromEntries(
+        output.split('\n').map((line) => line.split('=')),
+      );
     };
     const replaceIn = (path, from, to) => ({
       [path]: files[path].replace(from, to),
@@ -543,9 +562,27 @@ describe('MAS sign-in journeys', () => {
       'libs/feature/settings/src/lib/devices/link-device/link-device.component.ts',
       'libs/data-access/trust/src/lib/trust-devices.service.ts',
       'libs/feature/settings/src/lib/devices/devices-section.component.html',
+      'e2e/support/mas-account.mts',
     ])('runs the journeys when a pull request changes %s', (path) => {
-      expect(detect({ [path]: 'changed\n' })).toBe('run=true');
+      expect(detect({ [path]: 'changed\n' })).toEqual(EVERYTHING);
     });
+
+    it.each([
+      'libs/data-access/server-admin/src/lib/admin-session-client.ts',
+      'libs/feature/server-admin/src/lib/sign-in/admin-sign-in.component.ts',
+      'e2e/browser/journeys/server-administration/server-admin-mas.spec.mts',
+      'e2e/browser/journeys/server-administration/server-admin-oauth.spec.mts',
+      'e2e/browser/support/server-admin.mts',
+      'libs/feature/settings/src/lib/server/homeserver-block.component.ts',
+    ])(
+      'runs only the browser journeys when a pull request changes %s',
+      (path) => {
+        expect(detect({ [path]: 'changed\n' })).toEqual({
+          'sign-in': 'false',
+          run: 'true',
+        });
+      },
+    );
 
     it.each([
       'libs/data-access/media/src/index.ts',
@@ -564,9 +601,11 @@ describe('MAS sign-in journeys', () => {
       'libs/util/matrix/src/lib/markdown-render.ts',
       'e2e/support/homeserver/Caddyfile.mas',
       'e2e/browser/journeys/accounts/oidc-login.spec.mts',
+      'e2e/browser/journeys/server-administration/server-admin-users.spec.mts',
+      'libs/feature/settings/src/lib/server/server-section.component.ts',
       'apps/trinity/src/main.ts',
     ])('skips the journeys when a pull request changes only %s', (path) => {
-      expect(detect({ [path]: 'changed\n' })).toBe('run=false');
+      expect(detect({ [path]: 'changed\n' })).toEqual(NOTHING);
     });
 
     it.each([
@@ -582,7 +621,7 @@ describe('MAS sign-in journeys', () => {
     ])(
       'runs the journeys when %s changes the matrix-js-sdk or crypto-wasm line (%s)',
       (path, from, to) => {
-        expect(detect(replaceIn(path, from, to))).toBe('run=true');
+        expect(detect(replaceIn(path, from, to))).toEqual(EVERYTHING);
       },
     );
 
@@ -593,7 +632,7 @@ describe('MAS sign-in journeys', () => {
     ])(
       'skips the journeys when %s changes another dependency',
       (path, from, to) => {
-        expect(detect(replaceIn(path, from, to))).toBe('run=false');
+        expect(detect(replaceIn(path, from, to))).toEqual(NOTHING);
       },
     );
 
@@ -607,7 +646,7 @@ describe('MAS sign-in journeys', () => {
     it('leaves pushes to the nightly run', () => {
       expect(
         detect({ 'libs/data-access/auth/src/index.ts': 'changed\n' }, 'push'),
-      ).toBe('run=false');
+      ).toEqual(NOTHING);
     });
   });
 });
@@ -811,6 +850,10 @@ describe('Android E2E split', () => {
     expect(mas.steps).toEqual(steps);
     expect(mas.env).toEqual({ ...job.env, TRINITY_E2E_MAS: '1' });
     expect(mas.if).toContain("needs.classify.outputs.android-mas == 'true'");
+    expect(
+      workflow.jobs.classify.steps.find(({ id }) => id === 'android-mas').env
+        .SIGN_IN,
+    ).toBe('${{ steps.mas.outputs.sign-in }}');
     expect(mas['continue-on-error']).toBe(true);
     expect(mas.name).toContain('${{ matrix.shard }}');
     // No result job may need it: a failure reports on its own and blocks nothing.
@@ -835,9 +878,10 @@ describe('Android E2E split', () => {
     ['package.json', 'false', '"rxjs": "^7.8.0"\n'],
     ['libs/data-access/media/src/index.ts', 'false'],
     ['e2e/mobile/specs/smoke.e2e.mts', 'false'],
+    ['libs/data-access/auth/src/index.ts', 'true', undefined, 'true'],
   ])(
     'the classifier answers for a change to %s: run=%s',
-    (path, expected, content = 'changed\n') => {
+    (path, expected, content = 'changed\n', signIn = 'false') => {
       const repo = mkdtempSync(join(tmpdir(), 'trinity-android-mas-detect-'));
       try {
         const git = (...args) =>
@@ -874,7 +918,7 @@ describe('Android E2E split', () => {
             env: {
               ...process.env,
               BASE: base,
-              MAS: 'false',
+              SIGN_IN: signIn,
               GITHUB_EVENT_NAME: 'pull_request',
               GITHUB_OUTPUT: output,
             },

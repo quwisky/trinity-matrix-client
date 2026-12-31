@@ -6,7 +6,15 @@ import { NEVER, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { FeatureFlagsService } from '@trinity/platform-native';
+import { ACCOUNT_RESTORE } from './account-restore.port';
+import {
+  forbidden,
+  grantFor,
+  plain401,
+  stubAdminNetwork,
+} from './admin-session.spec-harness';
 import { ServerAdminAccessService } from './server-admin-access.service';
+import { ServerAdminSessionsService } from './server-admin-sessions.service';
 import { SERVER_SIGN_IN, type ServerSignInKind } from './server-sign-in.port';
 
 const ME = '@me:hs';
@@ -44,28 +52,42 @@ function heldAnswer() {
 
 function setup(
   accounts: Record<string, ReturnType<typeof fakeClient>>,
-  { flagOn = true, signIn = 'legacy' as ServerSignInKind } = {},
+  {
+    flagOn = true,
+    signIn = 'legacy' as ServerSignInKind,
+    isMas = undefined as boolean | undefined,
+  } = {},
 ) {
   const clients = new Map(Object.entries(accounts));
   const accountIds = signal<readonly string[]>([...clients.keys()]);
   const activeUserId = signal(ME);
   const serverAdmin = signal(flagOn);
-  const accountManagementFor = vi.fn(() => of({ kind: signIn }));
+  const accountManagementFor = vi.fn(() => of({ kind: signIn, isMas }));
   TestBed.configureTestingModule({
     providers: [
       MockProvider(MatrixClientService, {
         accountIds,
         activeUserId,
+        restarting: signal(new Set<string>()),
         clientFor: (id: string) => (clients.get(id) ?? null) as never,
       }),
       { provide: SERVER_SIGN_IN, useValue: { accountManagementFor } },
       MockProvider(FeatureFlagsService, { serverAdmin }),
+      {
+        provide: ACCOUNT_RESTORE,
+        useValue: {
+          state: signal({ phase: 'settled' }),
+          hasActiveAccount: signal(true),
+          restoringAccountIds: signal(new Set()),
+        },
+      },
     ],
   });
   const service = TestBed.inject(ServerAdminAccessService);
   TestBed.tick();
   return {
     service,
+    sessions: TestBed.inject(ServerAdminSessionsService),
     accountManagementFor,
     serverAdmin,
     accessOf: (id: string) => service.access().get(id),
@@ -401,5 +423,119 @@ describe('ServerAdminAccessService', () => {
     await firstValueFrom(service.refresh(ME));
 
     expect(service.access().size).toBe(0);
+  });
+
+  describe('on a server that signs in through MAS', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    const setupMas = (chat = fakeClient(matrixError('M_FORBIDDEN', 403))) => ({
+      ...setup({ [ME]: chat }, { signIn: 'oauth', isMas: true }),
+      chat,
+    });
+    const me = () => Response.json({ name: ME });
+
+    it('asks for an admin sign-in when the ordinary one is refused', async () => {
+      const { service, accessOf } = setupMas();
+
+      await firstValueFrom(service.load(ME));
+
+      expect(accessOf(ME)).toBe('sign-in-needed');
+    });
+
+    it('checks anew with the admin access', async () => {
+      const network = stubAdminNetwork(me);
+      const { service, sessions, accessOf, chat } = setupMas();
+      await firstValueFrom(service.load(ME));
+
+      sessions.begin(grantFor(ME));
+      TestBed.tick();
+      expect(accessOf(ME)).toBeUndefined();
+
+      await firstValueFrom(service.load(ME));
+      expect(accessOf(ME)).toBe('admin');
+      expect(network.asked).toEqual([
+        'GET /_synapse/admin/v2/users/%40me%3Ahs at-1',
+      ]);
+      expect(chat.http.authedRequest).toHaveBeenCalledOnce();
+    });
+
+    it('needs a new sign-in once the access ends, without asking the server', async () => {
+      stubAdminNetwork(me);
+      const { service, sessions, accessOf, chat } = setupMas();
+      sessions.begin(grantFor(ME));
+      await firstValueFrom(service.load(ME));
+
+      sessions.end(ME);
+
+      expect(accessOf(ME)).toBe('sign-in-needed');
+      TestBed.tick();
+      await firstValueFrom(service.load(ME));
+      expect(accessOf(ME)).toBe('sign-in-needed');
+      expect(chat.http.authedRequest).not.toHaveBeenCalled();
+    });
+
+    it('ends the access of somebody who is no admin, and keeps saying so until the next check', async () => {
+      stubAdminNetwork(forbidden);
+      const { service, sessions, accessOf, accountManagementFor } = setupMas();
+      sessions.begin(grantFor(ME));
+
+      await firstValueFrom(service.load(ME));
+      TestBed.tick();
+      await firstValueFrom(service.load(ME));
+
+      expect(accessOf(ME)).toBe('not-admin');
+      expect(sessions.sessionOf(ME)).toBeNull();
+      expect(sessions.endedByServer().size).toBe(0);
+      expect(accountManagementFor).not.toHaveBeenCalled();
+
+      await firstValueFrom(service.refresh(ME));
+      expect(accessOf(ME)).toBe('sign-in-needed');
+    });
+
+    it('needs a new sign-in when the server no longer accepts the access', async () => {
+      stubAdminNetwork(plain401);
+      const { service, sessions, accessOf } = setupMas();
+      sessions.begin(grantFor(ME));
+
+      await firstValueFrom(service.load(ME));
+
+      expect(accessOf(ME)).toBe('sign-in-needed');
+      expect(sessions.endedByServer()).toEqual(new Set([ME]));
+    });
+
+    it.each([
+      ['ended', (sessions: ServerAdminSessionsService) => sessions.end(ME)],
+      [
+        'was replaced',
+        (sessions: ServerAdminSessionsService) => sessions.begin(grantFor(ME)),
+      ],
+    ])('drops the answer of an access that %s', async (_how, outdate) => {
+      let answer!: (response: Response) => void;
+      stubAdminNetwork(() => new Promise((resolve) => (answer = resolve)));
+      const { service, sessions, accessOf } = setupMas();
+      sessions.begin(grantFor(ME));
+      const checked = firstValueFrom(service.load(ME));
+      await vi.waitFor(() => expect(answer).toBeDefined());
+
+      outdate(sessions);
+      const before = accessOf(ME);
+      answer(me());
+      await checked;
+
+      expect(before).not.toBe('admin');
+      expect(accessOf(ME)).toBe(before);
+    });
+
+    it('says nothing about an account that left with its access', async () => {
+      stubAdminNetwork(me);
+      const { service, sessions, signOut } = setupMas();
+      sessions.begin(grantFor(ME));
+      await firstValueFrom(service.load(ME));
+
+      signOut(ME);
+
+      expect(sessions.sessionOf(ME)).toBeNull();
+      expect(service.access().size).toBe(0);
+    });
   });
 });

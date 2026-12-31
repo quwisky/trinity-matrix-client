@@ -1,0 +1,40 @@
+<ng-container *transloco="let t; prefix: 'serverAdmin'">
+  <p class="mt-0 mb-5 text-sm text-[color:var(--trinity-text-muted)]">
+    {{ t('signIn.howLong') }}
+  </p>
+  @if (attempt().page?.outside; as outside) {
+    <p
+      #notice
+      class="mt-0 mb-4 rounded-md border border-border p-3 text-sm wrap-anywhere"
+      role="status"
+      tabindex="-1"
+      data-testid="server-admin-sign-in-other-site"
+    >
+      {{
+        t('signIn.otherSite', {
+          provider: outside.provider,
+          homeserver: outside.homeserver,
+        })
+      }}
+    </p>
+  }
+  @if (attempt().hasFailed) {
+    <p
+      class="mt-0 mb-4 text-13 text-danger"
+      role="alert"
+      data-testid="server-admin-sign-in-failed"
+    >
+      {{ t('signIn.failed') }}
+    </p>
+  }
+  <button
+    trnBtn
+    class="max-md:w-full"
+    [trnActionAllowed]="!attempt().isRunning"
+    [trnActionDisabledReason]="t('user.busy')"
+    data-testid="server-admin-sign-in"
+    (click)="pressed$.next()"
+  >
+    {{ attempt().page ? t('signIn.continue') : t('signIn.button') }}
+  </button>
+</ng-container>

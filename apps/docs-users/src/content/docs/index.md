@@ -825,10 +825,12 @@ and shows the answer in the account's part of the page:
 
 - **Open server admin**: the account is an admin. Choose it to open the admin area.
 - **Not an admin on this server**: the server says this account isn't an admin.
-- **Admin access needs a separate sign-in that Trinity doesn't support yet**: people sign in to
-  this server through its own sign-in page (OAuth 2.0), and it accepts admin requests only from a
-  special sign-in. People who aren't admins see this too. If you are one, use the server's other
-  admin tools for now.
+- **Sign in as admin**: people sign in to this server through Matrix Authentication Service (MAS),
+  which gives admin rights only to a separate sign-in. Trinity can't know who is an admin there, so
+  it shows this to everyone. What the separate sign-in does is described below.
+- **Admin access needs a separate sign-in that Trinity doesn't support yet**: this server has a
+  sign-in page of its own (OAuth 2.0) that isn't MAS, and it didn't accept your account as an admin.
+  People who aren't admins see this too. If you are one, use the server's other admin tools for now.
 - **This server's admin interface isn't available from here**: the server has no admin interface
   that Trinity knows, or whoever runs it keeps the interface closed to the internet, which is
   common.
@@ -840,6 +842,33 @@ more, for example after someone made you an admin.
 The admin area always shows which server and account it works with. If you are an admin with
 several accounts, choose the account there to change to another; your rooms stay on the account
 you were using.
+
+On a server that uses MAS, the admin area first explains the separate sign-in. Choose **Sign in as
+admin** there. Your server's sign-in page opens and shows what Trinity asks for. Choose **Continue**,
+and you come back to the admin area. If you aren't an admin, the sign-in page says so; go back to
+return to Trinity. Sign in as the same person as in Trinity. If you sign in as somebody else, Trinity
+names both accounts and doesn't give you access.
+
+This admin access is separate from your chats and adds no device to your account. Trinity never saves
+it, so it ends when you close or reload Trinity. Your server's account page may still list it among
+your sessions then, but nobody can use it any more. To end it sooner, choose **End admin access**,
+the last row in the list of sections. That also removes it from your server's account page. It also
+ends when you sign out of the account or turn off **Server administration**. Your chats go on as
+before. If your server ends the access, the admin area says "Your admin access has ended", and you
+can choose **Sign in as admin** again.
+
+On these servers, accounts and sign-up codes can't be managed in Trinity yet, and the admin area says
+so where they would be. That means locking someone, resetting a password, deactivating or
+reactivating an account, creating one, and everything under **Sign-up codes**. The rest of what is
+described below works, such as reports, suspending someone, their devices and rooms.
+
+If you run such a server, MAS decides who is an admin. The command `mas-cli manage promote-admin`,
+followed by a username, makes someone one. MAS also keeps the accounts and sign-up codes, and an app
+can manage them only through MAS's own admin interface. That is off until you add the `adminapi`
+resource to a listener that people's browsers can reach;
+[MAS's documentation](https://element-hq.github.io/matrix-authentication-service/topics/admin-api.html)
+shows how. Trinity doesn't use that interface yet, so turning it on changes nothing in Trinity for
+now.
 
 **Reports** has two lists, newest first: **Messages** and **People**. Each report shows who it is
 about, the reason given and who reported it. Choose **Load more** for older ones. Reports about

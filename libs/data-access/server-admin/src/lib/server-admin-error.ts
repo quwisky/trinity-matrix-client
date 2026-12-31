@@ -1,6 +1,11 @@
 /** Why an admin request could not do its work, when the caller can act on the reason. */
 export type ServerAdminFailure =
-  'unsupported' | 'not-found' | 'not-signed-in' | 'own-account';
+  | 'unsupported'
+  | 'not-found'
+  | 'not-signed-in'
+  /** The server refused the separate admin access, so it did nothing. */
+  | 'not-accepted'
+  | 'own-account';
 
 /** A typed admin failure; the message is never the server's own text. */
 export class ServerAdminError extends Error {

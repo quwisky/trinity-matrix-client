@@ -700,12 +700,62 @@ describe('TrnSettingsLayoutComponent', () => {
     expect(label?.className).toContain('var(--trinity-type-control-size)');
   });
 
+  describe('an entry that acts', () => {
+    const withAction = {
+      title: 'Preferences',
+      sections: [
+        { id: 'one', label: 'One', icon: 'settings' },
+        { id: 'leave', label: 'Leave', icon: 'log-out', isAction: true },
+      ],
+    };
+
+    it('sits in a card of its own in the compact directory, without a chevron', async () => {
+      const { container } = await renderLayout({
+        ...withAction,
+        compact: true,
+      });
+
+      const cards = container.querySelectorAll(
+        '[data-testid="settings-directory-group"]',
+      );
+      expect(cards).toHaveLength(2);
+      expect(cards[1]).toHaveClass('mt-4');
+      const row = cards[1].querySelector('[data-testid="settings-leave"]');
+      expect(row).toHaveTextContent('Leave');
+      expect(row?.querySelector('trn-icon[name="chevron-right"]')).toBeNull();
+      expect(
+        container.querySelector('.settings-layout__group-label'),
+      ).toBeNull();
+    });
+
+    it('is set apart in the wide directory and reports its press', async () => {
+      const { container, fixture } = await renderLayout(withAction);
+      const chosen = vi.fn();
+      fixture.componentInstance.sectionSelected.subscribe(chosen);
+
+      const row = container.querySelector<HTMLElement>(
+        '[data-testid="settings-leave"]',
+      );
+      expect(row).toHaveClass('mt-4');
+      expect(
+        container.querySelector('[data-testid="settings-tab-one"]'),
+      ).not.toHaveClass('mt-4');
+      expect(
+        container.querySelector('.settings-layout__group-label'),
+      ).toBeNull();
+
+      row?.click();
+      expect(chosen).toHaveBeenCalledExactlyOnceWith('leave');
+    });
+  });
+
   it('publishes the domain-neutral section contract', () => {
     expectTypeOf<TrnSettingsLayoutSection>().toEqualTypeOf<{
       readonly id: string;
       readonly label: string;
       readonly icon: import('@trinity/components/foundations').TrnIconName;
       readonly group?: string;
+      readonly isAction?: boolean;
     }>();
   });
 

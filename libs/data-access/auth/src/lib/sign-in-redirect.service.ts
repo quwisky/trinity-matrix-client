@@ -15,8 +15,12 @@ export interface OidcRedirectRequest {
   prompt?: string;
   /** Re-auth reuses the stored device so the account returns without re-verification. */
   deviceId?: string;
-  /** Re-auth only: the account the callback must come back as; null for a plain login. */
+  /** Re-auth and admin sign-in: the account to come back as; null for a plain login. */
   expectedUserId: string | null;
+  /** The OAuth scope to ask for, in place of the ordinary one with a device. */
+  scope?: string;
+  /** Admin sign-in only: the admin page to return to, `''` for the directory. */
+  adminReturnPath?: string;
 }
 
 /**
@@ -88,6 +92,7 @@ export class SignInRedirectService {
           applicationType: callback.applicationType,
           ...(request.prompt ? { prompt: request.prompt } : {}),
           ...(request.deviceId ? { deviceId: request.deviceId } : {}),
+          ...(request.scope ? { scope: request.scope } : {}),
         })
         .pipe(
           // Persisted on every platform, and awaited so it survives a native cold start
@@ -107,6 +112,7 @@ export class SignInRedirectService {
                 deviceId: authorization.deviceId,
                 codeVerifier: authorization.codeVerifier,
                 expectedUserId: request.expectedUserId,
+                adminReturnPath: request.adminReturnPath ?? null,
               })
               .then(() => authorization.url),
           ),

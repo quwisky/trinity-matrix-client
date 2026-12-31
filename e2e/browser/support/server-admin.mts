@@ -19,8 +19,10 @@ import {
 import { SECONDARY_TLS } from '../../support/homeserver/start.mjs';
 import { describeFailure } from '../../support/http-failure.mts';
 import { openSettingsSection } from '../../support/journeys/navigation.mts';
+import type { AuthPlatform } from '../../support/platform-contracts.mts';
 import { sendWithRetry } from './cs-api.mts';
 import { freshAccount, type FreshAccount } from './encryption-journey.mts';
+import { passMasPages, type MasAccount } from './mas.mts';
 import { createRoom, membership } from './space-journey.mts';
 
 /** Turn on Settings › Server › Server administration; the Server section must be open. */
@@ -85,6 +87,45 @@ export async function openServerAdmin(
     .getByTestId('server-admin-open')
     .click();
   await expect(page.getByTestId('settings-dialog')).toBeHidden();
+}
+
+/** From the area's sign-in page, get admin access through MAS as `account`. */
+export const signInAsServerAdmin = (
+  page: Page,
+  authPlatform: AuthPlatform,
+  account: MasAccount,
+): Promise<void> =>
+  passMasPages(
+    page,
+    authPlatform,
+    account,
+    page.getByTestId('server-admin-sign-in'),
+  );
+
+/**
+ * Wait until the MAS stack's Synapse has finished the background updates every new one runs
+ * for about a minute: reactivating an account fails before that. `adminToken` has to outlive
+ * the wait, and one the app got lives only 60 s.
+ */
+export async function synapseSettled(
+  request: APIRequestContext,
+  adminToken: string,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const status = await sendWithRetry('read the background updates', () =>
+          request.get(
+            `${homeserverSession().mas!.hs}/_synapse/admin/v1/background_updates/status`,
+            { headers: { Authorization: `Bearer ${adminToken}` } },
+          ),
+        );
+        return ((await status.json()) as { current_updates: object })
+          .current_updates;
+      },
+      { timeout: 180_000, intervals: [2_000] },
+    )
+    .toEqual({});
 }
 
 /** An API session for an account registered here. */
@@ -190,14 +231,15 @@ export async function seedReportedMessage(
 /** Report a message to the server's admins; `reporter` must be in the room. */
 export async function reportMessage(
   request: APIRequestContext,
-  reporter: ApiUser,
+  reporter: Pick<ApiUser, 'headers'>,
   roomId: string,
   eventId: string,
   reason: string,
+  hs = homeserverSession().hs!,
 ): Promise<void> {
   await sendWithRetry('report a message', () =>
     request.post(
-      `${homeserverSession().hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/report/${encodeURIComponent(eventId)}`,
+      `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/report/${encodeURIComponent(eventId)}`,
       { headers: reporter.headers, data: { reason } },
     ),
   );

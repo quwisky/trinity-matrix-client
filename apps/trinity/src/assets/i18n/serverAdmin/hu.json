@@ -17,6 +17,22 @@
     "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",
     "unreachable": "Nem sikerült ellenőrizni"
   },
+  "signIn": {
+    "lead": "Ezen a kiszolgálón ({server}) az adminisztrátori hozzáféréshez külön bejelentkezés kell. Megnyílik a kiszolgálód bejelentkezési oldala, és megkérdezi, hogy a Trinity kezelheti-e a kiszolgálót. Csak az adminisztrátorokat engedi tovább.",
+    "howLong": "A Trinity soha nem menti ezt a hozzáférést. Akkor ér véget, ha bezárod vagy újratöltöd a Trinityt, vagy ha az „Adminisztrátori hozzáférés befejezése” lehetőséget választod.",
+    "button": "Bejelentkezés adminisztrátorként",
+    "otherSite": "A bejelentkezés ezzel a szolgáltatóval történik: {provider}, amely nem része ennek: {homeserver}. Csak akkor folytasd, ha tudod, hogy ez a kiszolgáló ({homeserver}) ezt a szolgáltatót használja.",
+    "continue": "Folytatás",
+    "failed": "Nem sikerült megnyitni a kiszolgálód bejelentkezési oldalát.",
+    "ended": "Az adminisztrátori hozzáférésed véget ért",
+    "endedMessage": "A kiszolgálód már nem fogadja el. Ha egy módosítás még folyamatban volt, nézd meg, hogy megtörtént-e."
+  },
+  "endAccess": "Adminisztrátori hozzáférés befejezése",
+  "unmanaged": {
+    "title": "A fiókok és a regisztrációs kódok itt nem kezelhetők",
+    "message": "A Trinity nem éri el a kiszolgálód bejelentkezési szolgáltatásának adminisztrációs felületét. Ez ki van kapcsolva, hacsak a kiszolgáló tulajdonosa be nem kapcsolta.",
+    "tryAgain": "Próbáld újra"
+  },
   "reloadFailed": "A módosítás megtörtént, de ezt az oldalt nem sikerült frissíteni.",
   "failureAbout": "{subject}: {failure}",
   "question": {

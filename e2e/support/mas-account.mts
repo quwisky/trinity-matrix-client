@@ -33,6 +33,23 @@ export async function registerMasUser(
   return { ...account, user, pass };
 }
 
+/** {@link registerMasUser}, for somebody MAS lets ask for admin rights. */
+export async function registerMasAdmin(
+  account: MasAccount,
+  user: string,
+): Promise<MasAccount> {
+  const admin = await registerMasUser(account, user);
+  await exec('docker', [
+    'exec',
+    'trinity-e2e-mas',
+    'mas-cli',
+    'manage',
+    'promote-admin',
+    user,
+  ]);
+  return admin;
+}
+
 /**
  * Resolve once MAS has no provisioning or device sync left to run. register-user queues
  * both: the sync deletes every homeserver device MAS has no session for, so one that

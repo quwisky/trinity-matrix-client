@@ -195,7 +195,7 @@ describe('Nightly Synapse workflow', () => {
     const { jobs } = workflow();
     expect(jobs.mas.env.TRINITY_E2E_MAS).toBe('1');
     expect(commands(jobs.mas)).toContain(
-      '--timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-access.spec.mts',
+      '--timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-mas.spec.mts',
     );
     // The Synapse browser shards stay MAS-free: the MAS stack is opt-in and has its own job.
     expect(jobs.browser.env?.TRINITY_E2E_MAS).toBeUndefined();
@@ -636,6 +636,25 @@ describe('Opt-in MAS stack', () => {
       'msc4108_enabled: false',
     );
     expect(delegateToMas(stale)).toBe(once);
+  });
+
+  it("turns on MAS's admin interface once, also in a config kept from earlier", async () => {
+    const { offerAdminApi } =
+      await import('../e2e/support/homeserver/mas/adapter.mjs');
+    const generated =
+      'http:\n  listeners:\n  - name: web\n    resources:\n    - name: oauth\n    - name: compat\n    - name: assets\n  - name: internal\n    resources:\n    - name: health\n';
+    const once = offerAdminApi(generated);
+    expect(offerAdminApi(once)).toBe(once);
+    const [web, internal] = parse(once).http.listeners;
+    expect(web.resources.map(({ name }) => name)).toEqual([
+      'oauth',
+      'adminapi',
+      'compat',
+      'assets',
+    ]);
+    expect(internal.resources).toEqual([{ name: 'health' }]);
+    // MAS joins the listeners of its config files and then does not start.
+    expect(masConfig().http.listeners).toBeUndefined();
   });
 
   it("leaves MAS's config readable to its non-root container under a umask of 077", async () => {

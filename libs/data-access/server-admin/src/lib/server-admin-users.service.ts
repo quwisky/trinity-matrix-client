@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, untracked } from '@angular/core';
 import { MatrixError } from 'matrix-js-sdk';
 import {
   Observable,
@@ -19,6 +19,7 @@ import {
 import { changeOther } from './own-account';
 import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
+import { ServerAdminSessionsService } from './server-admin-sessions.service';
 import { visibleName } from './visible-name';
 
 export interface AdminUserSummary {
@@ -91,6 +92,7 @@ interface RawDevice {
 @Injectable({ providedIn: 'root' })
 export class ServerAdminUsersService {
   private readonly requests = inject(ServerAdminRequests);
+  private readonly sessions = inject(ServerAdminSessionsService);
   /** The IDs of the accounts being created or reactivated, in lower case as the server has them. */
   private readonly underWay = new Set<string>();
 
@@ -100,26 +102,27 @@ export class ServerAdminUsersService {
   ): Observable<AdminPage<AdminUserSummary>> {
     const { deactivated, from } = query;
     const name = searchedName(query.search, accountId);
-    return this.requests
-      .get<RawNextPage & { readonly users: readonly RawUser[] }>(
-        accountId,
-        '/v3/users',
-        {
-          limit: PAGE_SIZE,
-          // The server leaves locked users out unless asked, and they must stay findable.
-          locked: true,
-          ...(name && { name }),
-          // Without the parameter the server returns both.
-          ...(!deactivated && { deactivated: false }),
-          ...(from !== null && { from }),
-        },
-      )
-      .pipe(
-        map((page) => ({
-          items: page.users.map(toSummary),
-          next: nextPage(page),
-        })),
-      );
+    return defer(() => {
+      const session = untracked(() => this.sessions.sessionOf(accountId));
+      return this.requests.get<
+        RawNextPage & { readonly users: readonly RawUser[] }
+      >(accountId, '/v3/users', {
+        limit: PAGE_SIZE,
+        // The server leaves locked users out unless asked, and they must stay findable.
+        locked: true,
+        ...(name && { name }),
+        // With MAS, Synapse refuses a list that may have guests in it.
+        ...(session && { guests: false }),
+        // Without the parameter the server returns both.
+        ...(!deactivated && { deactivated: false }),
+        ...(from !== null && { from }),
+      });
+    }).pipe(
+      map((page) => ({
+        items: page.users.map(toSummary),
+        next: nextPage(page),
+      })),
+    );
   }
 
   user(accountId: string, userId: string): Observable<AdminUser> {

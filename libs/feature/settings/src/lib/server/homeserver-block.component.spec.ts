@@ -485,6 +485,32 @@ describe('HomeserverBlockComponent', () => {
       });
     });
 
+    it('opens the area as this account to sign in as admin', async () => {
+      const { fixture } = await renderAdmin({
+        on: true,
+        access: signal('sign-in-needed'),
+      });
+      const open = vi
+        .spyOn(
+          fixture.debugElement.injector.get(WorkspaceApplicationSurfaceService),
+          'open',
+        )
+        .mockReturnValue(EMPTY);
+
+      expect(adminRow()).toHaveAttribute('data-state', 'sign-in-needed');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Me: Sign in as admin',
+      );
+      const button = screen.getByRole('button', { name: 'Sign in as admin' });
+      expect(button).toBe(screen.getByTestId('server-admin-sign-in-open'));
+      expect(screen.queryByTestId('server-admin-open')).toBeNull();
+      button.click();
+
+      expect(open).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'server-admin', section: null, accountId: USER_ID },
+      });
+    });
+
     it.each([
       ['still running', new Observable<void>()],
       ['finished without an answer', of(undefined)],

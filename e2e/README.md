@@ -154,6 +154,19 @@ TRINITY_E2E_HOMESERVER=synapse TRINITY_E2E_CALLS=1 pnpm nx run trinity-e2e-brows
 
 See [Run the call journey](../apps/docs-developers/src/content/docs/testing/matrix-e2e-tests.md#call-journey).
 
+## Sign-in through MAS
+
+The journeys for a server that signs in through Matrix Authentication Service (MAS) skip unless
+`TRINITY_E2E_MAS=1` adds MAS and a Synapse of its own to the stack: sessions, QR sign-in, and the
+separate admin sign-in of server administration.
+
+```bash
+TRINITY_E2E_MAS=1 pnpm nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts
+TRINITY_E2E_MAS=1 pnpm nx run trinity-e2e-browser:e2e -- server-administration/server-admin-mas.spec.mts
+```
+
+See [Run the MAS journeys](../apps/docs-developers/src/content/docs/testing/matrix-e2e-tests.md#mas-journeys).
+
 ## MSC2545 image-pack management
 
 The image-pack journey is shared by browser and Electron wrappers. It
