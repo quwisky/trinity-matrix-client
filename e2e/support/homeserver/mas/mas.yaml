@@ -21,6 +21,12 @@ clients:
   - client_id: 01J00000000000000000000E2E
     client_auth_method: client_secret_basic
     client_secret: trinity-e2e-admin-secret
+account:
+  # People can sign up on MAS's page, with a code from Trinity's admin area. No email: the
+  # stack's MAS sends none.
+  password_registration_enabled: true
+  password_registration_email_required: false
+  password_registration_token_required: true
 experimental:
   # The minimum the MAS config schema allows. The refresh journey waits for two real
   # expiries of it. It applies to OAuth sessions only: a password login through MAS's
@@ -42,6 +48,10 @@ rate_limiting:
     per_ip:
       burst: 100
       per_second: 10
+  registration:
+    # MAS's default is a burst of 3 per IP, refilled at about one per 20 minutes.
+    burst: 100
+    per_second: 10
   device_code_link:
     # MAS's default is a burst of 10 per IP, refilled at one per minute. The QR journeys link
     # every device from this one address, so a run with retries could use them up.

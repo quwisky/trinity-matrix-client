@@ -63,7 +63,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             : "${BASE:?pull request has no base sha}"
             paths='^(libs/data-access/(auth|matrix-client|accounts)/|libs/native/crypto-backend/|libs/feature/auth/|libs/platform-native/src/lib/(session|secure)-storage\.service\.ts$|libs/util/matrix/src/lib/session\.model\.ts$|libs/application/runtime/src/lib/composition/application-capability\.providers\.ts$|patches/matrix-js-sdk|e2e/support/homeserver/mas/|e2e/support/homeserver/(Caddyfile|start\.mjs|stop\.mjs|constants\.mjs|kind\.mts|paths\.mjs)$|e2e/browser/journeys/accounts/mas-[^/]*\.spec\.mts$|e2e/browser/support/mas\.mts$|e2e/support/mas-account\.mts$|e2e/browser/journeys/accounts/qr-sign-in\.spec\.mts$|e2e/browser/support/qr-existing-device\.mts$|e2e/support/qr-camera\.mts$|e2e/support/homeserver/tuwunel-oauth/|libs/feature/settings/src/lib/devices/link-device/|libs/data-access/trust/|libs/feature/settings/src/lib/devices/devices-section\.component)'
-            admin_paths='^(libs/data-access/server-admin/|libs/feature/server-admin/|libs/feature/settings/src/lib/server/homeserver-block|e2e/browser/journeys/server-administration/server-admin-(mas|mas-accounts|oauth)\.spec\.mts$|e2e/browser/support/(server|mas)-admin\.mts$)'
+            admin_paths='^(libs/data-access/server-admin/|libs/feature/server-admin/|libs/feature/settings/src/lib/server/homeserver-block|e2e/browser/journeys/server-administration/server-admin-(mas|mas-accounts|mas-codes|oauth)\.spec\.mts$|e2e/browser/support/(server|mas)-admin\.mts$)'
             changed=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...HEAD")
             # A version bump rewrites the matrix-js-sdk or crypto-wasm entries in these manifests.
             manifests=$(git diff --no-renames -U0 "$BASE...HEAD" -- package.json pnpm-lock.yaml pnpm-workspace.yaml)
@@ -611,20 +611,20 @@ jobs:
 
   # The MAS-backed OAuth journeys (accounts/mas-session.spec.mts), QR sign-in
   # (accounts/qr-sign-in.spec.mts), the admin sign-in
-  # (server-administration/server-admin-mas.spec.mts) and accounts managed through MAS
-  # (server-administration/server-admin-mas-accounts.spec.mts) against the opt-in MAS stack,
-  # only for a pull request that touches sign-in or server administration code (the `mas` step
-  # of `classify`). The refresh journey waits out two real 60 s token lifetimes (about three
-  # minutes), so that file takes about six minutes on two workers. The QR file takes about two,
-  # and so do the admin sign-in, which waits out one, and the accounts. The Synapse nightly runs
-  # all four against main.
+  # (server-administration/server-admin-mas.spec.mts) and accounts and sign-up codes managed
+  # through MAS (server-admin-mas-accounts.spec.mts and server-admin-mas-codes.spec.mts beside
+  # it) against the opt-in MAS stack, only for a pull request that touches sign-in or server
+  # administration code (the `mas` step of `classify`). The refresh journey waits out two real
+  # 60 s token lifetimes (about three minutes), so that file takes about six minutes on two
+  # workers. The QR file takes about two, and so do the admin sign-in, which waits out one, and
+  # the accounts; the codes take less than one. The Synapse nightly runs all five against main.
   mas-e2e:
     needs: classify
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mas == 'true' }}
     name: E2E browser journeys (MAS)
     runs-on: ubuntu-latest
-    # Hang containment. Expected ~22 min: setup and build ~5, and per spec file the stack ~1
-    # plus specs ~6, ~2, ~2 and ~2.
+    # Hang containment. Expected ~24 min: setup and build ~5, and per spec file the stack ~1
+    # plus specs ~6, ~2, ~2, ~2 and ~1.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -664,7 +664,7 @@ jobs:
         with:
           surface: browser-mas
           report-path: dist/.playwright/trinity-e2e-browser/*/browser.canonical/**
-      # TRINITY_E2E_SPEC takes one file, so QR sign-in and the two admin files are invocations of
+      # TRINITY_E2E_SPEC takes one file, so QR sign-in and the three admin files are invocations of
       # their own. Each runs after a failed one too, so one failure does not hide another.
       - id: qr
         if: ${{ !cancelled() && steps.prerequisites.outcome == 'success' }}
@@ -704,6 +704,19 @@ jobs:
         if: ${{ !cancelled() && steps.accounts.outputs.started == 'true' }}
         with:
           surface: browser-mas-accounts
+          report-path: dist/.playwright/trinity-e2e-browser/*/browser.canonical/**
+      - id: codes
+        if: ${{ !cancelled() && steps.prerequisites.outcome == 'success' }}
+        env:
+          TRINITY_E2E_MAS: '1'
+          TRINITY_E2E_SPEC: server-administration/server-admin-mas-codes.spec.mts
+        run: |
+          echo 'started=true' >> "$GITHUB_OUTPUT"
+          node scripts/ci-run-command.mjs --timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e
+      - uses: ./.github/actions/upload-playwright-diagnostics
+        if: ${{ !cancelled() && steps.codes.outputs.started == 'true' }}
+        with:
+          surface: browser-mas-codes
           report-path: dist/.playwright/trinity-e2e-browser/*/browser.canonical/**
 
   # QR sign-in (accounts/qr-sign-in.spec.mts) against Tuwunel's built-in OAuth server, the

@@ -127,10 +127,11 @@ jobs:
           report-path: dist/.playwright/trinity-e2e-protocol/**
 
   # The MAS-backed OAuth journeys (accounts/mas-session.spec.mts), the admin sign-in and
-  # accounts managed through MAS (server-administration/server-admin-mas.spec.mts and
-  # server-admin-mas-accounts.spec.mts) and QR sign-in (accounts/qr-sign-in.spec.mts) against
-  # the opt-in MAS stack. Their own job: the refresh test waits out two real 60 s token
-  # lifetimes (about three minutes), and the Synapse browser shards above stay MAS-free.
+  # accounts and sign-up codes managed through MAS (server-admin-mas.spec.mts,
+  # server-admin-mas-accounts.spec.mts and server-admin-mas-codes.spec.mts in
+  # server-administration/) and QR sign-in (accounts/qr-sign-in.spec.mts) against the opt-in
+  # MAS stack. Their own job: the refresh test waits out two real 60 s token lifetimes (about
+  # three minutes), and the Synapse browser shards above stay MAS-free.
   mas:
     name: Browser E2E (MAS)
     runs-on: ubuntu-latest
@@ -166,7 +167,7 @@ jobs:
       - id: browser
         run: |
           echo 'started=true' >> "$GITHUB_OUTPUT"
-          node scripts/ci-run-command.mjs --timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-mas.spec.mts server-administration/server-admin-mas-accounts.spec.mts
+          node scripts/ci-run-command.mjs --timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-mas.spec.mts server-administration/server-admin-mas-accounts.spec.mts server-administration/server-admin-mas-codes.spec.mts
       - uses: ./.github/actions/upload-playwright-diagnostics
         if: ${{ !cancelled() && steps.browser.outputs.started == 'true' }}
         with:
