@@ -302,6 +302,16 @@ describe('SignUpCodesComponent', () => {
         `Expired 4 of 10 accounts created · ended day ${PAST}`,
       ],
       [
+        'expired unused',
+        { endsAt: PAST },
+        `Expired 0 of 1 account created · ended day ${PAST}`,
+      ],
+      [
+        'expired unused without a limit',
+        { accountsAllowed: null, endsAt: PAST },
+        `Expired No limit · ended day ${PAST}`,
+      ],
+      [
         'both used up and expired',
         { accountsCreated: 1, endsAt: PAST },
         'Used up 1 of 1 account created',
@@ -557,10 +567,7 @@ describe('SignUpCodesComponent', () => {
         [`Not used yet, for 1 account · until time ${FUTURE}`],
       ],
       [USED_UP, ['Used up', '1 of 1 account created']],
-      [
-        EXPIRED,
-        ['Expired', `Not used yet, for 1 account · ended time ${PAST}`],
-      ],
+      [EXPIRED, ['Expired', `0 of 1 account created · ended time ${PAST}`]],
     ])('opens in a dialog, not at an address: %o', async (shown, state) => {
       const { openCode, openItem } = await openCodes({ listed: [shown] });
       const address = location.href;
