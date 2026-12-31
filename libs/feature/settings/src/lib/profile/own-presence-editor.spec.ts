@@ -249,8 +249,9 @@ describe('OwnPresenceEditor', () => {
   });
 
   // A reopened page has its own queue; what waited here would overwrite a newer choice.
-  it('finishes the write on its way after the page closes, and fails a status that waited', () => {
-    const { closePage, editor, published, setOwnPresence, settle } = setup();
+  it('finishes the write on its way after the page closes, and fails what waited', () => {
+    const { closePage, editor, published, setOwnPresence, settle, showToast } =
+      setup();
     editor.choose('unavailable');
     editor.choose('offline');
     const events = eventsOf(editor.saveStatus('Back at 3'));
@@ -260,6 +261,32 @@ describe('OwnPresenceEditor', () => {
     expect(published()).toBe('unavailable');
     expect(setOwnPresence).toHaveBeenCalledTimes(1);
     expect(events).toEqual(['failed']);
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(
+      "Couldn't switch to Offline, so your availability hasn't changed. Try again.",
+      { variant: 'danger' },
+    );
+  });
+
+  it('says nothing after the page closes about a waiting choice that is already published', () => {
+    const { closePage, editor, settle, showToast } = setup();
+    editor.saveStatus('Back at 3');
+    editor.choose('unavailable');
+    editor.choose('online');
+    closePage();
+    settle();
+
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('says nothing after the page closes about a waiting choice of the previous account', () => {
+    const { activeUserId, closePage, editor, settle, showToast } = setup();
+    editor.saveStatus('Back at 3');
+    editor.choose('offline');
+    closePage();
+    activeUserId.set('@other:hs');
+    settle();
+
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it('still reports a failed availability after the page closes', () => {

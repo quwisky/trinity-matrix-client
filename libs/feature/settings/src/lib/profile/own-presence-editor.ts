@@ -77,6 +77,7 @@ export class OwnPresenceEditor {
   /**
    * Starts at once, whether or not anyone subscribes. Emits once when saved and errors when it
    * failed. Completes silently when a newer status replaced it or the account changed.
+   * A write already on its way still emits after an account change.
    */
   saveStatus(text: string): Observable<void> {
     const replaced = this.pendingStatus();
@@ -102,12 +103,14 @@ export class OwnPresenceEditor {
     const state = this.pendingState();
     if (
       state &&
-      !this.isPageClosed &&
       this.isForActiveAccount(state) &&
       state.state !== this.publishedState()
     ) {
-      this.publishState(state);
-      return;
+      if (!this.isPageClosed) {
+        this.publishState(state);
+        return;
+      }
+      this.reportFailedSwitch(state.state);
     }
     this.pendingState.set(null);
     this.publishWaitingStatus();
