@@ -68,7 +68,7 @@ export class IdentityService {
       const { accountId: userId, client } = this.active('load-own-profile');
       return from(client.getProfileInfo(userId)).pipe(
         map((info) =>
-          this.buildProfile(userId, info.displayname, info.avatar_url ?? null),
+          this.buildProfile(userId, info.displayname, info.avatar_url || null),
         ),
         // A brand-new account has no profile yet (the homeserver 404s): treat it as empty.
         catchError((err) =>
@@ -95,7 +95,7 @@ export class IdentityService {
       const { client } = this.active('lookup-user');
       return from(client.getProfileInfo(userId)).pipe(
         map((info) =>
-          this.buildSummary(userId, info.displayname, info.avatar_url ?? null),
+          this.buildSummary(userId, info.displayname, info.avatar_url || null),
         ),
         catchError((err) =>
           isNotFound(err)
@@ -232,6 +232,16 @@ export class IdentityService {
           from(context.client.setAvatarUrl(res)).pipe(map(() => res)),
         ),
         tap((mxc) => this.patch(context.accountId, { avatarMxc: mxc })),
+        map(() => void 0),
+      );
+    }).pipe(recoverIdentityOperation('set-avatar'));
+  }
+
+  removeAvatar(): Observable<void> {
+    return defer(() => {
+      const context = this.active('set-avatar');
+      return from(context.client.setAvatarUrl('')).pipe(
+        tap(() => this.patch(context.accountId, { avatarMxc: null })),
         map(() => void 0),
       );
     }).pipe(recoverIdentityOperation('set-avatar'));
