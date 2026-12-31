@@ -165,6 +165,27 @@ describe('newestRelease', () => {
       ]),
     ).toBeNull();
   });
+
+  it.each([
+    'https://github.com/quwisky/trinity-matrix-client/releases/tag/v0.5.0',
+    'https://github.com/quwisky/trinity-chat/releases/tag/v0.5.0',
+  ])('offers a release at %s', (html_url) => {
+    expect(newestRelease('0.2.0', [release('v0.5.0', { html_url })])?.url).toBe(
+      html_url,
+    );
+  });
+
+  it.each([
+    'https://evil.example/quwisky/trinity-chat/releases/tag/v0.5.0',
+    'https://github.com/someone/trinity-chat/releases/tag/v0.5.0',
+    'https://github.com/quwisky/trinity-chat-fork/releases/tag/v0.5.0',
+    'https://github.com/quwisky/trinity-chat/releases/download/v0.5.0/a.exe',
+    'http://github.com/quwisky/trinity-chat/releases/tag/v0.5.0',
+  ])('ignores a release at %s', (html_url) => {
+    expect(
+      newestRelease('0.2.0', [release('v0.5.0', { html_url })]),
+    ).toBeNull();
+  });
 });
 
 describe('checkForUpdates', () => {

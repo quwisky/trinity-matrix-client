@@ -8,12 +8,12 @@ import { parseArgs } from 'node:util';
 import { compareVersions } from './back-merge.mjs';
 
 export const REQUIRED_ASSETS = Object.freeze([
-  /-arm64\.dmg$/,
-  /-arm64-mac\.zip$/,
-  /\.exe$/,
-  /\.AppImage$/,
-  /^trinity-desktop_.+_amd64\.deb$/,
-  /^Trinity-Web-.+\.zip$/,
+  /^Trinity-Chat-.+-arm64\.dmg$/,
+  /^Trinity-Chat-.+-arm64-mac\.zip$/,
+  /^Trinity-Chat-Setup-.+\.exe$/,
+  /^Trinity-Chat-.+\.AppImage$/,
+  /^trinity-chat_.+_amd64\.deb$/,
+  /^Trinity-Chat-Web-.+\.zip$/,
 ]);
 
 const STABLE = /^v\d+\.\d+\.\d+$/;

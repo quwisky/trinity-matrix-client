@@ -168,7 +168,7 @@ describe('electron-builder config by release channel', () => {
   });
 
   it.each([STABLE_VERSION, NEXT_VERSION])(
-    'keeps every release file name for %s',
+    'names every release file after Trinity Chat for %s',
     (version) => {
       const { config } = builderConfigFor(version);
       expect(
@@ -177,31 +177,31 @@ describe('electron-builder config by release channel', () => {
           arch: 'arm64',
           ext: 'dmg',
         }),
-      ).toBe(`Trinity-${version}-arm64.dmg`);
+      ).toBe(`Trinity-Chat-${version}-arm64.dmg`);
       expect(
         expand(config.mac?.artifactName, {
           version,
           arch: 'arm64',
           ext: 'zip',
         }),
-      ).toBe(`Trinity-${version}-arm64-mac.zip`);
+      ).toBe(`Trinity-Chat-${version}-arm64-mac.zip`);
       expect(
         expand(config.nsis?.artifactName, { version, arch: 'x64', ext: 'exe' }),
-      ).toBe(`Trinity Setup ${version}.exe`);
+      ).toBe(`Trinity-Chat-Setup-${version}.exe`);
       expect(
         expand(config.appImage?.artifactName, {
           version,
           arch: 'x86_64',
           ext: 'AppImage',
         }),
-      ).toBe(`Trinity-${version}.AppImage`);
+      ).toBe(`Trinity-Chat-${version}.AppImage`);
       expect(
         expand(config.deb?.artifactName, {
           version,
           arch: 'amd64',
           ext: 'deb',
         }),
-      ).toBe(`trinity-desktop_${version}_amd64.deb`);
+      ).toBe(`trinity-chat_${version}_amd64.deb`);
     },
   );
 

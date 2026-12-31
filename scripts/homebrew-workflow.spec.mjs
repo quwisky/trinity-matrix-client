@@ -1,10 +1,11 @@
 /** The tap only ever receives a published, signed release, written by the deploy key. */
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -73,14 +74,14 @@ describe('Homebrew tap workflow', () => {
     expect(job.env.HOMEBREW_GITHUB_API_TOKEN).toBe('${{ github.token }}');
   });
 
-  it('allowlists trinity@next for the GitHub prerelease audit only while the tap has it', () => {
+  it('allowlists trinity-chat@next for the GitHub prerelease audit only while the tap has it', () => {
     const run = job.steps[stepIndex('Write, check and push the cask')].run;
     expect(run).toContain('audit_exceptions/github_prerelease_allowlist.json');
-    expect(run).toContain('{ "trinity@next": "all" }');
+    expect(run).toContain('{ "trinity-chat@next": "all" }');
     // brew audit rejects an allowlist naming a cask the tap does not contain, which broke
     // the first stable release before any prerelease cask existed.
     expect(run).toMatch(
-      /if \[ -f tap\/Casks\/trinity@next\.rb \]; then\n\s+echo '\{ "trinity@next": "all" \}' > tap\/audit_exceptions\/github_prerelease_allowlist\.json\n\s*else\n\s+rm -f tap\/audit_exceptions\/github_prerelease_allowlist\.json\n\s*fi/,
+      /if \[ -f tap\/Casks\/trinity-chat@next\.rb \]; then\n\s+echo '\{ "trinity-chat@next": "all" \}' > tap\/audit_exceptions\/github_prerelease_allowlist\.json\n\s*else\n\s+rm -f tap\/audit_exceptions\/github_prerelease_allowlist\.json\n\s*fi/,
     );
     expect(run.indexOf('github_prerelease_allowlist')).toBeLessThan(
       run.indexOf('brew audit --cask'),
@@ -90,7 +91,7 @@ describe('Homebrew tap workflow', () => {
   it('verifies the app its cask installs', () => {
     const step = job.steps[stepIndex('App is signed, notarized and stapled')];
     expect(step.env.APP).toBe('${{ steps.release.outputs.app }}');
-    expect(step.run).not.toContain('Trinity.app');
+    expect(step.run).not.toContain('Trinity Chat.app');
     for (const check of [
       'codesign --verify --deep --strict --verbose=2 "unpacked/$APP"',
       'spctl --assess --type execute --verbose "unpacked/$APP"',
@@ -126,17 +127,19 @@ describe('Homebrew tap workflow', () => {
       rmSync(dir, { recursive: true, force: true });
       return { status: result.status, text };
     };
-    expect(resolveTag('v0.2.0').text).toContain('cask=trinity\n');
-    expect(resolveTag('v0.2.0-next.1').text).toContain('cask=trinity@next\n');
-    expect(resolveTag('v0.2.0').text).toContain('app=Trinity.app\n');
+    expect(resolveTag('v0.2.0').text).toContain('cask=trinity-chat\n');
     expect(resolveTag('v0.2.0-next.1').text).toContain(
-      'app=Trinity Next.app\n',
+      'cask=trinity-chat@next\n',
+    );
+    expect(resolveTag('v0.2.0').text).toContain('app=Trinity Chat.app\n');
+    expect(resolveTag('v0.2.0-next.1').text).toContain(
+      'app=Trinity Chat Next.app\n',
     );
     expect(resolveTag('v0.2.0-next.1').text).toContain(
-      'asset=Trinity-0.2.0-next.1-arm64-mac.zip\n',
+      'asset=Trinity-Chat-0.2.0-next.1-arm64-mac.zip\n',
     );
     expect(resolveTag('v0.2.0').text).toContain(
-      'asset=Trinity-0.2.0-arm64-mac.zip\n',
+      'asset=Trinity-Chat-0.2.0-arm64-mac.zip\n',
     );
     expect(resolveTag('v0.2.0-beta.1').status).not.toBe(0);
     expect(resolveTag('0.2.0').status).not.toBe(0);
@@ -146,7 +149,7 @@ describe('Homebrew tap workflow', () => {
     const check = stepIndex('Stable cask follows the latest release');
     expect(check).toBeGreaterThan(stepIndex('Resolve the release'));
     const step = job.steps[check];
-    expect(step.run).toContain('[ "$CASK" = trinity ] || exit 0');
+    expect(step.run).toContain('[ "$CASK" = trinity-chat ] || exit 0');
     expect(step.run).toContain(
       'latest=$(gh api "repos/$GH_REPO/releases/latest" -q .tag_name)',
     );
@@ -168,7 +171,7 @@ describe('Homebrew tap workflow', () => {
   it('never rolls a cask back to an older release', () => {
     const run = job.steps[stepIndex('Write, check and push the cask')].run;
     const guard = run.slice(0, run.indexOf('sha=$('));
-    const writes = (current, VERSION, CASK = 'trinity@next') => {
+    const writes = (current, VERSION, CASK = 'trinity-chat@next') => {
       const dir = mkdtempSync(join(tmpdir(), 'homebrew-rollback-'));
       if (current) {
         mkdirSync(join(dir, 'tap/Casks'), { recursive: true });
@@ -196,7 +199,96 @@ describe('Homebrew tap workflow', () => {
     expect(writes('0.7.0-next.3', '0.8.0-next.0')).toBe(true);
     expect(writes('0.7.0-next.10', '0.7.0-next.9')).toBe(false);
     expect(writes('0.8.0-next.0', '0.7.0-next.3')).toBe(false);
-    expect(writes('0.10.0', '0.9.1', 'trinity')).toBe(false);
+    expect(writes('0.10.0', '0.9.1', 'trinity-chat')).toBe(false);
+  });
+
+  it('moves the tap to the new names one cask at a time, then has nothing to push', () => {
+    const resolve = job.steps[stepIndex('Resolve the release')].run;
+    const write = job.steps[stepIndex('Write, check and push the cask')];
+    const dir = mkdtempSync(join(tmpdir(), 'homebrew-tap-'));
+    // Nothing inherited: under a git hook, GIT_DIR would point at this repository.
+    const env = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null' };
+    const git = (...args) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=t', '-c', 'user.email=t', ...args],
+        { cwd: join(dir, 'tap'), encoding: 'utf8', env },
+      ).trim();
+    const publish = (tag) => {
+      const output = join(dir, 'output');
+      writeFileSync(output, '');
+      execFileSync('bash', ['-e', '-c', resolve], {
+        env: { ...env, TAG: tag, GITHUB_OUTPUT: output },
+      });
+      const outputs = Object.fromEntries(
+        readFileSync(output, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => line.split('=')),
+      );
+      const stepEnv = Object.fromEntries(
+        Object.entries(write.env).map(([name, value]) => [
+          name,
+          outputs[/steps\.release\.outputs\.(\w+)/.exec(value)[1]],
+        ]),
+      );
+      mkdirSync(join(dir, 'release'), { recursive: true });
+      writeFileSync(join(dir, 'release', outputs.asset), 'zip');
+      // Homebrew itself is the only stand-in.
+      execFileSync('bash', ['-e', '-c', `brew() { :; }\n${write.run}`], {
+        cwd: dir,
+        env: { ...env, ...stepEnv, RUNNER_TEMP: dir, GITHUB_WORKSPACE: dir },
+        stdio: 'pipe',
+      });
+      const pushed = (file) =>
+        JSON.parse(git('show', `origin/main:${file}.json`));
+      return {
+        casks: git('ls-tree', '--name-only', 'origin/main', 'Casks/').split(
+          '\n',
+        ),
+        renames: pushed('cask_renames'),
+        prereleases: pushed('audit_exceptions/github_prerelease_allowlist'),
+        commits: Number(git('rev-list', '--count', 'origin/main')),
+      };
+    };
+    try {
+      symlinkSync(import.meta.dirname, join(dir, 'scripts'));
+      mkdirSync(join(dir, 'tap/Casks'), { recursive: true });
+      mkdirSync(join(dir, 'tap/audit_exceptions'));
+      writeFileSync(join(dir, 'tap/Casks/trinity.rb'), 'old');
+      writeFileSync(join(dir, 'tap/Casks/trinity@next.rb'), 'old');
+      writeFileSync(
+        join(dir, 'tap/audit_exceptions/github_prerelease_allowlist.json'),
+        '{ "trinity@next": "all" }',
+      );
+      git('init', '-q', '--bare', join(dir, 'origin'));
+      git('init', '-q', '-b', 'main');
+      git('add', '.');
+      git('commit', '-qm', 'old names');
+      git('remote', 'add', 'origin', join(dir, 'origin'));
+      git('push', '-qu', 'origin', 'main');
+
+      // brew audit rejects a rename or an allowlist entry whose cask the tap does not have.
+      expect(publish('v0.2.0-next.1')).toEqual({
+        casks: ['Casks/trinity-chat@next.rb', 'Casks/trinity.rb'],
+        renames: { 'trinity@next': 'trinity-chat@next' },
+        prereleases: { 'trinity-chat@next': 'all' },
+        commits: 2,
+      });
+      const both = {
+        casks: ['Casks/trinity-chat.rb', 'Casks/trinity-chat@next.rb'],
+        renames: {
+          trinity: 'trinity-chat',
+          'trinity@next': 'trinity-chat@next',
+        },
+        prereleases: { 'trinity-chat@next': 'all' },
+        commits: 3,
+      };
+      expect(publish('v0.2.0')).toEqual(both);
+      expect(publish('v0.2.0')).toEqual(both);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('refuses drafts before downloading', () => {

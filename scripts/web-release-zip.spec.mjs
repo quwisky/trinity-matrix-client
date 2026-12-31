@@ -26,8 +26,10 @@ function fixture({ manifest = true } = {}) {
 
 describe('web release zip', () => {
   it('names the zip after the full release version', () => {
-    expect(webZipName('0.2.0')).toBe('Trinity-Web-0.2.0.zip');
-    expect(webZipName('0.2.0-next.3')).toBe('Trinity-Web-0.2.0-next.3.zip');
+    expect(webZipName('0.2.0')).toBe('Trinity-Chat-Web-0.2.0.zip');
+    expect(webZipName('0.2.0-next.3')).toBe(
+      'Trinity-Chat-Web-0.2.0-next.3.zip',
+    );
     expect(() => webZipName('v0.2.0')).toThrow(/version/);
     expect(() => webZipName('0.2')).toThrow(/version/);
   });
@@ -39,7 +41,7 @@ describe('web release zip', () => {
       version: '1.4.0',
       outDir: join(root, 'release'),
     });
-    expect(basename(zip)).toBe('Trinity-Web-1.4.0.zip');
+    expect(basename(zip)).toBe('Trinity-Chat-Web-1.4.0.zip');
     const entries = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' })
       .trim()
       .split('\n')

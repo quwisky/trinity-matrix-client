@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -27,14 +28,14 @@ describe('release workflow web zip', () => {
       /node scripts\/web-release-zip\.mjs --version "\$\{TAG#v\}" --out release-web/,
     );
     expect(web).toContain('name: trinity-web');
-    expect(web).toContain('path: release-web/Trinity-Web-*.zip');
+    expect(web).toContain('path: release-web/Trinity-Chat-Web-*.zip');
   });
 
   it('waits for the web zip and names it in a partial-release warning', () => {
     const draft = job(release, 'draft-release');
     expect(draft).toMatch(/needs: \[verify, package, sign-mac, package-web\]/);
     expect(draft).toContain(
-      'ls artifacts/Trinity-Web-*.zip >/dev/null 2>&1 || missing="$missing web"',
+      'ls artifacts/Trinity-Chat-Web-*.zip >/dev/null 2>&1 || missing="$missing web"',
     );
   });
 });
@@ -65,7 +66,6 @@ describe('container workflow', () => {
   });
 
   it('pushes both architectures to GHCR with computed tags and OCI labels', () => {
-    expect(container).toContain('IMAGE: ghcr.io/quwisky/trinity-web');
     expect(container).toContain('--platform linux/amd64,linux/arm64');
     expect(container).toContain('--push');
     expect(container).toContain('node scripts/web-image-tags.mjs --tag "$TAG"');
@@ -76,6 +76,34 @@ describe('container workflow', () => {
   });
 });
 
+describe('container image names', () => {
+  it('pushes every tag under the new and the old name', () => {
+    const { publish } = workflow('container.yml').jobs;
+    const { run } = publish.steps.find((step) =>
+      step.run?.includes('docker buildx build'),
+    );
+    const collectTags = run.slice(0, run.indexOf('docker buildx build'));
+    const tags = execFileSync(
+      'bash',
+      ['-c', `${collectTags}\necho "\${tags[@]}"`],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, ...publish.env, NAMES: '1.2.3 latest' },
+      },
+    );
+    expect(tags.trim()).toBe(
+      [
+        'trinity-chat-web:1.2.3',
+        'trinity-chat-web:latest',
+        'trinity-web:1.2.3',
+        'trinity-web:latest',
+      ]
+        .map((tag) => `--tag ghcr.io/quwisky/${tag}`)
+        .join(' '),
+    );
+  });
+});
+
 describe('web release docs', () => {
   const guide = read('docs-internal/maintenance/ci-and-releases.md');
   const readme = read('README.md');
@@ -83,7 +111,7 @@ describe('web release docs', () => {
   it('describe the shipped flow, not the old gaps', () => {
     expect(guide).not.toContain('does not yet invoke this consumer');
     expect(guide).not.toContain('generate Web ZIPs, push container images');
-    expect(guide).toMatch(/\| Web +\| `Trinity-Web-<version>\.zip`/);
+    expect(guide).toMatch(/\| Web +\| `Trinity-Chat-Web-<version>\.zip`/);
   });
 
   it('cover the first publish and a dropped container run', () => {

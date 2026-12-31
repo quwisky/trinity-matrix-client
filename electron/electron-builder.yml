@@ -92,17 +92,18 @@ linux:
       StartupWMClass: trinity
   maintainer: Trinity <quwisky@qwky.eu>
 
-# Release file names, for both channels: the version already says -next. No ${arch} for the
-# AppImage and the Windows installer, because CI packages those for x64 only. Before adding
-# an arm64 Linux or Windows build, pin -${arch} names or the two builds overwrite each other.
+# Release file names, for both channels: the version already says -next. No spaces, because
+# GitHub turns them into dots. No ${arch} for the AppImage and the Windows installer, because
+# CI packages those for x64 only. Before adding an arm64 Linux or Windows build, pin -${arch}
+# names or the two builds overwrite each other.
 #
 # electron-builder's default is --no-sandbox. The image's start script already adds that where
 # the sandbox cannot run.
 appImage:
   executableArgs: []
-  artifactName: Trinity-${version}.${ext}
+  artifactName: Trinity-Chat-${version}.${ext}
 deb:
-  artifactName: trinity-desktop_${version}_${arch}.${ext}
+  artifactName: trinity-chat_${version}_${arch}.${ext}
 
 # ---------------------------------------------------------------------------
 # macOS
@@ -119,7 +120,7 @@ mac:
     NSCameraUsageDescription: Trinity Chat uses the camera for video calls and to scan QR codes for device verification and linking new devices.
     NSMicrophoneUsageDescription: Trinity Chat uses the microphone for calls and to record voice messages.
   # The zip's name; the dmg has its own below.
-  artifactName: Trinity-${version}-${arch}-mac.${ext}
+  artifactName: Trinity-Chat-${version}-${arch}-mac.${ext}
   hardenedRuntime: true
   gatekeeperAssess: false
   # Hardened-runtime entitlements (V8/WASM JIT + Matrix network.client). Applied only
@@ -141,7 +142,7 @@ mac:
   #   Apple ID:                  APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID
   # Notifications on macOS require a signed + notarized app, so ship via the signed path.
 dmg:
-  artifactName: Trinity-${version}-${arch}.${ext}
+  artifactName: Trinity-Chat-${version}-${arch}.${ext}
 
 # ---------------------------------------------------------------------------
 # Windows
@@ -163,7 +164,7 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  artifactName: Trinity Setup ${version}.${ext}
+  artifactName: Trinity-Chat-Setup-${version}.${ext}
 
 # ---------------------------------------------------------------------------
 # Auto-update

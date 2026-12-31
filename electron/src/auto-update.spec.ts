@@ -266,9 +266,13 @@ describe('installedByHomebrew', () => {
     ['stable', '/opt/homebrew/Caskroom/trinity', true],
     ['stable', '/usr/local/Caskroom/trinity', true],
     ['next', '/opt/homebrew/Caskroom/trinity@next', true],
+    ['stable', '/opt/homebrew/Caskroom/trinity-chat', true],
+    ['next', '/opt/homebrew/Caskroom/trinity-chat@next', true],
     // The other channel's cask says nothing about this app.
     ['stable', '/opt/homebrew/Caskroom/trinity@next', false],
     ['next', '/opt/homebrew/Caskroom/trinity', false],
+    ['stable', '/opt/homebrew/Caskroom/trinity-chat@next', false],
+    ['next', '/opt/homebrew/Caskroom/trinity-chat', false],
   ])('%s with %s', async (channel, caskroom, expected) => {
     const { installedByHomebrew } = await import('./auto-update');
     expect(
@@ -447,7 +451,7 @@ describe('the scheduled check', () => {
   });
 
   it('only announces for a Homebrew cask', async () => {
-    mocks.files.set('/opt/homebrew/Caskroom/trinity', '');
+    mocks.files.set('/opt/homebrew/Caskroom/trinity-chat', '');
     const { check } = await start('darwin');
     await check();
     expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();

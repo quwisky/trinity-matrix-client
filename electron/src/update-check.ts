@@ -19,8 +19,9 @@ import { showMessage } from './message-box';
 
 const RELEASES_URL =
   'https://api.github.com/repos/quwisky/trinity-matrix-client/releases?per_page=30';
+/** Both names of the repository: after its rename GitHub answers with links to the new one. */
 const RELEASE_PAGE =
-  /^https:\/\/github\.com\/quwisky\/trinity-matrix-client\/releases\/tag\/[\w.-]+$/;
+  /^https:\/\/github\.com\/quwisky\/(?:trinity-matrix-client|trinity-chat)\/releases\/tag\/[\w.-]+$/;
 const VERSION = /^v?(\d+)\.(\d+)\.(\d+)(?:-next\.(\d+))?$/;
 const STATE_FILE = 'update-check.json';
 const FIRST_CHECK_DELAY_MS = 10_000;

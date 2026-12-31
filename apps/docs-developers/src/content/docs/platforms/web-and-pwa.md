@@ -27,7 +27,7 @@ pnpm nx run trinity-e2e-web:production-pwa
 
 The `trinity` production target writes a flat bundle to root `www/`; `index.html` sits directly in that directory. The production-PWA journey checks the built host, navigation fallback, assets, and service worker without Docker.
 
-Releases ship this bundle as `Trinity-Web-<version>.zip` and as the `ghcr.io/quwisky/trinity-web` image built from it; see [Self-host a release](#self-host-release).
+Releases ship this bundle as `Trinity-Chat-Web-<version>.zip` and as the `ghcr.io/quwisky/trinity-chat-web` image built from it; see [Self-host a release](#self-host-release).
 
 ## Keep browser boundaries explicit {#browser-boundaries}
 
@@ -48,10 +48,10 @@ Every Trinity release ships the web app in two forms. Both contain the same file
 ### Container image {#self-host-container}
 
 ```sh
-docker run -d -p 8080:8080 ghcr.io/quwisky/trinity-web:next
+docker run -d -p 8080:8080 ghcr.io/quwisky/trinity-chat-web:next
 ```
 
-Use `:next` until the first stable release is published; from then on `latest` follows stable releases.
+Use `:next` until the first stable release named Trinity Chat is published; from then on `latest` follows stable releases. The image used to be called `ghcr.io/quwisky/trinity-web`. That name still gets every new release, and only it has the older ones.
 
 Open `http://localhost:8080`. The image runs as a non-root user, listens on port 8080 and
 answers `/health` for health checks. It supports `linux/amd64` and `linux/arm64`.
@@ -69,7 +69,7 @@ The image serves the bundled Element Call under `/element-call/` with `Content-S
 
 ### Release zip {#self-host-zip}
 
-Download `Trinity-Web-X.Y.Z.zip` from the
+Download `Trinity-Chat-Web-X.Y.Z.zip` from the
 [releases page](https://github.com/quwisky/trinity-matrix-client/releases) and serve
 `trinity-web/www/` from any static web server. The server must:
 

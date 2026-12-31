@@ -362,20 +362,22 @@ without registry credentials.
 See [container validation](../../apps/docs-developers/src/content/docs/platforms/web-and-pwa.md) for commands,
 Docker/browser prerequisites, and the native architecture limit. Trinity's existing root and
 Electron package licenses remain MIT, with matching OCI metadata and preserved third-party
-notices. Releases publish it: `release.yml`'s `package-web` job attaches `Trinity-Web-<version>.zip`
+notices. Releases publish it: `release.yml`'s `package-web` job attaches `Trinity-Chat-Web-<version>.zip`
 (the verified renderer, `LICENSE` and its web-bundle manifest) to the draft, and
 [`container.yml`](../../.github/workflows/container.yml) runs when the release is published. It
 verifies that zip against the tag commit, runs `trinity-web-container:smoke` and stages the
 image context with a read-only token. Its `publish` job, the only one with the registry token,
 installs nothing and pushes that context as `linux/amd64` and `linux/arm64` to
-`ghcr.io/quwisky/trinity-web` with `X.Y.Z`, `X.Y` and `latest` (stable) or `X.Y.Z-next.N` and `next` (prerelease). Moving tags only follow the newest release on
-their line. To republish, run the Container workflow with the tag; recovery for a cancelled run or a
+`ghcr.io/quwisky/trinity-chat-web`, and to its old name `ghcr.io/quwisky/trinity-web`, with `X.Y.Z`, `X.Y` and `latest` (stable) or `X.Y.Z-next.N` and `next` (prerelease). Moving tags only follow the newest release on
+their line. To republish, run the Container workflow with the tag; a release from before
+Trinity Chat also needs `--ref <tag>`, because `main` looks for the new zip name. Recovery for a cancelled run or a
 missing zip is under [Recover a release run](#recover-a-release-run).
 
 The first push creates the package as private. Once, open the repository's **Packages** →
-`trinity-web` → **Package settings** and change the package visibility to **Public**; until then
+`trinity-chat-web` → **Package settings** and change the package visibility to **Public**; until then
 anonymous `docker pull` fails. `latest` exists only after the first stable release is published;
-before that, self-hosters use `next`.
+before that, self-hosters use `next`. Both also hold for the first release under a new image
+name.
 
 ## Releases
 
@@ -577,7 +579,7 @@ After `draft-release`, the `publish` job of `release.yml` runs
 token (a release published with `GITHUB_TOKEN` would not start the Homebrew, container
 or docs workflows). It publishes the draft only when it holds every expected asset: the
 arm64 `.dmg` and `-arm64-mac.zip`, the `.exe`, the `.AppImage`, the `.deb`, the
-`Trinity-Web-*.zip` and the update metadata of the tag's own channel for macOS and Linux
+`Trinity-Chat-Web-*.zip` and the update metadata of the tag's own channel for macOS and Linux
 (`latest-mac.yml` and `latest-linux.yml` for a stable tag, `next-mac.yml` and
 `next-linux.yml` for a `-next` tag). Prereleases publish as prereleases, never "latest"; a stable release
 is "latest" only when it is the highest published stable version. It runs for push and
@@ -861,7 +863,7 @@ upload these artifacts for 30 days (the web zip for seven):
 | Linux   | AppImage, `.deb` and the AppImage's update metadata (`latest-linux.yml`, or `next-linux.yml` for a `-next` tag)                         | The workflow packages them; it does not publish them to a download service.                                                                                              |
 | macOS   | `.dmg`, `.zip` and the update metadata (`latest-mac.yml` or `next-mac.yml`) from `sign-mac`, using the `macos-26` runner's default arch | Signing and notarization depend on configured credentials. Verify the archive architecture before merging the release PR; `publish` only checks that assets are present. |
 | Windows | NSIS `.exe`                                                                                                                             | The workflow packages the installer; distribution remains a maintainer action.                                                                                           |
-| Web     | `Trinity-Web-<version>.zip` from the `package-web` job                                                                                  | Publishing the release runs `container.yml`, which pushes the image built from this zip to GHCR.                                                                         |
+| Web     | `Trinity-Chat-Web-<version>.zip` from the `package-web` job                                                                             | Publishing the release runs `container.yml`, which pushes the image built from this zip to GHCR.                                                                         |
 
 The `draft-release` job creates or updates a **draft** GitHub release, and the `publish`
 job then publishes it when every expected asset is attached (see
@@ -950,7 +952,7 @@ needs two consecutive published prereleases that both carry the metadata, here `
 1. Check that both releases have `next-mac.yml` and `next-linux.yml` attached, and that
    the `sha512` in each matches the attached `.zip` or `.AppImage`
    (`shasum -a 512 <file> | cut -d' ' -f1 | xxd -r -p | base64`).
-2. **macOS.** Remove any Homebrew copy (`brew uninstall --cask trinity@next`). Install
+2. **macOS.** Remove any Homebrew copy (`brew uninstall --cask trinity-chat@next`). Install
    prerelease `N` from its `.dmg` into `/Applications` and start it once `N+1` is
    published. The check runs ten seconds after launch; when the download finishes, a few
    minutes later, a notification says Trinity Next `N+1` is ready and
@@ -977,7 +979,7 @@ needs two consecutive published prereleases that both carry the metadata, here `
    Windows, the macOS app started from the mounted `.dmg` and an AppImage in a root-owned
    folder, the About page has no such switch, `N+1` only produces the notice, and
    **Help → Check for Updates…** offers the release page. For Homebrew, also check
-   `xattr -p com.apple.quarantine "/Applications/Trinity Next.app"`: it must name
+   `xattr -p com.apple.quarantine "/Applications/Trinity Chat Next.app"`: it must name
    `Homebrew Cask`, which is what a custom-prefix install is recognised by.
 9. **Both apps.** With stable Trinity and Trinity Next both installed as AppImages, let one
    download an update, then start the other and let it check. Quit the first: it must
@@ -1194,17 +1196,21 @@ suite on `main`, and keep it working for the releases it still captures.
 ## Homebrew tap
 
 Publishing a release runs [`homebrew.yml`](../../.github/workflows/homebrew.yml),
-which writes the cask to the `quwisky/homebrew-trinity` tap: `trinity` for stable
-releases and `trinity@next` for `-next` prereleases. The stable cask follows only the
+which writes the cask to the `quwisky/homebrew-trinity` tap: `trinity-chat` for stable
+releases and `trinity-chat@next` for `-next` prereleases. The stable cask follows only the
 repository's latest release: a patch on an older line (for example `v0.1.3` after
-`v0.2.0`) ends with a notice and leaves `trinity` untouched. Users install with
-`brew install --cask quwisky/trinity/trinity` (or `…/trinity@next`). The casks are
-Apple Silicon only and require macOS 13. `trinity` installs `Trinity.app` and
-`trinity@next` installs `Trinity Next.app`, so both can be installed at once. Each cask's
-`zap` removes only its own app's data folder, caches, logs, preferences and saved state.
-The job verifies the app its cask installs. For a `trinity@next` user whose installed
-version predates Trinity Next, `brew upgrade` replaces the old prerelease `Trinity.app`
-with `Trinity Next.app`; a prerelease installed by hand stays as "Trinity".
+`v0.2.0`) ends with a notice and leaves `trinity-chat` untouched. Users install with
+`brew install --cask quwisky/trinity/trinity-chat` (or `…/trinity-chat@next`). The casks are
+Apple Silicon only and require macOS 13. `trinity-chat` installs `Trinity Chat.app` and
+`trinity-chat@next` installs `Trinity Chat Next.app`, so both can be installed at once. Each cask's `zap` removes only its own app's data folders (the new and the
+old name), caches, logs, preferences and saved state. The job verifies the app its cask installs.
+
+The casks were called `trinity` and `trinity@next`. The first release of a channel under the
+new name deletes the old cask and adds it to `cask_renames.json` in the tap; `brew update` and
+`brew upgrade` then move an installed old cask to the new name. Until that release the old cask
+stays as it is. Homebrew does not carry trust over to the new name: a user who trusted only the
+old cask has to run `brew trust quwisky/trinity` once. Never write an old cask again: Homebrew's
+audit rejects a tap that has a cask under its old name too.
 
 The job refuses any app that is not signed with a Developer ID, notarized, and
 stapled (`codesign`, `spctl`, `stapler` in the step "App is signed, notarized and
@@ -1212,11 +1218,12 @@ stapled"). It audits the generated cask with `brew style` and `brew audit` befor
 pushing, and pushes nothing when the cask is unchanged. It also checks that the
 app's minimum macOS is still 13.0, because `brew audit` requires the cask to match
 it exactly. The job maintains `audit_exceptions/github_prerelease_allowlist.json` in
-the tap, which `trinity@next` needs because it points at GitHub prereleases.
+the tap, which `trinity-chat@next` needs because it points at GitHub prereleases.
 
 To rewrite a cask, for example after fixing the tap, dispatch `homebrew.yml` with the
 published tag. Only the latest release of each line can be repaired: the audit's
-livecheck rejects a cask whose version is older than the newest matching release.
+livecheck rejects a cask whose version is older than the newest matching release. A release
+from before Trinity Chat can't be written any more, because its zip has the old name.
 Releases are tagged on the commit release-please merged, so a release whose tagged
 commit predates `homebrew.yml` never triggers it; dispatch it from `main` instead.
 
@@ -1297,7 +1304,7 @@ cask still conflicts, so it always needs the re-dispatch above.
 | A platform package fails but other packages succeed                                                         | Inspect the failed matrix log and the `publish` job's warning, which names the missing assets. After a transient runner, credential, or service fix, dispatch `release.yml` with the same tag; `--clobber` replaces the draft's assets and `publish` completes it. A source fix needs a new release.                                                                                                                                                                                                                                                                                                                                       |
 | Every package fails                                                                                         | For a transient failure, dispatch the same tag again. For a source or manifest failure, fix it through a normal pull request and release the next version.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Container run cancelled (a newer publish queued behind it)                                                  | A third run queued in the `container` group cancels the pending one, so that release has no image. Dispatch the Container workflow with its tag once the queue is clear.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Container workflow: no `Trinity-Web-<version>.zip` asset                                                    | `package-web` failed and the draft was published anyway. Set the release back to draft (`gh release edit <tag> --draft=true`) and dispatch `release.yml` with the tag; the `publish` job republishes it once complete, which runs `container.yml`.                                                                                                                                                                                                                                                                                                                                                                                         |
+| Container workflow: no `Trinity-Chat-Web-<version>.zip` asset                                               | `package-web` failed and the draft was published anyway. Set the release back to draft (`gh release edit <tag> --draft=true`) and dispatch `release.yml` with the tag; the `publish` job republishes it once complete, which runs `container.yml`.                                                                                                                                                                                                                                                                                                                                                                                         |
 | A draft-release upload fails                                                                                | Dispatch `release.yml` with the same tag after diagnosing the failure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | release-please fails or opens no release PR                                                                 | Read the `Release PR and tag` job log. Only `feat`, `fix`, `perf`, `revert`, `deps` and breaking commits produce a release; `chore`, `ci`, `docs`, `test`, `build`, `refactor` and `style` alone do not. A new release branch's first release PR is the exception: re-run the job, or push to the branch, as in [Release a stable version](#release-a-stable-version).                                                                                                                                                                                                                                                                     |
 | A **draft** (never published) release fails Verify on a tooling-only defect (a test or script, not the app) | Fix the defect through a pull request on `main` and backport it to `release/X.Y.x`. Then move the tag to the branch's new head (`git push --force origin <sha>:refs/tags/vX.Y.Z`); GitHub detaches the draft, so reattach it (`gh api -X PATCH repos/<owner>/<repo>/releases/<id> -f tag_name=vX.Y.Z`), dispatch `release.yml` with the tag, and close the patch release PR the backport opened. A moved tag needs no re-back-merge. Release metadata that changed after the first back-merge reaches `main` through a normal pull request to `main` (see [The back-merge](#the-back-merge)). Never do this once the release is published. |

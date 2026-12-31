@@ -10,20 +10,20 @@ const LIVECHECK = {
   stable: '    url :url\n    strategy :github_latest\n',
   next: '    url :url\n    regex(/^v?(\\d+(?:\\.\\d+)+-next\\.\\d+)$/i)\n    strategy :git\n',
 };
-// The two lines are separate apps (Trinity and Trinity Next), so the casks install side
-// by side and each zaps only its own data folder, caches, logs, preferences and saved state.
-// `dataName` is the shell's internal name, which its data and logs folders follow.
+// The two lines are separate apps (Trinity Chat and Trinity Chat Next), so the casks install
+// side by side and each zaps only its own data folders, caches, logs, preferences and saved
+// state. `oldName` is the name before Trinity Chat, which data and logs folders may still have.
 const CASKS = {
-  trinity: {
+  'trinity-chat': {
     name: 'Trinity Chat',
-    dataName: 'Trinity',
+    oldName: 'Trinity',
     bundleId: 'dev.trinityproject.trinity',
     version: STABLE,
     livecheck: LIVECHECK.stable,
   },
-  'trinity@next': {
+  'trinity-chat@next': {
     name: 'Trinity Chat Next',
-    dataName: 'Trinity Next',
+    oldName: 'Trinity Next',
     bundleId: 'dev.trinityproject.trinity.next',
     version: NEXT,
     livecheck: LIVECHECK.next,
@@ -35,7 +35,7 @@ export function renderCask({ cask, version, sha256 }) {
   const spec = Object.hasOwn(CASKS, cask) ? CASKS[cask] : undefined;
   if (!spec) {
     throw new Error(
-      `Unknown cask "${cask}"; expected trinity or trinity@next.`,
+      `Unknown cask "${cask}"; expected trinity-chat or trinity-chat@next.`,
     );
   }
   if (!spec.version.test(version)) {
@@ -48,7 +48,7 @@ export function renderCask({ cask, version, sha256 }) {
   version "${version}"
   sha256 "${sha256}"
 
-  url "${REPO}/releases/download/v#{version}/Trinity-#{version}-arm64-mac.zip"
+  url "${REPO}/releases/download/v#{version}/Trinity-Chat-#{version}-arm64-mac.zip"
   name "${spec.name}"
   desc "End-to-end encrypted Matrix client"
   homepage "${REPO}"
@@ -62,9 +62,11 @@ ${spec.livecheck}  end
   app "${spec.name}.app"
 
   zap trash: [
-    "~/Library/Application Support/${spec.dataName}",
+    "~/Library/Application Support/${spec.name}",
+    "~/Library/Application Support/${spec.oldName}",
     "~/Library/Caches/${spec.bundleId}",
-    "~/Library/Logs/${spec.dataName}",
+    "~/Library/Logs/${spec.name}",
+    "~/Library/Logs/${spec.oldName}",
     "~/Library/Preferences/${spec.bundleId}.plist",
     "~/Library/Saved Application State/${spec.bundleId}.savedState",
   ]

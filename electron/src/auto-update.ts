@@ -44,10 +44,13 @@ import { getMainWindow, setQuitting } from './window';
  */
 const SELF_UPDATE_PLATFORMS: readonly NodeJS.Platform[] = ['darwin', 'linux'];
 
-/** Homebrew's cask token per channel; see scripts/homebrew-cask.mjs. */
-const CASK_TOKEN: Readonly<Record<ReleaseChannel, string>> = {
-  stable: 'trinity',
-  next: 'trinity@next',
+/**
+ * Homebrew's cask tokens per channel, today's (see scripts/homebrew-cask.mjs) and the one
+ * from before the app was called Trinity Chat.
+ */
+const CASK_TOKENS: Readonly<Record<ReleaseChannel, readonly string[]>> = {
+  stable: ['trinity-chat', 'trinity'],
+  next: ['trinity-chat@next', 'trinity@next'],
 };
 /** Homebrew's prefix on Apple Silicon and on Intel; a GUI app cannot ask `brew` for it. */
 const HOMEBREW_PREFIXES = ['/opt/homebrew', '/usr/local'];
@@ -140,7 +143,9 @@ export function installedByHomebrew(
   } = traces;
   return (
     [...HOMEBREW_PREFIXES, ...(prefix ? [prefix] : [])].some((folder) =>
-      exists(path.join(folder, 'Caskroom', CASK_TOKEN[channel])),
+      CASK_TOKENS[channel].some((token) =>
+        exists(path.join(folder, 'Caskroom', token)),
+      ),
     ) || quarantine().includes(HOMEBREW_QUARANTINE_AGENT)
   );
 }

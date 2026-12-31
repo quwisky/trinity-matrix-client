@@ -60,9 +60,11 @@ describe('writeAppImageMenuEntry', () => {
 
   it('follows an update that renamed the image', () => {
     write();
-    env['APPIMAGE'] = '/home/me/Trinity-0.9.1.AppImage';
+    env['APPIMAGE'] = '/home/me/Trinity-Chat-0.10.0.AppImage';
     write();
-    expect(lines()).toContain('Exec="/home/me/Trinity-0.9.1.AppImage" %U');
+    expect(lines()).toContain(
+      'Exec="/home/me/Trinity-Chat-0.10.0.AppImage" %U',
+    );
   });
 
   it('escapes a path the entry format would read differently', () => {
