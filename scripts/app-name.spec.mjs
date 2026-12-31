@@ -38,9 +38,9 @@ describe('app name', () => {
       start_url: '/',
       scope: '/',
     });
-    expect(read('apps/trinity/src/index.html')).toContain(
-      '<title>Trinity Chat</title>',
-    );
+    const page = read('apps/trinity/src/index.html');
+    expect(page).toContain('<title>Trinity Chat</title>');
+    expect(page).toContain('>TRINITY CHAT</span>');
   });
 
   it('names the phone apps', () => {
