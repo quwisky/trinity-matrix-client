@@ -15,10 +15,14 @@ export const READ_TIMEOUT_MS = 30_000;
 const NO_TIMEOUT_MS = 2 ** 31 - 1;
 
 /**
- * One request to the homeserver's admin interface. Cold. GETs time out after 30 s. Writes have
- * no limit: a slow deactivation must not read as failed. The limit is always passed, because
- * the client applies its own to a request without one.
+ * GETs time out after 30 s. Writes have no limit: a slow deactivation must not read as failed.
+ * Always pass it, because the client applies its own limit to a request without one.
  */
+export function timeLimitOf(method: Method): number {
+  return method === Method.Get ? READ_TIMEOUT_MS : NO_TIMEOUT_MS;
+}
+
+/** One request to the homeserver's admin interface. Cold. */
 export function adminRequest<T>(
   client: MatrixClient,
   method: Method,
@@ -30,7 +34,7 @@ export function adminRequest<T>(
   return defer(() =>
     client.http.authedRequest<T>(method, path, query, body, {
       prefix: ADMIN_PREFIX,
-      localTimeoutMs: method === Method.Get ? READ_TIMEOUT_MS : NO_TIMEOUT_MS,
+      localTimeoutMs: timeLimitOf(method),
       ...options,
     }),
   ).pipe(catchError((error: unknown) => throwError(() => typedFailure(error))));

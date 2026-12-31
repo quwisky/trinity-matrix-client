@@ -1,4 +1,4 @@
-<ng-container *transloco="let t; prefix: 'serverAdmin.user'">
+<ng-container *transloco="let t; prefix: 'serverAdmin'">
   <section
     class="flex flex-col gap-2"
     aria-labelledby="server-admin-user-account"
@@ -7,86 +7,108 @@
       class="m-0 text-13 font-semibold text-[color:var(--trinity-text-muted)]"
       id="server-admin-user-account"
     >
-      {{ t('account') }}
+      {{ t('user.account') }}
     </h2>
-    @let canManage = accounts() === 'available';
-    @if (accounts() === 'unreachable') {
-      <trn-server-admin-unmanaged-note />
-    }
-    <div trnInsetGroup>
-      @if (canManage) {
-        @if (isDeactivated()) {
-          <button
-            trnBtn
-            trnInsetRow
-            variant="secondary"
-            shape="row"
-            [trnActionAllowed]="!busy()"
-            [trnActionDisabledReason]="t('busy')"
-            data-testid="server-admin-user-reactivate"
-            (click)="reactivate.emit()"
+    @let canManage = management() === 'available';
+    <!-- One item with the rows, so that it takes no room while it is empty. -->
+    <div>
+      <div role="status">
+        @if (isReached()) {
+          <p class="sr-only">{{ t('unmanaged.reached') }}</p>
+        } @else if (management() === 'unreachable') {
+          <trn-server-admin-unmanaged-note
+            class="mb-2"
+            [canRetry]="true"
+            [busy]="busy() || isAskingAgain()"
+            [asking]="isAskingAgain()"
+            (retry)="tryAgain.emit()"
+          />
+        } @else if (management() === 'unknown') {
+          <p
+            class="mt-0 mb-2 text-13 text-[color:var(--trinity-text-muted)]"
+            data-testid="server-admin-user-unknown-account"
           >
-            <trn-icon name="user-check" size="xl" />
-            <span class="min-w-0 flex-1 text-start">{{
-              t('reactivateAccount')
-            }}</span>
-            <ng-container [ngTemplateOutlet]="chevron" />
-          </button>
-        } @else {
-          <button
-            trnBtn
-            trnInsetRow
-            variant="secondary"
-            shape="row"
-            [trnActionAllowed]="!busy()"
-            [trnActionDisabledReason]="t('busy')"
-            data-testid="server-admin-user-reset"
-            (click)="resetPassword.emit()"
-          >
-            <trn-icon name="key-round" size="xl" />
-            <span class="min-w-0 flex-1 text-start">{{
-              t('resetPassword')
-            }}</span>
-            <ng-container [ngTemplateOutlet]="chevron" />
-          </button>
+            {{ t('user.unknownAccount') }}
+          </p>
         }
-        <trn-inset-divider />
-      }
-      <button
-        trnBtn
-        trnInsetRow
-        variant="danger"
-        presentation="ghost"
-        shape="row"
-        [trnActionAllowed]="!busy() && !isRemoving()"
-        [trnActionDisabledReason]="t('busy')"
-        data-testid="server-admin-user-remove"
-        (click)="removeContent.emit()"
-      >
-        <trn-icon name="trash-2" size="xl" />
-        <span class="min-w-0 flex-1 text-start">{{ t('remove.row') }}</span>
-        <ng-container [ngTemplateOutlet]="chevron" />
-      </button>
-      @if (canManage && !isDeactivated()) {
-        <trn-inset-divider />
+      </div>
+      <div trnInsetGroup>
+        @if (canManage && (isDeactivated() || hasPasswords())) {
+          @if (isDeactivated()) {
+            <button
+              trnBtn
+              trnInsetRow
+              variant="secondary"
+              shape="row"
+              [trnActionAllowed]="!busy()"
+              [trnActionDisabledReason]="t('user.busy')"
+              data-testid="server-admin-user-reactivate"
+              (click)="reactivate.emit()"
+            >
+              <trn-icon name="user-check" size="xl" />
+              <span class="min-w-0 flex-1 text-start">{{
+                t('user.reactivateAccount')
+              }}</span>
+              <ng-container [ngTemplateOutlet]="chevron" />
+            </button>
+          } @else {
+            <button
+              trnBtn
+              trnInsetRow
+              variant="secondary"
+              shape="row"
+              [trnActionAllowed]="!busy()"
+              [trnActionDisabledReason]="t('user.busy')"
+              data-testid="server-admin-user-reset"
+              (click)="resetPassword.emit()"
+            >
+              <trn-icon name="key-round" size="xl" />
+              <span class="min-w-0 flex-1 text-start">{{
+                t('user.resetPassword')
+              }}</span>
+              <ng-container [ngTemplateOutlet]="chevron" />
+            </button>
+          }
+          <trn-inset-divider />
+        }
         <button
           trnBtn
           trnInsetRow
           variant="danger"
           presentation="ghost"
           shape="row"
-          [trnActionAllowed]="!busy()"
-          [trnActionDisabledReason]="t('busy')"
-          data-testid="server-admin-user-deactivate"
-          (click)="deactivate.emit()"
+          [trnActionAllowed]="!busy() && !isRemoving()"
+          [trnActionDisabledReason]="t('user.busy')"
+          data-testid="server-admin-user-remove"
+          (click)="removeContent.emit()"
         >
-          <trn-icon name="user-x" size="xl" />
+          <trn-icon name="trash-2" size="xl" />
           <span class="min-w-0 flex-1 text-start">{{
-            t('deactivateAccount')
+            t('user.remove.row')
           }}</span>
           <ng-container [ngTemplateOutlet]="chevron" />
         </button>
-      }
+        @if (canManage && !isDeactivated()) {
+          <trn-inset-divider />
+          <button
+            trnBtn
+            trnInsetRow
+            variant="danger"
+            presentation="ghost"
+            shape="row"
+            [trnActionAllowed]="!busy()"
+            [trnActionDisabledReason]="t('user.busy')"
+            data-testid="server-admin-user-deactivate"
+            (click)="deactivate.emit()"
+          >
+            <trn-icon name="user-x" size="xl" />
+            <span class="min-w-0 flex-1 text-start">{{
+              t('user.deactivateAccount')
+            }}</span>
+            <ng-container [ngTemplateOutlet]="chevron" />
+          </button>
+        }
+      </div>
     </div>
   </section>
   <ng-template #chevron>

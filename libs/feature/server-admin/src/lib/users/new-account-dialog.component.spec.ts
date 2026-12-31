@@ -20,7 +20,7 @@ import { NewAccountDialogComponent } from './new-account-dialog.component';
 const ME = '@me:one.example';
 const LENA = '@lena:one.example';
 
-async function openDialog() {
+async function openDialog(inputs: { readonly hasPasswords?: boolean } = {}) {
   const answers: Subject<NewAccountAnswer>[] = [];
   const create = vi.fn((_accountId: string, _account: NewAccount) => {
     const answer$ = new Subject<NewAccountAnswer>();
@@ -32,7 +32,7 @@ async function openDialog() {
   const mayHaveCreated = vi.fn();
   const showToast = vi.fn();
   const view = await render(NewAccountDialogComponent, {
-    inputs: { accountId: ME, mayHaveCreated },
+    inputs: { accountId: ME, mayHaveCreated, ...inputs },
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
       { provide: TrnDialogRef, useValue: { close, closed: closed$ } },
@@ -279,6 +279,83 @@ describe('NewAccountDialogComponent', () => {
     expect(password()).toHaveValue('hunter2');
   });
 
+  const WITHOUT_PASSWORD = [
+    [
+      'refused',
+      'The account was created, but your server refused the password as too weak. It has no password yet. Choose Reset password.',
+    ],
+    [
+      'failed',
+      'The account was created but has no password yet, so nobody can sign in to it. Choose Reset password.',
+    ],
+    [
+      'uncertain',
+      "The account was created. It isn't certain whether the password was set, because your server didn't answer clearly. To be sure, choose Reset password.",
+    ],
+  ] as const;
+
+  it.each(WITHOUT_PASSWORD)(
+    'closes with the new user ID when setting the password was %s, and says so until it is read',
+    async (problem, text) => {
+      const dialog = await openDialog();
+      await dialog.fill({ username: 'lena', password: 'hunter2' });
+      await dialog.submit();
+
+      await dialog.answer({
+        kind: 'created-without-password',
+        userId: LENA,
+        password: problem,
+      });
+
+      expect(dialog.close).toHaveBeenCalledExactlyOnceWith(LENA);
+      expect(dialog.mayHaveCreated).toHaveBeenCalledOnce();
+      expect(dialog.showToast).toHaveBeenCalledExactlyOnceWith(text, {
+        variant: 'warning',
+        duration: 0,
+      });
+    },
+  );
+
+  describe('on a server without passwords', () => {
+    it('asks for none, and says how the person signs in', async () => {
+      const dialog = await openDialog({ hasPasswords: false });
+
+      expect(screen.queryByLabelText('Password')).toBeNull();
+      expect(
+        screen.getByText("They sign in through the server's sign-in page."),
+      ).toBeVisible();
+      expect(screen.queryByText(/password/)).toBeNull();
+
+      await dialog.fill({ username: 'lena', displayName: 'Lena' });
+      await dialog.submit();
+      expect(dialog.create).toHaveBeenCalledExactlyOnceWith(ME, {
+        username: 'lena',
+        displayName: 'Lena',
+        password: null,
+      });
+    });
+
+    it.each([
+      ['open', false, '', {}],
+      ['closed', true, `About ${LENA}: `, { duration: 0 }],
+    ])(
+      'speaks of no password once created, while it is %s',
+      async (_case, isLeft, about, options) => {
+        const dialog = await openDialog({ hasPasswords: false });
+        await dialog.fill({ username: 'lena' });
+        await dialog.submit();
+        if (isLeft) dialog.leave();
+
+        await dialog.answer({ kind: 'created', userId: LENA });
+
+        expect(dialog.showToast).toHaveBeenCalledExactlyOnceWith(
+          `${about}The account was created. Pass the user ID on to the person.`,
+          { variant: 'success', ...options },
+        );
+      },
+    );
+  });
+
   it('creates one account however often it is submitted', async () => {
     const dialog = await openDialog();
     await dialog.fill({ username: 'lena', password: 'hunter2' });
@@ -340,6 +417,25 @@ describe('NewAccountDialogComponent', () => {
       expect(dialog.mayHaveCreated).toHaveBeenCalledOnce();
       expect(dialog.close).not.toHaveBeenCalled();
     });
+
+    it.each(WITHOUT_PASSWORD)(
+      'says which account has no password: %s',
+      async (problem, text) => {
+        const dialog = await leaveWhileCreating();
+
+        await dialog.answer({
+          kind: 'created-without-password',
+          userId: LENA,
+          password: problem,
+        });
+
+        expect(dialog.showToast).toHaveBeenCalledExactlyOnceWith(
+          `About ${LENA}: ${text}`,
+          { variant: 'warning', duration: 0 },
+        );
+        expect(dialog.mayHaveCreated).toHaveBeenCalledOnce();
+      },
+    );
 
     it('says when it is opened again that the same account is still being created', async () => {
       const dialog = await leaveWhileCreating();

@@ -857,18 +857,45 @@ ends when you sign out of the account or turn off **Server administration**. You
 before. If your server ends the access, the admin area says "Your admin access has ended", and you
 can choose **Sign in as admin** again.
 
-On these servers, accounts and sign-up codes can't be managed in Trinity yet, and the admin area says
-so where they would be. That means locking someone, resetting a password, deactivating or
-reactivating an account, creating one, and everything under **Sign-up codes**. The rest of what is
-described below works, such as reports, suspending someone, their devices and rooms.
+On these servers, MAS keeps the accounts, so Trinity can only manage them through MAS's own admin
+interface. That is off unless whoever runs the server turned it on. While Trinity can't reach it, a
+person's page says "Accounts and sign-up codes can't be managed here", and locking, **Reset
+password**, **Deactivate account**, **Reactivate account** and **New account** are missing. Choose
+**Try again** once the interface is on. The rest of what is described below works without it, such as
+reports, suspending someone, their devices and rooms. Devices you sign out then may come back,
+though, and Trinity says so. **Sign-up codes** can't be managed in Trinity on these servers yet, even
+with the interface on.
+
+With the interface on, accounts work as described below, with these differences:
+
+- **A lock can take two minutes to start.** Until then, the person's apps may go on working. Then
+  the apps may sign them out rather than wait for you to unlock the account. An app that is signed
+  out loses its keys, so without a key backup the person may no longer be able to read their older
+  encrypted messages. Once you unlock the account, they can sign in again.
+- **Deactivating never erases the person.** A server can also be told to erase someone when their
+  account is deactivated. Trinity never asks for that. The person is signed out and removed from all
+  rooms, and what they wrote stays unless you remove it first.
+- **Signing out devices doesn't sign out the person's browser.** The devices stay out, but a browser
+  that is signed in at your server's sign-in page stays signed in there, so whoever uses it can sign
+  in to an app again without a password. **Reset password** with **Sign out all their devices** on
+  ends that too. It also ends every access token that an admin of your server made for the account,
+  for example for a bot. A token without a device can go on working for two minutes.
+- **MAS may not know an account**, for example one that a bridge made. Such an account can't be
+  locked, deactivated or given a password, and its page says so.
+- **An account can be without a password.** Trinity creates the account first and sets its password
+  after that. If your server finds the password too weak, or doesn't set it for another reason, the
+  account is there all the same. Trinity opens its page and says that it has no password yet. Nobody
+  can sign in to it until you choose **Reset password** there and type a better one. If the answer
+  got lost, Trinity says that it isn't certain, and resetting the password settles it.
+- **Your server may not use passwords at all**, for example because people sign in through another
+  service. **New account** and **Reactivate account** then don't ask for a password, and **Reset
+  password** is missing.
 
 If you run such a server, MAS decides who is an admin. The command `mas-cli manage promote-admin`,
-followed by a username, makes someone one. MAS also keeps the accounts and sign-up codes, and an app
-can manage them only through MAS's own admin interface. That is off until you add the `adminapi`
+followed by a username, makes someone one. To turn on MAS's admin interface, add the `adminapi`
 resource to a listener that people's browsers can reach;
 [MAS's documentation](https://element-hq.github.io/matrix-authentication-service/topics/admin-api.html)
-shows how. Trinity doesn't use that interface yet, so turning it on changes nothing in Trinity for
-now.
+shows how.
 
 **Reports** has two lists, newest first: **Messages** and **People**. Each report shows who it is
 about, the reason given and who reported it. Choose **Load more** for older ones. Reports about

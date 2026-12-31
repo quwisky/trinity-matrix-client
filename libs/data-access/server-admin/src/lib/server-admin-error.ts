@@ -5,13 +5,30 @@ export type ServerAdminFailure =
   | 'not-signed-in'
   /** The server refused the separate admin access, so it did nothing. */
   | 'not-accepted'
-  | 'own-account';
+  | 'own-account'
+  /** The name is in use. */
+  | 'conflict'
+  | 'weak-password'
+  /** The sign-in service refused for another reason, so it did nothing. */
+  | 'refused';
 
 /** A typed admin failure; the message is never the server's own text. */
 export class ServerAdminError extends Error {
-  constructor(readonly failure: ServerAdminFailure) {
+  constructor(
+    readonly failure: ServerAdminFailure,
+    /** Only of a `refused` one, for a caller that must tell what was refused. */
+    readonly httpStatus?: number,
+  ) {
     super(`The server admin request failed: ${failure}.`);
     this.name = 'ServerAdminError';
+  }
+}
+
+/** The change was accepted, but the homeserver didn't show it in time. */
+export class ChangeNotConfirmedError extends Error {
+  constructor() {
+    super('The server admin change was not confirmed.');
+    this.name = 'ChangeNotConfirmedError';
   }
 }
 

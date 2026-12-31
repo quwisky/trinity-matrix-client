@@ -104,6 +104,7 @@ const USER: AdminUser = {
   suspended: false,
   createdAt: null,
   bridgeId: null,
+  manageable: 'yes',
 };
 
 const failing = (error: unknown): Observable<never> => throwError(() => error);

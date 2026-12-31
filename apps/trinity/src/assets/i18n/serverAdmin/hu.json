@@ -31,7 +31,8 @@
   "unmanaged": {
     "title": "A fiókok és a regisztrációs kódok itt nem kezelhetők",
     "message": "A Trinity nem éri el a kiszolgálód bejelentkezési szolgáltatásának adminisztrációs felületét. Ez ki van kapcsolva, hacsak a kiszolgáló tulajdonosa be nem kapcsolta.",
-    "tryAgain": "Próbáld újra"
+    "tryAgain": "Próbáld újra",
+    "reached": "A fiókok és a regisztrációs kódok most már kezelhetők."
   },
   "reloadFailed": "A módosítás megtörtént, de ezt az oldalt nem sikerült frissíteni.",
   "failureAbout": "{subject}: {failure}",
@@ -113,9 +114,13 @@
     "admin": "Ez a személy a kiszolgáló adminisztrátora.",
     "bridge": "Ezt a fiókot egy híd kezeli.",
     "canStillPost": "Még tud újabbakat közzétenni: ha ezt meg akarod akadályozni, előbb zárold a fiókját.",
+    "canStillPostNoLock": "Amíg ez fut, még tud újabbakat közzétenni.",
     "suspendedRemoval": "Egyes kiszolgálók nem tudják eltávolítani valakinek az üzeneteit, amíg fel van függesztve. A biztonság kedvéért előbb zárold a fiókját, és oldd fel a felfüggesztését.",
+    "suspendedRemovalNoLock": "Egyes kiszolgálók nem tudják eltávolítani valakinek az üzeneteit, amíg fel van függesztve. A biztonság kedvéért előbb oldd fel a felfüggesztését.",
     "staysLocked": "A fiók zárolva van, és zárolva is marad, amíg fel nem oldod a zárolást.",
-    "staysSuspended": "A fiók fel van függesztve, és az is marad, amíg fel nem oldod a felfüggesztést."
+    "staysSuspended": "A fiók fel van függesztve, és az is marad, amíg fel nem oldod a felfüggesztést.",
+    "lockDelay": "Akár két percbe is telhet, mire életbe lép. Az alkalmazásai kijelentkeztethetik, és akkor elveszítheti a titkosított előzményeit, ha nincs kulcsmentése.",
+    "notBackInRooms": "Nem kerül vissza a szobáiba, és lehet, hogy a régebbi titkosított üzeneteit nem tudja majd elolvasni."
   },
   "suspension": {
     "label": "Felfüggesztve",
@@ -224,6 +229,10 @@
     "taken": "Ez a felhasználónév foglalt. A deaktivált fiókok megtartják a nevüket.",
     "refused": "A kiszolgálód nem fogadja el ezt a felhasználónevet.",
     "created": "A fiók létrehozása megtörtént. Add át a felhasználói azonosítót és a jelszót az illetőnek.",
+    "createdNoPassword": "A fiók létrehozása megtörtént. Add át a felhasználói azonosítót az illetőnek.",
+    "noPasswordYet": "A fiók létrehozása megtörtént, de még nincs jelszava, ezért senki sem tud bejelentkezni vele. Válaszd a „Jelszó visszaállítása” lehetőséget.",
+    "weakPassword": "A fiók létrehozása megtörtént, de a kiszolgálód túl gyengének találta és elutasította a jelszót. A fióknak még nincs jelszava. Válaszd a „Jelszó visszaállítása” lehetőséget.",
+    "passwordUncertain": "A fiók létrehozása megtörtént. Nem biztos, hogy a jelszó beállítása is, mert a kiszolgálód nem adott egyértelmű választ. A biztonság kedvéért válaszd a „Jelszó visszaállítása” lehetőséget.",
     "failed": "Nem sikerült létrehozni a fiókot.",
     "uncertain": "Nem biztos, hogy a fiók létrehozása megtörtént, mert a kiszolgálód nem adott egyértelmű választ. Mielőtt újra próbálkozol, keresd meg a Felhasználók között."
   },
@@ -245,6 +254,8 @@
     "signOutFailed": "Nem sikerült kijelentkeztetni.",
     "signOutUncertain": "Nem biztos, hogy a kijelentkeztetés megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
     "account": "Fiók",
+    "unknownAccount": "A kiszolgálód bejelentkezési szolgáltatása nem ismeri ezt a fiókot, ezért itt nem zárolható, nem deaktiválható, és jelszó sem adható neki.",
+    "signsInElsewhere": "A kiszolgáló bejelentkezési oldalán jelentkezik be.",
     "resetPassword": "Jelszó visszaállítása",
     "reset": {
       "newPassword": "Új jelszó",
@@ -255,6 +266,8 @@
     "resetDone": "A jelszó visszaállítása megtörtént.",
     "resetFailed": "Nem sikerült visszaállítani a jelszót.",
     "resetUncertain": "Nem biztos, hogy a jelszó visszaállítása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
+    "devicesRemain": "A jelszó visszaállítása megtörtént, de nem minden eszközéről sikerült végleg kijelentkeztetni.",
+    "devicesMayReturn": "Az eszközök kijelentkeztetése megtörtént, de a kiszolgálód bejelentkezési szolgáltatásában még maradhattak hozzájuk tartozó munkamenetek, ezért az eszközök visszatérhetnek.",
     "passwordRefused": "A kiszolgálód elutasította ezt a jelszót. Próbálj hosszabbat.",
     "passwordsOff": "Ez a kiszolgáló nem engedi, hogy itt jelszót állíts be.",
     "deactivateAccount": "Fiók deaktiválása",
@@ -265,6 +278,7 @@
     "reactivateAccount": "Fiók újraaktiválása",
     "reactivated": "A fiók újraaktiválása megtörtént.",
     "alreadyActive": "Ez a fiók már aktív. Semmi sem változott, és a jelszava is a régi maradt.",
+    "alreadyActiveNoPassword": "Ez a fiók már aktív. Semmi sem változott.",
     "reactivateFailed": "Nem sikerült újraaktiválni a fiókot.",
     "reactivateUncertain": "Nem biztos, hogy a fiók újraaktiválása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
     "underWay": "A Trinity még a kiszolgálód válaszára vár ezzel a fiókkal kapcsolatban. Próbáld újra, ha megérkezett.",

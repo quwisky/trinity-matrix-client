@@ -4,7 +4,10 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ConnectionError, MatrixError, createClient } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MasAccounts } from './mas-accounts';
+import { NoMasInterfaceError } from './mas-admin-requests.service';
+import { MasUsers, type MasUser } from './mas-users';
 import { ServerAdminAccessService } from './server-admin-access.service';
 import { ChangeNotSentError, ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
@@ -27,18 +30,34 @@ const RAW_USER = {
   appservice_id: 'irc',
 };
 
-function setup(answer: unknown = {}, session: object | null = null) {
+function setup(
+  answer: unknown = {},
+  session: object | null = null,
+  masAccounts: Partial<MasAccounts> = {},
+) {
   const get = vi.fn((..._request: unknown[]) => of(answer));
   const send = vi.fn((..._request: unknown[]) => of({}));
+  const find = vi.fn((..._request: unknown[]) => of<MasUser | null>(null));
+  const admins = vi.fn((..._request: unknown[]) =>
+    of<ReadonlySet<string>>(new Set()),
+  );
   TestBed.configureTestingModule({
     providers: [
       MockProvider(ServerAdminRequests, { get, send } as never),
       MockProvider(ServerAdminSessionsService, {
         sessionOf: () => session as never,
       }),
+      MockProvider(MasUsers, { find, admins }),
+      MockProvider(MasAccounts, masAccounts),
     ],
   });
-  return { users: TestBed.inject(ServerAdminUsersService), get, send };
+  return {
+    users: TestBed.inject(ServerAdminUsersService),
+    get,
+    send,
+    find,
+    admins,
+  };
 }
 
 describe('ServerAdminUsersService', () => {
@@ -55,6 +74,7 @@ describe('ServerAdminUsersService', () => {
       suspended: true,
       createdAt: 1_700_000_000_000,
       bridgeId: 'irc',
+      manageable: 'yes',
     });
     expect(get).toHaveBeenCalledExactlyOnceWith(ME, `/v2/users/${DEALS_PATH}`);
   });
@@ -72,6 +92,7 @@ describe('ServerAdminUsersService', () => {
       suspended: null,
       createdAt: null,
       bridgeId: null,
+      manageable: 'yes',
     });
   });
 
@@ -226,6 +247,7 @@ describe('ServerAdminUsersService', () => {
         MockProvider(ServerAdminSessionsService, {
           sessionOf: () => session() as never,
         }),
+        MockProvider(MasUsers, { admins: () => of(new Set<string>()) }),
       ],
     });
     const list = TestBed.inject(ServerAdminUsersService).users(ME, {
@@ -242,6 +264,259 @@ describe('ServerAdminUsersService', () => {
     TestBed.tick();
 
     expect(get).toHaveBeenCalledOnce();
+  });
+
+  describe('with a separate admin access', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    const RAW_LIST = {
+      users: [
+        { ...RAW_USER, name: '@ann:hs' },
+        { ...RAW_USER, name: '@bob:hs' },
+      ],
+      next_token: '50',
+    };
+    const FIRST = { search: '', deactivated: false, from: null };
+    const NEXT = { ...FIRST, from: '50' };
+    const marksOf = async (
+      list: ReturnType<ServerAdminUsersService['users']>,
+    ) => (await firstValueFrom(list)).items.map(({ admin }) => admin);
+    const silenceWarnings = () =>
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    it('marks the admins the sign-in service names, on later pages too', async () => {
+      const { users, admins } = setup(RAW_LIST, {});
+      admins.mockReturnValue(of(new Set(['bob'])));
+
+      expect(await marksOf(users.users(ME, FIRST))).toEqual([false, true]);
+      expect(await marksOf(users.users(ME, NEXT))).toEqual([false, true]);
+      expect(admins).toHaveBeenCalledExactlyOnceWith(ME);
+    });
+
+    it('reads the admins again with a new first page', async () => {
+      const { users, admins } = setup(RAW_LIST, {});
+      await firstValueFrom(users.users(ME, FIRST));
+      admins.mockReturnValue(of(new Set(['ann'])));
+
+      expect(await marksOf(users.users(ME, FIRST))).toEqual([true, false]);
+    });
+
+    it('does not use the marks of an earlier access', async () => {
+      const session = signal<object>({});
+      const { users, admins } = setup(RAW_LIST);
+      const sessions = TestBed.inject(ServerAdminSessionsService);
+      sessions.sessionOf = () => session() as never;
+      await firstValueFrom(users.users(ME, FIRST));
+
+      session.set({});
+      admins.mockReturnValue(of(new Set(['bob'])));
+
+      expect(await marksOf(users.users(ME, NEXT))).toEqual([false, true]);
+    });
+
+    it('lists users without marks when the admins could not be read, and logs it once', async () => {
+      const warn = silenceWarnings();
+      const { users, admins } = setup(RAW_LIST, {});
+      admins.mockReturnValue(throwError(() => new Error('about @ann:hs')));
+
+      expect(await marksOf(users.users(ME, FIRST))).toEqual([false, false]);
+      expect(await marksOf(users.users(ME, NEXT))).toEqual([false, false]);
+
+      expect(admins).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/ann|me:hs/);
+    });
+
+    it('waits 5 s for the marks, and no longer', async () => {
+      vi.useFakeTimers();
+      const warn = silenceWarnings();
+      const { users, admins } = setup(RAW_LIST, {});
+      admins.mockReturnValue(new Subject());
+      const listed = vi.fn();
+      users.users(ME, FIRST).subscribe(listed);
+
+      await vi.advanceTimersByTimeAsync(4_900);
+      expect(listed).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+
+      expect(listed).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledOnce();
+    });
+
+    const MAS_USER = {
+      id: '1',
+      admin: false,
+      locked: false,
+      deactivated: false,
+    };
+
+    it.each([
+      ['neither', {}, {}, { locked: false, deactivated: false }],
+      ['Synapse', { locked: true }, {}, { locked: true, deactivated: false }],
+      [
+        'Synapse',
+        { deactivated: true },
+        {},
+        { locked: false, deactivated: true },
+      ],
+      ['MAS', {}, { locked: true }, { locked: true, deactivated: false }],
+      ['MAS', {}, { deactivated: true }, { locked: false, deactivated: true }],
+    ])(
+      'shows a user locked or deactivated as %s says: %o %o',
+      async (_who, synapse, mas, expected) => {
+        const { users, find } = setup(
+          { ...RAW_USER, locked: false, ...synapse },
+          {},
+        );
+        find.mockReturnValue(of({ ...MAS_USER, admin: true, ...mas }));
+
+        expect(await firstValueFrom(users.user(ME, DEALS))).toMatchObject({
+          ...expected,
+          admin: true,
+          manageable: 'yes',
+        });
+        expect(find).toHaveBeenCalledExactlyOnceWith(ME, DEALS);
+      },
+    );
+
+    it("keeps the homeserver's answer about a user the sign-in service does not know", async () => {
+      const { users } = setup(RAW_USER, {});
+
+      expect(await firstValueFrom(users.user(ME, DEALS))).toMatchObject({
+        userId: DEALS,
+        locked: true,
+        manageable: 'unknown',
+      });
+    });
+
+    it('waits 10 s for the sign-in service about a user, and no longer', async () => {
+      vi.useFakeTimers();
+      const warn = silenceWarnings();
+      const { users, find } = setup(RAW_USER, {});
+      find.mockReturnValue(new Subject());
+      const shown = vi.fn();
+      users.user(ME, DEALS).subscribe(shown);
+
+      await vi.advanceTimersByTimeAsync(9_900);
+      expect(shown).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+
+      expect(shown).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ userId: DEALS, manageable: 'unreachable' }),
+      );
+      expect(warn).toHaveBeenCalledOnce();
+    });
+
+    it('logs nothing about a sign-in service without an admin interface', async () => {
+      const warn = silenceWarnings();
+      const { users, find, admins } = setup({ ...RAW_USER, users: [] }, {});
+      const missing = throwError(() => new NoMasInterfaceError());
+      find.mockReturnValue(missing);
+      admins.mockReturnValue(missing);
+
+      expect(await firstValueFrom(users.user(ME, DEALS))).toHaveProperty(
+        'manageable',
+        'unreachable',
+      );
+      await firstValueFrom(users.users(ME, FIRST));
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("keeps the homeserver's answer when the sign-in service can't be reached, and logs why", async () => {
+      const warn = silenceWarnings();
+      const { users, find } = setup(RAW_USER, {});
+      find.mockReturnValue(throwError(() => new Error(`about ${DEALS}`)));
+
+      expect(await firstValueFrom(users.user(ME, DEALS))).toMatchObject({
+        userId: DEALS,
+        locked: true,
+        manageable: 'unreachable',
+      });
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/deals|me:hs/);
+    });
+
+    it('changes accounts through the sign-in service', async () => {
+      const masAccounts = {
+        create: vi.fn(() => of({ kind: 'taken' as const })),
+        reactivate: vi.fn(() => of('already-active' as const)),
+        setLocked: vi.fn(() => of(undefined)),
+        resetPassword: vi.fn(() => of('devices-remain' as const)),
+        deactivate: vi.fn(() => of(undefined)),
+        signOutDevices: vi.fn(() => of('may-return' as const)),
+      };
+      const { users, get, send } = setup({}, {}, masAccounts);
+      const account = { username: 'lena', displayName: '', password: null };
+      const change = { newPassword: 'pw', signOutDevices: true };
+
+      await firstValueFrom(users.create(ME, account));
+      await firstValueFrom(users.reactivate(ME, DEALS, null));
+      await firstValueFrom(users.setLocked(ME, DEALS, true));
+      expect(await firstValueFrom(users.resetPassword(ME, DEALS, change))).toBe(
+        'devices-remain',
+      );
+      await firstValueFrom(users.deactivate(ME, DEALS));
+      expect(await firstValueFrom(users.signOutDevices(ME, DEALS, ['A']))).toBe(
+        'may-return',
+      );
+
+      expect(masAccounts.create).toHaveBeenCalledWith(ME, account);
+      expect(masAccounts.reactivate).toHaveBeenCalledWith(ME, DEALS, null);
+      expect(masAccounts.setLocked).toHaveBeenCalledWith(ME, DEALS, true);
+      expect(masAccounts.resetPassword).toHaveBeenCalledWith(ME, DEALS, change);
+      expect(masAccounts.deactivate).toHaveBeenCalledWith(ME, DEALS);
+      expect(masAccounts.signOutDevices).toHaveBeenCalledWith(ME, DEALS, ['A']);
+      expect(get).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('creates and reactivates the same account one at a time', () => {
+      const answer$ = new Subject<never>();
+      const masAccounts = {
+        create: vi.fn(() => answer$),
+        reactivate: vi.fn(() => answer$),
+      };
+      const { users } = setup({}, {}, masAccounts);
+      const account = { username: 'lena', displayName: '', password: 'pw' };
+      const [again, reactivated] = [vi.fn(), vi.fn()];
+
+      users.create(ME, account).subscribe();
+      users.create(ME, account).subscribe(again);
+      users.reactivate(ME, '@Lena:hs', 'pw').subscribe(reactivated);
+      expect(again).toHaveBeenCalledExactlyOnceWith({ kind: 'under-way' });
+      expect(reactivated).toHaveBeenCalledExactlyOnceWith('under-way');
+
+      answer$.complete();
+      users.reactivate(ME, '@Lena:hs', 'pw').subscribe();
+
+      expect(masAccounts.create).toHaveBeenCalledOnce();
+      expect(masAccounts.reactivate).toHaveBeenCalledOnce();
+    });
+
+    it('fails as a whole when the homeserver does not answer', async () => {
+      const { users, get } = setup({}, {});
+      const missing = new ServerAdminError('not-found');
+      get.mockReturnValue(throwError(() => missing));
+
+      await expect(firstValueFrom(users.user(ME, DEALS))).rejects.toBe(missing);
+    });
+  });
+
+  it('asks no sign-in service without a separate admin access', async () => {
+    const { users, get, find, admins } = setup({ ...RAW_USER, users: [] });
+
+    await firstValueFrom(users.user(ME, DEALS));
+    await firstValueFrom(
+      users.users(ME, { search: '', deactivated: false, from: null }),
+    );
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(find).not.toHaveBeenCalled();
+    expect(admins).not.toHaveBeenCalled();
   });
 
   it('lists devices, newest first and never-seen last', async () => {
@@ -324,6 +599,7 @@ describe('ServerAdminUsersService', () => {
       'POST',
       `/v1/reset_password/${DEALS_PATH}`,
       { new_password: 'hunter2', logout_devices: false },
+      'reset',
     ],
     [
       'signs out devices',
@@ -332,6 +608,7 @@ describe('ServerAdminUsersService', () => {
       'POST',
       `/v2/users/${DEALS_PATH}/delete_devices`,
       { devices: ['A', 'B'] },
+      'signed-out',
     ],
     [
       'deactivates without erasing',
@@ -340,10 +617,11 @@ describe('ServerAdminUsersService', () => {
       `/v1/deactivate/${DEALS_PATH}`,
       { erase: false },
     ],
-  ])('%s', async (_name, command, method, path, body) => {
+  ])('%s', async (_name, command, method, path, body, answer?: string) => {
     const { users, send } = setup();
+    const changed: Observable<unknown> = command(users);
 
-    expect(await firstValueFrom(command(users))).toBeUndefined();
+    expect(await firstValueFrom(changed)).toBe(answer);
     expect(send).toHaveBeenCalledExactlyOnceWith(ME, method, path, body);
   });
 

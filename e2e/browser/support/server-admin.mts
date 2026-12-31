@@ -296,19 +296,21 @@ export interface ServerAccount {
   readonly locked: boolean;
   readonly deactivated: boolean;
   readonly admin: boolean;
+  /** Whether what they sent was erased too; only Synapse says. */
+  readonly erased?: boolean;
 }
 
 /** `userId` as the server holds it, asked as `admin`. */
 export async function serverAccount(
   request: APIRequestContext,
-  admin: ApiUser,
+  admin: Pick<ApiUser, 'headers'>,
   userId: string,
+  hs = homeserverSession().hs!,
 ): Promise<ServerAccount> {
   const user = await sendWithRetry('read an account', () =>
-    request.get(
-      `${homeserverSession().hs}/_synapse/admin/v2/users/${encodeURIComponent(userId)}`,
-      { headers: admin.headers },
-    ),
+    request.get(`${hs}/_synapse/admin/v2/users/${encodeURIComponent(userId)}`, {
+      headers: admin.headers,
+    }),
   );
   return (await user.json()) as ServerAccount;
 }

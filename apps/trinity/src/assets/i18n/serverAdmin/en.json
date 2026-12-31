@@ -31,7 +31,8 @@
   "unmanaged": {
     "title": "Accounts and sign-up codes can't be managed here",
     "message": "Trinity can't reach the admin interface of your server's sign-in service. It is turned off unless the server's owner turned it on.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "reached": "Accounts and sign-up codes can be managed now."
   },
   "reloadFailed": "The change was made, but this page couldn't be refreshed.",
   "failureAbout": "About {subject}: {failure}",
@@ -113,9 +114,13 @@
     "admin": "This person is a server admin.",
     "bridge": "A bridge manages this account.",
     "canStillPost": "They can still post more: lock them first to stop that.",
+    "canStillPostNoLock": "They can still post more while this runs.",
     "suspendedRemoval": "Some servers can't remove messages while someone is suspended. To be sure, lock them and lift the suspension first.",
+    "suspendedRemovalNoLock": "Some servers can't remove messages while someone is suspended. To be sure, lift the suspension first.",
     "staysLocked": "The account is locked and stays locked until you unlock it.",
-    "staysSuspended": "The account is suspended and stays suspended until you lift that."
+    "staysSuspended": "The account is suspended and stays suspended until you lift that.",
+    "lockDelay": "It can take two minutes to start. Their apps may sign them out, and they may then lose encrypted history if they don't have a key backup.",
+    "notBackInRooms": "They aren't put back into their rooms, and may not be able to read their older encrypted messages."
   },
   "suspension": {
     "label": "Suspended",
@@ -224,6 +229,10 @@
     "taken": "This username is taken. A deactivated account keeps its name.",
     "refused": "Your server doesn't accept this username.",
     "created": "The account was created. Pass the user ID and the password on to the person.",
+    "createdNoPassword": "The account was created. Pass the user ID on to the person.",
+    "noPasswordYet": "The account was created but has no password yet, so nobody can sign in to it. Choose Reset password.",
+    "weakPassword": "The account was created, but your server refused the password as too weak. It has no password yet. Choose Reset password.",
+    "passwordUncertain": "The account was created. It isn't certain whether the password was set, because your server didn't answer clearly. To be sure, choose Reset password.",
     "failed": "Couldn't create the account.",
     "uncertain": "It isn't certain whether the account was created, because your server didn't answer clearly. Look for it in Users before you try again."
   },
@@ -245,6 +254,8 @@
     "signOutFailed": "Couldn't sign them out.",
     "signOutUncertain": "It isn't certain whether they were signed out, because your server didn't answer clearly.",
     "account": "Account",
+    "unknownAccount": "Your server's sign-in service doesn't know this account, so it can't be locked, deactivated or given a password here.",
+    "signsInElsewhere": "They sign in through the server's sign-in page.",
     "resetPassword": "Reset password",
     "reset": {
       "newPassword": "New password",
@@ -255,6 +266,8 @@
     "resetDone": "The password was reset.",
     "resetFailed": "Couldn't reset the password.",
     "resetUncertain": "It isn't certain whether the password was reset, because your server didn't answer clearly.",
+    "devicesRemain": "The password was reset, but not all of their devices could be signed out for good.",
+    "devicesMayReturn": "The devices were signed out, but your server's sign-in service may still have sessions for them, so they may come back.",
     "passwordRefused": "Your server refused that password. Try a longer one.",
     "passwordsOff": "This server doesn't let you set passwords here.",
     "deactivateAccount": "Deactivate account",
@@ -265,6 +278,7 @@
     "reactivateAccount": "Reactivate account",
     "reactivated": "The account was reactivated.",
     "alreadyActive": "This account is already active. Nothing was changed, and its password is still the old one.",
+    "alreadyActiveNoPassword": "This account is already active. Nothing was changed.",
     "reactivateFailed": "Couldn't reactivate the account.",
     "reactivateUncertain": "It isn't certain whether the account was reactivated, because your server didn't answer clearly.",
     "underWay": "Trinity is still waiting for your server's answer about this account. Try again once it has come.",

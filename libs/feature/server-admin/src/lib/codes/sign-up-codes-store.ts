@@ -32,9 +32,17 @@ export class SignUpCodesStore {
     'serverAdmin.codes.loadFailed',
   );
 
+  /** A sign-in service keeps codes of its own, which can't be managed yet. */
+  readonly management = computed(() => {
+    const { accounts, by } = this.offer() ?? { accounts: 'checking' };
+    return accounts === 'available' && by === 'sign-in-service'
+      ? 'unreachable'
+      : accounts;
+  });
+
   /** Null also while codes can't be managed, so that nothing is asked for. */
   private readonly accountId = computed(() =>
-    this.offer()?.accounts === 'available' ? this.requests.adminId() : null,
+    this.management() === 'available' ? this.requests.adminId() : null,
   );
 
   /** Usable codes first, otherwise in the server's order. */

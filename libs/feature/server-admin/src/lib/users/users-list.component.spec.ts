@@ -65,6 +65,7 @@ async function renderList(
   const accountId = signal<string | null>(ALICE);
   const access = signal(new Map(Object.entries(answers)));
   const accounts = signal<ServerAdminOffer['accounts']>('available');
+  const passwords = signal(true);
   const openItem = vi.fn();
   const path = signal('users');
   const headingAction = signal<HeadingAction | null>(null);
@@ -76,6 +77,7 @@ async function renderList(
         readonly inputs: {
           readonly accountId: string;
           readonly mayHaveCreated: () => void;
+          readonly hasPasswords: boolean;
         };
       },
     ) => ({
@@ -102,7 +104,7 @@ async function renderList(
       MockProvider(ServerAdminOfferService, {
         offerOf: () => ({
           accounts: accounts(),
-          passwords: true,
+          passwords: passwords(),
           by: 'homeserver',
         }),
       }),
@@ -118,6 +120,7 @@ async function renderList(
     accountId,
     access,
     accounts,
+    passwords,
     openItem,
     path,
     headingAction,
@@ -507,6 +510,16 @@ describe('UsersListComponent', () => {
         encodeRoomSegment(LENA),
       );
     });
+
+    it.each([true, false])(
+      'asks for a password only where people have one: %s',
+      async (hasPasswords) => {
+        const { askForAccount, passwords } = await renderList();
+        passwords.set(hasPasswords);
+
+        expect(askForAccount().hasPasswords).toBe(hasPasswords);
+      },
+    );
 
     it('opens nothing when it is cancelled', async () => {
       const { askForAccount, dialogClosed$, openItem } = await renderList();
