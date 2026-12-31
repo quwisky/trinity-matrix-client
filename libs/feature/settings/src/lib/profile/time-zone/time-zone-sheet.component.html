@@ -1,0 +1,110 @@
+<trn-dialog-shell
+  *transloco="let t; prefix: 'settings.profile.timeZone'"
+  [title]="t('label')"
+  [description]="t('public')"
+  [cancelText]="canChange() ? undefined : common('components.close')"
+  size="sm"
+>
+  @let view = state.view();
+  @if (view.kind === 'failed') {
+    <div class="flex flex-col items-start gap-3">
+      @if (!state.loading()) {
+        <p
+          class="m-0 text-13 text-danger"
+          role="alert"
+          data-testid="time-zone-load-failed"
+        >
+          {{ t('loadFailed') }}
+        </p>
+      }
+      <button
+        trnBtn
+        type="button"
+        variant="secondary"
+        size="sm"
+        [loading]="state.loading()"
+        (click)="state.load()"
+        data-testid="time-zone-retry"
+      >
+        @if (state.loading()) {
+          <trn-spinner size="sm" aria-hidden="true" />
+        }
+        {{ t('tryAgain') }}
+      </button>
+    </div>
+  } @else if (view.kind === 'loaded' && !view.canChange) {
+    <div class="flex flex-col gap-1 text-sm text-muted-foreground">
+      @if (view.timeZone; as zone) {
+        <p class="m-0 text-foreground" data-testid="time-zone-shared">
+          {{ zoneLabel(zone) }}
+        </p>
+      }
+      @if (view.hasUnreadableValue) {
+        <p class="m-0" data-testid="time-zone-unreadable">
+          {{ t('unreadableReadOnly') }}
+        </p>
+      }
+      <p class="m-0" data-testid="time-zone-read-only">
+        {{ t('readOnly') }}
+      </p>
+    </div>
+  } @else if (view.kind === 'loaded') {
+    <div class="flex flex-col gap-3">
+      <trn-radio-group
+        [aria-label]="t('label')"
+        [options]="choiceOptions()"
+        [value]="choice()"
+        [disabled]="save.busy()"
+        (valueChange)="choice.set($event)"
+      />
+      @if (choice() === 'specific') {
+        <div class="flex flex-col gap-1">
+          <span trnLabel id="time-zone-zone-label">{{ t('zone') }}</span>
+          <trn-select
+            aria-labelledby="time-zone-zone-label"
+            [placeholder]="t('zonePlaceholder')"
+            [options]="zoneOptions()"
+            [value]="specificTimeZone()"
+            [disabled]="save.busy()"
+            (valueChange)="specificTimeZone.set($event)"
+            data-testid="time-zone-select"
+          />
+        </div>
+      }
+      @if (view.hasUnreadableValue) {
+        <p
+          class="m-0 text-sm text-muted-foreground"
+          data-testid="time-zone-unreadable"
+        >
+          {{ isKeptByServer() ? t('unreadableReadOnly') : t('unreadable') }}
+        </p>
+      }
+      @if (save.error(); as error) {
+        <p
+          class="m-0 text-13 wrap-anywhere text-danger"
+          role="alert"
+          data-testid="time-zone-error"
+        >
+          {{ error }}
+        </p>
+      }
+    </div>
+  }
+  @if (canChange()) {
+    <div trnDialogActions>
+      <button
+        trnBtn
+        type="button"
+        [loading]="save.busy()"
+        [disabled]="!canSave()"
+        (click)="saveChoice()"
+        data-testid="time-zone-save"
+      >
+        @if (save.busy()) {
+          <trn-spinner size="sm" aria-hidden="true" />
+        }
+        {{ t('save') }}
+      </button>
+    </div>
+  }
+</trn-dialog-shell>
