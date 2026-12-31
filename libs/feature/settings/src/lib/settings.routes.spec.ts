@@ -1,4 +1,6 @@
-import { Routes } from '@angular/router';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, Routes, provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { AdvancedSettingsComponent } from './advanced/advanced-settings.component';
 import { ServerSectionComponent } from './server/server-section.component';
@@ -48,7 +50,7 @@ describe('settings routes', () => {
 
   it('gives every section a path and a component', () => {
     const incomplete = children.filter(
-      (route) => !route.path || !route.component,
+      (route) => !route.path || !(route.component || route.redirectTo),
     );
 
     expect(incomplete).toEqual([]);
@@ -58,5 +60,28 @@ describe('settings routes', () => {
     const paths = children.map((route) => route.path);
 
     expect(new Set(paths).size).toBe(paths.length);
+  });
+
+  it('opens an old presence link at the Presence part of Profile', async () => {
+    @Component({ template: '' })
+    class EmptyComponent {}
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          {
+            path: 'settings',
+            children: [
+              { path: 'profile', component: EmptyComponent },
+              children.find((route) => route.path === 'presence')!,
+            ],
+          },
+        ]),
+      ],
+    });
+    const router = TestBed.inject(Router);
+
+    await router.navigateByUrl('/settings/presence?from=menu');
+
+    expect(router.url).toBe('/settings/profile?from=menu#presence');
   });
 });

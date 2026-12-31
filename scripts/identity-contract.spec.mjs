@@ -126,7 +126,7 @@ describe('Identity production boundary', () => {
       'libs/feature/rooms/src/lib/user-card/user-card.component.ts',
       'libs/feature/rooms/src/lib/user-picker/user-picker.component.ts',
       'libs/feature/settings/src/lib/profile/profile-settings.component.ts',
-      'libs/feature/settings/src/lib/presence/presence-section.component.ts',
+      'libs/feature/settings/src/lib/profile/own-presence-editor.ts',
     ]
       .map(source)
       .join('\n');

@@ -143,6 +143,27 @@ describe('IdentityService', () => {
     expect(svc.profile()?.avatarMxc).toBe('mxc://hs/new');
   });
 
+  it('removes the avatar by sending an empty address', async () => {
+    const { svc, client } = setup();
+    await firstValueFrom(svc.load());
+
+    await firstValueFrom(svc.removeAvatar());
+
+    expect(client.setAvatarUrl).toHaveBeenCalledWith('');
+    expect(svc.profile()?.avatarMxc).toBeNull();
+  });
+
+  it('reads an empty avatar address as no avatar', async () => {
+    const { svc } = setup({
+      getProfileInfo: vi
+        .fn()
+        .mockResolvedValue({ displayname: 'Bob', avatar_url: '' }),
+    });
+
+    expect((await firstValueFrom(svc.load())).avatarMxc).toBeNull();
+    expect((await firstValueFrom(svc.lookup('@bob:hs'))).avatarMxc).toBeNull();
+  });
+
   it('keeps the old avatar when the picked file cannot be a photo, and says why', async () => {
     const { svc, client } = setup();
     const file = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' });

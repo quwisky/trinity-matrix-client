@@ -18,7 +18,7 @@ describe('matchingSettingsSections', () => {
 
   it('returns one section result per section for an empty query', () => {
     const results = matchingSettingsSections('  ', text);
-    expect(results).toHaveLength(15);
+    expect(results).toHaveLength(14);
     expect(results.every((result) => result.part === undefined)).toBe(true);
   });
 
@@ -45,6 +45,13 @@ describe('matchingSettingsSections', () => {
     expect(
       results.map(({ section, part }) => [section.path, part?.id]),
     ).toEqual([['notifications', 'keywords']]);
+  });
+
+  it('finds presence as a part of Profile', () => {
+    const results = matchingSettingsSections('presence', text);
+    expect(
+      results.map(({ section, part }) => [section.path, part?.id]),
+    ).toEqual([['profile', 'presence']]);
   });
 
   it('offers Report a problem only where the build names a repository', () => {

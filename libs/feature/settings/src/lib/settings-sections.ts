@@ -11,7 +11,6 @@ import { ExperimentalSettingsComponent } from './experimental/experimental-setti
 import { GifsSectionComponent } from './gifs/gifs-section.component';
 import { ImagePacksSectionComponent } from './image-packs/image-packs-section.component';
 import { NotificationsSectionComponent } from './notifications/notifications-section.component';
-import { PresenceSectionComponent } from './presence/presence-section.component';
 import { PrivacySettingsComponent } from './privacy/privacy-settings.component';
 import { ProfileSettingsComponent } from './profile/profile-settings.component';
 import { SecuritySectionComponent } from './security/security-section.component';
@@ -59,15 +58,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     icon: 'user',
     groupKey: 'settings.sections.group.account',
     component: ProfileSettingsComponent,
-    parts: [],
-  },
-  {
-    path: 'presence',
-    labelKey: 'settings.sections.label.presence',
-    icon: 'circle-dot',
-    groupKey: 'settings.sections.group.account',
-    component: PresenceSectionComponent,
-    parts: [],
+    parts: [{ id: 'presence', labelKey: 'settings.presence.title' }],
   },
   {
     path: 'devices',

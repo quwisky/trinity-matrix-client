@@ -3,126 +3,258 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  type Type,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { TrnButton, TrnIconButton } from '@trinity/components/controls';
-import { TrnTooltip } from '@trinity/components/generic-content';
-import { TrnInput } from '@trinity/components/controls';
-import { runWithBusy } from '@trinity/util/ui';
-import { AvatarComponent } from '@trinity/components/generic-content';
-import { IdentityService } from '@trinity/data-access/identity';
+import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import {
+  TrnInsetDividerComponent,
+  TrnInsetGroup,
+  TrnInsetRow,
   TrnSettingsGroupComponent,
-  TrnSettingsRowComponent,
+  TrnSurfaceService,
+  TrnToastService,
+  type TrnSurfaceOptions,
+  copyText,
 } from '@trinity/components/overlay';
+import {
+  IdentityPresenceService,
+  IdentityService,
+} from '@trinity/data-access/identity';
 import { TrackFileChooserDirective } from '@trinity/platform-native';
+import { commonTranslator } from '@trinity/runtime/i18n';
+import { errorText } from '@trinity/util/matrix';
+import { runWithBusy } from '@trinity/util/ui';
 import { settingsTranslator } from '../shared/settings-translator';
-import { errorText, initialOf } from '@trinity/util/matrix';
-import { ProfileTimeZoneComponent } from './profile-time-zone.component';
+import { AvailabilitySheetComponent } from './availability-sheet/availability-sheet.component';
+import { NameSheetComponent } from './name-sheet/name-sheet.component';
+import { OwnPresenceEditor } from './own-presence-editor';
+import { PRESENCE_CHOICES } from './presence-choices';
+import { ProfileCardComponent } from './profile-card/profile-card.component';
+import { ProfilePictureActions } from './profile-picture-actions';
+import { ProfileRowTextComponent } from './profile-row-text.component';
+import { StatusSheetComponent } from './status-sheet/status-sheet.component';
+import { OwnTimeZoneState } from './time-zone/own-time-zone-state';
+import { zoneLabel } from './time-zone/time-zone-labels';
+import { TimeZoneSheetComponent } from './time-zone/time-zone-sheet.component';
 
-/** Profile settings sub-page: avatar (with a corner change badge) + display name. */
+/** Settings › Profile: everything other people see about you. Each row opens one sheet. */
 @Component({
   selector: 'trn-profile-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './profile-settings.component.html',
-  providers: [provideTranslocoScope('settings')],
+  providers: [
+    provideTranslocoScope('settings'),
+    OwnPresenceEditor,
+    OwnTimeZoneState,
+  ],
   imports: [
-    TranslocoDirective,
+    NgTemplateOutlet,
+    ProfileCardComponent,
+    ProfileRowTextComponent,
     TrackFileChooserDirective,
-    TrnSettingsRowComponent,
-    TrnSettingsGroupComponent,
-    AvatarComponent,
-    TrnIconComponent,
-    TrnIconButton,
+    TranslocoDirective,
+    TrnActionAvailability,
     TrnButton,
-    TrnTooltip,
-    TrnInput,
-    ProfileTimeZoneComponent,
+    TrnIconComponent,
+    TrnInsetDividerComponent,
+    TrnInsetGroup,
+    TrnInsetRow,
+    TrnSettingsGroupComponent,
   ],
 })
 export class ProfileSettingsComponent {
-  private readonly profileSvc = inject(IdentityService);
+  private readonly identity = inject(IdentityService);
+  private readonly surfaces = inject(TrnSurfaceService);
+  private readonly toast = inject(TrnToastService);
+  private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly translate = settingsTranslator();
+  private readonly timeZone = inject(OwnTimeZoneState);
+  private readonly common = commonTranslator();
+  private readonly pictureInput =
+    viewChild.required<ElementRef<HTMLInputElement>>('pictureInput');
+  /** The sheet or picture list opened last; closing it again does nothing. */
+  private openSurface: { close(): void } | null = null;
+  /** Whose picture is being picked: the account can change while the file chooser is open. */
+  private pickingAccountId: string | null = null;
 
-  readonly profile = this.profileSvc.profile;
-  readonly nameDraft = signal('');
-  readonly loading = signal(false);
-  readonly savingName = signal(false);
-  readonly savingAvatar = signal(false);
-  readonly error = signal<string | null>(null);
-
-  /** Whether the draft name differs from the saved one (enables Save). */
-  readonly nameDirty = computed(
-    () => this.nameDraft().trim() !== (this.profile()?.displayName ?? ''),
+  protected readonly text = settingsTranslator();
+  protected readonly userId = computed(
+    () => this.identity.activeUserId() ?? '',
   );
-
-  /** Fallback-avatar initial from the display name (or user id when unnamed). */
-  readonly initial = computed(() => {
-    const p = this.profile();
-    return initialOf(p?.displayName || p?.userId || '');
+  protected readonly profile = this.identity.profile;
+  protected readonly loading = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly picture = new ProfilePictureActions();
+  protected readonly presence = inject(OwnPresenceEditor);
+  protected readonly presenceFailed = inject(IdentityPresenceService)
+    .presenceFailed;
+  protected readonly differingDeviceZone = this.timeZone.differingDeviceZone;
+  protected readonly timeZoneView = this.timeZone.view;
+  protected readonly timeZoneLoading = this.timeZone.loading;
+  protected readonly sharedZone = computed(() => {
+    const view = this.timeZoneView();
+    return view.kind === 'loaded' ? view.timeZone : null;
   });
 
-  private readonly avatarInput =
-    viewChild<ElementRef<HTMLInputElement>>('avatarInput');
+  /** The value of a row is empty until it is known. */
+  protected readonly pictureValue = computed(() => {
+    const text = this.text();
+    const profile = this.profile();
+    if (!profile) {
+      return '';
+    }
+    switch (this.picture.current()) {
+      case 'uploading':
+        return text('settings.profile.pictureUploading');
+      case 'removing':
+        return text('settings.profile.pictureRemoving');
+      default:
+        return profile.avatarMxc
+          ? text('settings.profile.pictureAdded')
+          : text('settings.profile.pictureNone');
+    }
+  });
+  protected readonly nameValue = computed(() => {
+    const profile = this.profile();
+    return profile
+      ? profile.displayName || this.text()('settings.profile.notSet')
+      : '';
+  });
+  protected readonly timeZoneValue = computed(() => {
+    const text = this.text();
+    const view = this.timeZoneView();
+    if (view.kind === 'hidden') {
+      return '';
+    }
+    if (view.kind !== 'loaded') {
+      return text('settings.profile.timeZone.notLoaded');
+    }
+    if (view.timeZone !== null) {
+      return zoneLabel(view.timeZone);
+    }
+    return view.hasUnreadableValue
+      ? text('settings.profile.timeZone.notReadable')
+      : text('settings.profile.timeZone.notShared');
+  });
+  protected readonly availability = computed(() =>
+    PRESENCE_CHOICES.find(
+      ({ state }) => state === this.presence.selectedState(),
+    ),
+  );
 
   constructor() {
-    // Load the profile on open; seed the editable name from the result.
-    runWithBusy(this.profileSvc.load(), {
+    effect((onCleanup) => {
+      this.identity.activeUserId();
+      const load = untracked(() => this.load());
+      // Runs when the active account changes and when the page closes.
+      onCleanup(() => {
+        load.unsubscribe();
+        this.openSurface?.close();
+      });
+    });
+  }
+
+  protected openName(): void {
+    this.openSheet(NameSheetComponent, {
+      inputs: { name: this.profile()?.displayName ?? '' },
+      autoFocus: '[data-autofocus]',
+    });
+  }
+
+  protected openTimeZone(): void {
+    this.openSheet(TimeZoneSheetComponent);
+  }
+
+  protected openAvailability(): void {
+    this.openSheet(AvailabilitySheetComponent);
+  }
+
+  protected openStatus(): void {
+    this.openSheet(StatusSheetComponent, { autoFocus: '[data-autofocus]' });
+  }
+
+  protected changePicture(row: HTMLElement): void {
+    if (!this.profile()?.avatarMxc) {
+      this.choosePicture();
+      return;
+    }
+    const text = this.text();
+    this.openSurface = this.surfaces.openActions(
+      {
+        header: text('settings.profile.pictureTitle'),
+        buttons: [
+          {
+            text: text('settings.profile.choosePicture'),
+            icon: 'image',
+            testId: 'picture-choose',
+            handler: () => this.choosePicture(),
+          },
+          {
+            text: text('settings.profile.removePicture'),
+            icon: 'trash-2',
+            variant: 'danger',
+            testId: 'picture-remove',
+            handler: () => this.picture.remove(),
+          },
+          { text: this.common('components.cancel'), role: 'cancel' },
+        ],
+      },
+      { anchor: row },
+    );
+  }
+
+  protected onPicturePicked(input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    input.value = ''; // the same file can be picked again
+    if (file && this.pickingAccountId === this.identity.activeUserId()) {
+      this.picture.upload(file);
+    }
+  }
+
+  protected copyUserId(): void {
+    const text = this.text();
+    copyText(
+      this.userId(),
+      {
+        copied: text('settings.profile.userIdCopied'),
+        failed: text('settings.profile.userIdCopyFailed'),
+      },
+      this.toast,
+    );
+  }
+
+  private load() {
+    this.timeZone.load();
+    return runWithBusy(this.identity.load(), {
       busy: this.loading,
       error: this.error,
       destroyRef: this.destroyRef,
-      formatError: (error) => errorText(error, this.translate()),
-    }).subscribe((profile) => this.nameDraft.set(profile.displayName));
-  }
-
-  onNameInput(event: Event): void {
-    this.nameDraft.set((event.target as HTMLInputElement).value);
-  }
-
-  saveName(): void {
-    runWithBusy(this.profileSvc.setDisplayName(this.nameDraft()), {
-      busy: this.savingName,
-      error: this.error,
-      destroyRef: this.destroyRef,
-      formatError: (error) => errorText(error, this.translate()),
+      formatError: (error) => errorText(error, this.text()),
     }).subscribe();
   }
 
-  /** Open the hidden file input to choose a new avatar. */
-  pickAvatar(): void {
-    this.avatarInput()?.nativeElement.click();
+  private choosePicture(): void {
+    this.pickingAccountId = this.identity.activeUserId();
+    this.pictureInput().nativeElement.click();
   }
 
-  onAvatarPicked(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = ''; // allow re-picking the same file
-    if (!file) {
-      return;
-    }
-    // accept="image/*" is only a picker hint — validate before uploading.
-    if (!file.type.startsWith('image/')) {
-      this.error.set(this.translate()('settings.profile.notImage'));
-      return;
-    }
-    if (file.size > MAX_AVATAR_BYTES) {
-      this.error.set(this.translate()('settings.profile.tooLarge'));
-      return;
-    }
-    runWithBusy(this.profileSvc.setAvatar(file), {
-      busy: this.savingAvatar,
-      error: this.error,
-      destroyRef: this.destroyRef,
-      formatError: (error) => errorText(error, this.translate()),
-    }).subscribe();
+  private openSheet(
+    sheet: Type<object>,
+    options: TrnSurfaceOptions = {},
+  ): void {
+    this.openSurface = this.surfaces.open(sheet, {
+      ...options,
+      injector: this.injector,
+    });
   }
 }
-
-/** Reject avatar uploads larger than this (before hitting a server 413). */
-const MAX_AVATAR_BYTES = 8 * 1024 * 1024;

@@ -114,6 +114,14 @@ const ROLES = [
       '--trinity-neutral-fill-hover-surface',
     ],
   },
+  // A row's value and a card's caption on that fill (`trnInsetGroup`).
+  {
+    text: '--trinity-neutral-fill-muted-foreground',
+    on: [
+      '--trinity-neutral-fill-surface',
+      '--trinity-neutral-fill-hover-surface',
+    ],
+  },
   // A ghost or outline danger row's label on the same fill (Remove on the member card). Its
   // hover is the danger tint, measured with the other danger roles.
   {

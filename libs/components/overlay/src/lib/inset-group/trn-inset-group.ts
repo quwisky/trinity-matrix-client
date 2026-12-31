@@ -5,12 +5,15 @@ import {
   input,
 } from '@angular/core';
 
-/** A rounded surface card that holds {@link TrnInsetRow}s; the caller sets its margin. */
+/**
+ * A rounded surface card that holds {@link TrnInsetRow}s; the caller sets its margin. Muted
+ * text inside it takes the stop that stays readable on the card's fill.
+ */
 @Directive({
   selector: '[trnInsetGroup]',
   host: {
     class:
-      'isolate flex flex-col rounded-[var(--trinity-radius-xl)] bg-[color:var(--trinity-neutral-fill-surface)]',
+      'isolate flex flex-col rounded-[var(--trinity-radius-xl)] bg-[color:var(--trinity-neutral-fill-surface)] [--muted-foreground:var(--trinity-neutral-fill-muted-foreground)] [--trinity-text-muted:var(--trinity-neutral-fill-muted-foreground)]',
   },
 })
 export class TrnInsetGroup {}

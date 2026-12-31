@@ -18,6 +18,11 @@ import {
   openSystemStatusFromRooms,
 } from '../../../support/journeys/navigation.mts';
 import { openNamedRoom } from '../../../support/message-composer.mts';
+import {
+  chooseAvailability,
+  publishedAvailability,
+  saveStatus,
+} from '../../support/settings-journey.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
 // End-to-end for member online-status (presence): the room member list renders a
@@ -317,11 +322,11 @@ for (const mobile of [false, true]) {
         });
 
         await page.goto('/rooms');
-        await openSettingsSection(page, 'presence');
-        // Availability applies when it is chosen; the preview shows what was published.
-        await page.getByTestId('presence-unavailable').click();
-        await expect(page.getByTestId('presence-preview-text')).toHaveText(
-          'Away',
+        await openSettingsSection(page, 'profile');
+        await chooseAvailability(page, 'unavailable');
+        await expect(publishedAvailability(page)).toHaveAttribute(
+          'data-presence',
+          'unavailable',
           { timeout: 15_000 },
         );
         // A sync the client starts after the save: one that omits set_presence marks you online.
@@ -429,13 +434,9 @@ test.describe('Own status across devices', () => {
     });
 
     const followed = awaySync(deviceB);
-    await openSettingsSection(page, 'presence');
-    await page.getByTestId('presence-unavailable').click();
-    await page.getByTestId('presence-status').fill('Back at 3');
-    await page.getByTestId('presence-save').click();
-    await expect(page.getByTestId('presence-saved')).toBeVisible({
-      timeout: 15_000,
-    });
+    await openSettingsSection(page, 'profile');
+    await chooseAvailability(page, 'unavailable');
+    await saveStatus(page, 'Back at 3');
 
     await expect(userDot(deviceB)).toHaveAttribute(
       'data-presence',
@@ -443,11 +444,11 @@ test.describe('Own status across devices', () => {
       { timeout: 45_000 },
     );
     await followed;
-    await openSettingsSection(deviceB, 'presence');
-    await expect(
-      deviceB.getByTestId('presence-unavailable').getByRole('radio'),
-    ).toBeChecked();
-    await expect(deviceB.getByTestId('presence-status')).toHaveValue(
+    await openSettingsSection(deviceB, 'profile');
+    await expect(deviceB.getByTestId('profile-availability')).toContainText(
+      'Away',
+    );
+    await expect(deviceB.getByTestId('profile-status-message')).toContainText(
       'Back at 3',
     );
     await testInfo.attach('own-presence-second-device', {

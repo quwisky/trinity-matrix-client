@@ -1,0 +1,49 @@
+<div
+  *transloco="let t; prefix: 'settings.profile'"
+  trnInsetGroup
+  role="group"
+  class="relative items-center p-[min(1rem,16px)] text-center text-13 text-muted-foreground"
+  aria-labelledby="profile-card-caption"
+  data-testid="profile-card"
+>
+  <span id="profile-card-caption" class="self-start text-start text-xs">
+    {{ t('preview') }}
+  </span>
+  <trn-avatar
+    class="mt-1 mb-3"
+    [class.invisible]="!profile()"
+    [style.--trn-presence-ring]="'var(--trinity-neutral-fill-surface)'"
+    [mxc]="profile()?.avatarMxc ?? null"
+    [name]="displayName()"
+    [initial]="initial()"
+    [exactSize]="80"
+    [presence]="presence()"
+  />
+  <div
+    class="flex max-w-full flex-col gap-1 wrap-anywhere"
+    [class.invisible]="!profile()"
+  >
+    <span
+      class="text-lg leading-snug font-bold text-foreground"
+      data-testid="profile-display-name"
+    >
+      {{ displayName() }}
+    </span>
+    @if (profile()?.displayName !== '') {
+      <span>{{ userId() }}</span>
+    }
+    @if (localTime(); as time) {
+      <span data-testid="profile-local-time">{{ time }}</span>
+    }
+    @if (status(); as text) {
+      <span class="text-sm text-foreground" data-testid="profile-status">
+        {{ text }}
+      </span>
+    }
+  </div>
+  @if (!profile()) {
+    <p class="absolute inset-0 m-0 grid place-items-center">
+      {{ t('loading') }}
+    </p>
+  }
+</div>

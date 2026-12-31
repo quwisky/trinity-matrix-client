@@ -339,7 +339,7 @@ test.describe('Photo metadata', () => {
     // A profile photo is public and stays up, so it is stripped whatever the setting says.
     await page.getByTestId('settings-nav-profile').click();
     const chooser = page.waitForEvent('filechooser');
-    await page.getByTestId('change-avatar').click();
+    await page.getByTestId('profile-picture').click();
     await (
       await chooser
     ).setFiles({

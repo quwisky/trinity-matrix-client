@@ -110,6 +110,7 @@ const colorRoles = Object.freeze([
   '--trinity-surface-control',
   '--trinity-neutral-fill-surface',
   '--trinity-neutral-fill-hover-surface',
+  '--trinity-neutral-fill-muted-foreground',
   '--trinity-surface-drop-overlay',
   '--trinity-border-subtle',
   '--trinity-border-strong',
