@@ -4,10 +4,10 @@ import {
   inject,
   input,
 } from '@angular/core';
-import { TranslocoDirective } from '@jsverse/transloco';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { initialOf } from '@trinity/util/matrix';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import { RoomPersonTextComponent } from './room-person-text.component';
 
 /** Somebody in a room: their picture, name and ID. A badge in it goes beside the name. */
 @Component({
@@ -15,7 +15,7 @@ import { ServerAdminNavigation } from '../server-admin-navigation';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './room-person.component.html',
   host: { class: 'flex min-w-0 flex-1 items-center gap-3' },
-  imports: [AvatarComponent, TranslocoDirective],
+  imports: [AvatarComponent, RoomPersonTextComponent],
 })
 export class RoomPersonComponent {
   protected readonly nav = inject(ServerAdminNavigation);

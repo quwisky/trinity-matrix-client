@@ -44,28 +44,19 @@
                   [avatarMxc]="admin.avatarMxc"
                   testId="server-admin-room-admin"
                 >
-                  <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span
-                      class="min-w-0 wrap-anywhere"
-                      [class]="
-                        admin.displayName
-                          ? 'font-semibold text-[color:var(--trinity-text-bright)]'
-                          : ''
-                      "
-                      >{{ admin.displayName ?? admin.userId }}</span
-                    >
+                  <trn-server-admin-room-person-text
+                    [userId]="admin.userId"
+                    [displayName]="admin.displayName"
+                  >
                     @if (!admin.isInRoom) {
-                      <span trnBadge variant="warning">{{
-                        t('admins.left')
-                      }}</span>
+                      <span
+                        trnBadge
+                        variant="warning"
+                        data-testid="server-admin-room-admin-left"
+                        >{{ t('admins.left') }}</span
+                      >
                     }
-                  </span>
-                  @if (admin.displayName) {
-                    <span
-                      class="wrap-anywhere text-[color:var(--trinity-text-muted)]"
-                      >{{ admin.userId }}</span
-                    >
-                  }
+                  </trn-server-admin-room-person-text>
                 </trn-server-admin-list-row>
               </li>
             } @else {
@@ -82,9 +73,12 @@
                   [server]="serverNameOfUserId(admin.userId)"
                 >
                   @if (!admin.isInRoom) {
-                    <span trnBadge variant="warning">{{
-                      t('admins.left')
-                    }}</span>
+                    <span
+                      trnBadge
+                      variant="warning"
+                      data-testid="server-admin-room-admin-left"
+                      >{{ t('admins.left') }}</span
+                    >
                   }
                 </trn-server-admin-room-person>
               </li>

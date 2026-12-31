@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { Component, signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import {
@@ -106,8 +107,11 @@ async function openAdmins(answer: Observable<RoomAdmins> = of(reading())) {
   });
   const settle = () => fixture.whenStable();
   await settle();
-  const setOpen = async (isOpen: boolean) => {
+  const show = (isOpen: boolean) =>
     fixture.componentInstance.isOpen.set(isOpen);
+  const goTo = (roomId: string) => params$.next(address(roomId));
+  const setOpen = async (isOpen: boolean) => {
+    show(isOpen);
     await settle();
   };
   return {
@@ -120,8 +124,10 @@ async function openAdmins(answer: Observable<RoomAdmins> = of(reading())) {
     store: fixture.debugElement.injector.get(RoomAdminsStore),
     leave: () => setOpen(false),
     comeBack: () => setOpen(true),
+    show,
+    goTo,
     moveTo: async (roomId: string) => {
-      params$.next(address(roomId));
+      goTo(roomId);
       await settle();
     },
   };
@@ -134,7 +140,10 @@ const note = () => screen.queryByTestId('server-admin-handover-note');
 const press = (name: string) => screen.getByRole('button', { name }).click();
 
 describe('RoomAdminsPage', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('names the room whose admins it lists', async () => {
     const page = await openAdmins();
@@ -164,7 +173,10 @@ describe('RoomAdminsPage', () => {
       1,
     );
     expect(
-      rows().map((row) => within(row).queryByText('Left the room') !== null),
+      rows().map(
+        (row) =>
+          within(row).queryByTestId('server-admin-room-admin-left') !== null,
+      ),
     ).toEqual([false, false, true, true]);
     expect(within(rows()[2]).getByText('Left the room')).toHaveAttribute(
       'data-variant',
@@ -258,29 +270,11 @@ describe('RoomAdminsPage', () => {
   });
 
   describe('says who was made an admin', () => {
-    it('once, in a region that was there before', async () => {
-      const page = await openAdmins();
-      await page.leave();
-      let regionBefore: HTMLElement | null = null;
-      vi.spyOn(page.store, 'takeMade').mockImplementationOnce(() => {
-        regionBefore = screen.getByTestId('server-admin-room-admins-made');
-        expect(madeText()).toBe('');
-        return 'Anna';
-      });
+    const madeRegion = () =>
+      screen.getByTestId('server-admin-room-admins-made');
 
-      await page.comeBack();
-
-      expect(madeText()).toBe('Anna is now an admin of this room.');
-      const region = screen.getByTestId('server-admin-room-admins-made');
-      expect(region).toBe(regionBefore);
-      expect(region).toHaveAttribute('role', 'status');
-
-      await page.leave();
-      await page.comeBack();
-      expect(madeText()).toBe('');
-    });
-
-    it('with them in the list, without another request', async () => {
+    /** Anna is made an admin while another page is open. */
+    async function makeAnna() {
       const page = await openAdmins();
       await page.leave();
       page.store.accept(
@@ -288,14 +282,57 @@ describe('RoomAdminsPage', () => {
         reading({ admins: [ANNA, TOM], candidates: [] }),
         'Anna',
       );
+      await page.settle();
+      vi.useFakeTimers();
+      return page;
+    }
 
-      await page.comeBack();
+    it('once, a moment after the region is there', async () => {
+      const page = await makeAnna();
 
-      expect(madeText()).toBe('Anna is now an admin of this room.');
+      page.show(true);
+      await vi.advanceTimersByTimeAsync(50);
+      const region = madeRegion();
+      expect(region).toHaveAttribute('role', 'status');
+      expect(madeText()).toBe('');
       expect(rows()).toHaveLength(2);
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(madeRegion()).toBe(region);
+      expect(madeText()).toBe('Anna is now an admin of this room.');
       expect(page.read).toHaveBeenCalledOnce();
 
-      await page.moveTo(LOUNGE);
+      page.show(false);
+      await vi.advanceTimersByTimeAsync(50);
+      page.show(true);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(madeText()).toBe('');
+    });
+
+    it('not on a later visit when the page was left before that', async () => {
+      const page = await makeAnna();
+
+      page.show(true);
+      await vi.advanceTimersByTimeAsync(50);
+      page.show(false);
+      await vi.advanceTimersByTimeAsync(200);
+      page.show(true);
+      await vi.advanceTimersByTimeAsync(200);
+
+      expect(madeText()).toBe('');
+    });
+
+    it.each([
+      ['before', 50],
+      ['after', 200],
+    ])('not about another room opened %s that', async (_case, shownFor) => {
+      const page = await makeAnna();
+      page.show(true);
+      await vi.advanceTimersByTimeAsync(shownFor);
+
+      page.goTo(LOUNGE);
+      await vi.advanceTimersByTimeAsync(200);
+
       expect(madeText()).toBe('');
     });
   });
@@ -314,13 +351,15 @@ describe('RoomAdminsPage', () => {
 
   it('says why the admins could not load, and tries again', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const page = await openAdmins(failing(new Error('x')));
+    const page = await openAdmins(
+      failing(new Error(`No state for ${PROJECT}`)),
+    );
     expect(screen.getByRole('alert')).toHaveTextContent(
       "Couldn't load the room's admins.",
     );
     expect(page.itemTitle()).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
-    expect(JSON.stringify(warn.mock.calls)).not.toContain('project');
+    expect(inspect(warn.mock.calls, { depth: null })).not.toContain('project');
 
     page.read.mockReturnValue(of(reading()));
     press('Try again');

@@ -1,10 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  afterNextRender,
   effect,
   inject,
   linkedSignal,
+  untracked,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import {
@@ -20,8 +20,15 @@ import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { HandoverNoteComponent } from './handover-note.component';
 import { RoomAdminsStore } from './room-admins-store';
+import { RoomPersonTextComponent } from './room-person-text.component';
 import { RoomPersonComponent } from './room-person.component';
 import { injectRoomAddress } from './room-state';
+
+/**
+ * How long the status is empty before its text comes. A screen reader can miss text that arrives
+ * together with its region.
+ */
+const ANNOUNCE_DELAY_MS = 100;
 
 /** Who the admins of a room are. */
 @Component({
@@ -35,6 +42,7 @@ import { injectRoomAddress } from './room-state';
     HandoverNoteComponent,
     KeepListFocusDirective,
     RoomPersonComponent,
+    RoomPersonTextComponent,
     TranslocoDirective,
     TrnBadge,
   ],
@@ -55,7 +63,14 @@ export class RoomAdminsPage {
   protected readonly serverNameOfUserId = serverNameOfUserId;
 
   constructor() {
-    effect(() => this.store.open(this.address()));
+    effect((onCleanup) => {
+      this.store.open(this.address());
+      // Taken at once, so that it can't turn up on a later visit.
+      const made = untracked(() => this.store.takeMade());
+      if (made === null) return;
+      const timer = setTimeout(() => this.made.set(made), ANNOUNCE_DELAY_MS);
+      onCleanup(() => clearTimeout(timer));
+    });
     effect(() => {
       // Read because the title and the button start over with the path.
       this.nav.path();
@@ -74,8 +89,6 @@ export class RoomAdminsPage {
           : null,
       );
     });
-    // A screen reader doesn't always read out a status that is new together with its text.
-    afterNextRender(() => this.made.set(this.store.takeMade()));
   }
 
   private openChooser(): void {

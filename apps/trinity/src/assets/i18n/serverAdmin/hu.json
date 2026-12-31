@@ -360,7 +360,7 @@
       },
       "elsewhere": {
         "title": "A kiszolgálód nem tud adminisztrátort választani ehhez a szobához",
-        "message": "Az adminisztrátorai más kiszolgálókon vannak. Kérd meg egyiküket, például őt: {name}."
+        "message": "Az adminisztrátorai más kiszolgálókon vannak. Kérd meg rá egyiküket, például őt: {name}."
       }
     },
     "details": "Szoba részletei",
