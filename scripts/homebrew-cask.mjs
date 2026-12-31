@@ -12,17 +12,18 @@ const LIVECHECK = {
 };
 // The two lines are separate apps (Trinity and Trinity Next), so the casks install side
 // by side and each zaps only its own data folder, caches, logs, preferences and saved state.
+// `dataName` is the shell's internal name, which its data and logs folders follow.
 const CASKS = {
   trinity: {
-    name: 'Trinity',
-    app: 'Trinity',
+    name: 'Trinity Chat',
+    dataName: 'Trinity',
     bundleId: 'dev.trinityproject.trinity',
     version: STABLE,
     livecheck: LIVECHECK.stable,
   },
   'trinity@next': {
-    name: 'Trinity Next',
-    app: 'Trinity Next',
+    name: 'Trinity Chat Next',
+    dataName: 'Trinity Next',
     bundleId: 'dev.trinityproject.trinity.next',
     version: NEXT,
     livecheck: LIVECHECK.next,
@@ -58,12 +59,12 @@ ${spec.livecheck}  end
   depends_on arch: :arm64
   depends_on macos: :ventura
 
-  app "${spec.app}.app"
+  app "${spec.name}.app"
 
   zap trash: [
-    "~/Library/Application Support/${spec.app}",
+    "~/Library/Application Support/${spec.dataName}",
     "~/Library/Caches/${spec.bundleId}",
-    "~/Library/Logs/${spec.app}",
+    "~/Library/Logs/${spec.dataName}",
     "~/Library/Preferences/${spec.bundleId}.plist",
     "~/Library/Saved Application State/${spec.bundleId}.savedState",
   ]

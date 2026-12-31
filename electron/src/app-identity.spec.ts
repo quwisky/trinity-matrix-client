@@ -74,11 +74,11 @@ describe('app identity', () => {
     expect(identity.appChannel()).toBe(releaseChannel(manifest.version));
   });
 
-  it('gives an unpackaged run its channel name, so its data folder matches a packaged build', async () => {
+  it('gives an unpackaged run the internal name a packaged build of its channel has', async () => {
     const identity = await load('44.6.0', false);
     identity.alignDevelopmentName();
     expect(electronApp.setName).toHaveBeenCalledExactlyOnceWith(
-      identity.appIdentity().productName,
+      identity.appIdentity().internalName,
     );
   });
 
@@ -89,7 +89,7 @@ describe('app identity', () => {
     identity.alignDevelopmentName();
     expect(electronApp.setPath).toHaveBeenCalledExactlyOnceWith(
       'userData',
-      join('/home/dev/.config/appData', identity.appIdentity().productName),
+      join('/home/dev/.config/appData', identity.appIdentity().internalName),
     );
   });
 
@@ -101,7 +101,7 @@ describe('app identity', () => {
     identity.alignDevelopmentName();
     expect(electronApp.setPath).not.toHaveBeenCalled();
     expect(electronApp.setName).toHaveBeenCalledExactlyOnceWith(
-      identity.appIdentity().productName,
+      identity.appIdentity().internalName,
     );
   });
 
@@ -115,7 +115,7 @@ describe('app identity', () => {
     );
     expect(electronApp.setPath).toHaveBeenCalledExactlyOnceWith(
       'userData',
-      join('/home/dev/.config/appData', identity.appIdentity().productName),
+      join('/home/dev/.config/appData', identity.appIdentity().internalName),
     );
   });
 

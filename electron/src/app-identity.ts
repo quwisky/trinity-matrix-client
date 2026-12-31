@@ -36,7 +36,7 @@ export function appChannel(): ReleaseChannel {
   return channel;
 }
 
-/** App ID, product name, URL scheme and device name of this process's channel. */
+/** App ID, names and URL scheme of this process's channel. */
 export function appIdentity(): ChannelIdentity {
   return CHANNEL_IDENTITY[appChannel()];
 }
@@ -48,7 +48,7 @@ export function releaseChannelArgument(): string {
 
 /**
  * Resolve this run's channel, so an unknown version shape stops startup, and give an
- * unpackaged run its channel's app name and user-data folder. Data, single-instance lock
+ * unpackaged run its channel's internal name and user-data folder. Data, single-instance lock
  * and cached OIDC client then sit where a packaged build of that channel keeps them, not
  * in the folder Electron picked before main.js ran (productName for `electron .`, Electron's
  * own name for `electron dist/main.js`; renaming the app alone does not move it). A
@@ -57,13 +57,13 @@ export function releaseChannelArgument(): string {
  * single-instance lock.
  */
 export function alignDevelopmentName(): void {
-  const { productName } = appIdentity();
+  const { internalName } = appIdentity();
   if (app.isPackaged) return;
-  app.setName(productName);
+  app.setName(internalName);
   // Chromium takes the profile only from `--user-data-dir=<path>`; a bare switch has an
   // empty value and leaves the default folder in place, so it is moved like no switch.
   if (app.commandLine.getSwitchValue('user-data-dir') === '') {
-    app.setPath('userData', path.join(app.getPath('appData'), productName));
+    app.setPath('userData', path.join(app.getPath('appData'), internalName));
   }
 }
 

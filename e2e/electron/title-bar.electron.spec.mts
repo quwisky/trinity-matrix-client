@@ -50,9 +50,14 @@ test.describe('frameless title row', () => {
         BrowserWindow.getAllWindows()[0].isMenuBarVisible(),
       ),
     ).toBe(false);
-    // The app's own name: "Trinity Next" for a -next shell, "Trinity" for stable.
-    const appName = await app.evaluate(({ app: electronApp }) =>
-      electronApp.getName(),
+    // The name people see: "Trinity Chat Next" for a -next shell, "Trinity Chat" for stable.
+    const appName = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            trinityDesktop: { appIdentity: { displayName: string } };
+          }
+        ).trinityDesktop.appIdentity.displayName,
     );
     await expect(page.getByTestId('title-bar-title')).toHaveText(appName);
     const region = await page

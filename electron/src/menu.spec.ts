@@ -6,13 +6,14 @@ const mocks = vi.hoisted(() => ({
   setApplicationMenu: vi.fn(),
   openExternal: vi.fn(),
   checkForUpdatesFromMenu: vi.fn(() => Promise.resolve()),
-  productName: { current: 'Trinity' },
+  locale: { current: 'en-US' },
+  productName: { current: 'Trinity Chat' },
   updateReady: { current: false },
   restartToUpdate: vi.fn(),
   setChecksSpelling: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  app: { getLocale: () => 'en-US' },
+  app: { getLocale: () => mocks.locale.current },
   Menu: {
     buildFromTemplate: mocks.buildFromTemplate,
     setApplicationMenu: mocks.setApplicationMenu,
@@ -79,7 +80,8 @@ describe('application menu', () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => {
     setPlatform(realPlatform);
-    mocks.productName.current = 'Trinity';
+    mocks.locale.current = 'en-US';
+    mocks.productName.current = 'Trinity Chat';
     mocks.updateReady.current = false;
   });
 
@@ -169,6 +171,46 @@ describe('application menu', () => {
     ]);
   });
 
+  it.each([
+    [
+      'en-US',
+      'Trinity Chat',
+      ['About Trinity Chat', 'Hide Trinity Chat', 'Quit Trinity Chat'],
+    ],
+    [
+      'hu-HU',
+      'Trinity Chat Next',
+      [
+        'A Trinity Chat Next névjegye',
+        'A Trinity Chat Next elrejtése',
+        'Kilépés a Trinity Chat Nextből',
+      ],
+    ],
+  ])(
+    "keeps the stock macOS app menu but names the app that is shown, in '%s'",
+    (locale, productName, [about, hide, quit]) => {
+      setPlatform('darwin');
+      mocks.locale.current = locale;
+      mocks.productName.current = productName;
+      // Electron's default appMenu; its roles bring their shortcuts while none is given here.
+      expect(template()[0]).toEqual({
+        role: 'appMenu',
+        label: productName,
+        submenu: [
+          { role: 'about', label: about },
+          { type: 'separator' },
+          { role: 'services' },
+          { type: 'separator' },
+          { role: 'hide', label: hide },
+          { role: 'hideOthers' },
+          { role: 'unhide' },
+          { type: 'separator' },
+          { role: 'quit', label: quit },
+        ],
+      });
+    },
+  );
+
   it('leaves the Window menu out on Windows and Linux, where the title bar has those controls', () => {
     for (const platform of ['win32', 'linux'] as const) {
       setPlatform(platform);
@@ -194,8 +236,8 @@ describe('application menu', () => {
   });
 
   it.each([
-    ['Trinity', 'Lock Trinity'],
-    ['Trinity Next', 'Lock Trinity Next'],
+    ['Trinity Chat', 'Lock Trinity Chat'],
+    ['Trinity Chat Next', 'Lock Trinity Chat Next'],
   ])(
     'puts the lock item first in File in %s, with its shortcut shown but not registered',
     (productName, label) => {

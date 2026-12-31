@@ -14,15 +14,15 @@ describe('Homebrew cask', () => {
     ['trinity@next', '0.2.0-next.3', CHANNEL_IDENTITY.next],
   ])(
     'installs and zaps the %s app the shell packages',
-    (cask, version, { productName, appId }) => {
+    (cask, version, { productName, internalName, appId }) => {
       const rendered = renderCask({ cask, version, sha256: SHA });
       expect(rendered).toContain(`  name "${productName}"\n`);
       expect(rendered).toContain(`  app "${productName}.app"\n`);
       expect(rendered).toContain(
-        `"~/Library/Application Support/${productName}",`,
+        `"~/Library/Application Support/${internalName}",`,
       );
       expect(rendered).toContain(`"~/Library/Caches/${appId}",`);
-      expect(rendered).toContain(`"~/Library/Logs/${productName}",`);
+      expect(rendered).toContain(`"~/Library/Logs/${internalName}",`);
       expect(rendered).toContain(`"~/Library/Preferences/${appId}.plist",`);
       expect(rendered).toContain(
         `"~/Library/Saved Application State/${appId}.savedState",`,
@@ -37,7 +37,7 @@ describe('Homebrew cask', () => {
   sha256 "${SHA}"
 
   url "https://github.com/quwisky/trinity-matrix-client/releases/download/v#{version}/Trinity-#{version}-arm64-mac.zip"
-  name "Trinity"
+  name "Trinity Chat"
   desc "End-to-end encrypted Matrix client"
   homepage "https://github.com/quwisky/trinity-matrix-client"
 
@@ -49,7 +49,7 @@ describe('Homebrew cask', () => {
   depends_on arch: :arm64
   depends_on macos: :ventura
 
-  app "Trinity.app"
+  app "Trinity Chat.app"
 
   zap trash: [
     "~/Library/Application Support/Trinity",
@@ -73,8 +73,8 @@ end
     expect(cask).toContain(
       '  url "https://github.com/quwisky/trinity-matrix-client/releases/download/v#{version}/Trinity-#{version}-arm64-mac.zip"\n',
     );
-    expect(cask).toContain('  name "Trinity Next"\n');
-    expect(cask).toContain('  app "Trinity Next.app"\n');
+    expect(cask).toContain('  name "Trinity Chat Next"\n');
+    expect(cask).toContain('  app "Trinity Chat Next.app"\n');
     expect(cask).not.toContain('conflicts_with');
     // Zap removes only Trinity Next's own data, never stable Trinity's.
     expect(cask).toContain(

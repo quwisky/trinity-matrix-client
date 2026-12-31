@@ -1,4 +1,7 @@
 {
+  "menu.about": "A {app} névjegye",
+  "menu.hide": "A {app} elrejtése",
+  "menu.quit": "Kilépés a {app}ből",
   "menu.file": "Fájl",
   "menu.lock": "{app} zárolása",
   "menu.edit": "Szerkesztés",

@@ -173,7 +173,7 @@ function showOsNotification(
  * after startup to confirm notifications display (and see "UNErrorDomain error 1" when the
  * build lacks a stable code signature). Never fires otherwise. Launch the app's binary with
  * the env set to see the console output, e.g.
- * `TRINITY_NOTIFY_TEST=1 "/Applications/Trinity.app/Contents/MacOS/Trinity"`.
+ * `TRINITY_NOTIFY_TEST=1 "/Applications/Trinity Chat.app/Contents/MacOS/Trinity Chat"`.
  */
 export function maybeSendStartupTestNotification(): void {
   if (!process.env['TRINITY_NOTIFY_TEST']) {

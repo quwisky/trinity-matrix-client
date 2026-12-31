@@ -89,9 +89,10 @@ vi.mock('./app-identity', () => ({
   alignDevelopmentNameOrExit,
   appIdentity: vi.fn(() => ({
     appId: 'dev.trinityproject.trinity.next',
-    productName: 'Trinity Next',
+    internalName: 'Trinity Next',
+    productName: 'Trinity Chat Next',
     deepLinkScheme: 'dev.trinityproject.trinity.next',
-    displayName: 'Trinity Next',
+    displayName: 'Trinity Chat Next',
   })),
 }));
 

@@ -36,20 +36,25 @@ describe('writeAppImageMenuEntry', () => {
     expect(lines()).toEqual(
       expect.arrayContaining([
         '[Desktop Entry]',
-        'Name=Trinity',
+        'Name=Trinity Chat',
         'Exec="/home/me/Trinity-0.9.0.AppImage" %U',
         'TryExec=/home/me/Trinity-0.9.0.AppImage',
         `Icon=${mount}/resources/build/notificationIcon.png`,
+        'StartupWMClass=Trinity',
         'NoDisplay=true',
         'MimeType=x-scheme-handler/dev.trinityproject.trinity;',
       ]),
     );
   });
 
-  it("writes Trinity Next's entry beside it", () => {
+  it("writes the prerelease's entry beside it", () => {
     write('next');
-    expect(lines('trinity-next.desktop')).toContain(
-      'MimeType=x-scheme-handler/dev.trinityproject.trinity.next;',
+    expect(lines('trinity-next.desktop')).toEqual(
+      expect.arrayContaining([
+        'Name=Trinity Chat Next',
+        'StartupWMClass=Trinity Next',
+        'MimeType=x-scheme-handler/dev.trinityproject.trinity.next;',
+      ]),
     );
   });
 

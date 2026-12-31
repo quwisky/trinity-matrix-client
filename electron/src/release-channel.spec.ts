@@ -35,21 +35,23 @@ describe('releaseChannel', () => {
 });
 
 describe('CHANNEL_IDENTITY', () => {
-  it('keeps stable Trinity exactly as released', () => {
+  it('shows stable as Trinity Chat and keeps its app ID, internal name and scheme', () => {
     expect(CHANNEL_IDENTITY.stable).toEqual({
       appId: 'dev.trinityproject.trinity',
-      productName: 'Trinity',
+      internalName: 'Trinity',
+      productName: 'Trinity Chat',
       deepLinkScheme: 'dev.trinityproject.trinity',
-      displayName: 'Trinity',
+      displayName: 'Trinity Chat',
     });
   });
 
-  it('gives Trinity Next its own app ID, name and scheme', () => {
+  it('gives the prerelease its own app ID, names and scheme', () => {
     expect(CHANNEL_IDENTITY.next).toEqual({
       appId: 'dev.trinityproject.trinity.next',
-      productName: 'Trinity Next',
+      internalName: 'Trinity Next',
+      productName: 'Trinity Chat Next',
       deepLinkScheme: 'dev.trinityproject.trinity.next',
-      displayName: 'Trinity Next',
+      displayName: 'Trinity Chat Next',
     });
   });
 

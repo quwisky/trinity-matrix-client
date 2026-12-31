@@ -175,7 +175,7 @@ describe('checkForUpdates', () => {
     expect(mocks.notifications).toHaveLength(1);
     expect(mocks.notifications[0].shown).toBe(true);
     expect(mocks.notifications[0].options.title).toBe(
-      'Trinity 0.2.1 is available',
+      'Trinity Chat 0.2.1 is available',
     );
     mocks.notifications[0].handlers.click();
     expect(mocks.openExternal).toHaveBeenCalledWith(
@@ -189,8 +189,8 @@ describe('checkForUpdates', () => {
     respond([release('v0.2.2'), release('v0.2.1')]);
     await checkForUpdates({ manual: false });
     expect(mocks.notifications.map((n) => n.options.title)).toEqual([
-      'Trinity 0.2.1 is available',
-      'Trinity 0.2.2 is available',
+      'Trinity Chat 0.2.1 is available',
+      'Trinity Chat 0.2.2 is available',
     ]);
   });
 
@@ -203,7 +203,7 @@ describe('checkForUpdates', () => {
     respond([]);
     await checkForUpdates({ manual: true });
     const latest = expect.objectContaining({
-      message: 'Trinity 0.2.0 is the latest version.',
+      message: 'Trinity Chat 0.2.0 is the latest version.',
     });
     expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(
       ...(visible ? [win, latest] : [latest]),
@@ -235,7 +235,7 @@ describe('checkForUpdates', () => {
 
     expect(mocks.showMessageBox).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: 'Trinity 0.2.1 is available',
+        message: 'Trinity Chat 0.2.1 is available',
         buttons: ['Open Download Page', 'Later'],
       }),
     );
@@ -256,7 +256,7 @@ describe('checkForUpdates', () => {
     await checkForUpdates({ manual: true });
     expect(mocks.showMessageBox).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: 'Trinity 0.2.0 is the latest version.',
+        message: 'Trinity Chat 0.2.0 is the latest version.',
       }),
     );
   });
@@ -267,14 +267,14 @@ describe('checkForUpdates', () => {
     respond([release('v0.3.0-next.2')]);
     await checkForUpdates({ manual: false });
     expect(mocks.notifications.map((n) => n.options.title)).toEqual([
-      'Trinity Next 0.3.0-next.2 is available',
+      'Trinity Chat Next 0.3.0-next.2 is available',
     ]);
 
     respond([release('v0.3.0-next.1')]);
     await checkForUpdates({ manual: true });
     expect(mocks.showMessageBox).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: 'Trinity Next 0.3.0-next.1 is the latest version.',
+        message: 'Trinity Chat Next 0.3.0-next.1 is the latest version.',
       }),
     );
   });

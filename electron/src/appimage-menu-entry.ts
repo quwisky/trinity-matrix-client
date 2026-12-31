@@ -33,7 +33,7 @@ export function writeAppImageMenuEntry(
   const { env, execPath } = host;
   const image = env['APPIMAGE'] ?? '';
   if (!runsFromAppImage(env, execPath) || /[\n\r]/.test(image)) return;
-  const name = `${identity.productName.toLowerCase().replaceAll(' ', '-')}.desktop`;
+  const name = `${identity.internalName.toLowerCase().replaceAll(' ', '-')}.desktop`;
   const dataHome =
     env['XDG_DATA_HOME'] || path.join(env['HOME'] ?? '', '.local', 'share');
   // In the mounted image, so it lasts as long as the window that shows it.
@@ -67,7 +67,7 @@ export function writeAppImageMenuEntry(
         // An entry whose image was deleted is ignored.
         `TryExec=${escapeValue(image)}`,
         `Icon=${escapeValue(icon)}`,
-        `StartupWMClass=${identity.productName}`,
+        `StartupWMClass=${identity.internalName}`,
         'NoDisplay=true',
         `MimeType=x-scheme-handler/${identity.deepLinkScheme};`,
         OWN_ENTRY,
