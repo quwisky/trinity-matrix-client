@@ -3,13 +3,19 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
-import { TrnSurfaceService } from '@trinity/components/overlay';
+import {
+  TrnAlertService,
+  TrnSurfaceService,
+  TrnToastService,
+} from '@trinity/components/overlay';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { AdminSignInService } from '@trinity/data-access/auth';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
+  ChangeNotConfirmedError,
   ServerAdminAccessService,
+  ServerAdminOfferService,
   ServerAdminReportsService,
   ServerAdminRoomsService,
   ServerAdminSessionsService,
@@ -108,9 +114,11 @@ async function openArea(
     answers.update((held) => ({ ...held, [accountId]: 'sign-in-needed' }));
   });
   const endedByServer = signal<ReadonlySet<string>>(new Set());
+  const loadOffer = vi.fn((_accountId: string) => of(undefined));
   const loadAll = vi.fn(() => of(undefined));
   const refresh = vi.fn(() => of(undefined));
   const openSurface = vi.fn(() => EMPTY);
+  const setLocked = vi.fn((): Observable<void> => of(undefined));
   const messageReports = vi.fn(() =>
     of({ items: [report(13), report(12)], next: null }),
   );
@@ -173,6 +181,14 @@ async function openArea(
         endedByServer,
         end,
       }),
+      MockProvider(ServerAdminOfferService, {
+        offerOf: () => ({
+          accounts: 'available',
+          passwords: true,
+          by: 'homeserver',
+        }),
+        load: loadOffer,
+      }),
       MockProvider(AdminSignInService),
       MockProvider(ServerAdminAccessService, {
         access: computed<ReadonlyMap<string, ServerAdminAccess>>(
@@ -192,6 +208,7 @@ async function openArea(
           of({ userId, displayName: null } as AdminUser),
         devices: () => of([]),
         joinedRooms: () => of([COINS, LOUNGE]),
+        setLocked,
       }),
       MockProvider(ServerAdminRoomsService, {
         rooms: () => of({ items: [], next: null }),
@@ -222,8 +239,10 @@ async function openArea(
     endedByServer,
     serverAdmin,
     loadAll,
+    loadOffer,
     refresh,
     openSurface,
+    setLocked,
     messageReports,
     users,
     members,
@@ -280,6 +299,73 @@ describe('ServerAdminPage', () => {
     await area.settle();
 
     expect(area.loadAll).toHaveBeenCalledTimes(2);
+  });
+
+  describe('what the account can manage', () => {
+    it('is asked for once it is known to be an admin', async () => {
+      const area = await openArea({ answers: {} });
+      expect(area.loadOffer).not.toHaveBeenCalled();
+
+      area.answers.set({ [ALICE]: 'admin' });
+      await area.settle();
+
+      expect(area.loadOffer).toHaveBeenCalledExactlyOnceWith(ALICE);
+    });
+
+    it('is asked for again with another admin access', async () => {
+      const area = await openArea();
+      area.loadOffer.mockClear();
+
+      area.sessions.set(new Set([ALICE]));
+      await area.settle();
+
+      expect(area.loadOffer).toHaveBeenCalledExactlyOnceWith(ALICE);
+    });
+
+    it('is asked for as the account that was changed to', async () => {
+      const area = await openArea({
+        accountIds: [ALICE, BOB],
+        answers: { [ALICE]: 'admin', [BOB]: 'admin' },
+      });
+      expect(area.loadOffer).toHaveBeenCalledExactlyOnceWith(ALICE);
+
+      await area.router.navigateByUrl(
+        `/admin?account=${encodeURIComponent(BOB)}`,
+      );
+      await area.settle();
+
+      expect(area.loadOffer).toHaveBeenLastCalledWith(BOB);
+    });
+  });
+
+  it('tells only in a toast how a change ended once the admin access is over', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const area = await openArea({
+      sessions: [ALICE],
+      path: `/admin/users/${encodeRoomSegment('@sam:one.example')}`,
+      userPage: UserPage,
+    });
+    const showToast = vi.spyOn(TestBed.inject(TrnToastService), 'show');
+    vi.spyOn(TestBed.inject(TrnAlertService), 'confirm$').mockReturnValue(
+      of(true),
+    );
+    const answer$ = new Subject<void>();
+    area.setLocked.mockReturnValue(answer$);
+    screen.getByRole('switch', { name: 'Locked' }).click();
+    await area.settle();
+
+    area.end(ALICE);
+    await area.settle();
+    answer$.error(new ChangeNotConfirmedError());
+    await area.settle();
+
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(
+      "About @sam:one.example: It isn't certain whether the lock was changed, because your server didn't answer clearly.",
+      { variant: 'danger', duration: 0 },
+    );
+    expect(screen.getByTestId('server-admin-sign-in')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByTestId('server-admin-user-error')).toBeNull();
   });
 
   describe('when an admin sign-in is needed', () => {

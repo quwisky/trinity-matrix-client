@@ -28,6 +28,7 @@ import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   ServerAdminAccessService,
+  ServerAdminOfferService,
   ServerAdminSessionsService,
 } from '@trinity/data-access/server-admin';
 import { initialOf } from '@trinity/util/matrix';
@@ -84,6 +85,7 @@ export class ServerAdminPage {
   private readonly matrix = inject(MatrixClientService);
   private readonly access = inject(ServerAdminAccessService);
   private readonly sessions = inject(ServerAdminSessionsService);
+  private readonly offers = inject(ServerAdminOfferService);
   private readonly identities = inject(AccountIdentitiesService);
   private readonly surfaces = inject(WorkspaceApplicationSurfaceService);
   private readonly dialogs = inject(TrnSurfaceService);
@@ -167,6 +169,18 @@ export class ServerAdminPage {
       untracked(() =>
         this.access
           .loadAll()
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe(),
+      );
+    });
+    effect(() => {
+      const accountId = this.nav.accountId();
+      if (accountId === null || !this.isAdmin()) return;
+      // Read here because another admin access has to ask anew.
+      this.sessions.sessionOf(accountId);
+      untracked(() =>
+        this.offers
+          .load(accountId)
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe(),
       );

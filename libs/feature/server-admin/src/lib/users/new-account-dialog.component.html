@@ -7,7 +7,9 @@
 >
   <trn-dialog-shell
     [title]="t('newAccount.title')"
-    [description]="t('newAccount.message')"
+    [description]="
+      hasPasswords() ? t('newAccount.message') : t('user.signsInElsewhere')
+    "
     [cancelText]="t('newAccount.cancel')"
     size="sm"
     closeTestId="server-admin-new-account-close"
@@ -70,36 +72,38 @@
           data-testid="server-admin-new-display-name"
         />
       </trn-field>
-      @let passwordError = shownError(accountForm.password);
-      <trn-field [invalid]="!!passwordError">
-        <trn-field-label
-          controlId="server-admin-new-account-password"
-          [invalid]="!!passwordError"
-          >{{ t('newAccount.password') }}</trn-field-label
-        >
-        <trn-password-input>
-          <input
-            trnInput
-            id="server-admin-new-account-password"
-            autocomplete="new-password"
-            [formField]="accountForm.password"
-            [aria-describedby]="
-              passwordError ? 'server-admin-new-account-password-error' : null
-            "
-            data-testid="server-admin-new-account-password"
-          />
-        </trn-password-input>
-        @if (passwordError) {
-          <p
-            id="server-admin-new-account-password-error"
-            class="m-0 text-sm text-danger"
-            role="alert"
-            data-testid="server-admin-new-account-password-error"
+      @if (hasPasswords()) {
+        @let passwordError = shownError(accountForm.password);
+        <trn-field [invalid]="!!passwordError">
+          <trn-field-label
+            controlId="server-admin-new-account-password"
+            [invalid]="!!passwordError"
+            >{{ t('newAccount.password') }}</trn-field-label
           >
-            {{ passwordError.message }}
-          </p>
-        }
-      </trn-field>
+          <trn-password-input>
+            <input
+              trnInput
+              id="server-admin-new-account-password"
+              autocomplete="new-password"
+              [formField]="accountForm.password"
+              [aria-describedby]="
+                passwordError ? 'server-admin-new-account-password-error' : null
+              "
+              data-testid="server-admin-new-account-password"
+            />
+          </trn-password-input>
+          @if (passwordError) {
+            <p
+              id="server-admin-new-account-password-error"
+              class="m-0 text-sm text-danger"
+              role="alert"
+              data-testid="server-admin-new-account-password-error"
+            >
+              {{ passwordError.message }}
+            </p>
+          }
+        </trn-field>
+      }
       @if (action.error(); as message) {
         <p
           class="m-0 text-sm text-danger"

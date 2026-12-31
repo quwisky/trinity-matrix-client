@@ -1,4 +1,7 @@
-import type { AdminUser } from '@trinity/data-access/server-admin';
+import type {
+  AdminUser,
+  ServerAdminOffer,
+} from '@trinity/data-access/server-admin';
 import type { MatrixRequestFailureTranslate } from '@trinity/util/matrix';
 
 /** What a dialog asks before an action on someone's account. */
@@ -23,20 +26,33 @@ type QuestionName =
 
 /**
  * Words a question, with a warning for the account of another admin or of a bridge. It gives the
- * user ID too, because people choose their names and may choose someone else's.
+ * user ID too, because people choose their names and may choose someone else's. `offer` is needed
+ * for locking and reactivating, which depend on who keeps the accounts.
  */
 export function accountQuestion(
   text: MatrixRequestFailureTranslate,
   question: QuestionName,
   user: AdminUser,
-  params: Readonly<Record<string, string>> = {},
+  {
+    offer,
+    ...params
+  }: { readonly device?: string; readonly offer?: ServerAdminOffer } = {},
 ): AccountQuestion {
   const words = {
     ...params,
     name: user.displayName ?? user.userId,
     userId: user.userId,
   };
-  const paragraphs = [text(`serverAdmin.question.${question}.message`, words)];
+  const paragraphs =
+    question === 'reactivate' && offer?.passwords === false
+      ? [
+          text('serverAdmin.user.signsInElsewhere'),
+          text('serverAdmin.warning.notBackInRooms'),
+        ]
+      : [text(`serverAdmin.question.${question}.message`, words)];
+  if (question === 'lock' && offer?.by === 'sign-in-service') {
+    paragraphs.push(text('serverAdmin.warning.lockDelay'));
+  }
   // The dialogs to deactivate and to remove content ask for the ID themselves.
   const asksForId = question === 'deactivate' || question === 'removeContent';
   if (user.displayName !== null && !asksForId) {

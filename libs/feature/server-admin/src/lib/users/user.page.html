@@ -73,7 +73,7 @@
             [files]="removal.files()"
           />
 
-          @let canLock = accounts() === 'available';
+          @let canLock = management() === 'available';
           @if (canAct && (canLock || shown.user.suspended !== null)) {
             <div trnInsetGroup>
               @if (shown.user.suspended !== null) {
@@ -142,10 +142,12 @@
 
           @if (otherUser()) {
             <trn-server-admin-user-account
-              [accounts]="accounts()"
+              [management]="management()"
+              [hasPasswords]="offer()?.passwords ?? true"
               [isDeactivated]="shown.user.deactivated"
               [busy]="action.busy()"
               [isRemoving]="removal.isRunning()"
+              (tryAgain)="tryAgain()"
               (resetPassword)="resetPassword()"
               (reactivate)="reactivate()"
               (removeContent)="removeContent()"

@@ -78,6 +78,7 @@ async function openCodes(
     readonly mode?: SignUpMode | null;
     readonly listed?: readonly SignUpCode[];
     readonly accounts?: ServerAdminOffer['accounts'];
+    readonly by?: ServerAdminOffer['by'];
   } = {},
 ) {
   const lists: Subject<readonly SignUpCode[]>[] = [];
@@ -108,6 +109,7 @@ async function openCodes(
     ]),
   );
   const accounts = signal(options.accounts ?? 'available');
+  const retry = vi.fn(() => new Subject<void>());
   const path = signal('codes');
   const headingAction = signal<HeadingAction | null>(null);
   const openItem = vi.fn();
@@ -126,8 +128,9 @@ async function openCodes(
         offerOf: () => ({
           accounts: accounts(),
           passwords: true,
-          by: 'homeserver',
+          by: options.by ?? 'homeserver',
         }),
+        retry,
       }),
       MockProvider(ServerAdminSignUpCodesService, {
         codes,
@@ -181,6 +184,7 @@ async function openCodes(
     accountId,
     access,
     accounts,
+    retry,
     path,
     headingAction,
     openItem,
@@ -200,6 +204,7 @@ async function openCodes(
       await askToDelete(name);
       await press('alert-confirm');
     },
+    element: view.fixture.nativeElement as HTMLElement,
     destroy: () => view.fixture.destroy(),
   };
 }
@@ -929,6 +934,65 @@ describe('SignUpCodesComponent', () => {
       expect(section.codes).toHaveBeenCalledExactlyOnceWith(ALICE);
       expect(section.signUpMode).toHaveBeenCalledExactlyOnceWith(ALICE);
       expect(section.headingAction()?.testId).toBe('server-admin-codes-new');
+    });
+
+    const tryAgain = () => screen.queryByRole('button', { name: 'Try again' });
+    const pressTryAgain = async (
+      section: Awaited<ReturnType<typeof openCodes>>,
+    ) => {
+      document.body.append(section.element);
+      const answer$ = new Subject<void>();
+      section.retry.mockReturnValue(answer$);
+      const button = tryAgain()!;
+      button.focus();
+      button.click();
+      await section.settle();
+      return { answer$, button };
+    };
+
+    it('asks again on Try again, once, and keeps focus while it waits', async () => {
+      const section = await openCodes({ accounts: 'unreachable' });
+      const { answer$, button } = await pressTryAgain(section);
+      button.click();
+
+      expect(section.retry).toHaveBeenCalledExactlyOnceWith(ALICE);
+      expect(button).toHaveFocus();
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      const region = unmanagedNote()!.closest('[role="status"]');
+      expect(region).toHaveTextContent('Working…');
+
+      answer$.next();
+      answer$.complete();
+      await section.settle();
+
+      expect(region).toHaveTextContent("Trinity can't reach");
+      expect(button).toHaveFocus();
+      expect(button).not.toHaveAttribute('aria-disabled');
+    });
+
+    it('shows the codes once that helped, with focus on the section', async () => {
+      const section = await openCodes({ accounts: 'unreachable' });
+      const { answer$ } = await pressTryAgain(section);
+
+      section.accounts.set('available');
+      answer$.next();
+      answer$.complete();
+      await section.settle();
+
+      expect(unmanagedNote()).toBeNull();
+      expect(section.codes).toHaveBeenCalledExactlyOnceWith(ALICE);
+      expect(section.headingAction()?.testId).toBe('server-admin-codes-new');
+      expect(screen.getByTestId('server-admin-codes')).toHaveFocus();
+    });
+
+    it('says so too, with nothing to try, while a sign-in service has the codes', async () => {
+      const section = await openCodes({ by: 'sign-in-service' });
+
+      expect(unmanagedNote()).toBeVisible();
+      expect(tryAgain()).toBeNull();
+      expect(section.headingAction()).toBeNull();
+      expect(section.codes).not.toHaveBeenCalled();
+      expect(section.signUpMode).not.toHaveBeenCalled();
     });
   });
 

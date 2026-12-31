@@ -46,6 +46,15 @@ import { passwordRefusal } from './password-refusal';
 /** What the server said against a username. */
 type NameRefusal = Extract<NewAccountAnswer['kind'], 'taken' | 'refused'>;
 
+/** Any answer that names the new user. */
+type Created = Extract<NewAccountAnswer, { readonly userId: string }>;
+
+const PASSWORD_PROBLEMS = {
+  refused: 'weakPassword',
+  failed: 'noPasswordYet',
+  uncertain: 'passwordUncertain',
+} as const;
+
 const EMPTY = { username: '', displayName: '', password: '' };
 
 /** Creates an account while it is open, and closes with the new user's ID. */
@@ -102,6 +111,7 @@ export class NewAccountDialogComponent {
           };
     });
     required(path.password, {
+      when: () => this.hasPasswords(),
       message: () => this.translate()('serverAdmin.newAccount.noPassword'),
     });
   });
@@ -113,6 +123,8 @@ export class NewAccountDialogComponent {
   );
 
   readonly accountId = input.required<string>();
+  /** Without them the account gets none. */
+  readonly hasPasswords = input(true);
   /** Called once the server created the account or may have, even if the dialog is closed by then. */
   readonly mayHaveCreated = input.required<() => void>();
 
@@ -136,11 +148,12 @@ export class NewAccountDialogComponent {
   private create(): void {
     const text = this.translate();
     const accountId = this.accountId();
+    const hasPasswords = this.hasPasswords();
     const { username, displayName, password } = this.model();
     const account: NewAccount = {
       username: username.trim(),
       displayName: displayName.trim(),
-      password,
+      password: hasPasswords ? password : null,
     };
     this.action.run({
       operation: 'create an account',
@@ -151,7 +164,7 @@ export class NewAccountDialogComponent {
           tap({
             next: (answer) => {
               if ('userId' in answer) {
-                this.announceCreated(answer.userId);
+                this.announceCreated(answer);
                 this.mayHaveCreated()();
               }
             },
@@ -180,17 +193,28 @@ export class NewAccountDialogComponent {
   }
 
   /** Once the dialog is gone another may be open for someone else, so the toast then says who. */
-  private announceCreated(userId: string): void {
+  private announceCreated(answer: Created): void {
     const text = this.translate();
-    const created = text('serverAdmin.newAccount.created');
-    if (this.destroyRef.destroyed) {
-      this.toast.show(
-        text('serverAdmin.failureAbout', { subject: userId, failure: created }),
-        { variant: 'success', duration: 0 },
-      );
-    } else {
-      this.toast.show(created, { variant: 'success' });
-    }
+    const isDone = answer.kind === 'created';
+    const created = text(`serverAdmin.newAccount.${this.createdKey(answer)}`);
+    const isLeft = this.destroyRef.destroyed;
+    this.toast.show(
+      isLeft
+        ? text('serverAdmin.failureAbout', {
+            subject: answer.userId,
+            failure: created,
+          })
+        : created,
+      {
+        variant: isDone ? 'success' : 'warning',
+        ...(isDone && !isLeft ? {} : { duration: 0 }),
+      },
+    );
+  }
+
+  private createdKey(answer: Created): string {
+    if (answer.kind !== 'created') return PASSWORD_PROBLEMS[answer.password];
+    return this.hasPasswords() ? 'created' : 'createdNoPassword';
   }
 
   private refuseName(username: string, refusal: NameRefusal): void {

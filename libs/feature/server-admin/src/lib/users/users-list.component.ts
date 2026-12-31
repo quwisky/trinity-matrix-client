@@ -77,11 +77,16 @@ export class UsersListComponent {
 
   private openNewAccount(): void {
     const accountId = this.nav.accountId();
-    if (accountId === null) return;
+    const offer = this.offer();
+    if (accountId === null || offer === null) return;
     askInDialog$<string>(
       this.surfaces,
       NewAccountDialogComponent,
-      { accountId, mayHaveCreated: () => this.store.reload(accountId) },
+      {
+        accountId,
+        hasPasswords: offer.passwords,
+        mayHaveCreated: () => this.store.reload(accountId),
+      },
       this.left$,
     )
       .pipe(takeUntilDestroyed(this.destroyRef))
