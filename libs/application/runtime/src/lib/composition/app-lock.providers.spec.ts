@@ -218,9 +218,11 @@ describe('the system prompt reason', () => {
     });
     const reason = TestBed.inject(APP_LOCK_PROMPT_REASON);
 
-    expect(reason('unlock', 'Trinity Next')).toBe('Unlock Trinity Next');
-    expect(reason('enable', 'Trinity')).toBe('Turn on app lock');
-    expect(reason('change', 'Trinity')).toBe('Change app lock settings');
+    expect(reason('unlock', 'Trinity Chat Next')).toBe(
+      'Unlock Trinity Chat Next',
+    );
+    expect(reason('enable', 'Trinity Chat')).toBe('Turn on app lock');
+    expect(reason('change', 'Trinity Chat')).toBe('Change app lock settings');
   });
 });
 

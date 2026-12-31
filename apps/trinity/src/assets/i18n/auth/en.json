@@ -1,27 +1,27 @@
 {
   "account": {
     "reauthMismatch": "The server signed you in as {actualUserId}, not {expectedUserId}. Sign in to that account instead.",
-    "unusable": "The server returned an account Trinity can't use. Nothing was saved.",
+    "unusable": "The server returned an account Trinity Chat can't use. Nothing was saved.",
     "otherServer": "The server signed you in as {userId}, an account on a different server. Sign in through that account's own server instead.",
     "notOnServer": "{userId} is not an account on {serverName}. Your password was not sent. Go back and enter that account’s own server.",
-    "unconfirmed": "Trinity couldn't confirm that {userId} belongs to this server. Try again later, or sign in through that account's own server.",
+    "unconfirmed": "Trinity Chat couldn't confirm that {userId} belongs to this server. Try again later, or sign in through that account's own server.",
     "newDeviceCancelled": "Sign-in cancelled. {userId} stays on this device with its keys.",
     "nothingStored": "Sign-in cancelled. Nothing was stored on this device.",
     "transitionInProgress": "Another account change is already in progress. Please try again.",
     "alreadyStored": "This account is already saved on this device.",
     "homeserverMismatch": "{accountId} is already signed in through {storedBaseUrl}. Remove that account from this device first to sign in to it through a different server.",
     "activeAccountRequired": "Open an active account before adding this one.",
-    "localStateUnavailable": "Trinity could not update local account storage. Please try again.",
+    "localStateUnavailable": "Trinity Chat could not update local account storage. Please try again.",
     "reauthenticationRequired": "This account needs you to sign in again.",
     "transientNetwork": "The account could not connect. Check your connection and try again.",
     "cryptoFailure": "Encrypted account storage could not be opened. Please try again.",
     "secureStorageUnavailable": "Your system keychain is locked or unavailable. Unlock it and try again.",
     "cryptoStoreKeyLost": "This device can no longer unlock this account’s stored keys. Sign in again to set it up as a new session.",
-    "signInPageNotOpened": "Trinity couldn't open the sign-in page. Check that this device has a web browser it can use, then try again.",
+    "signInPageNotOpened": "Trinity Chat couldn't open the sign-in page. Check that this device has a web browser it can use, then try again.",
     "signInTimedOut": "The server took too long to answer. Try again. This attempt may have added a device to your account; if it did, you can sign it out in Settings › Devices."
   },
   "login": {
-    "title": "Sign in to Trinity",
+    "title": "Sign in to Trinity Chat",
     "accountDeleted": "Your account {accountId} was deleted.",
     "passwordChanged": "Your password was changed. Sign in with your new password.",
     "reconnecting": "Reconnecting your account…",
@@ -57,17 +57,17 @@
       "discoveryFailed": "We couldn't find a homeserver at that address. Check it and try again.",
       "signInFailed": "We couldn't sign you in. Try again.",
       "removalFailed": "Unable to remove this account right now.",
-      "removalStillRunning": "Removal is still running. If this page doesn’t change, restart Trinity.",
+      "removalStillRunning": "Removal is still running. If this page doesn’t change, restart Trinity Chat.",
       "accountDeleted": "This account has been deleted.",
       "incorrectCredentials": "Incorrect username or password.",
-      "noSupportedMethod": "This homeserver doesn't offer a sign-in method Trinity supports."
+      "noSupportedMethod": "This homeserver doesn't offer a sign-in method Trinity Chat supports."
     }
   },
   "erase": {
-    "header": "Erase all Trinity data",
+    "header": "Erase all Trinity Chat data",
     "signedInUnknown": "Any accounts signed in on this device will be signed out here.",
     "signedIn": "{count, plural, one {This account is signed in on this device} other {# accounts are signed in on this device}}: {userIds}. They are signed out here, but the devices may still be listed on your homeserver — remove them from another device or your account settings.",
-    "consequences": "Every Trinity account on this device is removed with its credentials, drafts, cached messages and local encryption keys. Messages whose keys exist nowhere else become permanently unreadable.\n\nTrinity removes push registrations and tries to sign out from each homeserver and identity provider. A device may remain listed remotely when that network cleanup cannot finish.\n\nSettings, web storage, local databases, service workers and offline PWA caches are deleted. Trinity reloads afterwards, so you need to be online to use it again.\n\nNothing on the server is deleted. Your account, messages and rooms are still there, and you can sign in again.",
+    "consequences": "Every Trinity Chat account on this device is removed with its credentials, drafts, cached messages and local encryption keys. Messages whose keys exist nowhere else become permanently unreadable.\n\nTrinity Chat removes push registrations and tries to sign out from each homeserver and identity provider. A device may remain listed remotely when that network cleanup cannot finish.\n\nSettings, web storage, local databases, service workers and offline PWA caches are deleted. Trinity Chat reloads afterwards, so you need to be online to use it again.\n\nNothing on the server is deleted. Your account, messages and rooms are still there, and you can sign in again.",
     "typeToConfirm": "Type {word} to confirm.",
     "inputLabel": "Type {word} to confirm",
     "confirm": "Erase everything",
@@ -75,12 +75,12 @@
     "mistyped": "Nothing was erased. Type {word} exactly to confirm.",
     "transitionInProgress": "Another account change is still in progress. Try again.",
     "uncertainCleanup": "Cleanup is still running. Closing this page does not cancel it; try again to check the same attempt.",
-    "restartNeeded": "Some cleanup could not be completed. Restart Trinity before trying again.",
+    "restartNeeded": "Some cleanup could not be completed. Restart Trinity Chat before trying again.",
     "retryRemaining": "Some cleanup could not be completed. Try again to retry only the remaining safe work."
   },
   "qr": {
     "scanHeading": "Scan this code with your other device",
-    "scanHint": "Use Trinity on a device where you're already signed in.",
+    "scanHint": "Use Trinity Chat on a device where you're already signed in.",
     "codeAlt": "QR code to sign in on this device",
     "expires": "The code expires at {time}.",
     "finishBy": "Finish by {time}, or you'll need a new code.",
@@ -115,7 +115,7 @@
     }
   },
   "registration": {
-    "title": "Create a Trinity account",
+    "title": "Create a Trinity Chat account",
     "subtitle": "Create an account on your Matrix homeserver",
     "checking": "Checking registration…",
     "username": "Username",
@@ -135,7 +135,7 @@
     "tokenRequired": "This homeserver requires an invitation or registration token.",
     "token": "Registration token",
     "continue": "Continue",
-    "fallbackStep": "Complete this homeserver verification step in your browser, then return to Trinity.",
+    "fallbackStep": "Complete this homeserver verification step in your browser, then return to Trinity Chat.",
     "openVerification": "Open verification",
     "stepCompleted": "I completed this step",
     "accountExists": "This Matrix account exists on the homeserver:",
@@ -156,17 +156,17 @@
       "providerOwnsAccounts": "This homeserver creates accounts through its sign-in provider.",
       "noPasswordAccounts": "This homeserver does not offer password accounts.",
       "closed": "This homeserver is not accepting new accounts.",
-      "unconfirmed": "Trinity could not confirm that this homeserver accepts new accounts.",
+      "unconfirmed": "Trinity Chat could not confirm that this homeserver accepts new accounts.",
       "discoveryFailed": "Homeserver discovery failed.",
-      "browserFailed": "Trinity could not open that page in your browser.",
+      "browserFailed": "Trinity Chat could not open that page in your browser.",
       "rejected": "The homeserver rejected this registration step.",
       "failed": "Registration failed.",
-      "notSignedIn": "Your account was created, but Trinity could not finish signing in. Retry local setup or sign in normally.",
+      "notSignedIn": "Your account was created, but Trinity Chat could not finish signing in. Retry local setup or sign in normally.",
       "nothingStored": "Your account was created, but nothing was stored on this device. Sign in when you’re ready.",
-      "replaceRefused": "Trinity refused to replace an account already stored on this device. No local account data was changed.",
+      "replaceRefused": "Trinity Chat refused to replace an account already stored on this device. No local account data was changed.",
       "noLoginSession": "The homeserver created the account but did not return a login session. No local account data was changed.",
       "identityMismatch": "The homeserver returned an account identity that did not match this registration. No local account data was changed.",
-      "unsafeSession": "Trinity could not safely establish this registration session. No local account data was changed."
+      "unsafeSession": "Trinity Chat could not safely establish this registration session. No local account data was changed."
     }
   },
   "resetPassword": {
@@ -196,12 +196,12 @@
     "working": "Working…",
     "wait": "Try again in {seconds}s",
     "refusal": {
-      "unknownAddress": "Trinity couldn't send a link to that address. Check it, or use the address on your account.",
+      "unknownAddress": "Trinity Chat couldn't send a link to that address. Check it, or use the address on your account.",
       "invalidAddress": "That doesn't look like a valid email address.",
       "notConfirmed": "Confirm the link in the email first, then try again.",
       "weakPassword": "That password is too weak. Choose a stronger one.",
       "rateLimited": "Too many tries. Wait a moment, then try again.",
-      "unreachable": "Trinity couldn't reach your server. Check your connection and try again.",
+      "unreachable": "Trinity Chat couldn't reach your server. Check your connection and try again.",
       "failed": "Something went wrong. Try again."
     }
   },
@@ -223,7 +223,7 @@
       "working": "Getting admin access…",
       "title": "Couldn't get admin access",
       "other": "You signed in as {signedIn}. Sign in as {expected} to manage this server.",
-      "failed": "Your server's sign-in page didn't give Trinity admin access.",
+      "failed": "Your server's sign-in page didn't give Trinity Chat admin access.",
       "expired": "The sign-in took too long. Please try again.",
       "back": "Back to server admin"
     }

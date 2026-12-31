@@ -171,7 +171,7 @@ describe('LinkDeviceComponent', () => {
     await emit({ kind: 'not-sign-in-code' });
 
     expect(
-      screen.getByText("That's not a Trinity sign-in code", {
+      screen.getByText("That's not a Trinity Chat sign-in code", {
         selector: 'p:not([role=status])',
       }),
     ).toBeTruthy();

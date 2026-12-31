@@ -1506,7 +1506,7 @@
       "expected": {
         "title": "Team",
         "subtitle": "",
-        "body": "Open Trinity to read this message"
+        "body": "Open Trinity Chat to read this message"
       }
     },
     {
@@ -1523,7 +1523,7 @@
       "expected": {
         "title": "Bob",
         "subtitle": "",
-        "body": "Open Trinity to read this message"
+        "body": "Open Trinity Chat to read this message"
       }
     },
     {
@@ -1534,9 +1534,9 @@
       "stateRoomName": null,
       "senderName": null,
       "expected": {
-        "title": "Trinity",
+        "title": "Trinity Chat",
         "subtitle": "",
-        "body": "Open Trinity to read this message"
+        "body": "Open Trinity Chat to read this message"
       }
     },
     {
@@ -1666,7 +1666,7 @@
       "stateRoomName": null,
       "senderName": "Alice",
       "expected": {
-        "title": "Trinity",
+        "title": "Trinity Chat",
         "subtitle": "Alice",
         "body": "New message"
       }
@@ -2267,7 +2267,7 @@
       "firstFetch": null,
       "refresh": "busy",
       "secondFetch": null,
-      "body": "Open Trinity to read this message",
+      "body": "Open Trinity Chat to read this message",
       "fetches": 0
     },
     {
@@ -2276,7 +2276,7 @@
       "firstFetch": null,
       "refresh": "transient",
       "secondFetch": null,
-      "body": "Open Trinity to read this message",
+      "body": "Open Trinity Chat to read this message",
       "fetches": 0
     },
     {
@@ -2285,7 +2285,7 @@
       "firstFetch": null,
       "refresh": "unavailable",
       "secondFetch": null,
-      "body": "Open Trinity to read this message",
+      "body": "Open Trinity Chat to read this message",
       "fetches": 0
     },
     {
@@ -2294,7 +2294,7 @@
       "firstFetch": null,
       "refresh": "refused",
       "secondFetch": null,
-      "body": "Open Trinity to read this message",
+      "body": "Open Trinity Chat to read this message",
       "fetches": 0
     },
     {
@@ -2303,7 +2303,7 @@
       "firstFetch": null,
       "refresh": "gone",
       "secondFetch": null,
-      "body": "Open Trinity to read this message",
+      "body": "Open Trinity Chat to read this message",
       "fetches": 0
     },
     {

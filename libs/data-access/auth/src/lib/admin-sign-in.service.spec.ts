@@ -138,7 +138,7 @@ describe('AdminSignInService', () => {
         }),
         MockProvider(SessionStorageService),
         MockProvider(HostAuthenticationHandoffService, {
-          deviceDisplayName: () => 'Trinity',
+          deviceDisplayName: () => 'Trinity Chat',
           callback: () => ({ url: REDIRECT_URI, applicationType: 'web' }),
           open,
         }),

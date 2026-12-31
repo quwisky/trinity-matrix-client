@@ -332,11 +332,12 @@ describe('CapacitorUserPresenceAdapter', () => {
   it('asks with the device passcode allowed and the given reason', async () => {
     plugin.verifyIdentity.mockResolvedValue(undefined);
     await expect(
-      firstValueFrom(adapter().verify({ reason: 'Unlock Trinity' })),
+      firstValueFrom(adapter().verify({ reason: 'Unlock Trinity Chat' })),
     ).resolves.toEqual({ kind: 'verified' });
     expect(plugin.verifyIdentity).toHaveBeenCalledWith(
       expect.objectContaining({
-        reason: 'Unlock Trinity',
+        title: 'Trinity Chat',
+        reason: 'Unlock Trinity Chat',
         useFallback: true,
         maxAttempts: 5,
         allowedBiometryTypes: expect.arrayContaining([
@@ -353,13 +354,13 @@ describe('CapacitorUserPresenceAdapter', () => {
       rejection(BiometricAuthError.USER_CANCEL),
     );
     await expect(
-      firstValueFrom(adapter().verify({ reason: 'Unlock Trinity' })),
+      firstValueFrom(adapter().verify({ reason: 'Unlock Trinity Chat' })),
     ).resolves.toEqual({ kind: 'cancelled' });
   });
 
   it('asks only when subscribed, and again for each subscription', async () => {
     plugin.verifyIdentity.mockResolvedValue(undefined);
-    const verify = adapter().verify({ reason: 'Unlock Trinity' });
+    const verify = adapter().verify({ reason: 'Unlock Trinity Chat' });
     expect(plugin.verifyIdentity).not.toHaveBeenCalled();
     await firstValueFrom(verify);
     await firstValueFrom(verify);
@@ -520,7 +521,7 @@ describe('ElectronUserPresenceAdapter', () => {
     );
     const outcome = await firstValueFrom(
       adapter(true, { support: vi.fn(), verify }).verify({
-        reason: 'Unlock Trinity',
+        reason: 'Unlock Trinity Chat',
       }),
     );
     expect(outcome).toEqual({ kind: 'verified' });

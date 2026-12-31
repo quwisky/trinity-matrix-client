@@ -861,9 +861,9 @@ test.describe('MAS session lifecycle', () => {
     await openAddAccount(page);
     await page.getByTestId('clear-all-data').click();
     const dialog = page.locator('trn-alert-dialog', {
-      hasText: 'Erase all Trinity data',
+      hasText: 'Erase all Trinity Chat data',
     });
-    await dialog.locator('input').fill('RESET TRINITY');
+    await dialog.locator('input').fill('RESET TRINITY CHAT');
     await dialog.getByTestId('alert-confirm').click();
 
     await expect

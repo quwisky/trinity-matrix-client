@@ -174,7 +174,7 @@ describe('ResetPasswordPage', () => {
     await toSent(page);
 
     expect(screen.getByTestId('reset-error')).toHaveTextContent(
-      "Trinity couldn't send a link to that address. Check it, or use the address on your account.",
+      "Trinity Chat couldn't send a link to that address. Check it, or use the address on your account.",
     );
     expect(screen.getByTestId('reset-email-input')).toBeInTheDocument();
   });

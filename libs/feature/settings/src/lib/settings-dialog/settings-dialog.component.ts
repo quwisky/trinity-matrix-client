@@ -135,7 +135,7 @@ export class SettingsDialogComponent {
       );
     },
   );
-  readonly buildLabel = `Trinity v${this.build.version} · ${this.build.commit}`;
+  readonly buildLabel = `Trinity Chat v${this.build.version} · ${this.build.commit}`;
   readonly wide = textScaledViewportSignal(48, this.destroyRef);
   readonly selectedPath = signal<string | null>(null);
   /** A compact section sliding over the directory or off it, as a room slides over its list. */

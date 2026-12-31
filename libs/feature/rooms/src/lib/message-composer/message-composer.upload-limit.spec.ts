@@ -61,9 +61,9 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const toast = () => TestBed.inject(TrnToastService).show;
 
 const DEVICE_256 =
-  'Trinity can send files up to 256 MB on this device.' as const;
+  'Trinity Chat can send files up to 256 MB on this device.' as const;
 const DEVICE_512 =
-  'Trinity can send files up to 512 MB on this device.' as const;
+  'Trinity Chat can send files up to 512 MB on this device.' as const;
 
 describe('MessageComposerComponent — upload limit fallback', () => {
   beforeEach(() => stubObjectUrls());

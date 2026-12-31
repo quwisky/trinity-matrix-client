@@ -388,7 +388,7 @@ describe('LoginPage', () => {
       fixture.detectChanges();
 
       expect(cmp.error()).toBe(
-        "This homeserver doesn't offer a sign-in method Trinity supports.",
+        "This homeserver doesn't offer a sign-in method Trinity Chat supports.",
       );
       expect(tryAgain()).toBeNull();
     });
@@ -526,7 +526,7 @@ describe('LoginPage', () => {
 
       expect(removeButton(fixture)?.disabled).toBe(true);
       expect(cmp.error()).toBe(
-        'Removal is still running. If this page doesn’t change, restart Trinity.',
+        'Removal is still running. If this page doesn’t change, restart Trinity Chat.',
       );
     });
 

@@ -7,7 +7,7 @@
          (theEnglishTextEqualsTheStringResources) holds PushText.ENGLISH to this file. -->
     <string name="trinity_push_messages_channel">Messages</string>
     <string name="trinity_push_new_message">New message</string>
-    <string name="trinity_push_expired_token">Open Trinity to read this message</string>
+    <string name="trinity_push_expired_token">Open Trinity Chat to read this message</string>
     <string name="trinity_push_encrypted_message">Encrypted message</string>
     <string name="trinity_push_sent_image">sent an image</string>
     <string name="trinity_push_sent_video">sent a video</string>

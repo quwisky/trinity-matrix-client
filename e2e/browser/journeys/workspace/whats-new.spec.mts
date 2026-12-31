@@ -44,7 +44,7 @@ test.describe("What's new", () => {
     expect(await readPreference(page, KEY)).toBe(OLDER_VERSION);
     await expect(dialog).toBeHidden();
     await login(page, { ...session, user, pass });
-    await expect(dialog).toContainText("What's new in Trinity");
+    await expect(dialog).toContainText("What's new in Trinity Chat");
     await expect(
       dialog.getByRole('heading', {
         name: new RegExp(`^v${newest.version} · `),

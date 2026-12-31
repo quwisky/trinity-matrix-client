@@ -132,7 +132,7 @@ class PushResolverTest {
         val outcome = post(PushResolver(store, api).resolve(untagged))
 
         assertEquals(null, outcome.accountId)
-        assertEquals(RenderedNotification("Trinity", "", "New message"), outcome.notification)
+        assertEquals(RenderedNotification("Trinity Chat", "", "New message"), outcome.notification)
         assertTrue(api.accounts.isEmpty())
         assertEquals(PushOutcome.Ignore, PushResolver(store, api).resolve(untagged - "event_id"))
     }
@@ -147,7 +147,7 @@ class PushResolverTest {
         val api = FakeApi(event = message())
         val outcome = post(PushResolver(FakeStore(emptyMap()), api).resolve(push()))
 
-        assertEquals(RenderedNotification("Trinity", "", "New message"), outcome.notification)
+        assertEquals(RenderedNotification("Trinity Chat", "", "New message"), outcome.notification)
         assertEquals(true, outcome.sound)
         assertTrue(api.accounts.isEmpty())
     }
@@ -168,7 +168,7 @@ class PushResolverTest {
 
         val outcome = post(PushResolver(store, api, wallClock = { 2_000L }).resolve(push()))
 
-        assertEquals(RenderedNotification("Team", "", "Open Trinity to read this message"), outcome.notification)
+        assertEquals(RenderedNotification("Team", "", "Open Trinity Chat to read this message"), outcome.notification)
         assertEquals(true, outcome.sound)
         assertEquals(false, outcome.direct)
         assertTrue(api.accounts.isEmpty())
@@ -181,7 +181,7 @@ class PushResolverTest {
 
         val outcome = post(PushResolver(store, FakeApi(), wallClock = { 5_000L }).resolve(push()))
 
-        assertEquals(RenderedNotification("Bob", "", "Open Trinity to read this message"), outcome.notification)
+        assertEquals(RenderedNotification("Bob", "", "Open Trinity Chat to read this message"), outcome.notification)
         assertEquals(true, outcome.direct)
     }
 
@@ -192,7 +192,7 @@ class PushResolverTest {
 
         val outcome = post(PushResolver(store, api, wallClock = { 2_000L }).resolve(push()))
 
-        assertEquals(RenderedNotification("Trinity", "", "Open Trinity to read this message"), outcome.notification)
+        assertEquals(RenderedNotification("Trinity Chat", "", "Open Trinity Chat to read this message"), outcome.notification)
         assertTrue(api.accounts.isEmpty())
     }
 
@@ -218,7 +218,7 @@ class PushResolverTest {
 
         val outcome = post(PushResolver(store, api) { now }.resolve(push()))
 
-        assertEquals(RenderedNotification("Trinity", "", "New message"), outcome.notification)
+        assertEquals(RenderedNotification("Trinity Chat", "", "New message"), outcome.notification)
         assertEquals(listOf(-1_000L), api.remainingAtRoomName)
     }
 
@@ -230,7 +230,7 @@ class PushResolverTest {
         val unnamed = post(PushResolver(store, FakeApi(event = message(), roomName = null)).resolve(push()))
 
         assertEquals("Lobby", named.notification.title)
-        assertEquals("Trinity", unnamed.notification.title)
+        assertEquals("Trinity Chat", unnamed.notification.title)
     }
 
     @Test
@@ -440,7 +440,7 @@ class PushResolverTest {
         val first = post(PushResolver(valid, afterAnUnauthorizedRead, tokens = tokens).resolve(push()))
         val second = post(PushResolver(expired, afterExpiry, tokens = tokens).resolve(push()))
 
-        val shown = RenderedNotification("Trinity", "", "New message")
+        val shown = RenderedNotification("Trinity Chat", "", "New message")
         assertEquals(shown, first.notification)
         assertEquals(shown, second.notification)
         assertEquals(listOf("old", "new"), afterAnUnauthorizedRead.accounts.map { it.accessToken })
@@ -456,7 +456,7 @@ class PushResolverTest {
 
         val outcome = post(PushResolver(FakeStore(mapOf("@alice:hs" to tokenless), team), api, tokens = refresher).resolve(push()))
 
-        assertEquals(RenderedNotification("Team", "", "Open Trinity to read this message"), outcome.notification)
+        assertEquals(RenderedNotification("Team", "", "Open Trinity Chat to read this message"), outcome.notification)
         assertTrue(api.accounts.isEmpty())
         assertEquals(0, client.grants.get())
     }
@@ -471,7 +471,7 @@ class PushResolverTest {
 
         val outcome = post(PushResolver(FakeStore(emptyMap()), api, tokens = refresher).resolve(push()))
 
-        assertEquals(RenderedNotification("Trinity", "", "New message"), outcome.notification)
+        assertEquals(RenderedNotification("Trinity Chat", "", "New message"), outcome.notification)
         assertEquals(0, client.grants.get())
         assertEquals("a0", (vault.read("@alice:hs") as TokenVaultRead.Record).record.accessToken)
         assertTrue(api.accounts.isEmpty())
@@ -548,7 +548,7 @@ class PushResolverTest {
         val tokensWhenExpired = FakeTokens(answer)
         val apiWhenExpired = FakeApi(event = message())
         val shown = post(PushResolver(store(true), apiWhenExpired, { 2_000L }, tokensWhenExpired).resolve(push()))
-        assertEquals("Open Trinity to read this message", shown.notification.body)
+        assertEquals("Open Trinity Chat to read this message", shown.notification.body)
         assertEquals(0, tokensWhenExpired.calls)
         assertTrue(apiWhenExpired.accounts.isEmpty())
 
@@ -574,7 +574,7 @@ class PushResolverTest {
         val shown = post(PushResolver(expired, expiredApi, { 2_000L }).resolve(push()))
         val afterA401 = post(PushResolver(rejected, rejectedApi, { 2_000L }).resolve(push()))
 
-        assertEquals("Open Trinity to read this message", shown.notification.body)
+        assertEquals("Open Trinity Chat to read this message", shown.notification.body)
         assertTrue(expiredApi.accounts.isEmpty())
         assertEquals("New message", afterA401.notification.body)
         assertEquals(1, rejectedApi.eventDeadlines.size)
@@ -598,7 +598,7 @@ class PushResolverTest {
 
         val outcome = post(PushResolver(store, api, tokens = FakeTokens(TokenRefreshResult.Refused)).resolve(push()))
 
-        assertEquals(RenderedNotification("Trinity", "", "New message"), outcome.notification)
+        assertEquals(RenderedNotification("Trinity Chat", "", "New message"), outcome.notification)
         assertTrue(api.remainingAtRoomName.isEmpty())
     }
 

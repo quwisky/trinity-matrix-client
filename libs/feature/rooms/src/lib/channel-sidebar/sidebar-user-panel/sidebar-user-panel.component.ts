@@ -105,9 +105,9 @@ export class SidebarUserPanelComponent {
   protected readonly menuSheetOpen = signal(false);
   private readonly translate = roomsTranslator();
 
-  /** "Lock Trinity" is offered only while App lock is on. */
+  /** "Lock Trinity Chat" is offered only while App lock is on. */
   protected readonly appLockOn = this.appLock.enabled;
-  /** "Trinity", or "Trinity Next" in the desktop prerelease. */
+  /** "Trinity Chat", or "Trinity Chat Next" in the desktop prerelease. */
   protected readonly appName = this.appLock.appName;
 
   /** The signed-in user (name + handle + avatar) for the panel trigger. */

@@ -45,7 +45,7 @@ async function setup(
       provideI18nTesting(['common', 'settings'], options.language),
       { provide: TrnDialogRef, useValue: { close, closed: of(undefined) } },
       MockProvider(AppLockService, {
-        appName: options.appName ?? 'Trinity',
+        appName: options.appName ?? 'Trinity Chat',
         verifyPinForChange,
       }),
     ],
@@ -82,7 +82,7 @@ describe('AppLockPinDialogComponent', () => {
       const { close } = await setup('set', 'face');
       expect(
         screen.getByText(
-          /If you can’t use Face ID or your device passcode and you forget this PIN, the only way back into Trinity is to erase all data on this device\./,
+          /If you can’t use Face ID or your device passcode and you forget this PIN, the only way back into Trinity Chat is to erase all data on this device\./,
         ),
       ).toBeTruthy();
       expect(
@@ -104,14 +104,14 @@ describe('AppLockPinDialogComponent', () => {
     });
 
     it('names the running app in the warning and title', async () => {
-      await setup('set', null, { appName: 'Trinity Next' });
+      await setup('set', null, { appName: 'Trinity Chat Next' });
       expect(
         screen.getByText(
-          /If you forget this PIN, the only way back into Trinity Next is to erase all data/,
+          /If you forget this PIN, the only way back into Trinity Chat Next is to erase all data/,
         ),
       ).toBeTruthy();
       expect(
-        screen.getByRole('heading', { name: 'Set a Trinity Next PIN' }),
+        screen.getByRole('heading', { name: 'Set a Trinity Chat Next PIN' }),
       ).toBeTruthy();
     });
 
@@ -187,28 +187,28 @@ describe('AppLockPinDialogComponent', () => {
     it('confirms the current PIN for a change', async () => {
       const { close, verifyPinForChange } = await setup('verify', 'face');
       expect(
-        screen.getByRole('heading', { name: 'Enter your Trinity PIN' }),
+        screen.getByRole('heading', { name: 'Enter your Trinity Chat PIN' }),
       ).toBeTruthy();
       expect(screen.queryByLabelText('Confirm PIN')).toBeNull();
-      await type(field('Trinity PIN'), PIN);
+      await type(field('Trinity Chat PIN'), PIN);
       await click(screen.getByRole('button', { name: 'Confirm' }));
       expect(verifyPinForChange).toHaveBeenCalledWith(PIN);
       expect(close).toHaveBeenCalledWith({ kind: 'verified' });
-      expect(field('Trinity PIN').value).toBe('');
+      expect(field('Trinity Chat PIN').value).toBe('');
     });
 
     it('says a wrong PIN, clears the field and puts focus back in it', async () => {
       const { close } = await setup('verify', null, {
         verify: { kind: 'failed', until: null },
       });
-      await type(field('Trinity PIN'), '000000');
+      await type(field('Trinity Chat PIN'), '000000');
       await click(screen.getByRole('button', { name: 'Confirm' }));
       expect(close).not.toHaveBeenCalled();
       expect(screen.getByRole('alert').textContent?.trim()).toBe(
         'That PIN isn’t right. Try again.',
       );
-      expect(field('Trinity PIN').value).toBe('');
-      expect(document.activeElement).toBe(field('Trinity PIN'));
+      expect(field('Trinity Chat PIN').value).toBe('');
+      expect(document.activeElement).toBe(field('Trinity Chat PIN'));
     });
 
     it('counts a wait down and refuses to submit until it ends', async () => {
@@ -228,7 +228,7 @@ describe('AppLockPinDialogComponent', () => {
       const { verifyPinForChange } = await setup('verify', null, {
         verify: { kind: 'delayed', until },
       });
-      await type(field('Trinity PIN'), '000000');
+      await type(field('Trinity Chat PIN'), '000000');
       await click(screen.getByRole('button', { name: 'Confirm' }));
       const shown = () =>
         screen.getByTestId('app-lock-pin-message').textContent?.trim();
@@ -246,8 +246,8 @@ describe('AppLockPinDialogComponent', () => {
       expect(screen.getByRole('alert').textContent?.trim()).toBe(
         'Too many wrong PINs. Try again in 30 seconds.',
       );
-      await type(field('Trinity PIN'), '111111');
-      fireEvent.submit(field('Trinity PIN').form as HTMLFormElement);
+      await type(field('Trinity Chat PIN'), '111111');
+      fireEvent.submit(field('Trinity Chat PIN').form as HTMLFormElement);
       await tick();
       expect(verifyPinForChange).toHaveBeenCalledOnce();
 
@@ -264,7 +264,7 @@ describe('AppLockPinDialogComponent', () => {
       await setup('verify', null, {
         verify: { kind: 'delayed', until: Date.now() - 5_000 },
       });
-      await type(field('Trinity PIN'), '000000');
+      await type(field('Trinity Chat PIN'), '000000');
       await click(screen.getByRole('button', { name: 'Confirm' }));
       expect(
         screen.getByTestId('app-lock-pin-message').textContent?.trim(),
@@ -278,7 +278,7 @@ describe('AppLockPinDialogComponent', () => {
     it('says how long to wait after too many wrong PINs', async () => {
       const until = Date.now() + 60_000;
       await setup('verify', null, { verify: { kind: 'delayed', until } });
-      await type(field('Trinity PIN'), '000000');
+      await type(field('Trinity Chat PIN'), '000000');
       await click(screen.getByRole('button', { name: 'Confirm' }));
       expect(screen.getByRole('alert').textContent).toContain(
         'Try again in 1 minute',
@@ -303,7 +303,7 @@ describe('AppLockPinDialogComponent', () => {
     it('says when a wrong PIN starts a wait', async () => {
       const until = Date.now() + 30_000;
       await setup('verify', null, { verify: { kind: 'failed', until } });
-      await type(field('Trinity PIN'), '000000');
+      await type(field('Trinity Chat PIN'), '000000');
       await click(screen.getByRole('button', { name: 'Confirm' }));
       expect(screen.getByRole('alert').textContent?.trim()).toBe(
         'That PIN isn’t right. Try again in 30 seconds.',
@@ -313,13 +313,13 @@ describe('AppLockPinDialogComponent', () => {
     it('says when the PIN cannot be read, naming the running app', async () => {
       const { close } = await setup('verify', null, {
         verify: { kind: 'unavailable' },
-        appName: 'Trinity Next',
+        appName: 'Trinity Chat Next',
       });
-      await type(field('Trinity Next PIN'), PIN);
+      await type(field('Trinity Chat Next PIN'), PIN);
       await click(screen.getByRole('button', { name: 'Confirm' }));
       expect(close).not.toHaveBeenCalled();
       expect(screen.getByRole('alert').textContent?.trim()).toBe(
-        'Trinity Next can’t read your PIN right now. Try again.',
+        'Trinity Chat Next can’t read your PIN right now. Try again.',
       );
     });
 
@@ -327,7 +327,7 @@ describe('AppLockPinDialogComponent', () => {
       const { close } = await setup('verify', null, {
         verify: { kind: 'cancelled' },
       });
-      await type(field('Trinity PIN'), PIN);
+      await type(field('Trinity Chat PIN'), PIN);
       await click(screen.getByRole('button', { name: 'Confirm' }));
       expect(close).toHaveBeenCalledWith();
     });
@@ -336,7 +336,7 @@ describe('AppLockPinDialogComponent', () => {
       const { verifyPinForChange } = await setup('verify', null);
       await click(screen.getByRole('button', { name: 'Confirm' }));
       expect(verifyPinForChange).not.toHaveBeenCalled();
-      expect(screen.getByText('Enter your Trinity PIN.')).toBeTruthy();
+      expect(screen.getByText('Enter your Trinity Chat PIN.')).toBeTruthy();
     });
   });
 });

@@ -20,7 +20,7 @@ import { AccountRemovalLauncherAdapter } from './account-removal-launcher.adapte
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const ACCOUNT_REMOVAL_CONSEQUENCES =
-  'Remove this account from Trinity on this device? Trinity will try to remove its push registration and sign out from its homeserver and identity provider, then delete its credentials, drafts, cached messages and local encryption keys. Other devices, the server account, rooms and messages are not deleted.';
+  'Remove this account from Trinity Chat on this device? Trinity Chat will try to remove its push registration and sign out from its homeserver and identity provider, then delete its credentials, drafts, cached messages and local encryption keys. Other devices, the server account, rooms and messages are not deleted.';
 const MENTION_HISTORY_LOSS =
   "This also deletes this account's mention history on this device.";
 const ROOM_KEYS_AT_RISK =
@@ -36,7 +36,7 @@ const LAST_ACCOUNT: AccountSignOutOutcome = {
 };
 
 const STILL_SIGNED_IN =
-  '@me:hs was removed here, but this device may still be signed in on its server. Try again before you close Trinity.';
+  '@me:hs was removed here, but this device may still be signed in on its server. Try again before you close Trinity Chat.';
 
 /** Removed here, while the homeserver could not be told. */
 const SIGN_OUT_LEFT_OVER: AccountSignOutOutcome = {
@@ -320,7 +320,7 @@ describe('AccountRemovalLauncherAdapter', () => {
   it.each([
     [
       'restart-application',
-      'Account removal finished with some cleanup incomplete. Restart Trinity before trying again.',
+      'Account removal finished with some cleanup incomplete. Restart Trinity Chat before trying again.',
     ],
     [
       'retry-sign-out',

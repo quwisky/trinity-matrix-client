@@ -115,13 +115,13 @@ describe('HostAuthenticationHandoffService device display name', () => {
     ).toBe(false);
   });
 
-  it('names devices "Trinity" when no host adapter is wired', () => {
+  it('names devices "Trinity Chat" when no host adapter is wired', () => {
     expect(
       TestBed.inject(HostAuthenticationHandoffService).deviceDisplayName(),
-    ).toBe('Trinity');
+    ).toBe('Trinity Chat');
   });
 
-  it('names devices "Trinity" when the host has no name of its own', () => {
+  it('names devices "Trinity Chat" when the host has no name of its own', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: HOST_AUTHENTICATION_HANDOFF_OPERATION, useValue: adapter },
@@ -129,7 +129,7 @@ describe('HostAuthenticationHandoffService device display name', () => {
     });
     expect(
       TestBed.inject(HostAuthenticationHandoffService).deviceDisplayName(),
-    ).toBe('Trinity');
+    ).toBe('Trinity Chat');
   });
 
   it("uses the host's own name", () => {
@@ -137,13 +137,16 @@ describe('HostAuthenticationHandoffService device display name', () => {
       providers: [
         {
           provide: HOST_AUTHENTICATION_HANDOFF_OPERATION,
-          useValue: { ...adapter, deviceDisplayName: () => 'Trinity Next' },
+          useValue: {
+            ...adapter,
+            deviceDisplayName: () => 'Trinity Chat Next',
+          },
         },
       ],
     });
     expect(
       TestBed.inject(HostAuthenticationHandoffService).deviceDisplayName(),
-    ).toBe('Trinity Next');
+    ).toBe('Trinity Chat Next');
   });
 });
 
@@ -156,7 +159,7 @@ describe('app lock host services without an adapter', () => {
       NO_USER_PRESENCE,
     );
     await expect(
-      firstValueFrom(presence.verify({ reason: 'Unlock Trinity' })),
+      firstValueFrom(presence.verify({ reason: 'Unlock Trinity Chat' })),
     ).resolves.toEqual({ kind: 'unavailable', reason: 'not-supported' });
     await expect(firstValueFrom(presence.verifyPin('1234'))).resolves.toEqual({
       kind: 'unavailable',
@@ -238,7 +241,7 @@ describe('app lock host services without an adapter', () => {
     });
     const ui = TestBed.inject(HostSystemUiService);
     const prompt = TestBed.inject(HostUserPresenceService)
-      .verify({ reason: 'Unlock Trinity' })
+      .verify({ reason: 'Unlock Trinity Chat' })
       .subscribe();
     expect(ui.active()).toBe(true);
     prompt.unsubscribe();

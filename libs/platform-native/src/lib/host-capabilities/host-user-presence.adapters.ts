@@ -228,7 +228,7 @@ export class CapacitorUserPresenceAdapter implements HostUserPresenceOperation {
           reason: request.reason,
           useFallback: true,
           fallbackTitle: 'Use passcode',
-          title: 'Trinity',
+          title: 'Trinity Chat',
           subtitle: request.reason,
           // The plugin's ceiling (default 1), so Android's own lockout moves the prompt to the
           // device credential before the plugin ends it.

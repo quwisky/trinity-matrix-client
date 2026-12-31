@@ -6,7 +6,7 @@
   "menu.view": "View",
   "menu.checkForUpdates": "Check for Updates…",
   "menu.restartToUpdate": "Restart to Update",
-  "menu.github": "Trinity on GitHub",
+  "menu.github": "Trinity Chat on GitHub",
   "tray.open": "Open {app}",
   "tray.quit": "Quit",
   "notification.test": "Test notification — desktop notifications are working.",
@@ -32,6 +32,6 @@
   "certificate.asked": "{server} asks for a certificate",
   "certificate.askedDetail": "A certificate tells the server who you are. Send one only if you expect this server to ask.",
   "certificate.decline": "Don’t Send",
-  "startup.failed": "Trinity cannot start",
+  "startup.failed": "Trinity Chat cannot start",
   "startup.remoteDebugging": "Remote debugging is not available in release builds."
 }

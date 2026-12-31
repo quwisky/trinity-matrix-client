@@ -257,7 +257,7 @@ export class PushService {
         this._registration.set({
           status: 'error',
           message:
-            'Notifications are turned off for Trinity in system settings.',
+            'Notifications are turned off for Trinity Chat in system settings.',
         });
         this._runtimeStatus.set({
           status: 'disabled',
@@ -473,8 +473,8 @@ export class PushService {
           app_id: appId,
           pushkey,
           kind: 'http',
-          app_display_name: 'Trinity',
-          device_display_name: client.getDeviceId() ?? 'Trinity',
+          app_display_name: 'Trinity Chat',
+          device_display_name: client.getDeviceId() ?? 'Trinity Chat',
           lang: 'en',
           data,
           // `append` governs pushers belonging to *other users*; the homeserver always

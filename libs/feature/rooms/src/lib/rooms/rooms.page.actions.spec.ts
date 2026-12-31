@@ -1021,7 +1021,7 @@ describe('RoomsPage room / DM / invite actions', () => {
     expect(openSwitcher).toHaveBeenCalledOnce();
   });
 
-  describe('Lock Trinity shortcut', () => {
+  describe('Lock Trinity Chat shortcut', () => {
     const lockChord = () =>
       new KeyboardEvent('keydown', {
         key: 'l',

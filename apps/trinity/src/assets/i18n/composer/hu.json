@@ -97,17 +97,17 @@
     "noCamera": "Ezen az eszközön nincs kamera.",
     "photoFailed": "Nem sikerült fényképet készíteni. Próbáld újra.",
     "videoFailed": "Nem sikerült videót felvenni. Próbáld újra.",
-    "cameraDenied": "A Trinity nem tudja használni a kamerát. Engedélyezd a kamera-hozzáférést az eszköz beállításaiban.",
-    "photosDenied": "A Trinity nem tud menteni a fotótáradba. Engedélyezd a fényképekhez való hozzáférést az eszköz beállításaiban, vagy kapcsold ki a mentést az Adatvédelem alatt.",
+    "cameraDenied": "A Trinity Chat nem tudja használni a kamerát. Engedélyezd a kamera-hozzáférést az eszköz beállításaiban.",
+    "photosDenied": "A Trinity Chat nem tud menteni a fotótáradba. Engedélyezd a fényképekhez való hozzáférést az eszköz beállításaiban, vagy kapcsold ki a mentést az Adatvédelem alatt.",
     "galleryDenied": "A fényképekhez való hozzáférés le van tiltva. Képek csatolásához engedélyezd a Beállításokban."
   },
   "tooLarge": {
     "photoHomeserver": "{count, plural, one {Ez a fénykép túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.} other {# fénykép túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.}}",
     "videoHomeserver": "{count, plural, one {Ez a videó túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.} other {# videó túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.}}",
     "fileHomeserver": "{count, plural, one {Ez a fájl túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.} other {# fájl túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.}}",
-    "photoDevice": "{count, plural, one {Ez a fénykép túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.} other {# fénykép túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.}}",
-    "videoDevice": "{count, plural, one {Ez a videó túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.} other {# videó túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.}}",
-    "fileDevice": "{count, plural, one {Ez a fájl túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.} other {# fájl túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.}}"
+    "photoDevice": "{count, plural, one {Ez a fénykép túl nagy a küldéshez. A Trinity Chat ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.} other {# fénykép túl nagy a küldéshez. A Trinity Chat ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.}}",
+    "videoDevice": "{count, plural, one {Ez a videó túl nagy a küldéshez. A Trinity Chat ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.} other {# videó túl nagy a küldéshez. A Trinity Chat ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.}}",
+    "fileDevice": "{count, plural, one {Ez a fájl túl nagy a küldéshez. A Trinity Chat ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.} other {# fájl túl nagy a küldéshez. A Trinity Chat ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.}}"
   },
   "expression": {
     "title": "Emodzsik, GIF-ek és matricák",
@@ -271,8 +271,8 @@
     "dismiss": "Mégse",
     "at": "Küldés időpontja",
     "schedule": "Ütemezés",
-    "note": "A Matrix-kiszolgálód tárolja az üzenetet, és ebben az időpontban küldi el, akkor is, ha a Trinity be van zárva.",
-    "encryptedNote": "A Matrix-kiszolgálód tárolja az üzenetet, és ebben az időpontban küldi el, akkor is, ha a Trinity be van zárva. Az üzenet most kerül titkosításra: aki a küldés előtt csatlakozik, vagy az addig hozzáadott eszközök nem tudják elolvasni.",
+    "note": "A Matrix-kiszolgálód tárolja az üzenetet, és ebben az időpontban küldi el, akkor is, ha a Trinity Chat be van zárva.",
+    "encryptedNote": "A Matrix-kiszolgálód tárolja az üzenetet, és ebben az időpontban küldi el, akkor is, ha a Trinity Chat be van zárva. Az üzenet most kerül titkosításra: aki a küldés előtt csatlakozik, vagy az addig hozzáadott eszközök nem tudják elolvasni.",
     "invalid": "Válassz dátumot és időpontot.",
     "past": "Válassz jövőbeli időpontot.",
     "tooFar": "A Matrix-kiszolgálód nem tárol üzenetet ilyen sokáig. Válassz korábbi időpontot.",

@@ -237,7 +237,7 @@ const NO_ROOMS =
   'Your server knows no rooms of theirs, so no messages were removed.';
 const FAILED = "Couldn't remove their messages. Nothing was removed.";
 const FILES_RUNNING =
-  'Deleting their files. Keep Trinity open until this is done.';
+  'Deleting their files. Keep Trinity Chat open until this is done.';
 const FILES_DONE = 'Their files were deleted.';
 const FILES_FAILED =
   'Some of their files may not have been deleted. Choose “Remove messages and files” again to see how many are left.';

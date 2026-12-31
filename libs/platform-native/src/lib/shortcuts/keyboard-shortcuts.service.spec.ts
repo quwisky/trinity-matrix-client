@@ -236,7 +236,7 @@ describe('KeyboardShortcutsService', () => {
       });
     });
 
-    it('ships Lock Trinity unassigned, so no key locks the app until chosen', () => {
+    it('ships Lock Trinity Chat unassigned, so no key locks the app until chosen', () => {
       const svc = build();
       const row = svc.list().find((view) => view.id === 'lock.now');
       expect(row).toMatchObject({

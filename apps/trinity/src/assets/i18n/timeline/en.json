@@ -429,7 +429,7 @@
     },
     "unverifiedIdentity": {
       "reason": "Sent by a user you haven’t verified.",
-      "explanation": "Trinity can’t confirm it really came from them. Verify this person to be sure."
+      "explanation": "Trinity Chat can’t confirm it really came from them. Verify this person to be sure."
     },
     "unsignedDevice": {
       "reason": "Sent from a device its owner hasn’t verified.",
@@ -457,7 +457,7 @@
     },
     "unknown": {
       "reason": "This message’s authenticity couldn’t be verified.",
-      "explanation": "Trinity couldn’t work out which device sent it."
+      "explanation": "Trinity Chat couldn’t work out which device sent it."
     }
   }
 }

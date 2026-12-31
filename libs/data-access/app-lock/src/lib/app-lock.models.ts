@@ -16,7 +16,7 @@ export const GUARD_WINDOW_MS = 60_000;
 /**
  * What the system prompt says in English; the OS shows it, so the app words it in its own
  * language through `APP_LOCK_PROMPT_REASON`. The unlock reason names the running app
- * ("Unlock Trinity Next" in the desktop prerelease).
+ * ("Unlock Trinity Chat Next" in the desktop prerelease).
  */
 export const PRESENCE_REASONS = {
   unlock: (appName: string): string => `Unlock ${appName}`,
@@ -41,7 +41,8 @@ export type AppLockStatus = 'unknown' | 'off' | 'locked' | 'unlocked';
  * - `ready`: a PIN is stored and can be checked;
  * - `not-set`: the PIN store works but holds no PIN (a reset that stopped half way);
  * - `unreadable`: a PIN store exists but cannot be read now (a locked keyring, a damaged
- *   record, or no answer from the host): "Trinity can't read your PIN right now", with Retry;
+ *   record, or no answer from the host): "Trinity Chat can't read your PIN right now", with
+ *   Retry;
  * - `not-supported`: this host has no PIN store (the web).
  */
 export type AppLockPinState =

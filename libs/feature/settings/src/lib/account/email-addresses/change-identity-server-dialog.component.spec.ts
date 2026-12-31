@@ -70,7 +70,7 @@ describe('ChangeIdentityServerDialogComponent', () => {
     await save(test, 'https://new.example');
 
     expect(screen.getByTestId('identity-server-error').textContent).toContain(
-      'Trinity couldn’t find an identity server at that address.',
+      'Trinity Chat couldn’t find an identity server at that address.',
     );
     expect(test.close).not.toHaveBeenCalled();
   });
@@ -94,7 +94,7 @@ describe('ChangeIdentityServerDialogComponent', () => {
       expect.objectContaining({
         header: 'Change identity server?',
         message:
-          'Trinity will first stop vector.im from finding you by 1 address.',
+          'Trinity Chat will first stop vector.im from finding you by 1 address.',
       }),
     );
     expect(test.identity.use).not.toHaveBeenCalled();
@@ -119,7 +119,7 @@ describe('ChangeIdentityServerDialogComponent', () => {
     expect(test.identity.unpublishAll).not.toHaveBeenCalled();
     expect(test.identity.use).not.toHaveBeenCalled();
     expect(screen.getByTestId('identity-server-error').textContent).toContain(
-      'Trinity couldn’t reach new.example. Try again later.',
+      'Trinity Chat couldn’t reach new.example. Try again later.',
     );
   });
 
@@ -175,7 +175,7 @@ describe('ChangeIdentityServerDialogComponent', () => {
     expect(test.identity.use).not.toHaveBeenCalled();
     expect(test.close).toHaveBeenCalledWith({
       kind: 'partial',
-      message: 'Trinity couldn’t reach vector.im. Try again later.',
+      message: 'Trinity Chat couldn’t reach vector.im. Try again later.',
     });
   });
 
@@ -225,7 +225,7 @@ describe('ChangeIdentityServerDialogComponent', () => {
 
     expect(test.close).toHaveBeenCalledWith({
       kind: 'partial',
-      message: 'Trinity couldn’t reach new.example. Try again later.',
+      message: 'Trinity Chat couldn’t reach new.example. Try again later.',
     });
   });
 
@@ -237,7 +237,7 @@ describe('ChangeIdentityServerDialogComponent', () => {
     await save(test, 'https://new.example');
 
     expect(screen.getByTestId('identity-server-error').textContent).toContain(
-      'Trinity couldn’t save that change on example.org. Try again.',
+      'Trinity Chat couldn’t save that change on example.org. Try again.',
     );
   });
 });

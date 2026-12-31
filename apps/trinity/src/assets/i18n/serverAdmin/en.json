@@ -13,13 +13,13 @@
   "state": {
     "checking": "Checking…",
     "not-admin": "Not an admin on this server",
-    "separate-sign-in": "Admin access needs a separate sign-in that Trinity doesn't support yet",
+    "separate-sign-in": "Admin access needs a separate sign-in that Trinity Chat doesn't support yet",
     "unavailable": "This server's admin interface isn't available from here",
     "unreachable": "Couldn't check"
   },
   "signIn": {
-    "lead": "On {server}, admin access has its own sign-in. Your server's sign-in page opens and asks whether Trinity may manage the server. It only lets admins through.",
-    "howLong": "Trinity never saves this access. It ends when you close or reload Trinity, or when you choose End admin access.",
+    "lead": "On {server}, admin access has its own sign-in. Your server's sign-in page opens and asks whether Trinity Chat may manage the server. It only lets admins through.",
+    "howLong": "Trinity Chat never saves this access. It ends when you close or reload the app, or when you choose End admin access.",
     "button": "Sign in as admin",
     "otherSite": "You'll sign in with {provider}, which isn't part of {homeserver}. Continue only if you expect {homeserver} to use this provider.",
     "continue": "Continue",
@@ -30,7 +30,7 @@
   "endAccess": "End admin access",
   "unmanaged": {
     "title": "Accounts and sign-up codes can't be managed here",
-    "message": "Trinity can't reach the admin interface of your server's sign-in service. It is turned off unless the server's owner turned it on.",
+    "message": "Trinity Chat can't reach the admin interface of your server's sign-in service. It is turned off unless the server's owner turned it on.",
     "tryAgain": "Try again",
     "reached": "Accounts and sign-up codes can be managed now."
   },
@@ -297,7 +297,7 @@
     "alreadyActiveNoPassword": "This account is already active. Nothing was changed.",
     "reactivateFailed": "Couldn't reactivate the account.",
     "reactivateUncertain": "It isn't certain whether the account was reactivated, because your server didn't answer clearly.",
-    "underWay": "Trinity is still waiting for your server's answer about this account. Try again once it has come.",
+    "underWay": "Trinity Chat is still waiting for your server's answer about this account. Try again once it has come.",
     "busy": "Working…",
     "loading": "Loading user…",
     "loadFailed": "Couldn't load the user.",
@@ -324,7 +324,7 @@
       "noRooms": "Your server knows no rooms of theirs, so no messages were removed.",
       "unsupported": "This server can't remove a person's messages. Nothing was removed.",
       "failed": "Couldn't remove their messages. Nothing was removed.",
-      "filesRunning": "Deleting their files. Keep Trinity open until this is done.",
+      "filesRunning": "Deleting their files. Keep Trinity Chat open until this is done.",
       "filesDone": "Their files were deleted.",
       "filesLeft": "{count, plural, one {# file} other {# files}} couldn't be deleted.",
       "filesFailed": "Some of their files may not have been deleted. Choose “Remove messages and files” again to see how many are left.",

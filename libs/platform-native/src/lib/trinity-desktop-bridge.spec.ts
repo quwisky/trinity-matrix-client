@@ -145,7 +145,7 @@ describe('desktopAppIdentity', () => {
     const next = {
       channel: 'next',
       deepLinkScheme: 'dev.trinityproject.trinity.next',
-      displayName: 'Trinity Next',
+      displayName: 'Trinity Chat Next',
     } as const;
     expect(
       desktopAppIdentity(desktopBridgeFixture({ appIdentity: next })),

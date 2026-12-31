@@ -1,6 +1,6 @@
 // Checks community translations against the English catalogs: a translation may only use
 // keys and parameters that English defines, and each message must parse as ICU. Also fails
-// on an English key that no source uses.
+// on an English key that no source uses, and on a text with the app's old name.
 // `pnpm run i18n:check` runs it after the keys manager has checked the keys used in code.
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -101,13 +101,25 @@ export function checkTranslation(enMessages, otherMessages) {
   return problems;
 }
 
+/** Keys whose text names the app "Trinity" instead of "Trinity Chat". */
+export function oldNames(entries) {
+  return entries
+    .filter(([, text]) => /Trinity(?! Chat)/.test(text))
+    .map(([key]) => key);
+}
+
+const oldNameProblems = (file, messages) =>
+  oldNames(flatten(messages)).map(
+    (key) => `${file}: ${key}: the app's name is "Trinity Chat"`,
+  );
+
 function readObject(path) {
   const value = JSON.parse(readFileSync(path, 'utf8'));
   if (!isPlainObject(value)) throw new Error('not a JSON object');
   return value;
 }
 
-/** ICU problems in each `<scope>/en.json`, then problems in every other `<scope>/<lang>.json` except the generated en-XA. */
+/** ICU and app name problems in each `<scope>/en.json`, then problems in every other `<scope>/<lang>.json` except the generated en-XA. */
 export function checkAll(dir = I18N_DIR) {
   return readdirSync(dir)
     .filter((scope) => statSync(join(dir, scope)).isDirectory())
@@ -133,11 +145,16 @@ export function checkCatalog(scopeDir, scope) {
       );
     }
   }
+  problems.push(...oldNameProblems(`${scope}/en.json`, english));
   for (const file of readdirSync(scopeDir)) {
     if (!file.endsWith('.json') || GENERATED.has(file.slice(0, -5))) continue;
     try {
-      const found = checkTranslation(english, readObject(join(scopeDir, file)));
-      problems.push(...found.map((problem) => `${scope}/${file}: ${problem}`));
+      const messages = readObject(join(scopeDir, file));
+      const found = checkTranslation(english, messages);
+      problems.push(
+        ...found.map((problem) => `${scope}/${file}: ${problem}`),
+        ...oldNameProblems(`${scope}/${file}`, messages),
+      );
     } catch (error) {
       problems.push(`${scope}/${file}: ${firstLine(error)}`);
     }

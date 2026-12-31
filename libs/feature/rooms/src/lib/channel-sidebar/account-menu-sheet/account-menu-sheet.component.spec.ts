@@ -40,7 +40,7 @@ describe('AccountMenuSheetComponent', () => {
       providers: [
         MockProvider(AppLockService, {
           enabled: signal(lockOn).asReadonly(),
-          appName: 'Trinity',
+          appName: 'Trinity Chat',
         }),
         { provide: TrnDialogRef, useValue: { close, presentation: 'sheet' } },
         MockProvider(TrnSurfaceService, { isTopmost: () => topmost }),
@@ -65,7 +65,7 @@ describe('AccountMenuSheetComponent', () => {
     await renderSheet({ lockOn: true });
     const first = screen.getAllByRole('button')[0];
     expect(first.getAttribute('data-testid')).toBe('lock-trinity');
-    expect(first.textContent).toContain('Lock Trinity');
+    expect(first.textContent).toContain('Lock Trinity Chat');
   });
 
   it('offers no Lock while App lock is off', async () => {

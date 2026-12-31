@@ -48,6 +48,7 @@ Messages use ICU MessageFormat:
 - A count uses `plural`: `{count, plural, one {# account} other {# accounts}}`. Languages have different plural forms, so put the whole phrase inside each branch.
 - A single `'` is an apostrophe and stays as it is. `''` also produces `'`.
 - HTML tags are plain text. Do not put markup in a message; if part of a sentence needs styling, rewrite the sentence so it doesn't.
+- The app's name is "Trinity Chat"; `pnpm i18n:check` reports a message that still says only "Trinity".
 - Use a separate message for each variant of a sentence rather than a message that adds a clause to another one.
 
 ## Check your work {#check}

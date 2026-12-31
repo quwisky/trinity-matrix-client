@@ -28,7 +28,7 @@ test('renders every shipped Theme and fixed Mode on the production artifact', as
 
   await page.goto('/login');
   await expect(
-    page.getByRole('heading', { name: 'Sign in to Trinity' }),
+    page.getByRole('heading', { name: 'Sign in to Trinity Chat' }),
   ).toBeVisible({ timeout: 30_000 });
   const appIcon = page.locator('img.login-card__mark');
   await expect(appIcon).toHaveAttribute('src', 'assets/icon/icon-plated.svg');
@@ -53,7 +53,7 @@ test('renders every shipped Theme and fixed Mode on the production artifact', as
     await seedPreference(page, 'trinity.appearance.mode', combination.mode);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(
-      page.getByRole('heading', { name: 'Sign in to Trinity' }),
+      page.getByRole('heading', { name: 'Sign in to Trinity Chat' }),
     ).toBeVisible({ timeout: 30_000 });
 
     const root = page.locator('html');

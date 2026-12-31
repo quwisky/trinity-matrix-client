@@ -16,7 +16,7 @@ const session = homeserverSession();
 const hs = session.hs as string;
 const NOT_CONFIRMED = 'Confirm the link in the email first, then try again.';
 const UNKNOWN_ADDRESS =
-  "Trinity couldn't send a link to that address. Check it, or use the address on your account.";
+  "Trinity Chat couldn't send a link to that address. Check it, or use the address on your account.";
 
 interface Account {
   readonly user: string;

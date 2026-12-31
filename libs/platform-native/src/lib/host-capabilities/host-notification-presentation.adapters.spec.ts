@@ -230,7 +230,7 @@ describe('CapacitorNotificationPresentationAdapter', () => {
       await firstValueFrom(
         TestBed.inject(CapacitorNotificationPresentationAdapter).present({
           ...request,
-          title: 'Trinity',
+          title: 'Trinity Chat',
           body: 'New message',
           ...extra,
         }),
@@ -250,7 +250,7 @@ describe('CapacitorNotificationPresentationAdapter', () => {
     it('puts a lock-screen notification in the private category on iOS', async () => {
       const notification = await scheduled('ios', { hideOnLockScreen: true });
       expect(notification).toMatchObject({
-        title: 'Trinity',
+        title: 'Trinity Chat',
         actionTypeId: PRIVATE_NOTIFICATION_CATEGORY,
       });
       expect(PRIVATE_NOTIFICATION_CATEGORY).toBe('trinity.message.private');
@@ -260,13 +260,13 @@ describe('CapacitorNotificationPresentationAdapter', () => {
       const notification = await scheduled('android', {
         hideOnLockScreen: true,
       });
-      expect(notification).toMatchObject({ title: 'Trinity' });
+      expect(notification).toMatchObject({ title: 'Trinity Chat' });
       expect(notification).not.toHaveProperty('actionTypeId');
     });
 
     it('changes nothing for a plain notification', async () => {
       const notification = await scheduled('ios', {});
-      expect(notification).toMatchObject({ title: 'Trinity' });
+      expect(notification).toMatchObject({ title: 'Trinity Chat' });
       expect(notification).not.toHaveProperty('actionTypeId');
     });
   });

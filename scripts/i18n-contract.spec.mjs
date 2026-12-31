@@ -8,6 +8,7 @@ import {
   checkSourceKeys,
   checkTranslation,
   checkUnusedKeys,
+  oldNames,
 } from './i18n-contract.mjs';
 
 const en = {
@@ -95,6 +96,27 @@ describe('translation contract', () => {
   });
 });
 
+describe('oldNames', () => {
+  it.each([
+    'Trinity can’t',
+    'Trinityben',
+    'Trinity Next',
+    'TrinityChat',
+    'Trinity-Chat',
+  ])('reports a text that says Trinity without Chat: %s', (text) => {
+    expect(oldNames([['a.b', text]])).toEqual(['a.b']);
+  });
+
+  it.each([
+    'Trinity Chat',
+    'Trinity Chatben',
+    'Trinity Chat Next',
+    'Trinity Chat-adatok',
+  ])('accepts the new name: %s', (text) => {
+    expect(oldNames([['a.b', text]])).toEqual([]);
+  });
+});
+
 function tree(files) {
   const root = mkdtempSync(join(tmpdir(), 'i18n-contract-'));
   for (const [path, content] of Object.entries(files)) {
@@ -144,6 +166,17 @@ describe('checkAll', () => {
       'common/de.json': JSON.stringify({ a: { bye: 'x' } }),
     });
     expect(checkAll(root)[0]).toMatch(/^common\/de\.json: a\.bye/);
+  });
+
+  it('reports the old app name in English and in a translation', () => {
+    const root = tree({
+      'common/en.json': JSON.stringify({ a: { open: 'Open Trinity' } }),
+      'common/hu.json': JSON.stringify({ a: { open: 'Trinity megnyitása' } }),
+    });
+    expect(checkAll(root)).toEqual([
+      expect.stringMatching(/^common\/en\.json: a\.open: .*Trinity Chat/),
+      expect.stringMatching(/^common\/hu\.json: a\.open: .*Trinity Chat/),
+    ]);
   });
 
   it('reports a scope without en.json instead of crashing', () => {

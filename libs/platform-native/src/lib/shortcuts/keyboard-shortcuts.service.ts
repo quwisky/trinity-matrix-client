@@ -286,7 +286,7 @@ export class KeyboardShortcutsService {
 
   /**
    * Hold every shortcut while Settings captures a new chord. The page's handler sees a key
-   * before the capture listener (for Lock Trinity, even over Settings), so without this,
+   * before the capture listener (for Lock Trinity Chat, even over Settings), so without this,
    * pressing a chord to bind it would run the shortcut that holds it.
    *
    * Returns the release for this capture alone; calling it again does nothing.

@@ -1651,20 +1651,20 @@ describe('AuthService', () => {
             .initial_device_display_name,
       );
 
-    it('names a new device "Trinity" when the host has no name of its own', async () => {
+    it('names a new device "Trinity Chat" when the host has no name of its own', async () => {
       const loginRequest = vi.fn().mockRejectedValue(new Error('stop'));
       createClientMock.mockReturnValue({ loginRequest } as never);
       await expect(
         firstValueFrom(auth.loginWithPassword('https://hs', '@me:hs', 'pw')),
       ).rejects.toThrow('stop');
-      expect(names(loginRequest)).toEqual(['Trinity']);
+      expect(names(loginRequest)).toEqual(['Trinity Chat']);
     });
 
     it('names password and SSO sign-ins after the host app', async () => {
       vi.spyOn(
         TestBed.inject(HostAuthenticationHandoffService),
         'deviceDisplayName',
-      ).mockReturnValue('Trinity Next');
+      ).mockReturnValue('Trinity Chat Next');
       const loginRequest = vi.fn().mockRejectedValue(new Error('stop'));
       createClientMock.mockReturnValue({ loginRequest } as never);
       await expect(
@@ -1673,7 +1673,10 @@ describe('AuthService', () => {
       await expect(
         firstValueFrom(auth.completeSsoLogin('https://hs', 'login-token')),
       ).rejects.toThrow('stop');
-      expect(names(loginRequest)).toEqual(['Trinity Next', 'Trinity Next']);
+      expect(names(loginRequest)).toEqual([
+        'Trinity Chat Next',
+        'Trinity Chat Next',
+      ]);
     });
   });
 });

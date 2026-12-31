@@ -264,7 +264,7 @@ describe('InboxSettingsGroupComponent', () => {
     expect(confirm$).toHaveBeenCalledExactlyOnceWith({
       header: "Delete this device's mention history?",
       message:
-        "Trinity will delete its record of 214 mentions on this device. You can't get it back. Older mentions in encrypted rooms, and those from rooms set to mentions only, won't appear in the inbox again. Your messages themselves aren't deleted.",
+        "Trinity Chat will delete its record of 214 mentions on this device. You can't get it back. Older mentions in encrypted rooms, and those from rooms set to mentions only, won't appear in the inbox again. Your messages themselves aren't deleted.",
       confirmText: 'Delete and turn off',
       cancelText: 'Cancel',
       variant: 'danger',
@@ -500,7 +500,7 @@ describe('InboxSettingsGroupComponent', () => {
     await settle();
 
     expect(message(confirm$)).toContain(
-      "Trinity will delete its record of mentions on this device. You can't get it back.",
+      "Trinity Chat will delete its record of mentions on this device. You can't get it back.",
     );
   });
 
@@ -853,7 +853,7 @@ describe('InboxSettingsGroupComponent', () => {
 
   describe('the line for a switch that reads on while nothing records', () => {
     const NOT_RECORDING =
-      "Trinity couldn't read the inbox settings, so it isn't recording mentions right now.";
+      "Trinity Chat couldn't read the inbox settings, so it isn't recording mentions right now.";
 
     it('shows after a failed read, and describes the switch', async () => {
       await setup({ unreadable: [KEEP] });

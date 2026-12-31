@@ -81,7 +81,7 @@ describe('WhatsNewLauncherAdapter', () => {
 
     expect(markSeen).toHaveBeenCalledOnce();
     expect(open).toHaveBeenCalledWith(FakeWhatsNewDialogComponent, {
-      ariaLabel: "What's new in Trinity",
+      ariaLabel: "What's new in Trinity Chat",
       autoFocus: 'first-heading',
       inputs: { releases: newer },
     });

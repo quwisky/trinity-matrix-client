@@ -664,13 +664,13 @@ describe('UserPage', () => {
         const { page, answer$, button } = await openUnreachable();
         const region = unmanagedNote()!.closest('[role="status"]')!;
         // The change of its text is what announces the same answer again.
-        expect(region).not.toHaveTextContent("Trinity can't reach");
+        expect(region).not.toHaveTextContent("Trinity Chat can't reach");
 
         answer$.next();
         answer$.complete();
         await page.settle();
 
-        expect(region).toHaveTextContent("Trinity can't reach");
+        expect(region).toHaveTextContent("Trinity Chat can't reach");
         expect(button).toHaveFocus();
         expect(button).not.toHaveAttribute('aria-disabled');
         expect(screen.queryByRole('alert')).toBeNull();
@@ -1359,7 +1359,7 @@ describe('UserPage', () => {
     const openDeactivated = (user: Partial<AdminUser> = {}) =>
       openUser({ user: { ...user, deactivated: true }, devices: [] });
     const UNDER_WAY =
-      "Trinity is still waiting for your server's answer about this account. Try again once it has come.";
+      "Trinity Chat is still waiting for your server's answer about this account. Try again once it has come.";
     type Page = Awaited<ReturnType<typeof openUser>>;
     const chooseAndAnswer = async (page: Page) => {
       await page.choose(reactivateRow());

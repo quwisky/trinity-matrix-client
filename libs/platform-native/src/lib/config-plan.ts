@@ -120,7 +120,7 @@ export function planConfigApply(
   if (version > CONFIG_EXPORT_VERSION) {
     warnings.push({
       severity: 'warning',
-      message: `This document was written by a newer version of Trinity (format version ${version}; this build reads version ${CONFIG_EXPORT_VERSION}). Settings it added are named below and will not be applied.`,
+      message: `This document was written by a newer version of Trinity Chat (format version ${version}; this build reads version ${CONFIG_EXPORT_VERSION}). Settings it added are named below and will not be applied.`,
       messageKey: 'settings.advanced.issue.newerVersion',
       messageParams: { version, supported: CONFIG_EXPORT_VERSION },
     });
@@ -245,7 +245,7 @@ function collect(
     }
     out.warnings.push({
       severity: 'warning',
-      message: `${path} is not a setting this version of Trinity has, so it will not be applied.`,
+      message: `${path} is not a setting this version of Trinity Chat has, so it will not be applied.`,
       messageKey: 'settings.advanced.issue.unknownSetting',
       messageParams: { path },
     });

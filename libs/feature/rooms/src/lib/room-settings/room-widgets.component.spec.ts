@@ -376,7 +376,7 @@ describe('RoomWidgetsComponent', () => {
         container.querySelector(
           '[data-testid="room-widget-jitsi-sign-in-jitsi"]',
         ),
-      ).toHaveTextContent('needs a sign-in that Trinity cannot provide');
+      ).toHaveTextContent('needs a sign-in that Trinity Chat cannot provide');
       expect(joinLink(container)).toBeNull();
       expect(card(container)).not.toHaveTextContent(NOT_SUPPORTED);
     });
@@ -495,12 +495,12 @@ describe('RoomWidgetsComponent', () => {
     );
   });
 
-  it('offers Open in Trinity on the web next to Open in browser', async () => {
+  it('offers Open in Trinity Chat on the web next to Open in browser', async () => {
     const { container } = await build({ widgets: [BOARD_WIDGET] });
 
     expect(
       container.querySelector('[data-testid="room-widget-embed-board"]'),
-    ).toHaveTextContent('Open in Trinity');
+    ).toHaveTextContent('Open in Trinity Chat');
     expect(
       container.querySelector('[data-testid="room-widget-open-board"]'),
     ).not.toBeNull();
@@ -515,7 +515,7 @@ describe('RoomWidgetsComponent', () => {
     expect(
       card?.querySelector('[data-testid="room-widget-embed-board"]'),
     ).toBeNull();
-    expect(card).not.toHaveTextContent('Open in Trinity');
+    expect(card).not.toHaveTextContent('Open in Trinity Chat');
     expect(
       card?.querySelector('[data-testid="room-widget-open-board"]'),
     ).toHaveTextContent('Open in browser');
@@ -526,7 +526,7 @@ describe('RoomWidgetsComponent', () => {
     const { container } = await build({ widgets: [BOARD_WIDGET] });
 
     expect(container).toHaveTextContent('Widgets open in your browser.');
-    expect(container).not.toHaveTextContent('inside Trinity');
+    expect(container).not.toHaveTextContent('inside Trinity Chat');
   });
 
   it('keeps the browser fallback silent about in-app embedding on the installed mobile apps', async () => {
@@ -540,7 +540,7 @@ describe('RoomWidgetsComponent', () => {
       })),
     });
 
-    expect(container).not.toHaveTextContent('inside Trinity');
+    expect(container).not.toHaveTextContent('inside Trinity Chat');
   });
 
   it('still warns about a widget with no verified creator on the installed mobile apps', async () => {

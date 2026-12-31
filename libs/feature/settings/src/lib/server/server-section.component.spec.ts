@@ -171,7 +171,7 @@ describe('ServerSectionComponent', () => {
     // for every query, so this is the wide case.
     const { container } = await setup(['@me:one.org']);
 
-    expect(container.textContent).not.toContain('Trinity v');
+    expect(container.textContent).not.toContain('Trinity Chat v');
     expect(container.querySelector('[data-testid="server-build"]')).toBeNull();
   });
 
@@ -184,7 +184,7 @@ describe('ServerSectionComponent', () => {
 
     expect(
       container.querySelector('[data-testid="server-build"]')?.textContent,
-    ).toContain('Trinity v9.9.9 · abc1234');
+    ).toContain('Trinity Chat v9.9.9 · abc1234');
   });
 
   it('introduces the section under the page heading, without repeating its name', async () => {

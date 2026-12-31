@@ -43,7 +43,7 @@ data class PushText(
     companion object {
         val ENGLISH = PushText(
             newMessage = "New message",
-            expiredToken = "Open Trinity to read this message",
+            expiredToken = "Open Trinity Chat to read this message",
             encryptedMessage = "Encrypted message",
             sentImage = "sent an image",
             sentVideo = "sent a video",
@@ -64,7 +64,7 @@ data class PushText(
  */
 object PushRenderRules {
     /** The product name, the same in every language. */
-    const val FALLBACK_TITLE = "Trinity"
+    const val FALLBACK_TITLE = "Trinity Chat"
     private const val MAX_BODY_CODE_POINTS = 200
     private const val ELLIPSIS = "…"
 

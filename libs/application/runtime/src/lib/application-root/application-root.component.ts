@@ -72,7 +72,7 @@ import { AppLockLifecycleBinding } from '../composition/app-lock-lifecycle.bindi
 /**
  * How long a tab waiting for another tab shows the startup spinner before the notice. A
  * reloaded tab may ask before the browser frees its old page's lock; it is usually granted
- * within this time, so it never flashes "Trinity is open in another tab".
+ * within this time, so it never flashes "Trinity Chat is open in another tab".
  */
 const WAITING_NOTICE_DELAY_MS = 500;
 

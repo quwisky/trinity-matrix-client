@@ -6,7 +6,7 @@
   "menu.view": "Nézet",
   "menu.checkForUpdates": "Frissítések keresése…",
   "menu.restartToUpdate": "Újraindítás a frissítéshez",
-  "menu.github": "Trinity a GitHubon",
+  "menu.github": "Trinity Chat a GitHubon",
   "tray.open": "{app} megnyitása",
   "tray.quit": "Kilépés",
   "notification.test": "Tesztértesítés – az asztali értesítések működnek.",
@@ -32,6 +32,6 @@
   "certificate.asked": "{server} tanúsítványt kér",
   "certificate.askedDetail": "A tanúsítvány elárulja a kiszolgálónak, hogy ki vagy. Csak akkor küldd el, ha számítottál erre a kérésre.",
   "certificate.decline": "Ne küldje el",
-  "startup.failed": "A Trinity nem tud elindulni",
+  "startup.failed": "A Trinity Chat nem tud elindulni",
   "startup.remoteDebugging": "A távoli hibakeresés nem érhető el a kiadott verziókban."
 }

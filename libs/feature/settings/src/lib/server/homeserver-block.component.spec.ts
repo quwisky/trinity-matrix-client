@@ -440,7 +440,7 @@ describe('HomeserverBlockComponent', () => {
       [
         'separate-sign-in',
         'separate-sign-in',
-        "Admin access needs a separate sign-in that Trinity doesn't support yet",
+        "Admin access needs a separate sign-in that Trinity Chat doesn't support yet",
       ],
       [
         'unavailable',

@@ -26,21 +26,21 @@
     },
     "blocked": {
       "kicker": "Startup needs attention",
-      "title": "Trinity could not finish starting",
+      "title": "Trinity Chat could not finish starting",
       "stage": "Startup stage: {stage}. Recovery: {recovery}."
     },
     "detail": {
       "keychain": "Your system keychain is locked or unavailable. Unlock it and try again.",
-      "keychainRestart": "Your system keychain is locked or unavailable. Unlock it, then restart Trinity.",
-      "localState": "Trinity could not read its saved data on this device. Try again before removing anything.",
+      "keychainRestart": "Your system keychain is locked or unavailable. Unlock it, then restart Trinity Chat.",
+      "localState": "Trinity Chat could not read its saved data on this device. Try again before removing anything.",
       "reauthenticate": "The required account session is unavailable. Remove it and return to sign in.",
       "reset-installation": "Required local application data is unavailable. Erase it and return to sign in.",
       "reset-preferences": "Required preferences could not be read. Restore local defaults and try again.",
-      "retry-startup": "A required part of Trinity did not become ready. Your data was not rolled back."
+      "retry-startup": "A required part of Trinity Chat did not become ready. Your data was not rolled back."
     },
     "recovery": {
       "retry-startup": "Retry startup",
-      "restart": "Restart Trinity",
+      "restart": "Restart Trinity Chat",
       "reset-preferences": "Reset preferences",
       "reauthenticate": "Sign in again",
       "reset-installation": "Reset this installation"
@@ -48,7 +48,7 @@
     "removeAccount": "Remove account",
     "confirm": {
       "removeAccountHeader": "Remove account and sign in again",
-      "eraseHeader": "Erase all Trinity data",
+      "eraseHeader": "Erase all Trinity Chat data",
       "erase": "Erase everything",
       "resetSettingsHeader": "Reset settings to defaults",
       "resetSettings": "Reset settings",
@@ -60,18 +60,18 @@
       "running": "Cleanup is still running. Leaving this screen does not cancel it; use recovery again to observe the same attempt.",
       "busy": "Another account change is still in progress. Try again in a moment.",
       "failed": "That didn’t finish. Try again.",
-      "restart": "Cleanup finished with some residue. Restart Trinity before trying recovery again.",
+      "restart": "Cleanup finished with some residue. Restart Trinity Chat before trying recovery again.",
       "residue": "Cleanup finished with residue. Use recovery again to retry only the remaining safe work."
     }
   },
   "sessionLock": {
     "unavailable": {
-      "heading": "Trinity needs a secure connection",
-      "body": "Open Trinity over HTTPS to use it in this browser."
+      "heading": "Trinity Chat needs a secure connection",
+      "body": "Open Trinity Chat over HTTPS to use it in this browser."
     },
-    "title": "Trinity is open in another tab",
-    "body": "Trinity runs in one tab at a time so your encrypted messages stay readable. You can move it to this tab.",
-    "moving": "Moving Trinity to this tab…",
+    "title": "Trinity Chat is open in another tab",
+    "body": "Trinity Chat runs in one tab at a time so your encrypted messages stay readable. You can move it to this tab.",
+    "moving": "Moving Trinity Chat to this tab…",
     "timedOut": "The other tab didn’t respond. It may be asleep or busy.",
     "timedOutHint": "Choose Try again to ask again.",
     "tryAgain": "Try again",
@@ -209,7 +209,7 @@
       "timeout": "Recovery is still unresolved after its observation window. It was not cancelled.",
       "failure": "Recovery settled without restoring this capability.",
       "partial": "Recovery completed partially. Remaining work is shown here.",
-      "uncertain": "Recovery ownership is uncertain. Restart Trinity before trying again."
+      "uncertain": "Recovery ownership is uncertain. Restart Trinity Chat before trying again."
     },
     "banner": {
       "single": "{heading}.",
@@ -221,11 +221,11 @@
     "startup": {
       "host-contract": {
         "heading": "Device integration could not be prepared",
-        "consequence": "Trinity cannot safely use this host yet."
+        "consequence": "Trinity Chat cannot safely use this host yet."
       },
       "preference-hydration": {
         "heading": "Safe settings could not be prepared",
-        "consequence": "Trinity cannot establish a safe settings baseline."
+        "consequence": "Trinity Chat cannot establish a safe settings baseline."
       },
       "account-registry": {
         "heading": "Accounts could not be restored",
@@ -241,22 +241,22 @@
       },
       "browser-storage-persistence": {
         "heading": "Protected local storage could not be prepared",
-        "consequence": "Local Trinity data may be cleared under storage pressure."
+        "consequence": "Local Trinity Chat data may be cleared under storage pressure."
       },
       "workspace": {
         "heading": "The workspace could not be restored",
-        "consequence": "Trinity cannot open a safe application destination."
+        "consequence": "Trinity Chat cannot open a safe application destination."
       },
       "readiness": {
         "heading": "Application readiness could not be confirmed",
-        "consequence": "Trinity cannot safely expose the workspace yet."
+        "consequence": "Trinity Chat cannot safely expose the workspace yet."
       }
     },
     "consequence": {
       "retry-startup": "A required startup dependency is unavailable. Routed content stays closed until it is ready.",
       "reset-preferences": "Required preference defaults are unavailable. Resetting affects settings on this device.",
       "reauthenticate": "The required Account session is unavailable. Reauthentication removes its local session first.",
-      "reset-installation": "Required local Account data is unavailable. Resetting erases Trinity data on this installation."
+      "reset-installation": "Required local Account data is unavailable. Resetting erases Trinity Chat data on this installation."
     },
     "capability": {
       "deviceIntegration": "Device integration",
@@ -271,13 +271,13 @@
       "roomAdministration": "Room administration",
       "appIcon": "App icon",
       "updates": "Updates",
-      "trinity": "Trinity"
+      "trinity": "Trinity Chat"
     },
     "catalog": {
       "accounts": {
         "restore": {
           "heading": "A background Account needs attention",
-          "condition": "Trinity could not restore this Account.",
+          "condition": "Trinity Chat could not restore this Account.",
           "consequence": "Its Rooms and messages are temporarily unavailable.",
           "fallback": "Other Accounts and open Conversations remain usable.",
           "recovery": "Retry Account"
@@ -286,7 +286,7 @@
       "identity": {
         "presence": {
           "heading": "Presence is unavailable",
-          "condition": "Trinity cannot currently read presence updates.",
+          "condition": "Trinity Chat cannot currently read presence updates.",
           "consequence": "Online status may be out of date.",
           "fallback": "You can keep messaging normally.",
           "recovery": "Retry presence"
@@ -306,79 +306,79 @@
         },
         "hydrate-appearance": {
           "heading": "Saved appearance are unavailable",
-          "condition": "Trinity could not restore appearance.",
+          "condition": "Trinity Chat could not restore appearance.",
           "consequence": "Some appearance may differ from your saved choices."
         },
         "hydrate-shell-layout": {
           "heading": "Saved panel layout are unavailable",
-          "condition": "Trinity could not restore panel layout.",
+          "condition": "Trinity Chat could not restore panel layout.",
           "consequence": "Some panel layout may differ from your saved choices."
         },
         "hydrate-feature-flags": {
           "heading": "Saved experimental features are unavailable",
-          "condition": "Trinity could not restore experimental features.",
+          "condition": "Trinity Chat could not restore experimental features.",
           "consequence": "Some experimental features may differ from your saved choices."
         },
         "hydrate-composer": {
           "heading": "Saved composer settings are unavailable",
-          "condition": "Trinity could not restore composer settings.",
+          "condition": "Trinity Chat could not restore composer settings.",
           "consequence": "Some composer settings may differ from your saved choices."
         },
         "hydrate-date-time": {
           "heading": "Saved date and time settings are unavailable",
-          "condition": "Trinity could not restore date and time settings.",
+          "condition": "Trinity Chat could not restore date and time settings.",
           "consequence": "Some date and time settings may differ from your saved choices."
         },
         "hydrate-gifs": {
           "heading": "Saved GIF settings are unavailable",
-          "condition": "Trinity could not restore GIF settings.",
+          "condition": "Trinity Chat could not restore GIF settings.",
           "consequence": "Some GIF settings may differ from your saved choices."
         },
         "hydrate-gestures": {
           "heading": "Saved message gestures are unavailable",
-          "condition": "Trinity could not restore message gestures.",
+          "condition": "Trinity Chat could not restore message gestures.",
           "consequence": "Some message gestures may differ from your saved choices."
         },
         "hydrate-privacy": {
           "heading": "Saved privacy settings are unavailable",
-          "condition": "Trinity could not restore privacy settings.",
+          "condition": "Trinity Chat could not restore privacy settings.",
           "consequence": "Some privacy settings may differ from your saved choices."
         },
         "hydrate-account-scope": {
           "heading": "Saved Account scope are unavailable",
-          "condition": "Trinity could not restore Account scope.",
+          "condition": "Trinity Chat could not restore Account scope.",
           "consequence": "Some Account scope may differ from your saved choices."
         },
         "hydrate-rail-unread": {
           "heading": "Saved space rail settings are unavailable",
-          "condition": "Trinity could not restore space rail settings.",
+          "condition": "Trinity Chat could not restore space rail settings.",
           "consequence": "Some space rail settings may differ from your saved choices."
         },
         "hydrate-mention-inbox": {
           "heading": "Saved inbox settings are unavailable",
-          "condition": "Trinity could not restore inbox settings.",
+          "condition": "Trinity Chat could not restore inbox settings.",
           "consequence": "Some inbox settings may differ from your saved choices."
         },
         "hydrate-language": {
           "heading": "Saved language settings are unavailable",
-          "condition": "Trinity could not restore language settings.",
+          "condition": "Trinity Chat could not restore language settings.",
           "consequence": "Some language settings may differ from your saved choices."
         },
         "hydrate-shortcuts": {
           "heading": "Saved keyboard shortcuts are unavailable",
-          "condition": "Trinity could not restore keyboard shortcuts.",
+          "condition": "Trinity Chat could not restore keyboard shortcuts.",
           "consequence": "Some keyboard shortcuts may differ from your saved choices."
         },
         "hydrate-system-lines": {
           "heading": "Saved system-message settings are unavailable",
-          "condition": "Trinity could not restore system-message settings.",
+          "condition": "Trinity Chat could not restore system-message settings.",
           "consequence": "Some system-message settings may differ from your saved choices."
         }
       },
       "room-library": {
         "hydrate-order": {
           "heading": "Saved Room ordering is unavailable",
-          "condition": "Trinity could not read this Account’s saved Room order.",
+          "condition": "Trinity Chat could not read this Account’s saved Room order.",
           "consequence": "Rooms may appear in a different order.",
           "fallback": "The default order remains available.",
           "recovery": "Retry Room ordering"
@@ -387,7 +387,7 @@
       "trust": {
         "projection": {
           "heading": "Encryption trust status is unavailable",
-          "condition": "Trinity cannot confirm the latest verification state.",
+          "condition": "Trinity Chat cannot confirm the latest verification state.",
           "consequence": "Verification and recovery status may be out of date.",
           "fallback": "Encrypted Conversations remain usable.",
           "recovery": "Retry trust status"
@@ -396,7 +396,7 @@
       "notifications": {
         "room-rules": {
           "heading": "Room notification settings are unavailable",
-          "condition": "Trinity cannot read the latest Room notification rules.",
+          "condition": "Trinity Chat cannot read the latest Room notification rules.",
           "consequence": "The settings shown for a Room may be stale.",
           "fallback": "Notification delivery continues independently.",
           "recovery": "Retry Room settings"
@@ -404,14 +404,14 @@
         "presentation": {
           "heading": "Device notifications are unavailable",
           "condition": "This device cannot currently present new notifications.",
-          "consequence": "New-message alerts may not appear outside Trinity.",
+          "consequence": "New-message alerts may not appear outside Trinity Chat.",
           "fallback": "Messaging and Room notification settings remain usable.",
           "recovery": "Retry notifications"
         },
         "permission": {
           "heading": "Notifications are not turned on",
-          "condition": "You have not allowed notifications for Trinity in this browser yet.",
-          "consequence": "New messages do not alert you outside Trinity.",
+          "condition": "You have not allowed notifications for Trinity Chat in this browser yet.",
+          "consequence": "New messages do not alert you outside Trinity Chat.",
           "fallback": "Messages still arrive here. To stop this reminder, block notifications for this site in your browser.",
           "recovery": "Allow notifications"
         }
@@ -420,7 +420,7 @@
         "registration": {
           "heading": "Mobile push is unavailable",
           "condition": "This device could not register for push messages.",
-          "consequence": "Notifications may not arrive while Trinity is closed.",
+          "consequence": "Notifications may not arrive while Trinity Chat is closed.",
           "fallback": "In-app messaging remains usable.",
           "recovery": "Retry mobile push"
         }
@@ -433,39 +433,39 @@
         },
         "permissions": {
           "heading": "The current Room permissions is unavailable",
-          "condition": "Trinity cannot read the latest permissions."
+          "condition": "Trinity Chat cannot read the latest permissions."
         },
         "members": {
           "heading": "The current Room member list is unavailable",
-          "condition": "Trinity cannot read the latest member list."
+          "condition": "Trinity Chat cannot read the latest member list."
         },
         "bans": {
           "heading": "The current Room ban list is unavailable",
-          "condition": "Trinity cannot read the latest ban list."
+          "condition": "Trinity Chat cannot read the latest ban list."
         }
       },
       "badge": {
         "support": {
           "heading": "App badge updates are unavailable",
-          "condition": "Trinity could not update the app-icon badge.",
+          "condition": "Trinity Chat could not update the app-icon badge.",
           "consequence": "The icon may show an old unread count.",
-          "fallback": "Unread counts remain visible inside Trinity.",
+          "fallback": "Unread counts remain visible inside Trinity Chat.",
           "recovery": "Retry badge"
         }
       },
       "updates": {
         "check": {
           "heading": "Automatic update checks are unavailable",
-          "condition": "Trinity could not check for a newer version.",
+          "condition": "Trinity Chat could not check for a newer version.",
           "consequence": "An available update may not be announced.",
-          "fallback": "Keep using Trinity and check again later.",
+          "fallback": "Keep using Trinity Chat and check again later.",
           "recovery": "Retry update check"
         }
       },
       "host": {
         "contract": {
           "heading": "Some device integrations are unavailable",
-          "condition": "This Trinity host uses a different integration protocol.",
+          "condition": "This Trinity Chat host uses a different integration protocol.",
           "consequence": "One or more device actions may not work.",
           "fallback": "Core messaging remains available.",
           "recovery": "Check again"
@@ -475,21 +475,21 @@
         "persistence": {
           "heading": "Protected browser storage is unavailable",
           "condition": "The browser did not grant persistent storage.",
-          "consequence": "The browser may clear local Trinity data under storage pressure.",
-          "fallback": "Trinity continues with best-effort local storage.",
+          "consequence": "The browser may clear local Trinity Chat data under storage pressure.",
+          "fallback": "Trinity Chat continues with best-effort local storage.",
           "recovery": "Request storage again"
         },
         "space": {
           "heading": "This device is running low on space",
-          "condition": "Little space is left for local Trinity data.",
+          "condition": "Little space is left for local Trinity Chat data.",
           "consequence": "New encryption keys may fail to save, leaving messages unreadable.",
-          "fallback": "Free up space on this device to keep Trinity working.",
+          "fallback": "Free up space on this device to keep Trinity Chat working.",
           "recovery": "Check again"
         }
       },
       "unknown": {
         "heading": "A feature needs attention",
-        "condition": "Trinity received a status it does not recognise.",
+        "condition": "Trinity Chat received a status it does not recognise.",
         "consequence": "Part of the app may be temporarily limited.",
         "fallback": "Other features remain available where it is safe to continue.",
         "recovery": "Try again"
@@ -540,9 +540,9 @@
     "confirm": "Remove account",
     "removeAnyway": "Remove anyway",
     "exportKeys": "Export keys",
-    "incompleteRestart": "Account removal finished with some cleanup incomplete. Restart Trinity before trying again.",
+    "incompleteRestart": "Account removal finished with some cleanup incomplete. Restart Trinity Chat before trying again.",
     "incompleteRetry": "Account removal finished with some cleanup incomplete. Retry it to run only safe remaining work.",
-    "stillSignedIn": "{accountId} was removed here, but this device may still be signed in on its server. Try again before you close Trinity.",
+    "stillSignedIn": "{accountId} was removed here, but this device may still be signed in on its server. Try again before you close Trinity Chat.",
     "earlierSession": "The earlier session of {accountId} on this device may still be signed in on its server. Sign it out from another device, or on your server’s account page.",
     "retry": "Try again",
     "complete": "Account removal is complete.",
@@ -562,10 +562,10 @@
   },
   "unprotectedStorage": {
     "consentHeader": "Store this account without a keyring?",
-    "consentMessage": "This device has no keyring Trinity can use, so this account’s sign-in and encryption keys would be stored unprotected on disk. Anyone who can read your files could use them to read your messages.\n\nTrinity won’t ask again on this device.",
+    "consentMessage": "This device has no keyring Trinity Chat can use, so this account’s sign-in and encryption keys would be stored unprotected on disk. Anyone who can read your files could use them to read your messages.\n\nTrinity Chat won’t ask again on this device.",
     "consentConfirm": "Store unprotected",
     "noticeHeader": "Your sign-in isn’t protected on this device",
-    "noticeMessage": "This device has no keyring Trinity can use, so your sign-in and encryption keys are stored unprotected on disk. Anyone who can read your files could use them to read your messages.",
+    "noticeMessage": "This device has no keyring Trinity Chat can use, so your sign-in and encryption keys are stored unprotected on disk. Anyone who can read your files could use them to read your messages.",
     "noticeConfirm": "Security settings",
     "noticeClose": "Close"
   },
@@ -577,7 +577,7 @@
   },
   "notice": {
     "badgeFailed": "The app badge could not be updated.",
-    "newVersion": "A new version of Trinity is available.",
+    "newVersion": "A new version of Trinity Chat is available.",
     "reload": "Reload",
     "notificationShowFailed": "A notification could not be shown.",
     "notificationOpenFailed": "That notification destination could not be opened.",
@@ -601,11 +601,11 @@
     }
   },
   "whatsNew": {
-    "title": "What's new in Trinity",
+    "title": "What's new in Trinity Chat",
     "closeLabel": "Close What's new",
     "close": "Close",
     "fullNotes": "Full release notes",
-    "openFailed": "Trinity couldn’t open the page in your browser. Try again.",
+    "openFailed": "Trinity Chat couldn’t open the page in your browser. Try again.",
     "sections": {
       "added": "Added",
       "fixed": "Fixed",
@@ -720,14 +720,14 @@
     }
   },
   "accountCleanup": {
-    "removalConsequences": "Remove this account from Trinity on this device? Trinity will try to remove its push registration and sign out from its homeserver and identity provider, then delete its credentials, drafts, cached messages and local encryption keys. Other devices, the server account, rooms and messages are not deleted.",
+    "removalConsequences": "Remove this account from Trinity Chat on this device? Trinity Chat will try to remove its push registration and sign out from its homeserver and identity provider, then delete its credentials, drafts, cached messages and local encryption keys. Other devices, the server account, rooms and messages are not deleted.",
     "mentionHistoryLoss": "This also deletes this account's mention history on this device.",
     "roomKeysAtRisk": "You’ll lose access to encrypted messages on this device. Export your room keys first?",
     "roomKeysMayBeLost": "You’ll lose access to encrypted messages on this device unless key backup holds their keys.",
     "roomKeysNotBackedUp": "Room keys are not backed up",
     "roomKeysMayNotBeBackedUp": "Room keys may not be backed up",
     "eraseSignedInUnknown": "Any accounts signed in on this device will be signed out here.",
-    "eraseConsequences": "Every Trinity account on this device is removed with its credentials, drafts, cached messages and local encryption keys. Messages whose keys exist nowhere else become permanently unreadable.\n\nTrinity removes push registrations and tries to sign out from each homeserver and identity provider. A device may remain listed remotely when that network cleanup cannot finish.\n\nSettings, web storage, local databases, service workers and offline PWA caches are deleted. Trinity reloads afterwards, so you need to be online to use it again.\n\nNothing on the server is deleted. Your account, messages and rooms are still there, and you can sign in again.",
+    "eraseConsequences": "Every Trinity Chat account on this device is removed with its credentials, drafts, cached messages and local encryption keys. Messages whose keys exist nowhere else become permanently unreadable.\n\nTrinity Chat removes push registrations and tries to sign out from each homeserver and identity provider. A device may remain listed remotely when that network cleanup cannot finish.\n\nSettings, web storage, local databases, service workers and offline PWA caches are deleted. Trinity Chat reloads afterwards, so you need to be online to use it again.\n\nNothing on the server is deleted. Your account, messages and rooms are still there, and you can sign in again.",
     "eraseMistyped": "Nothing was erased. Type {word} exactly to confirm."
   },
   "requestFailure": {

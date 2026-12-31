@@ -163,9 +163,25 @@ describe('validateShortcutOverrides', () => {
       warnings: [
         {
           message:
-            'time.travel is not a shortcut this version of Trinity has, so it will not be applied',
+            'time.travel is not a shortcut this version of Trinity Chat has, so it will not be applied',
           messageKey: 'settings.advanced.issue.unknownShortcuts',
           messageParams: { ids: 'time.travel', count: 1 },
+        },
+      ],
+    });
+  });
+
+  it('names several shortcuts this build does not have in one warning', () => {
+    expect(
+      validateShortcutOverrides({
+        'time.travel': CTRL_J,
+        'coffee.make': CTRL_J,
+      }),
+    ).toMatchObject({
+      warnings: [
+        {
+          message:
+            'time.travel, coffee.make are not shortcuts this version of Trinity Chat has, so they will not be applied',
         },
       ],
     });
@@ -241,7 +257,7 @@ describe('the shortcut overrides entry', () => {
     ).toEqual({ id: 'format.bold' });
   });
 
-  it('carries a Lock Trinity binding out and back, and leaves it out while unassigned', () => {
+  it('carries a Lock Trinity Chat binding out and back, and leaves it out while unassigned', () => {
     const lock = { accel: true, alt: false, shift: true, key: 'l' };
     const first = setup();
     expect(first.entry.read()).toEqual({});

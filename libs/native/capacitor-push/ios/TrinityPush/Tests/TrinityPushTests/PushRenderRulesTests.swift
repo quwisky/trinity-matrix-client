@@ -162,7 +162,7 @@ final class PushRenderRulesTests: XCTestCase {
         delivery.finish()
         XCTAssertEqual(
             delivered.map { [$0.title, $0.subtitle, $0.body, $0.categoryIdentifier] },
-            [["Trinity", "", "New message", "other"]]
+            [["Trinity Chat", "", "New message", "other"]]
         )
     }
 

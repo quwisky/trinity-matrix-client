@@ -112,7 +112,7 @@ test('untouched production Appearance follows system Mode', async ({
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/login');
   await expect(
-    page.getByRole('heading', { name: 'Sign in to Trinity' }),
+    page.getByRole('heading', { name: 'Sign in to Trinity Chat' }),
   ).toBeVisible();
 
   expect(
@@ -160,7 +160,7 @@ test('the installed production PWA starts, routes, and remains usable offline', 
       // The production startup lifecycle settles before Router resolves the unknown deep link
       // through the authenticated Workspace entrypoint and on to the public sign-in screen.
       await expect(
-        page.getByRole('heading', { name: 'Sign in to Trinity' }),
+        page.getByRole('heading', { name: 'Sign in to Trinity Chat' }),
       ).toBeVisible();
       await expect(page).toHaveURL(/\/login$/);
       const homeserver = page.getByPlaceholder('matrix.org');
@@ -172,7 +172,7 @@ test('the installed production PWA starts, routes, and remains usable offline', 
         return response.json() as Promise<{ name: string; display: string }>;
       });
       expect(manifest).toMatchObject({
-        name: 'Trinity',
+        name: 'Trinity Chat',
         display: 'standalone',
       });
 
@@ -190,7 +190,7 @@ test('the installed production PWA starts, routes, and remains usable offline', 
       page.on('request', (request) => requested.push(request.url()));
       await page.reload({ waitUntil: 'domcontentloaded' });
       await expect(
-        page.getByRole('heading', { name: 'Sign in to Trinity' }),
+        page.getByRole('heading', { name: 'Sign in to Trinity Chat' }),
       ).toBeVisible();
       const onlineAppearance = await readAppearanceEvidence(page);
       expect(onlineAppearance).toMatchObject({
@@ -235,7 +235,7 @@ test('the installed production PWA starts, routes, and remains usable offline', 
       // (maths renderer, config editor, server admin); Router still repairs the URL and the
       // prefetched crypto module remains available for the first encrypted offline start.
       await expect(
-        page.getByRole('heading', { name: 'Sign in to Trinity' }),
+        page.getByRole('heading', { name: 'Sign in to Trinity Chat' }),
       ).toBeVisible();
       await expect(page).toHaveURL(/\/login$/);
       const offlineWasmBytes = await page.evaluate(async (url) => {

@@ -207,7 +207,7 @@ describe('device-rendered push on iOS', () => {
     ).toMatchObject({
       title: room.roomName,
       subtitle: '',
-      body: 'Open Trinity to read this message',
+      body: 'Open Trinity Chat to read this message',
       threadIdentifier: room.roomId,
     });
   });
