@@ -1,5 +1,8 @@
 import { inject } from '@angular/core';
-import { ServerAdminAccessService } from '@trinity/data-access/server-admin';
+import {
+  ServerAdminAccessService,
+  ServerAdminError,
+} from '@trinity/data-access/server-admin';
 import { describeMatrixRequestFailure } from '@trinity/util/matrix';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 
@@ -18,8 +21,11 @@ export function passwordRefusal(): (
   return (error, accountId) => {
     const text = translate();
     const { errcode } = describeMatrixRequestFailure(error).diagnostic;
-    if (errcode === undefined) return null;
-    if (REFUSED_PASSWORD.has(errcode)) {
+    const isWeak =
+      error instanceof ServerAdminError
+        ? error.failure === 'weak-password'
+        : errcode !== undefined && REFUSED_PASSWORD.has(errcode);
+    if (isWeak) {
       return text('serverAdmin.user.passwordRefused');
     }
     // The admin rights were checked again after the refusal, so they aren't what is missing.

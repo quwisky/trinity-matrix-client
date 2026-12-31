@@ -5,7 +5,10 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TrnToastService } from '@trinity/components/overlay';
-import { ChangeNotSentError } from '@trinity/data-access/server-admin';
+import {
+  ChangeNotConfirmedError,
+  ChangeNotSentError,
+} from '@trinity/data-access/server-admin';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { HTTPError, MatrixError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
@@ -244,6 +247,7 @@ describe('AdminAction', () => {
       ['a timeout', Object.assign(new Error('x'), { name: 'TimeoutError' })],
       ['a failing server', refusal('M_UNKNOWN', 502)],
       ["a proxy's page", new HTTPError('x', 403)],
+      ['a change not seen in time', new ChangeNotConfirmedError()],
     ];
 
     it.each(LOST)(

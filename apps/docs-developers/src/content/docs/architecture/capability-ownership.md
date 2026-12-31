@@ -22,6 +22,7 @@ Start with the behavior's owner, not the screen where it appears. A capability o
 | Messages, drafts, relations, threads, pins, and room media                   | Conversation data access                                     |
 | Verification and encryption health                                           | Trust                                                        |
 | Whether an account is a server admin, and every homeserver admin request     | Server Administration data access                            |
+| Separate admin access on a server that signs in through MAS, in memory only  | Server Administration data access; Auth performs the sign-in |
 | Context-keyed persisted settings                                             | Preferences Runtime plus contributing capability descriptors |
 | App lock settings, lock state, unlock, and the Trinity PIN                   | App lock data access, with Host Runtime user presence        |
 | App lock's away timer, lock lifecycle, lock screen and held dialogs          | Application Runtime                                          |

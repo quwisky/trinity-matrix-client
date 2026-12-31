@@ -14,6 +14,13 @@ export class ReauthAccountMismatchError extends Error {
   }
 }
 
+/** An admin sign-in came back as somebody else, so its access was ended. */
+export class SignedInAsOtherError extends Error {
+  constructor(readonly userId: string) {
+    super('The server signed in another account.');
+  }
+}
+
 /** The Matrix ID the person typed belongs to another server, so nothing was sent to this one. */
 export class AccountNotOnServerError extends Error {
   constructor(

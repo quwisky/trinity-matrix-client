@@ -1,6 +1,8 @@
 # Trinity e2e settings for matrix-authentication-service 1.28.0, merged over the generated
 # mas-data/mas/generated.yaml (secrets and signing keys, created at start and never
 # committed). MAS_CONFIG lists that file first, so these keys win. Test-only.
+# Lists are joined instead: a listener here would be added to the generated ones, and MAS
+# would not start. adapter.mjs turns on the admin interface in the generated file.
 http:
   public_base: https://localhost:8451/
   issuer: https://localhost:8451/
@@ -13,6 +15,18 @@ matrix:
   # Must equal MAS_SHARED_SECRET (constants.mjs), which mas/adapter.mjs writes into the
   # delegating Synapse's matrix_authentication_service block.
   secret: trinity-e2e-mas-shared-secret
+clients:
+  # Lets the journeys ask the admin interface themselves (e2e/browser/support/mas-admin.mts).
+  # Must equal MAS_ADMIN_CLIENT_ID and _SECRET (constants.mjs).
+  - client_id: 01J00000000000000000000E2E
+    client_auth_method: client_secret_basic
+    client_secret: trinity-e2e-admin-secret
+account:
+  # People can sign up on MAS's page, with a code from Trinity's admin area. No email: the
+  # stack's MAS sends none.
+  password_registration_enabled: true
+  password_registration_email_required: false
+  password_registration_token_required: true
 experimental:
   # The minimum the MAS config schema allows. The refresh journey waits for two real
   # expiries of it. It applies to OAuth sessions only: a password login through MAS's
@@ -20,6 +34,8 @@ experimental:
   access_token_ttl: 60
 policy:
   data:
+    admin_clients:
+      - 01J00000000000000000000E2E
     client_registration:
       # The web app registers http://127.0.0.1:<port>/sso-callback under the client_uri
       # https://trinity.trinityproject.dev: an insecure redirect on another host.
@@ -32,6 +48,10 @@ rate_limiting:
     per_ip:
       burst: 100
       per_second: 10
+  registration:
+    # MAS's default is a burst of 3 per IP, refilled at about one per 20 minutes.
+    burst: 100
+    per_second: 10
   device_code_link:
     # MAS's default is a burst of 10 per IP, refilled at one per minute. The QR journeys link
     # every device from this one address, so a run with retries could use them up.

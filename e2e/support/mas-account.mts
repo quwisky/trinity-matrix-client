@@ -29,17 +29,57 @@ export async function registerMasUser(
     pass,
     user,
   ]);
-  await provisioned();
+  await masSettled();
   return { ...account, user, pass };
 }
 
+/** {@link registerMasUser}, for somebody MAS lets ask for admin rights. */
+export async function registerMasAdmin(
+  account: MasAccount,
+  user: string,
+): Promise<MasAccount> {
+  const admin = await registerMasUser(account, user);
+  await exec('docker', [
+    'exec',
+    'trinity-e2e-mas',
+    'mas-cli',
+    'manage',
+    'promote-admin',
+    user,
+  ]);
+  return admin;
+}
+
 /**
- * Resolve once MAS has no provisioning or device sync left to run. register-user queues
- * both: the sync deletes every homeserver device MAS has no session for, so one that
+ * An access token for a new device of `user`, one that doesn't expire, from MAS's CLI. With
+ * `synapse-admin`, for somebody from {@link registerMasAdmin}, Synapse's admin interface takes it.
+ */
+export async function issueMasToken(
+  user: string,
+  rights?: 'synapse-admin',
+): Promise<string> {
+  const { stdout, stderr } = await exec('docker', [
+    'exec',
+    'trinity-e2e-mas',
+    'mas-cli',
+    'manage',
+    'issue-compatibility-token',
+    ...(rights ? ['--yes-i-want-to-grant-synapse-admin-privileges'] : []),
+    user,
+  ]);
+  const token = /mct_[A-Za-z0-9_]+/.exec(`${stdout}\n${stderr}`)?.[0];
+  if (!token) throw new Error('MAS issued no compatibility token');
+  return token;
+}
+
+/**
+ * Resolve once MAS has no provisioning or device sync left to run, so that Synapse has the
+ * devices MAS wants it to have. Locking, unlocking and ending a session queue them, and so does
+ * register-user: the sync deletes every homeserver device MAS has no session for, so one that
  * lands while `mas-cli manage issue-compatibility-token` is between creating its device
  * and committing its session deletes that device, and the token is "not active".
  */
-async function provisioned(): Promise<void> {
+export async function masSettled(): Promise<void> {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     const { stdout } = await exec('docker', [
       'exec',
@@ -57,5 +97,5 @@ async function provisioned(): Promise<void> {
     if (stdout.trim() === '0') return;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error('MAS did not finish provisioning in 30 s');
+  throw new Error('MAS did not finish telling Synapse in 30 s');
 }

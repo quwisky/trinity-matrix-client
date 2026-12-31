@@ -6,9 +6,9 @@ name: E2E (Synapse nightly)
 # run red. Kept out of ci.yml so the E2E registry's ci.yml entrypoint checks stay about PRs.
 # The browser journeys split into three shards, as in pull-request CI: one process no longer
 # finishes the suite inside its 20-minute ceiling. A separate job runs the MAS sign-in
-# journeys every night; pull requests run them only when they touch sign-in code (the
-# `mas-e2e` job in ci.yml). Another runs the call journey on the opt-in call stack
-# (`calls-e2e` in ci.yml for pull requests that touch call code).
+# journeys every night; pull requests run them only when they touch sign-in or server
+# administration code (the `mas-e2e` job in ci.yml). Another runs the call journey on the
+# opt-in call stack (`calls-e2e` in ci.yml for pull requests that touch call code).
 on:
   schedule:
     - cron: '47 2 * * *'
@@ -126,16 +126,17 @@ jobs:
           surface: protocol-synapse
           report-path: dist/.playwright/trinity-e2e-protocol/**
 
-  # The MAS-backed OAuth journeys (accounts/mas-session.spec.mts), the server admin check
-  # (server-administration/server-admin-access.spec.mts) and QR sign-in
-  # (accounts/qr-sign-in.spec.mts) against the opt-in MAS stack. Their own job: the refresh
-  # test waits out two real 60 s token lifetimes (about three minutes), and the Synapse
-  # browser shards above stay MAS-free.
+  # The MAS-backed OAuth journeys (accounts/mas-session.spec.mts), the admin sign-in and
+  # accounts and sign-up codes managed through MAS (server-admin-mas.spec.mts,
+  # server-admin-mas-accounts.spec.mts and server-admin-mas-codes.spec.mts in
+  # server-administration/) and QR sign-in (accounts/qr-sign-in.spec.mts) against the opt-in
+  # MAS stack. Their own job: the refresh test waits out two real 60 s token lifetimes (about
+  # three minutes), and the Synapse browser shards above stay MAS-free.
   mas:
     name: Browser E2E (MAS)
     runs-on: ubuntu-latest
-    # Hang containment. Expected ~16 min: setup and build ~5, and per run the stack ~1 plus
-    # specs: ~6 for the sessions with the admin check (seconds of it), ~2 for QR sign-in.
+    # Hang containment. Expected ~20 min: setup and build ~5, and per run the stack ~1 plus
+    # specs: ~10 for the sessions and server administration, ~2 for QR sign-in.
     timeout-minutes: 45
     env:
       TRINITY_E2E_MAS: '1'
@@ -166,7 +167,7 @@ jobs:
       - id: browser
         run: |
           echo 'started=true' >> "$GITHUB_OUTPUT"
-          node scripts/ci-run-command.mjs --timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-access.spec.mts
+          node scripts/ci-run-command.mjs --timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-mas.spec.mts server-administration/server-admin-mas-accounts.spec.mts server-administration/server-admin-mas-codes.spec.mts
       - uses: ./.github/actions/upload-playwright-diagnostics
         if: ${{ !cancelled() && steps.browser.outputs.started == 'true' }}
         with:

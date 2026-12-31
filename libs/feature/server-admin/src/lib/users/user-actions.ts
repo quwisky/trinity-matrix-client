@@ -1,21 +1,22 @@
-import { inject } from '@angular/core';
+import { inject, type Signal } from '@angular/core';
 import {
   TrnAlertService,
   TrnSurfaceService,
   TrnToastService,
 } from '@trinity/components/overlay';
 import {
+  ServerAdminOfferService,
   ServerAdminUsersService,
   type AdminDevice,
   type AdminUser,
 } from '@trinity/data-access/server-admin';
-import { map, tap } from 'rxjs';
+import { Observable, map, of, tap } from 'rxjs';
 import { RoomMembersStore } from '../rooms/room-members-store';
 import {
   accountQuestion,
   type AccountQuestion,
 } from '../shared/account-question';
-import type { AdminAction } from '../shared/admin-action';
+import { AdminAction } from '../shared/admin-action';
 import { askInDialog$ } from '../shared/ask-in-dialog';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import {
@@ -38,6 +39,7 @@ export interface UserTarget {
  */
 export class UserActions {
   private readonly users = inject(ServerAdminUsersService);
+  private readonly offers = inject(ServerAdminOfferService);
   private readonly store = inject(UsersStore);
   private readonly members = inject(RoomMembersStore);
   private readonly alert = inject(TrnAlertService);
@@ -46,10 +48,29 @@ export class UserActions {
   private readonly translate = serverAdminTranslator();
   private readonly passwordRefusal = passwordRefusal();
 
+  /** Apart from `action`, so that the page can tell Try again from the rest. */
+  private readonly asking: AdminAction;
+  readonly isAskingAgain: Signal<boolean>;
+
   constructor(
     private readonly action: AdminAction,
     private readonly state: UserState,
-  ) {}
+  ) {
+    this.asking = new AdminAction(state.address);
+    this.isAskingAgain = this.asking.busy;
+  }
+
+  /** Asks the sign-in service again, and then what it knows about the user. Never fails. */
+  askWhatIsOffered({ accountId }: UserTarget): void {
+    this.asking.run({
+      operation: 'ask again what can be managed',
+      subject: null,
+      confirm$: () => of(true),
+      request: () => this.offers.retry(accountId),
+      done: () => this.state.reload(null),
+      fallback: '',
+    });
+  }
 
   setLocked({ accountId, user }: UserTarget, locked: boolean): void {
     const text = this.translate();
@@ -59,7 +80,9 @@ export class UserActions {
       subject: user.userId,
       confirm$: (left$) =>
         this.alert.confirm$({
-          ...accountQuestion(text, locked ? 'lock' : 'unlock', user),
+          ...accountQuestion(text, locked ? 'lock' : 'unlock', user, {
+            offer: this.offers.offerOf(accountId),
+          }),
           closeWhen: left$,
         }),
       request: () =>
@@ -105,15 +128,29 @@ export class UserActions {
           left$,
         ),
       request: (change) =>
-        this.users
-          .resetPassword(accountId, user.userId, change)
-          .pipe(map(() => change.signOutDevices)),
-      done: () =>
-        this.toast.show(text('serverAdmin.user.resetDone'), {
-          variant: 'success',
-        }),
-      change: (signsOut) => ({ isSignedOut: () => signsOut }),
+        this.users.resetPassword(accountId, user.userId, change).pipe(
+          map((answer) => ({
+            answer,
+            signOutDevices: change.signOutDevices,
+          })),
+        ),
+      done: ({ answer }) => {
+        if (answer === 'devices-remain') {
+          this.action.showProblem(text('serverAdmin.user.devicesRemain'));
+        } else {
+          this.toast.show(text('serverAdmin.user.resetDone'), {
+            variant: 'success',
+          });
+        }
+      },
+      change: ({ answer, signOutDevices }) => ({
+        isSignedOut: () => signOutDevices && answer === 'reset',
+      }),
       reload: (change) => this.state.reload(change),
+      afterLeaving: ({ answer }) =>
+        answer === 'devices-remain'
+          ? text('serverAdmin.user.devicesRemain')
+          : null,
       fallback: text('serverAdmin.user.resetFailed'),
       uncertain: text('serverAdmin.user.resetUncertain'),
       reason: (error) => this.passwordRefusal(error, accountId),
@@ -151,19 +188,29 @@ export class UserActions {
 
   reactivate({ accountId, user }: UserTarget): void {
     const text = this.translate();
+    const offer = this.offers.offerOf(accountId);
+    const question = accountQuestion(text, 'reactivate', user, { offer });
+    const alreadyActive = text(
+      offer.passwords
+        ? 'serverAdmin.user.alreadyActive'
+        : 'serverAdmin.user.alreadyActiveNoPassword',
+    );
     this.action.run({
       operation: 'reactivate an account',
       subject: user.userId,
-      confirm$: (left$) =>
-        askInDialog$<NewPassword>(
-          this.surfaces,
-          NewPasswordDialogComponent,
-          {
-            question: accountQuestion(text, 'reactivate', user),
-            offersSignOut: false,
-          },
-          left$,
-        ),
+      confirm$: (
+        left$,
+      ): Observable<{ readonly newPassword: string | null } | null> =>
+        offer.passwords
+          ? askInDialog$<NewPassword>(
+              this.surfaces,
+              NewPasswordDialogComponent,
+              { question, offersSignOut: false },
+              left$,
+            )
+          : this.alert
+              .confirm$({ ...question, closeWhen: left$ })
+              .pipe(map((yes) => (yes ? { newPassword: null } : null))),
       request: ({ newPassword }) =>
         this.users.reactivate(accountId, user.userId, newPassword).pipe(
           tap((answer) => {
@@ -181,7 +228,7 @@ export class UserActions {
           });
         } else if (answer === 'already-active') {
           // Stays until it is closed, or the admin may pass on a password that doesn't work.
-          this.toast.show(text('serverAdmin.user.alreadyActive'), {
+          this.toast.show(alreadyActive, {
             variant: 'warning',
             duration: 0,
           });
@@ -191,9 +238,7 @@ export class UserActions {
         answer === 'reactivated' ? { user: { deactivated: false } } : null,
       reload: (change) => this.state.reload(change),
       afterLeaving: (answer) =>
-        answer === 'already-active'
-          ? text('serverAdmin.user.alreadyActive')
-          : null,
+        answer === 'already-active' ? alreadyActive : null,
       fallback: text('serverAdmin.user.reactivateFailed'),
       uncertain: text('serverAdmin.user.reactivateUncertain'),
       reason: (error) => this.passwordRefusal(error, accountId),
@@ -207,6 +252,7 @@ export class UserActions {
   ): void {
     const text = this.translate();
     const deviceIds = devices.map(({ deviceId }) => deviceId);
+    const mayReturn = text('serverAdmin.user.devicesMayReturn');
     this.action.run({
       operation: "sign out a user's devices",
       subject: user.userId,
@@ -214,10 +260,14 @@ export class UserActions {
         this.alert.confirm$({ ...question, closeWhen: left$ }),
       request: () =>
         this.users.signOutDevices(accountId, user.userId, deviceIds),
+      done: (answer) => {
+        if (answer === 'may-return') this.action.showProblem(mayReturn);
+      },
       change: () => ({
         isSignedOut: ({ deviceId }) => deviceIds.includes(deviceId),
       }),
       reload: (change) => this.state.reload(change),
+      afterLeaving: (answer) => (answer === 'may-return' ? mayReturn : null),
       fallback: text('serverAdmin.user.signOutFailed'),
       uncertain: text('serverAdmin.user.signOutUncertain'),
     });

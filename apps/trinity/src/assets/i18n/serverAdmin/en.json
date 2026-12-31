@@ -17,6 +17,23 @@
     "unavailable": "This server's admin interface isn't available from here",
     "unreachable": "Couldn't check"
   },
+  "signIn": {
+    "lead": "On {server}, admin access has its own sign-in. Your server's sign-in page opens and asks whether Trinity may manage the server. It only lets admins through.",
+    "howLong": "Trinity never saves this access. It ends when you close or reload Trinity, or when you choose End admin access.",
+    "button": "Sign in as admin",
+    "otherSite": "You'll sign in with {provider}, which isn't part of {homeserver}. Continue only if you expect {homeserver} to use this provider.",
+    "continue": "Continue",
+    "failed": "Couldn't open your server's sign-in page.",
+    "ended": "Your admin access has ended",
+    "endedMessage": "Your server no longer accepts it. If a change was still running, check whether it was made."
+  },
+  "endAccess": "End admin access",
+  "unmanaged": {
+    "title": "Accounts and sign-up codes can't be managed here",
+    "message": "Trinity can't reach the admin interface of your server's sign-in service. It is turned off unless the server's owner turned it on.",
+    "tryAgain": "Try again",
+    "reached": "Accounts and sign-up codes can be managed now."
+  },
   "reloadFailed": "The change was made, but this page couldn't be refreshed.",
   "failureAbout": "About {subject}: {failure}",
   "question": {
@@ -91,15 +108,24 @@
       "title": "Delete this sign-up code?",
       "message": "Nobody can sign up with it any more. Accounts already created with it stay.",
       "confirm": "Delete"
+    },
+    "revokeCode": {
+      "title": "Revoke this sign-up code?",
+      "message": "Nobody can sign up with it any more. Accounts already created with it stay, and so does its entry in the list.",
+      "confirm": "Revoke"
     }
   },
   "warning": {
     "admin": "This person is a server admin.",
     "bridge": "A bridge manages this account.",
     "canStillPost": "They can still post more: lock them first to stop that.",
+    "canStillPostNoLock": "They can still post more while this runs.",
     "suspendedRemoval": "Some servers can't remove messages while someone is suspended. To be sure, lock them and lift the suspension first.",
+    "suspendedRemovalNoLock": "Some servers can't remove messages while someone is suspended. To be sure, lift the suspension first.",
     "staysLocked": "The account is locked and stays locked until you unlock it.",
-    "staysSuspended": "The account is suspended and stays suspended until you lift that."
+    "staysSuspended": "The account is suspended and stays suspended until you lift that.",
+    "lockDelay": "It can take two minutes to start. Their apps may sign them out, and they may then lose encrypted history if they don't have a key backup.",
+    "notBackInRooms": "They aren't put back into their rooms, and may not be able to read their older encrypted messages."
   },
   "suspension": {
     "label": "Suspended",
@@ -208,6 +234,10 @@
     "taken": "This username is taken. A deactivated account keeps its name.",
     "refused": "Your server doesn't accept this username.",
     "created": "The account was created. Pass the user ID and the password on to the person.",
+    "createdNoPassword": "The account was created. Pass the user ID on to the person.",
+    "noPasswordYet": "The account was created but has no password yet, so nobody can sign in to it. Choose Reset password.",
+    "weakPassword": "The account was created, but your server refused the password as too weak. It has no password yet. Choose Reset password.",
+    "passwordUncertain": "The account was created. It isn't certain whether the password was set, because your server didn't answer clearly. To be sure, choose Reset password.",
     "failed": "Couldn't create the account.",
     "uncertain": "It isn't certain whether the account was created, because your server didn't answer clearly. Look for it in Users before you try again."
   },
@@ -229,6 +259,8 @@
     "signOutFailed": "Couldn't sign them out.",
     "signOutUncertain": "It isn't certain whether they were signed out, because your server didn't answer clearly.",
     "account": "Account",
+    "unknownAccount": "Your server's sign-in service doesn't know this account, so it can't be locked, deactivated or given a password here.",
+    "signsInElsewhere": "They sign in through the server's sign-in page.",
     "resetPassword": "Reset password",
     "reset": {
       "newPassword": "New password",
@@ -239,6 +271,8 @@
     "resetDone": "The password was reset.",
     "resetFailed": "Couldn't reset the password.",
     "resetUncertain": "It isn't certain whether the password was reset, because your server didn't answer clearly.",
+    "devicesRemain": "The password was reset, but not all of their devices could be signed out for good.",
+    "devicesMayReturn": "The devices were signed out, but your server's sign-in service may still have sessions for them, so they may come back.",
     "passwordRefused": "Your server refused that password. Try a longer one.",
     "passwordsOff": "This server doesn't let you set passwords here.",
     "deactivateAccount": "Deactivate account",
@@ -249,6 +283,7 @@
     "reactivateAccount": "Reactivate account",
     "reactivated": "The account was reactivated.",
     "alreadyActive": "This account is already active. Nothing was changed, and its password is still the old one.",
+    "alreadyActiveNoPassword": "This account is already active. Nothing was changed.",
     "reactivateFailed": "Couldn't reactivate the account.",
     "reactivateUncertain": "It isn't certain whether the account was reactivated, because your server didn't answer clearly.",
     "underWay": "Trinity is still waiting for your server's answer about this account. Try again once it has come.",
@@ -353,6 +388,8 @@
     "loadFailed": "Couldn't load the sign-up codes.",
     "lead": "Anyone who has a code can create an account on {server} with it.",
     "off": "Sign-up is turned off on this server, so nobody can use a code. You can still create accounts yourself under Users.",
+    "no-passwords": "Nobody can sign up with a password on this server. Codes only matter if it asks for one when people sign up another way.",
+    "not-reported": "Your server doesn't report that people need a code to sign up. If it asks for one, they can use a code from here.",
     "open": "Anyone can sign up on this server without a code, so codes make no difference here.",
     "unused": "Not used yet, for {allowed, plural, one {# account} other {# accounts}}",
     "used": "{created, number} of {allowed, plural, one {# account} other {# accounts}} created",
@@ -362,6 +399,7 @@
     "noEnd": "no end",
     "usedUp": "Used up",
     "expired": "Expired",
+    "revoked": "Revoked",
     "new": {
       "button": "New code",
       "title": "New sign-up code",
@@ -384,12 +422,16 @@
       "copied": "Code copied",
       "copyFailed": "Couldn't copy the code.",
       "delete": "Delete code",
+      "revoke": "Revoke code",
       "close": "Close"
     },
     "createdElsewhere": "A sign-up code was created on {server}. Open Sign-up codes again to see it.",
     "deleted": "The code was deleted.",
     "deleteFailed": "Couldn't delete the code.",
     "deleteRefused": "Your server doesn't allow deleting this code. It may be set in the server's configuration file.",
-    "deleteUncertain": "It isn't certain whether the code was deleted, because your server didn't answer clearly."
+    "deleteUncertain": "It isn't certain whether the code was deleted, because your server didn't answer clearly.",
+    "wasRevoked": "The code was revoked.",
+    "revokeFailed": "Couldn't revoke the code.",
+    "revokeUncertain": "It isn't certain whether the code was revoked, because your server didn't answer clearly."
   }
 }

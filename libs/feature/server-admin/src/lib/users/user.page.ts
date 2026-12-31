@@ -21,6 +21,7 @@ import {
   ServerAdminNavigation,
   type ItemIdentity,
 } from '../server-admin-navigation';
+import { actingOffer } from '../shared/acting-offer';
 import { AdminAction } from '../shared/admin-action';
 import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
@@ -28,7 +29,7 @@ import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { SuspendAction } from '../shared/suspend-action';
 import { RemovalStatusComponent } from './removal-status.component';
 import { RemoveContentAction } from './remove-content-action';
-import { UserAccountComponent } from './user-account.component';
+import { UserAccountComponent, managementOf } from './user-account.component';
 import { UserActions, type UserTarget } from './user-actions';
 import { UserDevicesComponent } from './user-devices.component';
 import { UserRoomsStore } from './user-rooms-store';
@@ -61,11 +62,12 @@ export class UserPage {
   private readonly format = inject(DateTimeFormatService);
   private readonly translate = serverAdminTranslator();
 
+  protected readonly offer = actingOffer();
   protected readonly state = inject(UserState);
   protected readonly action = new AdminAction(this.state.address);
   protected readonly removal = new RemoveContentAction(this.action, this.state);
   private readonly suspension = new SuspendAction(this.action);
-  private readonly actions = new UserActions(this.action, this.state);
+  protected readonly actions = new UserActions(this.action, this.state);
 
   private readonly loaded = computed(() => {
     const view = this.state.view();
@@ -74,7 +76,9 @@ export class UserPage {
   private readonly devices = computed(() => this.loaded()?.devices ?? []);
   /** Whatever may take a control away together with the focus on it. */
   protected readonly focusable = {
-    items: computed(() => [this.state.view()]),
+    items: computed(() => [
+      { view: this.state.view(), management: this.management() },
+    ]),
     loading: this.action.busy,
   };
 
@@ -103,6 +107,13 @@ export class UserPage {
     const target = this.otherUser();
     return target?.user.deactivated ? null : target;
   });
+  /** Whether the account can be locked, given a password or deactivated. */
+  protected readonly management = computed(() =>
+    managementOf(this.offer(), this.loaded()?.user),
+  );
+  protected readonly canLock = computed(
+    () => this.management() === 'available',
+  );
   protected readonly times = computed(() => {
     const text = this.translate();
     const createdAt = this.loaded()?.user.createdAt ?? null;
@@ -176,6 +187,11 @@ export class UserPage {
     if (target) this.actions.signOutDevices(target, this.devices());
   }
 
+  protected tryAgain(): void {
+    const target = this.otherUser();
+    if (target) this.actions.askWhatIsOffered(target);
+  }
+
   protected resetPassword(): void {
     const target = this.target();
     if (target) this.actions.resetPassword(target);
@@ -188,7 +204,7 @@ export class UserPage {
 
   protected removeContent(): void {
     const target = this.otherUser();
-    if (target) this.removal.run(target);
+    if (target) this.removal.run(target, this.canLock());
   }
 
   protected deactivate(): void {

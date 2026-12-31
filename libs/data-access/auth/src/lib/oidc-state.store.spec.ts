@@ -35,6 +35,7 @@ const SAVE = {
   deviceId: 'DEVICE1',
   codeVerifier: 'VERIFIER1',
   expectedUserId: null,
+  adminReturnPath: null,
 };
 
 describe('OidcStateStore', () => {
@@ -62,6 +63,7 @@ describe('OidcStateStore', () => {
       deviceId: 'DEVICE1',
       codeVerifier: 'VERIFIER1',
       expectedUserId: null,
+      adminReturnPath: null,
     });
   });
 
@@ -85,6 +87,41 @@ describe('OidcStateStore', () => {
     const removed = writes.indexOf('remove:oidc.expectedUserId');
     expect(removed).toBeGreaterThanOrEqual(0);
     expect(removed).toBeLessThan(writes.indexOf('set:oidc.state'));
+  });
+
+  it.each(['/server-admin/users', ''])(
+    'round-trips the admin return path "%s", and drops it for an ordinary login',
+    async (adminReturnPath) => {
+      await store.save({ ...SAVE, adminReturnPath });
+      expect((await store.peek()).adminReturnPath).toBe(adminReturnPath);
+
+      await store.save(SAVE);
+      expect((await store.peek()).adminReturnPath).toBeNull();
+    },
+  );
+
+  it('drops a stale admin mark before writing an ordinary login', async () => {
+    await store.save(SAVE);
+
+    const removed = writes.indexOf('remove:oidc.adminReturnPath');
+    expect(removed).toBeGreaterThanOrEqual(0);
+    expect(removed).toBeLessThan(writes.indexOf('set:oidc.state'));
+  });
+
+  it('forgets the admin mark when cleared', async () => {
+    await store.save({ ...SAVE, adminReturnPath: '' });
+
+    await store.clear();
+
+    expect(prefs.has('oidc.adminReturnPath')).toBe(false);
+  });
+
+  it('forgets the admin mark of an expired stash', async () => {
+    await store.save({ ...SAVE, adminReturnPath: '' });
+    prefs.set('oidc.startedAt', '0');
+
+    expect((await store.peek()).adminReturnPath).toBeNull();
+    expect(prefs.has('oidc.adminReturnPath')).toBe(false);
   });
 
   it('peek returns the stash without clearing it (state can be verified first)', async () => {

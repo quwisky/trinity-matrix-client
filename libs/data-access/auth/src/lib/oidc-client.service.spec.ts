@@ -36,6 +36,7 @@ import {
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
 import { MATRIX_REQUEST_TIMEOUT_MS } from '@trinity/data-access/matrix-client';
 import { SignInTimedOutError } from './account-errors';
+import { ADMIN_SCOPE } from './admin-sign-in.service';
 import { AUTH_METADATA } from './auth-metadata.fixture';
 import {
   OidcClientService,
@@ -383,6 +384,18 @@ describe('OidcClientService', () => {
       expect(params.get('redirect_uri')).toBe(REDIRECT_URI);
       expect(params.get('response_mode')).toBe('query');
       expect(params.get('prompt')).toBe('create');
+    });
+
+    it('asks for admin rights and no device', async () => {
+      stubFetch({ registration: () => jsonResponse({ client_id: CLIENT_ID }) });
+
+      const request = await firstValueFrom(
+        svc.buildAuthorizationRequest({ ...PARAMS, scope: ADMIN_SCOPE }),
+      );
+
+      expect(new URL(request.url).searchParams.get('scope')).toBe(
+        'urn:matrix:client:api:* urn:synapse:admin:* urn:mas:admin',
+      );
     });
 
     it('caches the registered client id per issuer (no re-registration)', async () => {

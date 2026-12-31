@@ -95,6 +95,7 @@
               <div
                 trnInsetGroup
                 role="group"
+                [class.mt-4]="!group.label && !$first"
                 data-testid="settings-directory-group"
                 [attr.aria-labelledby]="
                   group.label ? testId() + '-group-' + $index : null
@@ -118,24 +119,27 @@
                     <span class="min-w-0 flex-1 text-start wrap-anywhere">{{
                       section.label
                     }}</span>
-                    <trn-icon
-                      name="chevron-right"
-                      size="lg"
-                      variant="muted"
-                      class="rtl:-scale-x-100"
-                    />
+                    @if (!section.isAction) {
+                      <trn-icon
+                        name="chevron-right"
+                        size="lg"
+                        variant="muted"
+                        class="rtl:-scale-x-100"
+                      />
+                    }
                   </button>
                 }
               </div>
             }
           } @else {
             @for (section of sections(); track section.id; let index = $index) {
-              @if (isGroupStart(index)) {
+              @if (section.group && isGroupStart(index)) {
                 <p class="settings-layout__group-label">{{ section.group }}</p>
               }
               <button
                 type="button"
                 class="settings-layout__nav-item"
+                [class.mt-4]="section.isAction && isGroupStart(index)"
                 [class.is-active]="selectedSection() === section.id"
                 [attr.aria-current]="
                   selectedSection() === section.id ? 'page' : null

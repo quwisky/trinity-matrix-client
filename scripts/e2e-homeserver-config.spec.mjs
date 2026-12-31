@@ -21,6 +21,8 @@ import {
   resolveSsoMock,
 } from '../e2e/support/homeserver/kind.mts';
 import {
+  MAS_ADMIN_CLIENT_ID,
+  MAS_ADMIN_CLIENT_SECRET,
   MAS_HS_TLS,
   MAS_ISSUER,
   MAS_SERVER_NAME,
@@ -195,7 +197,7 @@ describe('Nightly Synapse workflow', () => {
     const { jobs } = workflow();
     expect(jobs.mas.env.TRINITY_E2E_MAS).toBe('1');
     expect(commands(jobs.mas)).toContain(
-      '--timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-access.spec.mts',
+      '--timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts server-administration/server-admin-mas.spec.mts server-administration/server-admin-mas-accounts.spec.mts server-administration/server-admin-mas-codes.spec.mts',
     );
     // The Synapse browser shards stay MAS-free: the MAS stack is opt-in and has its own job.
     expect(jobs.browser.env?.TRINITY_E2E_MAS).toBeUndefined();
@@ -585,6 +587,28 @@ describe('Opt-in MAS stack', () => {
     );
   });
 
+  it("lets the journeys' own client use MAS's admin interface", () => {
+    const { clients, policy } = masConfig();
+    expect(clients).toEqual([
+      {
+        client_id: MAS_ADMIN_CLIENT_ID,
+        client_auth_method: 'client_secret_basic',
+        client_secret: MAS_ADMIN_CLIENT_SECRET,
+      },
+    ]);
+    expect(policy.data.admin_clients).toEqual([MAS_ADMIN_CLIENT_ID]);
+  });
+
+  it('lets many people sign up from one address, each with a code', () => {
+    const { account, rate_limiting } = masConfig();
+    expect(account).toEqual({
+      password_registration_enabled: true,
+      password_registration_email_required: false,
+      password_registration_token_required: true,
+    });
+    expect(rate_limiting.registration.burst).toBeGreaterThan(3);
+  });
+
   it("issues 60 s access tokens and accepts the web app's registration", () => {
     const config = masConfig();
     expect(config.experimental.access_token_ttl).toBe(60);
@@ -636,6 +660,25 @@ describe('Opt-in MAS stack', () => {
       'msc4108_enabled: false',
     );
     expect(delegateToMas(stale)).toBe(once);
+  });
+
+  it("turns on MAS's admin interface once, also in a config kept from earlier", async () => {
+    const { offerAdminApi } =
+      await import('../e2e/support/homeserver/mas/adapter.mjs');
+    const generated =
+      'http:\n  listeners:\n  - name: web\n    resources:\n    - name: oauth\n    - name: compat\n    - name: assets\n  - name: internal\n    resources:\n    - name: health\n';
+    const once = offerAdminApi(generated);
+    expect(offerAdminApi(once)).toBe(once);
+    const [web, internal] = parse(once).http.listeners;
+    expect(web.resources.map(({ name }) => name)).toEqual([
+      'oauth',
+      'adminapi',
+      'compat',
+      'assets',
+    ]);
+    expect(internal.resources).toEqual([{ name: 'health' }]);
+    // MAS joins the listeners of its config files and then does not start.
+    expect(masConfig().http.listeners).toBeUndefined();
   });
 
   it("leaves MAS's config readable to its non-root container under a umask of 077", async () => {

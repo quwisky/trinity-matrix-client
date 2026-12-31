@@ -150,6 +150,7 @@ describe('AccountDeletionLauncherAdapter', () => {
             url: 'https://auth.example.org/account/',
             actionsSupported: ['org.matrix.cross_signing_reset'],
           },
+          isMas: false,
         },
       });
 
@@ -160,7 +161,9 @@ describe('AccountDeletionLauncherAdapter', () => {
     });
 
     it('has no link when the provider publishes none', async () => {
-      const test = setup({ api: { kind: 'oauth', management: null } });
+      const test = setup({
+        api: { kind: 'oauth', management: null, isMas: false },
+      });
 
       await expect(firstValueFrom(test.launcher.plan(ALICE))).resolves.toEqual({
         kind: 'provider',

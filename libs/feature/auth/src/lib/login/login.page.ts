@@ -50,8 +50,8 @@ import {
   QrSignInAvailability,
   RegistrationService,
   SignInRedirectService,
-  isPartOfServer,
   matchesPinnedProvider,
+  providerOutside,
   type AuthMetadata,
   type RegistrationAvailability,
 } from '@trinity/data-access/auth';
@@ -130,15 +130,6 @@ function describeSignInError(error: unknown, fallbackKey: string): AuthMessage {
   return failure.messageKey
     ? { key: failure.messageKey, params: failure.messageParams }
     : { key: fallbackKey };
-}
-
-/** A URL's host as shown to the user, or the value itself when it is not a URL. */
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
 }
 
 @Component({
@@ -815,21 +806,9 @@ export class LoginPage {
   ): boolean {
     // Re-auth has no server name entered, so the homeserver's own host stands in.
     const server = this.enteredServerName ?? new URL(baseUrl).host;
-    const outside = [
-      metadata.authorization_endpoint,
-      metadata.token_endpoint,
-      metadata.revocation_endpoint,
-      metadata.device_authorization_endpoint,
-      metadata.issuer,
-    ]
-      .filter((url) => url !== undefined)
-      .find((url) => !isPartOfServer(url, server));
-    if (outside === undefined) return false;
-    this.otherSiteSignIn.set({
-      ...held,
-      provider: hostOf(outside),
-      homeserver: hostOf(`https://${server.replace(/^\/+/, '')}`),
-    });
+    const outside = providerOutside(metadata, server);
+    if (!outside) return false;
+    this.otherSiteSignIn.set({ ...held, ...outside });
     afterNextRender(() => this.otherSiteNotice()?.nativeElement.focus(), {
       injector: this.injector,
     });

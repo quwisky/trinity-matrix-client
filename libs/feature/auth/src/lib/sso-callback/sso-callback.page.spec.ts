@@ -3,6 +3,8 @@ import { signal } from '@angular/core';
 import { ActivatedRoute, Router, type ParamMap } from '@angular/router';
 import { render, screen } from '@trinity/testing';
 import {
+  ADMIN_ACCESS_RECEIVER,
+  AdminSignInService,
   ReauthAccountMismatchError,
   AuthService,
   OidcStateStore,
@@ -40,6 +42,7 @@ const EMPTY_OIDC: OidcStateStash = {
   deviceId: null,
   codeVerifier: null,
   expectedUserId: null,
+  adminReturnPath: null,
 };
 const READY_OUTCOME = {
   kind: 'ready',
@@ -96,6 +99,8 @@ async function renderPage(opts: {
     providers: [
       provideI18nTesting(['common', 'auth']),
       MockProvider(AuthService, opts.auth),
+      MockProvider(AdminSignInService),
+      MockProvider(ADMIN_ACCESS_RECEIVER, { begin: vi.fn() }),
       MockProvider(MatrixClientService, {
         activeUserId: signal(opts.activeUserId ?? null).asReadonly(),
         reauthTargets: signal(opts.reauthTargets ?? []).asReadonly(),
@@ -606,6 +611,7 @@ describe('SsoCallbackPage', () => {
       deviceId: 'DEVICE1',
       codeVerifier: 'VERIFIER1',
       expectedUserId: null,
+      adminReturnPath: null,
     };
     /** What the stash must be handed to the exchange as (matrix-js-sdk 42 keeps none of it). */
     const GRANT_CONTEXT = {

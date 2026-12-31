@@ -1,88 +1,118 @@
-<ng-container *transloco="let t; prefix: 'serverAdmin'">
-  @if (note(); as mode) {
-    <p
-      class="mt-0 mb-4 text-sm wrap-anywhere"
-      [class]="
-        mode === 'code'
-          ? 'text-[color:var(--trinity-text-muted)]'
-          : 'rounded-[var(--trinity-radius-xl)] bg-[color:var(--trinity-neutral-fill-surface)] px-3 py-2'
-      "
-      data-testid="server-admin-codes-note"
-    >
-      {{
-        mode === 'code'
-          ? t('codes.lead', { server: server() })
-          : t('codes.' + mode)
-      }}
-    </p>
-  }
-  @if (actions.error(); as message) {
-    <p
-      class="mt-0 mb-4 text-13 text-danger"
-      role="alert"
-      data-testid="server-admin-codes-error"
-    >
-      {{ message }}
-    </p>
-  }
-
-  <div
-    role="group"
-    [attr.aria-label]="t('sections.codes')"
-    [attr.tabindex]="list.items().length ? null : 0"
-    [trnKeepListFocus]="list"
-  >
-    <!-- Always there: the directive notes focus only before a nested block changes. -->
-    @if (list.items(); as codes) {
-      @if (codes.length) {
-        <ul class="m-0 list-none p-0" [attr.aria-busy]="list.isReplacing()">
-          @for (code of codes; track code.code) {
-            <li class="border-b border-[color:var(--trinity-border-overlay)]">
-              <div class="-mx-2.5 my-1">
-                <button
-                  trnBtn
-                  variant="secondary"
-                  presentation="ghost"
-                  shape="row"
-                  [trnActionAllowed]="!actions.busy()"
-                  [trnActionDisabledReason]="t('user.busy')"
-                  data-testid="server-admin-code"
-                  (click)="actions.open(code)"
-                >
-                  <span class="flex w-full items-center gap-3 py-3 font-normal">
-                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span
-                          class="min-w-0 font-mono wrap-anywhere text-[color:var(--trinity-text-bright)]"
-                          >{{ code.code }}</span
-                        >
-                        @if (endedState(code); as state) {
-                          <span trnBadge>{{ state }}</span>
-                        }
-                      </span>
-                      <span
-                        class="wrap-anywhere text-[color:var(--trinity-text-muted)]"
-                        >{{ usage(code) }}</span
-                      >
-                    </span>
-                    <trn-icon
-                      name="chevron-right"
-                      variant="muted"
-                      class="rtl:-scale-x-100"
-                    />
-                  </span>
-                </button>
-              </div>
-            </li>
-          }
-        </ul>
-      }
-      <trn-server-admin-list-status
-        [list]="list"
-        section="codes"
-        icon="ticket"
-        [failure]="store.failure()"
-      />
+<!-- Outside every block: the directive notes focus only before a nested block changes. -->
+<div
+  class="outline-none"
+  tabindex="-1"
+  [trnKeepListFocus]="focusable"
+  data-testid="server-admin-codes"
+>
+  <ng-container *transloco="let t; prefix: 'serverAdmin'">
+    @if (note(); as mode) {
+      <p
+        class="mt-0 mb-4 text-sm wrap-anywhere"
+        [class]="
+          mode === 'code'
+            ? 'text-[color:var(--trinity-text-muted)]'
+            : 'rounded-[var(--trinity-radius-xl)] bg-[color:var(--trinity-neutral-fill-surface)] px-3 py-2'
+        "
+        data-testid="server-admin-codes-note"
+      >
+        {{
+          mode === 'code'
+            ? t('codes.lead', { server: server() })
+            : t('codes.' + mode)
+        }}
+      </p>
     }
-  </div>
-</ng-container>
+    @if (actions.error(); as message) {
+      <p
+        class="mt-0 mb-4 text-13 text-danger"
+        role="alert"
+        data-testid="server-admin-codes-error"
+      >
+        {{ message }}
+      </p>
+    }
+
+    <!-- A homeserver with codes of its own has no such element: nothing in it could change. -->
+    @if (isReached() || offer()?.accounts !== 'available') {
+      <div role="status">
+        @if (isReached()) {
+          <p class="sr-only">{{ t('unmanaged.reached') }}</p>
+        } @else if (offer()?.accounts === 'unreachable') {
+          <trn-server-admin-unmanaged-note
+            [busy]="asking.busy()"
+            [asking]="asking.busy()"
+            (retry)="tryAgain()"
+          />
+        }
+      </div>
+    }
+    @if (offer()?.accounts !== 'unreachable') {
+      <div
+        role="group"
+        [attr.aria-label]="t('sections.codes')"
+        [attr.tabindex]="list.items().length ? null : 0"
+        [trnKeepListFocus]="list"
+      >
+        <!-- Always there: the directive notes focus only before a nested block changes. -->
+        @if (store.ordered(); as codes) {
+          @if (codes.length) {
+            <ul class="m-0 list-none p-0" [attr.aria-busy]="list.isReplacing()">
+              @for (code of codes; track code.id) {
+                <li
+                  class="border-b border-[color:var(--trinity-border-overlay)]"
+                >
+                  <div class="-mx-2.5 my-1">
+                    <button
+                      trnBtn
+                      variant="secondary"
+                      presentation="ghost"
+                      shape="row"
+                      [trnActionAllowed]="!actions.busy()"
+                      [trnActionDisabledReason]="t('user.busy')"
+                      data-testid="server-admin-code"
+                      (click)="actions.open(code)"
+                    >
+                      <span
+                        class="flex w-full items-center gap-3 py-3 font-normal"
+                      >
+                        <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span
+                            class="flex flex-wrap items-center gap-x-2 gap-y-1"
+                          >
+                            <span
+                              class="min-w-0 font-mono wrap-anywhere text-[color:var(--trinity-text-bright)]"
+                              >{{ code.code }}</span
+                            >
+                            @if (endedState(code); as state) {
+                              <span trnBadge>{{ state }}</span>
+                            }
+                          </span>
+                          <span
+                            class="wrap-anywhere text-[color:var(--trinity-text-muted)]"
+                            >{{ usage(code) }}</span
+                          >
+                        </span>
+                        <trn-icon
+                          name="chevron-right"
+                          variant="muted"
+                          class="rtl:-scale-x-100"
+                        />
+                      </span>
+                    </button>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+          <trn-server-admin-list-status
+            [list]="list"
+            section="codes"
+            icon="ticket"
+            [failure]="store.failure()"
+          />
+        }
+      </div>
+    }
+  </ng-container>
+</div>

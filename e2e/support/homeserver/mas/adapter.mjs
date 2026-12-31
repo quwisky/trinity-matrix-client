@@ -70,6 +70,15 @@ export function delegateToMas(yaml) {
   ].join('\n')}\n`;
 }
 
+/**
+ * Turn on MAS's admin interface, which `config generate` leaves off. Idempotent, so a
+ * generated.yaml kept from an earlier run gets it too.
+ */
+export function offerAdminApi(yaml) {
+  if (yaml.includes('- name: adminapi')) return yaml;
+  return yaml.replace(/^( *)- name: compat$/m, '$1- name: adminapi\n$&');
+}
+
 /** Generate (once) and patch the delegating Synapse's config, and MAS's secrets. */
 export async function prepareMas({ signal, log }) {
   await Promise.all([
@@ -106,6 +115,7 @@ export async function prepareMas({ signal, log }) {
     );
     await writeFile(GENERATED, stdout);
   }
+  await writeFile(GENERATED, offerAdminApi(await readFile(GENERATED, 'utf8')));
   // MAS runs as a non-root user; a restrictive umask must not hide its config, nor
   // the directories that lead to it.
   await Promise.all([

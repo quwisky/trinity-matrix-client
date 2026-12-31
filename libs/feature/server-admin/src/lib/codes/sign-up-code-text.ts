@@ -7,29 +7,39 @@ export function endedStateText(
   { state }: ListedCode,
 ): string | null {
   if (state === 'usable') return null;
-  return text(
-    `serverAdmin.codes.${state === 'expired' ? 'expired' : 'usedUp'}`,
-  );
+  return text(`serverAdmin.codes.${state === 'used-up' ? 'usedUp' : state}`);
 }
 
-/** How many accounts were created with a code, and until when it works unless it is used up. */
+/** How many accounts were created with a code, and until when it works unless it no longer does. */
 export function codeUsage(
   text: MatrixRequestFailureTranslate,
   code: ListedCode,
   formatTime: (time: number) => string,
 ): string {
   const accounts = accountsText(text, code);
-  return code.state === 'used-up'
+  return isOver(code)
     ? accounts
     : `${accounts} · ${endText(text, code, formatTime)}`;
 }
 
+/** Whether its end no longer matters. */
+function isOver({ state }: ListedCode): boolean {
+  return state === 'used-up' || state === 'revoked';
+}
+
 function accountsText(
   text: MatrixRequestFailureTranslate,
-  { state, accountsAllowed: allowed, accountsCreated: created }: ListedCode,
+  code: ListedCode,
 ): string {
-  if (allowed === null) return text('serverAdmin.codes.noLimit', { created });
-  return created === 0 && state !== 'used-up'
+  const { accountsAllowed: allowed, accountsCreated: created } = code;
+  const isUnused = created === 0;
+  if (allowed === null) {
+    // `codes.noLimit` says "not used yet" for none, as if it could still be used.
+    return isUnused && isOver(code)
+      ? text('serverAdmin.codes.new.noLimit')
+      : text('serverAdmin.codes.noLimit', { created });
+  }
+  return isUnused && !isOver(code)
     ? text('serverAdmin.codes.unused', { allowed })
     : text('serverAdmin.codes.used', { created, allowed });
 }

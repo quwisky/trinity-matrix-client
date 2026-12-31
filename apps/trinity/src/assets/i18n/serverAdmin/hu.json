@@ -17,6 +17,23 @@
     "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",
     "unreachable": "Nem sikerült ellenőrizni"
   },
+  "signIn": {
+    "lead": "Ezen a kiszolgálón ({server}) az adminisztrátori hozzáféréshez külön bejelentkezés kell. Megnyílik a kiszolgálód bejelentkezési oldala, és megkérdezi, hogy a Trinity kezelheti-e a kiszolgálót. Csak az adminisztrátorokat engedi tovább.",
+    "howLong": "A Trinity soha nem menti ezt a hozzáférést. Akkor ér véget, ha bezárod vagy újratöltöd a Trinityt, vagy ha az „Adminisztrátori hozzáférés befejezése” lehetőséget választod.",
+    "button": "Bejelentkezés adminisztrátorként",
+    "otherSite": "A bejelentkezés ezzel a szolgáltatóval történik: {provider}, amely nem része ennek: {homeserver}. Csak akkor folytasd, ha tudod, hogy ez a kiszolgáló ({homeserver}) ezt a szolgáltatót használja.",
+    "continue": "Folytatás",
+    "failed": "Nem sikerült megnyitni a kiszolgálód bejelentkezési oldalát.",
+    "ended": "Az adminisztrátori hozzáférésed véget ért",
+    "endedMessage": "A kiszolgálód már nem fogadja el. Ha egy módosítás még folyamatban volt, nézd meg, hogy megtörtént-e."
+  },
+  "endAccess": "Adminisztrátori hozzáférés befejezése",
+  "unmanaged": {
+    "title": "A fiókok és a regisztrációs kódok itt nem kezelhetők",
+    "message": "A Trinity nem éri el a kiszolgálód bejelentkezési szolgáltatásának adminisztrációs felületét. Ez ki van kapcsolva, hacsak a kiszolgáló tulajdonosa be nem kapcsolta.",
+    "tryAgain": "Próbáld újra",
+    "reached": "A fiókok és a regisztrációs kódok most már kezelhetők."
+  },
   "reloadFailed": "A módosítás megtörtént, de ezt az oldalt nem sikerült frissíteni.",
   "failureAbout": "{subject}: {failure}",
   "question": {
@@ -91,15 +108,24 @@
       "title": "Törlöd ezt a regisztrációs kódot?",
       "message": "Többé senki sem regisztrálhat vele. A vele már létrehozott fiókok megmaradnak.",
       "confirm": "Törlés"
+    },
+    "revokeCode": {
+      "title": "Visszavonod ezt a regisztrációs kódot?",
+      "message": "Többé senki sem regisztrálhat vele. A vele már létrehozott fiókok megmaradnak, és a kód is a listában marad.",
+      "confirm": "Visszavonás"
     }
   },
   "warning": {
     "admin": "Ez a személy a kiszolgáló adminisztrátora.",
     "bridge": "Ezt a fiókot egy híd kezeli.",
     "canStillPost": "Még tud újabbakat közzétenni: ha ezt meg akarod akadályozni, előbb zárold a fiókját.",
+    "canStillPostNoLock": "Amíg ez fut, még tud újabbakat közzétenni.",
     "suspendedRemoval": "Egyes kiszolgálók nem tudják eltávolítani valakinek az üzeneteit, amíg fel van függesztve. A biztonság kedvéért előbb zárold a fiókját, és oldd fel a felfüggesztését.",
+    "suspendedRemovalNoLock": "Egyes kiszolgálók nem tudják eltávolítani valakinek az üzeneteit, amíg fel van függesztve. A biztonság kedvéért előbb oldd fel a felfüggesztését.",
     "staysLocked": "A fiók zárolva van, és zárolva is marad, amíg fel nem oldod a zárolást.",
-    "staysSuspended": "A fiók fel van függesztve, és az is marad, amíg fel nem oldod a felfüggesztést."
+    "staysSuspended": "A fiók fel van függesztve, és az is marad, amíg fel nem oldod a felfüggesztést.",
+    "lockDelay": "Akár két percbe is telhet, mire életbe lép. Az alkalmazásai kijelentkeztethetik, és akkor elveszítheti a titkosított előzményeit, ha nincs kulcsmentése.",
+    "notBackInRooms": "Nem kerül vissza a szobáiba, és lehet, hogy a régebbi titkosított üzeneteit nem tudja majd elolvasni."
   },
   "suspension": {
     "label": "Felfüggesztve",
@@ -208,6 +234,10 @@
     "taken": "Ez a felhasználónév foglalt. A deaktivált fiókok megtartják a nevüket.",
     "refused": "A kiszolgálód nem fogadja el ezt a felhasználónevet.",
     "created": "A fiók létrehozása megtörtént. Add át a felhasználói azonosítót és a jelszót az illetőnek.",
+    "createdNoPassword": "A fiók létrehozása megtörtént. Add át a felhasználói azonosítót az illetőnek.",
+    "noPasswordYet": "A fiók létrehozása megtörtént, de még nincs jelszava, ezért senki sem tud bejelentkezni vele. Válaszd a „Jelszó visszaállítása” lehetőséget.",
+    "weakPassword": "A fiók létrehozása megtörtént, de a kiszolgálód túl gyengének találta és elutasította a jelszót. A fióknak még nincs jelszava. Válaszd a „Jelszó visszaállítása” lehetőséget.",
+    "passwordUncertain": "A fiók létrehozása megtörtént. Nem biztos, hogy a jelszó beállítása is, mert a kiszolgálód nem adott egyértelmű választ. A biztonság kedvéért válaszd a „Jelszó visszaállítása” lehetőséget.",
     "failed": "Nem sikerült létrehozni a fiókot.",
     "uncertain": "Nem biztos, hogy a fiók létrehozása megtörtént, mert a kiszolgálód nem adott egyértelmű választ. Mielőtt újra próbálkozol, keresd meg a Felhasználók között."
   },
@@ -229,6 +259,8 @@
     "signOutFailed": "Nem sikerült kijelentkeztetni.",
     "signOutUncertain": "Nem biztos, hogy a kijelentkeztetés megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
     "account": "Fiók",
+    "unknownAccount": "A kiszolgálód bejelentkezési szolgáltatása nem ismeri ezt a fiókot, ezért itt nem zárolható, nem deaktiválható, és jelszó sem adható neki.",
+    "signsInElsewhere": "A kiszolgáló bejelentkezési oldalán jelentkezik be.",
     "resetPassword": "Jelszó visszaállítása",
     "reset": {
       "newPassword": "Új jelszó",
@@ -239,6 +271,8 @@
     "resetDone": "A jelszó visszaállítása megtörtént.",
     "resetFailed": "Nem sikerült visszaállítani a jelszót.",
     "resetUncertain": "Nem biztos, hogy a jelszó visszaállítása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
+    "devicesRemain": "A jelszó visszaállítása megtörtént, de nem minden eszközéről sikerült végleg kijelentkeztetni.",
+    "devicesMayReturn": "Az eszközök kijelentkeztetése megtörtént, de a kiszolgálód bejelentkezési szolgáltatásában még maradhattak hozzájuk tartozó munkamenetek, ezért az eszközök visszatérhetnek.",
     "passwordRefused": "A kiszolgálód elutasította ezt a jelszót. Próbálj hosszabbat.",
     "passwordsOff": "Ez a kiszolgáló nem engedi, hogy itt jelszót állíts be.",
     "deactivateAccount": "Fiók deaktiválása",
@@ -249,6 +283,7 @@
     "reactivateAccount": "Fiók újraaktiválása",
     "reactivated": "A fiók újraaktiválása megtörtént.",
     "alreadyActive": "Ez a fiók már aktív. Semmi sem változott, és a jelszava is a régi maradt.",
+    "alreadyActiveNoPassword": "Ez a fiók már aktív. Semmi sem változott.",
     "reactivateFailed": "Nem sikerült újraaktiválni a fiókot.",
     "reactivateUncertain": "Nem biztos, hogy a fiók újraaktiválása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
     "underWay": "A Trinity még a kiszolgálód válaszára vár ezzel a fiókkal kapcsolatban. Próbáld újra, ha megérkezett.",
@@ -353,6 +388,8 @@
     "loadFailed": "Nem sikerült betölteni a regisztrációs kódokat.",
     "lead": "Akinek van kódja, fiókot hozhat létre vele ezen a kiszolgálón: {server}.",
     "off": "A regisztráció ki van kapcsolva ezen a kiszolgálón, ezért senki sem használhat kódot. Te a Felhasználók között továbbra is létrehozhatsz fiókokat.",
+    "no-passwords": "Ezen a kiszolgálón senki sem regisztrálhat jelszóval. A kódoknak csak akkor van szerepük, ha a kiszolgáló más regisztrációs módnál kér kódot.",
+    "not-reported": "A kiszolgálód nem jelzi, hogy a regisztrációhoz kód kellene. Ha mégis kér egyet, egy itteni kód használható hozzá.",
     "open": "Ezen a kiszolgálón kód nélkül is bárki regisztrálhat, ezért a kódoknak itt nincs jelentőségük.",
     "unused": "Még nem használták, {allowed, plural, one {# fiókhoz} other {# fiókhoz}}",
     "used": "{allowed, plural, one {# fiókból} other {# fiókból}} {created, number} létrehozva",
@@ -362,6 +399,7 @@
     "noEnd": "nem jár le",
     "usedUp": "Elhasználva",
     "expired": "Lejárt",
+    "revoked": "Visszavonva",
     "new": {
       "button": "Új kód",
       "title": "Új regisztrációs kód",
@@ -384,12 +422,16 @@
       "copied": "Kód másolva",
       "copyFailed": "Nem sikerült másolni a kódot.",
       "delete": "Kód törlése",
+      "revoke": "Kód visszavonása",
       "close": "Bezárás"
     },
     "createdElsewhere": "Létrejött egy regisztrációs kód ezen a kiszolgálón: {server}. Nyisd meg újra a Regisztrációs kódokat, hogy lásd.",
     "deleted": "A kód törölve.",
     "deleteFailed": "Nem sikerült törölni a kódot.",
     "deleteRefused": "A kiszolgálód nem engedi törölni ezt a kódot. Lehet, hogy a kiszolgáló konfigurációs fájljában van beállítva.",
-    "deleteUncertain": "Nem biztos, hogy a kód törlése megtörtént, mert a kiszolgálód nem adott egyértelmű választ."
+    "deleteUncertain": "Nem biztos, hogy a kód törlése megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
+    "wasRevoked": "A kód visszavonva.",
+    "revokeFailed": "Nem sikerült visszavonni a kódot.",
+    "revokeUncertain": "Nem biztos, hogy a kód visszavonása megtörtént, mert a kiszolgálód nem adott egyértelmű választ."
   }
 }

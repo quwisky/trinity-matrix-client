@@ -825,10 +825,12 @@ and shows the answer in the account's part of the page:
 
 - **Open server admin**: the account is an admin. Choose it to open the admin area.
 - **Not an admin on this server**: the server says this account isn't an admin.
-- **Admin access needs a separate sign-in that Trinity doesn't support yet**: people sign in to
-  this server through its own sign-in page (OAuth 2.0), and it accepts admin requests only from a
-  special sign-in. People who aren't admins see this too. If you are one, use the server's other
-  admin tools for now.
+- **Sign in as admin**: people sign in to this server through Matrix Authentication Service (MAS),
+  which gives admin rights only to a separate sign-in. Trinity can't know who is an admin there, so
+  it shows this to everyone. What the separate sign-in does is described below.
+- **Admin access needs a separate sign-in that Trinity doesn't support yet**: this server has a
+  sign-in page of its own (OAuth 2.0) that isn't MAS, and it didn't accept your account as an admin.
+  People who aren't admins see this too. If you are one, use the server's other admin tools for now.
 - **This server's admin interface isn't available from here**: the server has no admin interface
   that Trinity knows, or whoever runs it keeps the interface closed to the internet, which is
   common.
@@ -839,7 +841,66 @@ more, for example after someone made you an admin.
 
 The admin area always shows which server and account it works with. If you are an admin with
 several accounts, choose the account there to change to another; your rooms stay on the account
-you were using.
+you were using. An account on a server that uses MAS is in that list only while it has admin access;
+start its sign-in from **Settings › Server**.
+
+On a server that uses MAS, the admin area first explains the separate sign-in. Choose **Sign in as
+admin** there. Your server's sign-in page opens and shows what Trinity asks for. Choose **Continue**,
+and you come back to the admin area. If you aren't an admin, the sign-in page says so; go back to
+return to Trinity. Sign in as the same person as in Trinity. If you sign in as somebody else, Trinity
+names both accounts and doesn't give you access.
+
+If the sign-in page is on another site than your server, Trinity names both and asks you first, every
+time. Continue only if you know that your server uses that site. A dishonest server could send you to
+the sign-in page of another server that you manage, and would then get your admin rights there.
+
+This admin access is separate from your chats and adds no device to your account. Trinity never saves
+it, so it ends when you close or reload Trinity. In a browser, signing in as admin with another
+account, or adding an account through a sign-in page, reloads Trinity and ends it too. Your server's account page may still list it among
+your sessions then, but nobody can use it any more. To end it sooner, choose **End admin access**,
+the last row in the list of sections. That also removes it from your server's account page. It also
+ends when you sign out of the account or turn off **Server administration**. Your chats go on as
+before. If your server ends the access, the admin area says "Your admin access has ended", and you
+can choose **Sign in as admin** again.
+
+On these servers, MAS keeps the accounts and sign-up codes, so Trinity can only manage them through
+MAS's own admin interface. That is off unless whoever runs the server turned it on. While Trinity
+can't reach it, a person's page and **Sign-up codes** say "Accounts and sign-up codes can't be
+managed here", and locking, **Reset password**, **Deactivate account**, **Reactivate account**,
+**New account** and **New code** are missing. Choose **Try again** once the interface is on. The rest
+of what is described below works without it, such as reports, suspending someone, their devices and
+rooms. Devices you sign out then may come back, though, and Trinity says so.
+
+With the interface on, accounts work as described below, with these differences:
+
+- **A lock can take two minutes to start.** Until then, the person's apps may go on working. Then
+  the apps may sign them out rather than wait for you to unlock the account. An app that is signed
+  out loses its keys, so without a key backup the person may no longer be able to read their older
+  encrypted messages. Once you unlock the account, they can sign in again.
+- **Deactivating never erases the person.** A server can also be told to erase someone when their
+  account is deactivated. Trinity never asks for that. The person is signed out and removed from all
+  rooms, and what they wrote stays unless you remove it first.
+- **Signing out devices doesn't sign out the person's browser.** The devices stay out, but a browser
+  that is signed in at your server's sign-in page stays signed in there, so whoever uses it can sign
+  in to an app again without a password. **Reset password** with **Sign out all their devices** on
+  ends that too. It also ends every access token that an admin of your server made for the account,
+  for example for a bot. A token without a device can go on working for two minutes.
+- **MAS may not know an account**, for example one that a bridge made. Such an account can't be
+  locked, deactivated or given a password, and its page says so.
+- **An account can be without a password.** Trinity creates the account first and sets its password
+  after that. If your server finds the password too weak, or doesn't set it for another reason, the
+  account is there all the same. Trinity opens its page and says that it has no password yet. Nobody
+  can sign in to it until you choose **Reset password** there and type a better one. If the answer
+  got lost, Trinity says that it isn't certain, and resetting the password settles it.
+- **Your server may not use passwords at all**, for example because people sign in through another
+  service. **New account** and **Reactivate account** then don't ask for a password, and **Reset
+  password** is missing.
+
+If you run such a server, MAS decides who is an admin. The command `mas-cli manage promote-admin`,
+followed by a username, makes someone one. To turn on MAS's admin interface, add the `adminapi`
+resource to a listener that people's browsers can reach;
+[MAS's documentation](https://element-hq.github.io/matrix-authentication-service/topics/admin-api.html)
+shows how.
 
 **Reports** has two lists, newest first: **Messages** and **People**. Each report shows who it is
 about, the reason given and who reported it. Choose **Load more** for older ones. Reports about
@@ -974,13 +1035,19 @@ Choose a code in the list to open it:
 - **Delete code** stops it from working, after asking you. Accounts that were already created with it
   stay. A code that is set in the server's configuration file can only be removed there. Trinity then
   says that your server doesn't allow deleting it.
+- **Revoke code** is there instead of **Delete code** on a server that uses MAS, because MAS can't
+  delete codes. It stops the code from working too, after asking you. The code stays in the list,
+  marked **Revoked**, and Trinity can't make it work again.
 
-Codes that no longer work are marked **Used up** or **Expired**. Some servers remove them from the
+Codes that no longer work are marked **Used up**, **Expired** or **Revoked**. Some servers remove them from the
 list instead. A Tuwunel server doesn't count how often the code from its configuration file was used,
 so that one always says "Not used yet".
 
 Codes do nothing while sign-up is turned off on your server, or while anyone can sign up without one.
-Trinity says so above the list. You can still create accounts yourself under **Users**.
+Trinity says so above the list. On a server that uses MAS, Trinity can't always tell, because MAS
+doesn't report every setting that asks for a code, such as the one for people who sign up through
+another service. The note above the list then says only what is known. A code works whenever your
+server asks for one. You can still create accounts yourself under **Users**.
 
 ## Get help {#get-help}
 

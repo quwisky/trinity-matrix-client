@@ -21,6 +21,7 @@ const USER: AdminUser = {
   suspended: false,
   createdAt: null,
   bridgeId: null,
+  manageable: 'yes',
 };
 
 async function openDialog(fileCount: number | null = 37) {

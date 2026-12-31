@@ -98,6 +98,9 @@ export const MAS_HS_TLS = `https://localhost:${PORTS.masHomeserver}`;
 export const MAS_SERVER_NAME = `localhost:${PORTS.masHomeserver}`;
 export const MAS_ISSUER = `https://localhost:${PORTS.masIssuer}/`;
 export const MAS_SHARED_SECRET = 'trinity-e2e-mas-shared-secret';
+// A client MAS lets use its admin interface without a person, for the journeys' own questions.
+export const MAS_ADMIN_CLIENT_ID = '01J00000000000000000000E2E';
+export const MAS_ADMIN_CLIENT_SECRET = 'trinity-e2e-admin-secret';
 export const MAS_USER = 'mas-e2e';
 export const MAS_PASS = 'mas-e2e-pass-123';
 

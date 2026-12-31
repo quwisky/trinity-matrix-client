@@ -386,6 +386,7 @@ describe('AuthService', () => {
           url: 'https://auth.alice.hs/account/',
           actionsSupported: [],
         },
+        isMas: false,
       });
       expect(matrix.clientFor).toHaveBeenCalledWith('@alice:alice.hs');
       expect(createClientMock).toHaveBeenCalledWith({
@@ -425,8 +426,22 @@ describe('AuthService', () => {
 
       await expect(
         firstValueFrom(auth.accountManagementFor('@me:hs')),
-      ).resolves.toEqual({ kind: 'oauth', management: null });
+      ).resolves.toEqual({ kind: 'oauth', management: null, isMas: false });
     });
+
+    it('recognises a server that signs in through MAS', async () => {
+      vi.mocked(TestBed.inject(MatrixClientService).clientFor).mockReturnValue({
+        baseUrl: 'https://hs',
+      } as never);
+      createClientMock.mockReturnValue({
+        getAuthMetadata: vi.fn().mockResolvedValue(AUTH_METADATA),
+      } as never);
+
+      await expect(
+        firstValueFrom(auth.accountManagementFor('@me:hs')),
+      ).resolves.toMatchObject({ kind: 'oauth', isMas: true });
+    });
+
     it.each([
       ['a 404 that is not JSON', new HTTPError('Not Found', 404)],
       ['a 405', new MatrixError({}, 405)],

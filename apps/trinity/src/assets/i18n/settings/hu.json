@@ -989,6 +989,7 @@
       "admin": "Adminisztrátor vagy ezen a kiszolgálón",
       "open": "Kiszolgáló adminisztrálásának megnyitása",
       "notAdmin": "Nem vagy adminisztrátor ezen a kiszolgálón",
+      "signIn": "Bejelentkezés adminisztrátorként",
       "separateSignIn": "Az adminisztrátori hozzáféréshez külön bejelentkezés kell, amelyet a Trinity még nem támogat",
       "unavailable": "A kiszolgáló adminisztrációs felülete innen nem érhető el",
       "unreachable": "Nem sikerült ellenőrizni",

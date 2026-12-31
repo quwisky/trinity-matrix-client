@@ -1,5 +1,5 @@
-// Type declarations for the port exports of constants.mjs — see start.d.mts for why the
-// harness stays plain JS. The other constants are declared in start.d.mts.
+// Type declarations for the ports and MAS's admin client in constants.mjs — see start.d.mts
+// for why the harness stays plain JS. The other constants are declared in start.d.mts.
 export interface HomeserverPorts {
   readonly homeserver: number;
   readonly secondary: number;
@@ -17,3 +17,5 @@ export declare function resolvePortOffset(env?: NodeJS.ProcessEnv): number;
 export declare const PORT_OFFSET: number;
 export declare const PORTS: HomeserverPorts;
 export declare function offsetPorts(text: string, offset?: number): string;
+export declare const MAS_ADMIN_CLIENT_ID: string;
+export declare const MAS_ADMIN_CLIENT_SECRET: string;

@@ -9,9 +9,11 @@ import {
   type PromptOptions,
 } from '@trinity/components/overlay';
 import {
+  ChangeNotConfirmedError,
   ChangeNotSentError,
   ServerAdminAccessService,
   ServerAdminError,
+  ServerAdminOfferService,
   ServerAdminRoomsService,
   ServerAdminUserContentService,
   ServerAdminUsersService,
@@ -19,12 +21,15 @@ import {
   type AdminPage,
   type AdminUser,
   type AdminUserSummary,
+  type PasswordResetAnswer,
   type ReactivationAnswer,
   type ServerAdminAccess,
+  type ServerAdminOffer,
+  type SignOutAnswer,
 } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { render, screen } from '@trinity/testing';
+import { render, screen, within } from '@trinity/testing';
 import {
   ConnectionError,
   MatrixError,
@@ -66,6 +71,7 @@ const USER: AdminUser = {
   suspended: false,
   createdAt: 1_000,
   bridgeId: null,
+  manageable: 'yes',
 };
 const PHONE: AdminDevice = {
   deviceId: 'PHONE',
@@ -94,6 +100,9 @@ async function openUser(
     readonly returnedFrom?: string;
     /** Answers the request for the user in place of `user`. */
     readonly answer?: Observable<never>;
+    /** Differs from a server that signs people in itself. */
+    readonly offer?: Partial<ServerAdminOffer>;
+    readonly accounts?: ServerAdminOffer['accounts'];
   } = {},
 ) {
   const shown = { ...USER, userId: options.userId ?? DEALS, ...options.user };
@@ -117,11 +126,18 @@ async function openUser(
   const commands = {
     setSuspended: succeed(),
     setLocked: succeed(),
-    signOutDevices: succeed(),
-    resetPassword: succeed(),
+    signOutDevices: vi.fn((): Observable<SignOutAnswer> => of('signed-out')),
+    resetPassword: vi.fn((): Observable<PasswordResetAnswer> => of('reset')),
     deactivate: succeed(),
     reactivate: vi.fn((): Observable<ReactivationAnswer> => of('reactivated')),
   };
+  const offer = signal<ServerAdminOffer>({
+    accounts: options.accounts ?? 'available',
+    passwords: true,
+    by: 'homeserver',
+    ...options.offer,
+  });
+  const retry = vi.fn((_accountId: string): Observable<void> => of(undefined));
   const asked = vi.fn();
   const confirm$ = vi.fn((_options: ConfirmOptions) =>
     defer(() => {
@@ -168,6 +184,10 @@ async function openUser(
         openItem,
       }),
       MockProvider(ServerAdminAccessService, { access }),
+      MockProvider(ServerAdminOfferService, {
+        offerOf: () => offer(),
+        retry,
+      }),
       MockProvider(ServerAdminUsersService, {
         users: loadUsers,
         user: loadUser,
@@ -199,6 +219,8 @@ async function openUser(
     loadDevices,
     loadRooms,
     openItem,
+    offer,
+    retry,
     asked,
     confirm$,
     prompt$,
@@ -237,6 +259,13 @@ const reactivateRow = () =>
   screen.getByRole('button', { name: 'Reactivate account' });
 const removeRow = () =>
   screen.getByRole('button', { name: 'Remove messages and files' });
+const tryAgain = () => screen.getByRole('button', { name: 'Try again' });
+const unmanagedNote = () => screen.queryByTestId('server-admin-unmanaged');
+const accountStatus = () =>
+  within(screen.getByRole('region', { name: 'Account' })).getByRole('status');
+const REACHED = 'Accounts and sign-up codes can be managed now.';
+/** A server whose accounts are kept by a sign-in service (MAS). */
+const BY_SERVICE = { by: 'sign-in-service' } as const;
 const NOT_REFRESHED =
   "The change was made, but this page couldn't be refreshed.";
 const uncertain = (change: string) =>
@@ -463,6 +492,385 @@ describe('UserPage', () => {
     expect(locked()).toBeVisible();
   });
 
+  describe('when accounts cannot be managed', () => {
+    const controls = () => screen.getAllByRole('button');
+
+    it('says so in place of what changes the account', async () => {
+      const page = await openUser({
+        accounts: 'unreachable',
+        user: { locked: true },
+        devices: [],
+      });
+
+      expect(unmanagedNote()).toHaveTextContent(
+        "Accounts and sign-up codes can't be managed here",
+      );
+      expect(suspended()).toBeVisible();
+      expect(screen.queryByRole('switch', { name: 'Locked' })).toBeNull();
+      expect(controls()).toEqual([roomsRow(), tryAgain(), removeRow()]);
+      expect(page.badges()).toEqual(['Locked']);
+
+      await page.choose(removeRow());
+      expect(page.openDialog).toHaveBeenCalledOnce();
+    });
+
+    it('says so for a deactivated user too', async () => {
+      const page = await openUser({
+        accounts: 'unreachable',
+        user: { deactivated: true },
+      });
+
+      expect(unmanagedNote()).toBeVisible();
+      expect(controls()).toEqual([tryAgain(), removeRow()]);
+      expect(page.badges()).toEqual(['Deactivated']);
+    });
+
+    it('says nothing while that is being checked', async () => {
+      await openUser({ accounts: 'checking', devices: [] });
+
+      expect(unmanagedNote()).toBeNull();
+      expect(screen.queryByRole('switch', { name: 'Locked' })).toBeNull();
+      expect(controls()).toEqual([roomsRow(), removeRow()]);
+    });
+
+    it('announces what can be managed once that is known', async () => {
+      const page = await openUser({
+        offer: { ...BY_SERVICE, accounts: 'checking' },
+      });
+      const region = accountStatus();
+      expect(region).toBeEmptyDOMElement();
+
+      page.offer.set({ ...page.offer(), accounts: 'available' });
+      await page.settle();
+
+      expect(locked()).toBeVisible();
+      expect(accountStatus()).toBe(region);
+      expect(region).toHaveTextContent(REACHED);
+    });
+
+    it.each(['sign-in-service', 'homeserver'] as const)(
+      'announces nothing that was known when the page opened: %s',
+      async (by) => {
+        const page = await openUser({ offer: { by } });
+        page.loadUser.mockReturnValue(of({ ...page.shown, locked: true }));
+        await page.choose(locked());
+
+        expect(locked()).toBeChecked();
+        expect(accountStatus()).toBeEmptyDOMElement();
+      },
+    );
+
+    it('announces nothing for another acting account', async () => {
+      const page = await openUser({
+        offer: { ...BY_SERVICE, accounts: 'unreachable' },
+      });
+      const user$ = new Subject<AdminUser>();
+      page.loadUser.mockReturnValue(user$);
+
+      page.accountId.set(OTHER_ME);
+      page.offer.set({ ...page.offer(), accounts: 'available' });
+      await page.settle();
+      user$.next(page.shown);
+      user$.complete();
+      await page.settle();
+
+      expect(locked()).toBeVisible();
+      expect(accountStatus()).toBeEmptyDOMElement();
+    });
+
+    it('repeats nothing while another action runs', async () => {
+      const page = await openUser({
+        offer: { ...BY_SERVICE, accounts: 'unreachable' },
+      });
+      page.setSuspended.mockReturnValue(NEVER);
+      const text = accountStatus().textContent;
+
+      await page.choose(suspended());
+
+      expect(accountStatus().textContent).toBe(text);
+      expect(tryAgain()).toHaveAttribute('aria-disabled', 'true');
+      await page.choose(tryAgain());
+      expect(page.retry).not.toHaveBeenCalled();
+    });
+
+    it("says nothing on the acting account's own page", async () => {
+      await openUser({ accounts: 'unreachable', userId: ME });
+
+      expect(unmanagedNote()).toBeNull();
+    });
+
+    describe('asks again on Try again', () => {
+      const openUnreachable = async () => {
+        const page = await openUser({
+          offer: { ...BY_SERVICE, accounts: 'unreachable' },
+          user: { manageable: 'unreachable' },
+        });
+        document.body.append(page.fixture.nativeElement);
+        const answer$ = new Subject<void>();
+        page.retry.mockReturnValue(answer$);
+        const button = tryAgain();
+        button.focus();
+        await page.choose(button);
+        return { page, answer$, button };
+      };
+
+      it('as the acting account, once, and keeps focus while it waits', async () => {
+        const { page, button } = await openUnreachable();
+        await page.choose(button);
+
+        expect(page.retry).toHaveBeenCalledExactlyOnceWith(ME);
+        expect(tryAgain()).toBe(button);
+        expect(button).toHaveFocus();
+        expect(button).toHaveAttribute('aria-disabled', 'true');
+        expect(button).toHaveAttribute('aria-description', 'Working…');
+      });
+
+      it('then shows and announces what can be managed', async () => {
+        const { page, answer$ } = await openUnreachable();
+        const region = unmanagedNote()!.closest('[role="status"]')!;
+        page.loadUser.mockReturnValue(of({ ...page.shown, manageable: 'yes' }));
+
+        page.offer.set({ ...page.offer(), accounts: 'available' });
+        answer$.next();
+        answer$.complete();
+        await page.settle();
+
+        expect(unmanagedNote()).toBeNull();
+        expect(locked()).toBeVisible();
+        expect(resetRow()).toBeVisible();
+        expect(deactivateRow()).toBeVisible();
+        expect(region.isConnected).toBe(true);
+        expect(region).toHaveTextContent(REACHED);
+        expect(screen.getByTestId('server-admin-user-page')).toHaveFocus();
+      });
+
+      it('and can be asked once more when that did not help', async () => {
+        const { page, answer$, button } = await openUnreachable();
+        const region = unmanagedNote()!.closest('[role="status"]')!;
+        // The change of its text is what announces the same answer again.
+        expect(region).not.toHaveTextContent("Trinity can't reach");
+
+        answer$.next();
+        answer$.complete();
+        await page.settle();
+
+        expect(region).toHaveTextContent("Trinity can't reach");
+        expect(button).toHaveFocus();
+        expect(button).not.toHaveAttribute('aria-disabled');
+        expect(screen.queryByRole('alert')).toBeNull();
+        await page.choose(button);
+        expect(page.retry).toHaveBeenCalledTimes(2);
+      });
+    });
+  });
+
+  describe('a user the sign-in service', () => {
+    const UNKNOWN =
+      "Your server's sign-in service doesn't know this account, so it can't be locked, deactivated or given a password here.";
+    const unknownNote = () =>
+      screen.queryByTestId('server-admin-user-unknown-account');
+
+    it.each([false, true])(
+      'does not know can still be suspended, signed out and cleaned up after; deactivated: %s',
+      async (deactivated) => {
+        const page = await openUser({
+          offer: BY_SERVICE,
+          user: { manageable: 'unknown', deactivated },
+        });
+
+        expect(unknownNote()).toHaveTextContent(UNKNOWN);
+        expect(unmanagedNote()).toBeNull();
+        expect(screen.queryByRole('switch', { name: 'Locked' })).toBeNull();
+        expect(
+          screen.queryByRole('button', { name: /password|activate/ }),
+        ).toBeNull();
+        await page.choose(removeRow());
+        expect(page.openDialog).toHaveBeenCalledOnce();
+        page.password$.complete();
+        await page.settle();
+        if (deactivated) return;
+        await page.choose(suspended());
+        expect(page.setSuspended).toHaveBeenCalledOnce();
+        await page.choose(devices()[0]);
+        expect(page.signOutDevices).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('could not be asked about has the note, with a way to ask again', async () => {
+      const page = await openUser({
+        offer: BY_SERVICE,
+        user: { manageable: 'unreachable' },
+      });
+      expect(unmanagedNote()).toBeVisible();
+      expect(unknownNote()).toBeNull();
+      expect(screen.queryByRole('switch', { name: 'Locked' })).toBeNull();
+
+      page.loadUser.mockReturnValue(of({ ...page.shown, manageable: 'yes' }));
+      await page.choose(tryAgain());
+
+      expect(unmanagedNote()).toBeNull();
+      expect(locked()).toBeVisible();
+    });
+
+    it.each(['unknown', 'unreachable'] as const)(
+      'is not needed for where the homeserver keeps the accounts: %s',
+      async (manageable) => {
+        await openUser({ user: { manageable } });
+
+        expect(unknownNote()).toBeNull();
+        expect(unmanagedNote()).toBeNull();
+        expect(locked()).toBeVisible();
+        expect(resetRow()).toBeVisible();
+      },
+    );
+  });
+
+  describe('the question to remove messages and files', () => {
+    const CAN_POST = 'They can still post more while this runs.';
+    const SUSPENDED =
+      "Some servers can't remove messages while someone is suspended. To be sure, lift the suspension first.";
+    const cannotBeLocked: [
+      string,
+      Partial<ServerAdminOffer>,
+      Partial<AdminUser>,
+    ][] = [
+      ['unknown to the sign-in service', BY_SERVICE, { manageable: 'unknown' }],
+      [
+        'the service did not answer about',
+        BY_SERVICE,
+        { manageable: 'unreachable' },
+      ],
+      [
+        'on a service out of reach',
+        { ...BY_SERVICE, accounts: 'unreachable' },
+        {},
+      ],
+      [
+        'on a service still being asked',
+        { ...BY_SERVICE, accounts: 'checking' },
+        {},
+      ],
+    ];
+    const askedAbout = async (
+      offer: Partial<ServerAdminOffer>,
+      user: Partial<AdminUser>,
+    ) => {
+      const page = await openUser({ offer, user });
+      await page.choose(removeRow());
+      const [, { inputs }] = page.openDialog.mock.calls[0] as unknown as [
+        unknown,
+        { inputs: { question: { message: string } } },
+      ];
+      return inputs.question.message.split('\n\n');
+    };
+
+    it.each(cannotBeLocked)(
+      'does not advise to lock a person %s',
+      async (_case, offer, user) => {
+        const message = await askedAbout(offer, user);
+
+        expect(message).toContain(CAN_POST);
+        expect(message.join()).not.toMatch(/\block\b/);
+      },
+    );
+
+    it.each(cannotBeLocked)(
+      'advises only to lift the suspension of a person %s',
+      async (_case, offer, user) => {
+        const message = await askedAbout(offer, { ...user, suspended: true });
+
+        expect(message).toContain(SUSPENDED);
+        expect(message.join()).not.toMatch(/\block\b/);
+      },
+    );
+
+    it('still advises to lock a person who can be locked', async () => {
+      expect(await askedAbout(BY_SERVICE, {})).toContain(
+        'They can still post more: lock them first to stop that.',
+      );
+    });
+  });
+
+  describe('Locked', () => {
+    const DELAY =
+      "It can take two minutes to start. Their apps may sign them out, and they may then lose encrypted history if they don't have a key backup.";
+
+    it.each([
+      ['sign-in-service', false, true],
+      ['sign-in-service', true, false],
+      ['homeserver', false, false],
+    ] as const)(
+      'warns of the delay only before a sign-in service locks: %s, locked before: %s',
+      async (by, isLocked, warns) => {
+        const page = await openUser({
+          offer: { by },
+          user: { locked: isLocked },
+        });
+
+        await page.choose(locked());
+
+        const { message } = page.confirm$.mock.calls[0][0];
+        expect(message?.split('\n\n').includes(DELAY)).toBe(warns);
+      },
+    );
+  });
+
+  describe('on a server without passwords', () => {
+    const offer = { ...BY_SERVICE, passwords: false };
+
+    it('has no Reset password', async () => {
+      await openUser({ offer });
+
+      expect(screen.getAllByRole('button').slice(-2)).toEqual([
+        removeRow(),
+        deactivateRow(),
+      ]);
+      expect(
+        screen.queryByRole('button', { name: 'Reset password' }),
+      ).toBeNull();
+    });
+
+    it('reactivates after a question without a field', async () => {
+      const page = await openUser({ offer, user: { deactivated: true } });
+
+      await page.choose(reactivateRow());
+
+      expect(page.openDialog).not.toHaveBeenCalled();
+      expect(page.confirm$).toHaveBeenCalledOnce();
+      const { header, message } = page.confirm$.mock.calls[0][0];
+      expect(header).toBe('Reactivate Crypto Deals?');
+      expect(message).toBe(
+        "Their user ID: @deals:one.example\n\nThey sign in through the server's sign-in page.\n\nThey aren't put back into their rooms, and may not be able to read their older encrypted messages.",
+      );
+      expect(page.reactivate).toHaveBeenCalledExactlyOnceWith(ME, DEALS, null);
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        'The account was reactivated.',
+        { variant: 'success' },
+      );
+    });
+
+    it('sends nothing when the answer is no', async () => {
+      const page = await openUser({ offer, user: { deactivated: true } });
+      page.confirm$.mockReturnValue(of(false));
+
+      await page.choose(reactivateRow());
+
+      expect(page.reactivate).not.toHaveBeenCalled();
+    });
+
+    it('speaks of no password when the account was active already', async () => {
+      const page = await openUser({ offer, user: { deactivated: true } });
+      page.reactivate.mockReturnValue(of('already-active'));
+
+      await page.choose(reactivateRow());
+
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        'This account is already active. Nothing was changed.',
+        { variant: 'warning', duration: 0 },
+      );
+    });
+  });
+
   describe('Suspended and Locked', () => {
     it.each([
       [suspended, 'setSuspended', 'suspended', 'Suspend Crypto Deals?'],
@@ -613,6 +1021,48 @@ describe('UserPage', () => {
     });
   });
 
+  describe('devices that may come back', () => {
+    const MAY_RETURN =
+      "The devices were signed out, but your server's sign-in service may still have sessions for them, so they may come back.";
+
+    it.each([
+      ['one', () => devices()[0], 1],
+      ['all', () => signOutAll()!, 0],
+    ])(
+      'are said to be, and are read again: %s',
+      async (_case, control, left) => {
+        const page = await openUser({ offer: BY_SERVICE });
+        page.signOutDevices.mockReturnValue(of('may-return'));
+        page.loadDevices.mockReturnValue(of([PHONE].slice(0, left)));
+
+        await page.choose(control());
+
+        expect(alertText()).toBe(MAY_RETURN);
+        expect(page.showToast).not.toHaveBeenCalled();
+        expect(page.loadDevices).toHaveBeenCalledTimes(2);
+        expect(devices()).toHaveLength(left);
+      },
+    );
+
+    it('are said to be in a toast once the page was left', async () => {
+      const page = await openUser({ offer: BY_SERVICE });
+      const response$ = new Subject<SignOutAnswer>();
+      page.signOutDevices.mockReturnValue(response$);
+      await page.choose(signOutAll()!);
+
+      await page.moveTo(BOB);
+      response$.next('may-return');
+      response$.complete();
+      await page.settle();
+
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        `About ${DEALS}: ${MAY_RETURN}`,
+        { variant: 'danger', duration: 0 },
+      );
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
   describe('keeps focus on the page', () => {
     const focusAndChoose = async (
       page: Awaited<ReturnType<typeof openUser>>,
@@ -676,6 +1126,9 @@ describe('UserPage', () => {
   });
 
   describe('Reset password', () => {
+    const DEVICES_REMAIN =
+      'The password was reset, but not all of their devices could be signed out for good.';
+
     it('sends the new password, then loads the user again', async () => {
       const page = await openUser({ user: { admin: true } });
       await page.choose(resetRow());
@@ -791,10 +1244,74 @@ describe('UserPage', () => {
       expect(logged).not.toContain(DEALS);
     });
 
+    it('keeps the devices shown when they could not be signed out', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      page.resetPassword.mockReturnValue(of('devices-remain'));
+      page.loadUser.mockReturnValue(failing(new Error('x')));
+      await page.choose(resetRow());
+
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+      await page.settle();
+
+      expect(devices()).toHaveLength(2);
+      expect(alertText()).toBe(DEVICES_REMAIN);
+    });
+
+    it('says that their devices are still signed in, and shows them as they are', async () => {
+      const page = await openUser({ offer: BY_SERVICE });
+      page.resetPassword.mockReturnValue(of('devices-remain'));
+      page.loadDevices.mockReturnValue(of([NAMELESS]));
+      await page.choose(resetRow());
+
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+      await page.settle();
+
+      expect(alertText()).toBe(DEVICES_REMAIN);
+      expect(page.showToast).not.toHaveBeenCalled();
+      expect(page.loadDevices).toHaveBeenCalledTimes(2);
+      expect(devices()).toHaveLength(1);
+    });
+
+    it('says so in a toast once the page was left', async () => {
+      const page = await openUser({ offer: BY_SERVICE });
+      const response$ = new Subject<PasswordResetAnswer>();
+      page.resetPassword.mockReturnValue(response$);
+      await page.choose(resetRow());
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+
+      await page.moveTo(BOB);
+      response$.next('devices-remain');
+      response$.complete();
+      await page.settle();
+
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        `About ${DEALS}: ${DEVICES_REMAIN}`,
+        { variant: 'danger', duration: 0 },
+      );
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('says that a sign-in service found the password too weak', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser({ offer: BY_SERVICE });
+      page.resetPassword.mockReturnValue(
+        failing(new ServerAdminError('weak-password')),
+      );
+      await page.choose(resetRow());
+
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+      await page.settle();
+
+      expect(alertText()).toBe(
+        'Your server refused that password. Try a longer one.',
+      );
+    });
+
     it('says that it was the reset that was refused once the page has moved on', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const page = await openUser();
-      const response$ = new Subject<void>();
+      const response$ = new Subject<PasswordResetAnswer>();
       page.resetPassword.mockReturnValue(response$);
       await page.choose(resetRow());
       page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
@@ -1055,6 +1572,28 @@ describe('UserPage', () => {
       expect(page.showToast).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [
+        'refused',
+        new ServerAdminError('refused'),
+        "Couldn't reactivate the account.",
+      ],
+      [
+        'did not confirm',
+        new ChangeNotConfirmedError(),
+        uncertain('the account was reactivated'),
+      ],
+    ])('says what a sign-in service %s', async (_case, error, text) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openDeactivated();
+      page.reactivate.mockReturnValue(failing(error));
+
+      await chooseAndAnswer(page);
+
+      expect(alertText()).toBe(text);
+      expect(page.showToast).not.toHaveBeenCalled();
+    });
+
     it('is certain that nothing changed when the request was never sent', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const page = await openDeactivated();
@@ -1237,7 +1776,7 @@ describe('UserPage', () => {
       command: Command,
     ) => {
       const page = await openUser();
-      const response$ = new Subject<void>();
+      const response$ = new Subject<never>();
       page[command].mockReturnValueOnce(response$);
       await page.choose(control());
       page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
@@ -1246,7 +1785,7 @@ describe('UserPage', () => {
       return {
         page,
         accept: async () => {
-          response$.next();
+          response$.next('reset' as never);
           response$.complete();
           await page.settle();
         },

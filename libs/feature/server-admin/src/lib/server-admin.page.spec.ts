@@ -3,14 +3,22 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
-import { TrnSurfaceService } from '@trinity/components/overlay';
+import {
+  TrnAlertService,
+  TrnSurfaceService,
+  TrnToastService,
+} from '@trinity/components/overlay';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
+import { AdminSignInService } from '@trinity/data-access/auth';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
+  ChangeNotConfirmedError,
   ServerAdminAccessService,
+  ServerAdminOfferService,
   ServerAdminReportsService,
   ServerAdminRoomsService,
+  ServerAdminSessionsService,
   ServerAdminUsersService,
   type AdminRoom,
   type AdminRoomSummary,
@@ -18,6 +26,7 @@ import {
   type AdminUserSummary,
   type MessageReport,
   type ServerAdminAccess,
+  type ServerAdminOffer,
 } from '@trinity/data-access/server-admin';
 import { FeatureFlagsService } from '@trinity/platform-native';
 import {
@@ -85,6 +94,10 @@ async function openArea(
   options: {
     readonly answers?: Readonly<Record<string, ServerAdminAccess>>;
     readonly accountIds?: readonly string[];
+    /** The accounts with a separate admin access. */
+    readonly sessions?: readonly string[];
+    /** What each account can manage; `available` unless named, as without a separate access. */
+    readonly offers?: Readonly<Record<string, ServerAdminOffer['accounts']>>;
     readonly wide?: boolean;
     readonly path?: string;
     /** The page of a user, which is blank unless a test needs the real one. */
@@ -93,10 +106,25 @@ async function openArea(
 ) {
   window.innerWidth = (options.wide ?? true) ? 1280 : 390;
   const accountIds = signal(options.accountIds ?? [ALICE]);
-  const answers = signal(options.answers ?? { [ALICE]: 'admin' as const });
+  const answers = signal<Readonly<Record<string, ServerAdminAccess>>>(
+    options.answers ?? { [ALICE]: 'admin' },
+  );
   const serverAdmin = signal(true);
+  const sessions = signal<ReadonlySet<string>>(new Set(options.sessions ?? []));
+  // As the real services do: ending an access asks for another sign-in at once.
+  const end = vi.fn((accountId: string) => {
+    sessions.set(new Set([...sessions()].filter((id) => id !== accountId)));
+    answers.update((held) => ({ ...held, [accountId]: 'sign-in-needed' }));
+  });
+  const endedByServer = signal<ReadonlySet<string>>(new Set());
+  const offers = signal<Readonly<Record<string, ServerAdminOffer['accounts']>>>(
+    options.offers ?? {},
+  );
+  const loadOffer = vi.fn((_accountId: string) => of(undefined));
   const loadAll = vi.fn(() => of(undefined));
+  const refresh = vi.fn(() => of(undefined));
   const openSurface = vi.fn(() => EMPTY);
+  const setLocked = vi.fn((): Observable<void> => of(undefined));
   const messageReports = vi.fn(() =>
     of({ items: [report(13), report(12)], next: null }),
   );
@@ -150,11 +178,31 @@ async function openArea(
           avatarMxc: null,
         }),
       }),
+      MockProvider(ServerAdminSessionsService, {
+        clientFor: () => null,
+        sessionOf: (accountId: string) =>
+          sessions().has(accountId)
+            ? ({} as ReturnType<ServerAdminSessionsService['sessionOf']>)
+            : null,
+        endedByServer,
+        end,
+      }),
+      MockProvider(ServerAdminOfferService, {
+        offerOf: (accountId: string) => ({
+          accounts: offers()[accountId] ?? 'available',
+          passwords: true,
+          by: 'homeserver',
+        }),
+        load: loadOffer,
+      }),
+      MockProvider(AdminSignInService),
       MockProvider(ServerAdminAccessService, {
         access: computed<ReadonlyMap<string, ServerAdminAccess>>(
           () => new Map(Object.entries(answers())),
         ),
         loadAll,
+        refresh,
+        refreshAll: refresh,
       }),
       MockProvider(ServerAdminReportsService, {
         messageReports,
@@ -166,6 +214,7 @@ async function openArea(
           of({ userId, displayName: null } as AdminUser),
         devices: () => of([]),
         joinedRooms: () => of([COINS, LOUNGE]),
+        setLocked,
       }),
       MockProvider(ServerAdminRoomsService, {
         rooms: () => of({ items: [], next: null }),
@@ -191,9 +240,16 @@ async function openArea(
     router,
     accountIds,
     answers,
+    sessions,
+    end,
+    endedByServer,
     serverAdmin,
     loadAll,
+    offers,
+    loadOffer,
+    refresh,
     openSurface,
+    setLocked,
     messageReports,
     users,
     members,
@@ -240,6 +296,251 @@ describe('ServerAdminPage', () => {
     await area.settle();
 
     expect(area.loadAll).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks an account that gets an admin access while the area is open', async () => {
+    const area = await openArea({ answers: { [ALICE]: 'sign-in-needed' } });
+    expect(area.loadAll).toHaveBeenCalledOnce();
+
+    area.sessions.set(new Set([ALICE]));
+    await area.settle();
+
+    expect(area.loadAll).toHaveBeenCalledTimes(2);
+  });
+
+  describe('what the account can manage', () => {
+    const CHECKING = { [ALICE]: 'checking' } as const;
+
+    it.each([
+      undefined,
+      'not-admin',
+      'sign-in-needed',
+      'separate-sign-in',
+      'unavailable',
+      'unreachable',
+    ] as const)(
+      'is asked for only once it is an admin, not while its access is %s',
+      async (access) => {
+        const area = await openArea({
+          answers: access ? { [ALICE]: access } : {},
+          offers: CHECKING,
+        });
+        expect(area.loadOffer).not.toHaveBeenCalled();
+
+        area.answers.set({ [ALICE]: 'admin' });
+        await area.settle();
+
+        expect(area.loadOffer).toHaveBeenCalledExactlyOnceWith(ALICE);
+      },
+    );
+
+    it('is never asked for without a separate admin access', async () => {
+      const area = await openArea();
+
+      expect(area.outlet()).not.toBeNull();
+      expect(area.loadOffer).not.toHaveBeenCalled();
+    });
+
+    it('is asked for once with each admin access', async () => {
+      const area = await openArea({ sessions: [ALICE], offers: CHECKING });
+
+      area.offers.set({ [ALICE]: 'unreachable' });
+      await area.settle();
+      area.offers.set({ [ALICE]: 'available' });
+      await area.settle();
+      expect(area.loadOffer).toHaveBeenCalledExactlyOnceWith(ALICE);
+
+      // As with an access that has not asked yet.
+      area.offers.set(CHECKING);
+      await area.settle();
+      expect(area.loadOffer).toHaveBeenCalledTimes(2);
+    });
+
+    it('is asked for as the account that was changed to', async () => {
+      const area = await openArea({
+        accountIds: [ALICE, BOB],
+        answers: { [ALICE]: 'admin', [BOB]: 'admin' },
+        offers: { ...CHECKING, [BOB]: 'checking' },
+      });
+      expect(area.loadOffer).toHaveBeenCalledExactlyOnceWith(ALICE);
+
+      await area.router.navigateByUrl(
+        `/admin?account=${encodeURIComponent(BOB)}`,
+      );
+      await area.settle();
+
+      expect(area.loadOffer).toHaveBeenLastCalledWith(BOB);
+    });
+  });
+
+  it('tells only in a toast how a change ended once the admin access is over', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const area = await openArea({
+      sessions: [ALICE],
+      path: `/admin/users/${encodeRoomSegment('@sam:one.example')}`,
+      userPage: UserPage,
+    });
+    const showToast = vi.spyOn(TestBed.inject(TrnToastService), 'show');
+    vi.spyOn(TestBed.inject(TrnAlertService), 'confirm$').mockReturnValue(
+      of(true),
+    );
+    const answer$ = new Subject<void>();
+    area.setLocked.mockReturnValue(answer$);
+    screen.getByRole('switch', { name: 'Locked' }).click();
+    await area.settle();
+
+    area.end(ALICE);
+    await area.settle();
+    answer$.error(new ChangeNotConfirmedError());
+    await area.settle();
+
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(
+      "About @sam:one.example: It isn't certain whether the lock was changed, because your server didn't answer clearly.",
+      { variant: 'danger', duration: 0 },
+    );
+    expect(screen.getByTestId('server-admin-sign-in')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByTestId('server-admin-user-error')).toBeNull();
+  });
+
+  describe('when an admin sign-in is needed', () => {
+    it.each([
+      ['wide', true],
+      ['on a phone', false],
+    ])('shows its page in place of the sections, %s', async (_case, wide) => {
+      const area = await openArea({
+        answers: { [ALICE]: 'sign-in-needed' },
+        wide,
+      });
+
+      expect(heading()).toHaveTextContent('Server admin');
+      expect(screen.getByTestId('server-admin-detail')).toContainElement(
+        screen.getByTestId('server-admin-sign-in'),
+      );
+      expect(screen.getByTestId('server-admin-close')).toBeVisible();
+      expect(screen.queryByTestId('server-admin-back-to-settings')).toBeNull();
+      expect(screen.queryByTestId('server-admin-tab-reports')).toBeNull();
+      expect(area.outlet()).toBeNull();
+    });
+
+    const LEAD =
+      "On one.example, admin access has its own sign-in. Your server's sign-in page opens and asks whether Trinity may manage the server. It only lets admins through.";
+
+    it('announces it in the element that said Checking…', async () => {
+      const area = await openArea({ answers: {} });
+      const region = screen.getByRole('status');
+      const message = screen.getByTestId('server-admin-message');
+      expect(region).toHaveTextContent(/^Checking…$/);
+
+      // Only another account's access was ended by its server.
+      area.endedByServer.set(new Set([BOB]));
+      area.answers.set({ [ALICE]: 'sign-in-needed' });
+      await area.settle();
+
+      expect(screen.getByRole('status')).toBe(region);
+      expect(region.textContent?.trim()).toBe(LEAD);
+      expect(screen.getByText(LEAD)).toBe(message);
+      expect(message).toBeVisible();
+      expect(message).not.toHaveClass('sr-only');
+      expect(message.closest('[aria-hidden]')).toBeNull();
+    });
+
+    it('announces first that the server ended the access, in an element that was there before', async () => {
+      const area = await openArea({ sessions: [ALICE] });
+      const region = screen
+        .getAllByRole('status')
+        .find((element) => element.textContent?.trim() === '')!;
+
+      area.endedByServer.set(new Set([ALICE]));
+      area.sessions.set(new Set());
+      area.answers.set({ [ALICE]: 'sign-in-needed' });
+      await area.settle();
+
+      const ended = screen.getByTestId('server-admin-sign-in-ended');
+      expect(ended).toHaveTextContent(
+        /^Your admin access has ended Your server no longer accepts it\. If a change was still running, check whether it was made\.$/,
+      );
+      expect(ended).toBeVisible();
+      expect(ended.closest('[aria-hidden]')).toBeNull();
+      expect(ended.nextElementSibling).toBe(screen.getByText(LEAD));
+      expect(region).toContainElement(ended);
+      expect(region).toContainElement(screen.getByText(LEAD));
+      expect(screen.getAllByText('Your admin access has ended')).toHaveLength(
+        1,
+      );
+      expect(heading()).toHaveFocus();
+    });
+  });
+
+  it('opens nothing for a row it does not know', async () => {
+    const area = await openArea({ path: '/admin/users' });
+
+    area.page['openSection']('unknown');
+    await area.settle();
+
+    expect(area.nav.path()).toBe('users');
+  });
+
+  describe('End admin access', () => {
+    const row = () => screen.queryByTestId('server-admin-end-access');
+
+    it('is there only with a separate admin access', async () => {
+      await openArea();
+
+      expect(row()).toBeNull();
+    });
+
+    it.each([
+      ['beside a section', true, '/admin/users'],
+      ['in the directory of a phone', false, '/admin'],
+    ])(
+      'ends the access at once and stays at the address, %s',
+      async (_case, wide, path) => {
+        const area = await openArea({ sessions: [ALICE], wide, path });
+        const url = area.router.url;
+        expect(row()).toHaveTextContent('End admin access');
+        expect(row()).not.toHaveAttribute('aria-current');
+        expect(
+          screen
+            .getByTestId('server-admin-tab-codes')
+            .compareDocumentPosition(row()!),
+        ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        row()!.focus();
+
+        row()!.click();
+        await area.settle();
+
+        expect(area.end).toHaveBeenCalledExactlyOnceWith(ALICE);
+        // Once more than on opening, which the answer kept by the service serves: a refresh would ask.
+        expect(area.loadAll).toHaveBeenCalledTimes(2);
+        expect(area.refresh).not.toHaveBeenCalled();
+        expect(TestBed.inject(TrnSurfaceService).hasOpen()).toBe(false);
+        expect(area.router.url).toBe(url);
+        expect(screen.getByTestId('server-admin-sign-in')).toBeVisible();
+        expect(row()).toBeNull();
+        expect(heading()).toHaveTextContent('Server admin');
+        expect(heading()).toHaveFocus();
+      },
+    );
+
+    it('leaves the account out of the ones to pick from', async () => {
+      const area = await openArea({
+        accountIds: [ALICE, BOB],
+        answers: { [ALICE]: 'admin', [BOB]: 'admin' },
+        sessions: [ALICE],
+      });
+      await area.router.navigateByUrl(
+        `/admin/users?account=${encodeURIComponent(BOB)}`,
+      );
+      await area.settle();
+      expect(row()).toBeNull();
+      expect(screen.getByTestId('server-admin-account-picker')).toBeVisible();
+
+      area.answers.set({ [ALICE]: 'sign-in-needed', [BOB]: 'admin' });
+      await area.settle();
+
+      expect(screen.queryByTestId('server-admin-account-picker')).toBeNull();
+    });
   });
 
   it.each([

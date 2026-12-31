@@ -15,7 +15,7 @@ import type { PagedList } from './paged-list';
  * `loading` say when it changes. When a change removes the control in it that has focus, such as
  * Load more, focus moves to the first new row (a button in an `<li>`, or an `<li>` with a
  * `tabindex`), or else to the row that took the place of a removed one, or the last one. Of rows
- * that replace the old ones, the first is new.
+ * that replace the old ones, the first is new. A row that only moved keeps its focus.
  * Without such rows it moves to the element itself, which must then be focusable. Focus the user
  * moved elsewhere stays there.
  */
@@ -41,15 +41,21 @@ export class KeepListFocusDirective {
       shown = list.isReplacing?.() ? 0 : list.items().length;
       const focused = this.document.activeElement;
       if (!this.host.contains(focused)) return;
-      const focusedRow = this.rows().findIndex((row) => row === focused);
-      afterNextRender(() => this.restoreFocus(firstNew, focusedRow), {
-        injector: this.injector,
-      });
+      const oldRows = this.rows();
+      const focusedRow = oldRows.findIndex((row) => row === focused);
+      afterNextRender(
+        () => this.restoreFocus(firstNew, focusedRow, oldRows[focusedRow]),
+        { injector: this.injector },
+      );
     });
   }
 
   /** `focusedRow` is -1 when focus was on something else in the list. */
-  private restoreFocus(firstNew: number, focusedRow: number): void {
+  private restoreFocus(
+    firstNew: number,
+    focusedRow: number,
+    focused: HTMLElement | undefined,
+  ): void {
     const active = this.document.activeElement;
     // A browser can take a moment to drop focus from an element that lost its tabindex.
     const isLost =
@@ -59,6 +65,7 @@ export class KeepListFocusDirective {
     if (!isLost) return;
     const rows = this.rows();
     (
+      rows.find((row) => row === focused) ??
       rows[firstNew] ??
       rows[focusedRow] ??
       rows[rows.length - 1] ??

@@ -122,6 +122,11 @@ export class AdminAction {
     });
   }
 
+  /** For `done`: say, like a failure, what went wrong beside a change that was made. */
+  showProblem(text: string): void {
+    this.visit().error.set(text);
+  }
+
   run<T, R>(options: AdminRun<T, R>): void {
     const visit = this.visit();
     if (visit.busy()) return;

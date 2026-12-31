@@ -218,6 +218,13 @@
       "notVerified": "Ezt a bejelentkezést nem sikerült ellenőrizni. Jelentkezz be újra.",
       "noDevice": "A szolgáltató nem adott vissza eszközt ehhez a munkamenethez.",
       "providerMismatch": "A bejelentkezést nem sikerült befejezni a kiszolgáló bejelentkezési szolgáltatójával. Próbáld újra."
+    },
+    "admin": {
+      "working": "Adminisztrátori hozzáférés kérése…",
+      "title": "Nem sikerült adminisztrátori hozzáférést kapni",
+      "other": "Ezzel a fiókkal jelentkeztél be: {signedIn}. A kiszolgáló adminisztrálásához ezzel jelentkezz be: {expected}.",
+      "failed": "A Trinity nem kapott adminisztrátori hozzáférést a kiszolgálód bejelentkezési oldalától.",
+      "back": "Vissza a kiszolgáló adminisztrálásához"
     }
   }
 }

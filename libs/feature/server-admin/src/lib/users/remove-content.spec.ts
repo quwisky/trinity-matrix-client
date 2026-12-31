@@ -9,6 +9,7 @@ import {
   ChangeNotSentError,
   ServerAdminAccessService,
   ServerAdminError,
+  ServerAdminOfferService,
   ServerAdminRoomsService,
   ServerAdminUserContentService,
   ServerAdminUsersService,
@@ -67,6 +68,7 @@ const USER: AdminUser = {
   suspended: false,
   createdAt: 1_000,
   bridgeId: null,
+  manageable: 'yes',
 };
 
 const running = (id: string): Observable<KnownRemoval> =>
@@ -143,6 +145,13 @@ async function openUser(
             [OTHER_ME, 'admin'],
           ]),
         ),
+      }),
+      MockProvider(ServerAdminOfferService, {
+        offerOf: () => ({
+          accounts: 'available',
+          passwords: true,
+          by: 'homeserver',
+        }),
       }),
       MockProvider(ServerAdminUsersService, {
         users: () => of({ items: [], next: null }),

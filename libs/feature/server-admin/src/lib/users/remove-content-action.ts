@@ -134,7 +134,7 @@ export class RemoveContentAction {
     });
   }
 
-  run({ user }: UserTarget): void {
+  run({ user }: UserTarget, canLock: boolean): void {
     const address = this.state.address();
     if (address === null) return;
     const text = this.translate();
@@ -149,7 +149,9 @@ export class RemoveContentAction {
               this.surfaces,
               RemoveContentDialogComponent,
               {
-                question: accountQuestion(text, 'removeContent', user),
+                question: accountQuestion(text, 'removeContent', user, {
+                  canLock,
+                }),
                 user,
                 fileCount,
               },

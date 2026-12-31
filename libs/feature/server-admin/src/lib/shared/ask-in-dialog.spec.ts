@@ -28,9 +28,12 @@ const user: AdminUser = {
   suspended: false,
   createdAt: null,
   bridgeId: null,
+  manageable: 'yes',
 };
 const code: ListedCode = {
+  id: 'abc',
   code: 'abc',
+  revoked: false,
   accountsAllowed: 1,
   accountsCreated: 0,
   endsAt: null,

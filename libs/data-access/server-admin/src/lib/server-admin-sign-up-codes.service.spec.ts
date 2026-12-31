@@ -11,11 +11,15 @@ import { MockProvider } from 'ng-mocks';
 import { Observable, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { READ_TIMEOUT_MS } from './admin-request';
+import { HomeserverCodes } from './homeserver-codes';
+import { MasCodes } from './mas-codes';
 import { ServerAdminError } from './server-admin-error';
 import { ServerAdminRequests } from './server-admin-requests.service';
+import { ServerAdminSessionsService } from './server-admin-sessions.service';
 import { ServerAdminSignUpCodesService } from './server-admin-sign-up-codes.service';
 
 const ME = '@me:hs';
+const OTHER = '@other:hs';
 const RAW = {
   token: 'abc',
   uses_allowed: 3,
@@ -24,10 +28,21 @@ const RAW = {
   expiry_time: 1_800_000_000_000,
 };
 const CODE = {
+  id: 'abc',
+  revoked: false,
   code: 'abc',
   accountsAllowed: 3,
   accountsCreated: 2,
   endsAt: 1_800_000_000_000,
+};
+
+const UNLIMITED = {
+  id: 'aaa',
+  revoked: false,
+  code: 'aaa',
+  accountsAllowed: null,
+  accountsCreated: 0,
+  endsAt: null,
 };
 
 function setup({
@@ -42,6 +57,7 @@ function setup({
   TestBed.configureTestingModule({
     providers: [
       MockProvider(ServerAdminRequests, { get, send } as never),
+      MockProvider(ServerAdminSessionsService, { sessionOf: () => null }),
       MockProvider(MatrixClientService, {
         clientFor: (id: string) =>
           (id === ME ? { http: { request, authedRequest } } : null) as never,
@@ -56,6 +72,13 @@ function setup({
     authedRequest,
   };
 }
+
+const fakeCodes = () => ({
+  codes: vi.fn(() => of([])),
+  create: vi.fn(() => of(CODE)),
+  retire: vi.fn(() => of(undefined)),
+  signUpMode: vi.fn(() => of(null)),
+});
 
 const failing = (error: unknown) => throwError(() => error);
 const refusal = (status: number, body: object) =>
@@ -80,10 +103,7 @@ describe('ServerAdminSignUpCodesService', () => {
       },
     });
 
-    expect(await firstValueFrom(codes.codes(ME))).toEqual([
-      CODE,
-      { code: 'aaa', accountsAllowed: null, accountsCreated: 0, endsAt: null },
-    ]);
+    expect(await firstValueFrom(codes.codes(ME))).toEqual([CODE, UNLIMITED]);
     expect(get).toHaveBeenCalledExactlyOnceWith(ME, '/v1/registration_tokens');
   });
 
@@ -92,9 +112,7 @@ describe('ServerAdminSignUpCodesService', () => {
       read: { registration_tokens: [{ token: 'aaa', completed: 0 }] },
     });
 
-    expect(await firstValueFrom(codes.codes(ME))).toEqual([
-      { code: 'aaa', accountsAllowed: null, accountsCreated: 0, endsAt: null },
-    ]);
+    expect(await firstValueFrom(codes.codes(ME))).toEqual([UNLIMITED]);
   });
 
   it.each([{}, { registration_tokens: null }, { registration_tokens: {} }])(
@@ -135,7 +153,7 @@ describe('ServerAdminSignUpCodesService', () => {
   it('deletes a code, encoded in the path', async () => {
     const { codes, send } = setup();
 
-    await firstValueFrom(codes.delete(ME, 'a/b'));
+    await firstValueFrom(codes.retire(ME, 'a/b'));
 
     expect(send).toHaveBeenCalledExactlyOnceWith(
       ME,
@@ -149,7 +167,7 @@ describe('ServerAdminSignUpCodesService', () => {
     send.mockReturnValue(failing(new ServerAdminError('not-found')));
 
     await expect(
-      firstValueFrom(codes.delete(ME, 'abc')),
+      firstValueFrom(codes.retire(ME, 'abc')),
     ).resolves.toBeUndefined();
   });
 
@@ -160,7 +178,7 @@ describe('ServerAdminSignUpCodesService', () => {
     const { codes, send } = setup();
     send.mockReturnValue(failing(error));
 
-    await expect(firstValueFrom(codes.delete(ME, 'abc'))).rejects.toBe(error);
+    await expect(firstValueFrom(codes.retire(ME, 'abc'))).rejects.toBe(error);
   });
 
   describe('what signing up asks for', () => {
@@ -235,6 +253,50 @@ describe('ServerAdminSignUpCodesService', () => {
         firstValueFrom(codes.signUpMode('@other:hs')),
       ).rejects.toEqual(new ServerAdminError('not-signed-in'));
       expect(request).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with a separate admin access', () => {
+    const limits = { accounts: 1, days: 7 };
+
+    it.each([
+      [ME, 'the sign-in service'],
+      [OTHER, 'the homeserver'],
+    ])('leaves the codes to whoever keeps them: %s, %s', async (accountId) => {
+      const keepers: Record<string, ReturnType<typeof fakeCodes>> = {
+        [ME]: fakeCodes(),
+        [OTHER]: fakeCodes(),
+      };
+      const session = vi.fn((id: string) => (id === ME ? {} : null));
+      TestBed.configureTestingModule({
+        providers: [
+          MockProvider(ServerAdminSessionsService, {
+            sessionOf: session as never,
+          }),
+          MockProvider(MasCodes, keepers[ME]),
+          MockProvider(HomeserverCodes, keepers[OTHER]),
+        ],
+      });
+      const codes = TestBed.inject(ServerAdminSignUpCodesService);
+
+      const requests: Observable<unknown>[] = [
+        codes.codes(accountId),
+        codes.create(accountId, limits),
+        codes.retire(accountId, 'id'),
+        codes.signUpMode(accountId),
+      ];
+      expect(session).not.toHaveBeenCalled();
+      for (const request of requests) await firstValueFrom(request);
+
+      const { [accountId]: used } = keepers;
+      expect(used.codes).toHaveBeenCalledExactlyOnceWith(accountId);
+      expect(used.create).toHaveBeenCalledExactlyOnceWith(accountId, limits);
+      expect(used.retire).toHaveBeenCalledExactlyOnceWith(accountId, 'id');
+      expect(used.signUpMode).toHaveBeenCalledExactlyOnceWith(accountId);
+      const other = keepers[accountId === ME ? OTHER : ME];
+      for (const command of Object.values(other)) {
+        expect(command).not.toHaveBeenCalled();
+      }
     });
   });
 });
