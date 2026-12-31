@@ -51,6 +51,11 @@ const WITH_BOB_AS_ADMIN = [
   powers({ [TOM]: 100, [BOB]: 100 }),
 ];
 const ADMIN_GONE = [member(TOM, 'leave'), member(BOB), powers({ [TOM]: 100 })];
+const BOB_GONE_AS_ADMIN = [
+  member(TOM),
+  member(BOB, 'leave'),
+  powers({ [TOM]: 100, [BOB]: 100 }),
+];
 const ONLY_VIK_IS_ADMIN = [member(VIK), member(BOB), powers({ [VIK]: 100 })];
 const ADMIN_AND_BOB_GONE = [member(TOM, 'leave'), powers({ [TOM]: 100 })];
 
@@ -135,6 +140,8 @@ describe('ServerAdminRoomAdminsService', () => {
       ['is only invited', BOB, WITH_BOB_INVITED, 'not-in-room'],
       ['is from another server', VIK, WITH_VIK, 'not-in-room'],
       ['has left, as has the admin', BOB, ADMIN_AND_BOB_GONE, 'not-in-room'],
+      ['is an admin who has left', BOB, BOB_GONE_AS_ADMIN, 'not-in-room'],
+      ['is a remote admin', VIK, ONLY_VIK_IS_ADMIN, 'not-in-room'],
       ['has nobody to hand over', BOB, ADMIN_GONE, 'nobody-left'],
       ['has only a remote admin', BOB, ONLY_VIK_IS_ADMIN, 'nobody-left'],
       ['is an admin already', BOB, WITH_BOB_AS_ADMIN, 'made'],

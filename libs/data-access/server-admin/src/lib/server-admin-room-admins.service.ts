@@ -93,8 +93,11 @@ function outcomeWithoutSending(
   { admins, candidates, handover }: RoomAdmins,
   userId: string,
 ): MadeAdmin['outcome'] | null {
+  const localMembers = [...admins, ...candidates].filter(
+    ({ isInRoom, isLocal }) => isInRoom && isLocal,
+  );
+  if (!includes(localMembers, userId)) return 'not-in-room';
   if (includes(admins, userId)) return 'made';
-  if (!includes(candidates, userId)) return 'not-in-room';
   return handover.kind === 'possible' ? null : 'nobody-left';
 }
 
