@@ -315,6 +315,7 @@ describe('an admin sign-in that comes back', () => {
     it('steps back once for two presses of the button', async () => {
       complete.mockReturnValue(throwError(() => new Error('Failed to fetch')));
       const location = await openFrom(USERS);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
       const button = screen.getByRole('button', {
         name: 'Back to server admin',
       });
@@ -324,6 +325,11 @@ describe('an admin sign-in that comes back', () => {
       await settle();
 
       expect(location.back).toHaveBeenCalledOnce();
+      // Replacing the entry would lose what lies beneath it.
+      expect(navigate).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ replaceUrl: true }),
+      );
       expect(address()).toBe(USERS);
     });
 

@@ -37,9 +37,11 @@ export class AdminSignInCallback {
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
   /** The page in the history entry beneath; null on the web, where the answer loads the app. */
-  private beneath =
+  private readonly beneath =
     this.router.currentNavigation()?.previousNavigation?.finalUrl?.toString() ??
     null;
+  /** The step takes a moment, in which the button can be pressed again. */
+  private isSteppingBack = false;
 
   private readonly origin = signal<AdminOrigin | null>(null);
   /** Whether the answer the page is handling is one to an admin sign-in. */
@@ -81,17 +83,16 @@ export class AdminSignInCallback {
   /** Opens the admin page the sign-in was started from, as the same account. */
   returnToAdmin(): void {
     const origin = this.origin();
-    if (!origin) return;
+    if (!origin || this.isSteppingBack) return;
     const segments = origin.path === '' ? [] : origin.path.split('/');
     const page = this.router.createUrlTree(['/admin', ...segments], {
       queryParams: { account: origin.accountId },
     });
     // A step back with something open on top would close that and stay here.
     if (page.toString() === this.beneath && !this.surfaces.hasOpen()) {
+      this.isSteppingBack = true;
       // Its own entry still knows what lies beneath it, which Close and Back go by.
       this.location.back();
-      // A second press before the step is made must not make another.
-      this.beneath = null;
     } else {
       void this.router.navigateByUrl(page, { replaceUrl: true });
     }
