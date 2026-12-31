@@ -49,6 +49,8 @@ const newAccount = (page: Page) => page.getByTestId('server-admin-users-new');
 const unmanaged = (page: Page) => page.getByTestId('server-admin-unmanaged');
 const userRow = (page: Page, account: MasAccount) =>
   page.getByTestId('server-admin-user').filter({ hasText: idOf(account) });
+/** Not on the whole page: a hidden element repeats the message for screen readers. */
+const toasts = (page: Page) => page.getByLabel('Notifications alt+T');
 const confirm = (page: Page) => page.getByTestId('alert-confirm').click();
 
 /** Signs a new admin in to Trinity and to the area, which opens at Users. */
@@ -256,7 +258,9 @@ test.describe('Accounts through MAS', () => {
       page.getByTestId('server-admin-reset-sign-out').getByRole('checkbox'),
     ).toBeChecked();
     await typeNewPassword(page, newPassword);
-    await expect(page.getByText('The password was reset.')).toBeVisible();
+    await expect(
+      toasts(page).getByText('The password was reset.'),
+    ).toBeVisible();
 
     expect((await whoami(request, person, before.token)).status()).toBe(401);
     expect((await whoami(request, person, bot)).status()).toBe(401);
@@ -345,7 +349,7 @@ test.describe('Accounts through MAS', () => {
 
     await createAccount(page, person);
     await expect(
-      page.getByText('The account was created. Pass the user ID'),
+      toasts(page).getByText('The account was created. Pass the user ID'),
     ).toBeVisible();
     await expect(heading(page)).toContainText(person.user);
     expect(await servers.held(person)).toEqual(
@@ -366,7 +370,9 @@ test.describe('Accounts through MAS', () => {
 
     await reactivate(page).click();
     await typeNewPassword(page, newPassword);
-    await expect(page.getByText('The account was reactivated.')).toBeVisible();
+    await expect(
+      toasts(page).getByText('The account was reactivated.'),
+    ).toBeVisible();
     await expect(deactivate(page)).toBeVisible();
     expect(await servers.held(person)).toEqual(
       onBoth({ locked: false, deactivated: false }),
@@ -391,7 +397,7 @@ test.describe('Accounts through MAS', () => {
     await createAccount(page, person);
 
     await expect(
-      page.getByText(
+      toasts(page).getByText(
         'The account was created, but your server refused the password as too weak.',
       ),
     ).toBeVisible();
@@ -405,7 +411,9 @@ test.describe('Accounts through MAS', () => {
 
     await resetPassword(page).click();
     await typeNewPassword(page, goodPassword);
-    await expect(page.getByText('The password was reset.')).toBeVisible();
+    await expect(
+      toasts(page).getByText('The password was reset.'),
+    ).toBeVisible();
     expect((await signIn(request, person, goodPassword)).userId).toBe(
       idOf(person),
     );
@@ -430,7 +438,7 @@ test.describe('Accounts through MAS', () => {
     );
     await createAccount(page, failed);
     await expect(
-      page.getByText('The account was created but has no password yet'),
+      toasts(page).getByText('The account was created but has no password yet'),
     ).toBeVisible();
     await expect(heading(page)).toContainText(failed.user);
 
@@ -441,7 +449,7 @@ test.describe('Accounts through MAS', () => {
     await page.getByTestId('server-admin-tab-users').click();
     await createAccount(page, lost);
     await expect(
-      page.getByText("It isn't certain whether the password was set"),
+      toasts(page).getByText("It isn't certain whether the password was set"),
     ).toBeVisible();
     await expect(heading(page)).toContainText(lost.user);
 
