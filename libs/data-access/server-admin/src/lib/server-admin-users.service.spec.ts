@@ -536,6 +536,7 @@ describe('ServerAdminUsersService', () => {
       'POST',
       `/v1/reset_password/${DEALS_PATH}`,
       { new_password: 'hunter2', logout_devices: false },
+      'reset',
     ],
     [
       'signs out devices',
@@ -552,10 +553,11 @@ describe('ServerAdminUsersService', () => {
       `/v1/deactivate/${DEALS_PATH}`,
       { erase: false },
     ],
-  ])('%s', async (_name, command, method, path, body) => {
+  ])('%s', async (_name, command, method, path, body, answer?: string) => {
     const { users, send } = setup();
+    const changed: Observable<unknown> = command(users);
 
-    expect(await firstValueFrom(command(users))).toBeUndefined();
+    expect(await firstValueFrom(changed)).toBe(answer);
     expect(send).toHaveBeenCalledExactlyOnceWith(ME, method, path, body);
   });
 

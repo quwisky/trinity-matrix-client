@@ -20,6 +20,7 @@ import {
   type AdminPage,
   type AdminUser,
   type AdminUserSummary,
+  type PasswordResetAnswer,
   type ReactivationAnswer,
   type ServerAdminAccess,
   type ServerAdminOffer,
@@ -122,7 +123,7 @@ async function openUser(
     setSuspended: succeed(),
     setLocked: succeed(),
     signOutDevices: succeed(),
-    resetPassword: succeed(),
+    resetPassword: vi.fn((): Observable<PasswordResetAnswer> => of('reset')),
     deactivate: succeed(),
     reactivate: vi.fn((): Observable<ReactivationAnswer> => of('reactivated')),
   };
@@ -854,7 +855,7 @@ describe('UserPage', () => {
     it('says that it was the reset that was refused once the page has moved on', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const page = await openUser();
-      const response$ = new Subject<void>();
+      const response$ = new Subject<PasswordResetAnswer>();
       page.resetPassword.mockReturnValue(response$);
       await page.choose(resetRow());
       page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
@@ -1297,7 +1298,7 @@ describe('UserPage', () => {
       command: Command,
     ) => {
       const page = await openUser();
-      const response$ = new Subject<void>();
+      const response$ = new Subject<never>();
       page[command].mockReturnValueOnce(response$);
       await page.choose(control());
       page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
@@ -1306,7 +1307,7 @@ describe('UserPage', () => {
       return {
         page,
         accept: async () => {
-          response$.next();
+          response$.next('reset' as never);
           response$.complete();
           await page.settle();
         },
