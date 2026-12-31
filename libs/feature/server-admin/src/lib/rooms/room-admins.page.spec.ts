@@ -1,12 +1,11 @@
 import { inspect } from 'node:util';
-import { Component, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import {
   ServerAdminAccessService,
   ServerAdminError,
   ServerAdminRoomAdminsService,
   type RoomAdmins,
-  type RoomPerson,
   type ServerAdminAccess,
 } from '@trinity/data-access/server-admin';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -28,53 +27,21 @@ import {
 } from '../server-admin-navigation';
 import { RoomAdminsStore } from './room-admins-store';
 import { RoomAdminsPage } from './room-admins.page';
-
-const ME = '@me:one.example';
-const PROJECT = '!project:one.example';
-const LOUNGE = '!lounge:one.example';
-
-const person = (
-  userId: string,
-  displayName: string | null = null,
-  isInRoom = true,
-): RoomPerson => ({
-  userId,
-  displayName,
-  avatarMxc: null,
-  isInRoom,
-  isLocal: userId.endsWith(':one.example'),
-});
-const people = (count: number, prefix: string) =>
-  Array.from({ length: count }, (_, i) =>
-    person(`@${prefix}${i}:one.example`, `Person ${i}`),
-  );
-
-const TOM = person('@tom:one.example', 'Tom');
-const ANNA = person('@anna:one.example', 'Anna');
-const VIK = person('@vik:other.example', 'Vik');
-
-const reading = (changes: Partial<RoomAdmins> = {}): RoomAdmins => ({
-  roomId: PROJECT,
-  name: 'Project X',
-  alias: null,
-  admins: [TOM],
-  candidates: [ANNA],
-  handover: { kind: 'possible', by: TOM },
-  ...changes,
-});
+import {
+  ANNA,
+  LOUNGE,
+  ME,
+  PROJECT,
+  PageHostComponent,
+  TOM,
+  VIK,
+  idsOf,
+  people,
+  person,
+  reading,
+} from './room-admins.spec-harness';
 
 const failing = (error: unknown): Observable<never> => throwError(() => error);
-
-/** The store outlives the page, as in the area. */
-@Component({
-  template: `@if (isOpen()) {
-    <trn-server-admin-room-admins />
-  }`,
-  imports: [RoomAdminsPage],
-})
-class HostComponent {
-  readonly isOpen = signal(true);
-}
 
 async function openAdmins(answer: Observable<RoomAdmins> = of(reading())) {
   const read = vi.fn(
@@ -86,7 +53,8 @@ async function openAdmins(answer: Observable<RoomAdmins> = of(reading())) {
   const address = (roomId: string) =>
     convertToParamMap({ room: encodeRoomSegment(roomId) });
   const params$ = new BehaviorSubject(address(PROJECT));
-  const { fixture } = await render(HostComponent, {
+  const { fixture } = await render(PageHostComponent, {
+    inputs: { page: RoomAdminsPage },
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
       RoomAdminsStore,
@@ -400,9 +368,6 @@ describe('RoomAdminsPage', () => {
 
 describe('RoomAdminsStore', () => {
   afterEach(() => vi.restoreAllMocks());
-
-  const idsOf = (items: readonly RoomPerson[]) =>
-    items.map(({ userId }) => userId);
 
   // A deactivation can answer after the admin has come back here from the user's page.
   it('reads them again when the store forgets them while they are shown', async () => {

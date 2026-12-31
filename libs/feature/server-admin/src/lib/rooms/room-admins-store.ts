@@ -127,13 +127,23 @@ export class RoomAdminsStore {
     this.admins.reload({ keepItems: this.isLoaded() });
   }
 
+  /** Reads the admins of a room again, unless another one is open by now. */
+  reloadRoom(address: RoomAddress): void {
+    if (this.isOpen(address)) this.reload();
+  }
+
   /** Take over a newer reading, unless another room is open by now. `made`: who became an admin. */
   accept(address: RoomAddress, admins: RoomAdmins, made: string | null): void {
-    if (!isSameRoom(address, this.address())) return;
+    if (!this.isOpen(address)) return;
     this.isOutdated = false;
     this.reading.set(admins);
     this.made.set(made);
     this.admins.reload({ keepItems: true });
+  }
+
+  /** Drops a search that did its work, unless the text or the room is another one by now. */
+  clearSearch(address: RoomAddress, text: string): void {
+    if (this.isOpen(address) && this.search() === text) this.search.set('');
   }
 
   /** Who was made an admin since the last call; then null. */
@@ -141,6 +151,10 @@ export class RoomAdminsStore {
     const made = this.made();
     this.made.set(null);
     return made;
+  }
+
+  private isOpen(address: RoomAddress | null): boolean {
+    return isSameRoom(address, this.address());
   }
 
   /** State that starts over with another room. */
@@ -160,7 +174,7 @@ export class RoomAdminsStore {
             : throwError(() => error),
         ),
         // Another room can be open already, with its own request about to start.
-        filter(() => isSameRoom(address, this.address())),
+        filter(() => this.isOpen(address)),
         tap({
           next: (reading) => {
             this.isOutdated = false;

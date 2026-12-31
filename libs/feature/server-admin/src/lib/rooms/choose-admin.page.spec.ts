@@ -1,5 +1,5 @@
 import { inspect } from 'node:util';
-import { Component, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import {
   TrnAlertService,
@@ -14,7 +14,6 @@ import {
   ServerAdminRoomAdminsService,
   type MadeAdmin,
   type RoomAdmins,
-  type RoomPerson,
   type ServerAdminAccess,
 } from '@trinity/data-access/server-admin';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -26,63 +25,40 @@ import {
 } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { NEVER, Observable, Subject, TimeoutError, of, throwError } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { ChooseAdminPage } from './choose-admin.page';
 import { RoomAdminsStore } from './room-admins-store';
+import {
+  ANNA,
+  LOUNGE,
+  ME,
+  PROJECT,
+  PageHostComponent,
+  TOM,
+  VIK,
+  idsOf,
+  people,
+  person,
+  reading,
+} from './room-admins.spec-harness';
 
-const ME = '@me:one.example';
-const ROOM = '!project:one.example';
-const ANNA = '@anna:one.example';
-
-const person = (
-  userId: string,
-  displayName: string | null = null,
-): RoomPerson => ({
-  userId,
-  displayName,
-  avatarMxc: null,
-  isInRoom: true,
-  isLocal: userId.endsWith(':one.example'),
-});
-const TOM = person('@tom:one.example', 'Tom');
 const INES = person('@ines:one.example', 'Ines');
 const NAMELESS = person('@noname:one.example');
-const VIK = person('@vik:other.example', 'Vik');
 
-const reading = (changes: Partial<RoomAdmins> = {}): RoomAdmins => ({
-  roomId: ROOM,
-  name: 'Project X',
-  alias: null,
-  admins: [TOM],
-  candidates: [person(ANNA, 'Anna'), INES, NAMELESS],
-  handover: { kind: 'possible', by: TOM },
-  ...changes,
-});
+/** The room before anybody is chosen. */
+const choosable = (changes: Partial<RoomAdmins> = {}) =>
+  reading({ candidates: [ANNA, INES, NAMELESS], ...changes });
 const MADE: MadeAdmin = {
   outcome: 'made',
-  admins: reading({
-    admins: [person(ANNA, 'Anna'), TOM],
-    candidates: [INES, NAMELESS],
-  }),
+  admins: reading({ admins: [ANNA, TOM], candidates: [INES, NAMELESS] }),
 };
 
 const failing = (error: unknown): Observable<never> => throwError(() => error);
 const refusal = (errcode: string, status: number) =>
-  new MatrixError({ errcode, error: `no to ${ANNA} (Anna)` }, status);
+  new MatrixError({ errcode, error: `no to ${ANNA.userId} (Anna)` }, status);
 
-/** The store outlives the page, as in the area. */
-@Component({
-  template: `@if (isOpen()) {
-    <trn-server-admin-choose-admin />
-  }`,
-  imports: [ChooseAdminPage],
-})
-class HostComponent {
-  readonly isOpen = signal(true);
-}
-
-async function openChooser(answer: Observable<RoomAdmins> = of(reading())) {
+async function openChooser(answer: Observable<RoomAdmins> = of(choosable())) {
   const read = vi.fn(
     (_accountId: string, _roomId: string): Observable<RoomAdmins> => answer,
   );
@@ -95,16 +71,17 @@ async function openChooser(answer: Observable<RoomAdmins> = of(reading())) {
   const up = vi.fn();
   const showToast = vi.fn();
   const itemTitle = signal<string | null>(null);
-  const { fixture } = await render(HostComponent, {
+  const { fixture } = await render(PageHostComponent, {
+    inputs: { page: ChooseAdminPage },
     providers: [
       provideI18nTesting(['common', 'serverAdmin']),
       RoomAdminsStore,
       MockProvider(ActivatedRoute, {
-        paramMap: of(convertToParamMap({ room: encodeRoomSegment(ROOM) })),
+        paramMap: of(convertToParamMap({ room: encodeRoomSegment(PROJECT) })),
       }),
       MockProvider(ServerAdminNavigation, {
         accountId: signal(ME),
-        path: signal(`rooms/${encodeRoomSegment(ROOM)}/admins/add`),
+        path: signal(`rooms/${encodeRoomSegment(PROJECT)}/admins/add`),
         itemTitle,
         up,
       }),
@@ -128,7 +105,7 @@ async function openChooser(answer: Observable<RoomAdmins> = of(reading())) {
     settle,
     store: fixture.debugElement.injector.get(RoomAdminsStore),
     choose: async (name: string) => {
-      const row = rows().find((button) => button.textContent.includes(name));
+      const row = rowOf(name);
       row!.focus();
       row!.click();
       await settle();
@@ -145,6 +122,8 @@ async function openChooser(answer: Observable<RoomAdmins> = of(reading())) {
 }
 
 const rows = () => screen.queryAllByTestId('server-admin-room-candidate');
+const rowOf = (name: string) =>
+  rows().find((row) => row.textContent.includes(name));
 const rowTexts = () =>
   rows().map((row) => row.textContent.trim().replace(/\s+/g, ' '));
 const field = () => screen.queryByRole('searchbox');
@@ -152,8 +131,6 @@ const status = () =>
   screen.getByTestId('server-admin-room-candidates-status').textContent.trim();
 const errorText = () =>
   screen.queryByTestId('server-admin-room-choose-error')?.textContent.trim();
-const idsOf = (items: readonly RoomPerson[]) =>
-  items.map(({ userId }) => userId);
 
 const UNCERTAIN =
   "It isn't certain whether they were made an admin, because your server didn't answer clearly.";
@@ -162,13 +139,29 @@ const SUSPENDED =
 const FAILED = "Couldn't make them an admin.";
 
 describe('ChooseAdminPage', () => {
-  afterEach(() => vi.restoreAllMocks());
+  /** What was scrolled into view, and where focus was by then. */
+  let scrolled: { text: string; focused: Element | null }[];
+
+  beforeEach(() => {
+    scrolled = [];
+    // jsdom has none.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push({
+        text: this.textContent.trim(),
+        focused: document.activeElement,
+      });
+    };
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
 
   describe('lists who can be made an admin', () => {
     it('with their name and ID, also when opened directly', async () => {
       const page = await openChooser();
 
-      expect(page.read).toHaveBeenCalledExactlyOnceWith(ME, ROOM);
+      expect(page.read).toHaveBeenCalledExactlyOnceWith(ME, PROJECT);
       expect(page.itemTitle()).toBe('Choose an admin');
       expect(
         screen.getByText(
@@ -189,7 +182,7 @@ describe('ChooseAdminPage', () => {
       for (const text of ['aNNa', '@ANNA:']) {
         await page.search(text);
         expect(rows()).toHaveLength(1);
-        expect(rowTexts()[0]).toContain(ANNA);
+        expect(rowTexts()[0]).toContain(ANNA.userId);
         expect(status()).toBe('1 person found');
       }
       await page.search('nobody like this');
@@ -203,10 +196,9 @@ describe('ChooseAdminPage', () => {
     });
 
     it('50 at a time', async () => {
-      const candidates = Array.from({ length: 120 }, (_, i) =>
-        person(`@user${i}:one.example`, `Person ${i}`),
+      const page = await openChooser(
+        of(choosable({ candidates: people(120, 'user') })),
       );
-      const page = await openChooser(of(reading({ candidates })));
       expect(rows()).toHaveLength(50);
       expect(status()).toBe('Showing the first 50 people');
 
@@ -219,7 +211,7 @@ describe('ChooseAdminPage', () => {
   });
 
   it('says so when nobody is left to choose', async () => {
-    await openChooser(of(reading({ candidates: [] })));
+    await openChooser(of(choosable({ candidates: [] })));
 
     expect(
       screen.getByText(
@@ -235,7 +227,7 @@ describe('ChooseAdminPage', () => {
     ['nobody can', { kind: 'nobody' }],
     ['only others elsewhere can', { kind: 'elsewhere', ask: VIK }],
   ])('shows only the note when %s make one', async (_case, handover) => {
-    await openChooser(of(reading({ handover })));
+    await openChooser(of(choosable({ handover })));
 
     expect(screen.getByTestId('server-admin-handover-note')).toBeVisible();
     expect(field()).toBeNull();
@@ -266,7 +258,7 @@ describe('ChooseAdminPage', () => {
       "Couldn't load the room's admins.",
     );
 
-    page.read.mockReturnValue(of(reading()));
+    page.read.mockReturnValue(of(choosable()));
     screen.getByRole('button', { name: 'Try again' }).click();
     await page.settle();
 
@@ -282,13 +274,20 @@ describe('ChooseAdminPage', () => {
 
       expect(page.confirm$.mock.calls[0][0]).toMatchObject({
         header: 'Make Anna an admin of Project X?',
-        message: `They can then change the room, remove people and choose more admins. The room will show this as done by an admin who is already in it, such as Tom.\n\nYou can't undo this here. Admins can't remove each other.\n\nTheir user ID: ${ANNA}`,
+        message: `They can then change the room, remove people and choose more admins. The room will show this as done by an admin who is already in it, such as Tom.\n\nYou can't undo this here. Admins can't remove each other.\n\nTheir user ID: ${ANNA.userId}`,
         confirmText: 'Make admin',
       });
-      expect(page.makeAdmin).toHaveBeenCalledExactlyOnceWith(ME, ROOM, ANNA);
+      expect(page.makeAdmin).toHaveBeenCalledExactlyOnceWith(
+        ME,
+        PROJECT,
+        ANNA.userId,
+      );
       expect(page.up).toHaveBeenCalledOnce();
       expect(page.store.takeMade()).toBe('Anna');
-      expect(idsOf(page.store.admins.items())).toEqual([ANNA, TOM.userId]);
+      expect(idsOf(page.store.admins.items())).toEqual([
+        ANNA.userId,
+        TOM.userId,
+      ]);
       expect(page.store.search()).toBe('');
       expect(errorText()).toBeUndefined();
     });
@@ -329,31 +328,42 @@ describe('ChooseAdminPage', () => {
       expect(page.makeAdmin).toHaveBeenCalledOnce();
     });
 
-    it.each<[MadeAdmin['outcome'], Partial<RoomAdmins>, string, number]>([
+    it.each<
+      [
+        MadeAdmin['outcome'],
+        Partial<RoomAdmins>,
+        string,
+        number,
+        () => HTMLElement | undefined,
+      ]
+    >([
       [
         'not-in-room',
         { candidates: [INES] },
         "They aren't in this room any more. Nothing was changed.",
         1,
+        () => rowOf('Ines'),
       ],
       [
         'nobody-left',
         { handover: { kind: 'nobody' } },
         'Nobody in this room can make someone an admin any more. Nothing was changed.',
         0,
+        () => screen.getByTestId('server-admin-room-choose-page'),
       ],
       [
         'not-made',
         {},
         "Your server accepted this, but they still aren't an admin of the room.",
         3,
+        () => rowOf('Anna'),
       ],
     ])(
       'stays and says why when the answer is %s',
-      async (outcome, changes, text, left) => {
+      async (outcome, changes, text, left, focused) => {
         const page = await openChooser();
         page.makeAdmin.mockReturnValue(
-          of({ outcome, admins: reading(changes) }),
+          of({ outcome, admins: choosable(changes) }),
         );
 
         await page.choose('Anna');
@@ -361,7 +371,7 @@ describe('ChooseAdminPage', () => {
         expect(errorText()).toBe(text);
         expect(screen.getByRole('alert')).toHaveTextContent(text);
         expect(rows()).toHaveLength(left);
-        expect(document.body).not.toHaveFocus();
+        expect(focused()).toHaveFocus();
         expect(page.up).not.toHaveBeenCalled();
         expect(page.store.takeMade()).toBeNull();
         expect(page.read).toHaveBeenCalledOnce();
@@ -374,7 +384,7 @@ describe('ChooseAdminPage', () => {
       ['a missing right', refusal('M_FORBIDDEN', 403), FAILED],
       [
         'a room it could not read first',
-        new ChangeNotSentError(new Error(ANNA)),
+        new ChangeNotSentError(new Error(ANNA.userId)),
         FAILED,
       ],
     ])('stays and says why after %s', async (_case, error, text) => {
@@ -396,7 +406,7 @@ describe('ChooseAdminPage', () => {
     });
 
     it.each([
-      ['a lost connection', new ConnectionError(`lost ${ANNA}`)],
+      ['a lost connection', new ConnectionError(`lost ${ANNA.userId}`)],
       ['no answer in time', new TimeoutError()],
       ['a change it could not read back', new ChangeNotConfirmedError()],
     ])('is uncertain after %s, and reads again', async (_case, error) => {
@@ -418,9 +428,78 @@ describe('ChooseAdminPage', () => {
       );
     });
 
+    describe('and failing, shows why even from far down the list', () => {
+      const GONE = "They aren't in this room any more. Nothing was changed.";
+
+      it('once focus has moved on from their row', async () => {
+        const page = await openChooser();
+        page.makeAdmin.mockReturnValue(
+          of({
+            outcome: 'not-in-room',
+            admins: choosable({ candidates: [INES] }),
+          }),
+        );
+
+        await page.choose('Anna');
+
+        expect(scrolled).toEqual([{ text: GONE, focused: rowOf('Ines') }]);
+      });
+
+      it('again when the same happens a second time', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openChooser();
+        page.makeAdmin.mockReturnValue(failing(refusal('M_UNKNOWN', 400)));
+        await page.choose('Anna');
+        const question$ = new Subject<boolean>();
+        page.confirm$.mockReturnValue(question$);
+
+        await page.choose('Anna');
+        expect(errorText()).toBeUndefined();
+        question$.next(true);
+        question$.complete();
+        await page.settle();
+
+        expect(scrolled.map(({ text }) => text)).toEqual([FAILED, FAILED]);
+      });
+
+      it('again when reading the room again takes their row away', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openChooser();
+        const reread$ = new Subject<RoomAdmins>();
+        page.read.mockReturnValue(reread$);
+        page.makeAdmin.mockReturnValue(failing(new TimeoutError()));
+        await page.choose('Anna');
+        expect(scrolled).toHaveLength(1);
+
+        reread$.next(MADE.admins);
+        await page.settle();
+
+        expect(scrolled.at(-1)).toEqual({
+          text: UNCERTAIN,
+          focused: rowOf('Ines'),
+        });
+      });
+
+      it('but not when more people are listed after it', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await openChooser(
+          of(choosable({ candidates: people(120, 'user') })),
+        );
+        page.makeAdmin.mockReturnValue(failing(refusal('M_UNKNOWN', 400)));
+        await page.choose('Person 7');
+
+        screen.getByRole('button', { name: 'Load more' }).click();
+        await page.settle();
+
+        expect(rows()).toHaveLength(100);
+        expect(scrolled).toHaveLength(1);
+      });
+    });
+
     describe('and leaving before the answer', () => {
       async function leaveWhileRunning() {
         const page = await openChooser();
+        await page.search('ann');
         const answer$ = new Subject<MadeAdmin>();
         page.makeAdmin.mockReturnValue(answer$);
         await page.choose('Anna');
@@ -435,10 +514,68 @@ describe('ChooseAdminPage', () => {
         page.answer$.complete();
         await page.settle();
 
-        expect(idsOf(page.store.admins.items())).toEqual([ANNA, TOM.userId]);
+        expect(idsOf(page.store.admins.items())).toEqual([
+          ANNA.userId,
+          TOM.userId,
+        ]);
         expect(page.up).not.toHaveBeenCalled();
         expect(page.showToast).not.toHaveBeenCalled();
         expect(page.store.takeMade()).toBeNull();
+        expect(page.store.search()).toBe('');
+      });
+
+      it.each([
+        ['typed since', (store: RoomAdminsStore) => store.search.set('ines')],
+        [
+          'typed for another room',
+          (store: RoomAdminsStore) => {
+            store.open({ accountId: ME, roomId: LOUNGE });
+            store.search.set('ann');
+          },
+        ],
+      ])('keeps a search %s', async (_case, typeSomething) => {
+        const page = await leaveWhileRunning();
+        typeSomething(page.store);
+        const typed = page.store.search();
+
+        page.answer$.next(MADE);
+        page.answer$.complete();
+        await page.settle();
+
+        expect(page.store.search()).toBe(typed);
+      });
+
+      it('reads the room again when it is uncertain', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await leaveWhileRunning();
+        page.read.mockReturnValue(of(MADE.admins));
+
+        page.answer$.error(new TimeoutError());
+        await page.settle();
+
+        expect(page.read).toHaveBeenCalledTimes(2);
+        expect(page.read).toHaveBeenLastCalledWith(ME, PROJECT);
+        expect(idsOf(page.store.admins.items())).toEqual([
+          ANNA.userId,
+          TOM.userId,
+        ]);
+        expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+          `About Anna: ${UNCERTAIN}`,
+          { variant: 'danger', duration: 0 },
+        );
+      });
+
+      it('reads nothing when it is uncertain about a room that is not open any more', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const page = await leaveWhileRunning();
+        page.store.open({ accountId: ME, roomId: LOUNGE });
+        await page.settle();
+        page.read.mockClear();
+
+        page.answer$.error(new TimeoutError());
+        await page.settle();
+
+        expect(page.read).not.toHaveBeenCalled();
       });
 
       it('tells of a refusal in a toast that names them', async () => {

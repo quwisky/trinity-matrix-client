@@ -1,9 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
+  viewChild,
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
@@ -43,7 +47,9 @@ import { injectRoomAddress } from './room-state';
 export class ChooseAdminPage {
   private readonly nav = inject(ServerAdminNavigation);
   private readonly translate = serverAdminTranslator();
+  private readonly injector = inject(Injector);
   private readonly address = injectRoomAddress();
+  private readonly failure = viewChild<ElementRef<HTMLElement>>('failure');
 
   protected readonly store = inject(RoomAdminsStore);
   protected readonly action = new MakeAdminAction(this.address);
@@ -71,6 +77,17 @@ export class ChooseAdminPage {
         this.store.isLoaded()
           ? this.translate()('serverAdmin.room.choose.title')
           : null,
+      );
+    });
+    effect(() => {
+      // Another reading of the room can move focus down the list, and the page with it.
+      this.store.admins.items();
+      const failure = this.failure()?.nativeElement;
+      if (!failure) return;
+      // `read` comes after KeepListFocusDirective has moved focus.
+      afterNextRender(
+        { read: () => failure.scrollIntoView({ block: 'nearest' }) },
+        { injector: this.injector },
       );
     });
   }

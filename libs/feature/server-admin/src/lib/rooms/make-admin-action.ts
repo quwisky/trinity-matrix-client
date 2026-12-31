@@ -9,10 +9,10 @@ import {
   M_USER_SUSPENDED,
   describeMatrixRequestFailure,
 } from '@trinity/util/matrix';
-import { EMPTY, tap } from 'rxjs';
+import { tap } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AdminAction } from '../shared/admin-action';
-import { isRefusal } from '../shared/server-admin-failure';
+import { isRefusal, isUncertain } from '../shared/server-admin-failure';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { RoomAdminsStore } from './room-admins-store';
 import type { RoomAddress } from './room-state';
@@ -48,6 +48,7 @@ export class MakeAdminAction {
     if (handover?.kind !== 'possible') return;
     const text = this.translate();
     const name = nameOf(person);
+    const search = this.store.search();
     this.action.run<true, MadeAdmin>({
       operation: 'make a member an admin of a room',
       subject: name,
@@ -59,18 +60,24 @@ export class MakeAdminAction {
       request: () =>
         this.service
           .makeAdmin(address.accountId, address.roomId, person.userId)
-          .pipe(tap(({ admins }) => this.store.accept(address, admins, null))),
+          .pipe(
+            tap({
+              next: ({ outcome, admins }) => {
+                this.store.accept(address, admins, null);
+                if (outcome === 'made') this.store.clearSearch(address, search);
+              },
+              // Not in `reload`, which a page that was left skips.
+              error: (error: unknown) => {
+                if (isUncertain(error)) this.store.reloadRoom(address);
+              },
+            }),
+          ),
       notDone: ({ outcome }) =>
         outcome === 'made' ? null : text(NOT_DONE[outcome]),
       done: ({ admins }) => {
         // Named only here: after the page was left, it would be announced on some later visit.
         this.store.accept(address, admins, name);
-        this.store.search.set('');
         this.nav.up();
-      },
-      reload: () => {
-        this.store.reload();
-        return EMPTY;
       },
       fallback: text('serverAdmin.room.choose.failed'),
       uncertain: text('serverAdmin.room.choose.uncertain'),
