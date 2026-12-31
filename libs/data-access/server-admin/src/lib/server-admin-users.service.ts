@@ -6,6 +6,7 @@ import type {
   NewAccountAnswer,
   PasswordResetAnswer,
   ReactivationAnswer,
+  SignOutAnswer,
 } from './account-actions.model';
 import {
   PAGE_SIZE,
@@ -184,28 +185,23 @@ export class ServerAdminUsersService implements AccountActions {
     userId: string,
     suspended: boolean,
   ): Observable<void> {
-    return this.change(accountId, userId, () =>
+    return changeOther(accountId, userId, () =>
       this.requests.send(
         accountId,
         'PUT',
         `/v1/suspend/${encodeURIComponent(userId)}`,
         { suspend: suspended },
       ),
-    );
+    ).pipe(map(() => undefined));
   }
 
   signOutDevices(
     accountId: string,
     userId: string,
     deviceIds: readonly string[],
-  ): Observable<void> {
-    return this.change(accountId, userId, () =>
-      this.requests.send(
-        accountId,
-        'POST',
-        `${userPath(userId)}/delete_devices`,
-        { devices: deviceIds },
-      ),
+  ): Observable<SignOutAnswer> {
+    return defer(() =>
+      this.accountsOf(accountId).signOutDevices(accountId, userId, deviceIds),
     );
   }
 
@@ -232,14 +228,6 @@ export class ServerAdminUsersService implements AccountActions {
       this.underWay.add(id);
       return request().pipe(finalize(() => this.underWay.delete(id)));
     });
-  }
-
-  private change(
-    accountId: string,
-    userId: string,
-    request: () => Observable<unknown>,
-  ): Observable<void> {
-    return changeOther(accountId, userId, request).pipe(map(() => undefined));
   }
 }
 

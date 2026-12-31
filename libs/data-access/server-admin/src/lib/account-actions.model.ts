@@ -30,6 +30,12 @@ export type ReactivationAnswer = 'reactivated' | 'already-active' | 'under-way';
 /** `devices-remain`: the password was reset, but signing out their devices failed. */
 export type PasswordResetAnswer = 'reset' | 'devices-remain';
 
+/**
+ * `may-return`: they were signed out, but the sign-in service still has sessions of them, or may
+ * have, and so may bring them back.
+ */
+export type SignOutAnswer = 'signed-out' | 'may-return';
+
 /** What changes an account itself, done by whoever keeps the server's accounts. Cold. */
 export interface AccountActions {
   create(accountId: string, account: NewAccount): Observable<NewAccountAnswer>;
@@ -49,5 +55,10 @@ export interface AccountActions {
     userId: string,
     change: { newPassword: string; signOutDevices: boolean },
   ): Observable<PasswordResetAnswer>;
+  signOutDevices(
+    accountId: string,
+    userId: string,
+    deviceIds: readonly string[],
+  ): Observable<SignOutAnswer>;
   deactivate(accountId: string, userId: string): Observable<void>;
 }

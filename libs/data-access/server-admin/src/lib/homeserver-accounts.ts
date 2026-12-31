@@ -6,6 +6,7 @@ import type {
   NewAccountAnswer,
   PasswordResetAnswer,
   ReactivationAnswer,
+  SignOutAnswer,
 } from './account-actions.model';
 import { notSent } from './not-sent';
 import { changeOther } from './own-account';
@@ -115,6 +116,21 @@ export class HomeserverAccounts implements AccountActions {
         },
       ),
     ).pipe(map(() => 'reset'));
+  }
+
+  signOutDevices(
+    accountId: string,
+    userId: string,
+    deviceIds: readonly string[],
+  ): Observable<SignOutAnswer> {
+    return changeOther(accountId, userId, () =>
+      this.requests.send(
+        accountId,
+        'POST',
+        `${userPath(userId)}/delete_devices`,
+        { devices: deviceIds },
+      ),
+    ).pipe(map(() => 'signed-out'));
   }
 
   /** Signs the user out of everything, without erasing what they sent. */

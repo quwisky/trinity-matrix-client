@@ -25,6 +25,7 @@ import {
   type ReactivationAnswer,
   type ServerAdminAccess,
   type ServerAdminOffer,
+  type SignOutAnswer,
 } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
@@ -125,7 +126,7 @@ async function openUser(
   const commands = {
     setSuspended: succeed(),
     setLocked: succeed(),
-    signOutDevices: succeed(),
+    signOutDevices: vi.fn((): Observable<SignOutAnswer> => of('signed-out')),
     resetPassword: vi.fn((): Observable<PasswordResetAnswer> => of('reset')),
     deactivate: succeed(),
     reactivate: vi.fn((): Observable<ReactivationAnswer> => of('reactivated')),
@@ -999,6 +1000,48 @@ describe('UserPage', () => {
         'PHONE',
         'NAMELESS',
       ]);
+    });
+  });
+
+  describe('devices that may come back', () => {
+    const MAY_RETURN =
+      "The devices were signed out, but your server's sign-in service couldn't be told, so they may come back.";
+
+    it.each([
+      ['one', () => devices()[0], 1],
+      ['all', () => signOutAll()!, 0],
+    ])(
+      'are said to be, and are read again: %s',
+      async (_case, control, left) => {
+        const page = await openUser({ offer: BY_SERVICE });
+        page.signOutDevices.mockReturnValue(of('may-return'));
+        page.loadDevices.mockReturnValue(of([PHONE].slice(0, left)));
+
+        await page.choose(control());
+
+        expect(alertText()).toBe(MAY_RETURN);
+        expect(page.showToast).not.toHaveBeenCalled();
+        expect(page.loadDevices).toHaveBeenCalledTimes(2);
+        expect(devices()).toHaveLength(left);
+      },
+    );
+
+    it('are said to be in a toast once the page was left', async () => {
+      const page = await openUser({ offer: BY_SERVICE });
+      const response$ = new Subject<SignOutAnswer>();
+      page.signOutDevices.mockReturnValue(response$);
+      await page.choose(signOutAll()!);
+
+      await page.moveTo(BOB);
+      response$.next('may-return');
+      response$.complete();
+      await page.settle();
+
+      expect(page.showToast).toHaveBeenCalledExactlyOnceWith(
+        `About ${DEALS}: ${MAY_RETURN}`,
+        { variant: 'danger', duration: 0 },
+      );
+      expect(screen.queryByRole('alert')).toBeNull();
     });
   });
 

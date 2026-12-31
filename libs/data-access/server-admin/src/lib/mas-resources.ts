@@ -24,7 +24,7 @@ export function allResources(
   requests: MasAdminRequests,
   accountId: string,
   path: string,
-  filter: Readonly<Record<string, boolean>> = {},
+  filter: Readonly<Record<string, boolean | string>> = {},
 ): Observable<readonly unknown[]> {
   const page = (after: string | null): Observable<ResourcePage> =>
     requests

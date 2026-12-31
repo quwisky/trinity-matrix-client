@@ -252,6 +252,7 @@ export class UserActions {
   ): void {
     const text = this.translate();
     const deviceIds = devices.map(({ deviceId }) => deviceId);
+    const mayReturn = text('serverAdmin.user.devicesMayReturn');
     this.action.run({
       operation: "sign out a user's devices",
       subject: user.userId,
@@ -259,10 +260,14 @@ export class UserActions {
         this.alert.confirm$({ ...question, closeWhen: left$ }),
       request: () =>
         this.users.signOutDevices(accountId, user.userId, deviceIds),
+      done: (answer) => {
+        if (answer === 'may-return') this.action.showProblem(mayReturn);
+      },
       change: () => ({
         isSignedOut: ({ deviceId }) => deviceIds.includes(deviceId),
       }),
       reload: (change) => this.state.reload(change),
+      afterLeaving: (answer) => (answer === 'may-return' ? mayReturn : null),
       fallback: text('serverAdmin.user.signOutFailed'),
       uncertain: text('serverAdmin.user.signOutUncertain'),
     });

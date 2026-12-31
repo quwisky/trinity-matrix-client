@@ -447,6 +447,7 @@ describe('ServerAdminUsersService', () => {
         setLocked: vi.fn(() => of(undefined)),
         resetPassword: vi.fn(() => of('devices-remain' as const)),
         deactivate: vi.fn(() => of(undefined)),
+        signOutDevices: vi.fn(() => of('may-return' as const)),
       };
       const { users, get, send } = setup({}, {}, masAccounts);
       const account = { username: 'lena', displayName: '', password: null };
@@ -459,12 +460,16 @@ describe('ServerAdminUsersService', () => {
         'devices-remain',
       );
       await firstValueFrom(users.deactivate(ME, DEALS));
+      expect(await firstValueFrom(users.signOutDevices(ME, DEALS, ['A']))).toBe(
+        'may-return',
+      );
 
       expect(masAccounts.create).toHaveBeenCalledWith(ME, account);
       expect(masAccounts.reactivate).toHaveBeenCalledWith(ME, DEALS, null);
       expect(masAccounts.setLocked).toHaveBeenCalledWith(ME, DEALS, true);
       expect(masAccounts.resetPassword).toHaveBeenCalledWith(ME, DEALS, change);
       expect(masAccounts.deactivate).toHaveBeenCalledWith(ME, DEALS);
+      expect(masAccounts.signOutDevices).toHaveBeenCalledWith(ME, DEALS, ['A']);
       expect(get).not.toHaveBeenCalled();
       expect(send).not.toHaveBeenCalled();
     });
@@ -603,6 +608,7 @@ describe('ServerAdminUsersService', () => {
       'POST',
       `/v2/users/${DEALS_PATH}/delete_devices`,
       { devices: ['A', 'B'] },
+      'signed-out',
     ],
     [
       'deactivates without erasing',

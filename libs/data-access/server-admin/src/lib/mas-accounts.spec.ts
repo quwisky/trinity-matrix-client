@@ -13,6 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MasAccounts } from './mas-accounts';
 import { MasAdminRequests } from './mas-admin-requests.service';
+import { MasUserSessions, type SessionsAnswer } from './mas-user-sessions';
 import { MasUsers, type MasUser } from './mas-users';
 import {
   ChangeNotConfirmedError,
@@ -100,6 +101,19 @@ function setup() {
       return of(MAS_DEALS);
     }),
   );
+  const endAll = vi.fn((_accountId: string, masId: string) =>
+    defer(() => {
+      sent.push(['MAS end all', masId]);
+      return of<Exclude<SessionsAnswer, 'unknown-account'>>('ended');
+    }),
+  );
+  const endDevices = vi.fn(
+    (_accountId: string, userId: string, deviceIds: readonly string[]) =>
+      defer(() => {
+        sent.push(['MAS end devices', userId, deviceIds]);
+        return of<SessionsAnswer>('ended');
+      }),
+  );
   let hasAccess = true;
   const ended$ = new Subject<string>();
   TestBed.configureTestingModule({
@@ -107,6 +121,7 @@ function setup() {
       MockProvider(ServerAdminRequests, requests as never),
       MockProvider(MasAdminRequests, mas as never),
       MockProvider(MasUsers, { find }),
+      MockProvider(MasUserSessions, { endAll, endDevices }),
       MockProvider(ServerAdminSessionsService, {
         sessionOf: () => (hasAccess ? ({} as never) : null),
         ended$,
@@ -121,6 +136,8 @@ function setup() {
     answers,
     mas,
     find,
+    endAll,
+    endDevices,
     endAccess: () => {
       hasAccess = false;
       ended$.next(ME);
@@ -190,6 +207,8 @@ describe('MasAccounts', () => {
       expect(sent).toEqual([
         ['MAS find'],
         ['MAS', '/users/01ID/set-password', { password: 'pw' }],
+        // First, or the service could tell the homeserver to add the devices again.
+        ['MAS end all', '01ID'],
         ['GET', `${DEALS_PATH}/devices`],
         ['POST', `${DEALS_PATH}/delete_devices`, { devices: ['A', 'B'] }],
       ]);
@@ -381,12 +400,13 @@ describe('MasAccounts', () => {
 
   describe('resetting a password', () => {
     it('signs nobody out when the password was refused', async () => {
-      const { accounts, answers, requests } = setup();
+      const { accounts, answers, requests, endAll } = setup();
       const weak = new ServerAdminError('weak-password');
       answers.set('/users/01ID/set-password', failing(weak));
 
       expect(await failed(reset(accounts))).toBe(weak);
       expect(requests.get).not.toHaveBeenCalled();
+      expect(endAll).not.toHaveBeenCalled();
     });
 
     it('signs out no devices when there are none', async () => {
@@ -394,6 +414,17 @@ describe('MasAccounts', () => {
 
       expect(await finished(reset(accounts))).toBe('reset');
       expect(requests.send).not.toHaveBeenCalled();
+    });
+
+    it('signs the devices out, but says that they remain, when not every session ended', async () => {
+      const { accounts, homeserver, requests, endAll } = setup();
+      homeserver.set(`${DEALS_PATH}/devices`, {
+        devices: [{ device_id: 'A' }],
+      });
+      endAll.mockReturnValue(of('failed'));
+
+      expect(await finished(reset(accounts))).toBe('devices-remain');
+      expect(requests.send).toHaveBeenCalledOnce();
     });
 
     it("says that devices remain when they couldn't be read", async () => {
@@ -412,6 +443,67 @@ describe('MasAccounts', () => {
       requests.send.mockReturnValue(failing(LOST));
 
       expect(await finished(reset(accounts))).toBe('devices-remain');
+    });
+  });
+
+  describe('signing out devices', () => {
+    const signOut = (accounts: MasAccounts, userId = DEALS) =>
+      accounts.signOutDevices(ME, userId, ['A', 'B']);
+    const DELETED = [
+      'POST',
+      `${DEALS_PATH}/delete_devices`,
+      { devices: ['A', 'B'] },
+    ];
+
+    it('ends their sessions before the homeserver signs them out', async () => {
+      const { accounts, sent } = setup();
+
+      expect(await finished(signOut(accounts))).toBe('signed-out');
+      expect(sent).toEqual([['MAS end devices', DEALS, ['A', 'B']], DELETED]);
+    });
+
+    it.each([
+      ['unknown-account', 'signed-out'],
+      ['failed', 'may-return'],
+    ] as const)(
+      'signs them out also when their sessions are: %s',
+      async (sessions, answer) => {
+        const { accounts, sent, endDevices } = setup();
+        endDevices.mockReturnValue(of(sessions));
+
+        expect(await finished(signOut(accounts))).toBe(answer);
+        expect(sent).toEqual([DELETED]);
+      },
+    );
+
+    it.each(['ended', 'failed'] as const)(
+      'is uncertain when the homeserver fails after the sessions: %s',
+      async (sessions) => {
+        const { accounts, requests, endDevices } = setup();
+        endDevices.mockReturnValue(of(sessions));
+        requests.send.mockReturnValue(failing(new ServerAdminError('refused')));
+
+        expect(await failed(signOut(accounts))).toEqual(
+          new ChangeNotConfirmedError(),
+        );
+      },
+    );
+
+    it('passes on why the homeserver failed for an account only it knows', async () => {
+      const { accounts, requests, endDevices } = setup();
+      endDevices.mockReturnValue(of('unknown-account'));
+      requests.send.mockReturnValue(failing(LOST));
+
+      expect(await failed(signOut(accounts))).toBe(LOST);
+    });
+
+    it('never signs out the acting admin', async () => {
+      const { accounts, sent } = setup();
+
+      expect(await failed(signOut(accounts, ME))).toEqual(
+        new ServerAdminError('own-account'),
+      );
+      expect(sent).toEqual([]);
     });
   });
 

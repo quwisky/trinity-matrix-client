@@ -22,8 +22,10 @@ import type {
   NewAccountAnswer,
   PasswordResetAnswer,
   ReactivationAnswer,
+  SignOutAnswer,
 } from './account-actions.model';
 import { MasAdminRequests, isMasError } from './mas-admin-requests.service';
+import { MasUserSessions } from './mas-user-sessions';
 import { MasUsers, type MasUser } from './mas-users';
 import { notSent } from './not-sent';
 import { changeOther } from './own-account';
@@ -58,6 +60,7 @@ const CONFIRM_TIMEOUT_MS = 10_000;
 export class MasAccounts implements AccountActions {
   private readonly mas = inject(MasAdminRequests);
   private readonly masUsers = inject(MasUsers);
+  private readonly masSessions = inject(MasUserSessions);
   private readonly homeserver = inject(ServerAdminRequests);
   private readonly sessions = inject(ServerAdminSessionsService);
   private readonly names = inject(UsernameCheck);
@@ -127,12 +130,36 @@ export class MasAccounts implements AccountActions {
     userId: string,
     change: { newPassword: string; signOutDevices: boolean },
   ): Observable<PasswordResetAnswer> {
-    return this.changeKnown(accountId, userId, (path) =>
+    return this.changeKnown(accountId, userId, (path, masId) =>
       this.setPassword(accountId, path, change.newPassword).pipe(
         concatMap(() =>
           change.signOutDevices
-            ? this.signOutAllDevices(accountId, userId)
+            ? this.signOutEverywhere(accountId, userId, masId)
             : of('reset' as const),
+        ),
+      ),
+    );
+  }
+
+  /** Fails as unconfirmed once it may have ended a session, which signs a device out as well. */
+  signOutDevices(
+    accountId: string,
+    userId: string,
+    deviceIds: readonly string[],
+  ): Observable<SignOutAnswer> {
+    return changeOther(accountId, userId, () =>
+      this.masSessions.endDevices(accountId, userId, deviceIds).pipe(
+        concatMap((sessions) =>
+          this.deleteDevices(accountId, userId, deviceIds).pipe(
+            map(() => (sessions === 'failed' ? 'may-return' : 'signed-out')),
+            catchError((error: unknown) =>
+              throwError(() =>
+                sessions === 'unknown-account'
+                  ? error
+                  : new ChangeNotConfirmedError(),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -236,45 +263,62 @@ export class MasAccounts implements AccountActions {
     );
   }
 
-  private signOutAllDevices(
+  private signOutEverywhere(
     accountId: string,
     userId: string,
+    masId: string,
   ): Observable<PasswordResetAnswer> {
-    const path = userPath(userId);
+    return this.masSessions.endAll(accountId, masId).pipe(
+      concatMap((sessions) =>
+        this.deleteAllDevices(accountId, userId).pipe(
+          map(() => (sessions === 'ended' ? 'reset' : 'devices-remain')),
+          catchError(() => of('devices-remain' as const)),
+        ),
+      ),
+    );
+  }
+
+  private deleteAllDevices(
+    accountId: string,
+    userId: string,
+  ): Observable<unknown> {
     return this.homeserver
       .get<{ readonly devices: readonly { readonly device_id: string }[] }>(
         accountId,
-        `${path}/devices`,
+        `${userPath(userId)}/devices`,
       )
       .pipe(
         map(({ devices }) => devices.map(({ device_id }) => device_id)),
         concatMap((ids) =>
-          ids.length
-            ? this.homeserver.send(
-                accountId,
-                'POST',
-                `${path}/delete_devices`,
-                {
-                  devices: ids,
-                },
-              )
-            : of(null),
+          ids.length ? this.deleteDevices(accountId, userId, ids) : of(null),
         ),
-        map(() => 'reset' as const),
-        catchError(() => of('devices-remain' as const)),
       );
   }
 
-  /** `change` gets the path of the account in the service. */
+  /** Signs them out at once. */
+  private deleteDevices(
+    accountId: string,
+    userId: string,
+    deviceIds: readonly string[],
+  ): Observable<unknown> {
+    return this.homeserver.send(
+      accountId,
+      'POST',
+      `${userPath(userId)}/delete_devices`,
+      { devices: deviceIds },
+    );
+  }
+
+  /** `change` gets the path of the account in the service, and its ID there. */
   private changeKnown<T>(
     accountId: string,
     userId: string,
-    change: (path: string) => Observable<T>,
+    change: (path: string, masId: string) => Observable<T>,
   ): Observable<T> {
     return changeOther(accountId, userId, () =>
       this.findKnown(accountId, userId).pipe(
         catchError(notSent),
-        concatMap(({ id }) => change(masUserPath(id))),
+        concatMap(({ id }) => change(masUserPath(id), id)),
       ),
     );
   }
