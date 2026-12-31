@@ -14,6 +14,7 @@ import {
 } from '@trinity/util/matrix';
 import { Observable, catchError, forkJoin, map, of, tap } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
+import { RoomAdminsStore } from '../rooms/room-admins-store';
 import { RoomMembersStore } from '../rooms/room-members-store';
 import { AddressedItem } from '../shared/addressed-item';
 import type { AcceptedChange } from '../shared/left-changes';
@@ -68,6 +69,7 @@ export class UserState {
   private readonly content = inject(ServerAdminUserContentService);
   private readonly store = inject(UsersStore);
   private readonly members = inject(RoomMembersStore);
+  private readonly admins = inject(RoomAdminsStore);
 
   readonly address = injectUserAddress();
   private readonly item = new AddressedItem<UserAddress, ShownUser>({
@@ -77,7 +79,10 @@ export class UserState {
         user: this.users.user(accountId, userId).pipe(
           tap((user) => {
             this.store.refresh(accountId, user);
-            if (user.deactivated) this.members.remove(userId);
+            if (user.deactivated) {
+              this.members.remove(userId);
+              this.admins.forget();
+            }
           }),
         ),
         devices: nullOnFailure(

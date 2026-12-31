@@ -75,7 +75,7 @@
     },
     "deactivate": {
       "title": "Deaktiválod {name} fiókját?",
-      "message": "Ezzel kijelentkezteted, és eltávolítod minden szobából. A fiókot később újraaktiválhatod, de a szobáit és az eszközeit nem hozhatod vissza. Ha az üzeneteit is el szeretnéd távolítani, azt végezd el előbb, és várd meg, amíg befejeződik: egyes kiszolgálók utána már nem tudják megtenni. A folytatáshoz írd be a felhasználói azonosítóját: {userId}",
+      "message": "Ezzel kijelentkezteted, és eltávolítod minden szobából. A fiókot később újraaktiválhatod, de a szobáit és az eszközeit nem hozhatod vissza.\n\nHa szükséged van rájuk, ezeket végezd el előbb: válassz másik adminisztrátort azokhoz a szobákhoz, ahol egyedül ő az, és távolítsd el az üzeneteit. Utána ez már nem biztos, hogy lehetséges.\n\nA folytatáshoz írd be a felhasználói azonosítóját: {userId}",
       "confirm": "Deaktiválás"
     },
     "reactivate": {
@@ -98,6 +98,11 @@
       "title": "Törlöd a kiszolgálóról ({server}) ezt a szobát: „{name}”?",
       "message": "Ezzel {count, plural, =0 {törlöd a szobának a kiszolgálón lévő példányát} one {# embert távolítasz el a szobából innen: {server}, és törlöd a kiszolgáló példányát} other {# embert távolítasz el a szobából innen: {server}, és törlöd a kiszolgáló példányát}}. A más kiszolgálókon lévők megtartják a sajátjukat. A szoba üzeneteiről szóló bejelentések többé nem jelennek meg. Ez nem vonható vissza.",
       "confirm": "Szoba törlése"
+    },
+    "makeAdmin": {
+      "title": "{name} legyen ennek a szobának az adminisztrátora: {room}?",
+      "message": "Ezután módosíthatja a szobát, eltávolíthat embereket, és további adminisztrátorokat választhat. A szobában úgy jelenik meg, mintha egy olyan adminisztrátor tette volna, aki már benne van, például ő: {by}.\n\nEzt itt nem vonhatod vissza. Az adminisztrátorok nem távolíthatják el egymást.",
+      "confirm": "Legyen adminisztrátor"
     },
     "removeContent": {
       "title": "Eltávolítod, amit {name} közzétett?",
@@ -142,6 +147,8 @@
       "users": "Felhasználók betöltése…",
       "rooms": "Szobák betöltése…",
       "members": "Tagok betöltése…",
+      "roomAdmins": "A szoba adminisztrátorainak betöltése…",
+      "roomCandidates": "Tagok betöltése…",
       "joinedRooms": "Szobák betöltése…",
       "codes": "Regisztrációs kódok betöltése…"
     },
@@ -150,6 +157,8 @@
       "users": "Nem található felhasználó",
       "rooms": "Nem található szoba",
       "members": "Nincsenek tagok",
+      "roomAdmins": "Ennek a szobának nincs adminisztrátora",
+      "roomCandidates": "Nincs találat",
       "joinedRooms": "Egyetlen szobának sem tagja",
       "codes": "Nincsenek regisztrációs kódok"
     },
@@ -158,6 +167,8 @@
       "users": "Ez a kiszolgáló nem kínál felhasználólistát.",
       "rooms": "Ez a kiszolgáló nem kínál szobalistát.",
       "members": "Ez a kiszolgáló nem kínál taglistát.",
+      "roomAdmins": "Ez a kiszolgáló nem adja meg, kik egy szoba adminisztrátorai.",
+      "roomCandidates": "Ez a kiszolgáló nem adja meg, kik egy szoba adminisztrátorai.",
       "joinedRooms": "Ez a kiszolgáló nem kínál listát egy személy szobáiról.",
       "codes": "Ez a kiszolgáló nem kínál regisztrációs kódokat."
     }
@@ -345,6 +356,36 @@
     "memberCount": "{count, number}",
     "memberServer": "Innen: {server}",
     "membersFailed": "Nem sikerült betölteni a tagokat.",
+    "admins": {
+      "title": "A szoba adminisztrátorai",
+      "add": "Adminisztrátor hozzáadása",
+      "notInRoom": "Nincs a szobában",
+      "made": "{name} mostantól a szoba adminisztrátora.",
+      "loadFailed": "Nem sikerült betölteni a szoba adminisztrátorait.",
+      "nobody": {
+        "title": "A szobában senki sem tehet mást adminisztrátorrá",
+        "message": "A kiszolgálód ezt csak olyan adminisztrátoron keresztül tudja megtenni, aki még a szobában van. Ha szükséged van a szobára, hozz létre egy újat, és hívd meg a tagjait."
+      },
+      "elsewhere": {
+        "title": "A kiszolgálód nem tud adminisztrátort választani ehhez a szobához",
+        "message": "Az adminisztrátorai más kiszolgálókon vannak. Kérd meg rá egyiküket, például őt: {name}."
+      }
+    },
+    "choose": {
+      "title": "Adminisztrátor kiválasztása",
+      "lead": "A szoba ({room}) tagjai a kiszolgálódról ({server}), akik még nem adminisztrátorok.",
+      "search": "Keresés név vagy azonosító alapján",
+      "results": "Választható személyek",
+      "found": "{count, plural, =0 {Nincs találat} one {# személy található} other {# személy található}}",
+      "shownFirst": "{count, plural, one {Az első személy látható} other {Az első # személy látható}}",
+      "nobodyLeft": "A szobában a kiszolgálódról ({server}) már mindenki adminisztrátor.",
+      "notInRoom": "Már nincs ebben a szobában. Semmi sem változott.",
+      "noHandover": "Ebben a szobában már senki sem tehet mást adminisztrátorrá. Semmi sem változott.",
+      "notMade": "A kiszolgálód elfogadta a kérést, de még mindig nem adminisztrátora a szobának.",
+      "suspended": "A szoba adminisztrátora fel van függesztve, ezért a kiszolgálód nem tud a nevében eljárni. Oldd fel a felfüggesztését, majd próbáld újra.",
+      "failed": "Nem sikerült adminisztrátorrá tenni.",
+      "uncertain": "Nem biztos, hogy adminisztrátor lett, mert a kiszolgálód nem adott egyértelmű választ."
+    },
     "details": "Szoba részletei",
     "detail": {
       "id": "Szobaazonosító",

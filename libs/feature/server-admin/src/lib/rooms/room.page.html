@@ -88,6 +88,26 @@
               trnInsetRow
               variant="secondary"
               shape="row"
+              [attr.data-route-focus]="isReturnedFrom('admins') ? '' : null"
+              data-testid="server-admin-room-admins"
+              (click)="open('admins')"
+            >
+              <trn-icon name="shield-check" size="xl" />
+              <span class="min-w-0 flex-1 text-start">{{
+                t('admins.title')
+              }}</span>
+              <trn-icon
+                name="chevron-right"
+                size="lg"
+                class="rtl:-scale-x-100"
+              />
+            </button>
+            <trn-inset-divider />
+            <button
+              trnBtn
+              trnInsetRow
+              variant="secondary"
+              shape="row"
               [attr.data-route-focus]="isReturnedFrom('details') ? '' : null"
               data-testid="server-admin-room-details"
               (click)="open('details')"

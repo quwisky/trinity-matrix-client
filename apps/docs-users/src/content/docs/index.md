@@ -970,7 +970,9 @@ page. Trinity asks before each of these changes:
   deactivate the account.
 - **Deactivate their account.** This signs them out and removes them from all rooms. You can
   reactivate the account later, but its rooms and devices don't come back. To go on, you type their
-  user ID. What they wrote stays in the rooms unless you remove it first.
+  user ID. What they wrote stays in the rooms unless you remove it first. If they are the only admin
+  of a room, make somebody else an admin first (see **Room admins** below), because afterwards your
+  server can't.
 - **Reactivate their account.** This is on the page of a deactivated person. Type a new password and
   pass it on to them, so that they can sign in again. They aren't put back into their rooms, and may
   not be able to read their older encrypted messages. Some servers also forget their display name.
@@ -986,9 +988,21 @@ has and whether it is encrypted. To find one, search by its name, its main addre
 `#`, or its room ID. A name or an address can be typed in part; a room ID has to be complete.
 
 Open a room to see who can join it, whether it is encrypted and who created it. **Members** lists
-everyone in it; choose someone from your server to open their page in **Users**. **Room details**
-has the room ID and the room version. You don't see the room's messages here. Trinity asks before
-each of these changes:
+everyone in it; choose someone from your server to open their page in **Users**.
+
+**Room admins** lists the room's admins, also those on other servers. One who isn't in the room, for
+example because they left or haven't accepted the invitation yet, is marked **Not in the room**. As
+on **Members**, you can open someone from your server. To make someone an admin, choose **Add
+admin** and then the person. You can choose among the people from your server who are in the room
+and aren't admins yet. Trinity asks first. The room shows the change as done by an admin who is
+already in it, and that person stays an admin. You can't undo it here, because admins can't remove
+each other. It only works while an admin from your server is still in the room and isn't suspended.
+If none is left in the room, or the admins are all on other servers, the page says so and has no
+**Add admin** button. If the admin is suspended, Trinity tells you to lift the suspension and try
+again.
+
+**Room details** has the room ID and the room version. You don't see the room's messages here.
+Trinity asks before each of these changes:
 
 - **Block the room.** With **Blocked** on, nobody on your server can join the room. People who are
   already in it stay in it. You can turn it off again. The switch is missing when the server doesn't

@@ -10,7 +10,7 @@ import {
   ignoreElements,
   throwError,
 } from 'rxjs';
-import { adminRequest } from './admin-request';
+import { adminRequest, type AdminRequestOptions } from './admin-request';
 import { authorizedRequest } from './admin-session-client';
 import { ServerAdminAccessService } from './server-admin-access.service';
 import { ServerAdminError } from './server-admin-error';
@@ -37,6 +37,7 @@ export class ServerAdminRequests {
     method: keyof typeof WRITE_METHODS,
     path: string,
     body?: object,
+    options?: AdminRequestOptions,
   ): Observable<T> {
     return this.request(
       accountId,
@@ -44,6 +45,7 @@ export class ServerAdminRequests {
       path,
       undefined,
       body,
+      options,
     );
   }
 
@@ -53,6 +55,7 @@ export class ServerAdminRequests {
     path: string,
     query?: QueryDict,
     body?: object,
+    options?: AdminRequestOptions,
   ): Observable<T> {
     return defer(() => {
       // Untracked: an effect that sends a request must not send it again when an access ends.
@@ -63,7 +66,14 @@ export class ServerAdminRequests {
       if (!client) {
         return throwError(() => new ServerAdminError('not-signed-in'));
       }
-      const request = adminRequest<T>(client, method, path, query, body);
+      const request = adminRequest<T>(
+        client,
+        method,
+        path,
+        query,
+        body,
+        options,
+      );
       return (
         session
           ? authorizedRequest(session, method, () => firstValueFrom(request))

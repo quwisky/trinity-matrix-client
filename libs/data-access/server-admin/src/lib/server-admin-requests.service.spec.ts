@@ -2,7 +2,7 @@ import { effect, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { FeatureFlagsService } from '@trinity/platform-native';
-import { HTTPError, MatrixError, Method } from 'matrix-js-sdk';
+import { HTTPError, MatrixError, Method, timeoutSignal } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
 import { Observable, firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -89,6 +89,25 @@ describe('ServerAdminRequests', () => {
       { on: true },
       expect.anything(),
     );
+  });
+
+  it('can abort a write only when told to', async () => {
+    const { requests, authedRequest } = setup();
+    const { signal: abortSignal } = new AbortController();
+    const unlimited = {
+      prefix: '/_synapse/admin',
+      localTimeoutMs: 2_147_483_647,
+    };
+
+    await firstValueFrom(requests.send(ME, 'POST', '/v1/x'));
+    await firstValueFrom(
+      requests.send(ME, 'POST', '/v1/x', undefined, { abortSignal }),
+    );
+
+    expect(authedRequest.mock.calls.map((call: unknown[]) => call[4])).toEqual([
+      unlimited,
+      { ...unlimited, abortSignal },
+    ]);
   });
 
   it.each([
@@ -178,6 +197,28 @@ describe('ServerAdminRequests', () => {
 
       expect(sessions.sessionOf(ME)).toBeNull();
       expect(sessions.endedByServer()).toEqual(new Set([ME]));
+    });
+
+    it('sends no write whose signal ran out while the token was renewed', async () => {
+      vi.useFakeTimers();
+      const network = stubAdminNetwork();
+      let renew!: () => void;
+      network.renewalHeld = new Promise((done) => (renew = done));
+      const { requests, sessions } = setup();
+      sessions.begin(grantFor(ME, { expiresAt: Date.now() + 100 }));
+      const failure = failureOf(
+        requests.send(ME, 'POST', '/v1/x', undefined, {
+          abortSignal: timeoutSignal(30_000),
+        }),
+      );
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      renew();
+
+      expect(await failure).toHaveProperty('name', 'AbortError');
+      expect(network.renewed).toEqual(['rt-1']);
+      expect(network.asked).toEqual([]);
+      vi.useRealTimers();
     });
 
     it('never gives up on a slow write', async () => {

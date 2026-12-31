@@ -179,6 +179,17 @@ export async function openUser(
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
 }
 
+/** Open a room's page from the list of rooms. */
+export async function openRoom(
+  page: Page,
+  { name }: { readonly name: string },
+): Promise<void> {
+  await page.goto('/admin/rooms');
+  await page.getByTestId('server-admin-rooms-search').fill(name);
+  await page.getByTestId('server-admin-room').filter({ hasText: name }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+}
+
 export interface ReportedMessage {
   readonly sender: AccountSession;
   /** What the server shows for the sender: a new account is named after its username. */

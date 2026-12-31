@@ -11,6 +11,7 @@ import {
   type AdminUser,
 } from '@trinity/data-access/server-admin';
 import { Observable, map, of, tap } from 'rxjs';
+import { RoomAdminsStore } from '../rooms/room-admins-store';
 import { RoomMembersStore } from '../rooms/room-members-store';
 import {
   accountQuestion,
@@ -42,6 +43,7 @@ export class UserActions {
   private readonly offers = inject(ServerAdminOfferService);
   private readonly store = inject(UsersStore);
   private readonly members = inject(RoomMembersStore);
+  private readonly admins = inject(RoomAdminsStore);
   private readonly alert = inject(TrnAlertService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
@@ -177,6 +179,7 @@ export class UserActions {
           tap(() => {
             this.store.update(accountId, user.userId, change);
             this.members.remove(user.userId);
+            this.admins.forget();
           }),
         ),
       change: () => ({ user: change }),

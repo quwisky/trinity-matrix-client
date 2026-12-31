@@ -209,6 +209,44 @@ describe('MatrixClientService account standing', () => {
     expect(svc.suspended()).toEqual([]);
   });
 
+  it('ignores a suspension the admin interface reports, which is about someone else', async () => {
+    const { svc } = setup(fakeClient());
+    await firstValueFrom(startAccount(svc, SESSION));
+    answer(403, { errcode: M_USER_SUSPENDED });
+
+    const response = await accountFetch()(
+      'https://hs.example/_synapse/admin/v1/rooms/!r:hs/make_room_admin',
+      { method: 'POST' },
+    );
+
+    expect(svc.suspended()).toEqual([]);
+    expect(await response.json()).toEqual({ errcode: M_USER_SUSPENDED });
+  });
+
+  it('ignores the admin interface of a homeserver whose address has a path', async () => {
+    const baseUrl = 'https://example.org/matrix';
+    const { svc } = setup(fakeClient(baseUrl));
+    await firstValueFrom(startAccount(svc, { ...SESSION, baseUrl }));
+    answer(403, { errcode: M_USER_SUSPENDED });
+
+    await accountFetch()(
+      `${baseUrl}/_synapse/admin/v1/rooms/!r:hs/make_room_admin`,
+      { method: 'POST' },
+    );
+
+    expect(svc.suspended()).toEqual([]);
+  });
+
+  it('is not misled by the admin interface’s path in a request’s query', async () => {
+    const { svc } = setup(fakeClient());
+    await firstValueFrom(startAccount(svc, SESSION));
+    answer(403, { errcode: M_USER_SUSPENDED });
+
+    await accountFetch()(`${SEND}?q=/_synapse/admin/`, { method: 'PUT' });
+
+    expect(svc.suspended()).toEqual(['@me:hs']);
+  });
+
   it('lists an account as suspended when a request is refused for it, and passes the answer on', async () => {
     const { svc } = setup(fakeClient());
     await firstValueFrom(startAccount(svc, SESSION));

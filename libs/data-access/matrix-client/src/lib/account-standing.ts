@@ -13,6 +13,7 @@ export function isAccountLocked(error: unknown): boolean {
  * Wraps an account's `fetch` to report its suspension: `true` when its homeserver refuses a
  * request with `M_USER_SUSPENDED`, `false` when it accepts an event the account sends.
  * Only `homeserver`'s answers count: the SDK sends other servers' requests through here too.
+ * Answers from its admin interface don't count.
  * `fetch` defaults to the global one, read at each request.
  */
 export function watchSuspension(
@@ -23,7 +24,12 @@ export function watchSuspension(
   return async (input, init) => {
     const response = await (fetch ?? globalThis.fetch)(input, init);
     const url = input instanceof Request ? input.url : String(input);
-    if (originOf(url) !== originOf(homeserver)) return response;
+    const target = urlOf(url);
+    const home = urlOf(homeserver);
+    if (!target || !home || target.origin !== home.origin) return response;
+    // A refusal there is about whom the request names, such as a room's admin.
+    const adminPath = `${home.pathname.replace(/\/$/, '')}/_synapse/admin/`;
+    if (target.pathname.startsWith(adminPath)) return response;
     if (response.status === 403) {
       const body = (await response
         .clone()
@@ -37,10 +43,10 @@ export function watchSuspension(
   };
 }
 
-/** A URL's origin, or null for one that does not parse (never the homeserver's). */
-function originOf(url: string): string | null {
+/** The parsed URL, or null for one that does not parse (never the homeserver's). */
+function urlOf(url: string): URL | null {
   try {
-    return new URL(url).origin;
+    return new URL(url);
   } catch {
     return null;
   }

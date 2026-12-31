@@ -3,6 +3,8 @@ import { decodeRoomSegment, decodeUserSegment } from '@trinity/util/matrix';
 import { SignUpCodesComponent } from './codes/sign-up-codes.component';
 import { ReportPage } from './reports/report.page';
 import { ReportsListComponent } from './reports/reports-list.component';
+import { ChooseAdminPage } from './rooms/choose-admin.page';
+import { RoomAdminsPage } from './rooms/room-admins.page';
 import { RoomDetailsPage } from './rooms/room-details.page';
 import { RoomMembersPage } from './rooms/room-members.page';
 import { RoomPage } from './rooms/room.page';
@@ -60,6 +62,16 @@ export const serverAdminRoutes: Routes = [
             path: 'members',
             component: RoomMembersPage,
             data: { [PARENT_SEGMENTS]: 2 },
+          },
+          {
+            path: 'admins',
+            component: RoomAdminsPage,
+            data: { [PARENT_SEGMENTS]: 2 },
+          },
+          {
+            path: 'admins/add',
+            component: ChooseAdminPage,
+            data: { [PARENT_SEGMENTS]: 3 },
           },
           {
             path: 'details',

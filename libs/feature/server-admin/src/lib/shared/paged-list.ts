@@ -1,7 +1,20 @@
 import { DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import type { AdminPage } from '@trinity/data-access/server-admin';
+import { PAGE_SIZE, type AdminPage } from '@trinity/data-access/server-admin';
 import { Observable, Subscription } from 'rxjs';
+
+/** A page of what the server sent all at once; `from` is the `next` of the page before. */
+export function pageOf<T>(
+  items: readonly T[],
+  from: string | null,
+): AdminPage<T> {
+  const start = Number(from);
+  const end = start + PAGE_SIZE;
+  return {
+    items: items.slice(start, end),
+    next: end < items.length ? String(end) : null,
+  };
+}
 
 /** A list loaded page by page. Build it in an injection context, whose end stops its request. */
 export class PagedList<T> {

@@ -1,0 +1,106 @@
+<!-- Outside every block: the directive notes focus only before a nested block changes. -->
+<div
+  class="outline-none"
+  tabindex="-1"
+  [trnKeepListFocus]="store.admins"
+  data-testid="server-admin-room-admins-page"
+>
+  <ng-container *transloco="let t; prefix: 'serverAdmin.room'">
+    @if (store.handover(); as handover) {
+      <trn-server-admin-handover-note [handover]="handover" />
+    }
+    @if (store.isLoaded()) {
+      <p
+        class="m-0 text-13 wrap-anywhere text-[color:var(--trinity-text-muted)]"
+        data-testid="server-admin-room-name"
+      >
+        {{ store.roomName() }}
+      </p>
+    }
+    <!-- Always there, because a screen reader announces only a change inside it. -->
+    <p
+      class="m-0 text-sm wrap-anywhere"
+      [class.mt-3]="made()"
+      role="status"
+      data-testid="server-admin-room-admins-made"
+    >
+      @if (made(); as name) {
+        {{ t('admins.made', { name }) }}
+      }
+    </p>
+    @if (store.admins.items(); as admins) {
+      @if (admins.length) {
+        <ul
+          class="m-0 list-none p-0"
+          [attr.aria-busy]="store.admins.isReplacing()"
+        >
+          @for (admin of admins; track admin.userId) {
+            @if (admin.isLocal) {
+              <li class="border-b border-[color:var(--trinity-border-overlay)]">
+                <trn-server-admin-list-row
+                  [address]="['users', encodeRoomSegment(admin.userId)]"
+                  [itemId]="admin.userId"
+                  [name]="admin.displayName ?? admin.userId"
+                  [avatarMxc]="admin.avatarMxc"
+                  testId="server-admin-room-admin"
+                >
+                  <trn-server-admin-room-person-text
+                    [userId]="admin.userId"
+                    [displayName]="admin.displayName"
+                  >
+                    @if (!admin.isInRoom) {
+                      <span
+                        trnBadge
+                        variant="warning"
+                        data-testid="server-admin-room-admin-not-in-room"
+                        >{{ t('admins.notInRoom') }}</span
+                      >
+                    }
+                  </trn-server-admin-room-person-text>
+                </trn-server-admin-list-row>
+              </li>
+            } @else {
+              <!-- Focusable for the first new row to take focus from Load more. -->
+              <li
+                class="border-b border-[color:var(--trinity-border-overlay)] px-px py-4 text-sm"
+                tabindex="-1"
+                data-testid="server-admin-room-admin-elsewhere"
+              >
+                <trn-server-admin-room-person
+                  [userId]="admin.userId"
+                  [displayName]="admin.displayName"
+                  [avatarMxc]="admin.avatarMxc"
+                  [server]="serverNameOfUserId(admin.userId)"
+                >
+                  @if (!admin.isInRoom) {
+                    <span
+                      trnBadge
+                      variant="warning"
+                      data-testid="server-admin-room-admin-not-in-room"
+                      >{{ t('admins.notInRoom') }}</span
+                    >
+                  }
+                </trn-server-admin-room-person>
+              </li>
+            }
+          }
+        </ul>
+      }
+    }
+    @if (store.isNotFound()) {
+      <trn-empty-state
+        icon="hash"
+        role="status"
+        [body]="t('notFound')"
+        data-testid="server-admin-room-not-found"
+      />
+    } @else {
+      <trn-server-admin-list-status
+        [list]="store.admins"
+        section="roomAdmins"
+        icon="shield-check"
+        [failure]="store.failure()"
+      />
+    }
+  </ng-container>
+</div>

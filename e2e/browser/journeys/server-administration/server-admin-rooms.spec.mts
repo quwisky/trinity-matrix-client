@@ -14,6 +14,7 @@ import { sendWithRetry } from '../../support/cs-api.mts';
 import { freshAccount } from '../../support/encryption-journey.mts';
 import {
   apiSession,
+  openRoom,
   openServerAdmin,
   registerServerAdmin,
   seedReportedMessage,
@@ -134,14 +135,6 @@ const deletion = (page: Page) => page.getByTestId('server-admin-room-deletion');
 /** The page asks how it went only every two seconds. */
 const expectDeleted = (page: Page) =>
   expect(deletion(page)).toHaveText('Room deleted', { timeout: 30_000 });
-
-/** Open a room's page from the list of rooms. */
-async function openRoom(page: Page, room: PublicRoom): Promise<void> {
-  await page.goto('/admin/rooms');
-  await search(page).fill(room.name);
-  await roomRow(page, room).click();
-  await expect(heading(page)).toHaveText(room.name);
-}
 
 test.describe('Rooms', () => {
   test.skip(!session.available, 'needs a homeserver');

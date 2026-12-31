@@ -1,0 +1,16 @@
+<trn-avatar
+  [mxc]="avatarMxc()"
+  [accountId]="nav.accountId()"
+  [name]="userId()"
+  [initial]="initialOf(displayName() ?? userId())"
+  size="xl"
+  aria-hidden="true"
+/>
+<trn-server-admin-room-person-text
+  class="flex-1"
+  [userId]="userId()"
+  [displayName]="displayName()"
+  [server]="server()"
+>
+  <ng-content />
+</trn-server-admin-room-person-text>
