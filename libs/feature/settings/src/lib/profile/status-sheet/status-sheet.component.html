@@ -6,26 +6,29 @@
 >
   <trn-dialog-shell [title]="t('statusMessage')" size="sm">
     @let status = statusForm.status().value();
-    <div class="relative">
-      <input
-        #statusInput
-        trnInput
-        id="presence-status"
-        class="w-full pe-28"
-        autocomplete="off"
-        enterkeyhint="done"
-        data-autofocus
-        [formField]="statusForm.status"
-        [placeholder]="t('statusPlaceholder')"
-        [attr.aria-label]="t('statusMessage')"
-        [aria-describedby]="save.error() ? 'presence-status-error' : null"
-        (input)="onEdit()"
-        (keydown.enter)="onEnter($event)"
-        data-testid="presence-status"
-      />
-      <div class="absolute inset-y-0 end-2 flex items-center gap-1">
+    <!-- Below 16rem the counter moves under the field, so large text leaves room to type. -->
+    <div class="@container">
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-y-1"
+      >
+        <input
+          #statusInput
+          trnInput
+          id="presence-status"
+          class="col-span-full row-start-1 w-full pe-10 @3xs:pe-28"
+          autocomplete="off"
+          enterkeyhint="done"
+          data-autofocus
+          [formField]="statusForm.status"
+          [placeholder]="t('statusPlaceholder')"
+          [attr.aria-label]="t('statusMessage')"
+          [aria-describedby]="save.error() ? 'presence-status-error' : null"
+          (input)="onEdit()"
+          (keydown.enter)="onEnter($event)"
+          data-testid="presence-status"
+        />
         <span
-          class="text-xs text-muted-foreground tabular-nums"
+          class="col-span-full row-start-2 text-end text-xs text-muted-foreground tabular-nums @3xs:col-span-1 @3xs:col-start-2 @3xs:row-start-1 @3xs:last:me-2"
           data-testid="presence-status-count"
         >
           {{ t('statusCount', { count: status.length, max: maxLength }) }}
@@ -38,6 +41,7 @@
             presentation="ghost"
             shape="icon"
             size="xs"
+            class="col-start-3 row-start-1 ms-1 me-2"
             [attr.aria-label]="t('clearStatus')"
             (click)="clearStatus(statusInput)"
             data-testid="presence-status-clear"
