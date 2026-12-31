@@ -139,6 +139,34 @@
     <router-outlet #outlet (activate)="markRoutedPage(outlet)" />
   } @else if (state() === 'sign-in-needed' && nav.accountId(); as accountId) {
     <trn-server-admin-sign-in [accountId]="accountId" />
+  } @else if (state() !== 'checking' && hasSeparateAccess()) {
+    <!-- Two actions, so rows: without the directory there is no other place to end the access. -->
+    <div trnInsetGroup>
+      <button
+        trnBtn
+        trnInsetRow
+        variant="secondary"
+        shape="row"
+        data-testid="server-admin-back-to-settings"
+        (click)="openServerSettings()"
+      >
+        <trn-icon name="settings" size="xl" />
+        <span class="min-w-0 flex-1 text-start">{{ t('backToSettings') }}</span>
+        <trn-icon name="chevron-right" size="lg" class="rtl:-scale-x-100" />
+      </button>
+      <trn-inset-divider inset="icon" />
+      <button
+        trnBtn
+        trnInsetRow
+        variant="secondary"
+        shape="row"
+        data-testid="server-admin-end-access"
+        (click)="endAccess()"
+      >
+        <trn-icon name="log-out" size="xl" />
+        <span class="min-w-0 flex-1 text-start">{{ t('endAccess') }}</span>
+      </button>
+    </div>
   } @else if (state() !== 'checking') {
     <button
       trnBtn
