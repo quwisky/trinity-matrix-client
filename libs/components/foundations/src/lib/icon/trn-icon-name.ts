@@ -28,7 +28,6 @@ export const TRN_ICON_NAMES = [
   'chevron-left',
   'chevron-right',
   'chevron-up',
-  'circle-dot',
   'circle-minus',
   'clock',
   'cloud-off',

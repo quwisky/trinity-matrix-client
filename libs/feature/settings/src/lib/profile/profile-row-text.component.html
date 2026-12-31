@@ -1,0 +1,11 @@
+<span [id]="rowId() + '-label'">{{ label() }}</span>
+<span class="flex items-center gap-2 font-normal text-muted-foreground">
+  @if (dotClass(); as dot) {
+    <span
+      aria-hidden="true"
+      class="size-2.5 shrink-0 rounded-full"
+      [class]="dot"
+    ></span>
+  }
+  <span [id]="rowId() + '-value'">{{ value() }}</span>
+</span>

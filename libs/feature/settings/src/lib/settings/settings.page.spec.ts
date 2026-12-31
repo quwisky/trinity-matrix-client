@@ -50,7 +50,6 @@ class StubPartsSectionComponent {}
 
 const SECTIONS = [
   'profile',
-  'presence',
   'appearance',
   'devices',
   'account',

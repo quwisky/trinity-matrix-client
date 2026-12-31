@@ -18,6 +18,7 @@
         save.error() ? 'display-name-hint name-error' : 'display-name-hint'
       "
       (input)="save.clearError()"
+      (keydown.enter)="onEnter($event)"
       data-testid="display-name-input"
     />
     <p id="display-name-hint" class="m-0 pt-2 text-13 text-muted-foreground">

@@ -1,4 +1,8 @@
-import { EnvironmentInjector, createEnvironmentInjector } from '@angular/core';
+import {
+  EnvironmentInjector,
+  createEnvironmentInjector,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   IdentityService,
@@ -22,9 +26,11 @@ function setup(
 ) {
   const supportsTimeZone = vi.fn(() => options.isSupported ?? of(true));
   const lookupOwnTimeZone = vi.fn(() => options.shared ?? sharing(null));
+  const activeUserId = signal<string | null>('@alice:hs');
   TestBed.configureTestingModule({
     providers: [
       MockProvider(IdentityService, {
+        activeUserId: activeUserId.asReadonly(),
         supportsTimeZone,
         lookupOwnTimeZone,
         canChangeTimeZone: () => options.canChange ?? of(true),
@@ -38,6 +44,7 @@ function setup(
   return {
     state: page.get(OwnTimeZoneState),
     closePage: () => page.destroy(),
+    activeUserId,
     supportsTimeZone,
     lookupOwnTimeZone,
   };
@@ -136,6 +143,35 @@ describe('OwnTimeZoneState', () => {
       hasUnreadableValue: false,
       canChange: false,
     });
+  });
+
+  it('hides the zone of an account that is no longer active', () => {
+    const { state, activeUserId, lookupOwnTimeZone } = setup({
+      shared: sharing('Asia/Tokyo'),
+    });
+
+    activeUserId.set('@bob:hs');
+    expect(state.view()).toEqual({ kind: 'hidden' });
+    expect(state.differingDeviceZone()).toBeNull();
+
+    lookupOwnTimeZone.mockReturnValue(sharing('Asia/Kolkata'));
+    state.load();
+    expect(state.view()).toMatchObject({ timeZone: 'Asia/Kolkata' });
+  });
+
+  it('gives up a read for one account when it loads another', () => {
+    const forAlice = new Subject<OwnTimeZone>();
+    const { state, activeUserId, lookupOwnTimeZone } = setup({
+      shared: forAlice,
+    });
+
+    activeUserId.set('@bob:hs');
+    lookupOwnTimeZone.mockReturnValue(sharing(null));
+    state.load();
+
+    expect(forAlice.observed).toBe(false);
+    expect(state.view()).toMatchObject({ kind: 'loaded', timeZone: null });
+    expect(state.loading()).toBe(false);
   });
 
   it('ends a pending read when the page closes', () => {

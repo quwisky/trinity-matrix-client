@@ -337,4 +337,29 @@ describe('TimeZoneSheetComponent', () => {
       OTHER_ZONE.replaceAll('_', ' '),
     );
   });
+
+  it.each([
+    [
+      'the current choice',
+      true,
+      () => screen.getByRole('radio', { checked: true }),
+    ],
+    ['the title', false, () => screen.getByRole('heading')],
+  ])(
+    'moves focus from Try again to %s once loaded',
+    async (_target, canChange, target) => {
+      const { find, click, identity } = await renderSheet({
+        shared: throwError(() => new Error('offline')),
+        canChange,
+      });
+      find('time-zone-retry')?.focus();
+      vi.mocked(identity.lookupOwnTimeZone).mockReturnValue(
+        sharing(DEVICE_ZONE),
+      );
+
+      click('time-zone-retry');
+
+      expect(target()).toHaveFocus();
+    },
+  );
 });

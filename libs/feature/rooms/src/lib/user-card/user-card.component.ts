@@ -1,18 +1,14 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   inject,
   input,
-  signal,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import {
-  takeUntilDestroyed,
-  toObservable,
-  toSignal,
-} from '@angular/core/rxjs-interop';
-import { catchError, of, switchMap, timer } from 'rxjs';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, of, switchMap } from 'rxjs';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnDialogRef,
@@ -29,6 +25,7 @@ import {
 import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { initialOf } from '@trinity/util/matrix';
+import { minuteClock } from '@trinity/util/ui';
 
 /** What the viewer chose on the card; the host that opened it carries the action out. */
 export type UserCardResult = 'message' | 'mention' | 'profile' | null;
@@ -59,7 +56,7 @@ export class UserCardComponent {
   private readonly presence = inject(IdentityPresenceService);
   private readonly members = inject(RoomMembersService);
   private readonly format = inject(DateTimeFormatService);
-  private readonly now = signal(Date.now());
+  private readonly now = minuteClock(inject(DestroyRef));
 
   readonly userId = input.required<string>();
   /** The room the card was opened in: the role and room display name come from it. */
@@ -127,16 +124,7 @@ export class UserCardComponent {
     this.presence.presenceFor(this.userId())(),
   );
 
-  constructor() {
-    const untilNextMinute = MINUTE_MS - (Date.now() % MINUTE_MS);
-    timer(untilNextMinute, MINUTE_MS)
-      .pipe(takeUntilDestroyed())
-      .subscribe(() => this.now.set(Date.now()));
-  }
-
   finish(result: UserCardResult): void {
     this.dialogRef.close(result);
   }
 }
-
-const MINUTE_MS = 60_000;

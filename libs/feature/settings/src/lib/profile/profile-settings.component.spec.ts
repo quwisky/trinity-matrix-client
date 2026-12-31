@@ -1,199 +1,504 @@
-import { signal } from '@angular/core';
+import { computed, signal, type Injector, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
-import { HostSystemUiService } from '@trinity/runtime/host';
-import { render } from '@trinity/testing';
-import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { MockComponent, MockProvider } from 'ng-mocks';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AvatarComponent } from '@trinity/components/generic-content';
 import {
+  TrnSurfaceService,
+  TrnToastService,
+} from '@trinity/components/overlay';
+import {
+  IdentityPresenceService,
   IdentityService,
   type IdentityProfile,
+  type OwnTimeZone,
 } from '@trinity/data-access/identity';
-import { AvatarComponent } from '@trinity/components/generic-content';
+import { HostSystemUiService } from '@trinity/runtime/host';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { fireEvent, render, screen } from '@trinity/testing';
+import { type PresenceState } from '@trinity/util/matrix';
+import { MockComponent, MockProvider } from 'ng-mocks';
+import { type Observable, Subject, of, throwError } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AvailabilitySheetComponent } from './availability-sheet/availability-sheet.component';
+import { NameSheetComponent } from './name-sheet/name-sheet.component';
+import { OwnPresenceEditor } from './own-presence-editor';
 import { ProfileSettingsComponent } from './profile-settings.component';
-import { provideTrnIcons } from '@trinity/components/foundations';
+import { StatusSheetComponent } from './status-sheet/status-sheet.component';
+import { OwnTimeZoneState } from './time-zone/own-time-zone-state';
+import { TimeZoneSheetComponent } from './time-zone/time-zone-sheet.component';
+
+const ALICE: IdentityProfile = {
+  userId: '@alice:hs',
+  displayName: 'Alice',
+  avatarMxc: 'mxc://hs/alice',
+};
+const NAMELESS: IdentityProfile = {
+  userId: '@alice:hs',
+  displayName: '',
+  avatarMxc: null,
+};
+const BOB: IdentityProfile = {
+  userId: '@bob:hs',
+  displayName: 'Bob',
+  avatarMxc: null,
+};
+const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** Always keeps another clock than the test runner. */
+const OTHER_ZONE =
+  DEVICE_ZONE === 'Pacific/Auckland' ? 'Asia/Tokyo' : 'Pacific/Auckland';
+const sharing = (timeZone: string | null): Observable<OwnTimeZone> =>
+  of({ timeZone, hasUnreadableValue: false });
+const PICTURE = new File([new Uint8Array([1])], 'me.png', {
+  type: 'image/png',
+});
+
+async function setup(
+  options: {
+    profile?: IdentityProfile;
+    load?: () => Observable<IdentityProfile>;
+    status?: string;
+    supportsTimeZone?: boolean;
+    timeZone?: Observable<OwnTimeZone>;
+    presenceFailed?: boolean;
+  } = {},
+) {
+  const first = options.profile ?? ALICE;
+  const activeUserId = signal<string | null>(first.userId);
+  const profiles = signal([first, BOB]);
+  const load = vi.fn(options.load ?? (() => of(first)));
+  const lookupOwnTimeZone = vi.fn(() => options.timeZone ?? sharing(null));
+  const myPresence = signal<PresenceState>('online');
+  const presenceWrite = new Subject<void>();
+  const pictureWrite = new Subject<void>();
+  const setAvatar = vi.fn((_file: File) => pictureWrite.asObservable());
+  const removeAvatar = vi.fn(() => pictureWrite.asObservable());
+  const close = vi.fn();
+  const open = vi.fn(
+    (
+      _sheet: Type<unknown>,
+      _options?: { injector?: Injector; inputs?: Record<string, unknown> },
+    ) => ({ close }),
+  );
+  const openActions = vi.fn(
+    (
+      _data: {
+        header: string;
+        buttons: { testId?: string; handler?: () => void }[];
+      },
+      _options: { anchor: HTMLElement },
+    ) => ({ close }),
+  );
+  const showToast = vi.fn();
+  const { fixture, container } = await render(ProfileSettingsComponent, {
+    imports: [MockComponent(AvatarComponent)],
+    providers: [
+      provideI18nTesting(['common', 'settings']),
+      MockProvider(TrnSurfaceService, {
+        open: open as unknown as TrnSurfaceService['open'],
+        openActions: openActions as unknown as TrnSurfaceService['openActions'],
+      }),
+      MockProvider(TrnToastService, { show: showToast }),
+      MockProvider(IdentityService, {
+        activeUserId: activeUserId.asReadonly(),
+        profile: computed(
+          () =>
+            profiles().find(({ userId }) => userId === activeUserId()) ?? null,
+        ),
+        load,
+        setAvatar,
+        removeAvatar,
+        supportsTimeZone: () => of(options.supportsTimeZone ?? true),
+        lookupOwnTimeZone,
+        canChangeTimeZone: () => of(true),
+      }),
+      MockProvider(IdentityPresenceService, {
+        myPresence: myPresence.asReadonly(),
+        myStatusMessage: signal(options.status ?? '').asReadonly(),
+        presenceFailed: signal(options.presenceFailed ?? false).asReadonly(),
+        setOwnPresence: () => presenceWrite,
+      }),
+    ],
+  });
+  const input = screen.getByTestId<HTMLInputElement>('avatar-input');
+  const openChooser = vi
+    .spyOn(input, 'click')
+    .mockImplementation(() => undefined);
+  const detectChanges = () => fixture.detectChanges();
+  const click = (testId: string) => {
+    fireEvent.click(screen.getByTestId(testId));
+    detectChanges();
+  };
+  return {
+    fixture,
+    container,
+    input,
+    openChooser,
+    detectChanges,
+    click,
+    activeUserId,
+    profiles,
+    load,
+    lookupOwnTimeZone,
+    presenceWrite,
+    pictureWrite,
+    setAvatar,
+    removeAvatar,
+    close,
+    open,
+    openActions,
+    showToast,
+    pickFile(file: File): void {
+      Object.defineProperty(input, 'files', {
+        value: [file],
+        configurable: true,
+      });
+      fireEvent.change(input);
+      detectChanges();
+    },
+    chooseAction(testId: string): void {
+      click('profile-picture');
+      const { buttons } = openActions.mock.lastCall![0];
+      buttons.find((button) => button.testId === testId)?.handler?.();
+      detectChanges();
+    },
+  };
+}
+
+const row = (testId: string) => screen.getByTestId(testId);
 
 describe('ProfileSettingsComponent', () => {
-  let profile: ReturnType<typeof signal<IdentityProfile | null>>;
+  afterEach(() => vi.unstubAllGlobals());
 
-  const PROFILE: IdentityProfile = {
-    userId: '@me:hs',
-    displayName: 'Alice',
-    avatarMxc: null,
-  };
+  it('shows the saved values in its rows', async () => {
+    await setup({ status: 'Back on Monday', timeZone: sharing(DEVICE_ZONE) });
 
-  beforeEach(() => {
-    profile = signal<IdentityProfile | null>(PROFILE);
-  });
-
-  async function renderPage() {
-    const result = await render(ProfileSettingsComponent, {
-      imports: [MockComponent(AvatarComponent)],
-      providers: [
-        provideI18nTesting(['common', 'settings']),
-        // Icons are registered once at the app root now (provideTrnIcons in main.ts),
-        // not by each component, so a spec that asserts a real <svg> has to mirror that
-        // root registration the way the running app provides it.
-        provideTrnIcons(),
-        MockProvider(IdentityService, {
-          profile,
-          // load() reflects the current signal so a test can preset an empty profile.
-          load: () => of(profile()!),
-          supportsTimeZone: () => of(false),
-        }),
-      ],
-    });
-    const profileSvc = TestBed.inject(IdentityService);
-    // The save actions return cold Observables the page feeds to runWithBusy.
-    vi.mocked(profileSvc.setDisplayName).mockReturnValue(of(undefined));
-    vi.mocked(profileSvc.setAvatar).mockReturnValue(of(undefined));
-    return { ...result, profileSvc };
-  }
-
-  it('renders the profile and seeds the editable name', async () => {
-    const { fixture, container } = await renderPage();
-
-    expect(container.textContent).toContain('Alice');
-    expect(container.textContent).toContain('@me:hs');
-    expect(fixture.componentInstance.nameDraft()).toBe('Alice'); // seeded by load()
-  });
-
-  it('updates the draft name from a native input event', async () => {
-    const { fixture } = await renderPage();
-    const cmp = fixture.componentInstance;
-
-    cmp.onNameInput({ target: { value: 'Carol' } } as unknown as Event);
-
-    expect(cmp.nameDraft()).toBe('Carol');
-  });
-
-  it('saves an edited display name', async () => {
-    const { fixture, profileSvc } = await renderPage();
-    const cmp = fixture.componentInstance;
-
-    cmp.nameDraft.set('Bob');
-    cmp.saveName();
-
-    expect(profileSvc.setDisplayName).toHaveBeenCalledWith('Bob');
-  });
-
-  it('uploads a picked avatar file', async () => {
-    const { fixture, profileSvc } = await renderPage();
-    const cmp = fixture.componentInstance;
-
-    const file = new File([new Uint8Array([1])], 'me.png', {
-      type: 'image/png',
-    });
-    const input = document.createElement('input');
-    Object.defineProperty(input, 'files', {
-      value: [file],
-      configurable: true,
-    });
-
-    cmp.onAvatarPicked({ target: input } as unknown as Event);
-
-    expect(profileSvc.setAvatar).toHaveBeenCalledWith(file);
-    expect(input.value).toBe(''); // reset for re-picking
-  });
-
-  it('renders the avatar change control as a labelled icon button', async () => {
-    const { container } = await renderPage();
-
-    const change = container.querySelector<HTMLButtonElement>(
-      '[data-testid=change-avatar]',
+    expect(row('profile-picture')).toHaveAccessibleName('Picture Added');
+    expect(row('profile-name')).toHaveAccessibleName('Display name Alice');
+    expect(row('profile-time-zone')).toHaveAccessibleName(
+      `Time zone ${DEVICE_ZONE.replaceAll('_', ' ')}`,
     );
-    expect(change).not.toBeNull();
-    expect(change?.tagName).toBe('BUTTON');
-    // Icon-only: an accessible label stands in for the removed "Change" text.
-    expect(change?.getAttribute('aria-label')).toBe('Change profile picture');
-    expect(change?.textContent?.trim()).toBe('');
-    // The camera icon renders as an SVG.
-    expect(change?.querySelector('svg')).not.toBeNull();
-    // It sits as a corner badge inside the avatar wrapper, beside the avatar.
-    expect(change?.parentElement?.querySelector('trn-avatar')).not.toBeNull();
-  });
-
-  it('reflects the uploading state on the change control', async () => {
-    const { fixture, container } = await renderPage();
-    const change = () =>
-      container.querySelector<HTMLButtonElement>('[data-testid=change-avatar]');
-
-    expect(change()?.disabled).toBe(false);
-
-    fixture.componentInstance.savingAvatar.set(true);
-    fixture.detectChanges();
-
-    // Disabled, relabelled, and the icon spins while the upload is in flight.
-    expect(change()?.disabled).toBe(true);
-    expect(change()?.getAttribute('aria-label')).toBe(
-      'Uploading profile picture',
+    expect(row('profile-user-id')).toHaveAccessibleName(
+      'User ID @alice:hs Copy',
     );
-    expect(change()?.querySelector('.animate-spin')).not.toBeNull();
-  });
-
-  it('opens the file picker when the change control is clicked', async () => {
-    const { container } = await renderPage();
-
-    const fileInput = container.querySelector<HTMLInputElement>(
-      '[data-testid=avatar-input]',
+    expect(row('profile-availability')).toHaveAccessibleName(
+      'Availability Online',
     );
-    const clickSpy = vi
-      .spyOn(fileInput!, 'click')
-      .mockImplementation(() => undefined);
-
-    container
-      .querySelector<HTMLButtonElement>('[data-testid=change-avatar]')
-      ?.click();
-
-    expect(clickSpy).toHaveBeenCalled();
+    expect(row('profile-status-message')).toHaveAccessibleName(
+      'Status message Back on Monday',
+    );
   });
 
-  it('counts the profile picture chooser as Trinity’s own system UI while it is open', async () => {
-    const { container } = await renderPage();
+  it('says "Not set", "None" and "Not shared" when there is nothing', async () => {
+    await setup({ profile: NAMELESS });
+
+    expect(row('profile-picture')).toHaveTextContent('None');
+    expect(row('profile-name')).toHaveTextContent('Not set');
+    expect(row('profile-time-zone')).toHaveTextContent('Not shared');
+    expect(row('profile-status-message')).toHaveTextContent('Not set');
+  });
+
+  it('shows the saved values on the card', async () => {
+    await setup({ status: 'Back on Monday', timeZone: sharing('Asia/Tokyo') });
+
+    expect(screen.getByTestId('profile-display-name')).toHaveTextContent(
+      'Alice',
+    );
+    expect(screen.getByTestId('profile-local-time')).toHaveTextContent('GMT+9');
+    expect(screen.getByTestId('profile-status')).toHaveTextContent(
+      'Back on Monday',
+    );
+  });
+
+  it.each([
+    ['profile-name', NameSheetComponent],
+    ['profile-time-zone', TimeZoneSheetComponent],
+    ['profile-availability', AvailabilitySheetComponent],
+    ['profile-status-message', StatusSheetComponent],
+  ])('opens the right sheet from %s', async (testId, sheet) => {
+    const { click, open } = await setup();
+
+    click(testId);
+
+    expect(open).toHaveBeenCalledExactlyOnceWith(sheet, expect.anything());
+    const injector = open.mock.lastCall![1]!.injector!;
+    expect(injector.get(OwnPresenceEditor)).toBeInstanceOf(OwnPresenceEditor);
+    expect(injector.get(OwnTimeZoneState)).toBeInstanceOf(OwnTimeZoneState);
+  });
+
+  it('gives the name sheet the saved name', async () => {
+    const { click, open } = await setup();
+
+    click('profile-name');
+
+    expect(open.mock.lastCall![1]!.inputs).toEqual({ name: 'Alice' });
+  });
+
+  it('offers to choose or remove a picture', async () => {
+    const { click, openActions, openChooser, chooseAction } = await setup();
+
+    click('profile-picture');
+    expect(openChooser).not.toHaveBeenCalled();
+    expect(openActions).toHaveBeenCalledExactlyOnceWith(
+      {
+        header: 'Profile picture',
+        buttons: [
+          expect.objectContaining({
+            text: 'Choose a new picture',
+            testId: 'picture-choose',
+          }),
+          expect.objectContaining({
+            text: 'Remove picture',
+            variant: 'danger',
+            testId: 'picture-remove',
+          }),
+          { text: 'Cancel', role: 'cancel' },
+        ],
+      },
+      { anchor: row('profile-picture') },
+    );
+
+    chooseAction('picture-choose');
+    expect(openChooser).toHaveBeenCalledOnce();
+  });
+
+  it('opens the file chooser directly without a picture', async () => {
+    const { click, openActions, openChooser } = await setup({
+      profile: NAMELESS,
+    });
+
+    click('profile-picture');
+
+    expect(openChooser).toHaveBeenCalledOnce();
+    expect(openActions).not.toHaveBeenCalled();
+  });
+
+  it('uploads a picked picture', async () => {
+    const { pickFile, setAvatar, input } = await setup();
+    const clearValue = vi.spyOn(input, 'value', 'set');
+
+    pickFile(PICTURE);
+
+    expect(setAvatar).toHaveBeenCalledExactlyOnceWith(PICTURE);
+    expect(clearValue).toHaveBeenCalledWith(''); // the same file can be picked again
+  });
+
+  it.each([
+    [
+      'is not an image',
+      new File(['x'], 'notes.txt', { type: 'text/plain' }),
+      'Please choose an image file.',
+    ],
+    [
+      'is over 8 MB',
+      new File([new Uint8Array(8 * 1024 * 1024 + 1)], 'big.png', {
+        type: 'image/png',
+      }),
+      'That image is too large (max 8 MB).',
+    ],
+  ])('rejects a file that %s with a toast', async (_what, file, message) => {
+    const { pickFile, setAvatar, showToast } = await setup();
+
+    pickFile(file);
+
+    expect(setAvatar).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(message, {
+      variant: 'danger',
+    });
+  });
+
+  it('removes the picture', async () => {
+    const { chooseAction, removeAvatar } = await setup();
+
+    chooseAction('picture-remove');
+
+    expect(removeAvatar).toHaveBeenCalledOnce();
+    expect(row('profile-picture')).toHaveTextContent('Removing…');
+  });
+
+  it('reports a failed upload or removal as a toast', async () => {
+    const { pickFile, chooseAction, pictureWrite, showToast, detectChanges } =
+      await setup();
+    pickFile(PICTURE);
+    pictureWrite.error(new Error('The server said no'));
+    detectChanges();
+    expect(showToast).toHaveBeenCalledExactlyOnceWith('The server said no', {
+      variant: 'danger',
+    });
+    expect(row('profile-picture')).toHaveTextContent('Added');
+
+    chooseAction('picture-remove');
+    expect(showToast).toHaveBeenCalledTimes(2);
+  });
+
+  it('says nothing about a picture of an account that is no longer active', async () => {
+    const { pickFile, pictureWrite, activeUserId, detectChanges, showToast } =
+      await setup();
+    pickFile(PICTURE);
+
+    activeUserId.set(BOB.userId);
+    detectChanges();
+    expect(row('profile-picture')).toHaveTextContent('None');
+    expect(row('profile-picture')).not.toHaveAttribute('aria-disabled');
+
+    pictureWrite.error(new Error('The server said no'));
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('keeps the picture row focusable but inert while it uploads', async () => {
+    const { pickFile, click, openActions, pictureWrite, detectChanges } =
+      await setup();
+    row('profile-picture').focus();
+
+    pickFile(PICTURE);
+    expect(row('profile-picture')).toHaveAccessibleName('Picture Uploading…');
+    expect(row('profile-picture')).toHaveAttribute('aria-disabled', 'true');
+    expect(row('profile-picture')).toHaveFocus();
+    click('profile-picture');
+    expect(openActions).not.toHaveBeenCalled();
+
+    pictureWrite.next();
+    pictureWrite.complete();
+    detectChanges();
+    expect(row('profile-picture')).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('counts the picture chooser as Trinity’s own system UI while it is open', async () => {
+    const { input, openChooser } = await setup();
     const ui = TestBed.inject(HostSystemUiService);
-    const input = container.querySelector<HTMLInputElement>(
-      '[data-testid=avatar-input]',
-    ) as HTMLInputElement;
+    openChooser.mockRestore();
+
     input.click();
     expect(ui.active()).toBe(true);
     input.dispatchEvent(new Event('cancel'));
     expect(ui.active()).toBe(false);
   });
 
-  it('rejects a non-image avatar file with an error', async () => {
-    const { fixture, profileSvc } = await renderPage();
-    const cmp = fixture.componentInstance;
+  it('copies the user ID', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const { click, showToast } = await setup();
 
-    const file = new File(['x'], 'notes.txt', { type: 'text/plain' });
-    const input = document.createElement('input');
-    Object.defineProperty(input, 'files', {
-      value: [file],
-      configurable: true,
+    click('profile-user-id');
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('@alice:hs');
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        'User ID copied.',
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('leaves Time zone out on a server without profile fields', async () => {
+    await setup({ supportsTimeZone: false });
+
+    expect(screen.queryByTestId('profile-time-zone')).toBeNull();
+    expect(row('profile-user-id')).toBeInTheDocument();
+  });
+
+  it('names the device’s zone when it differs', async () => {
+    await setup({ timeZone: sharing(OTHER_ZONE) });
+
+    expect(row('profile-time-zone')).toHaveAccessibleDescription(
+      `This device is set to ${DEVICE_ZONE.replaceAll('_', ' ')}.`,
+    );
+  });
+
+  it.each([
+    ["Couldn't load", throwError(() => new Error('offline'))],
+    ["Can't be read", of({ timeZone: null, hasUnreadableValue: true })],
+  ])('says "%s" about a time zone it cannot show', async (text, timeZone) => {
+    await setup({ timeZone });
+
+    expect(row('profile-time-zone')).toHaveAccessibleName(`Time zone ${text}`);
+  });
+
+  it('shows the chosen availability at once in the row, and only the published one on the card', async () => {
+    const { fixture, detectChanges } = await setup();
+    const avatar = () =>
+      fixture.debugElement.query(
+        (node) => node.componentInstance instanceof AvatarComponent,
+      ).componentInstance as AvatarComponent;
+
+    fixture.debugElement.injector.get(OwnPresenceEditor).choose('unavailable');
+    detectChanges();
+
+    expect(row('profile-availability')).toHaveTextContent('Away');
+    expect(avatar().presence()).toBe('online');
+  });
+
+  it('warns when presence has failed', async () => {
+    await setup({ presenceFailed: true });
+
+    expect(screen.getByTestId('presence-not-working')).toHaveTextContent(
+      "Presence isn't working right now",
+    );
+  });
+
+  it('always shows the note about homeservers', async () => {
+    const { container } = await setup();
+
+    expect(screen.queryByTestId('presence-not-working')).toBeNull();
+    expect(container).toHaveTextContent(
+      'Some homeservers disable or rate-limit presence',
+    );
+  });
+
+  it('says on the page when the profile cannot be loaded', async () => {
+    const { container } = await setup({
+      load: () => throwError(() => new Error('The server said no')),
     });
 
-    cmp.onAvatarPicked({ target: input } as unknown as Event);
-
-    expect(profileSvc.setAvatar).not.toHaveBeenCalled();
-    expect(cmp.error()).toContain('image');
+    expect(container).toHaveTextContent('The server said no');
   });
 
-  it('renders the user id when no display name is set', async () => {
-    profile.set({ userId: '@me:hs', displayName: '', avatarMxc: null });
-    const { fixture, container } = await renderPage();
+  it('shows the Presence group once the rows above it are there, or have failed', async () => {
+    const profile = new Subject<IdentityProfile>();
+    const zone = new Subject<OwnTimeZone>();
+    const { activeUserId, profiles, detectChanges } = await setup({
+      load: () => profile,
+      timeZone: zone,
+    });
+    profiles.set([]);
+    activeUserId.set(BOB.userId);
+    detectChanges();
+    expect(screen.queryByTestId('profile-availability')).toBeNull();
 
-    expect(container.textContent).toContain('@me:hs');
-    // The editable field is empty (not prefilled with the user id).
-    expect(fixture.componentInstance.nameDraft()).toBe('');
+    profile.error(new Error('The server said no'));
+    detectChanges();
+    expect(screen.queryByTestId('profile-availability')).toBeNull();
+
+    zone.error(new Error('The server said no'));
+    detectChanges();
+    expect(row('profile-availability')).toBeInTheDocument();
   });
 
-  it('tears the time zone setting down when the active account changes', async () => {
-    const { fixture, container } = await renderPage();
-    expect(container.querySelector('trn-profile-time-zone')).not.toBeNull();
+  it('closes the open sheet and loads the page again when the active account changes', async () => {
+    const { click, close, activeUserId, load, detectChanges, ...page } =
+      await setup({ timeZone: sharing('Asia/Tokyo') });
+    click('profile-name');
+    expect(close).not.toHaveBeenCalled();
 
-    profile.set(null); // IdentityService.profile is null for any other account
-    fixture.detectChanges();
+    page.lookupOwnTimeZone.mockReturnValue(sharing(null));
+    activeUserId.set(BOB.userId);
+    detectChanges();
 
-    expect(container.querySelector('trn-profile-time-zone')).toBeNull();
+    expect(close).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(row('profile-name')).toHaveTextContent('Bob');
+    expect(row('profile-time-zone')).toHaveTextContent('Not shared');
+  });
+
+  it('closes an open picture list and empties the page without the new profile', async () => {
+    const { click, close, activeUserId, profiles, detectChanges } =
+      await setup();
+    click('profile-picture');
+
+    profiles.set([ALICE]);
+    activeUserId.set(BOB.userId);
+    detectChanges();
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('profile-card')).toBeNull();
+    expect(screen.queryByTestId('profile-name')).toBeNull();
   });
 });

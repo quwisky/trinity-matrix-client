@@ -109,28 +109,15 @@ const SETUPS: Record<string, () => Setup> = {
     providers: [
       MockProvider(IdentityService, {
         profile: signal<IdentityProfile | null>(null).asReadonly(),
+        activeUserId: signal('@me:hs').asReadonly(),
         load: () =>
           of({ userId: '@me:hs', displayName: 'Me', avatarMxc: null }),
+        supportsTimeZone: () => of(false),
       }),
-    ],
-  }),
-  presence: () => ({
-    providers: [
       MockProvider(IdentityPresenceService, {
         myPresence: signal('online' as const).asReadonly(),
         myStatusMessage: signal('').asReadonly(),
         presenceFailed: signal(false).asReadonly(),
-        loadOwnPresence: () => undefined,
-      }),
-      MockProvider(IdentityService, {
-        activeUserId: signal('@me:hs').asReadonly(),
-      }),
-      MockProvider(AccountIdentitiesService, {
-        identityOf: (userId: string) => ({
-          userId,
-          displayName: 'Me',
-          avatarMxc: null,
-        }),
       }),
     ],
   }),

@@ -1,10 +1,16 @@
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
+  effect,
   inject,
   linkedSignal,
   signal,
+  viewChild,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
@@ -56,6 +62,11 @@ type TimeZoneChoice = 'none' | 'device' | 'specific';
 export class TimeZoneSheetComponent {
   private readonly identity = inject(IdentityService);
   private readonly translate = settingsTranslator();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  private readonly retryButton =
+    viewChild<ElementRef<HTMLButtonElement>>('retryButton');
   private readonly deviceTimeZone =
     Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -154,6 +165,17 @@ export class TimeZoneSheetComponent {
     return !isIncomplete && isChanged;
   });
 
+  constructor() {
+    // Try again leaves the sheet once loading succeeds, and focus would go with it.
+    effect(() => {
+      const isLeaving = this.state.view().kind === 'loaded';
+      const retryButton = this.retryButton()?.nativeElement;
+      if (isLeaving && retryButton === this.document.activeElement) {
+        afterNextRender(() => this.focusContent(), { injector: this.injector });
+      }
+    });
+  }
+
   protected saveChoice(): void {
     const timeZone = this.draft();
     const request = timeZone
@@ -171,5 +193,14 @@ export class TimeZoneSheetComponent {
     return isKept
       ? this.translate()('settings.profile.timeZone.notApplied')
       : null;
+  }
+
+  /** The current choice, or the title when nothing can be chosen. */
+  private focusContent(): void {
+    const sheet = this.host.nativeElement;
+    const choice = sheet.querySelector<HTMLElement>('input:checked');
+    const title = sheet.querySelector('h2');
+    title?.setAttribute('tabindex', '-1');
+    (choice ?? title)?.focus();
   }
 }

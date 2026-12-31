@@ -39,6 +39,18 @@ async function setup() {
       fireEvent.input(input, { target: { value } });
       fixture.detectChanges();
     },
+    /** Presses the form's first submit button, as a browser does on Enter; jsdom does not. */
+    pressEnter(init: KeyboardEventInit = {}): void {
+      const isAllowed = fireEvent.keyDown(input, { key: 'Enter', ...init });
+      if (isAllowed) {
+        input.form
+          ?.querySelector<HTMLButtonElement>(
+            'button:not([type]), button[type=submit]',
+          )
+          ?.click();
+      }
+      fixture.detectChanges();
+    },
   };
 }
 
@@ -69,15 +81,18 @@ describe('NameSheetComponent', () => {
     expect(saveButton.disabled).toBe(false);
   });
 
-  it('saves on Enter', async () => {
-    const { input, saveButton, setDisplayName, request, close, type } =
-      await setup();
+  it('saves on Enter, but not on the Enter that accepts an input-method candidate', async () => {
+    const { setDisplayName, request, close, type, pressEnter } = await setup();
 
-    type('Alicia');
-    // What a browser does on Enter; jsdom has no implicit submission.
-    input.form?.requestSubmit(saveButton);
+    type('にほん');
+    pressEnter({ isComposing: true });
+    // WebKit ends the composition before this keydown, so only keyCode 229 marks it.
+    pressEnter({ keyCode: 229 });
+    expect(setDisplayName).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
 
-    expect(setDisplayName).toHaveBeenCalledExactlyOnceWith('Alicia');
+    pressEnter();
+    expect(setDisplayName).toHaveBeenCalledExactlyOnceWith('にほん');
     request.next();
     request.complete();
     expect(close).toHaveBeenCalledOnce();

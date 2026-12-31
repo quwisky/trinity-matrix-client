@@ -15,6 +15,7 @@ import {
   TrnDialogShellComponent,
 } from '@trinity/components/overlay';
 import { IdentityService } from '@trinity/data-access/identity';
+import { isImeKeydown } from '@trinity/util/ui';
 import { SheetSave } from '../sheet-save';
 
 /** Settings › Profile › Display name. */
@@ -48,6 +49,13 @@ export class NameSheetComponent {
 
   /** The saved name. */
   readonly name = input.required<string>();
+
+  /** Keeps the Enter that accepts an input-method candidate from submitting the form. */
+  protected onEnter(event: Event): void {
+    if (isImeKeydown(event)) {
+      event.preventDefault();
+    }
+  }
 
   protected submitName(): void {
     this.save.run(this.identity.setDisplayName(this.model().name));
