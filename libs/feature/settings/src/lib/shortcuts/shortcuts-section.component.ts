@@ -78,7 +78,10 @@ export class ShortcutsSectionComponent {
   /** The shortcut currently in capture (edit) mode, or null. */
   readonly capturingId = signal<string | null>(null);
 
-  /** Lock Trinity is named after the running app ("Lock Trinity Next" in the prerelease). */
+  /**
+   * Lock Trinity Chat is named after the running app ("Lock Trinity Chat Next" in the
+   * prerelease).
+   */
   readonly rows = computed<ShortcutRow[]>(() => {
     const lockOn = this.appLock.enabled();
     const text = this.translate();

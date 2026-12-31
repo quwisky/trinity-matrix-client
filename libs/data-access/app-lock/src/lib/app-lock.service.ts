@@ -117,7 +117,10 @@ export class AppLockService {
       })),
   });
 
-  /** "Trinity", or "Trinity Next" in the desktop prerelease; the window title uses it too. */
+  /**
+   * "Trinity Chat", or "Trinity Chat Next" in the desktop prerelease; the window title uses it
+   * too.
+   */
   readonly appName = injectHostAppName();
   readonly status = this._status.asReadonly();
   readonly locked = computed(() => this._status() === 'locked');
@@ -151,8 +154,8 @@ export class AppLockService {
   );
   /**
    * Locked with no system prompt and no usable PIN, so only recovery is left; it never
-   * unlocks. With `pinState` `unreadable` the lock screen says "Trinity can't read your PIN
-   * right now" and offers Retry (`retry`) and the full reset; otherwise only the full reset
+   * unlocks. With `pinState` `unreadable` the lock screen says "Trinity Chat can't read your
+   * PIN right now" and offers Retry (`retry`) and the full reset; otherwise only the full reset
    * ("Erase all data on this device").
    */
   readonly recoveryOnly = computed(

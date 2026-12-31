@@ -32,7 +32,7 @@ export class TitleBarState {
     this.lockedState() ? null : (this.context()?.title ?? null),
   );
 
-  /** "Trinity", or "Trinity Next" in the desktop prerelease. */
+  /** "Trinity Chat", or "Trinity Chat Next" in the desktop prerelease. */
   readonly appName = injectHostAppName();
   /**
    * Only the app name while App lock is locked: the taskbar, the macOS Window menu and

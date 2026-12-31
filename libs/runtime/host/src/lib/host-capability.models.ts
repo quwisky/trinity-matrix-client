@@ -67,7 +67,7 @@ export interface HostAuthenticationHandoffOperation {
   privateCallbackSupported(): boolean;
   /**
    * The name of a Matrix device this host signs in or registers, also sent as the OIDC
-   * client name. Optional: a host without one of its own is "Trinity".
+   * client name. Optional: a host without one of its own is "Trinity Chat".
    */
   deviceDisplayName?(): string;
   /**
@@ -264,7 +264,7 @@ export type HostLockRequest = 'menu' | 'system-locked' | 'suspended';
 export interface HostLockState {
   readonly enabled: boolean;
   readonly locked: boolean;
-  /** The bound "Lock Trinity" shortcut as an Electron accelerator, or null when unassigned. */
+  /** The bound "Lock Trinity Chat" shortcut as an Electron accelerator, or null when unassigned. */
   readonly accelerator: string | null;
 }
 

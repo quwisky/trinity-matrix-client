@@ -82,7 +82,7 @@ export interface NotificationPolicyInput {
   readonly takenByPush: boolean;
   /** App lock's Notification text; Show when absent. */
   readonly textMode?: NotificationTextMode;
-  /** The running app's name, the title of a generic notification; "Trinity" when absent. */
+  /** The running app's name, the title of a generic notification; "Trinity Chat" when absent. */
   readonly appName?: string;
   readonly translate: CommonTranslate;
 }
