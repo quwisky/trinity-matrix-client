@@ -28,6 +28,9 @@
             count: store.candidates.items().length,
           })
         }}
+      } @else if (view() === 'no-handover') {
+        <!-- A screen reader may miss the note, which arrives together with its text. -->
+        {{ t('admins.' + store.handover()?.kind + '.title') }}
       }
     </p>
     @switch (view()) {

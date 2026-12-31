@@ -33,7 +33,7 @@ import { roomLabel } from './room-text';
 /**
  * The admins of the room last opened, and who can be made one. One request reads both; the lists
  * show them in parts. Provided by ServerAdminPage, so it outlives the page of a person. The room's
- * own page ends it.
+ * own page ends it, and so does a deactivation.
  */
 @Injectable()
 export class RoomAdminsStore {
@@ -132,13 +132,18 @@ export class RoomAdminsStore {
     if (this.isOpen(address)) this.reload();
   }
 
-  /** Take over a newer reading, unless another room is open by now. `made`: who became an admin. */
-  accept(address: RoomAddress, admins: RoomAdmins, made: string | null): void {
+  /** Take over a newer reading, unless another room is open by now. */
+  accept(address: RoomAddress, admins: RoomAdmins): void {
     if (!this.isOpen(address)) return;
     this.isOutdated = false;
     this.reading.set(admins);
-    this.made.set(made);
+    this.made.set(null);
     this.admins.reload({ keepItems: true });
+  }
+
+  /** Keeps who became an admin for `takeMade`, unless another room is open by now. */
+  announce(address: RoomAddress, name: string): void {
+    if (this.isOpen(address)) this.made.set(name);
   }
 
   /** Drops a search that did its work, unless the text or the room is another one by now. */

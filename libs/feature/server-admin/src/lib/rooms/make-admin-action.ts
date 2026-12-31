@@ -63,7 +63,7 @@ export class MakeAdminAction {
           .pipe(
             tap({
               next: ({ outcome, admins }) => {
-                this.store.accept(address, admins, null);
+                this.store.accept(address, admins);
                 if (outcome === 'made') this.store.clearSearch(address, search);
               },
               // Not in `reload`, which a page that was left skips.
@@ -74,9 +74,9 @@ export class MakeAdminAction {
           ),
       notDone: ({ outcome }) =>
         outcome === 'made' ? null : text(NOT_DONE[outcome]),
-      done: ({ admins }) => {
+      done: () => {
         // Named only here: after the page was left, it would be announced on some later visit.
-        this.store.accept(address, admins, name);
+        this.store.announce(address, name);
         this.nav.up();
       },
       fallback: text('serverAdmin.room.choose.failed'),

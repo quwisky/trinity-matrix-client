@@ -251,8 +251,8 @@ describe('RoomAdminsPage', () => {
       page.store.accept(
         { accountId: ME, roomId: PROJECT },
         reading({ admins: [ANNA, TOM], candidates: [] }),
-        'Anna',
       );
+      page.store.announce({ accountId: ME, roomId: PROJECT }, 'Anna');
       await page.settle();
       vi.useFakeTimers();
       return page;
@@ -431,7 +431,6 @@ describe('RoomAdminsStore', () => {
     store.accept(
       { accountId: ME, roomId: PROJECT },
       reading({ admins: [ANNA, TOM], candidates: [] }),
-      null,
     );
     await settle();
 
@@ -455,8 +454,8 @@ describe('RoomAdminsStore', () => {
     store.accept(
       { accountId: ME, roomId: PROJECT },
       reading({ admins: [ANNA] }),
-      'Anna',
     );
+    store.announce({ accountId: ME, roomId: PROJECT }, 'Anna');
     await settle();
 
     expect(store.roomName()).toBe('Lounge');

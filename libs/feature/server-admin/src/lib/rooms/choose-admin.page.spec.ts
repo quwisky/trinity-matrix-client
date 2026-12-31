@@ -232,9 +232,35 @@ describe('ChooseAdminPage', () => {
     expect(screen.getByTestId('server-admin-handover-note')).toBeVisible();
     expect(field()).toBeNull();
     expect(rows()).toHaveLength(0);
-    expect(status()).toBe('');
     expect(screen.queryByText(/^Members of/)).toBeNull();
   });
+
+  it.each<[string, RoomAdmins['handover']]>([
+    ['Nobody in the room can make someone an admin', { kind: 'nobody' }],
+    [
+      "Your server can't choose an admin for this room",
+      { kind: 'elsewhere', ask: VIK },
+    ],
+  ])(
+    "announces the note's title, %s, where it is all there is",
+    async (title, handover) => {
+      const answer$ = new Subject<RoomAdmins>();
+      const page = await openChooser(answer$);
+      const region = screen.getByTestId('server-admin-room-candidates-status');
+
+      answer$.next(choosable({ handover }));
+      await page.settle();
+
+      // The same element as before the answer, or a screen reader says nothing.
+      expect(screen.getByTestId('server-admin-room-candidates-status')).toBe(
+        region,
+      );
+      expect(status()).toBe(title);
+      expect(
+        screen.getByTestId('server-admin-handover-note'),
+      ).not.toHaveAttribute('role');
+    },
+  );
 
   it('shows no list while it loads', async () => {
     await openChooser(NEVER);
