@@ -166,12 +166,12 @@ describe('AdminSignInService', () => {
   describe('find', () => {
     const find = () => firstValueFrom(service.find(ALICE));
 
-    it('opens the provider the account signed in with directly, even on another site', async () => {
+    it('has another site confirmed even when the account signed in with it', async () => {
       expect(await find()).toEqual({
         accountId: ALICE,
         baseUrl: HOMESERVER,
         metadata: AUTH_METADATA,
-        outside: null,
+        outside: { provider: 'op.example', homeserver: 'one.example' },
       });
     });
 

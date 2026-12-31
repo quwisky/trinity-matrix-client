@@ -849,6 +849,10 @@ and you come back to the admin area. If you aren't an admin, the sign-in page sa
 return to Trinity. Sign in as the same person as in Trinity. If you sign in as somebody else, Trinity
 names both accounts and doesn't give you access.
 
+If the sign-in page is on another site than your server, Trinity names both and asks you first, every
+time. Continue only if you know that your server uses that site. A dishonest server could send you to
+the sign-in page of another server that you manage, and would then get your admin rights there.
+
 This admin access is separate from your chats and adds no device to your account. Trinity never saves
 it, so it ends when you close or reload Trinity. Your server's account page may still list it among
 your sessions then, but nobody can use it any more. To end it sooner, choose **End admin access**,

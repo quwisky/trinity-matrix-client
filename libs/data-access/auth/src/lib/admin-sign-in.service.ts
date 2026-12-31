@@ -3,18 +3,13 @@ import type { ValidatedAuthMetadata } from 'matrix-js-sdk';
 import { Observable, defer, map, switchMap, take } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { SessionStorageService } from '@trinity/platform-native';
-import {
-  type AdminGrant,
-  accountUnavailableError,
-  type OidcSessionBinding,
-} from '@trinity/util/matrix';
+import { type AdminGrant, accountUnavailableError } from '@trinity/util/matrix';
 import { isMasTokenEndpoint } from './account-server-api-lookup';
 import { AuthService } from './auth.service';
 import {
   OidcClientService,
   type OidcGrantContext,
 } from './oidc-client.service';
-import { matchesPinnedProvider } from './pinned-provider';
 import { providerOutside, type OutsideProvider } from './provider-outside';
 import { SignInRedirectService } from './sign-in-redirect.service';
 
@@ -60,7 +55,7 @@ export class AdminSignInService {
               accountId,
               baseUrl,
               metadata,
-              outside: outsideProvider(accountId, metadata, record?.oidc),
+              outside: outsideProvider(accountId, metadata),
             };
           }),
         );
@@ -89,13 +84,14 @@ export class AdminSignInService {
   }
 }
 
-/** Null too for the provider the account signed in with, wherever it is. */
+/**
+ * Also for the provider the account signed in with: a homeserver could name another server's
+ * provider, and would then be given admin rights there.
+ */
 function outsideProvider(
   accountId: string,
   metadata: ValidatedAuthMetadata,
-  binding: OidcSessionBinding | undefined,
 ): OutsideProvider | null {
-  if (binding && matchesPinnedProvider(metadata, binding)) return null;
   const serverName = accountId.slice(accountId.indexOf(':') + 1);
   return providerOutside(metadata, serverName);
 }
