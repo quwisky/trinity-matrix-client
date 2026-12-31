@@ -47,6 +47,7 @@ describe('Homebrew cask', () => {
     strategy :github_latest
   end
 
+  conflicts_with cask: "trinity"
   depends_on arch: :arm64
   depends_on macos: :ventura
 
@@ -78,7 +79,7 @@ end
     );
     expect(cask).toContain('  name "Trinity Chat Next"\n');
     expect(cask).toContain('  app "Trinity Chat Next.app"\n');
-    expect(cask).not.toContain('conflicts_with');
+    expect(cask).toContain('  conflicts_with cask: "trinity@next"\n');
     // Zap removes only Trinity Chat Next's own data, never the stable app's.
     expect(cask).toContain(
       '  zap trash: [\n    "~/Library/Application Support/Trinity Chat Next",\n    "~/Library/Application Support/Trinity Next",\n    "~/Library/Caches/dev.trinityproject.trinity.next",\n    "~/Library/Logs/Trinity Chat Next",\n    "~/Library/Logs/Trinity Next",\n    "~/Library/Preferences/dev.trinityproject.trinity.next.plist",\n    "~/Library/Saved Application State/dev.trinityproject.trinity.next.savedState",\n  ]\n',
@@ -88,6 +89,28 @@ end
       '  livecheck do\n    url :url\n    regex(/^v?(\\d+(?:\\.\\d+)+-next\\.\\d+)$/i)\n    strategy :git\n  end\n',
     );
   });
+
+  // Homebrew trusts a cask by its name, so an install under the old one is updated only while
+  // that cask exists.
+  it.each([
+    ['trinity', 'trinity-chat', '0.2.0'],
+    ['trinity@next', 'trinity-chat@next', '0.2.0-next.3'],
+  ])(
+    'keeps %s as the same cask as %s, never installed together',
+    (oldCask, cask, version) => {
+      const old = renderCask({ cask: oldCask, version, sha256: SHA });
+      expect(old).toContain(`cask "${oldCask}" do\n`);
+      expect(old).toContain(`  conflicts_with cask: "${cask}"\n`);
+      expect(
+        old
+          .replace(`cask "${oldCask}" do`, `cask "${cask}" do`)
+          .replace(
+            `conflicts_with cask: "${cask}"`,
+            `conflicts_with cask: "${oldCask}"`,
+          ),
+      ).toBe(renderCask({ cask, version, sha256: SHA }));
+    },
+  );
 
   it.each([
     [

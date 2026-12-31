@@ -1205,12 +1205,24 @@ Apple Silicon only and require macOS 13. `trinity-chat` installs `Trinity Chat.a
 `trinity-chat@next` installs `Trinity Chat Next.app`, so both can be installed at once. Each cask's `zap` removes only its own app's data folders (the new and the
 old name), caches, logs, preferences and saved state. The job verifies the app its cask installs.
 
-The casks were called `trinity` and `trinity@next`. The first release of a channel under the
-new name deletes the old cask and adds it to `cask_renames.json` in the tap; `brew update` and
-`brew upgrade` then move an installed old cask to the new name. Until that release the old cask
-stays as it is. Homebrew does not carry trust over to the new name: a user who trusted only the
-old cask has to run `brew trust quwisky/trinity` once. Never write an old cask again: Homebrew's
-audit rejects a tap that has a cask under its old name too.
+The casks were called `trinity` and `trinity@next`. Those names stay: every release writes the
+same cask under both, so `brew upgrade` keeps updating an old install and the old install
+commands keep working. Don't replace an old cask with an entry in `cask_renames.json`. Homebrew
+trusts a cask by its name, and `brew install` trusts only the cask it installs, so after a
+rename `brew upgrade` skips those installs without a message.
+
+The two names conflict with each other, so Homebrew refuses to install the second one. To move
+to the new name, which keeps the app's data, run:
+
+```bash
+brew uninstall --cask trinity && brew install --cask quwisky/trinity/trinity-chat
+```
+
+For the prerelease app, use `trinity@next` and `trinity-chat@next`.
+
+homebrew/core has a formula called `trinity`, and `brew audit --strict` refuses a cask with the
+name of a core formula. The job leaves out that one check (`--except=token_conflicts`) for
+`trinity` only.
 
 The job refuses any app that is not signed with a Developer ID, notarized, and
 stapled (`codesign`, `spctl`, `stapler` in the step "App is signed, notarized and
@@ -1218,7 +1230,7 @@ stapled"). It audits the generated cask with `brew style` and `brew audit` befor
 pushing, and pushes nothing when the cask is unchanged. It also checks that the
 app's minimum macOS is still 13.0, because `brew audit` requires the cask to match
 it exactly. The job maintains `audit_exceptions/github_prerelease_allowlist.json` in
-the tap, which `trinity-chat@next` needs because it points at GitHub prereleases.
+the tap, which both `@next` casks need because they point at GitHub prereleases.
 
 To rewrite a cask, for example after fixing the tap, dispatch `homebrew.yml` with the
 published tag. Only the latest release of each line can be repaired: the audit's

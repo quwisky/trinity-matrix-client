@@ -152,32 +152,34 @@ jobs:
           fi
           sha=$(shasum -a 256 "$RUNNER_TEMP/release/$ASSET" | cut -d ' ' -f 1)
           mkdir -p tap/Casks tap/audit_exceptions
-          node scripts/homebrew-cask.mjs --cask "$CASK" --version "$VERSION" --sha256 "$sha" > "tap/Casks/$CASK.rb"
-          # Homebrew moves an installed cask from its old name to the new one with this map. It
-          # may only name casks the tap has, so each cask enters it when it is first written.
-          rm -f "tap/Casks/$OLD_CASK.rb"
-          renames=$(cat tap/cask_renames.json 2>/dev/null || echo '{}')
-          jq --arg old "$OLD_CASK" --arg new "$CASK" '.[$old] = $new' <<< "$renames" > tap/cask_renames.json
-          # trinity-chat@next deliberately points at GitHub prereleases, which brew audit
+          for cask in "$CASK" "$OLD_CASK"; do
+            node scripts/homebrew-cask.mjs --cask "$cask" --version "$VERSION" --sha256 "$sha" > "tap/Casks/$cask.rb"
+          done
+          # The @next casks deliberately point at GitHub prereleases, which brew audit
           # rejects unless the tap allowlists the cask. The allowlist may only name casks
-          # the tap contains, so it exists only once the prerelease cask does.
+          # the tap contains, so it exists only once the prerelease casks do.
           if [ -f tap/Casks/trinity-chat@next.rb ]; then
-            echo '{ "trinity-chat@next": "all" }' > tap/audit_exceptions/github_prerelease_allowlist.json
+            echo '{ "trinity@next": "all", "trinity-chat@next": "all" }' > tap/audit_exceptions/github_prerelease_allowlist.json
           else
             rm -f tap/audit_exceptions/github_prerelease_allowlist.json
           fi
-          if [ -z "$(git -C tap status --porcelain -- Casks audit_exceptions cask_renames.json)" ]; then
+          if [ -z "$(git -C tap status --porcelain -- Casks audit_exceptions)" ]; then
             echo "Casks/$CASK.rb already describes $VERSION; nothing to push."
             exit 0
           fi
           git -C tap config user.name 'github-actions[bot]'
           git -C tap config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git -C tap add Casks audit_exceptions cask_renames.json
+          git -C tap add Casks audit_exceptions
           git -C tap commit -m "$CASK $VERSION"
-          # Audit the committed cask through a local tap before anything leaves the runner.
+          # Audit the committed casks through a local tap before anything leaves the runner.
           brew tap quwisky/trinity "$GITHUB_WORKSPACE/tap"
           # Homebrew refuses to load a cask from a tap nobody has trusted.
           brew trust quwisky/trinity
-          brew style "quwisky/trinity/$CASK"
-          brew audit --cask --strict --online "quwisky/trinity/$CASK"
+          for cask in "$CASK" "$OLD_CASK"; do
+            except=()
+            # homebrew/core has a formula called trinity, a name the audit refuses for a cask.
+            if [ "$cask" = trinity ]; then except=(--except=token_conflicts); fi
+            brew style "quwisky/trinity/$cask"
+            brew audit --cask --strict --online "${except[@]}" "quwisky/trinity/$cask"
+          done
           git -C tap push
