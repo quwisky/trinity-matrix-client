@@ -1,16 +1,12 @@
 import { Injectable, inject } from '@angular/core';
-import {
-  EMPTY,
-  Observable,
-  catchError,
-  expand,
-  map,
-  mergeMap,
-  of,
-  throwError,
-  toArray,
-} from 'rxjs';
+import { Observable, catchError, map, of, throwError } from 'rxjs';
 import { MasAdminRequests } from './mas-admin-requests.service';
+import {
+  allResources,
+  hasHappened,
+  unsupported,
+  type RawAnswer,
+} from './mas-resources';
 import { ServerAdminError } from './server-admin-error';
 import { splitUserId } from './user-id';
 
@@ -26,19 +22,6 @@ interface NamedMasUser {
   readonly username: string;
   readonly user: MasUser;
 }
-
-interface RawAnswer {
-  readonly data?: unknown;
-  readonly links?: { readonly next?: unknown } | null;
-}
-
-interface AdminsPage {
-  readonly usernames: readonly string[];
-  /** The place in the list where the next page starts; null on the last page. */
-  readonly next: string | null;
-}
-
-const PAGE_AFTER = 'page[after]';
 
 /** The accounts a server's sign-in service (MAS) knows. Cold. */
 @Injectable({ providedIn: 'root' })
@@ -69,38 +52,11 @@ export class MasUsers {
 
   /** The usernames of all admins. */
   admins(accountId: string): Observable<ReadonlySet<string>> {
-    return this.adminsPage(accountId, null).pipe(
-      expand(({ next }) =>
-        next === null ? EMPTY : this.adminsPage(accountId, next),
-      ),
-      mergeMap(({ usernames }) => usernames),
-      toArray(),
-      map((usernames) => new Set(usernames)),
+    return allResources(this.requests, accountId, '/users', {
+      'filter[admin]': true,
+    }).pipe(
+      map((users) => new Set(users.map((user) => toUser(user).username))),
     );
-  }
-
-  private adminsPage(
-    accountId: string,
-    after: string | null,
-  ): Observable<AdminsPage> {
-    return this.requests
-      .get<RawAnswer | null>(accountId, '/users', {
-        'filter[admin]': true,
-        'page[first]': 100,
-        ...(after !== null && { [PAGE_AFTER]: after }),
-      })
-      .pipe(
-        map((answer) => {
-          if (!Array.isArray(answer?.data)) throw unsupported();
-          const next = nextPlace(answer.links?.next);
-          // Following it would never end.
-          if (next !== null && next === after) throw unsupported();
-          return {
-            usernames: answer.data.map((user) => toUser(user).username),
-            next,
-          };
-        }),
-      );
   }
 }
 
@@ -124,21 +80,4 @@ function toUser(resource: unknown): NamedMasUser {
       deactivated: hasHappened(deactivated_at),
     },
   };
-}
-
-function hasHappened(time: unknown): boolean {
-  if (time != null && typeof time !== 'string') throw unsupported();
-  return time != null;
-}
-
-/** Only the place is taken from the address, so the token goes nowhere the server names. */
-function nextPlace(next: unknown): string | null {
-  if (next == null) return null;
-  const place = new URLSearchParams(String(next).split('?')[1]).get(PAGE_AFTER);
-  if (!place) throw unsupported();
-  return place;
-}
-
-function unsupported(): ServerAdminError {
-  return new ServerAdminError('unsupported');
 }
