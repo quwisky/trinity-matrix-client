@@ -46,12 +46,10 @@ private documentation, and documentation-site code therefore retain full validat
 
 The `classify` job also runs a `mas` step that decides whether `mas-e2e` and `tuwunel-oauth-e2e` run. For a pull request it
 reads the diff against the base and answers `true` when a path under `libs/data-access/auth/`,
-`libs/data-access/matrix-client/`, `libs/data-access/accounts/`, `libs/data-access/server-admin/`,
-`libs/feature/auth/`, `libs/feature/server-admin/`,
+`libs/data-access/matrix-client/`, `libs/data-access/accounts/`, `libs/feature/auth/`,
 `libs/native/crypto-backend/` (the facade over the crypto WASM package), `patches/matrix-js-sdk*` or `e2e/support/homeserver/mas/` changed, when the session or secure storage
 service in `libs/platform-native`, the session model in `libs/util/matrix` or the factory reset's
-`application-capability.providers.ts` changed, when a MAS journey or its support file changed, when the MAS or OAuth server administration journey
-or `e2e/browser/support/server-admin.mts` changed, when the QR sign-in journey or its support
+`application-capability.providers.ts` changed, when a MAS journey or its support file changed, when the QR sign-in journey or its support
 files (`qr-sign-in.spec.mts`, `qr-existing-device.mts`, `qr-camera.mts`) or
 `e2e/support/homeserver/tuwunel-oauth/` changed, when the Settings link-device panel, the Devices
 section component or `libs/data-access/trust/` changed, when a shared
@@ -59,8 +57,13 @@ harness file the MAS stack uses changed (`e2e/support/homeserver/` `Caddyfile`, 
 `constants.mjs`, `kind.mts` or `paths.mjs`), or when a `matrix-js-sdk` or
 `@matrix-org/matrix-sdk-crypto-wasm` line changed in `package.json`, `pnpm-lock.yaml` or
 `pnpm-workspace.yaml` (a version bump rewrites that dependency's entries; any other dependency leaves the
-answer `false`). An empty base commit fails the step instead of answering `false`. Pushes answer `false`:
-the Synapse nightly runs the same journeys against `main`. It is a step, not an
+answer `false`). It also answers `true` for server administration, whose admin sign-in goes through MAS:
+`libs/data-access/server-admin/`, `libs/feature/server-admin/`, the Settings server block
+(`homeserver-block*` in `libs/feature/settings/src/lib/server/`), the MAS or OAuth server administration
+journey, or `e2e/browser/support/server-admin.mts`. Its `sign-in` output leaves those paths out, for
+`android-mas` below. An empty base commit fails the step instead of answering `false`. Pushes answer
+`false`: the Synapse nightly runs the MAS journeys against `main`, while no nightly runs the
+`tuwunel-oauth` ones. It is a step, not an
 `on.pull_request.paths` filter, so a pull request that skips the journeys still reports every required check.
 
 A `calls` step decides the same way whether `calls-e2e` runs: `true` for a pull request that changes
@@ -74,7 +77,7 @@ journey imports (`e2e/support/` `session.mts`, `app.mts`, `account.mts`, `messag
 the journey against `main`.
 
 An `android-mas` step of `classify` decides the same way whether `mobile-mas-e2e` runs: `true` when the
-`mas` step answered `true`, when the native token bridge, `libs/native/capacitor-push/`, the deep-link
+`sign-in` output of the `mas` step is `true` (server administration alone doesn't start it), when the native token bridge, `libs/native/capacitor-push/`, the deep-link
 adapter, `capacitor.config.ts`, `android/app/`, `android/variables.gradle`,
 `libs/native/capacitor-crypto/android/`, `e2e/mobile/run.mts`, the spec or the mobile support files it
 uses changed, or when

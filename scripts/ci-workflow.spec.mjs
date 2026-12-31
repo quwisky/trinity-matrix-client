@@ -459,6 +459,8 @@ describe('MAS sign-in journeys', () => {
         'patchedDependencies:\n  matrix-js-sdk@43.0.0: patches/matrix-js-sdk@43.0.0.patch\n  pagefind@1.5.2: patches/pagefind@1.5.2.patch\n',
       'libs/data-access/media/src/index.ts': 'export {};\n',
     };
+    const EVERYTHING = { 'sign-in': 'true', run: 'true' };
+    const NOTHING = { 'sign-in': 'false', run: 'false' };
     const git = {
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_SYSTEM: '/dev/null',
@@ -500,7 +502,7 @@ describe('MAS sign-in journeys', () => {
       });
       return { result, output: readFileSync(output, 'utf8').trim() };
     };
-    /** The `run` output of the classifier's `mas` step for a change on top of the base. */
+    /** The outputs of the classifier's `mas` step for a change on top of the base. */
     const detect = (changes, event = 'pull_request') => {
       write(changes);
       sh('add', '-A');
@@ -510,7 +512,9 @@ describe('MAS sign-in journeys', () => {
         event === 'pull_request' ? base : '',
       );
       expect(result.status, result.stderr).toBe(0);
-      return output;
+      return Object.fromEntries(
+        output.split('\n').map((line) => line.split('=')),
+      );
     };
     const replaceIn = (path, from, to) => ({
       [path]: files[path].replace(from, to),
@@ -558,15 +562,27 @@ describe('MAS sign-in journeys', () => {
       'libs/feature/settings/src/lib/devices/link-device/link-device.component.ts',
       'libs/data-access/trust/src/lib/trust-devices.service.ts',
       'libs/feature/settings/src/lib/devices/devices-section.component.html',
+      'e2e/support/mas-account.mts',
+    ])('runs the journeys when a pull request changes %s', (path) => {
+      expect(detect({ [path]: 'changed\n' })).toEqual(EVERYTHING);
+    });
+
+    it.each([
       'libs/data-access/server-admin/src/lib/admin-session-client.ts',
       'libs/feature/server-admin/src/lib/sign-in/admin-sign-in.component.ts',
       'e2e/browser/journeys/server-administration/server-admin-mas.spec.mts',
       'e2e/browser/journeys/server-administration/server-admin-oauth.spec.mts',
       'e2e/browser/support/server-admin.mts',
-      'e2e/support/mas-account.mts',
-    ])('runs the journeys when a pull request changes %s', (path) => {
-      expect(detect({ [path]: 'changed\n' })).toBe('run=true');
-    });
+      'libs/feature/settings/src/lib/server/homeserver-block.component.ts',
+    ])(
+      'runs only the browser journeys when a pull request changes %s',
+      (path) => {
+        expect(detect({ [path]: 'changed\n' })).toEqual({
+          'sign-in': 'false',
+          run: 'true',
+        });
+      },
+    );
 
     it.each([
       'libs/data-access/media/src/index.ts',
@@ -586,9 +602,10 @@ describe('MAS sign-in journeys', () => {
       'e2e/support/homeserver/Caddyfile.mas',
       'e2e/browser/journeys/accounts/oidc-login.spec.mts',
       'e2e/browser/journeys/server-administration/server-admin-users.spec.mts',
+      'libs/feature/settings/src/lib/server/server-section.component.ts',
       'apps/trinity/src/main.ts',
     ])('skips the journeys when a pull request changes only %s', (path) => {
-      expect(detect({ [path]: 'changed\n' })).toBe('run=false');
+      expect(detect({ [path]: 'changed\n' })).toEqual(NOTHING);
     });
 
     it.each([
@@ -604,7 +621,7 @@ describe('MAS sign-in journeys', () => {
     ])(
       'runs the journeys when %s changes the matrix-js-sdk or crypto-wasm line (%s)',
       (path, from, to) => {
-        expect(detect(replaceIn(path, from, to))).toBe('run=true');
+        expect(detect(replaceIn(path, from, to))).toEqual(EVERYTHING);
       },
     );
 
@@ -615,7 +632,7 @@ describe('MAS sign-in journeys', () => {
     ])(
       'skips the journeys when %s changes another dependency',
       (path, from, to) => {
-        expect(detect(replaceIn(path, from, to))).toBe('run=false');
+        expect(detect(replaceIn(path, from, to))).toEqual(NOTHING);
       },
     );
 
@@ -629,7 +646,7 @@ describe('MAS sign-in journeys', () => {
     it('leaves pushes to the nightly run', () => {
       expect(
         detect({ 'libs/data-access/auth/src/index.ts': 'changed\n' }, 'push'),
-      ).toBe('run=false');
+      ).toEqual(NOTHING);
     });
   });
 });
@@ -833,6 +850,10 @@ describe('Android E2E split', () => {
     expect(mas.steps).toEqual(steps);
     expect(mas.env).toEqual({ ...job.env, TRINITY_E2E_MAS: '1' });
     expect(mas.if).toContain("needs.classify.outputs.android-mas == 'true'");
+    expect(
+      workflow.jobs.classify.steps.find(({ id }) => id === 'android-mas').env
+        .SIGN_IN,
+    ).toBe('${{ steps.mas.outputs.sign-in }}');
     expect(mas['continue-on-error']).toBe(true);
     expect(mas.name).toContain('${{ matrix.shard }}');
     // No result job may need it: a failure reports on its own and blocks nothing.
@@ -857,9 +878,10 @@ describe('Android E2E split', () => {
     ['package.json', 'false', '"rxjs": "^7.8.0"\n'],
     ['libs/data-access/media/src/index.ts', 'false'],
     ['e2e/mobile/specs/smoke.e2e.mts', 'false'],
+    ['libs/data-access/auth/src/index.ts', 'true', undefined, 'true'],
   ])(
     'the classifier answers for a change to %s: run=%s',
-    (path, expected, content = 'changed\n') => {
+    (path, expected, content = 'changed\n', signIn = 'false') => {
       const repo = mkdtempSync(join(tmpdir(), 'trinity-android-mas-detect-'));
       try {
         const git = (...args) =>
@@ -896,7 +918,7 @@ describe('Android E2E split', () => {
             env: {
               ...process.env,
               BASE: base,
-              MAS: 'false',
+              SIGN_IN: signIn,
               GITHUB_EVENT_NAME: 'pull_request',
               GITHUB_OUTPUT: output,
             },

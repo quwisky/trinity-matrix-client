@@ -44,40 +44,48 @@ jobs:
       - id: classify
         run: node scripts/ci-classify.mjs
       # Whether a pull request touches what the `mas-e2e` and `tuwunel-oauth-e2e` journeys
-      # check: sign-in code (QR sign-in's lib is under libs/data-access/auth), the Settings
-      # link-device panel and the Devices list and trust state it reads, server administration
-      # (its admin sign-in goes through MAS), the matrix-js-sdk or crypto-wasm version or its facade, the SDK patch, and the MAS
-      # and Tuwunel OAuth harnesses with those journeys. It is a step here, not an `on.pull_request.paths` filter, so a pull request
-      # that skips the journeys still reports the required check. Pushes skip them: the Synapse
-      # nightly runs the same journeys against main. The diffs are read into variables first,
-      # and a missing base is rejected, so a failure fails the step instead of quietly skipping
-      # the journeys.
+      # check. `sign-in` answers for sign-in code (QR sign-in's lib is under
+      # libs/data-access/auth), the Settings link-device panel and the Devices list and trust
+      # state it reads, the matrix-js-sdk or crypto-wasm version or its facade, the SDK patch,
+      # and the MAS and Tuwunel OAuth harnesses with those journeys. `run` adds server
+      # administration, whose admin sign-in goes through MAS only in the browser journeys. It
+      # is a step here, not an `on.pull_request.paths` filter, so a pull request that skips the
+      # journeys still reports the required check. Pushes skip them: the Synapse nightly runs
+      # the MAS journeys against main, and no nightly runs the Tuwunel OAuth ones. The diffs
+      # are read into variables first, and a missing base is rejected, so a failure fails the
+      # step instead of quietly skipping the journeys.
       - id: mas
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          sign_in=false
           run=false
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             : "${BASE:?pull request has no base sha}"
-            paths='^(libs/data-access/(auth|matrix-client|accounts|server-admin)/|libs/feature/server-admin/|libs/native/crypto-backend/|libs/feature/auth/|libs/platform-native/src/lib/(session|secure)-storage\.service\.ts$|libs/util/matrix/src/lib/session\.model\.ts$|libs/application/runtime/src/lib/composition/application-capability\.providers\.ts$|patches/matrix-js-sdk|e2e/support/homeserver/mas/|e2e/support/homeserver/(Caddyfile|start\.mjs|stop\.mjs|constants\.mjs|kind\.mts|paths\.mjs)$|e2e/browser/journeys/accounts/mas-[^/]*\.spec\.mts$|e2e/browser/support/mas\.mts$|e2e/support/mas-account\.mts$|e2e/browser/journeys/server-administration/server-admin-(mas|oauth)\.spec\.mts$|e2e/browser/support/server-admin\.mts$|e2e/browser/journeys/accounts/qr-sign-in\.spec\.mts$|e2e/browser/support/qr-existing-device\.mts$|e2e/support/qr-camera\.mts$|e2e/support/homeserver/tuwunel-oauth/|libs/feature/settings/src/lib/devices/link-device/|libs/data-access/trust/|libs/feature/settings/src/lib/devices/devices-section\.component)'
+            paths='^(libs/data-access/(auth|matrix-client|accounts)/|libs/native/crypto-backend/|libs/feature/auth/|libs/platform-native/src/lib/(session|secure)-storage\.service\.ts$|libs/util/matrix/src/lib/session\.model\.ts$|libs/application/runtime/src/lib/composition/application-capability\.providers\.ts$|patches/matrix-js-sdk|e2e/support/homeserver/mas/|e2e/support/homeserver/(Caddyfile|start\.mjs|stop\.mjs|constants\.mjs|kind\.mts|paths\.mjs)$|e2e/browser/journeys/accounts/mas-[^/]*\.spec\.mts$|e2e/browser/support/mas\.mts$|e2e/support/mas-account\.mts$|e2e/browser/journeys/accounts/qr-sign-in\.spec\.mts$|e2e/browser/support/qr-existing-device\.mts$|e2e/support/qr-camera\.mts$|e2e/support/homeserver/tuwunel-oauth/|libs/feature/settings/src/lib/devices/link-device/|libs/data-access/trust/|libs/feature/settings/src/lib/devices/devices-section\.component)'
+            admin_paths='^(libs/data-access/server-admin/|libs/feature/server-admin/|libs/feature/settings/src/lib/server/homeserver-block|e2e/browser/journeys/server-administration/server-admin-(mas|oauth)\.spec\.mts$|e2e/browser/support/server-admin\.mts$)'
             changed=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...HEAD")
             # A version bump rewrites the matrix-js-sdk or crypto-wasm entries in these manifests.
             manifests=$(git diff --no-renames -U0 "$BASE...HEAD" -- package.json pnpm-lock.yaml pnpm-workspace.yaml)
             if grep -qE "$paths" <<< "$changed" || grep -qE '^[+-].*(matrix-js-sdk|@matrix-org/matrix-sdk-crypto-wasm)' <<< "$manifests"; then
+              sign_in=true
+            fi
+            if [ "$sign_in" = true ] || grep -qE "$admin_paths" <<< "$changed"; then
               run=true
             fi
           fi
+          echo "sign-in=$sign_in" >> "$GITHUB_OUTPUT"
           echo "run=$run" >> "$GITHUB_OUTPUT"
-      # Whether a pull request touches what `mobile-mas-e2e` checks: everything the `mas` step
-      # covers, the native side of the path only this job drives (Trinity's own secure storage
-      # plugin among it), and a version bump of the Capacitor packages under it. Pushes answer
-      # false, as for `mas`.
+      # Whether a pull request touches what `mobile-mas-e2e` checks: the `mas` step's
+      # `sign-in` answer (its app journey never opens server administration), the native side
+      # of the path only this job drives (Trinity's own secure storage plugin among it), and a
+      # version bump of the Capacitor packages under it. Pushes answer false, as for `mas`.
       - id: android-mas
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          MAS: ${{ steps.mas.outputs.run }}
+          SIGN_IN: ${{ steps.mas.outputs.sign-in }}
         run: |
-          run=$MAS
+          run=$SIGN_IN
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             : "${BASE:?pull request has no base sha}"
             paths='^(libs/platform-native/src/lib/native-token-bridge\.service\.ts$|libs/native/capacitor-push/|libs/native/capacitor-crypto/android/|libs/native/capacitor-app-lock/(android/|src/lib/secure-storage\.plugin\.ts$)|libs/application/runtime/src/lib/composition/trinity-host-navigation\.adapter\.ts$|capacitor\.config\.ts$|android/app/|android/variables\.gradle$|e2e/mobile/specs/mas-native-tokens\.e2e\.mts$|e2e/mobile/support/(mas|session|app|android-shell)\.mts$|e2e/mobile/run\.mts$)'
