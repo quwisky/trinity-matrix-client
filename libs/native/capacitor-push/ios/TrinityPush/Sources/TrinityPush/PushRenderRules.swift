@@ -263,7 +263,7 @@ public extension PushRenderRules {
     /// `handler`, reading the mirror again and applying it just before the content is handed
     /// over, on time or when time runs out, so a change made meanwhile still applies. When
     /// `accountId` has left the store by then (signed out), the content is the generic
-    /// "Trinity" / "New message".
+    /// "Trinity Chat" / "New message".
     static func presenting<Content: PushTextContent>(
         store: HandoffReading?,
         accountId: String? = nil,

@@ -65,7 +65,7 @@ async function completeSetup(page: Page, password: string): Promise<string> {
   await page
     .getByRole('checkbox', { name: /I’ve saved my recovery key/ })
     .click();
-  await page.getByRole('button', { name: 'Continue to Trinity' }).click();
+  await page.getByRole('button', { name: 'Continue to Trinity Chat' }).click();
   await waitForRooms(page);
   return recoveryKey;
 }
@@ -254,7 +254,9 @@ test.describe('A first setup retried after an abandoned password prompt', () => 
     await page
       .getByRole('checkbox', { name: /I’ve saved my recovery key/ })
       .click();
-    await page.getByRole('button', { name: 'Continue to Trinity' }).click();
+    await page
+      .getByRole('button', { name: 'Continue to Trinity Chat' })
+      .click();
     await waitForRooms(page);
 
     await unlockSecondDevice(

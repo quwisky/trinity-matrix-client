@@ -340,10 +340,10 @@ export function deviceKeysPublished(page: Page): Promise<void> {
   return published;
 }
 
-/** Type a word into the "Erase all Trinity data" confirmation and press its confirm button. */
+/** Type a word into the "Erase all Trinity Chat data" confirmation and press its confirm button. */
 export async function confirmErase(page: Page, word: string): Promise<void> {
   const dialog = page.locator('trn-alert-dialog', {
-    hasText: 'Erase all Trinity data',
+    hasText: 'Erase all Trinity Chat data',
   });
   await dialog.waitFor({ state: 'visible', timeout: 20_000 });
   await dialog.locator('input').fill(word);

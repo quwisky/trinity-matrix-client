@@ -52,7 +52,7 @@ test.describe('Server administration beside a sign-in service other than MAS', (
       `[data-testid="server-block"][data-account="${otherId}"]`,
     );
     await expect(block.getByTestId('server-admin-state')).toContainText(
-      "Admin access needs a separate sign-in that Trinity doesn't support yet",
+      "Admin access needs a separate sign-in that Trinity Chat doesn't support yet",
       { timeout: 20_000 },
     );
     await expect(block.getByTestId('server-admin-sign-in-open')).toHaveCount(0);

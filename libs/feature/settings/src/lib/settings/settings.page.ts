@@ -116,7 +116,7 @@ export class SettingsPage {
 
   /** Classes each section page so global.scss lays it out as a routed page. */
   protected readonly markRoutedPage = markRoutedPage;
-  /** "Trinity v0.0.1 · a1b2c3d" for the settings footer. */
+  /** "Trinity Chat v0.0.1 · a1b2c3d" for the settings footer. */
   readonly buildLabel = `Trinity Chat v${this.build.version} · ${this.build.commit}`;
 
   /** The active section path (e.g. 'profile'), or null on the bare `/settings` index. */

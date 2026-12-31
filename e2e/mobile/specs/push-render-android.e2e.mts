@@ -386,7 +386,7 @@ describe('device-rendered push on Android', () => {
     ).toBeDisplayed({ wait: 30_000 });
     await expect(
       uiSelector(
-        'new UiSelector().textContains("Open Trinity to read this message")',
+        'new UiSelector().textContains("Open Trinity Chat to read this message")',
       ),
     ).toBeDisplayed({ wait: 30_000 });
   });

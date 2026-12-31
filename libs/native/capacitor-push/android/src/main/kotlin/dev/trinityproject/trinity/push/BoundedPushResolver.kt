@@ -9,7 +9,7 @@ import java.util.concurrent.TimeoutException
  * Resolves a push within one total time budget. [HttpMatrixApi] bounds each read, which does
  * not cover a stalled DNS lookup, and one socket read can outlast the budget, so the resolution
  * runs on a worker thread and, once the budget is spent, the push reads as if every fetch had
- * failed: the stored room name (or "Trinity") with "New message", without further network or a
+ * failed: the stored room name (or "Trinity Chat") with "New message", without further network or a
  * refresh.
  *
  * The worker shares this budget, so no request starts once the push has moved on, when the process

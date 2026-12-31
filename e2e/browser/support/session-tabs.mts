@@ -7,7 +7,9 @@ import {
 
 /** The heading a tab shows while another tab of the same browser runs Trinity. */
 export function waitingNotice(page: Page): Locator {
-  return page.getByRole('heading', { name: 'Trinity is open in another tab' });
+  return page.getByRole('heading', {
+    name: 'Trinity Chat is open in another tab',
+  });
 }
 
 /** A Matrix client-server /sync request (`/_matrix/client/<version>/sync`), nothing else. */

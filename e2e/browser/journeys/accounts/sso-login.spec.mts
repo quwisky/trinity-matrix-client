@@ -151,7 +151,7 @@ test.describe('SSO sign-in', () => {
     // cannot see any of that, so the card's geometry is measured here.
     const wordmark = page.locator('.login-card__wordmark');
     await expect(wordmark).toBeVisible();
-    await expect(wordmark).toHaveText('Trinity');
+    await expect(wordmark).toHaveText('Trinity Chat');
     await expect(page.getByRole('heading')).toHaveCount(1);
     await expect(
       page.getByRole('heading', {

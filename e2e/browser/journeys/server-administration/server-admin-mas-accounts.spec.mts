@@ -311,7 +311,7 @@ test.describe('Accounts through MAS', () => {
     await expect(deviceRows(page)).toHaveCount(5);
 
     // The app names its device, the API sign-ins don't.
-    await deviceRows(page).filter({ hasText: 'Trinity on' }).click();
+    await deviceRows(page).filter({ hasText: 'Trinity Chat on' }).click();
     await confirm(page);
     await expect(deviceRows(page)).toHaveCount(4);
     for (const [deviceId, left] of [
