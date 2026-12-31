@@ -1,8 +1,9 @@
 <ng-container *transloco="let t; prefix: 'settings'">
   <trn-settings-group>
-    @if (profile(); as p) {
+    @if (profile() || loading()) {
       <trn-profile-card
-        [profile]="p"
+        [userId]="userId()"
+        [profile]="profile()"
         [presence]="presence.publishedState()"
         [status]="presence.publishedStatus()"
         [timeZone]="sharedZone()"
@@ -16,7 +17,7 @@
           shape="row"
           variant="secondary"
           aria-labelledby="profile-picture-label profile-picture-value"
-          [trnActionAllowed]="picture.current() === null"
+          [trnActionAllowed]="profile() !== null && picture.current() === null"
           (click)="changePicture(pictureRow)"
           data-testid="profile-picture"
         >
@@ -35,18 +36,19 @@
           shape="row"
           variant="secondary"
           aria-labelledby="profile-name-label profile-name-value"
-          (click)="openName(p.displayName)"
+          [trnActionAllowed]="profile() !== null"
+          (click)="openName()"
           data-testid="profile-name"
         >
           <trn-profile-row-text
             rowId="profile-name"
             [label]="t('profile.displayName')"
-            [value]="p.displayName || t('profile.notSet')"
+            [value]="nameValue()"
           />
           <ng-container [ngTemplateOutlet]="chevron" />
         </button>
         <trn-inset-divider inset="edge" />
-        @if (timeZoneView().kind !== 'hidden') {
+        @if (timeZoneView().kind !== 'hidden' || timeZoneLoading()) {
           <button
             trnBtn
             trnInsetRow
@@ -57,6 +59,7 @@
             [attr.aria-describedby]="
               differingDeviceZone() ? 'profile-device-zone' : null
             "
+            [trnActionAllowed]="timeZoneView().kind !== 'hidden'"
             (click)="openTimeZone()"
             data-testid="profile-time-zone"
           >
@@ -86,13 +89,13 @@
           shape="row"
           variant="secondary"
           aria-labelledby="profile-user-id-label profile-user-id-value profile-user-id-copy"
-          (click)="copyUserId(p.userId)"
+          (click)="copyUserId()"
           data-testid="profile-user-id"
         >
           <trn-profile-row-text
             rowId="profile-user-id"
             [label]="t('profile.userId')"
-            [value]="p.userId"
+            [value]="userId()"
           />
           <span id="profile-user-id-copy" class="sr-only">
             {{ t('profile.copyUserId') }}
@@ -100,10 +103,6 @@
           <trn-icon name="copy" size="lg" variant="muted" />
         </button>
       </div>
-    } @else if (loading()) {
-      <p class="m-0 py-3 text-sm text-muted-foreground">
-        {{ t('profile.loading') }}
-      </p>
     }
     @if (error(); as message) {
       <p class="m-0 py-3 text-13 wrap-anywhere text-danger" role="alert">
@@ -112,62 +111,59 @@
     }
   </trn-settings-group>
 
-  <!-- Waits for the rows above it, so that a link to this part finds its final place. -->
-  @if (rowsSettled()) {
-    <trn-settings-group [title]="t('presence.title')" partId="presence">
-      @if (presenceFailed()) {
-        <p
-          class="m-0 mb-2 rounded-md bg-warning px-3 py-2 text-sm text-warning-foreground"
-          data-testid="presence-not-working"
-        >
-          {{ t('presence.notWorking') }}
-        </p>
-      }
-      <div trnInsetGroup>
-        <button
-          trnBtn
-          trnInsetRow
-          type="button"
-          shape="row"
-          variant="secondary"
-          aria-labelledby="profile-availability-label profile-availability-value"
-          (click)="openAvailability()"
-          data-testid="profile-availability"
-        >
-          @if (availability(); as choice) {
-            <trn-profile-row-text
-              rowId="profile-availability"
-              [label]="t('presence.availability')"
-              [value]="text()(choice.labelKey)"
-              [dotClass]="choice.dotClass"
-            />
-          }
-          <ng-container [ngTemplateOutlet]="chevron" />
-        </button>
-        <trn-inset-divider inset="edge" />
-        <button
-          trnBtn
-          trnInsetRow
-          type="button"
-          shape="row"
-          variant="secondary"
-          aria-labelledby="profile-status-message-label profile-status-message-value"
-          (click)="openStatus()"
-          data-testid="profile-status-message"
-        >
-          <trn-profile-row-text
-            rowId="profile-status-message"
-            [label]="t('presence.statusMessage')"
-            [value]="presence.selectedStatus() || t('profile.notSet')"
-          />
-          <ng-container [ngTemplateOutlet]="chevron" />
-        </button>
-      </div>
-      <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
-        {{ t('presence.caveat') }}
+  <trn-settings-group [title]="t('presence.title')" partId="presence">
+    @if (presenceFailed()) {
+      <p
+        class="m-0 mb-2 rounded-md bg-warning px-3 py-2 text-sm text-warning-foreground"
+        data-testid="presence-not-working"
+      >
+        {{ t('presence.notWorking') }}
       </p>
-    </trn-settings-group>
-  }
+    }
+    <div trnInsetGroup>
+      <button
+        trnBtn
+        trnInsetRow
+        type="button"
+        shape="row"
+        variant="secondary"
+        aria-labelledby="profile-availability-label profile-availability-value"
+        (click)="openAvailability()"
+        data-testid="profile-availability"
+      >
+        @if (availability(); as choice) {
+          <trn-profile-row-text
+            rowId="profile-availability"
+            [label]="t('presence.availability')"
+            [value]="text()(choice.labelKey)"
+            [dotClass]="choice.dotClass"
+          />
+        }
+        <ng-container [ngTemplateOutlet]="chevron" />
+      </button>
+      <trn-inset-divider inset="edge" />
+      <button
+        trnBtn
+        trnInsetRow
+        type="button"
+        shape="row"
+        variant="secondary"
+        aria-labelledby="profile-status-message-label profile-status-message-value"
+        (click)="openStatus()"
+        data-testid="profile-status-message"
+      >
+        <trn-profile-row-text
+          rowId="profile-status-message"
+          [label]="t('presence.statusMessage')"
+          [value]="presence.selectedStatus() || t('profile.notSet')"
+        />
+        <ng-container [ngTemplateOutlet]="chevron" />
+      </button>
+    </div>
+    <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+      {{ t('presence.caveat') }}
+    </p>
+  </trn-settings-group>
 
   <ng-template #chevron>
     <trn-icon

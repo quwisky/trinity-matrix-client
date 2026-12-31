@@ -27,7 +27,7 @@ export class ProfileCardComponent {
   private readonly now = minuteClock(inject(DestroyRef));
 
   protected readonly displayName = computed(
-    () => this.profile().displayName || this.profile().userId,
+    () => this.profile()?.displayName || this.userId(),
   );
   protected readonly initial = computed(() => initialOf(this.displayName()));
   protected readonly localTime = computed(() => {
@@ -35,7 +35,9 @@ export class ProfileCardComponent {
     return timeZone && this.format.timeInZone(this.now(), timeZone);
   });
 
-  readonly profile = input.required<IdentityProfile>();
+  readonly userId = input.required<string>();
+  /** Null while it loads: the card then keeps its size and says so. */
+  readonly profile = input.required<IdentityProfile | null>();
   readonly presence = input.required<PresenceState>();
   readonly status = input.required<string>();
   /** The shared zone; null when none is shared. */

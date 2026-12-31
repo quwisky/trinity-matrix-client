@@ -84,8 +84,13 @@ export class ProfileSettingsComponent {
     viewChild.required<ElementRef<HTMLInputElement>>('pictureInput');
   /** The sheet or picture list opened last; closing it again does nothing. */
   private openSurface: { close(): void } | null = null;
+  /** Whose picture is being picked: the account can change while the file chooser is open. */
+  private pickingAccountId: string | null = null;
 
   protected readonly text = settingsTranslator();
+  protected readonly userId = computed(
+    () => this.identity.activeUserId() ?? '',
+  );
   protected readonly profile = this.identity.profile;
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -95,33 +100,42 @@ export class ProfileSettingsComponent {
     .presenceFailed;
   protected readonly differingDeviceZone = this.timeZone.differingDeviceZone;
   protected readonly timeZoneView = this.timeZone.view;
+  protected readonly timeZoneLoading = this.timeZone.loading;
   protected readonly sharedZone = computed(() => {
     const view = this.timeZoneView();
     return view.kind === 'loaded' ? view.timeZone : null;
   });
-  /** Neither the profile nor the time zone row is still about to appear. */
-  protected readonly rowsSettled = computed(
-    () =>
-      (this.profile() !== null || !this.loading()) &&
-      (this.timeZoneView().kind !== 'hidden' || !this.timeZone.loading()),
-  );
 
+  /** The value of a row is empty until it is known. */
   protected readonly pictureValue = computed(() => {
     const text = this.text();
+    const profile = this.profile();
+    if (!profile) {
+      return '';
+    }
     switch (this.picture.current()) {
       case 'uploading':
         return text('settings.profile.pictureUploading');
       case 'removing':
         return text('settings.profile.pictureRemoving');
       default:
-        return this.profile()?.avatarMxc
+        return profile.avatarMxc
           ? text('settings.profile.pictureAdded')
           : text('settings.profile.pictureNone');
     }
   });
+  protected readonly nameValue = computed(() => {
+    const profile = this.profile();
+    return profile
+      ? profile.displayName || this.text()('settings.profile.notSet')
+      : '';
+  });
   protected readonly timeZoneValue = computed(() => {
     const text = this.text();
     const view = this.timeZoneView();
+    if (view.kind === 'hidden') {
+      return '';
+    }
     if (view.kind !== 'loaded') {
       return text('settings.profile.timeZone.notLoaded');
     }
@@ -150,9 +164,9 @@ export class ProfileSettingsComponent {
     });
   }
 
-  protected openName(name: string): void {
+  protected openName(): void {
     this.openSheet(NameSheetComponent, {
-      inputs: { name },
+      inputs: { name: this.profile()?.displayName ?? '' },
       autoFocus: '[data-autofocus]',
     });
   }
@@ -202,15 +216,15 @@ export class ProfileSettingsComponent {
   protected onPicturePicked(input: HTMLInputElement): void {
     const file = input.files?.[0];
     input.value = ''; // the same file can be picked again
-    if (file) {
+    if (file && this.pickingAccountId === this.identity.activeUserId()) {
       this.picture.upload(file);
     }
   }
 
-  protected copyUserId(userId: string): void {
+  protected copyUserId(): void {
     const text = this.text();
     copyText(
-      userId,
+      this.userId(),
       {
         copied: text('settings.profile.userIdCopied'),
         failed: text('settings.profile.userIdCopyFailed'),
@@ -230,6 +244,7 @@ export class ProfileSettingsComponent {
   }
 
   private choosePicture(): void {
+    this.pickingAccountId = this.identity.activeUserId();
     this.pictureInput().nativeElement.click();
   }
 

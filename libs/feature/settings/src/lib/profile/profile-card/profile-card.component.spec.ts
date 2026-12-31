@@ -15,7 +15,7 @@ const ALICE: IdentityProfile = {
 
 async function renderCard(
   inputs: {
-    profile?: IdentityProfile;
+    profile?: IdentityProfile | null;
     status?: string;
     timeZone?: string | null;
   } = {},
@@ -24,6 +24,7 @@ async function renderCard(
     imports: [MockComponent(AvatarComponent)],
     providers: [provideI18nTesting(['common', 'settings'])],
     inputs: {
+      userId: ALICE.userId,
       profile: ALICE,
       presence: 'unavailable',
       status: '',
@@ -70,6 +71,22 @@ describe('ProfileCardComponent', () => {
     expect(screen.getByTestId('profile-status')).toHaveTextContent(
       'Back on Monday',
     );
+  });
+
+  it('says that the profile is loading, and shows nothing about it', async () => {
+    const { fixture } = await renderCard({ profile: null });
+
+    expect(screen.getByText('Loading profile…')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('profile-display-name').parentElement,
+    ).toHaveClass('invisible');
+
+    fixture.componentRef.setInput('profile', ALICE);
+    fixture.detectChanges();
+    expect(screen.queryByText('Loading profile…')).toBeNull();
+    expect(
+      screen.getByTestId('profile-display-name').parentElement,
+    ).not.toHaveClass('invisible');
   });
 
   it('moves the time on each minute', async () => {

@@ -54,6 +54,8 @@ const PICTURE = new File([new Uint8Array([1])], 'me.png', {
 async function setup(
   options: {
     profile?: IdentityProfile;
+    /** False until the test adds the profile to `profiles`. */
+    hasProfile?: boolean;
     load?: () => Observable<IdentityProfile>;
     status?: string;
     supportsTimeZone?: boolean;
@@ -63,7 +65,7 @@ async function setup(
 ) {
   const first = options.profile ?? ALICE;
   const activeUserId = signal<string | null>(first.userId);
-  const profiles = signal([first, BOB]);
+  const profiles = signal(options.hasProfile === false ? [] : [first, BOB]);
   const load = vi.fn(options.load ?? (() => of(first)));
   const lookupOwnTimeZone = vi.fn(() => options.timeZone ?? sharing(null));
   const myPresence = signal<PresenceState>('online');
@@ -127,6 +129,22 @@ async function setup(
     fireEvent.click(screen.getByTestId(testId));
     detectChanges();
   };
+  const chooseAction = (testId: string) => {
+    click('profile-picture');
+    const { buttons } = openActions.mock.lastCall![0];
+    buttons.find((button) => button.testId === testId)?.handler?.();
+    detectChanges();
+  };
+  const startPicking = () =>
+    first.avatarMxc ? chooseAction('picture-choose') : click('profile-picture');
+  const deliverFile = (file: File) => {
+    Object.defineProperty(input, 'files', {
+      value: [file],
+      configurable: true,
+    });
+    fireEvent.change(input);
+    detectChanges();
+  };
   return {
     fixture,
     container,
@@ -146,20 +164,13 @@ async function setup(
     open,
     openActions,
     showToast,
+    startPicking,
     pickFile(file: File): void {
-      Object.defineProperty(input, 'files', {
-        value: [file],
-        configurable: true,
-      });
-      fireEvent.change(input);
-      detectChanges();
+      startPicking();
+      deliverFile(file);
     },
-    chooseAction(testId: string): void {
-      click('profile-picture');
-      const { buttons } = openActions.mock.lastCall![0];
-      buttons.find((button) => button.testId === testId)?.handler?.();
-      detectChanges();
-    },
+    deliverFile,
+    chooseAction,
   };
 }
 
@@ -343,6 +354,17 @@ describe('ProfileSettingsComponent', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
+  it('ignores a picture picked for an account that is no longer active', async () => {
+    const { startPicking, deliverFile, activeUserId, setAvatar } =
+      await setup();
+    startPicking();
+
+    activeUserId.set(BOB.userId);
+    deliverFile(PICTURE);
+
+    expect(setAvatar).not.toHaveBeenCalled();
+  });
+
   it('keeps the picture row focusable but inert while it uploads', async () => {
     const { pickFile, click, openActions, pictureWrite, detectChanges } =
       await setup();
@@ -352,6 +374,7 @@ describe('ProfileSettingsComponent', () => {
     expect(row('profile-picture')).toHaveAccessibleName('Picture Uploading…');
     expect(row('profile-picture')).toHaveAttribute('aria-disabled', 'true');
     expect(row('profile-picture')).toHaveFocus();
+    openActions.mockClear();
     click('profile-picture');
     expect(openActions).not.toHaveBeenCalled();
 
@@ -451,24 +474,59 @@ describe('ProfileSettingsComponent', () => {
     expect(container).toHaveTextContent('The server said no');
   });
 
-  it('shows the Presence group once the rows above it are there, or have failed', async () => {
+  it('offers Presence, and holds the places of the rows above it, while nothing has loaded', async () => {
     const profile = new Subject<IdentityProfile>();
     const zone = new Subject<OwnTimeZone>();
-    const { activeUserId, profiles, detectChanges } = await setup({
+    const page = await setup({
+      hasProfile: false,
       load: () => profile,
       timeZone: zone,
     });
-    profiles.set([]);
-    activeUserId.set(BOB.userId);
-    detectChanges();
-    expect(screen.queryByTestId('profile-availability')).toBeNull();
 
-    profile.error(new Error('The server said no'));
-    detectChanges();
-    expect(screen.queryByTestId('profile-availability')).toBeNull();
+    page.click('profile-availability');
+    page.click('profile-status-message');
+    expect(page.open).toHaveBeenCalledTimes(2);
 
-    zone.error(new Error('The server said no'));
-    detectChanges();
+    expect(screen.getByText('Loading profile…')).toBeInTheDocument();
+    const waiting = [
+      ['profile-picture', 'Picture'],
+      ['profile-name', 'Display name'],
+      ['profile-time-zone', 'Time zone'],
+    ] as const;
+    for (const [testId, label] of waiting) {
+      expect(row(testId)).toHaveAccessibleName(label);
+      expect(row(testId)).toHaveAttribute('aria-disabled', 'true');
+      page.click(testId);
+    }
+    expect(page.open).toHaveBeenCalledTimes(2);
+    expect(page.openChooser).not.toHaveBeenCalled();
+    expect(row('profile-user-id')).toHaveTextContent('@alice:hs');
+
+    const nameRow = row('profile-name');
+    page.profiles.set([ALICE]);
+    profile.complete();
+    page.detectChanges();
+    expect(row('profile-name')).toBe(nameRow); // keeps its focus
+    expect(nameRow).toHaveAccessibleName('Display name Alice');
+    expect(nameRow).not.toHaveAttribute('aria-disabled');
+    expect(row('profile-time-zone')).toHaveAttribute('aria-disabled', 'true');
+
+    zone.next({ timeZone: null, hasUnreadableValue: false });
+    zone.complete();
+    page.detectChanges();
+    expect(row('profile-time-zone')).toHaveAccessibleName(
+      'Time zone Not shared',
+    );
+    expect(row('profile-time-zone')).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('keeps Presence, and drops the rows, when the profile cannot be loaded', async () => {
+    await setup({
+      hasProfile: false,
+      load: () => throwError(() => new Error('The server said no')),
+    });
+
+    expect(screen.queryByTestId('profile-name')).toBeNull();
     expect(row('profile-availability')).toBeInTheDocument();
   });
 
