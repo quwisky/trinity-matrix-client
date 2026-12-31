@@ -90,7 +90,7 @@ function showOsNotification(
   try {
     const icon = resolveNotificationIcon();
     notification = new Notification({
-      // A body-only notification carries the app's name ("Trinity" or "Trinity Next").
+      // A body-only notification carries the app's shown name.
       title: payload.title || appIdentity().productName,
       body: notificationBody(payload.body),
       silent: payload.silent,

@@ -5,7 +5,7 @@ import { processDeepLinkQueue } from './deep-link';
 import { windowIconOptions } from './icons';
 import { installContextMenu } from './context-menu';
 import { watchRendererRecovery } from './renderer-recovery';
-import { releaseChannelArgument } from './app-identity';
+import { appIdentity, releaseChannelArgument } from './app-identity';
 import {
   GRAPHITE_DARK_SURFACE_APP,
   readWindowPrefs,
@@ -164,6 +164,8 @@ export function createWindow(): void {
   const prefs = readWindowPrefs();
   systemTitleBarActive = prefs.systemTitleBar;
   mainWindow = new BrowserWindow({
+    // Until the page sets its own; the default is `app.name`, the internal name.
+    title: appIdentity().productName,
     width: 1280,
     height: 800,
     minWidth: 940,

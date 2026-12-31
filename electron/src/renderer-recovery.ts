@@ -67,6 +67,8 @@ export function watchRendererRecovery(
     stopAsking = new AbortController();
     const box: MessageBoxOptions = {
       ...options,
+      // Without a title, Windows shows `app.name`, which is the internal name.
+      title: productName,
       // Plain buttons on Windows, not command links.
       noLink: true,
       signal: stopAsking.signal,

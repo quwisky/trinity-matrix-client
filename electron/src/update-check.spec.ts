@@ -203,6 +203,7 @@ describe('checkForUpdates', () => {
     respond([]);
     await checkForUpdates({ manual: true });
     const latest = expect.objectContaining({
+      title: 'Trinity Chat',
       message: 'Trinity Chat 0.2.0 is the latest version.',
     });
     expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(

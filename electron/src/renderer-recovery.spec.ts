@@ -120,6 +120,7 @@ describe('renderer recovery', () => {
       expect(mocks.showMessageBox).toHaveBeenCalledWith(
         fake.win,
         expect.objectContaining({
+          title: 'Trinity Chat Next',
           message: 'Trinity Chat Next stopped working',
           buttons: ['Reload', 'Quit'],
           // Escape reloads; only an explicit Quit quits.
