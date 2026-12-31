@@ -533,6 +533,7 @@ describe('ServerAdminPage', () => {
         });
         screen.getByRole('button', { name: 'Back to server settings' }).click();
         expect(area.openSurface).toHaveBeenCalledOnce();
+        row()!.focus();
 
         row()!.click();
         await area.settle();
@@ -540,6 +541,7 @@ describe('ServerAdminPage', () => {
         expect(area.end).toHaveBeenCalledExactlyOnceWith(ALICE);
         expect(screen.getByTestId('server-admin-sign-in')).toBeVisible();
         expect(row()).toBeNull();
+        expect(heading()).toHaveFocus();
       },
     );
 

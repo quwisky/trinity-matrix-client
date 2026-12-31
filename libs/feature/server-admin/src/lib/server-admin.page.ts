@@ -224,7 +224,12 @@ export class ServerAdminPage {
 
   protected endAccess(): void {
     const accountId = this.nav.accountId();
-    if (accountId !== null) this.sessions.end(accountId);
+    if (accountId === null) return;
+    this.sessions.end(accountId);
+    // The pressed row goes, and a page that is about the state both times moves no focus.
+    afterNextRender(() => this.focusRowOrHeading(), {
+      injector: this.injector,
+    });
   }
 
   protected openServerSettings(): void {

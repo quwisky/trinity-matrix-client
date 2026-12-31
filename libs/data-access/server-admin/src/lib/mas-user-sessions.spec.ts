@@ -169,9 +169,13 @@ describe('MasUserSessions', () => {
         expect(finished()).toEqual(['/user-sessions/U1/finish']);
       });
 
-      it('reads no further page after one that failed to end', async () => {
-        const { sessions, failures, sent } = setup();
-        failures.set('/user-sessions', more('U1', 'U2'));
+      it('ends the others too after one that failed, and says so', async () => {
+        const { sessions, failures, finished } = setup();
+        const pages = [more('U1', 'U2'), more('U1', 'U3'), more('U1')];
+        failures.set(
+          '/user-sessions',
+          defer(() => pages.shift()!),
+        );
         failures.set(
           '/user-sessions/U1/finish',
           throwError(() => LOST),
@@ -180,11 +184,30 @@ describe('MasUserSessions', () => {
         expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe(
           'failed',
         );
-        expect(sent.slice(0, 4)).toEqual([
-          'GET /user-sessions',
+        expect(finished()).toEqual([
           '/user-sessions/U1/finish',
           '/user-sessions/U2/finish',
-          'GET /compat-sessions',
+          '/user-sessions/U3/finish',
+        ]);
+      });
+
+      it('says so when an ended one is still there on the last page', async () => {
+        const { sessions, failures, finished } = setup();
+        const pages = [
+          more('U1'),
+          of({ data: [browser('U1'), browser('U2')] }),
+        ];
+        failures.set(
+          '/user-sessions',
+          defer(() => pages.shift()!),
+        );
+
+        expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe(
+          'failed',
+        );
+        expect(finished()).toEqual([
+          '/user-sessions/U1/finish',
+          '/user-sessions/U2/finish',
         ]);
       });
     });

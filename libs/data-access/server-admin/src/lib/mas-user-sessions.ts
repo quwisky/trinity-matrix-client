@@ -122,8 +122,8 @@ export class MasUserSessions {
   }
 
   /**
-   * Reads the first page again and again until nothing is left: the service's next page of a
-   * person's browser sessions starts at the wrong place.
+   * Reads the first page again and again until it has nothing new: the service's next page of a
+   * person's browser sessions starts at the wrong place. Sends nothing twice for one still there.
    */
   private endWhole(
     accountId: string,
@@ -142,12 +142,17 @@ export class MasUserSessions {
           const ids = resources.map(
             (resource) => toSession(resource, list, masId).id,
           );
-          // Ended, but still listed as active: it would never end.
-          if (ids.some((id) => seen.has(id))) throw unsupported();
-          ids.forEach((id) => seen.add(id));
-          return this.finishAll(accountId, list, ids).pipe(
+          const untried = ids.filter((id) => !seen.has(id));
+          const stillThere =
+            untried.length < ids.length ? { error: unsupported() } : null;
+          if (!untried.length) return of(stillThere);
+          untried.forEach((id) => seen.add(id));
+          return this.finishAll(accountId, list, untried).pipe(
+            map((failure) => failure ?? stillThere),
             concatMap((failure) =>
-              failure || isLast ? of(failure) : endPage(),
+              isLast
+                ? of(failure)
+                : endPage().pipe(map((later) => failure ?? later)),
             ),
           );
         }),
