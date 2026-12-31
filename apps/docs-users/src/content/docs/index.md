@@ -1038,10 +1038,10 @@ list instead. A Tuwunel server doesn't count how often the code from its configu
 so that one always says "Not used yet".
 
 Codes do nothing while sign-up is turned off on your server, or while anyone can sign up without one.
-On a server that uses MAS, they also do nothing while nobody can sign up with a password. Trinity
-says so above the list. It only knows about signing up with a password: MAS can also ask for a code
-when people sign up through another service, and then codes do work, even if Trinity says otherwise.
-You can still create accounts yourself under **Users**.
+Trinity says so above the list. On a server that uses MAS, Trinity can't always tell, because MAS
+doesn't report every setting that asks for a code, such as the one for people who sign up through
+another service. The note above the list then says only what is known. A code works whenever your
+server asks for one. You can still create accounts yourself under **Users**.
 
 ## Get help {#get-help}
 

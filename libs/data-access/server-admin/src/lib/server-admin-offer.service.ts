@@ -84,7 +84,7 @@ export class ServerAdminOfferService {
     const asksForCode =
       answer.password_registration_token_required ??
       answer.registration_token_required;
-    return asksForCode === true ? 'code' : 'open';
+    return asksForCode === true ? 'code' : 'not-reported';
   }
 
   /** Asks an account's sign-in service what it offers, unless that is known. Cold; never fails. */

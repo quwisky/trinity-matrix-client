@@ -157,20 +157,20 @@ describe('ServerAdminOfferService', () => {
       ['code', { password_registration_token_required: true }],
       ['code', { registration_token_required: true }],
       [
-        'open',
+        'not-reported',
         {
           password_registration_token_required: false,
           registration_token_required: true,
         },
       ],
       [
-        'open',
+        'not-reported',
         {
           password_registration_enabled: true,
           registration_token_required: false,
         },
       ],
-      ['open', {}],
+      ['not-reported', {}],
     ])('is %s for %o', async (mode, config) => {
       const { offer } = setup(of({ ...CONFIG, ...config }));
 

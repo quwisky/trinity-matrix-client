@@ -14,9 +14,11 @@ export interface SignUpCode {
 
 /**
  * What signing up asks for: a code, nothing of the kind, or it is turned off. With
- * `no-passwords`, nobody can sign up in the way that takes a code.
+ * `no-passwords`, nobody can sign up with a password. With `not-reported`, a code may be asked for
+ * all the same: MAS doesn't report every setting that does.
  */
-export type SignUpMode = 'code' | 'open' | 'off' | 'no-passwords';
+export type SignUpMode =
+  'code' | 'open' | 'off' | 'no-passwords' | 'not-reported';
 
 /** What manages sign-up codes, done by whoever keeps the server's accounts. Cold. */
 export interface CodeActions {

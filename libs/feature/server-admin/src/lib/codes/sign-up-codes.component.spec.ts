@@ -1054,13 +1054,23 @@ describe('SignUpCodesComponent', () => {
       expect(section.headingAction()?.testId).toBe('server-admin-codes-new');
     });
 
-    it('says in place of the lead that nobody can sign up with a password', async () => {
-      await open([C], 'no-passwords');
+    it.each([
+      [
+        'no-passwords',
+        'Nobody can sign up with a password on this server. Codes only matter if it asks for one when people sign up another way.',
+      ],
+      [
+        'not-reported',
+        "Your server doesn't report that people need a code to sign up. If it asks for one, they can use a code from here.",
+      ],
+    ] as const)(
+      'says in place of the lead only what is known: %s',
+      async (mode, text) => {
+        await open([C], mode);
 
-      expect(note()).toHaveTextContent(
-        /^Nobody can sign up with a password on this server, so codes have no effect\.$/,
-      );
-    });
+        expect(note()?.textContent?.trim()).toBe(text);
+      },
+    );
 
     it.each([
       [{}, 'Revoked 0 of 1 account created'],

@@ -309,7 +309,7 @@ describe('MasCodes', () => {
     );
   });
 
-  it.each(['code', 'no-passwords', null] as const)(
+  it.each(['code', 'not-reported', 'no-passwords', null] as const)(
     'knows what signing up asks for from the offer, without asking: %s',
     async (mode) => {
       const { codes, get, post, signUpModeOf } = setup();
