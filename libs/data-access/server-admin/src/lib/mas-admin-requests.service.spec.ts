@@ -202,6 +202,17 @@ describe('MasAdminRequests', () => {
     expect(sessions.sessionOf(ME)).not.toBeNull();
   });
 
+  it('knows that nothing was done when a refused token could not be renewed', async () => {
+    const { network, sessions, requests } = setup(plain401);
+    network.renewal = 'down';
+
+    expect(await failureOf(requests.post(ME, '/users'))).toHaveProperty(
+      'failure',
+      'not-accepted',
+    );
+    expect(sessions.sessionOf(ME)).not.toBeNull();
+  });
+
   it('ends the access when a renewed token is refused too', async () => {
     const { sessions, requests } = setup(plain401);
 

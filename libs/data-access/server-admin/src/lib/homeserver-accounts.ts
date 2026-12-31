@@ -56,7 +56,7 @@ export class HomeserverAccounts implements AccountActions {
   reactivate(
     accountId: string,
     userId: string,
-    newPassword: string,
+    newPassword: string | null,
   ): Observable<ReactivationAnswer> {
     const path = userPath(userId);
     return changeOther(accountId, userId, () =>

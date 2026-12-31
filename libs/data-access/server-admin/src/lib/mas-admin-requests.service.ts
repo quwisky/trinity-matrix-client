@@ -92,6 +92,15 @@ export function reportMasFailure(operation: string, error: unknown): void {
   }
 }
 
+/** Whether the service itself said that it couldn't do what it was asked, with a 500 too. */
+export function isMasError(error: unknown): boolean {
+  return error instanceof ServerAdminError
+    ? ['not-found', 'conflict', 'weak-password', 'refused'].includes(
+        error.failure,
+      )
+    : error instanceof HTTPError && titlesIn(error) !== null;
+}
+
 /** An answer that isn't the service's own, such as a proxy's, doesn't say what was done. */
 function typedFailure(error: unknown): unknown {
   if (!(error instanceof HTTPError)) return error;
@@ -101,6 +110,7 @@ function typedFailure(error: unknown): unknown {
     return status === 404 ? new NoMasInterfaceError() : error;
   }
   if (status < 400 || status >= 500) return error;
+  if (status === 401) return new ServerAdminError('not-accepted');
   if (status === 404) return new ServerAdminError('not-found');
   if (status === 409) return new ServerAdminError('conflict');
   return new ServerAdminError(

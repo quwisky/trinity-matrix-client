@@ -5,6 +5,7 @@ import { ConnectionError, MatrixError, createClient } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MasAccounts } from './mas-accounts';
 import { NoMasInterfaceError } from './mas-admin-requests.service';
 import { MasUsers, type MasUser } from './mas-users';
 import { ServerAdminAccessService } from './server-admin-access.service';
@@ -29,7 +30,11 @@ const RAW_USER = {
   appservice_id: 'irc',
 };
 
-function setup(answer: unknown = {}, session: object | null = null) {
+function setup(
+  answer: unknown = {},
+  session: object | null = null,
+  masAccounts: Partial<MasAccounts> = {},
+) {
   const get = vi.fn((..._request: unknown[]) => of(answer));
   const send = vi.fn((..._request: unknown[]) => of({}));
   const find = vi.fn((..._request: unknown[]) => of<MasUser | null>(null));
@@ -43,6 +48,7 @@ function setup(answer: unknown = {}, session: object | null = null) {
         sessionOf: () => session as never,
       }),
       MockProvider(MasUsers, { find, admins }),
+      MockProvider(MasAccounts, masAccounts),
     ],
   });
   return {
@@ -432,6 +438,58 @@ describe('ServerAdminUsersService', () => {
       });
       expect(warn).toHaveBeenCalledOnce();
       expect(JSON.stringify(warn.mock.calls)).not.toMatch(/deals|me:hs/);
+    });
+
+    it('changes accounts through the sign-in service', async () => {
+      const masAccounts = {
+        create: vi.fn(() => of({ kind: 'taken' as const })),
+        reactivate: vi.fn(() => of('already-active' as const)),
+        setLocked: vi.fn(() => of(undefined)),
+        resetPassword: vi.fn(() => of('devices-remain' as const)),
+        deactivate: vi.fn(() => of(undefined)),
+      };
+      const { users, get, send } = setup({}, {}, masAccounts);
+      const account = { username: 'lena', displayName: '', password: null };
+      const change = { newPassword: 'pw', signOutDevices: true };
+
+      await firstValueFrom(users.create(ME, account));
+      await firstValueFrom(users.reactivate(ME, DEALS, null));
+      await firstValueFrom(users.setLocked(ME, DEALS, true));
+      expect(await firstValueFrom(users.resetPassword(ME, DEALS, change))).toBe(
+        'devices-remain',
+      );
+      await firstValueFrom(users.deactivate(ME, DEALS));
+
+      expect(masAccounts.create).toHaveBeenCalledWith(ME, account);
+      expect(masAccounts.reactivate).toHaveBeenCalledWith(ME, DEALS, null);
+      expect(masAccounts.setLocked).toHaveBeenCalledWith(ME, DEALS, true);
+      expect(masAccounts.resetPassword).toHaveBeenCalledWith(ME, DEALS, change);
+      expect(masAccounts.deactivate).toHaveBeenCalledWith(ME, DEALS);
+      expect(get).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('creates and reactivates the same account one at a time', () => {
+      const answer$ = new Subject<never>();
+      const masAccounts = {
+        create: vi.fn(() => answer$),
+        reactivate: vi.fn(() => answer$),
+      };
+      const { users } = setup({}, {}, masAccounts);
+      const account = { username: 'lena', displayName: '', password: 'pw' };
+      const [again, reactivated] = [vi.fn(), vi.fn()];
+
+      users.create(ME, account).subscribe();
+      users.create(ME, account).subscribe(again);
+      users.reactivate(ME, '@Lena:hs', 'pw').subscribe(reactivated);
+      expect(again).toHaveBeenCalledExactlyOnceWith({ kind: 'under-way' });
+      expect(reactivated).toHaveBeenCalledExactlyOnceWith('under-way');
+
+      answer$.complete();
+      users.reactivate(ME, '@Lena:hs', 'pw').subscribe();
+
+      expect(masAccounts.create).toHaveBeenCalledOnce();
+      expect(masAccounts.reactivate).toHaveBeenCalledOnce();
     });
 
     it('fails as a whole when the homeserver does not answer', async () => {

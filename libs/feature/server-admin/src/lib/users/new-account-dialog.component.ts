@@ -44,9 +44,9 @@ import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { passwordRefusal } from './password-refusal';
 
 /** What the server said against a username. */
-type NameRefusal = Exclude<NewAccountAnswer['kind'], 'created' | 'under-way'>;
+type NameRefusal = Extract<NewAccountAnswer['kind'], 'taken' | 'refused'>;
 
-const EMPTY: NewAccount = { username: '', displayName: '', password: '' };
+const EMPTY = { username: '', displayName: '', password: '' };
 
 /** Creates an account while it is open, and closes with the new user's ID. */
 @Component({
@@ -150,7 +150,7 @@ export class NewAccountDialogComponent {
         this.users.create(accountId, account).pipe(
           tap({
             next: (answer) => {
-              if (answer.kind === 'created') {
+              if ('userId' in answer) {
                 this.announceCreated(answer.userId);
                 this.mayHaveCreated()();
               }
@@ -163,7 +163,7 @@ export class NewAccountDialogComponent {
       notDone: ({ kind }) =>
         kind === 'under-way' ? text('serverAdmin.user.underWay') : null,
       done: (answer) => {
-        if (answer.kind === 'created') {
+        if ('userId' in answer) {
           this.dialogRef.close(answer.userId);
         } else if (answer.kind !== 'under-way') {
           this.refuseName(account.username, answer.kind);

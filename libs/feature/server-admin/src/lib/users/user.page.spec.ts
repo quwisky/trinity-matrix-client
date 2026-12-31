@@ -852,6 +852,19 @@ describe('UserPage', () => {
       expect(logged).not.toContain(DEALS);
     });
 
+    it('keeps the devices shown when they could not be signed out', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const page = await openUser();
+      page.resetPassword.mockReturnValue(of('devices-remain'));
+      page.loadUser.mockReturnValue(failing(new Error('x')));
+      await page.choose(resetRow());
+
+      page.password$.next({ newPassword: 'hunter2', signOutDevices: true });
+      await page.settle();
+
+      expect(devices()).toHaveLength(2);
+    });
+
     it('says that it was the reset that was refused once the page has moved on', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const page = await openUser();

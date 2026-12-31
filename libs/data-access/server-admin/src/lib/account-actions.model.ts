@@ -4,7 +4,8 @@ export interface NewAccount {
   readonly username: string;
   /** Empty for none. */
   readonly displayName: string;
-  readonly password: string;
+  /** Null where nobody has one. */
+  readonly password: string | null;
 }
 
 /**
@@ -13,6 +14,12 @@ export interface NewAccount {
  */
 export type NewAccountAnswer =
   | { readonly kind: 'created'; readonly userId: string }
+  | {
+      /** Setting its password failed, as `password` says. */
+      readonly kind: 'created-without-password';
+      readonly userId: string;
+      readonly password: 'refused' | 'failed' | 'uncertain';
+    }
   | { readonly kind: 'taken' }
   | { readonly kind: 'refused' }
   | { readonly kind: 'under-way' };
@@ -26,10 +33,11 @@ export type PasswordResetAnswer = 'reset' | 'devices-remain';
 /** What changes an account itself, done by whoever keeps the server's accounts. Cold. */
 export interface AccountActions {
   create(accountId: string, account: NewAccount): Observable<NewAccountAnswer>;
+  /** `newPassword` is null where nobody has one. */
   reactivate(
     accountId: string,
     userId: string,
-    newPassword: string,
+    newPassword: string | null,
   ): Observable<ReactivationAnswer>;
   setLocked(
     accountId: string,

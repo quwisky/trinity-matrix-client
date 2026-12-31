@@ -15,6 +15,7 @@ import {
 } from './admin-page.model';
 import type { AdminUser, AdminUserSummary } from './admin-user.model';
 import { HomeserverAccounts } from './homeserver-accounts';
+import { MasAccounts } from './mas-accounts';
 import { MasUserDetails } from './mas-user-details';
 import { changeOther } from './own-account';
 import { userPath, type RawUser } from './raw-user';
@@ -43,7 +44,8 @@ export class ServerAdminUsersService implements AccountActions {
   private readonly requests = inject(ServerAdminRequests);
   private readonly sessions = inject(ServerAdminSessionsService);
   private readonly masDetails = inject(MasUserDetails);
-  private readonly accounts = inject(HomeserverAccounts);
+  private readonly homeserverAccounts = inject(HomeserverAccounts);
+  private readonly masAccounts = inject(MasAccounts);
   /** The IDs of the accounts being created or reactivated, in lower case as the server has them. */
   private readonly underWay = new Set<string>();
 
@@ -136,17 +138,17 @@ export class ServerAdminUsersService implements AccountActions {
   create(accountId: string, account: NewAccount): Observable<NewAccountAnswer> {
     const userId = `@${account.username}:${splitUserId(accountId).server}`;
     return this.oneAtATime(userId, { kind: 'under-way' }, () =>
-      this.accounts.create(accountId, account),
+      this.accountsOf(accountId).create(accountId, account),
     );
   }
 
   reactivate(
     accountId: string,
     userId: string,
-    newPassword: string,
+    newPassword: string | null,
   ): Observable<ReactivationAnswer> {
     return this.oneAtATime(userId, 'under-way', () =>
-      this.accounts.reactivate(accountId, userId, newPassword),
+      this.accountsOf(accountId).reactivate(accountId, userId, newPassword),
     );
   }
 
@@ -155,7 +157,9 @@ export class ServerAdminUsersService implements AccountActions {
     userId: string,
     locked: boolean,
   ): Observable<void> {
-    return this.accounts.setLocked(accountId, userId, locked);
+    return defer(() =>
+      this.accountsOf(accountId).setLocked(accountId, userId, locked),
+    );
   }
 
   resetPassword(
@@ -163,11 +167,15 @@ export class ServerAdminUsersService implements AccountActions {
     userId: string,
     change: { newPassword: string; signOutDevices: boolean },
   ): Observable<PasswordResetAnswer> {
-    return this.accounts.resetPassword(accountId, userId, change);
+    return defer(() =>
+      this.accountsOf(accountId).resetPassword(accountId, userId, change),
+    );
   }
 
   deactivate(accountId: string, userId: string): Observable<void> {
-    return this.accounts.deactivate(accountId, userId);
+    return defer(() =>
+      this.accountsOf(accountId).deactivate(accountId, userId),
+    );
   }
 
   /** A suspended user can read messages but not send any. */
@@ -199,6 +207,13 @@ export class ServerAdminUsersService implements AccountActions {
         { devices: deviceIds },
       ),
     );
+  }
+
+  /** Whoever keeps the accounts of the server. */
+  private accountsOf(accountId: string): AccountActions {
+    return untracked(() => this.sessions.sessionOf(accountId))
+      ? this.masAccounts
+      : this.homeserverAccounts;
   }
 
   /**

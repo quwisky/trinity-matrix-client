@@ -107,7 +107,7 @@ export class UserActions {
       request: (change) =>
         this.users
           .resetPassword(accountId, user.userId, change)
-          .pipe(map(() => change.signOutDevices)),
+          .pipe(map((answer) => change.signOutDevices && answer === 'reset')),
       done: () =>
         this.toast.show(text('serverAdmin.user.resetDone'), {
           variant: 'success',

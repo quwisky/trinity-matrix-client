@@ -20,6 +20,14 @@ export class ServerAdminError extends Error {
   }
 }
 
+/** The change was accepted, but the homeserver didn't show it in time. */
+export class ChangeNotConfirmedError extends Error {
+  constructor() {
+    super('The server admin change was not confirmed.');
+    this.name = 'ChangeNotConfirmedError';
+  }
+}
+
 /** A change that was never sent, because a request it needed first failed with `cause`. */
 export class ChangeNotSentError extends Error {
   constructor(cause: unknown) {
