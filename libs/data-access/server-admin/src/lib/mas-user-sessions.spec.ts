@@ -133,6 +133,85 @@ describe('MasUserSessions', () => {
       });
     });
 
+    describe('when there are more than one page', () => {
+      /** The next page is never asked for, so its address doesn't matter. */
+      const more = (...ids: string[]) =>
+        of({
+          data: ids.map((id) => browser(id)),
+          links: { next: '/user-sessions?page[after]=01USER' },
+        });
+
+      it('reads the first page again until nothing is left', async () => {
+        const { sessions, failures, get, finished } = setup();
+        const pages = [more('U1', 'U2'), more('U3'), of({ data: [] })];
+        failures.set(
+          '/user-sessions',
+          defer(() => pages.shift()!),
+        );
+
+        expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe('ended');
+
+        expect(finished()).toEqual([
+          '/user-sessions/U1/finish',
+          '/user-sessions/U2/finish',
+          '/user-sessions/U3/finish',
+        ]);
+        expect(JSON.stringify(get.mock.calls)).not.toContain('page[after]');
+      });
+
+      it('stops when one that was ended is still there', async () => {
+        const { sessions, failures, finished } = setup();
+        failures.set('/user-sessions', more('U1'));
+
+        expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe(
+          'failed',
+        );
+        expect(finished()).toEqual(['/user-sessions/U1/finish']);
+      });
+
+      it('ends the others too after one that failed, and says so', async () => {
+        const { sessions, failures, finished } = setup();
+        const pages = [more('U1', 'U2'), more('U1', 'U3'), more('U1')];
+        failures.set(
+          '/user-sessions',
+          defer(() => pages.shift()!),
+        );
+        failures.set(
+          '/user-sessions/U1/finish',
+          throwError(() => LOST),
+        );
+
+        expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe(
+          'failed',
+        );
+        expect(finished()).toEqual([
+          '/user-sessions/U1/finish',
+          '/user-sessions/U2/finish',
+          '/user-sessions/U3/finish',
+        ]);
+      });
+
+      it('says so when an ended one is still there on the last page', async () => {
+        const { sessions, failures, finished } = setup();
+        const pages = [
+          more('U1'),
+          of({ data: [browser('U1'), browser('U2')] }),
+        ];
+        failures.set(
+          '/user-sessions',
+          defer(() => pages.shift()!),
+        );
+
+        expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe(
+          'failed',
+        );
+        expect(finished()).toEqual([
+          '/user-sessions/U1/finish',
+          '/user-sessions/U2/finish',
+        ]);
+      });
+    });
+
     it('takes the personal sessions that act as the person, not those they own', async () => {
       const { sessions, get } = setup();
 

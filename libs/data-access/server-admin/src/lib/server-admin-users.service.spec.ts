@@ -392,6 +392,36 @@ describe('ServerAdminUsersService', () => {
       });
     });
 
+    describe('about a user the homeserver does not have', () => {
+      const missing = throwError(() => new ServerAdminError('not-found'));
+
+      it('does not say so while the sign-in service has them', async () => {
+        const { users, get, find } = setup({}, {});
+        get.mockReturnValue(missing);
+        find.mockReturnValue(of(MAS_USER));
+
+        const failure = await firstValueFrom(users.user(ME, DEALS)).catch(
+          (error: unknown) => error,
+        );
+
+        expect(failure).toBeInstanceOf(Error);
+        expect(failure).not.toBeInstanceOf(ServerAdminError);
+      });
+
+      it.each([
+        ['does not either', of(null)],
+        ['cannot say', throwError(() => new NoMasInterfaceError())],
+      ])('says so when the sign-in service %s', async (_case, answer) => {
+        const { users, get, find } = setup({}, {});
+        get.mockReturnValue(missing);
+        find.mockReturnValue(answer);
+
+        await expect(firstValueFrom(users.user(ME, DEALS))).rejects.toEqual(
+          new ServerAdminError('not-found'),
+        );
+      });
+    });
+
     it('waits 10 s for the sign-in service about a user, and no longer', async () => {
       vi.useFakeTimers();
       const warn = silenceWarnings();

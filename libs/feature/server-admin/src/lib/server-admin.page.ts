@@ -21,6 +21,9 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
 import {
   TrnDropdownMenuImports,
+  TrnInsetDividerComponent,
+  TrnInsetGroup,
+  TrnInsetRow,
   TrnSettingsLayoutComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
@@ -78,6 +81,9 @@ import { UsersStore } from './users/users-store';
     TrnButton,
     TrnDropdownMenuImports,
     TrnIconComponent,
+    TrnInsetDividerComponent,
+    TrnInsetGroup,
+    TrnInsetRow,
     TrnSettingsLayoutComponent,
   ],
 })
@@ -127,7 +133,7 @@ export class ServerAdminPage {
     () => !this.nav.wide() && !this.isAdmin() && this.choices().length > 0,
   );
 
-  private readonly hasSeparateAccess = computed(() => {
+  protected readonly hasSeparateAccess = computed(() => {
     const accountId = this.nav.accountId();
     return accountId !== null && this.sessions.sessionOf(accountId) !== null;
   });
@@ -210,11 +216,20 @@ export class ServerAdminPage {
 
   protected openSection(id: string): void {
     if (id === END_ACCESS) {
-      const accountId = this.nav.accountId();
-      if (accountId !== null) this.sessions.end(accountId);
+      this.endAccess();
     } else if (isServerAdminSection(id)) {
       this.nav.openSection(id);
     }
+  }
+
+  protected endAccess(): void {
+    const accountId = this.nav.accountId();
+    if (accountId === null) return;
+    this.sessions.end(accountId);
+    // The pressed row goes, and a page that is about the state both times moves no focus.
+    afterNextRender(() => this.focusRowOrHeading(), {
+      injector: this.injector,
+    });
   }
 
   protected openServerSettings(): void {

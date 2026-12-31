@@ -540,6 +540,34 @@ describe('OidcClientService', () => {
       }
     });
 
+    it('hands back tokens that come once it has given up on the provider', async () => {
+      vi.useFakeTimers();
+      try {
+        stubClient({ whoami: WHOAMI });
+        let answer!: (response: ReturnType<typeof jsonResponse>) => void;
+        const fetchMock = stubFetch({
+          token: () =>
+            new Promise<ReturnType<typeof jsonResponse>>((resolve) => {
+              answer = resolve;
+            }),
+          revocation: () => jsonResponse({}),
+        });
+        expect(await timedOut()).toBeInstanceOf(SignInTimedOutError);
+        expect(revocationPosts(fetchMock)).toHaveLength(0);
+
+        answer(jsonResponse(TOKEN));
+        await vi.runAllTimersAsync();
+
+        expect(
+          revocationPosts(fetchMock)
+            .map(([, init]) => formBody(init).get('token'))
+            .sort(),
+        ).toEqual(['access-tok', 'refresh-tok']);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('never redeems the code once the homeserver kept the sign-in waiting', async () => {
       vi.useFakeTimers();
       try {

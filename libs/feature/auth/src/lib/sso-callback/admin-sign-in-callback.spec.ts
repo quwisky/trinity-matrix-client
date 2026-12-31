@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { Component, signal } from '@angular/core';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -13,6 +14,7 @@ import {
   SsoStateStore,
   type OidcStateStash,
 } from '@trinity/data-access/auth';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { fireEvent, screen } from '@trinity/testing';
@@ -65,11 +67,13 @@ describe('an admin sign-in that comes back', () => {
   const completeOidcLogin = vi.fn(() => NEVER);
   const forgetOidcClientId = vi.fn(() => of(undefined));
   const clear = vi.fn(async () => undefined);
+  const hasOpen = vi.fn(() => false);
   let harness: RouterTestingHarness;
 
   beforeEach(() => {
     vi.clearAllMocks();
     complete.mockReturnValue(of(GRANT));
+    hasOpen.mockReturnValue(false);
   });
 
   async function open(
@@ -95,6 +99,7 @@ describe('an admin sign-in that comes back', () => {
           activeUserId: signal(ALICE),
           reauthTargets: signal([]),
         }),
+        MockProvider(TrnSurfaceService, { hasOpen }),
         MockProvider(SsoStateStore),
         MockProvider(OidcStateStore, {
           peek: async () => ({ ...STASH, ...stash }),
@@ -260,7 +265,9 @@ describe('an admin sign-in that comes back', () => {
       await open(ANSWER, { [field]: null });
 
       expect(status()).toBe("Couldn't get admin access");
-      expect(screen.getByRole('alert').textContent).toMatch(/Missing/);
+      expect(screen.getByRole('alert').textContent?.trim()).toBe(
+        'The sign-in took too long. Please try again.',
+      );
       expect(complete).not.toHaveBeenCalled();
       expect(completeOidcLogin).not.toHaveBeenCalled();
     },
@@ -274,6 +281,64 @@ describe('an admin sign-in that comes back', () => {
     expect(begin).not.toHaveBeenCalled();
     expect(completeOidcLogin).not.toHaveBeenCalled();
     expect(address()).toMatch(/^\/sso-callback/);
+  });
+
+  describe('in an app that stayed open meanwhile', () => {
+    /** The answer comes as a link to an app that shows `url`. */
+    async function openFrom(url: string): Promise<Location> {
+      await open(url);
+      const location = TestBed.inject(Location);
+      TestBed.inject(Router).setUpLocationChangeListener();
+      vi.spyOn(location, 'back');
+      await harness.navigateByUrl(ANSWER);
+      await settle();
+      await settle();
+      return location;
+    }
+
+    it('steps back to the page it was started from, which still knows its place', async () => {
+      const location = await openFrom(USERS);
+
+      expect(location.back).toHaveBeenCalledOnce();
+      expect(address()).toBe(USERS);
+      expect(begin).toHaveBeenCalledExactlyOnceWith(GRANT);
+    });
+
+    it('opens that page below an open dialog, which a step back would close instead', async () => {
+      hasOpen.mockReturnValue(true);
+      const location = await openFrom(USERS);
+
+      expect(location.back).not.toHaveBeenCalled();
+      expect(address()).toBe(USERS);
+    });
+
+    it('steps back once for two presses of the button', async () => {
+      complete.mockReturnValue(throwError(() => new Error('Failed to fetch')));
+      const location = await openFrom(USERS);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+      const button = screen.getByRole('button', {
+        name: 'Back to server admin',
+      });
+
+      fireEvent.click(button);
+      fireEvent.click(button);
+      await settle();
+
+      expect(location.back).toHaveBeenCalledOnce();
+      // Replacing the entry would lose what lies beneath it.
+      expect(navigate).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ replaceUrl: true }),
+      );
+      expect(address()).toBe(USERS);
+    });
+
+    it('opens that page when another one is shown by then', async () => {
+      const location = await openFrom('/rooms');
+
+      expect(location.back).not.toHaveBeenCalled();
+      expect(address()).toBe(USERS);
+    });
   });
 
   it('leaves an ordinary sign-in of the same account to the ordinary path', async () => {

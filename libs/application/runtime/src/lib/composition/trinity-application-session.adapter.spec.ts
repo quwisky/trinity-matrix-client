@@ -869,6 +869,21 @@ describe('TrinityApplicationSessionAdapter', () => {
     await vi.waitFor(() => expect(test.navigate).toHaveBeenCalledOnce());
   });
 
+  it('leaves one history entry for a second answer to a sign-in', async () => {
+    const test = setup({ url: '/sso-callback?code=FORGED&state=OTHER' });
+    lifetime = test.adapter.run(of(void 0)).subscribe();
+
+    test.deepLinks.next({
+      url: 'dev.trinityproject.trinity:/sso-callback?code=CODE&state=STATE',
+    });
+
+    await vi.waitFor(() => expect(test.navigate).toHaveBeenCalledOnce());
+    expect(test.navigate).toHaveBeenCalledWith(['/sso-callback'], {
+      queryParams: { code: 'CODE', state: 'STATE' },
+      replaceUrl: true,
+    });
+  });
+
   it('keeps the provider iss on an OIDC callback', async () => {
     // The callback page checks that the sign-in response comes from the provider it
     // started with (RFC 9207), so the deep link must not drop `iss` on the way there.

@@ -240,6 +240,9 @@ test.describe('Server administration through MAS', () => {
     const tokens = await adminTokens(traffic, 2);
     expect(await masStatus(request, admin, tokens)).toBe(200);
     const revoking = page.waitForRequest(endpoints.revocation);
+    // Ending it needs only the sign-in service.
+    const homeserver = `${admin.hs}/**`;
+    await page.route(homeserver, (route) => route.abort());
     await endAccess(page).click();
 
     await expect(signInButton(page)).toBeVisible();
@@ -260,6 +263,7 @@ test.describe('Server administration through MAS', () => {
     const { error } = (await renewal.json()) as { error?: string };
     expect(error).toBe('invalid_grant');
 
+    await page.unroute(homeserver);
     await page.getByTestId('server-admin-close').click();
     await waitForRooms(page);
     await openNamedRoom(page, room);

@@ -523,6 +523,28 @@ describe('ServerAdminPage', () => {
       },
     );
 
+    it.each([true, false])(
+      'can be used too when the check failed that needs the access, wide: %s',
+      async (wide) => {
+        const area = await openArea({
+          answers: { [ALICE]: 'unreachable' },
+          sessions: [ALICE],
+          wide,
+        });
+        screen.getByRole('button', { name: 'Back to server settings' }).click();
+        expect(area.openSurface).toHaveBeenCalledOnce();
+        row()!.focus();
+
+        row()!.click();
+        await area.settle();
+
+        expect(area.end).toHaveBeenCalledExactlyOnceWith(ALICE);
+        expect(screen.getByTestId('server-admin-sign-in')).toBeVisible();
+        expect(row()).toBeNull();
+        expect(heading()).toHaveFocus();
+      },
+    );
+
     it('leaves the account out of the ones to pick from', async () => {
       const area = await openArea({
         accountIds: [ALICE, BOB],

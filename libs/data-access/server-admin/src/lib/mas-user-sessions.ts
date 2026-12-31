@@ -3,7 +3,7 @@ import {
   Observable,
   catchError,
   concatMap,
-  filter,
+  defer,
   from,
   map,
   mergeMap,
@@ -15,7 +15,7 @@ import {
   MasAdminRequests,
   reportMasFailure,
 } from './mas-admin-requests.service';
-import { allResources, unsupported } from './mas-resources';
+import { allResources, firstResources, unsupported } from './mas-resources';
 import { MasUsers } from './mas-users';
 import { ServerAdminError } from './server-admin-error';
 
@@ -57,8 +57,9 @@ interface MasSession {
   readonly attributes: Readonly<Record<string, unknown>>;
 }
 
-/** `in-part`: it is on another device too, so it can't be ended. */
-type Chosen = 'yes' | 'no' | 'in-part';
+interface Failure {
+  readonly error: unknown;
+}
 
 /**
  * Ends the sessions a user has at the sign-in service (MAS). The devices of active ones come back
@@ -76,11 +77,9 @@ export class MasUserSessions {
     masId: string,
   ): Observable<Exclude<SessionsAnswer, 'unknown-account'>> {
     // Those of browsers first: such a browser could sign another app in meanwhile.
-    return this.end(accountId, masId, [BROWSER_SESSIONS, ...APP_SESSIONS]).pipe(
-      map(() => 'ended' as const),
-      timeout({ first: TIMEOUT_MS }),
-      catchError(reportedAsFailed),
-    );
+    return this.inTurn([BROWSER_SESSIONS, ...APP_SESSIONS], (list) =>
+      this.endWhole(accountId, masId, list),
+    ).pipe(timeout({ first: TIMEOUT_MS }), catchError(reportedAsFailed));
   }
 
   /**
@@ -92,16 +91,11 @@ export class MasUserSessions {
     userId: string,
     deviceIds: readonly string[],
   ): Observable<SessionsAnswer> {
-    const howChosen = (session: MasSession): Chosen => {
-      const named = devicesOf(session);
-      if (!named.some((id) => deviceIds.includes(id))) return 'no';
-      return named.every((id) => deviceIds.includes(id)) ? 'yes' : 'in-part';
-    };
     return this.masUsers.find(accountId, userId).pipe(
       concatMap((user) =>
         user
-          ? this.end(accountId, user.id, APP_SESSIONS, howChosen).pipe(
-              map(() => 'ended' as const),
+          ? this.inTurn(APP_SESSIONS, (list) =>
+              this.endOnDevices(accountId, user.id, list, deviceIds),
             )
           : of('unknown-account' as const),
       ),
@@ -110,62 +104,139 @@ export class MasUserSessions {
     );
   }
 
-  /** Fails with the first failure, but not before it has tried to end all the others. */
-  private end(
-    accountId: string,
-    masId: string,
+  /** Fails with the first failure, but not before it has tried all the lists. */
+  private inTurn(
     lists: readonly SessionList[],
-    howChosen: (session: MasSession) => Chosen = () => 'yes',
-  ): Observable<void> {
+    end: (list: SessionList) => Observable<Failure | null>,
+  ): Observable<'ended'> {
     return from(lists).pipe(
       concatMap((list) =>
-        allResources(this.requests, accountId, list.path, {
-          [`filter[${list.whose}]`]: masId,
-          'filter[status]': 'active',
-        }).pipe(
-          // All are checked before the first is ended.
-          mergeMap((resources) =>
-            resources
-              .map((resource) => toSession(resource, list, masId))
-              .map((session) => ({
-                id: session.id,
-                chosen: howChosen(session),
-              })),
-          ),
-          filter(({ chosen }) => chosen !== 'no'),
-          mergeMap(
-            ({ id, chosen }) =>
-              chosen === 'in-part'
-                ? of({ error: unsupported() })
-                : this.finish(
-                    accountId,
-                    `${list.path}/${encodeURIComponent(id)}/${list.endWith}`,
-                  ),
-            ENDED_AT_ONCE,
-          ),
-          catchError((error: unknown) => of({ error })),
-        ),
+        end(list).pipe(catchError((error: unknown) => of({ error }))),
       ),
-      reduce<{ error: unknown } | null, { error: unknown } | null>(
-        (first, failure) => first ?? failure,
-        null,
-      ),
+      reduce(firstFailure, null),
       map((failure) => {
         if (failure) throw failure.error;
+        return 'ended';
       }),
     );
   }
 
-  /** Null when it is over. */
-  private finish(
+  /**
+   * Reads the first page again and again until it has nothing new: the service's next page of a
+   * person's browser sessions starts at the wrong place. Sends nothing twice for one still there.
+   */
+  private endWhole(
     accountId: string,
-    path: string,
-  ): Observable<{ readonly error: unknown } | null> {
+    masId: string,
+    list: SessionList,
+  ): Observable<Failure | null> {
+    const seen = new Set<string>();
+    const endPage = (): Observable<Failure | null> =>
+      firstResources(
+        this.requests,
+        accountId,
+        list.path,
+        activeOf(list, masId),
+      ).pipe(
+        concatMap(({ resources, isLast }) => {
+          const ids = resources.map(
+            (resource) => toSession(resource, list, masId).id,
+          );
+          const untried = ids.filter((id) => !seen.has(id));
+          const stillThere =
+            untried.length < ids.length ? { error: unsupported() } : null;
+          if (!untried.length) return of(stillThere);
+          untried.forEach((id) => seen.add(id));
+          return this.finishAll(accountId, list, untried).pipe(
+            map((failure) => failure ?? stillThere),
+            concatMap((failure) =>
+              isLast
+                ? of(failure)
+                : endPage().pipe(map((later) => failure ?? later)),
+            ),
+          );
+        }),
+      );
+    return defer(endPage);
+  }
+
+  private endOnDevices(
+    accountId: string,
+    masId: string,
+    list: SessionList,
+    deviceIds: readonly string[],
+  ): Observable<Failure | null> {
+    return allResources(
+      this.requests,
+      accountId,
+      list.path,
+      activeOf(list, masId),
+    ).pipe(
+      concatMap((resources) => {
+        const sessions = resources
+          .map((resource) => toSession(resource, list, masId))
+          .map((session) => ({ id: session.id, devices: devicesOf(session) }))
+          .filter(({ devices }) =>
+            devices.some((id) => deviceIds.includes(id)),
+          );
+        const onlyThere = sessions.filter(({ devices }) =>
+          devices.every((id) => deviceIds.includes(id)),
+        );
+        const isAnyElsewhere = onlyThere.length < sessions.length;
+        return this.finishAll(
+          accountId,
+          list,
+          onlyThere.map(({ id }) => id),
+        ).pipe(
+          map(
+            (failure) =>
+              failure ?? (isAnyElsewhere ? { error: unsupported() } : null),
+          ),
+        );
+      }),
+    );
+  }
+
+  /** Answers with the first failure, once it has tried them all. */
+  private finishAll(
+    accountId: string,
+    { path, endWith }: SessionList,
+    ids: readonly string[],
+  ): Observable<Failure | null> {
+    return from(ids).pipe(
+      mergeMap(
+        (id) =>
+          this.finish(
+            accountId,
+            `${path}/${encodeURIComponent(id)}/${endWith}`,
+          ),
+        ENDED_AT_ONCE,
+      ),
+      reduce(firstFailure, null),
+    );
+  }
+
+  /** Null when it is over. */
+  private finish(accountId: string, path: string): Observable<Failure | null> {
     return this.requests.post(accountId, path).pipe(
       map(() => null),
       catchError((error: unknown) => of(isOver(error) ? null : { error })),
     );
   }
+}
+
+function firstFailure(
+  first: Failure | null,
+  failure: Failure | null,
+): Failure | null {
+  return first ?? failure;
+}
+
+function activeOf(
+  { whose }: SessionList,
+  masId: string,
+): Readonly<Record<string, string>> {
+  return { [`filter[${whose}]`]: masId, 'filter[status]': 'active' };
 }
 
 function reportedAsFailed(error: unknown): Observable<'failed'> {

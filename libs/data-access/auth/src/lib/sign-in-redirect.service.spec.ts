@@ -107,16 +107,19 @@ describe('SignInRedirectService', () => {
   });
 
   it.each([
-    ['no sign-in', null, null, false],
-    ['an SSO sign-in', 'S', null, true],
-    ['an OIDC sign-in', null, 'S', true],
+    ['no sign-in', null, {}, false],
+    ['an SSO sign-in', 'S', {}, true],
+    ['an OIDC sign-in', null, { state: 'S', codeVerifier: 'V' }, true],
+    ['an expired admin sign-in', null, { state: 'S' }, false],
   ])('says whether %s waits for its callback', async (_n, sso, oidc, waits) => {
     const { service } = setup();
     vi.spyOn(TestBed.inject(SsoStateStore), 'peek').mockResolvedValue({
       state: sso,
     } as SsoStateStash);
     vi.spyOn(TestBed.inject(OidcStateStore), 'peek').mockResolvedValue({
-      state: oidc,
+      state: null,
+      codeVerifier: null,
+      ...oidc,
     } as OidcStateStash);
 
     await expect(service.callbackExpected()).resolves.toBe(waits);

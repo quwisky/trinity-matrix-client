@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router, type ParamMap } from '@angular/router';
 import {
@@ -8,6 +9,7 @@ import {
   SignedInAsOtherError,
   type OidcStateStash,
 } from '@trinity/data-access/auth';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import type { AdminGrant } from '@trinity/util/matrix';
 import type { AuthMessage } from '../auth-message';
 import {
@@ -31,7 +33,15 @@ export class AdminSignInCallback {
   private readonly access = inject(ADMIN_ACCESS_RECEIVER);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly surfaces = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
+  /** The page in the history entry beneath; null on the web, where the answer loads the app. */
+  private readonly beneath =
+    this.router.currentNavigation()?.previousNavigation?.finalUrl?.toString() ??
+    null;
+  /** The step takes a moment, in which the button can be pressed again. */
+  private isSteppingBack = false;
 
   private readonly origin = signal<AdminOrigin | null>(null);
   /** Whether the answer the page is handling is one to an admin sign-in. */
@@ -55,7 +65,8 @@ export class AdminSignInCallback {
     const code = params.get('code');
     const context = oidcGrantContext(stash, params.get('iss'));
     if (!code || !context || !accountId) {
-      this.report({ key: 'auth.ssoCallback.error.missingDetails' });
+      // Only an expired sign-in has lost what it was started with.
+      this.report({ key: 'auth.ssoCallback.admin.expired' });
       return;
     }
     // Goes on when the page is left: unsubscribing during the exchange would leave admin tokens
@@ -72,12 +83,19 @@ export class AdminSignInCallback {
   /** Opens the admin page the sign-in was started from, as the same account. */
   returnToAdmin(): void {
     const origin = this.origin();
-    if (!origin) return;
+    if (!origin || this.isSteppingBack) return;
     const segments = origin.path === '' ? [] : origin.path.split('/');
-    void this.router.navigate(['/admin', ...segments], {
+    const page = this.router.createUrlTree(['/admin', ...segments], {
       queryParams: { account: origin.accountId },
-      replaceUrl: true,
     });
+    // A step back with something open on top would close that and stay here.
+    if (page.toString() === this.beneath && !this.surfaces.hasOpen()) {
+      this.isSteppingBack = true;
+      // Its own entry still knows what lies beneath it, which Close and Back go by.
+      this.location.back();
+    } else {
+      void this.router.navigateByUrl(page, { replaceUrl: true });
+    }
   }
 
   private begin(grant: AdminGrant): void {

@@ -306,22 +306,31 @@ export class OidcClientService {
           // against a host that black-holes the connection. Nothing consumes the result, so
           // the user gets the real failure now.
           catchError((err: unknown) => {
-            const { token, metadata, endpoints } = exchanged;
-            const { revocationEndpoint } = endpoints;
-            if (revocationEndpoint) {
-              void this.revocation
-                .revokeGranted(
-                  { ...metadata, revocation_endpoint: revocationEndpoint },
-                  context,
-                  token,
-                )
-                .catch(() => undefined);
-            }
+            void this.giveBack(exchanged, context);
             return throwError(() => err);
           }),
         ),
       ),
     );
+  }
+
+  /** Revokes tokens nobody will use. Never fails. */
+  private async giveBack(
+    {
+      token,
+      metadata,
+      endpoints: { revocationEndpoint },
+    }: Omit<ExchangedCode, 'expiresAt'>,
+    context: OidcGrantContext,
+  ): Promise<void> {
+    if (!revocationEndpoint) return;
+    await this.revocation
+      .revokeGranted(
+        { ...metadata, revocation_endpoint: revocationEndpoint },
+        context,
+        token,
+      )
+      .catch(() => undefined);
   }
 
   private async exchange(
@@ -358,9 +367,22 @@ export class OidcClientService {
     // Stamped BEFORE the POST: `expires_in` is relative to when the provider issued the
     // token, so measuring from after a slow round-trip would over-state the lifetime.
     const requestedAt = Date.now();
+    const granted = auth.completeAuthorizationCodeGrant(
+      code,
+      context.redirectUri,
+    );
     const token = await firstValueFrom(
-      from(auth.completeAuthorizationCodeGrant(code, context.redirectUri)).pipe(
+      from(granted).pipe(
         signInDeadline(),
+        catchError((err: unknown) => {
+          // The wait is over, not the request: its tokens can still come, and nobody holds them.
+          void granted.then(
+            (late) =>
+              this.giveBack({ token: late, metadata, endpoints }, context),
+            () => undefined,
+          );
+          return throwError(() => err);
+        }),
       ),
     );
     return {

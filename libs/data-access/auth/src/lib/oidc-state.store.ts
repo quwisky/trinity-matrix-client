@@ -22,6 +22,21 @@ const ADMIN_RETURN_PATH_KEY = 'oidc.adminReturnPath';
  * abandoned one on disk. Drop in a later release.
  */
 const LEGACY_KEYS = ['oidc.ssKey', 'oidc.ssBlob'] as const;
+/** How long an expired admin sign-in is still known, for a late answer to lead back. */
+const LATE_ADMIN_ANSWER_MS = 24 * 60 * 60 * 1000;
+/** Everything but what tells a late answer to an admin sign-in from any other. */
+const EXPIRING_KEYS = [
+  BASE_URL_KEY,
+  REDIRECT_URI_KEY,
+  ISSUER_KEY,
+  AUTHORIZATION_ENDPOINT_KEY,
+  TOKEN_ENDPOINT_KEY,
+  REVOCATION_ENDPOINT_KEY,
+  CLIENT_ID_KEY,
+  DEVICE_ID_KEY,
+  CODE_VERIFIER_KEY,
+  ...LEGACY_KEYS,
+] as const;
 
 /** What {@link OidcStateStore.save} persists across the OIDC authorization round-trip. */
 export interface OidcStateSave {
@@ -153,7 +168,8 @@ export class OidcStateStore {
 
   /**
    * Read the stash WITHOUT clearing it, returning an empty stash when nothing was saved
-   * or it is older than the TTL. The callback verifies the returned state against this
+   * or it is older than the TTL; one of an admin sign-in then still says which it was, so that
+   * its late answer can lead back to the admin page. The callback verifies the returned state against this
    * before {@link clear}ing — so a forged/mismatched callback (any app can fire the
    * shared deep-link scheme) can't wipe an in-flight login's stash.
    */
@@ -201,8 +217,16 @@ export class OidcStateStore {
       //
       // This does NOT weaken the verify-before-clear contract: that exists so a forged
       // callback cannot wipe a LIVE stash, and this one is already dead.
-      await this.clear().catch(() => undefined);
-      return EMPTY_STASH;
+      if (
+        state === null ||
+        adminReturnPath === null ||
+        !isFresh(startedAt, LATE_ADMIN_ANSWER_MS)
+      ) {
+        await this.clear().catch(() => undefined);
+        return EMPTY_STASH;
+      }
+      await this.remove(EXPIRING_KEYS).catch(() => undefined);
+      return { ...EMPTY_STASH, state, expectedUserId, adminReturnPath };
     }
     return {
       state,
@@ -222,23 +246,16 @@ export class OidcStateStore {
 
   /** Remove every OIDC-state key. */
   async clear(): Promise<void> {
-    await firstValueFrom(
-      this.storage.removeMany([
-        STATE_KEY,
-        BASE_URL_KEY,
-        STARTED_KEY,
-        REDIRECT_URI_KEY,
-        ISSUER_KEY,
-        CLIENT_ID_KEY,
-        DEVICE_ID_KEY,
-        CODE_VERIFIER_KEY,
-        EXPECTED_USER_ID_KEY,
-        AUTHORIZATION_ENDPOINT_KEY,
-        TOKEN_ENDPOINT_KEY,
-        REVOCATION_ENDPOINT_KEY,
-        ADMIN_RETURN_PATH_KEY,
-        ...LEGACY_KEYS,
-      ]),
-    );
+    await this.remove([
+      ...EXPIRING_KEYS,
+      STARTED_KEY,
+      STATE_KEY,
+      EXPECTED_USER_ID_KEY,
+      ADMIN_RETURN_PATH_KEY,
+    ]);
+  }
+
+  private async remove(keys: readonly string[]): Promise<void> {
+    await firstValueFrom(this.storage.removeMany([...keys]));
   }
 }

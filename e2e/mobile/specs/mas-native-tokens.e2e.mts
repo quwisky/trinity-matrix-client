@@ -1,6 +1,7 @@
 import { browser, expect } from '@wdio/globals';
 import { randomBytes } from 'node:crypto';
 import {
+  registerMasAdmin,
   registerMasUser,
   type MasAccount,
 } from '../../support/mas-account.mts';
@@ -48,10 +49,13 @@ import { resetApp, restartApp } from '../support/session.mts';
 /** Up to one 60 s token lifetime, one /sync long poll (30 s) and the retry after it. */
 const REFRESH_TIMEOUT_MS = 180_000;
 
-const freshAccount = async (prefix: string): Promise<MasAccount> => {
+const freshAccount = async (
+  prefix: string,
+  register = registerMasUser,
+): Promise<MasAccount> => {
   const mas = readSession().homeserver?.mas;
   if (!mas) throw new Error('the MAS stack is not running');
-  return registerMasUser(mas, `${prefix}-${randomBytes(4).toString('hex')}`);
+  return register(mas, `${prefix}-${randomBytes(4).toString('hex')}`);
 };
 
 /** Wait for native to replace the access token whose digest is `before`. */
@@ -116,7 +120,8 @@ describe('an OAuth account through the native token vault', () => {
     this.timeout(300_000);
     await resetApp();
     await recordRequests();
-    provider = await freshAccount('android-mas');
+    // An admin, for the admin sign-in below: Chrome keeps this person's session at MAS.
+    provider = await freshAccount('android-mas', registerMasAdmin);
 
     await fillByLabel('Homeserver', provider.hs);
     await tap('//button[normalize-space()="Continue"]');
@@ -257,6 +262,32 @@ describe('an OAuth account through the native token vault', () => {
       },
     );
     expect(await nativeKeyStatus(account)).toBe('absent');
+  });
+
+  it('gets admin access through a second sign-in, and closes back to Rooms', async function (this: Mocha.Context) {
+    this.timeout(300_000);
+    signedInAccount(this);
+    const account = await storedAccount();
+    await tap('[data-testid="open-settings"]');
+    await tap('[data-testid="settings-nav-server"]');
+    await tap('[data-testid="server-admin-switch"]');
+    await tap('[data-testid="server-admin-sign-in-open"]');
+
+    await signInOnProviderPage(
+      provider as MasAccount,
+      '[data-testid="server-admin-sign-in"]',
+    );
+
+    await expect($('[data-testid="server-admin-end-access"]')).toBeDisplayed({
+      wait: 60_000,
+    });
+    expect(new URL(await browser.getUrl()).pathname).toBe('/admin');
+    // The app stayed open behind the Custom Tab, so Close goes back through its own history.
+    await tap('[data-testid="server-admin-close"]');
+    await settleOnRooms(10_000);
+    // The admin sign-in is separate: the account keeps its device and its own tokens.
+    expect((await storedAccount()).deviceId).toBe(account.deviceId);
+    await expectSignedInFromVault(account);
   });
 
   it('refuses an older build’s WASM session on native crypto, and opens no store', async function (this: Mocha.Context) {

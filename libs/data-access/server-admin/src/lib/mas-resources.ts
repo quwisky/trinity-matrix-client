@@ -23,6 +23,7 @@ export class UnreadableAnswerError extends Error {
 }
 
 const PAGE_AFTER = 'page[after]';
+const PAGE_SIZE = 100;
 
 /**
  * Reads every page of a list. Fails when any page does: with `unsupported` when there is no list
@@ -42,7 +43,7 @@ export function allResources(
     requests
       .get<RawAnswer | null>(accountId, path, {
         ...filter,
-        'page[first]': 100,
+        'page[first]': PAGE_SIZE,
         ...(after !== null && { [PAGE_AFTER]: after }),
       })
       .pipe(
@@ -68,6 +69,29 @@ export function allResources(
       toArray(),
     );
   });
+}
+
+/** Only the first page, for a list whose items leave it once they are dealt with. Cold. */
+export function firstResources(
+  requests: MasAdminRequests,
+  accountId: string,
+  path: string,
+  filter: Readonly<Record<string, boolean | string>>,
+): Observable<{
+  readonly resources: readonly unknown[];
+  readonly isLast: boolean;
+}> {
+  return requests
+    .get<RawAnswer | null>(accountId, path, {
+      ...filter,
+      'page[first]': PAGE_SIZE,
+    })
+    .pipe(
+      map((answer) => {
+        if (!Array.isArray(answer?.data)) throw unsupported();
+        return { resources: answer.data, isLast: answer.links?.next == null };
+      }),
+    );
 }
 
 export function unsupported(): ServerAdminError {

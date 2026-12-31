@@ -224,6 +224,7 @@
       "title": "Nem sikerült adminisztrátori hozzáférést kapni",
       "other": "Ezzel a fiókkal jelentkeztél be: {signedIn}. A kiszolgáló adminisztrálásához ezzel jelentkezz be: {expected}.",
       "failed": "A Trinity nem kapott adminisztrátori hozzáférést a kiszolgálód bejelentkezési oldalától.",
+      "expired": "A bejelentkezés túl sokáig tartott. Próbáld újra.",
       "back": "Vissza a kiszolgáló adminisztrálásához"
     }
   }

@@ -133,7 +133,8 @@ Mobile layer rule: a test belongs in `e2e/mobile` only if it needs the installed
 - Native OAuth tokens: `mas-native-tokens.e2e.mts` (Android only, skips without the MAS stack)
   signs a fresh account in on MAS's real pages in a Custom Tab, then waits through a real refresh
   by the native vault, a restart, the upgrade from an older build's stored tokens, and a session
-  ended at MAS through re-auth to a new device. `TRINITY_E2E_MAS=1` adds the stack, and makes the
+  ended at MAS through re-auth to a new device. An admin sign-in from Settings comes back to the
+  admin area, and Close leads to Rooms. `TRINITY_E2E_MAS=1` adds the stack, and makes the
   runner put this run's Caddy root in the emulator's system store (needs `adb root`, so a
   `google_apis` image; gone at the next reboot), because native code trusts nothing else, and give
   Chrome flags that skip its first-run screens and its certificate check. No app build changes.

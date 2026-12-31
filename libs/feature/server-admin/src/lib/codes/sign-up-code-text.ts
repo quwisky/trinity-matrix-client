@@ -33,13 +33,14 @@ function accountsText(
 ): string {
   const { accountsAllowed: allowed, accountsCreated: created } = code;
   const isUnused = created === 0;
+  const isUsable = code.state === 'usable';
   if (allowed === null) {
     // `codes.noLimit` says "not used yet" for none, as if it could still be used.
-    return isUnused && isOver(code)
+    return isUnused && !isUsable
       ? text('serverAdmin.codes.new.noLimit')
       : text('serverAdmin.codes.noLimit', { created });
   }
-  return isUnused && !isOver(code)
+  return isUnused && isUsable
     ? text('serverAdmin.codes.unused', { allowed })
     : text('serverAdmin.codes.used', { created, allowed });
 }
