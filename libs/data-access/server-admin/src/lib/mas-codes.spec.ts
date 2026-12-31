@@ -5,6 +5,7 @@ import { NEVER, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MasAdminRequests } from './mas-admin-requests.service';
 import { MasCodes } from './mas-codes';
+import { UnreadableAnswerError } from './mas-resources';
 import {
   ChangeNotConfirmedError,
   ServerAdminError,
@@ -38,6 +39,12 @@ const plain = (id: string) => ({
   accountsCreated: 0,
   endsAt: null,
   revoked: false,
+});
+
+/** An empty page that names where the next one starts. */
+const pageBefore = (place: string) => ({
+  data: [],
+  links: { next: `${PATH}?page[after]=${place}` },
 });
 
 function setup(...answers: unknown[]) {
@@ -104,14 +111,28 @@ describe('MasCodes', () => {
       await expect(firstValueFrom(codes.codes(ME))).rejects.toBe(lost);
     });
 
-    it('stops at a next page that is the same one again', async () => {
-      const again = { data: [], links: { next: `${PATH}?page[after]=1` } };
-      const { codes, get } = setup(again, again, again);
+    it.each([
+      ['1', '1'],
+      ['1', '2', '1'],
+    ])(
+      'stops at a page that was read before: %s, %s, %s',
+      async (...places) => {
+        const { codes, get } = setup(...places.map(pageBefore));
 
-      await expect(firstValueFrom(codes.codes(ME))).rejects.toEqual(
-        UNSUPPORTED,
-      );
-      expect(get).toHaveBeenCalledTimes(2);
+        await expect(firstValueFrom(codes.codes(ME))).rejects.toEqual(
+          new UnreadableAnswerError(),
+        );
+        expect(get).toHaveBeenCalledTimes(places.length);
+      },
+    );
+
+    it('reads the same pages again for another subscriber', async () => {
+      const last = { data: [resource('2')] };
+      const { codes } = setup(pageBefore('1'), last, pageBefore('1'), last);
+      const list = codes.codes(ME);
+
+      expect(await firstValueFrom(list)).toEqual([plain('2')]);
+      expect(await firstValueFrom(list)).toEqual([plain('2')]);
     });
 
     it('gives up after a minute, however many pages there are', async () => {
@@ -132,6 +153,18 @@ describe('MasCodes', () => {
       ['null', null],
       ['no data', {}],
       ['no list', { data: {} }],
+    ])(
+      'says that there are no codes to manage for %s',
+      async (_name, answer) => {
+        const { codes } = setup(answer);
+
+        await expect(firstValueFrom(codes.codes(ME))).rejects.toEqual(
+          UNSUPPORTED,
+        );
+      },
+    );
+
+    it.each([
       ['something else in the list', { data: [null] }],
       ['no code', { data: [resource('1', { token: undefined })] }],
       ['no ID', { data: [{ ...resource('1'), id: undefined }] }],
@@ -139,11 +172,13 @@ describe('MasCodes', () => {
       ['a strange limit', { data: [resource('1', { usage_limit: '2' })] }],
       ['a strange end', { data: [resource('1', { expires_at: 'soon' })] }],
       ['a strange revocation', { data: [resource('1', { revoked_at: 5 })] }],
-    ])('refuses an answer with %s', async (_name, answer) => {
-      const { codes } = setup(answer);
+      ['a next page without a place', { data: [], links: { next: PATH } }],
+      ['a second page without a list', pageBefore('1'), {}],
+    ])('fails as unreadable for %s', async (_name, ...answers) => {
+      const { codes } = setup(...answers);
 
       await expect(firstValueFrom(codes.codes(ME))).rejects.toEqual(
-        UNSUPPORTED,
+        new UnreadableAnswerError(),
       );
     });
   });
@@ -199,6 +234,7 @@ describe('MasCodes', () => {
 
   describe('retire', () => {
     const REFUSED = new ServerAdminError('refused', 400);
+    const CONFLICT = new ServerAdminError('conflict');
     const REVOKED = {
       data: resource('a/b', { revoked_at: '2026-12-30T10:00:00Z' }),
     };
@@ -222,13 +258,26 @@ describe('MasCodes', () => {
       ).resolves.toBeUndefined();
     });
 
-    it('looks once whether a refusal means that it was revoked before', async () => {
-      const { codes, get, post } = setup(REFUSED, REVOKED);
+    it.each([REFUSED, CONFLICT])(
+      'looks once whether a refusal means that it was revoked before: %s',
+      async (refusal) => {
+        const { codes, get, post } = setup(refusal, REVOKED);
 
-      await expect(
-        firstValueFrom(codes.retire(ME, 'a/b')),
-      ).resolves.toBeUndefined();
-      expect(get).toHaveBeenCalledExactlyOnceWith(ME, `${PATH}/a%2Fb`);
+        await expect(
+          firstValueFrom(codes.retire(ME, 'a/b')),
+        ).resolves.toBeUndefined();
+        expect(get).toHaveBeenCalledExactlyOnceWith(ME, `${PATH}/a%2Fb`);
+        expect(post).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('fails with a conflict when the code still works', async () => {
+      const { codes, get, post } = setup(CONFLICT, { data: resource('a/b') });
+
+      await expect(firstValueFrom(codes.retire(ME, 'a/b'))).rejects.toBe(
+        CONFLICT,
+      );
+      expect(get).toHaveBeenCalledOnce();
       expect(post).toHaveBeenCalledOnce();
     });
 

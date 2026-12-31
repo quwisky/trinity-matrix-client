@@ -11,9 +11,8 @@ import {
 } from 'rxjs';
 import { MasAdminRequests } from './mas-admin-requests.service';
 import {
+  UnreadableAnswerError,
   allResources,
-  hasHappened,
-  unsupported,
   type RawAnswer,
 } from './mas-resources';
 import {
@@ -77,7 +76,9 @@ export class MasCodes implements CodeActions {
       catchError((error: unknown) => {
         const failure = error instanceof ServerAdminError && error.failure;
         if (failure === 'not-found') return of(undefined);
-        if (failure !== 'refused') return throwError(() => error);
+        if (failure !== 'refused' && failure !== 'conflict') {
+          return throwError(() => error);
+        }
         return this.isRevoked(accountId, path).pipe(
           switchMap((isRevoked) =>
             isRevoked ? of(undefined) : throwError(() => error),
@@ -110,9 +111,10 @@ function toCode(resource: unknown): SignUpCode {
     typeof id !== 'string' ||
     typeof token !== 'string' ||
     typeof times_used !== 'number' ||
-    (usage_limit != null && typeof usage_limit !== 'number')
+    (usage_limit != null && typeof usage_limit !== 'number') ||
+    (revoked_at != null && typeof revoked_at !== 'string')
   ) {
-    throw unsupported();
+    throw new UnreadableAnswerError();
   }
   return {
     id,
@@ -120,13 +122,13 @@ function toCode(resource: unknown): SignUpCode {
     accountsAllowed: usage_limit ?? null,
     accountsCreated: times_used,
     endsAt: toTime(expires_at),
-    revoked: hasHappened(revoked_at),
+    revoked: revoked_at != null,
   };
 }
 
 function toTime(iso: unknown): number | null {
   if (iso == null) return null;
   const time = Date.parse(String(iso));
-  if (Number.isNaN(time)) throw unsupported();
+  if (Number.isNaN(time)) throw new UnreadableAnswerError();
   return time;
 }

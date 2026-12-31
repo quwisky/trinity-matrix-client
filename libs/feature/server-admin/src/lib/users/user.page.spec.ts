@@ -560,6 +560,24 @@ describe('UserPage', () => {
       },
     );
 
+    it('announces nothing for another acting account', async () => {
+      const page = await openUser({
+        offer: { ...BY_SERVICE, accounts: 'unreachable' },
+      });
+      const user$ = new Subject<AdminUser>();
+      page.loadUser.mockReturnValue(user$);
+
+      page.accountId.set(OTHER_ME);
+      page.offer.set({ ...page.offer(), accounts: 'available' });
+      await page.settle();
+      user$.next(page.shown);
+      user$.complete();
+      await page.settle();
+
+      expect(locked()).toBeVisible();
+      expect(accountStatus()).toBeEmptyDOMElement();
+    });
+
     it('repeats nothing while another action runs', async () => {
       const page = await openUser({
         offer: { ...BY_SERVICE, accounts: 'unreachable' },

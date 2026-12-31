@@ -67,14 +67,22 @@ export class SignUpCodesComponent {
     items: computed(() => [this.offer()]),
     loading: this.asking.busy,
   };
-  /** Said once the note is gone, as the codes take its place without a word. */
+  /** Said once an account's note is gone, as the codes take its place without a word. */
   protected readonly isReached = linkedSignal<
-    ServerAdminOffer['accounts'] | undefined,
+    {
+      readonly accountId: string | null;
+      readonly accounts: ServerAdminOffer['accounts'] | undefined;
+    },
     boolean
   >({
-    source: () => this.offer()?.accounts,
+    source: () => ({
+      accountId: this.nav.accountId(),
+      accounts: this.offer()?.accounts,
+    }),
     computation: (now, before) =>
-      now === 'available' && before?.source === 'unreachable',
+      now.accounts === 'available' &&
+      before?.source.accountId === now.accountId &&
+      (before.value || before.source.accounts === 'unreachable'),
   });
   protected readonly isUnsupported = computed(() =>
     isUnsupported(this.list.error()),

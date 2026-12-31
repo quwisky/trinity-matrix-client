@@ -110,7 +110,10 @@ async function openCodes(
       [BOB, 'admin'],
     ]),
   );
-  const accounts = signal(options.accounts ?? 'available');
+  // Without `equal`, setting it again stands for an offer that is read again.
+  const accounts = signal(options.accounts ?? 'available', {
+    equal: () => false,
+  });
   const retry = vi.fn(() => new Subject<void>());
   const path = signal('codes');
   const headingAction = signal<HeadingAction | null>(null);
@@ -127,10 +130,11 @@ async function openCodes(
       }),
       MockProvider(ServerAdminAccessService, { access }),
       MockProvider(ServerAdminOfferService, {
-        offerOf: () => ({
-          accounts: accounts(),
+        // Bob's server is an ordinary one.
+        offerOf: (accountId) => ({
+          accounts: accountId === BOB ? 'available' : accounts(),
           passwords: true,
-          by: options.by ?? 'homeserver',
+          by: accountId === BOB ? 'homeserver' : (options.by ?? 'homeserver'),
         }),
         retry,
       }),
@@ -938,6 +942,29 @@ describe('SignUpCodesComponent', () => {
       expect(section.headingAction()?.testId).toBe('server-admin-codes-new');
     });
 
+    const REACHED = 'Accounts and sign-up codes can be managed now.';
+
+    it('announces nothing for another account, which could always manage them', async () => {
+      const section = await openCodes({ accounts: 'unreachable' });
+
+      section.accountId.set(BOB);
+      await section.settle();
+
+      expect(unmanagedNote()).toBeNull();
+      expect(section.codes).toHaveBeenCalledExactlyOnceWith(BOB);
+      expect(screen.queryByText(REACHED)).toBeNull();
+    });
+
+    it('keeps the announcement when the offer is read again', async () => {
+      const section = await openCodes({ accounts: 'unreachable' });
+      for (let reading = 0; reading < 2; reading++) {
+        section.accounts.set('available');
+        await section.settle();
+      }
+
+      expect(screen.getByText(REACHED)).toBeInTheDocument();
+    });
+
     const tryAgain = () => screen.queryByRole('button', { name: 'Try again' });
     const pressTryAgain = async (
       section: Awaited<ReturnType<typeof openCodes>>,
@@ -984,9 +1011,7 @@ describe('SignUpCodesComponent', () => {
 
       expect(unmanagedNote()).toBeNull();
       expect(region.isConnected).toBe(true);
-      expect(region).toHaveTextContent(
-        'Accounts and sign-up codes can be managed now.',
-      );
+      expect(region).toHaveTextContent(REACHED);
       expect(section.codes).toHaveBeenCalledExactlyOnceWith(ALICE);
       expect(section.headingAction()?.testId).toBe('server-admin-codes-new');
       expect(screen.getByTestId('server-admin-codes')).toHaveFocus();
@@ -1043,6 +1068,11 @@ describe('SignUpCodesComponent', () => {
       [
         { accountsAllowed: 3, accountsCreated: 1, endsAt: PAST },
         'Revoked 1 of 3 accounts created',
+      ],
+      [{ accountsAllowed: null }, 'Revoked No limit'],
+      [
+        { accountsAllowed: null, accountsCreated: 2 },
+        'Revoked 2 accounts created, no limit',
       ],
     ])('calls a revoked code only that: %o', async (part, text) => {
       await open([ofService('x', { ...part, revoked: true })]);
