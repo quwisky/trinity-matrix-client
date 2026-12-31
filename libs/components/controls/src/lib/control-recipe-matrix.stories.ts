@@ -66,6 +66,7 @@ const BUTTON_PRESENTATIONS = completeCatalog<TrnButtonPresentation>()([
 ]);
 const BUTTON_SHAPES = completeCatalog<TrnButtonShape>()([
   'label',
+  'wrap',
   'icon',
   'row',
   'inline',
@@ -74,6 +75,7 @@ const BUTTON_SHAPES = completeCatalog<TrnButtonShape>()([
 /** Each shape with the presentation it is meant for: rows are ghost, inline links are links. */
 const SHAPE_PRESENTATION: Record<TrnButtonShape, TrnButtonPresentation> = {
   label: 'solid',
+  wrap: 'solid',
   icon: 'solid',
   row: 'ghost',
   inline: 'link',
@@ -81,6 +83,7 @@ const SHAPE_PRESENTATION: Record<TrnButtonShape, TrnButtonPresentation> = {
 
 const SHAPE_LABEL: Record<TrnButtonShape, string> = {
   label: 'Label button',
+  wrap: 'Label button that wraps where it does not fit on one line',
   icon: '',
   row: 'Row button with a label that wraps instead of clipping',
   inline: 'Inline link',

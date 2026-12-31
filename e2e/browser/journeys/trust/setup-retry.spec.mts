@@ -1,4 +1,10 @@
-import { testResourceId, test, expect, type Page } from '../../../fixtures.mts';
+import {
+  testResourceId,
+  test,
+  expect,
+  type Locator,
+  type Page,
+} from '../../../fixtures.mts';
 import {
   login,
   homeserverSession,
@@ -68,6 +74,28 @@ async function completeSetup(page: Page, password: string): Promise<string> {
   await page.getByRole('button', { name: 'Continue to Trinity Chat' }).click();
   await waitForRooms(page);
   return recoveryKey;
+}
+
+/** On a small phone with the largest text, the label wraps instead of being cut. */
+async function expectWrapsWithLargeText(
+  page: Page,
+  button: Locator,
+): Promise<void> {
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '250%';
+  });
+  const cut = await button.evaluate(async (element) => {
+    // A button's text size eases in, so a check before that ends would always pass.
+    await Promise.all(element.getAnimations().map((ease) => ease.finished));
+    return element.scrollWidth - element.clientWidth;
+  });
+  expect(cut).toBeLessThanOrEqual(0);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+  await page.setViewportSize(viewport);
 }
 
 /** Sign in as a second device and unlock it with the recovery key. */
@@ -254,9 +282,9 @@ test.describe('A first setup retried after an abandoned password prompt', () => 
     await page
       .getByRole('checkbox', { name: /I’ve saved my recovery key/ })
       .click();
-    await page
-      .getByRole('button', { name: 'Continue to Trinity Chat' })
-      .click();
+    const done = page.getByRole('button', { name: 'Continue to Trinity Chat' });
+    await expectWrapsWithLargeText(page, done);
+    await done.click();
     await waitForRooms(page);
 
     await unlockSecondDevice(
