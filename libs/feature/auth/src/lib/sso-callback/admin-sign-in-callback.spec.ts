@@ -14,6 +14,7 @@ import {
   SsoStateStore,
   type OidcStateStash,
 } from '@trinity/data-access/auth';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { fireEvent, screen } from '@trinity/testing';
@@ -66,11 +67,13 @@ describe('an admin sign-in that comes back', () => {
   const completeOidcLogin = vi.fn(() => NEVER);
   const forgetOidcClientId = vi.fn(() => of(undefined));
   const clear = vi.fn(async () => undefined);
+  const hasOpen = vi.fn(() => false);
   let harness: RouterTestingHarness;
 
   beforeEach(() => {
     vi.clearAllMocks();
     complete.mockReturnValue(of(GRANT));
+    hasOpen.mockReturnValue(false);
   });
 
   async function open(
@@ -96,6 +99,7 @@ describe('an admin sign-in that comes back', () => {
           activeUserId: signal(ALICE),
           reauthTargets: signal([]),
         }),
+        MockProvider(TrnSurfaceService, { hasOpen }),
         MockProvider(SsoStateStore),
         MockProvider(OidcStateStore, {
           peek: async () => ({ ...STASH, ...stash }),
@@ -298,6 +302,29 @@ describe('an admin sign-in that comes back', () => {
       expect(location.back).toHaveBeenCalledOnce();
       expect(address()).toBe(USERS);
       expect(begin).toHaveBeenCalledExactlyOnceWith(GRANT);
+    });
+
+    it('opens that page below an open dialog, which a step back would close instead', async () => {
+      hasOpen.mockReturnValue(true);
+      const location = await openFrom(USERS);
+
+      expect(location.back).not.toHaveBeenCalled();
+      expect(address()).toBe(USERS);
+    });
+
+    it('steps back once for two presses of the button', async () => {
+      complete.mockReturnValue(throwError(() => new Error('Failed to fetch')));
+      const location = await openFrom(USERS);
+      const button = screen.getByRole('button', {
+        name: 'Back to server admin',
+      });
+
+      fireEvent.click(button);
+      fireEvent.click(button);
+      await settle();
+
+      expect(location.back).toHaveBeenCalledOnce();
+      expect(address()).toBe(USERS);
     });
 
     it('opens that page when another one is shown by then', async () => {

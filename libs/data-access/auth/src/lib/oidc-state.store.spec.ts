@@ -122,7 +122,9 @@ describe('OidcStateStore', () => {
       expectedUserId: '@a:hs',
       adminReturnPath: 'users',
     });
-    prefs.set('oidc.startedAt', '0');
+    const hoursAgo = (hours: number) =>
+      String(Date.now() - hours * 60 * 60 * 1000);
+    prefs.set('oidc.startedAt', hoursAgo(23));
     const expired = {
       state: 'STATE1',
       expectedUserId: '@a:hs',
@@ -138,10 +140,12 @@ describe('OidcStateStore', () => {
     expect([...prefs.keys()].sort()).toEqual([
       'oidc.adminReturnPath',
       'oidc.expectedUserId',
+      'oidc.startedAt',
       'oidc.state',
     ]);
 
-    await store.clear();
+    prefs.set('oidc.startedAt', hoursAgo(25));
+    expect((await store.peek()).state).toBeNull();
     expect(prefs.size).toBe(0);
   });
 

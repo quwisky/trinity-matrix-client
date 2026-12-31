@@ -22,10 +22,11 @@ const ADMIN_RETURN_PATH_KEY = 'oidc.adminReturnPath';
  * abandoned one on disk. Drop in a later release.
  */
 const LEGACY_KEYS = ['oidc.ssKey', 'oidc.ssBlob'] as const;
+/** How long an expired admin sign-in is still known, for a late answer to lead back. */
+const LATE_ADMIN_ANSWER_MS = 24 * 60 * 60 * 1000;
 /** Everything but what tells a late answer to an admin sign-in from any other. */
 const EXPIRING_KEYS = [
   BASE_URL_KEY,
-  STARTED_KEY,
   REDIRECT_URI_KEY,
   ISSUER_KEY,
   AUTHORIZATION_ENDPOINT_KEY,
@@ -216,7 +217,11 @@ export class OidcStateStore {
       //
       // This does NOT weaken the verify-before-clear contract: that exists so a forged
       // callback cannot wipe a LIVE stash, and this one is already dead.
-      if (state === null || adminReturnPath === null) {
+      if (
+        state === null ||
+        adminReturnPath === null ||
+        !isFresh(startedAt, LATE_ADMIN_ANSWER_MS)
+      ) {
         await this.clear().catch(() => undefined);
         return EMPTY_STASH;
       }
@@ -243,6 +248,7 @@ export class OidcStateStore {
   async clear(): Promise<void> {
     await this.remove([
       ...EXPIRING_KEYS,
+      STARTED_KEY,
       STATE_KEY,
       EXPECTED_USER_ID_KEY,
       ADMIN_RETURN_PATH_KEY,

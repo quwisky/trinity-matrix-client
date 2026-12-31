@@ -9,6 +9,7 @@ import {
   SignedInAsOtherError,
   type OidcStateStash,
 } from '@trinity/data-access/auth';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import type { AdminGrant } from '@trinity/util/matrix';
 import type { AuthMessage } from '../auth-message';
 import {
@@ -33,9 +34,10 @@ export class AdminSignInCallback {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
+  private readonly surfaces = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
   /** The page in the history entry beneath; null on the web, where the answer loads the app. */
-  private readonly beneath =
+  private beneath =
     this.router.currentNavigation()?.previousNavigation?.finalUrl?.toString() ??
     null;
 
@@ -84,9 +86,15 @@ export class AdminSignInCallback {
     const page = this.router.createUrlTree(['/admin', ...segments], {
       queryParams: { account: origin.accountId },
     });
-    // Its own entry still knows what lies beneath it, which Close and Back go by.
-    if (page.toString() === this.beneath) this.location.back();
-    else void this.router.navigateByUrl(page, { replaceUrl: true });
+    // A step back with something open on top would close that and stay here.
+    if (page.toString() === this.beneath && !this.surfaces.hasOpen()) {
+      // Its own entry still knows what lies beneath it, which Close and Back go by.
+      this.location.back();
+      // A second press before the step is made must not make another.
+      this.beneath = null;
+    } else {
+      void this.router.navigateByUrl(page, { replaceUrl: true });
+    }
   }
 
   private begin(grant: AdminGrant): void {
