@@ -59,12 +59,16 @@ const bearer = ({ access_token }: MasTokenResponse) => ({
 const hasAdminRights = ({ scope }: MasTokenResponse) =>
   scope?.split(' ').includes('urn:mas:admin') ?? false;
 
-/** The tokens of the admin sign-in, once MAS has issued them. */
-async function adminTokens(traffic: MasTraffic): Promise<MasTokenResponse> {
-  await expect
-    .poll(() => traffic.tokenResponses.some(hasAdminRights))
-    .toBe(true);
-  return traffic.tokenResponses.filter(hasAdminRights).at(-1)!;
+const adminGrants = ({ tokenResponses }: MasTraffic) =>
+  tokenResponses.filter(hasAdminRights);
+
+/** The latest admin tokens, once MAS has issued as many as `grants`, renewals included. */
+async function adminTokens(
+  traffic: MasTraffic,
+  grants: number,
+): Promise<MasTokenResponse> {
+  await expect.poll(() => adminGrants(traffic).length).toBe(grants);
+  return adminGrants(traffic)[grants - 1];
 }
 
 /** What MAS itself says about an admin token; Synapse goes on accepting a revoked one a while. */
@@ -80,18 +84,37 @@ async function masStatus(
   return response.status();
 }
 
-/** Whether any of these tokens is stored. Compares in the page, so a failure prints none. */
-function isInLocalStorage(
+const tokensOf = (responses: readonly MasTokenResponse[]) =>
+  responses.flatMap((r) => [r.access_token, r.refresh_token ?? []].flat());
+
+/** Which browser storages hold any of `texts`. Compares in the page, so a failure prints none. */
+function storagesHolding(
   page: Page,
-  responses: readonly MasTokenResponse[],
-): Promise<boolean> {
-  return page.evaluate(
-    (tokens) => {
-      const stored = Object.values(localStorage).join('\n');
-      return tokens.some((token) => stored.includes(token));
-    },
-    responses.flatMap((r) => [r.access_token, r.refresh_token ?? []].flat()),
-  );
+  texts: readonly string[],
+): Promise<string[]> {
+  return page.evaluate(async (wanted) => {
+    const settled = <T,>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const records: unknown[] = [];
+    for (const { name } of await indexedDB.databases()) {
+      const db = await settled(indexedDB.open(name!));
+      for (const store of db.objectStoreNames) {
+        records.push(
+          await settled(db.transaction(store).objectStore(store).getAll()),
+        );
+      }
+      db.close();
+    }
+    return Object.entries({ localStorage, sessionStorage, indexedDB: records })
+      .filter(([, stored]) => {
+        const content = JSON.stringify(stored);
+        return wanted.some((text) => content.includes(text));
+      })
+      .map(([storage]) => storage);
+  }, texts);
 }
 
 async function deviceIds(
@@ -174,12 +197,16 @@ test.describe('Server administration through MAS', () => {
       page.getByTestId('server-admin-room').filter({ hasText: reported }),
     ).toBeVisible();
 
-    const tokens = await adminTokens(traffic);
+    const tokens = await adminTokens(traffic, 1);
     expect(await deviceIds(request, admin, tokens)).toEqual(devicesBefore);
     expect(tokens.refresh_token, 'MAS issued a refresh token').toBeDefined();
     const chat = traffic.tokenResponses.filter((r) => !hasAdminRights(r));
-    expect(await isInLocalStorage(page, chat)).toBe(true);
-    expect(await isInLocalStorage(page, [tokens])).toBe(false);
+    // The chat's own tokens and user ID show that the search finds what is stored.
+    expect(await storagesHolding(page, tokensOf(chat))).toContain(
+      'localStorage',
+    );
+    expect(await storagesHolding(page, [idOf(admin)])).toContain('indexedDB');
+    expect(await storagesHolding(page, tokensOf([tokens]))).toEqual([]);
   });
 
   test('forgets the access on a reload and revokes it when it is ended', async ({
@@ -213,7 +240,7 @@ test.describe('Server administration through MAS', () => {
 
     await signInAsServerAdmin(page, authPlatform, admin);
     await expect(heading(page)).toHaveText('Rooms', { timeout: 60_000 });
-    const tokens = await adminTokens(traffic);
+    const tokens = await adminTokens(traffic, 2);
     expect(await masStatus(request, admin, tokens)).toBe(200);
     await endAccess(page).click();
 
@@ -277,7 +304,7 @@ test.describe('Server administration through MAS', () => {
       `You signed in as ${idOf(other)}. Sign in as ${idOf(admin)} to manage this server.`,
       { timeout: 60_000 },
     );
-    const tokens = await adminTokens(traffic);
+    const tokens = await adminTokens(traffic, 1);
     await expect.poll(() => masStatus(request, other, tokens)).toBe(401);
     expect([...traffic.revocations].sort()).toEqual([
       'access_token',
@@ -311,25 +338,26 @@ test.describe('Server administration through MAS', () => {
     await openArea(page, admin, '/rooms');
     await signInAsServerAdmin(page, authPlatform, admin);
     await expect(heading(page)).toHaveText('Rooms', { timeout: 60_000 });
-    const expired = await adminTokens(traffic);
+    const expired = await adminTokens(traffic, 1);
+    // Counts only: a failed `toHaveLength` would print the tokens.
     const renewals = () =>
       traffic.refreshGrants.filter(
         (grant) => grant.get('refresh_token') === expired.refresh_token,
-      );
+      ).length;
     await expect
       .poll(() => masStatus(request, admin, expired), {
         timeout: 90_000,
         intervals: [2_000],
       })
       .toBe(401);
-    expect(renewals()).toHaveLength(0);
+    expect(renewals()).toBe(0);
 
     await page.getByTestId('server-admin-tab-users').click();
     await page.getByTestId('server-admin-users-search').fill(admin.user);
 
     await expect(userRow(page, admin)).toBeVisible();
-    expect(renewals()).toHaveLength(1);
-    expect(traffic.tokenResponses.filter(hasAdminRights)).toHaveLength(2);
+    expect(renewals()).toBe(1);
+    expect(adminGrants(traffic).length).toBe(2);
   });
 });
 
