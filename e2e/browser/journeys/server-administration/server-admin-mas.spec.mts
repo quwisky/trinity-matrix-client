@@ -215,11 +215,8 @@ test.describe('Server administration through MAS', () => {
     request,
   }) => {
     const admin = await registerMasAdmin(mas!, nameFor('end'));
-    const traffic = trackMasTraffic(
-      page,
-      admin,
-      await masEndpoints(request, admin),
-    );
+    const endpoints = await masEndpoints(request, admin);
+    const traffic = trackMasTraffic(page, admin, endpoints);
     await seedServerAdminOn(page);
     await signInWithMas(page, authPlatform, admin);
     await traffic.latestAccessToken();
@@ -242,6 +239,7 @@ test.describe('Server administration through MAS', () => {
     await expect(heading(page)).toHaveText('Rooms', { timeout: 60_000 });
     const tokens = await adminTokens(traffic, 2);
     expect(await masStatus(request, admin, tokens)).toBe(200);
+    const revoking = page.waitForRequest(endpoints.revocation);
     await endAccess(page).click();
 
     await expect(signInButton(page)).toBeVisible();
@@ -250,6 +248,17 @@ test.describe('Server administration through MAS', () => {
       .poll(() => [...traffic.revocations].sort())
       .toEqual(['access_token', 'refresh_token']);
     await expect.poll(() => masStatus(request, admin, tokens)).toBe(401);
+    // The session itself is over, not just this access token: it can't be renewed either.
+    const revocation = new URLSearchParams((await revoking).postData() ?? '');
+    const renewal = await request.post(endpoints.token, {
+      form: {
+        grant_type: 'refresh_token',
+        client_id: revocation.get('client_id') ?? '',
+        refresh_token: tokens.refresh_token ?? '',
+      },
+    });
+    const { error } = (await renewal.json()) as { error?: string };
+    expect(error).toBe('invalid_grant');
 
     await page.getByTestId('server-admin-close').click();
     await waitForRooms(page);
