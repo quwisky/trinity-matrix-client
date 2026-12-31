@@ -52,7 +52,38 @@ export class MasServers {
     );
   }
 
-  private async atMas({ issuer, user }: MasAccount): Promise<HeldAccount> {
+  /** A token that acts as `account` on a device of its own, as MAS's admins make for bots. */
+  async personalToken(account: MasAccount, deviceId: string): Promise<string> {
+    const headers = await this.masHeaders(account);
+    const { id } = await this.masUser(account, headers);
+    const made = await sendWithRetry('make a personal session at MAS', () =>
+      this.request.post(`${account.issuer}api/admin/v1/personal-sessions`, {
+        headers,
+        data: {
+          actor_user_id: id,
+          human_name: deviceId,
+          scope: `urn:matrix:client:api:* urn:matrix:client:device:${deviceId}`,
+        },
+      }),
+    );
+    const { data } = (await made.json()) as {
+      data: { attributes: { access_token: string } };
+    };
+    return data.attributes.access_token;
+  }
+
+  private async atMas(account: MasAccount): Promise<HeldAccount> {
+    const { attributes } = await this.masUser(
+      account,
+      await this.masHeaders(account),
+    );
+    return {
+      locked: attributes.locked_at !== null,
+      deactivated: attributes.deactivated_at !== null,
+    };
+  }
+
+  private async masHeaders({ issuer }: MasAccount) {
     const secret = Buffer.from(
       `${MAS_ADMIN_CLIENT_ID}:${MAS_ADMIN_CLIENT_SECRET}`,
     ).toString('base64');
@@ -64,20 +95,25 @@ export class MasServers {
       }),
     );
     const { access_token } = (await granted.json()) as { access_token: string };
+    return { Authorization: `Bearer ${access_token}` };
+  }
+
+  private async masUser(
+    { issuer, user }: MasAccount,
+    headers: { readonly Authorization: string },
+  ) {
     const found = await sendWithRetry('read an account at MAS', () =>
       this.request.get(
         `${issuer}api/admin/v1/users/by-username/${encodeURIComponent(user)}`,
-        { headers: { Authorization: `Bearer ${access_token}` } },
+        { headers },
       ),
     );
     const { data } = (await found.json()) as {
       data: {
+        id: string;
         attributes: { locked_at: string | null; deactivated_at: string | null };
       };
     };
-    return {
-      locked: data.attributes.locked_at !== null,
-      deactivated: data.attributes.deactivated_at !== null,
-    };
+    return data;
   }
 }

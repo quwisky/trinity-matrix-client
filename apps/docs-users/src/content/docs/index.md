@@ -878,7 +878,8 @@ With the interface on, accounts work as described below, with these differences:
 - **Signing out devices doesn't sign out the person's browser.** The devices stay out, but a browser
   that is signed in at your server's sign-in page stays signed in there, so whoever uses it can sign
   in to an app again without a password. **Reset password** with **Sign out all their devices** on
-  ends that too.
+  ends that too. It also ends every access token that an admin of your server made for the account,
+  for example for a bot. A token without a device can go on working for two minutes.
 - **MAS may not know an account**, for example one that a bridge made. Such an account can't be
   locked, deactivated or given a password, and its page says so.
 - **An account can be without a password.** Trinity creates the account first and sets its password

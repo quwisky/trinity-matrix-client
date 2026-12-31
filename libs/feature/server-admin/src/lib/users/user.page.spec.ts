@@ -1109,7 +1109,7 @@ describe('UserPage', () => {
 
   describe('Reset password', () => {
     const DEVICES_REMAIN =
-      "The password was reset, but their devices couldn't be signed out.";
+      'The password was reset, but not all of their devices could be signed out for good.';
 
     it('sends the new password, then loads the user again', async () => {
       const page = await openUser({ user: { admin: true } });

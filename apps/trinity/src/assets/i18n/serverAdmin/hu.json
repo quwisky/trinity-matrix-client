@@ -266,7 +266,7 @@
     "resetDone": "A jelszó visszaállítása megtörtént.",
     "resetFailed": "Nem sikerült visszaállítani a jelszót.",
     "resetUncertain": "Nem biztos, hogy a jelszó visszaállítása megtörtént, mert a kiszolgálód nem adott egyértelmű választ.",
-    "devicesRemain": "A jelszó visszaállítása megtörtént, de nem sikerült kijelentkeztetni az eszközeiről.",
+    "devicesRemain": "A jelszó visszaállítása megtörtént, de nem minden eszközéről sikerült végleg kijelentkeztetni.",
     "devicesMayReturn": "Az eszközök kijelentkeztetése megtörtént, de a kiszolgálód bejelentkezési szolgáltatását nem sikerült értesíteni, ezért az eszközök visszatérhetnek.",
     "passwordRefused": "A kiszolgálód elutasította ezt a jelszót. Próbálj hosszabbat.",
     "passwordsOff": "Ez a kiszolgáló nem engedi, hogy itt jelszót állíts be.",

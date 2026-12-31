@@ -27,6 +27,7 @@ const FOUND: MasUser = {
 };
 const LOST = new ConnectionError('https://hs/01SESSION?device=PHONE');
 const ALREADY_FINISHED = new ServerAdminError('refused', 400);
+const ADMIN = '/api/admin/v1';
 
 const compat = (id: string, device_id: unknown) => ({
   id,
@@ -54,10 +55,21 @@ function setup() {
       return failures.get(path) ?? of({});
     }),
   );
+  const apiDescription = vi.fn((_accountId: string): Observable<unknown> =>
+    defer(() => {
+      sent.push('GET description');
+      return of({
+        paths: {
+          [`${ADMIN}/compat-sessions`]: {},
+          [`${ADMIN}/personal-sessions`]: {},
+        },
+      });
+    }),
+  );
   const find = vi.fn((): Observable<MasUser | null> => of(FOUND));
   TestBed.configureTestingModule({
     providers: [
-      MockProvider(MasAdminRequests, { get, post } as never),
+      MockProvider(MasAdminRequests, { get, post, apiDescription } as never),
       MockProvider(MasUsers, { find }),
     ],
   });
@@ -68,8 +80,9 @@ function setup() {
     failures,
     get,
     post,
+    apiDescription,
     find,
-    finished: () => sent.filter((path) => path.endsWith('/finish')),
+    finished: () => sent.filter((path) => /\/(finish|revoke)$/.test(path)),
   };
 }
 
@@ -94,6 +107,10 @@ describe('MasUserSessions', () => {
         compat('C2', null),
       ]);
       pages.set('/oauth2-sessions', [oauth('O1', 'openid')]);
+      pages.set('/personal-sessions', [
+        oauth('P1', `${STABLE}BOT`),
+        oauth('P2', 'urn:matrix:client:api:*'),
+      ]);
 
       expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe('ended');
 
@@ -105,12 +122,105 @@ describe('MasUserSessions', () => {
         '/compat-sessions/C2/finish',
         'GET /oauth2-sessions',
         '/oauth2-sessions/O1/finish',
+        'GET /personal-sessions',
+        '/personal-sessions/P1/revoke',
+        '/personal-sessions/P2/revoke',
       ]);
       expect(get).toHaveBeenCalledWith(ME, '/user-sessions', {
         'filter[user]': MAS_ID,
         'filter[status]': 'active',
         'page[first]': 100,
       });
+    });
+
+    it('takes the personal sessions that act as the person, not those they own', async () => {
+      const { sessions, get } = setup();
+
+      await firstValueFrom(sessions.endAll(ME, MAS_ID));
+
+      expect(get).toHaveBeenLastCalledWith(ME, '/personal-sessions', {
+        'filter[actor_user]': MAS_ID,
+        'filter[status]': 'active',
+        'page[first]': 100,
+      });
+    });
+
+    it.each([
+      new ServerAdminError('conflict'),
+      new ServerAdminError('not-found'),
+    ])(
+      'counts a personal session as ended that is over already: %s',
+      async (error) => {
+        const { sessions, pages, failures } = setup();
+        pages.set('/personal-sessions', [oauth('P1', `${STABLE}BOT`)]);
+        failures.set(
+          '/personal-sessions/P1/revoke',
+          throwError(() => error),
+        );
+
+        expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe('ended');
+      },
+    );
+
+    describe('when the personal sessions cannot be read', () => {
+      const unread = (description?: Observable<unknown>) => {
+        const made = setup();
+        // A browser can't tell a missing address from a lost connection there.
+        made.failures.set(
+          '/personal-sessions',
+          throwError(() => LOST),
+        );
+        if (description) made.apiDescription.mockReturnValue(description);
+        return made;
+      };
+      const older = of({ paths: { [`${ADMIN}/compat-sessions`]: {} } });
+
+      it('has none to end when the service describes itself without them', async () => {
+        const { sessions, apiDescription } = unread(older);
+
+        expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe('ended');
+        expect(apiDescription).toHaveBeenCalledExactlyOnceWith(ME);
+        expect(logged).not.toHaveBeenCalled();
+      });
+
+      it('still says so when another list failed', async () => {
+        const { sessions, failures } = unread(older);
+        failures.set(
+          '/compat-sessions',
+          throwError(() => LOST),
+        );
+
+        expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe(
+          'failed',
+        );
+      });
+
+      it.each([
+        ['lists them', undefined],
+        ['cannot be read', throwError(() => LOST)],
+        ['is empty', of(undefined)],
+        ['is of something else', of({ paths: { '/pets': {} } })],
+        ['has no paths', of({ paths: null })],
+      ])('fails when the description %s', async (_, description) => {
+        const { sessions } = unread(description);
+
+        expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe(
+          'failed',
+        );
+        expect(logged).toHaveBeenCalledOnce();
+      });
+    });
+
+    it('does not ask for the description when one could not be ended', async () => {
+      const { sessions, pages, failures, apiDescription } = setup();
+      pages.set('/personal-sessions', [oauth('P1', `${STABLE}BOT`)]);
+      failures.set(
+        '/personal-sessions/P1/revoke',
+        throwError(() => LOST),
+      );
+
+      expect(await firstValueFrom(sessions.endAll(ME, MAS_ID))).toBe('failed');
+      expect(apiDescription).not.toHaveBeenCalled();
     });
 
     it.each([ALREADY_FINISHED, new ServerAdminError('not-found')])(
@@ -251,6 +361,11 @@ describe('MasUserSessions', () => {
         oauth('O5', 'urn:mas:admin'),
         oauth('O6', `${STABLE}PHONE ${STABLE}LAPTOP`),
       ]);
+      pages.set('/personal-sessions', [
+        oauth('P1', `${STABLE}TABLET`),
+        oauth('P2', `${STABLE}BOT`),
+        oauth('P3', 'urn:matrix:client:api:*'),
+      ]);
 
       expect(await end(sessions, 'PHONE', 'TABLET')).toBe('ended');
 
@@ -262,12 +377,15 @@ describe('MasUserSessions', () => {
         '/oauth2-sessions/O1/finish',
         '/oauth2-sessions/O2/finish',
         '/oauth2-sessions/O3/finish',
+        'GET /personal-sessions',
+        '/personal-sessions/P1/revoke',
       ]);
     });
 
     it.each([
       ['/compat-sessions', compat('C1', 5)],
       ['/oauth2-sessions', oauth('O1', undefined)],
+      ['/personal-sessions', oauth('P1', undefined)],
     ])('fails when %s does not say which device', async (path, session) => {
       const { sessions, pages, finished } = setup();
       pages.set(path, [session]);

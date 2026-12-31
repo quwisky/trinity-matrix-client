@@ -239,11 +239,14 @@ test.describe('Accounts through MAS', () => {
     request,
   }) => {
     test.setTimeout(240_000);
+    const servers = await MasServers.create(request, mas!, nameFor('servers'));
     const person = await registerMasUser(mas!, nameFor('reset'));
     // It doesn't expire.
     const before = await signIn(request, person, person.pass);
     const kept = await keepAccess(request, authPlatform, person);
     expect(await kept.renewed()).toBe(200);
+    const bot = await servers.personalToken(person, 'BOT');
+    expect((await whoami(request, person, bot)).status()).toBe(200);
     const newPassword = `${person.user}-new-pass`;
     await openUsersAsAdmin(page, authPlatform);
     await openPerson(page, person);
@@ -256,10 +259,12 @@ test.describe('Accounts through MAS', () => {
     await expect(page.getByText('The password was reset.')).toBeVisible();
 
     expect((await whoami(request, person, before.token)).status()).toBe(401);
+    expect((await whoami(request, person, bot)).status()).toBe(401);
     expect(await kept.renewed()).toBe('not renewed');
 
     await lockAndUnlock(page);
     expect((await whoami(request, person, before.token)).status()).toBe(401);
+    expect((await whoami(request, person, bot)).status()).toBe(401);
     expect(await kept.renewed()).toBe('not renewed');
     expect(await kept.askedToSignInAgain()).toBe(true);
 
@@ -288,6 +293,7 @@ test.describe('Accounts through MAS', () => {
     request,
   }) => {
     test.setTimeout(240_000);
+    const servers = await MasServers.create(request, mas!, nameFor('servers'));
     const person = await registerMasUser(mas!, nameFor('devices'));
     const app = await keepAccess(request, authPlatform, person);
     const phone = await signIn(request, person, person.pass);
@@ -295,22 +301,31 @@ test.describe('Accounts through MAS', () => {
     const { device_id: phoneId } = await (
       await whoami(request, person, phone.token)
     ).json();
+    const bot = await servers.personalToken(person, 'BOT');
+    const otherBot = await servers.personalToken(person, 'OTHER');
     await openUsersAsAdmin(page, authPlatform);
     await openPerson(page, person);
-    await expect(deviceRows(page)).toHaveCount(3);
+    await expect(deviceRows(page)).toHaveCount(5);
 
     // The app names its device, the API sign-ins don't.
     await deviceRows(page).filter({ hasText: 'Trinity on' }).click();
     await confirm(page);
-    await expect(deviceRows(page)).toHaveCount(2);
-    await deviceRows(page).filter({ hasText: phoneId }).click();
-    await confirm(page);
-    await expect(deviceRows(page)).toHaveCount(1);
+    await expect(deviceRows(page)).toHaveCount(4);
+    for (const [deviceId, left] of [
+      [phoneId, 3],
+      ['BOT', 2],
+    ] as const) {
+      await deviceRows(page).filter({ hasText: deviceId }).click();
+      await confirm(page);
+      await expect(deviceRows(page)).toHaveCount(left);
+    }
     await lockAndUnlock(page);
 
     expect(await app.renewed()).toBe('not renewed');
     expect((await whoami(request, person, phone.token)).status()).toBe(401);
+    expect((await whoami(request, person, bot)).status()).toBe(401);
     expect((await whoami(request, person, laptop.token)).status()).toBe(200);
+    expect((await whoami(request, person, otherBot)).status()).toBe(200);
     // Its browser is still signed in at MAS, and so needs no password.
     expect(await app.askedToSignInAgain()).toBe(false);
   });

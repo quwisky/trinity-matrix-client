@@ -11,6 +11,7 @@ import {
   timeout,
 } from 'rxjs';
 import {
+  MAS_ADMIN_PREFIX,
   MasAdminRequests,
   reportMasFailure,
 } from './mas-admin-requests.service';
@@ -24,9 +25,34 @@ import { ServerAdminError } from './server-admin-error';
  */
 export type SessionsAnswer = 'ended' | 'failed' | 'unknown-account';
 
-const APP_SESSIONS = ['/compat-sessions', '/oauth2-sessions'];
-const BROWSER_SESSIONS = '/user-sessions';
-/** What names the device in the scope of an OAuth session, stable and unstable. */
+interface SessionList {
+  readonly path: string;
+  /** The filter for whose sessions they are. */
+  readonly of: string;
+  readonly endWith: string;
+}
+
+const COMPAT_SESSIONS: SessionList = {
+  path: '/compat-sessions',
+  of: 'filter[user]',
+  endWith: 'finish',
+};
+/** Tokens that an admin made. The person they act as needn't be the one who owns them. */
+const PERSONAL_SESSIONS: SessionList = {
+  path: '/personal-sessions',
+  of: 'filter[actor_user]',
+  endWith: 'revoke',
+};
+const APP_SESSIONS: readonly SessionList[] = [
+  COMPAT_SESSIONS,
+  { ...COMPAT_SESSIONS, path: '/oauth2-sessions' },
+  PERSONAL_SESSIONS,
+];
+const BROWSER_SESSIONS: SessionList = {
+  ...COMPAT_SESSIONS,
+  path: '/user-sessions',
+};
+/** What names the device in a scope, stable and unstable. */
 const DEVICE_SCOPES = [
   'urn:matrix:client:device:',
   'urn:matrix:org.matrix.msc2967.client:device:',
@@ -90,21 +116,18 @@ export class MasUserSessions {
   private end(
     accountId: string,
     masId: string,
-    lists: readonly string[],
+    lists: readonly SessionList[],
     isChosen: (session: MasSession) => boolean = () => true,
   ): Observable<void> {
     return from(lists).pipe(
       concatMap((list) =>
-        allResources(this.requests, accountId, list, {
-          'filter[user]': masId,
-          'filter[status]': 'active',
-        }).pipe(
+        this.active(accountId, masId, list).pipe(
           mergeMap((resources) => resources.map(toSession).filter(isChosen)),
           mergeMap(
             ({ id }) =>
               this.finish(
                 accountId,
-                `${list}/${encodeURIComponent(id)}/finish`,
+                `${list.path}/${encodeURIComponent(id)}/${list.endWith}`,
               ),
             ENDED_AT_ONCE,
           ),
@@ -118,6 +141,31 @@ export class MasUserSessions {
       map((failure) => {
         if (failure) throw failure.error;
       }),
+    );
+  }
+
+  private active(
+    accountId: string,
+    masId: string,
+    list: SessionList,
+  ): Observable<readonly unknown[]> {
+    const sessions$ = allResources(this.requests, accountId, list.path, {
+      [list.of]: masId,
+      'filter[status]': 'active',
+    });
+    if (list !== PERSONAL_SESSIONS) return sessions$;
+    // MAS has had them since 1.5. A browser can't tell an address that an older one doesn't know
+    // from a lost connection, so only the service's own description can say that there are none.
+    return sessions$.pipe(
+      catchError((error: unknown) =>
+        this.requests.apiDescription(accountId).pipe(
+          catchError(() => of(null)),
+          map((description) => {
+            if (isWithoutPersonalSessions(description)) return [];
+            throw error;
+          }),
+        ),
+      ),
     );
   }
 
@@ -138,11 +186,22 @@ function reportedAsFailed(error: unknown): Observable<'failed'> {
   return of('failed');
 }
 
-/** The service answers 400 for a session that has ended before, and 404 for one it forgot. */
+function isWithoutPersonalSessions(description: unknown): boolean {
+  const { paths } = (description ?? {}) as { readonly paths?: object | null };
+  const has = ({ path }: SessionList) =>
+    Object.hasOwn(paths ?? {}, `${MAS_ADMIN_PREFIX}${path}`);
+  return has(COMPAT_SESSIONS) && !has(PERSONAL_SESSIONS);
+}
+
+/**
+ * The service answers 400 for a session that has ended before, 409 for such a personal one, and
+ * 404 for one it forgot.
+ */
 function isOver(error: unknown): boolean {
   return (
     error instanceof ServerAdminError &&
     (error.failure === 'not-found' ||
+      error.failure === 'conflict' ||
       (error.failure === 'refused' && error.httpStatus === 400))
   );
 }
