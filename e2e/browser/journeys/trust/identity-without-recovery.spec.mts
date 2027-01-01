@@ -173,7 +173,7 @@ test.describe('An identity set up elsewhere without recovery', () => {
     expect(identityAfter).not.toBe(identityBefore);
 
     await expect(page.getByTestId('security-encryption')).toContainText(
-      'Your messages are secured',
+      'Your messages are protected',
       { timeout: 30_000 },
     );
     await expect(page.getByTestId('security-needs-verification')).toHaveCount(

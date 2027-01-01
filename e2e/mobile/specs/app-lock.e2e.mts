@@ -20,6 +20,9 @@ const PIN = '482913';
 const settingsDialog = '[role="dialog"][aria-label="Settings"]';
 const pinDialog = '[data-testid="app-lock-pin-dialog"]';
 const cover = '[data-testid="app-lock-cover"]';
+/** A blocked row stays focusable, so only `aria-disabled` tells it from one that works. */
+const changePinOffered =
+  '[data-testid="app-lock-change-pin"]:not([aria-disabled])';
 const DEVICE_PIN = '1111';
 const ENROLLED_FINGER = 1;
 const UNKNOWN_FINGER = 2;
@@ -161,7 +164,7 @@ describe('App lock on Android', () => {
       wait: 20_000,
     });
     // The new PIN counts at once: Change PIN works and no "no PIN" note shows.
-    await expect($('[data-testid="app-lock-change-pin"]')).toBeEnabled();
+    await expect($(changePinOffered)).toExist();
     await expect($('[data-testid="app-lock-no-pin"]')).not.toExist();
     await expect(
       $('[data-testid="app-lock-screen-lock-hint"]'),
@@ -191,7 +194,7 @@ describe('App lock on Android', () => {
     // Turning App lock off asks for the PIN again, then takes the cover down.
     await openSecuritySettings();
     // Settings reads support again as it opens: wait for it before a guarded change.
-    await expect($('[data-testid="app-lock-change-pin"]')).toBeEnabled({
+    await expect($(changePinOffered)).toExist({
       wait: 20_000,
     });
     await tap('#app-lock-switch');
@@ -243,7 +246,7 @@ describe('App lock on Android', () => {
       await expect($('[data-testid="app-lock-after"]')).toBeDisplayed({
         wait: 20_000,
       });
-      await expect($('[data-testid="app-lock-change-pin"]')).toBeEnabled({
+      await expect($(changePinOffered)).toExist({
         wait: 20_000,
       });
       // The device has a screen lock now, so nothing asks for one.

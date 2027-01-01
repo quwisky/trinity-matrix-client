@@ -7,19 +7,19 @@ import {
 import { registerUser } from '../../../support/account.mts';
 import { openSettingsSection } from '../../../support/journeys/navigation.mts';
 
-// Covers encrypted room-key export / import (Settings → Security → Encrypted key export):
-// exporting prompts for a passphrase and downloads a megolm `.txt`; importing that file back
+// Covers message key files (Settings → Security → Message keys):
+// saving prompts for a passphrase and downloads a megolm `.txt`; loading that file
 // with the same passphrase round-trips through TrustService.export/importRoomKeys. A fresh
-// account exports an empty key set, which still exercises the file format + UI plumbing
+// account saves an empty key set, which still exercises the file format + UI plumbing
 // end-to-end. Needs a Synapse homeserver (Docker); self-skips otherwise.
 const session = homeserverSession();
 
 const PASSPHRASE = 'test-export-passphrase';
 
-test.describe('Encrypted key export', () => {
+test.describe('Message key files', () => {
   test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
 
-  test('exports room keys to a file and imports them back', async ({
+  test('saves message keys to a file and loads them again', async ({
     page,
     request,
   }) => {
@@ -36,7 +36,7 @@ test.describe('Encrypted key export', () => {
       timeout: 15_000,
     });
 
-    // Export: enter a passphrase, repeat it, and capture the downloaded file.
+    // Save: enter a passphrase, repeat it, and capture the downloaded file.
     await page.getByTestId('security-export-keys').click();
     const dialog = page.locator('trn-alert-dialog');
     await dialog.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
@@ -48,23 +48,23 @@ test.describe('Encrypted key export', () => {
     await expect(
       page
         .getByLabel('Notifications alt+T')
-        .getByText('Room keys exported for @'),
+        .getByText('Message keys saved for @'),
     ).toBeVisible({
       timeout: 20_000,
     });
 
-    // Import the same file back with the same passphrase.
+    // Load the same file with the same passphrase.
     await page
       .locator('[data-testid=security-key-export] input[type=file]')
       .setInputFiles(inputFile);
-    const importDialog = page.locator('trn-alert-dialog');
-    await importDialog.locator('input').fill(PASSPHRASE);
+    const loadDialog = page.locator('trn-alert-dialog');
+    await loadDialog.locator('input').fill(PASSPHRASE);
     await page.getByTestId('alert-confirm').click();
 
     await expect(
       page
         .getByLabel('Notifications alt+T')
-        .getByText('Room keys imported for @'),
+        .getByText('Message keys loaded for @'),
     ).toBeVisible({
       timeout: 20_000,
     });

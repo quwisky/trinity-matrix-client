@@ -40,7 +40,7 @@ async function waitForStage(
 }
 
 interface TrustReading {
-  /** The encryption group's text says messages are secured: the card has nothing to offer. */
+  /** The status card says this device is ready; a key file is then all it may offer. */
   readonly ready: boolean;
   readonly backup: 'on' | 'off' | 'unavailable';
 }
@@ -63,21 +63,22 @@ async function settledTrust(page: Page): Promise<TrustReading> {
     0,
     { timeout: 30_000 },
   );
-  const ready = await page
-    .getByText('Your messages are secured with end-to-end encryption')
-    .isVisible();
-  const backup = page.getByTestId('security-backup');
+  const ready =
+    /Your messages are protected|Your message keys aren’t backed up/.test(
+      await page.getByTestId('security-encryption').innerText(),
+    );
+  const backup = page.locator('#security-key-backup-value');
   const reachedOn = await expect(backup)
-    .toContainText('Your message keys are backed up', { timeout: 20_000 })
+    .toHaveText('On', { timeout: 20_000 })
     .then(
       () => true,
       () => false,
     );
   if (reachedOn) return { ready, backup: 'on' };
-  const text = (await backup.innerText()).toLowerCase();
+  const text = await backup.innerText();
   return {
     ready,
-    backup: text.includes('unavailable') ? 'unavailable' : 'off',
+    backup: text.includes('Not available') ? 'unavailable' : 'off',
   };
 }
 
@@ -276,7 +277,7 @@ test.describe('The new-device check', () => {
       .not.toBe(identityBefore);
   });
 
-  test('removing the account asks the account menu’s questions, and Export keys reaches Security', async ({
+  test('removing the account asks the account menu’s questions, and Save keys reaches Security', async ({
     page,
     secondaryApp,
     request,
@@ -295,15 +296,15 @@ test.describe('The new-device check', () => {
     const consequences = deviceB.locator('trn-alert-dialog', {
       hasText: 'Remove this account from Trinity Chat on this device?',
     });
-    // This unverified device has no active key backup, so the room-key step offers the export.
+    // This unverified device has no active key backup, so the key step offers to save the keys.
     const keyStep = deviceB.locator('trn-alert-dialog', {
-      hasText: 'Room keys are not backed up',
+      hasText: 'Message keys are not backed up',
     });
 
     await deviceB.getByTestId('device-confirmation-remove').click();
     await consequences.getByTestId('alert-confirm').click();
     await keyStep.getByTestId('alert-alternative').click();
-    // The export lives in Security settings, which the check lets through.
+    // Saving keys lives in Security settings, which the check lets through.
     await deviceB.waitForURL((url) => url.pathname === '/settings/security', {
       timeout: 30_000,
     });

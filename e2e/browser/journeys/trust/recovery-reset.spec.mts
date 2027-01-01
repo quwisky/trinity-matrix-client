@@ -131,7 +131,7 @@ test.describe('Recovery reset', () => {
 
     await page.goto('/settings/security', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('security-encryption')).toContainText(
-      'Your messages are secured',
+      'Your messages are protected',
       { timeout: 30_000 },
     );
     // The ready branch is the only one with no call to action.
@@ -194,7 +194,7 @@ test.describe('Recovery reset', () => {
     // nothing was ever rotated. "Costs the account nothing" now includes the device.
     await page.goto('/settings/security', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('security-encryption')).toContainText(
-      'Your messages are secured',
+      'Your messages are protected',
       { timeout: 30_000 },
     );
     await expect(page.getByTestId('security-unlock')).toHaveCount(0);
@@ -259,7 +259,7 @@ test.describe('Recovery reset', () => {
     // The device is trusted again, by the app's own account of itself.
     await page.goto('/settings/security', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('security-encryption')).toContainText(
-      'Your messages are secured',
+      'Your messages are protected',
       { timeout: 30_000 },
     );
     await expect(page.getByTestId('security-unlock')).toHaveCount(0);

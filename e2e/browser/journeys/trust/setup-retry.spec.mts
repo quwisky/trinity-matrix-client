@@ -112,7 +112,7 @@ async function unlockSecondDevice(
   await expect(page.getByTestId('unlock-error')).toHaveCount(0);
   await page.goto('/settings/security', { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('security-encryption')).toContainText(
-    'Your messages are secured',
+    'Your messages are protected',
     { timeout: 30_000 },
   );
 }

@@ -9,6 +9,7 @@ import {
 import {
   accessToken,
   createRoom,
+  publishIdentity,
   registerUser,
   uniqueId,
 } from '../support/matrix.mts';
@@ -501,12 +502,15 @@ describe('mobile navigation', () => {
     const pass = `${user}-pass`;
     await registerUser(user, pass);
     await login(user, pass);
+    // Published after the sign-in: a device that signs in later is sent to the new-device
+    // check, which the release build never lets you skip.
+    await publishIdentity(user, pass);
     await openSettingsFromRooms();
     await tap('[data-testid="settings-nav-security"]');
     await expect(
       $('//*[self::h1 or self::h2][normalize-space()="Security"]'),
     ).toBeDisplayed({ wait: 20_000 });
-    await tap('[data-testid="security-verify"]');
+    await tap('[data-testid="security-verify-device"]');
     const verify = $(verifySheet);
     await expect(verify).toBeDisplayed({ wait: 20_000 });
     // A dialog over the Settings sheet, not a route.
@@ -519,7 +523,7 @@ describe('mobile navigation', () => {
     await expect($(settingsDialog)).toBeDisplayed();
     // The stacked dialog restores focus to the control that opened it, also on iOS,
     // where the tap never focused it.
-    await expect($('[data-testid="security-verify"]')).toBeFocused({
+    await expect($('[data-testid="security-verify-device"]')).toBeFocused({
       wait: 10_000,
     });
   });

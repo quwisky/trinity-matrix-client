@@ -23,6 +23,7 @@ import {
   saveStatus,
   session,
 } from '../../support/settings-journey.mts';
+import { textOverrun } from '../../support/settings-layout.mts';
 import { createRoom, membership } from '../../support/space-journey.mts';
 import { isTuwunel } from '../../../support/homeserver/kind.mts';
 
@@ -948,18 +949,3 @@ const sidewaysScroll = (surface: Locator): Promise<number> =>
         .map((element) => element.scrollWidth - element.clientWidth),
     ),
   );
-
-/** How far text runs past the sides of `pane`; text that wraps does not. */
-async function textOverrun(value: Locator, pane: Locator): Promise<number> {
-  const paneBox = (await pane.boundingBox())!;
-  const text = await value.evaluate((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const { left, right } = range.getBoundingClientRect();
-    return { left, right };
-  });
-  return Math.max(
-    paneBox.x - text.left,
-    text.right - (paneBox.x + paneBox.width),
-  );
-}

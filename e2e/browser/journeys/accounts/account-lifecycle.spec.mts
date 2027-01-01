@@ -198,10 +198,10 @@ test.describe('Multiple accounts', () => {
     await page.getByTestId('logout').click();
     await page.getByTestId('alert-confirm').click();
 
-    // B never set up key backup, so the removal first offers the key export. Export keys
-    // opens Security settings, where the export lives, and B stays signed in.
+    // B never set up key backup, so the removal first offers to save the keys. Save keys
+    // opens Security settings, where that lives, and B stays signed in.
     const keyStep = page.getByRole('dialog', {
-      name: 'Room keys are not backed up',
+      name: 'Message keys are not backed up',
     });
     await expect(keyStep).toContainText(
       'You’ll lose access to encrypted messages on this device.',
@@ -257,7 +257,7 @@ test.describe('Multiple accounts', () => {
     await page.getByTestId('logout').click();
     await page.getByTestId('alert-confirm').click();
     await page
-      .getByRole('dialog', { name: 'Room keys are not backed up' })
+      .getByRole('dialog', { name: 'Message keys are not backed up' })
       .getByRole('button', { name: 'Remove anyway' })
       .click();
 
@@ -380,13 +380,13 @@ test.describe('Multiple accounts', () => {
 
     // B is live and has no key backup, so the warning comes first and offers the export.
     const warning = page.getByRole('dialog', {
-      name: 'Room keys are not backed up',
+      name: 'Message keys are not backed up',
     });
     await expect(warning).toContainText(
       `Signing in again starts a new session for @${userB}:`,
     );
     await expect(warning.getByTestId('alert-alternative')).toHaveText(
-      'Export keys',
+      'Save keys',
     );
     await warning.getByTestId('alert-cancel').click();
 

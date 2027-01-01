@@ -7,6 +7,21 @@ import {
   initAsync,
 } from '@matrix-org/matrix-sdk-crypto-wasm';
 
+/** The part of Playwright's request that the fixtures use; the mobile suite has none. */
+interface FixtureRequest {
+  post(
+    url: string,
+    options: {
+      readonly headers?: Record<string, string>;
+      readonly data?: unknown;
+    },
+  ): Promise<{
+    ok(): boolean;
+    status(): number;
+    json(): Promise<unknown>;
+  }>;
+}
+
 /**
  * Give `user` a cross-signing identity that no device keeps and no secret storage backs:
  * a throwaway, in-memory crypto machine creates the three keys, uploads only their public
@@ -18,7 +33,7 @@ import {
  * Never logs the token, password or server bodies; failures carry the status only.
  */
 export async function publishIdentityWithoutRecovery(
-  request: APIRequestContext,
+  request: FixtureRequest,
   hs: string,
   user: string,
   password: string,

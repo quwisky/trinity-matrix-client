@@ -212,9 +212,10 @@ test.describe('Crypto store key', () => {
     // encrypted store shows no request to sign in again.
     await page.reload({ waitUntil: 'domcontentloaded' });
     await openSettingsSection(page, 'security');
-    await expect(page.getByTestId('security-verify')).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(page.getByTestId('security-session')).toContainText(
+      'Not verified',
+      { timeout: 30_000 },
+    );
     await expect(page.getByTestId('security-stored-keys')).toHaveCount(0);
   });
 
