@@ -8,13 +8,13 @@
       <button
         type="button"
         class="group min-h-[max(2.25rem,var(--trinity-interaction-target-min-size))] min-w-0 flex-1 cursor-pointer border-b-2 border-transparent text-lg leading-none focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))] aria-[current]:border-[var(--trinity-accent)]"
-        [attr.aria-label]="category.label"
         [attr.aria-current]="category.id === topSection() ? 'true' : null"
         (click)="jumpTo(category.id)"
       >
         <span
           class="opacity-70 grayscale group-hover:opacity-100 group-aria-[current]:opacity-100 group-aria-[current]:grayscale-0"
-          aria-hidden="true"
+          role="img"
+          [attr.aria-label]="category.label"
           >{{ category.icon }}</span
         >
       </button>

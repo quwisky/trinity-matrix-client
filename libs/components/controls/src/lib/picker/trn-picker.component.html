@@ -49,10 +49,11 @@
     aria-haspopup="menu"
     data-testid="picker-skin-tone"
     [attr.aria-expanded]="isToneMenuOpen()"
-    [attr.aria-label]="toneLabel()"
     (click)="isToneMenuOpen.set(true)"
   >
-    {{ handTones[skinTone()] }}
+    <span role="img" [attr.aria-label]="toneLabel()">{{
+      handTones[skinTone()]
+    }}</span>
   </button>
 </div>
 

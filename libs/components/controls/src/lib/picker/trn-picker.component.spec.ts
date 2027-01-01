@@ -73,6 +73,10 @@ class HostComponent {
   dismissals = 0;
 }
 
+/** The label of the picture that names a button. */
+const nameOf = (button: Element) =>
+  within(button as HTMLElement).getByRole('img').ariaLabel;
+
 interface Setup {
   /** A bare character or address was used once. */
   recent?: readonly (string | TrnRecentEmoji)[];
@@ -278,7 +282,7 @@ describe('TrnPickerComponent', () => {
         customEmoji: ownEmoji('blobcat'),
       });
 
-      const names = cellsIn('Frequently Used').map((cell) => cell.ariaLabel);
+      const names = cellsIn('Frequently Used').map(nameOf);
       expect(names).toHaveLength(24);
       expect(names[0]).toBe(':blobcat:');
       expect(grid().textContent).not.toMatch(/mxc:|hello/);
@@ -309,10 +313,7 @@ describe('TrnPickerComponent', () => {
       });
 
       const cells = cellsIn('Frequently Used');
-      expect(cells.map((cell) => cell.ariaLabel)).toEqual([
-        'rocket',
-        ':blobcat:',
-      ]);
+      expect(cells.map(nameOf)).toEqual(['rocket', ':blobcat:']);
 
       await click(cells[1]);
       expect(host.picks).toEqual([
@@ -326,10 +327,7 @@ describe('TrnPickerComponent', () => {
       await renderPicker({ customEmoji: ownEmoji('blobcat', 'blobdog') });
 
       const cells = cellsIn('Mine');
-      expect(cells.map((cell) => cell.ariaLabel)).toEqual([
-        ':blobcat:',
-        ':blobdog:',
-      ]);
+      expect(cells.map(nameOf)).toEqual([':blobcat:', ':blobdog:']);
       expect(cells[0].querySelector('img')).toHaveAttribute(
         'src',
         'mxc://hs/blobcat',
@@ -381,10 +379,7 @@ describe('TrnPickerComponent', () => {
 
       const options = screen.getAllByRole('menuitemradio');
       expect(
-        options.map(({ ariaLabel, textContent }) => [
-          ariaLabel,
-          textContent?.trim(),
-        ]),
+        options.map((option) => [nameOf(option), option.textContent?.trim()]),
       ).toEqual([
         ['Default', '👍'],
         ['Light', '👍🏻'],
@@ -503,7 +498,7 @@ describe('TrnPickerComponent', () => {
   });
 
   describe('search', () => {
-    const results = () => cellsIn('Search Results').map((c) => c.ariaLabel);
+    const results = () => cellsIn('Search Results').map(nameOf);
 
     it('finds custom emoji and standard ones together', async () => {
       const { type } = await renderPicker({
@@ -557,7 +552,7 @@ describe('TrnPickerComponent', () => {
 
       fireEvent.keyDown(field(), { key: 'ArrowDown' });
 
-      await expect.poll(() => document.activeElement?.ariaLabel).toBe('rocket');
+      await expect.poll(() => nameOf(document.activeElement!)).toBe('rocket');
     });
 
     it('hides the categories while searching', async () => {
@@ -638,7 +633,7 @@ describe('TrnPickerComponent', () => {
       expect(host.picks).toEqual([]);
 
       await finishLoading();
-      expect(cellsIn('Search Results')[0].ariaLabel).toBe(':rocket_cat:');
+      expect(nameOf(cellsIn('Search Results')[0])).toBe(':rocket_cat:');
     });
   });
 
@@ -708,7 +703,7 @@ describe('TrnPickerComponent', () => {
     language.set('hu');
 
     await expect
-      .poll(() => cellsIn('Search Results')[0].ariaLabel)
+      .poll(() => nameOf(cellsIn('Search Results')[0]))
       .toBe('rakéta');
     expect(field()).toHaveValue('rocket');
   });

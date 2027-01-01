@@ -39,11 +39,16 @@
             <button
               type="button"
               class="picker-grid__button"
-              [attr.aria-label]="labelOf()(item)"
               [tabIndex]="gridCell.index === tabStop() ? 0 : -1"
               (click)="onClick(item)"
             >
-              <span class="picker-grid__picture" aria-hidden="true">
+              <!-- The name is on the picture, here and elsewhere in the picker: Axe cannot
+                   compare a button's own label with an emoji as its visible text. -->
+              <span
+                class="picker-grid__picture"
+                role="img"
+                [attr.aria-label]="labelOf()(item)"
+              >
                 <ng-container
                   [ngTemplateOutlet]="cell()"
                   [ngTemplateOutletContext]="{ $implicit: item }"

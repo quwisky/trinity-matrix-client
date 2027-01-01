@@ -100,10 +100,9 @@ const meta: Meta<PickerStoryArgs> = {
           <ng-template trnPickerAdd let-tabbable="tabbable">
             <button
               type="button"
-              aria-label="Add emoji"
               class="size-full cursor-pointer text-[1.25rem] text-[var(--trinity-text-muted)]"
               [tabIndex]="tabbable ? 0 : -1"
-            >+</button>
+            ><span role="img" aria-label="Add emoji">+</span></button>
           </ng-template>
         </trn-picker>
       </div>

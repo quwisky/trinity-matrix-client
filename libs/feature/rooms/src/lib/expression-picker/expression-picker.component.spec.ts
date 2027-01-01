@@ -206,7 +206,10 @@ const emojiPicker = (
 const offeredIn = (title: string) =>
   within(view.getByRole('group', { name: title }))
     .getAllByRole('button')
-    .map((button) => button.getAttribute('aria-label'));
+    .map(
+      (button) =>
+        button.ariaLabel ?? button.querySelector('[role=img]')?.ariaLabel,
+    );
 
 describe('ExpressionPickerComponent', () => {
   // jsdom has no layout, and the emoji grid draws only what its size has room for.

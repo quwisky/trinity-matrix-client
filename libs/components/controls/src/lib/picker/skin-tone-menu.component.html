@@ -32,10 +32,13 @@
       tabindex="-1"
       class="size-[max(2.25rem,var(--trinity-interaction-target-min-size))] cursor-pointer rounded-[var(--trinity-shape-control-radius)] border border-transparent text-2xl leading-none hover:bg-[var(--trinity-state-hover-surface)] aria-checked:border-[var(--trinity-accent)] aria-checked:bg-[var(--trinity-state-selected-surface)]"
       [attr.aria-checked]="tone === current()"
-      [attr.aria-label]="t('components.picker.tone.' + tone)"
       (click)="close(tone)"
     >
-      {{ options()[tone] }}
+      <span
+        role="img"
+        [attr.aria-label]="t('components.picker.tone.' + tone)"
+        >{{ options()[tone] }}</span
+      >
     </button>
   }
 </div>
