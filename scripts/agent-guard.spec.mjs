@@ -501,4 +501,35 @@ describe('agent-guard PreToolUse hook', () => {
     writeFileSync(join(repo, 'scripts/nx.mjs'), 'process.exit(0);\n');
     expect(hook('git push').status).toBe(0);
   });
+
+  it('skips the typecheck only for a lone push from another repository', () => {
+    const home = mkdtempSync(join(tmpdir(), 'agent-guard-home-'));
+    const other = join(home, 'git/tap');
+    const env = { ...process.env, HOME: home };
+    const status = (command) => hook(command, repo, env).status;
+    try {
+      execFileSync('git', ['init', '-q', other]);
+      for (const command of [
+        `git -C ${other} push`,
+        `git -C "${other}" push origin main 2>&1 | tail -3`,
+        'git -C ~/git/tap push',
+        'git -C "$HOME/git/tap" push',
+        `cd ${other} && git push`,
+      ])
+        expect(status(command), command).toBe(0);
+      for (const command of [
+        `git -C ${other} log && git push`,
+        `git -C ${other} push && git push`,
+        `git -C ${other} push && g\\it push`,
+        `git -C ${other} push; npm run release`,
+        `git -C ${other} push\nnpm run release`,
+        `git -C ${other} push | git push`,
+        `cd ${other} && cd ${repo} && git push`,
+        'git -C "$DIR" push',
+      ])
+        expect(status(command), command).toBe(2);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
 });
