@@ -87,7 +87,11 @@ export class TrnEmojiIndex {
    */
   search(query: string, limit?: number): readonly TrnEmojiEntry[] {
     this.ensureLoaded();
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const terms = query
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((whole) => ({ whole, parts: wordsOf(whole) }));
     if (!terms.length) return [];
     return this.entries()
       .map((entry) => ({ entry, rank: rankOfAll(entry, terms) }))
@@ -127,12 +131,15 @@ export class TrnEmojiIndex {
 }
 
 /** The worst rank among the terms; Infinity when one is nowhere, or none holds anything to find. */
-function rankOfAll(entry: TrnEmojiEntry, terms: readonly string[]): number {
-  const ranks = terms.flatMap((term) => {
-    const whole = rankOf(entry, term);
-    if (whole < Infinity) return [whole];
+function rankOfAll(
+  entry: TrnEmojiEntry,
+  terms: readonly { whole: string; parts: readonly string[] }[],
+): number {
+  const ranks = terms.flatMap(({ whole, parts }) => {
+    const rank = rankOf(entry, whole);
+    if (rank < Infinity) return [rank];
     // "man:" or "see-no-evil" as typed from a name: look for the words inside it.
-    return wordsOf(term).map((part) => rankOf(entry, part));
+    return parts.map((part) => rankOf(entry, part));
   });
   return ranks.length ? Math.max(...ranks) : Infinity;
 }
@@ -143,10 +150,8 @@ function rankOf(entry: TrnEmojiEntry, term: string): number {
   if (shortcodes.includes(term)) return 0;
   if (shortcodes.some((code) => code.startsWith(term))) return 1;
   if (words.some((word) => word.startsWith(term))) return 2;
-  const anywhere = [...shortcodes, ...words].some((text) =>
-    text.includes(term),
-  );
-  return anywhere ? 3 : Infinity;
+  const holds = (text: string) => text.includes(term);
+  return shortcodes.some(holds) || words.some(holds) ? 3 : Infinity;
 }
 
 /** Drops variation selector 16 and the skin tone modifiers. */
