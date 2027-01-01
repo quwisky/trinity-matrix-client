@@ -90,6 +90,7 @@ export class PictureStageComponent {
     coverSize(this.drawnSize() ?? { width: 1, height: 1 }),
   );
 
+  /** The stage takes the bitmap over and closes it, so give each picture to one stage only. */
   readonly picture = input.required<OpenedPicture>();
   readonly label = input.required<string>();
   readonly disabled = input(false);
@@ -214,9 +215,10 @@ export class PictureStageComponent {
     };
   }
 
-  /** From the circle's centre, in circle diameters. */
+  /** From the circle's centre, in circle diameters. The centre itself while the circle has no size. */
   private point(event: MouseEvent): ViewPoint {
     const circle = this.circle().nativeElement.getBoundingClientRect();
+    if (circle.width === 0) return CIRCLE_CENTRE;
     return {
       x: (event.clientX - circle.left) / circle.width - 0.5,
       y: (event.clientY - circle.top) / circle.height - 0.5,
@@ -243,16 +245,21 @@ export class PictureStageComponent {
   }
 }
 
-/** Moves the bitmap into the canvas, so that the picture is in memory once. */
+/** Moves the bitmap into the canvas, so that the picture is in memory once. Null if it cannot. */
 function drawOnce(
   bitmap: ImageBitmap,
   canvas: HTMLCanvasElement,
 ): PictureSize | null {
-  const { width, height } = bitmap;
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  context?.drawImage(bitmap, 0, 0);
-  bitmap.close();
-  return context && { width, height };
+  try {
+    const { width, height } = bitmap;
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    context?.drawImage(bitmap, 0, 0);
+    return context && { width, height };
+  } catch {
+    return null;
+  } finally {
+    bitmap.close();
+  }
 }

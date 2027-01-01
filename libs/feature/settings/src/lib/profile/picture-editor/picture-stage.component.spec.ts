@@ -1,4 +1,7 @@
-import { type OpenedPicture } from '@trinity/data-access/media';
+import {
+  UnsupportedPhotoError,
+  type OpenedPicture,
+} from '@trinity/data-access/media';
 import { render, screen } from '@trinity/testing';
 import { ZOOM_STEP } from '@trinity/util/ui';
 import {
@@ -316,6 +319,41 @@ describe('PictureStageComponent', () => {
     expect(picture.bitmap.close).toHaveBeenCalledOnce();
   });
 
+  it('gives the canvas its size, and the placement after a zoom, a move and a turn', async () => {
+    const { fixture, component, stage, pointer } = await renderStage();
+
+    component.zoomTo(2);
+    pointer('pointerdown', { clientX: 10, clientY: 10 });
+    pointer('pointermove', { clientX: 60, clientY: 30 });
+    component.turn();
+    fixture.detectChanges();
+
+    const style = stage.querySelector('canvas')!.style;
+    const shown = (name: string) => Number(style.getPropertyValue(name));
+    expect(shown('--width')).toBe(2);
+    expect(shown('--height')).toBe(1);
+    expect(shown('--scale')).toBe(2);
+    expect(shown('--x')).toBeCloseTo(-0.1);
+    expect(shown('--y')).toBeCloseTo(0.25);
+    expect(shown('--turns')).toBe(1);
+  });
+
+  it('keeps the placement finite while the circle has no size', async () => {
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(
+      new DOMRect(200, 150, 0, 0),
+    );
+    const { component, pointer, wheel } = await renderStage();
+
+    pointer('pointerdown', CENTRE);
+    pointer('pointermove', { clientX: 250, clientY: 150 });
+    expect(component.placement()).toEqual(CENTRED);
+
+    wheel({ ...CENTRE, deltaY: -Math.log(2) / 0.002 });
+    expect(component.placement().scale).toBeCloseTo(2);
+    expect(component.placement().x).toBeCloseTo(0);
+    expect(component.placement().y).toBeCloseTo(0);
+  });
+
   it('starts a new picture in the centre', async () => {
     const { component, press, setInput } = await renderStage();
     component.zoomTo(3);
@@ -384,6 +422,21 @@ describe('PictureStageComponent', () => {
       const { component } = await renderStage();
 
       await expect(component.result()).rejects.toThrow();
+    });
+
+    it('is refused when drawing the next picture throws, and its bitmap is freed', async () => {
+      const { component, setInput } = await renderStage();
+      const broken = still();
+      drawImage.mockImplementation(() => {
+        throw new Error('detached');
+      });
+
+      setInput('picture', broken);
+
+      expect(broken.bitmap.close).toHaveBeenCalledOnce();
+      await expect(component.result()).rejects.toBeInstanceOf(
+        UnsupportedPhotoError,
+      );
     });
   });
 });
