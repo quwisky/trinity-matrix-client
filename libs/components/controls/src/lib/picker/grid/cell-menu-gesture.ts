@@ -1,15 +1,15 @@
 import { DestroyRef, inject } from '@angular/core';
-import type { GridCell } from './grid-layout';
 
 const LONG_PRESS_MS = 450;
 const LONG_PRESS_SLOP_PX = 10;
 
 /**
  * Turns a long press, a right click and the menu key into one call of `open` each, although
- * browsers also raise `contextmenu` after a long press and after the key.
- * Create it in an injection context. Trailing cells have no menu.
+ * browsers also raise `contextmenu` after a long press and after the key. `open` gets the
+ * button of the cell, and returns false when that has no menu: a click then follows as usual.
+ * Create it in an injection context.
  */
-export class CellMenuGesture<T> {
+export class CellMenuGesture {
   private press: {
     readonly x: number;
     readonly y: number;
@@ -18,21 +18,17 @@ export class CellMenuGesture<T> {
   /** What opened the menu, until the next gesture. */
   private openedBy: 'press' | 'key' | null = null;
 
-  constructor(private readonly open: (item: T, cell: GridCell<T>) => void) {
+  constructor(private readonly open: (button: HTMLElement) => boolean) {
     inject(DestroyRef).onDestroy(() => this.cancelPress());
   }
 
-  onPointerDown(event: PointerEvent, cell: GridCell<T> | null): void {
+  onPointerDown(event: PointerEvent, button: HTMLElement | null): void {
     this.openedBy = null;
     this.cancelPress();
-    if (!cell || event.pointerType === 'mouse' || !event.isPrimary) {
+    if (!button || event.pointerType === 'mouse' || !event.isPrimary) {
       return;
     }
-    const { item } = cell;
-    if (item === null) {
-      return;
-    }
-    const timer = setTimeout(() => this.openFor(item, cell), LONG_PRESS_MS);
+    const timer = setTimeout(() => this.openFor(button), LONG_PRESS_MS);
     this.press = { x: event.clientX, y: event.clientY, timer };
   }
 
@@ -52,27 +48,27 @@ export class CellMenuGesture<T> {
     this.press = null;
   }
 
-  onContextMenu(event: Event, cell: GridCell<T> | null): void {
-    if (!cell || cell.item === null) {
+  onContextMenu(event: Event, button: HTMLElement | null): void {
+    if (!button) {
       return;
     }
     event.preventDefault();
     if (this.openedBy === null) {
-      this.openFor(cell.item, cell);
+      this.openFor(button);
     }
   }
 
   /** Whether the key asked for the menu. */
-  onKeydown(event: KeyboardEvent, cell: GridCell<T> | null): boolean {
+  onKeydown(event: KeyboardEvent, button: HTMLElement | null): boolean {
     const isMenuKey =
       event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
-    if (!isMenuKey || !cell || cell.item === null) {
+    if (!isMenuKey || !button) {
       this.openedBy = null;
       return false;
     }
     event.preventDefault();
     if (!event.repeat) {
-      this.openFor(cell.item, cell);
+      this.openFor(button);
       this.openedBy = 'key';
     }
     return true;
@@ -85,11 +81,11 @@ export class CellMenuGesture<T> {
     return endsPress;
   }
 
-  private openFor(item: T, cell: GridCell<T>): void {
-    if (this.press) {
+  private openFor(button: HTMLElement): void {
+    const isPress = this.press !== null;
+    this.cancelPress();
+    if (this.open(button) && isPress) {
       this.openedBy = 'press';
-      this.cancelPress();
     }
-    this.open(item, cell);
   }
 }

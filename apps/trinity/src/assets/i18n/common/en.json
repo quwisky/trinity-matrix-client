@@ -690,7 +690,8 @@
         "4": "Medium-dark",
         "5": "Dark"
       },
-      "results": "{count, plural, one {# result} other {# results}}"
+      "results": "{count, plural, one {# result} other {# results}}",
+      "loadFailed": "Emoji could not be loaded."
     }
   },
   "verificationWaiting": {

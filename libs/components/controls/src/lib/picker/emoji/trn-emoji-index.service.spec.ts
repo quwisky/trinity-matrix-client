@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { LocaleService } from '@trinity/runtime/i18n';
+import english from 'emojibase-data/en/compact.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withSkinTone } from '../trn-picker.model';
 import * as data from './emoji-data';
@@ -172,6 +173,19 @@ describe('TrnEmojiIndex', () => {
     await expect.poll(() => lazy.loaded()).toBe(true);
   });
 
+  it('leaves no uncaught error when nobody waits for a failed load', async () => {
+    const uncaught = vi.fn();
+    process.on('unhandledRejection', uncaught);
+    const { index: lazy } = create();
+    load.mockRejectedValueOnce(new Error('offline'));
+
+    lazy.nativeFor('rocket');
+    await new Promise((resolve) => setTimeout(resolve));
+
+    process.off('unhandledRejection', uncaught);
+    expect(uncaught).not.toHaveBeenCalled();
+  });
+
   it('tries a failed language reload again on the next lookup', async () => {
     const { index: loaded, language } = create();
     await loaded.load();
@@ -221,6 +235,24 @@ describe('TrnEmojiIndex', () => {
     expect(loaded.find('🏳️‍🌈')?.id).toBe('rainbow-flag');
     expect(loaded.find('rocket')).toBeNull();
     expect(loaded.find('mxc://hs/party')).toBeNull();
+  });
+
+  it.each([
+    ['🫱🏻‍🫲🏼', '🤝'],
+    ['👩🏻‍🤝‍👨🏼', '👫'],
+    ['🧑🏻‍❤️‍💋‍🧑🏼', '💏'],
+  ])('finds %s, two people in different tones', async (mixed, native) => {
+    expect((await index()).find(mixed)?.native).toBe(native);
+  });
+
+  it('finds every emoji by each of its skins', async () => {
+    const loaded = await index();
+
+    const missed = english.flatMap(({ unicode, skins = [] }) =>
+      skins.filter((skin) => loaded.find(skin.unicode)?.native !== unicode),
+    );
+
+    expect(missed).toEqual([]);
   });
 
   it('gives a two-person emoji the same tone for both', async () => {

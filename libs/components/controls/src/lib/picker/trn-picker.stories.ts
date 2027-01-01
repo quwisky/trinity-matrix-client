@@ -145,23 +145,26 @@ export const SkinTones: Story = {
 
 /** The emoji data loads with the first use; until then the picker keeps its size. */
 export const Loading: Story = {
-  decorators: [
-    applicationConfig({
-      providers: [
-        {
-          provide: TrnEmojiIndex,
-          useValue: {
-            loaded: signal(false),
-            entries: signal([]),
-            load: () => Promise.resolve(),
-            search: () => [],
-            find: () => null,
-          },
-        },
-      ],
-    }),
-  ],
+  decorators: [withIndex(() => Promise.resolve())],
 };
+
+export const LoadFailed: Story = {
+  decorators: [withIndex(() => Promise.reject(new Error('offline')))],
+};
+
+/** An index that stays without data. */
+function withIndex(load: () => Promise<void>) {
+  const useValue = {
+    loaded: signal(false),
+    entries: signal([]),
+    load,
+    search: () => [],
+    find: () => null,
+  };
+  return applicationConfig({
+    providers: [{ provide: TrnEmojiIndex, useValue }],
+  });
+}
 
 async function elementIn(
   canvas: HTMLElement,

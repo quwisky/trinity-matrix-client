@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, type Signal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideTrnIcons } from '@trinity/components/foundations';
 import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
@@ -79,6 +79,9 @@ interface Setup {
   layout?: 'panel' | 'sheet';
   /** False leaves the emoji data on its way. */
   loaded?: boolean;
+  /** How often loading the emoji data fails first. */
+  failures?: number;
+  language?: Signal<string>;
 }
 
 async function renderPicker(setup: Setup = {}) {
@@ -91,8 +94,14 @@ async function renderPicker(setup: Setup = {}) {
       mayLoad.then(() => loadEmojiEntries(language)),
     );
   }
+  for (let i = 0; i < (setup.failures ?? 0); i++) {
+    vi.mocked(data.loadEmojiEntries).mockRejectedValueOnce(
+      new Error('offline'),
+    );
+  }
+  const { language = signal('en') } = setup;
   const { fixture } = await render(HostComponent, {
-    providers: [provideTrnIcons(), provideLocaleStub()],
+    providers: [provideTrnIcons(), provideLocaleStub({ language })],
   });
   const host = fixture.componentInstance;
   host.recent.set(setup.recent ?? []);
@@ -101,7 +110,7 @@ async function renderPicker(setup: Setup = {}) {
   host.layout.set(setup.layout ?? 'panel');
   const settle = () => fixture.whenStable();
   const index = TestBed.inject(TrnEmojiIndex);
-  if (setup.loaded !== false) {
+  if (setup.loaded !== false && !setup.failures) {
     await index.load();
   }
   await settle();
@@ -216,6 +225,15 @@ describe('TrnPickerComponent', () => {
       expect(host.picks).toEqual([emoji('👍🏽', '+1')]);
     });
 
+    it('keeps two people in different tones as written', async () => {
+      const { host, click } = await renderPicker({ recent: ['🫱🏻‍🫲🏼'] });
+      expect(glyphs('Frequently Used')).toEqual(['🫱🏻‍🫲🏼']);
+
+      await click(cellsIn('Frequently Used')[0]);
+
+      expect(host.picks).toEqual([emoji('🫱🏻‍🫲🏼', 'handshake')]);
+    });
+
     it('shows the sixteen usual emoji without history', async () => {
       await renderPicker();
 
@@ -275,7 +293,7 @@ describe('TrnPickerComponent', () => {
 
   describe('skin tones', () => {
     const thumb = () => screen.getByRole('button', { name: 'thumbs up' });
-    const toneMenu = () => screen.queryByRole('menu', { name: 'Skin tone' });
+    const toneMenu = () => screen.queryByRole('menu', { name: /^Skin tone/ });
 
     it('applies the default tone, and a menu tone only once', async () => {
       const { host, type, click, openMenu } = await renderPicker({
@@ -320,6 +338,32 @@ describe('TrnPickerComponent', () => {
         [tone('Medium')],
       );
       expect(tone('Medium')).toHaveFocus();
+      expect(toneMenu()).toHaveAccessibleName('Skin tone: thumbs up');
+    });
+
+    it('opens on a long press, whose click picks nothing', async () => {
+      const { host, click } = await renderPicker({ recent: ['👍'] });
+      const [cell] = cellsIn('Frequently Used');
+
+      fireEvent.pointerDown(cell, { pointerType: 'touch' });
+      await expect.poll(toneMenu).not.toBeNull();
+      fireEvent.pointerUp(cell, { pointerType: 'touch' });
+      await click(cell);
+
+      expect(toneMenu()).not.toBeNull();
+      expect(host.picks).toEqual([]);
+    });
+
+    it('lets a slow tap pick an emoji without tones', async () => {
+      const { host, click } = await renderPicker({ recent: ['🚀'] });
+      const [cell] = cellsIn('Frequently Used');
+
+      fireEvent.pointerDown(cell, { pointerType: 'touch' });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      fireEvent.pointerUp(cell, { pointerType: 'touch' });
+      await click(cell);
+
+      expect(host.picks).toEqual([emoji('🚀', 'rocket')]);
     });
 
     it('offers nothing for an emoji without tones', async () => {
@@ -373,6 +417,13 @@ describe('TrnPickerComponent', () => {
       expect(toneMenu()).toBeNull();
     });
 
+    it('keeps focus when its own edge is pressed', async () => {
+      const { openMenu } = await renderPicker({ recent: ['👍'] });
+      await openMenu(cellsIn('Frequently Used')[0]);
+
+      expect(fireEvent.mouseDown(toneMenu()!)).toBe(false);
+    });
+
     it('sets the default with the hand button', async () => {
       const { host, type, click } = await renderPicker({ skinTone: 1 });
       expect(toneButton()).toHaveTextContent('✋🏻');
@@ -380,6 +431,7 @@ describe('TrnPickerComponent', () => {
 
       await click(toneButton());
       expect(tone('Light')).toBeChecked();
+      expect(toneMenu()).toHaveAccessibleName('Skin tone');
       await click(tone('Medium-dark'));
 
       expect(host.skinTone()).toBe(4);
@@ -529,6 +581,54 @@ describe('TrnPickerComponent', () => {
       await finishLoading();
       expect(cellsIn('Search Results')[0].ariaLabel).toBe(':rocket_cat:');
     });
+  });
+
+  describe('when the emoji data cannot be loaded', () => {
+    it('says so each time, until trying again works', async () => {
+      const { click, settle } = await renderPicker({ failures: 2 });
+      const message = () => screen.getByRole('alert');
+      expect(message()).toHaveTextContent('Emoji could not be loaded.');
+      expect(screen.queryByTestId('picker-loading')).toBeNull();
+
+      const first = message();
+      await click(screen.getByRole('button', { name: 'Try again' }));
+      await settle();
+      // A new element, so that it is announced again.
+      expect(message()).not.toBe(first);
+      // Escape would not reach the picker from the page.
+      expect(screen.getByTestId('emoji-picker')).toContainElement(
+        document.activeElement as HTMLElement,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await expect
+        .poll(() => screen.queryByTestId('picker-grid'))
+        .not.toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('tries again when shown again', async () => {
+      const { host } = await renderPicker({ failures: 1 });
+
+      host.shown.set(2);
+
+      await expect
+        .poll(() => screen.queryByTestId('picker-grid'))
+        .not.toBeNull();
+    });
+  });
+
+  it('follows a change of language and keeps the search', async () => {
+    const language = signal('en');
+    const { type } = await renderPicker({ language });
+    await type('rocket');
+
+    language.set('hu');
+
+    await expect
+      .poll(() => cellsIn('Search Results')[0].ariaLabel)
+      .toBe('rakéta');
+    expect(field()).toHaveValue('rocket');
   });
 
   describe('categories', () => {

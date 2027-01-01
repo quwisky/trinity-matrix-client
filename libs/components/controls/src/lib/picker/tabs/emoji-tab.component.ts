@@ -3,7 +3,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
   type TemplateRef,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -17,25 +19,20 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { commonTranslator } from '@trinity/runtime/i18n';
 import { mediaQuerySignal, rootFontSize } from '@trinity/util/ui';
 import { debounceTime } from 'rxjs';
+import { TrnButton } from '../../button/trn-button';
 import { TrnEmojiIndex } from '../emoji/trn-emoji-index.service';
 import { type GridSection, layoutRows } from '../grid/grid-layout';
 import { PickerGridComponent } from '../grid/picker-grid.component';
 import { SkinToneMenuComponent } from '../skin-tone-menu.component';
-import {
-  type TrnEmojiEntry,
-  type TrnEmojiGroup,
-  type TrnPick,
-  type TrnPickerImage,
-  type TrnPickerImageGroup,
-  type TrnSkinTone,
-  withSkinTone,
+import type {
+  TrnEmojiGroup,
+  TrnPick,
+  TrnPickerImage,
+  TrnPickerImageGroup,
+  TrnSkinTone,
 } from '../trn-picker.model';
-import {
-  type EmojiItem,
-  emojiItem,
-  imageItem,
-  recentItems,
-} from './emoji-item';
+import { type EmojiItem, emojiItemsIn } from './emoji-item';
+import { customSection, recentItems, searchItems } from './emoji-sections';
 
 /** In px at the default text size, which they grow with. */
 const CELL = 36;
@@ -43,12 +40,6 @@ const TOUCH_CELL = 44;
 const HEADING = 32;
 
 const ANNOUNCE_DELAY_MS = 500;
-
-/** Shown as recent until something has been picked. */
-const USUAL_EMOJI = [
-  ...['👍', '😀', '😘', '😍', '😆', '😜', '😅', '😂'],
-  ...['😱', '😞', '😒', '😩', '😭', '😎', '❤️', '💩'],
-];
 
 const GROUPS: readonly { id: TrnEmojiGroup; icon: string }[] = [
   { id: 'people', icon: '😀' },
@@ -64,11 +55,17 @@ const GROUPS: readonly { id: TrnEmojiGroup; icon: string }[] = [
 @Component({
   selector: 'trn-emoji-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, PickerGridComponent, SkinToneMenuComponent],
+  imports: [
+    NgTemplateOutlet,
+    PickerGridComponent,
+    SkinToneMenuComponent,
+    TrnButton,
+  ],
   templateUrl: './emoji-tab.component.html',
   host: { class: 'flex flex-col' },
 })
 export class EmojiTabComponent<I extends TrnPickerImage> {
+  private readonly injector = inject(Injector);
   private readonly index = inject(TrnEmojiIndex);
   private readonly hasCoarsePointer = mediaQuerySignal(
     '(pointer: coarse)',
@@ -81,6 +78,7 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
 
   protected readonly t = commonTranslator();
   protected readonly isLoaded = this.index.loaded;
+  protected readonly hasFailed = signal(false);
   protected readonly topSection = signal('');
   protected readonly toneMenu = signal<{
     readonly item: EmojiItem<I>;
@@ -99,17 +97,9 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
 
   protected readonly isSearching = computed(() => this.query().trim() !== '');
 
-  private readonly customSection = computed<GridSection<EmojiItem<I>> | null>(
-    () => {
-      const group = this.customEmoji();
-      const canAdd = !!group?.canAdd && !!this.addTemplate();
-      if (!group || (group.images.length === 0 && !canAdd)) {
-        return null;
-      }
-      const items = group.images.map((image) => imageItem(image));
-      const { title, note } = group;
-      return { id: 'custom', title, note, items, trailing: canAdd };
-    },
+  private readonly images = computed(() => this.customEmoji()?.images ?? []);
+  private readonly customSection = computed(() =>
+    customSection(this.customEmoji(), !!this.addTemplate()),
   );
 
   protected readonly categories = computed(() => [
@@ -127,46 +117,34 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
   ]);
 
   /** Empty while the data is loading, so that Enter has nothing to pick. */
-  protected readonly results = computed<readonly EmojiItem<I>[]>(() => {
-    if (!this.isSearching() || !this.isLoaded()) {
-      return [];
-    }
-    const images = (this.customEmoji()?.images ?? []).map((image) => {
-      const code = image.shortcode.toLowerCase();
-      // Shortcodes run words together (`blobparty`), so a word may start anywhere in one.
-      const words = [...code].map((_, start) => code.slice(start));
-      return { item: imageItem(image), shortcodes: [code], words };
-    });
-    return this.index
-      .search(this.query(), undefined, images)
-      .map((found) => ('item' in found ? found.item : this.itemOf(found)));
-  });
+  protected readonly results = computed<readonly EmojiItem<I>[]>(() =>
+    this.isSearching() && this.isLoaded()
+      ? searchItems(this.query(), this.images(), this.skinTone(), this.index)
+      : [],
+  );
 
   private readonly groupSections = computed(() => {
     const entries = this.index.entries();
     return GROUPS.map(({ id }) => ({
       id,
       title: this.nameOf(id),
-      items: entries
-        .filter(({ group }) => group === id)
-        .map((entry) => this.itemOf(entry)),
+      items: emojiItemsIn<I>(
+        this.skinTone(),
+        entries.filter(({ group }) => group === id),
+      ),
     }));
   });
 
-  private readonly recentSection = computed(() => {
-    const find = (native: string) => this.index.find(native);
-    const images = this.customEmoji()?.images ?? [];
-    const recent = recentItems(this.recent(), images, find);
-    const usual = () =>
-      USUAL_EMOJI.flatMap((native) => find(native) ?? []).map((entry) =>
-        this.itemOf(entry),
-      );
-    return {
-      id: 'recent',
-      title: this.nameOf('recent'),
-      items: recent.length ? recent : usual(),
-    };
-  });
+  private readonly recentSection = computed(() => ({
+    id: 'recent',
+    title: this.nameOf('recent'),
+    items: recentItems(
+      this.recent(),
+      this.images(),
+      this.skinTone(),
+      this.index,
+    ),
+  }));
 
   private readonly sections = computed<readonly GridSection<EmojiItem<I>>[]>(
     () => {
@@ -223,6 +201,11 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
     });
   }
 
+  load(): void {
+    this.hasFailed.set(false);
+    this.index.load().catch(() => this.hasFailed.set(true));
+  }
+
   /** Back to the top, with no menu open. */
   reset(): void {
     this.toneMenu.set(null);
@@ -242,6 +225,16 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
 
   protected readonly keyOf = (item: EmojiItem<I>): string => item.key;
   protected readonly labelOf = (item: EmojiItem<I>): string => item.label;
+  protected readonly hasTones = (item: EmojiItem<I>): boolean =>
+    item.tones.length > 0;
+
+  /** Focus would otherwise go to the page with the button, where Escape does nothing. */
+  protected loadAgain(list: HTMLElement): void {
+    list.focus();
+    this.hasFailed.set(false);
+    // Once the message is gone, so that failing again at once shows and announces a new one.
+    afterNextRender(() => this.load(), { injector: this.injector });
+  }
 
   protected onWidth(width: number): void {
     this.gridSize.set({ width, textScale: rootFontSize() / 16 });
@@ -255,15 +248,6 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
     this.grid()?.scrollToSection(section);
   }
 
-  protected openToneMenu(at: {
-    item: EmojiItem<I>;
-    button: HTMLElement;
-  }): void {
-    if (at.item.tones.length) {
-      this.toneMenu.set(at);
-    }
-  }
-
   protected closeToneMenu(tone: TrnSkinTone | null): void {
     const item = this.toneMenu()?.item;
     this.toneMenu.set(null);
@@ -274,9 +258,5 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
 
   private nameOf(section: TrnEmojiGroup | 'recent' | 'search'): string {
     return this.t(`components.emoji.categories.${section}`);
-  }
-
-  private itemOf(entry: TrnEmojiEntry): EmojiItem<I> {
-    return emojiItem(entry, withSkinTone(entry, this.skinTone()));
   }
 }

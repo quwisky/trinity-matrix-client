@@ -43,7 +43,7 @@ export class TrnEmojiIndex {
     () =>
       new Map(
         this.entries().flatMap((entry) =>
-          [entry.native, ...entry.tones].map(
+          [entry.native, ...entry.tones, ...entry.mixedTones].map(
             (native) => [withoutModifiers(native), entry] as const,
           ),
         ),
@@ -67,7 +67,7 @@ export class TrnEmojiIndex {
     const language = this.locale.language();
     if (this.loading && language === this.language) return this.loading;
     this.language = language;
-    return (this.loading = loadEmojiEntries(language).then(
+    this.loading = loadEmojiEntries(language).then(
       (entries) => {
         // A newer language was asked for while this one loaded.
         if (language !== this.language) return this.loading!;
@@ -80,7 +80,10 @@ export class TrnEmojiIndex {
         this.loading = null;
         throw error;
       },
-    ));
+    );
+    // Most callers do not wait for it, and a failure nobody handles is an uncaught error.
+    this.loading.catch(() => undefined);
+    return this.loading;
   }
 
   /**

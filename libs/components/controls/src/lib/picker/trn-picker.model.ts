@@ -23,6 +23,8 @@ export interface TrnEmojiEntry {
   readonly group: TrnEmojiGroup;
   /** Empty, or five: light to dark. */
   readonly tones: readonly string[];
+  /** Two people in different tones: known when they are written, not offered. */
+  readonly mixedTones: readonly string[];
 }
 
 /** One `:shortcode` completion, as the autocomplete and its suggestion list read it. */

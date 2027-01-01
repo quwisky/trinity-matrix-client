@@ -1,7 +1,9 @@
-import type {
-  TrnEmojiEntry,
-  TrnPick,
-  TrnPickerImage,
+import {
+  type TrnEmojiEntry,
+  type TrnPick,
+  type TrnPickerImage,
+  type TrnSkinTone,
+  withSkinTone,
 } from '../trn-picker.model';
 
 /** What a cell of the emoji tab shows, and what choosing it reports. */
@@ -32,6 +34,13 @@ export function emojiItem<I extends TrnPickerImage>(
   };
 }
 
+export function emojiItemsIn<I extends TrnPickerImage>(
+  tone: TrnSkinTone,
+  entries: readonly TrnEmojiEntry[],
+): readonly EmojiItem<I>[] {
+  return entries.map((entry) => emojiItem(entry, withSkinTone(entry, tone)));
+}
+
 export function imageItem<I extends TrnPickerImage>(image: I): EmojiItem<I> {
   const code = `:${image.shortcode}:`;
   return {
@@ -42,36 +51,4 @@ export function imageItem<I extends TrnPickerImage>(image: I): EmojiItem<I> {
     tones: [],
     pick: { kind: 'image', from: 'emoji', image },
   };
-}
-
-/**
- * Recent emoji as other apps may have written them, each once: characters without their
- * variation selector, or the `mxc://` address of an image. Without an emoji left, it is empty.
- */
-export function recentItems<I extends TrnPickerImage>(
-  recent: readonly string[],
-  images: readonly I[],
-  find: (native: string) => TrnEmojiEntry | null,
-): readonly EmojiItem<I>[] {
-  const items = new Map<string, EmojiItem<I>>();
-  for (const written of recent) {
-    const item = recentItem(written, images, find);
-    if (item && !items.has(item.key)) {
-      items.set(item.key, item);
-    }
-  }
-  return [...items.values()];
-}
-
-function recentItem<I extends TrnPickerImage>(
-  written: string,
-  images: readonly I[],
-  find: (native: string) => TrnEmojiEntry | null,
-): EmojiItem<I> | null {
-  const image = images.find(({ url }) => url === written);
-  if (image) {
-    return imageItem(image);
-  }
-  const entry = find(written);
-  return entry && emojiItem(entry, written);
 }

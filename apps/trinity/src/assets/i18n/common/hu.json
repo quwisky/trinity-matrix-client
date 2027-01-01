@@ -690,7 +690,8 @@
         "4": "Közepesen sötét",
         "5": "Sötét"
       },
-      "results": "{count, plural, one {# találat} other {# találat}}"
+      "results": "{count, plural, one {# találat} other {# találat}}",
+      "loadFailed": "Az emodzsikat nem sikerült betölteni."
     }
   },
   "verificationWaiting": {

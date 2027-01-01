@@ -24,6 +24,7 @@ const list = (items: readonly number[]): GridSection<number>[] => [
       [layout]="layout()"
       [keyOf]="keyOf"
       [labelOf]="labelOf"
+      [hasMenu]="hasMenu"
       [cell]="picture"
       [trailing]="add"
       [beside]="withStar() ? star : null"
@@ -48,6 +49,7 @@ class HostComponent {
   readonly layout = signal(layoutOf(list(numbers(0, 1900))));
   readonly keyOf = (item: number) => String(item);
   readonly labelOf = vi.fn((item: number) => `item ${item}`);
+  readonly hasMenu = (item: number) => item !== 7;
   readonly withStar = signal(false);
 
   active: number | null | undefined;
@@ -727,6 +729,43 @@ describe('PickerGridComponent', () => {
       vi.advanceTimersByTime(1000);
 
       expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('leaves a slow tap on an item without one to pick it', async () => {
+      const { host } = await renderGrid();
+      vi.useFakeTimers(TIMERS);
+
+      fireEvent.pointerDown(item(7), touch);
+      vi.advanceTimersByTime(1000);
+      // The browser's own menu stays away too.
+      expect(fireEvent.contextMenu(item(7))).toBe(false);
+      fireEvent.pointerUp(item(7), touch);
+      fireEvent.click(item(7));
+
+      expect(host.menus).toEqual([]);
+      expect(host.picks).toEqual([7]);
+    });
+
+    it('is for the pressed item, wherever a new layout puts it', async () => {
+      const { host, show } = await renderGrid(list([1, 2, 3]));
+      const pressed = item(3);
+      fireEvent.pointerDown(pressed, touch);
+
+      await show(list([3, 1, 2]));
+
+      await expect
+        .poll(() => host.menus)
+        .toEqual([{ item: 3, button: pressed }]);
+    });
+
+    it('stays away when the pressed item is gone', async () => {
+      const { host, show } = await renderGrid(list([1, 2, 3]));
+      fireEvent.pointerDown(item(2), touch);
+
+      await show(list([1, 3]));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
+      expect(host.menus).toEqual([]);
     });
 
     it('ignores a mouse button held down', async () => {

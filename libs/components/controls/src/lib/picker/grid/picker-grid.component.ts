@@ -52,12 +52,12 @@ let nextId = 0;
     '(focusin)': 'onFocusIn($event)',
     '(focusout)': 'highlighted.set(null)',
     '(pointerdown)':
-      'menuGesture.onPointerDown($event, menuCellAt($event.target))',
+      'menuGesture.onPointerDown($event, buttonAt($event.target))',
     '(pointerout)': 'onPointerOut($event)',
     '(pointerup)': 'menuGesture.cancelPress()',
     '(pointercancel)': 'menuGesture.cancelPress()',
     '(contextmenu)':
-      'menuGesture.onContextMenu($event, menuCellAt($event.target))',
+      'menuGesture.onContextMenu($event, buttonAt($event.target))',
   },
 })
 export class PickerGridComponent<T> {
@@ -76,6 +76,8 @@ export class PickerGridComponent<T> {
   readonly layout = input.required<GridLayout<T>>();
   readonly keyOf = input.required<(item: T) => string>();
   readonly labelOf = input.required<(item: T) => string>();
+  /** Whether `menu` is asked for on an item. On the others a long press picks, as a tap does. */
+  readonly hasMenu = input.required<(item: T) => boolean>();
   readonly cell = input.required<TemplateRef<{ $implicit: T }>>();
   /** Fills the trailing cells. Its control takes part in the Tab order only while `tabbable`. */
   readonly trailing = input<TemplateRef<{ tabbable: boolean }> | null>(null);
@@ -162,8 +164,8 @@ export class PickerGridComponent<T> {
     return cells.length > 0 && bottom >= height - NEAR_END_PX;
   });
 
-  protected readonly menuGesture = new CellMenuGesture<T>((item, cell) =>
-    this.menu.emit({ item, button: this.controlOf(cell.index)! }),
+  protected readonly menuGesture = new CellMenuGesture((button) =>
+    this.openMenu(button),
   );
   protected readonly id = `trn-picker-grid-${nextId++}`;
 
@@ -228,8 +230,8 @@ export class PickerGridComponent<T> {
 
   protected onKeydown(event: KeyboardEvent): void {
     const cell = this.cellAt(event.target);
-    const menuCell = this.menuCellAt(event.target);
-    if (!cell || this.menuGesture.onKeydown(event, menuCell)) {
+    const button = this.buttonAt(event.target);
+    if (!cell || this.menuGesture.onKeydown(event, button)) {
       return;
     }
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
@@ -264,11 +266,11 @@ export class PickerGridComponent<T> {
     }
   }
 
-  /** The cell whose button is the target: a control beside it has no part in the cell's menu. */
-  protected menuCellAt(target: EventTarget | null): GridCell<T> | null {
-    const isInButton =
-      target instanceof Element && target.closest('.picker-grid__button');
-    return isInButton ? this.cellAt(target) : null;
+  /** Null on a control beside a cell's button, which has no part in the cell's menu. */
+  protected buttonAt(target: EventTarget | null): HTMLElement | null {
+    return target instanceof Element
+      ? target.closest<HTMLElement>('.picker-grid__button')
+      : null;
   }
 
   protected readScrollTop(): void {
@@ -279,6 +281,16 @@ export class PickerGridComponent<T> {
   private onPointerMove(event: PointerEvent): void {
     this.highlighted.set(this.cellAt(event.target));
     this.menuGesture.onPointerMove(event);
+  }
+
+  /** False without a menu, or when a new layout dropped the cell during a long press. */
+  private openMenu(button: HTMLElement): boolean {
+    const item = this.cellAt(button)?.item ?? null;
+    if (item === null || !this.hasMenu()(item)) {
+      return false;
+    }
+    this.menu.emit({ item, button });
+    return true;
   }
 
   private cellAt(target: EventTarget | null): GridCell<T> | null {
@@ -320,17 +332,15 @@ export class PickerGridComponent<T> {
   /** After the next render, because the cell may not be drawn yet. */
   private focusTabStop(): void {
     afterNextRender(
-      () =>
-        this.controlOf(this.tabStop())?.focus({
-          preventScroll: true,
-        }),
+      () => {
+        const box = this.host.querySelector(
+          `[data-cell-index="${this.tabStop()}"]`,
+        );
+        const control = box?.querySelector<HTMLElement>(FOCUSABLE);
+        control?.focus({ preventScroll: true });
+      },
       { injector: this.injector },
     );
-  }
-
-  private controlOf(index: number): HTMLElement | null {
-    const box = this.host.querySelector(`[data-cell-index="${index}"]`);
-    return box?.querySelector<HTMLElement>(FOCUSABLE) ?? null;
   }
 
   /** Runs before cells are drawn, which can remove the focused one or blur it by moving it. */

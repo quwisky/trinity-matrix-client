@@ -75,6 +75,7 @@ export async function loadEmojiEntries(
       ]
         .join(' ')
         .toLowerCase();
+      const skins = (emoji.skins ?? []).map((skin) => skin.unicode);
       return {
         native: emoji.unicode,
         id: shortcodes[0],
@@ -82,14 +83,15 @@ export async function loadEmojiEntries(
         name: local?.label ?? emoji.label,
         words: [...new Set(wordsOf(text))],
         group,
-        // A two-person emoji also lists mixed pairs; these colour everyone alike, light to dark.
-        tones: (emoji.skins ?? [])
-          .map((skin) => skin.unicode)
-          .filter(
-            (skin) => new Set(skin.match(/[\u{1F3FB}-\u{1F3FF}]/gu)).size === 1,
-          ),
+        // Listed from light to dark.
+        tones: skins.filter((skin) => !hasMixedTones(skin)),
+        mixedTones: skins.filter(hasMixedTones),
       };
     });
+}
+
+function hasMixedTones(skin: string): boolean {
+  return new Set(skin.match(/[\u{1F3FB}-\u{1F3FF}]/gu)).size > 1;
 }
 
 function fromName(name: string): string {

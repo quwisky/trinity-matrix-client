@@ -63,7 +63,7 @@ export function sourceMessage(
  */
 export function provideLocaleStub(
   overrides: Partial<
-    Pick<LocaleService, 'choice' | 'languages' | 'setChoice'>
+    Pick<LocaleService, 'choice' | 'language' | 'languages' | 'setChoice'>
   > = {},
 ): Provider {
   return {

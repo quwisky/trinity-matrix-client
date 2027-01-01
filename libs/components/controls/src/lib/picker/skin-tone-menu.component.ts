@@ -26,6 +26,8 @@ import type { TrnSkinTone } from './trn-picker.model';
     '(keydown)': 'onKeydown($event)',
     // The menu key and a long press also ask for the browser's menu, which would cover this one.
     '(contextmenu)': '$event.preventDefault()',
+    // Focus stays on a tone when a press misses them all, or ends the long press that opened this.
+    '(mousedown)': '$event.preventDefault()',
   },
 })
 export class SkinToneMenuComponent {
@@ -40,6 +42,7 @@ export class SkinToneMenuComponent {
   /** The emoji in each tone, the default yellow first. */
   readonly options = input.required<readonly string[]>();
   readonly current = input.required<TrnSkinTone>();
+  readonly label = input.required<string>();
   readonly anchor = input.required<HTMLElement>();
 
   /** With the chosen tone, or null without a choice. */

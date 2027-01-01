@@ -20,7 +20,6 @@ import { commonTranslator } from '@trinity/runtime/i18n';
 import { isImeKeydown, matchesQuery } from '@trinity/util/ui';
 import { TrnButton } from '../button/trn-button';
 import { TrnInput } from '../input/trn-input';
-import { TrnEmojiIndex } from './emoji/trn-emoji-index.service';
 import { SkinToneMenuComponent } from './skin-tone-menu.component';
 import { EmojiTabComponent } from './tabs/emoji-tab.component';
 import {
@@ -55,7 +54,7 @@ const HAND_TONES = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿'
   host: {
     // The tone menu is placed within it.
     class:
-      'relative flex min-h-0 flex-col text-[var(--trinity-text-bright)] data-[layout=sheet]:flex-auto data-[layout=panel]:h-[min(27.5rem,calc(100dvh-var(--trinity-title-row-inset,0px)-1rem-var(--trinity-keyboard-shrink,0px)))] data-[layout=panel]:w-[min(22rem,calc(100vw-1rem))] data-[layout=panel]:max-w-full',
+      'relative flex min-h-0 flex-col text-[var(--trinity-text-bright)] data-[layout=sheet]:flex-auto data-[layout=panel]:[container-type:size] data-[layout=panel]:h-[min(27.5rem,calc(100dvh-var(--trinity-title-row-inset,0px)-1rem-var(--trinity-keyboard-shrink,0px)))] data-[layout=panel]:w-[min(22rem,calc(100vw-1rem))] data-[layout=panel]:max-w-full',
     '[attr.id]': 'pickerId()',
     '[attr.data-layout]': 'layout()',
     'data-testid': 'emoji-picker',
@@ -64,7 +63,6 @@ const HAND_TONES = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿'
 })
 export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
   private readonly injector = inject(Injector);
-  private readonly index = inject(TrnEmojiIndex);
   private readonly field =
     viewChild.required<ElementRef<HTMLInputElement>>('field');
   private readonly emojiTab = viewChild.required(EmojiTabComponent<I>);
@@ -134,11 +132,11 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
   }
 
   private startAfresh(): void {
-    void this.index.load();
     this.query.set('');
     this.isToneMenuOpen.set(false);
     afterNextRender(
       () => {
+        this.emojiTab().load();
         this.emojiTab().reset();
         // On a touch screen focus would open the keyboard over the picker.
         if (matchesQuery('(pointer: fine)')) {
