@@ -36,6 +36,7 @@ async function setup(
   options: {
     mobile?: boolean;
     native?: boolean;
+    saveToGallery?: boolean;
     capture?: () => Observable<CapturedMedia | null>;
   } = {},
 ) {
@@ -53,7 +54,9 @@ async function setup(
         activeUserId: activeUserId.asReadonly(),
       }),
       MockProvider(PrivacySettingsService, {
-        saveCapturesToGallery: signal(true).asReadonly(),
+        saveCapturesToGallery: signal(
+          options.saveToGallery ?? true,
+        ).asReadonly(),
       }),
       MockProvider(MediaPickerService, {
         captureSupported: options.native ?? false,
@@ -134,20 +137,26 @@ describe('PictureSourceComponent', () => {
     });
   });
 
-  it('takes a front camera photo in the phone apps', async () => {
-    const { source, capturePhoto, picked } = await setup({ native: true });
+  it.each([true, false])(
+    'takes a front camera photo in the phone apps, saving to the gallery: %s',
+    async (saveToGallery) => {
+      const { source, capturePhoto, picked } = await setup({
+        native: true,
+        saveToGallery,
+      });
 
-    source.takePhoto();
+      source.takePhoto();
 
-    expect(capturePhoto).toHaveBeenCalledExactlyOnceWith({
-      saveToGallery: true,
-      front: true,
-    });
-    expect(picked).toHaveBeenCalledExactlyOnceWith({
-      file: PICTURE,
-      from: 'camera',
-    });
-  });
+      expect(capturePhoto).toHaveBeenCalledExactlyOnceWith({
+        saveToGallery,
+        front: true,
+      });
+      expect(picked).toHaveBeenCalledExactlyOnceWith({
+        file: PICTURE,
+        from: 'camera',
+      });
+    },
+  );
 
   it('opens one camera at a time and says nothing when cancelled', async () => {
     const camera = new Subject<CapturedMedia | null>();
@@ -180,7 +189,7 @@ describe('PictureSourceComponent', () => {
     [new NoCameraError(), 'This device has no camera.'],
     [new Error('plugin'), 'Could not take a photo. Try again.'],
   ])('reports %s in one toast', async (error, message) => {
-    const { source, showToast } = await setup({
+    const { source, capturePhoto, showToast } = await setup({
       native: true,
       capture: () => throwError(() => error),
     });
@@ -191,6 +200,8 @@ describe('PictureSourceComponent', () => {
       duration: 4000,
       variant: 'danger',
     });
+    source.takePhoto();
+    expect(capturePhoto).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -224,6 +235,20 @@ describe('PictureSourceComponent', () => {
     camera.next(PHOTO);
 
     expect(picked).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about a camera failure after an account change', async () => {
+    const camera = new Subject<CapturedMedia | null>();
+    const { source, activeUserId, showToast } = await setup({
+      native: true,
+      capture: () => camera,
+    });
+
+    source.takePhoto();
+    activeUserId.set('@bob:hs');
+    camera.error(new NoCameraError());
+
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it('drops the native photo once it is gone', async () => {

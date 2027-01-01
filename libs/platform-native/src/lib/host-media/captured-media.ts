@@ -41,7 +41,7 @@ export interface CapturedMedia {
 export interface CaptureOptions {
   /** Also keep the capture in the device's photo library (Settings › Privacy). */
   readonly saveToGallery: boolean;
-  /** Asks for the front camera. Android's camera app may ignore it. */
+  /** Asks for the front camera. The plugin supports this on iOS, not on Android. */
   readonly front?: boolean;
   /**
    * The largest capture the caller accepts, in bytes (the homeserver's upload limit, or a

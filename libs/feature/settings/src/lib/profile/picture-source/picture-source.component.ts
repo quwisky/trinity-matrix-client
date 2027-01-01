@@ -28,8 +28,8 @@ export interface PickedPicture {
 }
 
 /**
- * Gets a picture from the file chooser or the camera. One that arrives after the active
- * account changed is dropped. Call both methods straight from a press: a browser opens a
+ * Gets a picture from the file chooser or the camera. A picture or a camera failure that
+ * arrives after the active account changed is dropped. Call both methods straight from a press: a browser opens a
  * file input only from a user gesture.
  */
 @Component({
@@ -107,7 +107,7 @@ export class PictureSourceComponent {
             this.emit({ file: captured.file, from: 'camera' }, accountId);
           }
         },
-        error: (error: unknown) => this.report(error),
+        error: (error: unknown) => this.report(error, accountId),
       });
   }
 
@@ -117,11 +117,13 @@ export class PictureSourceComponent {
     }
   }
 
-  private report(error: unknown): void {
-    this.toast.show(this.translate()(failureKey(error)), {
-      duration: 4000,
-      variant: 'danger',
-    });
+  private report(error: unknown, accountId: string | null): void {
+    if (accountId === this.identity.activeUserId()) {
+      this.toast.show(this.translate()(failureKey(error)), {
+        duration: 4000,
+        variant: 'danger',
+      });
+    }
   }
 }
 
