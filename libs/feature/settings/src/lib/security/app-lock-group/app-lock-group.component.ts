@@ -26,10 +26,7 @@ import {
   TrnSurfaceService,
 } from '@trinity/components/overlay';
 import { AppLockService } from '@trinity/data-access/app-lock';
-import {
-  HostCapabilitiesService,
-  HostScreenPrivacyService,
-} from '@trinity/runtime/host';
+import { HostCapabilitiesService } from '@trinity/runtime/host';
 import {
   Observable,
   catchError,
@@ -56,6 +53,7 @@ import {
   switchDescription,
   type AppLockChange,
 } from './app-lock-group.copy';
+import { AppLockNotesComponent } from './app-lock-notes.component';
 
 const SWITCH = '#app-lock-switch';
 /** Where focus goes after a change whose own control is gone or lost it. */
@@ -82,6 +80,7 @@ type AppLockView = 'controls' | 'pin-unreadable' | 'keyring' | 'hidden';
   templateUrl: './app-lock-group.component.html',
   providers: [AppLockFlows, provideTranslocoScope('settings')],
   imports: [
+    AppLockNotesComponent,
     NgTemplateOutlet,
     RowTextComponent,
     TranslocoDirective,
@@ -111,13 +110,6 @@ export class AppLockGroupComponent {
       .pipe(catchError(() => of(null))),
     { initialValue: null },
   );
-  /** What the host's app-switcher cover does; none until it answers or if it can't. */
-  private readonly screenPrivacy = toSignal(
-    inject(HostScreenPrivacyService)
-      .support()
-      .pipe(catchError(() => of(null))),
-    { initialValue: null },
-  );
   /** The web has no App lock. */
   private readonly hostHasAppLock = computed(
     () => this.manifest()?.operations['user-presence'].kind === 'supported',
@@ -140,20 +132,6 @@ export class AppLockGroupComponent {
       { appName: this.appName },
     ),
   );
-  /** What the app-switcher cover does, where the host has one. */
-  protected readonly screenPrivacyNote = computed(() => {
-    const cover = this.screenPrivacy();
-    return this.manifest()?.operations['screen-privacy'].kind === 'supported' &&
-      cover?.kind === 'supported'
-      ? this.translate()(
-          // A cover that also blocks capture says so: people would take it for a fault.
-          cover.blocksCapture
-            ? 'settings.security.appLock.screenPrivacyBlocksCapture'
-            : 'settings.security.appLock.screenPrivacyCover',
-          { appName: this.appName },
-        )
-      : null;
-  });
   protected readonly lockAfterValue = computed(() =>
     choiceLabel(this.lockAfterChoices(), this.appLock.lockAfter()),
   );
@@ -205,16 +183,6 @@ export class AppLockGroupComponent {
       pin === 'ready' ||
       (this.appLock.systemAvailable() &&
         (pin === 'not-set' || pin === 'unreadable'))
-    );
-  });
-  /** On, with no PIN and no system prompt: nothing here can confirm a change. */
-  protected readonly noPinToCheck = computed(
-    () => this.pinState() === 'not-set' && !this.appLock.systemAvailable(),
-  );
-  protected readonly noScreenLock = computed(() => {
-    const system = this.appLock.support().system;
-    return (
-      system.kind === 'unavailable' && system.reason === 'no-device-credential'
     );
   });
 
