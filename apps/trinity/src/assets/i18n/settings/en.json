@@ -1052,7 +1052,7 @@
     "placeholder": "Paste your API key",
     "save": "Save",
     "clear": "Clear",
-    "enabled": "GIF search is enabled — pick GIFs from the composer’s GIF button.",
+    "enabled": "GIF search is enabled — pick GIFs from the GIFs tab of the composer’s emoji panel.",
     "disabled": "Add a free API key to enable GIF search in the composer.",
     "getKey": "Get a free {provider} API key"
   },
