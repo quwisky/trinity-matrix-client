@@ -1,0 +1,43 @@
+<div
+  *transloco="let t; prefix: 'settings.security.card'"
+  trnInsetGroup
+  class="gap-4 p-[min(1rem,16px)]"
+  data-testid="security-encryption"
+>
+  <div class="flex items-start gap-[min(1rem,16px)]">
+    <span
+      aria-hidden="true"
+      class="flex size-11 shrink-0 items-center justify-center rounded-full"
+      [class]="look().tone"
+    >
+      <trn-icon [name]="look().icon" size="2xl" />
+    </span>
+    <div class="flex min-w-0 flex-col gap-1 wrap-anywhere">
+      <h2 class="m-0 text-base font-semibold">{{ t(text().title) }}</h2>
+      <p
+        class="m-0 text-sm text-muted-foreground"
+        [attr.data-testid]="text().testId"
+      >
+        {{ t(text().body) }}
+      </p>
+    </div>
+  </div>
+  @if (button(); as button) {
+    <button
+      trnBtn
+      type="button"
+      shape="wrap"
+      class="w-full"
+      [trnActionAllowed]="!blocked()"
+      [attr.data-testid]="button.testId"
+      (click)="pressed.emit(button.action)"
+    >
+      {{ t(button.label) }}
+    </button>
+  }
+  <p class="sr-only" role="status">
+    @if (changed()) {
+      {{ t(text().title) }}. {{ t(text().body) }}
+    }
+  </p>
+</div>

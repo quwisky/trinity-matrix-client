@@ -604,6 +604,50 @@
         "tooManyWait": "{unit, select, second {{count, plural, one {Too many wrong PINs. Try again in # second.} other {Too many wrong PINs. Try again in # seconds.}}} minute {{count, plural, one {Too many wrong PINs. Try again in # minute.} other {Too many wrong PINs. Try again in # minutes.}}} other {{count, plural, one {Too many wrong PINs. Try again in # hour.} other {Too many wrong PINs. Try again in # hours.}}}}",
         "unreadableRetry": "{appName} can’t read your PIN right now. Try again."
       }
+    },
+    "card": {
+      "protected": {
+        "title": "Your messages are protected",
+        "body": "They are encrypted, and your recovery key opens them on a new device."
+      },
+      "protectedHere": {
+        "title": "Your messages are protected",
+        "body": "They are encrypted on this device."
+      },
+      "noBackup": {
+        "title": "Your message keys aren’t backed up",
+        "body": "Save them to a file, so you can still read your messages on a new device."
+      },
+      "needsSetup": {
+        "title": "Protect your messages",
+        "body": "Set up recovery, so you can still read your encrypted messages if you lose this device."
+      },
+      "setupElsewhere": {
+        "title": "Finish on your other device",
+        "body": "This device is verified, but it can’t set up recovery. Do that on the device where you first set up encryption."
+      },
+      "needsRecovery": {
+        "title": "Finish setting up this device",
+        "body": "Enter your recovery key to read your older encrypted messages here."
+      },
+      "needsVerification": {
+        "title": "Verify this device",
+        "body": "Your account is already protected on another device. Verify this one with it to read and send encrypted messages here."
+      },
+      "unavailable": {
+        "title": "Can’t check right now",
+        "body": "The status of your encryption isn’t available."
+      },
+      "stale": {
+        "title": "Can’t check right now",
+        "body": "The last known status may be outdated."
+      },
+      "action": {
+        "setUp": "Set up recovery",
+        "unlock": "Enter recovery key",
+        "verify": "Verify with another device",
+        "saveKeys": "Save keys to a file"
+      }
     }
   },
   "devices": {

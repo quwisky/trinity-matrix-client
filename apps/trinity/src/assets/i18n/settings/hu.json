@@ -604,6 +604,50 @@
         "tooManyWait": "{unit, select, second {Túl sok hibás PIN-kód. Próbáld újra {count} másodperc múlva.} minute {Túl sok hibás PIN-kód. Próbáld újra {count} perc múlva.} other {Túl sok hibás PIN-kód. Próbáld újra {count} óra múlva.}}",
         "unreadableRetry": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra."
       }
+    },
+    "card": {
+      "protected": {
+        "title": "Az üzeneteid védve vannak",
+        "body": "Titkosítva vannak, és a helyreállítási kulcsoddal egy új eszközön is megnyithatod őket."
+      },
+      "protectedHere": {
+        "title": "Az üzeneteid védve vannak",
+        "body": "Ezen az eszközön titkosítva vannak."
+      },
+      "noBackup": {
+        "title": "Az üzenetkulcsaidról nincs mentés",
+        "body": "Mentsd őket fájlba, hogy egy új eszközön is el tudd olvasni az üzeneteidet."
+      },
+      "needsSetup": {
+        "title": "Védd meg az üzeneteidet",
+        "body": "Állítsd be a helyreállítást, hogy akkor is el tudd olvasni a titkosított üzeneteidet, ha elveszíted ezt az eszközt."
+      },
+      "setupElsewhere": {
+        "title": "Fejezd be a másik eszközödön",
+        "body": "Ez az eszköz ellenőrizve van, de nem tudja beállítani a helyreállítást. Tedd meg azon az eszközön, amelyen először beállítottad a titkosítást."
+      },
+      "needsRecovery": {
+        "title": "Fejezd be az eszköz beállítását",
+        "body": "Add meg a helyreállítási kulcsod, hogy itt is el tudd olvasni a régebbi titkosított üzeneteidet."
+      },
+      "needsVerification": {
+        "title": "Ellenőrizd ezt az eszközt",
+        "body": "A fiókodat egy másik eszközöd már védi. Ellenőrizd vele ezt is, hogy itt is olvashass és küldhess titkosított üzeneteket."
+      },
+      "unavailable": {
+        "title": "Most nem ellenőrizhető",
+        "body": "A titkosítás állapota nem érhető el."
+      },
+      "stale": {
+        "title": "Most nem ellenőrizhető",
+        "body": "Az utolsó ismert állapot elavult lehet."
+      },
+      "action": {
+        "setUp": "Helyreállítás beállítása",
+        "unlock": "Helyreállítási kulcs megadása",
+        "verify": "Ellenőrzés másik eszközzel",
+        "saveKeys": "Kulcsok mentése fájlba"
+      }
     }
   },
   "devices": {
