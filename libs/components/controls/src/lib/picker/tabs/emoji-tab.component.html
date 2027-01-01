@@ -41,7 +41,8 @@
 >
   @if (isLoaded()) {
     <trn-picker-grid
-      class="min-w-0 flex-1"
+      class="min-w-0 flex-1 leading-none"
+      [class]="layout() === 'sheet' ? 'text-[1.75rem]' : 'text-2xl'"
       data-testid="picker-grid"
       [layout]="gridLayout()"
       [keyOf]="keyOf"
@@ -84,7 +85,9 @@
     aria-hidden="true"
   >
     @if (named(); as item) {
-      <span class="grid size-9 flex-none place-items-center text-[1.75rem]">
+      <span
+        class="grid size-9 flex-none place-items-center text-[1.75rem] leading-none"
+      >
         <ng-container
           [ngTemplateOutlet]="picture"
           [ngTemplateOutletContext]="{ $implicit: item }"
@@ -116,17 +119,24 @@
   />
 }
 
+<!-- A plain emoji gets no box of its own, which keeps a grid of them light. -->
 <ng-template #cell let-item>
-  <span
-    class="grid size-full place-items-center rounded-[var(--trinity-shape-control-radius)] p-1 data-[picks-on-enter=true]:bg-[var(--trinity-state-selected-surface)]"
-    [class]="layout() === 'sheet' ? 'text-[1.75rem]' : 'text-2xl'"
-    [attr.data-picks-on-enter]="item === enterTarget()"
-  >
+  @if (item.pick.kind === 'image' || item === enterTarget()) {
+    <span
+      class="grid size-full place-items-center rounded-[var(--trinity-shape-control-radius)] p-1 data-[picks-on-enter=true]:bg-[var(--trinity-state-selected-surface)]"
+      [attr.data-picks-on-enter]="item === enterTarget()"
+    >
+      <ng-container
+        [ngTemplateOutlet]="picture"
+        [ngTemplateOutletContext]="{ $implicit: item }"
+      />
+    </span>
+  } @else {
     <ng-container
       [ngTemplateOutlet]="picture"
       [ngTemplateOutletContext]="{ $implicit: item }"
     />
-  </span>
+  }
 </ng-template>
 
 <ng-template #picture let-item>
@@ -136,6 +146,6 @@
       [ngTemplateOutletContext]="{ $implicit: item.pick.image }"
     />
   } @else {
-    <span class="leading-none">{{ item.pick.native }}</span>
+    {{ item.pick.native }}
   }
 </ng-template>
