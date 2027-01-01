@@ -280,6 +280,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
     key: 'trinity.gif.config',
     owner: 'data-access/gif',
   },
+  {
+    disposition: 'excluded',
+    key: 'trinity.gif.recent',
+    owner: 'data-access/gif',
+    reason:
+      'The GIFs last sent from this device. It records how one device was used, not a ' +
+      'setting, so another device must not inherit it.',
+  },
 
   // — data-access/notifications —
   {

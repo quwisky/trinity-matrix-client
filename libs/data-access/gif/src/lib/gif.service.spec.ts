@@ -138,4 +138,59 @@ describe('GifService', () => {
       expect(bound.type).toBe(expected);
     },
   );
+
+  const answer = (body: unknown) =>
+    fetchMock.mockResolvedValue({ ok: true, json: async () => body });
+
+  const klipyItem = (id: string) => ({
+    id,
+    media_formats: { gif: { url: `https://x/${id}`, dims: [1, 1] } },
+  });
+
+  it('page() continues from a cursor and hands back the next one', async () => {
+    settings.save('klipy', 'KEY');
+    answer({ results: [klipyItem('1')], next: 'Mw==' });
+
+    const page = await firstValueFrom(gifs.page('cat', 'Mg=='));
+
+    expect(String(fetchMock.mock.calls[0][0])).toContain('pos=Mg%3D%3D');
+    expect(page.items.map((item) => item.id)).toEqual(['1']);
+    expect(page.next).toBe('Mw==');
+  });
+
+  it('categories() is empty on any failure', async () => {
+    settings.save('klipy', 'KEY');
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500 });
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+
+    expect(await firstValueFrom(gifs.categories())).toEqual([]);
+    expect(await firstValueFrom(gifs.categories())).toEqual([]);
+  });
+
+  it('byIds() answers in the order given and leaves out the missing', async () => {
+    settings.save('klipy', 'KEY');
+    answer({ results: [klipyItem('1'), klipyItem('2')] });
+
+    const found = await firstValueFrom(gifs.byIds(['2', '9', '1']));
+
+    expect(found.map((item) => item.id)).toEqual(['2', '1']);
+  });
+
+  it('byIds() skips ids KLIPY would refuse the whole request for', async () => {
+    settings.save('klipy', 'KEY');
+    answer({ results: [klipyItem('1')] });
+
+    await firstValueFrom(gifs.byIds(['abc', '1']));
+
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.get('ids')).toBe('1');
+  });
+
+  it('byIds() asks nothing when there is no usable id', async () => {
+    settings.save('klipy', 'KEY');
+
+    expect(await firstValueFrom(gifs.byIds([]))).toEqual([]);
+    expect(await firstValueFrom(gifs.byIds(['abc']))).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
