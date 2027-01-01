@@ -341,6 +341,14 @@ test.describe('Your own profile', () => {
     await expect(picture).toBeVisible({ timeout: 30_000 });
     const firstPicture = (await picture.getAttribute('src')) as string;
 
+    const menu = page.getByTestId('action-list-menu');
+    await button.click();
+    await expect(menu).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    // Settings is still open behind the menu, and the button has the focus back.
+    await expect(button).toBeFocused();
+
     await button.click();
     await pickPicture(page, () => page.getByTestId('picture-choose').click());
     await usePicture(page);
