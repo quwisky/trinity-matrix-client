@@ -125,7 +125,8 @@ describe('TrnEmojiIndex', () => {
     expect((await index()).search('?!')).toEqual([]);
   });
 
-  // Only punctuated names can differ from their words, and searching all of them is slow.
+  // Only punctuated names can differ from their words. Searching all of them takes a second here,
+  // and several on a busy CI machine.
   it.each(['en', 'hu'])(
     'finds every emoji with a punctuated %s name by that name',
     async (language) => {
@@ -141,6 +142,7 @@ describe('TrnEmojiIndex', () => {
       expect(punctuated.length).toBeGreaterThan(300);
       expect(missed).toEqual([]);
     },
+    30_000,
   );
 
   it('finds Hungarian and English words in Hungarian', async () => {
