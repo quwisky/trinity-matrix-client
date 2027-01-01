@@ -36,10 +36,28 @@ function fakeAccount(userId: string, gifs?: unknown) {
       listeners.set(name, listener),
     off: () => undefined,
   };
+  /** Leaves the next write open until the test answers it. */
+  const holdWrite = () => {
+    let answer = { succeed: () => {}, fail: () => {} };
+    write.mockImplementationOnce(
+      (_type: string, content: Content) =>
+        new Promise<void>((resolve, reject) => {
+          answer = {
+            succeed: () => {
+              server = structuredClone(content);
+              resolve();
+            },
+            fail: () => reject(new Error('offline')),
+          };
+        }),
+    );
+    return { succeed: () => answer.succeed(), fail: () => answer.fail() };
+  };
   return {
     userId,
     client,
     write,
+    holdWrite,
     written: () => server?.gifs,
     /** Another device's write that sync has not delivered yet. */
     writeElsewhere: (next: string[]) => (server = { gifs: next }),
@@ -73,10 +91,11 @@ function setup(gifs?: unknown) {
   const settings = TestBed.inject(GifSettingsService);
   service.run().subscribe();
   TestBed.tick();
-  const switchTo = (account: typeof alice) => {
+  /** Without a tick, the shown list has not followed the switch yet. */
+  const switchTo = (account: typeof alice, { tick = true } = {}) => {
     active.set(account);
     activeUserId.set(account.userId);
-    TestBed.tick();
+    if (tick) TestBed.tick();
   };
   const shown = () => [...service.ids()];
   return { service, settings, alice, bob, switchTo, shown };
@@ -152,14 +171,14 @@ describe('FavouriteGifsService', () => {
 
   it('drops the oldest at the 101st favourite', async () => {
     const { service, alice } = setup(
-      Array.from({ length: 100 }, (_, i) => `klipy:${i}`),
+      Array.from({ length: 100 }, (_, i) => `klipy:${i + 1}`),
     );
 
     service.toggle('500');
     await settle();
 
     expect(alice.written()).toHaveLength(100);
-    expect(alice.written()).not.toContain('klipy:99');
+    expect(alice.written()).not.toContain('klipy:100');
   });
 
   it('writes a star to the account it was given in after a switch', async () => {
@@ -189,6 +208,65 @@ describe('FavouriteGifsService', () => {
     switchTo(alice);
     service.toggle('2');
     expect(service.saveFailed()).toBe(false);
+  });
+
+  it('writes to the account whose list is still shown during a switch', async () => {
+    const { service, alice, bob, switchTo } = setup(['klipy:1']);
+
+    switchTo(bob, { tick: false });
+    service.toggle('1');
+    await settle();
+
+    expect(alice.written()).toEqual([]);
+    expect(bob.write).not.toHaveBeenCalled();
+  });
+
+  it('applies a toggle made while a write runs, in order', async () => {
+    const { service, alice, shown } = setup();
+    const first = alice.holdWrite();
+
+    service.toggle('1');
+    await settle();
+    service.toggle('2');
+    await settle();
+    expect(alice.write).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual(['2', '1']);
+
+    first.succeed();
+    await settle();
+
+    expect(alice.written()).toEqual(['klipy:2', 'klipy:1']);
+    expect(shown()).toEqual(['2', '1']);
+  });
+
+  it('takes back only the failed star when a queued one succeeds', async () => {
+    const { service, alice, shown } = setup();
+    const first = alice.holdWrite();
+
+    service.toggle('1');
+    await settle();
+    service.toggle('2');
+    first.fail();
+    await settle();
+
+    expect(alice.written()).toEqual(['klipy:2']);
+    expect(shown()).toEqual(['2']);
+    expect(service.saveFailed()).toBe(false);
+  });
+
+  it("keeps one account's failure when another account stars", async () => {
+    const { service, alice, bob, switchTo } = setup();
+    alice.write.mockRejectedValueOnce(new Error('offline'));
+    service.toggle('1');
+    await settle();
+
+    switchTo(bob);
+    service.toggle('2');
+    await settle();
+    expect(service.saveFailed()).toBe(false);
+    switchTo(alice);
+
+    expect(service.saveFailed()).toBe(true);
   });
 
   it('follows another device as it syncs', async () => {

@@ -9,7 +9,7 @@ import {
   type PreferenceValidation,
   type StoredPreference,
 } from '@trinity/runtime/preferences';
-import { switchMap, type Observable } from 'rxjs';
+import { of, switchMap, type Observable } from 'rxjs';
 import { GifSettingsService } from './gif-settings.service';
 import { gifIdsOf, parseStoredGifs, storedGif } from './stored-gifs.model';
 
@@ -77,18 +77,32 @@ export class RecentGifsPreference {
     );
   }
 
-  /** Put a GIF of the active provider first. Cold and finite. */
+  /**
+   * Put a GIF of the active provider first. Cold and finite; writes nothing while the stored
+   * list cannot be read.
+   */
   record(id: string): Observable<PreferenceCommandOutcome> {
     const entry = storedGif(this.settings.provider(), id);
     // Reads first, so a pick made before `restore` does not overwrite the stored list.
     return this.restore().pipe(
-      switchMap(() =>
-        this.preferences.setPreference(
-          RECENT_GIFS_PREFERENCE,
-          INSTALLATION_PREFERENCE_CONTEXT,
-          [entry, ...this.state().value],
-        ),
-      ),
+      switchMap((hydration) => {
+        const unread =
+          hydration.kind === 'partial' &&
+          hydration.failures.find(
+            (failure) => failure.recovery === 'retry-storage',
+          );
+        return unread
+          ? of<PreferenceCommandOutcome>({
+              kind: 'unavailable',
+              recovery: unread.recovery,
+              diagnostic: unread.diagnostic,
+            })
+          : this.preferences.setPreference(
+              RECENT_GIFS_PREFERENCE,
+              INSTALLATION_PREFERENCE_CONTEXT,
+              [entry, ...this.state().value],
+            );
+      }),
     );
   }
 }

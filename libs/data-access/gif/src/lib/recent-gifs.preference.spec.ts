@@ -11,15 +11,17 @@ import {
   RecentGifsPreference,
 } from './recent-gifs.preference';
 
-function setup(stored?: unknown) {
+function setup(stored?: unknown, { unreadable = false } = {}) {
   let payload =
     stored === undefined ? null : JSON.stringify({ version: 1, value: stored });
   const adapter: PreferenceStorageAdapter = {
     read: () =>
       of(
-        payload === null
-          ? { kind: 'missing' as const }
-          : { kind: 'found' as const, payload },
+        unreadable
+          ? { kind: 'unavailable' as const, diagnostic: { code: 'unreadable' } }
+          : payload === null
+            ? { kind: 'missing' as const }
+            : { kind: 'found' as const, payload },
       ),
     write: (request) => {
       payload = request.payload;
@@ -61,6 +63,15 @@ describe('RecentGifsPreference', () => {
 
     expect(preference.ids()).toEqual(['2', '1']);
     expect(saved()).toEqual(['klipy:2', 'giphy:abc', 'klipy:1']);
+  });
+
+  it('writes nothing while the stored list cannot be read', async () => {
+    const { preference, saved } = setup(['klipy:1'], { unreadable: true });
+
+    const outcome = await firstValueFrom(preference.record('2'));
+
+    expect(outcome.kind).toBe('unavailable');
+    expect(saved()).toEqual(['klipy:1']);
   });
 
   it('keeps 24 in total', async () => {

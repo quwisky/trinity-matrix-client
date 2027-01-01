@@ -7,6 +7,7 @@ import {
   parseGifPage,
   parseGifResults,
 } from './gif-providers';
+import { isGifId } from './stored-gifs.model';
 
 describe('buildGifRequestUrl', () => {
   it('builds a KLIPY search URL with key, query and gif filters', () => {
@@ -236,5 +237,13 @@ describe('categories and by-id lookups', () => {
       ],
     });
     expect(gif.description).toBe('Space Cat');
+  });
+});
+
+describe('isGifId', () => {
+  it('accepts for KLIPY only integers it will not refuse the request for', () => {
+    expect(isGifId('klipy', '2525964843568523')).toBe(true);
+    expect(isGifId('klipy', '0123')).toBe(false);
+    expect(isGifId('klipy', '9'.repeat(30))).toBe(false);
   });
 });

@@ -1,7 +1,8 @@
 import type { GifProviderId } from './gif.model';
 
 const GIF_ID: Readonly<Record<GifProviderId, RegExp>> = {
-  klipy: /^\d+$/,
+  // KLIPY refuses a whole request over one id that is not an integer it can hold.
+  klipy: /^[1-9]\d{0,17}$/,
   giphy: /^[A-Za-z0-9]+$/,
 };
 
