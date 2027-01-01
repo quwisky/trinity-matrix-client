@@ -155,10 +155,20 @@ describe('visiblePart', () => {
   it('draws only the visible cells and the focused one', () => {
     const part = visiblePart(rows([1900]), 1000, 1400, 0);
 
-    expect(part.cells.length).toBeLessThan(120);
-    expect(part.cells.some((c) => c.index === 0)).toBe(true);
+    // Rows 24 to 34 of 9 cells reach into 1000 to 1400.
+    expect(part.cells.map((c) => c.index)).toEqual([
+      0,
+      ...numbers(99).map((i) => 216 + i),
+    ]);
     expect(part.headings).toEqual([]);
     expect(part.height).toBe(rows([1900]).height);
+  });
+
+  it('draws the headings in view and no others', () => {
+    const part = visiblePart(rows([10, 10]), 0, 50, 0);
+
+    expect(part.headings.map((h) => h.section)).toEqual(['s0']);
+    expect(part.cells.map((c) => c.index)).toEqual(numbers(9));
   });
 });
 
