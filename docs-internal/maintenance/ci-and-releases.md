@@ -1205,24 +1205,27 @@ Apple Silicon only and require macOS 13. `trinity-chat` installs `Trinity Chat.a
 `trinity-chat@next` installs `Trinity Chat Next.app`, so both can be installed at once. Each cask's `zap` removes only its own app's data folders (the new and the
 old name), caches, logs, preferences and saved state. The job verifies the app its cask installs.
 
-The casks were called `trinity` and `trinity@next`. Those names stay: every release writes the
-same cask under both, so `brew upgrade` keeps updating an old install and the old install
-commands keep working. Don't replace an old cask with an entry in `cask_renames.json`. Homebrew
-trusts a cask by its name, and `brew install` trusts only the cask it installs, so after a
-rename `brew upgrade` skips those installs without a message.
+The casks were called `trinity` and `trinity@next`. Those names are given up, because
+homebrew/core has a formula called `trinity` and `brew audit --strict` refuses a cask with the
+name of a core formula. The first release of a channel under the new name deletes the old cask
+and adds it to `cask_renames.json` in the tap. Never write an old cask again: the audit rejects
+a tap that has a cask under its old name too.
 
-The two names conflict with each other, so Homebrew refuses to install the second one. To move
-to the new name, which keeps the app's data, run:
+Homebrew trusts a cask by its name, and `brew install` trusts only the cask it installs. So after
+the rename `brew upgrade` skips most old installs without a message; it moves only people who
+trusted the whole tap. Put the command for the channel in the release notes of its first
+releases. It keeps the app's data:
 
 ```bash
-brew uninstall --cask trinity && brew install --cask quwisky/trinity/trinity-chat
+brew update && brew reinstall --cask quwisky/trinity/trinity-chat
+brew update && brew reinstall --cask quwisky/trinity/trinity-chat@next
 ```
 
-For the prerelease app, use `trinity@next` and `trinity-chat@next`.
+`brew install`, `brew upgrade --cask` or `brew trust` with the new name instead leave a broken
+`Caskroom` folder under the old name behind.
 
-homebrew/core has a formula called `trinity`, and `brew audit --strict` refuses a cask with the
-name of a core formula. The job leaves out that one check (`--except=token_conflicts`) for
-`trinity` only.
+The tap's README is written by hand. Change it with the first release of each channel under the
+new name: the commands, and that the two apps can be installed side by side.
 
 The job refuses any app that is not signed with a Developer ID, notarized, and
 stapled (`codesign`, `spctl`, `stapler` in the step "App is signed, notarized and
@@ -1230,7 +1233,7 @@ stapled"). It audits the generated cask with `brew style` and `brew audit` befor
 pushing, and pushes nothing when the cask is unchanged. It also checks that the
 app's minimum macOS is still 13.0, because `brew audit` requires the cask to match
 it exactly. The job maintains `audit_exceptions/github_prerelease_allowlist.json` in
-the tap, which both `@next` casks need because they point at GitHub prereleases.
+the tap, which `trinity-chat@next` needs because it points at GitHub prereleases.
 
 To rewrite a cask, for example after fixing the tap, dispatch `homebrew.yml` with the
 published tag. Only the latest release of each line can be repaired: the audit's
@@ -1238,6 +1241,9 @@ livecheck rejects a cask whose version is older than the newest matching release
 from before Trinity Chat can't be written any more, because its zip has the old name.
 Releases are tagged on the commit release-please merged, so a release whose tagged
 commit predates `homebrew.yml` never triggers it; dispatch it from `main` instead.
+Always dispatch from `main`, and don't re-run a job from before Trinity Chat: it would write
+an old cask name again. Until the first stable Trinity Chat release, the job of a `v0.9.x` patch
+fails on the name conflict with homebrew/core, and Homebrew users skip that patch.
 
 ### One-off setup
 
@@ -1262,51 +1268,6 @@ commit predates `homebrew.yml` never triggers it; dispatch it from `main` instea
 | Missing `-arm64-mac.zip` asset                             | The macOS package failed. `release.yml` refuses to change a published release, so either cut a new version, or set the release back to draft (`gh release edit <tag> --draft=true`) and dispatch `release.yml` with the tag; the `publish` job republishes it once complete, which runs `homebrew.yml`. |
 | Signing gate fails                                         | The app is unsigned or not notarized. Set all macOS signing secrets, and release a new version; it publishes itself.                                                                                                                                                                                    |
 | `brew style` / `brew audit` fails                          | Fix `scripts/homebrew-cask.mjs` and its test, merge, then dispatch `homebrew.yml` with the tag.                                                                                                                                                                                                         |
-
-### Trinity Next transition (once, after it merges)
-
-This transition is complete; the steps below are kept as a record.
-
-The stable cask in the tap still says `conflicts_with cask: "trinity@next"` until it is
-re-rendered, and `homebrew.yml` re-renders it only for a stable release or a dispatch.
-After the change that made Trinity Next its own app merges, the owner:
-
-1. Dispatches the "Homebrew" workflow from `main` with the current stable tag, so the
-   stable cask drops the conflict and gains the new `zap` list:
-
-   ```bash
-   gh workflow run homebrew.yml --ref main -f tag=v0.4.0
-   ```
-
-   Until then `brew install --cask quwisky/trinity/trinity` fails while `trinity@next` is
-   installed. Even afterwards, a user who still has the old `trinity@next` (the old
-   `Trinity.app`, at the same path as stable's) cannot install `trinity` until they
-   upgrade `trinity@next`. That cask keeps its old `conflicts_with cask: "trinity"` until
-   the first Trinity Next prerelease publishes and re-renders it.
-
-   A `v0.4.x` patch release undoes this: `homebrew.yml` runs on the published release
-   from the tagged commit, and `release/0.4.x` still renders the stable cask with
-   `conflicts_with cask: "trinity@next"`. After any `v0.4.x` patch publishes, dispatch
-   the workflow from `main` again with that tag:
-
-   ```bash
-   gh workflow run homebrew.yml --ref main -f tag=<that tag>
-   ```
-
-2. Adds the release note by hand to the release-please PR of the first `-next` release
-   that contains the change. Edit its body last, immediately before merging it:
-   release-please regenerates the body on every push to `main`, and merging publishes the
-   release. The note:
-
-   > The desktop prerelease is now its own app, Trinity Next, with its own icon, data
-   > folder and sign-in, so it installs alongside Trinity and both can run at once.
-   > Trinity Next starts empty: sign in again, as a new device. A prerelease installed by
-   > hand before this one stays installed as "Trinity"; remove it if you do not use stable
-   > Trinity. Homebrew replaces it on upgrade.
-
-Skip step 1 if a stable release from a branch that contains the change (`release/0.5.x`
-or later) has already published the stable cask. A `v0.4.x` patch never counts: its
-cask still conflicts, so it always needs the re-dispatch above.
 
 ## Recover a release run
 
