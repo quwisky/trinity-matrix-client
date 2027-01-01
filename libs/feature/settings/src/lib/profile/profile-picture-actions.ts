@@ -5,7 +5,7 @@ import { errorText } from '@trinity/util/matrix';
 import { EMPTY, type Observable, defer, finalize, switchMap } from 'rxjs';
 import { settingsTranslator } from '../shared/settings-translator';
 
-type PictureAction = 'uploading' | 'removing';
+export type PictureAction = 'uploading' | 'removing';
 
 /**
  * Uploads or removes the profile picture. Closing the page does not cancel a change on its
@@ -29,17 +29,6 @@ export class ProfilePictureActions {
       : null;
   });
 
-  upload(file: File): void {
-    // accept="image/*" is only a hint to the file chooser.
-    if (!file.type.startsWith('image/')) {
-      this.report(this.translate()('settings.profile.notImage'));
-    } else if (file.size > MAX_PICTURE_BYTES) {
-      this.report(this.translate()('settings.profile.tooLarge'));
-    } else {
-      this.run('uploading', this.identity.setAvatar(file));
-    }
-  }
-
   /** Cold. Waits for the picture, then uploads it, unless the active account changed meanwhile. */
   save(picture: () => Promise<File>): Observable<void> {
     return this.track('uploading', (accountId) =>
@@ -53,17 +42,15 @@ export class ProfilePictureActions {
     );
   }
 
-  remove(): void {
-    this.run('removing', this.identity.removeAvatar());
-  }
-
   /** Reports a failure as a toast, unless the active account changed meanwhile. */
-  private run(action: PictureAction, request: Observable<void>): void {
+  remove(): void {
     const accountId = this.identity.activeUserId();
-    this.track(action, () => request).subscribe({
+    this.track('removing', () => this.identity.removeAvatar()).subscribe({
       error: (error: unknown) => {
         if (accountId === this.identity.activeUserId()) {
-          this.report(errorText(error, this.translate()));
+          this.toast.show(errorText(error, this.translate()), {
+            variant: 'danger',
+          });
         }
       },
     });
@@ -85,11 +72,4 @@ export class ProfilePictureActions {
       );
     });
   }
-
-  private report(message: string): void {
-    this.toast.show(message, { variant: 'danger' });
-  }
 }
-
-/** Larger pictures are refused here, before the server answers 413. */
-const MAX_PICTURE_BYTES = 8 * 1024 * 1024;

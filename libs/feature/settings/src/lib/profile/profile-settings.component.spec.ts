@@ -1,5 +1,5 @@
 import { computed, signal, type Injector, type Type } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import {
   TrnSurfaceService,
@@ -11,7 +11,10 @@ import {
   type IdentityProfile,
   type OwnTimeZone,
 } from '@trinity/data-access/identity';
-import { HostSystemUiService } from '@trinity/runtime/host';
+import {
+  MediaPickerService,
+  PrivacySettingsService,
+} from '@trinity/platform-native';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { type PresenceState } from '@trinity/util/matrix';
@@ -21,6 +24,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AvailabilitySheetComponent } from './availability-sheet/availability-sheet.component';
 import { NameSheetComponent } from './name-sheet/name-sheet.component';
 import { OwnPresenceEditor } from './own-presence-editor';
+import { PictureEditorComponent } from './picture-editor/picture-editor.component';
+import {
+  PictureSourceComponent,
+  type PickedPicture,
+} from './picture-source/picture-source.component';
+import { ProfilePictureActions } from './profile-picture-actions';
 import { ProfileSettingsComponent } from './profile-settings.component';
 import { StatusSheetComponent } from './status-sheet/status-sheet.component';
 import { OwnTimeZoneState } from './time-zone/own-time-zone-state';
@@ -47,9 +56,10 @@ const OTHER_ZONE =
   DEVICE_ZONE === 'Pacific/Auckland' ? 'Asia/Tokyo' : 'Pacific/Auckland';
 const sharing = (timeZone: string | null): Observable<OwnTimeZone> =>
   of({ timeZone, hasUnreadableValue: false });
-const PICTURE = new File([new Uint8Array([1])], 'me.png', {
-  type: 'image/png',
-});
+const PICKED: PickedPicture = {
+  file: new File([new Uint8Array([1])], 'me.png', { type: 'image/png' }),
+  from: 'file',
+};
 
 async function setup(
   options: {
@@ -61,6 +71,8 @@ async function setup(
     supportsTimeZone?: boolean;
     timeZone?: Observable<OwnTimeZone>;
     presenceFailed?: boolean;
+    canTakePhoto?: boolean;
+    prefersSheet?: boolean;
   } = {},
 ) {
   const first = options.profile ?? ALICE;
@@ -77,7 +89,12 @@ async function setup(
   const open = vi.fn(
     (
       _sheet: Type<unknown>,
-      _options?: { injector?: Injector; inputs?: Record<string, unknown> },
+      _options?: {
+        injector?: Injector;
+        inputs?: Record<string, unknown>;
+        kind?: string;
+        autoFocus?: string;
+      },
     ) => ({ close }),
   );
   const openActions = vi.fn(
@@ -97,7 +114,12 @@ async function setup(
       MockProvider(TrnSurfaceService, {
         open: open as unknown as TrnSurfaceService['open'],
         openActions: openActions as unknown as TrnSurfaceService['openActions'],
+        prefersSheet: () => options.prefersSheet ?? false,
       }),
+      MockProvider(MediaPickerService, {
+        captureSupported: options.canTakePhoto ?? false,
+      }),
+      MockProvider(PrivacySettingsService),
       MockProvider(TrnToastService, { show: showToast }),
       MockProvider(IdentityService, {
         activeUserId: activeUserId.asReadonly(),
@@ -120,9 +142,14 @@ async function setup(
       }),
     ],
   });
-  const input = screen.getByTestId<HTMLInputElement>('avatar-input');
+  const source: PictureSourceComponent = fixture.debugElement.query(
+    By.directive(PictureSourceComponent),
+  ).componentInstance;
   const openChooser = vi
-    .spyOn(input, 'click')
+    .spyOn(source, 'choose')
+    .mockImplementation(() => undefined);
+  const takePhoto = vi
+    .spyOn(source, 'takePhoto')
     .mockImplementation(() => undefined);
   const detectChanges = () => fixture.detectChanges();
   const click = (testId: string) => {
@@ -135,21 +162,15 @@ async function setup(
     buttons.find((button) => button.testId === testId)?.handler?.();
     detectChanges();
   };
-  const startPicking = () =>
-    first.avatarMxc ? chooseAction('picture-choose') : click('profile-picture');
-  const deliverFile = (file: File) => {
-    Object.defineProperty(input, 'files', {
-      value: [file],
-      configurable: true,
-    });
-    fireEvent.change(input);
+  const pick = (picture: PickedPicture) => {
+    source.picked.emit(picture);
     detectChanges();
   };
   return {
     fixture,
     container,
-    input,
     openChooser,
+    takePhoto,
     detectChanges,
     click,
     activeUserId,
@@ -164,12 +185,7 @@ async function setup(
     open,
     openActions,
     showToast,
-    startPicking,
-    pickFile(file: File): void {
-      startPicking();
-      deliverFile(file);
-    },
-    deliverFile,
+    pick,
     chooseAction,
   };
 }
@@ -182,7 +198,6 @@ describe('ProfileSettingsComponent', () => {
   it('shows the saved values in its rows', async () => {
     await setup({ status: 'Back on Monday', timeZone: sharing(DEVICE_ZONE) });
 
-    expect(row('profile-picture')).toHaveAccessibleName('Picture Added');
     expect(row('profile-name')).toHaveAccessibleName('Display name Alice');
     expect(row('profile-time-zone')).toHaveAccessibleName(
       `Time zone ${DEVICE_ZONE.replaceAll('_', ' ')}`,
@@ -198,10 +213,9 @@ describe('ProfileSettingsComponent', () => {
     );
   });
 
-  it('says "Not set", "None" and "Not shared" when there is nothing', async () => {
+  it('says "Not set" and "Not shared" when there is nothing', async () => {
     await setup({ profile: NAMELESS });
 
-    expect(row('profile-picture')).toHaveTextContent('None');
     expect(row('profile-name')).toHaveTextContent('Not set');
     expect(row('profile-time-zone')).toHaveTextContent('Not shared');
     expect(row('profile-status-message')).toHaveTextContent('Not set');
@@ -243,35 +257,38 @@ describe('ProfileSettingsComponent', () => {
     expect(open.mock.lastCall![1]!.inputs).toEqual({ name: 'Alice' });
   });
 
-  it('offers to choose or remove a picture', async () => {
-    const { click, openActions, openChooser, chooseAction } = await setup();
+  it.each([
+    {
+      when: 'a camera and no picture',
+      options: { profile: NAMELESS, canTakePhoto: true },
+      rows: ['Take a photo', 'Choose a picture', 'Cancel'],
+    },
+    {
+      when: 'a camera and a picture',
+      options: { canTakePhoto: true },
+      rows: ['Take a photo', 'Choose a picture', 'Remove picture', 'Cancel'],
+    },
+    {
+      when: 'a picture and no camera',
+      options: {},
+      rows: ['Choose a picture', 'Remove picture', 'Cancel'],
+    },
+  ])('opens a menu with $when', async ({ options, rows }) => {
+    const { click, openActions, openChooser } = await setup(options);
 
     click('profile-picture');
-    expect(openChooser).not.toHaveBeenCalled();
+
     expect(openActions).toHaveBeenCalledExactlyOnceWith(
       {
         header: 'Profile picture',
-        buttons: [
-          expect.objectContaining({
-            text: 'Choose a new picture',
-            testId: 'picture-choose',
-          }),
-          expect.objectContaining({
-            text: 'Remove picture',
-            variant: 'danger',
-            testId: 'picture-remove',
-          }),
-          { text: 'Cancel', role: 'cancel' },
-        ],
+        buttons: rows.map((text) => expect.objectContaining({ text })),
       },
       { anchor: row('profile-picture') },
     );
-
-    chooseAction('picture-choose');
-    expect(openChooser).toHaveBeenCalledOnce();
+    expect(openChooser).not.toHaveBeenCalled();
   });
 
-  it('opens the file chooser directly without a picture', async () => {
+  it('opens the file chooser directly without a picture and a camera', async () => {
     const { click, openActions, openChooser } = await setup({
       profile: NAMELESS,
     });
@@ -280,119 +297,105 @@ describe('ProfileSettingsComponent', () => {
 
     expect(openChooser).toHaveBeenCalledOnce();
     expect(openActions).not.toHaveBeenCalled();
+    expect(row('profile-picture')).toHaveFocus(); // the editor hands focus back to it
   });
 
-  it('uploads a picked picture', async () => {
-    const { pickFile, setAvatar, input } = await setup();
-    const clearValue = vi.spyOn(input, 'value', 'set');
+  it('runs what was chosen in the menu', async () => {
+    const { chooseAction, takePhoto, openChooser, removeAvatar } = await setup({
+      canTakePhoto: true,
+    });
 
-    pickFile(PICTURE);
+    chooseAction('picture-take');
+    expect(takePhoto).toHaveBeenCalledOnce();
 
-    expect(setAvatar).toHaveBeenCalledExactlyOnceWith(PICTURE);
-    expect(clearValue).toHaveBeenCalledWith(''); // the same file can be picked again
+    chooseAction('picture-choose');
+    expect(openChooser).toHaveBeenCalledOnce();
+
+    chooseAction('picture-remove');
+    expect(removeAvatar).toHaveBeenCalledOnce();
   });
 
   it.each([
-    [
-      'is not an image',
-      new File(['x'], 'notes.txt', { type: 'text/plain' }),
-      'Please choose an image file.',
-    ],
-    [
-      'is over 8 MB',
-      new File([new Uint8Array(8 * 1024 * 1024 + 1)], 'big.png', {
-        type: 'image/png',
-      }),
-      'That image is too large (max 8 MB).',
-    ],
-  ])('rejects a file that %s with a toast', async (_what, file, message) => {
-    const { pickFile, setAvatar, showToast } = await setup();
+    { prefersSheet: true, kind: 'fullscreen' },
+    { prefersSheet: false, kind: 'auto' },
+  ])(
+    'opens the editor as $kind and uploads nothing yet',
+    async ({ prefersSheet, kind }) => {
+      const { fixture, pick, open, setAvatar } = await setup({ prefersSheet });
 
-    pickFile(file);
+      pick(PICKED);
 
-    expect(setAvatar).not.toHaveBeenCalled();
-    expect(showToast).toHaveBeenCalledExactlyOnceWith(message, {
-      variant: 'danger',
-    });
-  });
+      expect(open).toHaveBeenCalledExactlyOnceWith(
+        PictureEditorComponent,
+        expect.objectContaining({
+          inputs: { first: PICKED },
+          kind,
+          autoFocus: '[data-autofocus]',
+        }),
+      );
+      expect(open.mock.lastCall![1]!.injector!.get(ProfilePictureActions)).toBe(
+        fixture.debugElement.injector.get(ProfilePictureActions),
+      );
+      expect(setAvatar).not.toHaveBeenCalled();
+    },
+  );
 
-  it('removes the picture', async () => {
-    const { chooseAction, removeAvatar } = await setup();
-
-    chooseAction('picture-remove');
-
-    expect(removeAvatar).toHaveBeenCalledOnce();
-    expect(row('profile-picture')).toHaveTextContent('Removing…');
-  });
-
-  it('reports a failed upload or removal as a toast', async () => {
-    const { pickFile, chooseAction, pictureWrite, showToast, detectChanges } =
-      await setup();
-    pickFile(PICTURE);
-    pictureWrite.error(new Error('The server said no'));
-    detectChanges();
-    expect(showToast).toHaveBeenCalledExactlyOnceWith('The server said no', {
-      variant: 'danger',
-    });
-    expect(row('profile-picture')).toHaveTextContent('Added');
-
-    chooseAction('picture-remove');
-    expect(showToast).toHaveBeenCalledTimes(2);
-  });
-
-  it('says nothing about a picture of an account that is no longer active', async () => {
-    const { pickFile, pictureWrite, activeUserId, detectChanges, showToast } =
-      await setup();
-    pickFile(PICTURE);
+  it('closes the editor when the active account changes', async () => {
+    const { pick, close, activeUserId, detectChanges } = await setup();
+    pick(PICKED);
+    expect(close).not.toHaveBeenCalled();
 
     activeUserId.set(BOB.userId);
     detectChanges();
-    expect(row('profile-picture')).toHaveTextContent('None');
+
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('says on the button that an upload from the editor runs', async () => {
+    const { fixture, pictureWrite, detectChanges } = await setup();
+
+    fixture.debugElement.injector
+      .get(ProfilePictureActions)
+      .save(() => Promise.resolve(PICKED.file))
+      .subscribe();
+    detectChanges();
+
+    expect(row('profile-picture')).toHaveAccessibleName('Uploading…');
+    pictureWrite.complete();
+  });
+
+  it('reports a failed removal as a toast', async () => {
+    const { chooseAction, pictureWrite, showToast, detectChanges } =
+      await setup();
+
+    chooseAction('picture-remove');
+    expect(row('profile-picture')).toHaveAccessibleName('Removing…');
+    pictureWrite.error(new Error('The server said no'));
+    detectChanges();
+
+    expect(showToast).toHaveBeenCalledExactlyOnceWith('The server said no', {
+      variant: 'danger',
+    });
+    expect(row('profile-picture')).toHaveAccessibleName('Change picture');
+  });
+
+  it('says nothing about a picture of an account that is no longer active', async () => {
+    const {
+      chooseAction,
+      pictureWrite,
+      activeUserId,
+      detectChanges,
+      showToast,
+    } = await setup();
+    chooseAction('picture-remove');
+
+    activeUserId.set(BOB.userId);
+    detectChanges();
+    expect(row('profile-picture')).toHaveAccessibleName('Add picture');
     expect(row('profile-picture')).not.toHaveAttribute('aria-disabled');
 
     pictureWrite.error(new Error('The server said no'));
     expect(showToast).not.toHaveBeenCalled();
-  });
-
-  it('ignores a picture picked for an account that is no longer active', async () => {
-    const { startPicking, deliverFile, activeUserId, setAvatar } =
-      await setup();
-    startPicking();
-
-    activeUserId.set(BOB.userId);
-    deliverFile(PICTURE);
-
-    expect(setAvatar).not.toHaveBeenCalled();
-  });
-
-  it('keeps the picture row focusable but inert while it uploads', async () => {
-    const { pickFile, click, openActions, pictureWrite, detectChanges } =
-      await setup();
-    row('profile-picture').focus();
-
-    pickFile(PICTURE);
-    expect(row('profile-picture')).toHaveAccessibleName('Picture Uploading…');
-    expect(row('profile-picture')).toHaveAttribute('aria-disabled', 'true');
-    expect(row('profile-picture')).toHaveFocus();
-    openActions.mockClear();
-    click('profile-picture');
-    expect(openActions).not.toHaveBeenCalled();
-
-    pictureWrite.next();
-    pictureWrite.complete();
-    detectChanges();
-    expect(row('profile-picture')).not.toHaveAttribute('aria-disabled');
-  });
-
-  it('counts the picture chooser as Trinity’s own system UI while it is open', async () => {
-    const { input, openChooser } = await setup();
-    const ui = TestBed.inject(HostSystemUiService);
-    openChooser.mockRestore();
-
-    input.click();
-    expect(ui.active()).toBe(true);
-    input.dispatchEvent(new Event('cancel'));
-    expect(ui.active()).toBe(false);
   });
 
   it('copies the user ID', async () => {
@@ -489,7 +492,7 @@ describe('ProfileSettingsComponent', () => {
 
     expect(screen.getByText('Loading profile…')).toBeInTheDocument();
     const waiting = [
-      ['profile-picture', 'Picture'],
+      ['profile-picture', 'Change picture'],
       ['profile-name', 'Display name'],
       ['profile-time-zone', 'Time zone'],
     ] as const;

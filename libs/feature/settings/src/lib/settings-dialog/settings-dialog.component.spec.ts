@@ -7,7 +7,11 @@ import {
   RELEASE_NOTES,
   WHATS_NEW_LAUNCHER,
 } from '@trinity/data-access/whats-new';
-import { BUILD_INFO, FeatureFlagsService } from '@trinity/platform-native';
+import {
+  BUILD_INFO,
+  FeatureFlagsService,
+  PrivacySettingsService,
+} from '@trinity/platform-native';
 import {
   TrnDialogRef,
   TrnSettingsParts,
@@ -23,6 +27,7 @@ import {
 } from '@angular/common/http/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { provideTrinityI18n } from '@trinity/runtime/i18n';
+import { MockProvider } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { matchingSettingsSections } from '../settings-sections';
@@ -49,6 +54,7 @@ describe('SettingsDialogComponent', () => {
           useValue: { version: '1.0.0', commit: 'abc1234' },
         },
         { provide: TrnDialogRef, useValue: { close } },
+        MockProvider(PrivacySettingsService),
       ],
     });
   });

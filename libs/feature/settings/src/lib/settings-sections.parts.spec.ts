@@ -59,6 +59,7 @@ import {
   BUILD_INFO,
   ExternalBrowserService,
   FeatureFlagsService,
+  PrivacySettingsService,
   SystemLineSettingsService,
   providePrivacyPreferenceSet,
 } from '@trinity/platform-native';
@@ -119,6 +120,7 @@ const SETUPS: Record<string, () => Setup> = {
         myStatusMessage: signal('').asReadonly(),
         presenceFailed: signal(false).asReadonly(),
       }),
+      MockProvider(PrivacySettingsService),
     ],
   }),
   devices: () => ({

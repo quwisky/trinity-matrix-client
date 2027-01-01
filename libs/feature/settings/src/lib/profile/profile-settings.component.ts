@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  ElementRef,
   Injector,
   type Type,
   computed,
@@ -23,6 +22,7 @@ import {
   TrnSettingsGroupComponent,
   TrnSurfaceService,
   TrnToastService,
+  type ActionSheetButton,
   type TrnSurfaceOptions,
   copyText,
 } from '@trinity/components/overlay';
@@ -30,7 +30,6 @@ import {
   IdentityPresenceService,
   IdentityService,
 } from '@trinity/data-access/identity';
-import { TrackFileChooserDirective } from '@trinity/platform-native';
 import { commonTranslator } from '@trinity/runtime/i18n';
 import { errorText } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
@@ -38,6 +37,11 @@ import { settingsTranslator } from '../shared/settings-translator';
 import { AvailabilitySheetComponent } from './availability-sheet/availability-sheet.component';
 import { NameSheetComponent } from './name-sheet/name-sheet.component';
 import { OwnPresenceEditor } from './own-presence-editor';
+import { PictureEditorComponent } from './picture-editor/picture-editor.component';
+import {
+  PictureSourceComponent,
+  type PickedPicture,
+} from './picture-source/picture-source.component';
 import { PRESENCE_CHOICES } from './presence-choices';
 import { ProfileCardComponent } from './profile-card/profile-card.component';
 import { ProfilePictureActions } from './profile-picture-actions';
@@ -56,12 +60,13 @@ import { TimeZoneSheetComponent } from './time-zone/time-zone-sheet.component';
     provideTranslocoScope('settings'),
     OwnPresenceEditor,
     OwnTimeZoneState,
+    ProfilePictureActions,
   ],
   imports: [
     NgTemplateOutlet,
+    PictureSourceComponent,
     ProfileCardComponent,
     ProfileRowTextComponent,
-    TrackFileChooserDirective,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
@@ -80,12 +85,9 @@ export class ProfileSettingsComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly timeZone = inject(OwnTimeZoneState);
   private readonly common = commonTranslator();
-  private readonly pictureInput =
-    viewChild.required<ElementRef<HTMLInputElement>>('pictureInput');
-  /** The sheet or picture list opened last; closing it again does nothing. */
+  private readonly pictureSource = viewChild.required(PictureSourceComponent);
+  /** The sheet, picture menu or picture editor opened last; closing it again does nothing. */
   private openSurface: { close(): void } | null = null;
-  /** Whose picture is being picked: the account can change while the file chooser is open. */
-  private pickingAccountId: string | null = null;
 
   protected readonly text = settingsTranslator();
   protected readonly userId = computed(
@@ -94,7 +96,7 @@ export class ProfileSettingsComponent {
   protected readonly profile = this.identity.profile;
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly picture = new ProfilePictureActions();
+  protected readonly picture = inject(ProfilePictureActions);
   protected readonly presence = inject(OwnPresenceEditor);
   protected readonly presenceFailed = inject(IdentityPresenceService)
     .presenceFailed;
@@ -107,23 +109,6 @@ export class ProfileSettingsComponent {
   });
 
   /** The value of a row is empty until it is known. */
-  protected readonly pictureValue = computed(() => {
-    const text = this.text();
-    const profile = this.profile();
-    if (!profile) {
-      return '';
-    }
-    switch (this.picture.current()) {
-      case 'uploading':
-        return text('settings.profile.pictureUploading');
-      case 'removing':
-        return text('settings.profile.pictureRemoving');
-      default:
-        return profile.avatarMxc
-          ? text('settings.profile.pictureAdded')
-          : text('settings.profile.pictureNone');
-    }
-  });
   protected readonly nameValue = computed(() => {
     const profile = this.profile();
     return profile
@@ -183,42 +168,53 @@ export class ProfileSettingsComponent {
     this.openSheet(StatusSheetComponent, { autoFocus: '[data-autofocus]' });
   }
 
-  protected changePicture(row: HTMLElement): void {
-    if (!this.profile()?.avatarMxc) {
-      this.choosePicture();
+  protected changePicture(button: HTMLElement): void {
+    const source = this.pictureSource();
+    const hasPicture = Boolean(this.profile()?.avatarMxc);
+    if (!hasPicture && !source.canTakePhoto) {
+      // Safari doesn't focus a pressed button, and closing the editor returns focus to what had it.
+      button.focus();
+      source.choose();
       return;
     }
     const text = this.text();
+    const buttons: ActionSheetButton[] = [];
+    if (source.canTakePhoto) {
+      buttons.push({
+        text: text('settings.profile.takePhoto'),
+        icon: 'camera',
+        testId: 'picture-take',
+        handler: () => source.takePhoto(),
+      });
+    }
+    buttons.push({
+      text: text('settings.profile.choosePicture'),
+      icon: 'image',
+      testId: 'picture-choose',
+      handler: () => source.choose(),
+    });
+    if (hasPicture) {
+      buttons.push({
+        text: text('settings.profile.removePicture'),
+        icon: 'trash-2',
+        variant: 'danger',
+        testId: 'picture-remove',
+        handler: () => this.picture.remove(),
+      });
+    }
+    buttons.push({ text: this.common('components.cancel'), role: 'cancel' });
     this.openSurface = this.surfaces.openActions(
-      {
-        header: text('settings.profile.pictureTitle'),
-        buttons: [
-          {
-            text: text('settings.profile.choosePicture'),
-            icon: 'image',
-            testId: 'picture-choose',
-            handler: () => this.choosePicture(),
-          },
-          {
-            text: text('settings.profile.removePicture'),
-            icon: 'trash-2',
-            variant: 'danger',
-            testId: 'picture-remove',
-            handler: () => this.picture.remove(),
-          },
-          { text: this.common('components.cancel'), role: 'cancel' },
-        ],
-      },
-      { anchor: row },
+      { header: text('settings.profile.pictureTitle'), buttons },
+      { anchor: button },
     );
   }
 
-  protected onPicturePicked(input: HTMLInputElement): void {
-    const file = input.files?.[0];
-    input.value = ''; // the same file can be picked again
-    if (file && this.pickingAccountId === this.identity.activeUserId()) {
-      this.picture.upload(file);
-    }
+  protected openPictureEditor(first: PickedPicture): void {
+    this.openSheet(PictureEditorComponent, {
+      kind: this.surfaces.prefersSheet() ? 'fullscreen' : 'auto',
+      inputs: { first },
+      autoFocus: '[data-autofocus]',
+    });
   }
 
   protected copyUserId(): void {
@@ -241,11 +237,6 @@ export class ProfileSettingsComponent {
       destroyRef: this.destroyRef,
       formatError: (error) => errorText(error, this.text()),
     }).subscribe();
-  }
-
-  private choosePicture(): void {
-    this.pickingAccountId = this.identity.activeUserId();
-    this.pictureInput().nativeElement.click();
   }
 
   private openSheet(

@@ -9,41 +9,68 @@
   <span id="profile-card-caption" class="self-start text-start text-xs">
     {{ t('preview') }}
   </span>
-  <trn-avatar
-    class="mt-1 mb-3"
-    [class.invisible]="!profile()"
-    [style.--trn-presence-ring]="'var(--trinity-neutral-fill-surface)'"
-    [mxc]="profile()?.avatarMxc ?? null"
-    [name]="displayName()"
-    [initial]="initial()"
-    [exactSize]="80"
-    [presence]="presence()"
-  />
-  <div
-    class="flex max-w-full flex-col gap-1 wrap-anywhere"
-    [class.invisible]="!profile()"
-  >
-    <span
-      class="text-lg leading-snug font-bold text-foreground"
-      data-testid="profile-display-name"
+  <div class="relative mt-1 mb-2 flex max-w-full flex-col items-center gap-1">
+    <trn-avatar
+      [class.invisible]="!profile()"
+      [style.--trn-presence-ring]="'var(--trinity-neutral-fill-surface)'"
+      [mxc]="profile()?.avatarMxc ?? null"
+      [name]="displayName()"
+      [initial]="initial()"
+      [exactSize]="80"
+      [presence]="presence()"
+    />
+    <!-- `after:` makes the picture pressable too. Without `translate-none` the pressed button
+         would contain it, and a press on the picture would be lost. -->
+    <button
+      #button
+      trnBtn
+      type="button"
+      presentation="link"
+      shape="wrap"
+      class="after:absolute after:inset-0 active:not-aria-[haspopup]:translate-none"
+      [trnActionAllowed]="canChangePicture()"
+      (click)="changePicture.emit(button)"
+      data-testid="profile-picture"
     >
-      {{ displayName() }}
-    </span>
-    @if (profile()?.displayName !== '') {
-      <span>{{ userId() }}</span>
-    }
-    @if (localTime(); as time) {
-      <span data-testid="profile-local-time">{{ time }}</span>
-    }
-    @if (status(); as text) {
-      <span class="text-sm text-foreground" data-testid="profile-status">
-        {{ text }}
+      @if (canChangePicture()) {
+        <!-- The mask leaves the online dot and its ring uncovered. -->
+        <span
+          class="absolute top-0 left-1/2 grid size-20 -translate-x-1/2 place-items-center rounded-full bg-overlay-scrim mask-[radial-gradient(circle_at_68px_68px,transparent_14px,black_14.5px)] text-[color:var(--trinity-surface-raised)] opacity-0 group-hover/button:opacity-100 dark:text-[color:var(--trinity-text-bright)] [@media(hover:hover)]:group-focus-visible/button:opacity-100"
+          aria-hidden="true"
+        >
+          <trn-icon name="camera" size="xl" />
+        </span>
+      }
+      {{ t(buttonKey()) }}
+    </button>
+  </div>
+  <div class="relative max-w-full">
+    <div
+      class="flex flex-col gap-1 wrap-anywhere"
+      [class.invisible]="!profile()"
+    >
+      <span
+        class="text-lg leading-snug font-bold text-foreground"
+        data-testid="profile-display-name"
+      >
+        {{ displayName() }}
       </span>
+      @if (profile()?.displayName !== '') {
+        <span>{{ userId() }}</span>
+      }
+      @if (localTime(); as time) {
+        <span data-testid="profile-local-time">{{ time }}</span>
+      }
+      @if (status(); as text) {
+        <span class="text-sm text-foreground" data-testid="profile-status">
+          {{ text }}
+        </span>
+      }
+    </div>
+    @if (!profile()) {
+      <p class="absolute inset-0 m-0 grid place-items-center">
+        {{ t('loading') }}
+      </p>
     }
   </div>
-  @if (!profile()) {
-    <p class="absolute inset-0 m-0 grid place-items-center">
-      {{ t('loading') }}
-    </p>
-  }
 </div>
