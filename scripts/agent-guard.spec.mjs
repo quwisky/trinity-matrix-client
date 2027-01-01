@@ -506,7 +506,10 @@ describe('agent-guard PreToolUse hook', () => {
     const other = mkdtempSync(join(tmpdir(), 'agent-guard-other-'));
     try {
       execFileSync('git', ['init', '-q'], { cwd: other });
-      expect(hook(`git -C ${other} push`).status).toBe(0);
+      expect(hook(`git -C ${other} push 2>&1 | tail -3`).status).toBe(0);
+      expect(hook(`git -C ${other} log && git push`).status).toBe(2);
+      expect(hook(`git -C ${other} push && git push`).status).toBe(2);
+      expect(hook(`cd ${other} && cd ${repo} && git push`).status).toBe(2);
     } finally {
       rmSync(other, { recursive: true, force: true });
     }

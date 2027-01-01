@@ -313,9 +313,12 @@ function pushTypecheck(command, dir) {
   if (refs.length > 0 && refs.every((ref) => ref.startsWith(':'))) return null;
 
   const top = out(run('git', ['rev-parse', '--show-toplevel'], dir));
-  // Another repository, such as the Homebrew tap. A directory git can't resolve (`-C "$DIR"`)
-  // may still be Trinity, so that push stays blocked.
-  if (top && !existsSync(join(top, 'scripts/nx.mjs'))) return null;
+  // Another repository, such as the Homebrew tap. With a second git command, or a directory
+  // git can't resolve (`-C "$DIR"`), the push may still be Trinity's, so it stays checked.
+  const onlyPush =
+    /^\s*git\s+-C\s+\S+\s+push\b/.test(command) &&
+    command.match(/\bgit\b/g).length === 1;
+  if (onlyPush && top && !existsSync(join(top, 'scripts/nx.mjs'))) return null;
   const root = top || dir;
   const result = run(
     process.execPath,
