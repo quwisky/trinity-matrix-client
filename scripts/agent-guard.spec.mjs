@@ -501,4 +501,15 @@ describe('agent-guard PreToolUse hook', () => {
     writeFileSync(join(repo, 'scripts/nx.mjs'), 'process.exit(0);\n');
     expect(hook('git push').status).toBe(0);
   });
+
+  it('skips the typecheck only for a push from another repository', () => {
+    const other = mkdtempSync(join(tmpdir(), 'agent-guard-other-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: other });
+      expect(hook(`git -C ${other} push`).status).toBe(0);
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+    expect(hook('git -C "$DIR" push').status).toBe(2);
+  });
 });

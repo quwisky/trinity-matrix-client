@@ -312,7 +312,11 @@ function pushTypecheck(command, dir) {
   if (/(?:^|\s)(?:--delete|-d)(?:\s|$)/.test(push[1])) return null;
   if (refs.length > 0 && refs.every((ref) => ref.startsWith(':'))) return null;
 
-  const root = out(run('git', ['rev-parse', '--show-toplevel'], dir)) || dir;
+  const top = out(run('git', ['rev-parse', '--show-toplevel'], dir));
+  // Another repository, such as the Homebrew tap. A directory git can't resolve (`-C "$DIR"`)
+  // may still be Trinity, so that push stays blocked.
+  if (top && !existsSync(join(top, 'scripts/nx.mjs'))) return null;
+  const root = top || dir;
   const result = run(
     process.execPath,
     ['scripts/nx.mjs', 'affected', '-t', 'typecheck', '--base=origin/main'],
