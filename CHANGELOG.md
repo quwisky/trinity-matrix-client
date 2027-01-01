@@ -4,6 +4,40 @@ All notable changes to this project are documented here. release-please writes e
 entry from Conventional Commit subjects when a stable release is cut, and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.10.0](https://github.com/quwisky/trinity-matrix-client/compare/v0.9.0-next.7...v0.10.0) (2027-01-01)
+
+
+### Added
+
+* **app:** rename to trinity chat and keep your desktop data ([#2763](https://github.com/quwisky/trinity-matrix-client/issues/2763)) ([c318c57](https://github.com/quwisky/trinity-matrix-client/commit/c318c57e4e54ac79a92710604163890da6c4e031))
+* **server-admin:** choose another admin for a room ([#2757](https://github.com/quwisky/trinity-matrix-client/issues/2757)) ([60326ab](https://github.com/quwisky/trinity-matrix-client/commit/60326ab7f45407ec3609950503f1316eb755c0f2))
+* **server-admin:** create accounts and sign-up codes ([#2748](https://github.com/quwisky/trinity-matrix-client/issues/2748)) ([af0bbf4](https://github.com/quwisky/trinity-matrix-client/commit/af0bbf49db74cc7fe7db3ef85759ef5089aa2a5c))
+* **server-admin:** manage servers that sign in through mas ([#2754](https://github.com/quwisky/trinity-matrix-client/issues/2754)) ([c4d57bb](https://github.com/quwisky/trinity-matrix-client/commit/c4d57bb1ce7ee74e2a08b1ee16611664c6c6bbf6))
+* **server-admin:** manage your homeserver's reports, users and rooms ([#2736](https://github.com/quwisky/trinity-matrix-client/issues/2736)) ([65bbe7c](https://github.com/quwisky/trinity-matrix-client/commit/65bbe7c5659b1b589b7a687d1407b59a4c85b89b))
+* **server-admin:** remove a user's posts and see their rooms ([#2743](https://github.com/quwisky/trinity-matrix-client/issues/2743)) ([2cf2e66](https://github.com/quwisky/trinity-matrix-client/commit/2cf2e66ed2853180bbf6780d0ccc49152124502c))
+* **server-admin:** show how the last removal of messages ended ([#2745](https://github.com/quwisky/trinity-matrix-client/issues/2745)) ([686b2f7](https://github.com/quwisky/trinity-matrix-client/commit/686b2f77f351ff9aeaaf14aab275f3b3a16f5cc4))
+* **settings:** show profile and presence on one page ([#2760](https://github.com/quwisky/trinity-matrix-client/issues/2760)) ([3b0e50a](https://github.com/quwisky/trinity-matrix-client/commit/3b0e50a905237fdea6fa3107b90c6174ad310164))
+
+
+### Fixed
+
+* **auth:** let self-hosted web apps sign in through OAuth providers ([#2744](https://github.com/quwisky/trinity-matrix-client/issues/2744)) ([0ca1fe9](https://github.com/quwisky/trinity-matrix-client/commit/0ca1fe940849e460e4f2fe38078155005d3b7b6f))
+* **server-admin:** close gaps of admin access on mas servers ([#2755](https://github.com/quwisky/trinity-matrix-client/issues/2755)) ([1eed373](https://github.com/quwisky/trinity-matrix-client/commit/1eed3734dfc0dff96dacf5a9fbe36fab9eecbb74))
+* **server-admin:** stay right when answers are late or lost ([#2738](https://github.com/quwisky/trinity-matrix-client/issues/2738)) ([0d1b481](https://github.com/quwisky/trinity-matrix-client/commit/0d1b481cd2c1f0610904c27d14f5a1eb9c228de9))
+* **server-admin:** steady lists, focus and phone header ([#2739](https://github.com/quwisky/trinity-matrix-client/issues/2739)) ([279c1bd](https://github.com/quwisky/trinity-matrix-client/commit/279c1bd6a6fdf37669e1febf35e245b922fe646e))
+* **ui:** keep a message off the back button on phones ([#2759](https://github.com/quwisky/trinity-matrix-client/issues/2759)) ([fcd2adc](https://github.com/quwisky/trinity-matrix-client/commit/fcd2adcf630e394528f0c8878ce622d39a43bcd4))
+
+
+### Dependencies
+
+* update dependency @capacitor/status-bar to v9.0.4 ([#2766](https://github.com/quwisky/trinity-matrix-client/issues/2766)) ([14db4ed](https://github.com/quwisky/trinity-matrix-client/commit/14db4ed42ede7414fc0a4a9ca421fc2f61da1832))
+* update dependency appium-uiautomator2-driver to v10.12.4 ([#2734](https://github.com/quwisky/trinity-matrix-client/issues/2734)) ([1cca84c](https://github.com/quwisky/trinity-matrix-client/commit/1cca84c9ab6356b7ebb0652cff6eeb788ddd71da))
+* update dependency appium-uiautomator2-driver to v10.12.5 ([#2752](https://github.com/quwisky/trinity-matrix-client/issues/2752)) ([5659ee0](https://github.com/quwisky/trinity-matrix-client/commit/5659ee03e5a03194d1e00f897483693ade8f6ae2))
+* update dependency astro to v7.5.4 ([#2767](https://github.com/quwisky/trinity-matrix-client/issues/2767)) ([47c7596](https://github.com/quwisky/trinity-matrix-client/commit/47c7596138012e289aa07fa65cb666469f12e174))
+* update dependency katex to v0.19.3 ([#2735](https://github.com/quwisky/trinity-matrix-client/issues/2735)) ([4782f1d](https://github.com/quwisky/trinity-matrix-client/commit/4782f1db54fec9ce369b0dd425bfd0f74b391690))
+* update dependency katex to v0.19.4 ([#2753](https://github.com/quwisky/trinity-matrix-client/issues/2753)) ([8ed4b29](https://github.com/quwisky/trinity-matrix-client/commit/8ed4b29bfc1f9b04f3b120f5424e76b06f8f10c0))
+* update storybook monorepo to v11.1.2 ([#2768](https://github.com/quwisky/trinity-matrix-client/issues/2768)) ([7997a2a](https://github.com/quwisky/trinity-matrix-client/commit/7997a2ab09d70a65e9bcf859fa7fea7874ee8239))
+
 ## [0.9.0](https://github.com/quwisky/trinity-matrix-client/compare/v0.8.0-next.6...v0.9.0) (2026-12-29)
 
 
