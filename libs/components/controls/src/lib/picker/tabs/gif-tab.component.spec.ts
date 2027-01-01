@@ -407,7 +407,7 @@ describe('TrnPickerComponent with GIFs', () => {
       expect(placeOf(cells()[0])).toEqual([0, 0]);
     });
 
-    it('leave the first GIF in view when arrow down goes past eight of them', async () => {
+    it('leave the first GIF in view when arrow down goes past a panel full of them', async () => {
       const { last, settle } = await renderPicker({
         categories: Array.from({ length: 8 }, (_, i) => ({
           term: `category ${i}`,
@@ -698,6 +698,61 @@ describe('TrnPickerComponent with GIFs', () => {
 
       expect(shownGifs()).toEqual(['GIF a', 'GIF b']);
     });
+  });
+
+  it('asks for the missing categories too when the first page is tried again', async () => {
+    const categories = [{ term: 'happy', previewUrl: null }];
+    const answers: Subject<readonly TrnGifCategory[]>[] = [];
+    const { last, click, settle } = await renderPicker({
+      categories: defer(() => {
+        answers.push(new Subject());
+        return answers.at(-1)!;
+      }),
+    });
+    await last().fail();
+
+    await click(screen.getByRole('button', { name: 'Try again' }));
+    expect(answers).toHaveLength(2);
+    await last().answer(gifs('a'));
+    // Held back for them, as when the picker opens.
+    expect(shownGifs()).toEqual([]);
+    answers[1].next(categories);
+    await settle();
+
+    expect(screen.getByRole('button', { name: 'happy' })).toBeVisible();
+    expect(placeOf(cells()[0])).toEqual([0, 96]);
+  });
+
+  it('keeps the categories it has when the first page is tried again', async () => {
+    let asked = 0;
+    const { last, click } = await renderPicker({
+      categories: defer(() => {
+        asked++;
+        return of([{ term: 'happy', previewUrl: null }]);
+      }),
+    });
+    await last().fail();
+
+    await click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(asked).toBe(1);
+    expect(screen.getByRole('button', { name: 'happy' })).toBeVisible();
+  });
+
+  it('asks for no categories when a further page is tried again', async () => {
+    let asked = 0;
+    const { last, click } = await renderPicker({
+      categories: defer(() => {
+        asked++;
+        return of([]);
+      }),
+    });
+    await last().answer(gifs('a'), '2');
+    await last().fail();
+
+    await click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(asked).toBe(1);
   });
 
   it('says when the first page fails, and tries again', async () => {

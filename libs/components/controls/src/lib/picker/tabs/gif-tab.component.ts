@@ -71,6 +71,7 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
   private readonly categories = signal<readonly TrnGifCategory[]>([]);
   /** Emits once the trending GIFs need not wait for the categories any more. */
   private trendingMayShow = new ReplaySubject<unknown>(1);
+  private categoriesRequest = Subscription.EMPTY;
   /** The GIFs or the message that they failed are about to show. */
   private readonly trendingAnswered = new Subject<void>();
   /** Not for a text that was there when the tab opened, nor for a chosen category. */
@@ -161,8 +162,8 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
     effect((onCleanup) => {
       this.shown();
       const source = this.source();
-      const request = untracked(() => this.loadCategories(source));
-      onCleanup(() => request.unsubscribe());
+      untracked(() => this.loadCategories(source));
+      onCleanup(() => this.categoriesRequest.unsubscribe());
     });
     effect(() => {
       this.shown();
@@ -220,6 +221,11 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
   }
 
   protected retry(): void {
+    const isFirstTrendingPage =
+      this.list().kind === 'trending' && !this.feed.items().length;
+    if (isFirstTrendingPage && !this.categories().length) {
+      this.loadCategories(this.source());
+    }
     this.feed.retry();
     this.retried.emit();
   }
@@ -250,11 +256,13 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
   }
 
   /** The tab works without them, and takes none that would move what is already shown. */
-  private loadCategories(source: TrnGifSource<G>): Subscription {
+  private loadCategories(source: TrnGifSource<G>): void {
+    this.categoriesRequest.unsubscribe();
     this.categories.set([]);
     const mayShow = new ReplaySubject<unknown>(1);
     this.trendingMayShow = mayShow;
     const request = new Subscription();
+    this.categoriesRequest = request;
     request.add(timer(CATEGORIES_WAIT_MS).subscribe(mayShow));
     request.add(
       source
@@ -269,7 +277,6 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
           complete: () => mayShow.next(null),
         }),
     );
-    return request;
   }
 }
 
