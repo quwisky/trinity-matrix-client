@@ -85,8 +85,9 @@ How a new version reaches you depends on how you installed Trinity Chat:
 itself, it downloads the new version right away, also while **Download updates
 automatically** is off, and asks you to restart when it is ready. On macOS that update
 also installs the next time you quit, even with the setting off; an AppImage then waits
-for **Restart to Update**. Elsewhere the menu item offers the download page. Trinity Chat and Trinity Chat Next each follow only their own releases. Versions released before automatic updates
-existed only notify you, so install the next version by hand once.
+for **Restart to Update**. Elsewhere the menu item offers the download page. Trinity Chat and
+Trinity Chat Next each follow only their own releases. Versions released before automatic
+updates existed only notify you, so install the next version by hand once.
 
 ## Coming from Trinity {#coming-from-trinity}
 
@@ -112,8 +113,9 @@ stay signed in.
    Trinity. If it has both Trinity Next and Trinity Chat Next, delete Trinity Next. With an
    AppImage you downloaded by hand, delete the old file.
 
-Closing the window isn't enough to quit, because the app keeps running in the background. Choose
-**Quit** in the menu of its tray icon, or press Cmd+Q on a Mac.
+Closing the window isn't enough to quit, because the app keeps running in the background. On a
+Mac, press Cmd+Q. On Windows and Linux, open the **File** menu behind **☰** and choose the last
+item, or choose **Quit** in the menu of the tray icon.
 
 ### With Homebrew {#coming-from-homebrew}
 
@@ -1122,7 +1124,7 @@ Report problems on [GitHub Issues](https://github.com/quwisky/trinity-matrix-cli
 
 ## Server requirements {#server-requirements}
 
-From Trinity 0.3, signing in through your server's own sign-in page (OAuth 2.0,
+From version 0.3, signing in through your server's own sign-in page (OAuth 2.0,
 also called next-generation authentication) needs Synapse 1.138 or newer when the
 server uses Matrix Authentication Service (MAS). Tuwunel 1.6 or newer and
 Continuwuity 26.6 or newer provide OAuth 2.0 sign-in themselves; older releases do

@@ -1,6 +1,6 @@
 ---
 title: iOS
-description: Synchronize, build, launch, and statically validate Trinity's Capacitor iOS host.
+description: Synchronize, build, launch, and statically validate Trinity Chat's Capacitor iOS host.
 audience: developer
 contentChannel: develop
 canonicalTopic: platform-ios

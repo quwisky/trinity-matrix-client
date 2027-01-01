@@ -124,7 +124,7 @@ ring too. A room's Jitsi call opens in your browser from the same menu. An incom
 also work in the Android app, where they keep running in the background; the iOS app
 has the same setup but has not been tested on a device yet. See
 [Voice and video calls](https://trinity.trinityproject.dev/users/#calls).
-From Trinity 0.3, OAuth 2.0 sign-in needs Synapse 1.138 or newer when the server uses
+From version 0.3, OAuth 2.0 sign-in needs Synapse 1.138 or newer when the server uses
 Matrix Authentication Service (MAS). On an older Synapse with MAS, accounts stop
 connecting when their access token expires but keep their local encryption keys; see
 [Server requirements](https://trinity.trinityproject.dev/users/#server-requirements).

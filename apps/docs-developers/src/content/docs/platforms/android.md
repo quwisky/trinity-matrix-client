@@ -1,6 +1,6 @@
 ---
 title: Android
-description: Synchronize, build, launch, and validate Trinity's Capacitor Android host.
+description: Synchronize, build, launch, and validate Trinity Chat's Capacitor Android host.
 audience: developer
 contentChannel: develop
 canonicalTopic: platform-android
