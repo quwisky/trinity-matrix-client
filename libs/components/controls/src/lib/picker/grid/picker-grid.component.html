@@ -1,0 +1,69 @@
+<div #content class="picker-grid__content" [style.height.px]="layout().height">
+  @for (section of drawnSections(); track section.id) {
+    @let heading = section.heading;
+    @let headingId = id + '-heading-' + $index;
+    @let noteId = id + '-note-' + $index;
+    <div
+      role="group"
+      [attr.aria-labelledby]="heading ? headingId : null"
+      [attr.aria-describedby]="heading?.note ? noteId : null"
+    >
+      @if (heading) {
+        <div
+          class="picker-grid__heading"
+          [style.height.px]="heading.height"
+          [style.transform]="'translateY(' + heading.top + 'px)'"
+        >
+          <h3 class="picker-grid__title" [id]="headingId">
+            {{ heading.title }}
+          </h3>
+          @if (heading.note) {
+            <span class="picker-grid__note" [id]="noteId">{{
+              heading.note
+            }}</span>
+          }
+        </div>
+      }
+      @for (gridCell of section.cells; track keyOfCell(gridCell)) {
+        @let item = gridCell.item;
+        @let position =
+          'translate(' + gridCell.left + 'px, ' + gridCell.top + 'px)';
+        @if (item !== null) {
+          <button
+            type="button"
+            class="picker-grid__cell picker-grid__cell--item"
+            [attr.data-cell-index]="gridCell.index"
+            [attr.aria-label]="labelOf()(item)"
+            [tabIndex]="gridCell.index === tabStop() ? 0 : -1"
+            [style.width.px]="gridCell.width"
+            [style.height.px]="gridCell.height"
+            [style.transform]="position"
+            (click)="onClick(item)"
+          >
+            <span class="picker-grid__picture" aria-hidden="true">
+              <ng-container
+                [ngTemplateOutlet]="cell()"
+                [ngTemplateOutletContext]="{ $implicit: item }"
+              />
+            </span>
+          </button>
+        } @else {
+          <div
+            class="picker-grid__cell"
+            [attr.data-cell-index]="gridCell.index"
+            [style.width.px]="gridCell.width"
+            [style.height.px]="gridCell.height"
+            [style.transform]="position"
+          >
+            <ng-container
+              [ngTemplateOutlet]="trailing()"
+              [ngTemplateOutletContext]="{
+                tabbable: gridCell.index === tabStop(),
+              }"
+            />
+          </div>
+        }
+      }
+    </div>
+  }
+</div>
