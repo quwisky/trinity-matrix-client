@@ -268,8 +268,8 @@ importers:
         specifier: ^9.0.0
         version: 9.0.3(@capacitor/core@9.2.1)
       '@capacitor/status-bar':
-        specifier: 9.0.3
-        version: 9.0.3(@capacitor/core@9.2.1)
+        specifier: 9.0.4
+        version: 9.0.4(@capacitor/core@9.2.1)
       '@capawesome/capacitor-badge':
         specifier: 9.0.0
         version: 9.0.0(@capacitor/core@9.2.1)
@@ -1871,8 +1871,8 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
-  '@capacitor/status-bar@9.0.3':
-    resolution: {integrity: sha512-hmvIxOZR/wOLOtpjrM0jju41f1iffsbRG8MfqtcmHTduUE7k/z2tCu6DF5aNQ3J49ht+x65vv3tmRV8hgdoqoA==}
+  '@capacitor/status-bar@9.0.4':
+    resolution: {integrity: sha512-x4a8fRqhbUf723SvgnLiHGot4GxMrQVvOCgbdcAfK0vCdki33gQC44PEcdDvYspv37JIfw+z6kktZLGvHEE5Sg==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
@@ -12101,7 +12101,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.2.1
 
-  '@capacitor/status-bar@9.0.3(@capacitor/core@9.2.1)':
+  '@capacitor/status-bar@9.0.4(@capacitor/core@9.2.1)':
     dependencies:
       '@capacitor/core': 9.2.1
 
