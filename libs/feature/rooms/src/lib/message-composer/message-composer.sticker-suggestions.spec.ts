@@ -189,6 +189,18 @@ describe('MessageComposerComponent — sticker suggestions', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it('takes focus back to the message box when the stickers go away under it', async () => {
+    const { fixture, field } = await renderFocused({});
+    type(fixture, '🎉');
+    press(field, 'ArrowUp');
+
+    fixture.componentRef.setInput('stickerPacks', []);
+    TestBed.tick();
+
+    expect(suggestions()).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
   it('shows them only while the message box or the list has focus', async () => {
     const { fixture, field } = await renderFocused({});
     type(fixture, '🎉');

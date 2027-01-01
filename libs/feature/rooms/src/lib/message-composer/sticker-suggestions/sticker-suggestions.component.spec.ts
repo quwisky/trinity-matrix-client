@@ -123,6 +123,24 @@ describe('StickerSuggestionsComponent', () => {
     expect(document.activeElement).toBe(first);
   });
 
+  it('keeps the Tab stop on its sticker when the list is renewed, or moves it to the first', async () => {
+    const { fixture } = await renderSuggestions();
+    const tabIndexes = () =>
+      ['Party parrot', 'tada'].map(
+        (name) =>
+          screen.queryByRole<HTMLButtonElement>('button', { name })?.tabIndex,
+      );
+    screen.getByRole('button', { name: 'tada' }).focus();
+
+    fixture.componentRef.setInput('stickers', [{ ...party }, { ...tada }]);
+    fixture.detectChanges();
+    expect(tabIndexes()).toEqual([-1, 0]);
+
+    fixture.componentRef.setInput('stickers', [party]);
+    fixture.detectChanges();
+    expect(tabIndexes()).toEqual([0, undefined]);
+  });
+
   it('asks to be left with Arrow Down', async () => {
     const { component, leave, hide } = await renderSuggestions();
     component.focusFirst();

@@ -160,8 +160,8 @@
         (choose)="stickerSuggestions.choose($event)"
         (hide)="stickerSuggestions.hide()"
         (leave)="focus()"
-        (focusin)="stickerSuggestions.focusWithin.set(true)"
-        (focusout)="stickerSuggestions.focusWithin.set(false)"
+        (focusin)="stickerSuggestions.focused.set('list')"
+        (focusout)="stickerSuggestions.focused.set(null)"
       />
     </ng-template>
     <input
@@ -207,8 +207,8 @@
       data-testid="composer-field"
       (pointerdown)="onFieldPress($event)"
       (mousedown)="onFieldPress($event)"
-      (focusin)="stickerSuggestions.focusWithin.set(true)"
-      (focusout)="stickerSuggestions.focusWithin.set(false)"
+      (focusin)="stickerSuggestions.focused.set('field')"
+      (focusout)="stickerSuggestions.focused.set(null)"
     >
       <trn-composer-insert-menu
         [contextKey]="roomId()"

@@ -30,17 +30,14 @@
     </button>
   </div>
   <div class="grid grid-cols-5 gap-[var(--trinity-space-2)]">
-    @for (
-      sticker of stickers();
-      track sticker.packId + '/' + sticker.shortcode
-    ) {
+    @for (sticker of stickers(); track keyOf(sticker)) {
       <button
         #button
         type="button"
         class="aspect-square min-h-0 cursor-pointer rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-overlay-footer)] p-[var(--trinity-space-3)] pointer-fine:hover:bg-[var(--trinity-state-hover-surface)]"
         [attr.aria-label]="sticker.body.slice(0, 256) || sticker.shortcode"
         [tabIndex]="$index === tabStop() ? 0 : -1"
-        (focus)="tabStop.set($index)"
+        (focus)="lastFocused.set(keyOf(sticker))"
         (keydown.arrowLeft)="onArrow($event, $index - 1)"
         (keydown.arrowRight)="onArrow($event, $index + 1)"
         (click)="choose.emit(sticker)"

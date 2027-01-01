@@ -1,10 +1,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   type ElementRef,
   input,
-  linkedSignal,
   output,
+  signal,
   viewChildren,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
@@ -38,10 +39,13 @@ export class StickerSuggestionsComponent {
   private readonly buttons =
     viewChildren<ElementRef<HTMLButtonElement>>('button');
 
-  /** The sticker last focused, which is the one Tab stop among them. */
-  protected readonly tabStop = linkedSignal({
-    source: () => this.stickers(),
-    computation: () => 0,
+  protected readonly lastFocused = signal<string | null>(null);
+  /** The sticker last focused, or the first: the one Tab stop among them. */
+  protected readonly tabStop = computed(() => {
+    const index = this.stickers().findIndex(
+      (sticker) => this.keyOf(sticker) === this.lastFocused(),
+    );
+    return Math.max(0, index);
   });
 
   readonly emoji = input.required<string>();
@@ -53,6 +57,10 @@ export class StickerSuggestionsComponent {
 
   focusFirst(): void {
     this.focusSticker(0);
+  }
+
+  protected keyOf({ packId, shortcode }: ImagePackImage): string {
+    return `${packId}/${shortcode}`;
   }
 
   /** Stays where it is past either end. */

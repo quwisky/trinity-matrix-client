@@ -1,9 +1,11 @@
 import {
   computed,
+  effect,
   inject,
   linkedSignal,
   signal,
   type Signal,
+  untracked,
 } from '@angular/core';
 import { TrnEmojiIndex } from '@trinity/components/controls';
 import type { ImagePack, ImagePackImage } from '@trinity/data-access/media';
@@ -41,8 +43,8 @@ export class ComposerStickerSuggestions {
     computation: () => false,
   });
 
-  /** Whether the field or the list holds focus. */
-  readonly focusWithin = signal(false);
+  /** Which of the two holds focus, if any. */
+  readonly focused = signal<'field' | 'list' | null>(null);
   readonly emoji = computed(() => this.ports.text().trim());
   readonly matches = computed(() =>
     this.ports.available() && !this.hidden()
@@ -51,7 +53,7 @@ export class ComposerStickerSuggestions {
   );
   readonly open = computed(
     () =>
-      this.focusWithin() &&
+      this.focused() !== null &&
       !this.ports.pickerOpen() &&
       this.matches().length > 0,
   );
@@ -64,7 +66,16 @@ export class ComposerStickerSuggestions {
       : '',
   );
 
-  constructor(private readonly ports: ComposerStickerSuggestionPorts) {}
+  constructor(private readonly ports: ComposerStickerSuggestionPorts) {
+    // Removing a focused sticker would drop focus to <body>.
+    effect(() => {
+      if (this.matches().length || this.focused() !== 'list') return;
+      untracked(() => {
+        this.focused.set(null);
+        this.ports.focusField();
+      });
+    });
+  }
 
   choose(sticker: ImagePackImage): void {
     // A second press can land before the sent one's suggestions are gone.
