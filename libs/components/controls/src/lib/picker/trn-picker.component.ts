@@ -112,8 +112,9 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
     TrnPickerStickerActionsTemplate,
   );
 
-  protected readonly tabs = computed<readonly TrnPickerTab[]>(() =>
-    this.stickers() ? ['emoji', 'sticker'] : ['emoji'],
+  protected readonly tabs = computed<readonly TrnPickerTab[]>(
+    () => (this.stickers() ? ['emoji', 'sticker'] : ['emoji']),
+    { equal: (a, b) => a.join() === b.join() },
   );
   protected readonly shownTab = computed<TrnPickerTab>(() =>
     this.tabs().includes(this.tab()) ? this.tab() : 'emoji',
@@ -177,7 +178,10 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
     }
   }
 
-  /** Keyboard users keep their place in the row: a click made by a key has no `detail`. */
+  /**
+   * Keyboard users keep their place in the row: Enter and Space choose a tab without a click,
+   * and a click made by assistive technology has no `detail`.
+   */
   protected onTabClick(event: MouseEvent): void {
     if (event.detail > 0) {
       this.focusFieldWithMouse();

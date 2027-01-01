@@ -388,6 +388,23 @@ describe('TrnPickerComponent with stickers', () => {
   });
 
   describe('search', () => {
+    it('starts at the top, and so does clearing it', async () => {
+      const { type, settle } = await renderPicker();
+      const scrollDown = async () => {
+        grid().scrollTop = 120;
+        fireEvent.scroll(grid());
+        await settle();
+      };
+
+      await scrollDown();
+      await type('o');
+      expect(grid().scrollTop).toBe(0);
+
+      await scrollDown();
+      await type('');
+      expect(grid().scrollTop).toBe(0);
+    });
+
     it('leaves out the Add tile and groups without a match, and says when nothing is left', async () => {
       const { type } = await renderPicker([own, pack]);
 
