@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { Observable } from 'rxjs';
+import { Subject, type Observable } from 'rxjs';
 import {
   ClientEvent,
   MatrixError,
@@ -46,7 +46,7 @@ export class FavouriteGifsService {
   private readonly settings = inject(GifSettingsService);
   private readonly base = signal<readonly string[]>([]);
   private readonly unsaved = signal<readonly Change[]>([]);
-  private readonly failedAccounts = signal<ReadonlySet<string>>(new Set());
+  private readonly failures = new Subject<void>();
   private readonly writes = new Map<MatrixClient, PendingWrites>();
 
   private readonly onAccountData = (event: MatrixEvent): void => {
@@ -81,13 +81,8 @@ export class FavouriteGifsService {
       ),
   );
 
-  /**
-   * True when the Active Account's last finished save failed; its next toggle or successful
-   * save clears it.
-   */
-  readonly saveFailed = computed(() =>
-    this.failedAccounts().has(this.matrix.activeUserId() ?? ''),
-  );
+  /** Each time a star could not be saved and was taken back, whichever account it was given in. */
+  readonly saveFailed = this.failures.asObservable();
 
   /** Cold lifetime: keeps the projection attached until the last unsubscribe. */
   run(): Observable<void> {
@@ -116,7 +111,6 @@ export class FavouriteGifsService {
         : applyChanges(storedFavourites(client), pending.changes);
     const change = { entry, starred: !current.includes(entry) };
     pending.changes = [...pending.changes, change];
-    this.setSaveFailed(client, false);
     if (this.projection.client() === client) this.unsaved.set(pending.changes);
     pending.queue = pending.queue.then(() =>
       this.save(client, pending, change),
@@ -136,10 +130,9 @@ export class FavouriteGifsService {
       await accountData(client).setAccountDataRaw(FAVOURITE_GIFS_EVENT_TYPE, {
         gifs: saved,
       });
-      this.setSaveFailed(client, false);
     } catch {
       saved = null;
-      this.setSaveFailed(client, true);
+      this.failures.next();
     }
     pending.changes = pending.changes.filter((other) => other !== change);
     if (this.projection.client() === client) {
@@ -148,16 +141,6 @@ export class FavouriteGifsService {
     }
     // Forget a client with nothing left to save, so a signed-out one is not kept alive.
     if (pending.changes.length === 0) this.writes.delete(client);
-  }
-
-  private setSaveFailed(client: MatrixClient, failed: boolean): void {
-    const userId = client.getUserId() ?? '';
-    this.failedAccounts.update((accounts) => {
-      const next = new Set(accounts);
-      if (failed) next.add(userId);
-      else next.delete(userId);
-      return next;
-    });
   }
 }
 

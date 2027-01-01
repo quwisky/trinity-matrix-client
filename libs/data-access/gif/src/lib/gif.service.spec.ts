@@ -91,6 +91,18 @@ describe('GifService', () => {
     await expect(firstValueFrom(gifs.page('cat', null))).rejects.toThrow(/403/);
   });
 
+  it('aborts a request nobody waits for any more', () => {
+    settings.save('klipy', 'KEY');
+    fetchMock.mockReturnValue(new Promise(() => undefined));
+    const request = gifs.page('cat', null).subscribe();
+    const { signal } = fetchMock.mock.calls[0][1] as { signal: AbortSignal };
+    expect(signal.aborted).toBe(false);
+
+    request.unsubscribe();
+
+    expect(signal.aborted).toBe(true);
+  });
+
   it('download() fetches the gif url and wraps it as a named image/gif File', async () => {
     const blob = new Blob(['bytes'], { type: 'image/gif' });
     fetchMock.mockResolvedValue({ ok: true, blob: async () => blob });

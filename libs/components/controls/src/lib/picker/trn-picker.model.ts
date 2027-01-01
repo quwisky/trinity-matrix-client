@@ -94,7 +94,10 @@ export interface TrnGifSource<G extends TrnGif> {
   readonly searchLabel: Signal<string>;
   readonly attribution: Signal<string>;
   readonly favouriteIds: Signal<ReadonlySet<string>>;
-  /** Cold. A null cursor opens the list anew. */
+  /**
+   * Cold. A null cursor opens the list anew. Ends without a page when the host hides the
+   * picker, which asks again once `shown` changes.
+   */
   page(list: TrnGifList, cursor: string | null): Observable<TrnGifPage<G>>;
   categories(): Observable<readonly TrnGifCategory[]>;
   toggleFavourite(gif: G): void;

@@ -60,7 +60,7 @@
               type="button"
               class="relative cursor-pointer overflow-hidden rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-workspace)] focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))]"
               [style.height.px]="categoryHeight()"
-              (click)="searchFor.emit(category.term)"
+              (click)="chooseCategory(category)"
             >
               @if (category.previewUrl; as url) {
                 <span
@@ -122,8 +122,8 @@
 </div>
 
 <p class="sr-only" aria-live="polite" data-testid="gif-announcement">
-  @for (message of [announcement()]; track message) {
-    <span>{{ message?.text }}</span>
+  @for (message of [announcement()]; track message.id) {
+    <span>{{ message.text }}</span>
   }
 </p>
 

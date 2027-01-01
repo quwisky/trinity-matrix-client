@@ -7,7 +7,7 @@ import {
 } from './message-composer.spec-harness';
 import { ApplicationRef, signal, type Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { NEVER, of, Subject, throwError } from 'rxjs';
+import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import {
   afterEach,
   beforeEach,
@@ -22,6 +22,7 @@ import { MockProvider } from 'ng-mocks';
 import { VoiceRecorderService } from '@trinity/platform-native';
 import { TrnEmojiIndex } from '@trinity/components/controls';
 import {
+  GifService,
   GifSettingsService,
   RecentGifsPreference,
 } from '@trinity/data-access/gif';
@@ -250,6 +251,65 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
       // The same field, kept, and focused again so typing goes into the search.
       expect(gifSearch()).toBe(search);
       expect(document.activeElement).toBe(search);
+    });
+
+    describe('while it is closed', () => {
+      async function openWithRequests() {
+        const requests: { query: string | null; isRunning: boolean }[] = [];
+        const page = (query: string | null) =>
+          new Observable<never>(() => {
+            const request = { query, isRunning: true };
+            requests.push(request);
+            return () => (request.isRunning = false);
+          });
+        const { fixture } = await renderComposer({}, [
+          ...gifs(),
+          MockProvider(GifService, { page, categories: () => page(null) }),
+        ]);
+        const show = async (open: boolean) => {
+          fixture.componentInstance.pickerOpen.set(open);
+          TestBed.tick();
+          await fixture.whenStable();
+        };
+        await show(true);
+        return { requests, show };
+      }
+      afterEach(() => vi.useRealTimers());
+
+      it('drops what it was asking for, and asks anew when it reopens', async () => {
+        const { requests, show } = await openWithRequests();
+        // The categories and the trending GIFs.
+        expect(requests.map(({ isRunning }) => isRunning)).toEqual([
+          true,
+          true,
+        ]);
+
+        await show(false);
+        expect(requests.map(({ isRunning }) => isRunning)).toEqual([
+          false,
+          false,
+        ]);
+
+        await show(true);
+        expect(requests.slice(2).map(({ isRunning }) => isRunning)).toEqual([
+          true,
+          true,
+        ]);
+      });
+
+      it('sends no search that was typed just before', async () => {
+        const { requests, show } = await openWithRequests();
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+        const search = gifSearch()!;
+        search.value = 'cats';
+        search.dispatchEvent(new Event('input'));
+        TestBed.tick();
+
+        await show(false);
+        vi.advanceTimersByTime(1000);
+
+        expect(requests.map(({ query }) => query)).toEqual([null, null]);
+      });
     });
 
     it('drops a search typed under one account when the composer moves to another', async () => {

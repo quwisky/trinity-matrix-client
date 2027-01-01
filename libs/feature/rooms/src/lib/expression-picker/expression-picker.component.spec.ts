@@ -3,7 +3,7 @@ import { fireEvent, render, within, type RenderResult } from '@trinity/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   FavouriteGifsService,
@@ -147,7 +147,10 @@ async function renderPanel(options: Options = {}) {
         ? [
             {
               provide: TrnAnchoredOverlayDirective,
-              useValue: { shown: options.shown.asReadonly() },
+              useValue: {
+                shown: options.shown.asReadonly(),
+                open: signal(true).asReadonly(),
+              },
             },
           ]
         : []),
@@ -170,7 +173,7 @@ async function renderPanel(options: Options = {}) {
       }),
       MockProvider(FavouriteGifsService, {
         ids: signal<ReadonlySet<string>>(new Set()).asReadonly(),
-        saveFailed: signal(false).asReadonly(),
+        saveFailed: NEVER,
         run: () => of(undefined),
       }),
       MockProvider(RecentGifsPreference, {

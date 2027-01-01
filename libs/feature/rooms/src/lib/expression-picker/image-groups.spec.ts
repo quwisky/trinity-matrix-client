@@ -69,6 +69,14 @@ describe('stickerGroups', () => {
     ]);
   });
 
+  it('credits the personal pack like any other', () => {
+    const credited = { ...own, attribution: 'By Me' };
+
+    const [group] = stickerGroups([credited], texts, true);
+
+    expect(group.credit).toBe('By Me');
+  });
+
   it('offers an empty personal pack only where images can be added', () => {
     const titles = (canAdd: boolean, packs: ImagePack[]) =>
       stickerGroups(packs, texts, canAdd).map(({ title }) => title);

@@ -9,6 +9,7 @@ import {
   switchMap,
   throwError,
 } from 'rxjs';
+import { fromFetch } from 'rxjs/fetch';
 import { displaySafeMime } from '@trinity/util/matrix';
 import { GifSettingsService } from './gif-settings.service';
 import {
@@ -121,7 +122,7 @@ export class GifService {
         return of(unconfigured);
       }
       const provider = this.settings.provider();
-      return from(fetch(url(provider, apiKey))).pipe(
+      return fromFetch(url(provider, apiKey)).pipe(
         switchMap((res) =>
           res.ok
             ? from(res.json())

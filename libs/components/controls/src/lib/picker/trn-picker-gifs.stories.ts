@@ -50,6 +50,10 @@ const categories: readonly TrnGifCategory[] = [
   'applause',
   'thank you',
   'good night',
+  'good morning',
+  'birthday',
+  'sorry',
+  'love',
 ].map((term, i) => ({
   term,
   previewUrl: picture(PICTURES[i], 30 + i * 80, 160, 58),

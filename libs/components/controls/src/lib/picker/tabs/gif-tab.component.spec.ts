@@ -407,6 +407,77 @@ describe('TrnPickerComponent with GIFs', () => {
       expect(placeOf(cells()[0])).toEqual([0, 0]);
     });
 
+    it('leave the first GIF in view when arrow down goes past eight of them', async () => {
+      const { last, settle } = await renderPicker({
+        categories: Array.from({ length: 8 }, (_, i) => ({
+          term: `category ${i}`,
+          previewUrl: null,
+        })),
+      });
+      await last().answer(gifs('a', 'b'));
+      const [, top] = placeOf(cells()[0]);
+
+      fireEvent.keyDown(field(), { key: 'ArrowDown' });
+      await settle();
+
+      expect(gifButton('a')).toHaveFocus();
+      expect(grid().scrollTop).toBe(top + COLUMN / 2 - HEIGHT);
+    });
+
+    describe('that answer after the GIFs', () => {
+      const answers = () => new Subject<readonly TrnGifCategory[]>();
+
+      it('hold them back, so that they do not move', async () => {
+        const late = answers();
+        const { last, settle } = await renderPicker({ categories: late });
+        await last().answer(gifs('a'));
+        expect(shownGifs()).toEqual([]);
+        expect(screen.getByText('Loading…')).toBeInTheDocument();
+
+        late.next(categories);
+        await settle();
+
+        expect(placeOf(cells()[0])).toEqual([0, 96]);
+      });
+
+      it('let them go when they fail', async () => {
+        const late = answers();
+        const { last, settle } = await renderPicker({ categories: late });
+        await last().answer(gifs('a'));
+
+        late.error(new Error('offline'));
+        await settle();
+
+        expect(shownGifs()).toEqual(['GIF a']);
+      });
+
+      it('are left out after two seconds', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+        const late = answers();
+        const { last, settle } = await renderPicker({ categories: late });
+        await last().answer(gifs('a'));
+        vi.advanceTimersByTime(1999);
+        await settle();
+        expect(shownGifs()).toEqual([]);
+
+        vi.advanceTimersByTime(1);
+        late.next(categories);
+        await settle();
+
+        expect(shownGifs()).toEqual(['GIF a']);
+        expect(placeOf(cells()[0])).toEqual([0, 0]);
+      });
+
+      it('hold no other list', async () => {
+        const { last, click } = await renderPicker({ categories: answers() });
+        await click(chip('Favourites'));
+
+        await last().answer(gifs('a'));
+
+        expect(shownGifs()).toEqual(['GIF a']);
+      });
+    });
+
     it('start with the GIFs when there are none', async () => {
       const { last } = await renderPicker({ categories: [] });
       await last().answer(gifs('a'));
@@ -415,19 +486,22 @@ describe('TrnPickerComponent with GIFs', () => {
       expect(placeOf(cells()[0])).toEqual([0, 0]);
     });
 
-    it('put a chosen one in the search field, with focus there', async () => {
+    it('put a chosen one in the search field, with focus there, and search at once', async () => {
       setPointer('fine');
-      const { last } = await renderPicker({ categories });
+      const { last, settle, type } = await renderPicker({ categories });
       const category = screen.getByRole('button', { name: 'happy' });
       category.focus();
 
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
       fireEvent.click(category);
+      await settle();
 
-      await expect
-        .poll(() => last().list)
-        .toEqual({ kind: 'search', query: 'happy' });
+      expect(last().list).toEqual({ kind: 'search', query: 'happy' });
       expect(field()).toHaveValue('happy');
       expect(field()).toHaveFocus();
+
+      await type('happy cat');
+      expect(last().list).toEqual({ kind: 'search', query: 'happy' });
     });
   });
 
@@ -518,15 +592,9 @@ describe('TrnPickerComponent with GIFs', () => {
 
   describe('loading more', () => {
     it('continues near the end, one request at a time, until the last page', async () => {
-      const categories = new Subject<readonly TrnGifCategory[]>();
-      const { requests, settle } = await renderPicker({ categories });
+      const { requests } = await renderPicker();
       await requests[0].answer(gifs('a'), '2');
       expect(requests.map(({ cursor }) => cursor)).toEqual([null, '2']);
-
-      // Moves the GIFs, whose new end is near too.
-      categories.next([{ term: 'happy', previewUrl: null }]);
-      await settle();
-      expect(requests).toHaveLength(2);
 
       await requests[1].answer(gifs('b'));
       expect(requests).toHaveLength(2);
@@ -653,6 +721,7 @@ describe('TrnPickerComponent with GIFs', () => {
     });
 
     it('says politely what happened, each time', async () => {
+      const warn = vi.spyOn(console, 'warn');
       const { last, click } = await renderPicker();
       await last().answer(gifs('a', 'b'));
       const announcement = screen.getByTestId('gif-announcement');
@@ -667,6 +736,7 @@ describe('TrnPickerComponent with GIFs', () => {
 
       await click(starOf('b'));
       expect(announcement).toHaveTextContent('Removed from favourites');
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it('keeps an unstarred GIF in Favourites until the list is opened again', async () => {

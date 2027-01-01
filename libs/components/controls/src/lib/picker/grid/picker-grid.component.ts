@@ -198,10 +198,15 @@ export class PickerGridComponent<T> {
     });
   }
 
-  /** Focuses the first cell, from wherever the grid was. */
+  /** Focuses the first cell, which may lie below other content, from wherever the grid was. */
   focusFirst(): void {
     this.reset();
-    this.focusTabStop();
+    const first = this.layout().cells.at(0);
+    if (first) {
+      this.moveTo(first);
+    } else {
+      this.focusTabStop(); // The cells may only come with the next render.
+    }
   }
 
   /** Also moves the Tab stop there, or Tab would scroll back to where it was. */

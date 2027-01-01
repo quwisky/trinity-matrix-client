@@ -136,7 +136,8 @@
 
 <ng-template #picture let-item>
   @if (item.pick.kind === 'image') {
-    <span class="block size-7">
+    <!-- As large as an emoji, which is a little wider than its font size. -->
+    <span class="block size-[calc(7em/6)]">
       <ng-container
         [ngTemplateOutlet]="imageTemplate() ?? null"
         [ngTemplateOutletContext]="{ $implicit: item.pick.image }"

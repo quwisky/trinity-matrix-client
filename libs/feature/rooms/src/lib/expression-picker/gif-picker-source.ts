@@ -1,4 +1,12 @@
-import { Injectable, computed, effect, inject, untracked } from '@angular/core';
+import {
+  DestroyRef,
+  EnvironmentInjector,
+  Injectable,
+  computed,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type {
   TrnGifCategory,
@@ -6,7 +14,7 @@ import type {
   TrnGifPage,
   TrnGifSource,
 } from '@trinity/components/controls';
-import { TrnToastService } from '@trinity/components/overlay';
+import { TrnAnchoredOverlayDirective } from '@trinity/components/overlay';
 import {
   FavouriteGifsService,
   GIF_PROVIDERS,
@@ -15,8 +23,17 @@ import {
   RecentGifsPreference,
   type GifResult,
 } from '@trinity/data-access/gif';
-import { defer, map, switchMap, type Observable } from 'rxjs';
+import {
+  EMPTY,
+  Subject,
+  defer,
+  map,
+  switchMap,
+  takeUntil,
+  type Observable,
+} from 'rxjs';
 import { roomsTranslator } from '../shared/rooms-translator';
+import { FavouriteGifFailureNotifier } from './favourite-gif-failure.notifier';
 
 const FAVOURITES_PER_PAGE = 24;
 
@@ -30,7 +47,11 @@ export class GifPickerSource implements TrnGifSource<GifResult> {
   private readonly settings = inject(GifSettingsService);
   private readonly favourites = inject(FavouriteGifsService);
   private readonly recent = inject(RecentGifsPreference);
-  private readonly toast = inject(TrnToastService);
+  /** Keeps the panel while it is closed; a sheet has no such layer, and ends with its panel. */
+  private readonly layer = inject(TrnAnchoredOverlayDirective, {
+    optional: true,
+  });
+  private readonly closed = new Subject<void>();
   private readonly translate = roomsTranslator('composer');
 
   private readonly service = computed(() =>
@@ -38,8 +59,6 @@ export class GifPickerSource implements TrnGifSource<GifResult> {
   );
   /** As they were when the list was opened, so that removing one shifts no page. */
   private openedFavourites: readonly string[] = [];
-  /** Each composer keeps a panel, and all see a failed save: one without a star stays quiet. */
-  private hasUnconfirmedSave = false;
 
   readonly searchLabel = computed(() =>
     this.translate()('composer.gif.search', { service: this.service()?.label }),
@@ -49,18 +68,24 @@ export class GifPickerSource implements TrnGifSource<GifResult> {
 
   constructor() {
     this.favourites.run().pipe(takeUntilDestroyed()).subscribe();
-    effect(() => {
-      if (this.favourites.saveFailed()) {
-        untracked(() => this.reportFailedSave());
-      }
-    });
+    inject(FavouriteGifFailureNotifier);
+    // Of the root, because a closed panel is not checked: its own effects and inputs stand still.
+    const watch = effect(
+      () => {
+        if (this.isClosed()) {
+          untracked(() => this.closed.next());
+        }
+      },
+      { injector: inject(EnvironmentInjector) },
+    );
+    inject(DestroyRef).onDestroy(() => watch.destroy());
   }
 
   page(
     list: TrnGifList,
     cursor: string | null,
   ): Observable<TrnGifPage<GifResult>> {
-    return this.pageOf(list, cursor).pipe(
+    return this.whileOpen(this.pageOf(list, cursor)).pipe(
       map(({ items, next }) => ({
         items: items.map((gif) => this.named(gif)),
         next,
@@ -69,12 +94,22 @@ export class GifPickerSource implements TrnGifSource<GifResult> {
   }
 
   categories(): Observable<readonly TrnGifCategory[]> {
-    return this.gifs.categories();
+    return this.whileOpen(this.gifs.categories());
   }
 
   toggleFavourite({ id }: GifResult): void {
-    this.hasUnconfirmedSave = true;
     this.favourites.toggle(id);
+  }
+
+  private isClosed(): boolean {
+    return this.layer?.open() === false;
+  }
+
+  /** Asks nothing while the panel is closed, and drops a request when it closes. */
+  private whileOpen<T>(request: Observable<T>): Observable<T> {
+    return defer(() =>
+      this.isClosed() ? EMPTY : request.pipe(takeUntil(this.closed)),
+    );
   }
 
   private pageOf(
@@ -121,15 +156,5 @@ export class GifPickerSource implements TrnGifSource<GifResult> {
     return gif.description
       ? gif
       : { ...gif, description: this.translate()('composer.gif.unnamed') };
-  }
-
-  private reportFailedSave(): void {
-    if (this.hasUnconfirmedSave) {
-      this.hasUnconfirmedSave = false;
-      this.toast.show(this.translate()('composer.gif.favouriteFailed'), {
-        duration: 4000,
-        variant: 'danger',
-      });
-    }
   }
 }

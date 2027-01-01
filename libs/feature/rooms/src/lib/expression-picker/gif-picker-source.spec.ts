@@ -1,4 +1,8 @@
-import { signal } from '@angular/core';
+import {
+  EnvironmentInjector,
+  createEnvironmentInjector,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TrnToastService } from '@trinity/components/overlay';
 import {
@@ -10,7 +14,7 @@ import {
   type GifResult,
 } from '@trinity/data-access/gif';
 import { MockProvider } from 'ng-mocks';
-import { Observable, firstValueFrom, of } from 'rxjs';
+import { Observable, Subject, firstValueFrom, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { GifPickerSource } from './gif-picker-source';
 
@@ -31,7 +35,7 @@ function setup(known: (id: string) => boolean = () => true) {
   const provider = signal<GifProviderId>('klipy');
   const favouriteIds = signal<ReadonlySet<string>>(new Set());
   const recentIds = signal<readonly string[]>([]);
-  const saveFailed = signal(false);
+  const saveFailed = new Subject<void>();
   const projection = { runs: 0 };
   const gifs = {
     page: vi.fn(() => of({ items: [gif('1')], next: 'more' })),
@@ -40,7 +44,7 @@ function setup(known: (id: string) => boolean = () => true) {
       of(ids.filter(known).map((id) => gif(id))),
     ),
   };
-  const toggle = vi.fn(() => saveFailed.set(false));
+  const toggle = vi.fn();
   const show = vi.fn();
   TestBed.configureTestingModule({
     providers: [
@@ -49,7 +53,7 @@ function setup(known: (id: string) => boolean = () => true) {
       MockProvider(GifService, gifs),
       MockProvider(FavouriteGifsService, {
         ids: favouriteIds.asReadonly(),
-        saveFailed: saveFailed.asReadonly(),
+        saveFailed,
         run: () =>
           new Observable<void>(() => {
             projection.runs++;
@@ -139,6 +143,18 @@ describe('GifPickerSource', () => {
     expect(second.next).toBeNull();
   });
 
+  it('has one page for exactly 24 favourites', async () => {
+    const { source, favouriteIds } = setup();
+    favouriteIds.set(new Set(idsUpTo(24)));
+
+    const page = await firstValueFrom(
+      source.page({ kind: 'favourites' }, null),
+    );
+
+    expect(page.items).toHaveLength(24);
+    expect(page.next).toBeNull();
+  });
+
   it('skips no favourite when one is removed between two pages', async () => {
     const { source, favouriteIds } = setup();
     favouriteIds.set(new Set(idsUpTo(25)));
@@ -173,29 +189,32 @@ describe('GifPickerSource', () => {
     expect(projection.runs).toBe(0);
   });
 
-  it('says once when a star given here could not be saved', () => {
-    const { source, saveFailed, toggle, show } = setup();
-    source.toggleFavourite(gif('1'));
-    expect(toggle).toHaveBeenCalledExactlyOnceWith('1');
-    TestBed.tick();
-    expect(show).not.toHaveBeenCalled();
+  it('passes a star on', () => {
+    const { source, toggle } = setup();
 
-    saveFailed.set(true);
-    TestBed.tick();
-    TestBed.tick();
+    source.toggleFavourite(gif('1'));
+
+    expect(toggle).toHaveBeenCalledExactlyOnceWith('1');
+  });
+
+  it('says each time that a star could not be saved, once for all pickers and also when they are gone', () => {
+    const { saveFailed, show } = setup();
+    const another = createEnvironmentInjector(
+      [GifPickerSource],
+      TestBed.inject(EnvironmentInjector),
+    );
+    another.get(GifPickerSource);
+
+    saveFailed.next();
 
     expect(show).toHaveBeenCalledExactlyOnceWith(
       'The favourite could not be saved.',
       { duration: 4000, variant: 'danger' },
     );
-  });
 
-  it('leaves a failure of another picker to that one', () => {
-    const { saveFailed, show } = setup();
+    another.destroy();
+    saveFailed.next();
 
-    saveFailed.set(true);
-    TestBed.tick();
-
-    expect(show).not.toHaveBeenCalled();
+    expect(show).toHaveBeenCalledTimes(2);
   });
 });

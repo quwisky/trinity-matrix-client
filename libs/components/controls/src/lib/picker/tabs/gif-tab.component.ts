@@ -14,7 +14,16 @@ import {
 } from '@angular/core';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { catchError, of } from 'rxjs';
+import {
+  type Observable,
+  catchError,
+  defaultIfEmpty,
+  delayWhen,
+  of,
+  shareReplay,
+  take,
+  timeout,
+} from 'rxjs';
 import { TrnButton } from '../../button/trn-button';
 import { layoutColumns } from '../grid/grid-layout';
 import { PickerGridComponent } from '../grid/picker-grid.component';
@@ -35,6 +44,8 @@ const GAP = 6;
 /** In px at the default text size, which it grows with. */
 const CATEGORY_HEIGHT = 58;
 const SEARCH_DELAY_MS = 350;
+/** How long the trending GIFs wait for the categories above them, which would move them. */
+const CATEGORIES_WAIT_MS = 2000;
 
 const CHIPS = ['trending', 'favourites', 'recent'] as const;
 type Chip = (typeof CHIPS)[number];
@@ -56,16 +67,16 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
   private readonly grid = viewChild.required(PickerGridComponent<G>);
   private readonly gridSize = signal(gridSizeFor(0));
   private readonly categories = signal<readonly TrnGifCategory[]>([]);
-  private hasOpenedList = false;
+  private categoriesAnswer: Observable<readonly TrnGifCategory[]> = of([]);
+  /** Not for a text that was there when the tab opened, nor for a chosen category. */
+  private isNextSearchTyped = false;
 
   protected readonly t = commonTranslator();
   protected readonly chips = CHIPS;
   protected readonly gap = GAP;
   protected readonly active = signal<G | null>(null);
-  /** An object, so that saving two GIFs in a row is said twice. */
-  protected readonly announcement = signal<{ readonly text: string } | null>(
-    null,
-  );
+  /** Counted, so that saving two GIFs in a row is said twice. */
+  protected readonly announcement = signal({ id: 0, text: '' });
   protected readonly feed = new GifFeed<G>();
 
   readonly source = input.required<TrnGifSource<G>>();
@@ -142,17 +153,17 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
   });
 
   constructor() {
-    effect(() => {
-      this.shown();
-      const source = this.source();
-      const list = this.list();
-      untracked(() => this.openList(source, list));
-    });
     effect((onCleanup) => {
       this.shown();
       const source = this.source();
       const request = untracked(() => this.loadCategories(source));
       onCleanup(() => request.unsubscribe());
+    });
+    effect(() => {
+      this.shown();
+      const source = this.source();
+      const list = this.list();
+      untracked(() => this.openList(source, list));
     });
   }
 
@@ -180,6 +191,11 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
     this.reset();
   }
 
+  protected chooseCategory({ term }: TrnGifCategory): void {
+    this.isNextSearchTyped = false;
+    this.searchFor.emit(term);
+  }
+
   protected pick(gif: G): void {
     if (!this.busy()) {
       this.picked.emit({ kind: 'gif', gif });
@@ -190,11 +206,12 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
     const source = this.source();
     const wasSaved = source.favouriteIds().has(gif.id);
     source.toggleFavourite(gif);
-    this.announcement.set({
+    this.announcement.update(({ id }) => ({
+      id: id + 1,
       text: wasSaved
         ? this.t('components.picker.gif.removed')
         : this.t('components.picker.gif.saved'),
-    });
+    }));
   }
 
   protected retry(): void {
@@ -206,22 +223,33 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
     this.gridSize.set(gridSizeFor(width));
   }
 
-  /** Waits for the typing to rest, but not for a text that was there when the tab opened. */
+  /** Waits for the typing to rest. */
   private openList(source: TrnGifSource<G>, list: TrnGifList): void {
-    const isTyped = this.hasOpenedList && list.kind === 'search';
-    this.hasOpenedList = true;
+    const waitsForTyping = this.isNextSearchTyped && list.kind === 'search';
+    this.isNextSearchTyped = true;
     this.feed.open(
-      (cursor) => source.page(list, cursor),
-      isTyped ? SEARCH_DELAY_MS : 0,
+      (cursor) => {
+        const page = source.page(list, cursor);
+        return list.kind === 'trending'
+          ? page.pipe(delayWhen(() => this.categoriesAnswer))
+          : page;
+      },
+      waitsForTyping ? SEARCH_DELAY_MS : 0,
     );
   }
 
-  /** The tab works without them. */
+  /** The tab works without them, and goes on without them when they take too long. */
   private loadCategories(source: TrnGifSource<G>) {
-    return source
-      .categories()
-      .pipe(catchError(() => of([])))
-      .subscribe((categories) => this.categories.set(categories));
+    this.categoriesAnswer = source.categories().pipe(
+      take(1),
+      timeout(CATEGORIES_WAIT_MS),
+      catchError(() => of([])),
+      defaultIfEmpty([]),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+    return this.categoriesAnswer.subscribe((categories) =>
+      this.categories.set(categories),
+    );
   }
 }
 
