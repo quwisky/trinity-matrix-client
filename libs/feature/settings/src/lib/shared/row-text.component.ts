@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 /**
- * The label and value of a settings row. Name the row with
+ * The label and value of a settings row. Name a pressable row with
  * `aria-labelledby="{rowId}-label {rowId}-value"`. A value that does not fit beside its label
  * takes a line of its own.
  */

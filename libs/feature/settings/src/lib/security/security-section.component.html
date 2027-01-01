@@ -18,73 +18,47 @@
     data-testid="security-session"
   >
     <div trnInsetGroup>
-      @switch (verification()) {
-        @case ('alternative') {
-          <button
-            trnBtn
-            trnInsetRow
-            type="button"
-            shape="row"
-            variant="secondary"
-            aria-labelledby="security-verify-label"
-            aria-describedby="security-verify-hint"
-            (click)="openTrustFlow('verify')"
-            data-testid="security-verify"
-          >
-            <span class="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
-              <span id="security-verify-label">
-                {{ t('verifyWithDevice') }}
-              </span>
-              <span
-                id="security-verify-hint"
-                class="text-13 font-normal text-muted-foreground"
-              >
-                {{ t('verifyInstead') }}
-              </span>
+      @if (verificationValue(); as row) {
+        <trn-settings-row-text
+          class="px-[min(1rem,16px)] py-4 text-base font-medium"
+          rowId="security-verification"
+          [label]="t('verification')"
+          [value]="t(row.text)"
+          [valueClass]="row.valueClass"
+          [attr.data-testid]="row.testId"
+        />
+      } @else {
+        <button
+          trnBtn
+          trnInsetRow
+          type="button"
+          shape="row"
+          variant="secondary"
+          aria-labelledby="security-verify-label"
+          aria-describedby="security-verify-hint"
+          (click)="openTrustFlow('verify')"
+          data-testid="security-verify"
+        >
+          <span class="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
+            <span id="security-verify-label">
+              {{ t('verifyWithDevice') }}
             </span>
-            <ng-container [ngTemplateOutlet]="chevron" />
-          </button>
-        }
-        @case ('verified') {
-          <trn-settings-row-text
-            class="px-[min(1rem,16px)] py-4 text-base font-medium"
-            rowId="security-verification"
-            [label]="t('verification')"
-            [value]="t('verified')"
-            data-testid="security-session-verified"
-          />
-        }
-        @case ('not-verified') {
-          <trn-settings-row-text
-            class="px-[min(1rem,16px)] py-4 text-base font-medium"
-            rowId="security-verification"
-            [label]="t('verification')"
-            [value]="t('notVerified')"
-            valueClass="text-[var(--trinity-warning)]"
-          />
-        }
-        @case ('unavailable') {
-          <trn-settings-row-text
-            class="px-[min(1rem,16px)] py-4 text-base font-medium"
-            rowId="security-verification"
-            [label]="t('verification')"
-            [value]="t('notAvailable')"
-            data-testid="security-session-unavailable"
-          />
-        }
+            <span
+              id="security-verify-hint"
+              class="text-13 font-normal text-muted-foreground"
+            >
+              {{ t('verifyInstead') }}
+            </span>
+          </span>
+          <ng-container [ngTemplateOutlet]="chevron" />
+        </button>
       }
       <trn-inset-divider inset="edge" />
       <trn-settings-row-text
         class="px-[min(1rem,16px)] py-4 text-base font-medium"
         rowId="security-key-backup"
         [label]="t('keyBackup')"
-        [value]="
-          backupActive() === null
-            ? t('notAvailable')
-            : backupActive()
-              ? t('on')
-              : t('off')
-        "
+        [value]="t(backupValue())"
         data-testid="security-backup"
       />
     </div>

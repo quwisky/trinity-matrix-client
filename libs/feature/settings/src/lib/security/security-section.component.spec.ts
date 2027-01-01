@@ -17,6 +17,7 @@ import {
   StoragePersistenceService,
 } from '@trinity/platform-native';
 import {
+  HOST_USER_PRESENCE_OPERATION,
   HostFileExportService,
   HostSystemUiService,
 } from '@trinity/runtime/host';
@@ -76,7 +77,12 @@ class InSettingsLayoutComponent {
 
 async function setup(
   trust: Trust = {},
-  over: { persistenceOffered?: boolean } = {},
+  over: {
+    persistenceOffered?: boolean;
+    spaceLow?: boolean;
+    /** The host can keep a PIN, so App lock is offered. */
+    appLock?: boolean;
+  } = {},
 ) {
   const health = signal(healthOf(trust));
   const current = computed(() => health().current);
@@ -112,12 +118,26 @@ async function setup(
       }),
       MockProvider(StoragePersistenceService, {
         offered: () => over.persistenceOffered ?? true,
-        spaceLow: () => Promise.resolve(false),
+        spaceLow: () => Promise.resolve(over.spaceLow ?? false),
       }),
       MockProvider(MatrixClientService, {
         activeUserId: signal<string | null>('@me:hs').asReadonly(),
         cryptoStoreEncrypted: signal(true).asReadonly(),
       }),
+      ...(over.appLock
+        ? [
+            {
+              provide: HOST_USER_PRESENCE_OPERATION,
+              useValue: {
+                support: () =>
+                  of({
+                    system: { kind: 'unavailable', reason: 'not-supported' },
+                    pin: { kind: 'available', set: false, nextAttemptAt: null },
+                  }),
+              },
+            },
+          ]
+        : []),
     ],
   });
   const page = fixture.debugElement.query(
@@ -141,6 +161,31 @@ const textOf = (testId: string) => screen.getByTestId(testId).textContent ?? '';
 const setUpRecovery = () => screen.queryAllByText(/set up recovery/i);
 
 describe('SecuritySectionComponent', () => {
+  it('goes from the state and its warnings to the rows, and ends in the red one', async () => {
+    const { container } = await setup(
+      { status: 'ready', verified: true, backup: true },
+      { spaceLow: true, appLock: true },
+    );
+    await screen.findByTestId('security-low-space');
+    const blocks = [
+      'security-encryption',
+      'security-low-space',
+      'security-session',
+      'app-lock-group',
+      'security-key-export',
+      'security-reset-recovery',
+    ];
+
+    expect(
+      [...container.querySelectorAll<HTMLElement>('[data-testid]')]
+        .map((element) => element.dataset['testid'] ?? '')
+        .filter((testId) => blocks.includes(testId)),
+    ).toEqual(blocks);
+    expect(
+      within(screen.getByTestId('security-session')).getByRole('heading').id,
+    ).toBe('part-this-session');
+  });
+
   it.each([
     [{ status: 'needs-setup' }, 'security-setup', 'setup'],
     [{ status: 'needs-recovery' }, 'security-unlock', 'unlock'],
@@ -158,6 +203,7 @@ describe('SecuritySectionComponent', () => {
         context: {
           returnTo: { kind: 'settings', section: 'security' },
           accountId: '@me:hs',
+          restoreFocus: expect.any(Function),
         },
       });
     },
@@ -185,6 +231,7 @@ describe('SecuritySectionComponent', () => {
       context: {
         returnTo: { kind: 'settings', section: 'security' },
         accountId: '@me:hs',
+        restoreFocus: expect.any(Function),
         placement: 'nested',
         ownerActive: expect.any(Function),
       },
@@ -231,6 +278,7 @@ describe('SecuritySectionComponent', () => {
         context: {
           returnTo: { kind: 'settings', section: 'security' },
           accountId: '@me:hs',
+          restoreFocus: expect.any(Function),
           offerReset: true,
         },
       });
@@ -494,6 +542,36 @@ describe('SecuritySectionComponent', () => {
       await change({ availability: 'unavailable' });
 
       expect(elsewhere).toHaveFocus();
+    });
+
+    describe('behind a trust dialog', () => {
+      const closeDialog = (open: Awaited<ReturnType<typeof setup>>['open']) =>
+        open.mock.calls[0][0].context?.restoreFocus?.();
+
+      it('moves focus to the page heading when the button that opened it is gone', async () => {
+        const { change, open } = await setup({ status: 'needs-recovery' });
+        press('security-unlock');
+        // The dialog holds focus while the recovery key turns the state to ready.
+        await change({ status: 'ready', verified: true, backup: true });
+        expect(screen.queryByTestId('security-unlock')).toBeNull();
+
+        closeDialog(open);
+
+        expect(
+          screen.getByRole('heading', { level: 1, name: 'Security' }),
+        ).toHaveFocus();
+      });
+
+      it('leaves focus on the button the dialog gave it back to', async () => {
+        const { open } = await setup({ status: 'needs-recovery' });
+        press('security-unlock');
+        const opener = screen.getByTestId('security-unlock');
+        opener.focus();
+
+        closeDialog(open);
+
+        expect(opener).toHaveFocus();
+      });
     });
 
     it('does not take focus when nothing had it', async () => {

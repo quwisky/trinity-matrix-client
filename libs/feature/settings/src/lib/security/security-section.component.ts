@@ -42,6 +42,25 @@ import {
 } from './security-status';
 import { SecurityWarningsComponent } from './security-warnings/security-warnings.component';
 
+/** What the verification row says when it offers nothing to press. */
+const VERIFICATION_VALUE = {
+  verified: {
+    text: 'verified',
+    valueClass: '',
+    testId: 'security-session-verified',
+  },
+  'not-verified': {
+    text: 'notVerified',
+    valueClass: 'text-[var(--trinity-warning)]',
+    testId: 'security-session-not-verified',
+  },
+  unavailable: {
+    text: 'notAvailable',
+    valueClass: '',
+    testId: 'security-session-unavailable',
+  },
+} as const;
+
 /**
  * Settings › Security: whether messages are safe and the one next step, with everything else
  * as rows below. It owns no crypto logic: it reads {@link TrustService} and opens the trust
@@ -97,10 +116,19 @@ export class SecuritySectionComponent {
   /** Saves and loads the message key file. */
   protected readonly keys = inject(MessageKeys);
   protected readonly card = computed(() => securityCard(this.state()));
-  protected readonly verification = computed(() =>
-    verificationRow(this.state()),
-  );
+  /** Null while the row offers verifying instead of the recovery key. */
+  protected readonly verificationValue = computed(() => {
+    const row = verificationRow(this.state());
+    return row === 'alternative' ? null : VERIFICATION_VALUE[row];
+  });
   protected readonly backupActive = this.trust.keyBackupActive;
+  protected readonly backupValue = computed(() => {
+    const active = this.backupActive();
+    if (active === null) {
+      return 'notAvailable';
+    }
+    return active ? 'on' : 'off';
+  });
   protected readonly backupHelp = computed(() => keyBackupHelp(this.state()));
   protected readonly reset = computed(() => resetRow(this.state().status));
   /** With key backup on, cleared local data can be restored: a note, not a warning. */
@@ -152,6 +180,8 @@ export class SecuritySectionComponent {
         context: {
           returnTo: { kind: 'settings', section: 'security' },
           ...(accountId ? { accountId } : {}),
+          // The flow can remove the button that opened it.
+          restoreFocus: () => this.recoverLostFocus(),
           ...(nested
             ? {
                 placement: 'nested' as const,
