@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseAllDocuments } from 'yaml';
 import {
+  LICENCE_LIST,
   NATIVE_FILES,
   rootImporterVersions,
   syncNativePluginPaths,
@@ -21,10 +22,10 @@ const ROOT = resolve(import.meta.dirname, '..');
 const LOCKFILE = readFileSync(join(ROOT, 'pnpm-lock.yaml'), 'utf8');
 const CAMERA = rootImporterVersions(LOCKFILE).get('@capacitor/camera');
 
-/** A copy of the lockfile and the native files, with the lockfile passed through `edit`. */
+/** A copy of the lockfile and every synced file, with the lockfile passed through `edit`. */
 function fixture(edit) {
   const root = mkdtempSync(join(tmpdir(), 'native-paths-'));
-  for (const file of NATIVE_FILES) {
+  for (const file of [...NATIVE_FILES, LICENCE_LIST]) {
     mkdirSync(join(root, dirname(file)), { recursive: true });
     cpSync(join(ROOT, file), join(root, file));
   }
@@ -38,7 +39,7 @@ afterEach(() => {
 });
 
 describe('native plugin paths', () => {
-  it('match pnpm-lock.yaml in the committed native projects', () => {
+  it('match pnpm-lock.yaml in the committed native projects and licence list', () => {
     expect(syncNativePluginPaths(ROOT, { check: true })).toEqual([]);
   });
 
@@ -81,9 +82,10 @@ describe('native plugin paths', () => {
     );
     roots.push(root);
 
-    expect(syncNativePluginPaths(root).map(({ file }) => file)).toEqual(
-      NATIVE_FILES,
-    );
+    expect(syncNativePluginPaths(root).map(({ file }) => file)).toEqual([
+      ...NATIVE_FILES,
+      LICENCE_LIST,
+    ]);
     const folder = `@capacitor+camera@9.9.9_@capacitor+core@${core}`;
     expect(readFileSync(join(root, NATIVE_FILES[0]), 'utf8')).toContain(
       `"../../../node_modules/.pnpm/${folder}/node_modules/@capacitor/camera"`,
@@ -99,6 +101,14 @@ describe('native plugin paths', () => {
       expect(changed).toHaveLength(1);
       expect(changed[0]).toContain('@capacitor/camera');
     }
+    // In the licence list, only the camera's version, once per platform.
+    const camera = CAMERA.split('(')[0];
+    const before = readFileSync(join(ROOT, LICENCE_LIST), 'utf8');
+    const entry = `"name":"@capacitor/camera","version":`;
+    expect(before.split(`${entry}"${camera}"`)).toHaveLength(3);
+    expect(readFileSync(join(root, LICENCE_LIST), 'utf8')).toBe(
+      before.replaceAll(`${entry}"${camera}"`, `${entry}"9.9.9"`),
+    );
     expect(syncNativePluginPaths(root, { check: true })).toEqual([]);
   });
 
@@ -109,7 +119,7 @@ describe('native plugin paths', () => {
     roots.push(root);
 
     expect(() => syncNativePluginPaths(root)).toThrow(/@capacitor\/camera/);
-    for (const file of NATIVE_FILES) {
+    for (const file of [...NATIVE_FILES, LICENCE_LIST]) {
       expect(readFileSync(join(root, file), 'utf8')).toBe(
         readFileSync(join(ROOT, file), 'utf8'),
       );

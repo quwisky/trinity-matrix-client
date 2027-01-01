@@ -20,6 +20,7 @@
         "{workspaceRoot}/apps/docs-*/**/*.json",
         "{workspaceRoot}/apps/docs-*/**/*.mjs",
         "{workspaceRoot}/apps/**/project.json",
+        "{workspaceRoot}/apps/trinity/src/assets/licences/native.json",
         "{workspaceRoot}/architecture/*.json",
         "{workspaceRoot}/CONTEXT.md",
         "{workspaceRoot}/docs/**/*.md",

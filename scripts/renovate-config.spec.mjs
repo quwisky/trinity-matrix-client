@@ -131,6 +131,7 @@ describe('Renovate post-upgrade commands', () => {
     fileFilters: [
       'ios/App/CapApp-SPM/Package.swift',
       'android/capacitor.settings.gradle',
+      'apps/trinity/src/assets/licences/native.json',
     ],
     executionMode: 'branch',
   };

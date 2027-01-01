@@ -43,6 +43,9 @@ Run this after a change to `native/crypto/Cargo.lock`, a native plugin version, 
 node scripts/third-party-licenses.mjs
 ```
 
+On a Renovate pull request for a native plugin, `scripts/sync-native-plugin-paths.mjs` has already
+updated the version. Regenerate there only when the check reports the list as stale.
+
 ## Add a hand-kept entry {#hand-kept-licence-entry}
 
 Add an object to `native/third-party/manual.json`:

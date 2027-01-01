@@ -1,8 +1,9 @@
 /**
- * Rewrites the pnpm virtual-store paths that `cap sync` writes into the native projects so
- * they match pnpm-lock.yaml. Renovate runs this after `pnpm install --lockfile-only`, where
- * neither node_modules nor a web build exists, so `cap sync` cannot run and this script
- * must not import anything outside Node itself.
+ * Rewrites the pnpm virtual-store paths that `cap sync` writes into the native projects, and
+ * the plugin versions in the licence list, so they match pnpm-lock.yaml. Renovate runs this
+ * after `pnpm install --lockfile-only`, where neither node_modules nor a web build exists, so
+ * neither `cap sync` nor the licence generator can run and this script must not import
+ * anything outside Node itself.
  *
  *   node scripts/sync-native-plugin-paths.mjs          rewrite the files in place
  *   node scripts/sync-native-plugin-paths.mjs --check  exit 1 and print what is stale
@@ -15,6 +16,8 @@ export const NATIVE_FILES = [
   'ios/App/CapApp-SPM/Package.swift',
   'android/capacitor.settings.gradle',
 ];
+
+export const LICENCE_LIST = 'apps/trinity/src/assets/licences/native.json';
 
 // pnpm's default virtualStoreDirMaxLength on Linux and macOS.
 const MAX_LENGTH = 120;
@@ -83,12 +86,31 @@ export function syncPaths(source, versions, file) {
   );
 }
 
-/** Syncs every native file under `root`; returns the files whose paths were stale. */
+/**
+ * Returns the licence list with the npm packages' versions taken from `versions`. Their licence
+ * texts stay: `third-party-licenses.mjs --check` fails in CI when an update changes one.
+ */
+export function syncLicenceVersions(source, versions) {
+  const list = JSON.parse(source);
+  const diff = [];
+  for (const component of list.components) {
+    // Only npm names have a scope, so a Rust crate never matches an npm package.
+    if (!component.name.startsWith('@')) continue;
+    const version = versions.get(component.name)?.split('(')[0];
+    if (!version || version === component.version) continue;
+    const line = `${component.name} (${component.group})`;
+    diff.push(`-${line} ${component.version}`, `+${line} ${version}`);
+    component.version = version;
+  }
+  return { after: `${JSON.stringify(list)}\n`, diff };
+}
+
+/** Syncs the native files and the licence list under `root`; returns the files that were stale. */
 export function syncNativePluginPaths(root, { check = false } = {}) {
   const versions = rootImporterVersions(
     readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'),
   );
-  // Resolve both files before writing either, so a missing package leaves neither half-done.
+  // Resolve every file before writing any, so a missing package leaves none half-done.
   const stale = NATIVE_FILES.flatMap((file) => {
     const before = readFileSync(join(root, file), 'utf8');
     const after = syncPaths(before, versions, file);
@@ -101,6 +123,11 @@ export function syncNativePluginPaths(root, { check = false } = {}) {
       );
     return [{ file, after, diff }];
   });
+  const licences = syncLicenceVersions(
+    readFileSync(join(root, LICENCE_LIST), 'utf8'),
+    versions,
+  );
+  if (licences.diff.length > 0) stale.push({ file: LICENCE_LIST, ...licences });
   if (!check) {
     for (const { file, after } of stale) writeFileSync(join(root, file), after);
   }
@@ -120,7 +147,7 @@ if (import.meta.main) {
     }
     if (check && stale.length > 0) {
       console.error(
-        'Native plugin paths disagree with pnpm-lock.yaml. Run `node scripts/sync-native-plugin-paths.mjs`.',
+        'Native plugin paths or versions disagree with pnpm-lock.yaml. Run `node scripts/sync-native-plugin-paths.mjs`.',
       );
       process.exitCode = 1;
     }
