@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures.mts';
-import { type ElectronApplication, type Frame } from 'playwright';
+import { type ElectronApplication, type Frame } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import type { AddressInfo } from 'node:net';

@@ -1,4 +1,4 @@
-import type { ElectronApplication, Page } from 'playwright';
+import type { ElectronApplication, Page } from '@playwright/test';
 
 /**
  * Replace host notification presentation with a counter. The fake owns support too:
