@@ -7,8 +7,6 @@ export * from './lib/button/trn-button';
 export * from './lib/button/trn-button-row-context';
 export type * from './lib/button/trn-button-recipe';
 export * from './lib/checkbox/trn-checkbox.component';
-export * from './lib/emoji-picker/trn-emoji-picker/trn-emoji-picker.component';
-export * from './lib/emoji-picker/trn-emoji.model';
 export * from './lib/field/field/trn-field.component';
 export * from './lib/field/field-label/trn-field-label.component';
 export * from './lib/field/trn-field-imports';

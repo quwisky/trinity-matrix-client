@@ -252,7 +252,7 @@ describe('design-system contract', () => {
       .join('\n');
 
     expect(entrypoints).not.toMatch(
-      /(?:@trinity\/helm|@spartan-ng|@angular\/cdk|@ng-icons|@ctrl\/ngx-emoji-mart|class-variance-authority|clsx)/u,
+      /(?:@trinity\/helm|@spartan-ng|@angular\/cdk|@ng-icons|emojibase|class-variance-authority|clsx)/u,
     );
   });
 

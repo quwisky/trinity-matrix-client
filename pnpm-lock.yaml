@@ -187,7 +187,6 @@ overrides:
 patchedDependencies:
   '@capacitor/browser@9.0.3': 8dd977f93d341b6925add9747a583f405bb7f4c2cb82788060d31f59b4aff42b
   '@capacitor/privacy-screen@3.0.1': 37fb23482dbfe84577f24f133fbb7fe995ba9d8d9a402e83a886bdbb8323afc6
-  '@ctrl/ngx-emoji-mart@9.3.0': 4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e
   '@element-hq/element-call-embedded@0.30.2': 67cfb257254928f9c94a6d7c0945e1e5c176a2d7127edd3c2446cc35c0008536
   '@matrix-org/matrix-sdk-crypto-wasm@19.3.1': dffbda7a8d20a67856e15aec0fede682c3ad4da7d788e86eaf67289fd2ef442a
   '@spartan-ng/brain@1.11.3': cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606
@@ -297,9 +296,6 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.8
         version: 6.44.5
-      '@ctrl/ngx-emoji-mart':
-        specifier: 9.3.0
-        version: 9.3.0(patch_hash=4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e)(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))
       '@element-hq/element-call-embedded':
         specifier: 0.30.2
         version: 0.30.2(patch_hash=67cfb257254928f9c94a6d7c0945e1e5c176a2d7127edd3c2446cc35c0008536)
@@ -2063,11 +2059,6 @@ packages:
     engines: {node: '>=20.19.0'}
     peerDependencies:
       postcss-selector-parser: ^7.1.1
-
-  '@ctrl/ngx-emoji-mart@9.3.0':
-    resolution: {integrity: sha512-9uFzAvlFT21OLsTfhL3ZEO5mp51qvL1F4ErIZVBIsvAlji46u6p2KGgVA60oIheFBX4JoZI7HBDGOkGnm9dTUQ==}
-    peerDependencies:
-      '@angular/core': '>=15.0.0-0'
 
   '@ctrl/tinycolor@4.3.2':
     resolution: {integrity: sha512-2UDbkHfMvSXVPLkj7VEwS9NMtu/miOOwkHGn7loA8zxUROlwpJF1UYqXfaIHIaHD4o5a80ouir6QyXbimLk9fg==}
@@ -12070,11 +12061,6 @@ snapshots:
   '@csstools/selector-specificity@6.0.1(postcss-selector-parser@7.2.1)':
     dependencies:
       postcss-selector-parser: 7.2.1
-
-  '@ctrl/ngx-emoji-mart@9.3.0(patch_hash=4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e)(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))':
-    dependencies:
-      '@angular/core': 22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)
-      tslib: 2.9.1
 
   '@ctrl/tinycolor@4.3.2': {}
 

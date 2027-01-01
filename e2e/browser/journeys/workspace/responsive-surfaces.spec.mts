@@ -200,7 +200,7 @@ test.describe('Responsive auth, crypto, and overlay surfaces', () => {
       name: 'Emoji, GIFs and stickers',
     });
     await emojiTrigger.click();
-    const picker = page.locator('trn-emoji-picker');
+    const picker = page.getByTestId('emoji-picker');
     await expect(picker).toBeVisible({ timeout: 20_000 });
     await expectInsideViewport(page, picker, 'desktop emoji picker');
     await expectNoHorizontalDocumentScroll(page);

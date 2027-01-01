@@ -660,8 +660,6 @@
       "requiredUnnamed": "Ezt az értéket kötelező megadni."
     },
     "emoji": {
-      "search": "Keresés",
-      "list": "Emodzsik listája",
       "notFound": "Nincs találat",
       "clear": "Törlés",
       "categories": {
@@ -674,8 +672,7 @@
         "places": "Utazás és helyek",
         "objects": "Tárgyak",
         "symbols": "Szimbólumok",
-        "flags": "Zászlók",
-        "custom": "Egyéni"
+        "flags": "Zászlók"
       }
     },
     "picker": {

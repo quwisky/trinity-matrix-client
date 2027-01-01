@@ -660,8 +660,6 @@
       "requiredUnnamed": "This value is required."
     },
     "emoji": {
-      "search": "Search",
-      "list": "List of emoji",
       "notFound": "No Emoji Found",
       "clear": "Clear",
       "categories": {
@@ -674,8 +672,7 @@
         "places": "Travel & Places",
         "objects": "Objects",
         "symbols": "Symbols",
-        "flags": "Flags",
-        "custom": "Custom"
+        "flags": "Flags"
       }
     },
     "picker": {

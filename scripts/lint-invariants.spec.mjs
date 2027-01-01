@@ -208,7 +208,7 @@ const ALL_UI_VENDORS = [
   '@spartan-ng/brain',
   '@angular/cdk',
   '@ng-icons',
-  '@ctrl/ngx-emoji-mart',
+  'emojibase-data',
 ];
 
 const UI_BOUNDARY = [
@@ -299,7 +299,7 @@ describe('UI vendor boundary', () => {
     // are keyed on `sourceTag`, and there is deliberately no `sourceTag: '*'` catch-all —
     // so a project whose tags match NO entry gets no layering rule and, worse, none of the
     // `bannedExternalImports` below. A new lib generated without tags, or one carrying
-    // `type:featrue`, may import @ctrl/ngx-emoji-mart or reach across any boundary it
+    // `type:featrue`, may import @angular/cdk or reach across any boundary it
     // likes, and `pnpm lint` reports success. Every ban in this file is only as complete
     // as the tagging is.
     //
@@ -464,6 +464,36 @@ describe('UI vendor boundary', () => {
     );
     expect(globs.length).toBeGreaterThan(0);
     expect(globs.filter((glob) => !glob.endsWith('*'))).toEqual([]);
+  });
+
+  it("keeps the emoji data inside the picker's emoji folder", async () => {
+    const bans = async (path) => {
+      const { rules } = await resolve(path);
+      const staticGroups =
+        rules['@typescript-eslint/no-restricted-imports'][1].patterns;
+      const lazySelectors = rules['no-restricted-syntax'].slice(1);
+      return {
+        static: staticGroups.flatMap(({ group }) => group),
+        lazy: lazySelectors.map(({ selector }) => selector).join(' '),
+      };
+    };
+
+    // The tier's own ban; consumers are covered by the table above.
+    for (const outside of [
+      'libs/components/controls/src/lib/picker/tabs/emoji-tab.component.ts',
+      'libs/components/overlay/src/index.ts',
+    ]) {
+      const { static: groups, lazy } = await bans(outside);
+      expect(groups, outside).toContain('emojibase*');
+      expect(lazy, outside).toContain('/^emojibase/');
+    }
+
+    // The exempt folder replaces both rules' options, so the SDK ban could vanish there.
+    const inside = await bans(
+      'libs/components/controls/src/lib/picker/emoji/emoji-data.ts',
+    );
+    expect(inside.static).toEqual(['matrix-js-sdk', 'matrix-js-sdk/*']);
+    expect(inside.lazy).toBe('ImportExpression[source.value=/^matrix-js-sdk/]');
   });
 
   it('leaves the vendored kit itself free to import its own vendor', async () => {

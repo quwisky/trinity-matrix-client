@@ -144,7 +144,7 @@ test.describe('Your emoji', () => {
     await closeSettings(page);
     await openNamedRoom(page, roomName);
     await page.getByTestId('composer-expressions').click();
-    const yourEmoji = page.getByTestId('your-emoji');
+    const yourEmoji = page.getByRole('group', { name: 'Your emoji' });
     await expect(yourEmoji.getByTestId('add-images-tile')).toBeVisible();
     await yourEmoji.getByRole('button', { name: ':fox:' }).click();
     await expect(page.getByTestId('composer-input')).toHaveValue(/:fox:/);

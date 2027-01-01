@@ -65,7 +65,6 @@ overrides:
 patchedDependencies:
   '@capacitor/browser@9.0.3': patches/@capacitor__browser@9.0.3.patch
   '@capacitor/privacy-screen@3.0.1': patches/@capacitor__privacy-screen@3.0.1.patch
-  '@ctrl/ngx-emoji-mart@9.3.0': patches/@ctrl__ngx-emoji-mart@9.3.0.patch
   '@element-hq/element-call-embedded@0.30.2': patches/@element-hq__element-call-embedded@0.30.2.patch
   '@matrix-org/matrix-sdk-crypto-wasm@19.3.1': patches/@matrix-org__matrix-sdk-crypto-wasm@19.3.1.patch
   '@spartan-ng/brain@1.11.3': patches/@spartan-ng__brain@1.11.3.patch

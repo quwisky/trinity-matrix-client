@@ -455,16 +455,18 @@ test.describe('@production-renderer application surface', () => {
       name: 'Emoji, GIFs and stickers',
     });
     await emojiTrigger.click();
-    const emoji = page.locator('trn-emoji-picker');
+    const emoji = page.getByTestId('emoji-picker');
     await expect(emoji).toBeVisible({ timeout: 20_000 });
     await stabilize(page);
     await expectInsideViewport(page, emoji, 'emoji picker');
-    await expect(
-      emoji.locator('.emoji-mart-search input'),
-    ).toHaveAccessibleName(/search/i);
+    await expect(emoji.getByRole('searchbox')).toHaveAccessibleName(/search/i);
+    const isSheet = await page.locator('trn-sheet-frame').isVisible();
     await page.keyboard.press('Escape');
     await expect(emoji).toBeHidden();
-    await expect(emojiTrigger).toBeFocused();
+    // A sheet hands focus back to its button; the panel gives it to the message.
+    await expect(
+      isSheet ? emojiTrigger : page.getByTestId('composer-input'),
+    ).toBeFocused();
 
     await page.goto('/settings/appearance', { waitUntil: 'domcontentloaded' });
     const settings = page.getByTestId('settings-workspace');

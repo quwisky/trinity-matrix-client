@@ -21,6 +21,9 @@ import {
 const CATALOG_STORY =
   '/iframe.html?id=components-control-recipe-matrix--complete-catalog&viewMode=story';
 
+const pickerStory = (storyId: string) =>
+  `/iframe.html?id=components-picker--${storyId}&viewMode=story&globals=${storybookThemeGlobals(DEFAULT_STORYBOOK_THEME_PREVIEW)}`;
+
 /** A button draws its ring as a shadow; a text field draws the composer's inset outline. */
 async function expectFocusRing(control: Locator): Promise<void> {
   await control.focus();
@@ -51,6 +54,12 @@ for (const preview of STORYBOOK_THEME_PREVIEWS) {
     await expect(page.getByRole('alert')).toHaveText(
       /No camera was found on this device/u,
     );
+    await expect(
+      catalog
+        .getByTestId('picker-grid')
+        .getByRole('button', { name: 'grinning face', exact: true })
+        .last(),
+    ).toBeVisible();
 
     // Axe cannot resolve tokenized contrast on the aria-hidden checkbox glyphs, and its
     // caption rule cannot infer that the muted QR camera preview contains no audio. Both
@@ -265,10 +274,6 @@ for (const preview of STORYBOOK_THEME_PREVIEWS) {
     );
     await expect(page.getByTestId('catalog-textarea-disabled')).toBeDisabled();
 
-    await expect(page.getByTestId('catalog-emoji-md')).toHaveAttribute(
-      'data-size',
-      'md',
-    );
     const cameraPreview = page
       .getByTestId('catalog-qr-scanner')
       .locator('video');
@@ -346,41 +351,40 @@ test('Controls catalog retains compact density', async ({ page }) => {
   expect(medium!.height).toBeLessThan(large!.height);
 });
 
-for (const [size, storyId] of [
-  ['sm', 'emoji-picker-small'],
-  ['md', 'emoji-picker-medium'],
-  ['lg', 'emoji-picker-large'],
+// Every Theme and Mode already scans the picker inside the complete catalog above, so its
+// other states run once, in the default preview.
+for (const [state, storyId, role, name] of [
+  ['recent and custom emoji', 'panel', 'heading', 'Your emoji'],
+  ['a phone sheet', 'sheet', 'heading', 'Your emoji'],
+  ['search results', 'search', 'button', 'party popper'],
+  ['the skin tone menu', 'skin-tones', 'menu', 'Skin tone: thumbs up'],
 ] as const) {
-  // Size changes only the glyph measurement, never a colour role. Every Theme and Mode
-  // already scans the picker inside the complete catalog above, so each size canvas runs
-  // once, in the default preview.
-  const preview = DEFAULT_STORYBOOK_THEME_PREVIEW;
-  test(`${size} emoji picker keeps its ordinal recipe`, async ({ page }) => {
-    await page.goto(
-      `/iframe.html?id=components-control-recipe-matrix--${storyId}&viewMode=story&globals=${storybookThemeGlobals(preview)}`,
-    );
-    await expect(page.getByTestId('catalog-emoji-size')).toHaveAttribute(
-      'data-size',
-      size,
-    );
-    await expectStorybookThemeRoot(page, preview);
+  test(`picker with ${state} is accessible`, async ({ page }) => {
+    await page.goto(pickerStory(storyId));
+    await expect(page.getByRole(role, { name, exact: true })).toBeVisible();
+    await expectStorybookThemeRoot(page, DEFAULT_STORYBOOK_THEME_PREVIEW);
     const scan = await runAxe(page);
     expect(formatAxeResults(scan.violations)).toEqual([]);
-    expect(formatAxeResults(scan.incomplete)).toEqual([]);
+    // The menu covers the picker with a clear layer, and Axe cannot tell a colour under one.
+    const undecided = scan.incomplete.filter(
+      ({ id }) => role !== 'menu' || id !== 'color-contrast',
+    );
+    expect(formatAxeResults(undecided)).toEqual([]);
   });
 }
 
-test("emoji picker shows the account's recent emoji first, in order", async ({
+test("picker shows the account's recent emoji first, in order", async ({
   page,
 }) => {
-  await page.goto(
-    `/iframe.html?id=components-control-recipe-matrix--emoji-picker-recent&viewMode=story&globals=${storybookThemeGlobals(DEFAULT_STORYBOOK_THEME_PREVIEW)}`,
-  );
-  const row = page.locator(
-    'section.emoji-mart-category[aria-label="Frequently Used"] .emoji-mart-emoji',
-  );
-  await expect(row.first()).toBeVisible();
-  expect(
-    (await row.allTextContents()).map((emoji) => emoji.trim()).slice(0, 3),
-  ).toEqual(['🎉', '🚀', '👍']);
+  await page.goto(pickerStory('panel'));
+  const sections = page.getByTestId('picker-grid').getByRole('group');
+  await expect(sections.first()).toHaveAccessibleName('Frequently Used');
+  const recent = sections.first().getByRole('button');
+  for (const [index, name] of [
+    'party popper',
+    'rocket',
+    'thumbs up',
+  ].entries()) {
+    await expect(recent.nth(index)).toHaveAccessibleName(name);
+  }
 });
