@@ -90,31 +90,64 @@ existed only notify you, so install the next version by hand once.
 
 ## Coming from Trinity {#coming-from-trinity}
 
-Trinity is now called Trinity Chat, and Trinity Next is Trinity Chat Next. Update as described
-in [Desktop updates](#updates).
+Trinity is now called Trinity Chat, and Trinity Next is now Trinity Chat Next. They are the same
+apps with new names: on the same device you keep your accounts, messages and settings, and you
+stay signed in.
 
-- **Your data moves by itself** the first time you start the new app, so you stay signed in.
-  If an AppImage updated itself, the data moves the next time you quit and start the app.
-- **If the old version is still running,** its window opens instead of the new app. Quit it,
-  then start Trinity Chat.
-- **Don't go back to an older version.** It looks empty, because your data is now in the new
-  app. Your data is safe: start Trinity Chat again.
-- **On a Mac,** if your Applications folder has both Trinity and Trinity Chat, delete Trinity.
-  If it has only one of them, keep it. The same goes for Trinity Next and Trinity Chat Next.
-- **A web app on an iPhone or iPad home screen** keeps its old name. It works as before, so you
-  can leave it. Removing it can delete what it stored on the device, so have your recovery key
-  ready before you remove it and add it again.
+1. Make sure you have your recovery key. You shouldn't need it, but it protects your encrypted
+   messages if something goes wrong.
+2. Get the new app the way you got the old one:
+   - **Homebrew:** quit the old app and run the [command below](#coming-from-homebrew).
+     `brew upgrade` alone may not find the new app.
+   - **Mac app from the `.dmg`, and the Linux AppImage:** choose **Help → Check for Updates…**.
+     From 0.9.0 on, the app updates itself and asks you to restart. If it offers the download
+     page instead, quit it and install the new app from there.
+   - **Windows and the Linux `.deb`:** quit the old app, then download the new one and install it
+     over the old version.
+   - **Web app on your own server:** the image is now called `ghcr.io/quwisky/trinity-chat-web`.
+     The old one keeps getting updates. The zip is now called `Trinity-Chat-Web-<version>.zip`.
+3. Start the new app. Your data moves by itself. If an AppImage updated itself, the data moves
+   the next time you quit and start the app.
+4. On a Mac, look in the Applications folder. If it has both Trinity and Trinity Chat, delete
+   Trinity. If it has both Trinity Next and Trinity Chat Next, delete Trinity Next. With an
+   AppImage you downloaded by hand, delete the old file.
 
-With Homebrew, `brew update && brew upgrade` installs the new app, and the old cask name
-`trinity` keeps getting updates. If you want to switch to the new cask name, run:
+Closing the window isn't enough to quit, because the app keeps running in the background. Choose
+**Quit** in the menu of its tray icon, or press Cmd+Q on a Mac.
+
+### With Homebrew {#coming-from-homebrew}
+
+For Trinity:
 
 ```bash
-brew uninstall --cask trinity
-brew install --cask quwisky/trinity/trinity-chat
+brew update
+brew reinstall --cask quwisky/trinity/trinity-chat
 ```
 
-For the prerelease app, use `trinity@next` and `trinity-chat@next`. Don't add `--zap`: it
-deletes your data.
+For Trinity Next:
+
+```bash
+brew update
+brew reinstall --cask quwisky/trinity/trinity-chat@next
+```
+
+This removes the old app, installs the new one and keeps your data. Homebrew now has another
+program called `trinity`, so our old names had to go. After this, `brew upgrade` works as before.
+Don't add `--zap` to a Homebrew command: it deletes your data.
+
+### If something looks wrong {#coming-from-help}
+
+- **The old app opens instead of the new one.** It was still running. Quit it as described above,
+  then start the new app.
+- **The new app is empty or asks you to sign in.** Check that you have the matching one: Trinity
+  became Trinity Chat, and Trinity Next became Trinity Chat Next. Then quit both the old and the
+  new app, and start the new one again. If it is still empty, your old data is still on your
+  computer. Don't delete anything, and [get help](#get-help).
+- **You opened an older version again.** It looks empty, because your data is now in the new app.
+  Your data is safe: quit the old app and start the new one.
+- **The web app on an iPhone or iPad home screen has the old name.** It works as before, so you
+  can leave it. Removing it can delete what it stored on the device, so have your recovery key
+  ready before you remove it and add it again.
 
 ## Spell checking on the desktop {#spell-checking}
 
