@@ -28,10 +28,6 @@ import {
   TrnSettingsGroupComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
-import {
-  QrSignInService,
-  type QrDeviceLinker,
-} from '@trinity/data-access/auth';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   TrustDevicesService,
@@ -57,8 +53,7 @@ import {
   type DeviceSheetAction,
 } from './device-sheet/device-sheet.component';
 import { DeviceSignOut } from './device-sign-out';
-import { LinkDeviceComponent } from './link-device/link-device.component';
-import { LinkDeviceKeysComponent } from './link-device-keys/link-device-keys.component';
+import { LinkDeviceSheetComponent } from './link-device-sheet/link-device-sheet.component';
 
 /**
  * Settings › Devices: the account's devices, grouped by what needs attention. A row opens the
@@ -70,8 +65,6 @@ import { LinkDeviceKeysComponent } from './link-device-keys/link-device-keys.com
   templateUrl: './devices-section.component.html',
   providers: [provideTranslocoScope('settings'), DeviceSignOut],
   imports: [
-    LinkDeviceComponent,
-    LinkDeviceKeysComponent,
     NgTemplateOutlet,
     TranslocoDirective,
     TrnActionAvailability,
@@ -91,7 +84,6 @@ export class DevicesSectionComponent {
   private readonly applicationSurfaces = inject(
     WorkspaceApplicationSurfaceService,
   );
-  private readonly qrSignIn = inject(QrSignInService);
   private readonly trust = inject(TrustService);
   private readonly format = inject(DateTimeFormatService);
   private readonly now = Date.now();
@@ -127,18 +119,6 @@ export class DevicesSectionComponent {
   readonly linkNeedsKeys = computed(
     () => !this.canLinkDevice() && this.trust.thisDeviceVerified() === true,
   );
-  /**
-   * The account may have secret storage, so a recovery key can fetch the keys. Only the
-   * statuses that mean "no secret storage" say no; an unknown status still asks for the key.
-   */
-  readonly hasRecovery = computed(() => {
-    const status = this.trust.status();
-    return status !== 'needs-setup' && status !== 'needs-verification';
-  });
-  /** The account the recovery-key step was opened for, while it is open. */
-  readonly keysStep = signal<string | null>(null);
-  /** The open link flow's account, captured when "Link a new device" was clicked. */
-  readonly linker = signal<QrDeviceLinker | null>(null);
   readonly loading = signal(false);
   readonly busy = signal(false); // a rename/remove in flight
   readonly error = signal<string | null>(null);
@@ -153,24 +133,6 @@ export class DevicesSectionComponent {
     this.devicesSvc.connect();
     this.destroyRef.onDestroy(() => this.devicesSvc.disconnect());
     this.destroyRef.onDestroy(() => this.left$.next());
-    // Closing the panel cancels its flow: a link never outlives its account or this
-    // device's ability to share the keys.
-    effect(() => {
-      const linker = this.linker();
-      if (
-        linker &&
-        (linker.accountId !== this.activeAccountId() || !this.canLinkDevice())
-      ) {
-        untracked(() => this.closeLink());
-      }
-    });
-    // A recovery key belongs to the account the step was opened for.
-    effect(() => {
-      const account = this.keysStep();
-      if (account !== null && account !== this.activeAccountId()) {
-        untracked(() => this.closeKeysStep());
-      }
-    });
     // Runs before the list re-renders, which drops the row of a device that leaves its group.
     effect(() => {
       this.devices();
@@ -183,58 +145,23 @@ export class DevicesSectionComponent {
     });
   }
 
-  openLink(): void {
-    if (this.loading() || this.linker() || this.keysStep() !== null) {
-      return;
-    }
+  protected openLink(): void {
     this.error.set(null);
-    if (!this.canLinkDevice()) {
-      this.keysStep.set(this.activeAccountId());
-      return;
-    }
-    this.linker.set(this.qrSignIn.linkerForActiveAccount());
-  }
-
-  /** The recovery key fetched the keys; open the scanner once this device can share them. */
-  keysUnlocked(): void {
-    const account = this.keysStep();
-    this.keysStep.set(null);
-    this.focusLinkButton();
-    this.track(
-      this.devicesSvc.refreshCanShareSecrets(),
-      this.loading,
-    ).subscribe((canShare) => {
-      if (account !== this.activeAccountId()) {
-        return;
-      }
-      if (canShare && this.canLinkDevice()) {
-        this.linker.set(this.qrSignIn.linkerForActiveAccount());
-        return;
-      }
-      this.error.set(this.translate()('settings.devices.missingKeys'));
-      this.closeLink();
-    });
-  }
-
-  closeKeysStep(): void {
-    this.keysStep.set(null);
-    this.closeLink();
-  }
-
-  /** Close the link flow; focus returns to its button, or to the section heading without one. */
-  closeLink(): void {
-    this.linker.set(null);
-    this.focusLinkButton();
-  }
-
-  private focusLinkButton(): void {
-    afterNextRender(
-      () => {
-        const target = this.linkButton()?.nativeElement ?? this.pageHeading();
-        target?.focus();
+    const ref = this.surfaces.open<string | null, LinkDeviceSheetComponent>(
+      LinkDeviceSheetComponent,
+      {
+        // Each step focuses its own heading; don't start on the camera's Cancel button.
+        autoFocus: 'dialog',
+        dismissGuard: (sheet) => sheet?.canDismiss() ?? true,
       },
-      { injector: this.injector },
     );
+    this.left$.pipe(takeUntil(ref.closed)).subscribe(() => ref.close(null));
+    ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((error) => {
+      if (error) {
+        this.error.set(error);
+      }
+      this.restoreFocus(() => this.linkButton()?.nativeElement);
+    });
   }
 
   /** The device's own line: when it was last used, or its ID when the server doesn't say. */
@@ -380,22 +307,25 @@ export class DevicesSectionComponent {
 
   /** Give lost focus back to the device's row, or to the page's heading once it has none. */
   private focusRow(deviceId: string): void {
+    this.restoreFocus(() => {
+      const rows =
+        this.host.nativeElement.querySelectorAll<HTMLElement>(
+          '[data-device-id]',
+        );
+      return [...rows].find((row) => row.dataset['deviceId'] === deviceId);
+    });
+  }
+
+  /** Give lost focus to what `find` returns after the next render, or to the page's heading. */
+  private restoreFocus(find: () => HTMLElement | undefined): void {
     if (this.destroyed) {
       return;
     }
     afterNextRender(
       () => {
-        if (this.document.activeElement !== this.document.body) {
-          return;
+        if (this.document.activeElement === this.document.body) {
+          (find() ?? this.pageHeading())?.focus();
         }
-        const rows =
-          this.host.nativeElement.querySelectorAll<HTMLElement>(
-            '[data-device-id]',
-          );
-        const row = [...rows].find(
-          (candidate) => candidate.dataset['deviceId'] === deviceId,
-        );
-        (row ?? this.pageHeading())?.focus();
       },
       { injector: this.injector },
     );

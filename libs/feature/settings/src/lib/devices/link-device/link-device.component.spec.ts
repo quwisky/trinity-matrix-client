@@ -255,23 +255,6 @@ describe('LinkDeviceComponent', () => {
     expect(closed).toHaveBeenCalledOnce();
   });
 
-  it('cancels the link and closes on Escape, keeping the Escape to itself', async () => {
-    const { scan, current, closed, fixture } = await renderLink();
-    await scan();
-    const outer = vi.fn();
-    document.addEventListener('keydown', outer);
-
-    const unhandled = fireEvent.keyDown(fixture.nativeElement as HTMLElement, {
-      key: 'Escape',
-    });
-    document.removeEventListener('keydown', outer);
-
-    expect(current().closed).toBe(true);
-    expect(closed).toHaveBeenCalledOnce();
-    expect(unhandled).toBe(false); // default prevented
-    expect(outer).not.toHaveBeenCalled(); // the Settings dialog never sees it
-  });
-
   it('cancels the link when it is destroyed', async () => {
     const { scan, current, fixture } = await renderLink();
     await scan();

@@ -79,7 +79,11 @@
   }
 </ng-template>
 @if (framed()) {
-  <trn-sheet-frame [size]="size()" testId="dialog-surface">
+  <trn-sheet-frame
+    [size]="size()"
+    [swipeable]="swipeable()"
+    testId="dialog-surface"
+  >
     <ng-container
       ngProjectAs="[trnSheetFrameHeader]"
       [ngTemplateOutlet]="header"

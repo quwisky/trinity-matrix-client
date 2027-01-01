@@ -1,6 +1,5 @@
-import { Component, signal } from '@angular/core';
-import type { ComponentFixture } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
+import { Component, getDebugNode, signal, type Provider } from '@angular/core';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import {
   WorkspaceApplicationSurfaceService,
   type WorkspaceApplicationSurfaceRequest,
@@ -43,7 +42,8 @@ import {
   type DeviceSheetAction,
 } from './device-sheet/device-sheet.component';
 import { DevicesSectionComponent } from './devices-section.component';
-import { LinkDeviceComponent } from './link-device/link-device.component';
+import type { LinkDeviceComponent } from './link-device/link-device.component';
+import { LinkDeviceSheetComponent } from './link-device-sheet/link-device-sheet.component';
 
 const NOW = Date.UTC(2027, 0, 1, 12);
 const HOUR = 3_600_000;
@@ -94,32 +94,31 @@ describe('DevicesSectionComponent', () => {
   let canShareSecrets: ReturnType<typeof signal<boolean>>;
   let thisDeviceVerified: ReturnType<typeof signal<boolean | null>>;
   let trustStatus: ReturnType<typeof signal<string>>;
-  let recoverWithKey: Mock;
-  let refreshCanShareSecrets: Mock;
   let alertConfirm: Mock;
   let alertChoose: Mock;
   let alertPrompt: Mock;
   let open: Mock;
   let openSheet: Mock;
-  let sheet: { closed: Subject<DeviceSheetAction | null>; close: Mock };
+  let sheet: { closed: Subject<string | null>; close: Mock };
   let activeUserId: ReturnType<typeof signal<string | null>>;
   let flowClosed: boolean;
-  let linker: QrDeviceLinker & { link: Mock };
-  let linkerForActiveAccount: Mock;
+  let linkStates: Subject<ExistingDeviceState>;
+  let linker: QrDeviceLinker;
 
   beforeEach(() => {
     activeUserId = signal<string | null>('@me:hs');
     flowClosed = false;
+    linkStates = new Subject();
     linker = {
       accountId: '@me:hs',
       link: vi.fn(() => ({
-        state$: new Observable<ExistingDeviceState>(() => () => {
-          flowClosed = true;
+        state$: new Observable<ExistingDeviceState>((subscriber) => {
+          linkStates.subscribe(subscriber);
+          return () => (flowClosed = true);
         }),
         confirmCheckCode: vi.fn(),
       })),
     };
-    linkerForActiveAccount = vi.fn(() => linker);
     rename.mockClear();
     del.mockClear();
     openBrowser.mockClear();
@@ -129,16 +128,11 @@ describe('DevicesSectionComponent', () => {
     canShareSecrets = signal(true);
     thisDeviceVerified = signal<boolean | null>(true);
     trustStatus = signal('ready');
-    recoverWithKey = vi.fn(() => of(undefined));
-    refreshCanShareSecrets = vi.fn(() => {
-      canShareSecrets.set(true);
-      return of(true);
-    });
     openSheet = vi.fn(() => {
-      const closed = new Subject<DeviceSheetAction | null>();
+      const closed = new Subject<string | null>();
       sheet = {
         closed,
-        close: vi.fn((result: DeviceSheetAction | null) => {
+        close: vi.fn((result: string | null) => {
           closed.next(result);
           closed.complete();
         }),
@@ -161,14 +155,20 @@ describe('DevicesSectionComponent', () => {
     return render(DevicesSectionComponent, { providers: providers() });
   }
 
-  function providers() {
+  /** Pass `[]` to open real sheets instead of recording them. */
+  function providers(
+    surfaces: Provider[] = [
+      MockProvider(TrnSurfaceService, {
+        open: openSheet as TrnSurfaceService['open'],
+      }),
+    ],
+  ) {
     return [
       provideI18nTesting(['common', 'settings']),
       MockProvider(TrustDevicesService, {
         devices,
         canShareSecrets,
         list: () => of(devices()),
-        refreshCanShareSecrets,
         rename,
         delete: del,
         providerPage,
@@ -178,18 +178,15 @@ describe('DevicesSectionComponent', () => {
       MockProvider(TrustService, {
         thisDeviceVerified: thisDeviceVerified.asReadonly(),
         status: trustStatus.asReadonly() as TrustService['status'],
-        recoverWithKey,
       }),
       MockProvider(TrnAlertService, {
         confirm$: alertConfirm,
         choose$: alertChoose,
         prompt$: alertPrompt,
       }),
-      MockProvider(TrnSurfaceService, {
-        open: openSheet as TrnSurfaceService['open'],
-      }),
+      ...surfaces,
       MockProvider(WorkspaceApplicationSurfaceService, { open }),
-      MockProvider(QrSignInService, { linkerForActiveAccount }),
+      MockProvider(QrSignInService, { linkerForActiveAccount: () => linker }),
       MockProvider(MatrixClientService, {
         activeUserId: activeUserId.asReadonly(),
       }),
@@ -754,239 +751,168 @@ describe('DevicesSectionComponent', () => {
     ).toBeTruthy();
   });
 
-  describe('when this device lacks a key a new device needs (emoji-verified)', () => {
-    beforeEach(() => canShareSecrets.set(false));
+  describe('linking a new device', () => {
+    const link = () =>
+      screen.getByRole('button', { name: 'Link a new device' });
 
-    it('asks for the recovery key once, then opens the scanner', async () => {
-      const { fixture } = await renderSection();
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Link a new device' }),
+    it('opens the sheet from Link a new device', async () => {
+      await renderSection();
+
+      fireEvent.click(link());
+
+      expect(openSheet).toHaveBeenCalledExactlyOnceWith(
+        LinkDeviceSheetComponent,
+        { autoFocus: 'dialog', dismissGuard: expect.any(Function) },
       );
-      fixture.detectChanges();
-      expect(
-        fixture.debugElement.query(By.directive(LinkDeviceComponent)),
-      ).toBeNull();
-
-      const input = screen.getByLabelText('Recovery key');
-      fireEvent.input(input, { target: { value: ' EsTx 1234 ' } });
-      fixture.detectChanges();
-      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      fixture.detectChanges();
-
-      expect(recoverWithKey).toHaveBeenCalledWith('EsTx 1234');
-      expect(refreshCanShareSecrets).toHaveBeenCalledOnce();
-      await waitFor(() =>
-        expect(
-          fixture.debugElement.query(By.directive(LinkDeviceComponent)),
-        ).not.toBeNull(),
-      );
-      expect(linkerForActiveAccount).toHaveBeenCalledOnce();
+      const { dismissGuard } = openSheet.mock.calls[0][1];
+      expect(dismissGuard({ canDismiss: () => false })).toBe(false);
+      expect(dismissGuard({ canDismiss: () => true })).toBe(true);
+      expect(dismissGuard(null)).toBe(true);
     });
 
-    it('links although the recovery key does not open the key backup', async () => {
-      recoverWithKey.mockReturnValue(
-        throwError(
-          () =>
-            new TrustOperationError(
-              'recover',
-              'stale-state',
-              'verify-another-device',
-              'Older messages stay locked here.',
-              'trust.backupKeyUnusable',
-              true,
-            ),
-        ),
-      );
+    it('shows the sheet’s error until the next try', async () => {
       const { fixture } = await renderSection();
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Link a new device' }),
-      );
-      fixture.detectChanges();
-      fireEvent.input(screen.getByLabelText('Recovery key'), {
-        target: { value: 'EsTx 1234' },
-      });
-      fixture.detectChanges();
-      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      fixture.detectChanges();
+      fireEvent.click(link());
 
-      expect(refreshCanShareSecrets).toHaveBeenCalledOnce();
+      sheet.close('A key is missing.');
+      fixture.detectChanges();
+      expect(screen.getByRole('alert')).toHaveTextContent('A key is missing.');
+
+      fireEvent.click(link());
+      fixture.detectChanges();
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
-    it('says so when the recovery key still leaves a key missing', async () => {
-      refreshCanShareSecrets.mockReturnValue(of(false));
+    it('closes the sheet when the page goes away', async () => {
       const { fixture } = await renderSection();
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Link a new device' }),
-      );
-      fixture.detectChanges();
-      fireEvent.input(screen.getByLabelText('Recovery key'), {
-        target: { value: 'EsTx 1234' },
-      });
-      fixture.detectChanges();
-      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      fixture.detectChanges();
+      fireEvent.click(link());
 
-      expect(
-        await screen.findByText(/still doesn’t have all the keys/),
-      ).toBeTruthy();
-      expect(linkerForActiveAccount).not.toHaveBeenCalled();
+      fixture.destroy();
+
+      expect(sheet.close).toHaveBeenCalledExactlyOnceWith(null);
     });
 
-    it('points to another device, not to verifying this one, when recovery holds no keys', async () => {
-      recoverWithKey.mockReturnValue(
-        throwError(
+    describe('in a real dialog', () => {
+      async function openLink() {
+        const view = await render(InSettingsLayoutComponent, {
+          providers: providers([]),
+        });
+        fireEvent.click(link());
+        await view.fixture.whenStable();
+        return view;
+      }
+
+      async function startLink(fixture: ComponentFixture<unknown>) {
+        const step = getDebugNode(document.querySelector('trn-link-device'))
+          ?.componentInstance as LinkDeviceComponent;
+        step.scan(new Uint8ClampedArray([1]));
+        linkStates.next({ kind: 'confirm-check-code', code: '42' });
+        await fixture.whenStable();
+      }
+
+      const dialog = () => screen.queryByRole('dialog');
+      const pressEscape = () =>
+        fireEvent.keyDown(document.activeElement ?? document.body, {
+          key: 'Escape',
+          keyCode: 27,
+        });
+      const dismissals: [string, () => void][] = [
+        ['Escape', pressEscape],
+        [
+          'a press beside it',
           () =>
-            new TrustOperationError(
-              'recover',
-              'recovery-not-configured',
-              'verify-another-device',
-              'Verify this device with another device instead, or reset your identity if you can’t.',
-            ),
-        ),
-      );
-      const { fixture } = await renderSection();
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Link a new device' }),
-      );
-      fixture.detectChanges();
-      fireEvent.input(screen.getByLabelText('Recovery key'), {
-        target: { value: 'EsTx 1234' },
+            fireEvent.click(document.querySelector('.cdk-overlay-backdrop')!),
+        ],
+        ['Back', () => TestBed.inject(TrnSurfaceService).closeTopmost()],
+      ];
+
+      afterEach(() => TestBed.inject(TrnSurfaceService).closeAll());
+
+      it('starts on the step’s heading, not on its Cancel button', async () => {
+        const focused: (string | undefined)[] = [];
+        const record = (event: FocusEvent) =>
+          focused.push((event.target as HTMLElement).tagName);
+        document.addEventListener('focusin', record);
+
+        await openLink();
+
+        document.removeEventListener('focusin', record);
+        expect(
+          screen.getByRole('heading', {
+            name: 'Scan the code on your new device',
+          }),
+        ).toHaveFocus();
+        expect(focused).not.toContain('BUTTON');
+        expect(dialog()).toHaveAccessibleName('Link a new device');
       });
-      fixture.detectChanges();
-      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      fixture.detectChanges();
 
-      const alert = await screen.findByRole('alert');
-      expect(alert.textContent).toContain(
-        'Link the new device from the device where you set up encryption',
-      );
-      expect(alert.textContent).not.toContain('reset your identity');
-      // Security settings offers only the same key entry or a reset in this state.
-      expect(alert.textContent).not.toContain('Security settings');
-      expect(linkerForActiveAccount).not.toHaveBeenCalled();
-    });
+      it.each(dismissals)(
+        'closes on %s before a code is read, back to its row',
+        async (_what, dismiss) => {
+          const { fixture } = await openLink();
 
-    it('closes the recovery-key step when the account switches', async () => {
-      const { fixture } = await renderSection();
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Link a new device' }),
-      );
-      fixture.detectChanges();
-      expect(screen.getByLabelText('Recovery key')).toBeTruthy();
+          dismiss();
+          await fixture.whenStable();
 
-      activeUserId.set('@other:hs');
-      fixture.detectChanges();
-
-      expect(screen.queryByLabelText('Recovery key')).toBeNull();
-      expect(recoverWithKey).not.toHaveBeenCalled();
-    });
-
-    it('still asks for the recovery key while the trust status is unknown', async () => {
-      trustStatus.set('unknown');
-      await renderSection();
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Link a new device' }),
+          expect(dialog()).toBeNull();
+          expect(link()).toHaveFocus();
+        },
       );
 
-      expect(await screen.findByLabelText('Recovery key')).toBeTruthy();
-    });
+      it.each(dismissals)(
+        'stays open on %s once a link is under way',
+        async (_what, dismiss) => {
+          const { fixture } = await openLink();
+          await startLink(fixture);
 
-    it('explains where to link from when the account has no recovery key', async () => {
-      trustStatus.set('needs-setup');
-      const { fixture } = await renderSection();
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Link a new device' }),
+          dismiss();
+          await fixture.whenStable();
+
+          expect(dialog()).not.toBeNull();
+          expect(flowClosed).toBe(false);
+          fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+          await fixture.whenStable();
+          expect(dialog()).toBeNull();
+          expect(flowClosed).toBe(true);
+          expect(link()).toHaveFocus();
+        },
       );
-      fixture.detectChanges();
 
-      expect(
-        screen.getByRole('heading', {
-          name: 'Link the new device from another device',
-        }),
-      ).toBeTruthy();
-      expect(screen.queryByLabelText('Recovery key')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-      fixture.detectChanges();
-      expect(
-        screen.getByRole('button', { name: 'Link a new device' }),
-      ).toBeTruthy();
+      it('cancels the link when the page goes away', async () => {
+        const { fixture } = await openLink();
+        await startLink(fixture);
+
+        fixture.destroy();
+
+        expect(dialog()).toBeNull();
+        expect(flowClosed).toBe(true);
+      });
+
+      it('cancels the link when the account switches', async () => {
+        const { fixture } = await openLink();
+        await startLink(fixture);
+
+        activeUserId.set('@other:hs');
+        await fixture.whenStable();
+
+        expect(dialog()).toBeNull();
+        expect(flowClosed).toBe(true);
+      });
+
+      it('moves to the page heading when this device can’t link any more', async () => {
+        const { fixture } = await openLink();
+        await startLink(fixture);
+
+        canShareSecrets.set(false);
+        thisDeviceVerified.set(false);
+        await fixture.whenStable();
+
+        expect(dialog()).toBeNull();
+        expect(flowClosed).toBe(true);
+        await waitFor(() =>
+          expect(screen.getByRole('heading', { level: 1 })).toHaveFocus(),
+        );
+      });
     });
-  });
-
-  /** Opens the link panel and starts a flow in it; returns the flow's teardown flag. */
-  async function startLink(fixture: ComponentFixture<unknown>) {
-    fireEvent.click(screen.getByRole('button', { name: 'Link a new device' }));
-    fixture.detectChanges();
-    const panel = fixture.debugElement.query(By.directive(LinkDeviceComponent))
-      .componentInstance as LinkDeviceComponent;
-    panel.scan(new Uint8ClampedArray([1]));
-    fixture.detectChanges();
-    return panel;
-  }
-
-  it('links as the account that was active when "Link a new device" was clicked', async () => {
-    const { fixture } = await renderSection();
-
-    const panel = await startLink(fixture);
-
-    expect(linkerForActiveAccount).toHaveBeenCalledOnce();
-    expect(panel.linker()).toBe(linker);
-    expect(linker.link).toHaveBeenCalledOnce();
-  });
-
-  it('closes the panel, cancelling its flow, when the account switches', async () => {
-    const { fixture } = await renderSection();
-    await startLink(fixture);
-    expect(flowClosed).toBe(false);
-
-    activeUserId.set('@other:hs');
-    fixture.detectChanges();
-
-    expect(
-      fixture.debugElement.query(By.directive(LinkDeviceComponent)),
-    ).toBeNull();
-    expect(flowClosed).toBe(true);
-  });
-
-  it('closes the panel when this device can no longer share its keys, focusing the section heading', async () => {
-    const { fixture } = await render(InSettingsLayoutComponent, {
-      providers: providers(),
-    });
-    await startLink(fixture);
-
-    // Unverified too, so no "Link a new device" button is left to take focus.
-    canShareSecrets.set(false);
-    thisDeviceVerified.set(false);
-    fixture.detectChanges();
-
-    expect(
-      fixture.debugElement.query(By.directive(LinkDeviceComponent)),
-    ).toBeNull();
-    expect(flowClosed).toBe(true);
-    await waitFor(() =>
-      expect(document.activeElement?.textContent?.trim()).toBe('Devices'),
-    );
-  });
-
-  it('opens the link flow, then returns focus to its button on close', async () => {
-    const { fixture } = await renderSection();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Link a new device' }));
-    fixture.detectChanges();
-    const link = fixture.debugElement.query(By.directive(LinkDeviceComponent));
-    expect(link).not.toBeNull();
-
-    (link.componentInstance as LinkDeviceComponent).closed.emit();
-    fixture.detectChanges();
-
-    expect(
-      fixture.debugElement.query(By.directive(LinkDeviceComponent)),
-    ).toBeNull();
-    await waitFor(() =>
-      expect(document.activeElement?.textContent?.trim()).toBe(
-        'Link a new device',
-      ),
-    );
   });
 });

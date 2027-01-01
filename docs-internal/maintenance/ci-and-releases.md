@@ -51,8 +51,8 @@ reads the diff against the base and answers `true` when a path under `libs/data-
 service in `libs/platform-native`, the session model in `libs/util/matrix` or the factory reset's
 `application-capability.providers.ts` changed, when a MAS journey or its support file changed, when the QR sign-in journey or its support
 files (`qr-sign-in.spec.mts`, `qr-existing-device.mts`, `qr-camera.mts`) or
-`e2e/support/homeserver/tuwunel-oauth/` changed, when the Settings link-device panel, the Devices
-section component or `libs/data-access/trust/` changed, when a shared
+`e2e/support/homeserver/tuwunel-oauth/` changed, when the Settings devices page
+(`libs/feature/settings/src/lib/devices/`) or `libs/data-access/trust/` changed, when a shared
 harness file the MAS stack uses changed (`e2e/support/homeserver/` `Caddyfile`, `start.mjs`, `stop.mjs`,
 `constants.mjs`, `kind.mts` or `paths.mjs`), or when a `matrix-js-sdk` or
 `@matrix-org/matrix-sdk-crypto-wasm` line changed in `package.json`, `pnpm-lock.yaml` or

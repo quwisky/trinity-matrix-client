@@ -53,7 +53,6 @@ const FAILURE_KEYS = {
     TrnButton,
     TrnSpinnerComponent,
   ],
-  host: { '(keydown.escape)': 'onEscape($event)' },
 })
 export class LinkDeviceComponent {
   private readonly browser = inject(ExternalBrowserService);
@@ -65,9 +64,9 @@ export class LinkDeviceComponent {
   private link: ExistingDeviceLink | null = null;
   private flow: Subscription | null = null;
 
-  /** Links as the account that was active when the owner opened this panel. */
+  /** Links as the account that was active when the owner opened this step. */
   readonly linker = input.required<QrDeviceLinker>();
-  /** The flow ended or was cancelled; the owner removes this panel. */
+  /** The flow ended or was cancelled; the owner closes the sheet. */
   readonly closed = output<void>();
 
   readonly state = signal<LinkState>({ kind: 'scanning' });
@@ -83,6 +82,10 @@ export class LinkDeviceComponent {
     const kind = this.state().kind;
     return kind === 'sharing-secrets' ? 'approve-in-browser' : kind;
   });
+  /** False while a link is under way, which only Cancel may end. */
+  readonly canDismiss = computed(() =>
+    ['scanning', 'done', 'failed'].includes(this.state().kind),
+  );
   readonly spokenCheckCode = computed(() =>
     (this.checkCode() ?? '').split('').join(' '),
   );
@@ -141,13 +144,6 @@ export class LinkDeviceComponent {
   scanAgain(): void {
     this.flow?.unsubscribe();
     this.reset();
-  }
-
-  /** Escape belongs to this panel, so the Settings dialog around it stays open. */
-  onEscape(event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.close();
   }
 
   /** Cancel any link in progress (declining it at the check code) and close. */

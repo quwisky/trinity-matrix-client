@@ -1,0 +1,22 @@
+<!-- Not closable: every step, the scanner too, has its own Cancel or Close. -->
+<trn-dialog-shell
+  *transloco="let t; prefix: 'settings.devices'"
+  [title]="t('linkNew')"
+  [closable]="false"
+  [swipeable]="canDismiss()"
+>
+  @if (linker(); as linker) {
+    <trn-link-device [linker]="linker" (closed)="close()" />
+  } @else if (checkingKeys()) {
+    <div class="flex items-center gap-2 text-13 text-muted-foreground">
+      <trn-spinner />
+      <span role="status">{{ t('loading') }}</span>
+    </div>
+  } @else {
+    <trn-link-device-keys
+      [hasRecovery]="hasRecovery()"
+      (unlocked)="keysUnlocked()"
+      (cancelled)="close()"
+    />
+  }
+</trn-dialog-shell>

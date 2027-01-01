@@ -85,16 +85,6 @@
     </p>
   }
 
-  @if (linker(); as linker) {
-    <trn-link-device [linker]="linker" (closed)="closeLink()" />
-  } @else if (keysStep() !== null) {
-    <trn-link-device-keys
-      [hasRecovery]="hasRecovery()"
-      (unlocked)="keysUnlocked()"
-      (cancelled)="closeKeysStep()"
-    />
-  }
-
   <ng-template #rows let-devices>
     @for (device of devices; track device.id) {
       @if (!$first) {
