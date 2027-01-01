@@ -20,13 +20,19 @@ import { TrnDialogRef } from '@trinity/components/overlay';
 import { type PresentedMediaReference } from '@trinity/data-access/media';
 import { FileSaveService } from '@trinity/platform-native';
 import { HostFileExportService } from '@trinity/runtime/host';
-import { MediaSaveService } from '../media-save.service';
 import {
   MAX_SCALE,
   REST_VIEW,
   ZOOM_STEP,
-  backdropOpacity,
   clampScale,
+  wheelScale,
+  zoomAbout,
+  type ImageView,
+  type ViewPoint,
+} from '@trinity/util/ui';
+import { MediaSaveService } from '../media-save.service';
+import {
+  backdropOpacity,
   clampView,
   containedSize,
   doubleTapView,
@@ -34,10 +40,6 @@ import {
   isTap,
   shouldDismiss,
   swipeStep,
-  wheelScale,
-  zoomAbout,
-  type ImageView,
-  type ViewPoint,
 } from './lightbox-gestures';
 
 /** A finger's own click follows its lift within this long; a click much later is not its. */
