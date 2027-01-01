@@ -1,21 +1,58 @@
-import { expect, test, testResourceId } from '../../../fixtures.mts';
+import {
+  expect,
+  test,
+  testResourceId,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from '../../../fixtures.mts';
 import { homeserverSession, login } from '../../../support/app.mts';
 import { apiLogin, registerUser } from '../../../support/account.mts';
+import { addUnsignedSession } from '../../../support/cross-signing.mts';
 import { openSettingsSection } from '../../../support/journeys/navigation.mts';
-import { answerUiaIfAsked } from '../../support/encryption-journey.mts';
+import { settleSurface } from '../../../support/surface-settle.mts';
+import {
+  answerUiaIfAsked,
+  freshAccount,
+  setUpEncryption,
+  type FreshAccount,
+} from '../../support/encryption-journey.mts';
+import { sidewaysScroll, textOverrun } from '../../support/settings-layout.mts';
 
-// Settings → Devices acting on another session of the same account: the unit specs mock the
-// devices service, so only this proves the rename and the sign-out (with the password UIA a
-// real homeserver demands) reach the server.
+// Settings → Devices acting on another device of the same account: the unit specs mock the
+// devices service, so only this proves that the rename, the sign-out (with the password UIA a
+// real homeserver demands) and the verification request reach the server.
 const session = homeserverSession();
+
+const deviceRow = (page: Page, deviceId: string): Locator =>
+  page.locator(`[data-testid="device-row"][data-device-id="${deviceId}"]`);
+
+const deviceSheet = (page: Page, name: string): Locator =>
+  page.getByRole('dialog', { name, exact: true });
+
+/** Sign in on the page, and add one more device of the same account named `deviceName`. */
+async function signInBesideDevice(
+  page: Page,
+  request: APIRequestContext,
+  prefix: string,
+  deviceName: string,
+): Promise<{ account: FreshAccount; deviceId: string }> {
+  const account = await freshAccount(request, session.hs as string, prefix);
+  const deviceId = await addUnsignedSession(
+    request,
+    account.hs,
+    account.user,
+    account.pass,
+    deviceName,
+  );
+  await login(page, account.asSession);
+  return { account, deviceId };
+}
 
 test.describe('Device management', () => {
   test.skip(!session.available, 'needs a disposable homeserver');
 
-  test('renames another session and signs it out', async ({
-    page,
-    request,
-  }) => {
+  test('renames another device and signs it out', async ({ page, request }) => {
     const hs = session.hs as string;
     const user = `devices-${testResourceId('run')}`;
     const pass = `${user}-pass`;
@@ -31,15 +68,14 @@ test.describe('Device management', () => {
 
     await login(page, { available: true, hs, user, pass });
     await openSettingsSection(page, 'devices');
-    const row = page
-      .locator('trn-devices-section')
-      .getByTestId('device-row')
-      .filter({ hasText: otherId });
-    await expect(row).toBeVisible({ timeout: 30_000 });
-    await expect(row.getByText('This device')).toHaveCount(0);
+    const row = deviceRow(page, otherId);
+    await expect(page.getByTestId('devices-check').locator(row)).toBeVisible({
+      timeout: 30_000,
+    });
 
     const newName = `Renamed ${testResourceId('device')}`;
-    await row.getByTestId('rename-device').click();
+    await row.click();
+    await page.getByTestId('rename-device').click();
     const rename = page.locator('trn-alert-dialog', {
       hasText: 'Rename device',
     });
@@ -47,6 +83,7 @@ test.describe('Device management', () => {
     await rename.getByRole('button', { name: 'Save' }).click();
 
     await expect(row).toContainText(newName, { timeout: 30_000 });
+    await expect(row).toBeFocused();
     await expect
       .poll(async () => {
         const res = await request.get(
@@ -57,7 +94,8 @@ test.describe('Device management', () => {
       })
       .toBe(newName);
 
-    await row.getByRole('button', { name: `Sign out ${newName}` }).click();
+    await row.click();
+    await deviceSheet(page, newName).getByTestId('remove-device').click();
     await page
       .locator('trn-alert-dialog', { hasText: 'Sign out device' })
       .getByRole('button', { name: 'Sign out' })
@@ -67,11 +105,132 @@ test.describe('Device management', () => {
     );
 
     await expect(row).toHaveCount(0, { timeout: 30_000 });
-    // The signed-out session's own token is the server's verdict: it no longer works.
+    await expect(
+      page.getByRole('heading', { name: 'Devices', level: 1 }),
+    ).toBeFocused();
+    // The signed-out device's own token is the server's verdict: it no longer works.
     await expect.poll(async () => (await whoAmI()).status()).toBe(401);
     // This device was not the one signed out.
     await expect(
-      page.locator('trn-devices-section').getByText('This device'),
+      page.getByTestId('devices-this').getByTestId('device-row'),
     ).toBeVisible();
+  });
+
+  test('verifies the device that was pressed', async ({ page, request }) => {
+    test.slow();
+    const account = await freshAccount(
+      request,
+      session.hs as string,
+      'devices-verify',
+    );
+    await login(page, account.asSession);
+    await setUpEncryption(page, account.pass);
+    const addDevice = (name: string) =>
+      addUnsignedSession(request, account.hs, account.user, account.pass, name);
+    const phoneId = await addDevice('Old phone');
+    const tabletId = await addDevice('Kitchen tablet');
+
+    await openSettingsSection(page, 'devices');
+    const toCheck = page.getByTestId('devices-check');
+    await expect(toCheck.locator(deviceRow(page, phoneId))).toBeVisible({
+      timeout: 30_000,
+    });
+    await toCheck.locator(deviceRow(page, tabletId)).click();
+    await page.getByTestId('device-verify').click();
+
+    const sent = page.waitForRequest((candidate) =>
+      candidate.url().includes('/sendToDevice/m.key.verification.request/'),
+    );
+    await page.getByRole('button', { name: 'Start verification' }).click();
+    const { messages } = (await sent).postDataJSON() as {
+      messages: Record<string, Record<string, unknown>>;
+    };
+    expect(Object.values(messages).flatMap(Object.keys)).toEqual([tabletId]);
+    await expect(page.getByTestId('verify-session')).toHaveCount(0);
+  });
+
+  test("Escape in a device's sheet closes only the sheet", async ({
+    page,
+    request,
+  }) => {
+    const { deviceId } = await signInBesideDevice(
+      page,
+      request,
+      'devices-escape',
+      'Old phone',
+    );
+    await openSettingsSection(page, 'devices');
+    const row = deviceRow(page, deviceId);
+    const sheet = deviceSheet(page, 'Old phone');
+
+    await row.press('Enter', { timeout: 30_000 });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByTestId('settings-dialog')).toBeVisible();
+    await expect(row).toBeFocused();
+
+    // A question asked from the sheet gives focus back to the row as well.
+    for (const [action, question] of [
+      ['rename-device', 'Rename device'],
+      ['remove-device', 'Sign out device'],
+    ] as const) {
+      await row.press('Enter');
+      await sheet.getByTestId(action).press('Enter');
+      const prompt = page.locator('trn-alert-dialog', { hasText: question });
+      await expect(prompt).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(prompt).toHaveCount(0);
+      await expect(page.getByTestId('settings-dialog')).toBeVisible();
+      await expect(row, question).toBeFocused();
+    }
+  });
+
+  test.describe('on a 320 px phone', () => {
+    test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
+
+    test('wraps a long device name at the largest text size', async ({
+      page,
+      request,
+    }) => {
+      const name = 'longname'.repeat(13).slice(0, 100);
+      const { deviceId } = await signInBesideDevice(
+        page,
+        request,
+        'devices-wrap',
+        name,
+      );
+      // The page, not the web dialog: what a phone app shows.
+      await page.goto('/settings/devices');
+      // The most that the device's text size and the app's own reach together.
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '250%';
+      });
+      await expect(page.locator('html')).toHaveCSS('font-size', '40px');
+
+      const row = deviceRow(page, deviceId);
+      const section = page.locator('trn-devices-section');
+      await expect(row).toContainText(name, { timeout: 30_000 });
+      await settleSurface(row);
+      expect(
+        await section.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      expect(await textOverrun(row, section)).toBeLessThan(1);
+
+      await row.click();
+      const surface = page
+        .locator('trn-device-sheet')
+        .getByTestId('dialog-surface');
+      const signOut = surface.getByTestId('remove-device');
+      await settleSurface(signOut);
+      // It opens at its top, with the details in sight.
+      await expect(surface.getByRole('paragraph').first()).toBeInViewport();
+      await signOut.scrollIntoViewIfNeeded();
+      await expect(signOut).toBeInViewport({ ratio: 1 });
+      expect(await sidewaysScroll(surface)).toBeLessThanOrEqual(1);
+      expect(
+        await textOverrun(surface.getByText(name).first(), surface),
+      ).toBeLessThan(1);
+    });
   });
 });

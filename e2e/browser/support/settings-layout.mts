@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 export interface SettingsLayoutMetrics {
   readonly directoryWidth: number;
@@ -75,5 +75,36 @@ export async function settingsLayoutMetrics(
       };
     },
     { directoryTestId, detailTestId },
+  );
+}
+
+/** The furthest that `surface`, or anything in it, scrolls sideways. */
+export const sidewaysScroll = (surface: Locator): Promise<number> =>
+  surface.evaluate((root) =>
+    Math.max(
+      0,
+      ...[root, ...root.querySelectorAll('*')]
+        .filter((element) =>
+          /^(auto|scroll)$/.test(getComputedStyle(element).overflowX),
+        )
+        .map((element) => element.scrollWidth - element.clientWidth),
+    ),
+  );
+
+/** How far text runs past the sides of `pane`; text that wraps does not. */
+export async function textOverrun(
+  value: Locator,
+  pane: Locator,
+): Promise<number> {
+  const paneBox = (await pane.boundingBox())!;
+  const text = await value.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const { left, right } = range.getBoundingClientRect();
+    return { left, right };
+  });
+  return Math.max(
+    paneBox.x - text.left,
+    text.right - (paneBox.x + paneBox.width),
   );
 }
