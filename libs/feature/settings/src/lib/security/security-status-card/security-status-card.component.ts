@@ -59,7 +59,12 @@ export class SecurityStatusCardComponent {
   });
 }
 
-const TEXT = {
+const TEXT: Readonly<
+  Record<
+    SecurityCardName,
+    { readonly title: string; readonly body: string; readonly testId?: string }
+  >
+> = {
   protected: { title: 'protected.title', body: 'protected.body' },
   protectedHere: { title: 'protectedHere.title', body: 'protectedHere.body' },
   noBackup: { title: 'noBackup.title', body: 'noBackup.body' },
@@ -85,10 +90,7 @@ const TEXT = {
     body: 'stale.body',
     testId: 'security-encryption-unavailable',
   },
-} as const satisfies Record<
-  SecurityCardName,
-  { readonly title: string; readonly body: string; readonly testId?: string }
->;
+};
 
 const LOOK = {
   ok: {
