@@ -62,13 +62,26 @@ export function securityCard(state: SecurityState): SecurityCard {
 export function verificationRow(
   state: SecurityState,
 ): 'verified' | 'not-verified' | 'unavailable' | 'alternative' {
-  if (state.status === 'unknown' || state.deviceVerified === null) {
+  switch (state.status) {
+    case 'unknown':
+      return 'unavailable';
+    case 'needs-recovery':
+      return verdict(state.deviceVerified, 'alternative');
+    case 'ready':
+    case 'needs-setup':
+    case 'needs-verification':
+      return verdict(state.deviceVerified, 'not-verified');
+  }
+}
+
+function verdict<T extends 'not-verified' | 'alternative'>(
+  deviceVerified: boolean | null,
+  unverified: T,
+): 'verified' | 'unavailable' | T {
+  if (deviceVerified === null) {
     return 'unavailable';
   }
-  if (state.deviceVerified) {
-    return 'verified';
-  }
-  return state.status === 'needs-recovery' ? 'alternative' : 'not-verified';
+  return deviceVerified ? 'verified' : unverified;
 }
 
 export type KeyBackupHelp = 'setUp' | 'unlock' | 'elsewhere' | 'saveKeys';
