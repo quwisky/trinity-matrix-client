@@ -69,6 +69,14 @@
           }
         </div>
       }
+      @if (heading?.credit; as credit) {
+        <p
+          class="picker-grid__credit"
+          [style.transform]="'translateY(' + credit.top + 'px)'"
+        >
+          {{ credit.text }}
+        </p>
+      }
     </div>
   }
 </div>

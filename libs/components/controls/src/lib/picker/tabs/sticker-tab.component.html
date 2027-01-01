@@ -1,0 +1,66 @@
+@if (found().length === 0) {
+  <p
+    class="m-0 flex-none p-4 text-center text-[length:var(--trinity-type-body-size)] text-[var(--trinity-text-muted)]"
+    data-testid="picker-empty"
+  >
+    {{ t('components.picker.noStickers') }}
+  </p>
+}
+
+<!-- In a sheet without a height of its own as tall as the emoji with their categories, so that
+     the sheet stays as it is when the tab changes. -->
+<div
+  class="flex flex-[1_1_19.75rem]"
+  [class]="layout() === 'sheet' ? 'mx-3 min-h-[100px]' : 'mx-2 min-h-0'"
+>
+  <trn-picker-grid
+    class="min-w-0 flex-1"
+    data-testid="picker-grid"
+    [layout]="gridLayout()"
+    [keyOf]="keyOf"
+    [labelOf]="labelOf"
+    [hasMenu]="hasMenu"
+    [cell]="cell"
+    [trailing]="addTemplate() ? add : null"
+    (pick)="pick($event)"
+    (active)="active.set($event)"
+    (width)="onWidth($event)"
+  />
+</div>
+
+<!-- The grid places everything itself, so it has to know how many lines a credit takes. In the
+     grid's own text style; the component sets the width. -->
+<div class="invisible h-0 overflow-hidden" aria-hidden="true">
+  @for (credit of credits(); track credit) {
+    <p
+      #credit
+      class="m-0 pb-1 text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] [overflow-wrap:anywhere]"
+      [textContent]="credit"
+    ></p>
+  }
+</div>
+
+<p class="sr-only" role="status">{{ announcement() }}</p>
+
+<ng-template #cell let-image>
+  <span
+    class="block size-full rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-overlay-footer)] p-2 data-[picks-on-enter=true]:bg-[var(--trinity-state-selected-surface)] pointer-fine:in-[button:hover]:bg-[var(--trinity-state-hover-surface)]"
+    [attr.data-picks-on-enter]="image === enterTarget()"
+  >
+    <ng-container
+      [ngTemplateOutlet]="imageTemplate() ?? null"
+      [ngTemplateOutletContext]="{ $implicit: image }"
+    />
+  </span>
+</ng-template>
+
+<ng-template #add let-tabbable="tabbable">
+  <span
+    class="block size-full rounded-[var(--trinity-shape-control-radius)] border border-dashed border-[var(--trinity-border-control)]"
+  >
+    <ng-container
+      [ngTemplateOutlet]="addTemplate() ?? null"
+      [ngTemplateOutletContext]="{ tabbable }"
+    />
+  </span>
+</ng-template>

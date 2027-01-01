@@ -677,6 +677,14 @@
     },
     "picker": {
       "searchEmoji": "Emodzsi keresése",
+      "searchStickers": "Matricák keresése",
+      "noStickers": "Nem található matrica.",
+      "tabs": {
+        "label": "Választó típusa",
+        "emoji": "Emodzsik",
+        "sticker": "Matricák",
+        "gif": "GIF-ek"
+      },
       "skinTone": "Bőrszín",
       "tone": {
         "0": "Alapértelmezett",

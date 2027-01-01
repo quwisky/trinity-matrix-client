@@ -677,6 +677,14 @@
     },
     "picker": {
       "searchEmoji": "Search emoji",
+      "searchStickers": "Search stickers",
+      "noStickers": "No stickers found.",
+      "tabs": {
+        "label": "Picker type",
+        "emoji": "Emoji",
+        "sticker": "Stickers",
+        "gif": "GIFs"
+      },
       "skinTone": "Skin tone",
       "tone": {
         "0": "Default",

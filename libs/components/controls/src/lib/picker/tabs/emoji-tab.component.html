@@ -141,10 +141,12 @@
 
 <ng-template #picture let-item>
   @if (item.pick.kind === 'image') {
-    <ng-container
-      [ngTemplateOutlet]="imageTemplate() ?? null"
-      [ngTemplateOutletContext]="{ $implicit: item.pick.image }"
-    />
+    <span class="block size-7">
+      <ng-container
+        [ngTemplateOutlet]="imageTemplate() ?? null"
+        [ngTemplateOutletContext]="{ $implicit: item.pick.image }"
+      />
+    </span>
   } @else {
     {{ item.pick.native }}
   }

@@ -6,15 +6,18 @@ import {
   type StoryObj,
 } from '@storybook/angular-vite';
 import { provideTrnIcons } from '@trinity/components/foundations';
+import { TrnButton } from '../button/trn-button';
 import { TrnEmojiIndex } from './emoji/trn-emoji-index.service';
 import {
   TrnPickerAddTemplate,
   TrnPickerImageTemplate,
+  TrnPickerStickerActionsTemplate,
 } from './trn-picker-templates';
 import { TrnPickerComponent } from './trn-picker.component';
 import type {
   TrnPickerImage,
   TrnPickerImageGroup,
+  TrnPickerTab,
   TrnRecentEmoji,
   TrnSkinTone,
 } from './trn-picker.model';
@@ -24,6 +27,8 @@ interface PickerStoryArgs {
   skinTone: TrnSkinTone;
   recent: readonly TrnRecentEmoji[];
   customEmoji: TrnPickerImageGroup<TrnPickerImage> | null;
+  stickers: readonly TrnPickerImageGroup<TrnPickerImage>[] | null;
+  tab: TrnPickerTab;
 }
 
 function blob(shortcode: string, colour: string): TrnPickerImage {
@@ -39,6 +44,38 @@ const yellow = blob('blobparty', '#f2c744');
 const green = blob('blobcat', '#5fcf8a');
 const purple = blob('blobcool', '#b388f5');
 
+const ownStickers: TrnPickerImageGroup<TrnPickerImage> = {
+  id: 'own',
+  title: 'Your stickers',
+  note: 'All rooms',
+  images: [yellow, green, purple],
+  canAdd: true,
+};
+const stickers: readonly TrnPickerImageGroup<TrnPickerImage>[] = [
+  ownStickers,
+  {
+    id: 'blobs',
+    title: 'Blob pack',
+    note: 'This room',
+    credit: 'Blobs by the Trinity team, free to use',
+    images: [
+      blob('blobhello', '#f2c744'),
+      blob('blobwink', '#63b3ed'),
+      blob('blobblush', '#fc8181'),
+      blob('blobparty2', '#5fcf8a'),
+      blob('blobsleep', '#b388f5'),
+    ],
+  },
+  {
+    id: 'faces',
+    title: 'Faces',
+    note: 'This room',
+    credit:
+      'Drawn by many people over many years. Shared under CC BY-SA 4.0, see https://example.org/stickers/faces/licence for all names.',
+    images: [blob('smile', '#fc8181'), blob('partyface', '#63b3ed')],
+  },
+];
+
 const surface =
   'overflow-hidden border border-[var(--trinity-border-overlay)] bg-[var(--trinity-surface-overlay)] [--trinity-entry-surface:var(--trinity-entry-surface-overlay)]';
 
@@ -51,6 +88,8 @@ const meta: Meta<PickerStoryArgs> = {
         TrnPickerComponent,
         TrnPickerImageTemplate,
         TrnPickerAddTemplate,
+        TrnPickerStickerActionsTemplate,
+        TrnButton,
       ],
     }),
   ],
@@ -67,8 +106,11 @@ const meta: Meta<PickerStoryArgs> = {
       images: [yellow, green, purple],
       canAdd: true,
     },
+    stickers: null,
+    tab: 'emoji',
   },
   argTypes: {
+    tab: { control: 'inline-radio', options: ['emoji', 'sticker'] },
     layout: { control: 'inline-radio', options: ['panel', 'sheet'] },
     skinTone: { control: 'inline-radio', options: [0, 1, 2, 3, 4, 5] },
   },
@@ -77,8 +119,9 @@ const meta: Meta<PickerStoryArgs> = {
     docs: {
       description: {
         component:
-          'Picks emoji, with skin tones and the host’s own images. The surface around it ' +
-          'draws the frame; pictures and the Add tile are drawn by the host through templates.',
+          'Picks emoji, with skin tones and the host’s own images, and stickers. The surface around ' +
+          'it draws the frame; pictures, the Add tile and the sticker actions are drawn by the ' +
+          'host through templates.',
       },
     },
   },
@@ -92,17 +135,22 @@ const meta: Meta<PickerStoryArgs> = {
           [layout]="layout"
           [recent]="recent"
           [customEmoji]="customEmoji"
+          [stickers]="stickers"
+          [(tab)]="tab"
           [(skinTone)]="skinTone"
         >
           <ng-template trnPickerImage let-image>
-            <img class="size-7" [src]="image.url" alt="" />
+            <img class="size-full object-contain" [src]="image.url" alt="" />
           </ng-template>
           <ng-template trnPickerAdd let-tabbable="tabbable">
             <button
               type="button"
               class="size-full cursor-pointer text-[1.25rem] text-[var(--trinity-text-muted)]"
               [tabIndex]="tabbable ? 0 : -1"
-            ><span role="img" aria-label="Add emoji">+</span></button>
+            ><span role="img" aria-label="Add">+</span></button>
+          </ng-template>
+          <ng-template trnPickerStickerActions>
+            <button trnBtn type="button" presentation="link">Manage</button>
           </ng-template>
         </trn-picker>
       </div>
@@ -132,6 +180,38 @@ export const Search: Story = {
     (field as HTMLInputElement).value = 'party';
     field.dispatchEvent(new Event('input'));
   },
+};
+
+export const Stickers: Story = { args: { stickers, tab: 'sticker' } };
+
+export const StickersInSheet: Story = {
+  args: { stickers, tab: 'sticker', layout: 'sheet' },
+  parameters: { layout: 'fullscreen' },
+};
+
+/** The tab is offered, but no group has one yet. */
+export const NoStickers: Story = {
+  args: { stickers: [{ ...ownStickers, images: [] }], tab: 'sticker' },
+};
+
+export const ManyStickers: Story = {
+  args: {
+    stickers: [
+      {
+        ...ownStickers,
+        images: Array.from({ length: 200 }, (_, i) =>
+          blob(`blob${i}`, `hsl(${i * 23} 70% 70%)`),
+        ),
+      },
+    ],
+    tab: 'sticker',
+  },
+};
+
+/** The text stays when the tab changes. */
+export const StickerSearch: Story = {
+  ...Search,
+  args: { stickers, tab: 'sticker' },
 };
 
 export const SkinTones: Story = {

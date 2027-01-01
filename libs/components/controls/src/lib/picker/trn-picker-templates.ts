@@ -1,6 +1,6 @@
 import { Directive, TemplateRef, inject } from '@angular/core';
 
-/** How the host draws a picture; the image is the implicit value. */
+/** How the host draws a picture; the image is the implicit value. It fills the box it is put in. */
 @Directive({ selector: 'ng-template[trnPickerImage]' })
 export class TrnPickerImageTemplate {
   readonly template = inject<TemplateRef<{ $implicit: unknown }>>(TemplateRef);
@@ -10,4 +10,10 @@ export class TrnPickerImageTemplate {
 @Directive({ selector: 'ng-template[trnPickerAdd]' })
 export class TrnPickerAddTemplate {
   readonly template = inject<TemplateRef<{ tabbable: boolean }>>(TemplateRef);
+}
+
+/** What the host offers for its stickers as a whole, such as managing them. */
+@Directive({ selector: 'ng-template[trnPickerStickerActions]' })
+export class TrnPickerStickerActionsTemplate {
+  readonly template = inject<TemplateRef<void>>(TemplateRef);
 }

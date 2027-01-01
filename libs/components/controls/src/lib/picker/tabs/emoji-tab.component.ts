@@ -15,10 +15,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { commonTranslator } from '@trinity/runtime/i18n';
 import { mediaQuerySignal, rootFontSize } from '@trinity/util/ui';
-import { debounceTime } from 'rxjs';
 import { TrnButton } from '../../button/trn-button';
 import { TrnEmojiIndex } from '../emoji/trn-emoji-index.service';
 import { type GridSection, layoutRows } from '../grid/grid-layout';
@@ -34,13 +32,13 @@ import type {
 } from '../trn-picker.model';
 import { type EmojiItem, emojiItemsIn } from './emoji-item';
 import { customSection, recentItems, searchItems } from './emoji-sections';
+import type { PickerTabContent } from './picker-tab-content';
+import { restedText } from './rested-text';
 
 /** In px at the default text size, which they grow with. */
 const CELL = 36;
 const TOUCH_CELL = 44;
 const HEADING = 32;
-
-const ANNOUNCE_DELAY_MS = 500;
 
 const GROUPS: readonly { id: TrnEmojiGroup; icon: string }[] = [
   { id: 'people', icon: '😀' },
@@ -65,7 +63,9 @@ const GROUPS: readonly { id: TrnEmojiGroup; icon: string }[] = [
   templateUrl: './emoji-tab.component.html',
   host: { class: 'flex flex-col' },
 })
-export class EmojiTabComponent<I extends TrnPickerImage> {
+export class EmojiTabComponent<
+  I extends TrnPickerImage,
+> implements PickerTabContent {
   private readonly injector = inject(Injector);
   private readonly index = inject(TrnEmojiIndex);
   private readonly hasCoarsePointer = mediaQuerySignal(
@@ -185,10 +185,7 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
       ? this.t('components.picker.results', { count })
       : this.t('components.emoji.notFound');
   });
-  protected readonly announcement = toSignal(
-    toObservable(this.resultText).pipe(debounceTime(ANNOUNCE_DELAY_MS)),
-    { initialValue: '' },
-  );
+  protected readonly announcement = restedText(this.resultText);
 
   constructor() {
     effect(() => {
@@ -202,7 +199,6 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
     return this.index.load().catch(() => this.hasFailed.set(true));
   }
 
-  /** Back to the top, with no menu open. */
   reset(): void {
     this.toneMenu.set(null);
     this.grid()?.reset();

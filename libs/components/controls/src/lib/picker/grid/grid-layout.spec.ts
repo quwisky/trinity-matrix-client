@@ -75,6 +75,24 @@ describe('layoutRows', () => {
     });
   });
 
+  it('puts a credit below the cells it is for', () => {
+    const credit = { text: 'By Someone', height: 20 };
+    const layout = layoutRows(
+      [
+        { id: 'a', title: 'A', items: ['x'], credit },
+        { id: 'b', title: 'B', items: ['y'], credit },
+      ],
+      { width: 90, minCell: 40, columns: 2, heading: 30, gap: 10 },
+    );
+
+    expect(layout.headings.map((h) => h.credit)).toEqual([
+      { text: 'By Someone', top: 80, height: 20 },
+      { text: 'By Someone', top: 190, height: 20 },
+    ]);
+    expect(layout.headings[1].top).toBe(110);
+    expect(layout.height).toBe(210);
+  });
+
   it('gives no space to an empty section and no heading to an empty title', () => {
     const layout = layoutRows(
       [

@@ -1,73 +1,130 @@
 <div
-  class="flex flex-none gap-2"
-  [class]="layout() === 'sheet' ? 'p-3' : 'p-2'"
+  trnTabs
+  activation="manual"
+  class="contents"
+  [value]="shownTab()"
+  (valueChange)="chooseTab($event)"
 >
-  <div class="relative min-w-0 flex-1">
-    <trn-icon
-      name="search"
-      size="sm"
-      class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--trinity-text-muted)]"
-    />
-    <!-- Not `type="search"`: Escape would clear that in Chromium. -->
-    <input
-      #field
-      trnInput
-      type="text"
-      role="searchbox"
-      class="ps-8"
-      [class.pe-9]="query()"
-      enterkeyhint="search"
-      autocomplete="off"
-      spellcheck="false"
-      data-testid="picker-search"
-      [placeholder]="t('components.picker.searchEmoji')"
-      [attr.aria-label]="t('components.picker.searchEmoji')"
-      [value]="query()"
-      (input)="onInput($event)"
-      (keydown)="onFieldKeydown($event)"
-    />
-    @if (query()) {
-      <button
-        trnBtn
-        type="button"
-        variant="secondary"
-        presentation="ghost"
-        shape="icon"
-        size="xs"
-        class="absolute inset-y-0 end-1 my-auto"
-        [attr.aria-label]="t('components.emoji.clear')"
-        (click)="clearSearch()"
-      >
-        <trn-icon name="x" motion="rotate" />
-      </button>
-    }
-  </div>
-  <button
-    #hand
-    type="button"
-    class="min-w-[max(2.25rem,var(--trinity-interaction-target-min-size))] flex-none cursor-pointer rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-neutral-fill-surface)] text-xl leading-none hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
-    aria-haspopup="menu"
-    data-testid="picker-skin-tone"
-    [attr.aria-expanded]="isToneMenuOpen()"
-    (click)="isToneMenuOpen.set(true)"
+  @if (tabs().length > 1) {
+    <div
+      trnTabList
+      class="flex-none flex-wrap"
+      [class]="layout() === 'sheet' ? 'px-3 pt-3' : 'px-2 pt-2'"
+      [attr.aria-label]="t('components.picker.tabs.label')"
+    >
+      @for (tab of tabs(); track tab) {
+        <button
+          class="px-1"
+          [trnTab]="tab"
+          [attr.data-testid]="'picker-tab-' + tab"
+        >
+          {{ t('components.picker.tabs.' + tab) }}
+        </button>
+      }
+    </div>
+  }
+  <div
+    class="flex flex-none gap-2"
+    [class]="layout() === 'sheet' ? 'p-3' : 'p-2'"
   >
-    <span role="img" [attr.aria-label]="toneLabel()">{{
-      handTones[skinTone()]
-    }}</span>
-  </button>
-</div>
+    <div class="relative min-w-0 flex-1">
+      <trn-icon
+        name="search"
+        size="sm"
+        class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--trinity-text-muted)]"
+      />
+      <!-- Not `type="search"`: Escape would clear that in Chromium. -->
+      <input
+        #field
+        trnInput
+        type="text"
+        role="searchbox"
+        class="ps-8"
+        [class.pe-9]="query()"
+        enterkeyhint="search"
+        autocomplete="off"
+        spellcheck="false"
+        data-testid="picker-search"
+        [placeholder]="searchLabel()"
+        [attr.aria-label]="searchLabel()"
+        [value]="query()"
+        (input)="onInput($event)"
+        (keydown)="onFieldKeydown($event)"
+      />
+      @if (query()) {
+        <button
+          trnBtn
+          type="button"
+          variant="secondary"
+          presentation="ghost"
+          shape="icon"
+          size="xs"
+          class="absolute inset-y-0 end-1 my-auto"
+          [attr.aria-label]="t('components.emoji.clear')"
+          (click)="clearSearch()"
+        >
+          <trn-icon name="x" motion="rotate" />
+        </button>
+      }
+    </div>
+    @if (shownTab() === 'sticker') {
+      <ng-container [ngTemplateOutlet]="stickerActions()?.template ?? null" />
+    }
+    <button
+      #hand
+      type="button"
+      class="min-w-[max(2.25rem,var(--trinity-interaction-target-min-size))] flex-none cursor-pointer rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-neutral-fill-surface)] text-xl leading-none hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
+      aria-haspopup="menu"
+      data-testid="picker-skin-tone"
+      [hidden]="shownTab() !== 'emoji'"
+      [attr.aria-expanded]="isToneMenuOpen()"
+      (click)="isToneMenuOpen.set(true)"
+    >
+      <span role="img" [attr.aria-label]="toneLabel()">{{
+        handTones[skinTone()]
+      }}</span>
+    </button>
+  </div>
 
-<trn-emoji-tab
-  class="min-h-0 flex-1"
-  [query]="query()"
-  [layout]="layout()"
-  [recent]="recent()"
-  [customEmoji]="customEmoji()"
-  [skinTone]="skinTone()"
-  [imageTemplate]="imageTemplate()?.template"
-  [addTemplate]="addTemplate()?.template"
-  (picked)="picked.emit($event)"
-/>
+  @for (tab of tabs(); track tab) {
+    <div
+      class="flex min-h-0 flex-1 flex-col"
+      [trnTabPanel]="tab"
+      [focusable]="false"
+    >
+      @if (tab === shownTab()) {
+        @switch (tab) {
+          @case ('emoji') {
+            <trn-emoji-tab
+              #content
+              class="min-h-0 flex-1"
+              [query]="query()"
+              [layout]="layout()"
+              [recent]="recent()"
+              [customEmoji]="customEmoji()"
+              [skinTone]="skinTone()"
+              [imageTemplate]="imageTemplate()?.template"
+              [addTemplate]="addTemplate()?.template"
+              (picked)="picked.emit($event)"
+            />
+          }
+          @case ('sticker') {
+            <trn-sticker-tab
+              #content
+              class="min-h-0 flex-1"
+              [query]="query()"
+              [layout]="layout()"
+              [groups]="stickers() ?? []"
+              [imageTemplate]="imageTemplate()?.template"
+              [addTemplate]="addTemplate()?.template"
+              (picked)="picked.emit($event)"
+            />
+          }
+        }
+      }
+    </div>
+  }
+</div>
 
 @if (isToneMenuOpen()) {
   <trn-skin-tone-menu
