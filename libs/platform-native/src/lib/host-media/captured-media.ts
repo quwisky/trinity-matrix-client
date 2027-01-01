@@ -1,12 +1,12 @@
 import { Capacitor } from '@capacitor/core';
 import type { MediaResult } from '@capacitor/camera';
 
-/** Which capture the composer asked for. */
+/** Which capture was asked for. */
 export type CaptureKind = 'photo' | 'video';
 
 /**
- * How this host takes photos and videos for the composer: the native camera plugin, the
- * browser's capture inputs on a phone, or not at all (desktop browsers and Electron).
+ * How this host takes photos and videos: the native camera plugin, the browser's capture
+ * inputs on a phone, or not at all (desktop browsers and Electron).
  */
 export type CaptureMode = 'native' | 'web' | 'none';
 
@@ -82,7 +82,7 @@ export class CaptureTooLargeError extends Error {
   }
 }
 
-/** The one decision that drives both composer menus. */
+/** The one decision behind every camera action. */
 export function captureModeFor(
   captureSupported: boolean,
   mobileOs: boolean,
