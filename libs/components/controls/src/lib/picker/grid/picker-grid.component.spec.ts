@@ -26,6 +26,7 @@ const list = (items: readonly number[]): GridSection<number>[] => [
       [labelOf]="labelOf"
       [cell]="picture"
       [trailing]="add"
+      [beside]="withStar() ? star : null"
       (pick)="picks.push($event)"
       (active)="active = $event"
       (menu)="menus.push($event)"
@@ -34,6 +35,9 @@ const list = (items: readonly number[]): GridSection<number>[] => [
       (width)="widths.push($event)"
     />
     <ng-template #picture let-item>{{ item }}</ng-template>
+    <ng-template #star let-item>
+      <button tabindex="-1" (click)="stars.push(item)">star {{ item }}</button>
+    </ng-template>
     <ng-template #add let-tabbable="tabbable">
       <button [tabIndex]="tabbable ? 0 : -1">Add</button>
     </ng-template>
@@ -43,11 +47,13 @@ class HostComponent {
   readonly grid = viewChild.required(PickerGridComponent<number>);
   readonly layout = signal(layoutOf(list(numbers(0, 1900))));
   readonly keyOf = (item: number) => String(item);
-  readonly labelOf = (item: number) => `item ${item}`;
+  readonly labelOf = vi.fn((item: number) => `item ${item}`);
+  readonly withStar = signal(false);
 
   active: number | null | undefined;
   nearEnds = 0;
   readonly picks: number[] = [];
+  readonly stars: number[] = [];
   readonly menus: { item: number; cell: GridCell<number> }[] = [];
   readonly shownSections: string[] = [];
   readonly widths: number[] = [];
@@ -176,6 +182,12 @@ describe('PickerGridComponent', () => {
       );
     });
 
+    it('makes no group of a section without a heading', async () => {
+      await renderGrid();
+
+      expect(screen.queryByRole('group')).toBeNull();
+    });
+
     it('reports its width once, and again when it changes', async () => {
       const { host } = await renderGrid();
       observers.forEach((observer) => observer.resize());
@@ -263,6 +275,76 @@ describe('PickerGridComponent', () => {
       expect(tabStops()).toEqual([item(3)]);
     });
 
+    it.each([100, 200, 300, 400])(
+      'keeps focus while its section scrolls by in steps of %i',
+      async (step) => {
+        const { scrollTo: scroll } = await renderGrid([
+          { id: 'a', title: 'A', items: numbers(0, 180) },
+          { id: 'b', title: 'B', items: numbers(180, 360) },
+          { id: 'c', title: 'C', items: numbers(360, 900) },
+        ]);
+        item(0).focus();
+        await scroll(700);
+        item(200).focus();
+
+        for (let top = 700; top <= 3000; top += step) {
+          await scroll(top);
+          expect(item(200)).toHaveFocus();
+        }
+        for (let top = 3000; top >= 0; top -= step) {
+          await scroll(top);
+          expect(item(200)).toHaveFocus();
+        }
+      },
+    );
+
+    it('keeps focus when a jump passes the focused item', async () => {
+      const { host, scrollTo: scroll } = await renderGrid();
+      await scroll(4000);
+      item(900).focus();
+      await scroll(0);
+
+      await scroll(7000);
+
+      expect(item(900)).toHaveFocus();
+      expect(host.active).toBe(900);
+    });
+
+    it('takes no focus while it scrolls', async () => {
+      const { scrollTo: scroll } = await renderGrid();
+      await scroll(4000);
+      item(900).focus();
+      const before = screen.getByRole('button', { name: 'before' });
+      before.focus();
+
+      await scroll(0);
+      await scroll(7000);
+
+      expect(before).toHaveFocus();
+    });
+
+    it('shows the heading again when the first row is reached', async () => {
+      const {
+        element,
+        press,
+        scrollTo: scroll,
+      } = await renderGrid([
+        { id: 'a', title: 'A', items: numbers(0, 180) },
+        { id: 'b', title: 'B', items: numbers(180, 900) },
+      ]);
+      item(9).focus();
+      await scroll(60);
+      await press('ArrowUp');
+      expect(item(0)).toHaveFocus();
+      expect(element.scrollTop).toBe(0);
+
+      await scroll(900);
+      item(189).focus();
+      await press('ArrowUp');
+      expect(item(180)).toHaveFocus();
+      expect(element.scrollTop).toBe(HEADING + 20 * CELL);
+    });
+
     it('picks with a native button, so a click, Enter and Space all work', async () => {
       const { host } = await renderGrid();
       expect(item(4)).toHaveAttribute('type', 'button');
@@ -317,6 +399,99 @@ describe('PickerGridComponent', () => {
       expect(element.scrollTop).toBe(0);
       expect(tabStops()).toEqual([item(0)]);
       expect(screen.getByRole('button', { name: 'before' })).toHaveFocus();
+    });
+  });
+
+  describe('when it is sent elsewhere with focus on a far item', () => {
+    it('moves focus to the first item on reset', async () => {
+      const { host, scrollTo: scroll, settle } = await renderGrid();
+      await scroll(4000);
+      item(900).focus();
+
+      host.grid().reset();
+      await settle();
+
+      expect(item(0)).toHaveFocus();
+    });
+
+    it('moves focus to the first item of the section', async () => {
+      const {
+        host,
+        scrollTo: scroll,
+        settle,
+      } = await renderGrid([
+        { id: 'a', title: 'A', items: numbers(0, 900) },
+        { id: 'b', title: 'B', items: numbers(900, 1900) },
+      ]);
+      await scroll(2000);
+      item(450).focus();
+
+      host.grid().scrollToSection('b');
+      await settle();
+
+      expect(item(900)).toHaveFocus();
+    });
+  });
+
+  describe('a control beside the cell', () => {
+    const touch = { pointerType: 'touch', clientX: 10, clientY: 10 };
+    const star = (n: number) =>
+      screen.getByRole('button', { name: `star ${n}` });
+
+    async function renderWithStars() {
+      const grid = await renderGrid(list(numbers(0, 20)));
+      grid.host.withStar.set(true);
+      await grid.settle();
+      return grid;
+    }
+
+    it('follows the button instead of being inside it', async () => {
+      await renderWithStars();
+
+      expect(item(2).nextElementSibling).toBe(star(2));
+      expect(tabStops()).toEqual([item(0)]);
+    });
+
+    it('keeps the cell highlighted', async () => {
+      const { host, settle } = await renderWithStars();
+      fireEvent.pointerMove(item(2));
+      await settle();
+
+      fireEvent.pointerOut(item(2), { relatedTarget: star(2) });
+      await settle();
+      expect(host.active).toBe(2);
+
+      fireEvent.pointerMove(star(2));
+      await settle();
+      expect(host.active).toBe(2);
+
+      fireEvent.pointerOut(star(2), { relatedTarget: document.body });
+      await settle();
+      expect(host.active).toBeNull();
+    });
+
+    it('neither picks nor opens the menu when it is pressed', async () => {
+      const { host } = await renderWithStars();
+      vi.useFakeTimers(TIMERS);
+
+      fireEvent.pointerDown(star(2), touch);
+      vi.advanceTimersByTime(1000);
+      fireEvent.contextMenu(star(2));
+      fireEvent.pointerUp(star(2), touch);
+      fireEvent.click(star(2));
+
+      expect(host.stars).toEqual([2]);
+      expect(host.picks).toEqual([]);
+      expect(host.menus).toEqual([]);
+    });
+
+    it('gives the arrow keys back to the cells', async () => {
+      const { press } = await renderWithStars();
+      star(2).focus();
+
+      await press('ArrowRight');
+
+      expect(item(3)).toHaveFocus();
     });
   });
 
@@ -398,6 +573,19 @@ describe('PickerGridComponent', () => {
       item(1).blur();
       await settle();
       expect(host.active).toBeNull();
+    });
+
+    it('draws nothing again while the pointer moves within a cell', async () => {
+      const { host, settle } = await renderGrid();
+      fireEvent.pointerMove(item(3));
+      await settle();
+      host.labelOf.mockClear();
+
+      fireEvent.pointerMove(item(3), { clientX: 1 });
+      await settle();
+
+      expect(host.active).toBe(3);
+      expect(host.labelOf).not.toHaveBeenCalled();
     });
 
     it('is nothing once the item is gone', async () => {

@@ -43,7 +43,9 @@
     line-height: var(--trinity-type-caption-line-height);
   }
 
-  .picker-grid__cell--item {
+  .picker-grid__button {
+    width: 100%;
+    height: 100%;
     border-radius: var(--trinity-shape-control-radius);
     cursor: pointer;
     user-select: none;
@@ -54,11 +56,11 @@
       background: var(--trinity-state-hover-surface);
       outline-offset: calc(-1 * var(--trinity-focus-ring-width));
     }
+  }
 
-    @media (hover: hover) {
-      &:hover {
-        background: var(--trinity-state-hover-surface);
-      }
+  @media (hover: hover) {
+    .picker-grid__cell:hover > .picker-grid__button {
+      background: var(--trinity-state-hover-surface);
     }
   }
 

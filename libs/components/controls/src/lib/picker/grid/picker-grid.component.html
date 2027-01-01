@@ -4,7 +4,7 @@
     @let headingId = id + '-heading-' + $index;
     @let noteId = id + '-note-' + $index;
     <div
-      role="group"
+      [attr.role]="heading ? 'group' : null"
       [attr.aria-labelledby]="heading ? headingId : null"
       [attr.aria-describedby]="heading?.note ? noteId : null"
     >
@@ -26,43 +26,43 @@
       }
       @for (gridCell of section.cells; track keyOfCell(gridCell)) {
         @let item = gridCell.item;
-        @let position =
-          'translate(' + gridCell.left + 'px, ' + gridCell.top + 'px)';
-        @if (item !== null) {
-          <button
-            type="button"
-            class="picker-grid__cell picker-grid__cell--item"
-            [attr.data-cell-index]="gridCell.index"
-            [attr.aria-label]="labelOf()(item)"
-            [tabIndex]="gridCell.index === tabStop() ? 0 : -1"
-            [style.width.px]="gridCell.width"
-            [style.height.px]="gridCell.height"
-            [style.transform]="position"
-            (click)="onClick(item)"
-          >
-            <span class="picker-grid__picture" aria-hidden="true">
-              <ng-container
-                [ngTemplateOutlet]="cell()"
-                [ngTemplateOutletContext]="{ $implicit: item }"
-              />
-            </span>
-          </button>
-        } @else {
-          <div
-            class="picker-grid__cell"
-            [attr.data-cell-index]="gridCell.index"
-            [style.width.px]="gridCell.width"
-            [style.height.px]="gridCell.height"
-            [style.transform]="position"
-          >
+        <div
+          class="picker-grid__cell"
+          [attr.data-cell-index]="gridCell.index"
+          [style.width.px]="gridCell.width"
+          [style.height.px]="gridCell.height"
+          [style.transform]="
+            'translate(' + gridCell.left + 'px, ' + gridCell.top + 'px)'
+          "
+        >
+          @if (item !== null) {
+            <button
+              type="button"
+              class="picker-grid__button"
+              [attr.aria-label]="labelOf()(item)"
+              [tabIndex]="gridCell.index === tabStop() ? 0 : -1"
+              (click)="onClick(item)"
+            >
+              <span class="picker-grid__picture" aria-hidden="true">
+                <ng-container
+                  [ngTemplateOutlet]="cell()"
+                  [ngTemplateOutletContext]="{ $implicit: item }"
+                />
+              </span>
+            </button>
+            <ng-container
+              [ngTemplateOutlet]="beside()"
+              [ngTemplateOutletContext]="{ $implicit: item }"
+            />
+          } @else {
             <ng-container
               [ngTemplateOutlet]="trailing()"
               [ngTemplateOutletContext]="{
                 tabbable: gridCell.index === tabStop(),
               }"
             />
-          </div>
-        }
+          }
+        </div>
       }
     </div>
   }

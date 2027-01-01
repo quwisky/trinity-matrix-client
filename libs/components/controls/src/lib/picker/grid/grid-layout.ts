@@ -36,6 +36,14 @@ export interface GridLayout<T> {
   readonly height: number;
 }
 
+export interface PlacedSection<T> {
+  readonly id: string;
+  /** Where its heading starts, or its cells if it has none. */
+  readonly top: number;
+  readonly heading: GridHeading | undefined;
+  readonly firstCell: GridCell<T>;
+}
+
 /** Square cells in sections, filled row by row. Nothing is placed until there is a width. */
 export function layoutRows<T>(
   sections: readonly GridSection<T>[],
@@ -114,6 +122,20 @@ export function layoutColumns<T>(
 
   const height = cells.length ? Math.max(...bottoms) - o.gap : start;
   return { flow: 'columns', cells, headings: [], height };
+}
+
+export function sectionsOf<T>({
+  cells,
+  headings,
+}: GridLayout<T>): PlacedSection<T>[] {
+  const headingOf = new Map(headings.map((h) => [h.section, h]));
+  return cells
+    .filter((cell, i) => cell.section !== cells[i - 1]?.section)
+    .map((firstCell) => {
+      const id = firstCell.section;
+      const heading = headingOf.get(id);
+      return { id, top: heading?.top ?? firstCell.top, heading, firstCell };
+    });
 }
 
 /** What lies between `top` and `bottom`, plus the cell `keep` so that focus survives scrolling. */

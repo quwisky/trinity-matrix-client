@@ -21,9 +21,9 @@ import { scrollBehavior } from '@trinity/util/ui';
 import { CellMenuGesture } from './cell-menu-gesture';
 import {
   type GridCell,
-  type GridHeading,
   type GridLayout,
   moveCell,
+  sectionsOf,
   visiblePart,
 } from './grid-layout';
 
@@ -33,13 +33,6 @@ const NEAR_END_PX = 400;
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
 
 let nextId = 0;
-
-interface Section<T> {
-  readonly id: string;
-  readonly top: number;
-  readonly heading: GridHeading | undefined;
-  readonly firstCell: GridCell<T>;
-}
 
 /**
  * Draws the cells of a layout near the visible area, with one Tab stop for all of them.
@@ -58,12 +51,13 @@ interface Section<T> {
     '(keydown)': 'onKeydown($event)',
     '(focusin)': 'onFocusIn($event)',
     '(focusout)': 'highlighted.set(null)',
-    '(pointerdown)': 'menuGesture.onPointerDown($event, cellAt($event.target))',
-    '(pointermove)': 'onPointerMove($event)',
-    '(pointerout)': 'highlightFocused()',
+    '(pointerdown)':
+      'menuGesture.onPointerDown($event, menuCellAt($event.target))',
+    '(pointerout)': 'onPointerOut($event)',
     '(pointerup)': 'menuGesture.cancelPress()',
     '(pointercancel)': 'menuGesture.cancelPress()',
-    '(contextmenu)': 'menuGesture.onContextMenu($event, cellAt($event.target))',
+    '(contextmenu)':
+      'menuGesture.onContextMenu($event, menuCellAt($event.target))',
   },
 })
 export class PickerGridComponent<T> {
@@ -85,6 +79,12 @@ export class PickerGridComponent<T> {
   readonly cell = input.required<TemplateRef<{ $implicit: T }>>();
   /** Fills the trailing cells. Its control takes part in the Tab order only while `tabbable`. */
   readonly trailing = input<TemplateRef<{ tabbable: boolean }> | null>(null);
+
+  /**
+   * A control of its own next to a cell's button, such as a star. It places itself in the cell
+   * and stays out of the Tab order, so the menu should offer the same action.
+   */
+  readonly beside = input<TemplateRef<{ $implicit: T }> | null>(null);
 
   readonly pick = output<T>();
   /** The item under the pointer or with focus. */
@@ -168,6 +168,8 @@ export class PickerGridComponent<T> {
 
   constructor() {
     afterNextRender(() => this.watchSize());
+    // Not in `host`, where every move would draw the cells again.
+    this.host.addEventListener('pointermove', (e) => this.onPointerMove(e));
 
     effect(() => {
       const item = this.activeItem();
@@ -187,7 +189,7 @@ export class PickerGridComponent<T> {
       }
     });
     effect(() => {
-      this.layout();
+      this.drawnSections();
       untracked(() => this.keepFocus());
     });
   }
@@ -202,14 +204,14 @@ export class PickerGridComponent<T> {
   scrollToSection(id: string): void {
     const section = this.sections().find((s) => s.id === id);
     if (section) {
-      this.remembered.set(section.firstCell);
+      this.moveTabStop(section.firstCell);
       this.host.scrollTo({ top: section.top, behavior: scrollBehavior() });
     }
   }
 
   /** Back to the top, with the first cell as the Tab stop. */
   reset(): void {
-    this.remembered.set(null);
+    this.moveTabStop(null);
     this.setScrollTop(0);
   }
 
@@ -225,7 +227,8 @@ export class PickerGridComponent<T> {
 
   protected onKeydown(event: KeyboardEvent): void {
     const cell = this.cellAt(event.target);
-    if (!cell || this.menuGesture.onKeydown(event, cell)) {
+    const menuCell = this.menuCellAt(event.target);
+    if (!cell || this.menuGesture.onKeydown(event, menuCell)) {
       return;
     }
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
@@ -252,17 +255,32 @@ export class PickerGridComponent<T> {
     }
   }
 
+  /** Going to the control beside the button does not leave the cell. */
+  protected onPointerOut(event: PointerEvent): void {
+    const cell = this.cellAt(event.relatedTarget);
+    if (!cell || cell !== this.highlighted()) {
+      this.highlighted.set(this.cellAt(document.activeElement));
+    }
+  }
+
+  /** The cell whose button is the target: a control beside it has no part in the cell's menu. */
+  protected menuCellAt(target: EventTarget | null): GridCell<T> | null {
+    const isInButton =
+      target instanceof Element && target.closest('.picker-grid__button');
+    return isInButton ? this.cellAt(target) : null;
+  }
+
+  protected readScrollTop(): void {
+    this.scrollTop.set(this.host.scrollTop);
+  }
+
   /** Not `pointerover`: that also fires when the arrow keys scroll cells under a resting mouse. */
-  protected onPointerMove(event: PointerEvent): void {
+  private onPointerMove(event: PointerEvent): void {
     this.highlighted.set(this.cellAt(event.target));
     this.menuGesture.onPointerMove(event);
   }
 
-  protected highlightFocused(): void {
-    this.highlighted.set(this.cellAt(document.activeElement));
-  }
-
-  protected cellAt(target: EventTarget | null): GridCell<T> | null {
+  private cellAt(target: EventTarget | null): GridCell<T> | null {
     if (!(target instanceof Element) || !this.host.contains(target)) {
       return null;
     }
@@ -270,20 +288,27 @@ export class PickerGridComponent<T> {
     return this.layout().cells[Number(box?.dataset['cellIndex'])] ?? null;
   }
 
-  protected readScrollTop(): void {
-    this.scrollTop.set(this.host.scrollTop);
-  }
-
   private moveTo(cell: GridCell<T>): void {
     this.remembered.set(cell);
     const { scrollTop, clientHeight } = this.host;
+    const section = this.sections().find((s) => s.id === cell.section);
+    const isInFirstRow = section?.firstCell.top === cell.top;
+    const top = isInFirstRow ? section.top : cell.top;
     const bottom = cell.top + cell.height;
-    if (cell.top < scrollTop) {
-      this.setScrollTop(cell.top);
+    if (top < scrollTop) {
+      this.setScrollTop(top);
     } else if (bottom > scrollTop + clientHeight) {
-      this.setScrollTop(Math.min(cell.top, bottom - clientHeight));
+      this.setScrollTop(Math.min(top, bottom - clientHeight));
     }
     this.focusTabStop();
+  }
+
+  /** Takes focus along, if the grid has it. */
+  private moveTabStop(cell: GridCell<T> | null): void {
+    this.remembered.set(cell);
+    if (this.hasFocusInside()) {
+      this.focusTabStop();
+    }
   }
 
   private setScrollTop(top: number): void {
@@ -295,19 +320,17 @@ export class PickerGridComponent<T> {
   private focusTabStop(): void {
     afterNextRender(
       () => {
-        const box = this.host.querySelector<HTMLElement>(
+        const box = this.host.querySelector(
           `[data-cell-index="${this.tabStop()}"]`,
         );
-        const control = box?.matches('button')
-          ? box
-          : box?.querySelector<HTMLElement>(FOCUSABLE);
+        const control = box?.querySelector<HTMLElement>(FOCUSABLE);
         control?.focus({ preventScroll: true });
       },
       { injector: this.injector },
     );
   }
 
-  /** Runs before a new layout is drawn, which may remove or move the focused element. */
+  /** Runs before cells are drawn, which can remove the focused one or blur it by moving it. */
   private keepFocus(): void {
     if (!this.hasFocusInside()) {
       return;
@@ -362,15 +385,4 @@ export class PickerGridComponent<T> {
       this.width.emit(width);
     }
   }
-}
-
-function sectionsOf<T>({ cells, headings }: GridLayout<T>): Section<T>[] {
-  const headingOf = new Map(headings.map((h) => [h.section, h]));
-  return cells
-    .filter((cell, i) => cell.section !== cells[i - 1]?.section)
-    .map((firstCell) => {
-      const id = firstCell.section;
-      const heading = headingOf.get(id);
-      return { id, top: heading?.top ?? firstCell.top, heading, firstCell };
-    });
 }

@@ -63,10 +63,10 @@ export class CellMenuGesture<T> {
   }
 
   /** Whether the key asked for the menu. */
-  onKeydown(event: KeyboardEvent, cell: GridCell<T>): boolean {
+  onKeydown(event: KeyboardEvent, cell: GridCell<T> | null): boolean {
     const isMenuKey =
       event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
-    if (!isMenuKey || cell.item === null) {
+    if (!isMenuKey || !cell || cell.item === null) {
       this.openedBy = null;
       return false;
     }
