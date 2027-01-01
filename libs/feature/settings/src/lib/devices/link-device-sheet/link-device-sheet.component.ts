@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -10,6 +11,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { TrnButton } from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import {
   TrnDialogRef,
@@ -40,6 +42,7 @@ import { LinkDeviceKeysComponent } from '../link-device-keys/link-device-keys.co
     LinkDeviceComponent,
     LinkDeviceKeysComponent,
     TranslocoDirective,
+    TrnButton,
     TrnDialogShellComponent,
     TrnSpinnerComponent,
   ],
@@ -55,6 +58,8 @@ export class LinkDeviceSheetComponent {
   private readonly accountId = this.activeAccountId();
   private readonly keysStep = viewChild(LinkDeviceKeysComponent);
   private readonly linkStep = viewChild(LinkDeviceComponent);
+  private readonly checkingHeading =
+    viewChild<ElementRef<HTMLElement>>('checkingHeading');
 
   protected readonly linker = signal<QrDeviceLinker | null>(
     this.devices.canShareSecrets()
@@ -86,6 +91,7 @@ export class LinkDeviceSheetComponent {
         this.close();
       }
     });
+    effect(() => this.checkingHeading()?.nativeElement.focus());
   }
 
   /** The recovery key fetched the keys; open the scanner once this device can share them. */

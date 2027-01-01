@@ -94,6 +94,7 @@ describe('DevicesSectionComponent', () => {
   let canShareSecrets: ReturnType<typeof signal<boolean>>;
   let thisDeviceVerified: ReturnType<typeof signal<boolean | null>>;
   let trustStatus: ReturnType<typeof signal<string>>;
+  let keysChecked: Subject<boolean>;
   let alertConfirm: Mock;
   let alertChoose: Mock;
   let alertPrompt: Mock;
@@ -128,6 +129,7 @@ describe('DevicesSectionComponent', () => {
     canShareSecrets = signal(true);
     thisDeviceVerified = signal<boolean | null>(true);
     trustStatus = signal('ready');
+    keysChecked = new Subject();
     openSheet = vi.fn(() => {
       const closed = new Subject<string | null>();
       sheet = {
@@ -169,6 +171,7 @@ describe('DevicesSectionComponent', () => {
         devices,
         canShareSecrets,
         list: () => of(devices()),
+        refreshCanShareSecrets: () => keysChecked,
         rename,
         delete: del,
         providerPage,
@@ -178,6 +181,7 @@ describe('DevicesSectionComponent', () => {
       MockProvider(TrustService, {
         thisDeviceVerified: thisDeviceVerified.asReadonly(),
         status: trustStatus.asReadonly() as TrustService['status'],
+        recoverWithKey: () => of(undefined),
       }),
       MockProvider(TrnAlertService, {
         confirm$: alertConfirm,
@@ -877,6 +881,69 @@ describe('DevicesSectionComponent', () => {
           expect(link()).toHaveFocus();
         },
       );
+
+      describe('with the recovery key first', () => {
+        beforeEach(() => canShareSecrets.set(false));
+
+        const stepHeading = (name: string) =>
+          screen.getByRole('heading', { level: 3, name });
+
+        async function enterRecoveryKey(fixture: ComponentFixture<unknown>) {
+          fireEvent.input(screen.getByLabelText('Recovery key'), {
+            target: { value: 'EsTx 1234' },
+          });
+          await fixture.whenStable();
+          fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+          await fixture.whenStable();
+        }
+
+        it('moves focus to the heading of each step', async () => {
+          const { fixture } = await openLink();
+          expect(
+            stepHeading('Enter your recovery key to link a device'),
+          ).toHaveFocus();
+
+          await enterRecoveryKey(fixture);
+          expect(stepHeading('Fetching your keys…')).toHaveFocus();
+
+          canShareSecrets.set(true);
+          keysChecked.next(true);
+          await fixture.whenStable();
+          expect(stepHeading('Scan the code on your new device')).toHaveFocus();
+        });
+
+        it.each(dismissals)(
+          'stays open on %s while the keys are checked',
+          async (_what, dismiss) => {
+            const { fixture } = await openLink();
+            await enterRecoveryKey(fixture);
+
+            dismiss();
+            await fixture.whenStable();
+
+            expect(stepHeading('Fetching your keys…')).toBeInTheDocument();
+          },
+        );
+
+        it.each([true, false])(
+          'closes on Cancel while the keys are checked, and ignores a late %s',
+          async (canShare) => {
+            const { fixture } = await openLink();
+            await enterRecoveryKey(fixture);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+            await fixture.whenStable();
+            expect(dialog()).toBeNull();
+            expect(link()).toHaveFocus();
+
+            canShareSecrets.set(canShare);
+            keysChecked.next(canShare);
+            await fixture.whenStable();
+            expect(dialog()).toBeNull();
+            expect(screen.queryByRole('alert')).toBeNull();
+          },
+        );
+      });
 
       it('cancels the link when the page goes away', async () => {
         const { fixture } = await openLink();

@@ -1,17 +1,13 @@
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
   ElementRef,
-  Injector,
-  afterNextRender,
   computed,
-  effect,
   inject,
   input,
   signal,
-  untracked,
   viewChild,
   type WritableSignal,
 } from '@angular/core';
@@ -53,6 +49,7 @@ import {
   type DeviceSheetAction,
 } from './device-sheet/device-sheet.component';
 import { DeviceSignOut } from './device-sign-out';
+import { DevicesPageFocus } from './devices-page-focus';
 import { LinkDeviceSheetComponent } from './link-device-sheet/link-device-sheet.component';
 
 /**
@@ -63,7 +60,11 @@ import { LinkDeviceSheetComponent } from './link-device-sheet/link-device-sheet.
   selector: 'trn-devices-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './devices-section.component.html',
-  providers: [provideTranslocoScope('settings'), DeviceSignOut],
+  providers: [
+    provideTranslocoScope('settings'),
+    DeviceSignOut,
+    DevicesPageFocus,
+  ],
   imports: [
     NgTemplateOutlet,
     TranslocoDirective,
@@ -79,6 +80,7 @@ import { LinkDeviceSheetComponent } from './link-device-sheet/link-device-sheet.
 export class DevicesSectionComponent {
   private readonly devicesSvc = inject(TrustDevicesService);
   private readonly deviceSignOut = inject(DeviceSignOut);
+  private readonly focus = inject(DevicesPageFocus);
   private readonly alert = inject(TrnAlertService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly applicationSurfaces = inject(
@@ -92,13 +94,9 @@ export class DevicesSectionComponent {
   private readonly destroyRef = inject(DestroyRef);
   /** Replays, so a question asked only after the page is gone closes at once. */
   private readonly left$ = new ReplaySubject<void>(1);
-  private readonly injector = inject(Injector);
-  private readonly document = inject(DOCUMENT);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly linkButton =
     viewChild<ElementRef<HTMLButtonElement>>('linkButton');
   private readonly translate = settingsTranslator();
-  private destroyed = false;
 
   protected readonly deviceName = deviceName;
   protected readonly groups = computed(() => groupDevices(this.devices()));
@@ -124,25 +122,12 @@ export class DevicesSectionComponent {
   readonly error = signal<string | null>(null);
 
   constructor() {
-    this.destroyRef.onDestroy(() => {
-      this.destroyed = true;
-    });
     this.track(this.devicesSvc.list(), this.loading).subscribe();
     // Keep the list live while the section is mounted (e.g. another session
     // signs a device out), and detach on destroy.
     this.devicesSvc.connect();
     this.destroyRef.onDestroy(() => this.devicesSvc.disconnect());
     this.destroyRef.onDestroy(() => this.left$.next());
-    // Runs before the list re-renders, which drops the row of a device that leaves its group.
-    effect(() => {
-      this.devices();
-      const focused = this.document.activeElement
-        ?.closest('[data-device-id]')
-        ?.getAttribute('data-device-id');
-      if (focused) {
-        untracked(() => this.focusRow(focused));
-      }
-    });
   }
 
   protected openLink(): void {
@@ -160,7 +145,7 @@ export class DevicesSectionComponent {
       if (error) {
         this.error.set(error);
       }
-      this.restoreFocus(() => this.linkButton()?.nativeElement);
+      this.focus.restoreFocus(() => this.linkButton()?.nativeElement);
     });
   }
 
@@ -198,7 +183,7 @@ export class DevicesSectionComponent {
     const device = this.devices().find(({ id }) => id === deviceId);
     // The sheet closes a render after an account switch, so a press can still come before that.
     if (!action || !device || accountId !== this.activeAccountId()) {
-      this.focusRow(deviceId);
+      this.focus.focusRow(deviceId);
       return;
     }
     switch (action) {
@@ -233,7 +218,7 @@ export class DevicesSectionComponent {
             this.busy,
           ),
         ),
-        finalize(() => this.focusRow(device.id)),
+        finalize(() => this.focus.focusRow(device.id)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
@@ -261,7 +246,7 @@ export class DevicesSectionComponent {
             this.busy,
           ),
         ),
-        finalize(() => this.focusRow(device.id)),
+        finalize(() => this.focus.focusRow(device.id)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
@@ -284,8 +269,8 @@ export class DevicesSectionComponent {
             : {}),
           ...(this.inSettingsDialog() ? { placement: 'nested' as const } : {}),
           ownerActive: () =>
-            !this.destroyed && accountId === this.activeAccountId(),
-          restoreFocus: () => this.focusRow(device.id),
+            !this.destroyRef.destroyed && accountId === this.activeAccountId(),
+          restoreFocus: () => this.focus.focusRow(device.id),
         },
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -303,38 +288,6 @@ export class DevicesSectionComponent {
       destroyRef: this.destroyRef,
       formatError: (error) => errorText(error, this.translate()),
     });
-  }
-
-  /** Give lost focus back to the device's row, or to the page's heading once it has none. */
-  private focusRow(deviceId: string): void {
-    this.restoreFocus(() => {
-      const rows =
-        this.host.nativeElement.querySelectorAll<HTMLElement>(
-          '[data-device-id]',
-        );
-      return [...rows].find((row) => row.dataset['deviceId'] === deviceId);
-    });
-  }
-
-  /** Give lost focus to what `find` returns after the next render, or to the page's heading. */
-  private restoreFocus(find: () => HTMLElement | undefined): void {
-    if (this.destroyed) {
-      return;
-    }
-    afterNextRender(
-      () => {
-        if (this.document.activeElement === this.document.body) {
-          (find() ?? this.pageHeading())?.focus();
-        }
-      },
-      { injector: this.injector },
-    );
-  }
-
-  private pageHeading(): HTMLElement | null | undefined {
-    return this.host.nativeElement
-      .closest('section[aria-label]')
-      ?.querySelector<HTMLElement>('h1[tabindex="-1"]');
   }
 
   /**

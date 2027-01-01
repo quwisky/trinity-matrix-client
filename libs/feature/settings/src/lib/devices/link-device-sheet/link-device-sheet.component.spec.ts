@@ -160,13 +160,27 @@ describe('LinkDeviceSheetComponent', () => {
     expect(close).toHaveBeenCalledExactlyOnceWith(null);
   });
 
-  it('has one Cancel in each step, and no close button of its own', async () => {
+  it.each<[string, ExistingDeviceState | null, string]>([
+    ['scanning', null, 'Cancel scan'],
+    ['connecting', { kind: 'connecting' }, 'Cancel'],
+    ['the number', { kind: 'confirm-check-code', code: '42' }, 'Cancel'],
+    [
+      'approval',
+      { kind: 'approve-in-browser', verificationUri: 'https://hs/approve' },
+      'Cancel',
+    ],
+    ['sharing the keys', { kind: 'sharing-secrets' }, 'Cancel'],
+    ['success', { kind: 'done' }, 'Close'],
+    ['failure', { kind: 'failed', reason: 'expired' }, 'Close'],
+  ])('has one button to close it in %s', async (_step, state, name) => {
     const { linkTo } = await setup();
-    linkTo({ kind: 'confirm-check-code', code: '42' });
+    if (state) linkTo(state);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const buttons = screen.getAllByRole('button', { name: /cancel|close/i });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveAccessibleName(name);
+    fireEvent.click(buttons[0]!);
 
-    expect(screen.queryByTestId('dialog-close')).toBeNull();
     expect(close).toHaveBeenCalledExactlyOnceWith(null);
   });
 
@@ -248,7 +262,7 @@ describe('LinkDeviceSheetComponent', () => {
 
       enterRecoveryKey();
 
-      expect(screen.getByText('Loading devices…')).toBeInTheDocument();
+      expect(screen.getByText('Fetching your keys…')).toBeInTheDocument();
       expect(sheet.canDismiss()).toBe(false);
 
       canShareSecrets.set(true);
