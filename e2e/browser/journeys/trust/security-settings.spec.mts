@@ -4,7 +4,7 @@ import {
   homeserverSession,
   type HomeserverSession,
 } from '../../../support/app.mts';
-import { registerUser } from '../../../support/account.mts';
+import { passwordLogin, registerUser } from '../../../support/account.mts';
 import { publishIdentityWithoutRecovery } from '../../../support/cross-signing.mts';
 import { settleSurface } from '../../../support/surface-settle.mts';
 import {
@@ -260,6 +260,44 @@ test.describe('Security settings', () => {
     await expectAccessible(device);
   });
 
+  test('does not call an unreachable key backup switched off', async ({
+    page,
+    request,
+  }) => {
+    const { asSession, hs, user, pass } = await freshAccount(
+      request,
+      session.hs as string,
+      'sec-backup',
+    );
+    await login(page, asSession);
+    await setUpEncryption(page, pass);
+
+    const backupVersion = '**/_matrix/client/v3/room_keys/version';
+    await page.route(backupVersion, (route) => route.abort());
+    await page.goto('/settings/security', { waitUntil: 'domcontentloaded' });
+    const card = page.getByTestId('security-encryption');
+    const backup = page.locator('#security-key-backup-value');
+    await expect(card).toContainText('Your messages are protected', {
+      timeout: 30_000,
+    });
+    await expect(backup).toHaveText('Not available');
+    await expect(page.getByTestId('security-backup-help')).toHaveCount(0);
+
+    await page.unroute(backupVersion);
+    // New account data makes the app read the encryption status again.
+    const api = await passwordLogin(request, hs, user, pass);
+    const saved = await request.put(
+      `${hs}/_matrix/client/v3/user/${encodeURIComponent(api.userId)}/account_data/m.direct`,
+      {
+        headers: { Authorization: `Bearer ${api.accessToken}` },
+        data: {},
+      },
+    );
+    expect(saved.ok()).toBe(true);
+    await expect(backup).toHaveText('On', { timeout: 30_000 });
+    await expect(card).toContainText('Your messages are protected');
+  });
+
   test.describe('on a 320 px phone', () => {
     test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
 
@@ -289,6 +327,8 @@ test.describe('Security settings', () => {
         timeout: 20_000,
       });
 
+      // The section slides in: measure it once it stands still.
+      await settleSurface(page.getByTestId('settings-dialog'));
       const pane = page.getByTestId('settings-detail');
       for (const content of [
         page.getByRole('heading', { name: 'Biztonság', level: 1 }),

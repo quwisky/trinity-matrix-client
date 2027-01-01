@@ -1,5 +1,5 @@
 import { webcrypto } from 'node:crypto';
-import { ApplicationRef } from '@angular/core';
+import { ApplicationRef, effect } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ngMocks } from 'ng-mocks';
 import { Subject, firstValueFrom } from 'rxjs';
@@ -12,7 +12,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import { ClientEvent, MatrixError } from 'matrix-js-sdk';
+import { ClientEvent, MatrixError, SyncState } from 'matrix-js-sdk';
 import {
   CryptoEvent,
   DecryptionKeyDoesNotMatchError,
@@ -216,6 +216,159 @@ describe('TrustService', () => {
         current: null,
         stale: null,
       });
+    });
+  });
+
+  describe('key backup', () => {
+    const readyWithoutBackup = {
+      crossSigningReady: true,
+      secretStorageReady: true,
+      deviceVerified: true,
+      defaultKeyId: 'k',
+    };
+    const aBackup = { version: '1', count: 3, opensHere: true };
+    const versionRequests = (client: ReturnType<typeof setup>['client']) =>
+      client.http.authedRequest.mock.calls.filter(
+        ([, path]) => path === '/room_keys/version',
+      ).length;
+
+    it('is not known until the homeserver has answered, and does not hold up the status', async () => {
+      const { svc, client } = setup(readyWithoutBackup);
+      client.http.authedRequest.mockReturnValue(new Promise(() => undefined));
+      const projection = svc.runProjection().subscribe();
+
+      await vi.waitFor(() => expect(svc.status()).toBe('ready'));
+      await firstValueFrom(svc.refresh());
+
+      expect(svc.keyBackupActive()).toBeNull();
+      expect(versionRequests(client)).toBe(1);
+      projection.unsubscribe();
+    });
+
+    it('is off once the homeserver says there is none, which is asked once', async () => {
+      const { svc, client } = setup(readyWithoutBackup);
+      const projection = svc.runProjection().subscribe();
+
+      await vi.waitFor(() => expect(svc.keyBackupActive()).toBe(false));
+      await firstValueFrom(svc.refresh());
+
+      expect(svc.keyBackupActive()).toBe(false);
+      expect(versionRequests(client)).toBe(1);
+      projection.unsubscribe();
+    });
+
+    it('stays not known after a failed request and asks again once sync recovers', async () => {
+      const { svc, client } = setup(readyWithoutBackup);
+      client.http.authedRequest.mockRejectedValueOnce(new Error('offline'));
+      const projection = svc.runProjection().subscribe();
+      await vi.waitFor(() => expect(svc.status()).toBe('ready'));
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(svc.keyBackupActive()).toBeNull();
+      client.emit(ClientEvent.Sync, SyncState.Syncing, SyncState.Syncing);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(versionRequests(client)).toBe(1);
+
+      client.emit(ClientEvent.Sync, SyncState.Syncing, SyncState.Catchup);
+
+      await vi.waitFor(() => expect(svc.keyBackupActive()).toBe(false));
+      expect(versionRequests(client)).toBe(2);
+      projection.unsubscribe();
+    });
+
+    it('is on once the SDK enables the backup the homeserver has', async () => {
+      const { svc, crypto, client } = setup({
+        ...readyWithoutBackup,
+        serverBackups: [aBackup],
+      });
+      crypto.checkKeyBackupAndEnable.mockImplementation(async () => {
+        crypto.getActiveSessionBackupVersion.mockResolvedValue('1');
+        client.emit(CryptoEvent.KeyBackupStatus, true);
+        return {
+          backupInfo: aBackup,
+          trustInfo: { matchesDecryptionKey: true },
+        };
+      });
+      const shown: (boolean | null)[] = [];
+      const projection = svc.runProjection().subscribe();
+      TestBed.runInInjectionContext(() =>
+        effect(() => {
+          shown.push(svc.keyBackupActive());
+        }),
+      );
+
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(svc.keyBackupActive()).toBe(true);
+      });
+      expect(shown).not.toContain(false);
+      projection.unsubscribe();
+    });
+
+    it('is off when the homeserver has one this device does not trust', async () => {
+      const { svc, crypto } = setup({
+        ...readyWithoutBackup,
+        serverBackups: [{ ...aBackup, opensHere: false }],
+      });
+      const projection = svc.runProjection().subscribe();
+
+      await vi.waitFor(() => expect(svc.keyBackupActive()).toBe(false));
+      expect(crypto.checkKeyBackupAndEnable).toHaveBeenCalledOnce();
+      projection.unsubscribe();
+    });
+
+    it('stays not known when the SDK cannot check the backup the homeserver has', async () => {
+      const { svc, crypto } = setup({
+        ...readyWithoutBackup,
+        serverBackups: [aBackup],
+      });
+      crypto.checkKeyBackupAndEnable.mockResolvedValue(null);
+      const projection = svc.runProjection().subscribe();
+
+      await vi.waitFor(() =>
+        expect(crypto.checkKeyBackupAndEnable).toHaveBeenCalledOnce(),
+      );
+      await firstValueFrom(svc.refresh());
+
+      expect(svc.keyBackupActive()).toBeNull();
+      projection.unsubscribe();
+    });
+
+    it('ignores an answer that arrives after an account switch', async () => {
+      const { svc, client, matrix, activeUserId } = setup(readyWithoutBackup);
+      let answer!: (error: Error) => void;
+      client.http.authedRequest.mockReturnValueOnce(
+        new Promise((_, reject) => (answer = reject)),
+      );
+      const projection = svc.runProjection().subscribe();
+      await vi.waitFor(() => expect(versionRequests(client)).toBe(1));
+
+      const otherRequest = vi.fn(() => new Promise(() => undefined));
+      const other = { ...client, http: { authedRequest: otherRequest } };
+      ngMocks.stubMember(matrix, 'instance', other as never);
+      activeUserId.set('@other:hs');
+      TestBed.tick();
+      await vi.waitFor(() => expect(otherRequest).toHaveBeenCalledOnce());
+
+      answer(new MatrixError({ errcode: 'M_NOT_FOUND' }, 404));
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(svc.status()).toBe('ready');
+      expect(svc.keyBackupActive()).toBeNull();
+      projection.unsubscribe();
+    });
+
+    it.each([
+      ['needs-setup', {}],
+      ['needs-recovery', { defaultKeyId: 'k' }],
+      ['needs-verification', { identityOnServer: true }],
+    ])('is not asked about while the status is %s', async (status, account) => {
+      const { svc, client } = setup(account);
+      await firstValueFrom(svc.refresh());
+
+      expect(svc.status()).toBe(status);
+      expect(svc.keyBackupActive()).toBe(false);
+      expect(versionRequests(client)).toBe(0);
     });
   });
 
@@ -740,7 +893,7 @@ describe('TrustService', () => {
       const { svc, client } = setup({ defaultKeyId: 'k' });
       svc.runProjection().subscribe();
       svc.runProjection().subscribe();
-      expect(client.on).toHaveBeenCalledTimes(6);
+      expect(client.on).toHaveBeenCalledTimes(7);
       // A recovery or a gossiped backup key is when the signing keys land on this device.
       expect(client.on).toHaveBeenCalledWith(
         CryptoEvent.KeyBackupDecryptionKeyCached,

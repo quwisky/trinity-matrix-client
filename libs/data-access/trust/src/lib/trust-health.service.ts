@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { ClientEvent } from 'matrix-js-sdk';
+import { ClientEvent, SyncState } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import { Observable, defer, from } from 'rxjs';
 import {
@@ -8,6 +8,7 @@ import {
   type TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
 import type { ProjectionReconcileContext } from '@trinity/runtime/projection';
+import { KeyBackupAnswer } from './key-backup-answer';
 import { recoverTrustOperation } from './trust-operation-error';
 import { readTrustSnapshot } from './trust-snapshot';
 import { deriveVerifyBlock } from './verify-block';
@@ -23,7 +24,11 @@ export type TrustStatus =
 /** One coherent read of the active Account's authoritative crypto state. */
 export interface TrustHealthSnapshot {
   readonly status: Exclude<TrustStatus, 'unknown'>;
-  readonly keyBackupActive: boolean;
+  /**
+   * Null while the device is `ready`, backs up nowhere, and the homeserver has not yet said
+   * whether there is a key backup.
+   */
+  readonly keyBackupActive: boolean | null;
   readonly thisDeviceVerified: boolean;
   /**
    * The Account has no recovery and its published identity's private keys are on
@@ -93,6 +98,8 @@ export const TRUST_HEALTH_EVENTS = [
 export class TrustHealthService {
   private readonly cryptoPort = inject(TrustCryptoPort);
 
+  private readonly keyBackupAnswer = new KeyBackupAnswer();
+
   private readonly _health = signal<TrustHealth>(UNAVAILABLE_TRUST_HEALTH);
   readonly health = this._health.asReadonly();
   readonly status = computed(() => this.health().current?.status ?? 'unknown');
@@ -124,6 +131,18 @@ export class TrustHealthService {
     );
   });
 
+  /** Back in touch with the homeserver: a read asks again about a key backup not known yet. */
+  private readonly onSync = (
+    state: SyncState,
+    previous: SyncState | null,
+  ): void => {
+    const recovered =
+      state === SyncState.Syncing && previous !== SyncState.Syncing;
+    if (recovered && this.health().current?.keyBackupActive === null) {
+      this.projection.schedule();
+    }
+  };
+
   /**
    * Monotonic token so a slow status run cannot overwrite a newer one, even within one
    * projection generation.
@@ -135,6 +154,8 @@ export class TrustHealthService {
     events: TRUST_HEALTH_EVENTS,
     rebuild: (client, context) =>
       defer(() => from(this.reconcileProjection(client, context))),
+    bind: (client) => client.on(ClientEvent.Sync, this.onSync),
+    unbind: (client) => client.off(ClientEvent.Sync, this.onSync),
     reset: () => {
       this.statusGeneration++;
       this._health.set(UNAVAILABLE_TRUST_HEALTH);
@@ -223,7 +244,29 @@ export class TrustHealthService {
     client: TrustMatrixClient | null,
     crypto: TrustCryptoApi | null,
   ): Promise<TrustHealthSnapshot | null> {
-    return client && crypto ? readTrustSnapshot(client, crypto) : null;
+    if (!client || !crypto) return null;
+    // Taken first: an answer that arrives during the read belongs to the read it schedules.
+    const answerKnown = this.keyBackupAnswer.isKnown(client);
+    const snapshot = await readTrustSnapshot(client, crypto);
+    if (
+      snapshot.status !== 'ready' ||
+      snapshot.keyBackupActive ||
+      answerKnown
+    ) {
+      return snapshot;
+    }
+    void this.learnKeyBackup(client, crypto);
+    return { ...snapshot, keyBackupActive: null };
+  }
+
+  /** In the background: the status never waits for the homeserver. */
+  private async learnKeyBackup(
+    client: TrustMatrixClient,
+    crypto: TrustCryptoApi,
+  ): Promise<void> {
+    if (await this.keyBackupAnswer.ask(client, crypto)) {
+      this.projection.schedule();
+    }
   }
 
   private publishSnapshot(snapshot: TrustHealthSnapshot | null): void {
