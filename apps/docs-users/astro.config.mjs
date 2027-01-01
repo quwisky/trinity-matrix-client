@@ -21,7 +21,6 @@ export default defineConfig({
       title: 'Trinity Chat User Guide',
       logo: {
         src: '@docs/shared-assets/trinity-mark.svg',
-        alt: 'Trinity',
       },
       customCss: ['@docs/shared-theme/trinity.css'],
       disable404Route: true,

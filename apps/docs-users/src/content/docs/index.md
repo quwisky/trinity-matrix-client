@@ -98,11 +98,12 @@ in [Desktop updates](#updates).
 - **If the old version is still running,** its window opens instead of the new app. Quit it,
   then start Trinity Chat.
 - **Don't go back to an older version.** It looks empty, because your data is now in the new
-  app. Nothing is lost: start Trinity Chat again.
+  app. Your data is safe: start Trinity Chat again.
 - **On a Mac,** if your Applications folder has both Trinity and Trinity Chat, delete Trinity.
-  If it has only one of them, keep it.
-- **A web app on an iPhone or iPad home screen** keeps its old name until you remove it and add
-  it again. You may then have to sign in again, so have your recovery key ready.
+  If it has only one of them, keep it. The same goes for Trinity Next and Trinity Chat Next.
+- **A web app on an iPhone or iPad home screen** keeps its old name. It works as before, so you
+  can leave it. Removing it can delete what it stored on the device, so have your recovery key
+  ready before you remove it and add it again.
 
 With Homebrew, `brew update && brew upgrade` installs the new app, and the old cask name
 `trinity` keeps getting updates. If you want to switch to the new cask name, run:
