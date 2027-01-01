@@ -8,6 +8,7 @@
   @if (tabs().length > 1) {
     <div
       trnTabList
+      data-testid="expression-tabs"
       class="flex-none flex-wrap"
       [class]="layout() === 'sheet' ? 'px-3 pt-3' : 'px-2 pt-2'"
       [attr.aria-label]="t('components.picker.tabs.label')"
@@ -16,7 +17,7 @@
         <button
           class="px-1"
           [trnTab]="tab"
-          [attr.data-testid]="'picker-tab-' + tab"
+          [attr.data-testid]="'expression-tab-' + tab"
           (click)="onTabClick($event)"
         >
           {{ t('components.picker.tabs.' + tab) }}
@@ -113,12 +114,28 @@
             <trn-sticker-tab
               #content
               class="min-h-0 flex-1"
+              data-testid="sticker-picker"
               [query]="query()"
               [layout]="layout()"
               [groups]="stickers() ?? []"
               [imageTemplate]="imageTemplate()?.template"
               [addTemplate]="addTemplate()?.template"
               (picked)="picked.emit($event)"
+            />
+          }
+          @case ('gif') {
+            <trn-gif-tab
+              #content
+              class="min-h-0 flex-1"
+              [source]="gifs()!"
+              [query]="query()"
+              [layout]="layout()"
+              [shown]="shown()"
+              [busy]="busy()"
+              [gifTemplate]="gifTemplate()?.template"
+              (picked)="picked.emit($event)"
+              (searchFor)="searchFor($event)"
+              (retried)="restoreFocus()"
             />
           }
         }

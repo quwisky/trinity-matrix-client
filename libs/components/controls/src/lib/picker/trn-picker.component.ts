@@ -24,14 +24,18 @@ import { TrnInput } from '../input/trn-input';
 import { TrnTabsImports } from '../tabs/trn-tabs-imports';
 import { SkinToneMenuComponent } from './skin-tone-menu.component';
 import { EmojiTabComponent } from './tabs/emoji-tab.component';
+import { GifTabComponent } from './tabs/gif-tab.component';
 import type { PickerTabContent } from './tabs/picker-tab-content';
 import { StickerTabComponent } from './tabs/sticker-tab.component';
 import {
   TrnPickerAddTemplate,
+  TrnPickerGifTemplate,
   TrnPickerImageTemplate,
   TrnPickerStickerActionsTemplate,
 } from './trn-picker-templates';
 import type {
+  TrnGif,
+  TrnGifSource,
   TrnPick,
   TrnPickerImage,
   TrnPickerImageGroup,
@@ -43,8 +47,8 @@ import type {
 const HAND_TONES = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿'];
 
 /**
- * Picks emoji, the host's own images included, and stickers, each on a tab of its own with
- * one search field for all. It draws no frame and no role: the surface around it does, and
+ * Picks emoji, the host's own images included, stickers and GIFs, each on a tab of its
+ * own with one search field for all. It draws no frame and no role: the surface around it does, and
  * names itself. That surface also sees every Escape but the one that closes the tone menu.
  */
 @Component({
@@ -52,6 +56,7 @@ const HAND_TONES = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿'
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EmojiTabComponent,
+    GifTabComponent,
     NgTemplateOutlet,
     SkinToneMenuComponent,
     StickerTabComponent,
@@ -71,7 +76,10 @@ const HAND_TONES = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿'
     '(keydown.escape)': 'onEscape($event)',
   },
 })
-export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
+export class TrnPickerComponent<
+  I extends TrnPickerImage,
+  G extends TrnGif = TrnGif,
+> {
   private readonly injector = inject(Injector);
   private readonly host =
     inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -96,6 +104,10 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
   readonly customEmoji = input<TrnPickerImageGroup<I> | null>(null);
   /** Null hides the tab. */
   readonly stickers = input<readonly TrnPickerImageGroup<I>[] | null>(null);
+  /** Null hides the tab. */
+  readonly gifs = input<TrnGifSource<G> | null>(null);
+  /** A chosen GIF is being fetched: no other is taken. */
+  readonly busy = input(false);
   /** Kept while the tab is hidden: Emoji is shown instead until it returns. */
   readonly tab = model<TrnPickerTab>('emoji');
   readonly skinTone = model<TrnSkinTone>(0);
@@ -108,22 +120,32 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
 
   protected readonly imageTemplate = contentChild(TrnPickerImageTemplate);
   protected readonly addTemplate = contentChild(TrnPickerAddTemplate);
+  protected readonly gifTemplate = contentChild(TrnPickerGifTemplate);
   protected readonly stickerActions = contentChild(
     TrnPickerStickerActionsTemplate,
   );
 
   protected readonly tabs = computed<readonly TrnPickerTab[]>(
-    () => (this.stickers() ? ['emoji', 'sticker'] : ['emoji']),
+    () => [
+      'emoji',
+      ...(this.stickers() ? (['sticker'] as const) : []),
+      ...(this.gifs() ? (['gif'] as const) : []),
+    ],
     { equal: (a, b) => a.join() === b.join() },
   );
   protected readonly shownTab = computed<TrnPickerTab>(() =>
     this.tabs().includes(this.tab()) ? this.tab() : 'emoji',
   );
-  protected readonly searchLabel = computed(() =>
-    this.shownTab() === 'sticker'
-      ? this.t('components.picker.searchStickers')
-      : this.t('components.picker.searchEmoji'),
-  );
+  protected readonly searchLabel = computed(() => {
+    switch (this.shownTab()) {
+      case 'emoji':
+        return this.t('components.picker.searchEmoji');
+      case 'sticker':
+        return this.t('components.picker.searchStickers');
+      case 'gif':
+        return this.gifs()?.searchLabel() ?? '';
+    }
+  });
 
   protected readonly toneLabel = computed(
     () =>
@@ -200,6 +222,12 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
     }
   }
 
+  /** Focus first: the grid would keep it with the button that goes away. */
+  protected searchFor(word: string): void {
+    this.restoreFocus();
+    this.search(word);
+  }
+
   private search(text: string): void {
     this.query.set(text);
     this.content().reset();
@@ -231,7 +259,7 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
     );
   }
 
-  private restoreFocus(): void {
+  protected restoreFocus(): void {
     if (matchesQuery('(pointer: fine)')) {
       this.focusField();
       return;

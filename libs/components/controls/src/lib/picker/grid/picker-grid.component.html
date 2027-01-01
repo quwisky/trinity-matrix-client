@@ -1,4 +1,7 @@
 <div #content class="picker-grid__content" [style.height.px]="layout().height">
+  <!-- For what scrolls with the cells but is none: above them, in room the layout leaves, and
+       below them. -->
+  <ng-content select="[pickerGridTop]" />
   @for (section of drawnSections(); track section.id) {
     @let heading = section.heading;
     @let headingId = id + '-heading-' + $index;
@@ -80,3 +83,4 @@
     </div>
   }
 </div>
+<ng-content />

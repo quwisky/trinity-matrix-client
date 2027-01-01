@@ -695,7 +695,22 @@
         "5": "Sötét"
       },
       "results": "{count, plural, one {# találat} other {# találat}}",
-      "loadFailed": "Az emodzsikat nem sikerült betölteni."
+      "loadFailed": "Az emodzsikat nem sikerült betölteni.",
+      "gif": {
+        "trending": "Népszerű",
+        "favourites": "Kedvencek",
+        "recent": "Legutóbbi",
+        "save": "Mentés a kedvencek közé",
+        "remove": "Eltávolítás a kedvencek közül",
+        "saved": "Mentve a kedvencek közé",
+        "removed": "Eltávolítva a kedvencek közül",
+        "noFavourites": "Csillagozz meg egy GIF-et, és itt megtalálod.",
+        "noRecent": "Az elküldött GIF-ek itt jelennek meg.",
+        "loading": "Betöltés…",
+        "failed": "Nem sikerült betölteni a GIF-eket.",
+        "retry": "Próbáld újra",
+        "empty": "Nem található GIF."
+      }
     }
   },
   "verificationWaiting": {

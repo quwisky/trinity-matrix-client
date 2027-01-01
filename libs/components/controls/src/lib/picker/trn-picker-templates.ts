@@ -6,6 +6,13 @@ export class TrnPickerImageTemplate {
   readonly template = inject<TemplateRef<{ $implicit: unknown }>>(TemplateRef);
 }
 
+/** How the host draws a GIF or a category's picture, from its address. It fills its box. */
+@Directive({ selector: 'ng-template[trnPickerGif]' })
+export class TrnPickerGifTemplate {
+  readonly template =
+    inject<TemplateRef<{ $implicit: string; alt: string }>>(TemplateRef);
+}
+
 /** The host's Add tile. Its control takes part in the Tab order only while `tabbable`. */
 @Directive({ selector: 'ng-template[trnPickerAdd]' })
 export class TrnPickerAddTemplate {

@@ -1,0 +1,231 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  type TemplateRef,
+  computed,
+  effect,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { TrnIconComponent } from '@trinity/components/foundations';
+import { commonTranslator } from '@trinity/runtime/i18n';
+import { catchError, of } from 'rxjs';
+import { TrnButton } from '../../button/trn-button';
+import { layoutColumns } from '../grid/grid-layout';
+import { PickerGridComponent } from '../grid/picker-grid.component';
+import type {
+  TrnGif,
+  TrnGifCategory,
+  TrnGifList,
+  TrnGifSource,
+  TrnPick,
+} from '../trn-picker.model';
+import { GifFeed } from './gif-feed';
+import { gridSizeFor } from './grid-size';
+import type { PickerTabContent } from './picker-tab-content';
+import { SearchOutcomeComponent } from './search-outcome.component';
+
+const COLUMNS = 2;
+const GAP = 6;
+/** In px at the default text size, which it grows with. */
+const CATEGORY_HEIGHT = 58;
+const SEARCH_DELAY_MS = 350;
+
+const CHIPS = ['trending', 'favourites', 'recent'] as const;
+type Chip = (typeof CHIPS)[number];
+
+@Component({
+  selector: 'trn-gif-tab',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    NgTemplateOutlet,
+    PickerGridComponent,
+    SearchOutcomeComponent,
+    TrnButton,
+    TrnIconComponent,
+  ],
+  templateUrl: './gif-tab.component.html',
+  host: { class: 'flex flex-col' },
+})
+export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
+  private readonly grid = viewChild.required(PickerGridComponent<G>);
+  private readonly gridSize = signal(gridSizeFor(0));
+  private readonly categories = signal<readonly TrnGifCategory[]>([]);
+  private hasOpenedList = false;
+
+  protected readonly t = commonTranslator();
+  protected readonly chips = CHIPS;
+  protected readonly gap = GAP;
+  protected readonly active = signal<G | null>(null);
+  /** An object, so that saving two GIFs in a row is said twice. */
+  protected readonly announcement = signal<{ readonly text: string } | null>(
+    null,
+  );
+  protected readonly feed = new GifFeed<G>();
+
+  readonly source = input.required<TrnGifSource<G>>();
+  readonly query = input.required<string>();
+  readonly layout = input.required<'panel' | 'sheet'>();
+  /** A change opens the tab afresh. */
+  readonly shown = input.required<number>();
+  /** Takes no pick meanwhile. */
+  readonly busy = input.required<boolean>();
+  readonly gifTemplate =
+    input<TemplateRef<{ $implicit: string; alt: string }>>();
+
+  readonly picked = output<TrnPick<never, G>>();
+  /** A word for the search field. */
+  readonly searchFor = output<string>();
+  /** The button that was pressed goes away with its message, and focus with it. */
+  readonly retried = output<void>();
+
+  private readonly term = computed(() => this.query().trim());
+  protected readonly isSearching = computed(() => this.term() !== '');
+  /** Trending again with each opening and after a search. */
+  protected readonly chip = linkedSignal<Chip>(() => {
+    this.shown();
+    this.isSearching();
+    return 'trending';
+  });
+  private readonly list = computed<TrnGifList>(() =>
+    this.isSearching()
+      ? { kind: 'search', query: this.term() }
+      : { kind: this.chip() },
+  );
+
+  protected readonly shownCategories = computed(() =>
+    this.list().kind === 'trending' ? this.categories() : [],
+  );
+  protected readonly categoryHeight = computed(
+    () => CATEGORY_HEIGHT * this.gridSize().textScale,
+  );
+  protected readonly headingHeight = computed(() => this.gridSize().heading);
+  private readonly topHeight = computed(() => {
+    const rows = Math.ceil(this.shownCategories().length / COLUMNS);
+    return rows && rows * (this.categoryHeight() + GAP) + this.headingHeight();
+  });
+
+  protected readonly gridLayout = computed(() =>
+    layoutColumns(this.feed.items(), ratioOf, {
+      width: this.gridSize().width,
+      columns: COLUMNS,
+      gap: GAP,
+      top: this.topHeight(),
+    }),
+  );
+
+  /** What Enter picks, marked until another GIF is highlighted. */
+  protected readonly enterTarget = computed(() =>
+    this.isSearching() && !this.active()
+      ? (this.feed.items()[0] ?? null)
+      : null,
+  );
+
+  protected readonly emptyText = computed(() => {
+    switch (this.list().kind) {
+      case 'favourites':
+        return this.t('components.picker.gif.noFavourites');
+      case 'recent':
+        return this.t('components.picker.gif.noRecent');
+      default:
+        return this.t('components.picker.gif.empty');
+    }
+  });
+  protected readonly resultCount = computed(() => {
+    const count = this.feed.items().length;
+    return this.feed.isEmpty() || (this.isSearching() && count) ? count : null;
+  });
+
+  constructor() {
+    effect(() => {
+      this.shown();
+      const source = this.source();
+      const list = this.list();
+      untracked(() => this.openList(source, list));
+    });
+    effect((onCleanup) => {
+      this.shown();
+      const source = this.source();
+      const request = untracked(() => this.loadCategories(source));
+      onCleanup(() => request.unsubscribe());
+    });
+  }
+
+  reset(): void {
+    this.grid().reset();
+  }
+
+  pickFirstResult(): void {
+    const first = this.feed.items().at(0);
+    if (this.isSearching() && first) {
+      this.pick(first);
+    }
+  }
+
+  focusGrid(): void {
+    this.grid().focusFirst();
+  }
+
+  protected readonly keyOf = (gif: G): string => gif.id;
+  protected readonly labelOf = (gif: G): string => gif.description;
+  protected readonly hasMenu = (): boolean => true;
+
+  protected chooseChip(chip: Chip): void {
+    this.chip.set(chip);
+    this.reset();
+  }
+
+  protected pick(gif: G): void {
+    if (!this.busy()) {
+      this.picked.emit({ kind: 'gif', gif });
+    }
+  }
+
+  protected toggleFavourite(gif: G): void {
+    const source = this.source();
+    const wasSaved = source.favouriteIds().has(gif.id);
+    source.toggleFavourite(gif);
+    this.announcement.set({
+      text: wasSaved
+        ? this.t('components.picker.gif.removed')
+        : this.t('components.picker.gif.saved'),
+    });
+  }
+
+  protected retry(): void {
+    this.feed.retry();
+    this.retried.emit();
+  }
+
+  protected onWidth(width: number): void {
+    this.gridSize.set(gridSizeFor(width));
+  }
+
+  /** Waits for the typing to rest, but not for a text that was there when the tab opened. */
+  private openList(source: TrnGifSource<G>, list: TrnGifList): void {
+    const isTyped = this.hasOpenedList && list.kind === 'search';
+    this.hasOpenedList = true;
+    this.feed.open(
+      (cursor) => source.page(list, cursor),
+      isTyped ? SEARCH_DELAY_MS : 0,
+    );
+  }
+
+  /** The tab works without them. */
+  private loadCategories(source: TrnGifSource<G>) {
+    return source
+      .categories()
+      .pipe(catchError(() => of([])))
+      .subscribe((categories) => this.categories.set(categories));
+  }
+}
+
+/** Zero, which is drawn as a square, without a usable size. */
+function ratioOf({ previewWidth, previewHeight }: TrnGif): number {
+  return previewHeight > 0 ? previewWidth / previewHeight : 0;
+}
