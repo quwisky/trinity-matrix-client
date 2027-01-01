@@ -111,34 +111,22 @@
   },
   "expression": {
     "title": "Emoji, GIFs and stickers",
-    "tabs": "Picker type",
-    "gif": "GIFs",
-    "sticker": "Stickers",
-    "emoji": "Emoji",
     "yourEmoji": "Your emoji",
     "close": "Close"
   },
   "gif": {
-    "search": "Search GIFs",
-    "loading": "Loading…",
-    "failed": "Couldn't load GIFs.",
-    "retry": "Try again",
-    "empty": "No GIFs found.",
-    "unnamed": "GIF"
+    "search": "Search {service}",
+    "unnamed": "GIF",
+    "favouriteFailed": "The favourite could not be saved."
   },
   "sticker": {
-    "title": "Stickers",
     "manage": "Manage",
-    "search": "Search stickers",
-    "searchPlaceholder": "Search stickers…",
     "yours": "Your stickers",
     "allRooms": "All rooms",
-    "thisRoom": "This room",
-    "empty": "No stickers found."
+    "thisRoom": "This room"
   },
   "addImages": {
-    "label": "Add images",
-    "add": "Add"
+    "label": "Add images"
   },
   "reaction": {
     "title": "Pick a reaction",

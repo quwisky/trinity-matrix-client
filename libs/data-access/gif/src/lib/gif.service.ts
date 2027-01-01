@@ -39,16 +39,6 @@ const RESULT_LIMIT = 24;
 export class GifService {
   private readonly settings = inject(GifSettingsService);
 
-  /** Trending GIFs, for the empty-query state. */
-  trending(): Observable<GifResult[]> {
-    return this.search('');
-  }
-
-  /** Search GIFs; a blank query falls back to {@link trending}. */
-  search(query: string): Observable<GifResult[]> {
-    return this.page(query, null).pipe(map((page) => [...page.items]));
-  }
-
   /** One page of search results, or of the trending feed for a null or blank query. */
   page(query: string | null, cursor: string | null): Observable<GifPage> {
     const term = query?.trim() || null;

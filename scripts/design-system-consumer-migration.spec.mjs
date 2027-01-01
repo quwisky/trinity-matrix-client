@@ -102,8 +102,6 @@ const tags = (selector) => tagsFrom(templates, selector);
 const RAW_ROOM_BUTTONS = {
   // Listbox, grid and picker options with their own focus or selection.
   'expression-picker/expression-sheet.component.html': 1,
-  'gif-picker/gif-picker.component.html': 1,
-  'sticker-picker/sticker-picker.component.html': 1,
   'message-composer/composer-suggestions/composer-suggestions.component.html': 3,
   'message-search/search-sender-picker/search-sender-picker.component.html': 2,
   // Whole rows or tiles carrying avatars, previews or media.

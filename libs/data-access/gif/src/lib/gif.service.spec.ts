@@ -43,13 +43,13 @@ describe('GifService', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('returns [] without querying when no key is configured', async () => {
-    const out = await firstValueFrom(gifs.search('cat'));
-    expect(out).toEqual([]);
+  it('page() is empty and asks nothing when no key is configured', async () => {
+    const page = await firstValueFrom(gifs.page('cat', null));
+    expect(page).toEqual({ items: [], next: null });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('searches the configured provider and normalizes the results', async () => {
+  it('page() searches the configured provider and normalizes the results', async () => {
     settings.save('klipy', 'KEY');
     fetchMock.mockResolvedValue({
       ok: true,
@@ -66,29 +66,29 @@ describe('GifService', () => {
         ],
       }),
     });
-    const out = await firstValueFrom(gifs.search('cat'));
+    const { items } = await firstValueFrom(gifs.page('cat', null));
     expect(fetchMock).toHaveBeenCalledOnce();
     const calledUrl = String(fetchMock.mock.calls[0][0]);
     expect(calledUrl).toContain('api.klipy.com');
     expect(calledUrl).toContain('q=cat');
-    expect(out).toHaveLength(1);
-    expect(out[0].url).toBe('https://x/gif');
+    expect(items).toHaveLength(1);
+    expect(items[0].url).toBe('https://x/gif');
   });
 
-  it('falls back to trending for a blank query', async () => {
+  it('page() falls back to trending for a blank query', async () => {
     settings.save('klipy', 'KEY');
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({ results: [] }),
     });
-    await firstValueFrom(gifs.search('   '));
+    await firstValueFrom(gifs.page('   ', null));
     expect(String(fetchMock.mock.calls[0][0])).toContain('/v2/featured');
   });
 
-  it('throws when the search response is not ok', async () => {
+  it('page() throws when the response is not ok', async () => {
     settings.save('klipy', 'KEY');
     fetchMock.mockResolvedValue({ ok: false, status: 403 });
-    await expect(firstValueFrom(gifs.search('cat'))).rejects.toThrow(/403/);
+    await expect(firstValueFrom(gifs.page('cat', null))).rejects.toThrow(/403/);
   });
 
   it('download() fetches the gif url and wraps it as a named image/gif File', async () => {

@@ -111,34 +111,22 @@
   },
   "expression": {
     "title": "Emodzsik, GIF-ek és matricák",
-    "tabs": "Választó típusa",
-    "gif": "GIF-ek",
-    "sticker": "Matricák",
-    "emoji": "Emodzsik",
     "yourEmoji": "Saját emodzsik",
     "close": "Bezárás"
   },
   "gif": {
-    "search": "GIF-ek keresése",
-    "loading": "Betöltés…",
-    "failed": "Nem sikerült betölteni a GIF-eket.",
-    "retry": "Próbáld újra",
-    "empty": "Nem található GIF.",
-    "unnamed": "GIF"
+    "search": "Keresés itt: {service}",
+    "unnamed": "GIF",
+    "favouriteFailed": "A kedvencet nem sikerült menteni."
   },
   "sticker": {
-    "title": "Matricák",
     "manage": "Kezelés",
-    "search": "Matricák keresése",
-    "searchPlaceholder": "Matricák keresése…",
     "yours": "Saját matricák",
     "allRooms": "Minden szoba",
-    "thisRoom": "Ez a szoba",
-    "empty": "Nem található matrica."
+    "thisRoom": "Ez a szoba"
   },
   "addImages": {
-    "label": "Képek hozzáadása",
-    "add": "Hozzáadás"
+    "label": "Képek hozzáadása"
   },
   "reaction": {
     "title": "Válassz reakciót",
