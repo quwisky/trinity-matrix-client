@@ -88,9 +88,10 @@
     </button>
   </div>
 
+  <!-- The height of every tab in a sheet without one of its own, whatever the tab shows. -->
   @for (tab of tabs(); track tab) {
     <div
-      class="flex min-h-0 flex-1 flex-col"
+      class="flex min-h-0 flex-[1_1_19.75rem] flex-col"
       [trnTabPanel]="tab"
       [focusable]="false"
     >

@@ -519,12 +519,21 @@ test.describe('GIF picker', () => {
       expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(844 - 2);
       expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
 
+      // The sheet stays as tall, whatever the tab and its search show.
+      const expectSameHeight = async () =>
+        expect((await sheet.boundingBox())?.height).toBeCloseTo(box!.height, 0);
+      await searchField.fill('zzzz');
+      await expect(sheet.getByTestId('picker-empty')).toBeVisible();
+      await expectSameHeight();
+      await searchField.fill('');
+
       // The same tabs, and a new one leaves the keyboard down too.
       await sheet.getByTestId('expression-tab-gif').click();
       await expect(searchField).toHaveAccessibleName('Search KLIPY');
       await expect(searchField).not.toBeFocused();
       const firstResult = gifIn(sheet, 'trending 1');
       await expect(firstResult).toBeVisible({ timeout: 15_000 });
+      await expectSameHeight();
       await firstResult.click();
       await expect(sheet).toBeHidden({ timeout: 15_000 });
       await page.waitForFunction(

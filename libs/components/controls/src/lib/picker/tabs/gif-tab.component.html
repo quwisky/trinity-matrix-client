@@ -1,8 +1,7 @@
-<!-- In a sheet without a height of its own as tall as the other tabs, and also without the
-     chips, so that the sheet stays as it is. It scrolls when large text leaves no room for the
-     chips and the GIFs; the margin and padding are room for a chip's focus ring. -->
+<!-- A sheet scrolls it when large text leaves no room for the chips and the GIFs; the margin
+     and padding are room for a chip's focus ring. -->
 <div
-  class="flex min-h-0 flex-[1_1_18rem] flex-col"
+  class="flex min-h-0 flex-1 flex-col"
   [class]="layout() === 'sheet' ? '-mt-1 overflow-y-auto pt-1' : ''"
 >
   @if (!isSearching()) {

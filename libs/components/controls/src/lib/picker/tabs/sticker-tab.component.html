@@ -4,10 +4,8 @@
   [emptyText]="t('components.picker.noStickers')"
 />
 
-<!-- In a sheet without a height of its own as tall as the emoji with their categories, so that
-     the sheet stays as it is when the tab changes. -->
 <div
-  class="flex flex-[1_1_19.75rem]"
+  class="flex flex-1"
   [class]="layout() === 'sheet' ? 'mx-3 min-h-[100px]' : 'mx-2 min-h-0'"
 >
   <trn-picker-grid

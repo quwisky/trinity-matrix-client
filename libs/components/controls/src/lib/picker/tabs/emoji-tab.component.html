@@ -28,12 +28,11 @@
   [emptyText]="t('components.emoji.notFound')"
 />
 
-<!-- The same box while loading, so nothing moves when the emoji arrive. In a sheet without a
-     height of its own the list is about six rows tall. -->
+<!-- The same box while loading, so nothing moves when the emoji arrive. -->
 <div
   #list
   tabindex="-1"
-  class="flex flex-[1_1_17rem]"
+  class="flex flex-1"
   [class]="layout() === 'sheet' ? 'mx-3 min-h-[100px]' : 'mx-2 min-h-0'"
 >
   @if (isLoaded()) {
