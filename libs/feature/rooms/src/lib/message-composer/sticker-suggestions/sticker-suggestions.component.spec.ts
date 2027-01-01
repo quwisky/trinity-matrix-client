@@ -22,14 +22,25 @@ const tada = sticker('tada', '');
 async function renderSuggestions() {
   const choose = vi.fn();
   const hide = vi.fn();
+  const leave = vi.fn();
   const { fixture } = await render(StickerSuggestionsComponent, {
     inputs: { emoji: '🎉', stickers: [party, tada] },
-    on: { choose, hide },
+    on: { choose, hide, leave },
     providers: [
       MockProvider(MediaService, { resolveMedia: () => of('blob:sticker') }),
     ],
   });
-  return { component: fixture.componentInstance, choose, hide };
+  return { component: fixture.componentInstance, choose, hide, leave, fixture };
+}
+
+function pressKey(key: string): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', {
+    key,
+    bubbles: true,
+    cancelable: true,
+  });
+  document.activeElement?.dispatchEvent(event);
+  return event;
 }
 
 describe('StickerSuggestionsComponent', () => {
@@ -85,5 +96,40 @@ describe('StickerSuggestionsComponent', () => {
     expect(document.activeElement).toBe(
       screen.getByRole('button', { name: 'Party parrot' }),
     );
+  });
+
+  it('moves between the stickers with Left and Right, as one Tab stop', async () => {
+    const { component, fixture } = await renderSuggestions();
+    const [first, second] = ['Party parrot', 'tada'].map((name) =>
+      screen.getByRole('button', { name }),
+    );
+    const press = (key: string) => {
+      const event = pressKey(key);
+      fixture.detectChanges();
+      return event;
+    };
+    component.focusFirst();
+    expect([first.tabIndex, second.tabIndex]).toEqual([0, -1]);
+
+    expect(press('ArrowRight').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(second);
+    expect([first.tabIndex, second.tabIndex]).toEqual([-1, 0]);
+    press('ArrowRight');
+    expect(document.activeElement).toBe(second);
+
+    press('ArrowLeft');
+    expect(document.activeElement).toBe(first);
+    press('ArrowLeft');
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('asks to be left with Arrow Down', async () => {
+    const { component, leave, hide } = await renderSuggestions();
+    component.focusFirst();
+
+    expect(pressKey('ArrowDown').defaultPrevented).toBe(true);
+
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(hide).not.toHaveBeenCalled();
   });
 });

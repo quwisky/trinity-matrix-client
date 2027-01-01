@@ -665,13 +665,14 @@ the bottom.
   remembered on this device. To use another tone just once, right-click an emoji or press and
   hold it.
 - **Favourite GIFs.** Press the star on a GIF to keep it under **Favourites**, and press it again
-  to remove it. On a phone, press and hold the GIF instead. You can keep up to 100. Favourites are saved in your account, so you have them on
-  your other devices too, and **your homeserver can read them**. The GIFs under **Recent** stay
-  on this device.
+  to remove it. On a phone, press and hold the GIF instead. You can keep up to 100. Favourites
+  are saved in your account, so you have them on your other devices too, and **your homeserver
+  can read them**. The GIFs under **Recent** stay on this device.
 - **Sticker suggestions.** When your message is just one emoji and the room has stickers that
   match it, up to five of them show above the message box. Choose one to send it instead of the
   emoji. To send the emoji itself, press Enter or the Send button as usual. **Hide** or Esc puts
-  the suggestions away until you change the text. On a keyboard, the up arrow moves to them.
+  the suggestions away until you change the text. On a keyboard, the up arrow moves to them and
+  the down arrow moves back.
 
 ## Send a message later {#send-later}
 

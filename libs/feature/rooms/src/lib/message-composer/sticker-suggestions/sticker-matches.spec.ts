@@ -77,6 +77,16 @@ describe('stickerMatches', () => {
     expect(await codesFor('👌', pack('fun', image('ok')))).toEqual([]);
   });
 
+  it('ignores filler words', async () => {
+    // "face with tears of joy"
+    expect(await codesFor('😂', pack('fun', image('cat_with_hat')))).toEqual(
+      [],
+    );
+    expect(await codesFor('😂', pack('fun', image('cat_with_joy')))).toEqual([
+      'cat_with_joy',
+    ]);
+  });
+
   it('ignores the skin tone', async () => {
     const fun = pack('fun', image('thumbs_cat'));
 

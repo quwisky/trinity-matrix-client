@@ -87,6 +87,7 @@ export type ConversationRedactionDecision =
 export interface ConversationMessagePolicy {
   canRedactOthers(key: ConversationKey): boolean;
   canSendMessages(key: ConversationKey): boolean;
+  canSendStickers(key: ConversationKey): boolean;
   authorizeRedaction(
     request: ConversationMessageActionRequest,
   ): ConversationRedactionDecision;

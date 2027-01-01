@@ -131,5 +131,14 @@ describe('RoomMessageGovernanceService', () => {
 
       expect(governance.canSendMessages(KEY)).toBe(false);
     });
+
+    it('judges stickers by their own level', () => {
+      const { governance } = setup({
+        state: powerLevels({ events: { 'm.sticker': 50 } }),
+      });
+
+      expect(governance.canSendMessages(KEY)).toBe(true);
+      expect(governance.canSendStickers(KEY)).toBe(false);
+    });
   });
 });

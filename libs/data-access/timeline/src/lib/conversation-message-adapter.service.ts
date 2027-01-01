@@ -48,6 +48,7 @@ import { keepWhileWaiting } from './waiting-draft';
 const unavailablePolicy: ConversationMessagePolicy = {
   canRedactOthers: () => false,
   canSendMessages: () => true,
+  canSendStickers: () => true,
   authorizeRedaction: () => ({
     kind: 'rejected',
     failure: 'conversation-unavailable',

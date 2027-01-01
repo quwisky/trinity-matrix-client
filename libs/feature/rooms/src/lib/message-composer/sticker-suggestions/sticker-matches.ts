@@ -1,9 +1,23 @@
-import type { TrnEmojiIndex } from '@trinity/components/controls';
+import { wordsOf, type TrnEmojiIndex } from '@trinity/components/controls';
 import type { ImagePack, ImagePackImage } from '@trinity/data-access/media';
 import { stickersOwnFirst } from '../../expression-picker/image-groups';
 
 const MAX_SUGGESTIONS = 5;
 const MIN_WORD_LENGTH = 3;
+/** In many emoji names and sticker descriptions, without saying what is in the picture. */
+const FILLER_WORDS: ReadonlySet<string> = new Set([
+  'with',
+  'and',
+  'not',
+  'the',
+  'for',
+  'you',
+  'from',
+  'egy',
+  'nem',
+  'van',
+  'hogy',
+]);
 
 /**
  * The stickers that share a word with the emoji that `text` consists of. None when it is
@@ -29,8 +43,7 @@ export function stickerMatches(
 }
 
 function significantWords(text: string): readonly string[] {
-  return text
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word.length >= MIN_WORD_LENGTH);
+  return wordsOf(text.toLowerCase()).filter(
+    (word) => word.length >= MIN_WORD_LENGTH && !FILLER_WORDS.has(word),
+  );
 }

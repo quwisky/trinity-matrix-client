@@ -65,6 +65,11 @@ import { RoomShellNavigationService } from './room-shell-navigation.service';
 import { RoomSurfaceLifecycle } from './room-surface-lifecycle';
 import { RoomShellViewModel } from './room-shell-view-model';
 import { RoomsPage } from './rooms.page';
+import {
+  ImagePackService,
+  type ImagePack,
+  type ImagePackImage,
+} from '@trinity/data-access/media';
 import { ConversationTimelineStub } from '../testing/conversation-timeline.stub';
 import {
   ROUTE_PROVIDER,
@@ -128,6 +133,7 @@ function renderHeader(
     presenceByUser?: Record<string, WritableSignal<PresenceState | null>>;
     calls?: Partial<CallService>;
     widgets?: Partial<WidgetsService>;
+    packs?: readonly ImagePack[];
   } = {},
 ) {
   deferMediaFlag.set(false);
@@ -203,6 +209,9 @@ function renderHeader(
       ROOM_WIDGETS_STUB,
       SYSTEM_STATUS_PROVIDER,
       MockProvider(Router),
+      MockProvider(ImagePackService, {
+        packsFor: () => signal(opts.packs ?? []),
+      }),
       MockProvider(MessageGestureSettingsService, {
         messageSwipe: signal('off'),
       }),
@@ -405,6 +414,45 @@ function renderHeader(
 compileBeforeTests(() => {
   renderHeader(0);
   return lastFixture;
+});
+
+describe('RoomsPage image packs', () => {
+  it('offers the composer no stickers without the right to send them, but keeps the emoji', () => {
+    const image: ImagePackImage = {
+      shortcode: 'party',
+      url: 'mxc://hs/party',
+      body: '',
+      mimetype: null,
+      width: null,
+      height: null,
+      info: {},
+      usage: ['emoticon', 'sticker'],
+      packId: 'fun',
+    };
+    const fun: ImagePack = {
+      id: 'fun',
+      roomId: '!r:hs',
+      stateKey: '',
+      name: 'Fun',
+      attribution: null,
+      scope: { emoticon: 'room', sticker: 'room' },
+      images: [image],
+    };
+    renderHeader(0, { packs: [fun] });
+    const offered = () =>
+      ngMocks
+        .find(lastFixture.debugElement, MessageListComponent)
+        .componentInstance.stickerPacks()
+        .flatMap(({ images }) => images.map(({ usage }) => usage));
+    expect(offered()).toEqual([['emoticon', 'sticker']]);
+
+    const timeline = lastFixture.debugElement.injector.get(ConversationRuntime)
+      .timeline as unknown as ConversationTimelineStub;
+    timeline.canSendStickers.set(false);
+    lastFixture.detectChanges();
+
+    expect(offered()).toEqual([['emoticon']]);
+  });
 });
 
 describe('RoomsPage user panel presence', () => {

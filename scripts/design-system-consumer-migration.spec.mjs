@@ -103,6 +103,7 @@ const RAW_ROOM_BUTTONS = {
   // Listbox, grid and picker options with their own focus or selection.
   'expression-picker/expression-sheet.component.html': 1,
   'message-composer/composer-suggestions/composer-suggestions.component.html': 3,
+  'message-composer/sticker-suggestions/sticker-suggestions.component.html': 1,
   'message-search/search-sender-picker/search-sender-picker.component.html': 2,
   // Whole rows or tiles carrying avatars, previews or media.
   'call-card/call-card.component.html': 1,
@@ -132,7 +133,6 @@ const RAW_ROOM_BUTTONS = {
   // Header titles.
   'room-header/room-header.component.html': 2,
   // Floating timeline pills.
-  'message-composer/sticker-suggestions/sticker-suggestions.component.html': 1,
   'message-list/message-list.component.html': 2,
 };
 

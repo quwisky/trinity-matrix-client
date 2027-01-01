@@ -402,7 +402,12 @@ export function setup(
   sent: unknown[][] = [],
   reactions: Record<string, ReturnType<typeof fakeRelations>> = {},
   encrypted = false,
-  power: { mine?: number; redact?: number; send?: number } = {},
+  power: {
+    mine?: number;
+    redact?: number;
+    send?: number;
+    sticker?: number;
+  } = {},
 ) {
   const room = fakeRoom(events, reactions, encrypted, [], null, {}, power);
   const client = fakeClient(room, sent);
@@ -417,6 +422,7 @@ export function setup(
         useValue: {
           canRedactOthers: () => (power.mine ?? 0) >= (power.redact ?? 50),
           canSendMessages: () => (power.mine ?? 0) >= (power.send ?? 0),
+          canSendStickers: () => (power.mine ?? 0) >= (power.sticker ?? 0),
           authorizeRedaction: () => ({ kind: 'allowed' }),
         },
       },

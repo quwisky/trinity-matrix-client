@@ -4,11 +4,15 @@
   variant="neutral"
   size="md"
   layout="popover"
-  class="w-full max-w-full border-[var(--trinity-border-overlay)] bg-[var(--trinity-surface-overlay)] p-2"
+  class="w-full max-w-full border-[var(--trinity-border-overlay)] bg-[var(--trinity-surface-overlay)] p-[var(--trinity-space-3)]"
   role="group"
   [attr.aria-label]="t('composer.sticker.suggestions', { emoji: emoji() })"
 >
-  <div class="flex items-center justify-between gap-2 pb-1">
+  <!-- On touch further from the stickers, which a press that misses Hide would send. The space
+       tokens, here and below, do not grow with the text: that would take it from the pictures. -->
+  <div
+    class="flex items-center justify-between gap-[var(--trinity-space-3)] pb-[var(--trinity-space-2)] pointer-coarse:pb-[var(--trinity-space-4)]"
+  >
     <span
       class="min-w-0 text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
       aria-hidden="true"
@@ -25,7 +29,7 @@
       {{ t('composer.sticker.hide') }}
     </button>
   </div>
-  <div class="grid grid-cols-5 gap-1.5">
+  <div class="grid grid-cols-5 gap-[var(--trinity-space-2)]">
     @for (
       sticker of stickers();
       track sticker.packId + '/' + sticker.shortcode
@@ -33,8 +37,12 @@
       <button
         #button
         type="button"
-        class="aspect-square min-h-0 cursor-pointer rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-overlay-footer)] p-2 pointer-fine:hover:bg-[var(--trinity-state-hover-surface)]"
+        class="aspect-square min-h-0 cursor-pointer rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-overlay-footer)] p-[var(--trinity-space-3)] pointer-fine:hover:bg-[var(--trinity-state-hover-surface)]"
         [attr.aria-label]="sticker.body.slice(0, 256) || sticker.shortcode"
+        [tabIndex]="$index === tabStop() ? 0 : -1"
+        (focus)="tabStop.set($index)"
+        (keydown.arrowLeft)="onArrow($event, $index - 1)"
+        (keydown.arrowRight)="onArrow($event, $index + 1)"
         (click)="choose.emit(sticker)"
       >
         <trn-sticker-image [image]="sticker" />

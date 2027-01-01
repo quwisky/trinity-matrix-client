@@ -195,6 +195,7 @@ export function applicationCapabilityProviders(
         return {
           canRedactOthers: (key) => governance.canRedactOthers(key),
           canSendMessages: (key) => governance.canSendMessages(key),
+          canSendStickers: (key) => governance.canSendStickers(key),
           authorizeRedaction: ({ key, messageId }) =>
             governance.authorizeRedaction({ ...key, messageId }),
         };

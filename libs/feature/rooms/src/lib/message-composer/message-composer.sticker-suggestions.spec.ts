@@ -142,6 +142,41 @@ describe('MessageComposerComponent — sticker suggestions', () => {
     expect(suggestions()).not.toBeNull();
   });
 
+  it.each([
+    ['room', { roomId: '!b:hs' }],
+    ['account', { accountId: '@b:hs' }],
+  ])('offers them again for the same emoji in another %s', async (_, other) => {
+    // The host's draft, so that the text stays the same.
+    const { fixture, field } = await renderFocused({
+      roomId: '!a:hs',
+      accountId: '@a:hs',
+      composeDraft: '🎉',
+    });
+    type(fixture, '🎉');
+    press(field, 'Escape');
+    expect(suggestions()).toBeNull();
+
+    for (const [name, value] of Object.entries(other)) {
+      fixture.componentRef.setInput(name, value);
+    }
+    TestBed.tick();
+
+    expect(fixture.componentInstance.text()).toBe('🎉');
+    expect(suggestions()).not.toBeNull();
+  });
+
+  it('returns to the message with Arrow Down and keeps them open', async () => {
+    const { fixture, field } = await renderFocused({});
+    type(fixture, '🎉');
+    press(field, 'ArrowUp');
+
+    press(sticker()!, 'ArrowDown');
+    await fixture.whenStable();
+
+    expect(document.activeElement).toBe(field);
+    expect(suggestions()).not.toBeNull();
+  });
+
   it('reaches the stickers with Arrow Up and returns with Escape', async () => {
     const { fixture, field } = await renderFocused({});
     type(fixture, '🎉');
@@ -192,6 +227,43 @@ describe('MessageComposerComponent — sticker suggestions', () => {
     TestBed.tick();
 
     expect(suggestions()).toBeNull();
+  });
+
+  it('shows nothing while the preview stands in for the message box', async () => {
+    const { fixture, cmp } = await renderFocused({});
+    type(fixture, '🎉');
+
+    cmp.onTogglePreview();
+    TestBed.tick();
+    await fixture.whenStable();
+    const preview = fixture.nativeElement.querySelector(
+      '[data-testid=composer-preview]',
+    ) as HTMLElement;
+    preview.focus();
+    TestBed.tick();
+
+    expect(document.activeElement).toBe(preview);
+    expect(suggestions()).toBeNull();
+  });
+
+  it('offers neither suggestions nor a sticker tab when the packs hold only emoji', async () => {
+    const images = fun.images.map((image) => ({
+      ...image,
+      usage: ['emoticon' as const],
+    }));
+    const { fixture, cmp } = await renderFocused({
+      stickerPacks: [{ ...fun, images }],
+    });
+
+    type(fixture, '🎉');
+    expect(suggestions()).toBeNull();
+
+    cmp.pickerOpen.set(true);
+    TestBed.tick();
+    expect(document.querySelector('trn-picker')).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid=expression-tab-sticker]'),
+    ).toBeNull();
   });
 
   it('shows nothing while editing', async () => {

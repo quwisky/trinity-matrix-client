@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { withoutStickers } from '../expression-picker/image-groups';
 import { postUnavailableKey } from '../message-composer/post-unavailable-copy';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { ContentReportingService } from '@trinity/data-access/room-administration';
@@ -341,7 +342,8 @@ export class RoomsPage {
 
   readonly imagePacks = computed(() => {
     const roomId = this.store.activeRoomId();
-    return roomId ? this.imagePackService.packsFor(roomId)() : [];
+    const packs = roomId ? this.imagePackService.packsFor(roomId)() : [];
+    return this.timeline.canSendStickers() ? packs : withoutStickers(packs);
   });
 
   /**

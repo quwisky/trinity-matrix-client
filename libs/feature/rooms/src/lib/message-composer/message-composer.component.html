@@ -40,7 +40,7 @@
     class="sr-only"
     aria-live="polite"
     data-testid="composer-sticker-status"
-    >{{ stickerNotice() }}</span
+    >{{ stickerSuggestions.notice() }}</span
   >
   <!-- Persistent, so the notice is announced when it appears: `trn-banner` leaves announcing
      to its consumer, and a live region inserted with its text is not reliably read. -->
@@ -149,18 +149,19 @@
     <!-- Whether it shows is derived, so an outside press has nothing to write its close to. -->
     <ng-template
       [trnAnchoredOverlay]="composerField"
-      [open]="stickersOpen()"
+      [open]="stickerSuggestions.open()"
       [closeOnOutsidePress]="false"
       side="top"
       align="start"
     >
       <trn-sticker-suggestions
-        [emoji]="text().trim()"
-        [stickers]="suggestedStickers()"
-        (choose)="sendSuggestedSticker($event)"
-        (hide)="hideStickers()"
-        (focusin)="focusWithin.set(true)"
-        (focusout)="focusWithin.set(false)"
+        [emoji]="stickerSuggestions.emoji()"
+        [stickers]="stickerSuggestions.matches()"
+        (choose)="stickerSuggestions.choose($event)"
+        (hide)="stickerSuggestions.hide()"
+        (leave)="focus()"
+        (focusin)="stickerSuggestions.focusWithin.set(true)"
+        (focusout)="stickerSuggestions.focusWithin.set(false)"
       />
     </ng-template>
     <input
@@ -206,8 +207,8 @@
       data-testid="composer-field"
       (pointerdown)="onFieldPress($event)"
       (mousedown)="onFieldPress($event)"
-      (focusin)="focusWithin.set(true)"
-      (focusout)="focusWithin.set(false)"
+      (focusin)="stickerSuggestions.focusWithin.set(true)"
+      (focusout)="stickerSuggestions.focusWithin.set(false)"
     >
       <trn-composer-insert-menu
         [contextKey]="roomId()"

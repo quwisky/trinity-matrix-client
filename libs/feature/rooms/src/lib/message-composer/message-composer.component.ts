@@ -9,7 +9,6 @@ import {
   inject,
   Injector,
   input,
-  linkedSignal,
   output,
   signal,
   type Signal,
@@ -49,7 +48,7 @@ import { ComposerAttachmentStripComponent } from './composer-attachment-strip/co
 import { ComposerInsertMenuComponent } from './composer-insert-menu/composer-insert-menu.component';
 import { ComposerSuggestionsComponent } from './composer-suggestions/composer-suggestions.component';
 import { StickerSuggestionsComponent } from './sticker-suggestions/sticker-suggestions.component';
-import { stickerMatches } from './sticker-suggestions/sticker-matches';
+import { ComposerStickerSuggestions } from './composer-sticker-suggestions';
 import { ComposerBannerComponent } from './composer-banner/composer-banner.component';
 import { ComposerVoiceBarComponent } from './composer-voice-bar/composer-voice-bar.component';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
@@ -394,6 +393,7 @@ export class MessageComposerComponent {
    * `submit()` and most key handlers are public for the same reason.
    */
   readonly menus: ComposerAutocompletes;
+  protected readonly stickerSuggestions: ComposerStickerSuggestions;
   /** Staging → outgoing batches, and what comes back. */
   private readonly batches: ComposerBatchSender;
   /** The name of the file the progress bar is describing, or null when idle. */
@@ -432,34 +432,6 @@ export class MessageComposerComponent {
       !this.textSending() &&
       (!!this.text().trim() || this.attachments.hasStaged()) &&
       (this.editing() || !this.attachments.hasStaged() || this.canSendMedia()),
-  );
-  /** Whether the field or the sticker suggestions above it hold focus. */
-  protected readonly focusWithin = signal(false);
-  private readonly stickersHidden = linkedSignal({
-    source: this.text,
-    computation: () => false,
-  });
-  /** Stickers to send instead of a new message that is one emoji. */
-  protected readonly suggestedStickers = computed(() =>
-    this.canSubmit() &&
-    !this.editing() &&
-    !this.attachments.hasStaged() &&
-    !this.stickersHidden()
-      ? stickerMatches(this.text(), this.stickerPacks(), this.emojiIndex)
-      : [],
-  );
-  protected readonly stickersOpen = computed(
-    () =>
-      this.focusWithin() &&
-      !this.pickerOpen() &&
-      this.suggestedStickers().length > 0,
-  );
-  protected readonly stickerNotice = computed(() =>
-    this.stickersOpen()
-      ? this.translate()('composer.sticker.suggestions', {
-          emoji: this.text().trim(),
-        })
-      : '',
   );
   /** Send later takes a new text message or reply only: no edit or attachment. */
   protected readonly canSendLater = computed(
@@ -524,7 +496,7 @@ export class MessageComposerComponent {
   private readonly voiceBar = viewChild(ComposerVoiceBarComponent);
   private readonly unavailableNotice =
     viewChild<ElementRef<HTMLElement>>('unavailableNotice');
-  private readonly stickerSuggestions = viewChild(StickerSuggestionsComponent);
+  private readonly stickerCard = viewChild(StickerSuggestionsComponent);
   private readonly pickerTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('pickerTrigger');
   private readonly surfaces = inject(TrnSurfaceService);
@@ -687,6 +659,26 @@ export class MessageComposerComponent {
       commandContext: this.commandContext,
       skinTone: this.emojiSkinTone.tone,
       mentions: this.pickedMentions,
+    });
+    this.stickerSuggestions = new ComposerStickerSuggestions({
+      text: this.text,
+      packs: this.stickerPacks,
+      roomId: this.roomId,
+      accountId: this.accountId,
+      available: computed(
+        () =>
+          this.canSubmit() &&
+          !this.editing() &&
+          !this.attachments.hasStaged() &&
+          !this.previewing(),
+      ),
+      pickerOpen: this.pickerOpen,
+      focusField: () => this.field.focus(),
+      send: (sticker) => this.onStickerSelect(sticker),
+      done: (text) => {
+        this.clearSent(text);
+        this.typing.emit(false);
+      },
     });
     this.batches = new ComposerBatchSender({
       uploadProgress: this.uploadProgress,
@@ -1225,20 +1217,6 @@ export class MessageComposerComponent {
     queueMicrotask(() => this.field.focus());
   }
 
-  protected sendSuggestedSticker(sticker: ImagePackImage): void {
-    // A second press can land before the sent one's suggestions are gone.
-    if (!this.suggestedStickers().length) return;
-    this.onStickerSelect(sticker);
-    this.clearSent(this.text().trim());
-    this.typing.emit(false);
-  }
-
-  /** Until the text changes. */
-  protected hideStickers(): void {
-    this.stickersHidden.set(true);
-    this.field.focus();
-  }
-
   /**
    * The panel asked to be dismissed (Escape inside it). From the anchored panel the caret goes
    * back to the input; a sheet hands focus back to the button that opened it, as sheets do.
@@ -1417,10 +1395,10 @@ export class MessageComposerComponent {
     if (this.menus.closeTopmost()) {
       return;
     }
-    if (this.stickersOpen()) {
+    if (this.stickerSuggestions.open()) {
       // Marked as handled, or the page would also close what is open beside the conversation.
       event?.preventDefault();
-      this.hideStickers();
+      this.stickerSuggestions.hide();
       return;
     }
     if (this.pickerOpen()) {
@@ -1462,9 +1440,9 @@ export class MessageComposerComponent {
       event.preventDefault();
       return;
     }
-    if (this.stickersOpen()) {
+    if (this.stickerSuggestions.open()) {
       event.preventDefault();
-      this.stickerSuggestions()?.focusFirst();
+      this.stickerCard()?.focusFirst();
       return;
     }
     // Empty composer + Up arrow edits the last message; otherwise (editing, typed text, or a
