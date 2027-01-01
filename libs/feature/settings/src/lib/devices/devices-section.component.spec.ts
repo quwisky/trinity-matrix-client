@@ -388,6 +388,28 @@ describe('DevicesSectionComponent', () => {
       await waitFor(() => expect(heading()).toHaveFocus());
     });
 
+    it.each<[string, DeviceSheetAction, () => void]>([
+      [
+        'a cancelled rename',
+        'rename',
+        () => alertPrompt.mockReturnValue(of(null)),
+      ],
+      ['a finished rename', 'rename', () => undefined],
+      [
+        'a cancelled sign-out question',
+        'sign-out',
+        () => alertConfirm.mockReturnValue(of(false)),
+      ],
+    ])('is back on the row after %s', async (_what, action, answer) => {
+      answer();
+      await renderInLayout();
+      expect(document.body).toHaveFocus();
+
+      choose(action);
+
+      await waitFor(() => expect(row('B')).toHaveFocus());
+    });
+
     it('moves to the device’s new row after it was verified', async () => {
       const { fixture } = await renderInLayout();
       choose('verify');
@@ -589,6 +611,30 @@ describe('DevicesSectionComponent', () => {
       'Enter the password for @me:hs to sign out this device.',
     );
     expect(closesOnSwitch(fixture, opts)).toBe(true);
+  });
+
+  it('withdraws a password prompt that the server asks for after the page is gone', async () => {
+    let askPassword: (() => Promise<string | null>) | undefined;
+    del.mockImplementationOnce(((
+      _account: string,
+      _id: string,
+      prompt: () => Promise<string | null>,
+    ) => {
+      askPassword = prompt;
+      return new Subject<void>();
+    }) as never);
+    const { fixture } = await renderSection();
+    choose('sign-out');
+
+    fixture.destroy();
+    void askPassword?.();
+
+    const { closeWhen } = alertPrompt.mock.calls[0][0] as {
+      closeWhen: Observable<unknown>;
+    };
+    const withdrawn = vi.fn();
+    closeWhen.subscribe(withdrawn);
+    expect(withdrawn).toHaveBeenCalledOnce();
   });
 
   it('shows why a sign-out was refused', async () => {

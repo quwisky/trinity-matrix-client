@@ -45,7 +45,7 @@ import {
   filter,
   finalize,
   merge,
-  Subject,
+  ReplaySubject,
   switchMap,
   takeUntil,
   type Observable,
@@ -98,7 +98,8 @@ export class DevicesSectionComponent {
   private readonly activeAccountId = inject(MatrixClientService).activeUserId;
   private readonly activeAccount$ = toObservable(this.activeAccountId);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly left$ = new Subject<void>();
+  /** Replays, so a question asked only after the page is gone closes at once. */
+  private readonly left$ = new ReplaySubject<void>(1);
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
