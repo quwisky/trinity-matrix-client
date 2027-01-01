@@ -114,7 +114,7 @@ prompt) or [Linux](#linux) (`sudo apt install ./<downloaded-file>.deb` on Debian
 Ubuntu). On macOS you can also use Homebrew:
 
 ```bash
-brew install --cask quwisky/trinity/trinity@next
+brew install --cask quwisky/trinity/trinity-chat@next
 ```
 
 On Debian and Ubuntu, the prerelease's `.deb` installs as a separate package,
