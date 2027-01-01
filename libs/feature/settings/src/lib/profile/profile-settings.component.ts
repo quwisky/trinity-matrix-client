@@ -210,6 +210,8 @@ export class ProfileSettingsComponent {
   }
 
   protected openPictureEditor(first: PickedPicture): void {
+    // Some browsers leave the page usable behind the file chooser, so a sheet can be open.
+    this.openSurface?.close();
     this.openSheet(PictureEditorComponent, {
       kind: this.surfaces.prefersSheet() ? 'fullscreen' : 'auto',
       inputs: { first },

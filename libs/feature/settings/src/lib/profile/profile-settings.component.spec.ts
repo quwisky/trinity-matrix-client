@@ -56,6 +56,14 @@ const OTHER_ZONE =
   DEVICE_ZONE === 'Pacific/Auckland' ? 'Asia/Tokyo' : 'Pacific/Auckland';
 const sharing = (timeZone: string | null): Observable<OwnTimeZone> =>
   of({ timeZone, hasUnreadableValue: false });
+const TAKE = { text: 'Take a photo', testId: 'picture-take' };
+const CHOOSE = { text: 'Choose a picture', testId: 'picture-choose' };
+const REMOVE = {
+  text: 'Remove picture',
+  testId: 'picture-remove',
+  variant: 'danger',
+};
+const CANCEL = { text: 'Cancel', role: 'cancel' };
 const PICKED: PickedPicture = {
   file: new File([new Uint8Array([1])], 'me.png', { type: 'image/png' }),
   from: 'file',
@@ -261,17 +269,17 @@ describe('ProfileSettingsComponent', () => {
     {
       when: 'a camera and no picture',
       options: { profile: NAMELESS, canTakePhoto: true },
-      rows: ['Take a photo', 'Choose a picture', 'Cancel'],
+      rows: [TAKE, CHOOSE, CANCEL],
     },
     {
       when: 'a camera and a picture',
       options: { canTakePhoto: true },
-      rows: ['Take a photo', 'Choose a picture', 'Remove picture', 'Cancel'],
+      rows: [TAKE, CHOOSE, REMOVE, CANCEL],
     },
     {
       when: 'a picture and no camera',
       options: {},
-      rows: ['Choose a picture', 'Remove picture', 'Cancel'],
+      rows: [CHOOSE, REMOVE, CANCEL],
     },
   ])('opens a menu with $when', async ({ options, rows }) => {
     const { click, openActions, openChooser } = await setup(options);
@@ -281,7 +289,7 @@ describe('ProfileSettingsComponent', () => {
     expect(openActions).toHaveBeenCalledExactlyOnceWith(
       {
         header: 'Profile picture',
-        buttons: rows.map((text) => expect.objectContaining({ text })),
+        buttons: rows.map((button) => expect.objectContaining(button)),
       },
       { anchor: row('profile-picture') },
     );
@@ -349,6 +357,18 @@ describe('ProfileSettingsComponent', () => {
     detectChanges();
 
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('closes a sheet opened while the picture was chosen before it opens the editor', async () => {
+    const { click, pick, open, close } = await setup();
+    click('profile-name');
+    open.mockClear();
+
+    pick(PICKED);
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledBefore(open);
   });
 
   it('says on the button that an upload from the editor runs', async () => {

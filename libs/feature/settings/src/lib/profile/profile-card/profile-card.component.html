@@ -33,12 +33,13 @@
       data-testid="profile-picture"
     >
       @if (canChangePicture()) {
-        <!-- The mask leaves the online dot and its ring uncovered. -->
+        <!-- In px like the picture, which text size doesn't change. The mask leaves the online dot
+             and its ring uncovered. -->
         <span
-          class="absolute top-0 left-1/2 grid size-20 -translate-x-1/2 place-items-center rounded-full bg-overlay-scrim mask-[radial-gradient(circle_at_68px_68px,transparent_14px,black_14.5px)] text-[color:var(--trinity-surface-raised)] opacity-0 group-hover/button:opacity-100 dark:text-[color:var(--trinity-text-bright)] [@media(hover:hover)]:group-focus-visible/button:opacity-100"
+          class="pointer-events-none absolute top-0 left-1/2 grid size-[80px] -translate-x-1/2 place-items-center rounded-full bg-overlay-scrim mask-[radial-gradient(circle_at_68px_68px,transparent_14px,black_14.5px)] text-[color:var(--trinity-surface-raised)] opacity-0 [--ng-icon__size:24px] group-hover/button:opacity-100 dark:text-[color:var(--trinity-text-bright)] [@media(hover:hover)]:group-focus-visible/button:opacity-100"
           aria-hidden="true"
         >
-          <trn-icon name="camera" size="xl" />
+          <trn-icon name="camera" />
         </span>
       }
       {{ t(buttonKey()) }}
