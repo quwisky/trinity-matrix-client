@@ -41,6 +41,8 @@ export interface CapturedMedia {
 export interface CaptureOptions {
   /** Also keep the capture in the device's photo library (Settings › Privacy). */
   readonly saveToGallery: boolean;
+  /** Asks for the front camera. Android's camera app may ignore it. */
+  readonly front?: boolean;
   /**
    * The largest capture the caller accepts, in bytes (the homeserver's upload limit, or a
    * device ceiling when the server states none); null or absent for no check. Awaited only

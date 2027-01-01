@@ -10,7 +10,7 @@ import {
   type Mock,
 } from 'vitest';
 import { Capacitor } from '@capacitor/core';
-import { Camera } from '@capacitor/camera';
+import { Camera, CameraDirection } from '@capacitor/camera';
 import { HostSystemUiService } from '@trinity/runtime/host';
 import { MediaPickerService } from './media-picker.service';
 import {
@@ -34,6 +34,7 @@ vi.mock('@capacitor/camera', () => ({
     checkPermissions: vi.fn(),
     requestPermissions: vi.fn(),
   },
+  CameraDirection: { Rear: 'REAR', Front: 'FRONT' },
   CameraErrorCode: {
     CameraPermissionDenied: 'OS-PLUG-CAMR-0003',
     GalleryPermissionDenied: 'OS-PLUG-CAMR-0005',
@@ -153,6 +154,20 @@ describe('MediaPickerService capture', () => {
     expect(ui.active()).toBe(true);
     capture.unsubscribe();
     expect(ui.active()).toBe(false);
+  });
+
+  it('asks for the front camera only when told to', async () => {
+    takePhoto.mockReturnValue(new Promise(() => undefined));
+    const picker = makeService();
+
+    picker.capturePhoto({ saveToGallery: false, front: true }).subscribe();
+    picker.capturePhoto({ saveToGallery: false }).subscribe();
+    await vi.waitFor(() => expect(takePhoto).toHaveBeenCalledTimes(2));
+
+    expect(takePhoto.mock.calls[0]?.[0]).toMatchObject({
+      cameraDirection: CameraDirection.Front,
+    });
+    expect(takePhoto.mock.calls[1]?.[0]).not.toHaveProperty('cameraDirection');
   });
 
   it('offers nothing off a native platform and never opens the camera', async () => {

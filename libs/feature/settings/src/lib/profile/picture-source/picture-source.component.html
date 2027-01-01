@@ -1,0 +1,19 @@
+<input
+  #fileInput
+  type="file"
+  trnTrackFileChooser
+  accept="image/*"
+  hidden
+  data-testid="avatar-input"
+  (change)="onPicked(fileInput, 'file')"
+/>
+<input
+  #cameraInput
+  type="file"
+  trnTrackFileChooser
+  accept="image/*"
+  capture="user"
+  hidden
+  data-testid="avatar-camera-input"
+  (change)="onPicked(cameraInput, 'camera')"
+/>

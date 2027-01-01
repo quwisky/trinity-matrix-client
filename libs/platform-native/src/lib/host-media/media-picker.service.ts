@@ -13,6 +13,7 @@ import { HostSystemUiService } from '@trinity/runtime/host';
 import { Filesystem } from '@capacitor/filesystem';
 import {
   Camera,
+  CameraDirection,
   CameraErrorCode,
   type MediaResult,
   type PermissionStatus,
@@ -74,6 +75,7 @@ export class MediaPickerService {
         includeMetadata: true,
         correctOrientation: true,
         saveToGallery: options.saveToGallery,
+        ...(options.front && { cameraDirection: CameraDirection.Front }),
       }),
     );
   }
