@@ -43,8 +43,11 @@ export async function openPicture(file: File): Promise<OpenedPicture> {
       kind: 'still',
       bitmap: await shrunk(await decodeImage(upright)),
     };
-  } catch {
-    throw new UnsupportedPhotoError();
+  } catch (error) {
+    if (error instanceof UnsupportedPhotoError) throw error;
+    const refusal = new UnsupportedPhotoError();
+    refusal.cause = error;
+    throw refusal;
   }
 }
 

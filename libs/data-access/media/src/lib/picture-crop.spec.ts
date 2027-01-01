@@ -112,10 +112,13 @@ describe('openPicture', () => {
   it('keeps a picture within 4096 px as it is', async () => {
     decodedSize = { width: 4096, height: 50 };
 
-    const opened = await openPicture(photo());
+    const file = photo();
+    const opened = await openPicture(file);
 
     expect(opened).toEqual({ kind: 'still', bitmap: bitmaps[0] });
-    expect(bitmaps).toHaveLength(1);
+    expect(createBitmap).toHaveBeenCalledExactlyOnceWith(file, {
+      imageOrientation: 'from-image',
+    });
     expect(bitmaps[0].close).not.toHaveBeenCalled();
   });
 
@@ -164,11 +167,13 @@ describe('openPicture', () => {
     ['a still picture', photo()],
     ['an animated GIF', picture(animatedGif(2), 'me.gif', 'image/gif')],
   ])('refuses %s this device cannot read', async (_label, file) => {
-    createBitmap.mockRejectedValue(new Error('cannot decode'));
+    const cause = new Error('cannot decode');
+    createBitmap.mockRejectedValue(cause);
 
-    await expect(openPicture(file)).rejects.toBeInstanceOf(
-      UnsupportedPhotoError,
-    );
+    const refusal = await openPicture(file).catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(UnsupportedPhotoError);
+    expect((refusal as UnsupportedPhotoError).cause).toBe(cause);
   });
 
   it('refuses a huge picture that cannot be shrunk, and frees it', async () => {
@@ -190,6 +195,7 @@ describe('cropPicture', () => {
   const crop = { centreX: 1500, centreY: 1000, side: 2000, turns: 0 };
   let calls: [string, ...unknown[]][];
   let getContext: MockInstance<HTMLCanvasElement['getContext']>;
+  let smoothingWhenDrawn: string;
   let alpha: number;
   let encode: (type: string) => Blob | null;
 
@@ -202,10 +208,14 @@ describe('cropPicture', () => {
       (...args: unknown[]) =>
         void calls.push([name, ...args]);
     const context = {
+      imageSmoothingQuality: 'low',
       translate: record('translate'),
       rotate: record('rotate'),
       scale: record('scale'),
-      drawImage: record('drawImage'),
+      drawImage: (...args: unknown[]) => {
+        smoothingWhenDrawn = context.imageSmoothingQuality;
+        calls.push(['drawImage', ...args]);
+      },
       getImageData: () => ({ data: [0, 0, 0, 255, 0, 0, 0, alpha] }),
     };
     getContext = vi
@@ -242,6 +252,7 @@ describe('cropPicture', () => {
       ['scale', 0.512, 0.512],
       ['drawImage', source, -1500, -1000],
     ]);
+    expect(smoothingWhenDrawn).toBe('high');
   });
 
   it.each([
