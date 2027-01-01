@@ -5,6 +5,7 @@ import {
   DestroyRef,
   ElementRef,
   computed,
+  effect,
   inject,
   input,
   signal,
@@ -96,6 +97,7 @@ export class DevicesSectionComponent {
   private readonly left$ = new ReplaySubject<void>(1);
   private readonly linkButton =
     viewChild<ElementRef<HTMLButtonElement>>('linkButton');
+  private readonly errorLine = viewChild<ElementRef<HTMLElement>>('errorLine');
   private readonly translate = settingsTranslator();
 
   protected readonly deviceName = deviceName;
@@ -128,6 +130,11 @@ export class DevicesSectionComponent {
     this.devicesSvc.connect();
     this.destroyRef.onDestroy(() => this.devicesSvc.disconnect());
     this.destroyRef.onDestroy(() => this.left$.next());
+    effect(() => {
+      if (this.error()) {
+        this.focus.scrollIntoView(() => this.errorLine()?.nativeElement);
+      }
+    });
   }
 
   protected openLink(): void {

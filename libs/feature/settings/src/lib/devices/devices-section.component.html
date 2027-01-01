@@ -36,6 +36,18 @@
     </trn-settings-group>
   }
 
+  @if (error(); as e) {
+    <!-- The scroll margin keeps it clear of the chips that stay at the top on a phone. -->
+    <p
+      #errorLine
+      class="m-0 scroll-mt-16 py-3 text-13 wrap-anywhere text-danger"
+      role="alert"
+      aria-live="assertive"
+    >
+      {{ e }}
+    </p>
+  }
+
   @if (groups().toCheck.length) {
     <trn-settings-group
       [title]="t('checkTitle')"
@@ -72,16 +84,6 @@
   @if (loading() && !devices().length) {
     <p class="m-0 py-3 text-13 text-muted-foreground" aria-live="polite">
       {{ t('loading') }}
-    </p>
-  }
-
-  @if (error(); as e) {
-    <p
-      class="m-0 py-3 text-13 wrap-anywhere text-danger"
-      role="alert"
-      aria-live="assertive"
-    >
-      {{ e }}
     </p>
   }
 

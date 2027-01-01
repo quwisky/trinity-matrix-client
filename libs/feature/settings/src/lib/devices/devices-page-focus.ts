@@ -11,7 +11,10 @@ import {
 } from '@angular/core';
 import { TrustDevicesService } from '@trinity/data-access/trust';
 
-/** Settings › Devices: gives focus back after a sheet or prompt, and keeps it on a moved row. */
+/**
+ * Settings › Devices: gives focus back after a sheet or prompt, keeps it on a moved row, and
+ * scrolls a message into view.
+ */
 @Injectable()
 export class DevicesPageFocus {
   private readonly devices = inject(TrustDevicesService).devices;
@@ -55,6 +58,14 @@ export class DevicesPageFocus {
           (find() ?? this.pageHeading())?.focus();
         }
       },
+      { injector: this.injector },
+    );
+  }
+
+  /** Scroll to what `find` returns after the next render, and after focus moved in it. */
+  scrollIntoView(find: () => HTMLElement | undefined): void {
+    afterNextRender(
+      { read: () => find()?.scrollIntoView({ block: 'nearest' }) },
       { injector: this.injector },
     );
   }

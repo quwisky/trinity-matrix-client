@@ -105,8 +105,18 @@ describe('DevicesSectionComponent', () => {
   let flowClosed: boolean;
   let linkStates: Subject<ExistingDeviceState>;
   let linker: QrDeviceLinker;
+  /** What was scrolled into view, and where focus was by then. */
+  let scrolled: { text: string; focused: Element | null }[];
 
   beforeEach(() => {
+    scrolled = [];
+    // jsdom has none.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push({
+        text: this.textContent.trim(),
+        focused: document.activeElement,
+      });
+    };
     activeUserId = signal<string | null>('@me:hs');
     flowClosed = false;
     linkStates = new Subject();
@@ -151,6 +161,7 @@ describe('DevicesSectionComponent', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
   function renderSection() {
@@ -662,6 +673,40 @@ describe('DevicesSectionComponent', () => {
     );
   });
 
+  it.each([
+    ['under Link a new device', true],
+    ['in its place when this device can’t link', false],
+  ])('shows a failure above the devices to check, %s', async (_what, links) => {
+    canShareSecrets.set(links);
+    thisDeviceVerified.set(links);
+    rename.mockReturnValueOnce(throwError(() => new Error('refused')));
+    const { fixture } = await renderSection();
+
+    choose('rename');
+    fixture.detectChanges();
+
+    const alert = screen.getByRole('alert');
+    const above = screen.getByTestId(links ? 'link-device' : 'devices-this');
+    expect(screen.queryAllByTestId('link-device')).toHaveLength(links ? 1 : 0);
+    expect(above).toAppearBefore(alert);
+    expect(alert).toAppearBefore(screen.getByTestId('devices-check'));
+  });
+
+  it('scrolls to each failure, after focus is back on the row', async () => {
+    rename.mockImplementation(() => throwError(() => new Error('refused')));
+    const { fixture } = await renderSection();
+    expect(scrolled).toEqual([]);
+
+    for (const times of [1, 2]) {
+      (document.activeElement as HTMLElement).blur();
+      choose('rename');
+      await fixture.whenStable();
+
+      const text = screen.getByRole('alert').textContent.trim();
+      expect(scrolled).toEqual(Array(times).fill({ text, focused: row('B') }));
+    }
+  });
+
   it('does not sign out a device when the confirm is cancelled', async () => {
     alertConfirm.mockReturnValue(of(false));
     await renderSection();
@@ -925,6 +970,18 @@ describe('DevicesSectionComponent', () => {
             expect(stepHeading('Fetching your keys…')).toBeInTheDocument();
           },
         );
+
+        it('scrolls to the reason when a key is still missing, back on its row', async () => {
+          const { fixture } = await openLink();
+          await enterRecoveryKey(fixture);
+
+          keysChecked.next(false);
+          await fixture.whenStable();
+
+          expect(dialog()).toBeNull();
+          const text = screen.getByRole('alert').textContent.trim();
+          expect(scrolled).toEqual([{ text, focused: link() }]);
+        });
 
         it.each([true, false])(
           'closes on Cancel while the keys are checked, and ignores a late %s',
