@@ -1,12 +1,16 @@
-import type {
-  AppLockCommandOutcome,
-  AppLockPinState,
+import {
+  LOCK_AFTER_CHOICES,
+  type AppLockCommandOutcome,
+  type AppLockPinState,
+  type LockAfter,
+  type NotificationText,
 } from '@trinity/data-access/app-lock';
 import type {
   HostPresenceBiometry,
   HostSystemPresence,
 } from '@trinity/runtime/host';
 import type { SettingsTranslate } from '../../shared/settings-translator';
+import type { AppLockChoice } from './app-lock-choice-sheet.component';
 
 // Copy that names the app takes the running app's name. A message that names the system
 // prompt or the change holds one whole sentence per `method` or `change` branch; a branch
@@ -42,6 +46,82 @@ export function warningMethodBranch(
   return system.biometry === 'touch-id' && system.fallback !== 'passcode'
     ? 'touch_id_password'
     : methodBranch(system.biometry);
+}
+
+/** What unlocks the app; `method` is null where the PIN is the only way. */
+export function switchDescription(
+  text: SettingsTranslate,
+  enabled: boolean,
+  method: string | null,
+  appName: string,
+): string {
+  if (method) {
+    return enabled
+      ? text('settings.security.appLock.switchMethodOn', { method, appName })
+      : text('settings.security.appLock.switchMethodOff', { method, appName });
+  }
+  return enabled
+    ? text('settings.security.appLock.switchPinOn', { appName })
+    : text('settings.security.appLock.switchPinOff', { appName });
+}
+
+export function pinUnreadableNote(
+  text: SettingsTranslate,
+  method: string | null,
+  appName: string,
+): string {
+  return method
+    ? text('settings.security.appLock.pinUnreadableMethod', { method, appName })
+    : text('settings.security.appLock.pinUnreadable', { appName });
+}
+
+export function lockAfterChoices(
+  text: SettingsTranslate,
+): readonly AppLockChoice<LockAfter>[] {
+  return LOCK_AFTER_CHOICES.map((value) => ({
+    value,
+    label: text(`settings.security.appLock.lockAfterOption.${value}`),
+    testId: `app-lock-after-${value}`,
+  }));
+}
+
+export function notificationTextChoices(
+  text: SettingsTranslate,
+): readonly AppLockChoice<NotificationText>[] {
+  return [
+    {
+      value: 'show',
+      label: text('settings.security.appLock.notificationText.show'),
+      description: text(
+        'settings.security.appLock.notificationText.showDescription',
+      ),
+      testId: 'app-lock-text-show',
+    },
+    {
+      value: 'hide-on-lock-screen',
+      label: text('settings.security.appLock.notificationText.lockScreen'),
+      description: text(
+        'settings.security.appLock.notificationText.lockScreenDescription',
+      ),
+      testId: 'app-lock-text-lock-screen',
+    },
+    {
+      value: 'always-hide',
+      label: text('settings.security.appLock.notificationText.alwaysHide'),
+      description: text(
+        'settings.security.appLock.notificationText.alwaysHideDescription',
+      ),
+      testId: 'app-lock-text-always',
+    },
+  ];
+}
+
+/** The label of the stored value, for its row. */
+export function choiceLabel<T extends string>(
+  choices: readonly AppLockChoice<T>[],
+  stored: T,
+): string {
+  return choices.find(({ value }) => value === stored)?.label ?? '';
 }
 
 /** Why a change didn't happen, and that nothing half-changed. */

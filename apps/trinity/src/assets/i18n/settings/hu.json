@@ -527,10 +527,6 @@
         "15m": "15 perc után",
         "60m": "1 óra után"
       },
-      "waitForSave": "Várd meg, amíg a módosítás mentése befejeződik",
-      "pinLabel": "{appName} PIN-kód",
-      "pinDescriptionMethod": "{method, select, face {Feloldja a {appName} alkalmazást, ha a Face ID nem működik.} touch_id {Feloldja a {appName} alkalmazást, ha a Touch ID nem működik.} fingerprint {Feloldja a {appName} alkalmazást, ha az ujjlenyomatod nem működik.} windows_hello {Feloldja a {appName} alkalmazást, ha a Windows Hello nem működik.} passcode_only {Feloldja a {appName} alkalmazást, ha az eszköz jelkódja nem működik.} other {Feloldja a {appName} alkalmazást, ha az eszköz feloldási módja nem működik.}}",
-      "pinDescription": "Feloldja a {appName} alkalmazást ezen az eszközön.",
       "changePin": "PIN-kód módosítása",
       "noScreenLock": "Ezen az eszközön nincs képernyőzár, ezért a {appName} csak a PIN-kódoddal oldható fel. Ha az eszköz beállításaiban képernyőzárat állítasz be, az az eszköz többi részét is védi.",
       "tryAgain": "Próbáld újra",

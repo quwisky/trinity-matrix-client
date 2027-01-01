@@ -1,4 +1,5 @@
 import { computed, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import {
   TrnSurfaceService,
   TrnToastService,
@@ -29,8 +30,9 @@ import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { AppLockChoiceSheetComponent } from './app-lock-choice-sheet.component';
 import { AppLockGroupComponent } from './app-lock-group.component';
 
 const PIN = '482913';
@@ -112,8 +114,10 @@ async function setup(
     screenPrivacy?: boolean;
     /** Whether that cover also blocks screenshots and screen recording (Android). */
     blocksCapture?: boolean;
-    /** What each PIN dialog closes with, in order. */
+    /** What each sheet and PIN dialog closes with, in order. */
     dialogResults?: unknown[];
+    /** Opens the real sheets and dialogs instead. */
+    realSurfaces?: boolean;
     guard?: GuardOutcome;
     presence?: HostPresenceOutcome;
     recentlyVerified?: boolean | (() => boolean);
@@ -128,8 +132,6 @@ async function setup(
     notificationText?: NotificationText;
     /** Whether "Hide on the lock screen" is offered (phones), as the service says. */
     lockScreenTextOffered?: boolean;
-    /** What the host reports for iOS's Show Previews. */
-    previews?: 'always' | 'when-unlocked' | 'never' | null;
   } = {},
 ) {
   const support = signal(options.support ?? (options.enabled ? FACE_ON : FACE));
@@ -207,12 +209,14 @@ async function setup(
     providers: [
       provideI18nTesting(['common', 'settings']),
       MockProvider(AppLockService, lock as never),
-      MockProvider(TrnSurfaceService, { open: open as never }),
+      ...(options.realSurfaces
+        ? []
+        : [MockProvider(TrnSurfaceService, { open: open as never })]),
       MockProvider(TrnToastService),
       MockProvider(AppSettingsService, {
         available: true,
         openNotificationSettings: vi.fn(() => of(true)),
-        previewSetting: () => of(options.previews ?? null),
+        previewSetting: () => of(null),
       }),
       MockProvider(HostCapabilitiesService, {
         manifest: () =>
@@ -241,12 +245,14 @@ async function setup(
       }),
     ],
   });
-  return { lock, open, view };
+  return { lock, open, support, view };
 }
 
 function lockSwitch(name = 'Lock Trinity Chat'): HTMLInputElement {
   return screen.getByRole('switch', { name }) as HTMLInputElement;
 }
+
+const lockAfterRow = () => screen.getByTestId('app-lock-after');
 
 function alertText(): string | undefined {
   return screen.queryByRole('alert')?.textContent?.trim();
@@ -461,70 +467,118 @@ describe('AppLockGroupComponent', () => {
   });
 
   describe('Lock after', () => {
-    function chooseLockAfter(
-      view: Awaited<ReturnType<typeof setup>>['view'],
-      testId: string,
-    ) {
-      // jsdom has no scrollIntoView, which Brain calls when an option becomes active.
-      Element.prototype.scrollIntoView = vi.fn();
-      onTestFinished(() => {
-        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-      });
-      const trigger = screen.getByRole('combobox', { name: 'Lock after' });
-      fireEvent.click(trigger);
-      view.fixture.detectChanges();
-      fireEvent.click(
-        document.querySelector(`[data-testid=${testId}]`) as Element,
-      );
-      view.fixture.detectChanges();
-    }
-
-    function shownLockAfter(): string | undefined {
-      return screen
-        .getByRole('combobox', { name: 'Lock after' })
-        .textContent?.trim();
-    }
-
-    it('changes after a fresh check', async () => {
-      const { lock, view } = await setup({
+    it('opens its choices with the stored one as the current', async () => {
+      const { open } = await setup({
         enabled: true,
-        recentlyVerified: false,
+        lockAfter: '15m',
+        dialogResults: [null],
       });
-      expect(shownLockAfter()).toBe('After 1 minute');
-      chooseLockAfter(view, 'app-lock-after-5m');
-      await view.fixture.whenStable();
-      expect(lock.verifyForChange).toHaveBeenCalledOnce();
-      expect(lock.setLockAfter).toHaveBeenCalledWith('5m');
-      expect(shownLockAfter()).toBe('After 5 minutes');
+
+      await click(lockAfterRow());
+
+      expect(open).toHaveBeenCalledExactlyOnceWith(
+        AppLockChoiceSheetComponent,
+        {
+          inputs: {
+            title: 'Lock after',
+            current: '15m',
+            choices: [
+              ['immediately', 'Immediately'],
+              ['1m', 'After 1 minute'],
+              ['5m', 'After 5 minutes'],
+              ['15m', 'After 15 minutes'],
+              ['60m', 'After 1 hour'],
+            ].map(([value, label]) => ({
+              value,
+              label,
+              testId: `app-lock-after-${value}`,
+            })),
+          },
+        },
+      );
     });
 
-    it('keeps showing the old value when the check is cancelled', async () => {
-      const { lock, view } = await setup({
+    it('changes after a fresh check', async () => {
+      const { lock } = await setup({
+        enabled: true,
+        recentlyVerified: false,
+        dialogResults: ['5m'],
+      });
+      expect(lockAfterRow()).toHaveAccessibleName('Lock after After 1 minute');
+
+      await click(lockAfterRow());
+
+      expect(lock.verifyForChange).toHaveBeenCalledOnce();
+      expect(lock.setLockAfter).toHaveBeenCalledExactlyOnceWith('5m');
+      expect(lockAfterRow()).toHaveAccessibleName('Lock after After 5 minutes');
+      expect(alertText()).toBeUndefined();
+    });
+
+    it.each([
+      ['the current choice', '1m'],
+      ['a dismissed sheet', null],
+      ['a value it does not offer', '2h'],
+    ])('runs nothing for %s', async (_name, result) => {
+      const { lock } = await setup({
+        enabled: true,
+        recentlyVerified: false,
+        dialogResults: [result],
+      });
+
+      await click(lockAfterRow());
+
+      expect(lock.verifyForChange).not.toHaveBeenCalled();
+      expect(lock.setLockAfter).not.toHaveBeenCalled();
+      expect(lockAfterRow()).toHaveTextContent('After 1 minute');
+    });
+
+    it('shows the stored value until the change is confirmed', async () => {
+      const { lock } = await setup({
+        enabled: true,
+        recentlyVerified: false,
+        dialogResults: ['5m'],
+      });
+      const guard = new Subject<GuardOutcome>();
+      lock.verifyForChange.mockReturnValue(guard);
+
+      await click(lockAfterRow());
+      expect(lockAfterRow()).toHaveTextContent('After 1 minute');
+
+      guard.next('verified');
+      await tick();
+      expect(lockAfterRow()).toHaveTextContent('After 5 minutes');
+    });
+
+    it('keeps showing the old value, saying nothing, when the check is cancelled', async () => {
+      const { lock } = await setup({
         enabled: true,
         recentlyVerified: false,
         guard: 'cancelled',
+        dialogResults: ['immediately'],
       });
-      chooseLockAfter(view, 'app-lock-after-immediately');
-      await view.fixture.whenStable();
-      view.fixture.detectChanges();
+
+      await click(lockAfterRow());
+
       expect(lock.setLockAfter).not.toHaveBeenCalled();
-      expect(shownLockAfter()).toBe('After 1 minute');
+      expect(lockAfterRow()).toHaveTextContent('After 1 minute');
+      expect(alertText()).toBeUndefined();
     });
 
     it('keeps the old value and says so when it cannot be saved', async () => {
-      const { view } = await setup({
+      await setup({
         enabled: true,
+        dialogResults: ['60m'],
         failures: {
           setLockAfter: { kind: 'failed', reason: 'setting-not-saved' },
         },
       });
-      chooseLockAfter(view, 'app-lock-after-60m');
-      await view.fixture.whenStable();
-      view.fixture.detectChanges();
+
+      await click(lockAfterRow());
+
       expect(alertText()).toBe(
         'Trinity Chat couldn’t save this setting, so Lock after hasn’t changed. Try again.',
       );
-      expect(shownLockAfter()).toBe('After 1 minute');
+      expect(lockAfterRow()).toHaveTextContent('After 1 minute');
     });
 
     it('is shown only while the lock is on', async () => {
@@ -535,87 +589,182 @@ describe('AppLockGroupComponent', () => {
   });
 
   describe('Notification text', () => {
-    function textChoice(name: RegExp): HTMLInputElement {
-      return screen.getByRole('radio', { name }) as HTMLInputElement;
-    }
+    const textRow = () => screen.getByTestId('app-lock-notification-text');
+    const SHOW = {
+      value: 'show',
+      label: 'Show',
+      description:
+        'Notifications show who wrote, in which room, and the message.',
+      testId: 'app-lock-text-show',
+    };
+    const LOCK_SCREEN = {
+      value: 'hide-on-lock-screen',
+      label: 'Hide on the lock screen',
+      description:
+        'The lock screen hides who wrote and what; the full text shows once your phone is unlocked. Follows your phone’s lock-screen notification setting.',
+      testId: 'app-lock-text-lock-screen',
+    };
+    const ALWAYS = {
+      value: 'always-hide',
+      label: 'Always hide',
+      description: 'Notifications say only “New message”, everywhere.',
+      testId: 'app-lock-text-always',
+    };
 
-    it('offers three choices on a phone, with the hint and the settings link', async () => {
-      await setup({ enabled: true, previews: 'always' });
-      expect(
-        screen.getByRole('radiogroup', { name: 'Notification text' }),
-      ).toBeTruthy();
-      expect(textChoice(/^Show/).checked).toBe(true);
-      expect(textChoice(/^Always hide/)).toBeTruthy();
-      // The hint describes its option, whichever choice is selected.
-      expect(
-        textChoice(/^Hide on the lock screen/).closest('label')?.textContent,
-      ).toMatch(/Follows your phone’s lock-screen notification setting\./);
-      expect(
-        screen.getByText(
-          /Your iPhone currently shows previews on the lock screen/,
-        ),
-      ).toBeTruthy();
-      expect(
-        screen.getByRole('button', { name: 'Open notification settings' }),
-      ).toBeTruthy();
+    it.each([
+      [
+        'three choices and the phone’s notes',
+        true,
+        [SHOW, LOCK_SCREEN, ALWAYS],
+      ],
+      ['only Show and Always hide on a desktop', false, [SHOW, ALWAYS]],
+    ])('offers %s', async (_name, lockScreenTextOffered, choices) => {
+      const { open } = await setup({
+        enabled: true,
+        lockScreenTextOffered,
+        notificationText: 'always-hide',
+        dialogResults: [null],
+      });
+
+      await click(textRow());
+
+      expect(open).toHaveBeenCalledExactlyOnceWith(
+        AppLockChoiceSheetComponent,
+        {
+          inputs: {
+            title: 'Notification text',
+            current: 'always-hide',
+            choices,
+            notificationNotes: lockScreenTextOffered,
+          },
+        },
+      );
     });
 
     it('changes the choice behind the guard', async () => {
-      const { lock } = await setup({ enabled: true, recentlyVerified: false });
-      await click(textChoice(/^Always hide/));
+      const { lock } = await setup({
+        enabled: true,
+        recentlyVerified: false,
+        dialogResults: ['always-hide'],
+      });
+      expect(textRow()).toHaveAccessibleName('Notification text Show');
+
+      await click(textRow());
+
       expect(lock.verifyForChange).toHaveBeenCalledOnce();
-      expect(lock.setNotificationText).toHaveBeenCalledWith('always-hide');
-      expect(textChoice(/^Always hide/).checked).toBe(true);
+      expect(lock.setNotificationText).toHaveBeenCalledExactlyOnceWith(
+        'always-hide',
+      );
+      expect(textRow()).toHaveAccessibleName('Notification text Always hide');
       expect(alertText()).toBeUndefined();
     });
 
+    it.each([
+      ['the current choice', 'show'],
+      ['a dismissed sheet', null],
+      ['a choice this device does not offer', 'hide-on-lock-screen'],
+    ])('runs nothing for %s', async (_name, result) => {
+      const { lock } = await setup({
+        enabled: true,
+        recentlyVerified: false,
+        lockScreenTextOffered: false,
+        dialogResults: [result],
+      });
+
+      await click(textRow());
+
+      expect(lock.verifyForChange).not.toHaveBeenCalled();
+      expect(lock.setNotificationText).not.toHaveBeenCalled();
+    });
+
     it('keeps showing the old choice when the check is cancelled', async () => {
-      const { lock, view } = await setup({
+      const { lock } = await setup({
         enabled: true,
         recentlyVerified: false,
         guard: 'cancelled',
+        dialogResults: ['always-hide'],
       });
-      await click(textChoice(/^Always hide/));
-      await view.fixture.whenStable();
-      view.fixture.detectChanges();
+
+      await click(textRow());
+
       expect(lock.setNotificationText).not.toHaveBeenCalled();
-      expect(textChoice(/^Show/).checked).toBe(true);
-      expect(textChoice(/^Always hide/).checked).toBe(false);
+      expect(textRow()).toHaveAccessibleName('Notification text Show');
     });
 
     it('keeps the old choice and says so when it cannot be saved', async () => {
-      const { view } = await setup({
+      await setup({
         enabled: true,
         notificationText: 'hide-on-lock-screen',
+        dialogResults: ['show'],
         failures: {
           setNotificationText: { kind: 'failed', reason: 'setting-not-saved' },
         },
       });
-      await click(textChoice(/^Show/));
-      await view.fixture.whenStable();
-      view.fixture.detectChanges();
+
+      await click(textRow());
+
       expect(alertText()).toBe(
         'Trinity Chat couldn’t save this setting, so Notification text hasn’t changed. Try again.',
       );
-      expect(textChoice(/^Hide on the lock screen/).checked).toBe(true);
-      expect(textChoice(/^Show/).checked).toBe(false);
-    });
-
-    it('offers only Show and Always hide on a desktop', async () => {
-      await setup({ enabled: true, lockScreenTextOffered: false });
-      expect(screen.getAllByRole('radio')).toHaveLength(2);
-      expect(textChoice(/^Show/)).toBeTruthy();
-      expect(textChoice(/^Always hide/)).toBeTruthy();
+      expect(textRow()).toHaveAccessibleName(
+        'Notification text Hide on the lock screen',
+      );
     });
 
     it('hides the choice while App lock is off', async () => {
       await setup({ enabled: false });
-      expect(screen.queryByRole('radio', { name: /^Always hide/ })).toBeNull();
       expect(screen.queryByTestId('app-lock-notification-text')).toBeNull();
     });
   });
 
+  it('keeps rows focusable while a change runs', async () => {
+    const { lock, open } = await setup({
+      enabled: true,
+      recentlyVerified: false,
+      dialogResults: ['5m'],
+    });
+    const guard = new Subject<GuardOutcome>();
+    lock.verifyForChange.mockReturnValue(guard);
+    await click(lockAfterRow());
+    const rows = [
+      'app-lock-after',
+      'app-lock-notification-text',
+      'app-lock-change-pin',
+    ].map((testId) => screen.getByTestId(testId));
+
+    for (const row of rows) {
+      expect(row).toHaveAttribute('aria-disabled', 'true');
+      row.focus();
+      expect(row).toHaveFocus();
+      await click(row);
+    }
+    expect(lockSwitch()).toBeDisabled();
+    expect(open).toHaveBeenCalledOnce();
+    expect(lock.verifyForChange).toHaveBeenCalledOnce();
+
+    guard.next('cancelled');
+    await tick();
+    for (const row of rows) {
+      expect(row).not.toHaveAttribute('aria-disabled');
+    }
+  });
+
   describe('Change PIN', () => {
+    it('is blocked where nothing can confirm it', async () => {
+      const { lock, open } = await setup({
+        enabled: true,
+        recentlyVerified: false,
+        support: PIN_UNREADABLE,
+      });
+      const row = screen.getByRole('button', { name: 'Change PIN' });
+      expect(row).toHaveAttribute('aria-disabled', 'true');
+
+      await click(row);
+
+      expect(open).not.toHaveBeenCalled();
+      expect(lock.changePin).not.toHaveBeenCalled();
+    });
+
     it('asks for the new PIN twice after a fresh check, then saves it', async () => {
       let checks = 0;
       const { lock, open } = await setup({
@@ -792,6 +941,21 @@ describe('AppLockGroupComponent', () => {
       expect(lock.clearUnreadablePin).not.toHaveBeenCalled();
     });
 
+    it('moves focus to the switch when Try again could read the PIN', async () => {
+      const { lock, support } = await setup({ support: PIN_UNREADABLE });
+      const retry = screen.getByRole('button', { name: 'Try again' });
+      lock.refreshSupport.mockImplementation(() => {
+        support.set(FACE);
+        return of(FACE);
+      });
+      retry.focus();
+
+      await click(retry);
+      await tick();
+
+      expect(lockSwitch()).toHaveFocus();
+    });
+
     it('clears it, then offers the switch and moves focus to it', async () => {
       const { lock } = await setup({ support: PIN_UNREADABLE });
       const clear = screen.getByRole('button', {
@@ -889,12 +1053,8 @@ describe('AppLockGroupComponent', () => {
       ).toContain('lock Trinity Chat and choose Erase all data on this device');
       // No system prompt and no readable PIN: a new PIN can't be set, so it isn't offered.
       expect(
-        (
-          screen.getByRole('button', {
-            name: 'Change PIN',
-          }) as HTMLButtonElement
-        ).disabled,
-      ).toBe(true);
+        screen.getByRole('button', { name: 'Change PIN' }),
+      ).toHaveAttribute('aria-disabled', 'true');
       await click(lockSwitch());
       expect(open).not.toHaveBeenCalled();
       expect(lock.disable).not.toHaveBeenCalled();
@@ -919,12 +1079,8 @@ describe('AppLockGroupComponent', () => {
         'There’s no Trinity Chat Next PIN on this device, so Trinity Chat Next can’t confirm changes to App lock. To turn it off, erase all data on this device: choose Add account, then Erase all data on this device on the sign-in page.',
       );
       expect(
-        (
-          screen.getByRole('button', {
-            name: 'Change PIN',
-          }) as HTMLButtonElement
-        ).disabled,
-      ).toBe(true);
+        screen.getByRole('button', { name: 'Change PIN' }),
+      ).toHaveAttribute('aria-disabled', 'true');
       await click(lockSwitch('Lock Trinity Chat Next'));
       expect(lock.disable).not.toHaveBeenCalled();
       expect(alertText()).toBe(
@@ -981,12 +1137,8 @@ describe('AppLockGroupComponent', () => {
       expect(lockSwitch().checked).toBe(true);
       expect(screen.queryByTestId('app-lock-no-pin')).toBeNull();
       expect(
-        (
-          screen.getByRole('button', {
-            name: 'Change PIN',
-          }) as HTMLButtonElement
-        ).disabled,
-      ).toBe(false);
+        screen.getByRole('button', { name: 'Change PIN' }),
+      ).not.toHaveAttribute('aria-disabled');
       expect(alertText()).toBeUndefined();
     });
   });
@@ -1034,6 +1186,69 @@ describe('AppLockGroupComponent', () => {
   });
 
   describe('focus', () => {
+    /** Presses Lock after, then 5 minutes, in the real sheet. */
+    async function chooseFiveMinutes(): Promise<void> {
+      lockAfterRow().focus();
+      await click(lockAfterRow());
+      await click(screen.getByTestId('app-lock-after-5m'));
+    }
+
+    it.each([
+      ['app-lock-after', 'app-lock-after-1m'],
+      ['app-lock-notification-text', 'app-lock-text-show'],
+    ])(
+      'comes back to %s when its sheet closes without a change',
+      async (rowId, currentChoice) => {
+        await setup({ enabled: true, realSurfaces: true });
+        const row = screen.getByTestId(rowId);
+        row.focus();
+        await click(row);
+        expect(row).not.toHaveFocus();
+
+        await click(screen.getByTestId(currentChoice));
+
+        expect(row).toHaveFocus();
+      },
+    );
+
+    it.each<GuardOutcome>(['verified', 'cancelled'])(
+      'is on the row after a choice whose check is %s',
+      async (guard) => {
+        const { lock } = await setup({
+          enabled: true,
+          realSurfaces: true,
+          recentlyVerified: false,
+          guard,
+        });
+
+        await chooseFiveMinutes();
+
+        expect(lock.verifyForChange).toHaveBeenCalledOnce();
+        expect(lockAfterRow()).toHaveFocus();
+      },
+    );
+
+    it('is on the row, with the old value, after the PIN dialog is cancelled', async () => {
+      const { lock } = await setup({
+        enabled: true,
+        realSurfaces: true,
+        recentlyVerified: false,
+        guard: 'use-pin',
+      });
+      await chooseFiveMinutes();
+      expect(screen.getByRole('dialog')).toHaveAccessibleName(
+        'Enter your Trinity Chat PIN',
+      );
+
+      TestBed.inject(TrnSurfaceService).closeTopmost();
+      await tick();
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(lock.setLockAfter).not.toHaveBeenCalled();
+      expect(lockAfterRow()).toHaveTextContent('After 1 minute');
+      expect(lockAfterRow()).toHaveFocus();
+    });
+
     it('comes back to Change PIN once its dialogs close', async () => {
       await setup({ enabled: true, dialogResults: [NEW_PIN] });
       const change = screen.getByRole('button', { name: 'Change PIN' });
@@ -1081,23 +1296,32 @@ describe('AppLockGroupComponent', () => {
       );
     });
 
-    it('draws no divider under a lone switch row', async () => {
-      await setup({ enabled: false });
-      expect(
-        screen.getByTestId('app-lock-enabled').classList.contains('border-b'),
-      ).toBe(false);
+    it('draws no divider after a lone switch row', async () => {
+      const { view } = await setup({ enabled: false });
+      expect(view.container.querySelectorAll('trn-inset-divider')).toHaveLength(
+        0,
+      );
     });
 
-    it('divides the switch row from the options while the lock is on', async () => {
-      await setup({ enabled: true });
+    it('divides the switch and the options while the lock is on', async () => {
+      const { view } = await setup({ enabled: true });
       expect(
-        screen.getByTestId('app-lock-enabled').classList.contains('border-b'),
-      ).toBe(true);
+        screen.getByTestId('app-lock-enabled').nextElementSibling?.localName,
+      ).toBe('trn-inset-divider');
+      expect(view.container.querySelectorAll('trn-inset-divider')).toHaveLength(
+        3,
+      );
     });
 
-    it('names the Lock after select by its row label', async () => {
+    it('names each row by its label and value', async () => {
       await setup({ enabled: true });
-      expect(screen.getByRole('combobox', { name: 'Lock after' })).toBeTruthy();
+      for (const [testId, name] of [
+        ['app-lock-after', 'Lock after After 1 minute'],
+        ['app-lock-notification-text', 'Notification text Show'],
+        ['app-lock-change-pin', 'Change PIN'],
+      ]) {
+        expect(screen.getByTestId(testId)).toHaveAccessibleName(name);
+      }
     });
   });
 });

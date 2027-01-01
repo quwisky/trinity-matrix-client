@@ -1,0 +1,26 @@
+<ng-container
+  *transloco="let t; prefix: 'settings.security.appLock.notificationText'"
+>
+  @if (previewsShown()) {
+    <p
+      class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground"
+      data-testid="app-lock-text-previews"
+    >
+      {{ t('previews') }}
+    </p>
+  }
+  @if (canOpenSettings) {
+    <button
+      trnBtn
+      size="sm"
+      shape="wrap"
+      presentation="outline"
+      type="button"
+      class="mt-3"
+      (click)="openSettings()"
+      data-testid="app-lock-notification-settings"
+    >
+      {{ t('openSettings') }}
+    </button>
+  }
+</ng-container>
