@@ -1,0 +1,93 @@
+import type { TrnEmojiEntry, TrnEmojiGroup } from '../trn-picker.model';
+import { drawsInColour, unsupportedFrom } from './emoji-support';
+
+/** emojibase group numbers; 2 holds the skin tone and hair parts, which are not emoji to pick. */
+const GROUPS: Readonly<Record<number, TrnEmojiGroup>> = {
+  0: 'people',
+  1: 'people',
+  3: 'nature',
+  4: 'foods',
+  5: 'places',
+  6: 'activity',
+  7: 'objects',
+  8: 'symbols',
+  9: 'flags',
+};
+
+/** The languages with their own data, next to English. */
+const TRANSLATIONS: Readonly<
+  Record<string, () => Promise<typeof import('emojibase-data/hu/compact.json')>>
+> = {
+  hu: () => import('emojibase-data/hu/compact.json'),
+};
+
+/** Older versions are drawn by every system Trinity runs on. */
+const FIRST_PROBED_VERSION = 14;
+
+/** Loads the data files and joins them, without the emoji this system cannot draw. */
+export async function loadEmojiEntries(
+  language: string,
+): Promise<readonly TrnEmojiEntry[]> {
+  const [english, translated, iamcal, versions] = await Promise.all([
+    import('emojibase-data/en/compact.json'),
+    TRANSLATIONS[language]?.(),
+    import('emojibase-data/en/shortcodes/iamcal.json'),
+    import('emojibase-data/versions/emoji.json'),
+  ]);
+  const translations = new Map(
+    translated?.default.map((emoji) => [emoji.hexcode, emoji]),
+  );
+  const versionOf = new Map<string, number>();
+  const samples = new Map<number, string>();
+  for (const [key, hexcodes] of Object.entries(versions.default)) {
+    const version = Number(key);
+    for (const hexcode of hexcodes) {
+      versionOf.set(hexcode, version);
+      if (version >= FIRST_PROBED_VERSION && !hexcode.includes('-')) {
+        samples.set(version, String.fromCodePoint(parseInt(hexcode, 16)));
+      }
+    }
+  }
+  const cutoff = unsupportedFrom(samples, drawsInColour);
+
+  return english.default
+    .filter((emoji) => (versionOf.get(emoji.hexcode) ?? 0) < cutoff)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .flatMap((emoji) => {
+      const group = GROUPS[emoji.group ?? -1];
+      if (!group) return [];
+      const local = translations.get(emoji.hexcode);
+      const shortcodes = [
+        iamcal.default[emoji.hexcode] ?? fromName(emoji.label),
+      ].flat();
+      const text = [
+        local?.label,
+        ...(local?.tags ?? []),
+        emoji.label,
+        ...(emoji.tags ?? []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return {
+        native: emoji.unicode,
+        id: shortcodes[0],
+        shortcodes,
+        name: local?.label ?? emoji.label,
+        words: [...new Set(text.split(/[^\p{L}\p{N}]+/u).filter(Boolean))],
+        group,
+        // A two-person emoji also lists mixed pairs; these colour everyone alike, light to dark.
+        tones: (emoji.skins ?? [])
+          .map((skin) => skin.unicode)
+          .filter(
+            (skin) => new Set(skin.match(/[\u{1F3FB}-\u{1F3FF}]/gu)).size === 1,
+          ),
+      };
+    });
+}
+
+function fromName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '_')
+    .replace(/^_|_$/g, '');
+}

@@ -1,0 +1,141 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { LocaleService } from '@trinity/runtime/i18n';
+import { describe, expect, it } from 'vitest';
+import { withSkinTone } from '../trn-picker.model';
+import { TrnEmojiIndex } from './trn-emoji-index.service';
+
+describe('TrnEmojiIndex', () => {
+  const create = (language = 'en') => {
+    const current = signal(language);
+    TestBed.configureTestingModule({
+      providers: [{ provide: LocaleService, useValue: { language: current } }],
+    });
+    return { index: TestBed.inject(TrnEmojiIndex), language: current };
+  };
+
+  const index = async (language = 'en') => {
+    const { index } = create(language);
+    await index.load();
+    return index;
+  };
+
+  it('answers empty until the data has loaded, then re-answers', async () => {
+    const { index: lazy } = create();
+
+    expect(lazy.loaded()).toBe(false);
+    expect(lazy.entries()).toEqual([]);
+    expect(lazy.search('rocket')).toEqual([]);
+    expect(lazy.suggest('rocket')).toEqual([]);
+    expect(lazy.nativeFor('rocket')).toBeNull();
+    expect(lazy.find('🚀')).toBeNull();
+
+    await lazy.load();
+
+    expect(lazy.loaded()).toBe(true);
+    expect(lazy.suggest('rocket').length).toBeGreaterThan(0);
+    expect(lazy.nativeFor('rocket')).toBe('🚀');
+  });
+
+  it('starts loading on the first lookup', async () => {
+    const { index: lazy } = create();
+
+    lazy.nativeFor('rocket');
+
+    await expect.poll(() => lazy.loaded()).toBe(true);
+  });
+
+  it.each([
+    ['rocket', '🚀'],
+    ['+1', '👍'],
+    ['thumbsup', '👍'],
+    ['tada', '🎉'],
+    ['heart', '❤️'],
+    ['female-technologist', '👩‍💻'],
+    ['rainbow-flag', '🏳️‍🌈'],
+  ])('keeps the shortcode %s', async (code, native) => {
+    expect((await index()).nativeFor(code)).toBe(native);
+  });
+
+  it('returns null for a shortcode that names nothing', async () => {
+    expect((await index()).nativeFor('definitely-not-an-emoji')).toBeNull();
+  });
+
+  it('suggests completions with their colon form', async () => {
+    expect((await index()).suggest('rocket')[0]).toEqual({
+      id: 'rocket',
+      native: '🚀',
+      colons: ':rocket:',
+    });
+  });
+
+  it('caps suggestions at 8 unless told otherwise', async () => {
+    const loaded = await index();
+
+    expect(loaded.suggest('a')).toHaveLength(8);
+    expect(loaded.suggest('a', 3)).toHaveLength(3);
+    expect(loaded.search('a').length).toBeGreaterThan(8);
+  });
+
+  it('answers an empty query with nothing', async () => {
+    expect((await index()).search('  ')).toEqual([]);
+  });
+
+  it('ranks an exact shortcode, then a shortcode start, then a word start, then anywhere', async () => {
+    const loaded = await index();
+    const hearts = loaded.search('Heart').map((e) => e.id);
+    const art = loaded.search('art').map((e) => e.id);
+
+    expect(hearts[0]).toBe('heart');
+    expect(hearts.indexOf('heart_eyes')).toBeLessThan(
+      hearts.indexOf('sparkling_heart'),
+    );
+    expect(art[0]).toBe('art');
+    expect(art.indexOf('male-artist')).toBeLessThan(art.indexOf('heart'));
+  });
+
+  it('needs every typed word', async () => {
+    const names = (await index()).search('red heart').map((e) => e.native);
+
+    expect(names).toContain('❤️');
+    expect(names).not.toContain('🚗');
+  });
+
+  it('finds Hungarian and English words in Hungarian', async () => {
+    const hu = await index('hu');
+
+    expect(hu.search('születésnap').map((e) => e.native)).toContain('🎉');
+    expect(hu.search('woohoo').map((e) => e.native)).toContain('🎉');
+  });
+
+  it('reloads in the new language and keeps the old entries meanwhile', async () => {
+    const { index: loaded, language } = create();
+    await loaded.load();
+    const english = loaded.find('🎉')?.name;
+
+    language.set('hu');
+    TestBed.tick();
+
+    expect(loaded.find('🎉')?.name).toBe(english);
+    await expect.poll(() => loaded.find('🎉')?.name).not.toBe(english);
+  });
+
+  it('finds an emoji without its variation selector and with a tone', async () => {
+    const loaded = await index();
+
+    expect(loaded.find('❤')?.id).toBe('heart');
+    expect(loaded.find('👍🏽')?.id).toBe('+1');
+    expect(loaded.find('👩🏽‍💻')?.id).toBe('female-technologist');
+    expect(loaded.find('🏳️‍🌈')?.id).toBe('rainbow-flag');
+    expect(loaded.find('rocket')).toBeNull();
+    expect(loaded.find('mxc://hs/party')).toBeNull();
+  });
+
+  it('gives a two-person emoji the same tone for both', async () => {
+    const handshake = (await index()).find('🤝')!;
+
+    expect(withSkinTone(handshake, 3)).toBe('🤝🏽');
+    expect(withSkinTone(handshake, 0)).toBe('🤝');
+    expect(withSkinTone({ ...handshake, tones: [] }, 3)).toBe('🤝');
+  });
+});

@@ -1,0 +1,145 @@
+import {
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  Injectable,
+  signal,
+  untracked,
+} from '@angular/core';
+import { LocaleService } from '@trinity/runtime/i18n';
+import type { TrnEmojiSuggestion } from '../../emoji-picker/trn-emoji.model';
+import type { TrnEmojiEntry } from '../trn-picker.model';
+import { loadEmojiEntries } from './emoji-data';
+
+/** How many completions a `:shortcode` query returns. */
+const SUGGESTION_LIMIT = 8;
+
+/**
+ * Search and lookups over the emoji data. The data (most of a megabyte) loads on the first
+ * lookup, not at startup; until it arrives lookups answer empty and the signal read re-runs
+ * the caller.
+ */
+@Injectable({ providedIn: 'root' })
+export class TrnEmojiIndex {
+  private readonly locale = inject(LocaleService);
+  private readonly data = signal<readonly TrnEmojiEntry[] | null>(null);
+  private language: string | null = null;
+  private loading: Promise<void> | null = null;
+  private destroyed = false;
+
+  private readonly byShortcode = computed(
+    () =>
+      new Map(
+        this.entries().flatMap((entry) =>
+          entry.shortcodes.map((code) => [code, entry] as const),
+        ),
+      ),
+  );
+  private readonly byNative = computed(
+    () =>
+      new Map(
+        this.entries().flatMap((entry) =>
+          [entry.native, ...entry.tones].map(
+            (native) => [withoutModifiers(native), entry] as const,
+          ),
+        ),
+      ),
+  );
+
+  readonly loaded = computed(() => this.data() !== null);
+  readonly entries = computed(() => this.data() ?? []);
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    effect(() => {
+      this.locale.language();
+      // Only data somebody already asked for follows a language change.
+      if (this.language !== null) untracked(() => void this.load());
+    });
+  }
+
+  /** Loads the data for the app's language. Lookups start it themselves. */
+  load(): Promise<void> {
+    const language = this.locale.language();
+    if (this.loading && language === this.language) return this.loading;
+    this.language = language;
+    return (this.loading = loadEmojiEntries(language).then(
+      (entries) => {
+        // A newer language was asked for while this one loaded.
+        if (language !== this.language) return this.loading!;
+        if (!this.destroyed) this.data.set(entries);
+        return undefined;
+      },
+      (error: unknown) => {
+        // The next lookup tries again.
+        if (language === this.language) this.loading = null;
+        throw error;
+      },
+    ));
+  }
+
+  /**
+   * Emoji matching every typed word, best first: exact shortcode, shortcode start, word start,
+   * then anywhere.
+   */
+  search(query: string, limit?: number): readonly TrnEmojiEntry[] {
+    this.ensureLoaded();
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return [];
+    return this.entries()
+      .map((entry) => ({
+        entry,
+        rank: Math.max(...terms.map((term) => rankOf(entry, term))),
+      }))
+      .filter(({ rank }) => rank < Infinity)
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, limit)
+      .map(({ entry }) => entry);
+  }
+
+  /** Completions for a `:shortcode` fragment, most relevant first. */
+  suggest(
+    query: string,
+    limit = SUGGESTION_LIMIT,
+  ): readonly TrnEmojiSuggestion[] {
+    return this.search(query, limit).map(({ id, native }) => ({
+      id,
+      native,
+      colons: `:${id}:`,
+    }));
+  }
+
+  /** The character for a shortcode, or null when it names nothing. */
+  nativeFor(shortcode: string): string | null {
+    this.ensureLoaded();
+    return this.byShortcode().get(shortcode)?.native ?? null;
+  }
+
+  /** The entry for a character, also as another client may spell it, or null. */
+  find(native: string): TrnEmojiEntry | null {
+    this.ensureLoaded();
+    return this.byNative().get(withoutModifiers(native)) ?? null;
+  }
+
+  private ensureLoaded(): void {
+    if (!this.loaded()) void this.load();
+  }
+}
+
+/** Lower is better; Infinity when the term is nowhere. */
+function rankOf(entry: TrnEmojiEntry, term: string): number {
+  const { shortcodes, words } = entry;
+  if (shortcodes.includes(term)) return 0;
+  if (shortcodes.some((code) => code.startsWith(term))) return 1;
+  if (words.some((word) => word.startsWith(term))) return 2;
+  const anywhere = [...shortcodes, ...words].some((text) =>
+    text.includes(term),
+  );
+  return anywhere ? 3 : Infinity;
+}
+
+/** Drops variation selector 16 and the skin tone modifiers. */
+function withoutModifiers(native: string): string {
+  return native.replace(/\uFE0F|[\u{1F3FB}-\u{1F3FF}]/gu, '');
+}
