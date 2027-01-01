@@ -194,6 +194,9 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
           ...(surface.flow === 'verify' && this.canOpenSecuritySettings(request)
             ? { canOpenSecuritySettings: true }
             : {}),
+          ...(surface.flow === 'verify' && context?.deviceId
+            ? { deviceId: context.deviceId }
+            : {}),
         },
         disableClose: true,
       });
@@ -297,6 +300,11 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
       request.surface.flow !== 'verify' &&
       request.context?.accountId
         ? { account: request.context.accountId }
+        : {}),
+      ...(request.surface.kind === 'trust' &&
+      request.surface.flow === 'verify' &&
+      request.context?.deviceId
+        ? { device: request.context.deviceId }
         : {}),
       ...(request.surface.kind === 'server-admin' && request.surface.accountId
         ? { account: request.surface.accountId }

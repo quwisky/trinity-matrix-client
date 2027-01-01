@@ -168,6 +168,41 @@ describe('Workspace application-surface composition adapter', () => {
     });
   });
 
+  it('names the chosen device in the verify route', async () => {
+    await firstValueFrom(
+      presenter().present({
+        surface: { kind: 'trust', flow: 'verify' },
+        context: { deviceId: 'DEV2' },
+      }),
+    );
+
+    expect(navigate).toHaveBeenCalledWith(['/encryption/verify'], {
+      queryParams: { device: 'DEV2' },
+    });
+  });
+
+  it('does not pass a device to the unlock flow', async () => {
+    const request = {
+      surface: { kind: 'trust', flow: 'unlock' },
+      context: { deviceId: 'DEV2' },
+    } as const;
+    dialogOpen.mockReturnValue({ closed: new Subject<void>(), close });
+
+    await firstValueFrom(presenter().present(request));
+    await firstValueFrom(
+      presenter().present({
+        ...request,
+        context: { ...request.context, placement: 'nested' },
+      }),
+    );
+
+    expect(navigate).toHaveBeenCalledWith(['/encryption/unlock'], {});
+    expect(dialogOpen).toHaveBeenCalledWith(
+      StubUnlockComponent,
+      expect.objectContaining({ inputs: { asModal: true } }),
+    );
+  });
+
   it.each([
     [null, '/admin'],
     ['reports', '/admin/reports'],
@@ -449,6 +484,21 @@ describe('Workspace application-surface composition adapter', () => {
         offerReset: true,
         requestedAccountId: '@a:hs',
       });
+    });
+
+    it('passes the chosen device to the verify dialog', async () => {
+      dialogOpen.mockReturnValue(closable().ref);
+
+      await firstValueFrom(
+        presenter().present({
+          surface: { kind: 'trust', flow: 'verify' },
+          context: { placement: 'nested', deviceId: 'DEV2' },
+        }),
+      );
+
+      expect(verifyInputs(0)).toEqual(
+        expect.objectContaining({ deviceId: 'DEV2' }),
+      );
     });
 
     it('opens Security settings from the top level and restores focus after it', async () => {

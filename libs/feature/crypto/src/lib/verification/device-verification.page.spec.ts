@@ -55,6 +55,8 @@ async function renderPage(
     canSignUsers?: boolean | null;
     verifyBlock?: VerifyBlock | null;
     devices?: Observable<DeviceInfo[]>;
+    deviceId?: string;
+    routeDevice?: string;
   } = {},
 ) {
   const {
@@ -66,11 +68,14 @@ async function renderPage(
     canSignUsers = true,
     verifyBlock = null,
     devices = of([]),
+    deviceId,
+    routeDevice = null,
   } = options;
   const close = vi.fn();
   const result = await render(DeviceVerificationPage, {
     inputs: {
       asModal,
+      ...(deviceId === undefined ? {} : { deviceId }),
       ...(canOpenSecuritySettings === undefined
         ? {}
         : { canOpenSecuritySettings }),
@@ -97,7 +102,8 @@ async function renderPage(
       MockProvider(ActivatedRoute, {
         snapshot: {
           queryParamMap: {
-            get: (key: string) => (key === 'returnTo' ? returnTo : null),
+            get: (key: string) =>
+              ({ returnTo, device: routeDevice })[key] ?? null,
           },
         } as never,
       }),
@@ -210,6 +216,46 @@ describe('DeviceVerificationPage', () => {
     it('asks every session that can verify it from a device that is not verified', async () => {
       const { svc, container } = await renderPage(signal(null), {
         devices: of([{ ...PHONE, isVerified: false }, LAPTOP, TABLET]),
+      });
+
+      fireEvent.click(button(container, 'Start verification'));
+
+      expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith();
+    });
+
+    it.each([
+      ['asks the chosen device without offering a list', { deviceId: 'DEV2' }],
+      ['reads the chosen device from the route', { routeDevice: 'DEV2' }],
+    ])('%s', async (_name, chosen) => {
+      const { svc, container, fixture } = await renderPage(signal(null), {
+        devices: of([PHONE, device('DEV1'), device('DEV2')]),
+        ...chosen,
+      });
+
+      fireEvent.click(button(container, 'Start verification'));
+      fixture.detectChanges();
+
+      expect(svc.startSelfVerification).toHaveBeenCalledExactlyOnceWith('DEV2');
+      expect(screen.queryAllByTestId('verify-session')).toEqual([]);
+    });
+
+    it('offers the list when the chosen device needs no check any more', async () => {
+      const { svc, container, fixture } = await renderPage(signal(null), {
+        devices: of([PHONE, device('DEV1'), device('DEV2')]),
+        deviceId: 'GONE',
+      });
+
+      fireEvent.click(button(container, 'Start verification'));
+      fixture.detectChanges();
+
+      expect(svc.startSelfVerification).not.toHaveBeenCalled();
+      expect(screen.getAllByTestId('verify-session')).toHaveLength(2);
+    });
+
+    it('asks for this device first when it is not verified itself', async () => {
+      const { svc, container } = await renderPage(signal(null), {
+        devices: of([{ ...PHONE, isVerified: false }, device('DEV2')]),
+        deviceId: 'DEV2',
       });
 
       fireEvent.click(button(container, 'Start verification'));
