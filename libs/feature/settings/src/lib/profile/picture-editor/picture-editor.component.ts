@@ -113,6 +113,7 @@ export class PictureEditorComponent {
       const opening = openWithinLimits(this.picked().file);
       let isWanted = true;
       this.content.set({ kind: 'opening' });
+      this.placement.set(CENTRED);
       opening.then(
         (picture) => isWanted && this.content.set({ kind: 'ready', picture }),
         (reason: unknown) =>

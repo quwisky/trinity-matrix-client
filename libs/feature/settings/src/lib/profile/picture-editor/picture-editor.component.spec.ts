@@ -217,9 +217,14 @@ describe('PictureEditorComponent', () => {
       const placement = stage().placement();
       const shown = stage();
 
+      use().focus();
       await upload();
+      expect(use()).toHaveFocus();
+      // A browser takes the focus from a natively disabled button; jsdom does not.
+      expect(use()).toBeEnabled();
       uploads[0].error(new Error('The server said no'));
       await settle();
+      expect(use()).toHaveFocus();
 
       expect(screen.getByRole('alert')).toBe(
         screen.getByTestId('picture-error'),
@@ -307,6 +312,7 @@ describe('PictureEditorComponent', () => {
       pick({ ...chosen(), from: 'camera' });
       expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.getByRole('status')).toHaveTextContent('Opening picture…');
+      expect(zoom().value).toBe('1');
       await settle();
 
       expect(stage().picture()).toBe(second);
