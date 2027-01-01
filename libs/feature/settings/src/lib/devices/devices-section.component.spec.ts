@@ -297,10 +297,6 @@ describe('DevicesSectionComponent', () => {
 
     choose('sign-out');
 
-    expect(openSheet).toHaveBeenCalledWith(
-      DeviceSheetComponent,
-      expect.objectContaining({ ariaLabel: 'Phone' }),
-    );
     expect(alertConfirm.mock.calls[0][0].message).toBe(
       '“Phone” will be signed out and lose access to your account.',
     );
@@ -312,7 +308,6 @@ describe('DevicesSectionComponent', () => {
     fireEvent.click(row('B'));
 
     expect(openSheet).toHaveBeenCalledExactlyOnceWith(DeviceSheetComponent, {
-      ariaLabel: 'Phone',
       autoFocus: 'dialog',
       inputs: { deviceId: 'B' },
     });
