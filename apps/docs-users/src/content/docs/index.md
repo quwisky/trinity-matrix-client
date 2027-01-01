@@ -100,7 +100,7 @@ stay signed in.
    - **Homebrew:** quit the old app and run the [command below](#coming-from-homebrew).
      `brew upgrade` alone may not find the new app.
    - **Mac app from the `.dmg`, and the Linux AppImage:** choose **Help → Check for Updates…**.
-     From 0.9.0 on, the app updates itself and asks you to restart. If it offers the download
+     From version 0.9 on, the app updates itself and asks you to restart. If it offers the download
      page instead, quit it and install the new app from there.
    - **Windows and the Linux `.deb`:** quit the old app, then download the new one and install it
      over the old version.
