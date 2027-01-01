@@ -102,6 +102,11 @@ async function openScene(
       ).toHaveCount(0, {
         timeout: 30_000,
       });
+      // Older builds say it in a sentence instead of "On".
+      await expect(page.getByTestId('security-backup')).toContainText(
+        /\bOn\b|are backed up to the server/,
+        { timeout: 30_000 },
+      );
       return page.getByTestId('security-session-verified');
     }
   }

@@ -134,7 +134,6 @@ test.describe('Recovery reset', () => {
       'Your messages are protected',
       { timeout: 30_000 },
     );
-    // The ready branch is the only one with no call to action.
     await expect(page.getByTestId('security-unlock')).toHaveCount(0);
     await expect(page.getByTestId('security-setup')).toHaveCount(0);
   });
