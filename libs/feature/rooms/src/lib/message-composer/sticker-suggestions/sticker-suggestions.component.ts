@@ -27,7 +27,8 @@ import { StickerImageComponent } from '../../sticker-image/sticker-image.compone
   ],
   templateUrl: './sticker-suggestions.component.html',
   host: {
-    class: 'block w-[22rem] max-w-[calc(100vw-1rem)]',
+    class:
+      'block w-[22rem] max-w-[calc(100vw-2*var(--trinity-density-composer-padding-inline))]',
     'data-testid': 'sticker-suggestions',
     // A press leaves focus, and a phone's keyboard, with the message box.
     '(mousedown)': '$event.preventDefault()',
