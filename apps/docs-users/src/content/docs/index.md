@@ -654,6 +654,25 @@ you typed them, and the preview shows that.
 - A mention shows as `@Name`, not as a pill, until it's sent.
 - It hasn't been tested on phones or with input methods for Chinese, Japanese or Korean.
 
+## Emoji, stickers and GIFs {#emoji-stickers-gifs}
+
+Press the smiley button in the message box to open the picker. It has a tab for emoji, one for
+stickers where the room has any, and one for GIFs when GIF search is set up in **Settings › GIFs**.
+Type in its search field to find something by name. On a phone the picker opens as a sheet from
+the bottom.
+
+- **Skin tone.** Press the hand button on the emoji tab to choose the tone your emoji get. It is
+  remembered on this device. To use another tone just once, right-click an emoji or press and
+  hold it.
+- **Favourite GIFs.** Press the star on a GIF to keep it under **Favourites**, and press it again
+  to remove it. On a phone, press and hold the GIF instead. You can keep up to 100. Favourites are saved in your account, so you have them on
+  your other devices too, and **your homeserver can read them**. The GIFs under **Recent** stay
+  on this device.
+- **Sticker suggestions.** When your message is just one emoji and the room has stickers that
+  match it, up to five of them show above the message box. Choose one to send it instead of the
+  emoji. To send the emoji itself, press Enter or the Send button as usual. **Hide** or Esc puts
+  the suggestions away until you change the text. On a keyboard, the up arrow moves to them.
+
 ## Send a message later {#send-later}
 
 Write a message, open the **+** menu beside the message box, choose **Send later**, pick a

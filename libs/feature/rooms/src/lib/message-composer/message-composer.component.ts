@@ -9,6 +9,7 @@ import {
   inject,
   Injector,
   input,
+  linkedSignal,
   output,
   signal,
   type Signal,
@@ -47,6 +48,8 @@ import { ComposerFormatMenuComponent } from './composer-format-menu/composer-for
 import { ComposerAttachmentStripComponent } from './composer-attachment-strip/composer-attachment-strip.component';
 import { ComposerInsertMenuComponent } from './composer-insert-menu/composer-insert-menu.component';
 import { ComposerSuggestionsComponent } from './composer-suggestions/composer-suggestions.component';
+import { StickerSuggestionsComponent } from './sticker-suggestions/sticker-suggestions.component';
+import { stickerMatches } from './sticker-suggestions/sticker-matches';
 import { ComposerBannerComponent } from './composer-banner/composer-banner.component';
 import { ComposerVoiceBarComponent } from './composer-voice-bar/composer-voice-bar.component';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
@@ -136,6 +139,7 @@ let nextPickerId = 0;
     ComposerAttachmentStripComponent,
     ComposerInsertMenuComponent,
     ComposerSuggestionsComponent,
+    StickerSuggestionsComponent,
     ComposerRichEditorComponent,
     TrnAnchoredOverlayDirective,
   ],
@@ -147,7 +151,7 @@ let nextPickerId = 0;
   // renders in the overlay container, outside this host, and asks to be dismissed through its
   // own output. Bound once: a second binding on the textarea would close two things per press.
   // An input method's own Escape never gets here: see `provideImeKeydownGuard`.
-  host: { '(keydown.escape)': 'onEscape()' },
+  host: { '(keydown.escape)': 'onEscape($event)' },
   templateUrl: './message-composer.component.html',
   styleUrl: './message-composer.component.scss',
 })
@@ -429,6 +433,34 @@ export class MessageComposerComponent {
       (!!this.text().trim() || this.attachments.hasStaged()) &&
       (this.editing() || !this.attachments.hasStaged() || this.canSendMedia()),
   );
+  /** Whether the field or the sticker suggestions above it hold focus. */
+  protected readonly focusWithin = signal(false);
+  private readonly stickersHidden = linkedSignal({
+    source: this.text,
+    computation: () => false,
+  });
+  /** Stickers to send instead of a new message that is one emoji. */
+  protected readonly suggestedStickers = computed(() =>
+    this.canSubmit() &&
+    !this.editing() &&
+    !this.attachments.hasStaged() &&
+    !this.stickersHidden()
+      ? stickerMatches(this.text(), this.stickerPacks(), this.emojiIndex)
+      : [],
+  );
+  protected readonly stickersOpen = computed(
+    () =>
+      this.focusWithin() &&
+      !this.pickerOpen() &&
+      this.suggestedStickers().length > 0,
+  );
+  protected readonly stickerNotice = computed(() =>
+    this.stickersOpen()
+      ? this.translate()('composer.sticker.suggestions', {
+          emoji: this.text().trim(),
+        })
+      : '',
+  );
   /** Send later takes a new text message or reply only: no edit or attachment. */
   protected readonly canSendLater = computed(
     () =>
@@ -492,6 +524,7 @@ export class MessageComposerComponent {
   private readonly voiceBar = viewChild(ComposerVoiceBarComponent);
   private readonly unavailableNotice =
     viewChild<ElementRef<HTMLElement>>('unavailableNotice');
+  private readonly stickerSuggestions = viewChild(StickerSuggestionsComponent);
   private readonly pickerTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('pickerTrigger');
   private readonly surfaces = inject(TrnSurfaceService);
@@ -1192,6 +1225,20 @@ export class MessageComposerComponent {
     queueMicrotask(() => this.field.focus());
   }
 
+  protected sendSuggestedSticker(sticker: ImagePackImage): void {
+    // A second press can land before the sent one's suggestions are gone.
+    if (!this.suggestedStickers().length) return;
+    this.onStickerSelect(sticker);
+    this.clearSent(this.text().trim());
+    this.typing.emit(false);
+  }
+
+  /** Until the text changes. */
+  protected hideStickers(): void {
+    this.stickersHidden.set(true);
+    this.field.focus();
+  }
+
   /**
    * The panel asked to be dismissed (Escape inside it). From the anchored panel the caret goes
    * back to the input; a sheet hands focus back to the button that opened it, as sheets do.
@@ -1366,8 +1413,14 @@ export class MessageComposerComponent {
     this.attachments.paste(event);
   }
 
-  onEscape(): void {
+  onEscape(event?: Event): void {
     if (this.menus.closeTopmost()) {
+      return;
+    }
+    if (this.stickersOpen()) {
+      // Marked as handled, or the page would also close what is open beside the conversation.
+      event?.preventDefault();
+      this.hideStickers();
       return;
     }
     if (this.pickerOpen()) {
@@ -1407,6 +1460,11 @@ export class MessageComposerComponent {
   onArrowUp(event: Event): void {
     if (this.menus.moveHighlight(-1)) {
       event.preventDefault();
+      return;
+    }
+    if (this.stickersOpen()) {
+      event.preventDefault();
+      this.stickerSuggestions()?.focusFirst();
       return;
     }
     // Empty composer + Up arrow edits the last message; otherwise (editing, typed text, or a

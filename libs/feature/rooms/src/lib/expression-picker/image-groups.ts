@@ -59,6 +59,15 @@ export function stickerGroups(
   );
 }
 
+/** Every pack's stickers as one list, the personal pack's first. */
+export function stickersOwnFirst(
+  packs: readonly ImagePack[],
+): readonly ImagePackImage[] {
+  const own = ownPackIn(packs);
+  const others = packs.filter((pack) => pack !== own);
+  return [...(own ? [own] : []), ...others].flatMap(stickersIn);
+}
+
 function ownPackIn(packs: readonly ImagePack[]): ImagePack | undefined {
   return packs.find(({ id }) => id === PERSONAL_IMAGE_PACK_ID);
 }

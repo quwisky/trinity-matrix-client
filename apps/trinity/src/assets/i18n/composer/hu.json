@@ -123,7 +123,9 @@
     "manage": "Kezelés",
     "yours": "Saját matricák",
     "allRooms": "Minden szoba",
-    "thisRoom": "Ez a szoba"
+    "thisRoom": "Ez a szoba",
+    "suggestions": "Matricák ehhez: {emoji}",
+    "hide": "Elrejtés"
   },
   "addImages": {
     "label": "Képek hozzáadása"

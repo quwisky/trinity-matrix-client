@@ -35,6 +35,13 @@
   <span class="sr-only" aria-live="polite" data-testid="composer-gif-status">{{
     attachments.gifDownloading() ? copy().sendingGif : ''
   }}</span>
+  <!-- Persistent for the same reason; the suggestions themselves do not take focus. -->
+  <span
+    class="sr-only"
+    aria-live="polite"
+    data-testid="composer-sticker-status"
+    >{{ stickerNotice() }}</span
+  >
   <!-- Persistent, so the notice is announced when it appears: `trn-banner` leaves announcing
      to its consumer, and a live region inserted with its text is not reliably read. -->
   <span class="sr-only" aria-live="assertive">{{
@@ -139,6 +146,23 @@
       (slashHighlight)="menus.slashActiveIndex.set($event)"
       (slashAccept)="menus.acceptSlash($event)"
     />
+    <!-- Whether it shows is derived, so an outside press has nothing to write its close to. -->
+    <ng-template
+      [trnAnchoredOverlay]="composerField"
+      [open]="stickersOpen()"
+      [closeOnOutsidePress]="false"
+      side="top"
+      align="start"
+    >
+      <trn-sticker-suggestions
+        [emoji]="text().trim()"
+        [stickers]="suggestedStickers()"
+        (choose)="sendSuggestedSticker($event)"
+        (hide)="hideStickers()"
+        (focusin)="focusWithin.set(true)"
+        (focusout)="focusWithin.set(false)"
+      />
+    </ng-template>
     <input
       #fileInput
       type="file"
@@ -182,6 +206,8 @@
       data-testid="composer-field"
       (pointerdown)="onFieldPress($event)"
       (mousedown)="onFieldPress($event)"
+      (focusin)="focusWithin.set(true)"
+      (focusout)="focusWithin.set(false)"
     >
       <trn-composer-insert-menu
         [contextKey]="roomId()"
