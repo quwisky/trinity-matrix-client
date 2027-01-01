@@ -9,7 +9,7 @@ const CARDS: readonly (readonly [
   Pick<SecurityCard, 'look' | 'action'>,
   title: string,
   body: string,
-  button: string | null,
+  button: readonly [label: string, testId: string] | null,
 ])[] = [
   [
     'protected',
@@ -30,14 +30,14 @@ const CARDS: readonly (readonly [
     { look: 'attention', action: 'save-keys' },
     'Your message keys aren’t backed up',
     'Save them to a file, so you can still read your messages on a new device.',
-    'Save keys to a file',
+    ['Save keys to a file', 'security-save-keys'],
   ],
   [
     'needsSetup',
     { look: 'attention', action: 'set-up' },
     'Protect your messages',
     'Set up recovery, so you can still read your encrypted messages if you lose this device.',
-    'Set up recovery',
+    ['Set up recovery', 'security-setup'],
   ],
   [
     'setupElsewhere',
@@ -51,14 +51,14 @@ const CARDS: readonly (readonly [
     { look: 'attention', action: 'unlock' },
     'Finish setting up this device',
     'Enter your recovery key to read your older encrypted messages here.',
-    'Enter recovery key',
+    ['Enter recovery key', 'security-unlock'],
   ],
   [
     'needsVerification',
     { look: 'attention', action: 'verify' },
     'Verify this device',
     'Your account is already protected on another device. Verify this one with it to read and send encrypted messages here.',
-    'Verify with another device',
+    ['Verify with another device', 'security-verify-device'],
   ],
   [
     'unavailable',
@@ -103,7 +103,9 @@ describe('SecurityStatusCardComponent', () => {
       ).toBeTruthy();
       expect(screen.getByText(body)).toBeTruthy();
       expect(
-        screen.queryAllByRole('button').map((b) => b.textContent?.trim()),
+        screen
+          .queryAllByRole('button')
+          .map((b) => [b.textContent?.trim(), b.dataset['testid']]),
       ).toEqual(button ? [button] : []);
     },
   );
@@ -125,6 +127,26 @@ describe('SecurityStatusCardComponent', () => {
     expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(pressed).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['needsSetup', 'set-up'],
+    ['needsRecovery', 'unlock'],
+    ['needsVerification', 'verify'],
+  ] as const)(
+    'lets %s be pressed while a file is being written',
+    async (name, action) => {
+      const { pressed } = await setup(
+        { name, look: 'attention', action },
+        true,
+      );
+      const button = screen.getByRole('button');
+
+      fireEvent.click(button);
+
+      expect(button.getAttribute('aria-disabled')).toBeNull();
+      expect(pressed).toHaveBeenCalledExactlyOnceWith(action);
+    },
+  );
 
   it('says nothing on opening and announces a later change once', async () => {
     const { fixture } = await setup(NO_BACKUP);

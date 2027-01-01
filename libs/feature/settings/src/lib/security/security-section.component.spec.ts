@@ -1,81 +1,106 @@
+import { Component, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import {
   WorkspaceApplicationSurfaceService,
   type WorkspaceApplicationSurfaceRequest,
 } from '@trinity/application/workspace';
-import { render } from '@trinity/testing';
-import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   TrustService,
   type TrustHealth,
   type TrustStatus,
 } from '@trinity/data-access/trust';
-import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
-import {
-  HostFileExportService,
-  HostSystemUiService,
-} from '@trinity/runtime/host';
-import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   SecureStorageService,
   StoragePersistenceService,
 } from '@trinity/platform-native';
+import {
+  HostFileExportService,
+  HostSystemUiService,
+} from '@trinity/runtime/host';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { fireEvent, render, screen, within } from '@trinity/testing';
+import { MockProvider } from 'ng-mocks';
+import { Subject, of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
 import { MessageKeys } from './message-keys';
 import { SecuritySectionComponent } from './security-section.component';
 
-async function build(
-  opts: {
-    status?: TrustStatus;
-    verified?: boolean;
-    backup?: boolean;
-    availability?: TrustHealth['availability'];
-    cryptoStoreEncrypted?: boolean | null;
-    identityElsewhere?: boolean;
-    unprotected?: boolean;
-    persistenceOffered?: boolean;
-    spaceLow?: boolean;
-  } = {},
-) {
+interface Trust {
+  readonly status?: Exclude<TrustStatus, 'unknown'>;
+  readonly verified?: boolean;
+  readonly backup?: boolean;
+  readonly identityElsewhere?: boolean;
+  readonly availability?: TrustHealth['availability'];
+}
+
+const ELSEWHERE: Trust = {
+  status: 'needs-setup',
+  verified: true,
+  identityElsewhere: true,
+};
+
+function healthOf(trust: Trust): TrustHealth {
   const snapshot = {
-    status: opts.status === 'unknown' ? 'ready' : (opts.status ?? 'ready'),
-    keyBackupActive: opts.backup ?? false,
-    thisDeviceVerified: opts.verified ?? false,
-    identityElsewhere: opts.identityElsewhere ?? false,
+    status: trust.status ?? 'ready',
+    keyBackupActive: trust.backup ?? false,
+    thisDeviceVerified: trust.verified ?? false,
+    identityElsewhere: trust.identityElsewhere ?? false,
     canSignUsers: false,
     recoveryHoldsKeys: false,
-  } as const;
-  const health: TrustHealth =
-    opts.availability === 'unavailable'
-      ? { availability: 'unavailable', current: null, stale: null }
-      : opts.availability === 'stale'
-        ? { availability: 'stale', current: null, stale: snapshot }
-        : { availability: 'coherent', current: snapshot, stale: null };
+  };
+  switch (trust.availability) {
+    case 'unavailable':
+      return { availability: 'unavailable', current: null, stale: null };
+    case 'stale':
+      return { availability: 'stale', current: null, stale: snapshot };
+    default:
+      return { availability: 'coherent', current: snapshot, stale: null };
+  }
+}
+
+/** The page inside a detail pane shaped like the settings layout's. */
+@Component({
+  imports: [SecuritySectionComponent],
+  template: `<section aria-label="Security">
+      <h1 tabindex="-1">Security</h1>
+      <trn-security-settings [inSettingsDialog]="inSettingsDialog()" />
+    </section>
+    <button type="button">Elsewhere</button>`,
+})
+class InSettingsLayoutComponent {
+  readonly inSettingsDialog = signal(false);
+}
+
+async function setup(
+  trust: Trust = {},
+  over: { persistenceOffered?: boolean } = {},
+) {
+  const health = signal(healthOf(trust));
+  const current = computed(() => health().current);
   const open = vi.fn((request: WorkspaceApplicationSurfaceRequest) =>
     of({ kind: 'presented' as const, surface: request.surface }),
   );
-  const { fixture, container } = await render(SecuritySectionComponent, {
+  const { fixture, container } = await render(InSettingsLayoutComponent, {
     providers: [
       provideI18nTesting(['common', 'settings']),
       MockProvider(TrustService, {
-        health: signal(health).asReadonly(),
-        status: signal<TrustStatus>(
-          health.current?.status ?? 'unknown',
-        ).asReadonly(),
-        keyBackupActive: signal(
-          health.current?.keyBackupActive ?? null,
-        ).asReadonly(),
-        thisDeviceVerified: signal(
-          health.current?.thisDeviceVerified ?? null,
-        ).asReadonly(),
-        recoverySetupElsewhere: signal(
-          health.current?.status === 'needs-setup' &&
-            health.current.thisDeviceVerified &&
-            health.current.identityElsewhere,
-        ).asReadonly(),
+        health: health.asReadonly(),
+        status: computed<TrustStatus>(() => current()?.status ?? 'unknown'),
+        keyBackupActive: computed(() => current()?.keyBackupActive ?? null),
+        thisDeviceVerified: computed(
+          () => current()?.thisDeviceVerified ?? null,
+        ),
+        recoverySetupElsewhere: computed(() => {
+          const now = current();
+          return (
+            now?.status === 'needs-setup' &&
+            now.thisDeviceVerified &&
+            now.identityElsewhere
+          );
+        }),
         activeAccountId: signal<string | null>('@me:hs').asReadonly(),
       }),
       MockProvider(WorkspaceApplicationSurfaceService, { open }),
@@ -83,489 +108,400 @@ async function build(
       MockProvider(TrnToastService),
       MockProvider(HostFileExportService),
       MockProvider(SecureStorageService, {
-        storesUnprotectedSecrets: vi.fn(() =>
-          Promise.resolve(opts.unprotected ?? false),
-        ),
+        storesUnprotectedSecrets: () => Promise.resolve(false),
       }),
       MockProvider(StoragePersistenceService, {
-        offered: () => opts.persistenceOffered ?? true,
-        spaceLow: () => Promise.resolve(opts.spaceLow ?? false),
+        offered: () => over.persistenceOffered ?? true,
+        spaceLow: () => Promise.resolve(false),
       }),
       MockProvider(MatrixClientService, {
-        activeUserId: signal<string | null>('@alice:example.org').asReadonly(),
-        cryptoStoreEncrypted: signal(
-          opts.cryptoStoreEncrypted ?? true,
-        ).asReadonly(),
+        activeUserId: signal<string | null>('@me:hs').asReadonly(),
+        cryptoStoreEncrypted: signal(true).asReadonly(),
       }),
     ],
   });
+  const page = fixture.debugElement.query(
+    By.directive(SecuritySectionComponent),
+  );
   return {
     fixture,
-    cmp: fixture.componentInstance,
     container,
     open,
+    keys: page.injector.get(MessageKeys),
+    page: page.componentInstance as SecuritySectionComponent,
+    async change(next: Trust) {
+      health.set(healthOf(next));
+      await fixture.whenStable();
+    },
   };
 }
 
-/** Click a control by its test id, as the user would. */
-function click(container: Element, testId: string): void {
-  const button = container.querySelector<HTMLElement>(
-    `[data-testid=${testId}]`,
-  );
-  expect(button).not.toBeNull();
-  button?.click();
-}
+const press = (testId: string) => fireEvent.click(screen.getByTestId(testId));
+const textOf = (testId: string) => screen.getByTestId(testId).textContent ?? '';
+const setUpRecovery = () => screen.queryAllByText(/set up recovery/i);
 
 describe('SecuritySectionComponent', () => {
-  it('counts the room key file chooser as Trinity’s own system UI while it is open', async () => {
-    const { container } = await build();
+  it.each([
+    [{ status: 'needs-setup' }, 'security-setup', 'setup'],
+    [{ status: 'needs-recovery' }, 'security-unlock', 'unlock'],
+    [{ status: 'needs-verification' }, 'security-verify-device', 'verify'],
+    [{ status: 'needs-recovery' }, 'security-verify', 'verify'],
+  ] as const)(
+    'opens the flow of the button in %o: %s',
+    async (trust, button, flow) => {
+      const { open } = await setup(trust);
+
+      press(button);
+
+      expect(open).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'trust', flow },
+        context: {
+          returnTo: { kind: 'settings', section: 'security' },
+          accountId: '@me:hs',
+        },
+      });
+    },
+  );
+
+  it('saves the keys from the card when they have no backup', async () => {
+    const { keys, open } = await setup({ status: 'ready', verified: true });
+    const save = vi.spyOn(keys, 'save').mockImplementation(() => undefined);
+
+    press('security-save-keys');
+
+    expect(save).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('keeps a nested flow over the settings dialog for as long as the page is open', async () => {
+    const { fixture, open } = await setup({ status: 'needs-verification' });
+    fixture.componentInstance.inSettingsDialog.set(true);
+    await fixture.whenStable();
+
+    press('security-verify-device');
+
+    expect(open).toHaveBeenCalledWith({
+      surface: { kind: 'trust', flow: 'verify' },
+      context: {
+        returnTo: { kind: 'settings', section: 'security' },
+        accountId: '@me:hs',
+        placement: 'nested',
+        ownerActive: expect.any(Function),
+      },
+    });
+    const { ownerActive } = open.mock.calls[0][0].context ?? {};
+    expect(ownerActive?.()).toBe(true);
+    fixture.destroy();
+    expect(ownerActive?.()).toBe(false);
+  });
+
+  it.each([
+    [
+      { status: 'ready' },
+      'security-reset-recovery',
+      'I’ve lost my recovery key',
+    ],
+    [
+      { status: 'needs-recovery' },
+      'security-reset-recovery',
+      'I’ve lost my recovery key',
+    ],
+    [{ status: 'needs-setup' }, 'security-reset-identity', 'Reset my identity'],
+    [ELSEWHERE, 'security-reset-identity', 'Reset my identity'],
+    [
+      { status: 'needs-verification' },
+      'security-reset-identity',
+      'Reset my identity',
+    ],
+  ] as const)(
+    'ends the page in %o with one red row that arrives with the reset offered',
+    async (trust, row, label) => {
+      const { container, open } = await setup(trust);
+      const button = screen.getByTestId(row);
+      expect(button.textContent?.trim()).toBe(label);
+      expect([...container.querySelectorAll('.text-danger')]).toEqual([button]);
+      expect(
+        [...container.querySelectorAll('trn-security-settings button')].at(-1),
+      ).toBe(button);
+
+      fireEvent.click(button);
+
+      expect(open).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'trust', flow: 'unlock' },
+        context: {
+          returnTo: { kind: 'settings', section: 'security' },
+          accountId: '@me:hs',
+          offerReset: true,
+        },
+      });
+    },
+  );
+
+  it.each(['unavailable', 'stale'] as const)(
+    'claims nothing and offers no trust action while the state is unknown (%s)',
+    async (availability) => {
+      await setup({ status: 'needs-recovery', availability });
+
+      expect(textOf('security-encryption-unavailable')).toContain(
+        availability === 'stale'
+          ? 'The last known status may be outdated.'
+          : 'The status of your encryption isn’t available.',
+      );
+      expect(textOf('security-session-unavailable')).toContain('Not available');
+      expect(textOf('security-backup')).toContain('Not available');
+      // No red row either.
+      expect(
+        screen
+          .getAllByRole('button')
+          .map((button) => button.dataset['testid'])
+          .filter(Boolean),
+      ).toEqual(['security-export-keys', 'security-import-keys']);
+    },
+  );
+
+  it('offers verification only as an alternative to the recovery key', async () => {
+    const { change } = await setup({ status: 'needs-recovery' });
+    const row = screen.getByTestId('security-verify');
+    expect(row).toHaveAccessibleName('Verify with another device');
+    expect(row).toHaveAccessibleDescription('Instead of the recovery key');
+
+    await change({ status: 'needs-setup' });
+
+    expect(screen.queryByTestId('security-verify')).toBeNull();
+    expect(textOf('security-session')).toContain('Not verified');
+    expect(
+      within(screen.getByTestId('security-session')).queryAllByRole('button'),
+    ).toEqual([]);
+  });
+
+  it('leaves verifying to the card when that is the next step', async () => {
+    await setup({ status: 'needs-verification' });
+
+    expect(textOf('security-needs-verification')).toContain(
+      'Verify this one with it',
+    );
+    expect(
+      screen.getAllByRole('button', { name: 'Verify with another device' }),
+    ).toHaveLength(1);
+    expect(textOf('security-session')).toContain('Not verified');
+  });
+
+  it('says when this device is verified, with nothing to press', async () => {
+    await setup({ status: 'ready', verified: true, backup: true });
+
+    expect(textOf('security-session-verified')).toContain('Verified');
+    expect(screen.queryByTestId('security-verify')).toBeNull();
+    expect(screen.queryByTestId('security-setup')).toBeNull();
+    expect(screen.queryByTestId('security-unlock')).toBeNull();
+  });
+
+  it('says that key backup is on, with nothing left to do', async () => {
+    await setup({ status: 'ready', verified: true, backup: true });
+
+    expect(textOf('security-backup')).toMatch(/Key backup\s+On/);
+    expect(screen.queryByTestId('security-backup-help')).toBeNull();
+  });
+
+  it.each([
+    [
+      { status: 'needs-setup' },
+      'Set up recovery to back up your message keys.',
+    ],
+    [
+      ELSEWHERE,
+      'Set up recovery on the device where you first set up encryption.',
+    ],
+    [
+      { status: 'needs-verification' },
+      'Set up recovery on the device where you first set up encryption.',
+    ],
+    [{ status: 'needs-recovery' }, 'Enter your recovery key first.'],
+    [
+      { status: 'ready' },
+      'Your message keys aren’t saved on the server. Save them to a file to keep a copy.',
+    ],
+  ] as const)(
+    'says what helps while key backup is off in %o, in the iOS warning too',
+    async (trust, help) => {
+      await setup(trust, { persistenceOffered: false });
+
+      expect(textOf('security-backup')).toMatch(/Key backup\s+Off/);
+      expect(textOf('security-backup-help').trim()).toBe(help);
+      expect(
+        textOf('security-local-data')
+          .trim()
+          .endsWith(
+            `Your encrypted messages would then be unreadable on this device. ${help}`,
+          ),
+      ).toBe(true);
+    },
+  );
+
+  it('says "Enter your recovery key first" while backup is off on a new device', async () => {
+    await setup({ status: 'needs-recovery' });
+
+    expect(textOf('security-backup-help')).toContain(
+      'Enter your recovery key first.',
+    );
+    expect(setUpRecovery()).toEqual([]);
+  });
+
+  it.each([ELSEWHERE, { status: 'needs-verification' }] as const)(
+    'never offers to set up recovery when another device holds the identity (%o)',
+    async (trust) => {
+      await setup(trust);
+
+      expect(screen.queryByTestId('security-setup')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: /set up recovery/i }),
+      ).toBeNull();
+    },
+  );
+
+  it('points a verified device without the keys to the other device', async () => {
+    await setup(ELSEWHERE);
+
+    expect(textOf('security-setup-elsewhere')).toContain(
+      'Do that on the device where you first set up encryption.',
+    );
+  });
+
+  it('gives the iOS note as plain text once backup is on, and as a warning otherwise', async () => {
+    const { change } = await setup(
+      { status: 'ready', verified: true, backup: true },
+      { persistenceOffered: false },
+    );
+    const note = 'Your recovery key restores your encrypted messages.';
+    expect(textOf('security-session')).toContain(note);
+    expect(screen.queryByTestId('security-local-data')).toBeNull();
+
+    await change({ status: 'ready', verified: true });
+
+    expect(textOf('security-session')).not.toContain(note);
+    expect(screen.getByTestId('security-local-data')).toBeTruthy();
+  });
+
+  it('says nothing about local data where storage can be kept', async () => {
+    const { container } = await setup({ status: 'ready', backup: true });
+
+    expect(container.textContent).not.toContain('local data');
+  });
+
+  it('saves the message keys from their row', async () => {
+    const { keys } = await setup();
+    const save = vi.spyOn(keys, 'save').mockImplementation(() => undefined);
+
+    press('security-export-keys');
+
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it('blocks both key rows while a key file is in use, and keeps their focus', async () => {
+    const { fixture, keys } = await setup();
+    const exported = new Subject<string>();
+    vi.spyOn(TestBed.inject(TrnAlertService), 'prompt$').mockReturnValue(
+      of('pw') as never,
+    );
+    TestBed.inject(TrustService).exportRoomKeys = () => exported;
+    const row = screen.getByTestId('security-export-keys');
+    row.focus();
+
+    fireEvent.click(row);
+    await fixture.whenStable();
+
+    expect(row).toHaveFocus();
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    const choosingFile = vi.spyOn(keys, 'choosingFile');
+    press('security-import-keys');
+    expect(choosingFile).not.toHaveBeenCalled();
+  });
+
+  it('hands a picked file over to be loaded and empties the input', async () => {
+    const { keys, page } = await setup();
+    const load = vi.spyOn(keys, 'load').mockImplementation(() => undefined);
+    const choosingFile = vi.spyOn(keys, 'choosingFile');
+    const file = new File(['ARMORED'], 'keys.txt');
+    const input = { files: [file], value: 'C:\\keys.txt' };
+
+    // The account is remembered when the chooser opens, not when the file arrives.
+    press('security-import-keys');
+    expect(choosingFile).toHaveBeenCalledOnce();
+    page.onKeyFile({ target: { files: [], value: '' } } as unknown as Event);
+    page.onKeyFile({ target: input } as unknown as Event);
+
+    expect(load).toHaveBeenCalledExactlyOnceWith(file);
+    expect(input.value).toBe('');
+  });
+
+  it('counts the key file chooser as Trinity’s own system UI while it is open', async () => {
+    const { container } = await setup();
     const ui = TestBed.inject(HostSystemUiService);
-    const input = container.querySelector<HTMLInputElement>(
+    const input = container.querySelector(
       'input[type=file]',
     ) as HTMLInputElement;
+
     input.click();
     expect(ui.active()).toBe(true);
     input.dispatchEvent(new Event('cancel'));
     expect(ui.active()).toBe(false);
   });
 
-  it('offers verification and an explicit reset when the identity lives elsewhere', async () => {
-    const { container, open } = await build({
-      status: 'needs-verification',
-    });
+  it('announces a change of state once', async () => {
+    const { change } = await setup({ status: 'needs-recovery' });
 
-    expect(
-      container.querySelector('[data-testid=security-needs-verification]'),
-    ).not.toBeNull();
-    expect(container.querySelector('[data-testid=security-setup]')).toBeNull();
-    // One label per action, the same words the rooms banner uses.
-    expect(
-      container
-        .querySelector('[data-testid=security-verify-device]')
-        ?.textContent?.trim(),
-    ).toBe('Verify with another device');
-    expect(
-      container
-        .querySelector('[data-testid=security-reset-identity]')
-        ?.textContent?.trim(),
-    ).toBe('Reset my identity');
-    // The card leads with the verify action; the session group must not repeat it.
-    expect(
-      [...container.querySelectorAll('button')].filter(
-        (b) => b.textContent?.trim() === 'Verify with another device',
-      ),
-    ).toHaveLength(1);
-    expect(container.querySelector('[data-testid=security-verify]')).toBeNull();
-    expect(
-      container.querySelector('[data-testid=security-session]')?.textContent,
-    ).toContain('This session isn’t verified yet.');
+    await change({ availability: 'unavailable' });
 
-    click(container, 'security-verify-device');
-    expect(open).toHaveBeenLastCalledWith({
-      surface: { kind: 'trust', flow: 'verify' },
-      context: {
-        returnTo: { kind: 'settings', section: 'security' },
-        accountId: '@me:hs',
+    const announced = screen
+      .getAllByRole('status')
+      .map((region) => region.textContent?.trim())
+      .filter(Boolean);
+    expect(announced).toEqual([
+      'Can’t check right now. The status of your encryption isn’t available.',
+    ]);
+  });
+
+  describe('when the state changes while a control has focus', () => {
+    it.each(['security-unlock', 'security-verify', 'security-reset-recovery'])(
+      'moves focus to the page heading when %s goes away',
+      async (testId) => {
+        const { change } = await setup({ status: 'needs-recovery' });
+        screen.getByTestId(testId).focus();
+
+        await change({ availability: 'unavailable' });
+
+        expect(screen.queryByTestId(testId)).toBeNull();
+        expect(
+          screen.getByRole('heading', { level: 1, name: 'Security' }),
+        ).toHaveFocus();
       },
-    });
-
-    click(container, 'security-reset-identity');
-    expect(open).toHaveBeenLastCalledWith({
-      surface: { kind: 'trust', flow: 'unlock' },
-      context: {
-        returnTo: { kind: 'settings', section: 'security' },
-        accountId: '@me:hs',
-        offerReset: true,
-      },
-    });
-  });
-
-  it('offers the reset beside setup, which a key backup kept elsewhere can refuse', async () => {
-    const { container, open } = await build({ status: 'needs-setup' });
-
-    expect(
-      container.querySelector('[data-testid=security-setup]'),
-    ).not.toBeNull();
-    click(container, 'security-reset-identity');
-
-    expect(open).toHaveBeenLastCalledWith({
-      surface: { kind: 'trust', flow: 'unlock' },
-      context: {
-        returnTo: { kind: 'settings', section: 'security' },
-        accountId: '@me:hs',
-        offerReset: true,
-      },
-    });
-  });
-
-  it('points a verified device without the keys to the other device instead of setup', async () => {
-    const { container, open } = await build({
-      status: 'needs-setup',
-      verified: true,
-      identityElsewhere: true,
-    });
-
-    expect(
-      container.querySelector('[data-testid=security-setup-elsewhere]')
-        ?.textContent,
-    ).toContain(
-      'Set up recovery on the device where you first set up encryption.',
     );
-    expect(container.querySelector('[data-testid=security-setup]')).toBeNull();
 
-    click(container, 'security-reset-identity');
-    expect(open).toHaveBeenLastCalledWith({
-      surface: { kind: 'trust', flow: 'unlock' },
-      context: {
-        returnTo: { kind: 'settings', section: 'security' },
-        accountId: '@me:hs',
-        offerReset: true,
-      },
-    });
-  });
+    it('leaves focus on a control that stays', async () => {
+      const { change } = await setup({ status: 'needs-recovery' });
+      const row = screen.getByTestId('security-export-keys');
+      row.focus();
 
-  it('offers setup when encryption needs setting up', async () => {
-    const { container, cmp, open } = await build({ status: 'needs-setup' });
-    expect(
-      container.querySelector('[data-testid=security-setup]'),
-    ).not.toBeNull();
+      await change({ availability: 'unavailable' });
 
-    cmp.setUp();
-
-    expect(open).toHaveBeenCalledWith({
-      surface: { kind: 'trust', flow: 'setup' },
-      context: {
-        returnTo: { kind: 'settings', section: 'security' },
-        accountId: '@me:hs',
-      },
-    });
-  });
-
-  it('offers recovery-key unlock when this device needs recovery', async () => {
-    const { container, cmp, open } = await build({
-      status: 'needs-recovery',
-    });
-    expect(
-      container.querySelector('[data-testid=security-unlock]'),
-    ).not.toBeNull();
-
-    cmp.unlock();
-
-    expect(open).toHaveBeenCalledWith({
-      surface: { kind: 'trust', flow: 'unlock' },
-      context: {
-        returnTo: { kind: 'settings', section: 'security' },
-        accountId: '@me:hs',
-      },
-    });
-  });
-
-  it('offers the lost-key escape hatch, arriving with the reset offered', async () => {
-    // Same screen as "Enter recovery key" — one implementation of an irreversible flow —
-    // but it must not dump the user there to hunt for the same words a second time.
-    const { container, open } = await build({ status: 'needs-recovery' });
-    const lost = container.querySelector<HTMLButtonElement>(
-      '[data-testid=security-reset-recovery]',
-    );
-    expect(lost).not.toBeNull();
-    // A quiet door to the same reset as "Reset my identity", so it shares the danger tone.
-    expect(lost?.getAttribute('variant')).toBe('danger');
-    expect(lost?.getAttribute('presentation')).toBe('ghost');
-
-    lost?.click();
-
-    expect(open).toHaveBeenCalledWith({
-      surface: { kind: 'trust', flow: 'unlock' },
-      context: {
-        returnTo: { kind: 'settings', section: 'security' },
-        accountId: '@me:hs',
-        offerReset: true,
-      },
-    });
-  });
-
-  it('shows the secured state when encryption is ready, with only the lost-key way out', async () => {
-    const { container, open } = await build({ status: 'ready' });
-    expect(container.textContent).toContain('secured with end-to-end');
-    expect(container.querySelector('[data-testid=security-setup]')).toBeNull();
-    expect(container.querySelector('[data-testid=security-unlock]')).toBeNull();
-
-    click(container, 'security-reset-recovery');
-
-    expect(open).toHaveBeenCalledWith({
-      surface: { kind: 'trust', flow: 'unlock' },
-      context: {
-        returnTo: { kind: 'settings', section: 'security' },
-        accountId: '@me:hs',
-        offerReset: true,
-      },
-    });
-  });
-
-  it('offers session verification when this session is unverified', async () => {
-    const { container, cmp, open } = await build({ verified: false });
-    expect(
-      container.querySelector('[data-testid=security-verify]'),
-    ).not.toBeNull();
-
-    cmp.verifySession();
-
-    expect(open).toHaveBeenCalledWith({
-      surface: { kind: 'trust', flow: 'verify' },
-      context: {
-        returnTo: { kind: 'settings', section: 'security' },
-        accountId: '@me:hs',
-      },
-    });
-  });
-
-  it('keeps nested verification modal and returns to the current room', async () => {
-    const { fixture, cmp, open } = await build({ verified: false });
-    fixture.componentRef.setInput('inSettingsDialog', true);
-    fixture.detectChanges();
-
-    cmp.verifySession();
-
-    expect(open).toHaveBeenCalledWith(
-      expect.objectContaining({
-        surface: { kind: 'trust', flow: 'verify' },
-        context: expect.objectContaining({
-          returnTo: { kind: 'settings', section: 'security' },
-          accountId: '@me:hs',
-          placement: 'nested',
-          ownerActive: expect.any(Function),
-        }),
-      }),
-    );
-  });
-
-  it('marks the session verified and hides the verify action when verified', async () => {
-    const { container } = await build({ verified: true });
-    expect(
-      container.querySelector('[data-testid=security-session-verified]'),
-    ).not.toBeNull();
-    expect(container.querySelector('[data-testid=security-verify]')).toBeNull();
-  });
-
-  it('reflects an active key backup', async () => {
-    const { container } = await build({ backup: true });
-    expect(container.textContent).toContain('backed up to the server');
-  });
-
-  it('reflects key backup being off and offers recovery setup', async () => {
-    const { container } = await build({ status: 'needs-setup', backup: false });
-    expect(
-      container.querySelector('[data-testid=security-backup]')?.textContent,
-    ).toContain(
-      'Key backup is off — set up recovery to back up your message keys.',
-    );
-  });
-
-  it('points a ready device without a key backup to the export, since setup is done', async () => {
-    const { container } = await build({ status: 'ready', backup: false });
-    const backup = container.querySelector(
-      '[data-testid=security-backup]',
-    )?.textContent;
-    expect(backup).toContain('Use Export room keys below to keep a copy.');
-    expect(backup).not.toContain('set up recovery');
-  });
-
-  it('points key backup to the original device when the identity lives elsewhere', async () => {
-    const { container } = await build({
-      status: 'needs-verification',
-      backup: false,
-    });
-    const backup =
-      container.querySelector('[data-testid=security-backup]')?.textContent ??
-      '';
-    expect(backup).toContain('Key backup is off.');
-    expect(backup).toContain(
-      'Set up recovery on the device where you first set up encryption.',
-    );
-    expect(backup).not.toContain('back up your message keys');
-  });
-
-  it('points key backup to the original device for a verified device without the keys', async () => {
-    // needs-setup here only because the device is verified; setup would still replace
-    // the identity the other device holds, so the backup line must not invite it.
-    const { container } = await build({
-      status: 'needs-setup',
-      verified: true,
-      identityElsewhere: true,
-      backup: false,
-    });
-    const backup =
-      container.querySelector('[data-testid=security-backup]')?.textContent ??
-      '';
-    expect(backup).toContain(
-      'Set up recovery on the device where you first set up encryption.',
-    );
-    expect(backup).not.toContain('back up your message keys');
-  });
-
-  it('labels stale Trust and offers no actions that infer current state', async () => {
-    const { container } = await build({
-      status: 'needs-recovery',
-      verified: false,
-      backup: false,
-      availability: 'stale',
+      expect(row).toHaveFocus();
     });
 
-    expect(container.textContent).toContain(
-      'last known status may be outdated',
-    );
-    expect(container.textContent).toContain(
-      'Current session verification is unavailable',
-    );
-    expect(container.textContent).toContain(
-      'Current key-backup status is unavailable',
-    );
-    expect(container.querySelector('[data-testid=security-unlock]')).toBeNull();
-    expect(container.querySelector('[data-testid=security-verify]')).toBeNull();
-  });
+    it('leaves focus that was outside the page', async () => {
+      const { change } = await setup({ status: 'needs-recovery' });
+      const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+      elsewhere.focus();
 
-  it('asks to sign in again when this device keeps its keys in an unencrypted store', async () => {
-    const { container } = await build({
-      cryptoStoreEncrypted: false,
-      backup: true,
+      await change({ availability: 'unavailable' });
+
+      expect(elsewhere).toHaveFocus();
     });
 
-    const notice = container.querySelector(
-      '[data-testid=security-stored-keys]',
-    );
-    expect(notice?.textContent).toContain(
-      'Sign out and back in on this device to encrypt your stored keys',
-    );
-    // Signing out deletes this device's keys, so the notice points at the backup first.
-    expect(notice?.textContent).toContain('recovery key');
-    expect(notice?.textContent).not.toContain('Encrypted key export');
-  });
+    it('does not take focus when nothing had it', async () => {
+      const { change } = await setup({ status: 'needs-recovery' });
 
-  it('points to the key export before sign-out while key backup is off', async () => {
-    const { container } = await build({
-      cryptoStoreEncrypted: false,
-      backup: false,
+      await change({ availability: 'unavailable' });
+
+      expect(document.body).toHaveFocus();
     });
-
-    const text = (
-      container.querySelector('[data-testid=security-stored-keys]')
-        ?.textContent ?? ''
-    ).toLowerCase();
-    const signOut = text.indexOf(
-      'sign out and back in on this device to encrypt your stored keys',
-    );
-    expect(signOut).toBeGreaterThan(-1);
-    expect(text.indexOf('encrypted key export')).toBeGreaterThan(-1);
-    expect(text.indexOf('encrypted key export')).toBeLessThan(signOut);
-  });
-
-  it.each([true, null])(
-    'shows no stored-keys notice when the store is encrypted or unknown (%s)',
-    async (cryptoStoreEncrypted) => {
-      const { container } = await build({ cryptoStoreEncrypted });
-
-      expect(
-        container.querySelector('[data-testid=security-stored-keys]'),
-      ).toBeNull();
-    },
-  );
-
-  it.each([true, false])(
-    'warns for as long as secrets are stored without a keyring (%s)',
-    async (unprotected) => {
-      const { fixture, container } = await build({ unprotected });
-      await fixture.whenStable();
-      fixture.detectChanges();
-
-      const warning = container.querySelector(
-        '[data-testid=security-no-keyring]',
-      );
-      if (unprotected) {
-        expect(warning?.textContent).toContain('stored unprotected on disk');
-      } else {
-        expect(warning).toBeNull();
-      }
-    },
-  );
-
-  it.each([
-    [false, true, 'Your recovery key restores your encrypted messages.'],
-    [false, false, 'Set up recovery so you can restore them.'],
-  ])(
-    'explains where iOS may clear local data (offered %s, backup %s)',
-    async (persistenceOffered, backup, advice) => {
-      const { container } = await build({ persistenceOffered, backup });
-
-      const note = container.querySelector('[data-testid=security-local-data]');
-      expect(note?.textContent).toContain(
-        'iOS can clear Trinity Chat’s local data if your phone runs very low on space.',
-      );
-      expect(note?.textContent).toContain(advice);
-    },
-  );
-
-  it('gives no recovery advice while backup status is unknown', async () => {
-    const { container } = await build({
-      persistenceOffered: false,
-      availability: 'unavailable',
-    });
-
-    const note = container.querySelector('[data-testid=security-local-data]');
-    expect(note?.textContent).toContain(
-      'iOS can clear Trinity Chat’s local data',
-    );
-    expect(note?.textContent).not.toContain('recovery');
-  });
-
-  it('says nothing about local data where storage can be kept', async () => {
-    const { container } = await build({ persistenceOffered: true });
-
-    expect(
-      container.querySelector('[data-testid=security-local-data]'),
-    ).toBeNull();
-  });
-
-  it.each([true, false])(
-    'warns on any platform while the device is low on space (%s)',
-    async (spaceLow) => {
-      const { fixture, container } = await build({ spaceLow });
-      await fixture.whenStable();
-      fixture.detectChanges();
-
-      const note = container.querySelector('[data-testid=security-low-space]');
-      if (spaceLow) {
-        expect(note?.textContent).toContain('Free up space on this device');
-      } else {
-        expect(note).toBeNull();
-      }
-    },
-  );
-
-  it('starts saving the message keys from its row', async () => {
-    const { fixture, container } = await build();
-    const keys = fixture.debugElement.injector.get(MessageKeys);
-    const save = vi.spyOn(keys, 'save').mockImplementation(() => undefined);
-
-    click(container, 'security-export-keys');
-
-    expect(save).toHaveBeenCalledOnce();
-  });
-
-  it('hands a picked file over to be loaded and empties the input', async () => {
-    const { fixture, container, cmp } = await build();
-    const keys = fixture.debugElement.injector.get(MessageKeys);
-    const load = vi.spyOn(keys, 'load').mockImplementation(() => undefined);
-    const file = new File(['ARMORED'], 'keys.txt');
-    const input = { files: [file], value: 'C:\\keys.txt' };
-    const choosingFile = vi.spyOn(keys, 'choosingFile');
-
-    // The account is remembered when the chooser opens, not when the file arrives.
-    click(container, 'security-import-keys');
-    expect(choosingFile).toHaveBeenCalledOnce();
-    cmp.onKeyFile({ target: { files: [], value: '' } } as unknown as Event);
-    cmp.onKeyFile({ target: input } as unknown as Event);
-
-    expect(load).toHaveBeenCalledExactlyOnceWith(file);
-    expect(input.value).toBe('');
   });
 });

@@ -54,6 +54,16 @@ describe('matchingSettingsSections', () => {
     ).toEqual([['profile', 'presence']]);
   });
 
+  it.each(['key backup', 'verification'])(
+    'finds the security group that holds %s',
+    (query) => {
+      const results = matchingSettingsSections(query, text);
+      expect(
+        results.map(({ section, part }) => [section.path, part?.id]),
+      ).toEqual([['security', 'this-session']]);
+    },
+  );
+
   it('offers Report a problem only where the build names a repository', () => {
     const found = (issueRepositoryUrl: string | null) =>
       matchingSettingsSections(

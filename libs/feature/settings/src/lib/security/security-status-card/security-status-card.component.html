@@ -22,17 +22,17 @@
       </p>
     </div>
   </div>
-  @if (button(); as button) {
+  @if (button(); as next) {
     <button
       trnBtn
       type="button"
       shape="wrap"
       class="w-full"
       [trnActionAllowed]="!blocked()"
-      [attr.data-testid]="button.testId"
-      (click)="pressed.emit(button.action)"
+      [attr.data-testid]="next.testId"
+      (click)="pressed.emit(next.action)"
     >
-      {{ t(button.label) }}
+      {{ t(next.label) }}
     </button>
   }
   <p class="sr-only" role="status">

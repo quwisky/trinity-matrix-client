@@ -1,34 +1,51 @@
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
   inject,
   input,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
-import { TrnButton } from '@trinity/components/controls';
-import { TrustService } from '@trinity/data-access/trust';
-import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { TrnSettingsGroupComponent } from '@trinity/components/overlay';
-import { catchError, from, of } from 'rxjs';
+import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
+import { TrnIconComponent } from '@trinity/components/foundations';
 import {
-  SecureStorageService,
+  TrnInsetDividerComponent,
+  TrnInsetGroup,
+  TrnInsetRow,
+  TrnSettingsGroupComponent,
+} from '@trinity/components/overlay';
+import { TrustService } from '@trinity/data-access/trust';
+import {
   StoragePersistenceService,
   TrackFileChooserDirective,
 } from '@trinity/platform-native';
+import { RowTextComponent } from '../shared/row-text.component';
 import { AppLockGroupComponent } from './app-lock-group/app-lock-group.component';
-import { EncryptionStatusGroupComponent } from './encryption-status-group/encryption-status-group.component';
 import { MessageKeys } from './message-keys';
+import { SecurityStatusCardComponent } from './security-status-card/security-status-card.component';
+import {
+  keyBackupHelp,
+  resetRow,
+  securityCard,
+  verificationRow,
+  type SecurityCardAction,
+  type SecurityState,
+} from './security-status';
+import { SecurityWarningsComponent } from './security-warnings/security-warnings.component';
 
 /**
- * Security settings sub-page: this account's end-to-end-encryption posture (secure backup
- * set up, session cross-signing verified, key backup on), launching the existing recovery and
- * verify flows to fix each. It owns no crypto logic: it reads {@link TrustService} status
- * signals and delegates presentation to the Workspace application surface.
+ * Settings › Security: whether messages are safe and the one next step, with everything else
+ * as rows below. It owns no crypto logic: it reads {@link TrustService} and opens the trust
+ * flows through the Workspace application surface.
  */
 @Component({
   selector: 'trn-security-settings',
@@ -36,94 +53,99 @@ import { MessageKeys } from './message-keys';
   templateUrl: './security-section.component.html',
   providers: [provideTranslocoScope('settings'), MessageKeys],
   imports: [
-    TranslocoDirective,
     AppLockGroupComponent,
-    EncryptionStatusGroupComponent,
+    NgTemplateOutlet,
+    RowTextComponent,
+    SecurityStatusCardComponent,
+    SecurityWarningsComponent,
     TrackFileChooserDirective,
-    TrnSettingsGroupComponent,
+    TranslocoDirective,
+    TrnActionAvailability,
     TrnButton,
+    TrnIconComponent,
+    TrnInsetDividerComponent,
+    TrnInsetGroup,
+    TrnInsetRow,
+    TrnSettingsGroupComponent,
   ],
 })
 export class SecuritySectionComponent {
-  private readonly crypto = inject(TrustService);
-  private readonly matrix = inject(MatrixClientService);
+  private readonly trust = inject(TrustService);
   private readonly applicationSurfaces = inject(
     WorkspaceApplicationSurfaceService,
   );
   private readonly destroyRef = inject(DestroyRef);
-  private readonly secure = inject(SecureStorageService);
-  private readonly storagePersistence = inject(StoragePersistenceService);
+  private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
+  private readonly host =
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly fileInput =
+    viewChild<ElementRef<HTMLInputElement>>('keyFile');
+  /** The system may clear local data under storage pressure and can't be asked not to (iOS). */
+  private readonly localDataEvictable = !inject(
+    StoragePersistenceService,
+  ).offered();
+  private readonly state = computed<SecurityState>(() => ({
+    status: this.trust.status(),
+    setupElsewhere: this.trust.recoverySetupElsewhere(),
+    keyBackupActive: this.trust.keyBackupActive(),
+    deviceVerified: this.trust.thisDeviceVerified(),
+    stale: this.trust.health().availability === 'stale',
+  }));
   private destroyed = false;
+
+  /** Saves and loads the message key file. */
+  protected readonly keys = inject(MessageKeys);
+  protected readonly card = computed(() => securityCard(this.state()));
+  protected readonly verification = computed(() =>
+    verificationRow(this.state()),
+  );
+  protected readonly backupActive = this.trust.keyBackupActive;
+  protected readonly backupHelp = computed(() => keyBackupHelp(this.state()));
+  protected readonly reset = computed(() => resetRow(this.state().status));
+  /** With key backup on, cleared local data can be restored: a note, not a warning. */
+  protected readonly localDataBackedUp = computed(
+    () => this.localDataEvictable && this.backupActive() === true,
+  );
 
   /** True when this section is mounted inside the web/Electron settings modal. */
   readonly inSettingsDialog = input(false);
-
-  private readonly fileInput =
-    viewChild<ElementRef<HTMLInputElement>>('keyFile');
-
-  /** Saves and loads the message key file. */
-  readonly keys = inject(MessageKeys);
-
-  /** Where this device stands on encryption setup (drives the encryption card). */
-  readonly health = this.crypto.health;
-  readonly status = this.crypto.status;
-  /** Verified here, but only the device holding the identity can set up recovery. */
-  readonly setupElsewhere = this.crypto.recoverySetupElsewhere;
-  /** Whether a server-side key backup is active for this session. */
-  readonly keyBackupActive = this.crypto.keyBackupActive;
-  /** Whether this session is cross-signing verified. */
-  readonly sessionVerified = this.crypto.thisDeviceVerified;
-  /** False when this device's keys sit in a store created before stores were encrypted. */
-  readonly cryptoStoreEncrypted = this.matrix.cryptoStoreEncrypted;
-  /** The system may clear local data under storage pressure and can't be asked not to (iOS). */
-  readonly localDataEvictable = !this.storagePersistence.offered();
-  readonly spaceLow = toSignal(from(this.storagePersistence.spaceLow()), {
-    initialValue: false,
-  });
-  /** Secrets sit unprotected on disk because this host's keychain could not be used. */
-  readonly withoutKeychain = toSignal(
-    from(this.secure.storesUnprotectedSecrets()).pipe(
-      catchError(() => of(false)),
-    ),
-    { initialValue: false },
-  );
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
     });
+    // Runs before the template updates, so a control about to be removed still has focus.
+    effect(() => {
+      this.state();
+      if (this.host.contains(this.document.activeElement)) {
+        afterNextRender(() => this.recoverLostFocus(), {
+          injector: this.injector,
+        });
+      }
+    });
   }
 
-  /** First-device setup: generate a recovery key + bootstrap cross-signing/backup. */
-  setUp(): void {
-    this.openTrustSurface('setup');
+  protected runCardAction(action: SecurityCardAction): void {
+    switch (action) {
+      case 'set-up':
+        return this.openTrustFlow('setup');
+      case 'unlock':
+      case 'verify':
+        return this.openTrustFlow(action);
+      case 'save-keys':
+        return this.keys.save();
+    }
   }
 
-  /** Trust this device from the account's saved recovery key. */
-  unlock(): void {
-    this.openTrustSurface('unlock');
-  }
-
-  /**
-   * The escape hatch for someone with no key. Same screen as {@link unlock} (one
-   * implementation of an irreversible flow), but it arrives with the reset offered.
-   */
-  resetRecovery(): void {
-    this.openTrustSurface('unlock', true);
-  }
-
-  /** Verify this session against another signed-in one (emoji SAS). */
-  verifySession(): void {
-    this.openTrustSurface('verify');
-  }
-
-  private openTrustSurface(
+  /** `offerReset` opens the unlock screen, which owns the irreversible reset, with it offered. */
+  protected openTrustFlow(
     flow: 'setup' | 'unlock' | 'verify',
     offerReset = false,
   ): void {
     const nested = this.inSettingsDialog();
     // Read at the press: the flow is presented later, and must not act for another Account.
-    const accountId = this.crypto.activeAccountId();
+    const accountId = this.trust.activeAccountId();
     this.applicationSurfaces
       .open({
         surface: { kind: 'trust', flow },
@@ -143,8 +165,8 @@ export class SecuritySectionComponent {
       .subscribe();
   }
 
-  /** Open the file picker to import keys from a previously-exported file. */
-  pickKeyFile(): void {
+  /** Open the file picker to load keys from an earlier saved file. */
+  protected pickKeyFile(): void {
     this.keys.choosingFile();
     this.fileInput()?.nativeElement.click();
   }
@@ -156,5 +178,17 @@ export class SecuritySectionComponent {
     if (file) {
       this.keys.load(file);
     }
+  }
+
+  /** A control that went away dropped its focus to the body: the page's heading takes it. */
+  private recoverLostFocus(): void {
+    const active = this.document.activeElement;
+    if (active && active !== this.document.body) {
+      return;
+    }
+    this.host
+      .closest('section[aria-label]')
+      ?.querySelector<HTMLElement>('h1[tabindex="-1"]')
+      ?.focus();
   }
 }

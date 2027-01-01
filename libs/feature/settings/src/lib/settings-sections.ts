@@ -87,10 +87,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     groupKey: 'settings.sections.group.account',
     component: SecuritySectionComponent,
     parts: [
-      { id: 'this-session', labelKey: 'settings.security.thisSession' },
-      { id: 'key-backup', labelKey: 'settings.security.keyBackup' },
-      { id: 'encrypted-key-export', labelKey: 'settings.security.keyExport' },
+      {
+        id: 'this-session',
+        labelKey: 'settings.security.verificationAndBackup',
+      },
       { id: 'app-lock', labelKey: 'settings.security.appLock.title' },
+      { id: 'encrypted-key-export', labelKey: 'settings.security.keyExport' },
     ],
   },
   {

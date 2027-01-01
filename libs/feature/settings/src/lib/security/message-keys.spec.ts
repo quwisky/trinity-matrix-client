@@ -72,7 +72,7 @@ describe('MessageKeys', () => {
     const [{ bytes }] = fileSave.mock.calls[0] as [{ bytes: Blob }];
     await expect(bytes.text()).resolves.toBe('ARMORED');
     expect(toastShow).toHaveBeenCalledWith(
-      'Room keys exported for @alice:example.org.',
+      'Message keys saved for @alice:example.org.',
       expect.objectContaining({ variant: 'success' }),
     );
   });
@@ -86,7 +86,7 @@ describe('MessageKeys', () => {
     await keys.save();
 
     expect(toastShow).toHaveBeenCalledWith(
-      'Could not export the room keys for @alice:example.org.',
+      'Couldn’t save the message keys for @alice:example.org.',
       expect.objectContaining({ variant: 'danger' }),
     );
   });
@@ -151,7 +151,7 @@ describe('MessageKeys', () => {
       expect(importRoomKeys).toHaveBeenCalledWith('ARMORED-FILE', 'pw'),
     );
     expect(toastShow).toHaveBeenCalledWith(
-      'Room keys imported for @alice:example.org.',
+      'Message keys loaded for @alice:example.org.',
       expect.objectContaining({ variant: 'success' }),
     );
   });
@@ -173,10 +173,10 @@ describe('MessageKeys', () => {
   });
 
   describe('when another account becomes active while a key prompt is open', () => {
-    const NOT_EXPORTED =
-      'Keys not exported: you switched account while this was open.';
-    const NOT_IMPORTED =
-      'Keys not imported: you switched account while this was open.';
+    const NOT_SAVED =
+      'Keys not saved: you switched account while this was open.';
+    const NOT_LOADED =
+      'Keys not loaded: you switched account while this was open.';
 
     it('does not export the new account’s keys when the passphrase is entered after the switch', async () => {
       const passphrase = new Subject<string | null>();
@@ -193,7 +193,7 @@ describe('MessageKeys', () => {
       expect(exportRoomKeys).not.toHaveBeenCalled();
       expect(fileSave).not.toHaveBeenCalled();
       expect(toastShow).toHaveBeenCalledWith(
-        NOT_EXPORTED,
+        NOT_SAVED,
         expect.objectContaining({ variant: 'danger' }),
       );
     });
@@ -215,7 +215,7 @@ describe('MessageKeys', () => {
       expect(exportRoomKeys).not.toHaveBeenCalled();
       expect(fileSave).not.toHaveBeenCalled();
       expect(toastShow).toHaveBeenCalledWith(
-        NOT_EXPORTED,
+        NOT_SAVED,
         expect.objectContaining({ variant: 'danger' }),
       );
     });
@@ -234,7 +234,7 @@ describe('MessageKeys', () => {
 
       expect(fileSave).not.toHaveBeenCalled();
       expect(toastShow).toHaveBeenCalledWith(
-        NOT_EXPORTED,
+        NOT_SAVED,
         expect.objectContaining({ variant: 'danger' }),
       );
       expect(keys.busy()).toBe(false);
@@ -277,7 +277,7 @@ describe('MessageKeys', () => {
       expect(file.text).not.toHaveBeenCalled();
       expect(importRoomKeys).not.toHaveBeenCalled();
       expect(toastShow).toHaveBeenCalledWith(
-        NOT_IMPORTED,
+        NOT_LOADED,
         expect.objectContaining({ variant: 'danger' }),
       );
     });
@@ -296,7 +296,7 @@ describe('MessageKeys', () => {
 
       await vi.waitFor(() =>
         expect(toastShow).toHaveBeenCalledWith(
-          NOT_IMPORTED,
+          NOT_LOADED,
           expect.objectContaining({ variant: 'danger' }),
         ),
       );
@@ -313,7 +313,7 @@ describe('MessageKeys', () => {
       expect(prompt).not.toHaveBeenCalled();
       expect(importRoomKeys).not.toHaveBeenCalled();
       expect(toastShow).toHaveBeenCalledWith(
-        NOT_IMPORTED,
+        NOT_LOADED,
         expect.objectContaining({ variant: 'danger' }),
       );
     });

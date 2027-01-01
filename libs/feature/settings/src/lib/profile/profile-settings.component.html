@@ -22,7 +22,7 @@
           (click)="openName()"
           data-testid="profile-name"
         >
-          <trn-profile-row-text
+          <trn-settings-row-text
             rowId="profile-name"
             [label]="t('profile.displayName')"
             [value]="nameValue()"
@@ -46,7 +46,7 @@
             data-testid="profile-time-zone"
           >
             <span class="flex min-w-0 flex-1 flex-col gap-1">
-              <trn-profile-row-text
+              <trn-settings-row-text
                 rowId="profile-time-zone"
                 [label]="t('profile.timeZone.label')"
                 [value]="timeZoneValue()"
@@ -74,7 +74,7 @@
           (click)="copyUserId()"
           data-testid="profile-user-id"
         >
-          <trn-profile-row-text
+          <trn-settings-row-text
             rowId="profile-user-id"
             [label]="t('profile.userId')"
             [value]="userId()"
@@ -114,7 +114,7 @@
         data-testid="profile-availability"
       >
         @if (availability(); as choice) {
-          <trn-profile-row-text
+          <trn-settings-row-text
             rowId="profile-availability"
             [label]="t('presence.availability')"
             [value]="text()(choice.labelKey)"
@@ -134,7 +134,7 @@
         (click)="openStatus()"
         data-testid="profile-status-message"
       >
-        <trn-profile-row-text
+        <trn-settings-row-text
           rowId="profile-status-message"
           [label]="t('presence.statusMessage')"
           [value]="presence.selectedStatus() || t('profile.notSet')"
