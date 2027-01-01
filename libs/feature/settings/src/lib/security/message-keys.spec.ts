@@ -55,7 +55,7 @@ function keyFile(text: string): File {
 }
 
 describe('MessageKeys', () => {
-  it('exports room keys with the entered passphrase and toasts', async () => {
+  it('saves message keys with the entered passphrase and toasts', async () => {
     const { keys, exportRoomKeys, prompt, toastShow, fileSave } = setup();
 
     await keys.save();
@@ -102,7 +102,7 @@ describe('MessageKeys', () => {
     expect(keys.busy()).toBe(false);
   });
 
-  it('does not export when the repeated passphrase differs', async () => {
+  it('does not save when the repeated passphrase differs', async () => {
     const prompt = vi
       .fn()
       .mockReturnValueOnce(of('pw'))
@@ -120,7 +120,7 @@ describe('MessageKeys', () => {
     expect(keys.busy()).toBe(false);
   });
 
-  it('does not export when the repeat prompt is cancelled', async () => {
+  it('does not save when the repeat prompt is cancelled', async () => {
     const prompt = vi
       .fn()
       .mockReturnValueOnce(of('pw'))
@@ -133,7 +133,7 @@ describe('MessageKeys', () => {
     expect(toastShow).not.toHaveBeenCalled();
   });
 
-  it('does not export when the passphrase prompt is cancelled', async () => {
+  it('does not save when the passphrase prompt is cancelled', async () => {
     const prompt = vi.fn(() => of(null));
     const { keys, exportRoomKeys } = setup({ prompt });
 
@@ -142,7 +142,7 @@ describe('MessageKeys', () => {
     expect(exportRoomKeys).not.toHaveBeenCalled();
   });
 
-  it('imports room keys from the picked file with its passphrase', async () => {
+  it('loads message keys from the picked file with its passphrase', async () => {
     const { keys, importRoomKeys, toastShow } = setup();
 
     await keys.load(keyFile('ARMORED-FILE'));
@@ -156,7 +156,7 @@ describe('MessageKeys', () => {
     );
   });
 
-  it('surfaces an import failure (e.g. wrong passphrase) as a toast', async () => {
+  it('shows a failed load (e.g. wrong passphrase) as a toast', async () => {
     const importRoomKeys = vi.fn(() =>
       throwError(
         () => new Error('Incorrect passphrase, or the key file is corrupted.'),
@@ -178,7 +178,7 @@ describe('MessageKeys', () => {
     const NOT_LOADED =
       'Keys not loaded: you switched account while this was open.';
 
-    it('does not export the new account’s keys when the passphrase is entered after the switch', async () => {
+    it('does not save the new account’s keys when the passphrase is entered after the switch', async () => {
       const passphrase = new Subject<string | null>();
       const prompt = vi.fn(() => passphrase);
       const { keys, exportRoomKeys, fileSave, toastShow, activeUserId } = setup(
@@ -198,7 +198,7 @@ describe('MessageKeys', () => {
       );
     });
 
-    it('does not export the new account’s keys when the passphrase is repeated after the switch', async () => {
+    it('does not save the new account’s keys when the passphrase is repeated after the switch', async () => {
       const repeated = new Subject<string | null>();
       const prompt = vi
         .fn()
@@ -220,7 +220,7 @@ describe('MessageKeys', () => {
       );
     });
 
-    it('writes no file when the switch comes while the keys are being exported', async () => {
+    it('writes no file when the switch comes while the keys are being read', async () => {
       const armored = new Subject<string>();
       const exportRoomKeys = vi.fn(() => armored);
       const { keys, fileSave, toastShow, activeUserId } = setup({
@@ -259,7 +259,7 @@ describe('MessageKeys', () => {
       expect(withdrawn).toHaveBeenCalledOnce();
     });
 
-    it('does not import the file into the new account when its passphrase is entered after the switch', async () => {
+    it('does not load the file into the new account when its passphrase is entered after the switch', async () => {
       const passphrase = new Subject<string | null>();
       const prompt = vi.fn(
         (_: { closeWhen?: Observable<unknown> }) => passphrase,
@@ -282,7 +282,7 @@ describe('MessageKeys', () => {
       );
     });
 
-    it('does not import the file into the new account when the switch comes while the file is read', async () => {
+    it('does not load the file into the new account when the switch comes while the file is read', async () => {
       const { keys, importRoomKeys, toastShow, activeUserId } = setup();
       let read: (armored: string) => void = () => undefined;
       const file = {

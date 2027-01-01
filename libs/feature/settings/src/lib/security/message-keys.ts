@@ -36,10 +36,10 @@ export class MessageKeys {
   /** The Account shown when the key file chooser was opened. */
   private keyFileAccount: string | null = null;
 
-  /** True while an export/import is in flight. */
+  /** True while keys are being saved or loaded. */
   readonly busy = this.running.asReadonly();
 
-  /** Export this device's room keys to a passphrase-encrypted file. */
+  /** Save this device's message keys to a passphrase-encrypted file. */
   save(): void {
     const account = this.accountId();
     if (!account) {
@@ -131,7 +131,7 @@ export class MessageKeys {
     this.keyFileAccount = this.accountId();
   }
 
-  /** Prompt for the exported file's passphrase and import its keys. */
+  /** Ask for the saved file's passphrase and load its message keys. */
   load(file: File): void {
     // The file was chosen for the Account shown when its chooser opened.
     const account = this.keyFileAccount ?? this.accountId();

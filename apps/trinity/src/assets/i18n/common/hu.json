@@ -722,7 +722,7 @@
   "accountCleanup": {
     "removalConsequences": "Eltávolítod ezt a fiókot a Trinity Chatből ezen az eszközön? A Trinity Chat megpróbálja eltávolítani a push-regisztrációját, és kijelentkezni a Matrix-kiszolgálójáról és az azonosítószolgáltatójától, majd törli a hitelesítő adatait, piszkozatait, gyorsítótárazott üzeneteit és helyi titkosítási kulcsait. A többi eszköz, a kiszolgálón lévő fiók, a szobák és az üzenetek nem törlődnek.",
     "mentionHistoryLoss": "Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
-    "roomKeysAtRisk": "Ezen az eszközön elveszíted a hozzáférést a titkosított üzenetekhez. Mented előbb fájlba az üzenetkulcsaidat?",
+    "roomKeysAtRisk": "Ezen az eszközön elveszíted a hozzáférést a titkosított üzenetekhez. Elmented előbb fájlba az üzenetkulcsaidat?",
     "roomKeysMayBeLost": "Ezen az eszközön elveszíted a hozzáférést a titkosított üzenetekhez, hacsak a kulcsmentés nem őrzi a kulcsaikat.",
     "roomKeysNotBackedUp": "Az üzenetkulcsokról nincs mentés",
     "roomKeysMayNotBeBackedUp": "Lehet, hogy az üzenetkulcsokról nincs mentés",
@@ -809,7 +809,7 @@
     "setupWithdrawn": "Semmi sem lett beállítva: fiókot váltottál, amíg ez nyitva volt.",
     "partialSetup": "A titkosítás beállítása nem fejeződött be. Mentsd el most ezt a helyreállítási kulcsot, mert lehet, hogy a fiókod már ezt használja. Ezután próbáld újra, hogy a kulcsmentés beállítása befejeződjön.",
     "resetNotSignedIn": "Semmi sem lett alaphelyzetbe állítva: ez a fiók nincs bejelentkezve.",
-    "keyExportUnverified": "A kulcsexportot vagy a jelmondatát nem sikerült ellenőrizni.",
+    "keyExportUnverified": "A kulcsfájlt vagy a jelmondatát nem sikerült ellenőrizni.",
     "noRecoveryKey": "Ennél a fióknál nincs beállítva helyreállítási kulcs.",
     "recoveryKeyIncorrect": "Ez a helyreállítási kulcs helytelen.",
     "incompleteRecovery": "Ez a helyreállítási kulcs helyes, de a fiók helyreállításának beállítása nem fejeződött be, ezért nem tudja ellenőrizni ezt az eszközt. Inkább egy másik eszközzel ellenőrizd ezt az eszközt, vagy ha nem tudod, állítsd alaphelyzetbe a személyazonosságod.",

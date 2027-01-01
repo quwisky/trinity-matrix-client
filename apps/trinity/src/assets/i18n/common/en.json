@@ -809,7 +809,7 @@
     "setupWithdrawn": "Nothing was set up: you switched account while this was open.",
     "partialSetup": "Encryption setup didn’t finish. Save this recovery key now, because your account may already use it. Then try again to finish setting up key backup.",
     "resetNotSignedIn": "Nothing was reset: this account is not signed in.",
-    "keyExportUnverified": "The key export or its passphrase could not be verified.",
+    "keyExportUnverified": "The key file or its passphrase could not be verified.",
     "noRecoveryKey": "No recovery key is set up on this account.",
     "recoveryKeyIncorrect": "That recovery key is incorrect.",
     "incompleteRecovery": "That recovery key is correct, but this account’s recovery was never finished and can’t verify this device. Verify this device with another device instead, or reset your identity if you can’t.",
