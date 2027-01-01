@@ -302,6 +302,7 @@ describe('DevicesSectionComponent', () => {
 
     expect(openSheet).toHaveBeenCalledExactlyOnceWith(DeviceSheetComponent, {
       ariaLabel: 'Phone',
+      autoFocus: 'dialog',
       inputs: { deviceId: 'B' },
     });
   });

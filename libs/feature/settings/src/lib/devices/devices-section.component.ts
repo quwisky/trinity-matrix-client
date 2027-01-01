@@ -165,7 +165,12 @@ export class DevicesSectionComponent {
     }
     const ref = this.surfaces.open<DeviceSheetAction | null>(
       DeviceSheetComponent,
-      { ariaLabel: deviceName(device), inputs: { deviceId: device.id } },
+      {
+        ariaLabel: deviceName(device),
+        // At large text sizes, focus on the first button would scroll the details out of sight.
+        autoFocus: 'dialog',
+        inputs: { deviceId: device.id },
+      },
     );
     this.switchedFrom(accountId)
       .pipe(takeUntil(ref.closed))
