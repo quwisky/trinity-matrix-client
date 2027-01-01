@@ -22,7 +22,7 @@ const SDK_IMPORT_MESSAGE =
   'Only libs/data-access/* (and libs/util/matrix, which models the SDK types) may import matrix-js-sdk. Re-export what you need from the data-access lib that owns the domain.';
 
 const EMOJI_DATA_IMPORT_MESSAGE =
-  "Only the picker's emoji folder reads the emoji data. Use TrnEmojiIndex from @trinity/components/controls, so that changing the data touches one folder.";
+  "Only the picker's emoji folder reads the emoji data, from its generated files. Elsewhere use TrnEmojiIndex from @trinity/components/controls, so that changing the data touches one folder.";
 
 const PLATFORM_VENDOR_IMPORTS = [
   '@capacitor/*',
@@ -270,7 +270,7 @@ export default defineConfig([
               message: SDK_IMPORT_MESSAGE,
             },
             {
-              group: ['emojibase*'],
+              group: ['emojibase*', '**/emoji/data/*'],
               message: EMOJI_DATA_IMPORT_MESSAGE,
             },
           ],
@@ -288,16 +288,17 @@ export default defineConfig([
           message: SDK_IMPORT_MESSAGE,
         },
         {
-          selector: 'ImportExpression[source.value=/^emojibase/]',
+          selector:
+            'ImportExpression[source.value=/^emojibase|\\/emoji\\/data\\//]',
           message: EMOJI_DATA_IMPORT_MESSAGE,
         },
       ],
     },
   },
   {
-    // The one folder that may read the emoji data. The SDK ban is restated because these
-    // options replace the ones above.
-    files: ['libs/components/controls/src/lib/picker/emoji/**/*.ts'],
+    // These specs compare the generated emoji data with the package it comes from. The SDK
+    // ban is restated because these options replace the ones above.
+    files: ['libs/components/controls/src/lib/picker/emoji/**/*.spec.ts'],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
@@ -536,8 +537,8 @@ export default defineConfig([
     // `class`). Exempt it from those rules rather than fighting the generator on every
     // re-sync.
     //
-    // Scoped to the generated FILES, not to `libs/spartan/**`. Three libraries in that
-    // directory — overlay, icon and emoji-picker — are hand-authored Trinity code, and a
+    // Scoped to the generated FILES, not to `libs/spartan/**`. Hand-authored Trinity
+    // libraries, overlay and icon among them, used to live in that directory, and a
     // directory-wide glob silently exempted them too: `<trn-icon>` could have been renamed
     // to `<icon>`, or `TrnIconComponent` to `TrnIcon`, and `pnpm lint` would
     // have agreed. That is the public wrapper tier this whole boundary exists to build, so

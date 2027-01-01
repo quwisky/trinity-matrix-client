@@ -13,7 +13,7 @@ interface AxeRuleResult {
   readonly nodes: readonly AxeNodeResult[];
 }
 
-interface AxeScan {
+export interface AxeScan {
   readonly incomplete: readonly AxeRuleResult[];
   readonly violations: readonly AxeRuleResult[];
 }

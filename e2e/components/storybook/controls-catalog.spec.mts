@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   AA_NORMAL_TEXT,
   measureContrast,
@@ -10,7 +10,11 @@ import {
   disabledPairContrast,
   expectContrast,
 } from './catalog-accessibility.mts';
-import { formatAxeResults, runAxe } from '../../browser/support/axe.mts';
+import {
+  formatAxeResults,
+  runAxe,
+  type AxeScan,
+} from '../../browser/support/axe.mts';
 import {
   DEFAULT_STORYBOOK_THEME_PREVIEW,
   STORYBOOK_THEME_PREVIEWS,
@@ -351,6 +355,29 @@ test('Controls catalog retains compact density', async ({ page }) => {
   expect(medium!.height).toBeLessThan(large!.height);
 });
 
+/** Axe cannot tell a colour under the clear layer that an open skin tone menu lays over the picker. */
+async function outsideClearLayer(
+  page: Page,
+  nodes: AxeScan['incomplete'][number]['nodes'],
+) {
+  const covered = await page.evaluate(
+    (selectors) => {
+      const layer = document.querySelector<HTMLElement>(
+        '[data-testid="picker-tone-backdrop"]',
+      );
+      return selectors.map((selector) => {
+        const element = document.querySelector(selector);
+        return (
+          !!layer?.offsetParent?.contains(element) &&
+          !element?.closest('[role="menu"]')
+        );
+      });
+    },
+    nodes.map(({ target }) => String(target[0])),
+  );
+  return nodes.filter((_, index) => !covered[index]);
+}
+
 // Every Theme and Mode already scans the picker inside the complete catalog above, so its
 // other states run once, in the default preview.
 for (const [state, storyId, role, name] of [
@@ -365,11 +392,14 @@ for (const [state, storyId, role, name] of [
     await expectStorybookThemeRoot(page, DEFAULT_STORYBOOK_THEME_PREVIEW);
     const scan = await runAxe(page);
     expect(formatAxeResults(scan.violations)).toEqual([]);
-    // The menu covers the picker with a clear layer, and Axe cannot tell a colour under one.
-    const undecided = scan.incomplete.filter(
-      ({ id }) => role !== 'menu' || id !== 'color-contrast',
+    const incomplete = await Promise.all(
+      scan.incomplete.map(async (result) =>
+        result.id === 'color-contrast'
+          ? { ...result, nodes: await outsideClearLayer(page, result.nodes) }
+          : result,
+      ),
     );
-    expect(formatAxeResults(undecided)).toEqual([]);
+    expect(formatAxeResults(incomplete)).toEqual([]);
   });
 }
 

@@ -466,7 +466,7 @@ describe('UI vendor boundary', () => {
     expect(globs.filter((glob) => !glob.endsWith('*'))).toEqual([]);
   });
 
-  it("keeps the emoji data inside the picker's emoji folder", async () => {
+  it("keeps the emoji data inside the picker's emoji folder, and the package in its specs", async () => {
     const bans = async (path) => {
       const { rules } = await resolve(path);
       const staticGroups =
@@ -478,19 +478,22 @@ describe('UI vendor boundary', () => {
       };
     };
 
-    // The tier's own ban; consumers are covered by the table above.
+    // The tier's own ban; consumers are covered by the table above. The loader is in it too:
+    // it reads the generated files, not the package.
     for (const outside of [
+      'libs/components/controls/src/lib/picker/emoji/emoji-data.ts',
       'libs/components/controls/src/lib/picker/tabs/emoji-tab.component.ts',
       'libs/components/overlay/src/index.ts',
     ]) {
       const { static: groups, lazy } = await bans(outside);
       expect(groups, outside).toContain('emojibase*');
-      expect(lazy, outside).toContain('/^emojibase/');
+      expect(groups, outside).toContain('**/emoji/data/*');
+      expect(lazy, outside).toContain('/^emojibase|');
     }
 
-    // The exempt folder replaces both rules' options, so the SDK ban could vanish there.
+    // The exempt specs replace both rules' options, so the SDK ban could vanish there.
     const inside = await bans(
-      'libs/components/controls/src/lib/picker/emoji/emoji-data.ts',
+      'libs/components/controls/src/lib/picker/emoji/emoji-data.spec.ts',
     );
     expect(inside.static).toEqual(['matrix-js-sdk', 'matrix-js-sdk/*']);
     expect(inside.lazy).toBe('ImportExpression[source.value=/^matrix-js-sdk/]');

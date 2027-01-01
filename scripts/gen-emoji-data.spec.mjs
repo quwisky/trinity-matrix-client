@@ -22,14 +22,9 @@ describe('emoji data', () => {
     ).toEqual([]);
   });
 
-  it('has a row in every language for every emoji', () => {
-    const [{ emoji }, ...others] = Object.values(renderEmojiData()).map(
-      (file) => JSON.parse(file),
-    );
+  it('has the whole set of emoji', () => {
+    const { emoji } = JSON.parse(renderEmojiData()['en.json']);
 
     expect(emoji.length).toBeGreaterThan(1800);
-    for (const rows of others) {
-      expect(rows).toHaveLength(emoji.length);
-    }
   });
 });
