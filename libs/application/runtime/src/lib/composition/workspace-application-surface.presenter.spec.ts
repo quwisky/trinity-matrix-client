@@ -51,12 +51,14 @@ describe('Workspace application-surface composition adapter', () => {
   let lifetime: Subscription;
   let routerUrl: string;
   let settingsLoad: () => Observable<Type<unknown>>;
+  let verifyLoad: () => Observable<Type<unknown>>;
 
   beforeEach(() => {
     routerUrl = '/rooms';
     platform.native = false;
     platform.mobile = false;
     settingsLoad = () => of(StubSettingsComponent as Type<unknown>);
+    verifyLoad = () => of(StubVerifyComponent as Type<unknown>);
     vi.clearAllMocks();
     vi.stubGlobal(
       'matchMedia',
@@ -89,7 +91,7 @@ describe('Workspace application-surface composition adapter', () => {
           provide: ENCRYPTION_DIALOG_COMPONENTS,
           useValue: {
             unlock: () => of(StubUnlockComponent as Type<unknown>),
-            verify: () => of(StubVerifyComponent as Type<unknown>),
+            verify: () => verifyLoad(),
           } satisfies EncryptionDialogLoaders,
         },
         {
@@ -701,6 +703,56 @@ describe('Workspace application-surface composition adapter', () => {
 
     expect(dialogOpen).toHaveBeenCalled();
     expect(presenter().trustDialogOpen()).toBe(false);
+  });
+
+  describe('a second request while the dialog loads', () => {
+    const verify = (
+      accountId: string,
+      deviceId: string,
+    ): WorkspaceApplicationSurfaceRequest => ({
+      surface: { kind: 'trust', flow: 'verify' },
+      context: { placement: 'nested', accountId, deviceId },
+    });
+    let load: Subject<Type<unknown>>;
+
+    beforeEach(() => {
+      load = new Subject();
+      verifyLoad = () => load;
+    });
+
+    function presentBoth(second: WorkspaceApplicationSurfaceRequest) {
+      const outcomes = [verify('@a:hs', 'DEV1'), second].map((request) =>
+        firstValueFrom(presenter().present(request)),
+      );
+      load.next(StubVerifyComponent);
+      load.complete();
+      return Promise.all(outcomes);
+    }
+
+    it.each([
+      ['another device', verify('@a:hs', 'DEV2')],
+      ['the same device ID of another account', verify('@b:hs', 'DEV1')],
+    ])('opens only the last one for %s', async (_what, second) => {
+      await expect(presentBoth(second)).resolves.toMatchObject([
+        { kind: 'unavailable' },
+        { kind: 'presented' },
+      ]);
+
+      expect(dialogOpen).toHaveBeenCalledExactlyOnceWith(
+        StubVerifyComponent,
+        expect.objectContaining({
+          inputs: { asModal: true, deviceId: second.context?.deviceId },
+        }),
+      );
+    });
+
+    it('shares one dialog for the same target', async () => {
+      await expect(presentBoth(verify('@a:hs', 'DEV1'))).resolves.toMatchObject(
+        [{ kind: 'presented' }, { kind: 'presented' }],
+      );
+
+      expect(dialogOpen).toHaveBeenCalledOnce();
+    });
   });
 
   it('drops a dialog whose lazy load finishes after a navigation started', async () => {
