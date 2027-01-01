@@ -310,7 +310,8 @@ under **Check these devices**, the verified ones under **Other devices**. Choose
 when it was last used, its device ID and its IP address, and to:
 
 - **Verify** it, if it's yours. Before you can verify another device, the one you are using has to be
-  verified.
+  verified. If your account has no recovery yet, the device you are using offers **Set up recovery**
+  instead.
 - **Rename** it.
 - **Sign out** of it, if you don't know it or don't use it any more. The device you are using
   doesn't offer this.
@@ -330,7 +331,8 @@ Tuwunel with its built-in OAuth server. On other servers, Trinity Chat doesn't s
 It also doesn't show it when you sign in again to reconnect an account already on this device,
 or while it asks you to confirm a sign-in provider on another site than your server.
 The signed-in device also needs your cross-signing keys: if Settings › Devices doesn't offer
-**Link a new device**, choose that device under **This device** and verify it first.
+**Link a new device**, choose that device under **This device** and verify it first, or choose
+**Set up recovery** if it offers that instead.
 
 **On the new device.** On the sign-in page, choose your server, then **Sign in with QR code**.
 Trinity Chat shows a QR code and the time it expires. Finish every step before then, approval
@@ -481,7 +483,8 @@ sessions that person has verified. The same goes for your own account on a devic
 verified. A session that isn't verified can't read what you send from then on, and a notice in
 the room names whose session it is. If it is yours, choose **Review sessions**. In the list that
 opens, choose the device, then **Verify** or **Sign out**. If it is someone else's, ask them to
-verify it on one of their other devices: it can read new messages after that. During a call, it also has to leave and join again.
+verify it on one of their other devices: it can read new messages after that. During a call, it also
+has to leave and join again.
 
 If a person you verified gets a new encryption identity, for example because they reset it,
 Trinity Chat stops sending messages in the encrypted rooms you share until you verify them again or
