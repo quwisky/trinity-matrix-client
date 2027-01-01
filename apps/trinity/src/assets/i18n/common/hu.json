@@ -26,21 +26,21 @@
     },
     "blocked": {
       "kicker": "Az indítás beavatkozást igényel",
-      "title": "A Trinity nem tudta befejezni az indulást",
+      "title": "A Trinity Chat nem tudta befejezni az indulást",
       "stage": "Indítási szakasz: {stage}. Helyreállítás: {recovery}."
     },
     "detail": {
       "keychain": "A rendszer kulcstartója zárolva van vagy nem érhető el. Oldd fel, és próbáld újra.",
-      "keychainRestart": "A rendszer kulcstartója zárolva van vagy nem érhető el. Oldd fel, majd indítsd újra a Trinityt.",
-      "localState": "A Trinity nem tudta beolvasni az eszközön mentett adatait. Próbáld újra, mielőtt bármit eltávolítanál.",
+      "keychainRestart": "A rendszer kulcstartója zárolva van vagy nem érhető el. Oldd fel, majd indítsd újra a Trinity Chatet.",
+      "localState": "A Trinity Chat nem tudta beolvasni az eszközön mentett adatait. Próbáld újra, mielőtt bármit eltávolítanál.",
       "reauthenticate": "A szükséges fiókmunkamenet nem érhető el. Távolítsd el, és térj vissza a bejelentkezéshez.",
       "reset-installation": "A szükséges helyi alkalmazásadatok nem érhetők el. Töröld őket, és térj vissza a bejelentkezéshez.",
       "reset-preferences": "A szükséges beállításokat nem sikerült beolvasni. Állítsd vissza a helyi alapértékeket, és próbáld újra.",
-      "retry-startup": "A Trinity egyik szükséges része nem készült el. Az adataid nem lettek visszaállítva korábbi állapotra."
+      "retry-startup": "A Trinity Chat egyik szükséges része nem készült el. Az adataid nem lettek visszaállítva korábbi állapotra."
     },
     "recovery": {
       "retry-startup": "Újraindítás",
-      "restart": "A Trinity újraindítása",
+      "restart": "A Trinity Chat újraindítása",
       "reset-preferences": "Beállítások alaphelyzetbe állítása",
       "reauthenticate": "Újbóli bejelentkezés",
       "reset-installation": "A telepítés alaphelyzetbe állítása"
@@ -48,7 +48,7 @@
     "removeAccount": "Fiók eltávolítása",
     "confirm": {
       "removeAccountHeader": "Fiók eltávolítása és újbóli bejelentkezés",
-      "eraseHeader": "Minden Trinity-adat törlése",
+      "eraseHeader": "Minden Trinity Chat-adat törlése",
       "erase": "Minden törlése",
       "resetSettingsHeader": "Beállítások visszaállítása az alapértékekre",
       "resetSettings": "Beállítások visszaállítása",
@@ -60,18 +60,18 @@
       "running": "A takarítás még fut. A képernyő elhagyása nem szakítja meg; ugyanennek a kísérletnek a követéséhez indítsd újra a helyreállítást.",
       "busy": "Egy másik fiókművelet még folyamatban van. Próbáld újra egy pillanat múlva.",
       "failed": "Ez nem fejeződött be. Próbáld újra.",
-      "restart": "A takarítás befejeződött, de maradtak hátra adatok. Indítsd újra a Trinityt, mielőtt újra megpróbálod a helyreállítást.",
+      "restart": "A takarítás befejeződött, de maradtak hátra adatok. Indítsd újra a Trinity Chatet, mielőtt újra megpróbálod a helyreállítást.",
       "residue": "A takarítás befejeződött, de maradtak hátra adatok. Indítsd újra a helyreállítást, hogy csak a hátralévő biztonságos lépések fussanak le."
     }
   },
   "sessionLock": {
     "unavailable": {
-      "heading": "A Trinitynek biztonságos kapcsolatra van szüksége",
-      "body": "Ebben a böngészőben HTTPS-en keresztül nyisd meg a Trinityt."
+      "heading": "A Trinity Chatnek biztonságos kapcsolatra van szüksége",
+      "body": "Ebben a böngészőben HTTPS-en keresztül nyisd meg a Trinity Chatet."
     },
-    "title": "A Trinity egy másik lapon van megnyitva",
-    "body": "A Trinity egyszerre csak egy lapon fut, hogy a titkosított üzeneteid olvashatók maradjanak. Áthozhatod erre a lapra.",
-    "moving": "A Trinity áthelyezése erre a lapra…",
+    "title": "A Trinity Chat egy másik lapon van megnyitva",
+    "body": "A Trinity Chat egyszerre csak egy lapon fut, hogy a titkosított üzeneteid olvashatók maradjanak. Áthozhatod erre a lapra.",
+    "moving": "A Trinity Chat áthelyezése erre a lapra…",
     "timedOut": "A másik lap nem válaszolt. Lehet, hogy alszik vagy elfoglalt.",
     "timedOutHint": "Az újabb kéréshez válaszd a Próbáld újra lehetőséget.",
     "tryAgain": "Próbáld újra",
@@ -209,7 +209,7 @@
       "timeout": "A helyreállítás a megfigyelési idő letelte után sem zárult le. Nem lett megszakítva.",
       "failure": "A helyreállítás lezárult, de nem állította vissza ezt a funkciót.",
       "partial": "A helyreállítás részben sikerült. A hátralévő teendők itt láthatók.",
-      "uncertain": "Bizonytalan, hogy ki végzi a helyreállítást. Indítsd újra a Trinityt, mielőtt újra megpróbálod."
+      "uncertain": "Bizonytalan, hogy ki végzi a helyreállítást. Indítsd újra a Trinity Chatet, mielőtt újra megpróbálod."
     },
     "banner": {
       "single": "{heading}.",
@@ -221,11 +221,11 @@
     "startup": {
       "host-contract": {
         "heading": "Az eszközintegrációt nem sikerült előkészíteni",
-        "consequence": "A Trinity még nem tudja biztonságosan használni ezt a környezetet."
+        "consequence": "A Trinity Chat még nem tudja biztonságosan használni ezt a környezetet."
       },
       "preference-hydration": {
         "heading": "A biztonságos beállításokat nem sikerült előkészíteni",
-        "consequence": "A Trinity nem tud biztonságos alapbeállításokat kialakítani."
+        "consequence": "A Trinity Chat nem tud biztonságos alapbeállításokat kialakítani."
       },
       "account-registry": {
         "heading": "A fiókokat nem sikerült visszaállítani",
@@ -241,22 +241,22 @@
       },
       "browser-storage-persistence": {
         "heading": "A védett helyi tárolót nem sikerült előkészíteni",
-        "consequence": "Ha fogy a tárhely, a helyi Trinity-adatok törlődhetnek."
+        "consequence": "Ha fogy a tárhely, a helyi Trinity Chat-adatok törlődhetnek."
       },
       "workspace": {
         "heading": "A munkaterületet nem sikerült visszaállítani",
-        "consequence": "A Trinity nem tud biztonságos célhelyet megnyitni az alkalmazásban."
+        "consequence": "A Trinity Chat nem tud biztonságos célhelyet megnyitni az alkalmazásban."
       },
       "readiness": {
         "heading": "Az alkalmazás készenlétét nem sikerült megerősíteni",
-        "consequence": "A Trinity még nem tudja biztonságosan megjeleníteni a munkaterületet."
+        "consequence": "A Trinity Chat még nem tudja biztonságosan megjeleníteni a munkaterületet."
       }
     },
     "consequence": {
       "retry-startup": "Egy indításhoz szükséges függőség nem érhető el. A tartalom zárva marad, amíg el nem készül.",
       "reset-preferences": "A szükséges alapbeállítások nem érhetők el. A visszaállítás az ezen az eszközön lévő beállításokat érinti.",
       "reauthenticate": "A szükséges fiókmunkamenet nem érhető el. Az újbóli hitelesítés először eltávolítja a helyi munkamenetet.",
-      "reset-installation": "A szükséges helyi fiókadatok nem érhetők el. Az alaphelyzetbe állítás törli a Trinity adatait ezen a telepítésen."
+      "reset-installation": "A szükséges helyi fiókadatok nem érhetők el. Az alaphelyzetbe állítás törli a Trinity Chat adatait ezen a telepítésen."
     },
     "capability": {
       "deviceIntegration": "Eszközintegráció",
@@ -271,13 +271,13 @@
       "roomAdministration": "Szobaadminisztráció",
       "appIcon": "Alkalmazásikon",
       "updates": "Frissítések",
-      "trinity": "Trinity"
+      "trinity": "Trinity Chat"
     },
     "catalog": {
       "accounts": {
         "restore": {
           "heading": "Egy háttérben lévő fiók beavatkozást igényel",
-          "condition": "A Trinity nem tudta visszaállítani ezt a fiókot.",
+          "condition": "A Trinity Chat nem tudta visszaállítani ezt a fiókot.",
           "consequence": "A szobái és üzenetei átmenetileg nem érhetők el.",
           "fallback": "A többi fiók és a megnyitott beszélgetések továbbra is használhatók.",
           "recovery": "Fiók újrapróbálása"
@@ -286,7 +286,7 @@
       "identity": {
         "presence": {
           "heading": "A jelenlét nem érhető el",
-          "condition": "A Trinity jelenleg nem tudja olvasni a jelenlétfrissítéseket.",
+          "condition": "A Trinity Chat jelenleg nem tudja olvasni a jelenlétfrissítéseket.",
           "consequence": "Az online állapot elavult lehet.",
           "fallback": "Az üzenetküldés a szokott módon működik.",
           "recovery": "Jelenlét újrapróbálása"
@@ -306,79 +306,79 @@
         },
         "hydrate-appearance": {
           "heading": "A mentett megjelenés nem érhető el",
-          "condition": "A Trinity nem tudta visszaállítani a megjelenést.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a megjelenést.",
           "consequence": "A megjelenés egy része eltérhet a mentett beállításaidtól."
         },
         "hydrate-shell-layout": {
           "heading": "A mentett panelelrendezés nem érhető el",
-          "condition": "A Trinity nem tudta visszaállítani a panelelrendezést.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a panelelrendezést.",
           "consequence": "A panelelrendezés egy része eltérhet a mentett beállításaidtól."
         },
         "hydrate-feature-flags": {
           "heading": "A mentett kísérleti funkciók nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani a kísérleti funkciókat.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a kísérleti funkciókat.",
           "consequence": "Néhány kísérleti funkció eltérhet a mentett beállításaidtól."
         },
         "hydrate-composer": {
           "heading": "Az üzenetszerkesztő mentett beállításai nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani az üzenetszerkesztő beállításait.",
+          "condition": "A Trinity Chat nem tudta visszaállítani az üzenetszerkesztő beállításait.",
           "consequence": "Az üzenetszerkesztő néhány beállítása eltérhet a mentett beállításaidtól."
         },
         "hydrate-date-time": {
           "heading": "A mentett dátum- és időbeállítások nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani a dátum- és időbeállításokat.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a dátum- és időbeállításokat.",
           "consequence": "Néhány dátum- és időbeállítás eltérhet a mentett beállításaidtól."
         },
         "hydrate-gifs": {
           "heading": "A mentett GIF-beállítások nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani a GIF-beállításokat.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a GIF-beállításokat.",
           "consequence": "Néhány GIF-beállítás eltérhet a mentett beállításaidtól."
         },
         "hydrate-gestures": {
           "heading": "A mentett üzenetgesztusok nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani az üzenetgesztusokat.",
+          "condition": "A Trinity Chat nem tudta visszaállítani az üzenetgesztusokat.",
           "consequence": "Néhány üzenetgesztus eltérhet a mentett beállításaidtól."
         },
         "hydrate-privacy": {
           "heading": "A mentett adatvédelmi beállítások nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani az adatvédelmi beállításokat.",
+          "condition": "A Trinity Chat nem tudta visszaállítani az adatvédelmi beállításokat.",
           "consequence": "Néhány adatvédelmi beállítás eltérhet a mentett beállításaidtól."
         },
         "hydrate-account-scope": {
           "heading": "A mentett fiókhatókör nem érhető el",
-          "condition": "A Trinity nem tudta visszaállítani a fiókhatókört.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a fiókhatókört.",
           "consequence": "A fiókhatókör egy része eltérhet a mentett beállításaidtól."
         },
         "hydrate-rail-unread": {
           "heading": "A térsáv mentett beállításai nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani a térsáv beállításait.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a térsáv beállításait.",
           "consequence": "A térsáv néhány beállítása eltérhet a mentett beállításaidtól."
         },
         "hydrate-mention-inbox": {
           "heading": "A postaláda mentett beállításai nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani a postaláda beállításait.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a postaláda beállításait.",
           "consequence": "A postaláda néhány beállítása eltérhet a mentett beállításaidtól."
         },
         "hydrate-language": {
           "heading": "A mentett nyelvi beállítások nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani a nyelvi beállításokat.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a nyelvi beállításokat.",
           "consequence": "Néhány nyelvi beállítás eltérhet a mentett beállításaidtól."
         },
         "hydrate-shortcuts": {
           "heading": "A mentett gyorsbillentyűk nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani a gyorsbillentyűket.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a gyorsbillentyűket.",
           "consequence": "Néhány gyorsbillentyű eltérhet a mentett beállításaidtól."
         },
         "hydrate-system-lines": {
           "heading": "A rendszerüzenetek mentett beállításai nem érhetők el",
-          "condition": "A Trinity nem tudta visszaállítani a rendszerüzenetek beállításait.",
+          "condition": "A Trinity Chat nem tudta visszaállítani a rendszerüzenetek beállításait.",
           "consequence": "A rendszerüzenetek néhány beállítása eltérhet a mentett beállításaidtól."
         }
       },
       "room-library": {
         "hydrate-order": {
           "heading": "A mentett szobasorrend nem érhető el",
-          "condition": "A Trinity nem tudta beolvasni ennek a fióknak a mentett szobasorrendjét.",
+          "condition": "A Trinity Chat nem tudta beolvasni ennek a fióknak a mentett szobasorrendjét.",
           "consequence": "A szobák más sorrendben jelenhetnek meg.",
           "fallback": "Az alapértelmezett sorrend továbbra is elérhető.",
           "recovery": "Szobasorrend újrapróbálása"
@@ -387,7 +387,7 @@
       "trust": {
         "projection": {
           "heading": "A titkosítás megbízhatósági állapota nem érhető el",
-          "condition": "A Trinity nem tudja megerősíteni a legfrissebb ellenőrzési állapotot.",
+          "condition": "A Trinity Chat nem tudja megerősíteni a legfrissebb ellenőrzési állapotot.",
           "consequence": "Az ellenőrzés és a helyreállítás állapota elavult lehet.",
           "fallback": "A titkosított beszélgetések továbbra is használhatók.",
           "recovery": "Megbízhatósági állapot újrapróbálása"
@@ -396,7 +396,7 @@
       "notifications": {
         "room-rules": {
           "heading": "A szobák értesítési beállításai nem érhetők el",
-          "condition": "A Trinity nem tudja beolvasni a szobák legfrissebb értesítési szabályait.",
+          "condition": "A Trinity Chat nem tudja beolvasni a szobák legfrissebb értesítési szabályait.",
           "consequence": "Egy szobánál elavult beállítások jelenhetnek meg.",
           "fallback": "Az értesítések kézbesítése ettől függetlenül folytatódik.",
           "recovery": "Szobabeállítások újrapróbálása"
@@ -404,14 +404,14 @@
         "presentation": {
           "heading": "Az eszköz értesítései nem érhetők el",
           "condition": "Ez az eszköz jelenleg nem tud új értesítéseket megjeleníteni.",
-          "consequence": "Az új üzenetekről szóló jelzések a Trinityn kívül nem feltétlenül jelennek meg.",
+          "consequence": "Az új üzenetekről szóló jelzések a Trinity Chaten kívül nem feltétlenül jelennek meg.",
           "fallback": "Az üzenetküldés és a szobák értesítési beállításai továbbra is használhatók.",
           "recovery": "Értesítések újrapróbálása"
         },
         "permission": {
           "heading": "Az értesítések nincsenek bekapcsolva",
-          "condition": "Ebben a böngészőben még nem engedélyezted a Trinity értesítéseit.",
-          "consequence": "Az új üzenetekről a Trinityn kívül nem kapsz jelzést.",
+          "condition": "Ebben a böngészőben még nem engedélyezted a Trinity Chat értesítéseit.",
+          "consequence": "Az új üzenetekről a Trinity Chaten kívül nem kapsz jelzést.",
           "fallback": "Az üzenetek itt továbbra is megérkeznek. Ha nem kéred ezt az emlékeztetőt, tiltsd le a webhely értesítéseit a böngészőben.",
           "recovery": "Értesítések engedélyezése"
         }
@@ -420,7 +420,7 @@
         "registration": {
           "heading": "A mobil push-értesítések nem érhetők el",
           "condition": "Ez az eszköz nem tudott regisztrálni a push-üzenetekre.",
-          "consequence": "Előfordulhat, hogy nem érkeznek értesítések, amíg a Trinity be van zárva.",
+          "consequence": "Előfordulhat, hogy nem érkeznek értesítések, amíg a Trinity Chat be van zárva.",
           "fallback": "Az alkalmazáson belüli üzenetküldés továbbra is használható.",
           "recovery": "Mobil push újrapróbálása"
         }
@@ -433,39 +433,39 @@
         },
         "permissions": {
           "heading": "A szoba jelenlegi jogosultságai nem érhetők el",
-          "condition": "A Trinity nem tudja beolvasni a legfrissebb jogosultságokat."
+          "condition": "A Trinity Chat nem tudja beolvasni a legfrissebb jogosultságokat."
         },
         "members": {
           "heading": "A szoba jelenlegi taglistája nem érhető el",
-          "condition": "A Trinity nem tudja beolvasni a legfrissebb taglistát."
+          "condition": "A Trinity Chat nem tudja beolvasni a legfrissebb taglistát."
         },
         "bans": {
           "heading": "A szoba jelenlegi tiltólistája nem érhető el",
-          "condition": "A Trinity nem tudja beolvasni a legfrissebb tiltólistát."
+          "condition": "A Trinity Chat nem tudja beolvasni a legfrissebb tiltólistát."
         }
       },
       "badge": {
         "support": {
           "heading": "Az alkalmazásjelvény frissítése nem érhető el",
-          "condition": "A Trinity nem tudta frissíteni az alkalmazásikon jelvényét.",
+          "condition": "A Trinity Chat nem tudta frissíteni az alkalmazásikon jelvényét.",
           "consequence": "Az ikon régi olvasatlanszámot mutathat.",
-          "fallback": "Az olvasatlanok száma a Trinityn belül továbbra is látható.",
+          "fallback": "Az olvasatlanok száma a Trinity Chaten belül továbbra is látható.",
           "recovery": "Jelvény újrapróbálása"
         }
       },
       "updates": {
         "check": {
           "heading": "Az automatikus frissítéskeresés nem érhető el",
-          "condition": "A Trinity nem tudta ellenőrizni, hogy van-e újabb verzió.",
+          "condition": "A Trinity Chat nem tudta ellenőrizni, hogy van-e újabb verzió.",
           "consequence": "Előfordulhat, hogy egy elérhető frissítésről nem kapsz jelzést.",
-          "fallback": "Használd tovább a Trinityt, és ellenőrizd újra később.",
+          "fallback": "Használd tovább a Trinity Chatet, és ellenőrizd újra később.",
           "recovery": "Frissítéskeresés újrapróbálása"
         }
       },
       "host": {
         "contract": {
           "heading": "Néhány eszközintegráció nem érhető el",
-          "condition": "Ez a Trinity-környezet másik integrációs protokollt használ.",
+          "condition": "Ez a Trinity Chat-környezet másik integrációs protokollt használ.",
           "consequence": "Előfordulhat, hogy egy vagy több eszközművelet nem működik.",
           "fallback": "Az alapvető üzenetküldés továbbra is elérhető.",
           "recovery": "Újraellenőrzés"
@@ -475,21 +475,21 @@
         "persistence": {
           "heading": "A védett böngészőtároló nem érhető el",
           "condition": "A böngésző nem engedélyezte a tartós tárolást.",
-          "consequence": "Ha fogy a tárhely, a böngésző törölheti a helyi Trinity-adatokat.",
-          "fallback": "A Trinity a lehető legjobb módon, de garancia nélkül tárol helyben.",
+          "consequence": "Ha fogy a tárhely, a böngésző törölheti a helyi Trinity Chat-adatokat.",
+          "fallback": "A Trinity Chat a lehető legjobb módon, de garancia nélkül tárol helyben.",
           "recovery": "Tárolás újbóli kérése"
         },
         "space": {
           "heading": "Az eszközön fogytán van a tárhely",
-          "condition": "Kevés hely maradt a helyi Trinity-adatoknak.",
+          "condition": "Kevés hely maradt a helyi Trinity Chat-adatoknak.",
           "consequence": "Előfordulhat, hogy az új titkosítási kulcsokat nem sikerül menteni, így az üzenetek olvashatatlanok maradnak.",
-          "fallback": "Szabadíts fel helyet az eszközön, hogy a Trinity tovább működhessen.",
+          "fallback": "Szabadíts fel helyet az eszközön, hogy a Trinity Chat tovább működhessen.",
           "recovery": "Újraellenőrzés"
         }
       },
       "unknown": {
         "heading": "Egy funkció beavatkozást igényel",
-        "condition": "A Trinity olyan állapotot kapott, amelyet nem ismer fel.",
+        "condition": "A Trinity Chat olyan állapotot kapott, amelyet nem ismer fel.",
         "consequence": "Az alkalmazás egy része átmenetileg korlátozott lehet.",
         "fallback": "A többi funkció elérhető marad, ahol biztonságosan folytatható.",
         "recovery": "Próbáld újra"
@@ -540,9 +540,9 @@
     "confirm": "Fiók eltávolítása",
     "removeAnyway": "Eltávolítás mindenképp",
     "exportKeys": "Kulcsok exportálása",
-    "incompleteRestart": "A fiók eltávolítása befejeződött, de a takarítás egy része elmaradt. Indítsd újra a Trinityt, mielőtt újra megpróbálod.",
+    "incompleteRestart": "A fiók eltávolítása befejeződött, de a takarítás egy része elmaradt. Indítsd újra a Trinity Chatet, mielőtt újra megpróbálod.",
     "incompleteRetry": "A fiók eltávolítása befejeződött, de a takarítás egy része elmaradt. Próbáld újra, hogy csak a hátralévő biztonságos lépések fussanak le.",
-    "stillSignedIn": "A(z) {accountId} fiók innen el lett távolítva, de ez az eszköz a kiszolgálóján még bejelentkezve maradhatott. Próbáld újra, mielőtt bezárod a Trinityt.",
+    "stillSignedIn": "A(z) {accountId} fiók innen el lett távolítva, de ez az eszköz a kiszolgálóján még bejelentkezve maradhatott. Próbáld újra, mielőtt bezárod a Trinity Chatet.",
     "earlierSession": "A(z) {accountId} fiók korábbi munkamenete ezen az eszközön még bejelentkezve maradhatott a kiszolgálón. Jelentkeztesd ki egy másik eszközről vagy a kiszolgálód fiókoldalán.",
     "retry": "Próbáld újra",
     "complete": "A fiók eltávolítása befejeződött.",
@@ -562,10 +562,10 @@
   },
   "unprotectedStorage": {
     "consentHeader": "Kulcstartó nélkül tárolod ezt a fiókot?",
-    "consentMessage": "Ezen az eszközön nincs olyan kulcstartó, amelyet a Trinity használni tudna, ezért a fiók bejelentkezési adatai és titkosítási kulcsai védelem nélkül kerülnének a lemezre. Bárki, aki olvasni tudja a fájljaidat, elolvashatná velük az üzeneteidet.\n\nA Trinity ezen az eszközön nem kérdez rá újra.",
+    "consentMessage": "Ezen az eszközön nincs olyan kulcstartó, amelyet a Trinity Chat használni tudna, ezért a fiók bejelentkezési adatai és titkosítási kulcsai védelem nélkül kerülnének a lemezre. Bárki, aki olvasni tudja a fájljaidat, elolvashatná velük az üzeneteidet.\n\nA Trinity Chat ezen az eszközön nem kérdez rá újra.",
     "consentConfirm": "Tárolás védelem nélkül",
     "noticeHeader": "A bejelentkezésed nincs védve ezen az eszközön",
-    "noticeMessage": "Ezen az eszközön nincs olyan kulcstartó, amelyet a Trinity használni tudna, ezért a bejelentkezési adataid és titkosítási kulcsaid védelem nélkül vannak a lemezen. Bárki, aki olvasni tudja a fájljaidat, elolvashatná velük az üzeneteidet.",
+    "noticeMessage": "Ezen az eszközön nincs olyan kulcstartó, amelyet a Trinity Chat használni tudna, ezért a bejelentkezési adataid és titkosítási kulcsaid védelem nélkül vannak a lemezen. Bárki, aki olvasni tudja a fájljaidat, elolvashatná velük az üzeneteidet.",
     "noticeConfirm": "Biztonsági beállítások",
     "noticeClose": "Bezárás"
   },
@@ -577,7 +577,7 @@
   },
   "notice": {
     "badgeFailed": "Az alkalmazásjelvényt nem sikerült frissíteni.",
-    "newVersion": "Elérhető a Trinity új verziója.",
+    "newVersion": "Elérhető a Trinity Chat új verziója.",
     "reload": "Újratöltés",
     "notificationShowFailed": "Egy értesítést nem sikerült megjeleníteni.",
     "notificationOpenFailed": "Az értesítés célját nem sikerült megnyitni.",
@@ -601,11 +601,11 @@
     }
   },
   "whatsNew": {
-    "title": "A Trinity újdonságai",
+    "title": "A Trinity Chat újdonságai",
     "closeLabel": "Újdonságok bezárása",
     "close": "Bezárás",
     "fullNotes": "Teljes kiadási megjegyzések",
-    "openFailed": "A Trinity nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
+    "openFailed": "A Trinity Chat nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
     "sections": {
       "added": "Új",
       "fixed": "Javítva",
@@ -720,14 +720,14 @@
     }
   },
   "accountCleanup": {
-    "removalConsequences": "Eltávolítod ezt a fiókot a Trinityből ezen az eszközön? A Trinity megpróbálja eltávolítani a push-regisztrációját, és kijelentkezni a Matrix-kiszolgálójáról és az azonosítószolgáltatójától, majd törli a hitelesítő adatait, piszkozatait, gyorsítótárazott üzeneteit és helyi titkosítási kulcsait. A többi eszköz, a kiszolgálón lévő fiók, a szobák és az üzenetek nem törlődnek.",
+    "removalConsequences": "Eltávolítod ezt a fiókot a Trinity Chatből ezen az eszközön? A Trinity Chat megpróbálja eltávolítani a push-regisztrációját, és kijelentkezni a Matrix-kiszolgálójáról és az azonosítószolgáltatójától, majd törli a hitelesítő adatait, piszkozatait, gyorsítótárazott üzeneteit és helyi titkosítási kulcsait. A többi eszköz, a kiszolgálón lévő fiók, a szobák és az üzenetek nem törlődnek.",
     "mentionHistoryLoss": "Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
     "roomKeysAtRisk": "Ezen az eszközön elveszíted a hozzáférést a titkosított üzenetekhez. Exportálod előbb a szobakulcsaidat?",
     "roomKeysMayBeLost": "Ezen az eszközön elveszíted a hozzáférést a titkosított üzenetekhez, hacsak a kulcsmentés nem őrzi a kulcsaikat.",
     "roomKeysNotBackedUp": "A szobakulcsokról nincs mentés",
     "roomKeysMayNotBeBackedUp": "Lehet, hogy a szobakulcsokról nincs mentés",
     "eraseSignedInUnknown": "Az ezen az eszközön bejelentkezett összes fiók kijelentkezik itt.",
-    "eraseConsequences": "Az eszközön lévő összes Trinity-fiók eltávolításra kerül a hitelesítő adataival, piszkozataival, gyorsítótárazott üzeneteivel és helyi titkosítási kulcsaival együtt. Azok az üzenetek, amelyek kulcsai máshol nincsenek meg, végleg olvashatatlanná válnak.\n\nA Trinity eltávolítja a push-regisztrációkat, és megpróbál kijelentkezni minden Matrix-kiszolgálóról és azonosítószolgáltatótól. Ha ez a hálózati takarítás nem tud befejeződni, egy eszköz a távoli listán maradhat.\n\nA beállítások, a webes tároló, a helyi adatbázisok, a service workerek és az offline PWA-gyorsítótárak törlődnek. A Trinity ezután újratöltődik, ezért az újbóli használathoz internetkapcsolat kell.\n\nA kiszolgálón semmi sem törlődik. A fiókod, az üzeneteid és a szobáid megmaradnak, és újra bejelentkezhetsz.",
+    "eraseConsequences": "Az eszközön lévő összes Trinity Chat-fiók eltávolításra kerül a hitelesítő adataival, piszkozataival, gyorsítótárazott üzeneteivel és helyi titkosítási kulcsaival együtt. Azok az üzenetek, amelyek kulcsai máshol nincsenek meg, végleg olvashatatlanná válnak.\n\nA Trinity Chat eltávolítja a push-regisztrációkat, és megpróbál kijelentkezni minden Matrix-kiszolgálóról és azonosítószolgáltatótól. Ha ez a hálózati takarítás nem tud befejeződni, egy eszköz a távoli listán maradhat.\n\nA beállítások, a webes tároló, a helyi adatbázisok, a service workerek és az offline PWA-gyorsítótárak törlődnek. A Trinity Chat ezután újratöltődik, ezért az újbóli használathoz internetkapcsolat kell.\n\nA kiszolgálón semmi sem törlődik. A fiókod, az üzeneteid és a szobáid megmaradnak, és újra bejelentkezhetsz.",
     "eraseMistyped": "Semmi sem lett törölve. A megerősítéshez írd be pontosan: {word}."
   },
   "requestFailure": {

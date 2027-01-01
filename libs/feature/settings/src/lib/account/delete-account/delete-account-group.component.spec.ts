@@ -111,7 +111,7 @@ describe('DeleteAccountGroupComponent', () => {
     );
     expect(
       screen.getByText(
-        'After you delete your account there, come back to Trinity. It removes the account from this device when it notices.',
+        'After you delete your account there, come back to Trinity Chat. It removes the account from this device when it notices.',
       ),
     ).toBeTruthy();
   });
@@ -127,7 +127,7 @@ describe('DeleteAccountGroupComponent', () => {
     await test.fixture.whenStable();
 
     expect(TestBed.inject(TrnToastService).show).toHaveBeenCalledWith(
-      'Trinity couldn’t open the page in your browser. Try again.',
+      'Trinity Chat couldn’t open the page in your browser. Try again.',
       expect.objectContaining({ variant: 'danger' }),
     );
     expect(screen.queryByTestId('delete-account-check-now')).toBeNull();
@@ -199,7 +199,7 @@ describe('DeleteAccountGroupComponent', () => {
 
     expect(
       screen.getByTestId('delete-account-check-result').textContent,
-    ).toContain('Trinity is busy signing out or switching accounts.');
+    ).toContain('Trinity Chat is busy signing out or switching accounts.');
   });
 
   it('says so when the provider publishes no page', async () => {
@@ -221,7 +221,7 @@ describe('DeleteAccountGroupComponent', () => {
     expect(
       screen.getByTestId('delete-account-plan-unknown').textContent,
     ).toContain(
-      'Trinity couldn’t load how to delete this account from example.org.',
+      'Trinity Chat couldn’t load how to delete this account from example.org.',
     );
 
     vi.mocked(test.launcher.plan!).mockReturnValue(of({ kind: 'in-app' }));

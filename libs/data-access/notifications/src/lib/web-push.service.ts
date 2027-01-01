@@ -257,8 +257,8 @@ export class WebPushService {
           app_id: appId,
           pushkey,
           kind: 'http',
-          app_display_name: 'Trinity',
-          device_display_name: client.getDeviceId() ?? 'Trinity',
+          app_display_name: 'Trinity Chat',
+          device_display_name: client.getDeviceId() ?? 'Trinity Chat',
           lang: 'en',
           data,
           // Accounts on one homeserver share the pushkey; see PushService.applyPushers.

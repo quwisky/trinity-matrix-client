@@ -97,17 +97,17 @@
     "noCamera": "This device has no camera.",
     "photoFailed": "Could not take a photo. Try again.",
     "videoFailed": "Could not record a video. Try again.",
-    "cameraDenied": "Trinity can't use the camera. Allow camera access in your device settings.",
-    "photosDenied": "Trinity can't save to your photo library. Allow photo access in your device settings, or turn off saving under Privacy.",
+    "cameraDenied": "Trinity Chat can't use the camera. Allow camera access in your device settings.",
+    "photosDenied": "Trinity Chat can't save to your photo library. Allow photo access in your device settings, or turn off saving under Privacy.",
     "galleryDenied": "Photo access is denied. Enable it in Settings to attach images."
   },
   "tooLarge": {
     "photoHomeserver": "{count, plural, one {That photo is too large to send. Your homeserver accepts files up to {size}.} other {# photos are too large to send. Your homeserver accepts files up to {size}.}}",
     "videoHomeserver": "{count, plural, one {That video is too large to send. Your homeserver accepts files up to {size}.} other {# videos are too large to send. Your homeserver accepts files up to {size}.}}",
     "fileHomeserver": "{count, plural, one {That file is too large to send. Your homeserver accepts files up to {size}.} other {# files are too large to send. Your homeserver accepts files up to {size}.}}",
-    "photoDevice": "{count, plural, one {That photo is too large to send. Trinity can send files up to {size} on this device.} other {# photos are too large to send. Trinity can send files up to {size} on this device.}}",
-    "videoDevice": "{count, plural, one {That video is too large to send. Trinity can send files up to {size} on this device.} other {# videos are too large to send. Trinity can send files up to {size} on this device.}}",
-    "fileDevice": "{count, plural, one {That file is too large to send. Trinity can send files up to {size} on this device.} other {# files are too large to send. Trinity can send files up to {size} on this device.}}"
+    "photoDevice": "{count, plural, one {That photo is too large to send. Trinity Chat can send files up to {size} on this device.} other {# photos are too large to send. Trinity Chat can send files up to {size} on this device.}}",
+    "videoDevice": "{count, plural, one {That video is too large to send. Trinity Chat can send files up to {size} on this device.} other {# videos are too large to send. Trinity Chat can send files up to {size} on this device.}}",
+    "fileDevice": "{count, plural, one {That file is too large to send. Trinity Chat can send files up to {size} on this device.} other {# files are too large to send. Trinity Chat can send files up to {size} on this device.}}"
   },
   "expression": {
     "title": "Emoji, GIFs and stickers",
@@ -271,8 +271,8 @@
     "dismiss": "Cancel",
     "at": "Send at",
     "schedule": "Schedule",
-    "note": "Your homeserver holds the message and sends it at this time, even if Trinity is closed.",
-    "encryptedNote": "Your homeserver holds the message and sends it at this time, even if Trinity is closed. It is encrypted now: people who join and devices added before it is sent cannot read it.",
+    "note": "Your homeserver holds the message and sends it at this time, even if Trinity Chat is closed.",
+    "encryptedNote": "Your homeserver holds the message and sends it at this time, even if Trinity Chat is closed. It is encrypted now: people who join and devices added before it is sent cannot read it.",
     "invalid": "Choose a date and time.",
     "past": "Choose a time in the future.",
     "tooFar": "Your homeserver does not hold messages that long. Choose an earlier time.",

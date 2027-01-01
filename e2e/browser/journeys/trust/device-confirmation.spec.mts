@@ -293,7 +293,7 @@ test.describe('The new-device check', () => {
     const deviceB = await secondaryApp.launch();
     await login(deviceB, asSession, webNavigate, 'expect');
     const consequences = deviceB.locator('trn-alert-dialog', {
-      hasText: 'Remove this account from Trinity on this device?',
+      hasText: 'Remove this account from Trinity Chat on this device?',
     });
     // This unverified device has no active key backup, so the room-key step offers the export.
     const keyStep = deviceB.locator('trn-alert-dialog', {

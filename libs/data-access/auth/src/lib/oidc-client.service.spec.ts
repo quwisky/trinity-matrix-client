@@ -51,7 +51,7 @@ const HOMESERVER = 'https://hs.example';
 const REDIRECT_URI = 'https://app/sso-callback';
 const CLIENT_ID = 'client-123';
 /** Where the dynamic-registration client id is cached (prefix + homeserver + issuer). */
-const CLIENT_ID_KEY = 'oidc.clientId.v5:https://hs.example https://op.example';
+const CLIENT_ID_KEY = 'oidc.clientId.v6:https://hs.example https://op.example';
 
 const PARAMS: OidcAuthorizationParams = {
   baseUrl: HOMESERVER,
@@ -231,7 +231,7 @@ describe('OidcClientService', () => {
       // break: registration now takes the wire body verbatim, where v41 took a
       // camelCase wrapper (applicationType / redirectUris).
       expect(jsonBody(fetchMock.mock.calls[0][1])).toMatchObject({
-        client_name: 'Trinity',
+        client_name: 'Trinity Chat',
         application_type: 'web',
         redirect_uris: [REDIRECT_URI],
       });
@@ -494,11 +494,36 @@ describe('OidcClientService', () => {
       expect(prefs.get(CLIENT_ID_KEY)).toBe(CLIENT_ID);
     });
 
+    it('registers again after the name changed', async () => {
+      prefs.set(
+        'oidc.clientId.v5:https://hs.example https://op.example',
+        'client-from-v5',
+      );
+      const fetchMock = stubFetch({
+        registration: () => jsonResponse({ client_id: CLIENT_ID }),
+      });
+
+      const request = await firstValueFrom(
+        svc.buildAuthorizationRequest({
+          ...PARAMS,
+          applicationType: 'native',
+          redirectUri: 'dev.trinityproject.trinity:/sso-callback',
+        }),
+      );
+
+      expect(request.clientId).toBe(CLIENT_ID);
+      expect(jsonBody(fetchMock.mock.calls[0][1])).toMatchObject({
+        client_name: 'Trinity Chat',
+        client_uri: 'https://trinity.trinityproject.dev',
+      });
+      expect(prefs.get(CLIENT_ID_KEY)).toBe(CLIENT_ID);
+    });
+
     it('registers under the host app name', async () => {
       vi.spyOn(
         TestBed.inject(HostAuthenticationHandoffService),
         'deviceDisplayName',
-      ).mockReturnValue('Trinity Next');
+      ).mockReturnValue('Trinity Chat Next');
       const fetchMock = stubFetch({
         registration: () => jsonResponse({ client_id: CLIENT_ID }),
       });
@@ -506,7 +531,7 @@ describe('OidcClientService', () => {
       await firstValueFrom(svc.buildAuthorizationRequest(PARAMS));
 
       expect(jsonBody(fetchMock.mock.calls[0][1])).toMatchObject({
-        client_name: 'Trinity Next',
+        client_name: 'Trinity Chat Next',
       });
     });
   });
@@ -1618,7 +1643,7 @@ describe('OidcClientService', () => {
 
   describe('deviceGrantClientId', () => {
     const DEVICE_KEY =
-      'oidc.deviceGrantClientId.v2:https://hs.example https://op.example';
+      'oidc.deviceGrantClientId.v3:https://hs.example https://op.example';
     const registrations = (fetchMock: ReturnType<typeof stubFetch>) =>
       fetchMock.mock.calls.filter(
         ([url]) => url === AUTH_METADATA.registration_endpoint,
@@ -1688,6 +1713,26 @@ describe('OidcClientService', () => {
       expect(prefs.get(CLIENT_ID_KEY)).toBe('pkce-client');
     });
 
+    it('registers again after the name changed', async () => {
+      prefs.set(
+        'oidc.deviceGrantClientId.v2:https://hs.example https://op.example',
+        'qr-client-from-v2',
+      );
+      const fetchMock = stubFetch({
+        registration: () => jsonResponse({ client_id: 'qr-client' }),
+      });
+
+      expect(
+        await firstValueFrom(
+          svc.deviceGrantClientId(AUTH_METADATA, HOMESERVER),
+        ),
+      ).toBe('qr-client');
+      expect(jsonBody(registrations(fetchMock)[0][1])).toMatchObject({
+        client_name: 'Trinity Chat',
+        client_uri: 'https://trinity.trinityproject.dev',
+      });
+    });
+
     it('reuses a cached client id without any request', async () => {
       prefs.set(DEVICE_KEY, 'cached-client');
       const fetchMock = stubFetch({});
@@ -1713,7 +1758,7 @@ describe('OidcClientService', () => {
       ).toBe('other-client');
       expect(
         prefs.get(
-          'oidc.deviceGrantClientId.v2:https://other.example https://op.example',
+          'oidc.deviceGrantClientId.v3:https://other.example https://op.example',
         ),
       ).toBe('other-client');
       expect(prefs.get(DEVICE_KEY)).toBe('planted-client');

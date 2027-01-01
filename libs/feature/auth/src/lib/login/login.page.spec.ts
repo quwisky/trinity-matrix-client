@@ -81,7 +81,7 @@ describe('LoginPage', () => {
       text: heading.textContent?.trim(),
     }));
 
-    expect(outline).toEqual([{ level: 1, text: 'Sign in to Trinity' }]);
+    expect(outline).toEqual([{ level: 1, text: 'Sign in to Trinity Chat' }]);
   });
 
   it('discovers the homeserver and surfaces its login flows', async () => {
@@ -327,7 +327,7 @@ describe('LoginPage', () => {
     // A homeserver offering no supported method must surface an explanation rather
     // than leaving the user on a blank card.
     expect(cmp.error()).toBe(
-      "This homeserver doesn't offer a sign-in method Trinity supports.",
+      "This homeserver doesn't offer a sign-in method Trinity Chat supports.",
     );
   });
 
@@ -1336,7 +1336,7 @@ describe('LoginPage', () => {
     it('erases and restarts once the word is typed', async () => {
       const { cmp, reset, restart } = await renderLogin(
         {} as unknown as Partial<AuthService>,
-        { typed: 'RESET TRINITY' },
+        { typed: 'RESET TRINITY CHAT' },
       );
 
       await cmp.clearAllData();
@@ -1391,7 +1391,7 @@ describe('LoginPage', () => {
 
       expect(reset.resetInstallation).not.toHaveBeenCalled();
       expect(restart.restart).not.toHaveBeenCalled();
-      expect(cmp.error()).toMatch(/Type RESET TRINITY exactly/);
+      expect(cmp.error()).toMatch(/Type RESET TRINITY CHAT exactly/);
     });
 
     it('erases nothing and stays quiet when cancelled', async () => {
@@ -1414,7 +1414,7 @@ describe('LoginPage', () => {
         const { cmp, restart } = await renderLogin(
           {} as unknown as Partial<AuthService>,
           {
-            typed: 'RESET TRINITY',
+            typed: 'RESET TRINITY CHAT',
             report: {
               blocked: ['matrix-js-sdk:trinity-sync:@a:hs'],
               failed: ['other-db'],
@@ -1426,7 +1426,7 @@ describe('LoginPage', () => {
 
         expect(restart.restart).not.toHaveBeenCalled();
         expect(cmp.erasing()).toBe(false);
-        expect(cmp.error()).toMatch(/Restart Trinity/i);
+        expect(cmp.error()).toMatch(/Restart Trinity Chat/i);
         expect(warn).toHaveBeenCalledWith(expect.any(String), [
           { scope: 'indexed-db', recovery: 'restart-application' },
         ]);
@@ -1439,7 +1439,7 @@ describe('LoginPage', () => {
     it('does not restart when another Account transition blocks the reset', async () => {
       const { cmp, reset, restart } = await renderLogin(
         {} as unknown as Partial<AuthService>,
-        { typed: 'RESET TRINITY' },
+        { typed: 'RESET TRINITY CHAT' },
       );
       vi.mocked(reset.resetInstallation).mockReturnValue(
         of({
@@ -1458,7 +1458,7 @@ describe('LoginPage', () => {
     it('does not call an observation timeout cancellation or restart', async () => {
       const { cmp, reset, restart } = await renderLogin(
         {} as unknown as Partial<AuthService>,
-        { typed: 'RESET TRINITY' },
+        { typed: 'RESET TRINITY CHAT' },
       );
       vi.mocked(reset.resetInstallation).mockReturnValue(
         of({

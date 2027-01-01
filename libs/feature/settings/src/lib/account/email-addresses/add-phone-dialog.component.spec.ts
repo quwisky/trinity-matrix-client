@@ -139,7 +139,7 @@ describe('AddPhoneDialogComponent', () => {
     ],
     [
       'cannot-confirm',
-      'Trinity can’t confirm this number with example.org. If you get a text, ignore it, and add the number from another Matrix app.',
+      'Trinity Chat can’t confirm this number with example.org. If you get a text, ignore it, and add the number from another Matrix app.',
     ],
   ] as const)(
     'explains a %s refusal next to the field',

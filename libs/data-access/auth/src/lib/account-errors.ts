@@ -33,12 +33,12 @@ export class AccountNotOnServerError extends Error {
 
 const UNACCEPTABLE_ACCOUNT_MESSAGES = {
   malformed: () =>
-    "The server returned an account Trinity can't use. Nothing was saved.",
+    "The server returned an account Trinity Chat can't use. Nothing was saved.",
   'other-server': (userId: string) =>
     `The server signed you in as ${userId}, an account on a different server. ` +
     "Sign in through that account's own server instead.",
   unconfirmed: (userId: string) =>
-    `Trinity couldn't confirm that ${userId} belongs to this server. ` +
+    `Trinity Chat couldn't confirm that ${userId} belongs to this server. ` +
     "Try again later, or sign in through that account's own server.",
 };
 

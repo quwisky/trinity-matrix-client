@@ -16,7 +16,7 @@ const BRACKETED = /^\s*\[.*\]\s*$/;
  * homeserver field holds its value, not text, and no server has been asked anything yet.
  * The shell's notices around the page are not part of it and are converted with the shell.
  */
-const UNTRANSLATED = ['Trinity'];
+const UNTRANSLATED = ['Trinity Chat'];
 
 async function choose(page: Page, select: string, option: string) {
   await page.getByTestId(select).getByRole('combobox').click();

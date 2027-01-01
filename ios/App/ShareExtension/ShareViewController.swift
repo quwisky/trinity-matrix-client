@@ -32,13 +32,13 @@ final class ShareViewController: UIViewController {
             }
             let alert = UIAlertController(
                 title: saved
-                    ? NSLocalizedString("trinity_share_saved_title", value: "Saved for Trinity", comment: "")
+                    ? NSLocalizedString("trinity_share_saved_title", value: "Saved for Trinity Chat", comment: "")
                     : NSLocalizedString(
-                        "trinity_share_failed_title", value: "Trinity could not take this", comment: ""
+                        "trinity_share_failed_title", value: "Trinity Chat could not take this", comment: ""
                     ),
                 message: saved
                     ? NSLocalizedString(
-                        "trinity_share_saved_message", value: "Open Trinity to choose the room.", comment: ""
+                        "trinity_share_saved_message", value: "Open Trinity Chat to choose the room.", comment: ""
                     )
                     : nil,
                 preferredStyle: .alert

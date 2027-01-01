@@ -28,7 +28,7 @@ export const CONFIG_SCHEMA_DIALECT =
  */
 export const CONFIG_SCHEMA_ID = `https://trinityproject.dev/trinity/config-v${CONFIG_EXPORT_VERSION}.schema.json`;
 
-const CONFIG_SCHEMA_TITLE = 'Trinity configuration export';
+const CONFIG_SCHEMA_TITLE = 'Trinity Chat configuration export';
 
 /**
  * One node of the generated schema: the subset of JSON Schema this generator emits,
@@ -75,7 +75,7 @@ export function configJsonSchema(
     title: CONFIG_SCHEMA_TITLE,
     type: 'object',
     description:
-      'A Trinity configuration export: the local preference layer of one device, in a ' +
+      'A Trinity Chat configuration export: the local preference layer of one device, in a ' +
       'versioned envelope. It carries no accounts, no access tokens and no message content.',
     // Stricter than the reader on purpose: `planConfigApply` ignores an unknown top-level
     // key, but this describes a published envelope with exactly three fields. A new

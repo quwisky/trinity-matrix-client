@@ -98,7 +98,7 @@ function variablesFor(
     'org.matrix.msc2873.client_id': disclosed(
       context.clientId,
       'client-id',
-      'that you use Trinity',
+      'that you use Trinity Chat',
     ),
     'org.matrix.msc2873.client_theme': disclosed(
       context.theme,

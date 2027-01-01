@@ -8,7 +8,8 @@ export type TrnButtonVariant = Extract<
 >;
 export type TrnButtonSize = Extract<TrnSize, 'xs' | 'sm' | 'md' | 'lg'>;
 export type TrnButtonPresentation = 'solid' | 'outline' | 'ghost' | 'link';
-export type TrnButtonShape = 'label' | 'icon' | 'row' | 'inline' | 'tile';
+export type TrnButtonShape =
+  'label' | 'wrap' | 'icon' | 'row' | 'inline' | 'tile';
 
 interface TrnButtonRecipeOptions {
   presentation: TrnButtonPresentation;
@@ -120,8 +121,12 @@ const separatedFocusRing =
 /** A full-width list row: the label starts at the inline start and wraps instead of clipping. */
 const rowShape = 'h-auto w-full justify-start text-start whitespace-normal';
 
-/** A wrapping row keeps its size's height as a floor, so a one-line label is not squashed. */
-const rowMinHeight = {
+/** A label button whose text may not fit on one line: it wraps instead of overflowing. */
+const wrapShape =
+  'h-auto max-w-full py-0.5 text-center wrap-anywhere whitespace-normal';
+
+/** A shape that wraps starts at its size's height, so a one-line label is not squashed. */
+const wrappingMinHeight = {
   xs: 'min-h-6',
   sm: 'min-h-7',
   md: 'min-h-8',
@@ -169,6 +174,7 @@ const tileTone = {
 
 const shapeClasses: Record<TrnButtonShape, string> = {
   label: '',
+  wrap: wrapShape,
   icon: '',
   row: rowShape,
   inline: inlineShape,
@@ -214,7 +220,9 @@ export function trnButtonRecipe(options: TrnButtonRecipeOptions): string {
   return hlm(
     buttonVariants({ variant, size }),
     shapeClasses[options.shape],
-    options.shape === 'row' ? rowMinHeight[options.size] : '',
+    options.shape === 'row' || options.shape === 'wrap'
+      ? wrappingMinHeight[options.size]
+      : '',
     tone,
     ring,
   );

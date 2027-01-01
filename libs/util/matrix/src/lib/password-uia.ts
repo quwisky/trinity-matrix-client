@@ -19,7 +19,7 @@ export class UiaCancelledError extends Error {
 export class UiaUnsupportedError extends Error {
   constructor() {
     super(
-      'This account needs additional verification that Trinity can’t complete here.',
+      'This account needs additional verification that Trinity Chat can’t complete here.',
     );
     this.name = 'UiaUnsupportedError';
   }

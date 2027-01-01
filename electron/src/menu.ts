@@ -26,10 +26,30 @@ export interface LockMenuItem {
   readonly onLock: () => void;
 }
 
+/** Electron's stock macOS app menu, whose own labels would show `app.name`. */
+function appMenu(app: string): MenuItemConstructorOptions {
+  return {
+    role: 'appMenu',
+    label: app,
+    submenu: [
+      { role: 'about', label: t('menu.about', { app }) },
+      { type: 'separator' },
+      { role: 'services' },
+      { type: 'separator' },
+      { role: 'hide', label: t('menu.hide', { app }) },
+      { role: 'hideOthers' },
+      { role: 'unhide' },
+      { type: 'separator' },
+      { role: 'quit', label: t('menu.quit', { app }) },
+    ],
+  };
+}
+
 export function buildMenu(options: MenuOptions): void {
   const isMac = process.platform === 'darwin';
+  const app = appIdentity().productName;
   const template: MenuItemConstructorOptions[] = [
-    ...(isMac ? [{ role: 'appMenu' as const }] : []),
+    ...(isMac ? [appMenu(app)] : []),
     {
       label: t('menu.file'),
       submenu: [
@@ -37,8 +57,7 @@ export function buildMenu(options: MenuOptions): void {
           ? [
               {
                 id: 'lock-trinity',
-                // Names this channel's app: "Lock Trinity" or "Lock Trinity Next".
-                label: t('menu.lock', { app: appIdentity().productName }),
+                label: t('menu.lock', { app }),
                 enabled: options.lock.enabled,
                 ...(options.lock.accelerator
                   ? { accelerator: options.lock.accelerator }

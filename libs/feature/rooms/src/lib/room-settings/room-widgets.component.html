@@ -76,6 +76,7 @@
               @if (embedAvailable && entry.embed.url) {
                 <button
                   trnBtn
+                  shape="wrap"
                   type="button"
                   (click)="embedWidget(entry.widget)"
                   [attr.aria-label]="
@@ -90,6 +91,7 @@
                 trnBtn
                 variant="secondary"
                 presentation="outline"
+                shape="wrap"
                 [href]="entry.launch.url"
                 target="_blank"
                 rel="noopener noreferrer"

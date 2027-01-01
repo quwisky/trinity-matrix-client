@@ -9,7 +9,7 @@ vi.mock('electron', () => ({
   dialog: { showMessageBox: mocks.showMessageBox },
 }));
 vi.mock('./app-identity', () => ({
-  appIdentity: () => ({ productName: 'Trinity Next' }),
+  appIdentity: () => ({ productName: 'Trinity Chat Next' }),
 }));
 
 import type { BrowserWindow } from 'electron';
@@ -120,7 +120,8 @@ describe('renderer recovery', () => {
       expect(mocks.showMessageBox).toHaveBeenCalledWith(
         fake.win,
         expect.objectContaining({
-          message: 'Trinity Next stopped working',
+          title: 'Trinity Chat Next',
+          message: 'Trinity Chat Next stopped working',
           buttons: ['Reload', 'Quit'],
           // Escape reloads; only an explicit Quit quits.
           cancelId: 0,
@@ -205,7 +206,7 @@ describe('renderer recovery', () => {
       expect(mocks.showMessageBox).toHaveBeenCalledWith(
         fake.win,
         expect.objectContaining({
-          message: 'Trinity Next isn’t responding',
+          message: 'Trinity Chat Next isn’t responding',
           buttons: ['Reload', 'Keep Waiting'],
           defaultId: 1,
           cancelId: 1,
@@ -382,7 +383,7 @@ describe('renderer recovery', () => {
       await settle();
       expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          message: 'Trinity Next isn’t responding',
+          message: 'Trinity Chat Next isn’t responding',
           buttons: ['Reload', 'Keep Waiting'],
         }),
       );
@@ -397,7 +398,9 @@ describe('renderer recovery', () => {
       fake.gone('crashed');
       await settle();
       expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ message: 'Trinity Next stopped working' }),
+        expect.objectContaining({
+          message: 'Trinity Chat Next stopped working',
+        }),
       );
     });
 

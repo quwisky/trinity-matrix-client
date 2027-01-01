@@ -93,7 +93,7 @@ export function assertRulesAreWritable(
     (overrideRule && !isStandardOverrideMute(overrideRule, roomId))
   ) {
     throw new Error(
-      'This room has a custom notification rule that Trinity will not overwrite.',
+      'This room has a custom notification rule that Trinity Chat will not overwrite.',
     );
   }
 }

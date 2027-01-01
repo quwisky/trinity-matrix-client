@@ -165,7 +165,7 @@ describe('AccountSectionComponent', () => {
     cmp.openAccountManagement();
 
     expect(toast.show).toHaveBeenCalledWith(
-      'Trinity couldn’t open the page in your browser. Try again.',
+      'Trinity Chat couldn’t open the page in your browser. Try again.',
       expect.objectContaining({ variant: 'danger' }),
     );
   });
@@ -182,7 +182,7 @@ describe('AccountSectionComponent', () => {
       screen.queryByRole('heading', { name: 'Email addresses' }),
     ).toBeNull();
     expect(screen.getByTestId('account-options-unknown').textContent).toContain(
-      'Trinity couldn’t load the account options from example.org.',
+      'Trinity Chat couldn’t load the account options from example.org.',
     );
 
     vi.mocked(auth.accountManagementFor).mockReturnValue(

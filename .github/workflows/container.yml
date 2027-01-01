@@ -1,9 +1,10 @@
 name: Container
 
-# Publishes the self-hostable web app to ghcr.io/quwisky/trinity-web when a release is
-# published. Publishing is a maintainer action, so drafts never reach GHCR. The image is
-# built from the release's own Trinity-Web-<version>.zip, verified against the tag commit
-# and smoke-tested before anything is pushed. workflow_dispatch republishes a release.
+# Publishes the self-hostable web app to ghcr.io/quwisky/trinity-chat-web, and to its old name
+# trinity-web, when a release is published. Publishing is a maintainer action, so drafts never
+# reach GHCR. The image is built from the release's own Trinity-Chat-Web-<version>.zip, verified
+# against the tag commit and smoke-tested before anything is pushed. workflow_dispatch
+# republishes a release.
 on:
   release:
     types: [published]
@@ -54,7 +55,7 @@ jobs:
           {
             echo "tag=$TAG"
             echo "version=${TAG#v}"
-            echo "asset=Trinity-Web-${TAG#v}.zip"
+            echo "asset=Trinity-Chat-Web-${TAG#v}.zip"
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -129,7 +130,9 @@ jobs:
     permissions:
       packages: write
     env:
-      IMAGE: ghcr.io/quwisky/trinity-web
+      IMAGE: ghcr.io/quwisky/trinity-chat-web
+      # Self-hosters who still pull the old name keep getting security fixes.
+      OLD_IMAGE: ghcr.io/quwisky/trinity-web
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -152,7 +155,9 @@ jobs:
         run: |
           read -ra names <<< "$NAMES"
           tags=()
-          for name in "${names[@]}"; do tags+=(--tag "$IMAGE:$name"); done
+          for image in "$IMAGE" "$OLD_IMAGE"; do
+            for name in "${names[@]}"; do tags+=(--tag "$image:$name"); done
+          done
           # The Dockerfile only copies files onto a multi-arch base, so no emulation is needed.
           # GHCR links a multi-arch package to this repository from the index annotations,
           # not the per-platform labels.
@@ -164,7 +169,7 @@ jobs:
             --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
             --label org.opencontainers.image.created="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            --annotation "index:org.opencontainers.image.description=Trinity Matrix client static web host" \
+            --annotation "index:org.opencontainers.image.description=Trinity Chat Matrix client static web host" \
             --annotation "index:org.opencontainers.image.licenses=MIT" \
             --metadata-file dist/web-image-metadata.json \
             --provenance=false \
@@ -173,7 +178,7 @@ jobs:
           # Fails the job rather than printing "undefined" if Buildx omits the digest.
           digest=$(node -e "const d = require('./dist/web-image-metadata.json')['containerimage.digest']; if (!d) process.exit(1); console.log(d)")
           {
-            echo "### Pushed $IMAGE"
+            echo "### Pushed $IMAGE and $OLD_IMAGE"
             for name in "${names[@]}"; do echo "- \`$name\`"; done
             echo "Digest: \`$digest\`"
           } >> "$GITHUB_STEP_SUMMARY"

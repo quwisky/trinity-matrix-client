@@ -97,7 +97,7 @@ describe('WhatsNewDialogComponent', () => {
     screen.getByRole('button', { name: 'Full release notes' }).click();
 
     expect(show).toHaveBeenCalledWith(
-      'Trinity couldn’t open the page in your browser. Try again.',
+      'Trinity Chat couldn’t open the page in your browser. Try again.',
       expect.objectContaining({ variant: 'danger' }),
     );
   });

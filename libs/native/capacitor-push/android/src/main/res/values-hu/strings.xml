@@ -4,7 +4,7 @@
          in "Alice: képet küldött". -->
     <string name="trinity_push_messages_channel">Üzenetek</string>
     <string name="trinity_push_new_message">Új üzenet</string>
-    <string name="trinity_push_expired_token">Az üzenet elolvasásához nyisd meg a Trinityt</string>
+    <string name="trinity_push_expired_token">Az üzenet elolvasásához nyisd meg a Trinity Chatet</string>
     <string name="trinity_push_encrypted_message">Titkosított üzenet</string>
     <string name="trinity_push_sent_image">képet küldött</string>
     <string name="trinity_push_sent_video">videót küldött</string>

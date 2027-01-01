@@ -218,9 +218,11 @@ test.describe('System status on desktop', () => {
     await page.evaluate(() =>
       document.documentElement.classList.remove('dark'),
     );
-    await dialog.getByRole('button', { name: 'Trinity', exact: true }).click();
+    await dialog
+      .getByRole('button', { name: 'Trinity Chat', exact: true })
+      .click();
     await expect(
-      dialog.getByRole('heading', { name: 'Trinity', exact: true }),
+      dialog.getByRole('heading', { name: 'Trinity Chat', exact: true }),
     ).toBeFocused();
     await page.evaluate(() => {
       const target = window as unknown as SystemStatusDebugWindow;
@@ -229,7 +231,7 @@ test.describe('System status on desktop', () => {
       target.ng.getComponent(root).status.health.reset();
     });
     await expect(
-      dialog.getByRole('button', { name: 'Trinity', exact: true }),
+      dialog.getByRole('button', { name: 'Trinity Chat', exact: true }),
     ).toHaveCount(0);
     await expect(
       dialog.getByRole('heading', { name: 'Overview', exact: true }),

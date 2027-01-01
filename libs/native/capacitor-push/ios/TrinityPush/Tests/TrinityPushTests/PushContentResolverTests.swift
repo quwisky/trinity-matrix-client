@@ -184,7 +184,7 @@ final class PushContentResolverTests: XCTestCase {
         let store = FakeStore(accounts: ["@alice:hs": expired], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", directUserId: nil)]])
         let api = FakeAPI(event: message(), memberName: "Carol", roomName: "Lobby")
         let resolver = PushContentResolver(store: store, api: api, now: { Date(timeIntervalSince1970: 1_000) })
-        let expected = RenderedNotification(title: "Team", subtitle: "", body: "Open Trinity to read this message")
+        let expected = RenderedNotification(title: "Team", subtitle: "", body: "Open Trinity Chat to read this message")
 
         let resolution = await resolver.resolve(payload())
 
@@ -205,7 +205,7 @@ final class PushContentResolverTests: XCTestCase {
 
         let resolution = await resolver.resolve(payload())
 
-        XCTAssertEqual(resolution, .rendered(RenderedNotification(title: "Trinity", subtitle: "", body: "Open Trinity to read this message"), sound: false))
+        XCTAssertEqual(resolution, .rendered(RenderedNotification(title: "Trinity Chat", subtitle: "", body: "Open Trinity Chat to read this message"), sound: false))
         XCTAssertTrue(api.accounts.isEmpty)
     }
 
@@ -241,7 +241,7 @@ final class PushContentResolverTests: XCTestCase {
 
         let resolution = await resolver.resolve(payload())
 
-        XCTAssertEqual(resolution, .rendered(RenderedNotification(title: "Trinity", subtitle: "", body: "New message"), sound: true))
+        XCTAssertEqual(resolution, .rendered(RenderedNotification(title: "Trinity Chat", subtitle: "", body: "New message"), sound: true))
         XCTAssertEqual(api.roomNameDeadlines.count, 1)
         XCTAssertLessThan(api.roomNameDeadlines[0].timeIntervalSinceNow, 0)
     }
@@ -253,7 +253,7 @@ final class PushContentResolverTests: XCTestCase {
         let unnamed = await PushContentResolver(store: store, api: FakeAPI(event: message())).resolve(payload())
 
         XCTAssertEqual(named, .rendered(RenderedNotification(title: "Lobby", subtitle: "@carol:hs", body: "New message"), sound: true))
-        XCTAssertEqual(unnamed, .rendered(RenderedNotification(title: "Trinity", subtitle: "@carol:hs", body: "New message"), sound: true))
+        XCTAssertEqual(unnamed, .rendered(RenderedNotification(title: "Trinity Chat", subtitle: "@carol:hs", body: "New message"), sound: true))
     }
 
     func testDirectMessageHasNoSubtitle() async {
@@ -560,7 +560,7 @@ final class PushContentResolverTests: XCTestCase {
         let first = await PushContentResolver(store: valid, api: afterA401, tokens: tokens).resolve(payload())
         let second = await PushContentResolver(store: expired, api: afterExpiry, tokens: tokens).resolve(payload())
 
-        let shown = RenderedNotification(title: "Trinity", subtitle: "", body: "New message")
+        let shown = RenderedNotification(title: "Trinity Chat", subtitle: "", body: "New message")
         XCTAssertEqual(first, .rendered(shown, sound: true))
         XCTAssertEqual(second, .rendered(shown, sound: true))
         XCTAssertEqual(afterA401.accounts.map(\.accessToken), ["old", "new"])
@@ -593,8 +593,8 @@ final class PushContentResolverTests: XCTestCase {
         let resolver = PushContentResolver(store: store, api: api, tokens: refresher)
         let resolution = await resolver.resolve(payload())
 
-        XCTAssertEqual(body(resolution), "Open Trinity to read this message")
-        XCTAssertEqual(resolver.fallback(for: payload())?.body, "Open Trinity to read this message")
+        XCTAssertEqual(body(resolution), "Open Trinity Chat to read this message")
+        XCTAssertEqual(resolver.fallback(for: payload())?.body, "Open Trinity Chat to read this message")
         XCTAssertEqual(api.eventCalls, 0)
         XCTAssertTrue(client.grants.isEmpty)
     }
@@ -648,7 +648,7 @@ final class PushContentResolverTests: XCTestCase {
 
         XCTAssertEqual(
             resolution,
-            .rendered(RenderedNotification(title: "Team", subtitle: "", body: "Open Trinity to read this message"), sound: true))
+            .rendered(RenderedNotification(title: "Team", subtitle: "", body: "Open Trinity Chat to read this message"), sound: true))
         XCTAssertTrue(api.accounts.isEmpty)
     }
 
@@ -688,7 +688,7 @@ final class PushContentResolverTests: XCTestCase {
         let shown = await PushContentResolver(store: expired, api: unusedAPI).resolve(payload())
         let afterA401 = await PushContentResolver(store: rejected, api: oneRead).resolve(payload())
 
-        XCTAssertEqual(body(shown), "Open Trinity to read this message")
+        XCTAssertEqual(body(shown), "Open Trinity Chat to read this message")
         XCTAssertEqual(unusedAPI.eventCalls, 0)
         XCTAssertEqual(body(afterA401), "New message")
         XCTAssertEqual(oneRead.eventCalls, 1)
@@ -775,7 +775,7 @@ final class PushRenderTests: XCTestCase {
         let expected = PushNotificationContent(
             title: "Team",
             subtitle: "",
-            body: "Open Trinity to read this message",
+            body: "Open Trinity Chat to read this message",
             threadIdentifier: "!r:hs",
             sound: false
         )
@@ -799,7 +799,7 @@ final class PushRenderTests: XCTestCase {
         let render = try XCTUnwrap(PushRender(userInfo: userInfo(), store: store, api: api, tokens: tokens))
         let resolved = await render.resolve()
 
-        XCTAssertEqual(render.fallback.body, "Open Trinity to read this message")
+        XCTAssertEqual(render.fallback.body, "Open Trinity Chat to read this message")
         XCTAssertEqual(resolved.body, "hello")
         XCTAssertEqual(tokens.calls, 1)
     }

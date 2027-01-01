@@ -98,7 +98,7 @@ describe('RegistrationPage', () => {
       'https://hs.example',
     );
     expect(root.querySelector('h1')?.textContent).toContain(
-      'Create a Trinity account',
+      'Create a Trinity Chat account',
     );
     expect(root.querySelector('#registration-username')).not.toBeNull();
     expect(root.querySelector('#registration-password')).toHaveAttribute(

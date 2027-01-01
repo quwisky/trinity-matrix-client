@@ -40,7 +40,7 @@ const keptEchoes = new WeakMap<MatrixEvent, string>();
 export function markKeptWaiting(echo: MatrixEvent, after: string): void {
   keptEchoes.set(echo, after);
   echo.error = new ConnectionError(
-    'The message was not sent before Trinity restarted.',
+    'The message was not sent before Trinity Chat restarted.',
   ) as unknown as MatrixEvent['error'];
 }
 

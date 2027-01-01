@@ -157,7 +157,7 @@ export function desktopBridgeFixture(
     appIdentity: {
       channel: 'stable',
       deepLinkScheme: 'dev.trinityproject.trinity',
-      displayName: 'Trinity',
+      displayName: 'Trinity Chat',
     },
     negotiate: async () => ({ kind: 'rejected', reason: 'host-rejected' }),
     capabilities: {

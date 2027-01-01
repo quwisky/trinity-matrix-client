@@ -25,7 +25,7 @@ it('carries no dark: text variants, which have no Helm class to override', () =>
 });
 
 it('reads a primary link button in the link colour, not the accent fill, at every shape and size', () => {
-  for (const shape of ['label', 'icon', 'row', 'inline'] as const) {
+  for (const shape of ['label', 'wrap', 'icon', 'row', 'inline'] as const) {
     for (const size of ['xs', 'sm', 'md', 'lg'] as const) {
       const classes = trnButtonRecipe({
         presentation: 'link',
@@ -74,6 +74,28 @@ it('lets a row shape wrap its label instead of keeping the fixed height and nowr
   expect(row).not.toContain('whitespace-nowrap');
   // The fixed height becomes a floor, so a one-line row keeps its size.
   expect(row).toContain('min-h-7');
+});
+
+it('lets a wrap shape grow with its label and stay inside its container', () => {
+  const wrap = trnButtonRecipe({
+    presentation: 'solid',
+    shape: 'wrap',
+    size: 'md',
+    variant: 'primary',
+  }).split(' ');
+
+  expect(wrap).toEqual(
+    expect.arrayContaining([
+      'h-auto',
+      'min-h-8',
+      'max-w-full',
+      'whitespace-normal',
+      'justify-center',
+      'px-2.5',
+    ]),
+  );
+  expect(wrap).not.toContain('h-8');
+  expect(wrap).not.toContain('whitespace-nowrap');
 });
 
 describe('inline shape', () => {
@@ -277,7 +299,7 @@ it('separates a solid primary focus ring from its fill with a gap that shows the
     'focus-visible:outline-offset-[length:var(--trinity-focus-ring-offset)]',
     'focus-visible:outline-[color:var(--trinity-focus-ring)]',
   ];
-  for (const shape of ['label', 'icon', 'row', 'inline'] as const) {
+  for (const shape of ['label', 'wrap', 'icon', 'row', 'inline'] as const) {
     for (const size of ['xs', 'sm', 'md', 'lg'] as const) {
       const solidPrimary = trnButtonRecipe({
         presentation: 'solid',

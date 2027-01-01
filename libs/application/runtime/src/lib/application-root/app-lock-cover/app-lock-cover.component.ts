@@ -229,7 +229,7 @@ export class AppLockCoverComponent {
 
 /**
  * Ids of what explains `view` to a screen reader as the dialog gets focus. A view with no way to
- * unlock says why in its own paragraph, which the name alone ("Trinity is locked") doesn't.
+ * unlock says why in its own paragraph, which the name alone ("Trinity Chat is locked") doesn't.
  */
 function coverDescription(view: CoverView): string {
   switch (view) {

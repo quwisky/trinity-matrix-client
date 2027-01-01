@@ -424,7 +424,7 @@ describe('ServerAdminPage', () => {
     });
 
     const LEAD =
-      "On one.example, admin access has its own sign-in. Your server's sign-in page opens and asks whether Trinity may manage the server. It only lets admins through.";
+      "On one.example, admin access has its own sign-in. Your server's sign-in page opens and asks whether Trinity Chat may manage the server. It only lets admins through.";
 
     it('announces it in the element that said Checking…', async () => {
       const area = await openArea({ answers: {} });

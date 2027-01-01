@@ -1,6 +1,6 @@
 /**
  * Pack the verified production renderer for a GitHub release:
- * Trinity-Web-<version>.zip → trinity-web/{www/, LICENSE, web-bundle-manifest.json}.
+ * Trinity-Chat-Web-<version>.zip → trinity-web/{www/, LICENSE, web-bundle-manifest.json}.
  * container.yml restores www/ and the manifest from this exact zip.
  */
 import { execFileSync } from 'node:child_process';
@@ -22,7 +22,7 @@ const VERSION =
 export function webZipName(version) {
   if (!VERSION.test(version))
     throw new Error(`Not a release version: ${version}`);
-  return `Trinity-Web-${version}.zip`;
+  return `Trinity-Chat-Web-${version}.zip`;
 }
 
 export function packWebRelease({ root, version, outDir }) {

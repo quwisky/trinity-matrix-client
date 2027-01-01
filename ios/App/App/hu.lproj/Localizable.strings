@@ -1,7 +1,7 @@
 /* Hungarian for en.lproj/Localizable.strings: the same keys. The "... küldött" bodies stand
    under the sender's name; the trinity_share_* keys are the share extension's alert. */
 "trinity_push_new_message" = "Új üzenet";
-"trinity_push_expired_token" = "Az üzenet elolvasásához nyisd meg a Trinityt";
+"trinity_push_expired_token" = "Az üzenet elolvasásához nyisd meg a Trinity Chatet";
 "trinity_push_encrypted_message" = "Titkosított üzenet";
 "trinity_push_sent_image" = "képet küldött";
 "trinity_push_sent_video" = "videót küldött";
@@ -11,7 +11,7 @@
 "trinity_push_sent_sticker" = "matricát küldött";
 "trinity_push_spoiler" = "Spoiler";
 "trinity_push_spoiler_reason" = "Spoiler: %@";
-"trinity_share_saved_title" = "Mentve a Trinity számára";
-"trinity_share_failed_title" = "A Trinity ezt nem tudta átvenni";
-"trinity_share_saved_message" = "A szoba kiválasztásához nyisd meg a Trinityt.";
+"trinity_share_saved_title" = "Mentve a Trinity Chat számára";
+"trinity_share_failed_title" = "A Trinity Chat ezt nem tudta átvenni";
+"trinity_share_saved_message" = "A szoba kiválasztásához nyisd meg a Trinity Chatet.";
 "trinity_share_ok" = "OK";

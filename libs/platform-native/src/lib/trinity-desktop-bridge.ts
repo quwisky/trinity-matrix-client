@@ -15,7 +15,7 @@ export interface TrinityDesktopAppIdentity {
   readonly channel: 'stable' | 'next';
   /** The OS URL scheme this app registered, e.g. `dev.trinityproject.trinity.next`. */
   readonly deepLinkScheme: string;
-  /** The display name of a Matrix device this app signs in, e.g. `Trinity Next`. */
+  /** The display name of a Matrix device this app signs in, e.g. `Trinity Chat Next`. */
   readonly displayName: string;
 }
 

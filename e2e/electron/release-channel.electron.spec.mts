@@ -20,15 +20,17 @@ const shellVersion = (
 const expected = /^\d+\.\d+\.\d+-next\.\d+$/.test(shellVersion)
   ? {
       channel: 'next',
-      productName: 'Trinity Next',
+      internalName: 'Trinity Next',
+      productName: 'Trinity Chat Next',
       deepLinkScheme: 'dev.trinityproject.trinity.next',
-      displayName: 'Trinity Next',
+      displayName: 'Trinity Chat Next',
     }
   : {
       channel: 'stable',
-      productName: 'Trinity',
+      internalName: 'Trinity',
+      productName: 'Trinity Chat',
       deepLinkScheme: 'dev.trinityproject.trinity',
-      displayName: 'Trinity',
+      displayName: 'Trinity Chat',
     };
 
 /** Only what the journey checks; the password is never kept. */
@@ -144,10 +146,10 @@ async function discoverFakeHomeserver(): Promise<void> {
     .waitFor({ timeout: 30_000 });
 }
 
-test('runs under its channel name and reports its identity to the renderer', async () => {
+test('runs under its internal name and reports its identity to the renderer', async () => {
   expect(
     await app.evaluate(({ app: electronApp }) => electronApp.getName()),
-  ).toBe(expected.productName);
+  ).toBe(expected.internalName);
   await expect
     .poll(() =>
       page.evaluate(

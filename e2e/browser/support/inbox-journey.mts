@@ -116,7 +116,7 @@ export async function openInbox(page: Page): Promise<void> {
   await expect(page.getByTestId('inbox-scroll')).toBeVisible();
   // Shown with no room open, also on a phone where its pane is hidden.
   await expect(page.getByTestId('chat-empty')).toContainText(
-    'Welcome to Trinity',
+    'Welcome to Trinity Chat',
     { timeout: 30_000 },
   );
   await expect(page.getByTestId('inbox-loading')).toHaveCount(0, {

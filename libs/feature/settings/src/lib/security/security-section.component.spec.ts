@@ -526,7 +526,7 @@ describe('SecuritySectionComponent', () => {
 
       const note = container.querySelector('[data-testid=security-local-data]');
       expect(note?.textContent).toContain(
-        'iOS can clear Trinity’s local data if your phone runs very low on space.',
+        'iOS can clear Trinity Chat’s local data if your phone runs very low on space.',
       );
       expect(note?.textContent).toContain(advice);
     },
@@ -539,7 +539,9 @@ describe('SecuritySectionComponent', () => {
     });
 
     const note = container.querySelector('[data-testid=security-local-data]');
-    expect(note?.textContent).toContain('iOS can clear Trinity’s local data');
+    expect(note?.textContent).toContain(
+      'iOS can clear Trinity Chat’s local data',
+    );
     expect(note?.textContent).not.toContain('recovery');
   });
 

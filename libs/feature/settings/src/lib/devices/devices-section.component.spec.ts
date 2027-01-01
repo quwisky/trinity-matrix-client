@@ -358,7 +358,8 @@ describe('DevicesSectionComponent', () => {
 
     expect(alertConfirm).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        message: 'Trinity couldn’t open the page in your browser. Try again.',
+        message:
+          'Trinity Chat couldn’t open the page in your browser. Try again.',
         confirmText: 'Open confirmation page',
       }),
     );

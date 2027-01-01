@@ -1,12 +1,12 @@
 import { missingAssets, shouldBeLatest } from './release-publish.mjs';
 
 const complete = [
-  'Trinity-0.2.0-arm64.dmg',
-  'Trinity-0.2.0-arm64-mac.zip',
-  'Trinity.Setup.0.2.0.exe',
-  'Trinity-0.2.0.AppImage',
-  'trinity-desktop_0.2.0_amd64.deb',
-  'Trinity-Web-0.2.0.zip',
+  'Trinity-Chat-0.2.0-arm64.dmg',
+  'Trinity-Chat-0.2.0-arm64-mac.zip',
+  'Trinity-Chat-Setup-0.2.0.exe',
+  'Trinity-Chat-0.2.0.AppImage',
+  'trinity-chat_0.2.0_amd64.deb',
+  'Trinity-Chat-Web-0.2.0.zip',
   'latest-mac.yml',
   'latest-linux.yml',
 ];
@@ -23,6 +23,20 @@ describe('release publishing', () => {
       ).toHaveLength(1);
     }
     expect(missingAssets([], 'v0.2.0')).toHaveLength(complete.length);
+  });
+
+  it('keeps a release with the old file names a draft', () => {
+    const old = [
+      'Trinity-0.2.0-arm64.dmg',
+      'Trinity-0.2.0-arm64-mac.zip',
+      'Trinity.Setup.0.2.0.exe',
+      'Trinity-0.2.0.AppImage',
+      'trinity-desktop_0.2.0_amd64.deb',
+      'Trinity-Web-0.2.0.zip',
+      'latest-mac.yml',
+      'latest-linux.yml',
+    ];
+    expect(missingAssets(old, 'v0.2.0')).toHaveLength(6);
   });
 
   it("requires the update metadata of the tag's own channel", () => {

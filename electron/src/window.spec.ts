@@ -14,7 +14,10 @@ vi.mock('electron', () => ({
 }));
 vi.mock('./icons', () => ({ windowIconOptions: vi.fn(() => ({})) }));
 vi.mock('./app-identity', () => ({
-  appIdentity: () => ({ deepLinkScheme: 'dev.trinityproject.trinity.next' }),
+  appIdentity: () => ({
+    productName: 'Trinity Chat Next',
+    deepLinkScheme: 'dev.trinityproject.trinity.next',
+  }),
   releaseChannelArgument: () => '--trinity-release-channel=next',
 }));
 vi.mock('./context-menu', () => ({ installContextMenu: vi.fn() }));
@@ -688,6 +691,18 @@ describe('createWindow helpers', () => {
     createWindow();
 
     expect(installContextMenu).toHaveBeenCalledExactlyOnceWith(win);
+  });
+});
+
+describe('createWindow title', () => {
+  it('names the window after the app until the page sets its title', () => {
+    vi.mocked(BrowserWindow).mockImplementation(function () {
+      return fakeWindow() as never;
+    });
+    createWindow();
+    expect(BrowserWindow).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Trinity Chat Next' }),
+    );
   });
 });
 

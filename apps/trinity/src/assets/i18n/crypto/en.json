@@ -6,7 +6,7 @@
       "heading": "Save your recovery key",
       "intro": "This key restores your encrypted messages on a new device. Store it somewhere safe, like a password manager.",
       "warning": "We’ll only show this key once. Without it, you can’t recover your message history.",
-      "confirm": "Continue to Trinity"
+      "confirm": "Continue to Trinity Chat"
     },
     "heading": "Secure your messages",
     "lead": "Set up end-to-end encryption so only you and the people you message can read what’s sent. We’ll generate a recovery key for you to save.",
@@ -75,11 +75,11 @@
       "header": "Confirm in your browser",
       "message": "The reset of {accountId} has to be confirmed in your browser. When you have finished, come back here.",
       "open": "Open confirmation page",
-      "openFailed": "Trinity couldn’t open the page in your browser. Try again.",
+      "openFailed": "Trinity Chat couldn’t open the page in your browser. Try again.",
       "done": "When you have confirmed in your browser, select Reset identity.",
       "pending": "Your confirmation hasn’t arrived yet. Finish it in your browser, then try again."
     },
-    "providerOnly": "Your identity provider has to reset your identity for this account. Trinity cannot do it here."
+    "providerOnly": "Your identity provider has to reset your identity for this account. Trinity Chat cannot do it here."
   },
   "leave": {
     "unsavedKey": {
@@ -206,7 +206,7 @@
       "deviceVerified": "Device verified",
       "checking": "Checking the result…",
       "notVerified": "Not verified yet",
-      "notVerifiedLead": "The check matched, but Trinity can’t confirm that both of your devices are verified. This can take a moment. If it doesn’t change, use your recovery key on the device that isn’t verified, or open Security settings there.",
+      "notVerifiedLead": "The check matched, but Trinity Chat can’t confirm that both of your devices are verified. This can take a moment. If it doesn’t change, use your recovery key on the device that isn’t verified, or open Security settings there.",
       "userVerified": "User verified",
       "emojiMatched": "Emoji matched",
       "verifiedUser": "You verified {userId}. You’ll be warned if their identity changes.",

@@ -35,6 +35,7 @@ import {
   registerDeepLinkProtocol,
 } from './deep-link';
 import { alignDevelopmentNameOrExit, appIdentity } from './app-identity';
+import { prepareDataFolder } from './data-folder';
 import { checkRemoteDebuggingOrExit } from './remote-debugging';
 
 /**
@@ -45,10 +46,8 @@ import { checkRemoteDebuggingOrExit } from './remote-debugging';
  */
 
 // A release build launched with a remote debugging switch shows an error box and exits.
-// Then an unpackaged run takes its channel's app name and user-data folder before anything
-// reads that folder or takes the single-instance lock, which lives in it. A
-// `--user-data-dir=<path>` switch (the E2E isolated profile) keeps its own. An unknown
-// version shape, packaged or not, shows an error box and exits instead.
+// Then an unpackaged run takes its channel's app name. An unknown version shape, packaged or
+// not, shows an error box and exits instead.
 const mayStart = checkRemoteDebuggingOrExit() && alignDevelopmentNameOrExit();
 
 // Custom schemes must be registered as privileged before the app is ready.
@@ -56,7 +55,8 @@ registerPrivilegedScheme();
 
 if (!mayStart) {
   // app.exit(1) is under way; register nothing that reads the unknown identity.
-} else if (!app.requestSingleInstanceLock()) {
+} else if (!prepareDataFolder() || !app.requestSingleInstanceLock()) {
+  // The data folder comes first: the lock lives in it.
   app.quit();
 } else {
   // Become the OS handler for this channel's URL scheme (the SSO callback). Only the

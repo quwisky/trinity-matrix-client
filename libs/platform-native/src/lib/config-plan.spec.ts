@@ -85,7 +85,7 @@ describe('planConfigApply', () => {
       );
 
       expect(plan.ok).toBe(true);
-      expect(plan.warnings[0]).toContain('newer version');
+      expect(plan.warnings[0]).toContain('newer version of Trinity Chat');
       expect(plan.warnings[0]).toContain(
         `version ${CONFIG_EXPORT_VERSION + 1}`,
       );
@@ -130,7 +130,7 @@ describe('planConfigApply', () => {
         {
           severity: 'warning',
           message:
-            'theme.fromTheFuture is not a setting this version of Trinity has, so it will not be applied.',
+            'theme.fromTheFuture is not a setting this version of Trinity Chat has, so it will not be applied.',
           messageKey: 'settings.advanced.issue.unknownSetting',
           messageParams: { path: 'theme.fromTheFuture' },
         },
@@ -175,8 +175,8 @@ describe('planConfigApply', () => {
 
       expect(plan.ok).toBe(true);
       expect(plan.warnings).toEqual([
-        'composer.showFormattingToolbar is not a setting this version of Trinity has, so it will not be applied.',
-        'composer.formatOnSelection is not a setting this version of Trinity has, so it will not be applied.',
+        'composer.showFormattingToolbar is not a setting this version of Trinity Chat has, so it will not be applied.',
+        'composer.formatOnSelection is not a setting this version of Trinity Chat has, so it will not be applied.',
       ]);
       expect(plan.ok && plan.changes).toEqual([
         { path: 'theme.palette', from: 'trinity', to: 'amethyst' },
@@ -202,8 +202,8 @@ describe('planConfigApply', () => {
 
       expect(plan.ok).toBe(true);
       expect(plan.warnings).toEqual([
-        'push.gateway.gatewayUrl is not a setting this version of Trinity has, so it will not be applied.',
-        'push.gateway.appId is not a setting this version of Trinity has, so it will not be applied.',
+        'push.gateway.gatewayUrl is not a setting this version of Trinity Chat has, so it will not be applied.',
+        'push.gateway.appId is not a setting this version of Trinity Chat has, so it will not be applied.',
       ]);
       expect(plan.ok && plan.changes).toEqual([
         { path: 'theme.palette', from: 'trinity', to: 'amethyst' },
@@ -221,8 +221,8 @@ describe('planConfigApply', () => {
 
       expect(plan.ok).toBe(true);
       expect(plan.warnings).toEqual([
-        'theme.shadows is not a setting this version of Trinity has, so it will not be applied.',
-        'weather.rain is not a setting this version of Trinity has, so it will not be applied.',
+        'theme.shadows is not a setting this version of Trinity Chat has, so it will not be applied.',
+        'weather.rain is not a setting this version of Trinity Chat has, so it will not be applied.',
       ]);
       expect(plan.ok && plan.changes.map((change) => change.path)).toEqual([
         'theme.palette',

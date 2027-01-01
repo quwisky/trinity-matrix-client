@@ -339,7 +339,7 @@ test.describe('Sliding sync lifecycle', () => {
     const card = slidingSyncCards(list);
     await expect(card).toBeVisible({ timeout: 30_000 });
 
-    await card.getByRole('button', { name: 'Restart Trinity' }).click();
+    await card.getByRole('button', { name: 'Restart Trinity Chat' }).click();
     await page.keyboard.press('Escape');
     await expect(list).toBeHidden();
     await openNeedsAttention(page);

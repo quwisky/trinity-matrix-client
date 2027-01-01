@@ -38,7 +38,7 @@ test.describe('Delete an SSO account', () => {
     if (session.kind !== 'synapse' && (await stopped.isVisible())) {
       // A server that offers no stage Trinity can complete says so, and keeps the account.
       await expect(stopped).toContainText(
-        'needs a confirmation step Trinity can’t complete',
+        'needs a confirmation step Trinity Chat can’t complete',
       );
       test.info().annotations.push({
         type: 'server',

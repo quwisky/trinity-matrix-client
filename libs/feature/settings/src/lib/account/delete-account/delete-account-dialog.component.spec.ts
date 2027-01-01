@@ -332,7 +332,7 @@ describe('DeleteAccountDialogComponent', () => {
     expect(heading.getAttribute('tabindex')).toBe('-1');
     expect(document.activeElement).toBe(heading);
     expect(screen.getByTestId('delete-account-stopped').textContent).toContain(
-      'Trinity couldn’t reach example.org. Nothing was deleted.',
+      'Trinity Chat couldn’t reach example.org. Nothing was deleted.',
     );
   });
 

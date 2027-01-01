@@ -11,7 +11,13 @@ export type ReleaseChannel = 'stable' | 'next';
 export interface ChannelIdentity {
   /** macOS bundle ID, Windows AppUserModelID and the seed of the NSIS uninstall GUID. */
   readonly appId: string;
-  /** App name: the .app, Start menu entry, launcher entry and the user-data folder. */
+  /**
+   * `app.name`, from the packaged package.json. Electron files the key that protects saved
+   * sign-ins under it (macOS keychain, Linux keyrings) and derives the Linux window class and
+   * desktop entry name from it, so it must not follow a rename: people would be signed out.
+   */
+  readonly internalName: string;
+  /** The name people see: the .app, Start menu and launcher entries, menus and notices. */
   readonly productName: string;
   /** OS URL scheme of the SSO/OIDC callback and app links. */
   readonly deepLinkScheme: string;
@@ -40,14 +46,16 @@ export const CHANNEL_IDENTITY: Readonly<
 > = {
   stable: {
     appId: 'dev.trinityproject.trinity',
-    productName: 'Trinity',
+    internalName: 'Trinity',
+    productName: 'Trinity Chat',
     deepLinkScheme: 'dev.trinityproject.trinity',
-    displayName: 'Trinity',
+    displayName: 'Trinity Chat',
   },
   next: {
     appId: 'dev.trinityproject.trinity.next',
-    productName: 'Trinity Next',
+    internalName: 'Trinity Next',
+    productName: 'Trinity Chat Next',
     deepLinkScheme: 'dev.trinityproject.trinity.next',
-    displayName: 'Trinity Next',
+    displayName: 'Trinity Chat Next',
   },
 };

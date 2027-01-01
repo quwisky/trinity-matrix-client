@@ -43,7 +43,7 @@ export class ShellShortcutsService {
 
   /**
    * Global keyboard shortcuts, in one listener: it bails unless a modifier is held (so plain
-   * typing is untouched) and, for every shortcut but Lock Trinity, no overlay owns the
+   * typing is untouched) and, for every shortcut but Lock Trinity Chat, no overlay owns the
    * screen. The bindings live in {@link KeyboardShortcutsService}; this maps an id to its action.
    *
    * A slot panel (threads, pinned, in-room search) counts as an overlay: a chord fired while
@@ -59,7 +59,7 @@ export class ShellShortcutsService {
       return;
     }
     const hit = this.shortcuts.resolve(e);
-    // Lock Trinity works over any dialog, Settings included. While App lock is off the
+    // Lock Trinity Chat works over any dialog, Settings included. While App lock is off the
     // chord is not ours, so it falls through to the browser untouched.
     if (hit?.id === 'lock.now') {
       if (this.appLock.enabled()) {

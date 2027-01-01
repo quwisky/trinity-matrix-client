@@ -154,7 +154,7 @@ export async function setUpEncryption(
   await page
     .getByRole('checkbox', { name: /I’ve saved my recovery key/ })
     .click();
-  await page.getByRole('button', { name: 'Continue to Trinity' }).click();
+  await page.getByRole('button', { name: 'Continue to Trinity Chat' }).click();
   await waitForRooms(page);
   return shown;
 }

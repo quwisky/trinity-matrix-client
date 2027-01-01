@@ -168,7 +168,11 @@ describe('NotificationPolicy', () => {
       for (const decision of [message, reaction]) {
         expect(decision).toMatchObject({
           kind: 'present',
-          intent: { title: 'Trinity', body: 'New message', privacy: 'generic' },
+          intent: {
+            title: 'Trinity Chat',
+            body: 'New message',
+            privacy: 'generic',
+          },
         });
         const text = JSON.stringify(decision);
         expect(text.includes('Bob')).toBe(false);
@@ -183,10 +187,10 @@ describe('NotificationPolicy', () => {
         policy.decide({
           ...base(),
           textMode: 'always-hide',
-          appName: 'Trinity Next',
+          appName: 'Trinity Chat Next',
         }),
       ).toMatchObject({
-        intent: { title: 'Trinity Next', body: 'New message' },
+        intent: { title: 'Trinity Chat Next', body: 'New message' },
       });
     });
 
@@ -201,7 +205,7 @@ describe('NotificationPolicy', () => {
         kind: 'present',
         intent: {
           id: '@alice:example.org $event',
-          title: 'Trinity',
+          title: 'Trinity Chat',
           body: 'New message',
           tag: '@alice:example.org !room:example.org',
           silent: true,

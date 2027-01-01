@@ -32,7 +32,7 @@ const FAILURE_TEXT: Record<
     'rooms.shell.accountGone',
   ],
   'sync-stopped': [
-    "Trinity isn't syncing right now, so the room can't be opened yet. Check your connection and try again.",
+    "Trinity Chat isn't syncing right now, so the room can't be opened yet. Check your connection and try again.",
     'rooms.shell.roomSyncStopped',
   ],
   'timed-out': [

@@ -180,7 +180,7 @@ class TokenPushRaceTest {
         assertTrue("the app's grant never arrived", provider.waitForGrant())
 
         lapseTheLease()
-        assertEquals("Open Trinity to read this message", resolver.render())
+        assertEquals("Open Trinity Chat to read this message", resolver.render())
         assertEquals("only the app may record a refusal", TokenState.ACTIVE, stored().state)
         provider.releaseAnswers()
 

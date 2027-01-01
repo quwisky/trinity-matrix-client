@@ -221,7 +221,7 @@ async function setup(
         provideI18nTesting(['common'], options.language),
         provideTrnIcons(),
         MockProvider(AppLockService, {
-          appName: options.appName ?? 'Trinity',
+          appName: options.appName ?? 'Trinity Chat',
           locked: locked.asReadonly(),
           support: support.asReadonly(),
           systemAvailable,
@@ -315,7 +315,7 @@ async function type(element: Element, value: string): Promise<void> {
   await tick();
 }
 
-const pinField = (appName = 'Trinity') =>
+const pinField = (appName = 'Trinity Chat') =>
   screen.getByLabelText(`${appName} PIN`) as HTMLInputElement;
 
 describe('AppLockCoverComponent', () => {
@@ -324,16 +324,16 @@ describe('AppLockCoverComponent', () => {
       const { dialog } = await setup();
       expect(dialog.hasAttribute('open')).toBe(true);
       expect(
-        screen.getByRole('heading', { name: 'Trinity is locked' }),
+        screen.getByRole('heading', { name: 'Trinity Chat is locked' }),
       ).toBeTruthy();
     });
 
-    it('names the running app: Trinity Next is locked', async () => {
-      await setup({ appName: 'Trinity Next', support: PIN_ONLY });
+    it('names the running app: Trinity Chat Next is locked', async () => {
+      await setup({ appName: 'Trinity Chat Next', support: PIN_ONLY });
       expect(
-        screen.getByRole('dialog', { name: 'Trinity Next is locked' }),
+        screen.getByRole('dialog', { name: 'Trinity Chat Next is locked' }),
       ).toBeTruthy();
-      expect(pinField('Trinity Next')).toBeTruthy();
+      expect(pinField('Trinity Chat Next')).toBeTruthy();
     });
 
     it('reveals the PIN from a toggle inside the PIN field', async () => {
@@ -377,7 +377,7 @@ describe('AppLockCoverComponent', () => {
     it('is a dialog named by its heading', async () => {
       await setup();
       expect(
-        screen.getByRole('dialog', { name: 'Trinity is locked' }),
+        screen.getByRole('dialog', { name: 'Trinity Chat is locked' }),
       ).toBeTruthy();
     });
 
@@ -389,7 +389,7 @@ describe('AppLockCoverComponent', () => {
       expect(images[0].getAttribute('alt')).toBe('');
       const text = (dialog.textContent ?? '').replace(/\s+/g, ' ').trim();
       expect(text).toBe(
-        'Trinity is locked Unlock to pick up where you left off. Unlock with Face ID Use PIN instead',
+        'Trinity Chat is locked Unlock to pick up where you left off. Unlock with Face ID Use PIN instead',
       );
       expect(
         screen.getAllByRole('button').map((b) => b.textContent?.trim()),
@@ -455,9 +455,9 @@ describe('AppLockCoverComponent', () => {
           ?.getAttribute('aria-hidden'),
       ).toBeNull();
       expect(hiddenFromAssistiveTechnology(dialog)).toBe(false);
-      expect(screen.getByRole('dialog', { name: 'Trinity is locked' })).toBe(
-        dialog,
-      );
+      expect(
+        screen.getByRole('dialog', { name: 'Trinity Chat is locked' }),
+      ).toBe(dialog);
       expect(screen.queryByRole('button', { name: 'Open room' })).toBeNull();
     });
 
@@ -472,9 +472,9 @@ describe('AppLockCoverComponent', () => {
           ?.getAttribute('aria-hidden'),
       ).toBeNull();
       expect(hiddenFromAssistiveTechnology(dialog)).toBe(false);
-      expect(screen.getByRole('dialog', { name: 'Trinity is locked' })).toBe(
-        dialog,
-      );
+      expect(
+        screen.getByRole('dialog', { name: 'Trinity Chat is locked' }),
+      ).toBe(dialog);
       expect(screen.queryByRole('button', { name: 'Open room' })).toBeNull();
     });
 
@@ -786,7 +786,7 @@ describe('AppLockCoverComponent', () => {
       await settle();
       expect(pinField()).toBeTruthy();
       expect(screen.getByTestId('app-lock-message').textContent?.trim()).toBe(
-        'Face ID isn’t available. Enter your Trinity PIN.',
+        'Face ID isn’t available. Enter your Trinity Chat PIN.',
       );
     });
 
@@ -815,7 +815,7 @@ describe('AppLockCoverComponent', () => {
       });
       await vi.waitFor(() => expect(pinField()).toBeTruthy());
       expect(screen.getByTestId('app-lock-message').textContent?.trim()).toBe(
-        'Windows Hello isn’t available. Enter your Trinity PIN.',
+        'Windows Hello isn’t available. Enter your Trinity Chat PIN.',
       );
     });
 
@@ -827,7 +827,7 @@ describe('AppLockCoverComponent', () => {
       });
       await vi.waitFor(() => expect(pinField()).toBeTruthy());
       expect(screen.getByTestId('app-lock-message').textContent?.trim()).toBe(
-        'Your device’s unlock isn’t available. Enter your Trinity PIN.',
+        'Your device’s unlock isn’t available. Enter your Trinity Chat PIN.',
       );
     });
 
@@ -1021,7 +1021,7 @@ describe('AppLockCoverComponent', () => {
       await click(screen.getByTestId('app-lock-pin-submit'));
       expect(refreshSupport).toHaveBeenCalled();
       expect(screen.getByTestId('app-lock-message').textContent?.trim()).toBe(
-        'Trinity can’t read your PIN right now. Try again.',
+        'Trinity Chat can’t read your PIN right now. Try again.',
       );
     });
   });
@@ -1162,7 +1162,9 @@ describe('AppLockCoverComponent', () => {
       const { resetInstallation, restart } = await setup({ support: PIN_ONLY });
       await click(screen.getByTestId('app-lock-forgot'));
       expect(
-        screen.getByText(/the only way back into Trinity is to erase all data/),
+        screen.getByText(
+          /the only way back into Trinity Chat is to erase all data/,
+        ),
       ).toBeTruthy();
       await click(screen.getByTestId('app-lock-erase'));
       expect(resetInstallation).toHaveBeenCalledOnce();
@@ -1232,7 +1234,7 @@ describe('AppLockCoverComponent', () => {
       await vi.waitFor(() => expect(document.activeElement).toBe(buttons[0]));
       expect(dialog.getAttribute('aria-labelledby')).toBe('app-lock-heading');
       expect(
-        screen.getByRole('dialog', { name: 'Trinity is locked' }),
+        screen.getByRole('dialog', { name: 'Trinity Chat is locked' }),
       ).toBeTruthy();
     });
 
@@ -1273,9 +1275,9 @@ describe('AppLockCoverComponent', () => {
       });
       await click(screen.getByRole('button', { name: 'Use PIN instead' }));
       expect(
-        screen.getByText(/^Trinity can’t read your PIN right now\./),
+        screen.getByText(/^Trinity Chat can’t read your PIN right now\./),
       ).toBeTruthy();
-      expect(screen.queryByLabelText('Trinity PIN')).toBeNull();
+      expect(screen.queryByLabelText('Trinity Chat PIN')).toBeNull();
       await click(screen.getByRole('button', { name: 'Retry' }));
       expect(retry).toHaveBeenCalledOnce();
       await click(screen.getByRole('button', { name: 'Other options…' }));
@@ -1309,15 +1311,17 @@ describe('AppLockCoverComponent', () => {
       expect(visible.split('can’t read your PIN').length - 1).toBe(1);
       // Said once to a screen reader too, as the view changes under it.
       expect(screen.getByRole('status').textContent?.trim()).toBe(
-        'Trinity can’t read your PIN right now. Try again.',
+        'Trinity Chat can’t read your PIN right now. Try again.',
       );
     });
 
     it('describes the lock screen with why it can’t unlock', async () => {
       await setup({ support: UNREADABLE_ONLY });
       expect(
-        screen.getByRole('dialog', { name: 'Trinity is locked' }),
-      ).toHaveAccessibleDescription(/Trinity can’t read your PIN right now\./);
+        screen.getByRole('dialog', { name: 'Trinity Chat is locked' }),
+      ).toHaveAccessibleDescription(
+        /Trinity Chat can’t read your PIN right now\./,
+      );
     });
 
     it('offers a restart on desktop, which reads the keyring only once per run', async () => {
@@ -1328,17 +1332,19 @@ describe('AppLockCoverComponent', () => {
         });
       try {
         await setup({ support: UNREADABLE_ONLY });
-        await click(screen.getByRole('button', { name: 'Restart Trinity' }));
+        await click(
+          screen.getByRole('button', { name: 'Restart Trinity Chat' }),
+        );
         expect(relaunch).toHaveBeenCalledOnce();
       } finally {
         delete (globalThis as { trinityDesktop?: unknown }).trinityDesktop;
       }
     });
 
-    it('names Trinity Next when it is the app running', async () => {
-      await setup({ support: UNREADABLE_ONLY, appName: 'Trinity Next' });
+    it('names Trinity Chat Next when it is the app running', async () => {
+      await setup({ support: UNREADABLE_ONLY, appName: 'Trinity Chat Next' });
       expect(
-        screen.getByText(/^Trinity Next can’t read your PIN right now\./),
+        screen.getByText(/^Trinity Chat Next can’t read your PIN right now\./),
       ).toBeTruthy();
     });
   });
@@ -1366,7 +1372,7 @@ describe('AppLockCoverComponent', () => {
       expect(dialog.querySelector('input')).toBeNull();
       expect(
         screen.getByText(
-          'Trinity has no PIN on this device, so it can’t unlock. The only way back in is to erase all data on this device.',
+          'Trinity Chat has no PIN on this device, so it can’t unlock. The only way back in is to erase all data on this device.',
         ),
       ).toBeTruthy();
       expect(
@@ -1428,18 +1434,18 @@ describe('AppLockCoverComponent', () => {
     it('describes the lock screen with why it can’t unlock when no PIN is stored', async () => {
       await setup({ support: NO_PIN_ONLY });
       expect(
-        screen.getByRole('dialog', { name: 'Trinity is locked' }),
+        screen.getByRole('dialog', { name: 'Trinity Chat is locked' }),
       ).toHaveAccessibleDescription(
-        /^Trinity has no PIN on this device, so it can’t unlock\. The only way back in is to erase all data on this device\./,
+        /^Trinity Chat has no PIN on this device, so it can’t unlock\. The only way back in is to erase all data on this device\./,
       );
     });
 
     it('describes the lock screen where this device can’t keep a PIN', async () => {
       await setup({ support: NO_PIN_STORE_ONLY });
       expect(
-        screen.getByRole('dialog', { name: 'Trinity is locked' }),
+        screen.getByRole('dialog', { name: 'Trinity Chat is locked' }),
       ).toHaveAccessibleDescription(
-        /Trinity can’t check a PIN on this device, so it can’t unlock\./,
+        /Trinity Chat can’t check a PIN on this device, so it can’t unlock\./,
       );
     });
 
@@ -1453,7 +1459,7 @@ describe('AppLockCoverComponent', () => {
         screen.getByRole('button', { name: 'Use Face ID' }),
       );
       expect(useSystem).toHaveAccessibleDescription(
-        /Trinity has no PIN on this device\./,
+        /Trinity Chat has no PIN on this device\./,
       );
     });
 
@@ -1463,7 +1469,7 @@ describe('AppLockCoverComponent', () => {
         screen.getByRole('button', { name: 'Erase all data on this device' }),
       );
       expect(
-        screen.getByRole('dialog', { name: 'Trinity is locked' }),
+        screen.getByRole('dialog', { name: 'Trinity Chat is locked' }),
       ).toHaveAccessibleDescription(
         /Every account on this device is signed out\./,
       );
@@ -1472,12 +1478,12 @@ describe('AppLockCoverComponent', () => {
     it('offers only the reset where this device can’t keep a PIN', async () => {
       const { dialog } = await setup({
         support: NO_PIN_STORE_ONLY,
-        appName: 'Trinity Next',
+        appName: 'Trinity Chat Next',
       });
       expect(dialog.querySelector('input')).toBeNull();
       expect(
         screen.getByText(
-          'Trinity Next can’t check a PIN on this device, so it can’t unlock. The only way back in is to erase all data on this device.',
+          'Trinity Chat Next can’t check a PIN on this device, so it can’t unlock. The only way back in is to erase all data on this device.',
         ),
       ).toBeTruthy();
       expect(
@@ -1545,7 +1551,7 @@ describe('the cover on a desktop whose first host negotiation failed', () => {
     await tick();
 
     expect(screen.getByText('Can’t read your PIN')).toBeTruthy();
-    expect(screen.queryByLabelText('Trinity PIN')).toBeNull();
+    expect(screen.queryByLabelText('Trinity Chat PIN')).toBeNull();
     const asked = negotiate.mock.calls.length;
 
     mainReady = true;

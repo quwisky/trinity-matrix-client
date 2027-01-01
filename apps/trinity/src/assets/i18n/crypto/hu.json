@@ -6,7 +6,7 @@
       "heading": "Mentsd el a helyreállítási kulcsod",
       "intro": "Ez a kulcs állítja vissza a titkosított üzeneteidet egy új eszközön. Tárold biztonságos helyen, például egy jelszókezelőben.",
       "warning": "Ezt a kulcsot csak egyszer mutatjuk meg. Nélküle nem tudod visszaállítani az üzenetelőzményeidet.",
-      "confirm": "Tovább a Trinitybe"
+      "confirm": "Tovább a Trinity Chatbe"
     },
     "heading": "Tedd biztonságossá az üzeneteidet",
     "lead": "Állítsd be a végpontok közötti titkosítást, hogy csak te és a beszélgetőpartnereid olvashassátok az elküldött üzeneteket. Létrehozunk neked egy helyreállítási kulcsot, amelyet el kell mentened.",
@@ -75,11 +75,11 @@
       "header": "Erősítsd meg a böngésződben",
       "message": "A(z) {accountId} fiók személyazonosságának alaphelyzetbe állítását a böngésződben kell megerősítened. Ha végeztél, gyere vissza ide.",
       "open": "Megerősítő oldal megnyitása",
-      "openFailed": "A Trinity nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
+      "openFailed": "A Trinity Chat nem tudta megnyitni az oldalt a böngésződben. Próbáld újra.",
       "done": "Ha megerősítetted a böngésződben, válaszd a Személyazonosság alaphelyzetbe állítása lehetőséget.",
       "pending": "A megerősítésed még nem érkezett meg. Fejezd be a böngésződben, majd próbáld újra."
     },
-    "providerOnly": "Ennél a fióknál az azonosítószolgáltatódnak kell alaphelyzetbe állítania a személyazonosságod. A Trinity ezt itt nem tudja megtenni."
+    "providerOnly": "Ennél a fióknál az azonosítószolgáltatódnak kell alaphelyzetbe állítania a személyazonosságod. A Trinity Chat ezt itt nem tudja megtenni."
   },
   "leave": {
     "unsavedKey": {
@@ -206,7 +206,7 @@
       "deviceVerified": "Eszköz ellenőrizve",
       "checking": "Az eredmény ellenőrzése…",
       "notVerified": "Még nincs ellenőrizve",
-      "notVerifiedLead": "Az összehasonlítás sikerült, de a Trinity nem tudja megerősíteni, hogy mindkét eszközöd ellenőrizve van. Ez eltarthat egy pillanatig. Ha nem változik, használd a helyreállítási kulcsod a nem ellenőrzött eszközön, vagy nyisd meg ott a biztonsági beállításokat.",
+      "notVerifiedLead": "Az összehasonlítás sikerült, de a Trinity Chat nem tudja megerősíteni, hogy mindkét eszközöd ellenőrizve van. Ez eltarthat egy pillanatig. Ha nem változik, használd a helyreállítási kulcsod a nem ellenőrzött eszközön, vagy nyisd meg ott a biztonsági beállításokat.",
       "userVerified": "Felhasználó ellenőrizve",
       "emojiMatched": "Az emodzsik egyeztek",
       "verifiedUser": "Ellenőrizted ezt a felhasználót: {userId}. Figyelmeztetést kapsz, ha megváltozik a személyazonossága.",

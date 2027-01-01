@@ -1,6 +1,6 @@
 {
-  "name": "Trinity",
-  "short_name": "Trinity",
+  "name": "Trinity Chat",
+  "short_name": "Trinity Chat",
   "description": "A Matrix client with first-class end-to-end encryption.",
   "id": "/",
   "start_url": "/",

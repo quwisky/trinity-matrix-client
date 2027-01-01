@@ -158,7 +158,7 @@ describe('WebPushService', () => {
           app_id: APP_ID,
           pushkey: 'key-1',
           kind: 'http',
-          app_display_name: 'Trinity',
+          app_display_name: 'Trinity Chat',
           device_display_name: 'DEV1',
           lang: 'en',
           append: true,

@@ -49,7 +49,7 @@ public struct PushContentResolver {
         arrived = now()
     }
 
-    /// What to show if time runs out: the stored room name (else "Trinity") with "New
+    /// What to show if time runs out: the stored room name (else "Trinity Chat") with "New
     /// message", or with the expired-token text when the stored token has expired. Nil for an
     /// account the store does not know.
     public func fallback(for payload: PushPayload) -> RenderedNotification? {

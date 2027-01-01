@@ -21,12 +21,12 @@ const CLIENT_URI = 'https://trinity.trinityproject.dev';
  * that {@link OidcClientRegistration.forget} recovers from). Bump on any change to
  * the registered metadata to force a clean re-registration.
  */
-const CLIENT_ID_KEY_PREFIX = 'oidc.clientId.v5:';
+const CLIENT_ID_KEY_PREFIX = 'oidc.clientId.v6:';
 /**
  * Preferences key prefix for the QR sign-in client id, cached per homeserver and issuer
  * apart from the PKCE client. Versioned like {@link CLIENT_ID_KEY_PREFIX}.
  */
-const DEVICE_GRANT_CLIENT_ID_KEY_PREFIX = 'oidc.deviceGrantClientId.v2:';
+const DEVICE_GRANT_CLIENT_ID_KEY_PREFIX = 'oidc.deviceGrantClientId.v3:';
 /** Real client ids are tens of characters; some providers encode the registration in them. */
 const MAX_CLIENT_ID_ENTRY_LENGTH = 4_096;
 

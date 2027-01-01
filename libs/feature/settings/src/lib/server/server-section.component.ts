@@ -69,7 +69,7 @@ export class ServerSectionComponent {
     BELOW_MD_QUERY,
     this.destroyRef,
   );
-  protected readonly buildLabel = `Trinity v${this.build.version} · ${this.build.commit}`;
+  protected readonly buildLabel = `Trinity Chat v${this.build.version} · ${this.build.commit}`;
   protected readonly refreshing = signal(false);
   /**
    * Unreachable by construction, like the per-block one: `refreshAll()` resolves rather than

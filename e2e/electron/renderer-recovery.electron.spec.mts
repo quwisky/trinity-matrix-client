@@ -152,6 +152,6 @@ test('asks after a crash soon after the last reload, and reloads on Reload', asy
   });
   await expectRecovered();
   expect(await asked()).toEqual([
-    expect.stringMatching(/^Trinity( Next)? stopped working$/),
+    expect.stringMatching(/^Trinity Chat( Next)? stopped working$/),
   ]);
 });

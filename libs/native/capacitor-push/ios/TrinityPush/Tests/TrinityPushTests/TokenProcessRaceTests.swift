@@ -102,7 +102,7 @@ final class TokenProcessRaceTests: XCTestCase {
         app.suspend()
 
         let push = try startPush()
-        XCTAssertEqual(try render(with: push), "Open Trinity to read this message")
+        XCTAssertEqual(try render(with: push), "Open Trinity Chat to read this message")
         XCTAssertEqual(try stored().state, .active, "only the app may record a refusal")
 
         app.resume()

@@ -157,7 +157,7 @@ describe('RoomsPage space filtering', () => {
     await settleWorkspace();
     TestBed.tick();
 
-    expect(TestBed.inject(Title).getTitle()).toBe('Trinity');
+    expect(TestBed.inject(Title).getTitle()).toBe('Trinity Chat');
     expect(titleBar.quickSwitcher()).toBeTypeOf('function');
   });
 

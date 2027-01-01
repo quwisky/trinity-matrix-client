@@ -78,12 +78,12 @@ const APP_IDENTITIES = {
   stable: {
     channel: 'stable',
     deepLinkScheme: 'dev.trinityproject.trinity',
-    displayName: 'Trinity',
+    displayName: 'Trinity Chat',
   },
   next: {
     channel: 'next',
     deepLinkScheme: 'dev.trinityproject.trinity.next',
-    displayName: 'Trinity Next',
+    displayName: 'Trinity Chat Next',
   },
 } as const;
 const releaseChannelArgument = process.argv

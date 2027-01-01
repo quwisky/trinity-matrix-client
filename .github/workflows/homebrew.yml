@@ -1,10 +1,11 @@
 name: Homebrew
 
-# Publishes the macOS app to the quwisky/homebrew-trinity tap when a release is
-# published. Publishing is a maintainer action, so drafts never reach Homebrew.
-# Prereleases update trinity@next and stable releases update trinity. Only a signed,
-# notarized and stapled app passes the gate; anything else fails here and leaves the
-# tap untouched. workflow_dispatch regenerates the cask for an already-published release.
+# Publishes the macOS app to the quwisky/homebrew-trinity tap when a release is published.
+# Publishing is a maintainer action, so drafts never reach Homebrew. Prereleases update
+# trinity-chat@next and its old name trinity@next, stable releases update trinity-chat and its old
+# name trinity. Only a signed, notarized and stapled app passes the gate; anything else fails here
+# and leaves the tap untouched. workflow_dispatch regenerates the cask for an already-published
+# release.
 on:
   release:
     types: [published]
@@ -48,15 +49,16 @@ jobs:
           fi
           version="${TAG#v}"
           case "$TAG" in
-            *-next.*) cask='trinity@next' app='Trinity Next.app' ;;
-            *) cask='trinity' app='Trinity.app' ;;
+            *-next.*) cask='trinity-chat@next' old_cask='trinity@next' app='Trinity Chat Next.app' ;;
+            *) cask='trinity-chat' old_cask='trinity' app='Trinity Chat.app' ;;
           esac
           {
             echo "tag=$TAG"
             echo "version=$version"
             echo "cask=$cask"
+            echo "old_cask=$old_cask"
             echo "app=$app"
-            echo "asset=Trinity-$version-arm64-mac.zip"
+            echo "asset=Trinity-Chat-$version-arm64-mac.zip"
           } >> "$GITHUB_OUTPUT"
 
       - name: Release is published
@@ -70,8 +72,8 @@ jobs:
             exit 1
           fi
 
-      # An older line's patch release (say v0.1.3 after v0.2.0) must not roll trinity back.
-      # trinity@next follows every prerelease.
+      # An older line's patch release (say v0.1.3 after v0.2.0) must not roll trinity-chat
+      # back. trinity-chat@next follows every prerelease.
       - id: latest
         name: Stable cask follows the latest release
         env:
@@ -80,11 +82,11 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
           CASK: ${{ steps.release.outputs.cask }}
         run: |
-          [ "$CASK" = trinity ] || exit 0
+          [ "$CASK" = trinity-chat ] || exit 0
           # A plain assignment, so a failed lookup fails the job instead of skipping.
           latest=$(gh api "repos/$GH_REPO/releases/latest" -q .tag_name)
           if [ "$latest" != "$TAG" ]; then
-            echo "::notice::$TAG is not the latest release ($latest); leaving the trinity cask alone (trinity@next is unaffected)."
+            echo "::notice::$TAG is not the latest release ($latest); leaving the trinity-chat cask alone (trinity-chat@next is unaffected)."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -138,6 +140,7 @@ jobs:
         if: ${{ steps.latest.outputs.skip != 'true' }}
         env:
           CASK: ${{ steps.release.outputs.cask }}
+          OLD_CASK: ${{ steps.release.outputs.old_cask }}
           VERSION: ${{ steps.release.outputs.version }}
           ASSET: ${{ steps.release.outputs.asset }}
         run: |
@@ -150,27 +153,34 @@ jobs:
           fi
           sha=$(shasum -a 256 "$RUNNER_TEMP/release/$ASSET" | cut -d ' ' -f 1)
           mkdir -p tap/Casks tap/audit_exceptions
-          node scripts/homebrew-cask.mjs --cask "$CASK" --version "$VERSION" --sha256 "$sha" > "tap/Casks/$CASK.rb"
-          # trinity@next deliberately points at GitHub prereleases, which brew audit
+          for cask in "$CASK" "$OLD_CASK"; do
+            node scripts/homebrew-cask.mjs --cask "$cask" --version "$VERSION" --sha256 "$sha" > "tap/Casks/$cask.rb"
+          done
+          # The @next casks deliberately point at GitHub prereleases, which brew audit
           # rejects unless the tap allowlists the cask. The allowlist may only name casks
-          # the tap contains, so it exists only once the prerelease cask does.
-          if [ -f tap/Casks/trinity@next.rb ]; then
-            echo '{ "trinity@next": "all" }' > tap/audit_exceptions/github_prerelease_allowlist.json
+          # the tap contains, so it exists only once the prerelease casks do.
+          if [ -f tap/Casks/trinity-chat@next.rb ]; then
+            echo '{ "trinity@next": "all", "trinity-chat@next": "all" }' > tap/audit_exceptions/github_prerelease_allowlist.json
           else
             rm -f tap/audit_exceptions/github_prerelease_allowlist.json
           fi
-          if [ -z "$(git -C tap status --porcelain -- "Casks/$CASK.rb" audit_exceptions)" ]; then
+          if [ -z "$(git -C tap status --porcelain -- Casks audit_exceptions)" ]; then
             echo "Casks/$CASK.rb already describes $VERSION; nothing to push."
             exit 0
           fi
           git -C tap config user.name 'github-actions[bot]'
           git -C tap config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git -C tap add "Casks/$CASK.rb" audit_exceptions
+          git -C tap add Casks audit_exceptions
           git -C tap commit -m "$CASK $VERSION"
-          # Audit the committed cask through a local tap before anything leaves the runner.
+          # Audit the committed casks through a local tap before anything leaves the runner.
           brew tap quwisky/trinity "$GITHUB_WORKSPACE/tap"
           # Homebrew refuses to load a cask from a tap nobody has trusted.
           brew trust quwisky/trinity
-          brew style "quwisky/trinity/$CASK"
-          brew audit --cask --strict --online "quwisky/trinity/$CASK"
+          for cask in "$CASK" "$OLD_CASK"; do
+            except=()
+            # homebrew/core has a formula called trinity, a name the audit refuses for a cask.
+            if [ "$cask" = trinity ]; then except=(--except=token_conflicts); fi
+            brew style "quwisky/trinity/$cask"
+            brew audit --cask --strict --online "${except[@]}" "quwisky/trinity/$cask"
+          done
           git -C tap push

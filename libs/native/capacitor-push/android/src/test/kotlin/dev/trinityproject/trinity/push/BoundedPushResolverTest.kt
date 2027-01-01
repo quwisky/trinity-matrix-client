@@ -144,7 +144,7 @@ class BoundedPushResolverTest {
                 "@a:hs",
                 "!r:hs",
                 "\$e",
-                RenderedNotification("Team", "", "Open Trinity to read this message"),
+                RenderedNotification("Team", "", "Open Trinity Chat to read this message"),
                 direct = false,
                 sound = false,
             ),
@@ -167,7 +167,7 @@ class BoundedPushResolverTest {
         assertEquals(1, tokens.calls.get())
         assertEquals(1L, api.calls.count)
         assertEquals(
-            RenderedNotification("Team", "", "Open Trinity to read this message"),
+            RenderedNotification("Team", "", "Open Trinity Chat to read this message"),
             (outcome as PushOutcome.Post).notification,
         )
     }
@@ -203,7 +203,7 @@ class BoundedPushResolverTest {
         val outcome = BoundedPushResolver(store, BlockingApi(), refresher, budgetMillis = 3_100, wallClock = { 1_000L })
             .resolve(push) as PushOutcome.Post
 
-        assertEquals("Open Trinity to read this message", outcome.notification.body)
+        assertEquals("Open Trinity Chat to read this message", outcome.notification.body)
         answerArrives.countDown()
         val giveUpAt = monotonicMillis() + 10_000
         while ((vault.read("@a:hs") as TokenVaultRead.Record).record.accessToken != "a1" && monotonicMillis() < giveUpAt) {
@@ -288,7 +288,7 @@ class BoundedPushResolverTest {
 
         val outcome = BoundedPushResolver(faulty, BlockingApi(), budgetMillis = 100).resolve(push) as PushOutcome.Post
 
-        assertEquals(RenderedNotification("Trinity", "", "New message"), outcome.notification)
+        assertEquals(RenderedNotification("Trinity Chat", "", "New message"), outcome.notification)
     }
 
     @Test

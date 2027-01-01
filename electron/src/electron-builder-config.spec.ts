@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Configuration } from 'electron-builder';
 import { describe, expect, it } from 'vitest';
 import { builderConfigFor, mergeConfig } from '../electron-builder.config';
+import { desktopEntryId } from './appimage-menu-entry';
 import { CHANNEL_IDENTITY } from './release-channel';
 
 const electronRoot = join(import.meta.dirname, '..');
@@ -108,7 +109,7 @@ describe('electron-builder config by release channel', () => {
     const config = next();
     expect(builderConfigFor(NEXT_VERSION).channel).toBe('next');
     expect(config.appId).toBe('dev.trinityproject.trinity.next');
-    expect(config.productName).toBe('Trinity Next');
+    expect(config.productName).toBe('Trinity Chat Next');
     expect(config.protocols).toEqual([
       {
         name: 'Trinity Next SSO Callback',
@@ -129,8 +130,8 @@ describe('electron-builder config by release channel', () => {
       NSCameraUsageDescription: `${app} uses the camera for video calls and to scan QR codes for device verification and linking new devices.`,
       NSMicrophoneUsageDescription: `${app} uses the microphone for calls and to record voice messages.`,
     });
-    expect(stable().mac?.extendInfo).toEqual(prompts('Trinity'));
-    expect(next().mac?.extendInfo).toEqual(prompts('Trinity Next'));
+    expect(stable().mac?.extendInfo).toEqual(prompts('Trinity Chat'));
+    expect(next().mac?.extendInfo).toEqual(prompts('Trinity Chat Next'));
   });
 
   it('signs the macOS app and its helpers with the devices its prompts name', () => {
@@ -150,36 +151,59 @@ describe('electron-builder config by release channel', () => {
     }
   });
 
-  it("names Trinity Next's data folder, lock and keychain item through the packaged package.json", () => {
-    // Electron reads productName from the packaged package.json, which the productName
-    // option above does not rewrite. Stable keeps electron/package.json's "Trinity".
-    expect(next().extraMetadata).toEqual({ productName: 'Trinity Next' });
+  it('keeps each internal name in the packaged package.json, where Electron reads it', () => {
+    // Stable keeps electron/package.json's name; identity.spec.ts checks it.
+    expect(next().extraMetadata).toEqual({
+      productName: CHANNEL_IDENTITY.next.internalName,
+    });
     expect(stable().extraMetadata).toBeUndefined();
   });
 
-  it('keeps every release file name', () => {
-    const config = next();
-    const version = NEXT_VERSION;
-    expect(
-      expand(config.dmg?.artifactName, { version, arch: 'arm64', ext: 'dmg' }),
-    ).toBe(`Trinity-${version}-arm64.dmg`);
-    expect(
-      expand(config.mac?.artifactName, { version, arch: 'arm64', ext: 'zip' }),
-    ).toBe(`Trinity-${version}-arm64-mac.zip`);
-    expect(
-      expand(config.nsis?.artifactName, { version, arch: 'x64', ext: 'exe' }),
-    ).toBe(`Trinity Setup ${version}.exe`);
-    expect(
-      expand(config.appImage?.artifactName, {
-        version,
-        arch: 'x86_64',
-        ext: 'AppImage',
-      }),
-    ).toBe(`Trinity-${version}.AppImage`);
-    expect(
-      expand(config.deb?.artifactName, { version, arch: 'amd64', ext: 'deb' }),
-    ).toBe(`trinity-desktop_${version}_amd64.deb`);
+  it('keeps the names an installed Linux app is found by', () => {
+    // The last released stable .deb installs /opt/Trinity/trinity-desktop as trinity-desktop.
+    expect(stable().linux?.executableName).toBe('trinity-desktop');
+    expect(stable().deb?.packageName).toBeUndefined();
+    expect(next().linux?.executableName).toBe('trinity-next');
+    expect(next().deb?.packageName).toBe('trinity-next');
   });
+
+  it.each([STABLE_VERSION, NEXT_VERSION])(
+    'names every release file after Trinity Chat for %s',
+    (version) => {
+      const { config } = builderConfigFor(version);
+      expect(
+        expand(config.dmg?.artifactName, {
+          version,
+          arch: 'arm64',
+          ext: 'dmg',
+        }),
+      ).toBe(`Trinity-Chat-${version}-arm64.dmg`);
+      expect(
+        expand(config.mac?.artifactName, {
+          version,
+          arch: 'arm64',
+          ext: 'zip',
+        }),
+      ).toBe(`Trinity-Chat-${version}-arm64-mac.zip`);
+      expect(
+        expand(config.nsis?.artifactName, { version, arch: 'x64', ext: 'exe' }),
+      ).toBe(`Trinity-Chat-Setup-${version}.exe`);
+      expect(
+        expand(config.appImage?.artifactName, {
+          version,
+          arch: 'x86_64',
+          ext: 'AppImage',
+        }),
+      ).toBe(`Trinity-Chat-${version}.AppImage`);
+      expect(
+        expand(config.deb?.artifactName, {
+          version,
+          arch: 'amd64',
+          ext: 'deb',
+        }),
+      ).toBe(`trinity-chat_${version}_amd64.deb`);
+    },
+  );
 
   it('ships the same runtime resources, with the badged window and notification icon', () => {
     const swapped = resources(next()).map(({ from, to }) =>
@@ -224,6 +248,18 @@ describe('electron-builder config by release channel', () => {
       expect(protocols.flatMap((protocol) => protocol.schemes)).toEqual([
         identity.deepLinkScheme,
       ]);
+    },
+  );
+
+  it.each([
+    [STABLE_VERSION, 'trinity'],
+    [NEXT_VERSION, 'trinity-next'],
+  ])(
+    'ties the window of %s to its menu entry by the class Electron gives it, %s',
+    (version, windowClass) => {
+      const { channel, config } = builderConfigFor(version);
+      expect(config.linux?.desktop?.entry?.StartupWMClass).toBe(windowClass);
+      expect(desktopEntryId(CHANNEL_IDENTITY[channel])).toBe(windowClass);
     },
   );
 

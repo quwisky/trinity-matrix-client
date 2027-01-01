@@ -36,28 +36,35 @@ describe('writeAppImageMenuEntry', () => {
     expect(lines()).toEqual(
       expect.arrayContaining([
         '[Desktop Entry]',
-        'Name=Trinity',
+        'Name=Trinity Chat',
         'Exec="/home/me/Trinity-0.9.0.AppImage" %U',
         'TryExec=/home/me/Trinity-0.9.0.AppImage',
         `Icon=${mount}/resources/build/notificationIcon.png`,
+        'StartupWMClass=trinity',
         'NoDisplay=true',
         'MimeType=x-scheme-handler/dev.trinityproject.trinity;',
       ]),
     );
   });
 
-  it("writes Trinity Next's entry beside it", () => {
+  it("writes the prerelease's entry beside it", () => {
     write('next');
-    expect(lines('trinity-next.desktop')).toContain(
-      'MimeType=x-scheme-handler/dev.trinityproject.trinity.next;',
+    expect(lines('trinity-next.desktop')).toEqual(
+      expect.arrayContaining([
+        'Name=Trinity Chat Next',
+        'StartupWMClass=trinity-next',
+        'MimeType=x-scheme-handler/dev.trinityproject.trinity.next;',
+      ]),
     );
   });
 
   it('follows an update that renamed the image', () => {
     write();
-    env['APPIMAGE'] = '/home/me/Trinity-0.9.1.AppImage';
+    env['APPIMAGE'] = '/home/me/Trinity-Chat-0.10.0.AppImage';
     write();
-    expect(lines()).toContain('Exec="/home/me/Trinity-0.9.1.AppImage" %U');
+    expect(lines()).toContain(
+      'Exec="/home/me/Trinity-Chat-0.10.0.AppImage" %U',
+    );
   });
 
   it('escapes a path the entry format would read differently', () => {

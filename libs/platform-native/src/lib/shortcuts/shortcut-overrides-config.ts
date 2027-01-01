@@ -143,7 +143,7 @@ export function validateShortcutOverrides(value: unknown): ConfigValidation {
   const warnings: ConfigWarning[] = [];
   if (unknownIds.length > 0) {
     warnings.push({
-      message: `${unknownIds.join(', ')} ${unknownIds.length === 1 ? 'is not a shortcut' : 'are not shortcuts'} this version of Trinity has, so it will not be applied`,
+      message: `${unknownIds.join(', ')} ${unknownIds.length === 1 ? 'is not a shortcut' : 'are not shortcuts'} this version of Trinity Chat has, so ${unknownIds.length === 1 ? 'it' : 'they'} will not be applied`,
       messageKey: 'settings.advanced.issue.unknownShortcuts',
       messageParams: { ids: unknownIds.join(', '), count: unknownIds.length },
     });

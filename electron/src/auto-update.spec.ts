@@ -130,7 +130,8 @@ vi.mock('node:fs', () => ({
 vi.mock('./app-identity', () => ({
   appChannel: () => mocks.channel.current,
   appIdentity: () => ({
-    productName: mocks.channel.current === 'next' ? 'Trinity Next' : 'Trinity',
+    productName:
+      mocks.channel.current === 'next' ? 'Trinity Chat Next' : 'Trinity Chat',
   }),
 }));
 vi.mock('./update-check', () => ({
@@ -265,9 +266,13 @@ describe('installedByHomebrew', () => {
     ['stable', '/opt/homebrew/Caskroom/trinity', true],
     ['stable', '/usr/local/Caskroom/trinity', true],
     ['next', '/opt/homebrew/Caskroom/trinity@next', true],
+    ['stable', '/opt/homebrew/Caskroom/trinity-chat', true],
+    ['next', '/opt/homebrew/Caskroom/trinity-chat@next', true],
     // The other channel's cask says nothing about this app.
     ['stable', '/opt/homebrew/Caskroom/trinity@next', false],
     ['next', '/opt/homebrew/Caskroom/trinity', false],
+    ['stable', '/opt/homebrew/Caskroom/trinity-chat@next', false],
+    ['next', '/opt/homebrew/Caskroom/trinity-chat', false],
   ])('%s with %s', async (channel, caskroom, expected) => {
     const { installedByHomebrew } = await import('./auto-update');
     expect(
@@ -446,7 +451,7 @@ describe('the scheduled check', () => {
   });
 
   it('only announces for a Homebrew cask', async () => {
-    mocks.files.set('/opt/homebrew/Caskroom/trinity', '');
+    mocks.files.set('/opt/homebrew/Caskroom/trinity-chat', '');
     const { check } = await start('darwin');
     await check();
     expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
@@ -536,7 +541,7 @@ describe('a downloaded update', () => {
     expect(module.updateReady()).toBe(true);
     expect(mocks.menuItem.visible).toBe(true);
     expect(mocks.notifications[0].options.title).toBe(
-      'Trinity Next 1.3.0-next.2 is ready to install',
+      'Trinity Chat Next 1.3.0-next.2 is ready to install',
     );
     expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
 
@@ -688,12 +693,12 @@ describe('Help → Check for Updates…', () => {
     );
     expect(mocks.dialogs).toEqual([
       expect.objectContaining({
-        message: 'Trinity 1.3.0 is available',
+        message: 'Trinity Chat 1.3.0 is available',
         detail:
           "It is downloading now. You'll be asked to restart when it's ready.",
       }),
       expect.objectContaining({
-        message: 'Trinity 1.3.0 is ready to install',
+        message: 'Trinity Chat 1.3.0 is ready to install',
         buttons: ['Restart to Update', 'Later'],
       }),
     ]);
@@ -709,7 +714,7 @@ describe('Help → Check for Updates…', () => {
     expect(mocks.dialogs).toHaveLength(1);
     mocks.electronListeners.get('update-downloaded')?.();
     expect(mocks.dialogs.at(-1)?.message).toBe(
-      'Trinity 1.3.0 is ready to install',
+      'Trinity Chat 1.3.0 is ready to install',
     );
     expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled();
   });
@@ -726,7 +731,7 @@ describe('Help → Check for Updates…', () => {
     expect(mocks.nativeCheck).toHaveBeenCalledOnce();
     mocks.electronListeners.get('update-downloaded')?.();
     expect(mocks.dialogs.at(-1)?.message).toBe(
-      'Trinity 1.3.0 is ready to install',
+      'Trinity Chat 1.3.0 is ready to install',
     );
     expect(module.updateReady()).toBe(true);
   });
@@ -754,7 +759,7 @@ describe('Help → Check for Updates…', () => {
 
     mocks.electronListeners.get('update-downloaded')?.();
     expect(mocks.dialogs.at(-1)?.message).toBe(
-      'Trinity 1.3.0 is ready to install',
+      'Trinity Chat 1.3.0 is ready to install',
     );
   });
 
@@ -817,7 +822,7 @@ describe('Help → Check for Updates…', () => {
     finish?.([FILE]);
     await Promise.all([scheduled, clicked]);
     expect(mocks.dialogs.at(-1)?.message).toBe(
-      'Trinity 1.3.0 is ready to install',
+      'Trinity Chat 1.3.0 is ready to install',
     );
     expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
   });
@@ -856,13 +861,13 @@ describe('Help → Check for Updates…', () => {
     expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
     // Told once that it is on its way, however often the item is chosen.
     expect(mocks.dialogs.map((entry) => entry.message)).toEqual([
-      'Trinity 1.3.0 is available',
+      'Trinity Chat 1.3.0 is available',
     ]);
 
     // The background download's answer now goes to the click: a dialog, no notification.
     mocks.electronListeners.get('update-downloaded')?.();
     expect(mocks.dialogs.at(-1)?.message).toBe(
-      'Trinity 1.3.0 is ready to install',
+      'Trinity Chat 1.3.0 is ready to install',
     );
     expect(mocks.notifications).toHaveLength(0);
   });
@@ -936,7 +941,7 @@ describe('Help → Check for Updates…', () => {
     await module.checkForUpdatesFromMenu();
     expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
     expect(mocks.dialogs.map((entry) => entry.message)).toEqual([
-      'Trinity 1.3.0 is ready to install',
+      'Trinity Chat 1.3.0 is ready to install',
     ]);
   });
 

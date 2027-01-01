@@ -97,7 +97,7 @@ const userIdHint = () => screen.queryByTestId('server-admin-new-user-id');
 const TAKEN = 'This username is taken. A deactivated account keeps its name.';
 const REFUSED = "Your server doesn't accept this username.";
 const UNDER_WAY =
-  "Trinity is still waiting for your server's answer about this account. Try again once it has come.";
+  "Trinity Chat is still waiting for your server's answer about this account. Try again once it has come.";
 const UNCERTAIN =
   "It isn't certain whether the account was created, because your server didn't answer clearly. Look for it in Users before you try again.";
 const weakPassword = () =>

@@ -30,7 +30,7 @@ test.describe('Session lock', () => {
 
     await expect(
       second.page.getByText(
-        'Trinity runs in one tab at a time so your encrypted messages stay readable. You can move it to this tab.',
+        'Trinity Chat runs in one tab at a time so your encrypted messages stay readable. You can move it to this tab.',
       ),
     ).toBeVisible();
     await expect(
@@ -211,7 +211,7 @@ test.describe('Session lock', () => {
     await page.getByTestId('user-menu-trigger').click();
     await page.getByTestId('add-account').click();
     await page.getByTestId('clear-all-data').click();
-    await confirmErase(page, 'RESET TRINITY');
+    await confirmErase(page, 'RESET TRINITY CHAT');
 
     // The erase finished (a blocked delete would stop it from restarting) and restarted the
     // first tab, which freed the lock: the waiting tab starts on the wiped storage and offers

@@ -44,7 +44,7 @@ describe('MessageComposerComponent — capture errors', () => {
       '[data-testid=composer-capture-notice]',
     );
     expect(notice?.textContent).toContain(
-      "Trinity can't use the camera. Allow camera access in your device settings.",
+      "Trinity Chat can't use the camera. Allow camera access in your device settings.",
     );
     container
       .querySelector<HTMLButtonElement>(
@@ -70,7 +70,7 @@ describe('MessageComposerComponent — capture errors', () => {
     expect(
       container.querySelector('[data-testid=composer-capture-notice]')
         ?.textContent,
-    ).toContain("Trinity can't save to your photo library.");
+    ).toContain("Trinity Chat can't save to your photo library.");
     expect(
       container.querySelector('[data-testid=composer-capture-open-settings]'),
     ).toBeNull();
