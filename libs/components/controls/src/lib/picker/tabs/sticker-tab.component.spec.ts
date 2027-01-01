@@ -62,6 +62,7 @@ type Stickers = readonly TrnPickerImageGroup<TrnPickerImage>[] | null;
       [stickers]="stickers()"
       [(tab)]="tab"
       (picked)="picks.push($event)"
+      (dismiss)="dismissals = dismissals + 1"
     >
       <ng-template trnPickerImage let-image>
         <img [src]="image.url" alt="" />
@@ -79,6 +80,7 @@ class HostComponent {
   readonly stickers = input<Stickers>(null);
   readonly tab = model<TrnPickerTab>('emoji');
   readonly picks: TrnPick<TrnPickerImage, unknown>[] = [];
+  dismissals = 0;
 }
 
 async function renderPicker(
@@ -93,6 +95,7 @@ async function renderPicker(
   await settle();
   return {
     host: fixture.componentInstance,
+    settle,
     offer: async (next: Stickers) => {
       fixture.componentRef.setInput('stickers', next);
       await settle();
@@ -137,6 +140,13 @@ describe('TrnPickerComponent with stickers', () => {
     globalThis.matchMedia = realMatchMedia;
   });
 
+  function setPointer(pointer: 'fine' | 'coarse') {
+    globalThis.matchMedia = ((query: string) => ({
+      ...realMatchMedia(query),
+      matches: query === `(pointer: ${pointer})`,
+    })) as typeof matchMedia;
+  }
+
   describe('tabs', () => {
     it('come in the order Emoji, Stickers, once there are stickers', async () => {
       const { offer } = await renderPicker(null, 'emoji');
@@ -163,7 +173,7 @@ describe('TrnPickerComponent with stickers', () => {
 
       expect(field()).toBe(sharedField);
       expect(field()).toHaveValue('party');
-      expect(namesIn('Your stickers')).toEqual(['blobparty', 'Add']);
+      expect(namesIn('Your stickers')).toEqual(['blobparty']);
       expect(namesIn('Blob pack')).toEqual(['Party time']);
 
       await click(tabNamed('Emoji'));
@@ -219,6 +229,42 @@ describe('TrnPickerComponent with stickers', () => {
       expect(group('Blob pack')).toBeInTheDocument();
     });
 
+    it.each([
+      ['a sticker', () => buttonsIn('Blob pack')[0]],
+      ['their tab', () => tabNamed('Stickers')],
+      ['the Emoji tab', () => tabNamed('Emoji')],
+      [
+        'the host’s action',
+        () => screen.getByRole('button', { name: 'Manage' }),
+      ],
+    ])(
+      'keep focus in the picker when they go with it on %s',
+      async (_, held) => {
+        setPointer('fine');
+        const { offer } = await renderPicker();
+
+        held().focus();
+        await offer(null);
+        expect(field()).toHaveFocus();
+
+        setPointer('coarse');
+        await offer([pack]);
+        held().focus();
+        await offer(null);
+        expect(screen.getByTestId('picker-skin-tone')).toHaveFocus();
+      },
+    );
+
+    it('take no focus from elsewhere when they go', async () => {
+      setPointer('fine');
+      const { offer } = await renderPicker();
+      field().blur();
+
+      await offer(null);
+
+      expect(document.body).toHaveFocus();
+    });
+
     it('load the emoji only once theirs is shown', async () => {
       const { click } = await renderPicker();
       expect(data.loadEmojiEntries).not.toHaveBeenCalled();
@@ -231,18 +277,40 @@ describe('TrnPickerComponent with stickers', () => {
       ).toBeInTheDocument();
     });
 
-    it('put a mouse user in the search field, ready to type', async () => {
-      globalThis.matchMedia = ((query: string) => ({
-        ...realMatchMedia(query),
-        matches: query === '(pointer: fine)',
-      })) as typeof matchMedia;
-      const { click } = await renderPicker(undefined, 'emoji');
-      tabNamed('Stickers').focus();
+    it('put a mouse user in the search field, but leave the keyboard on the tab', async () => {
+      setPointer('fine');
+      const { host, press, settle } = await renderPicker(undefined, 'emoji');
+      tabNamed('Emoji').focus();
 
-      await click(tabNamed('Stickers'));
+      await press('ArrowRight');
+      await press('Enter');
+      expect(host.tab()).toBe('sticker');
+      expect(tabNamed('Stickers')).toHaveFocus();
 
+      fireEvent.click(tabNamed('Emoji'), { detail: 1 });
+      await settle();
+      expect(host.tab()).toBe('emoji');
       expect(field()).toHaveFocus();
     });
+
+    it('leave focus alone when they are tapped', async () => {
+      setPointer('coarse');
+      const { settle } = await renderPicker(undefined, 'emoji');
+
+      fireEvent.click(tabNamed('Stickers'), { detail: 1 });
+      await settle();
+
+      expect(field()).not.toHaveFocus();
+    });
+  });
+
+  it('asks to be dismissed on Escape on a sticker', async () => {
+    const { host, press } = await renderPicker();
+    buttonsIn('Blob pack')[0].focus();
+
+    await press('Escape');
+
+    expect(host.dismissals).toBe(1);
   });
 
   it('keeps the groups in the order given, each with its note and credit', async () => {
@@ -320,17 +388,20 @@ describe('TrnPickerComponent with stickers', () => {
   });
 
   describe('search', () => {
-    it('leaves out the groups without a match and says when nothing is left', async () => {
+    it('leaves out the Add tile and groups without a match, and says when nothing is left', async () => {
       const { type } = await renderPicker([own, pack]);
 
       await type('  CHEER ');
+      expect(groups()).toEqual([group('Blob pack')]);
       expect(namesIn('Blob pack')).toEqual(['Party time']);
-      expect(namesIn('Your stickers')).toEqual(['Add']);
       expect(screen.queryByTestId('picker-empty')).toBeNull();
 
       await type('qqqq');
-      expect(groups()).toEqual([group('Your stickers')]);
+      expect(groups()).toEqual([]);
       expect(screen.getByTestId('picker-empty')).toBeInTheDocument();
+
+      await type('');
+      expect(namesIn('Your stickers')).toContain('Add');
     });
 
     it('picks the first one found on Enter, and nothing without a search', async () => {
@@ -355,8 +426,8 @@ describe('TrnPickerComponent with stickers', () => {
       fireEvent.keyDown(field(), { key: 'ArrowDown' });
 
       await expect
-        .poll(() => document.activeElement)
-        .toBe(buttonsIn('Your stickers')[0]);
+        .poll(() => document.activeElement?.ariaLabel)
+        .toBe('Party time');
     });
 
     it('announces how many are found', async () => {
@@ -371,6 +442,17 @@ describe('TrnPickerComponent with stickers', () => {
       await expect
         .poll(() => screen.getByRole('status').textContent, { timeout: 2000 })
         .toBe('No stickers found.');
+    });
+
+    it('announces the count of the tab it is taken to', async () => {
+      const { type, click } = await renderPicker(undefined, 'emoji');
+      await type('party');
+
+      await click(tabNamed('Stickers'));
+
+      await expect
+        .poll(() => screen.getByRole('status').textContent, { timeout: 2000 })
+        .toBe('2 results');
     });
   });
 });

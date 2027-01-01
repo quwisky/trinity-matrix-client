@@ -349,6 +349,24 @@ describe('PickerGridComponent', () => {
       expect(element.scrollTop).toBe(HEADING + 20 * CELL);
     });
 
+    it('shows the credit when the last row is reached', async () => {
+      const credit = { text: 'By Someone', height: 50 };
+      const {
+        element,
+        press,
+        scrollTo: scroll,
+      } = await renderGrid([
+        { id: 'a', title: 'A', items: numbers(0, 180), credit },
+      ]);
+      await scroll(300);
+      item(162).focus();
+
+      await press('ArrowDown');
+
+      expect(item(171)).toHaveFocus();
+      expect(element.scrollTop).toBe(HEADING + 20 * CELL + 50 - HEIGHT);
+    });
+
     it('picks with a native button, so a click, Enter and Space all work', async () => {
       const { host } = await renderGrid();
       expect(item(4)).toHaveAttribute('type', 'button');

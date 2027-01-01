@@ -22,6 +22,7 @@ import { CellMenuGesture } from './cell-menu-gesture';
 import {
   type GridCell,
   type GridLayout,
+  extentOf,
   moveCell,
   sectionsOf,
   visiblePart,
@@ -304,10 +305,7 @@ export class PickerGridComponent<T> {
   private moveTo(cell: GridCell<T>): void {
     this.remembered.set(cell);
     const { scrollTop, clientHeight } = this.host;
-    const section = this.sections().find((s) => s.id === cell.section);
-    const isInFirstRow = section?.firstCell.top === cell.top;
-    const top = isInFirstRow ? section.top : cell.top;
-    const bottom = cell.top + cell.height;
+    const { top, bottom } = extentOf(this.layout(), cell);
     if (top < scrollTop) {
       this.setScrollTop(top);
     } else if (bottom > scrollTop + clientHeight) {

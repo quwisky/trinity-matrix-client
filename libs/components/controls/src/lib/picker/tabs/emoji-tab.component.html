@@ -22,14 +22,11 @@
   </div>
 }
 
-@if (isSearching() && isLoaded() && results().length === 0) {
-  <p
-    class="m-0 flex-none p-4 text-center text-[length:var(--trinity-type-body-size)] text-[var(--trinity-text-muted)]"
-    data-testid="picker-empty"
-  >
-    {{ t('components.emoji.notFound') }}
-  </p>
-}
+<trn-search-outcome
+  [count]="resultCount()"
+  [isEmpty]="resultCount() === 0"
+  [emptyText]="t('components.emoji.notFound')"
+/>
 
 <!-- The same box while loading, so nothing moves when the emoji arrive. In a sheet without a
      height of its own the list is about six rows tall. -->
@@ -106,8 +103,6 @@
     }
   </div>
 }
-
-<p class="sr-only" role="status">{{ announcement() }}</p>
 
 @if (toneMenu(); as menu) {
   <trn-skin-tone-menu

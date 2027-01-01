@@ -1,11 +1,8 @@
-@if (found().length === 0) {
-  <p
-    class="m-0 flex-none p-4 text-center text-[length:var(--trinity-type-body-size)] text-[var(--trinity-text-muted)]"
-    data-testid="picker-empty"
-  >
-    {{ t('components.picker.noStickers') }}
-  </p>
-}
+<trn-search-outcome
+  [count]="resultCount()"
+  [isEmpty]="found().length === 0"
+  [emptyText]="t('components.picker.noStickers')"
+/>
 
 <!-- In a sheet without a height of its own as tall as the emoji with their categories, so that
      the sheet stays as it is when the tab changes. -->
@@ -39,8 +36,6 @@
     ></p>
   }
 </div>
-
-<p class="sr-only" role="status">{{ announcement() }}</p>
 
 <ng-template #cell let-image>
   <span

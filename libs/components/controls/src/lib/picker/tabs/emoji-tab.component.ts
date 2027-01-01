@@ -7,16 +7,14 @@ import {
   type TemplateRef,
   afterNextRender,
   computed,
-  effect,
   inject,
   input,
   output,
   signal,
-  untracked,
   viewChild,
 } from '@angular/core';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { mediaQuerySignal, rootFontSize } from '@trinity/util/ui';
+import { mediaQuerySignal } from '@trinity/util/ui';
 import { TrnButton } from '../../button/trn-button';
 import { TrnEmojiIndex } from '../emoji/trn-emoji-index.service';
 import { type GridSection, layoutRows } from '../grid/grid-layout';
@@ -32,13 +30,13 @@ import type {
 } from '../trn-picker.model';
 import { type EmojiItem, emojiItemsIn } from './emoji-item';
 import { customSection, recentItems, searchItems } from './emoji-sections';
+import { gridSizeFor } from './grid-size';
 import type { PickerTabContent } from './picker-tab-content';
-import { restedText } from './rested-text';
+import { SearchOutcomeComponent } from './search-outcome.component';
 
 /** In px at the default text size, which they grow with. */
 const CELL = 36;
 const TOUCH_CELL = 44;
-const HEADING = 32;
 
 const GROUPS: readonly { id: TrnEmojiGroup; icon: string }[] = [
   { id: 'people', icon: '😀' },
@@ -57,6 +55,7 @@ const GROUPS: readonly { id: TrnEmojiGroup; icon: string }[] = [
   imports: [
     NgTemplateOutlet,
     PickerGridComponent,
+    SearchOutcomeComponent,
     SkinToneMenuComponent,
     TrnButton,
   ],
@@ -74,7 +73,7 @@ export class EmojiTabComponent<
   );
   private readonly grid = viewChild(PickerGridComponent<EmojiItem<I>>);
 
-  private readonly gridSize = signal({ width: 0, textScale: 1 });
+  private readonly gridSize = signal(gridSizeFor(0));
   private readonly active = signal<EmojiItem<I> | null>(null);
 
   protected readonly t = commonTranslator();
@@ -158,12 +157,12 @@ export class EmojiTabComponent<
   );
 
   protected readonly gridLayout = computed(() => {
-    const { width, textScale } = this.gridSize();
+    const { width, textScale, heading } = this.gridSize();
     const isForTouch = this.layout() === 'sheet' || this.hasCoarsePointer();
     return layoutRows(this.sections(), {
       width,
       minCell: (isForTouch ? TOUCH_CELL : CELL) * textScale,
-      heading: HEADING * textScale,
+      heading,
       gap: 0,
     });
   });
@@ -176,23 +175,9 @@ export class EmojiTabComponent<
     () => this.toneMenu()?.item ?? this.active() ?? this.enterTarget(),
   );
 
-  private readonly resultText = computed(() => {
-    const count = this.results().length;
-    if (!this.isSearching() || !this.isLoaded()) {
-      return '';
-    }
-    return count
-      ? this.t('components.picker.results', { count })
-      : this.t('components.emoji.notFound');
-  });
-  protected readonly announcement = restedText(this.resultText);
-
-  constructor() {
-    effect(() => {
-      this.query();
-      untracked(() => this.reset());
-    });
-  }
+  protected readonly resultCount = computed(() =>
+    this.isSearching() && this.isLoaded() ? this.results().length : null,
+  );
 
   load(): Promise<void> {
     this.hasFailed.set(false);
@@ -239,7 +224,7 @@ export class EmojiTabComponent<
   }
 
   protected onWidth(width: number): void {
-    this.gridSize.set({ width, textScale: rootFontSize() / 16 });
+    this.gridSize.set(gridSizeFor(width));
   }
 
   protected onActive(item: EmojiItem<I> | null): void {

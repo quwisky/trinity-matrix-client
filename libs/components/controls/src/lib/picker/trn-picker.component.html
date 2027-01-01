@@ -17,6 +17,7 @@
           class="px-1"
           [trnTab]="tab"
           [attr.data-testid]="'picker-tab-' + tab"
+          (click)="onTabClick($event)"
         >
           {{ t('components.picker.tabs.' + tab) }}
         </button>

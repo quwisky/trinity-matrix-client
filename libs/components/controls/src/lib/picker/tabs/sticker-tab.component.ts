@@ -6,16 +6,13 @@ import {
   type TemplateRef,
   afterRenderEffect,
   computed,
-  effect,
   input,
   output,
   signal,
-  untracked,
   viewChild,
   viewChildren,
 } from '@angular/core';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { rootFontSize } from '@trinity/util/ui';
 import { type GridSection, layoutRows } from '../grid/grid-layout';
 import { PickerGridComponent } from '../grid/picker-grid.component';
 import type {
@@ -23,12 +20,12 @@ import type {
   TrnPickerImage,
   TrnPickerImageGroup,
 } from '../trn-picker.model';
+import { gridSizeFor } from './grid-size';
 import type { PickerTabContent } from './picker-tab-content';
-import { restedText } from './rested-text';
+import { SearchOutcomeComponent } from './search-outcome.component';
 
 const COLUMNS = 4;
 /** In px at the default text size, which they grow with. */
-const HEADING = 32;
 const MIN_GAP = 6;
 
 /** Descriptions come from other people's packs, of any length. */
@@ -37,7 +34,7 @@ const LABEL_LIMIT = 256;
 @Component({
   selector: 'trn-sticker-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, PickerGridComponent],
+  imports: [NgTemplateOutlet, PickerGridComponent, SearchOutcomeComponent],
   templateUrl: './sticker-tab.component.html',
   host: { class: 'flex flex-col' },
 })
@@ -47,7 +44,7 @@ export class StickerTabComponent<
   private readonly grid = viewChild.required(PickerGridComponent<I>);
   private readonly creditLines =
     viewChildren<ElementRef<HTMLElement>>('credit');
-  private readonly gridSize = signal({ width: 0, textScale: 1 });
+  private readonly gridSize = signal(gridSizeFor(0));
   private readonly creditHeights = signal<ReadonlyMap<string, number>>(
     new Map(),
   );
@@ -87,7 +84,7 @@ export class StickerTabComponent<
       title,
       note,
       items: images,
-      trailing: canAdd && !!this.addTemplate(),
+      trailing: canAdd && !this.searched() && !!this.addTemplate(),
       credit: credit
         ? { text: credit, height: this.creditHeights().get(credit) ?? 0 }
         : undefined,
@@ -95,7 +92,7 @@ export class StickerTabComponent<
   );
 
   protected readonly gridLayout = computed(() => {
-    const { width, textScale } = this.gridSize();
+    const { width, textScale, heading } = this.gridSize();
     const gaps = COLUMNS - 1;
     // Cells of whole pixels: a browser rounds them up, and the grid would clip the last card.
     const cell = Math.floor((width - gaps * MIN_GAP * textScale) / COLUMNS);
@@ -103,7 +100,7 @@ export class StickerTabComponent<
       width,
       minCell: cell,
       columns: COLUMNS,
-      heading: HEADING * textScale,
+      heading,
       gap: (width - COLUMNS * cell) / gaps,
     });
   });
@@ -113,22 +110,11 @@ export class StickerTabComponent<
     this.searched() && !this.active() ? (this.found()[0] ?? null) : null,
   );
 
-  private readonly resultText = computed(() => {
-    const count = this.found().length;
-    if (!this.searched()) {
-      return '';
-    }
-    return count
-      ? this.t('components.picker.results', { count })
-      : this.t('components.picker.noStickers');
-  });
-  protected readonly announcement = restedText(this.resultText);
+  protected readonly resultCount = computed(() =>
+    this.searched() ? this.found().length : null,
+  );
 
   constructor() {
-    effect(() => {
-      this.query();
-      untracked(() => this.reset());
-    });
     afterRenderEffect(() => this.measureCredits());
   }
 
@@ -157,7 +143,7 @@ export class StickerTabComponent<
   }
 
   protected onWidth(width: number): void {
-    this.gridSize.set({ width, textScale: rootFontSize() / 16 });
+    this.gridSize.set(gridSizeFor(width));
   }
 
   /** Sets the width here: the one reported in this render would be bound only in the next. */

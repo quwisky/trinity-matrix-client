@@ -73,8 +73,11 @@ const HAND_TONES = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿'
 })
 export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
   private readonly injector = inject(Injector);
+  private readonly host =
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly field =
     viewChild.required<ElementRef<HTMLInputElement>>('field');
+  private readonly hand = viewChild.required<ElementRef<HTMLElement>>('hand');
   private readonly emojiTab = viewChild(EmojiTabComponent<I>);
   /** The one tab that is in the page. */
   private readonly content = viewChild.required<PickerTabContent>('content');
@@ -137,10 +140,15 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
       const emojiTab = this.emojiTab();
       untracked(() => void emojiTab?.load());
     });
+    // Runs before the tabs are drawn, which can remove what has focus.
+    effect(() => {
+      this.tabs();
+      untracked(() => this.keepFocus());
+    });
   }
 
   protected onInput(event: Event): void {
-    this.query.set((event.target as HTMLInputElement).value);
+    this.search((event.target as HTMLInputElement).value);
   }
 
   protected onEscape(event: Event): void {
@@ -166,12 +174,18 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
     const tab = this.tabs().find((candidate) => candidate === value);
     if (tab) {
       this.tab.set(tab);
+    }
+  }
+
+  /** Keyboard users keep their place in the row: a click made by a key has no `detail`. */
+  protected onTabClick(event: MouseEvent): void {
+    if (event.detail > 0) {
       this.focusFieldWithMouse();
     }
   }
 
   protected clearSearch(): void {
-    this.query.set('');
+    this.search('');
     this.focusField();
   }
 
@@ -180,6 +194,11 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
     if (tone !== null) {
       this.skinTone.set(tone);
     }
+  }
+
+  private search(text: string): void {
+    this.query.set(text);
+    this.content().reset();
   }
 
   private startAfresh(): void {
@@ -192,6 +211,31 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
       },
       { injector: this.injector },
     );
+  }
+
+  private keepFocus(): void {
+    if (!this.host.contains(document.activeElement)) {
+      return;
+    }
+    afterNextRender(
+      () => {
+        if (document.activeElement === document.body) {
+          this.restoreFocus();
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private restoreFocus(): void {
+    if (matchesQuery('(pointer: fine)')) {
+      this.focusField();
+      return;
+    }
+    const selectedTab = this.host.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]',
+    );
+    (selectedTab ?? this.hand().nativeElement).focus();
   }
 
   /** On a touch screen focus would open the keyboard over the picker. */

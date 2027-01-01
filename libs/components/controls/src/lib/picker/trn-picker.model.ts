@@ -51,6 +51,7 @@ export interface TrnRecentEmoji {
 }
 
 export interface TrnPickerImageGroup<I extends TrnPickerImage> {
+  /** Unique among the groups given together. */
   readonly id: string;
   readonly title: string;
   readonly note?: string;

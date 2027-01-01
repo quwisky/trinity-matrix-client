@@ -158,6 +158,22 @@ export function sectionsOf<T>({
     });
 }
 
+/** What to show with a cell: also the heading above a first row and the credit below a last. */
+export function extentOf<T>(
+  layout: GridLayout<T>,
+  cell: GridCell<T>,
+): { readonly top: number; readonly bottom: number } {
+  const heading = layout.headings.find((h) => h.section === cell.section);
+  const cells = layout.cells.filter((c) => c.section === cell.section);
+  const isInFirstRow = cells[0]?.top === cell.top;
+  const isInLastRow = cells.at(-1)?.top === cell.top;
+  const lowest = (isInLastRow && heading?.credit) || cell;
+  return {
+    top: isInFirstRow && heading ? heading.top : cell.top,
+    bottom: lowest.top + lowest.height,
+  };
+}
+
 /** What lies between `top` and `bottom`, plus the cell `keep` so that focus survives scrolling. */
 export function visiblePart<T>(
   layout: GridLayout<T>,
