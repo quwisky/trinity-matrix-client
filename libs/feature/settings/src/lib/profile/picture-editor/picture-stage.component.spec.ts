@@ -319,6 +319,37 @@ describe('PictureStageComponent', () => {
     expect(picture.bitmap.close).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [
+      'the stage goes away',
+      ({ fixture }: Awaited<ReturnType<typeof renderStage>>) =>
+        fixture.destroy(),
+    ],
+    [
+      'an animated picture replaces it',
+      ({ setInput }: Awaited<ReturnType<typeof renderStage>>) =>
+        setInput('picture', animated()),
+    ],
+  ])('frees the memory of the canvas when %s', async (_when, leave) => {
+    const rendered = await renderStage();
+    const canvas = rendered.stage.querySelector('canvas');
+
+    leave(rendered);
+
+    expect(canvas).toMatchObject({ width: 0, height: 0 });
+  });
+
+  it('gives the canvas the size of the next still picture', async () => {
+    const { stage, setInput } = await renderStage();
+
+    setInput('picture', still(500, 400));
+
+    expect(stage.querySelector('canvas')).toMatchObject({
+      width: 500,
+      height: 400,
+    });
+  });
+
   it('gives the canvas its size, and the placement after a zoom, a move and a turn', async () => {
     const { fixture, component, stage, pointer } = await renderStage();
 

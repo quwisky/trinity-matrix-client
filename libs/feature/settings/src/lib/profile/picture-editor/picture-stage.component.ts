@@ -97,7 +97,7 @@ export class PictureStageComponent {
   readonly placement = model<Placement>(CENTRED);
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const picture = this.picture();
       const canvas = this.canvas()?.nativeElement;
       this.placement.set(CENTRED);
@@ -106,6 +106,7 @@ export class PictureStageComponent {
           ? drawOnce(picture.bitmap, canvas)
           : null,
       );
+      onCleanup(() => canvas && freeMemory(canvas));
     });
     effect((onCleanup) => {
       const picture = this.picture();
@@ -262,4 +263,10 @@ function drawOnce(
   } finally {
     bitmap.close();
   }
+}
+
+/** iPhones limit the memory of all canvases together, and free one only when it is collected. */
+function freeMemory(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
 }
