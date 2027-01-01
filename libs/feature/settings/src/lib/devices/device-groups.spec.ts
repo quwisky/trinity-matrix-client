@@ -100,6 +100,12 @@ describe('trustActionFor', () => {
     },
   );
 
+  it('offers Verify for this device while it is unverified and ready', () => {
+    expect(trustActionFor(THIS_UNVERIFIED, THIS_UNVERIFIED, 'ready')).toBe(
+      'verify',
+    );
+  });
+
   it.each(statuses)(
     'offers nothing for another unverified device while this one is not verified (%s)',
     (status) => {

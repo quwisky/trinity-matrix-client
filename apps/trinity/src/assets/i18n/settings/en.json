@@ -611,7 +611,7 @@
     "lastSeen": "{id} · Last seen from {ip}",
     "thisDevice": "This device",
     "verified": "Verified",
-    "unverified": "Unverified",
+    "unverified": "Not verified",
     "renameLabel": "Rename {name}",
     "signOutLabel": "Sign out {name}",
     "loading": "Loading devices…",
@@ -682,7 +682,13 @@
         "network": "Lost connection. Check your network and try again.",
         "unknown": "Something went wrong. Try again or sign in another way."
       }
-    }
+    },
+    "lastUsed": "Last used {when}",
+    "deviceId": "Device ID: {id}",
+    "ipAddress": "IP address: {ip}",
+    "verify": "Verify",
+    "setUpRecovery": "Set up recovery",
+    "rename": "Rename"
   },
   "privacy": {
     "general": "General",

@@ -682,7 +682,13 @@
         "network": "Megszakadt a kapcsolat. Ellenőrizd a hálózatot, és próbáld újra.",
         "unknown": "Valami hiba történt. Próbáld újra, vagy jelentkezz be más módon."
       }
-    }
+    },
+    "lastUsed": "Utoljára használva: {when}",
+    "deviceId": "Eszközazonosító: {id}",
+    "ipAddress": "IP-cím: {ip}",
+    "verify": "Ellenőrzés",
+    "setUpRecovery": "Helyreállítás beállítása",
+    "rename": "Átnevezés"
   },
   "privacy": {
     "general": "Általános",

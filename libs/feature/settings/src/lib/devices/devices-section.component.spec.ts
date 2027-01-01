@@ -168,7 +168,7 @@ describe('DevicesSectionComponent', () => {
     expect(container.textContent).toContain('Laptop');
     expect(container.textContent).toContain('Phone');
     expect(container.textContent).toContain('This device');
-    expect(container.textContent).toContain('Unverified');
+    expect(container.textContent).toContain('Not verified');
     // Current device has no remove button; the other one does.
     expect(
       container.querySelectorAll('[data-testid=remove-device]').length,
