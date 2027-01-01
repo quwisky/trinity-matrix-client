@@ -1,0 +1,181 @@
+<trn-picture-source (picked)="onPicked($event)" />
+<trn-dialog-shell
+  *transloco="let t; prefix: 'settings.profile'"
+  [title]="t('pictureTitle')"
+  size="lg"
+  bodyClass="flex flex-col p-0 pt-3"
+>
+  @let shown = content();
+  <!-- The visible lines are hidden from screen readers, which would read them twice. -->
+  <p class="sr-only" role="status">
+    @if (save.busy()) {
+      {{ t('pictureUploading') }}
+    } @else if (shown.kind === 'opening') {
+      {{ t('pictureEditor.opening') }}
+    } @else if (isAnimated()) {
+      {{ t('pictureEditor.animated') }}
+    } @else if (shown.kind === 'ready' && !save.error()) {
+      {{ t(isTouch() ? 'pictureEditor.hintTouch' : 'pictureEditor.hintMouse') }}
+    }
+  </p>
+  <div class="min-h-32 flex-[1_1_22rem]">
+    @switch (shown.kind) {
+      @case ('opening') {
+        <div
+          class="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground"
+          aria-hidden="true"
+        >
+          <trn-spinner size="lg" />
+          {{ t('pictureEditor.opening') }}
+        </div>
+      }
+      @case ('refused') {
+        <p
+          class="m-0 flex h-full items-center justify-center p-5 text-center text-sm wrap-anywhere text-danger"
+          role="alert"
+          data-testid="picture-error"
+        >
+          {{ refusal() }}
+        </p>
+      }
+      @case ('ready') {
+        <trn-picture-stage
+          [picture]="shown.picture"
+          [label]="isAnimated() ? t('pictureTitle') : t('pictureEditor.area')"
+          [disabled]="save.busy()"
+          [(placement)]="placement"
+        />
+      }
+    }
+  </div>
+  @if (isAnimated()) {
+    <p
+      class="m-0 flex-none px-5 py-4 text-13 text-muted-foreground"
+      aria-hidden="true"
+      data-testid="picture-note"
+    >
+      {{ t('pictureEditor.animated') }}
+    </p>
+  } @else if (shown.kind !== 'refused') {
+    @let scale = placement().scale;
+    <!-- Below 16rem the slider has a row of its own, so large text leaves room to drag. -->
+    <div class="@container mx-5 mt-4 flex-none">
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button
+          trnBtn
+          type="button"
+          variant="secondary"
+          presentation="ghost"
+          shape="icon"
+          [attr.aria-label]="t('pictureEditor.zoomOut')"
+          [disabled]="isLocked()"
+          [trnActionAllowed]="scale > 1"
+          (click)="zoomTo(scale / zoomStep)"
+          data-testid="picture-zoom-out"
+        >
+          <trn-icon name="zoom-out" motion="pop" />
+        </button>
+        <input
+          #slider
+          type="range"
+          min="1"
+          [max]="maxScale"
+          step="0.01"
+          class="order-first h-8 min-w-0 basis-full accent-primary @3xs:order-none @3xs:flex-1 pointer-coarse:min-h-(--trinity-interaction-target-min-size)"
+          [attr.aria-label]="t('pictureEditor.zoom')"
+          [attr.aria-valuetext]="zoomPercent()"
+          [disabled]="isLocked()"
+          [value]="scale"
+          (input)="zoomTo(slider.valueAsNumber)"
+          data-testid="picture-zoom"
+        />
+        <button
+          trnBtn
+          type="button"
+          variant="secondary"
+          presentation="ghost"
+          shape="icon"
+          [attr.aria-label]="t('pictureEditor.zoomIn')"
+          [disabled]="isLocked()"
+          [trnActionAllowed]="scale < maxScale"
+          (click)="zoomTo(scale * zoomStep)"
+          data-testid="picture-zoom-in"
+        >
+          <trn-icon name="zoom-in" motion="pop" />
+        </button>
+        <button
+          trnBtn
+          type="button"
+          variant="secondary"
+          presentation="ghost"
+          shape="icon"
+          [attr.aria-label]="t('pictureEditor.turn')"
+          [disabled]="isLocked()"
+          (click)="turn()"
+          data-testid="picture-turn"
+        >
+          <trn-icon name="rotate-cw" motion="rotate" />
+        </button>
+      </div>
+    </div>
+    <p
+      class="m-0 flex-none px-5 pt-1 pb-4 text-center text-13 text-muted-foreground"
+      aria-hidden="true"
+    >
+      {{ t(isTouch() ? 'pictureEditor.hintTouch' : 'pictureEditor.hintMouse') }}
+    </p>
+  }
+  @if (save.error(); as error) {
+    <!-- Sticky, so that it is in view when large text makes the tools scroll. -->
+    <p
+      class="sticky bottom-0 m-0 flex-none bg-[var(--trinity-surface-overlay)] px-5 pt-2 pb-4 text-13 wrap-anywhere text-danger"
+      role="alert"
+      data-testid="picture-error"
+    >
+      {{ error }}
+    </p>
+  }
+  <div
+    trnDialogActions
+    class="pb-[env(safe-area-inset-bottom)] *:flex-[1_1_7rem]"
+  >
+    <button
+      #anotherButton
+      trnBtn
+      type="button"
+      variant="secondary"
+      shape="wrap"
+      data-autofocus
+      [disabled]="save.busy()"
+      (click)="pickAnother()"
+      data-testid="picture-another"
+    >
+      {{
+        picked().from === 'camera'
+          ? t('pictureEditor.takeAnother')
+          : t('pictureEditor.chooseAnother')
+      }}
+    </button>
+    @if (shown.kind !== 'refused') {
+      <button
+        trnBtn
+        type="button"
+        shape="wrap"
+        [loading]="save.busy()"
+        [disabled]="shown.kind === 'opening'"
+        [trnActionAllowed]="!save.busy()"
+        (click)="usePicture()"
+        data-testid="picture-use"
+      >
+        @if (save.busy()) {
+          <trn-spinner size="sm" aria-hidden="true" />
+          {{ t('pictureUploading') }}
+        } @else {
+          {{
+            save.error() ? t('pictureEditor.tryAgain') : t('pictureEditor.use')
+          }}
+        }
+      </button>
+    }
+  </div>
+</trn-dialog-shell>

@@ -1,16 +1,17 @@
-import { computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { TrnToastService } from '@trinity/components/overlay';
 import { IdentityService } from '@trinity/data-access/identity';
 import { errorText } from '@trinity/util/matrix';
-import { type Observable } from 'rxjs';
+import { EMPTY, type Observable, defer, finalize, switchMap } from 'rxjs';
 import { settingsTranslator } from '../shared/settings-translator';
 
 type PictureAction = 'uploading' | 'removing';
 
 /**
- * Uploads or removes the profile picture and reports a failure as a toast. Closing the page
- * does not cancel a change on its way. Create it in the page's injection context.
+ * Uploads or removes the profile picture. Closing the page does not cancel a change on its
+ * way. Page-scoped: provide it on the page, not in root.
  */
+@Injectable()
 export class ProfilePictureActions {
   private readonly identity = inject(IdentityService);
   private readonly toast = inject(TrnToastService);
@@ -39,24 +40,49 @@ export class ProfilePictureActions {
     }
   }
 
+  /** Cold. Waits for the picture, then uploads it, unless the active account changed meanwhile. */
+  save(picture: () => Promise<File>): Observable<void> {
+    return this.track('uploading', (accountId) =>
+      defer(picture).pipe(
+        switchMap((file) =>
+          accountId === this.identity.activeUserId()
+            ? this.identity.setAvatar(file)
+            : EMPTY,
+        ),
+      ),
+    );
+  }
+
   remove(): void {
     this.run('removing', this.identity.removeAvatar());
   }
 
+  /** Reports a failure as a toast, unless the active account changed meanwhile. */
   private run(action: PictureAction, request: Observable<void>): void {
-    const running = { action, accountId: this.identity.activeUserId() };
-    this.running.set(running);
-    // Another account can have started its own change meanwhile.
-    const settle = (): void =>
-      this.running.update((latest) => (latest === running ? null : latest));
-    request.subscribe({
+    const accountId = this.identity.activeUserId();
+    this.track(action, () => request).subscribe({
       error: (error: unknown) => {
-        settle();
-        if (running.accountId === this.identity.activeUserId()) {
+        if (accountId === this.identity.activeUserId()) {
           this.report(errorText(error, this.translate()));
         }
       },
-      complete: settle,
+    });
+  }
+
+  /** `current` shows the action from subscribing until `request` ends. */
+  private track(
+    action: PictureAction,
+    request: (accountId: string | null) => Observable<void>,
+  ): Observable<void> {
+    return defer(() => {
+      const running = { action, accountId: this.identity.activeUserId() };
+      this.running.set(running);
+      return request(running.accountId).pipe(
+        // Another account can have started its own change meanwhile.
+        finalize(() =>
+          this.running.update((latest) => (latest === running ? null : latest)),
+        ),
+      );
     });
   }
 

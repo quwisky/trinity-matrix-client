@@ -29,8 +29,8 @@ export interface PickedPicture {
 
 /**
  * Gets a picture from the file chooser or the camera. A picture or a camera failure that
- * arrives after the active account changed is dropped. Call both methods straight from a press: a browser opens a
- * file input only from a user gesture.
+ * arrives after the active account changed is dropped. Call both methods straight from a
+ * press: a browser opens a file input only from a user gesture.
  */
 @Component({
   selector: 'trn-picture-source',

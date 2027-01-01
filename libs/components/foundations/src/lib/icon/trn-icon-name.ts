@@ -84,6 +84,7 @@ export const TRN_ICON_NAMES = [
   'quote',
   'reply',
   'rotate-ccw',
+  'rotate-cw',
   'search',
   'send',
   'server',
