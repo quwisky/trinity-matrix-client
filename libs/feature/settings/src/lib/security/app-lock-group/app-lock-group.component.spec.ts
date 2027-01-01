@@ -245,7 +245,7 @@ async function setup(
       }),
     ],
   });
-  return { lock, open, support, view };
+  return { enabled, lock, open, support, view };
 }
 
 function lockSwitch(name = 'Lock Trinity Chat'): HTMLInputElement {
@@ -714,6 +714,58 @@ describe('AppLockGroupComponent', () => {
     it('hides the choice while App lock is off', async () => {
       await setup({ enabled: false });
       expect(screen.queryByTestId('app-lock-notification-text')).toBeNull();
+    });
+  });
+
+  describe('a choice made in a sheet left open', () => {
+    /** The Lock after sheet, open until the test makes a choice in it. */
+    async function openSheet() {
+      const group = await setup({ enabled: true, recentlyVerified: false });
+      const closed = new Subject<unknown>();
+      group.open.mockReturnValueOnce({ closed });
+      await click(lockAfterRow());
+      return {
+        ...group,
+        async choose(value: string) {
+          closed.next(value);
+          await tick();
+        },
+      };
+    }
+
+    it('changes nothing once App lock is off', async () => {
+      const { choose, enabled, lock } = await openSheet();
+      enabled.set(false);
+
+      await choose('5m');
+
+      expect(lock.verifyForChange).not.toHaveBeenCalled();
+      expect(lock.setLockAfter).not.toHaveBeenCalled();
+    });
+
+    it('changes nothing once the group has gone', async () => {
+      const { choose, lock, view } = await openSheet();
+      view.fixture.destroy();
+
+      await choose('5m');
+
+      expect(lock.verifyForChange).not.toHaveBeenCalled();
+      expect(lock.setLockAfter).not.toHaveBeenCalled();
+    });
+
+    it('changes nothing while another change runs', async () => {
+      const { choose, lock } = await openSheet();
+      const guard = new Subject<GuardOutcome>();
+      lock.verifyForChange.mockReturnValue(guard);
+      await click(lockSwitch());
+
+      await choose('5m');
+      guard.next('verified');
+      await tick();
+
+      expect(lock.verifyForChange).toHaveBeenCalledOnce();
+      expect(lock.disable).toHaveBeenCalledOnce();
+      expect(lock.setLockAfter).not.toHaveBeenCalled();
     });
   });
 

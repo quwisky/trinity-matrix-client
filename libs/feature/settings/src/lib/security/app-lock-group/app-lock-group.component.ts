@@ -322,7 +322,8 @@ export class AppLockGroupComponent {
             sheet.choices.find(({ value }) => value === pressed)?.value,
         ),
         filter((value) => value !== undefined),
-        filter((value) => value !== sheet.current),
+        // The lock can go off under an open sheet: the lock screen's Retry reads the setting again.
+        filter((value) => this.enabled() && value !== sheet.current),
         takeUntilDestroyed(this.destroyRef),
       );
   }

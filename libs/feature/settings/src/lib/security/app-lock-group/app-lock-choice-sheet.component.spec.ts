@@ -86,7 +86,7 @@ describe('AppLockChoiceSheetComponent', () => {
     expect(close).toHaveBeenCalledExactlyOnceWith('hide');
   });
 
-  it('shows the preview note and the settings link only for notification text on a phone', async () => {
+  it('shows the preview note and the settings link for notification text on a phone', async () => {
     await setup({ notificationNotes: true, previews: ['always'] });
     expect(screen.getByTestId('app-lock-text-previews')).toBeTruthy();
     expect(screen.getByTestId('app-lock-notification-settings')).toBeTruthy();
