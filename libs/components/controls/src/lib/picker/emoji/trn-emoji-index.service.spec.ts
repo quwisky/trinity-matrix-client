@@ -179,6 +179,8 @@ describe('TrnEmojiIndex', () => {
     load.mockRejectedValueOnce(new Error('offline'));
 
     language.set('hu');
+    // Let the reload on language change fail first, so only the lookup below can retry.
+    TestBed.tick();
     await expect(loaded.load()).rejects.toThrow('offline');
 
     // This lookup still answers in English, and starts the retry.

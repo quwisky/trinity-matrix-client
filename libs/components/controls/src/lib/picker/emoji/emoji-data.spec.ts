@@ -132,6 +132,15 @@ describe('loadEmojiEntries', () => {
     expect(found).toContain('🫩'); // 16.0
   });
 
+  it('keeps 15.1 when its joined sample is one grey glyph', async () => {
+    stubCanvas(
+      (text) => !text.includes('\u200D'),
+      () => 16,
+    );
+
+    expect(await natives()).toContain('🙂‍↔️'); // 15.1
+  });
+
   it('hides nothing when drawing cannot be tested', async () => {
     stubCanvas(
       () => false,

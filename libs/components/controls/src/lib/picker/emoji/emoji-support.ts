@@ -10,8 +10,9 @@ export function unsupportedVersions(
 }
 
 /**
- * Whether the system draws `char` as one emoji. A missing glyph comes out in the black ink; a
- * joined sequence it does not know comes out as its coloured pieces, side by side.
+ * Whether the system draws `char` as one emoji. A joined sequence it does not know comes out as
+ * its pieces side by side, so only the width tells; a known one may be grey. A missing single
+ * character comes out in the black ink.
  */
 export function drawsEmoji(char: string): boolean {
   // jsdom has no canvas, and asking it for a context logs an error.
@@ -26,7 +27,8 @@ export function drawsEmoji(char: string): boolean {
   context.textBaseline = 'top';
   context.fillStyle = '#000';
   const oneEmoji = context.measureText('😀').width;
-  if (context.measureText(char).width >= oneEmoji * 1.5) return false;
+  const fits = context.measureText(char).width < oneEmoji * 1.5;
+  if (!fits || char.includes('\u200D')) return fits;
   context.fillText(char, 0, 0);
   const { data } = context.getImageData(0, 0, size, size);
   for (let i = 0; i < data.length; i += 4) {
