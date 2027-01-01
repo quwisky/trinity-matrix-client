@@ -156,8 +156,8 @@
         trnBtn
         size="sm"
         presentation="outline"
-        [disabled]="busy()"
-        (click)="exportKeys()"
+        [disabled]="keys.busy()"
+        (click)="keys.save()"
         data-testid="security-export-keys"
       >
         {{ t('exportKeys') }}
@@ -166,7 +166,7 @@
         trnBtn
         size="sm"
         presentation="outline"
-        [disabled]="busy()"
+        [disabled]="keys.busy()"
         (click)="pickKeyFile()"
         data-testid="security-import-keys"
       >

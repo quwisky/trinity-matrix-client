@@ -7,8 +7,8 @@ import {
 import { render } from '@trinity/testing';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
-import { type Observable, Subject, of, throwError } from 'rxjs';
-import { describe, expect, it, type Mock, vi } from 'vitest';
+import { of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
 import {
   TrustService,
   type TrustHealth,
@@ -24,6 +24,7 @@ import {
   SecureStorageService,
   StoragePersistenceService,
 } from '@trinity/platform-native';
+import { MessageKeys } from './message-keys';
 import { SecuritySectionComponent } from './security-section.component';
 
 async function build(
@@ -37,12 +38,6 @@ async function build(
     unprotected?: boolean;
     persistenceOffered?: boolean;
     spaceLow?: boolean;
-  } = {},
-  over: {
-    exportRoomKeys?: Mock;
-    importRoomKeys?: Mock;
-    prompt?: Mock;
-    fileSave?: Mock;
   } = {},
 ) {
   const snapshot = {
@@ -62,13 +57,6 @@ async function build(
   const open = vi.fn((request: WorkspaceApplicationSurfaceRequest) =>
     of({ kind: 'presented' as const, surface: request.surface }),
   );
-  const exportRoomKeys = over.exportRoomKeys ?? vi.fn(() => of('ARMORED'));
-  const importRoomKeys = over.importRoomKeys ?? vi.fn(() => of(undefined));
-  const prompt = over.prompt ?? vi.fn(() => of('pw'));
-  const toastShow = vi.fn();
-  const activeUserId = signal<string | null>('@alice:example.org');
-  const fileSave =
-    over.fileSave ?? vi.fn(() => of({ kind: 'completed' as const }));
   const { fixture, container } = await render(SecuritySectionComponent, {
     providers: [
       provideI18nTesting(['common', 'settings']),
@@ -89,13 +77,11 @@ async function build(
             health.current.identityElsewhere,
         ).asReadonly(),
         activeAccountId: signal<string | null>('@me:hs').asReadonly(),
-        exportRoomKeys,
-        importRoomKeys,
       }),
       MockProvider(WorkspaceApplicationSurfaceService, { open }),
-      MockProvider(TrnAlertService, { prompt$: prompt }),
-      MockProvider(TrnToastService, { show: toastShow }),
-      MockProvider(HostFileExportService, { save: fileSave }),
+      MockProvider(TrnAlertService),
+      MockProvider(TrnToastService),
+      MockProvider(HostFileExportService),
       MockProvider(SecureStorageService, {
         storesUnprotectedSecrets: vi.fn(() =>
           Promise.resolve(opts.unprotected ?? false),
@@ -106,7 +92,7 @@ async function build(
         spaceLow: () => Promise.resolve(opts.spaceLow ?? false),
       }),
       MockProvider(MatrixClientService, {
-        activeUserId: activeUserId.asReadonly(),
+        activeUserId: signal<string | null>('@alice:example.org').asReadonly(),
         cryptoStoreEncrypted: signal(
           opts.cryptoStoreEncrypted ?? true,
         ).asReadonly(),
@@ -118,21 +104,7 @@ async function build(
     cmp: fixture.componentInstance,
     container,
     open,
-    exportRoomKeys,
-    importRoomKeys,
-    prompt,
-    toastShow,
-    fileSave,
-    activeUserId,
   };
-}
-
-/** A synthetic file-input change event carrying a text file (or none). jsdom's File
- * has no `.text()`, so stub just what onKeyFile reads. */
-function fileEvent(text?: string): Event {
-  const files =
-    text === undefined ? [] : [{ text: () => Promise.resolve(text) }];
-  return { target: { files, value: '' } } as unknown as Event;
 }
 
 /** Click a control by its test id, as the user would. */
@@ -569,283 +541,27 @@ describe('SecuritySectionComponent', () => {
     },
   );
 
-  it('exports room keys with the entered passphrase and toasts', async () => {
-    const { cmp, exportRoomKeys, prompt, toastShow, fileSave } = await build();
+  it('starts saving the message keys from its row', async () => {
+    const { fixture, container } = await build();
+    const keys = fixture.debugElement.injector.get(MessageKeys);
+    const save = vi.spyOn(keys, 'save').mockImplementation(() => undefined);
 
-    await cmp.exportKeys();
+    click(container, 'security-export-keys');
 
-    expect(prompt).toHaveBeenCalledTimes(2);
-    expect(prompt).toHaveBeenLastCalledWith(
-      expect.objectContaining({ placeholder: 'Repeat passphrase' }),
-    );
-    expect(exportRoomKeys).toHaveBeenCalledWith('pw');
-    expect(fileSave).toHaveBeenCalledWith({
-      bytes: expect.any(Blob),
-      filename: 'trinity-room-keys-alice_example.org.txt',
-    });
-    const [{ bytes }] = fileSave.mock.calls[0] as [{ bytes: Blob }];
-    await expect(bytes.text()).resolves.toBe('ARMORED');
-    expect(toastShow).toHaveBeenCalledWith(
-      'Room keys exported for @alice:example.org.',
-      expect.objectContaining({ variant: 'success' }),
-    );
+    expect(save).toHaveBeenCalledOnce();
   });
 
-  it('reports an unavailable host file operation without claiming success', async () => {
-    const fileSave = vi.fn(() =>
-      of({ kind: 'unavailable', reason: 'not-supported' } as const),
-    );
-    const { cmp, toastShow } = await build({}, { fileSave });
+  it('hands a picked file over to be loaded and empties the input', async () => {
+    const { fixture, cmp } = await build();
+    const keys = fixture.debugElement.injector.get(MessageKeys);
+    const load = vi.spyOn(keys, 'load').mockImplementation(() => undefined);
+    const file = new File(['ARMORED'], 'keys.txt');
+    const input = { files: [file], value: 'C:\\keys.txt' };
 
-    await cmp.exportKeys();
+    cmp.onKeyFile({ target: { files: [], value: '' } } as unknown as Event);
+    cmp.onKeyFile({ target: input } as unknown as Event);
 
-    expect(toastShow).toHaveBeenCalledWith(
-      'Could not export the room keys for @alice:example.org.',
-      expect.objectContaining({ variant: 'danger' }),
-    );
-  });
-
-  it('says nothing and clears the busy state when the user cancels the save', async () => {
-    const fileSave = vi.fn(() => of({ kind: 'cancelled' } as const));
-    const { cmp, toastShow } = await build({}, { fileSave });
-
-    await cmp.exportKeys();
-
-    expect(fileSave).toHaveBeenCalledOnce();
-    expect(toastShow).not.toHaveBeenCalled();
-    expect(cmp.busy()).toBe(false);
-  });
-
-  it('does not export when the repeated passphrase differs', async () => {
-    const prompt = vi
-      .fn()
-      .mockReturnValueOnce(of('pw'))
-      .mockReturnValue(of('pe'));
-    const { cmp, exportRoomKeys, fileSave, toastShow } = await build(
-      {},
-      { prompt },
-    );
-
-    await cmp.exportKeys();
-
-    expect(exportRoomKeys).not.toHaveBeenCalled();
-    expect(fileSave).not.toHaveBeenCalled();
-    expect(toastShow).toHaveBeenCalledWith(
-      'Passphrases don’t match.',
-      expect.objectContaining({ variant: 'danger' }),
-    );
-    expect(cmp.busy()).toBe(false);
-  });
-
-  it('does not export when the repeat prompt is cancelled', async () => {
-    const prompt = vi
-      .fn()
-      .mockReturnValueOnce(of('pw'))
-      .mockReturnValue(of(null));
-    const { cmp, exportRoomKeys, toastShow } = await build({}, { prompt });
-
-    await cmp.exportKeys();
-
-    expect(exportRoomKeys).not.toHaveBeenCalled();
-    expect(toastShow).not.toHaveBeenCalled();
-  });
-
-  it('does not export when the passphrase prompt is cancelled', async () => {
-    const prompt = vi.fn(() => of(null));
-    const { cmp, exportRoomKeys } = await build({}, { prompt });
-
-    await cmp.exportKeys();
-
-    expect(exportRoomKeys).not.toHaveBeenCalled();
-  });
-
-  it('imports room keys from the picked file with its passphrase', async () => {
-    const { cmp, importRoomKeys, toastShow } = await build();
-
-    await cmp.onKeyFile(fileEvent('ARMORED-FILE'));
-
-    await vi.waitFor(() =>
-      expect(importRoomKeys).toHaveBeenCalledWith('ARMORED-FILE', 'pw'),
-    );
-    expect(toastShow).toHaveBeenCalledWith(
-      'Room keys imported for @alice:example.org.',
-      expect.objectContaining({ variant: 'success' }),
-    );
-  });
-
-  it('does nothing when no file is picked', async () => {
-    const { cmp, importRoomKeys } = await build();
-
-    await cmp.onKeyFile(fileEvent(undefined));
-
-    expect(importRoomKeys).not.toHaveBeenCalled();
-  });
-
-  it('surfaces an import failure (e.g. wrong passphrase) as a toast', async () => {
-    const importRoomKeys = vi.fn(() =>
-      throwError(
-        () => new Error('Incorrect passphrase, or the key file is corrupted.'),
-      ),
-    );
-    const { cmp, toastShow } = await build({}, { importRoomKeys });
-
-    await cmp.onKeyFile(fileEvent('ARMORED-FILE'));
-
-    expect(toastShow).toHaveBeenCalledWith(
-      expect.stringContaining('Incorrect passphrase'),
-      expect.objectContaining({ variant: 'danger' }),
-    );
-  });
-
-  describe('when another account becomes active while a key prompt is open', () => {
-    const NOT_EXPORTED =
-      'Keys not exported: you switched account while this was open.';
-    const NOT_IMPORTED =
-      'Keys not imported: you switched account while this was open.';
-
-    it('does not export the new account’s keys when the passphrase is entered after the switch', async () => {
-      const passphrase = new Subject<string | null>();
-      const prompt = vi.fn(() => passphrase);
-      const { cmp, exportRoomKeys, fileSave, toastShow, activeUserId } =
-        await build({}, { prompt });
-
-      cmp.exportKeys();
-      activeUserId.set('@bob:example.org');
-      passphrase.next('pw');
-
-      expect(prompt).toHaveBeenCalledOnce();
-      expect(exportRoomKeys).not.toHaveBeenCalled();
-      expect(fileSave).not.toHaveBeenCalled();
-      expect(toastShow).toHaveBeenCalledWith(
-        NOT_EXPORTED,
-        expect.objectContaining({ variant: 'danger' }),
-      );
-    });
-
-    it('does not export the new account’s keys when the passphrase is repeated after the switch', async () => {
-      const repeated = new Subject<string | null>();
-      const prompt = vi
-        .fn()
-        .mockReturnValueOnce(of('pw'))
-        .mockReturnValue(repeated);
-      const { cmp, exportRoomKeys, fileSave, toastShow, activeUserId } =
-        await build({}, { prompt });
-
-      cmp.exportKeys();
-      activeUserId.set('@bob:example.org');
-      repeated.next('pw');
-
-      expect(exportRoomKeys).not.toHaveBeenCalled();
-      expect(fileSave).not.toHaveBeenCalled();
-      expect(toastShow).toHaveBeenCalledWith(
-        NOT_EXPORTED,
-        expect.objectContaining({ variant: 'danger' }),
-      );
-    });
-
-    it('writes no file when the switch comes while the keys are being exported', async () => {
-      const armored = new Subject<string>();
-      const exportRoomKeys = vi.fn(() => armored);
-      const { cmp, fileSave, toastShow, activeUserId } = await build(
-        {},
-        { exportRoomKeys },
-      );
-
-      cmp.exportKeys();
-      activeUserId.set('@bob:example.org');
-      armored.next('ARMORED');
-      armored.complete();
-
-      expect(fileSave).not.toHaveBeenCalled();
-      expect(toastShow).toHaveBeenCalledWith(
-        NOT_EXPORTED,
-        expect.objectContaining({ variant: 'danger' }),
-      );
-      expect(cmp.busy()).toBe(false);
-    });
-
-    it('withdraws an open passphrase prompt on the switch', async () => {
-      const prompt = vi.fn(
-        (_: { closeWhen?: Observable<unknown> }) =>
-          new Subject<string | null>(),
-      );
-      const { cmp, activeUserId } = await build({}, { prompt });
-      const withdrawn = vi.fn();
-
-      cmp.exportKeys();
-      prompt.mock.calls[0][0].closeWhen?.subscribe(withdrawn);
-      TestBed.tick();
-      expect(withdrawn).not.toHaveBeenCalled();
-
-      activeUserId.set('@bob:example.org');
-      TestBed.tick();
-
-      expect(withdrawn).toHaveBeenCalledOnce();
-    });
-
-    it('does not import the file into the new account when its passphrase is entered after the switch', async () => {
-      const passphrase = new Subject<string | null>();
-      const prompt = vi.fn(
-        (_: { closeWhen?: Observable<unknown> }) => passphrase,
-      );
-      const { cmp, importRoomKeys, toastShow, activeUserId } = await build(
-        {},
-        { prompt },
-      );
-      const file = { text: vi.fn(() => Promise.resolve('ARMORED-FILE')) };
-
-      cmp.onKeyFile({
-        target: { files: [file], value: '' },
-      } as unknown as Event);
-      expect(prompt.mock.calls[0][0].closeWhen).toBeDefined();
-      activeUserId.set('@bob:example.org');
-      passphrase.next('pw');
-
-      expect(file.text).not.toHaveBeenCalled();
-      expect(importRoomKeys).not.toHaveBeenCalled();
-      expect(toastShow).toHaveBeenCalledWith(
-        NOT_IMPORTED,
-        expect.objectContaining({ variant: 'danger' }),
-      );
-    });
-
-    it('does not import the file into the new account when the switch comes while the file is read', async () => {
-      const { cmp, importRoomKeys, toastShow, activeUserId } = await build();
-      let read: (armored: string) => void = () => undefined;
-      const file = {
-        text: vi.fn(() => new Promise<string>((resolve) => (read = resolve))),
-      };
-
-      cmp.onKeyFile({
-        target: { files: [file], value: '' },
-      } as unknown as Event);
-      await vi.waitFor(() => expect(file.text).toHaveBeenCalled());
-      activeUserId.set('@bob:example.org');
-      read('ARMORED-FILE');
-
-      await vi.waitFor(() =>
-        expect(toastShow).toHaveBeenCalledWith(
-          NOT_IMPORTED,
-          expect.objectContaining({ variant: 'danger' }),
-        ),
-      );
-      expect(importRoomKeys).not.toHaveBeenCalled();
-    });
-
-    it('does not ask for a passphrase when the switch came while the file was being chosen', async () => {
-      const { cmp, prompt, importRoomKeys, toastShow, activeUserId } =
-        await build();
-
-      cmp.pickKeyFile();
-      activeUserId.set('@bob:example.org');
-      cmp.onKeyFile(fileEvent('ARMORED-FILE'));
-
-      expect(prompt).not.toHaveBeenCalled();
-      expect(importRoomKeys).not.toHaveBeenCalled();
-      expect(toastShow).toHaveBeenCalledWith(
-        NOT_IMPORTED,
-        expect.objectContaining({ variant: 'danger' }),
-      );
-    });
+    expect(load).toHaveBeenCalledExactlyOnceWith(file);
+    expect(input.value).toBe('');
   });
 });
