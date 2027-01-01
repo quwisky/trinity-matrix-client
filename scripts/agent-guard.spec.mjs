@@ -502,17 +502,34 @@ describe('agent-guard PreToolUse hook', () => {
     expect(hook('git push').status).toBe(0);
   });
 
-  it('skips the typecheck only for a push from another repository', () => {
-    const other = mkdtempSync(join(tmpdir(), 'agent-guard-other-'));
+  it('skips the typecheck only for a lone push from another repository', () => {
+    const home = mkdtempSync(join(tmpdir(), 'agent-guard-home-'));
+    const other = join(home, 'git/tap');
+    const env = { ...process.env, HOME: home };
+    const status = (command) => hook(command, repo, env).status;
     try {
-      execFileSync('git', ['init', '-q'], { cwd: other });
-      expect(hook(`git -C ${other} push 2>&1 | tail -3`).status).toBe(0);
-      expect(hook(`git -C ${other} log && git push`).status).toBe(2);
-      expect(hook(`git -C ${other} push && git push`).status).toBe(2);
-      expect(hook(`cd ${other} && cd ${repo} && git push`).status).toBe(2);
+      execFileSync('git', ['init', '-q', other]);
+      for (const command of [
+        `git -C ${other} push`,
+        `git -C "${other}" push origin main 2>&1 | tail -3`,
+        'git -C ~/git/tap push',
+        'git -C "$HOME/git/tap" push',
+        `cd ${other} && git push`,
+      ])
+        expect(status(command), command).toBe(0);
+      for (const command of [
+        `git -C ${other} log && git push`,
+        `git -C ${other} push && git push`,
+        `git -C ${other} push && g\\it push`,
+        `git -C ${other} push; npm run release`,
+        `git -C ${other} push\nnpm run release`,
+        `git -C ${other} push | git push`,
+        `cd ${other} && cd ${repo} && git push`,
+        'git -C "$DIR" push',
+      ])
+        expect(status(command), command).toBe(2);
     } finally {
-      rmSync(other, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
     }
-    expect(hook('git -C "$DIR" push').status).toBe(2);
   });
 });

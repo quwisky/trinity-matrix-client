@@ -8,6 +8,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 const PRIVATE_PATH =
@@ -24,7 +25,11 @@ function commandDir(command, cwd) {
   const dir =
     command.match(/\bgit\s+-C\s+("[^"]+"|'[^']+'|\S+)/)?.[1] ??
     command.match(/^\s*cd\s+("[^"]+"|'[^']+'|\S+)\s*(?:&&|;)/)?.[1];
-  return dir ? resolve(cwd, dir.replace(/^["']|["']$/g, '')) : cwd;
+  if (!dir) return cwd;
+  const path = dir
+    .replace(/^["']|["']$/g, '')
+    .replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, () => homedir());
+  return resolve(cwd, path);
 }
 
 function privateDocs(command, dir) {
@@ -304,6 +309,13 @@ function pgrepLoop(command) {
   return '`pgrep -f` inside a wait loop matches the shell running the loop, so it never ends. Wait on a PID with a timeout instead, e.g. `timeout 600 tail --pid=<pid> -f /dev/null`.';
 }
 
+const DIR = String.raw`(?:"[^"]+"|'[^']+'|[^\s;&|]+)`;
+
+/** `git -C <dir> push` or `cd <dir> && git push` and nothing else, except a pipe such as `tail`. */
+const LONE_PUSH = new RegExp(
+  String.raw`^\s*(?:git\s+-C\s+${DIR}|cd\s+${DIR}\s*&&\s*git)\s+push\b(?!.*\bgit\b)(?:>&\d|[^\n;&$\`\\])*$`,
+);
+
 function pushTypecheck(command, dir) {
   const push = PUSH.exec(unquoted(command));
   if (!push) return null;
@@ -313,12 +325,10 @@ function pushTypecheck(command, dir) {
   if (refs.length > 0 && refs.every((ref) => ref.startsWith(':'))) return null;
 
   const top = out(run('git', ['rev-parse', '--show-toplevel'], dir));
-  // Another repository, such as the Homebrew tap. With a second git command, or a directory
+  // Another repository, such as the Homebrew tap. Beside any other command, or in a directory
   // git can't resolve (`-C "$DIR"`), the push may still be Trinity's, so it stays checked.
-  const onlyPush =
-    /^\s*git\s+-C\s+\S+\s+push\b/.test(command) &&
-    command.match(/\bgit\b/g).length === 1;
-  if (onlyPush && top && !existsSync(join(top, 'scripts/nx.mjs'))) return null;
+  const elsewhere = top && !existsSync(join(top, 'scripts/nx.mjs'));
+  if (elsewhere && LONE_PUSH.test(command)) return null;
   const root = top || dir;
   const result = run(
     process.execPath,
