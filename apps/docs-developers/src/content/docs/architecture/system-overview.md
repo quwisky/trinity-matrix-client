@@ -1,6 +1,6 @@
 ---
 title: System overview
-description: Understand how Trinity shares one Angular application across web, desktop, Android, and iOS hosts.
+description: Understand how Trinity Chat shares one Angular application across web, desktop, Android, and iOS hosts.
 audience: developer
 contentChannel: develop
 canonicalTopic: architecture-system-overview
@@ -8,7 +8,7 @@ pageType: explanation
 platforms: [web, desktop, android, ios]
 ---
 
-Trinity is one end-to-end encrypted Matrix client delivered through four host environments. The Angular application and its libraries are shared; the Web/PWA runs the bundle directly, while Capacitor and Electron package the same root `www/` output.
+Trinity Chat is one end-to-end encrypted Matrix client delivered through four host environments. The Angular application and its libraries are shared; the Web/PWA runs the bundle directly, while Capacitor and Electron package the same root `www/` output.
 
 ## Runtime shape {#runtime-shape}
 
@@ -39,9 +39,9 @@ After startup, capability services project authoritative Matrix or host events i
 Every tab of one origin shares the same IndexedDB sync and crypto stores, and two tabs running their own Matrix clients on them can duplicate one-time keys, lose room keys and race the sync token. The `session-lock` stage therefore runs after host negotiation and before anything opens a Matrix client, a crypto store or account data: the tab takes the `trinity-session` Web Lock through `SessionLockService` (`@trinity/platform-native`).
 
 - A tab that gets the lock continues startup and keeps the lock for the life of the page.
-- A tab that finds it taken queues for the lock (runtime phase `waiting-for-session`). It keeps the startup spinner for 500 ms, so a reloaded tab that is granted its old page's lock a moment later never flashes the notice, and then shows "Trinity is open in another tab". When the holder closes or crashes, the first tab in the queue continues startup by itself from preference hydration; the wait is outside the startup watchdog.
+- A tab that finds it taken queues for the lock (runtime phase `waiting-for-session`). It keeps the startup spinner for 500 ms, so a reloaded tab that is granted its old page's lock a moment later never flashes the notice, and then shows "Trinity Chat is open in another tab". When the holder closes or crashes, the first tab in the queue continues startup by itself from preference hydration; the wait is outside the startup watchdog.
 - "Use here" asks the holder on the `trinity-session` `BroadcastChannel`. The holder's `SessionHandoverWorkflow` first waits for a sign-out, erase, account restore, encryption setup or identity reset running there, and for a new recovery key on screen to be confirmed as saved (`TrustUnfinishedWorkService`); if that takes longer than 15 seconds it keeps the session. It then stops syncing, gives messages and uploads already on their way up to five seconds, stops its clients without wiping anything, closes dialogs, keeps text messages that still have not reached the server (`UnsentDraftsWriter`: a room message stays held by its transaction id and comes back on the room's timeline, [waiting to send](../matrix-integration/#waiting-messages) under the same transaction id if it was on its way or failed only for now, and otherwise as a failed message with Retry and Delete; a thread reply goes back into its thread draft, without its quote, a spoiler as `/spoiler`) and reloads its page in place (`AppRestartService.reload()`). It never releases the lock itself: the browser frees it as the old document unloads, after its clients have stopped. The fresh document waits like any other tab and, when it takes the lock again, lands on the route it showed. Unfinished uploads are dropped. The requesting tab offers "Try again" after 15 seconds and stays queued; if the browser drops a queued request, the tab offers "Try again" too, which queues again.
-- Without the Web Locks API (plain HTTP on a LAN address is not a secure context) startup blocks with `session-lock-unavailable` and shows "Trinity needs a secure connection". Trinity never starts without the lock.
+- Without the Web Locks API (plain HTTP on a LAN address is not a secure context) startup blocks with `session-lock-unavailable` and shows "Trinity Chat needs a secure connection". Trinity Chat never starts without the lock.
 
 The desktop and mobile apps take no lock. Electron allows one instance (`app.requestSingleInstanceLock()`) with one main window and denies new windows. Android runs one `singleTask` activity, and iOS turns multiple scenes off; its `NotificationService` extension is a second process, but it runs no `matrix-js-sdk` client and reaches the native crypto store only under the store's lease (see [the notification extension](../../platforms/native-crypto/#ios-push)). Whether `capacitor://localhost` is a secure context for Web Locks is unverified, so taking the lock there could block the app.
 

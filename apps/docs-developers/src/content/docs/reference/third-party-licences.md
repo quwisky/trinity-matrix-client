@@ -8,7 +8,7 @@ pageType: reference
 platforms: [web, desktop, android, ios]
 ---
 
-Settings › About lists the software Trinity ships and each licence text. The list is read from
+Settings › About lists the software Trinity Chat ships and each licence text. The list is read from
 three files in the renderer bundle, all loaded only when About opens.
 
 | File                            | Covers                                                       | Produced by                                                  |

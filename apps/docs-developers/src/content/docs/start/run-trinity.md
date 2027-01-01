@@ -1,5 +1,5 @@
 ---
-title: Run Trinity
+title: Run Trinity Chat
 description: Start the Angular development server and understand what a successful launch proves.
 audience: developer
 contentChannel: develop

@@ -29,10 +29,9 @@ export default defineConfig({
   },
   integrations: [
     starlight({
-      title: 'Trinity Developer Guide',
+      title: 'Trinity Chat Developer Guide',
       logo: {
         src: '@docs/shared-assets/trinity-mark.svg',
-        alt: 'Trinity',
       },
       customCss: ['@docs/shared-theme/trinity.css'],
       disable404Route: true,
@@ -42,7 +41,7 @@ export default defineConfig({
           items: [
             { label: 'Prerequisites', link: '/start/prerequisites/' },
             { label: 'Clone and install', link: '/start/clone-and-install/' },
-            { label: 'Run Trinity', link: '/start/run-trinity/' },
+            { label: 'Run Trinity Chat', link: '/start/run-trinity/' },
             { label: 'Repository tour', link: '/start/repository-tour/' },
             {
               label: 'Make your first change',

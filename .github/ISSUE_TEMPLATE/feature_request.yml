@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest a capability Trinity does not have yet
+description: Suggest a capability Trinity Chat does not have yet
 labels: [enhancement, needs-triage]
 body:
   - type: markdown
@@ -43,7 +43,7 @@ body:
     id: platforms
     attributes:
       label: Which platforms does this apply to?
-      description: Trinity builds from one codebase for all four, but some ideas only make sense on some of them.
+      description: Trinity Chat builds from one codebase for all four, but some ideas only make sense on some of them.
       options:
         - label: Web (browser)
         - label: Desktop (Electron)

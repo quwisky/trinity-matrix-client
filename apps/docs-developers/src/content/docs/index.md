@@ -1,6 +1,6 @@
 ---
-title: Develop Trinity
-description: Start contributing to the current Trinity main branch.
+title: Develop Trinity Chat
+description: Start contributing to the current Trinity Chat main branch.
 audience: developer
 contentChannel: develop
 canonicalTopic: developer-home
@@ -8,7 +8,7 @@ pageType: tutorial
 platforms: [web, desktop, android, ios]
 ---
 
-This guide describes the current `main` branch. It can change before Trinity's next published release.
+This guide describes the current `main` branch. It can change before Trinity Chat's next published release.
 
 ## Set up your workspace {#set-up}
 

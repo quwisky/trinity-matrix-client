@@ -1,7 +1,8 @@
 # Trinity agent guidance
 
-Trinity is an end-to-end encrypted Matrix client for Web/PWA, iOS, Android and
-Electron, built with Angular, signals, Spartan, Tailwind, Capacitor and Nx.
+Trinity Chat (called Trinity in the code) is an end-to-end encrypted Matrix client for
+Web/PWA, iOS, Android and Electron, built with Angular, signals, Spartan, Tailwind,
+Capacitor and Nx.
 `CLAUDE.md` points here. Check `package.json` and the [stack reference](apps/docs-developers/src/content/docs/reference/technology-stack.md)
 when version compatibility matters.
 

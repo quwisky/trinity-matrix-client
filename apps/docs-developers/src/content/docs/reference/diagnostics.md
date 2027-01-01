@@ -26,7 +26,7 @@ A diagnostic should name the stable capability or host operation responsible and
 
 ## Logs and bug reports {#diagnostic-log}
 
-Trinity keeps no log on the device and uploads none. Console output stays in the console: matrix-js-sdk prints at the level `provideMatrixSdkLogging()` sets (see [configuration](../configuration/)), and nothing records it. Never pass a credential or message content to a logger.
+Trinity Chat keeps no log on the device and uploads none. Console output stays in the console: matrix-js-sdk prints at the level `provideMatrixSdkLogging()` sets (see [configuration](../configuration/)), and nothing records it. Never pass a credential or message content to a logger.
 
 Report a bug opens a GitHub issue pre-filled with the user's description, the build, the platform and each signed-in homeserver's software (`BugReportFactsService` in `@trinity/platform-native`, which reads the accounts and probes each homeserver once), never a server name or an identifier.
 

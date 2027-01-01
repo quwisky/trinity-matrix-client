@@ -103,11 +103,11 @@ describe('documentation site presentation', () => {
       expect(config).toContain('@docs/shared-assets/trinity-mark.svg');
     }
 
-    expect(userConfig).toContain("title: 'Trinity User Guide'");
+    expect(userConfig).toContain("title: 'Trinity Chat User Guide'");
     expect(userConfig).toContain("base: '/users'");
     expect(userConfig).not.toContain('apps/docs-developers/src/content');
 
-    expect(developerConfig).toContain("title: 'Trinity Developer Guide'");
+    expect(developerConfig).toContain("title: 'Trinity Chat Developer Guide'");
     expect(developerConfig).toContain("base: '/developers'");
     expect(developerConfig).not.toContain('apps/docs-users/src/content');
   });

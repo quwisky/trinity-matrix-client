@@ -18,7 +18,7 @@ const { downloads, releasePage } = Astro.props;
       <h3>macOS</h3>
       <p class="muted">Apple Silicon, macOS 13 or later. Signed with a Developer ID and notarized by Apple.</p>
       <p>With <a href="https://brew.sh">Homebrew</a>:</p>
-      <pre><code>brew install --cask quwisky/trinity/trinity</code></pre>
+      <pre><code>brew install --cask quwisky/trinity/trinity-chat</code></pre>
       <a class="button" href={downloads.macDmg}>Download the .dmg</a>
     </article>
     <article>
@@ -42,7 +42,7 @@ const { downloads, releasePage } = Astro.props;
     <article>
       <h3>Web app</h3>
       <p class="muted">Self-host it on your own server, from the container image:</p>
-      <pre><code>docker run -d -p 8080:8080 ghcr.io/quwisky/trinity-web:latest</code></pre>
+      <pre><code>docker run -d -p 8080:8080 ghcr.io/quwisky/trinity-chat-web:latest</code></pre>
       <p class="muted">
         Or serve the <a href={downloads.web}>web app archive</a>.{' '}
         See <a href="/developers/platforms/web-and-pwa/#self-host-release">Self-host a release</a>.

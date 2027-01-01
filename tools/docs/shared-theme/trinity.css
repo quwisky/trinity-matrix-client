@@ -25,3 +25,15 @@
     text-underline-offset: 0.18em;
   }
 }
+
+/*
+ * Starlight cuts off a guide title that doesn't fit beside the phone buttons. Outside the layer,
+ * because this file loads first and Starlight's later layers would win.
+ */
+@media (max-width: 50rem) {
+  header .site-title {
+    font-size: var(--sl-text-base);
+    line-height: 1.2;
+    white-space: normal;
+  }
+}

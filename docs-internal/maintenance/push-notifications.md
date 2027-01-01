@@ -8,7 +8,7 @@ notification pipeline. Public host prerequisites live in the developer site.
 | Need                                               | Owner and boundary                                                                                                     |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Decide whether a Matrix event is eligible          | Server-side Matrix push rules, stored per account and shared with that account's other clients.                        |
-| Present an alert while Trinity is connected        | The Notifications capability and the selected web, desktop, or native host presentation adapter.                       |
+| Present an alert while Trinity Chat is connected   | The Notifications capability and the selected web, desktop, or native host presentation adapter.                       |
 | Wake a suspended iOS or Android installation       | A Matrix pusher registered for the device token and the build's push gateway.                                          |
 | Open an account, room, or event from an activation | Application Runtime submits a typed intent; Workspace owns the account transition, room readiness, and URL projection. |
 
@@ -88,7 +88,7 @@ opens when no window is left: the room at the message, or the room list for an i
 Application Runtime therefore displays Room-rule and presentation health separately. A failed
 Room-rule projection means its last known setting may be stale, not that alerts stopped. A denied
 permission is disabled and an unsupported host is expected. A browser permission nobody decided is
-recoverable health of its own: Trinity does not ask at launch, because Firefox and Safari only
+recoverable health of its own: Trinity Chat does not ask at launch, because Firefox and Safari only
 prompt from a click, so the **Allow notifications** button in System status asks. A lost presentation/activation owner
 is recoverable health. Failure to show one alert or open one activation is a contextual incident,
 so it does not leave a permanent outage banner or expose its title, body or destination.
@@ -100,13 +100,13 @@ transition, repairs an unavailable room to a safe destination, and projects the
 location. Do not derive activation authority from a Room component, route
 parameter, or shell store.
 
-An inactive account restores in the background after a start, so a tap that starts Trinity can name
+An inactive account restores in the background after a start, so a tap that starts Trinity Chat can name
 an account that is not live yet. `NotificationSessionService` holds the tap until that account has
 restored. When the restore fails, or the account leaves the device meanwhile, the tap reports that
 the message could not be opened; it never opens the room as another account. A push whose tag
 matches no account on this device only opens the app.
 
-A click on a web notification with no window left starts Trinity at a URL instead. Workspace waits
+A click on a web notification with no window left starts Trinity Chat at a URL instead. Workspace waits
 for the account in it in the same way, on a reload or a shared address too, and gives up when the
 person opens something else meanwhile, Settings over the rooms included.
 
@@ -139,7 +139,7 @@ closed-app reaction push and gateway/iOS filtering remain deferred.
 
 ## Configure and register mobile push
 
-Mobile push needs a gateway that can deliver to the platform service. Trinity
+Mobile push needs a gateway that can deliver to the platform service. Trinity Chat
 registers one pusher per signed-in account using the installation's device token
 as the shared `pushkey`. It uses `event_id_only`, so the gateway receives event
 and room identifiers, unread counts, priority, and pusher metadata rather than
@@ -286,7 +286,7 @@ push has been delivered end to end.
   permission, and the stored pushkey (`localStorage`, `trinity.web-push.pushkey`).
 - [`WebPushService`](../../libs/data-access/notifications/src/lib/web-push.service.ts)
   registers one pusher per account when Settings → Notifications → "Notify me when
-  Trinity is closed" is switched on, removes it on sign-out, and removes all of them and
+  Trinity Chat is closed" is switched on, removes it on sign-out, and removes all of them and
   unsubscribes when switched off or on a full sign-out. At each start and account change
   it subscribes again without prompting; if the browser replaced an expired subscription,
   the old pusher is removed and a new one set. A withdrawn permission switches it off. A
@@ -452,7 +452,7 @@ the key bundle an inviter shares, but only matrix-js-sdk fetches its file: the r
 looks for a stored bundle whenever a message from the inviter comes back undecryptable. The
 loss costs nothing outside a call: keys are sent again when the app's device joins one. While a
 call's foreground service runs there is no catch-up, because `processInForeground()` is true for it.
-Who shows the push is a separate question: `pagesOnScreen` counts Trinity's started activities, the
+Who shows the push is a separate question: `pagesOnScreen` counts Trinity Chat's started activities, the
 push goes to the plugin only while there is one, and `DevicePushHandler` shows it otherwise, also
 during a call in the background. A call without the service (`CallSession.begin` answered `started: false`, or the 15 s
 hang-up fallback stopped it) is not covered: a media key caught up then stays unreadable to the app
@@ -589,7 +589,7 @@ refresh can leave three things behind, and a refresh that outlasts a lock a four
   the store still holds the previous token with its previous expiry. The forced refresh
   revoked that token, so pushes for the account read "New message" only until that old
   expiry passes: at most one token lifetime, about 5 minutes on MAS defaults. After that
-  they read "Open Trinity to read this message". Holding iOS background time until the write
+  they read "Open Trinity Chat to read this message". Holding iOS background time until the write
   lands narrows this window but does not close it. A migrated account's vault write is native's
   own, before it answers: one that fails answers `rotated` with `unsaved: true`, so the app uses
   the new pair and that process holds it in memory until a later refresh writes it.
@@ -643,7 +643,7 @@ refresh can leave three things behind, and a refresh that outlasts a lock a four
 
 **Rendering.** iOS runs the `NotificationService` extension; Android replaces the push
 plugin's messaging service with `TrinityMessagingService`, which leaves
-the notification to the app while Trinity's page is started. Both
+the notification to the app while Trinity Chat's page is started. Both
 fetch the event, the sender's member state and, for a room the store does not know, its
 `m.room.name` state, without retries. iOS gives the reads 5 s, and a refresh 8 s of its own (the
 lease wait and the grant together), but never past 13 s after the push arrived: a refresh that
@@ -692,7 +692,7 @@ clear text sent into a room held as encrypted still shows "New message". The fix
 the 22 s, waits up to 3 s for the store's lease, and has no limit after that. Password and SSO tokens carry no expiry and are always read. The renderers
 never log tokens, expiries, IDs, room names or message text. Android posts
 one `MessagingStyle` notification per room on `messages`. A push without `event_id` says that
-something was read. The push names no room, so Trinity asks the account's homeserver which rooms
+something was read. The push names no room, so Trinity Chat asks the account's homeserver which rooms
 are read: one sync without `since` that answers for the rooms shown only, though Synapse still works
 through every joined room for it (roughly 1.3 s at 400 rooms), so it gets about 3 s. The rooms the
 answer calls read lose their notification. Without an answer (no network, or an expired token it
@@ -745,11 +745,11 @@ does not refresh again. These are the results, shared by both renderers through 
 | ---------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | Token not expired, read succeeds               | none                                                                        | The message text                                                                        |
 | Stored expiry passed                           | `rotated`, `rotated` but unsaved, or `current` (another process rotated it) | The text, read once with the new token; "New message" if that read fails or answers 401 |
-| Stored expiry passed                           | `busy`, `transient`, `unavailable`, `refused` or `gone`                     | Room name (or "Trinity") with "Open Trinity to read this message", no read              |
+| Stored expiry passed                           | `busy`, `transient`, `unavailable`, `refused` or `gone`                     | Room name (or "Trinity Chat") with "Open Trinity Chat to read this message", no read    |
 | Read answers 401                               | `rotated`                                                                   | The text from one more read; "New message" if that read fails or answers 401            |
 | Read answers 401                               | `busy`, `transient`, `unavailable`, `refused` or `gone`                     | "New message"                                                                           |
 | Any other failed read                          | none                                                                        | "New message", no refresh                                                               |
-| Entry with no token (signed-out OAuth account) | none                                                                        | "Open Trinity to read this message", no read                                            |
+| Entry with no token (signed-out OAuth account) | none                                                                        | "Open Trinity Chat to read this message", no read                                       |
 | Before first unlock (iOS)                      | none                                                                        | The gateway's alert as delivered: the keychain can't be read yet                        |
 
 **Who presents in the background.** Once an account's pusher carries the device
@@ -784,10 +784,10 @@ no badge. Two limits:
 
 - A push for a count that only changed (a room read on another device) has no alert, so iOS
   applies its badge without running the extension: the icon shows that one account's count until
-  the next message or until Trinity is opened. Only the gateway can change that.
+  the next message or until Trinity Chat is opened. Only the gateway can change that.
 - The homeserver decides what `counts.unread` counts. Synapse counts rooms unless
   `push.group_unread_count_by_room` is off, while the app counts messages, so a push can lower
-  the total until Trinity is opened.
+  the total until Trinity Chat is opened.
 
 **Opening a room** clears that account's delivered notifications for it:
 `NotificationSessionService` calls `PushHandoff.clearRoom` once each time a room becomes the

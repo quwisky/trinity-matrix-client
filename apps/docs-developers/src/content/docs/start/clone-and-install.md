@@ -40,4 +40,4 @@ pnpm electron:install
 
 Do not add `electron/` to the pnpm workspace. Its package manifest and lockfile belong to the desktop host.
 
-Continue with [Run Trinity](../run-trinity/).
+Continue with [Run Trinity Chat](../run-trinity/).
