@@ -22,7 +22,7 @@ import { TrnSettingsParts, slugify } from './trn-settings-parts';
         #heading
         tabindex="-1"
         [id]="headingId()"
-        class="m-0 text-xs font-bold text-[var(--trinity-text-muted)] uppercase"
+        class="m-0 text-xs font-bold wrap-anywhere text-[var(--trinity-text-muted)] uppercase"
       >
         {{ title() }}
       </h2>

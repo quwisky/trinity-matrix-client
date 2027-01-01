@@ -213,8 +213,9 @@
     margin: 0 0 var(--trinity-space-4);
     color: var(--trinity-text-bright);
     font-size: var(--trinity-text-lg);
-    line-height: 28px;
+    line-height: 1.4;
     font-weight: 700;
+    overflow-wrap: anywhere;
     outline: none;
   }
 
@@ -235,7 +236,6 @@
 
     h1 {
       margin: 0;
-      overflow-wrap: anywhere;
     }
   }
 

@@ -342,6 +342,9 @@ describe('TrnSettingsLayoutComponent', () => {
       const title = rule('.settings-layout__column h1');
       expect(title).toContain('font-size: var(--trinity-text-lg)');
       expect(title).toContain('font-weight: 700');
+      // A long section name at the largest text size wraps beside Back.
+      expect(title).toContain('overflow-wrap: anywhere');
+      expect(title).toContain('line-height: 1.4');
     });
 
     it('renders the top bar context between Back and Close of a compact section only', async () => {

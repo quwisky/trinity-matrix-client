@@ -32,7 +32,7 @@ import type {
     TrnIconComponent,
     TrnInsetGroup,
   ],
-  host: { class: 'block' },
+  host: { class: '@container block' },
 })
 export class SecurityStatusCardComponent {
   private readonly name = computed(() => this.card().name);
