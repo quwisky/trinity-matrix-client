@@ -26,6 +26,7 @@ import {
   strippableFormat,
   stripImageMetadata,
 } from './image-metadata';
+import { isAnimatedGif } from './gif-metadata';
 
 function stripped(input: Uint8Array<ArrayBuffer>): Uint8Array {
   const result = stripImageMetadata(input);
@@ -178,5 +179,45 @@ describe('stripImageMetadata: GIF', () => {
     expect(stripImageMetadata(tinySubBlocksGif(1_000_000)).kind).toBe(
       'stripped',
     );
+  });
+});
+
+describe('isAnimatedGif', () => {
+  it('is true from the second frame on', () => {
+    expect(isAnimatedGif(animatedGif(2))).toBe(true);
+    expect(isAnimatedGif(animatedGif(1))).toBe(false);
+  });
+
+  it('finds the second frame behind colour tables and other blocks', () => {
+    expect(isAnimatedGif(identifyingGif())).toBe(true);
+    expect(
+      isAnimatedGif(
+        gifFile(GIF_IMAGE_LOCAL_COLOURS, GIF_PLAIN_TEXT, GIF_IMAGE),
+      ),
+    ).toBe(true);
+  });
+
+  it('is false for a GIF cut off before its second frame', () => {
+    const secondFrame =
+      animatedGif(2).length - GIF_TRAILER.length - GIF_IMAGE.length;
+
+    for (let length = 0; length <= secondFrame; length++) {
+      expect(isAnimatedGif(animatedGif(2).subarray(0, length))).toBe(false);
+    }
+  });
+
+  it('is false for anything but a GIF', () => {
+    const bytes = animatedGif(2);
+    bytes.set(ascii('GIF88a'));
+
+    expect(isAnimatedGif(bytes)).toBe(false);
+  });
+
+  it('answers quickly for millions of one-byte sub-blocks', () => {
+    const input = tinySubBlocksGif(9_000_000);
+    const started = performance.now();
+
+    expect(isAnimatedGif(input)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(HOSTILE_INPUT_BUDGET_MS);
   });
 });

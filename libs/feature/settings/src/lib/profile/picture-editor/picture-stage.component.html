@@ -1,0 +1,15 @@
+@if (animatedUrl(); as url) {
+  <img class="picture picture--animated" [src]="url" alt="" draggable="false" />
+} @else {
+  <canvas
+    #canvas
+    class="picture"
+    [style.--width]="cover().width"
+    [style.--height]="cover().height"
+    [style.--x]="placement().x"
+    [style.--y]="placement().y"
+    [style.--scale]="placement().scale"
+    [style.--turns]="placement().turns"
+  ></canvas>
+}
+<div #circle class="circle"></div>

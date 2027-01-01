@@ -7,28 +7,10 @@
         [presence]="presence.publishedState()"
         [status]="presence.publishedStatus()"
         [timeZone]="sharedZone()"
+        [pictureAction]="picture.current()"
+        (changePicture)="changePicture($event)"
       />
       <div trnInsetGroup class="mt-5">
-        <button
-          #pictureRow
-          trnBtn
-          trnInsetRow
-          type="button"
-          shape="row"
-          variant="secondary"
-          aria-labelledby="profile-picture-label profile-picture-value"
-          [trnActionAllowed]="profile() !== null && picture.current() === null"
-          (click)="changePicture(pictureRow)"
-          data-testid="profile-picture"
-        >
-          <trn-profile-row-text
-            rowId="profile-picture"
-            [label]="t('profile.picture')"
-            [value]="pictureValue()"
-          />
-          <ng-container [ngTemplateOutlet]="chevron" />
-        </button>
-        <trn-inset-divider inset="edge" />
         <button
           trnBtn
           trnInsetRow
@@ -174,12 +156,4 @@
     />
   </ng-template>
 </ng-container>
-<input
-  #pictureInput
-  type="file"
-  trnTrackFileChooser
-  accept="image/*"
-  hidden
-  data-testid="avatar-input"
-  (change)="onPicturePicked(pictureInput)"
-/>
+<trn-picture-source (picked)="openPictureEditor($event)" />

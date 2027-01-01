@@ -114,6 +114,39 @@ export function stripGif(bytes: Bytes): FormatStrip {
   }
 }
 
+/** Whether a GIF has a second frame. False when it is cut off before that. */
+export function isAnimatedGif(bytes: Uint8Array): boolean {
+  if (!isGif(bytes)) return false;
+  let frames = 0;
+  let pos = SCREEN_END + colourTableLength(bytes[10] ?? 0);
+  while (pos < bytes.length) {
+    if (bytes[pos] === IMAGE) {
+      frames++;
+      if (frames === 2) return true;
+      const flags = bytes[pos + IMAGE_DESCRIPTOR - 1] ?? 0;
+      // The local colour table, then the LZW minimum code size, then the data sub-blocks.
+      pos += IMAGE_DESCRIPTOR + colourTableLength(flags) + 1;
+    } else if (bytes[pos] === EXTENSION) {
+      pos += 2;
+    } else {
+      return false;
+    }
+    pos = subBlocksEnd(bytes, pos);
+  }
+  return false;
+}
+
+/** The offset after the sub-block chain at `from`; past the end when the chain is cut off. */
+function subBlocksEnd(bytes: Uint8Array, from: number): number {
+  let at = from;
+  let size = bytes[at] ?? 0;
+  while (size > 0) {
+    at += 1 + size;
+    size = bytes[at] ?? 0;
+  }
+  return at + 1;
+}
+
 /** Bytes of the colour table a logical screen or image descriptor's flags announce. */
 function colourTableLength(flags: number): number {
   return flags & 0x80 ? 3 << ((flags & 0x07) + 1) : 0;

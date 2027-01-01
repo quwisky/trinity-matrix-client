@@ -1,5 +1,5 @@
 /* Hungarian for en.lproj/InfoPlist.strings: the permission prompts under their Info.plist keys. */
-"NSCameraUsageDescription" = "A Trinity Chatnek kamera-hozzáférésre van szüksége a videohívásokhoz, az üzeneteidhez készített fotókhoz és videókhoz, valamint az eszközellenőrzéshez és az új eszközök összekapcsolásához használt QR-kódok beolvasásához.";
+"NSCameraUsageDescription" = "A Trinity Chatnek kamera-hozzáférésre van szüksége a videohívásokhoz, az üzeneteidhez és a profilképedhez készített fotókhoz és videókhoz, valamint az eszközellenőrzéshez és az új eszközök összekapcsolásához használt QR-kódok beolvasásához.";
 "NSFaceIDUsageDescription" = "A Trinity Chat a Face ID-t használja a feloldáshoz, ha az alkalmazászár be van kapcsolva.";
 "NSPhotoLibraryUsageDescription" = "A Trinity Chatnek hozzáférésre van szüksége a fotótáradhoz, hogy képeket csatolhass az üzeneteidhez.";
 "NSPhotoLibraryAddUsageDescription" = "A Trinity Chatnek engedélyre van szüksége a kapott képek, valamint – ha ez a beállítás be van kapcsolva – az általad készített fotók és videók mentéséhez.";

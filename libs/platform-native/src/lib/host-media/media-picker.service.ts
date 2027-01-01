@@ -13,6 +13,7 @@ import { HostSystemUiService } from '@trinity/runtime/host';
 import { Filesystem } from '@capacitor/filesystem';
 import {
   Camera,
+  CameraDirection,
   CameraErrorCode,
   type MediaResult,
   type PermissionStatus,
@@ -49,8 +50,8 @@ export interface PickedImages {
 }
 
 /**
- * Host adapter that picks and captures media for the composer. On the web it is a no-op
- * ({@link available} === false) and the composer falls back to a hidden `<input type="file">`.
+ * Host adapter that picks and captures media. On the web it is a no-op
+ * ({@link available} === false) and callers fall back to a hidden `<input type="file">`.
  */
 @Injectable({ providedIn: 'root' })
 export class MediaPickerService {
@@ -74,6 +75,7 @@ export class MediaPickerService {
         includeMetadata: true,
         correctOrientation: true,
         saveToGallery: options.saveToGallery,
+        ...(options.front && { cameraDirection: CameraDirection.Front }),
       }),
     );
   }

@@ -19,6 +19,7 @@ import {
   closeSettings,
   openSettingsSection,
 } from '../../../support/journeys/navigation.mts';
+import { ORIENTATION_ONLY, app1 } from '../../support/exif.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
 // A photo or video sent from the composer reaches the homeserver without
@@ -55,33 +56,12 @@ const EXIF_TIFF = Buffer.concat([
   Buffer.from(LOCATION_NOTE, 'latin1'),
 ]);
 
-function app1(payload: Buffer): Buffer {
-  const length = payload.length + 2;
-  return Buffer.concat([
-    Buffer.from([0xff, 0xe1, length >> 8, length & 0xff]),
-    payload,
-  ]);
-}
-
 /** The 8x8 JPEG with a GPS-bearing Exif segment right after SOI. */
 const PHOTO_WITH_LOCATION = Buffer.concat([
   JPEG_8X8.subarray(0, 2),
   app1(Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), EXIF_TIFF])),
   JPEG_8X8.subarray(2),
 ]);
-
-/** What the upload must carry instead: an Exif segment holding only Orientation 6. */
-// prettier-ignore
-const ORIENTATION_ONLY = app1(
-  Buffer.concat([
-    Buffer.from('Exif\0\0', 'latin1'),
-    Buffer.from([
-      0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08, 0x00, 0x01,
-      0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06, 0x00, 0x00,
-      0x00, 0x00, 0x00, 0x00,
-    ]),
-  ]),
-);
 
 /**
  * A real one-second 64x64 H.264 QuickTime movie written by AVFoundation, with an iPhone's
@@ -336,7 +316,7 @@ test.describe('Photo metadata', () => {
     await keep.click();
     await expect(keep).toBeChecked({ timeout: 10_000 });
 
-    // A profile photo is public and stays up, so it is stripped whatever the setting says.
+    // A profile photo is public and stays up, so it is drawn anew whatever the setting says.
     await page.getByTestId('settings-nav-profile').click();
     const chooser = page.waitForEvent('filechooser');
     await page.getByTestId('profile-picture').click();
@@ -347,6 +327,7 @@ test.describe('Photo metadata', () => {
       mimeType: 'image/jpeg',
       buffer: PHOTO_WITH_LOCATION,
     });
+    await page.getByTestId('picture-use').click();
     await expect
       .poll(async () => profileAvatar(request, hs, api), { timeout: 30_000 })
       .toMatch(/^mxc:\/\//);
@@ -357,7 +338,7 @@ test.describe('Photo metadata', () => {
       await profileAvatar(request, hs, api),
     );
     expect(avatar.includes(Buffer.from(LOCATION_NOTE, 'latin1'))).toBe(false);
-    expect(avatar.includes(ORIENTATION_ONLY)).toBe(true);
+    expect(avatar.includes('Exif')).toBe(false);
 
     await closeSettings(page);
     await openSeededRoom(page, roomName);

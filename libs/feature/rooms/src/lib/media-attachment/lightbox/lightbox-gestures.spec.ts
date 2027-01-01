@@ -1,10 +1,8 @@
+import { REST_VIEW } from '@trinity/util/ui';
 import { describe, expect, it } from 'vitest';
 import {
   DOUBLE_TAP_SCALE,
-  MAX_SCALE,
-  REST_VIEW,
   backdropOpacity,
-  clampScale,
   clampView,
   containedSize,
   doubleTapView,
@@ -12,8 +10,6 @@ import {
   isTap,
   shouldDismiss,
   swipeStep,
-  wheelScale,
-  zoomAbout,
 } from './lightbox-gestures';
 
 const box = { width: 400, height: 800 };
@@ -27,12 +23,6 @@ describe('lightbox gestures', () => {
     expect(containedSize(box, { width: 0, height: 0 })).toEqual(box);
   });
 
-  it('clamps zoom between rest and the maximum', () => {
-    expect(clampScale(0.4)).toBe(1);
-    expect(clampScale(9)).toBe(MAX_SCALE);
-    expect(clampScale(2)).toBe(2);
-  });
-
   it('allows no pan at rest and half the overshoot when zoomed', () => {
     const rest = clampView({ scale: 1, x: 50, y: -50 }, box);
     expect(rest.scale).toBe(1);
@@ -43,14 +33,6 @@ describe('lightbox gestures', () => {
       x: 200,
       y: -400,
     });
-  });
-
-  it('keeps the point under the focal position fixed when zooming', () => {
-    const focal = { x: 100, y: -60 };
-    const next = zoomAbout(REST_VIEW, 2, focal);
-    // The image point under the finger is (focal - translate) / scale, before and after.
-    expect((focal.x - next.x) / next.scale).toBeCloseTo(focal.x);
-    expect((focal.y - next.y) / next.scale).toBeCloseTo(focal.y);
   });
 
   it('double tap zooms in on the point, then back to rest', () => {
@@ -91,13 +73,5 @@ describe('lightbox gestures', () => {
     expect(backdropOpacity(0, 800)).toBe(1);
     expect(backdropOpacity(400, 800)).toBe(0.5);
     expect(backdropOpacity(800, 800)).toBe(0.3);
-  });
-
-  it('zooms with the wheel within the limits, and a scroll back undoes it', () => {
-    expect(wheelScale(1, -100)).toBeGreaterThan(1);
-    expect(wheelScale(2, 100)).toBeLessThan(2);
-    expect(wheelScale(1, 500)).toBe(1);
-    expect(wheelScale(MAX_SCALE, -500)).toBe(MAX_SCALE);
-    expect(wheelScale(wheelScale(2, -50), 50)).toBeCloseTo(2);
   });
 });

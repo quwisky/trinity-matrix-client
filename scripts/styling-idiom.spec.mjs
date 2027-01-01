@@ -180,6 +180,7 @@ const COMPONENT_STYLESHEET_LEDGER = [
   'libs/feature/rooms/src/lib/voice-message/voice-message.component.scss',
   'libs/feature/settings/src/lib/devices/link-device/link-device.component.scss',
   'libs/feature/settings/src/lib/image-packs/image-packs-section.component.scss',
+  'libs/feature/settings/src/lib/profile/picture-editor/picture-stage.component.scss',
   'libs/feature/settings/src/lib/settings-dialog/settings-dialog.component.scss',
   'libs/feature/settings/src/lib/settings/settings.page.scss',
 ];

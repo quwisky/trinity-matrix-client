@@ -10,7 +10,11 @@ import {
 import { apiLogin, registerUser } from '../../../support/account.mts';
 import { login, readPreference } from '../../../support/app.mts';
 import { openSettingsSection } from '../../../support/journeys/navigation.mts';
+import { settleSurface } from '../../../support/surface-settle.mts';
+import { ORIENTATION_ONLY } from '../../support/exif.mts';
+import { paintPicture, readPicture } from '../../support/picture-pixels.mts';
 import {
+  PIXEL_5,
   PNG_1x1,
   chooseAvailability,
   configureSettingsSuite,
@@ -24,6 +28,23 @@ import { isTuwunel } from '../../../support/homeserver/kind.mts';
 
 /** The software row for the homeserver this run selected (`TRINITY_E2E_HOMESERVER`). */
 const SOFTWARE = isTuwunel(session.kind) ? 'Tuwunel' : 'Synapse';
+
+const MEDIA_UPLOAD = /\/_matrix\/media\/v3\/upload/;
+
+/** One point in each quarter of a picture, all of them inside the circle. */
+const QUARTERS = [0.25, 0.75];
+const ALL_RED = [
+  ['red', 'red'],
+  ['red', 'red'],
+];
+const RED_LEFT_BLUE_RIGHT = [
+  ['red', 'blue'],
+  ['red', 'blue'],
+];
+const RED_ABOVE_BLUE = [
+  ['red', 'red'],
+  ['blue', 'blue'],
+];
 
 test.describe('Settings', () => {
   configureSettingsSuite();
@@ -302,28 +323,40 @@ test.describe('Settings', () => {
 test.describe('Your own profile', () => {
   test.skip(!session.available, 'needs a homeserver (Docker)');
 
-  test('changes the profile picture from its row', async ({
+  test('changes the profile picture from the profile card', async ({
     page,
     request,
   }) => {
     await openOwnProfile(page, request, 'picture');
-    const row = page.getByTestId('profile-picture');
+    const button = page.getByTestId('profile-picture');
     const picture = page.getByTestId('profile-card').locator('trn-avatar img');
-    await expect(row).toContainText('None');
+    await expect(button).toHaveText('Add picture');
     await expect(picture).toHaveCount(0);
 
-    // With no picture yet, the row opens the file chooser at once.
-    await pickPicture(page, row);
-    await expect(row).toContainText('Added', { timeout: 30_000 });
+    // With no picture yet, the button opens the file chooser at once.
+    await pickPicture(page, () => button.click());
+    await usePicture(page);
+    await expect(button).toHaveText('Change picture', { timeout: 30_000 });
+    await expect(button).toBeFocused();
     await expect(picture).toBeVisible({ timeout: 30_000 });
     const firstPicture = (await picture.getAttribute('src')) as string;
 
-    await row.click();
-    await pickPicture(page, page.getByTestId('picture-choose'));
+    const menu = page.getByTestId('action-list-menu');
+    await button.click();
+    await expect(menu).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    // Settings is still open behind the menu, and the button has the focus back.
+    await expect(button).toBeFocused();
+
+    await button.click();
+    await pickPicture(page, () => page.getByTestId('picture-choose').click());
+    await usePicture(page);
     await expect(picture).not.toHaveAttribute('src', firstPicture, {
       timeout: 30_000,
     });
     await expect(picture).toBeVisible();
+    await expect(button).toBeFocused();
   });
 
   test('removes the profile picture, and another person sees it gone', async ({
@@ -335,20 +368,230 @@ test.describe('Your own profile', () => {
       request,
       'removal',
     );
-    const row = page.getByTestId('profile-picture');
-    await pickPicture(page, row);
+    const button = page.getByTestId('profile-picture');
+    await pickPicture(page, () => button.click());
+    await usePicture(page);
     await expect
       .poll(pictureFriendSees, { timeout: 30_000 })
       .toMatch(/^mxc:\/\//);
-    await expect(row).toContainText('Added');
+    await expect(button).toHaveText('Change picture');
 
-    await row.click();
+    await button.click();
     await page.getByTestId('picture-remove').click();
-    await expect(row).toContainText('None', { timeout: 20_000 });
+    await expect(button).toHaveText('Add picture', { timeout: 20_000 });
     await expect(
       page.getByTestId('profile-card').locator('trn-avatar img'),
     ).toHaveCount(0);
     await expect.poll(pictureFriendSees, { timeout: 20_000 }).toBe('');
+  });
+
+  test('opens the editor in a dialog at 1280 px when the picture is pressed', async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openOwnProfile(page, request, 'dialog');
+    const button = page.getByTestId('profile-picture');
+
+    await pickPicture(page, async () => {
+      const avatar = page.getByTestId('profile-card').locator('trn-avatar');
+      const { x, y } = await centreOf(avatar);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      // Let go only when the button looks pressed: that look can take the press off the picture.
+      await settleSurface(button);
+      await page.mouse.up();
+    });
+    const { x, y, width, height } = await boxOf(pictureEditor(page));
+    expect(x).toBeGreaterThan(0);
+    expect(y).toBeGreaterThan(0);
+    expect(x + width).toBeLessThan(1280);
+    expect(y + height).toBeLessThan(800);
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('picture-use')).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await expect(button).toHaveText('Add picture');
+  });
+
+  test('uploads only the chosen part of a picture', async ({
+    page,
+    request,
+  }) => {
+    const { pictureFriendSees, downloadPicture } = await openOwnProfile(
+      page,
+      request,
+      'chosen-part',
+    );
+    let uploads = 0;
+    page.on('request', (sent) => {
+      if (sent.method() === 'POST' && MEDIA_UPLOAD.test(sent.url())) uploads++;
+    });
+    await pickRedAndBlue(page);
+    await expectInCircle(page, RED_LEFT_BLUE_RIGHT);
+
+    const canvas = page.getByTestId('picture-stage').locator('canvas');
+    const { x: canvasLeft } = await boxOf(canvas);
+    const grip = await centreOf(pictureCircle(page));
+    await page.mouse.move(grip.x, grip.y);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + 40, grip.y, { steps: 4 });
+    await expect
+      .poll(async () => (await boxOf(canvas)).x - canvasLeft)
+      .toBeCloseTo(40, 0);
+    // Further than the picture can go: its edge stops at the circle.
+    await page.mouse.move(grip.x + 500, grip.y, { steps: 4 });
+    await page.mouse.up();
+    await expectInCircle(page, ALL_RED);
+    expect(uploads).toBe(0);
+    expect(await pictureFriendSees()).toBe('');
+
+    await usePicture(page);
+    const edgesAndMiddle = [0, 0.5, 0.995];
+    expect(
+      await readPicture(page, await downloadPicture(), edgesAndMiddle),
+    ).toEqual({
+      width: 200,
+      height: 200,
+      colours: [
+        ['red', 'red', 'red'],
+        ['red', 'red', 'red'],
+        ['red', 'red', 'red'],
+      ],
+    });
+    expect(uploads).toBe(1);
+  });
+
+  test('turns a picture before it is uploaded', async ({ page, request }) => {
+    const { downloadPicture } = await openOwnProfile(page, request, 'turned');
+    await pickRedAndBlue(page);
+    await page.getByTestId('picture-turn').click();
+    await expectInCircle(page, RED_ABOVE_BLUE);
+
+    await usePicture(page);
+    expect(await readPicture(page, await downloadPicture(), QUARTERS)).toEqual({
+      width: 200,
+      height: 200,
+      colours: RED_ABOVE_BLUE,
+    });
+  });
+
+  test('shows a sideways phone photo upright', async ({ page, request }) => {
+    const { downloadPicture } = await openOwnProfile(page, request, 'sideways');
+    const stored = await paintPicture(
+      page,
+      [
+        ['red', 'green'],
+        ['blue', 'yellow'],
+      ],
+      'image/jpeg',
+    );
+    const photo = {
+      name: 'IMG_0001.jpg',
+      mimeType: 'image/jpeg',
+      buffer: Buffer.concat([
+        stored.subarray(0, 2),
+        ORIENTATION_ONLY,
+        stored.subarray(2),
+      ]),
+    };
+    const button = page.getByTestId('profile-picture');
+    await pickPicture(page, () => button.click(), photo);
+    const upright = [
+      ['blue', 'red'],
+      ['yellow', 'green'],
+    ];
+    await expectInCircle(page, upright);
+    await usePicture(page);
+    expect(await readPicture(page, await downloadPicture(), QUARTERS)).toEqual({
+      width: 200,
+      height: 200,
+      colours: upright,
+    });
+
+    await button.click();
+    await pickPicture(
+      page,
+      () => page.getByTestId('picture-choose').click(),
+      photo,
+    );
+    await page.getByTestId('picture-turn').click();
+    const turned = [
+      ['yellow', 'blue'],
+      ['green', 'red'],
+    ];
+    await expectInCircle(page, turned);
+    await usePicture(page);
+    await expect
+      .poll(
+        async () => {
+          const uploaded = await downloadPicture();
+          return (await readPicture(page, uploaded, QUARTERS)).colours;
+        },
+        { timeout: 30_000 },
+      )
+      .toEqual(turned);
+  });
+
+  test('keeps the picture when the upload fails', async ({ page, request }) => {
+    const { pictureFriendSees, downloadPicture } = await openOwnProfile(
+      page,
+      request,
+      'failed-upload',
+    );
+    await page.route(
+      MEDIA_UPLOAD,
+      (route) =>
+        route.fulfill({
+          status: 500,
+          headers: { 'access-control-allow-origin': '*' },
+          json: { errcode: 'M_UNKNOWN', error: 'Internal server error' },
+        }),
+      { times: 1 },
+    );
+    await pickRedAndBlue(page);
+    await page.getByTestId('picture-turn').click();
+    const use = page.getByTestId('picture-use');
+    await use.click();
+    await expect(page.getByTestId('picture-error')).toBeVisible();
+    await expect(use).toHaveText('Try again');
+    await expectInCircle(page, RED_ABOVE_BLUE);
+    expect(await pictureFriendSees()).toBe('');
+
+    await usePicture(page);
+    const { colours } = await readPicture(
+      page,
+      await downloadPicture(),
+      QUARTERS,
+    );
+    expect(colours).toEqual(RED_ABOVE_BLUE);
+  });
+
+  test('adjusts a picture with the keyboard', async ({ page, request }) => {
+    const { downloadPicture } = await openOwnProfile(page, request, 'keyboard');
+    await pickRedAndBlue(page);
+    await expect(page.getByTestId('picture-stage')).toBeFocused();
+    // Each press moves the picture by a twentieth of the circle, so ten reach its left end.
+    await pressRepeatedly(page, 'ArrowRight', 10);
+    await expectInCircle(page, ALL_RED);
+
+    const slider = page.getByTestId('picture-zoom');
+    await pressRepeatedly(page, 'Tab', 2);
+    await expect(slider).toBeFocused();
+    await pressRepeatedly(page, 'ArrowRight', 25);
+    await expect(slider).toHaveValue('1.25');
+
+    const use = page.getByTestId('picture-use');
+    await pressRepeatedly(page, 'Tab', 4);
+    await expect(use).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(use).toHaveCount(0, { timeout: 30_000 });
+    // Zoomed in by a quarter, the circle holds 160 of the picture's 200 px.
+    expect(await readPicture(page, await downloadPicture(), QUARTERS)).toEqual({
+      width: 160,
+      height: 160,
+      colours: ALL_RED,
+    });
   });
 
   test('keeps an availability and a status saved right after it', async ({
@@ -431,12 +674,71 @@ test.describe('Your own profile', () => {
       }
       await attachScreenshot('page');
     });
+
+    test('reaches every tool of the picture editor at the largest text size', async ({
+      page,
+      request,
+    }) => {
+      await openOwnProfile(page, request, 'editor-tools');
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '250%';
+      });
+      await expect(page.locator('html')).toHaveCSS('font-size', '40px');
+      await pickRedAndBlue(page);
+      expect(await sidewaysScroll(pictureEditor(page))).toBeLessThanOrEqual(1);
+
+      // Zooming in first, because zooming out is not offered before.
+      for (const testId of [
+        'picture-zoom-in',
+        'picture-zoom-out',
+        'picture-zoom',
+        'picture-turn',
+        'picture-another',
+        'picture-use',
+      ]) {
+        const tool = page.getByTestId(testId);
+        await tool.scrollIntoViewIfNeeded();
+        await expect(tool, testId).toBeInViewport({ ratio: 1 });
+        await tool.click();
+      }
+      await expect(page.getByTestId('picture-use')).toHaveCount(0, {
+        timeout: 30_000,
+      });
+    });
+  });
+
+  test.describe('on a 390 px phone', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      userAgent: PIXEL_5.userAgent,
+      isMobile: true,
+      hasTouch: true,
+    });
+
+    test('fills the screen with the picture editor', async ({
+      page,
+      request,
+    }) => {
+      await openOwnProfile(page, request, 'full-screen');
+      // A phone can also take a photo, so the button opens the menu even without a picture.
+      await page.getByTestId('profile-picture').click();
+      await expect(page.getByTestId('picture-take')).toBeVisible();
+      await pickPicture(page, () => page.getByTestId('picture-choose').click());
+      expect(await boxOf(pictureEditor(page))).toEqual({
+        x: 0,
+        y: 0,
+        width: 390,
+        height: 844,
+      });
+    });
   });
 });
 
 interface OwnProfile {
   /** The picture in the friend's member list, or empty when there is none. */
   readonly pictureFriendSees: () => Promise<string>;
+  /** Waits until the friend sees a picture, and downloads it with the friend's account. */
+  readonly downloadPicture: () => Promise<Buffer>;
   readonly presenceFriendSees: () => Promise<{
     presence: unknown;
     status: unknown;
@@ -473,12 +775,25 @@ async function openOwnProfile(
     return (await response.json()) as Record<string, unknown>;
   };
   const ownerId = encodeURIComponent(owner.userId);
+  const pictureFriendSees = async () => {
+    const member = await readAsFriend(
+      `rooms/${encodeURIComponent(roomId)}/state/m.room.member/${ownerId}`,
+    );
+    return (member['avatar_url'] as string | undefined) ?? '';
+  };
   return {
-    pictureFriendSees: async () => {
-      const member = await readAsFriend(
-        `rooms/${encodeURIComponent(roomId)}/state/m.room.member/${ownerId}`,
+    pictureFriendSees,
+    downloadPicture: async () => {
+      await expect
+        .poll(pictureFriendSees, { timeout: 30_000 })
+        .toMatch(/^mxc:\/\//);
+      const mxc = await pictureFriendSees();
+      const response = await request.get(
+        `${hs}/_matrix/client/v1/media/download/${mxc.slice('mxc://'.length)}`,
+        { headers: friend.headers },
       );
-      return (member['avatar_url'] as string | undefined) ?? '';
+      expect(response.ok()).toBe(true);
+      return response.body();
     },
     presenceFriendSees: async () => {
       const { presence, status_msg } = await readAsFriend(
@@ -489,13 +804,77 @@ async function openOwnProfile(
   };
 }
 
-/** Clicks `opener`, which opens the file chooser, and picks a picture. */
-async function pickPicture(page: Page, opener: Locator): Promise<void> {
+/**
+ * Picks a picture in the file chooser that `openChooser` opens, and waits until the editor
+ * shows it. By the chooser, because the page and the editor each have a hidden file input.
+ */
+async function pickPicture(
+  page: Page,
+  openChooser: () => Promise<void>,
+  file: { name: string; mimeType: string; buffer: Buffer } = {
+    name: 'me.png',
+    mimeType: 'image/png',
+    buffer: PNG_1x1,
+  },
+): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
-  await opener.click();
-  await (
-    await chooser
-  ).setFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG_1x1 });
+  await openChooser();
+  await (await chooser).setFiles(file);
+  await expect(page.getByTestId('picture-use')).toBeEnabled();
+  await settleSurface(page.getByTestId('picture-stage'));
+}
+
+/** Picks a picture twice as wide as high, its left half red and its right half blue. */
+async function pickRedAndBlue(page: Page): Promise<void> {
+  const buffer = await paintPicture(page, [['red', 'blue']], 'image/png');
+  await pickPicture(page, () => page.getByTestId('profile-picture').click(), {
+    name: 'red-and-blue.png',
+    mimeType: 'image/png',
+    buffer,
+  });
+}
+
+/** Uploads the picture in the editor, which closes once that worked. */
+async function usePicture(page: Page): Promise<void> {
+  const use = page.getByTestId('picture-use');
+  await use.click();
+  await expect(use).toHaveCount(0, { timeout: 30_000 });
+}
+
+const pictureEditor = (page: Page): Locator =>
+  page
+    .getByTestId('dialog-surface')
+    .filter({ has: page.getByTestId('picture-stage') })
+    .last();
+
+const pictureCircle = (page: Page): Locator =>
+  page.getByTestId('picture-stage').locator('.circle');
+
+/** Waits until the circle shows these colours in its quarters. */
+async function expectInCircle(page: Page, colours: string[][]): Promise<void> {
+  await expect
+    .poll(async () => {
+      const shown = await pictureCircle(page).screenshot();
+      return (await readPicture(page, shown, QUARTERS)).colours;
+    })
+    .toEqual(colours);
+}
+
+async function boxOf(element: Locator) {
+  return (await element.boundingBox())!;
+}
+
+async function centreOf(element: Locator): Promise<{ x: number; y: number }> {
+  const { x, y, width, height } = await boxOf(element);
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
+async function pressRepeatedly(
+  page: Page,
+  key: string,
+  times: number,
+): Promise<void> {
+  for (let press = 0; press < times; press++) await page.keyboard.press(key);
 }
 
 /**

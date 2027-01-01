@@ -18,6 +18,7 @@ import {
 
 const VP8X_EXIF = 0x08;
 const VP8X_XMP = 0x04;
+const VP8X_ANIMATION = 0x02;
 
 /** Chunks a decoder uses; EXIF, `XMP ` and unknown chunks are dropped. */
 const KEPT_CHUNKS = new Set([
@@ -32,6 +33,14 @@ const KEPT_CHUNKS = new Set([
 
 export function isWebp(bytes: Uint8Array): boolean {
   return hasAscii(bytes, 0, 'RIFF') && hasAscii(bytes, 8, 'WEBP');
+}
+
+export function isAnimatedWebp(bytes: Uint8Array): boolean {
+  return (
+    isWebp(bytes) &&
+    hasAscii(bytes, 12, 'VP8X') &&
+    ((bytes[20] ?? 0) & VP8X_ANIMATION) !== 0
+  );
 }
 
 /**

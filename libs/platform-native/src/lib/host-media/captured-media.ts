@@ -1,12 +1,12 @@
 import { Capacitor } from '@capacitor/core';
 import type { MediaResult } from '@capacitor/camera';
 
-/** Which capture the composer asked for. */
+/** Which capture was asked for. */
 export type CaptureKind = 'photo' | 'video';
 
 /**
- * How this host takes photos and videos for the composer: the native camera plugin, the
- * browser's capture inputs on a phone, or not at all (desktop browsers and Electron).
+ * How this host takes photos and videos: the native camera plugin, the browser's capture
+ * inputs on a phone, or not at all (desktop browsers and Electron).
  */
 export type CaptureMode = 'native' | 'web' | 'none';
 
@@ -41,6 +41,8 @@ export interface CapturedMedia {
 export interface CaptureOptions {
   /** Also keep the capture in the device's photo library (Settings › Privacy). */
   readonly saveToGallery: boolean;
+  /** Asks for the front camera. The plugin supports this on iOS, not on Android. */
+  readonly front?: boolean;
   /**
    * The largest capture the caller accepts, in bytes (the homeserver's upload limit, or a
    * device ceiling when the server states none); null or absent for no check. Awaited only
@@ -80,7 +82,7 @@ export class CaptureTooLargeError extends Error {
   }
 }
 
-/** The one decision that drives both composer menus. */
+/** The one decision behind every camera action. */
 export function captureModeFor(
   captureSupported: boolean,
   mobileOs: boolean,
