@@ -1,4 +1,5 @@
 import type { DeviceInfo, TrustService } from '@trinity/data-access/trust';
+import { displayText } from '@trinity/util/matrix';
 
 export type TrustStatus = ReturnType<TrustService['status']>;
 
@@ -44,4 +45,9 @@ export function checkNoteKey(
   if (current?.isVerified) return 'settings.devices.checkNote';
   if (status === 'needs-setup') return 'settings.devices.checkSetUpFirst';
   return 'settings.devices.checkVerifyFirst';
+}
+
+/** A device's name as shown; the server chose it, and may leave nothing visible but the ID. */
+export function deviceName(device: DeviceInfo): string {
+  return displayText(device.displayName) ?? displayText(device.id) ?? '';
 }

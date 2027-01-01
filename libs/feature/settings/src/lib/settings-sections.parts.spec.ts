@@ -51,7 +51,11 @@ import {
   UrlPreviewService,
   provideConversationPrivacyPreferences,
 } from '@trinity/data-access/timeline';
-import { TrustDevicesService, TrustService } from '@trinity/data-access/trust';
+import {
+  TrustDevicesService,
+  TrustService,
+  type DeviceInfo,
+} from '@trinity/data-access/trust';
 import {
   ACCOUNT_DELETION_LAUNCHER,
   AppConfigService,
@@ -104,6 +108,18 @@ interface Setup {
   readonly imports?: readonly Type<unknown>[];
 }
 
+function device(id: string, state: Partial<DeviceInfo> = {}): DeviceInfo {
+  return {
+    id,
+    displayName: id,
+    lastSeenTs: null,
+    lastSeenIp: null,
+    isCurrent: false,
+    isVerified: false,
+    ...state,
+  };
+}
+
 const SETUPS: Record<string, () => Setup> = {
   profile: () => ({
     imports: [MockComponent(AvatarComponent)],
@@ -126,11 +142,17 @@ const SETUPS: Record<string, () => Setup> = {
   devices: () => ({
     providers: [
       MockProvider(TrustDevicesService, {
-        devices: signal([]),
+        // One per group: this device, one to check and a verified one.
+        devices: signal([
+          device('THIS', { isCurrent: true, isVerified: true }),
+          device('CHECK'),
+          device('OTHER', { isVerified: true }),
+        ]),
         canShareSecrets: signal(false),
         list: () => of([]),
       }),
       MockProvider(TrnAlertService),
+      MockProvider(TrnSurfaceService),
       MockProvider(WorkspaceApplicationSurfaceService),
       MockProvider(QrSignInService),
     ],

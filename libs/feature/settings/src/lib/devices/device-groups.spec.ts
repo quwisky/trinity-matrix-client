@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DeviceInfo } from '@trinity/data-access/trust';
 import {
   checkNoteKey,
+  deviceName,
   groupDevices,
   trustActionFor,
   type TrustStatus,
@@ -136,6 +137,20 @@ describe('checkNoteKey', () => {
     );
     expect(checkNoteKey(null, 'unknown')).toBe(
       'settings.devices.checkVerifyFirst',
+    );
+  });
+});
+
+describe('deviceName', () => {
+  it('is the name without invisible characters', () => {
+    expect(deviceName(device('ID', { displayName: 'Ph\u202eone' }))).toBe(
+      'Phone',
+    );
+  });
+
+  it('is the cleaned ID when nothing of the name is visible', () => {
+    expect(deviceName(device('I\u202eD', { displayName: '\u200b ' }))).toBe(
+      'ID',
     );
   });
 });

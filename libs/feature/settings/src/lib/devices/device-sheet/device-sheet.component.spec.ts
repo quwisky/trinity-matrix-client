@@ -87,6 +87,23 @@ describe('DeviceSheetComponent', () => {
     expect(screen.queryByText(/IP address/)).toBeNull();
   });
 
+  it('falls back to the cleaned ID when nothing of the name is visible', async () => {
+    const id = 'OTHER\u202eID';
+    await setup(id, [CURRENT, { ...OTHER, id, displayName: '\u200b' }]);
+
+    expect(
+      screen.getByRole('heading', { name: 'OTHERID' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Device ID: OTHERID')).toBeInTheDocument();
+  });
+
+  it('says that a device is verified', async () => {
+    await setup(OTHER.id, [CURRENT, { ...OTHER, isVerified: true }]);
+
+    expect(screen.getByText('Verified')).toBeInTheDocument();
+    expect(screen.queryByText('Not verified')).toBeNull();
+  });
+
   it.each([
     ['device-verify', OTHER.id, [CURRENT, OTHER], 'ready', 'verify'],
     [

@@ -5,7 +5,10 @@ import {
   WorkspaceApplicationSurfaceService,
   type WorkspaceApplicationSurfaceRequest,
 } from '@trinity/application/workspace';
-import { TrnAlertService } from '@trinity/components/overlay';
+import {
+  TrnAlertService,
+  TrnSurfaceService,
+} from '@trinity/components/overlay';
 import {
   QrSignInService,
   type ExistingDeviceState,
@@ -16,25 +19,39 @@ import {
   ExternalBrowserService,
   QrCodeService,
 } from '@trinity/platform-native';
-import { fireEvent, render, screen, waitFor } from '@trinity/testing';
+import { fireEvent, render, screen, waitFor, within } from '@trinity/testing';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { TrustService } from '@trinity/data-access/trust';
-import { Observable, Subject, of, throwError } from 'rxjs';
-import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { Observable, Subject, defer, of, throwError } from 'rxjs';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
 import {
   TrustDevicesService,
   TrustOperationError,
   type DeviceInfo,
-  type TrustBrowserConfirmation,
 } from '@trinity/data-access/trust';
+import {
+  DeviceSheetComponent,
+  type DeviceSheetAction,
+} from './device-sheet/device-sheet.component';
 import { DevicesSectionComponent } from './devices-section.component';
 import { LinkDeviceComponent } from './link-device/link-device.component';
+
+const NOW = Date.UTC(2027, 0, 1, 12);
+const HOUR = 3_600_000;
 
 const CURRENT: DeviceInfo = {
   id: 'A',
   displayName: 'Laptop',
-  lastSeenTs: 200,
+  lastSeenTs: NOW,
   lastSeenIp: '1.2.3.4',
   isCurrent: true,
   isVerified: true,
@@ -42,10 +59,18 @@ const CURRENT: DeviceInfo = {
 const OTHER: DeviceInfo = {
   id: 'B',
   displayName: 'Phone',
-  lastSeenTs: 100,
+  lastSeenTs: NOW - 2 * HOUR,
   lastSeenIp: null,
   isCurrent: false,
   isVerified: false,
+};
+const VERIFIED: DeviceInfo = {
+  id: 'C',
+  displayName: 'Tablet',
+  lastSeenTs: null,
+  lastSeenIp: null,
+  isCurrent: false,
+  isVerified: true,
 };
 
 /** The section inside a detail pane shaped like the settings layout's. */
@@ -75,6 +100,8 @@ describe('DevicesSectionComponent', () => {
   let alertChoose: Mock;
   let alertPrompt: Mock;
   let open: Mock;
+  let openSheet: Mock;
+  let sheet: { closed: Subject<DeviceSheetAction | null>; close: Mock };
   let activeUserId: ReturnType<typeof signal<string | null>>;
   let flowClosed: boolean;
   let linker: QrDeviceLinker & { link: Mock };
@@ -107,12 +134,27 @@ describe('DevicesSectionComponent', () => {
       canShareSecrets.set(true);
       return of(true);
     });
+    openSheet = vi.fn(() => {
+      const closed = new Subject<DeviceSheetAction | null>();
+      sheet = {
+        closed,
+        close: vi.fn((result: DeviceSheetAction | null) => {
+          closed.next(result);
+          closed.complete();
+        }),
+      };
+      return sheet;
+    });
     alertConfirm = vi.fn(() => of(true));
     alertChoose = vi.fn(() => of('confirm'));
     alertPrompt = vi.fn(() => of('Tablet'));
     open = vi.fn((request: WorkspaceApplicationSurfaceRequest) =>
       of({ kind: 'presented' as const, surface: request.surface }),
     );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   function renderSection() {
@@ -143,6 +185,9 @@ describe('DevicesSectionComponent', () => {
         choose$: alertChoose,
         prompt$: alertPrompt,
       }),
+      MockProvider(TrnSurfaceService, {
+        open: openSheet as TrnSurfaceService['open'],
+      }),
       MockProvider(WorkspaceApplicationSurfaceService, { open }),
       MockProvider(QrSignInService, { linkerForActiveAccount }),
       MockProvider(MatrixClientService, {
@@ -156,52 +201,285 @@ describe('DevicesSectionComponent', () => {
     ];
   }
 
-  it('lists devices with badges; only non-current devices can be signed out', async () => {
-    const { container } = await renderSection();
+  function row(deviceId: string): HTMLElement {
+    const match = screen
+      .getAllByTestId('device-row')
+      .find((candidate) => candidate.dataset['deviceId'] === deviceId);
+    if (!match) throw new Error(`No row for ${deviceId}`);
+    return match;
+  }
 
-    expect(container.querySelectorAll('[data-testid=device-row]').length).toBe(
-      2,
+  /** Presses a device's row and closes its sheet with `action`. */
+  function choose(action: DeviceSheetAction, deviceId = OTHER.id): void {
+    fireEvent.click(row(deviceId));
+    sheet.close(action);
+  }
+
+  function rowIdsIn(group: string): (string | undefined)[] {
+    return within(screen.getByTestId(group))
+      .getAllByTestId('device-row')
+      .map((candidate) => candidate.dataset['deviceId']);
+  }
+
+  it('groups this device, devices to check and the others', async () => {
+    devices.set([CURRENT, OTHER, VERIFIED]);
+    await renderSection();
+
+    expect(rowIdsIn('devices-this')).toEqual(['A']);
+    expect(rowIdsIn('devices-check')).toEqual(['B']);
+    expect(rowIdsIn('devices-others')).toEqual(['C']);
+    expect(row('A')).toHaveTextContent(/^Laptop\s*Verified$/);
+    expect(within(row('B')).getByText('Not verified')).toHaveClass(
+      'text-[var(--trinity-warning)]',
     );
+    expect(row('C')).not.toHaveTextContent(/verified/i);
     expect(
-      container.querySelector('[data-testid=verify-devices]'),
-    ).not.toBeNull();
-    expect(container.textContent).toContain('Laptop');
-    expect(container.textContent).toContain('Phone');
-    expect(container.textContent).toContain('This device');
-    expect(container.textContent).toContain('Not verified');
-    // Current device has no remove button; the other one does.
+      screen.getByText(
+        'Is it yours? Verify it. If you don’t know it, sign it out.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves out empty groups', async () => {
+    devices.set([CURRENT]);
+    await renderSection();
+
+    expect(screen.getByTestId('devices-this')).toBeInTheDocument();
+    expect(screen.queryByTestId('devices-check')).toBeNull();
+    expect(screen.queryByTestId('devices-others')).toBeNull();
+  });
+
+  it('says that this device is not verified, and that it comes first', async () => {
+    devices.set([{ ...CURRENT, isVerified: false }, OTHER]);
+    await renderSection();
+
+    expect(within(row('A')).getByText('Not verified')).toBeInTheDocument();
     expect(
-      container.querySelectorAll('[data-testid=remove-device]').length,
-    ).toBe(1);
-    expect(
-      container.querySelectorAll('[data-testid=rename-device]').length,
-    ).toBe(2);
+      screen.getByText(
+        'Verify this device first. Then you can verify the others.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('shows when a device was last used, or its ID', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    devices.set([CURRENT, OTHER, VERIFIED]);
+    await renderSection();
+
+    expect(within(row('B')).getByText('Used 2 hr. ago')).toBeInTheDocument();
+    expect(row('B')).toHaveTextContent(
+      /^Phone\s*Used 2 hr\. ago\s*Not verified$/,
+    );
+    expect(row('C')).toHaveTextContent(/^Tablet\s*C$/);
+  });
+
+  it('cleans the names and IDs the server chose', async () => {
+    devices.set([
+      { ...OTHER, displayName: 'Ph\u202eone' },
+      { ...VERIFIED, id: 'C\u202eD', displayName: '\u200b' },
+    ]);
+    await renderSection();
+
+    expect(within(row('B')).getByText('Phone')).toBeInTheDocument();
+    expect(within(row('C\u202eD')).getAllByText('CD')).toHaveLength(2);
+
+    choose('sign-out');
+
+    expect(openSheet).toHaveBeenCalledWith(
+      DeviceSheetComponent,
+      expect.objectContaining({ ariaLabel: 'Phone' }),
+    );
+    expect(alertConfirm.mock.calls[0][0].message).toBe(
+      '“Phone” will be signed out and lose access to your account.',
+    );
+  });
+
+  it('opens the sheet of the pressed device', async () => {
+    await renderSection();
+
+    fireEvent.click(row('B'));
+
+    expect(openSheet).toHaveBeenCalledExactlyOnceWith(DeviceSheetComponent, {
+      ariaLabel: 'Phone',
+      inputs: { deviceId: 'B' },
+    });
+  });
+
+  it('closes the sheet when another account becomes active, and runs nothing', async () => {
+    const { fixture } = await renderSection();
+    fireEvent.click(row('B'));
+
+    activeUserId.set('@other:hs');
+    fixture.detectChanges();
+
+    expect(sheet.close).toHaveBeenCalledExactlyOnceWith(null);
+    expectNothingRan();
+  });
+
+  it.each(['rename', 'sign-out', 'verify', 'set-up-recovery'] as const)(
+    'drops %s when the account switched before the sheet could close',
+    async (action) => {
+      await renderSection();
+      fireEvent.click(row('B'));
+
+      activeUserId.set('@other:hs');
+      sheet.close(action);
+
+      expectNothingRan();
+    },
+  );
+
+  it('closes the sheet when the page goes away', async () => {
+    const { fixture } = await renderSection();
+    fireEvent.click(row('B'));
+    const { closed, close } = sheet;
+
+    fixture.destroy();
+    closed.next('rename');
+
+    expect(close).toHaveBeenCalledExactlyOnceWith(null);
+    expectNothingRan();
+  });
+
+  function expectNothingRan(): void {
+    expect(alertPrompt).not.toHaveBeenCalled();
+    expect(alertConfirm).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  }
+
+  it('keeps rows from being pressed while a change runs', async () => {
+    const renamed = new Subject<undefined>();
+    rename.mockReturnValueOnce(renamed);
+    const { fixture } = await renderSection();
+
+    choose('rename');
+    fixture.detectChanges();
+    openSheet.mockClear();
+
+    expect(row('B')).toHaveAttribute('aria-disabled', 'true');
+    row('B').focus();
+    expect(row('B')).toHaveFocus();
+    fireEvent.click(row('B'));
+    expect(openSheet).not.toHaveBeenCalled();
+
+    renamed.complete();
+    fixture.detectChanges();
+    expect(row('B')).not.toHaveAttribute('aria-disabled');
+  });
+
+  describe('focus', () => {
+    function renderInLayout() {
+      return render(InSettingsLayoutComponent, { providers: providers() });
+    }
+
+    const heading = () => screen.getByRole('heading', { level: 1 });
+
+    it('moves to the page heading after a sign-out', async () => {
+      del.mockImplementationOnce(() =>
+        defer(() => {
+          devices.set([CURRENT]);
+          return of(undefined);
+        }),
+      );
+      await renderInLayout();
+
+      choose('sign-out');
+
+      await waitFor(() => expect(heading()).toHaveFocus());
+    });
+
+    it('moves to the device’s new row after it was verified', async () => {
+      const { fixture } = await renderInLayout();
+      choose('verify');
+      devices.set([CURRENT, { ...OTHER, isVerified: true }]);
+      fixture.detectChanges();
+
+      open.mock.calls[0][0].context.restoreFocus();
+
+      await waitFor(() => expect(row('B')).toHaveFocus());
+      expect(rowIdsIn('devices-others')).toEqual(['B']);
+    });
+
+    it('follows a focused row whose device moves to another group', async () => {
+      await renderInLayout();
+      row('B').focus();
+
+      devices.set([CURRENT, { ...OTHER, isVerified: true }]);
+
+      await waitFor(() => expect(rowIdsIn('devices-others')).toEqual(['B']));
+      await waitFor(() => expect(row('B')).toHaveFocus());
+    });
+
+    it('moves to the page heading when the device left while its sheet was open', async () => {
+      const { fixture } = await renderInLayout();
+      fireEvent.click(row('B'));
+      devices.set([CURRENT]);
+      fixture.detectChanges();
+
+      sheet.close(null);
+
+      await waitFor(() => expect(heading()).toHaveFocus());
+    });
+
+    it('stays where it is when it is somewhere else', async () => {
+      const { fixture } = await renderInLayout();
+      choose('verify');
+      await fixture.whenStable();
+      const link = screen.getByTestId('link-device');
+      link.focus();
+
+      open.mock.calls[0][0].context.restoreFocus();
+      await fixture.whenStable();
+
+      expect(link).toHaveFocus();
+    });
+
+    it('does nothing once the page is gone', async () => {
+      const { fixture } = await renderInLayout();
+      choose('verify');
+      const { restoreFocus } = open.mock.calls[0][0].context;
+
+      fixture.destroy();
+
+      expect(restoreFocus).not.toThrow();
+    });
   });
 
   it('renames a device via the alert', async () => {
     alertPrompt.mockReturnValue(of('Tablet'));
-    const { fixture } = await renderSection();
+    await renderSection();
 
-    await fixture.componentInstance.rename(OTHER);
+    choose('rename');
 
     expect(alertPrompt).toHaveBeenCalled();
     expect(rename).toHaveBeenCalledWith('@me:hs', 'B', 'Tablet');
   });
 
+  it('offers the name as the server has it for editing', async () => {
+    devices.set([{ ...OTHER, displayName: 'Ph\u202eone' }]);
+    await renderSection();
+
+    choose('rename');
+
+    expect(alertPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ value: 'Ph\u202eone' }),
+    );
+  });
+
   it('does not rename when the prompt is cancelled', async () => {
     alertPrompt.mockReturnValue(of(null));
-    const { fixture } = await renderSection();
+    await renderSection();
 
-    await fixture.componentInstance.rename(OTHER);
+    choose('rename');
 
     expect(rename).not.toHaveBeenCalled();
   });
 
   it('signs out a device via the destructive alert', async () => {
     alertConfirm.mockReturnValue(of(true));
-    const { fixture } = await renderSection();
+    await renderSection();
 
-    await fixture.componentInstance.remove(OTHER);
+    choose('sign-out');
 
     expect(alertConfirm).toHaveBeenCalledWith(
       expect.objectContaining({ variant: 'danger' }),
@@ -217,9 +495,9 @@ describe('DevicesSectionComponent', () => {
   it('asks to rename for the account the dialog was opened for, which the service refuses after a switch', async () => {
     const name = new Subject<string | null>();
     alertPrompt.mockReturnValue(name);
-    const { fixture } = await renderSection();
+    await renderSection();
 
-    fixture.componentInstance.rename(OTHER);
+    choose('rename');
     activeUserId.set('@other:hs');
     name.next('Tablet');
 
@@ -229,9 +507,9 @@ describe('DevicesSectionComponent', () => {
   it('asks to sign out for the account the confirmation was opened for, which the service refuses after a switch', async () => {
     const confirmed = new Subject<boolean>();
     alertConfirm.mockReturnValue(confirmed);
-    const { fixture } = await renderSection();
+    await renderSection();
 
-    fixture.componentInstance.remove(OTHER);
+    choose('sign-out');
     activeUserId.set('@other:hs');
     confirmed.next(true);
 
@@ -262,7 +540,7 @@ describe('DevicesSectionComponent', () => {
     alertPrompt.mockReturnValue(new Subject<string | null>());
     const { fixture } = await renderSection();
 
-    fixture.componentInstance.rename(OTHER);
+    choose('rename');
 
     expect(closesOnSwitch(fixture, alertPrompt.mock.calls[0][0])).toBe(true);
   });
@@ -270,7 +548,7 @@ describe('DevicesSectionComponent', () => {
   it('closes an open prompt when the section itself goes away, as a switch does on a phone', async () => {
     alertPrompt.mockReturnValue(new Subject<string | null>());
     const { fixture } = await renderSection();
-    fixture.componentInstance.rename(OTHER);
+    choose('rename');
     let closed = false;
     const opts = alertPrompt.mock.calls[0][0] as {
       closeWhen?: Observable<unknown>;
@@ -287,7 +565,7 @@ describe('DevicesSectionComponent', () => {
     alertConfirm.mockReturnValue(new Subject<boolean>());
     const { fixture } = await renderSection();
 
-    fixture.componentInstance.remove(OTHER);
+    choose('sign-out');
 
     expect(closesOnSwitch(fixture, alertConfirm.mock.calls[0][0])).toBe(true);
   });
@@ -304,7 +582,7 @@ describe('DevicesSectionComponent', () => {
     }) as never);
     const { fixture } = await renderSection();
 
-    fixture.componentInstance.remove(OTHER);
+    choose('sign-out');
 
     const opts = alertPrompt.mock.calls[0][0];
     expect(opts.message).toBe(
@@ -313,142 +591,97 @@ describe('DevicesSectionComponent', () => {
     expect(closesOnSwitch(fixture, opts)).toBe(true);
   });
 
-  it('confirms a sign-out in the browser for an account without a password', async () => {
-    const { fixture } = await renderSection();
-    fixture.componentInstance.remove(OTHER);
-    const [[, , , confirmInBrowser]] = del.mock.calls as unknown as [
-      [unknown, unknown, unknown, TrustBrowserConfirmation],
-    ];
-    alertConfirm.mockClear();
-
-    await expect(
-      confirmInBrowser({ url: 'https://hs/fallback', pending: false }),
-    ).resolves.toBe(true);
-    expect(openBrowser).toHaveBeenCalledExactlyOnceWith('https://hs/fallback');
-
-    await confirmInBrowser({ url: 'https://hs/fallback', pending: true });
-    expect(openBrowser).toHaveBeenCalledOnce();
-    expect(alertConfirm.mock.calls.map(([opts]) => opts.message)).toEqual([
-      'hs needs you to confirm this in your browser. When you have finished, come back here.',
-    ]);
-    expect(alertChoose.mock.calls.map(([opts]) => opts.message)).toEqual([
-      'When you have confirmed in your browser, select Sign out.',
-      'hs hasn’t received your confirmation yet. Finish it in your browser, then try again.',
-    ]);
-
-    alertConfirm.mockReturnValue(of(false));
-    await expect(
-      confirmInBrowser({ url: 'https://hs/fallback', pending: false }),
-    ).resolves.toBe(false);
-    expect(openBrowser).toHaveBeenCalledOnce();
-  });
-
-  it('opens the confirmation page again when asked, and says when it could not', async () => {
-    const { fixture } = await renderSection();
-    fixture.componentInstance.remove(OTHER);
-    const [[, , , confirmInBrowser]] = del.mock.calls as unknown as [
-      [unknown, unknown, unknown, TrustBrowserConfirmation],
-    ];
-    alertChoose.mockReturnValueOnce(of('alternative'));
-    openBrowser.mockReturnValueOnce(of(false));
-
-    await expect(
-      confirmInBrowser({ url: 'https://hs/fallback', pending: true }),
-    ).resolves.toBe(true);
-
-    expect(alertConfirm).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        message:
-          'Trinity Chat couldn’t open the page in your browser. Try again.',
-        confirmText: 'Open confirmation page',
-      }),
-    );
-    expect(openBrowser).toHaveBeenCalledTimes(2);
-  });
-
-  describe('when the identity provider manages the devices', () => {
-    beforeEach(() =>
-      del.mockReturnValueOnce(
-        throwError(
-          () =>
-            new TrustOperationError(
-              'delete-device',
-              'provider-action-required',
-              'open-provider',
-              'refused',
-              'trust.providerRequired',
-            ),
-        ),
+  it('shows why a sign-out was refused', async () => {
+    del.mockReturnValueOnce(
+      throwError(
+        () =>
+          new TrustOperationError(
+            'delete-device',
+            'provider-action-required',
+            'open-provider',
+            'refused',
+            'trust.providerRequired',
+          ),
       ),
     );
+    const { fixture } = await renderSection();
 
-    it('offers its page for the device', async () => {
-      providerPage.mockReturnValueOnce(of('https://auth.example/account'));
-      const { fixture } = await renderSection();
+    choose('sign-out');
+    fixture.detectChanges();
 
-      fixture.componentInstance.remove(OTHER);
-
-      expect(providerPage).toHaveBeenLastCalledWith('@me:hs', 'B');
-      expect(alertConfirm.mock.calls.at(-1)?.[0]).toMatchObject({
-        message:
-          'Your identity provider manages the devices of this account. Sign the device out there, and it disappears from this list.',
-        confirmText: 'Open my identity provider',
-      });
-      expect(openBrowser).toHaveBeenCalledExactlyOnceWith(
-        'https://auth.example/account',
-      );
-      expect(fixture.componentInstance.error()).toBeNull();
-    });
-
-    it('says so when it has no page', async () => {
-      const { fixture } = await renderSection();
-
-      fixture.componentInstance.remove(OTHER);
-
-      expect(openBrowser).not.toHaveBeenCalled();
-      expect(fixture.componentInstance.error()).toBe(
-        'Your identity provider must complete this Trust change.',
-      );
-    });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Your identity provider must complete this Trust change.',
+    );
   });
 
   it('does not sign out a device when the confirm is cancelled', async () => {
     alertConfirm.mockReturnValue(of(false));
-    const { fixture } = await renderSection();
+    await renderSection();
 
-    await fixture.componentInstance.remove(OTHER);
+    choose('sign-out');
 
     expect(del).not.toHaveBeenCalled();
   });
 
-  it('opens verification with a semantic return to the Devices section', async () => {
-    const { fixture } = await renderSection();
+  it.each([
+    ['verify', 'another device', OTHER, 'verify', { deviceId: 'B' }],
+    ['verify', 'this device', { ...CURRENT, isVerified: false }, 'verify', {}],
+    [
+      'set-up-recovery',
+      'this device',
+      { ...CURRENT, isVerified: false },
+      'setup',
+      {},
+    ],
+  ] as const)(
+    'runs %s on %s and returns to Devices',
+    async (action, _which, device, flow, chosen) => {
+      devices.set([device]);
+      await renderSection();
 
-    fixture.componentInstance.verifyDevices();
+      choose(action, device.id);
 
-    expect(open).toHaveBeenCalledWith({
-      surface: { kind: 'trust', flow: 'verify' },
-      context: {
-        returnTo: { kind: 'settings', section: 'devices' },
-      },
-    });
-  });
+      expect(open).toHaveBeenCalledExactlyOnceWith({
+        surface: { kind: 'trust', flow },
+        context: {
+          returnTo: { kind: 'settings', section: 'devices' },
+          accountId: '@me:hs',
+          ownerActive: expect.any(Function),
+          restoreFocus: expect.any(Function),
+          ...chosen,
+        },
+      });
+    },
+  );
 
-  it('keeps verification modal when Settings uses a narrow web dialog', async () => {
-    const { fixture } = await renderSection();
-    fixture.componentRef.setInput('inSettingsDialog', true);
-    fixture.detectChanges();
+  it.each(['verify', 'set-up-recovery'] as const)(
+    'keeps %s over a Settings dialog',
+    async (action) => {
+      const { fixture } = await renderSection();
+      fixture.componentRef.setInput('inSettingsDialog', true);
+      fixture.detectChanges();
 
-    fixture.componentInstance.verifyDevices();
+      choose(action);
 
-    expect(open).toHaveBeenCalledWith({
-      surface: { kind: 'trust', flow: 'verify' },
-      context: expect.objectContaining({
+      expect(open.mock.calls[0][0].context).toMatchObject({
         returnTo: { kind: 'settings', section: 'devices' },
         placement: 'nested',
-        ownerActive: expect.any(Function),
-      }),
-    });
+      });
+    },
+  );
+
+  it('withdraws a verification still loading when the account switches or the page goes', async () => {
+    const { fixture } = await renderSection();
+    choose('verify');
+    const { ownerActive } = open.mock.calls[0][0].context;
+    expect(ownerActive()).toBe(true);
+
+    activeUserId.set('@other:hs');
+    expect(ownerActive()).toBe(false);
+
+    activeUserId.set('@me:hs');
+    fixture.destroy();
+    expect(ownerActive()).toBe(false);
   });
 
   it('subscribes to live device updates while mounted', async () => {
@@ -459,12 +692,6 @@ describe('DevicesSectionComponent', () => {
     expect(disconnect).toHaveBeenCalled();
   });
 
-  it('hides the verify affordance when every session is verified', async () => {
-    devices.set([CURRENT, { ...OTHER, isVerified: true }]);
-    const { container } = await renderSection();
-
-    expect(container.querySelector('[data-testid=verify-devices]')).toBeNull();
-  });
   it('offers to link a new device only when this device is verified', async () => {
     canShareSecrets.set(false);
     thisDeviceVerified.set(false);

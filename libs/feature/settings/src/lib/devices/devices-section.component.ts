@@ -1,3 +1,4 @@
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,93 +13,105 @@ import {
   signal,
   untracked,
   viewChild,
+  type WritableSignal,
 } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
+import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
+import { TrnIconComponent } from '@trinity/components/foundations';
+import {
+  TrnAlertService,
+  TrnInsetDividerComponent,
+  TrnInsetGroup,
+  TrnInsetRow,
+  TrnSettingsGroupComponent,
+  TrnSurfaceService,
+} from '@trinity/components/overlay';
 import {
   QrSignInService,
   type QrDeviceLinker,
 } from '@trinity/data-access/auth';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
-import { TrnBadge } from '@trinity/components/generic-content';
-import { TrnButton } from '@trinity/components/controls';
-import { TrnTooltip } from '@trinity/components/generic-content';
-import { runWithBusy } from '@trinity/util/ui';
 import {
   TrustDevicesService,
-  TrustOperationError,
   TrustService,
   type DeviceInfo,
-  type TrustBrowserConfirmation,
 } from '@trinity/data-access/trust';
-import { TrnIconComponent } from '@trinity/components/foundations';
-import { ExternalBrowserService } from '@trinity/platform-native';
+import { DateTimeFormatService } from '@trinity/platform-native';
+import { displayText, errorText } from '@trinity/util/matrix';
+import { runWithBusy } from '@trinity/util/ui';
 import {
-  catchError,
   filter,
-  firstValueFrom,
-  map,
+  finalize,
   merge,
   Subject,
   switchMap,
-  throwError,
+  takeUntil,
   type Observable,
 } from 'rxjs';
-import {
-  confirmInBrowser$,
-  TrnAlertService,
-  TrnSettingsGroupComponent,
-  TrnSettingsRowComponent,
-} from '@trinity/components/overlay';
 import { settingsTranslator } from '../shared/settings-translator';
-import { serverNameOf } from '../account/delete-account/delete-account.copy';
+import { checkNoteKey, deviceName, groupDevices } from './device-groups';
+import {
+  DeviceSheetComponent,
+  type DeviceSheetAction,
+} from './device-sheet/device-sheet.component';
+import { DeviceSignOut } from './device-sign-out';
 import { LinkDeviceComponent } from './link-device/link-device.component';
 import { LinkDeviceKeysComponent } from './link-device-keys/link-device-keys.component';
-import { errorText } from '@trinity/util/matrix';
 
 /**
- * Device-management section of the Settings page: lists the user's sessions with
- * verified/current badges, renames them, and signs them out (asking for what
- * the homeserver requires to confirm it). "Verify a device" links to the existing
- * SAS verification page.
+ * Settings › Devices: the account's devices, grouped by what needs attention. A row opens the
+ * device's sheet, which closes with the action that this page then runs.
  */
 @Component({
   selector: 'trn-devices-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './devices-section.component.html',
-  providers: [provideTranslocoScope('settings')],
+  providers: [provideTranslocoScope('settings'), DeviceSignOut],
   imports: [
-    TranslocoDirective,
-    TrnSettingsRowComponent,
-    TrnSettingsGroupComponent,
-    TrnIconComponent,
-    TrnBadge,
-    TrnButton,
-    TrnTooltip,
     LinkDeviceComponent,
     LinkDeviceKeysComponent,
+    NgTemplateOutlet,
+    TranslocoDirective,
+    TrnActionAvailability,
+    TrnButton,
+    TrnIconComponent,
+    TrnInsetDividerComponent,
+    TrnInsetGroup,
+    TrnInsetRow,
+    TrnSettingsGroupComponent,
   ],
 })
 export class DevicesSectionComponent {
   private readonly devicesSvc = inject(TrustDevicesService);
+  private readonly deviceSignOut = inject(DeviceSignOut);
   private readonly alert = inject(TrnAlertService);
+  private readonly surfaces = inject(TrnSurfaceService);
   private readonly applicationSurfaces = inject(
     WorkspaceApplicationSurfaceService,
   );
   private readonly qrSignIn = inject(QrSignInService);
   private readonly trust = inject(TrustService);
-  private readonly browser = inject(ExternalBrowserService);
+  private readonly format = inject(DateTimeFormatService);
+  private readonly now = Date.now();
   private readonly activeAccountId = inject(MatrixClientService).activeUserId;
   private readonly activeAccount$ = toObservable(this.activeAccountId);
   private readonly destroyRef = inject(DestroyRef);
   private readonly left$ = new Subject<void>();
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly linkButton =
     viewChild<ElementRef<HTMLButtonElement>>('linkButton');
   private readonly translate = settingsTranslator();
   private destroyed = false;
+
+  protected readonly deviceName = deviceName;
+  protected readonly groups = computed(() => groupDevices(this.devices()));
+  protected readonly checkNote = computed(() =>
+    this.translate()(checkNoteKey(this.groups().current, this.trust.status())),
+  );
 
   /** True when this section is mounted inside the web/Electron settings modal. */
   readonly inSettingsDialog = input(false);
@@ -128,21 +141,12 @@ export class DevicesSectionComponent {
   readonly loading = signal(false);
   readonly busy = signal(false); // a rename/remove in flight
   readonly error = signal<string | null>(null);
-  /** Whether any session is still unverified (drives the verify affordance). */
-  readonly hasUnverified = computed(() =>
-    this.devices().some((d) => !d.isVerified),
-  );
 
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
     });
-    runWithBusy(this.devicesSvc.list(), {
-      busy: this.loading,
-      error: this.error,
-      destroyRef: this.destroyRef,
-      formatError: (error) => errorText(error, this.translate()),
-    }).subscribe();
+    this.track(this.devicesSvc.list(), this.loading).subscribe();
     // Keep the list live while the section is mounted (e.g. another session
     // signs a device out), and detach on destroy.
     this.devicesSvc.connect();
@@ -166,11 +170,20 @@ export class DevicesSectionComponent {
         untracked(() => this.closeKeysStep());
       }
     });
+    // Runs before the list re-renders, which drops the row of a device that leaves its group.
+    effect(() => {
+      this.devices();
+      const focused = this.document.activeElement
+        ?.closest('[data-device-id]')
+        ?.getAttribute('data-device-id');
+      if (focused) {
+        untracked(() => this.focusRow(focused));
+      }
+    });
   }
 
   openLink(): void {
-    // Not `disabled` while loading: the button keeps focus during the key refresh.
-    if (this.loading()) {
+    if (this.loading() || this.linker() || this.keysStep() !== null) {
       return;
     }
     this.error.set(null);
@@ -186,12 +199,10 @@ export class DevicesSectionComponent {
     const account = this.keysStep();
     this.keysStep.set(null);
     this.focusLinkButton();
-    runWithBusy(this.devicesSvc.refreshCanShareSecrets(), {
-      busy: this.loading,
-      error: this.error,
-      destroyRef: this.destroyRef,
-      formatError: (error) => errorText(error, this.translate()),
-    }).subscribe((canShare) => {
+    this.track(
+      this.devicesSvc.refreshCanShareSecrets(),
+      this.loading,
+    ).subscribe((canShare) => {
       if (account !== this.activeAccountId()) {
         return;
       }
@@ -218,25 +229,64 @@ export class DevicesSectionComponent {
   private focusLinkButton(): void {
     afterNextRender(
       () => {
-        const target =
-          this.linkButton()?.nativeElement ??
-          this.host.nativeElement
-            .closest('section[aria-label]')
-            ?.querySelector<HTMLElement>('h1[tabindex="-1"]');
+        const target = this.linkButton()?.nativeElement ?? this.pageHeading();
         target?.focus();
       },
       { injector: this.injector },
     );
   }
 
-  /** Prompt for a new display name, then rename. */
-  rename(device: DeviceInfo): void {
-    this.error.set(null); // don't carry a stale error into a fresh action
-    // Pinned now: the dialog outlives an Account switch, and the device is this Account's.
+  /** The device's own line: when it was last used, or its ID when the server doesn't say. */
+  protected lastUse({ id, lastSeenTs }: DeviceInfo): string {
+    return lastSeenTs === null
+      ? (displayText(id) ?? '')
+      : this.translate()('settings.devices.used', {
+          when: this.format.relative(lastSeenTs, this.now),
+        });
+  }
+
+  protected openSheet(device: DeviceInfo): void {
     const accountId = this.activeAccountId();
     if (!accountId) {
       return;
     }
+    const ref = this.surfaces.open<DeviceSheetAction | null>(
+      DeviceSheetComponent,
+      { ariaLabel: deviceName(device), inputs: { deviceId: device.id } },
+    );
+    this.switchedFrom(accountId)
+      .pipe(takeUntil(ref.closed))
+      .subscribe(() => ref.close(null));
+    ref.closed
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((action) => this.runAction(action, accountId, device.id));
+  }
+
+  private runAction(
+    action: DeviceSheetAction | null | undefined,
+    accountId: string,
+    deviceId: string,
+  ): void {
+    const device = this.devices().find(({ id }) => id === deviceId);
+    // The sheet closes a render after an account switch, so a press can still come before that.
+    if (!action || !device || accountId !== this.activeAccountId()) {
+      this.focusRow(deviceId);
+      return;
+    }
+    switch (action) {
+      case 'rename':
+        return this.rename(accountId, device);
+      case 'sign-out':
+        return this.signOut(accountId, device);
+      case 'verify':
+        return this.openTrustFlow('verify', accountId, device);
+      case 'set-up-recovery':
+        return this.openTrustFlow('setup', accountId, device);
+    }
+  }
+
+  private rename(accountId: string, device: DeviceInfo): void {
+    this.error.set(null); // don't carry a stale error into a fresh action
     this.alert
       .prompt$({
         header: this.translate()('settings.devices.renameTitle'),
@@ -248,176 +298,112 @@ export class DevicesSectionComponent {
         closeWhen: this.switchedFrom(accountId),
       })
       .pipe(
-        filter((name): name is string => name !== null),
+        filter((name): name is string => !!name?.trim()),
+        switchMap((name) =>
+          this.track(
+            this.devicesSvc.rename(accountId, device.id, name),
+            this.busy,
+          ),
+        ),
+        finalize(() => this.focusRow(device.id)),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((name) => this.applyRename(accountId, device.id, name));
+      .subscribe();
   }
 
-  /** Confirm, then sign the device out (the service drives the server's own confirmation). */
-  remove(device: DeviceInfo): void {
+  private signOut(accountId: string, device: DeviceInfo): void {
     this.error.set(null);
-    const accountId = this.activeAccountId();
-    if (!accountId) {
-      return;
-    }
+    const closeWhen = this.switchedFrom(accountId);
     this.alert
       .confirm$({
         header: this.translate()('settings.devices.signOutTitle'),
         message: this.translate()('settings.devices.signOutBody', {
-          name: device.displayName,
+          name: deviceName(device),
         }),
         confirmText: this.translate()('settings.devices.signOut'),
         cancelText: this.translate()('settings.devices.cancel'),
         variant: 'danger',
-        closeWhen: this.switchedFrom(accountId),
+        closeWhen,
       })
-      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.applyRemove(accountId, device.id));
+      .pipe(
+        filter(Boolean),
+        switchMap(() =>
+          this.track(
+            this.deviceSignOut.signOut(accountId, device.id, closeWhen),
+            this.busy,
+          ),
+        ),
+        finalize(() => this.focusRow(device.id)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
   }
 
-  /**
-   * Open the SAS verification flow — a modal on the desktop split-pane layout, a
-   * routed page (returning here) on mobile — through Workspace's semantic presenter.
-   */
-  verifyDevices(): void {
-    // Return to the Devices sub-page, not the settings index (the category list).
-    const nested = this.inSettingsDialog();
+  private openTrustFlow(
+    flow: 'setup' | 'verify',
+    accountId: string,
+    device: DeviceInfo,
+  ): void {
     this.applicationSurfaces
       .open({
-        surface: { kind: 'trust', flow: 'verify' },
+        surface: { kind: 'trust', flow },
         context: {
+          // The Devices section, not the settings index (the category list).
           returnTo: { kind: 'settings', section: 'devices' },
-          ...(nested
-            ? {
-                placement: 'nested' as const,
-                ownerActive: () => !this.destroyed,
-              }
+          accountId,
+          ...(flow === 'verify' && !device.isCurrent
+            ? { deviceId: device.id }
             : {}),
+          ...(this.inSettingsDialog() ? { placement: 'nested' as const } : {}),
+          ownerActive: () =>
+            !this.destroyed && accountId === this.activeAccountId(),
+          restoreFocus: () => this.focusRow(device.id),
         },
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe();
   }
 
-  private applyRename(accountId: string, id: string, name: string): void {
-    if (!name.trim()) {
-      return;
-    }
-    runWithBusy(this.devicesSvc.rename(accountId, id, name), {
-      busy: this.busy,
+  /** Runs `command` with `busy` set; a failure shows in the page's error line. */
+  private track<T>(
+    command: Observable<T>,
+    busy: WritableSignal<boolean>,
+  ): Observable<T> {
+    return runWithBusy(command, {
+      busy,
       error: this.error,
       destroyRef: this.destroyRef,
       formatError: (error) => errorText(error, this.translate()),
-    }).subscribe();
+    });
   }
 
-  private applyRemove(accountId: string, id: string): void {
-    runWithBusy(
-      this.devicesSvc
-        .delete(
-          accountId,
-          id,
-          () => this.promptPassword(accountId),
-          (step) => this.confirmInBrowser(accountId, step),
-        )
-        .pipe(
-          catchError((error: unknown) =>
-            error instanceof TrustOperationError &&
-            error.recovery === 'open-provider'
-              ? this.signOutAtProvider(accountId, id, error)
-              : throwError(() => error),
-          ),
-        ),
-      {
-        busy: this.busy,
-        error: this.error,
-        destroyRef: this.destroyRef,
-        formatError: (error) => errorText(error, this.translate()),
-      },
-    ).subscribe();
-  }
-
-  /**
-   * Ask for the password of `accountId` during a delete UIA (null = cancelled). The prompt
-   * names that Account and closes when another one comes on screen.
-   */
-  private promptPassword(accountId: string): Promise<string | null> {
-    // Matrix UIA owns this callback and requires a Promise. Keep the conversion at that
-    // boundary while the Settings-facing command stays a cold finite Observable.
-    return firstValueFrom(
-      this.alert.prompt$({
-        header: this.translate()('settings.devices.passwordTitle'),
-        message: this.translate()('settings.devices.passwordBody', {
-          accountId,
-        }),
-        placeholder: this.translate()('settings.devices.password'),
-        confirmText: this.translate()('settings.devices.confirm'),
-        cancelText: this.translate()('settings.devices.cancel'),
-        inputType: 'password',
-        closeWhen: this.switchedFrom(accountId),
-      }),
-    );
-  }
-
-  /**
-   * Confirm a sign-out on the server's page, for an account without a password: opens it, then
-   * waits for the person to say they are done there.
-   */
-  private confirmInBrowser(
-    accountId: string,
-    { url, pending }: Parameters<TrustBrowserConfirmation>[0],
-  ): Promise<boolean> {
-    const text = this.translate();
-    const server = serverNameOf(accountId);
-    return firstValueFrom(
-      confirmInBrowser$(
-        this.alert,
-        {
-          header: text('settings.account.reauth.browserTitle'),
-          body: text('settings.account.reauth.browserBody', { server }),
-          openPage: text('settings.account.reauth.openPage'),
-          openFailed: text('settings.account.reauth.openFailed'),
-          done: text('settings.devices.browserDone'),
-          pending: text('settings.account.reauth.browserPending', { server }),
-          confirmText: text('settings.devices.signOut'),
-          cancelText: text('settings.devices.cancel'),
-        },
-        {
-          pending,
-          open: () => this.browser.open(url),
-          closeWhen: this.switchedFrom(accountId),
-        },
-      ),
-    );
-  }
-
-  /** The account's provider manages its devices: offer its page, or say so when it has none. */
-  private signOutAtProvider(
-    accountId: string,
-    id: string,
-    refused: TrustOperationError,
-  ): Observable<void> {
-    return this.devicesSvc.providerPage(accountId, id).pipe(
-      switchMap((url) => {
-        if (!url) return throwError(() => refused);
-        return this.alert
-          .confirm$({
-            header: this.translate()('settings.devices.signOutTitle'),
-            message: this.translate()('settings.devices.providerBody'),
-            confirmText: this.translate()('settings.devices.openProvider'),
-            cancelText: this.translate()('settings.devices.cancel'),
-            closeWhen: this.switchedFrom(accountId),
-          })
-          .pipe(
-            filter(Boolean),
-            switchMap(() => this.browser.open(url)),
-            map((opened) => {
-              if (!opened) throw refused;
-            }),
+  /** Give lost focus back to the device's row, or to the page's heading once it has none. */
+  private focusRow(deviceId: string): void {
+    if (this.destroyed) {
+      return;
+    }
+    afterNextRender(
+      () => {
+        if (this.document.activeElement !== this.document.body) {
+          return;
+        }
+        const rows =
+          this.host.nativeElement.querySelectorAll<HTMLElement>(
+            '[data-device-id]',
           );
-      }),
+        const row = [...rows].find(
+          (candidate) => candidate.dataset['deviceId'] === deviceId,
+        );
+        (row ?? this.pageHeading())?.focus();
+      },
+      { injector: this.injector },
     );
+  }
+
+  private pageHeading(): HTMLElement | null | undefined {
+    return this.host.nativeElement
+      .closest('section[aria-label]')
+      ?.querySelector<HTMLElement>('h1[tabindex="-1"]');
   }
 
   /**

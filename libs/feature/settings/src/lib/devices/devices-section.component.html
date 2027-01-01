@@ -1,67 +1,86 @@
-<trn-settings-group
-  *transloco="let t; prefix: 'settings.devices'"
-  [description]="t('description')"
->
-  @for (device of devices(); track device.id) {
-    <trn-settings-row
-      [label]="device.displayName"
-      [description]="
-        device.lastSeenIp
-          ? t('lastSeen', { id: device.id, ip: device.lastSeenIp })
-          : device.id
-      "
-      data-testid="device-row"
+<ng-container *transloco="let t; prefix: 'settings.devices'">
+  @if (groups().current; as device) {
+    <trn-settings-group
+      [title]="t('thisDevice')"
+      partId="this-device"
+      data-testid="devices-this"
     >
-      <div class="flex flex-wrap items-center justify-end gap-1.5">
-        @if (device.isCurrent) {
-          <span trnBadge>{{ t('thisDevice') }}</span>
-        }
-        @if (device.isVerified) {
-          <span trnBadge variant="success">{{ t('verified') }}</span>
-        } @else {
-          <span trnBadge variant="warning">{{ t('unverified') }}</span>
-        }
-        <button
-          trnBtn
-          presentation="ghost"
-          shape="icon"
-          size="md"
-          [disabled]="busy()"
-          [trnTooltip]="t('renameLabel', { name: device.displayName })"
-          [attr.aria-label]="t('renameLabel', { name: device.displayName })"
-          data-testid="rename-device"
-          (click)="rename(device)"
-        >
-          <trn-icon name="pencil" size="md" motion="nudge-up-right" />
-        </button>
-        @if (!device.isCurrent) {
-          <button
-            trnBtn
-            variant="danger"
-            presentation="ghost"
-            shape="icon"
-            size="md"
-            [disabled]="busy()"
-            [trnTooltip]="t('signOutLabel', { name: device.displayName })"
-            [attr.aria-label]="t('signOutLabel', { name: device.displayName })"
-            data-testid="remove-device"
-            (click)="remove(device)"
-          >
-            <trn-icon name="trash-2" size="md" motion="nudge-down" />
-          </button>
-        }
+      <div trnInsetGroup>
+        <ng-container
+          [ngTemplateOutlet]="row"
+          [ngTemplateOutletContext]="{ $implicit: device }"
+        />
       </div>
-    </trn-settings-row>
-  } @empty {
-    @if (loading()) {
-      <p class="m-0 py-3 text-13 text-muted-foreground" aria-live="polite">
-        {{ t('loading') }}
+    </trn-settings-group>
+  }
+
+  @if (canLinkDevice() || linkNeedsKeys()) {
+    <trn-settings-group>
+      <div trnInsetGroup>
+        <button
+          #linkButton
+          trnBtn
+          trnInsetRow
+          type="button"
+          shape="row"
+          variant="secondary"
+          data-testid="link-device"
+          [trnActionAllowed]="!loading()"
+          (click)="openLink()"
+        >
+          <trn-icon name="plus" size="lg" />
+          <span class="min-w-0 flex-1 wrap-anywhere">{{ t('linkNew') }}</span>
+          <ng-container [ngTemplateOutlet]="chevron" />
+        </button>
+      </div>
+    </trn-settings-group>
+  }
+
+  @if (groups().toCheck.length) {
+    <trn-settings-group
+      [title]="t('checkTitle')"
+      partId="check-devices"
+      data-testid="devices-check"
+    >
+      <div trnInsetGroup>
+        <ng-container
+          [ngTemplateOutlet]="rows"
+          [ngTemplateOutletContext]="{ $implicit: groups().toCheck }"
+        />
+      </div>
+      <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+        {{ checkNote() }}
       </p>
-    }
+    </trn-settings-group>
+  }
+
+  @if (groups().others.length) {
+    <trn-settings-group
+      [title]="t('otherTitle')"
+      partId="other-devices"
+      data-testid="devices-others"
+    >
+      <div trnInsetGroup>
+        <ng-container
+          [ngTemplateOutlet]="rows"
+          [ngTemplateOutletContext]="{ $implicit: groups().others }"
+        />
+      </div>
+    </trn-settings-group>
+  }
+
+  @if (loading() && !devices().length) {
+    <p class="m-0 py-3 text-13 text-muted-foreground" aria-live="polite">
+      {{ t('loading') }}
+    </p>
   }
 
   @if (error(); as e) {
-    <p class="m-0 py-3 text-13 text-danger" role="alert" aria-live="assertive">
+    <p
+      class="m-0 py-3 text-13 wrap-anywhere text-danger"
+      role="alert"
+      aria-live="assertive"
+    >
       {{ e }}
     </p>
   }
@@ -74,35 +93,59 @@
       (unlocked)="keysUnlocked()"
       (cancelled)="closeKeysStep()"
     />
-  } @else if (canLinkDevice() || linkNeedsKeys()) {
-    <div class="py-3">
-      <button
-        #linkButton
-        trnBtn
-        presentation="ghost"
-        size="sm"
-        data-testid="link-device"
-        [attr.aria-disabled]="loading() || null"
-        (click)="openLink()"
-      >
-        <trn-icon name="monitor-smartphone" size="md" />
-        {{ t('linkNew') }}
-      </button>
-    </div>
   }
 
-  @if (hasUnverified()) {
-    <div class="py-3">
-      <button
-        trnBtn
-        presentation="ghost"
-        size="sm"
-        data-testid="verify-devices"
-        (click)="verifyDevices()"
-      >
-        <trn-icon name="shield-check" size="md" />
-        {{ t('verifyAnother') }}
-      </button>
-    </div>
-  }
-</trn-settings-group>
+  <ng-template #rows let-devices>
+    @for (device of devices; track device.id) {
+      @if (!$first) {
+        <trn-inset-divider inset="edge" />
+      }
+      <ng-container
+        [ngTemplateOutlet]="row"
+        [ngTemplateOutletContext]="{ $implicit: device }"
+      />
+    }
+  </ng-template>
+
+  <ng-template #row let-device>
+    <button
+      trnBtn
+      trnInsetRow
+      type="button"
+      shape="row"
+      variant="secondary"
+      data-testid="device-row"
+      [attr.data-device-id]="device.id"
+      [trnActionAllowed]="!busy()"
+      (click)="openSheet(device)"
+    >
+      <span class="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
+        <span>{{ deviceName(device) }}</span>
+        @if (!device.isCurrent) {
+          <span class="text-13 font-normal text-muted-foreground">
+            {{ lastUse(device) }}
+          </span>
+        }
+        @if (!device.isVerified) {
+          <span class="text-13 font-normal text-[var(--trinity-warning)]">
+            {{ t('unverified') }}
+          </span>
+        } @else if (device.isCurrent) {
+          <span class="text-13 font-normal text-muted-foreground">
+            {{ t('verified') }}
+          </span>
+        }
+      </span>
+      <ng-container [ngTemplateOutlet]="chevron" />
+    </button>
+  </ng-template>
+
+  <ng-template #chevron>
+    <trn-icon
+      name="chevron-right"
+      size="lg"
+      variant="muted"
+      class="rtl:-scale-x-100"
+    />
+  </ng-template>
+</ng-container>

@@ -25,6 +25,7 @@ import {
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { displayText } from '@trinity/util/matrix';
 import {
+  deviceName,
   groupDevices,
   trustActionFor,
   type DeviceTrustAction,
@@ -76,13 +77,12 @@ export class DeviceSheetComponent {
     const { current } = groupDevices(this.devices());
     return device ? trustActionFor(device, current, this.trustStatus()) : null;
   });
-  /** The server chose these; a name of nothing but invisible characters falls back to the ID. */
+  /** The server chose these. */
   protected readonly shown = computed(() => {
     const device = this.device();
-    const id = displayText(device?.id) ?? '';
     return {
-      id,
-      name: displayText(device?.displayName) ?? id,
+      id: displayText(device?.id) ?? '',
+      name: device ? deviceName(device) : '',
       ip: displayText(device?.lastSeenIp),
     };
   });
