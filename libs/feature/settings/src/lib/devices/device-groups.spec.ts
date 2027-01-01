@@ -91,24 +91,24 @@ describe('trustActionFor', () => {
     },
   );
 
-  it('offers verify for another unverified device once this one is verified and ready', () => {
-    expect(trustActionFor(OTHER_UNVERIFIED, THIS_VERIFIED, 'ready')).toBe(
-      'verify',
-    );
-  });
+  it.each(statuses)(
+    'offers verify for another unverified device from this verified device (%s)',
+    (status) => {
+      expect(trustActionFor(OTHER_UNVERIFIED, THIS_VERIFIED, status)).toBe(
+        'verify',
+      );
+    },
+  );
 
-  it('offers nothing for another unverified device while this one is not verified', () => {
-    expect(
-      trustActionFor(OTHER_UNVERIFIED, THIS_UNVERIFIED, 'ready'),
-    ).toBeNull();
-    expect(trustActionFor(OTHER_UNVERIFIED, null, 'ready')).toBeNull();
-  });
-
-  it('offers nothing for another unverified device unless the status is ready', () => {
-    expect(
-      trustActionFor(OTHER_UNVERIFIED, THIS_VERIFIED, 'needs-recovery'),
-    ).toBeNull();
-  });
+  it.each(statuses)(
+    'offers nothing for another unverified device while this one is not verified (%s)',
+    (status) => {
+      expect(
+        trustActionFor(OTHER_UNVERIFIED, THIS_UNVERIFIED, status),
+      ).toBeNull();
+      expect(trustActionFor(OTHER_UNVERIFIED, null, status)).toBeNull();
+    },
+  );
 });
 
 describe('checkNoteKey', () => {

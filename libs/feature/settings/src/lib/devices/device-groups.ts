@@ -30,8 +30,7 @@ export function trustActionFor(
   if (device.isVerified) return null;
   if (device.isCurrent)
     return status === 'needs-setup' ? 'set-up-recovery' : 'verify';
-  // Another device is verified only from a verified device that is ready.
-  return current?.isVerified && status === 'ready' ? 'verify' : null;
+  return current?.isVerified ? 'verify' : null;
 }
 
 /** The line under "Check these devices"; keys below `settings.devices`. */
