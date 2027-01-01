@@ -51,6 +51,18 @@ export interface GifResult {
   height: number;
 }
 
+export interface GifPage {
+  readonly items: readonly GifResult[];
+  /** Cursor for the following page, or null on the last one. */
+  readonly next: string | null;
+}
+
+export interface GifCategory {
+  /** The search this category stands for. */
+  readonly term: string;
+  readonly previewUrl: string | null;
+}
+
 /** Display + onboarding metadata for a provider (used by the picker + settings). */
 export interface GifProviderMeta {
   id: GifProviderId;
