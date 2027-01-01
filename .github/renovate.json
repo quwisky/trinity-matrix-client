@@ -92,8 +92,8 @@
       "description": [
         "Capacitor core, CLI and every plugin track one major — including the third-party ones, which peer-depend on @capacitor/core and break if they lag behind it.",
         "`cap sync` writes each native plugin's pnpm virtual-store folder, version and peer suffix included, into ios/App/CapApp-SPM/Package.swift and android/capacitor.settings.gradle. Renovate only regenerates pnpm-lock.yaml, so without this every update to one of these packages failed the iOS and Android jobs, which run `cap sync` and then `git diff --exit-code` (#1630, #1641).",
-        "`cap sync` itself needs node_modules and a web build, neither of which exists after Renovate's lockfile-only install, so scripts/sync-native-plugin-paths.mjs derives the folder names from the lockfile alone. It runs once per branch, after the lockfile is updated, and commits only those two files. The command must match allowedCommands in .github/workflows/renovate.yml exactly, or Renovate refuses to run it and reports an artifact error on the pull request; a package missing from the lockfile fails the script and is reported the same way.",
-        "The package list is also every package with a virtual-store path in those two files, so the next native plugin joins this group; scripts/renovate-config.spec.mjs fails if one is missing."
+        "`cap sync` itself needs node_modules and a web build, neither of which exists after Renovate's lockfile-only install, so scripts/sync-native-plugin-paths.mjs derives the folder names from the lockfile alone. It also copies the plugin versions into the licence list, whose generator needs cargo and node_modules. It runs once per branch, after the lockfile is updated, and commits only those three files. The command must match allowedCommands in .github/workflows/renovate.yml exactly, or Renovate refuses to run it and reports an artifact error on the pull request; a package missing from the lockfile fails the script and is reported the same way.",
+        "The package list is also every package with a virtual-store path in the two native files, so the next native plugin joins this group; scripts/renovate-config.spec.mjs fails if one is missing."
       ],
       "groupName": "capacitor",
       "matchPackageNames": [
@@ -105,7 +105,8 @@
         "commands": ["node scripts/sync-native-plugin-paths.mjs"],
         "fileFilters": [
           "ios/App/CapApp-SPM/Package.swift",
-          "android/capacitor.settings.gradle"
+          "android/capacitor.settings.gradle",
+          "apps/trinity/src/assets/licences/native.json"
         ],
         "executionMode": "branch"
       }
@@ -117,7 +118,8 @@
         "commands": ["node scripts/sync-native-plugin-paths.mjs"],
         "fileFilters": [
           "ios/App/CapApp-SPM/Package.swift",
-          "android/capacitor.settings.gradle"
+          "android/capacitor.settings.gradle",
+          "apps/trinity/src/assets/licences/native.json"
         ],
         "executionMode": "branch"
       }

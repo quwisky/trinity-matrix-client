@@ -1324,7 +1324,11 @@ peer suffix included, into `ios/App/CapApp-SPM/Package.swift` and
 `android/capacitor.settings.gradle`. The iOS and Android CI jobs fail when a fresh sync
 changes them. Renovate only regenerates the lockfile, so a `postUpgradeTasks` rule runs
 `node scripts/sync-native-plugin-paths.mjs` on every Capacitor branch and on the Monday lock-file maintenance branch to rewrite those paths
-from `pnpm-lock.yaml`. The workflow's `RENOVATE_ALLOWED_COMMANDS` allows that one command
+from `pnpm-lock.yaml`. It also updates the plugin versions in the licence list
+(`apps/trinity/src/assets/licences/native.json`). It doesn't update licence texts: when an update
+changes one, the "Native crypto (Rust)" job fails until someone
+[regenerates the list](../../apps/docs-developers/src/content/docs/reference/third-party-licences.md#regenerate-licence-data).
+The workflow's `RENOVATE_ALLOWED_COMMANDS` allows that one command
 and nothing else; a refused or failing run shows as an artifact error on the pull request.
 `scripts/sync-native-plugin-paths.spec.mjs` fails ordinary CI when the paths drift; run the
 script without `--check` to repair them by hand.
