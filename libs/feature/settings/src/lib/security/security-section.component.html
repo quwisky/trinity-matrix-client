@@ -34,17 +34,16 @@
           type="button"
           shape="row"
           variant="secondary"
-          aria-labelledby="security-verify-label"
           aria-describedby="security-verify-hint"
           (click)="openTrustFlow('verify')"
           data-testid="security-verify"
         >
           <span class="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
-            <span id="security-verify-label">
-              {{ t('verifyWithDevice') }}
-            </span>
+            <span>{{ t('verifyWithDevice') }}</span>
+            <!-- Hidden from the button's name; it is read as the description. -->
             <span
               id="security-verify-hint"
+              aria-hidden="true"
               class="text-13 font-normal text-muted-foreground"
             >
               {{ t('verifyInstead') }}

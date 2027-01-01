@@ -312,6 +312,11 @@ describe('SecuritySectionComponent', () => {
     const row = screen.getByTestId('security-verify');
     expect(row).toHaveAccessibleName('Verify with another device');
     expect(row).toHaveAccessibleDescription('Instead of the recovery key');
+    // Named by what it shows: a label of its own would leave the visible hint out.
+    expect(row).not.toHaveAttribute('aria-labelledby');
+    expect(
+      within(row).getByText('Instead of the recovery key'),
+    ).toHaveAttribute('aria-hidden', 'true');
 
     await change({ status: 'needs-setup' });
 
