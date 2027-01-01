@@ -1,3 +1,5 @@
+import type { MatrixClient } from 'matrix-js-sdk';
+import { firstValueFrom } from 'rxjs';
 import {
   afterEach,
   beforeEach,
@@ -7,7 +9,12 @@ import {
   vi,
   type MockInstance,
 } from 'vitest';
-import { animatedGif } from './image-metadata/gif-metadata.fixture';
+import {
+  GIF_IMAGE,
+  GIF_TRAILER,
+  animatedGif,
+  gifFile,
+} from './image-metadata/gif-metadata.fixture';
 import {
   PNG_IDAT,
   PNG_IHDR,
@@ -21,7 +28,7 @@ import {
   vp8x,
   webpFile,
 } from './image-metadata/image-metadata.fixture';
-import { UnsupportedPhotoError } from './photo-upload';
+import { UnsupportedPhotoError, uploadPhoto } from './photo-upload';
 import { cropPicture, openPicture } from './picture-crop';
 
 interface FakeBitmap {
@@ -60,11 +67,11 @@ describe('openPicture', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each([
-    ['GIF', animatedGif(2)],
-    ['WebP', webpFile(vp8x(WEBP_ANIMATION), WEBP_VP8L)],
+  const animations = [
+    ['image/gif', gifFile(GIF_IMAGE, GIF_IMAGE, GIF_TRAILER)],
+    ['image/webp', webpFile(vp8x(WEBP_ANIMATION), WEBP_VP8L)],
     [
-      'PNG',
+      'image/png',
       concat(
         PNG_SIGNATURE,
         PNG_IHDR,
@@ -72,17 +79,40 @@ describe('openPicture', () => {
         PNG_IDAT,
       ),
     ],
-  ])(
-    'hands an animated %s back untouched, whatever its type says',
-    async (_format, bytes) => {
-      const file = picture(bytes, 'me.jpg', 'image/jpeg');
+  ] as const;
 
-      const opened = await openPicture(file);
+  it.each(animations)('hands an animated %s back', async (type, bytes) => {
+    const file = picture(bytes, 'me', type);
 
-      expect(opened).toEqual({ kind: 'animated', file });
-      expect(opened.kind === 'animated' && opened.file).toBe(file);
-      expect(bitmaps).toHaveLength(1);
-      expect(bitmaps[0].close).toHaveBeenCalledOnce();
+    const opened = await openPicture(file);
+
+    expect(opened.kind === 'animated' && opened.file).toBe(file);
+    expect(bitmaps).toHaveLength(1);
+    expect(bitmaps[0].close).toHaveBeenCalledOnce();
+  });
+
+  it.each(
+    animations.flatMap(([type, bytes]) =>
+      ['', 'image/apng', 'image/jpeg'].map(
+        (statedType) => [type, statedType, bytes] as const,
+      ),
+    ),
+  )(
+    'keeps an animated %s with the type "%s" animated in the upload',
+    async (type, statedType, bytes) => {
+      const uploadContent = vi
+        .fn()
+        .mockResolvedValue({ content_uri: 'mxc://hs/p' });
+      const client = { uploadContent } as unknown as MatrixClient;
+
+      const opened = await openPicture(picture(bytes, 'me', statedType));
+      if (opened.kind !== 'animated') throw new Error('opened as a still');
+      await firstValueFrom(uploadPhoto(client, opened.file));
+
+      const [uploaded, options] = uploadContent.mock.calls[0];
+      expect(uploaded).toBe(opened.file);
+      expect(new Uint8Array(await uploaded.arrayBuffer())).toEqual(bytes);
+      expect(options).toMatchObject({ type });
     },
   );
 

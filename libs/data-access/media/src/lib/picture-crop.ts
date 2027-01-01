@@ -15,6 +15,7 @@ import { isSvgFile } from './picture-format';
 export type OpenedPicture =
   /** Upright, and at most 4096 px on its long edge. Whoever takes it closes the bitmap. */
   | { readonly kind: 'still'; readonly bitmap: ImageBitmap }
+  /** The file as it was picked, with the type of its content. */
   | { readonly kind: 'animated'; readonly file: File };
 
 /** A square in the unturned picture's own pixels. */
@@ -34,9 +35,10 @@ const JPEG_QUALITY = 0.9;
 export async function openPicture(file: File): Promise<OpenedPicture> {
   try {
     if (await isSvgFile(file)) throw new UnsupportedPhotoError();
-    if (isAnimated(await file.arrayBuffer())) {
+    const animatedType = animatedTypeOf(await file.arrayBuffer());
+    if (animatedType) {
       (await decodeImage(file)).close();
-      return { kind: 'animated', file };
+      return { kind: 'animated', file: withType(file, animatedType) };
     }
     const upright = await heicToJpeg(file, undefined, OPENED_EDGE_PX);
     return {
@@ -51,13 +53,18 @@ export async function openPicture(file: File): Promise<OpenedPicture> {
   }
 }
 
-function isAnimated(buffer: ArrayBuffer): boolean {
+/** Null for a still picture. */
+function animatedTypeOf(buffer: ArrayBuffer): string | null {
   const bytes = new Uint8Array(buffer);
-  return (
-    isAnimatedGif(bytes) ||
-    isAnimatedWebp(bytes) ||
-    (isPng(bytes) && isAnimatedPng(buffer))
-  );
+  if (isAnimatedGif(bytes)) return 'image/gif';
+  if (isAnimatedWebp(bytes)) return 'image/webp';
+  if (isPng(bytes) && isAnimatedPng(buffer)) return 'image/png';
+  return null;
+}
+
+/** `uploadPhoto` redraws a file of any type it does not list, as one still frame. */
+function withType(file: File, type: string): File {
+  return file.type === type ? file : new File([file], file.name, { type });
 }
 
 /** `bitmap` itself when it is small enough, else a smaller one in its place. */
