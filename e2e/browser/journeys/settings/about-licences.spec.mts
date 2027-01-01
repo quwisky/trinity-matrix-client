@@ -40,9 +40,10 @@ test.describe('Settings About', () => {
     await expect(page.getByTestId('about-version')).toHaveText(
       /^\s*Version \d/,
     );
+    // The two packages of the file above, and the emoji data from the committed list.
     await expect(
       page.locator('[data-testid="licence-group"][data-group="app"]'),
-    ).toContainText(/App\s+2/);
+    ).toContainText(/App\s+3/);
     await expect(page.getByTestId('licence-row')).toHaveCount(0);
     await expect(page.getByTestId('licences-app-missing')).toHaveCount(0);
 
