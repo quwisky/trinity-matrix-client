@@ -111,7 +111,7 @@
     "@capacitor/privacy-screen": "3.0.1",
     "@capacitor/push-notifications": "^9.0.0",
     "@capacitor/share": "^9.0.0",
-    "@capacitor/status-bar": "9.0.3",
+    "@capacitor/status-bar": "9.0.4",
     "@capawesome/capacitor-badge": "9.0.0",
     "@capgo/capacitor-native-biometric": "9.0.2",
     "@codemirror/autocomplete": "^6.20.3",

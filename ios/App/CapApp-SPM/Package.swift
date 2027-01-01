@@ -24,7 +24,7 @@ let package = Package(
         .package(name: "CapacitorPrivacyScreen", path: "../../../node_modules/.pnpm/@capacitor+privacy-screen@3.0.1_patch_hash=37fb23482dbfe84577f24f133fbb7fe995ba9d8d9a40_acad6ff9d4ce1bf469229ebc6bacae48/node_modules/@capacitor/privacy-screen"),
         .package(name: "CapacitorPushNotifications", path: "../../../node_modules/.pnpm/@capacitor+push-notifications@9.0.3_@capacitor+core@9.2.1/node_modules/@capacitor/push-notifications"),
         .package(name: "CapacitorShare", path: "../../../node_modules/.pnpm/@capacitor+share@9.0.3_@capacitor+core@9.2.1/node_modules/@capacitor/share"),
-        .package(name: "CapacitorStatusBar", path: "../../../node_modules/.pnpm/@capacitor+status-bar@9.0.3_@capacitor+core@9.2.1/node_modules/@capacitor/status-bar"),
+        .package(name: "CapacitorStatusBar", path: "../../../node_modules/.pnpm/@capacitor+status-bar@9.0.4_@capacitor+core@9.2.1/node_modules/@capacitor/status-bar"),
         .package(name: "CapawesomeCapacitorBadge", path: "../../../node_modules/.pnpm/@capawesome+capacitor-badge@9.0.0_@capacitor+core@9.2.1/node_modules/@capawesome/capacitor-badge"),
         .package(name: "CapgoCapacitorNativeBiometric", path: "../../../node_modules/.pnpm/@capgo+capacitor-native-biometric@9.0.2_@capacitor+core@9.2.1/node_modules/@capgo/capacitor-native-biometric"),
         .package(name: "TrinityCapacitorAppLock", path: "../../../libs/native/capacitor-app-lock"),
