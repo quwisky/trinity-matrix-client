@@ -8,10 +8,12 @@ import {
   untracked,
 } from '@angular/core';
 import { LocaleService } from '@trinity/runtime/i18n';
-import type { TrnEmojiSuggestion } from '../../emoji-picker/trn-emoji.model';
-import type { TrnEmojiEntry } from '../trn-picker.model';
+import type { TrnEmojiEntry, TrnEmojiSuggestion } from '../trn-picker.model';
 import { loadEmojiEntries } from './emoji-data';
 import { wordsOf } from './emoji-words';
+
+/** What a search looks at; all in lower case. */
+type Searchable = Pick<TrnEmojiEntry, 'shortcodes' | 'words'>;
 
 /** How many completions a `:shortcode` query returns. */
 const SUGGESTION_LIMIT = 8;
@@ -83,9 +85,13 @@ export class TrnEmojiIndex {
 
   /**
    * Emoji matching every typed word, best first: exact shortcode, shortcode start, word start,
-   * then anywhere.
+   * then anywhere. `others` are searched too, and come before emoji that match as well.
    */
-  search(query: string, limit?: number): readonly TrnEmojiEntry[] {
+  search<T extends Searchable = never>(
+    query: string,
+    limit?: number,
+    others: readonly T[] = [],
+  ): readonly (T | TrnEmojiEntry)[] {
     this.ensureLoaded();
     const terms = query
       .toLowerCase()
@@ -93,7 +99,7 @@ export class TrnEmojiIndex {
       .filter(Boolean)
       .map((whole) => ({ whole, parts: wordsOf(whole) }));
     if (!terms.length) return [];
-    return this.entries()
+    return [...others, ...this.entries()]
       .map((entry) => ({ entry, rank: rankOfAll(entry, terms) }))
       .filter(({ rank }) => rank < Infinity)
       .sort((a, b) => a.rank - b.rank)
@@ -132,7 +138,7 @@ export class TrnEmojiIndex {
 
 /** The worst rank among the terms; Infinity when one is nowhere, or none holds anything to find. */
 function rankOfAll(
-  entry: TrnEmojiEntry,
+  entry: Searchable,
   terms: readonly { whole: string; parts: readonly string[] }[],
 ): number {
   const ranks = terms.flatMap(({ whole, parts }) => {
@@ -145,7 +151,7 @@ function rankOfAll(
 }
 
 /** Lower is better; Infinity when the term is nowhere. */
-function rankOf(entry: TrnEmojiEntry, term: string): number {
+function rankOf(entry: Searchable, term: string): number {
   const { shortcodes, words } = entry;
   if (shortcodes.includes(term)) return 0;
   if (shortcodes.some((code) => code.startsWith(term))) return 1;

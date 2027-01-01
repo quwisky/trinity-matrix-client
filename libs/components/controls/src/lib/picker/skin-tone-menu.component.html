@@ -1,0 +1,43 @@
+<!-- Also keeps the grid from scrolling the anchor away under the menu. A press on it, or the
+     lift of the finger that opened the menu, takes no focus from the menu. -->
+<div
+  class="absolute inset-0"
+  data-testid="picker-tone-backdrop"
+  (pointerdown)="onBackdropPress()"
+  (mousedown)="$event.preventDefault()"
+  (click)="onBackdropClick()"
+></div>
+<div
+  #menu
+  role="menu"
+  class="absolute flex max-w-[calc(100%-1rem)] flex-wrap gap-0.5 rounded-[var(--trinity-shape-container-radius)] border border-[var(--trinity-border-control)] bg-[var(--trinity-surface-popover)] p-1 shadow-overlay"
+  [attr.aria-label]="t('components.picker.skinTone')"
+  [style.left.px]="place()?.left"
+  [style.top.px]="place()?.top"
+>
+  @if (place(); as place) {
+    <span
+      aria-hidden="true"
+      class="absolute size-2.5 -translate-x-1/2 rotate-45 border-[var(--trinity-border-control)] bg-[var(--trinity-surface-popover)]"
+      [class]="
+        place.isBelow
+          ? '-top-1.5 border-t border-l'
+          : '-bottom-1.5 border-r border-b'
+      "
+      [style.left.px]="place.pointer"
+    ></span>
+  }
+  @for (tone of tones; track tone) {
+    <button
+      type="button"
+      role="menuitemradio"
+      tabindex="-1"
+      class="size-[max(2.25rem,var(--trinity-interaction-target-min-size))] cursor-pointer rounded-[var(--trinity-shape-control-radius)] border border-transparent text-2xl leading-none hover:bg-[var(--trinity-state-hover-surface)] aria-checked:border-[var(--trinity-accent)] aria-checked:bg-[var(--trinity-state-selected-surface)]"
+      [attr.aria-checked]="tone === current()"
+      [attr.aria-label]="t('components.picker.tone.' + tone)"
+      (click)="close(tone)"
+    >
+      {{ options()[tone] }}
+    </button>
+  }
+</div>

@@ -89,7 +89,8 @@ export class PickerGridComponent<T> {
   readonly pick = output<T>();
   /** The item under the pointer or with focus. */
   readonly active = output<T | null>();
-  readonly menu = output<{ item: T; cell: GridCell<T> }>();
+  /** With the button it was asked for on. */
+  readonly menu = output<{ item: T; button: HTMLElement }>();
   /** At most once per layout object. */
   readonly nearEnd = output<void>();
   /** The section at the top of the visible area. */
@@ -162,7 +163,7 @@ export class PickerGridComponent<T> {
   });
 
   protected readonly menuGesture = new CellMenuGesture<T>((item, cell) =>
-    this.menu.emit({ item, cell }),
+    this.menu.emit({ item, button: this.controlOf(cell.index)! }),
   );
   protected readonly id = `trn-picker-grid-${nextId++}`;
 
@@ -319,15 +320,17 @@ export class PickerGridComponent<T> {
   /** After the next render, because the cell may not be drawn yet. */
   private focusTabStop(): void {
     afterNextRender(
-      () => {
-        const box = this.host.querySelector(
-          `[data-cell-index="${this.tabStop()}"]`,
-        );
-        const control = box?.querySelector<HTMLElement>(FOCUSABLE);
-        control?.focus({ preventScroll: true });
-      },
+      () =>
+        this.controlOf(this.tabStop())?.focus({
+          preventScroll: true,
+        }),
       { injector: this.injector },
     );
+  }
+
+  private controlOf(index: number): HTMLElement | null {
+    const box = this.host.querySelector(`[data-cell-index="${index}"]`);
+    return box?.querySelector<HTMLElement>(FOCUSABLE) ?? null;
   }
 
   /** Runs before cells are drawn, which can remove the focused one or blur it by moving it. */

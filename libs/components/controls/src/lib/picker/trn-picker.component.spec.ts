@@ -1,0 +1,685 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideTrnIcons } from '@trinity/components/foundations';
+import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
+import { fireEvent, render, screen, within } from '@trinity/testing';
+import * as data from './emoji/emoji-data';
+import { TrnEmojiIndex } from './emoji/trn-emoji-index.service';
+import {
+  TrnPickerAddTemplate,
+  TrnPickerImageTemplate,
+} from './trn-picker-templates';
+import { TrnPickerComponent } from './trn-picker.component';
+import type {
+  TrnPick,
+  TrnPickerImage,
+  TrnPickerImageGroup,
+  TrnSkinTone,
+} from './trn-picker.model';
+
+vi.mock('./emoji/emoji-data', async (importOriginal) => {
+  const actual = await importOriginal<typeof data>();
+  return { loadEmojiEntries: vi.fn(actual.loadEmojiEntries) };
+});
+
+const WIDTH = 328;
+const HEIGHT = 300;
+
+const image = (shortcode: string): TrnPickerImage => ({
+  url: `mxc://hs/${shortcode}`,
+  shortcode,
+  body: '',
+});
+const ownEmoji = (
+  ...shortcodes: string[]
+): TrnPickerImageGroup<TrnPickerImage> => ({
+  id: 'own',
+  title: 'Mine',
+  images: shortcodes.map(image),
+});
+
+@Component({
+  imports: [TrnPickerComponent, TrnPickerImageTemplate, TrnPickerAddTemplate],
+  template: `
+    <trn-picker
+      pickerId="the-picker"
+      [layout]="layout()"
+      [recent]="recent()"
+      [customEmoji]="customEmoji()"
+      [(skinTone)]="skinTone"
+      [shown]="shown()"
+      (picked)="picks.push($event)"
+      (dismiss)="dismissals = dismissals + 1"
+    >
+      <ng-template trnPickerImage let-image>
+        <img [src]="image.url" alt="" />
+      </ng-template>
+      <ng-template trnPickerAdd let-tabbable="tabbable">
+        <button [tabIndex]="tabbable ? 0 : -1">Add</button>
+      </ng-template>
+    </trn-picker>
+  `,
+})
+class HostComponent {
+  readonly layout = signal<'panel' | 'sheet'>('panel');
+  readonly recent = signal<readonly string[]>([]);
+  readonly customEmoji = signal<TrnPickerImageGroup<TrnPickerImage> | null>(
+    null,
+  );
+  readonly skinTone = signal<TrnSkinTone>(0);
+  readonly shown = signal(1);
+  readonly picks: TrnPick<TrnPickerImage, unknown>[] = [];
+  dismissals = 0;
+}
+
+interface Setup {
+  recent?: readonly string[];
+  customEmoji?: TrnPickerImageGroup<TrnPickerImage>;
+  skinTone?: TrnSkinTone;
+  layout?: 'panel' | 'sheet';
+  /** False leaves the emoji data on its way. */
+  loaded?: boolean;
+}
+
+async function renderPicker(setup: Setup = {}) {
+  let finishLoading: () => void = () => undefined;
+  if (setup.loaded === false) {
+    const { loadEmojiEntries } =
+      await vi.importActual<typeof data>('./emoji/emoji-data');
+    const mayLoad = new Promise<void>((resolve) => (finishLoading = resolve));
+    vi.mocked(data.loadEmojiEntries).mockImplementationOnce((language) =>
+      mayLoad.then(() => loadEmojiEntries(language)),
+    );
+  }
+  const { fixture } = await render(HostComponent, {
+    providers: [provideTrnIcons(), provideLocaleStub()],
+  });
+  const host = fixture.componentInstance;
+  host.recent.set(setup.recent ?? []);
+  host.customEmoji.set(setup.customEmoji ?? null);
+  host.skinTone.set(setup.skinTone ?? 0);
+  host.layout.set(setup.layout ?? 'panel');
+  const settle = () => fixture.whenStable();
+  const index = TestBed.inject(TrnEmojiIndex);
+  if (setup.loaded !== false) {
+    await index.load();
+  }
+  await settle();
+  return {
+    host,
+    settle,
+    finishLoading: async () => {
+      finishLoading();
+      await index.load();
+      await settle();
+    },
+    type: async (text: string) => {
+      fireEvent.input(field(), { target: { value: text } });
+      await settle();
+    },
+    click: async (element: Element) => {
+      fireEvent.click(element);
+      await settle();
+    },
+    press: async (key: string, init: KeyboardEventInit = {}) => {
+      fireEvent.keyDown(document.activeElement!, { key, ...init });
+      await settle();
+    },
+    openMenu: async (element: Element) => {
+      fireEvent.contextMenu(element);
+      await settle();
+    },
+  };
+}
+
+const field = () => screen.getByTestId<HTMLInputElement>('picker-search');
+const toneButton = () => screen.getByTestId('picker-skin-tone');
+const grid = () => screen.getByTestId('picker-grid');
+const section = (name: string) =>
+  within(grid()).getByRole('group', { name: new RegExp(`^${name}`) });
+const cellsIn = (name: string) => within(section(name)).getAllByRole('button');
+const glyphs = (name: string) =>
+  cellsIn(name).map((cell) => cell.textContent?.trim());
+const columns = () => {
+  const cell =
+    cellsIn('Frequently Used')[0].closest<HTMLElement>('[data-cell-index]')!;
+  return Math.round(WIDTH / parseFloat(cell.style.width));
+};
+const category = (name: string) =>
+  within(screen.getByTestId('picker-categories')).getByRole('button', { name });
+const tone = (name: string) => screen.getByRole('menuitemradio', { name });
+const emoji = (native: string, id: string) => ({
+  kind: 'emoji',
+  native,
+  id,
+  colons: `:${id}:`,
+});
+
+describe('TrnPickerComponent', () => {
+  const scrollTo = vi.fn();
+  const realMatchMedia = globalThis.matchMedia;
+
+  // jsdom has no layout and no element scrollTo.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(WIDTH);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(HEIGHT);
+    Element.prototype.scrollTo = scrollTo;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    globalThis.matchMedia = realMatchMedia;
+    scrollTo.mockClear();
+    Reflect.deleteProperty(Element.prototype, 'scrollTo');
+  });
+
+  function setPointer(pointer: 'fine' | 'coarse') {
+    globalThis.matchMedia = ((query: string) => ({
+      ...realMatchMedia(query),
+      matches: query === `(pointer: ${pointer})`,
+    })) as typeof matchMedia;
+  }
+
+  it('carries the id a trigger points at', async () => {
+    await renderPicker();
+
+    expect(screen.getByTestId('emoji-picker')).toHaveAttribute(
+      'id',
+      'the-picker',
+    );
+  });
+
+  it('shows no tab row with emoji alone', async () => {
+    await renderPicker();
+
+    expect(screen.queryByRole('tablist')).toBeNull();
+  });
+
+  it('reports a picked emoji', async () => {
+    const { host, click } = await renderPicker({ recent: ['🚀'] });
+
+    await click(screen.getByRole('button', { name: 'grinning face' }));
+
+    expect(host.picks).toEqual([emoji('😀', 'grinning')]);
+  });
+
+  describe('recent emoji', () => {
+    it('shows foreign ones once, as written', async () => {
+      const { host, click } = await renderPicker({
+        recent: ['❤', '❤️', '👍🏽', 'mxc://gone/x'],
+        skinTone: 5,
+      });
+
+      expect(glyphs('Frequently Used')).toEqual(['❤', '👍🏽']);
+
+      await click(cellsIn('Frequently Used')[1]);
+      expect(host.picks).toEqual([emoji('👍🏽', '+1')]);
+    });
+
+    it('shows the sixteen usual emoji without history', async () => {
+      await renderPicker();
+
+      expect(glyphs('Frequently Used')).toEqual([
+        ...['👍', '😀', '😘', '😍', '😆', '😜', '😅', '😂'],
+        ...['😱', '😞', '😒', '😩', '😭', '😎', '❤️', '💩'],
+      ]);
+    });
+
+    it('shows custom emoji that are still in the pack', async () => {
+      const { host, click } = await renderPicker({
+        recent: ['🚀', 'mxc://hs/blobcat', 'mxc://hs/deleted'],
+        customEmoji: ownEmoji('blobcat'),
+      });
+
+      const cells = cellsIn('Frequently Used');
+      expect(cells.map((cell) => cell.ariaLabel)).toEqual([
+        'rocket',
+        ':blobcat:',
+      ]);
+
+      await click(cells[1]);
+      expect(host.picks).toEqual([
+        { kind: 'image', from: 'emoji', image: image('blobcat') },
+      ]);
+    });
+  });
+
+  describe('your emoji', () => {
+    it('is one group under its title, drawn by the host', async () => {
+      await renderPicker({ customEmoji: ownEmoji('blobcat', 'blobdog') });
+
+      const cells = cellsIn('Mine');
+      expect(cells.map((cell) => cell.ariaLabel)).toEqual([
+        ':blobcat:',
+        ':blobdog:',
+      ]);
+      expect(cells[0].querySelector('img')).toHaveAttribute(
+        'src',
+        'mxc://hs/blobcat',
+      );
+    });
+
+    it('ends with the host’s Add tile when images can be added', async () => {
+      await renderPicker({ customEmoji: { ...ownEmoji(), canAdd: true } });
+
+      expect(cellsIn('Mine').map((cell) => cell.textContent)).toEqual(['Add']);
+    });
+
+    it('has no group and no category without anything to show', async () => {
+      await renderPicker({ customEmoji: ownEmoji() });
+
+      expect(screen.queryByRole('group', { name: 'Mine' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Your emoji' })).toBeNull();
+    });
+  });
+
+  describe('skin tones', () => {
+    const thumb = () => screen.getByRole('button', { name: 'thumbs up' });
+    const toneMenu = () => screen.queryByRole('menu', { name: 'Skin tone' });
+
+    it('applies the default tone, and a menu tone only once', async () => {
+      const { host, type, click, openMenu } = await renderPicker({
+        skinTone: 3,
+      });
+      await type('thumbsup');
+
+      await click(thumb());
+      await openMenu(thumb());
+      await click(tone('Dark'));
+      await click(thumb());
+
+      expect(host.picks).toEqual([
+        emoji('👍🏽', '+1'),
+        emoji('👍🏿', '+1'),
+        emoji('👍🏽', '+1'),
+      ]);
+      expect(host.skinTone()).toBe(3);
+    });
+
+    it('offers all six, with the default marked and focused', async () => {
+      const { type, openMenu } = await renderPicker({ skinTone: 3 });
+      await type('thumbsup');
+
+      await openMenu(thumb());
+
+      const options = screen.getAllByRole('menuitemradio');
+      expect(
+        options.map(({ ariaLabel, textContent }) => [
+          ariaLabel,
+          textContent?.trim(),
+        ]),
+      ).toEqual([
+        ['Default', '👍'],
+        ['Light', '👍🏻'],
+        ['Medium-light', '👍🏼'],
+        ['Medium', '👍🏽'],
+        ['Medium-dark', '👍🏾'],
+        ['Dark', '👍🏿'],
+      ]);
+      expect(options.filter((option) => option.ariaChecked === 'true')).toEqual(
+        [tone('Medium')],
+      );
+      expect(tone('Medium')).toHaveFocus();
+    });
+
+    it('offers nothing for an emoji without tones', async () => {
+      const { openMenu } = await renderPicker({ recent: ['🚀'] });
+
+      await openMenu(cellsIn('Frequently Used')[0]);
+
+      expect(toneMenu()).toBeNull();
+    });
+
+    it('moves with the arrows, and Escape returns to the emoji', async () => {
+      const { host, type, openMenu, press } = await renderPicker({
+        skinTone: 4,
+      });
+      await type('thumbsup');
+      await openMenu(thumb());
+
+      await press('ArrowRight');
+      expect(tone('Dark')).toHaveFocus();
+      await press('ArrowRight');
+      expect(tone('Default')).toHaveFocus();
+      await press('ArrowLeft');
+      expect(tone('Dark')).toHaveFocus();
+      await press('Home');
+      expect(tone('Default')).toHaveFocus();
+      await press('End');
+      expect(tone('Dark')).toHaveFocus();
+
+      await press('Escape');
+      expect(toneMenu()).toBeNull();
+      expect(thumb()).toHaveFocus();
+      expect(host.picks).toEqual([]);
+    });
+
+    it('closes on Tab, and on a press beside it', async () => {
+      const { type, openMenu, press, click } = await renderPicker();
+      await type('thumbsup');
+
+      await openMenu(thumb());
+      await press('Tab');
+      expect(toneMenu()).toBeNull();
+      expect(thumb()).toHaveFocus();
+
+      await openMenu(thumb());
+      const backdrop = screen.getByTestId('picker-tone-backdrop');
+      // Lifting the finger that opened the menu is not a press beside it.
+      await click(backdrop);
+      expect(toneMenu()).not.toBeNull();
+      fireEvent.pointerDown(backdrop);
+      await click(backdrop);
+      expect(toneMenu()).toBeNull();
+    });
+
+    it('sets the default with the hand button', async () => {
+      const { host, type, click } = await renderPicker({ skinTone: 1 });
+      expect(toneButton()).toHaveTextContent('✋🏻');
+      expect(toneButton()).toHaveAccessibleName('Skin tone: Light');
+
+      await click(toneButton());
+      expect(tone('Light')).toBeChecked();
+      await click(tone('Medium-dark'));
+
+      expect(host.skinTone()).toBe(4);
+      expect(host.picks).toEqual([]);
+      expect(toneButton()).toHaveTextContent('✋🏾');
+      expect(toneButton()).toHaveFocus();
+      await type('thumbsup');
+      expect(thumb()).toHaveTextContent('👍🏾');
+    });
+  });
+
+  describe('search', () => {
+    const results = () => cellsIn('Search Results').map((c) => c.ariaLabel);
+
+    it('finds custom emoji and standard ones together', async () => {
+      const { type } = await renderPicker({
+        customEmoji: ownEmoji('blobparty', 'blobcat'),
+      });
+
+      await type('party');
+
+      expect(results()).toContain(':blobparty:');
+      expect(results()).not.toContain(':blobcat:');
+      expect(results().indexOf(':blobparty:')).toBeLessThan(
+        results().indexOf('party popper'),
+      );
+    });
+
+    it('puts a standard emoji that matches better first', async () => {
+      const { type } = await renderPicker({
+        customEmoji: ownEmoji('blobcat', 'Cat_Party'),
+      });
+
+      await type('cat');
+
+      expect(results().slice(0, 2)).toEqual(['cat face', ':Cat_Party:']);
+      expect(results()).toContain(':blobcat:');
+    });
+
+    it('picks the first result on Enter', async () => {
+      const { host, type } = await renderPicker();
+
+      await type('rocket');
+      fireEvent.keyDown(field(), { key: 'Enter' });
+
+      expect(host.picks).toEqual([emoji('🚀', 'rocket')]);
+    });
+
+    it('picks nothing on Enter without a search, without results or while composing', async () => {
+      const { host, type } = await renderPicker();
+
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      await type('qqqq');
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      await type('rocket');
+      fireEvent.keyDown(field(), { key: 'Enter', isComposing: true });
+
+      expect(host.picks).toEqual([]);
+    });
+
+    it('goes from the field into the grid with arrow down', async () => {
+      const { type } = await renderPicker();
+      await type('rocket');
+
+      fireEvent.keyDown(field(), { key: 'ArrowDown' });
+
+      await expect.poll(() => document.activeElement?.ariaLabel).toBe('rocket');
+    });
+
+    it('hides the categories while searching', async () => {
+      const { type } = await renderPicker();
+      expect(category('Flags')).toBeInTheDocument();
+
+      await type('rocket');
+      expect(screen.queryByTestId('picker-categories')).toBeNull();
+
+      await type('');
+      expect(category('Flags')).toBeInTheDocument();
+    });
+
+    it('says when nothing is found', async () => {
+      const { type } = await renderPicker();
+
+      await type('qqqq');
+
+      expect(screen.getByTestId('picker-empty')).toHaveTextContent(
+        'No Emoji Found',
+      );
+    });
+
+    it('clears with its button, which keeps the field in focus', async () => {
+      const { type, click } = await renderPicker();
+      expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+      await type('rocket');
+
+      await click(screen.getByRole('button', { name: 'Clear' }));
+
+      expect(field()).toHaveValue('');
+      expect(field()).toHaveFocus();
+      expect(section('Frequently Used')).toBeInTheDocument();
+    });
+
+    it('announces the count once the typing rests', async () => {
+      const { type } = await renderPicker();
+      const status = screen.getByRole('status');
+      const announced: (string | null)[] = [];
+      new MutationObserver(() => announced.push(status.textContent)).observe(
+        status,
+        { childList: true, characterData: true, subtree: true },
+      );
+
+      await type('rock');
+      const earlierCount = results().length;
+      await type('rocket');
+      const count = results().length;
+      expect(count).toBeLessThan(earlierCount);
+
+      await expect
+        .poll(() => announced, { timeout: 2000 })
+        .toEqual([`${count} results`]);
+    });
+  });
+
+  describe('while the emoji data is loading', () => {
+    it('shows a placeholder, then the emoji', async () => {
+      const { finishLoading } = await renderPicker({ loaded: false });
+      expect(screen.getByTestId('picker-loading')).toBeInTheDocument();
+      expect(screen.queryByTestId('picker-grid')).toBeNull();
+
+      await finishLoading();
+
+      expect(screen.queryByTestId('picker-loading')).toBeNull();
+      expect(section('Frequently Used')).toBeInTheDocument();
+    });
+
+    it('picks nothing on Enter, and shows the results once it is there', async () => {
+      const { host, type, finishLoading } = await renderPicker({
+        loaded: false,
+        customEmoji: ownEmoji('rocket_cat'),
+      });
+
+      await type('roc');
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      fireEvent.keyDown(field(), { key: 'ArrowDown' });
+      expect(host.picks).toEqual([]);
+
+      await finishLoading();
+      expect(cellsIn('Search Results')[0].ariaLabel).toBe(':rocket_cat:');
+    });
+  });
+
+  describe('categories', () => {
+    it('jumps to one', async () => {
+      const { click } = await renderPicker();
+
+      await click(category('Flags'));
+
+      expect(scrollTo).toHaveBeenCalledOnce();
+      expect(scrollTo.mock.lastCall![0].top).toBeGreaterThan(5000);
+    });
+
+    it('marks the one at the top', async () => {
+      const { settle } = await renderPicker({ recent: ['🚀'] });
+      expect(category('Frequently Used').ariaCurrent).toBe('true');
+
+      grid().scrollTop = 200;
+      fireEvent.scroll(grid());
+      await settle();
+
+      expect(category('Frequently Used').ariaCurrent).toBeNull();
+      expect(category('Smileys & People').ariaCurrent).toBe('true');
+    });
+  });
+
+  describe('the name strip', () => {
+    const strip = () => screen.queryByTestId('picker-name');
+
+    it('names the highlighted emoji with its shortcode', async () => {
+      const { settle } = await renderPicker({
+        recent: ['🎉', 'mxc://hs/blobcat'],
+        customEmoji: ownEmoji('blobcat'),
+      });
+
+      cellsIn('Frequently Used')[0].focus();
+      await settle();
+      expect(strip()).toHaveTextContent('party popper:tada:');
+
+      cellsIn('Frequently Used')[1].focus();
+      await settle();
+      expect(strip()).toHaveTextContent(':blobcat:');
+    });
+
+    it('names what Enter would pick while searching', async () => {
+      const { type } = await renderPicker();
+
+      await type('rocket');
+
+      expect(strip()).toHaveTextContent('rocket:rocket:');
+    });
+
+    it('keeps the emoji whose tones are on offer', async () => {
+      const { openMenu } = await renderPicker({ recent: ['👍'] });
+
+      await openMenu(cellsIn('Frequently Used')[0]);
+
+      expect(strip()).toHaveTextContent('thumbs up:+1:');
+    });
+
+    it('is not in a sheet', async () => {
+      await renderPicker({ layout: 'sheet' });
+
+      expect(strip()).toBeNull();
+    });
+  });
+
+  it('draws larger cells in a sheet', async () => {
+    const { host, settle } = await renderPicker();
+    expect(columns()).toBe(9);
+
+    host.layout.set('sheet');
+    await settle();
+    expect(columns()).toBe(7);
+  });
+
+  it('draws larger cells for a finger in a panel too', async () => {
+    setPointer('coarse');
+    await renderPicker();
+
+    expect(columns()).toBe(7);
+  });
+
+  it('draws cells that grow with the text size', async () => {
+    document.documentElement.style.fontSize = '32px';
+    try {
+      await renderPicker();
+      expect(columns()).toBe(4);
+    } finally {
+      document.documentElement.style.removeProperty('font-size');
+    }
+  });
+
+  it('clears the search when shown again', async () => {
+    const { host, type, settle } = await renderPicker();
+    await type('a');
+    grid().scrollTop = 200;
+    fireEvent.scroll(grid());
+    fireEvent.click(toneButton());
+    await settle();
+
+    host.shown.set(2);
+    await settle();
+
+    expect(field()).toHaveValue('');
+    expect(grid().scrollTop).toBe(0);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('closes the tone menu first on Escape, then asks to be dismissed', async () => {
+    const { host, press, openMenu } = await renderPicker({ recent: ['👍'] });
+    const seenByHost = vi.fn();
+    document.body.addEventListener('keydown', seenByHost);
+    await openMenu(cellsIn('Frequently Used')[0]);
+
+    await press('Escape');
+    expect(host.dismissals).toBe(0);
+    expect(seenByHost).not.toHaveBeenCalled();
+
+    await press('Escape');
+    expect(host.dismissals).toBe(1);
+    expect(seenByHost).toHaveBeenCalledOnce();
+    document.body.removeEventListener('keydown', seenByHost);
+  });
+
+  it('asks to be dismissed on Escape in the field, without clearing it', async () => {
+    const { host, type } = await renderPicker();
+    await type('rocket');
+
+    fireEvent.keyDown(field(), { key: 'Escape' });
+
+    expect(host.dismissals).toBe(1);
+    expect(field()).toHaveValue('rocket');
+  });
+
+  it('focuses the search field with a mouse, each time it is shown', async () => {
+    setPointer('fine');
+    const { host, settle } = await renderPicker();
+    expect(field()).toHaveFocus();
+
+    field().blur();
+    host.shown.set(2);
+    await settle();
+    expect(field()).toHaveFocus();
+  });
+
+  it('leaves focus alone on touch', async () => {
+    setPointer('coarse');
+    const { host, settle } = await renderPicker();
+    host.shown.set(2);
+    await settle();
+
+    expect(field()).not.toHaveFocus();
+  });
+});

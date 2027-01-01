@@ -677,6 +677,20 @@
         "flags": "Zászlók",
         "custom": "Egyéni"
       }
+    },
+    "picker": {
+      "searchEmoji": "Emodzsi keresése",
+      "yourEmoji": "Saját emodzsik",
+      "skinTone": "Bőrszín",
+      "tone": {
+        "0": "Alapértelmezett",
+        "1": "Világos",
+        "2": "Közepesen világos",
+        "3": "Közepes",
+        "4": "Közepesen sötét",
+        "5": "Sötét"
+      },
+      "results": "{count, plural, one {# találat} other {# találat}}"
     }
   },
   "verificationWaiting": {

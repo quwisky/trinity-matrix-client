@@ -70,6 +70,7 @@ export function provideLocaleStub(
     provide: LocaleService,
     useValue: {
       choice: signal('system'),
+      language: signal(SOURCE_LANGUAGE),
       formatLocales: signal(systemLocales()),
       languages: [{ tag: SOURCE_LANGUAGE, endonym: 'English' }],
       ...overrides,

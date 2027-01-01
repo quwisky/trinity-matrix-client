@@ -1,0 +1,78 @@
+<div
+  class="flex flex-none gap-2"
+  [class]="layout() === 'sheet' ? 'p-3' : 'p-2'"
+>
+  <div class="relative min-w-0 flex-1">
+    <trn-icon
+      name="search"
+      size="sm"
+      class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-[var(--trinity-text-muted)]"
+    />
+    <!-- Not `type="search"`: Escape would clear that in Chromium. -->
+    <input
+      #field
+      trnInput
+      type="text"
+      role="searchbox"
+      class="ps-8"
+      [class.pe-9]="query()"
+      enterkeyhint="search"
+      autocomplete="off"
+      spellcheck="false"
+      data-testid="picker-search"
+      [placeholder]="t('components.picker.searchEmoji')"
+      [attr.aria-label]="t('components.picker.searchEmoji')"
+      [value]="query()"
+      (input)="onInput($event)"
+      (keydown)="onFieldKeydown($event)"
+    />
+    @if (query()) {
+      <button
+        trnBtn
+        type="button"
+        variant="secondary"
+        presentation="ghost"
+        shape="icon"
+        size="xs"
+        class="absolute inset-y-0 end-1 my-auto"
+        [attr.aria-label]="t('components.emoji.clear')"
+        (click)="clearSearch()"
+      >
+        <trn-icon name="x" motion="rotate" />
+      </button>
+    }
+  </div>
+  <button
+    #hand
+    type="button"
+    class="min-w-[max(2.25rem,var(--trinity-interaction-target-min-size))] flex-none cursor-pointer rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-neutral-fill-surface)] text-xl leading-none hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
+    aria-haspopup="menu"
+    data-testid="picker-skin-tone"
+    [attr.aria-expanded]="isToneMenuOpen()"
+    [attr.aria-label]="toneLabel()"
+    (click)="isToneMenuOpen.set(true)"
+  >
+    {{ handTones[skinTone()] }}
+  </button>
+</div>
+
+<trn-emoji-tab
+  class="min-h-0 flex-1"
+  [query]="query()"
+  [layout]="layout()"
+  [recent]="recent()"
+  [customEmoji]="customEmoji()"
+  [skinTone]="skinTone()"
+  [imageTemplate]="imageTemplate()?.template"
+  [addTemplate]="addTemplate()?.template"
+  (picked)="picked.emit($event)"
+/>
+
+@if (isToneMenuOpen()) {
+  <trn-skin-tone-menu
+    [options]="handTones"
+    [current]="skinTone()"
+    [anchor]="hand"
+    (closed)="closeToneMenu($event)"
+  />
+}

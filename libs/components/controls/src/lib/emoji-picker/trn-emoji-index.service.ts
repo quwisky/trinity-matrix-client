@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import type { EmojiSearch } from '@ctrl/ngx-emoji-mart';
 import type { EmojiService } from '@ctrl/ngx-emoji-mart/ngx-emoji';
-import type { TrnEmojiSuggestion } from './trn-emoji.model';
+import type { TrnEmojiSuggestion } from '../picker/trn-picker.model';
 
 /** How many completions a `:shortcode` query returns. */
 const SUGGESTION_LIMIT = 8;

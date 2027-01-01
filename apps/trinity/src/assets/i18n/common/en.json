@@ -677,6 +677,20 @@
         "flags": "Flags",
         "custom": "Custom"
       }
+    },
+    "picker": {
+      "searchEmoji": "Search emoji",
+      "yourEmoji": "Your emoji",
+      "skinTone": "Skin tone",
+      "tone": {
+        "0": "Default",
+        "1": "Light",
+        "2": "Medium-light",
+        "3": "Medium",
+        "4": "Medium-dark",
+        "5": "Dark"
+      },
+      "results": "{count, plural, one {# result} other {# results}}"
     }
   },
   "verificationWaiting": {

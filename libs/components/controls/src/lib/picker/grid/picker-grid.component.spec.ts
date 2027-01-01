@@ -1,6 +1,6 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TIMERS, fireEvent, render, screen } from '@trinity/testing';
-import { type GridCell, type GridSection, layoutRows } from './grid-layout';
+import { type GridSection, layoutRows } from './grid-layout';
 import { PickerGridComponent } from './picker-grid.component';
 
 const WIDTH = 360;
@@ -54,7 +54,7 @@ class HostComponent {
   nearEnds = 0;
   readonly picks: number[] = [];
   readonly stars: number[] = [];
-  readonly menus: { item: number; cell: GridCell<number> }[] = [];
+  readonly menus: { item: number; button: HTMLElement }[] = [];
   readonly shownSections: string[] = [];
   readonly widths: number[] = [];
 }
@@ -612,7 +612,7 @@ describe('PickerGridComponent', () => {
       fireEvent.contextMenu(item(2));
 
       expect(host.menus.map((menu) => menu.item)).toEqual([2, 2]);
-      expect(host.menus[0].cell).toMatchObject({ index: 2, left: 80 });
+      expect(host.menus[0].button).toBe(item(2));
       expect(host.picks).toEqual([]);
     });
 

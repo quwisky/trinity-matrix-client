@@ -1,0 +1,124 @@
+@if (!isSearching()) {
+  <div
+    class="flex flex-none border-b border-[var(--trinity-border-overlay)]"
+    [class]="layout() === 'sheet' ? 'px-3' : 'px-2'"
+    data-testid="picker-categories"
+  >
+    @for (category of categories(); track category.id) {
+      <button
+        type="button"
+        class="group min-h-[max(2.25rem,var(--trinity-interaction-target-min-size))] min-w-0 flex-1 cursor-pointer border-b-2 border-transparent text-lg leading-none focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))] aria-[current]:border-[var(--trinity-accent)]"
+        [attr.aria-label]="category.label"
+        [attr.aria-current]="category.id === topSection() ? 'true' : null"
+        (click)="jumpTo(category.id)"
+      >
+        <span
+          class="opacity-70 grayscale group-hover:opacity-100 group-aria-[current]:opacity-100 group-aria-[current]:grayscale-0"
+          aria-hidden="true"
+          >{{ category.icon }}</span
+        >
+      </button>
+    }
+  </div>
+}
+
+@if (isSearching() && isLoaded() && results().length === 0) {
+  <p
+    class="m-0 flex-none p-4 text-center text-[length:var(--trinity-type-body-size)] text-[var(--trinity-text-muted)]"
+    data-testid="picker-empty"
+  >
+    {{ t('components.emoji.notFound') }}
+  </p>
+}
+
+<!-- The same box while loading, so nothing moves when the emoji arrive. In a sheet without a
+     height of its own the list is about six rows tall. -->
+<div
+  class="flex min-h-25 flex-[1_1_17rem]"
+  [class]="layout() === 'sheet' ? 'mx-3' : 'mx-2'"
+>
+  @if (isLoaded()) {
+    <trn-picker-grid
+      class="min-w-0 flex-1"
+      data-testid="picker-grid"
+      [layout]="gridLayout()"
+      [keyOf]="keyOf"
+      [labelOf]="labelOf"
+      [cell]="cell"
+      [trailing]="addTemplate() ?? null"
+      (pick)="picked.emit($event.pick)"
+      (active)="onActive($event)"
+      (menu)="openToneMenu($event)"
+      (section)="topSection.set($event)"
+      (width)="onWidth($event)"
+    />
+  } @else {
+    <div
+      class="flex-1 self-stretch"
+      data-testid="picker-loading"
+      aria-busy="true"
+    ></div>
+  }
+</div>
+
+@if (layout() === 'panel') {
+  <div
+    class="flex h-12 flex-none items-center gap-3 border-t border-[var(--trinity-border-overlay)] bg-[var(--trinity-surface-overlay-footer)] px-3"
+    data-testid="picker-name"
+    aria-hidden="true"
+  >
+    @if (named(); as item) {
+      <span class="grid size-9 flex-none place-items-center text-[1.75rem]">
+        <ng-container
+          [ngTemplateOutlet]="picture"
+          [ngTemplateOutletContext]="{ $implicit: item }"
+        />
+      </span>
+      <span class="min-w-0">
+        <span
+          class="block truncate text-[length:var(--trinity-type-body-size)] leading-[var(--trinity-type-body-line-height)] first-letter:uppercase"
+          >{{ item.name }}</span
+        >
+        <span
+          class="block truncate text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
+          >{{ item.code }}</span
+        >
+      </span>
+    }
+  </div>
+}
+
+<p class="sr-only" role="status">{{ announcement() }}</p>
+
+@if (toneMenu(); as menu) {
+  <trn-skin-tone-menu
+    [options]="menu.item.tones"
+    [current]="skinTone()"
+    [anchor]="menu.button"
+    (closed)="closeToneMenu($event)"
+  />
+}
+
+<ng-template #cell let-item>
+  <span
+    class="grid size-full place-items-center rounded-[var(--trinity-shape-control-radius)] p-1 data-[picks-on-enter=true]:bg-[var(--trinity-state-selected-surface)]"
+    [class]="layout() === 'sheet' ? 'text-[1.75rem]' : 'text-2xl'"
+    [attr.data-picks-on-enter]="item === enterTarget()"
+  >
+    <ng-container
+      [ngTemplateOutlet]="picture"
+      [ngTemplateOutletContext]="{ $implicit: item }"
+    />
+  </span>
+</ng-template>
+
+<ng-template #picture let-item>
+  @if (item.pick.kind === 'image') {
+    <ng-container
+      [ngTemplateOutlet]="imageTemplate() ?? null"
+      [ngTemplateOutletContext]="{ $implicit: item.pick.image }"
+    />
+  } @else {
+    <span class="leading-none">{{ item.pick.native }}</span>
+  }
+</ng-template>
