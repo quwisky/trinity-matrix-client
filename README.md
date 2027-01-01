@@ -58,7 +58,7 @@ chmod +x Trinity-<version>.AppImage && ./Trinity-<version>.AppImage    # AppImag
 pre-releases, for testing. From the first prerelease that includes Trinity Next (0.5.0-next.0
 and earlier do not), they install on the desktop as a separate app, **Trinity Next**,
 beside Trinity: it has its own icon, data and sign-in, so sign in to it as a new device.
-On macOS: `brew install --cask quwisky/trinity/trinity@next`. On Linux the `.deb` keeps
+On macOS: `brew install --cask quwisky/trinity/trinity-chat@next`. On Linux the `.deb` keeps
 its `trinity-desktop_<version>_amd64.deb` file name but installs the package
 `trinity-next`.
 

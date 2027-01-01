@@ -74,13 +74,13 @@ describe('Homebrew tap workflow', () => {
     expect(job.env.HOMEBREW_GITHUB_API_TOKEN).toBe('${{ github.token }}');
   });
 
-  it('allowlists the prerelease casks for the GitHub prerelease audit only while the tap has them', () => {
+  it('allowlists the prerelease cask for the GitHub prerelease audit only while the tap has it', () => {
     const run = job.steps[stepIndex('Write, check and push the cask')].run;
     expect(run).toContain('audit_exceptions/github_prerelease_allowlist.json');
     // brew audit rejects an allowlist naming a cask the tap does not contain, which broke
     // the first stable release before any prerelease cask existed.
     expect(run).toMatch(
-      /if \[ -f tap\/Casks\/trinity-chat@next\.rb \]; then\n\s+echo '\{ "trinity@next": "all", "trinity-chat@next": "all" \}' > tap\/audit_exceptions\/github_prerelease_allowlist\.json\n\s*else\n\s+rm -f tap\/audit_exceptions\/github_prerelease_allowlist\.json\n\s*fi/,
+      /if \[ -f tap\/Casks\/trinity-chat@next\.rb \]; then\n\s+echo '\{ "trinity-chat@next": "all" \}' > tap\/audit_exceptions\/github_prerelease_allowlist\.json\n\s*else\n\s+rm -f tap\/audit_exceptions\/github_prerelease_allowlist\.json\n\s*fi/,
     );
     expect(run.indexOf('github_prerelease_allowlist')).toBeLessThan(
       run.indexOf('brew audit --cask'),
@@ -254,6 +254,7 @@ describe('Homebrew tap workflow', () => {
             'origin/main:audit_exceptions/github_prerelease_allowlist.json',
           ),
         ),
+        renames: JSON.parse(git('show', 'origin/main:cask_renames.json')),
         commits: Number(git('rev-list', '--count', 'origin/main')),
         checks: log.match(/^brew (style|audit) .*$/gm),
       };
@@ -280,33 +281,28 @@ describe('Homebrew tap workflow', () => {
     };
   }
 
-  it('writes a release under both names and audits both, then has nothing to push', () => {
-    const { git, publish, close } = openTap();
+  it('moves each cask to its new name with its first release, then has nothing to push', () => {
+    const { publish, close } = openTap();
     try {
-      const prereleases = { 'trinity@next': 'all', 'trinity-chat@next': 'all' };
+      const prereleases = { 'trinity-chat@next': 'all' };
+      // brew audit rejects a rename whose cask the tap does not have.
       expect(publish('v0.2.0-next.1')).toEqual({
-        casks: [
-          'Casks/trinity-chat@next.rb',
-          'Casks/trinity.rb',
-          'Casks/trinity@next.rb',
-        ],
+        casks: ['Casks/trinity-chat@next.rb', 'Casks/trinity.rb'],
         prereleases,
+        renames: { 'trinity@next': 'trinity-chat@next' },
         commits: 2,
         checks: [
           'brew style quwisky/trinity/trinity-chat@next',
           'brew audit --cask --strict --online quwisky/trinity/trinity-chat@next',
-          'brew style quwisky/trinity/trinity@next',
-          'brew audit --cask --strict --online quwisky/trinity/trinity@next',
         ],
       });
       const stable = {
-        casks: [
-          'Casks/trinity-chat.rb',
-          'Casks/trinity-chat@next.rb',
-          'Casks/trinity.rb',
-          'Casks/trinity@next.rb',
-        ],
+        casks: ['Casks/trinity-chat.rb', 'Casks/trinity-chat@next.rb'],
         prereleases,
+        renames: {
+          'trinity@next': 'trinity-chat@next',
+          trinity: 'trinity-chat',
+        },
         commits: 3,
       };
       expect(publish('v0.2.0')).toEqual({
@@ -314,31 +310,26 @@ describe('Homebrew tap workflow', () => {
         checks: [
           'brew style quwisky/trinity/trinity-chat',
           'brew audit --cask --strict --online quwisky/trinity/trinity-chat',
-          'brew style quwisky/trinity/trinity',
-          // The one check left out, for the one name homebrew/core has too.
-          'brew audit --cask --strict --online --except=token_conflicts quwisky/trinity/trinity',
         ],
       });
-      for (const name of ['trinity', 'trinity-chat', 'trinity@next']) {
-        expect(git('show', `origin/main:Casks/${name}.rb`)).toContain(
-          `cask "${name}" do`,
-        );
-      }
       expect(publish('v0.2.0')).toEqual({ ...stable, checks: null });
     } finally {
       close();
     }
   });
 
-  it.each(['trinity-chat', 'trinity'])(
+  it.each([
+    ['trinity-chat', 'v0.2.0'],
+    ['trinity-chat@next', 'v0.2.0-next.1'],
+  ])(
     'fails and leaves the tap as it was when the audit of %s fails',
-    (refused) => {
+    (refused, tag) => {
       const { git, publish, close } = openTap();
       try {
         const before = git('ls-remote', 'origin');
-        expect(() =>
-          publish('v0.2.0', `[[ "$*" != audit*/${refused} ]]`),
-        ).toThrow(expect.objectContaining({ status: 1 }));
+        expect(() => publish(tag, `[[ "$*" != audit*/${refused} ]]`)).toThrow(
+          expect.objectContaining({ status: 1 }),
+        );
         expect(git('ls-remote', 'origin')).toBe(before);
       } finally {
         close();
