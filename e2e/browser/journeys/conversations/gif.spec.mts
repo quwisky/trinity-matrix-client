@@ -132,7 +132,12 @@ const PAGE_2 = 'page-2';
 function klipyAnswer({ pathname, searchParams }: URL): object {
   switch (pathname) {
     case '/v2/categories':
-      return { tags: [{ searchterm: 'dance', image: PREVIEW_URL }] };
+      return {
+        tags: ['dance', 'happy', 'wow', 'love', 'hello'].map((searchterm) => ({
+          searchterm,
+          image: PREVIEW_URL,
+        })),
+      };
     case '/v2/featured':
       return searchParams.get('pos') === PAGE_2
         ? { results: TRENDING_PAGE_2, next: '' }
@@ -222,7 +227,7 @@ test.describe('GIF picker', () => {
 
     const read = (): Promise<string | null> =>
       readPreference(page, GIF_CONFIG_KEY);
-    expect(await read()).toBeNull(); // unconfigured → composer hides the GIF button
+    expect(await read()).toBeNull(); // unconfigured → composer hides the GIFs tab
 
     await page.getByTestId('gif-provider-giphy').click();
     await page.getByTestId('gif-api-key').fill('e2e-secret-key');
@@ -334,15 +339,17 @@ test.describe('GIF picker', () => {
       `${testResourceId('run')}b`,
     );
 
+    // Four categories leave room for the GIFs below them.
+    await expect(gifIn(page, 'love')).toBeInViewport();
+    await expect(gifIn(page, 'hello')).toHaveCount(0);
+    await expect(gifIn(page, 'trending 1')).toBeInViewport();
+
     await gifIn(page, 'trending 1').hover();
     await page.mouse.wheel(0, 20_000);
     await expect(gifIn(page, 'second page')).toBeVisible();
 
     await page.mouse.wheel(0, -20_000);
-    await page
-      .getByTestId('picker-grid')
-      .getByRole('button', { name: 'dance', exact: true })
-      .click();
+    await gifIn(page, 'dance').click();
     await expect(page.getByTestId('picker-search')).toHaveValue('dance');
     await expect(gifIn(page, 'found gif')).toBeVisible();
     expect(searches).toEqual(['dance']);
@@ -401,6 +408,7 @@ test.describe('GIF picker', () => {
 
     // The search waits for the typing to rest, so the test decides how much time passes.
     await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 10_000);
     await search.pressSequentially('wave');
     await page.clock.runFor(100);
     await page.keyboard.press('Escape');
