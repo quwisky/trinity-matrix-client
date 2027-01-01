@@ -15,14 +15,16 @@ import {
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { commonTranslator } from '@trinity/runtime/i18n';
 import {
-  type Observable,
+  ReplaySubject,
+  Subject,
+  Subscription,
   catchError,
-  defaultIfEmpty,
   delayWhen,
   of,
-  shareReplay,
   take,
-  timeout,
+  takeUntil,
+  tap,
+  timer,
 } from 'rxjs';
 import { TrnButton } from '../../button/trn-button';
 import { layoutColumns } from '../grid/grid-layout';
@@ -67,7 +69,9 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
   private readonly grid = viewChild.required(PickerGridComponent<G>);
   private readonly gridSize = signal(gridSizeFor(0));
   private readonly categories = signal<readonly TrnGifCategory[]>([]);
-  private categoriesAnswer: Observable<readonly TrnGifCategory[]> = of([]);
+  /** Emits once the trending GIFs need not wait for the categories any more. */
+  private trendingMayShow = new ReplaySubject<unknown>(1);
+  private readonly trendingShown = new Subject<void>();
   /** Not for a text that was there when the tab opened, nor for a chosen category. */
   private isNextSearchTyped = false;
 
@@ -231,25 +235,37 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
       (cursor) => {
         const page = source.page(list, cursor);
         return list.kind === 'trending'
-          ? page.pipe(delayWhen(() => this.categoriesAnswer))
+          ? page.pipe(
+              delayWhen(() => this.trendingMayShow),
+              tap(() => this.trendingShown.next()),
+            )
           : page;
       },
       waitsForTyping ? SEARCH_DELAY_MS : 0,
     );
   }
 
-  /** The tab works without them, and goes on without them when they take too long. */
-  private loadCategories(source: TrnGifSource<G>) {
-    this.categoriesAnswer = source.categories().pipe(
-      take(1),
-      timeout(CATEGORIES_WAIT_MS),
-      catchError(() => of([])),
-      defaultIfEmpty([]),
-      shareReplay({ bufferSize: 1, refCount: true }),
+  /** The tab works without them, and takes none that would move GIFs already shown. */
+  private loadCategories(source: TrnGifSource<G>): Subscription {
+    this.categories.set([]);
+    const mayShow = new ReplaySubject<unknown>(1);
+    this.trendingMayShow = mayShow;
+    const request = new Subscription();
+    request.add(timer(CATEGORIES_WAIT_MS).subscribe(mayShow));
+    request.add(
+      source
+        .categories()
+        .pipe(
+          take(1),
+          catchError(() => of([])),
+          takeUntil(this.trendingShown),
+        )
+        .subscribe({
+          next: (categories) => this.categories.set(categories),
+          complete: () => mayShow.next(null),
+        }),
     );
-    return this.categoriesAnswer.subscribe((categories) =>
-      this.categories.set(categories),
-    );
+    return request;
   }
 }
 

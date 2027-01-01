@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideTrnIcons } from '@trinity/components/foundations';
 import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
 import { fireEvent, render, screen, within } from '@trinity/testing';
-import { Observable, Subject, of } from 'rxjs';
+import { Observable, Subject, defer, of } from 'rxjs';
 import { TrnPickerGifTemplate } from '../trn-picker-templates';
 import { TrnPickerComponent } from '../trn-picker.component';
 import type {
@@ -451,7 +451,41 @@ describe('TrnPickerComponent with GIFs', () => {
         expect(shownGifs()).toEqual(['GIF a']);
       });
 
-      it('are left out after two seconds', async () => {
+      it('still come after two seconds while there is no GIF to move', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+        const late = answers();
+        const { last, settle } = await renderPicker({ categories: late });
+        vi.advanceTimersByTime(2500);
+        late.next(categories);
+        await settle();
+
+        await last().answer(gifs('a'));
+
+        expect(screen.getByRole('button', { name: 'happy' })).toBeVisible();
+        expect(placeOf(cells()[0])).toEqual([0, 96]);
+      });
+
+      it('are gone while the picker, shown again, asks for them anew', async () => {
+        const late = answers();
+        let openings = 0;
+        const { host, last, settle } = await renderPicker({
+          categories: defer(() => (++openings === 1 ? of(categories) : late)),
+        });
+        expect(screen.getByRole('button', { name: 'happy' })).toBeVisible();
+
+        host.shown.set(2);
+        await settle();
+
+        expect(openings).toBe(2);
+        expect(screen.queryByRole('button', { name: 'happy' })).toBeNull();
+        await last().answer(gifs('a'));
+        expect(shownGifs()).toEqual([]);
+        late.next(categories);
+        await settle();
+        expect(placeOf(cells()[0])).toEqual([0, 96]);
+      });
+
+      it('are left out once the GIFs show, after two seconds', async () => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
         const late = answers();
         const { last, settle } = await renderPicker({ categories: late });
