@@ -245,6 +245,10 @@ describe('TrnEmojiIndex', () => {
     expect((await index()).find(mixed)?.native).toBe(native);
   });
 
+  it('finds nothing for a skin tone on its own', async () => {
+    expect((await index()).find('🏽')).toBeNull();
+  });
+
   it('finds every emoji by each of its skins', async () => {
     const loaded = await index();
 

@@ -79,7 +79,8 @@
     "ios:build": "node scripts/nx.mjs run trinity-ios:build",
     "ios:verify": "node scripts/nx.mjs run trinity-ios:verify",
     "ios:build:prebuilt": "node scripts/nx.mjs run trinity-ios:build-prebuilt",
-    "icons:generate": "node scripts/generate-icons.mjs"
+    "icons:generate": "node scripts/generate-icons.mjs",
+    "emoji:generate": "node scripts/gen-emoji-data.mjs"
   },
   "private": true,
   "packageManager": "pnpm@12.31.0",
@@ -138,7 +139,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dompurify": "^3.4.12",
-    "emojibase-data": "18.0.0",
     "highlight.js": "^11.12.0",
     "intl-messageformat": "13.0.0",
     "katex": "0.19.4",
@@ -207,6 +207,7 @@
     "appium": "4.1.0",
     "astro": "7.5.4",
     "axe-core": "4.14.1",
+    "emojibase-data": "18.0.0",
     "eslint": "^10.14.0",
     "eslint-plugin-tailwindcss": "^4.2.0",
     "husky": "^9.1.7",

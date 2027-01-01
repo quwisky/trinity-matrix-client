@@ -19,7 +19,7 @@ type Searchable = Pick<TrnEmojiEntry, 'shortcodes' | 'words'>;
 const SUGGESTION_LIMIT = 8;
 
 /**
- * Search and lookups over the emoji data. The data (most of a megabyte) loads on the first
+ * Search and lookups over the emoji data. The data (a few hundred kilobytes) loads on the first
  * lookup, not at startup; until it arrives lookups answer empty and the signal read re-runs
  * the caller.
  */
@@ -43,9 +43,9 @@ export class TrnEmojiIndex {
     () =>
       new Map(
         this.entries().flatMap((entry) =>
-          [entry.native, ...entry.tones, ...entry.mixedTones].map(
-            (native) => [withoutModifiers(native), entry] as const,
-          ),
+          [entry.native, ...entry.tones, entry.mixedForm]
+            .filter(Boolean)
+            .map((native) => [withoutModifiers(native), entry] as const),
         ),
       ),
   );

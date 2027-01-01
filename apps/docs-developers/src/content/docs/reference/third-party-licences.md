@@ -32,7 +32,8 @@ which the web build does not have.
   `@capacitor/*`, `@capgo/capacitor-*` or `@capawesome/capacitor-*` that have native code,
   with their own `LICENSE`.
 - **Hand-kept entries**: `native/third-party/manual.json`, for what no tool can read here:
-  Gradle and Swift Package libraries, Electron and Chromium.
+  Gradle and Swift Package libraries, Electron, Chromium, and the emoji data (group App), which
+  is copied from `emojibase-data` and so is not a package in the bundle.
 
 ## Regenerate {#regenerate-licence-data}
 

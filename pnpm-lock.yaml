@@ -347,9 +347,6 @@ importers:
       dompurify:
         specifier: ^3.4.12
         version: 3.5.2
-      emojibase-data:
-        specifier: 18.0.0
-        version: 18.0.0(emojibase@18.0.0)
       highlight.js:
         specifier: ^11.12.0
         version: 11.13.0
@@ -549,6 +546,9 @@ importers:
       axe-core:
         specifier: 4.14.1
         version: 4.14.1
+      emojibase-data:
+        specifier: 18.0.0
+        version: 18.0.0(emojibase@18.0.0)
       eslint:
         specifier: ^10.14.0
         version: 10.17.0(jiti@2.7.0)(supports-color@8.1.1)

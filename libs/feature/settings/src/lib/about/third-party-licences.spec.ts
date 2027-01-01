@@ -200,6 +200,23 @@ describe('ThirdPartyLicencesService', () => {
     });
   });
 
+  it('lists hand-kept data the app ships with the app packages', async () => {
+    const data = { name: 'emoji', license: 'MIT', group: 'app', texts: ['a'] };
+    serve({
+      [ANGULAR]: FILE,
+      [NATIVE]: JSON.stringify({ texts: { a: 'MIT' }, components: [data] }),
+    });
+
+    const result = await service.load();
+
+    if (result.kind !== 'loaded') throw new Error(result.kind);
+    expect(result.components.at(-1)).toMatchObject({
+      name: 'emoji',
+      group: 'app',
+      text: 'MIT',
+    });
+  });
+
   it('gives an app component its version and source link', async () => {
     serve({
       [ANGULAR]: FILE,
