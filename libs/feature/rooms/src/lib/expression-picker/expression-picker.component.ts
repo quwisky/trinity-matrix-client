@@ -58,8 +58,8 @@ import { StickerPickerComponent } from '../sticker-picker/sticker-picker.compone
  * inside with no card of its own); in a bottom sheet the sheet is the only surface.
  *
  * Only usable tabs are offered; with Emoji alone there is no tab bar. The tabs use MANUAL
- * activation: the GIF and sticker pickers move focus into their search field when they
- * appear, so automatic activation would take it off the tab row.
+ * activation: the pickers move focus into their search field when they appear (Emoji only
+ * with a mouse), so automatic activation would take it off the tab row.
  *
  * The composer owns whether it is open and what each pick does; the panel owns which tab
  * shows, remembered per device through {@link ComposerExpressionTabPreference}.
@@ -234,7 +234,7 @@ export class ExpressionPickerComponent {
 
     // A sheet opens with focus on its content, unless focus is already inside. Not the
     // dialog's own autofocus: it runs later and would pull focus out of a search field a
-    // picker has already focused (the GIF and sticker pickers focus theirs).
+    // picker has already focused (Emoji focuses its own only with a mouse).
     afterNextRender(() => {
       const content = this.content().nativeElement;
       if (

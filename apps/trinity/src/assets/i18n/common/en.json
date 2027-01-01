@@ -677,7 +677,6 @@
     },
     "picker": {
       "searchEmoji": "Search emoji",
-      "yourEmoji": "Your emoji",
       "skinTone": "Skin tone",
       "tone": {
         "0": "Default",

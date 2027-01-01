@@ -167,7 +167,7 @@ describe('PickerGridComponent', () => {
       expect(item(179)).toBeInTheDocument();
     });
 
-    it('names each section by its heading, also once that is scrolled away', async () => {
+    it('names each section by its title, also once that is scrolled away', async () => {
       const { scrollTo: scroll } = await renderGrid([
         { id: 'a b', title: 'Recent', note: 'This room', items: [1, 2] },
         { id: 'c', title: 'Smileys', items: numbers(3, 1000) },
@@ -176,7 +176,9 @@ describe('PickerGridComponent', () => {
       const recent = screen.getByRole('group', { name: 'Recent' });
       expect(recent).toHaveAccessibleDescription('This room');
       expect(recent).toContainElement(item(2));
-      expect(screen.getByRole('heading', { name: 'Smileys' })).toBeVisible();
+      expect(screen.getByText('Smileys')).toBeVisible();
+      // The page around the picker decides which heading levels there are.
+      expect(screen.queryByRole('heading')).toBeNull();
 
       await scroll(2000);
       expect(screen.getByRole('group', { name: 'Smileys' })).toContainElement(

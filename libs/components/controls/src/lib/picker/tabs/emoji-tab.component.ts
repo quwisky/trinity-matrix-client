@@ -103,19 +103,14 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
     customSection(this.customEmoji(), !!this.addTemplate()),
   );
 
-  protected readonly categories = computed(() => [
-    { id: 'recent', icon: '🕘', label: this.nameOf('recent') },
-    ...(this.customSection()
-      ? [
-          {
-            id: 'custom',
-            icon: '⭐',
-            label: this.t('components.picker.yourEmoji'),
-          },
-        ]
-      : []),
-    ...GROUPS.map(({ id, icon }) => ({ id, icon, label: this.nameOf(id) })),
-  ]);
+  protected readonly categories = computed(() => {
+    const custom = this.customSection();
+    return [
+      { id: 'recent', icon: '🕘', label: this.nameOf('recent') },
+      ...(custom ? [{ id: 'custom', icon: '⭐', label: custom.title }] : []),
+      ...GROUPS.map(({ id, icon }) => ({ id, icon, label: this.nameOf(id) })),
+    ];
+  });
 
   /** Empty while the data is loading, so that Enter has nothing to pick. */
   protected readonly results = computed<readonly EmojiItem<I>[]>(() =>

@@ -14,9 +14,9 @@
           [style.height.px]="heading.height"
           [style.transform]="'translateY(' + heading.top + 'px)'"
         >
-          <h3 class="picker-grid__title" [id]="headingId">
+          <span class="picker-grid__title" [id]="headingId">
             {{ heading.title }}
-          </h3>
+          </span>
           @if (heading.note) {
             <span class="picker-grid__note" [id]="noteId">{{
               heading.note

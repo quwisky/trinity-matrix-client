@@ -381,8 +381,8 @@ async function outsideClearLayer(
 // Every Theme and Mode already scans the picker inside the complete catalog above, so its
 // other states run once, in the default preview.
 for (const [state, storyId, role, name] of [
-  ['recent and custom emoji', 'panel', 'heading', 'Your emoji'],
-  ['a phone sheet', 'sheet', 'heading', 'Your emoji'],
+  ['recent and custom emoji', 'panel', 'button', ':blobcat:'],
+  ['a phone sheet', 'sheet', 'button', ':blobcat:'],
   ['search results', 'search', 'button', 'party popper'],
   ['the skin tone menu', 'skin-tones', 'menu', 'Skin tone: thumbs up'],
 ] as const) {

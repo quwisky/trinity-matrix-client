@@ -334,8 +334,8 @@ describe('TrnAnchoredOverlayDirective retained view (#1320)', () => {
     toggle(host, false);
     toggle(host, true);
 
-    // Rebuilding a large layer (the composer's emoji grid, ~5,500 nodes) on every open is
-    // the cost this avoids.
+    // Building a layer such as the composer's emoji panel again on every open is the cost
+    // this avoids.
     expect(kept()).toBe(first);
     expect(lifecycle.created).toBe(1);
     expect(lifecycle.destroyed).toBe(0);

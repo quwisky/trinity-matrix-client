@@ -59,7 +59,7 @@ const HAND_TONES = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿'
     '[attr.id]': 'pickerId()',
     '[attr.data-layout]': 'layout()',
     'data-testid': 'emoji-picker',
-    '(keydown.escape)': 'dismiss.emit()',
+    '(keydown.escape)': 'onEscape($event)',
   },
 })
 export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
@@ -105,6 +105,12 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
 
   protected onInput(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onEscape(event: Event): void {
+    if (!isImeKeydown(event)) {
+      this.dismiss.emit();
+    }
   }
 
   protected onFieldKeydown(event: KeyboardEvent): void {

@@ -1,6 +1,7 @@
 import type { TrnEmojiIndex } from '../emoji/trn-emoji-index.service';
 import type { GridSection } from '../grid/grid-layout';
 import {
+  type TrnEmojiEntry,
   type TrnPickerImage,
   type TrnPickerImageGroup,
   type TrnRecentEmoji,
@@ -39,8 +40,8 @@ export function customSection<I extends TrnPickerImage>(
 
 /**
  * The latest emoji that can be shown, then the most used of them first, as MSC4356 suggests.
- * Spellings that differ by skin tone or variation selector are one emoji, shown as last
- * written. The usual ones when none is left.
+ * An emoji used in several tones is shown once, in the tone used last. The usual ones when
+ * none is left.
  */
 export function recentItems<I extends TrnPickerImage>(
   recent: readonly TrnRecentEmoji[],
@@ -101,5 +102,23 @@ function recentItem<I extends TrnPickerImage>(
     return imageItem(image);
   }
   const entry = index.find(written);
-  return entry && emojiItem(entry, written);
+  return entry && emojiItem(entry, usualSpelling(entry, written));
+}
+
+/**
+ * The emoji in the tones it was written in. Other apps place variation selectors differently,
+ * and reactions are grouped by the exact text.
+ */
+function usualSpelling(entry: TrnEmojiEntry, written: string): string {
+  const [tone, otherTone] = new Set(written.match(/[\u{1F3FB}-\u{1F3FF}]/gu));
+  if (!tone) {
+    return entry.native;
+  }
+  if (otherTone) {
+    // Two people in different tones: not in our data, and only a heart takes a selector there.
+    return written
+      .replaceAll('\u{FE0F}', '')
+      .replace('\u{2764}', '\u{2764}\u{FE0F}');
+  }
+  return entry.tones.find((toned) => toned.includes(tone)) ?? entry.native;
 }

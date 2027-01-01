@@ -229,19 +229,48 @@ describe('TrnPickerComponent', () => {
   });
 
   describe('recent emoji', () => {
-    it('shows foreign ones once, as written', async () => {
+    it('shows foreign ones once, in the tone they were used in', async () => {
       const { host, click } = await renderPicker({
         recent: ['❤', '❤️', '👍🏽', 'mxc://gone/x'],
         skinTone: 5,
       });
 
-      expect(glyphs('Frequently Used')).toEqual(['❤', '👍🏽']);
+      expect(glyphs('Frequently Used')).toEqual(['❤️', '👍🏽']);
 
+      await click(cellsIn('Frequently Used')[0]);
       await click(cellsIn('Frequently Used')[1]);
-      expect(host.picks).toEqual([emoji('👍🏽', '+1')]);
+      expect(host.picks).toEqual([emoji('❤️', 'heart'), emoji('👍🏽', '+1')]);
     });
 
-    it('shows the spelling used last, with the uses of all of them', async () => {
+    // Reactions group by the exact text, so another spelling would be a reaction of its own.
+    it.each([
+      ['a missing selector', '\u{2764}', '\u{2764}\u{FE0F}'],
+      ['a stray selector', '\u{1F680}\u{FE0F}', '\u{1F680}'],
+      [
+        'a stray selector before a tone',
+        '\u{261D}\u{FE0F}\u{1F3FD}',
+        '\u{261D}\u{1F3FD}',
+      ],
+      [
+        'a missing selector after a tone',
+        '\u{1F575}\u{1F3FD}\u{200D}\u{2642}',
+        '\u{1F575}\u{1F3FD}\u{200D}\u{2642}\u{FE0F}',
+      ],
+      [
+        'a missing selector between two tones',
+        '\u{1F9D1}\u{1F3FB}\u{200D}\u{2764}\u{200D}\u{1F9D1}\u{1F3FC}',
+        '\u{1F9D1}\u{1F3FB}\u{200D}\u{2764}\u{FE0F}\u{200D}\u{1F9D1}\u{1F3FC}',
+      ],
+      ['a tone on an emoji that has none', '\u{1F680}\u{1F3FD}', '\u{1F680}'],
+    ])('sends the usual spelling for %s', async (_, written, usual) => {
+      const { host, click } = await renderPicker({ recent: [written] });
+
+      await click(cellsIn('Frequently Used')[0]);
+
+      expect(host.picks).toEqual([expect.objectContaining({ native: usual })]);
+    });
+
+    it('shows the tone used last, with the uses of all of them', async () => {
       await renderPicker({
         recent: [
           { emoji: '👍🏽', total: 1 },
@@ -326,6 +355,7 @@ describe('TrnPickerComponent', () => {
     it('is one group under its title, drawn by the host', async () => {
       await renderPicker({ customEmoji: ownEmoji('blobcat', 'blobdog') });
 
+      expect(category('Mine')).toBeInTheDocument();
       const cells = cellsIn('Mine');
       expect(cells.map(nameOf)).toEqual([':blobcat:', ':blobdog:']);
       expect(cells[0].querySelector('img')).toHaveAttribute(
@@ -344,7 +374,11 @@ describe('TrnPickerComponent', () => {
       await renderPicker({ customEmoji: ownEmoji() });
 
       expect(screen.queryByRole('group', { name: 'Mine' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Your emoji' })).toBeNull();
+      expect(
+        within(screen.getByTestId('picker-categories')).queryByRole('button', {
+          name: 'Mine',
+        }),
+      ).toBeNull();
     });
   });
 
@@ -838,6 +872,14 @@ describe('TrnPickerComponent', () => {
 
     expect(host.dismissals).toBe(1);
     expect(field()).toHaveValue('rocket');
+  });
+
+  it('stays open on an Escape that only cancels what an input method is composing', async () => {
+    const { host } = await renderPicker();
+
+    fireEvent.keyDown(field(), { key: 'Escape', isComposing: true });
+
+    expect(host.dismissals).toBe(0);
   });
 
   it('focuses the search field with a mouse, each time it is shown', async () => {
