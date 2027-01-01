@@ -14,6 +14,7 @@ import type {
   TrnPick,
   TrnPickerImage,
   TrnPickerImageGroup,
+  TrnRecentEmoji,
   TrnSkinTone,
 } from './trn-picker.model';
 
@@ -62,7 +63,7 @@ const ownEmoji = (
 })
 class HostComponent {
   readonly layout = signal<'panel' | 'sheet'>('panel');
-  readonly recent = signal<readonly string[]>([]);
+  readonly recent = signal<readonly TrnRecentEmoji[]>([]);
   readonly customEmoji = signal<TrnPickerImageGroup<TrnPickerImage> | null>(
     null,
   );
@@ -73,7 +74,8 @@ class HostComponent {
 }
 
 interface Setup {
-  recent?: readonly string[];
+  /** A bare character or address was used once. */
+  recent?: readonly (string | TrnRecentEmoji)[];
   customEmoji?: TrnPickerImageGroup<TrnPickerImage>;
   skinTone?: TrnSkinTone;
   layout?: 'panel' | 'sheet';
@@ -104,7 +106,11 @@ async function renderPicker(setup: Setup = {}) {
     providers: [provideTrnIcons(), provideLocaleStub({ language })],
   });
   const host = fixture.componentInstance;
-  host.recent.set(setup.recent ?? []);
+  host.recent.set(
+    (setup.recent ?? []).map((used) =>
+      typeof used === 'string' ? { emoji: used, total: 1 } : used,
+    ),
+  );
   host.customEmoji.set(setup.customEmoji ?? null);
   host.skinTone.set(setup.skinTone ?? 0);
   host.layout.set(setup.layout ?? 'panel');
@@ -140,6 +146,12 @@ async function renderPicker(setup: Setup = {}) {
     },
   };
 }
+
+/** Twenty to fill up the recent ones with. */
+const CATS_AND_HEARTS = [
+  ...['😺', '😸', '😹', '😻', '😼', '😽', '🙀', '😿', '😾', '🐱'],
+  ...['💙', '💚', '💛', '💜', '🧡', '🖤', '🤎', '🤍', '💔', '💖'],
+];
 
 const field = () => screen.getByTestId<HTMLInputElement>('picker-search');
 const toneButton = () => screen.getByTestId('picker-skin-tone');
@@ -223,6 +235,53 @@ describe('TrnPickerComponent', () => {
 
       await click(cellsIn('Frequently Used')[1]);
       expect(host.picks).toEqual([emoji('👍🏽', '+1')]);
+    });
+
+    it('shows the spelling used last, with the uses of all of them', async () => {
+      await renderPicker({
+        recent: [
+          { emoji: '👍🏽', total: 1 },
+          { emoji: '🚀', total: 10 },
+          { emoji: '👍', total: 10 },
+        ],
+      });
+
+      expect(glyphs('Frequently Used')).toEqual(['👍🏽', '🚀']);
+    });
+
+    it('sorts the latest 24 by use, the later first when used as often', async () => {
+      const often = { emoji: '👋', total: 99 };
+      await renderPicker({
+        recent: [
+          ...['😀', { emoji: '🎉', total: 3 }, '🔥', { emoji: '🚀', total: 3 }],
+          ...CATS_AND_HEARTS,
+          often,
+        ],
+      });
+
+      const shown = glyphs('Frequently Used');
+      expect(shown).toHaveLength(24);
+      expect(shown.slice(0, 4)).toEqual(['🎉', '🚀', '😀', '🔥']);
+      expect(shown).not.toContain('👋');
+    });
+
+    it('gives no place to what it cannot show', async () => {
+      const foreign = Array.from({ length: 30 }, (_, i) => `mxc://gone/${i}`);
+      await renderPicker({
+        recent: [
+          ...foreign,
+          'hello',
+          'mxc://hs/blobcat',
+          ...['😀', '🎉', '🔥'],
+          ...CATS_AND_HEARTS,
+        ],
+        customEmoji: ownEmoji('blobcat'),
+      });
+
+      const names = cellsIn('Frequently Used').map((cell) => cell.ariaLabel);
+      expect(names).toHaveLength(24);
+      expect(names[0]).toBe(':blobcat:');
+      expect(grid().textContent).not.toMatch(/mxc:|hello/);
     });
 
     it('keeps two people in different tones as written', async () => {

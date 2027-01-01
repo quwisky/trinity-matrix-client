@@ -1,8 +1,11 @@
-import { DestroyRef } from '@angular/core';
+import { ApplicationRef, type DestroyRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { RecentEmojiService } from '@trinity/data-access/media';
+import { EmojiSkinTonePreference } from '@trinity/data-access/timeline';
+import { screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { of, Subject } from 'rxjs';
+import { EMPTY, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessageSourceComponent } from '../message-source/message-source.component';
 import { ReactionPickerComponent } from '../reaction-picker/reaction-picker.component';
@@ -281,6 +284,39 @@ describe('dispatchSharedRowAction', () => {
       { autoFocus: 'dialog', detents: ['large'] },
     );
   });
+
+  it.each([
+    ['fine', 'searchbox'],
+    ['coarse', 'dialog'],
+  ])(
+    'opens the reaction picker for a %s pointer with focus on its %s',
+    async (pointer, focused) => {
+      const real = globalThis.matchMedia;
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        ...real(query),
+        matches: query === `(pointer: ${pointer})`,
+      }));
+      TestBed.configureTestingModule({
+        providers: [
+          MockProvider(RecentEmojiService, {
+            recent: signal([]).asReadonly(),
+            run: () => of(undefined),
+          }),
+          MockProvider(EmojiSkinTonePreference, {
+            tone: signal(0 as const).asReadonly(),
+            restore: () => EMPTY,
+          }),
+        ],
+      });
+      const dialog = TestBed.inject(TrnSurfaceService);
+
+      dispatchSharedRowAction({ type: 'react-more' }, row, setup({ dialog }));
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(screen.getByRole(focused)).toHaveFocus();
+      dialog.closeAll();
+    },
+  );
 
   it('does not react when the picker is dismissed', () => {
     const picked = new Subject<string | null>();

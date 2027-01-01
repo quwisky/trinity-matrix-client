@@ -15,13 +15,14 @@ import { TrnPickerComponent } from './trn-picker.component';
 import type {
   TrnPickerImage,
   TrnPickerImageGroup,
+  TrnRecentEmoji,
   TrnSkinTone,
 } from './trn-picker.model';
 
 interface PickerStoryArgs {
   layout: 'panel' | 'sheet';
   skinTone: TrnSkinTone;
-  recent: readonly string[];
+  recent: readonly TrnRecentEmoji[];
   customEmoji: TrnPickerImageGroup<TrnPickerImage> | null;
 }
 
@@ -59,7 +60,7 @@ const meta: Meta<PickerStoryArgs> = {
     recent: [
       ...['🎉', '🚀', '👍🏽', '😂', yellow.url],
       ...['❤', '🔥', '👀', purple.url],
-    ],
+    ].map((emoji) => ({ emoji, total: 1 })),
     customEmoji: {
       id: 'own',
       title: 'Your emoji',

@@ -41,6 +41,12 @@ export interface TrnPickerImage {
   readonly body: string;
 }
 
+/** A character, or the `mxc://` address of an image, and how often it was used. */
+export interface TrnRecentEmoji {
+  readonly emoji: string;
+  readonly total: number;
+}
+
 export interface TrnPickerImageGroup<I extends TrnPickerImage> {
   readonly id: string;
   readonly title: string;

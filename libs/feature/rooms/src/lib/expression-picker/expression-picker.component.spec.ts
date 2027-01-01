@@ -169,7 +169,12 @@ async function renderPanel(options: Options = {}) {
         unpin: vi.fn(),
       }),
       MockProvider(RecentEmojiService, {
-        recent: signal(options.recent ?? ['🎉', '👍']).asReadonly(),
+        recent: signal(
+          (options.recent ?? ['🎉', '👍']).map((emoji) => ({
+            emoji,
+            total: 1,
+          })),
+        ).asReadonly(),
         run: () => of(undefined),
         record,
       }),

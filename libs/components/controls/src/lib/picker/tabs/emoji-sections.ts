@@ -3,6 +3,7 @@ import type { GridSection } from '../grid/grid-layout';
 import {
   type TrnPickerImage,
   type TrnPickerImageGroup,
+  type TrnRecentEmoji,
   type TrnSkinTone,
   withSkinTone,
 } from '../trn-picker.model';
@@ -19,6 +20,9 @@ const USUAL_EMOJI = [
   ...['😱', '😞', '😒', '😩', '😭', '😎', '❤️', '💩'],
 ];
 
+/** How many recent emoji are shown. */
+const RECENT_LIMIT = 24;
+
 /** Null without an image or an Add tile to show. */
 export function customSection<I extends TrnPickerImage>(
   group: TrnPickerImageGroup<I> | null,
@@ -34,24 +38,32 @@ export function customSection<I extends TrnPickerImage>(
 }
 
 /**
- * Recent emoji as other apps may have written them, each once: characters without their
- * variation selector, or the `mxc://` address of an image. The usual ones when none is left.
+ * The latest emoji that can be shown, then the most used of them first, as MSC4356 suggests.
+ * Spellings that differ by skin tone or variation selector are one emoji, shown as last
+ * written. The usual ones when none is left.
  */
 export function recentItems<I extends TrnPickerImage>(
-  recent: readonly string[],
+  recent: readonly TrnRecentEmoji[],
   images: readonly I[],
   tone: TrnSkinTone,
   index: Pick<TrnEmojiIndex, 'find'>,
 ): readonly EmojiItem<I>[] {
-  const items = new Map<string, EmojiItem<I>>();
-  for (const written of recent) {
-    const item = recentItem(written, images, index);
-    if (item && !items.has(item.key)) {
-      items.set(item.key, item);
+  const used = new Map<string, { item: EmojiItem<I>; total: number }>();
+  for (const { emoji, total } of recent) {
+    const item = recentItem(emoji, images, index);
+    if (item) {
+      const latest = used.get(item.key);
+      used.set(item.key, {
+        item: latest?.item ?? item,
+        total: total + (latest?.total ?? 0),
+      });
     }
   }
-  if (items.size) {
-    return [...items.values()];
+  if (used.size) {
+    return [...used.values()]
+      .slice(0, RECENT_LIMIT)
+      .sort((left, right) => right.total - left.total)
+      .map(({ item }) => item);
   }
   const usual = USUAL_EMOJI.flatMap((native) => index.find(native) ?? []);
   return emojiItemsIn(tone, usual);

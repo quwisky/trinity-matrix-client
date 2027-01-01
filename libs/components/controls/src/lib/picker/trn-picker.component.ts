@@ -30,6 +30,7 @@ import type {
   TrnPick,
   TrnPickerImage,
   TrnPickerImageGroup,
+  TrnRecentEmoji,
   TrnSkinTone,
 } from './trn-picker.model';
 
@@ -76,8 +77,8 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
   readonly pickerId = input<string | null>(null);
   /** A card of a fixed size, or the host's whole size with finger-sized cells. */
   readonly layout = input<'panel' | 'sheet'>('panel');
-  /** Characters, or `mxc://` addresses of `customEmoji`; the latest first. */
-  readonly recent = input<readonly string[]>([]);
+  /** The latest first, unfiltered: entries the picker cannot show are left out. */
+  readonly recent = input<readonly TrnRecentEmoji[]>([]);
   readonly customEmoji = input<TrnPickerImageGroup<I> | null>(null);
   readonly skinTone = model<TrnSkinTone>(0);
   /** Counts the times a kept picker has been shown; a change starts it afresh. */

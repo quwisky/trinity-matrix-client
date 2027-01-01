@@ -29,6 +29,7 @@ import type {
   TrnPick,
   TrnPickerImage,
   TrnPickerImageGroup,
+  TrnRecentEmoji,
   TrnSkinTone,
 } from '../trn-picker.model';
 import { type EmojiItem, emojiItemsIn } from './emoji-item';
@@ -87,7 +88,7 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
 
   readonly query = input.required<string>();
   readonly layout = input.required<'panel' | 'sheet'>();
-  readonly recent = input.required<readonly string[]>();
+  readonly recent = input.required<readonly TrnRecentEmoji[]>();
   readonly customEmoji = input.required<TrnPickerImageGroup<I> | null>();
   readonly skinTone = input.required<TrnSkinTone>();
   readonly imageTemplate = input<TemplateRef<{ $implicit: unknown }>>();

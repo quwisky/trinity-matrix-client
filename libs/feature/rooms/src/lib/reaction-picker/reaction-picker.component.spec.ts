@@ -46,7 +46,9 @@ describe('ReactionPickerComponent', () => {
           ),
         },
         MockProvider(RecentEmojiService, {
-          recent: signal(recent).asReadonly(),
+          recent: signal(
+            recent.map((emoji) => ({ emoji, total: 1 })),
+          ).asReadonly(),
           run: () => of(undefined),
           record,
         }),

@@ -25,7 +25,6 @@ import {
   parseRecentEmoji,
   RECENT_EMOJI_EVENT_TYPE,
   recentEmojiContent,
-  shownRecentEmoji,
   UNSTABLE_RECENT_EMOJI_EVENT_TYPE,
   type RecentEmojiEntry,
 } from './recent-emoji.model';
@@ -81,9 +80,12 @@ export class RecentEmojiService {
     },
   });
 
-  /** Characters and `mxc://` addresses of custom emoji, most used first among the most recent. */
-  readonly recent: Signal<readonly string[]> = computed(() =>
-    shownRecentEmoji(applyPicks(this.base(), this.unsaved())),
+  /**
+   * As stored, latest first: `mxc://` addresses of custom emoji, and whatever text another app
+   * wrote, are for the reader to resolve or leave out.
+   */
+  readonly recent: Signal<readonly RecentEmojiEntry[]> = computed(() =>
+    applyPicks(this.base(), this.unsaved()),
   );
 
   constructor() {

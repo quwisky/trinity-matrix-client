@@ -1097,7 +1097,7 @@ export class MessageComposerComponent {
     this.previewing.set(false);
   }
 
-  /** The emoji picker chose an emoji → insert its native character at the cursor. */
+  /** Insert what the emoji picker chose: a character, or a custom emoji's `:shortcode:`. */
   onPickerSelect(text: string): void {
     this.insertEmoji(text, text.startsWith(':'));
   }
