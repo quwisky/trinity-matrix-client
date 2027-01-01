@@ -201,9 +201,9 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
     });
   }
 
-  load(): void {
+  load(): Promise<void> {
     this.hasFailed.set(false);
-    this.index.load().catch(() => this.hasFailed.set(true));
+    return this.index.load().catch(() => this.hasFailed.set(true));
   }
 
   /** Back to the top, with no menu open. */
@@ -233,7 +233,17 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
     list.focus();
     this.hasFailed.set(false);
     // Once the message is gone, so that failing again at once shows and announces a new one.
-    afterNextRender(() => this.load(), { injector: this.injector });
+    afterNextRender(
+      () => void this.load().then(() => this.moveFocusToGrid(list)),
+      { injector: this.injector },
+    );
+  }
+
+  /** The list has no name to announce, so it holds focus only until there is a grid. */
+  private moveFocusToGrid(list: HTMLElement): void {
+    if (document.activeElement === list) {
+      afterNextRender(() => this.focusGrid(), { injector: this.injector });
+    }
   }
 
   protected onWidth(width: number): void {

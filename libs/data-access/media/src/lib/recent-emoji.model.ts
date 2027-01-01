@@ -6,12 +6,12 @@ export const UNSTABLE_RECENT_EMOJI_EVENT_TYPE =
 /** Element's own `[emoji, count]` tuples; read only, as a seed. */
 export const ELEMENT_RECENT_EMOJI_EVENT_TYPE = 'io.element.recent_emoji';
 
-/** How many recent emoji the picker shows. */
+/** How many recent characters, and how many custom emoji, the picker is given. */
 export const RECENT_EMOJI_SHOWN = 24;
 /** How many entries the account data keeps. */
 export const RECENT_EMOJI_KEPT = 100;
 
-/** One MSC4356 entry. `emoji` is a Unicode emoji or, from other clients, an `mxc://` URI. */
+/** One MSC4356 entry. `emoji` is a Unicode emoji or the `mxc://` URI of a custom one. */
 export interface RecentEmojiEntry {
   readonly emoji: string;
   readonly total: number;
@@ -73,23 +73,28 @@ export function applyPicks(
   return next.slice(0, RECENT_EMOJI_KEPT);
 }
 
-/** A pictograph, a flag letter or a keycap; other text and `mxc://` custom emoji are not shown. */
-const SHOWABLE_EMOJI =
+/** A pictograph, a flag letter or a keycap; other text is not shown. */
+const UNICODE_EMOJI =
   /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u;
 
 /**
- * The most recent Unicode emoji, then stably sorted by count as MSC4356's example does, so
- * equal counts keep their recency.
+ * The most recent emoji, then stably sorted by count as MSC4356's example does, so equal
+ * counts keep their recency. Custom emoji are limited apart from characters: a place that
+ * cannot show them still gets as many characters.
  */
 export function shownRecentEmoji(
   entries: readonly RecentEmojiEntry[],
 ): string[] {
+  const custom = entries.filter(({ emoji }) => emoji.startsWith('mxc://'));
+  const characters = entries.filter(
+    (entry) => !custom.includes(entry) && UNICODE_EMOJI.test(entry.emoji),
+  );
+  const shown = new Set([
+    ...custom.slice(0, RECENT_EMOJI_SHOWN),
+    ...characters.slice(0, RECENT_EMOJI_SHOWN),
+  ]);
   return entries
-    .filter(
-      (entry) =>
-        !entry.emoji.startsWith('mxc://') && SHOWABLE_EMOJI.test(entry.emoji),
-    )
-    .slice(0, RECENT_EMOJI_SHOWN)
+    .filter((entry) => shown.has(entry))
     .sort((left, right) => right.total - left.total)
     .map((entry) => entry.emoji);
 }

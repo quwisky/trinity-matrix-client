@@ -1,28 +1,41 @@
 import { signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
+import { TestBed } from '@angular/core/testing';
 import { TrnDialogRef } from '@trinity/components/overlay';
 import { RecentEmojiService } from '@trinity/data-access/media';
-import { render, screen, within } from '@trinity/testing';
-import { MockComponent, MockProvider } from 'ng-mocks';
-import { Subject, of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  EmojiSkinTonePreference,
+  type EmojiSkinTone,
+} from '@trinity/data-access/timeline';
+import { fireEvent, render, screen, within } from '@trinity/testing';
+import { MockProvider } from 'ng-mocks';
+import { Observable, Subject, of } from 'rxjs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ReactionPickerComponent } from './reaction-picker.component';
 import {
-  TrnEmojiPickerComponent,
-  type TrnEmojiPick,
+  TrnEmojiIndex,
+  TrnPickerComponent,
 } from '@trinity/components/controls';
 
-/** A pick as the wrapper emits it — always with a character; see TrnEmojiPick. */
-const pick = (native: string): TrnEmojiPick => ({
-  native,
-  id: 'rocket',
-  colons: ':rocket:',
-});
-
 describe('ReactionPickerComponent', () => {
-  async function setup(presentation: 'dialog' | 'sheet' = 'dialog') {
+  // jsdom has no layout, and the emoji grid draws only what its size has room for.
+  beforeAll(() => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(328);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+  });
+  afterAll(() => vi.restoreAllMocks());
+
+  async function setup({
+    presentation = 'dialog',
+    recent = ['🎉', '👍'],
+  }: {
+    presentation?: 'dialog' | 'sheet';
+    recent?: readonly string[];
+  } = {}) {
     const close = vi.fn();
     const record = vi.fn();
+    const tone = signal<EmojiSkinTone>(0);
+    const rememberTone = vi.fn(() => of({ kind: 'completed' as const }));
     const { fixture } = await render(ReactionPickerComponent, {
       providers: [
         {
@@ -33,17 +46,27 @@ describe('ReactionPickerComponent', () => {
           ),
         },
         MockProvider(RecentEmojiService, {
-          recent: signal(['🎉', '👍']).asReadonly(),
+          recent: signal(recent).asReadonly(),
           run: () => of(undefined),
           record,
         }),
+        MockProvider(EmojiSkinTonePreference, {
+          tone: tone.asReadonly(),
+          // This device's stored tone, known only once it has been restored.
+          restore: () =>
+            new Observable((subscriber) => {
+              tone.set(3);
+              subscriber.complete();
+            }),
+          remember: rememberTone,
+        }),
       ],
-      componentImports: [MockComponent(TrnEmojiPickerComponent)],
     });
-    const picker = fixture.debugElement.query(
-      By.directive(TrnEmojiPickerComponent),
-    ).componentInstance as TrnEmojiPickerComponent;
-    return { cmp: fixture.componentInstance, close, record, picker };
+    await TestBed.inject(TrnEmojiIndex).load();
+    await fixture.whenStable();
+    const picker = fixture.debugElement.query(By.directive(TrnPickerComponent))
+      .componentInstance as TrnPickerComponent<never>;
+    return { fixture, close, record, rememberTone, picker };
   }
 
   it('names itself with the shared dialog shell heading', async () => {
@@ -58,62 +81,63 @@ describe('ReactionPickerComponent', () => {
   });
 
   it('keeps a Cancel block in a sheet, its one on-screen dismissal', async () => {
-    const { close } = await setup('sheet');
+    const { close } = await setup({ presentation: 'sheet' });
 
     screen.getByRole('button', { name: 'Cancel' }).click();
     expect(close).toHaveBeenCalledOnce();
     expect(close.mock.calls[0][0]).toBeUndefined();
   });
 
-  it('closes with the chosen native emoji', async () => {
-    const { cmp, close } = await setup();
-    cmp.onSelect(pick('🚀'));
-    expect(close).toHaveBeenCalledWith('🚀');
+  it('closes with the chosen emoji and records it for the account', async () => {
+    const { close, record } = await setup();
+
+    fireEvent.click(screen.getByRole('button', { name: 'party popper' }));
+
+    expect(close).toHaveBeenCalledExactlyOnceWith('🎉');
+    expect(record).toHaveBeenCalledExactlyOnceWith('🎉');
   });
 
-  it("fills a centred dialog's width at the desktop size, with no card of its own", async () => {
-    const { picker } = await setup('dialog');
+  it("reacts in this device's skin tone, also when no composer restored it", async () => {
+    const { close, record } = await setup({ recent: [] });
 
-    expect([picker.framed(), picker.layout(), picker.size()]).toEqual([
-      false,
-      'fill',
-      'md',
-    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'thumbs up' }));
+
+    expect(close).toHaveBeenCalledExactlyOnceWith('👍🏽');
+    expect(record).toHaveBeenCalledExactlyOnceWith('👍🏽');
   });
 
-  it("fills a phone's sheet with touch-sized cells and no card of its own", async () => {
-    const { picker } = await setup('sheet');
+  it('remembers a newly chosen skin tone for this device', async () => {
+    const { fixture, rememberTone } = await setup();
 
-    expect([picker.framed(), picker.layout(), picker.size()]).toEqual([
-      false,
-      'fill',
-      'lg',
-    ]);
+    fireEvent.click(screen.getByTestId('picker-skin-tone'));
+    await fixture.whenStable();
+    fireEvent.click(screen.getAllByRole('menuitemradio')[5]);
+
+    expect(rememberTone).toHaveBeenCalledExactlyOnceWith(5);
   });
 
-  it("shows the account's recent emoji first", async () => {
-    const { picker } = await setup();
+  it.each([
+    ['dialog', 'panel'],
+    ['sheet', 'sheet'],
+  ] as const)('lays the emoji out for a %s', async (presentation, layout) => {
+    const { picker } = await setup({ presentation });
 
-    expect(picker.recent()).toEqual(['🎉', '👍']);
+    expect(picker.layout()).toBe(layout);
   });
 
-  it('records the chosen emoji for the account', async () => {
-    const { cmp, record } = await setup();
+  it("shows the account's recent emoji first, and no custom emoji", async () => {
+    await setup({ recent: ['🎉', 'mxc://hs/wave', '👍'] });
 
-    cmp.onSelect(pick('🚀'));
-
-    expect(record).toHaveBeenCalledWith('🚀');
+    const [recent] = within(screen.getByTestId('picker-grid')).getAllByRole(
+      'group',
+    );
+    expect(recent).toHaveAccessibleName('Frequently Used');
+    expect(
+      within(recent)
+        .getAllByRole('button')
+        .map((button) => button.textContent?.trim()),
+    ).toEqual(['🎉', '👍']);
+    expect(document.body.textContent).not.toContain('mxc://');
+    expect(screen.queryByRole('group', { name: 'Your emoji' })).toBeNull();
   });
-
-  // The "no native character" case is gone on purpose: it is now unreachable here. The
-  // wrapper drops such a pick, so this component can no longer be asked to close with
-  // null — which the caller could not tell apart from a dismissal. That guarantee is
-  // asserted where it now lives, in the kit's own picker spec.
-
-  // The two theme tests that stood here are gone with the boolean they asserted. The
-  // vendor's `darkMode` could only express light-or-dark, so it was wrong under two of
-  // Trinity's four mode x palette combinations regardless of what it was set to. The
-  // picker is painted from design tokens now, which no unit test can meaningfully assert
-  // — jsdom applies no stylesheet — so this is covered by the tokens themselves rather
-  // than by a boolean that no longer exists.
 });

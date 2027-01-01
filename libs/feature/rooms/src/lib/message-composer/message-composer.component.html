@@ -86,8 +86,8 @@
        overlay container, anchored to the input row, so no `overflow: hidden` ancestor can cut
        it in half; where the app prefers sheets it opens as a bottom sheet instead (see
        `togglePicker`). An outside press closes the anchored panel and writes back `false`.
-       Its view is kept for a minute after closing because the emoji grid is thousands of
-       elements; a different account releases it, so no search carries across accounts. -->
+       Its view is kept for a minute after closing, so a reopen does not build it again; a
+       different account releases it, so no search carries across accounts. -->
     <ng-template
       [trnAnchoredOverlay]="composerField"
       [open]="pickerOpen() && !pickerSheet()"

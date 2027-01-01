@@ -76,7 +76,7 @@ import {
   type TrnDialogRef,
   TrnToastService,
 } from '@trinity/components/overlay';
-import { TrnEmojiIndex, type TrnEmojiPick } from '@trinity/components/controls';
+import { TrnEmojiIndex } from '@trinity/components/controls';
 import {
   type MentionMember,
   type PickedMentions,
@@ -89,6 +89,7 @@ import {
 import {
   ComposerExpressionTabPreference,
   ConversationRuntime,
+  EmojiSkinTonePreference,
   appendDraft,
   conversationDraftKey,
   mergeMentions,
@@ -156,6 +157,7 @@ export class MessageComposerComponent {
   );
   private readonly destroyRef = inject(DestroyRef);
   private readonly expressionTab = inject(ComposerExpressionTabPreference);
+  private readonly emojiSkinTone = inject(EmojiSkinTonePreference);
   /**
    * The expression panel's id. Unique per instance because the room's and the thread panel's
    * composers are routinely alive at once; a shared id would leave the trigger's
@@ -637,6 +639,10 @@ export class MessageComposerComponent {
       .restore()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe();
+    this.emojiSkinTone
+      .restore()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe();
     this.textField = new ComposerTextField(
       this.textarea,
       this.text,
@@ -646,6 +652,7 @@ export class MessageComposerComponent {
       field: () => this.field,
       insertAtCursor: (text) => this.insertEmoji(text),
       commandContext: this.commandContext,
+      skinTone: this.emojiSkinTone.tone,
       mentions: this.pickedMentions,
     });
     this.batches = new ComposerBatchSender({
@@ -1091,9 +1098,8 @@ export class MessageComposerComponent {
   }
 
   /** The emoji picker chose an emoji → insert its native character at the cursor. */
-  onPickerSelect(pick: TrnEmojiPick): void {
-    // No emptiness check: the wrapper drops picks with no character.
-    this.insertEmoji(pick.native, pick.native.startsWith(':'));
+  onPickerSelect(text: string): void {
+    this.insertEmoji(text, text.startsWith(':'));
   }
 
   /** Open the create-poll dialog (starts a poll in the active room on confirm). */
@@ -1150,7 +1156,7 @@ export class MessageComposerComponent {
       stickerEnabled: this.panelStickerEnabled,
       stickerPacks: this.stickerPacks,
       gifBusy: this.attachments.gifDownloading,
-      emojiPick: (pick) => this.onPickerSelect(pick),
+      emojiPick: (text) => this.onPickerSelect(text),
       gifSelect: (gif) => this.onGifSelect(gif),
       stickerSelect: (sticker) => this.onStickerSelect(sticker),
       manage: () => this.manageImagePacks(),

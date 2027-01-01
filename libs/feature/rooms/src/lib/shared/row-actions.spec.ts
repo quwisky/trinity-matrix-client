@@ -33,7 +33,6 @@ function setup(overrides: Partial<SharedRowActionContext> = {}) {
       open: vi.fn(),
       openAndWait$: vi.fn(() => of('🎉')),
       openActions: vi.fn(),
-      prefersSheet: vi.fn(() => false),
     },
     timeline: {
       rawEvent: vi.fn(() => ({ type: 'm.room.message' })),
@@ -268,27 +267,19 @@ describe('dispatchSharedRowAction', () => {
     // No ariaLabel: the picker sits in the dialog shell, whose heading names the dialog.
     expect(ctx.dialog.openAndWait$).toHaveBeenCalledWith(
       ReactionPickerComponent,
-      {},
+      expect.not.objectContaining({ ariaLabel: expect.anything() }),
     );
   });
 
-  it("focuses a sheet's frame, not its search, so a phone keyboard stays down", () => {
-    const openAndWait$ = vi.fn(() => of(null));
-    const ctx = setup({
-      dialog: {
-        open: vi.fn(),
-        openAndWait$,
-        openActions: vi.fn(),
-        prefersSheet: () => true,
-      } as never,
-    });
+  it('leaves it to the picker whether its search takes focus and raises a keyboard', () => {
+    const ctx = setup();
 
     dispatchSharedRowAction({ type: 'react-more' }, row, ctx);
 
-    expect(openAndWait$).toHaveBeenCalledWith(ReactionPickerComponent, {
-      autoFocus: 'dialog',
-      detents: ['large'],
-    });
+    expect(ctx.dialog.openAndWait$).toHaveBeenCalledWith(
+      ReactionPickerComponent,
+      { autoFocus: 'dialog', detents: ['large'] },
+    );
   });
 
   it('does not react when the picker is dismissed', () => {
@@ -297,7 +288,6 @@ describe('dispatchSharedRowAction', () => {
       dialog: {
         open: vi.fn(),
         openAndWait$: () => picked,
-        prefersSheet: () => false,
       } as never,
     });
 

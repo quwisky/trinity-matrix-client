@@ -81,7 +81,7 @@ export class RecentEmojiService {
     },
   });
 
-  /** Unicode emoji, most used first among the most recent. */
+  /** Characters and `mxc://` addresses of custom emoji, most used first among the most recent. */
   readonly recent: Signal<readonly string[]> = computed(() =>
     shownRecentEmoji(applyPicks(this.base(), this.unsaved())),
   );

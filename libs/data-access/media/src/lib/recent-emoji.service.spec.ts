@@ -117,11 +117,10 @@ describe('RecentEmojiService', () => {
     expect(recent.slice(20)).toEqual(['🎉', '❤️', '😀', '👍']);
   });
 
-  it('leaves out entries it cannot show and entries that are not valid', () => {
+  it('leaves out entries that are not valid', () => {
     const { service } = setup({
       [RECENT_EMOJI_EVENT_TYPE]: {
         recent_emoji: [
-          { emoji: 'mxc://hs/party', total: 5 },
           { emoji: '', total: 1 },
           { emoji: '😀', total: 0 },
           { emoji: '🎉', total: 1.5 },
@@ -336,6 +335,38 @@ describe('RecentEmojiService', () => {
     // device's, so its pick is overwritten there, and this device follows the server.
     expect(service.recent()).toEqual(
       parseRecent(server[RECENT_EMOJI_EVENT_TYPE]),
+    );
+  });
+
+  it('keeps custom emoji in their place', () => {
+    const { service } = setup({
+      [RECENT_EMOJI_EVENT_TYPE]: stable(
+        ['👍', 1],
+        ['mxc://hs/a', 1],
+        ['🎉', 1],
+      ),
+    });
+
+    expect(service.recent()).toEqual(['👍', 'mxc://hs/a', '🎉']);
+  });
+
+  it('still shows 24 characters after many custom emoji, which not every place can show', () => {
+    const custom = Array.from({ length: 30 }, (_, index) => [
+      `mxc://hs/${index}`,
+      1,
+    ]) as [string, number][];
+    const characters = Array.from({ length: 30 }, (_, index) => [
+      String.fromCodePoint(0x1f400 + index),
+      1,
+    ]) as [string, number][];
+    const { service } = setup({
+      [RECENT_EMOJI_EVENT_TYPE]: stable(...custom, ...characters),
+    });
+
+    expect(service.recent()).toEqual(
+      [...custom.slice(0, 24), ...characters.slice(0, 24)].map(
+        ([emoji]) => emoji,
+      ),
     );
   });
 

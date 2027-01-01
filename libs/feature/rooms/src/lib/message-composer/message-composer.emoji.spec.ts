@@ -5,8 +5,15 @@ import {
   stubObjectUrls,
   type,
 } from './message-composer.spec-harness';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TrnEmojiIndex } from '@trinity/components/controls';
+import {
+  EmojiSkinTonePreference,
+  type EmojiSkinTone,
+} from '@trinity/data-access/timeline';
+import { MockProvider } from 'ng-mocks';
+import { Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The index loads its vendor on first use; these tests are about matching, not loading. */
@@ -279,5 +286,26 @@ describe('MessageComposerComponent — the :shortcode autocomplete', () => {
     // "happy" is only a search keyword, never a shortcode → stays literal.
     type(fixture, 'x :happy:');
     expect(cmp.text()).toBe('x :happy:');
+  });
+
+  it("restores this device's skin tone for the emoji typed by shortcode", async () => {
+    const tone = signal<EmojiSkinTone>(0);
+    const restore = () =>
+      new Observable<never>((subscriber) => {
+        tone.set(3);
+        subscriber.complete();
+      });
+    const { fixture } = await renderWithIndex({}, [
+      MockProvider(EmojiSkinTonePreference, {
+        tone: tone.asReadonly(),
+        restore,
+      }),
+    ]);
+
+    type(fixture, ':+1');
+    expect(menu(fixture)).toHaveTextContent('👍🏽');
+    type(fixture, ':+1:');
+
+    expect(fixture.componentInstance.text()).toBe('👍🏽');
   });
 });

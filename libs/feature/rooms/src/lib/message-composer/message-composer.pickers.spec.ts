@@ -20,6 +20,7 @@ import {
 import { type BatchItem } from '../shared/send-media-batch';
 import { MockProvider } from 'ng-mocks';
 import { VoiceRecorderService } from '@trinity/platform-native';
+import { TrnEmojiIndex } from '@trinity/components/controls';
 import { GifService, GifSettingsService } from '@trinity/data-access/gif';
 import {
   TrnSurfaceService,
@@ -69,6 +70,7 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
   beforeEach(() => stubObjectUrls());
   afterEach(() => {
     setMobilePlatform(false);
+    vi.restoreAllMocks();
   });
 
   it('hands mobile Poll focus to the real poll dialog', async () => {
@@ -112,39 +114,25 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
     ta.selectionStart = ta.selectionEnd = 1; // cursor between a and b
     cmp.pickerOpen.set(true);
 
-    cmp.onPickerSelect({
-      native: '😎',
-      id: 'sunglasses',
-      colons: ':sunglasses:',
-    });
+    cmp.onPickerSelect('😎');
 
     expect(cmp.text()).toBe('a😎b');
     expect(cmp.pickerOpen()).toBe(false);
   });
 
-  it('does not render the emoji picker until it is opened, then shows a placeholder before it', async () => {
-    // The picker pulls in the ~1 MB emoji-mart chunk, so it sits behind `@defer`: closed means
-    // nothing rendered (and nothing loaded), and the first open holds the overlay's footprint
-    // with a placeholder until the chunk arrives.
+  it('does not render the emoji picker until it is opened', async () => {
     const { fixture, container } = await renderComposer();
     const trigger = container.querySelector<HTMLElement>('.composer__emoji')!;
-    const emojiPicker = () => document.querySelector('emoji-mart');
-    const placeholder = () =>
-      document.querySelector('[data-testid="emoji-picker-placeholder"]');
+    await TestBed.inject(TrnEmojiIndex).load();
 
-    expect(document.querySelector('trn-emoji-picker')).toBeNull();
-    expect(placeholder()).toBeNull();
+    expect(document.querySelector('trn-picker')).toBeNull();
 
     trigger.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    TestBed.tick();
-
-    expect(placeholder()).not.toBeNull();
-    expect(emojiPicker()).toBeNull();
-
     await fixture.whenStable();
 
-    expect(emojiPicker()).not.toBeNull();
-    expect(placeholder()).toBeNull();
+    expect(
+      document.querySelector('trn-picker [data-testid=picker-grid]'),
+    ).not.toBeNull();
   });
 
   it('picking Your emoji inserts :code: at the cursor, spaced off a word so it converts', async () => {
@@ -173,22 +161,26 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
     );
     const cmp = fixture.componentInstance;
     const ta = container.querySelector('textarea') as HTMLTextAreaElement;
-    const pickAt = (text: string, caret: number) => {
+    await TestBed.inject(TrnEmojiIndex).load();
+    // jsdom has no layout, and the emoji grid draws only what its size has room for.
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(328);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    const pickAt = async (text: string, caret: number) => {
       cmp.text.set(text);
       fixture.detectChanges();
       ta.selectionStart = ta.selectionEnd = caret;
       cmp.pickerOpen.set(true);
-      TestBed.tick();
+      await fixture.whenStable();
       document
         .querySelector<HTMLButtonElement>('[aria-label=":wave:"]')
         ?.click();
       return cmp.text();
     };
 
-    expect(pickAt('hi', 2)).toBe('hi :wave:');
+    expect(await pickAt('hi', 2)).toBe('hi :wave:');
     expect(cmp.pickerOpen()).toBe(false);
-    expect(pickAt('ab', 1)).toBe('a :wave: b');
-    expect(pickAt('hi ', 3)).toBe('hi :wave:');
+    expect(await pickAt('ab', 1)).toBe('a :wave: b');
+    expect(await pickAt('hi ', 3)).toBe('hi :wave:');
   });
 
   it('closes the picker with the button that opened it', async () => {
@@ -209,13 +201,13 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
     clickTrigger();
     expect(cmp.pickerOpen()).toBe(true);
     await fixture.whenStable();
-    expect(document.querySelector('trn-emoji-picker')).not.toBeNull();
+    expect(document.querySelector('trn-picker')).not.toBeNull();
 
     clickTrigger();
 
     // Both, because the failure was them disagreeing.
     expect(cmp.pickerOpen()).toBe(false);
-    expect(document.querySelector('trn-emoji-picker')).toBeNull();
+    expect(document.querySelector('trn-picker')).toBeNull();
   });
 
   describe('the panel kept between opens (#1320)', () => {
@@ -584,11 +576,7 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
     ).not.toBeNull();
 
     // Picking closes it, as it closes the popover.
-    cmp.onPickerSelect({
-      native: '😎',
-      id: 'sunglasses',
-      colons: ':sunglasses:',
-    });
+    cmp.onPickerSelect('😎');
     TestBed.tick();
 
     expect(cmp.pickerOpen()).toBe(false);
@@ -596,7 +584,7 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
   });
 
   it('moves focus into the sheet and keeps it out of the emoji search once its grid loads', async () => {
-    const { container } = await renderComposer();
+    const { fixture, container } = await renderComposer();
     vi.spyOn(TestBed.inject(TrnSurfaceService), 'prefersSheet').mockReturnValue(
       true,
     );
@@ -606,7 +594,7 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
       focused.push(
         target.hasAttribute('data-expression-content')
           ? 'content'
-          : target.closest('.emoji-mart-search')
+          : target.matches('[data-testid=picker-search]')
             ? 'emoji-search'
             : target.tagName.toLowerCase(),
       );
@@ -616,18 +604,11 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
     try {
       container.querySelector<HTMLElement>('.composer__emoji')!.click();
       TestBed.tick();
-      // The emoji grid loads behind `@defer`, so this waits for the vendor chunk. Cold, that
-      // includes transforming emoji-mart and its data: about 13 s here, past 20 s on a loaded
-      // CI runner, so the limits are set by that cost rather than by the steps.
-      await vi.waitFor(
-        () => {
-          TestBed.tick();
-          expect(
-            container.ownerDocument.querySelector('.emoji-mart-search'),
-          ).not.toBeNull();
-        },
-        { timeout: 50_000 },
-      );
+      await TestBed.inject(TrnEmojiIndex).load();
+      await fixture.whenStable();
+      expect(
+        document.querySelector('[data-testid=picker-grid]'),
+      ).not.toBeNull();
     } finally {
       document.removeEventListener('focusin', record);
     }
@@ -640,7 +621,7 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
     expect(
       document.activeElement?.hasAttribute('data-expression-content'),
     ).toBe(true);
-  }, 60_000);
+  });
 
   it('ends the sheet with one visually hidden Close button for screen readers', async () => {
     const { fixture, container } = await renderComposer();

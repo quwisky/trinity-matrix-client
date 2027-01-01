@@ -141,7 +141,6 @@ const COMPONENT_STYLESHEET_LEDGER = [
   'libs/feature/rooms/src/lib/pinned/pinned-messages-panel.component.scss',
   'libs/feature/rooms/src/lib/poll/poll.component.scss',
   'libs/feature/rooms/src/lib/quick-switcher/quick-switcher.component.scss',
-  'libs/feature/rooms/src/lib/reaction-picker/reaction-picker.component.scss',
   'libs/feature/rooms/src/lib/reactions-dialog/reactions-dialog.component.scss',
   'libs/feature/rooms/src/lib/room-header/room-header.component.scss',
   'libs/feature/rooms/src/lib/room-link-preview/room-link-preview.component.scss',

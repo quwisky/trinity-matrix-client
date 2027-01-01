@@ -607,6 +607,29 @@ describe('TrnPickerComponent', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
+    it('moves focus into the emoji once trying again works', async () => {
+      await renderPicker({ failures: 1 });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      await expect
+        .poll(() => document.activeElement?.closest('[data-cell-index="0"]'))
+        .toBeTruthy();
+      expect(document.activeElement).toHaveAccessibleName('thumbs up');
+    });
+
+    it('leaves focus alone when it has moved on while trying again', async () => {
+      await renderPicker({ failures: 1 });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      field().focus();
+
+      await expect
+        .poll(() => screen.queryByTestId('picker-grid'))
+        .not.toBeNull();
+      expect(field()).toHaveFocus();
+    });
+
     it('tries again when shown again', async () => {
       const { host } = await renderPicker({ failures: 1 });
 

@@ -104,6 +104,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
   },
   {
     disposition: 'excluded',
+    key: 'trinity.emoji.skin-tone',
+    owner: 'data-access/timeline',
+    reason:
+      'The emoji skin tone chosen in the picker on this device. It is remembered per ' +
+      'device, so an imported config must not change it on another one.',
+  },
+  {
+    disposition: 'excluded',
     key: 'trinity.privacy.search-memory',
     owner: 'data-access/timeline',
     reason:
