@@ -263,7 +263,7 @@ test.describe('Settings', () => {
     await expect(
       page.locator('.settings-layout__column h1', { hasText: 'Devices' }),
     ).toBeVisible({ timeout: 20_000 });
-    // Once the list loads, the signed-in session carries a "This device" badge.
+    // Once the list loads, the signed-in session has its own "This device" group.
     await expect(devices.getByText('This device')).toBeVisible({
       timeout: 30_000,
     });

@@ -186,6 +186,69 @@ test.describe('Device management', () => {
     }
   });
 
+  test.describe('on a 390 px phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test('shows why a rename far down a long list was refused', async ({
+      page,
+      request,
+    }) => {
+      const account = await freshAccount(
+        request,
+        session.hs as string,
+        'devices-refused',
+      );
+      const spareIds = Array.from(
+        { length: 20 },
+        (_, index) => `SPARE${index}`,
+      );
+      await page.route(/\/_matrix\/client\/v3\/devices$/, async (route) => {
+        const response = await route.fetch();
+        const { devices } = (await response.json()) as { devices: object[] };
+        const spares = spareIds.map((id, index) => ({
+          device_id: id,
+          display_name: `Spare ${index}`,
+          last_seen_ts: Date.UTC(2026, 0, 28 - index),
+        }));
+        await route.fulfill({
+          response,
+          json: { devices: [...devices, ...spares] },
+        });
+      });
+      await page.route(/\/_matrix\/client\/v3\/devices\/SPARE/, (route) =>
+        route.fulfill({
+          status: 403,
+          json: { errcode: 'M_FORBIDDEN', error: 'Refused' },
+        }),
+      );
+      await login(page, account.asSession);
+      await page.goto('/settings/devices');
+
+      const top = page.getByTestId('devices-this');
+      const row = deviceRow(page, spareIds.at(-1)!);
+      await row.click({ timeout: 30_000 });
+      await expect(top).not.toBeInViewport();
+      await page.getByTestId('rename-device').click();
+      const rename = page.locator('trn-alert-dialog', {
+        hasText: 'Rename device',
+      });
+      await rename.getByPlaceholder('Device name').fill('Attic tablet');
+      await rename.getByRole('button', { name: 'Save' }).click();
+
+      await expect(row).toBeFocused();
+      const message = page.locator('trn-devices-section').getByRole('alert');
+      await expect(message).toBeInViewport({ ratio: 1 });
+      // In the viewport, but not behind the chips that stay at the top of the page.
+      const isOnTop = await message.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return element.contains(
+          document.elementFromPoint(x + width / 2, y + height / 2),
+        );
+      });
+      expect(isOnTop).toBe(true);
+    });
+  });
+
   test.describe('on a 320 px phone', () => {
     test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
 
@@ -202,20 +265,27 @@ test.describe('Device management', () => {
       );
       // The page, not the web dialog: what a phone app shows.
       await page.goto('/settings/devices');
+      const row = deviceRow(page, deviceId);
+      // The app sets its own text size while it starts.
+      await expect(row).toContainText(name, { timeout: 30_000 });
       // The most that the device's text size and the app's own reach together.
       await page.evaluate(() => {
         document.documentElement.style.fontSize = '250%';
       });
       await expect(page.locator('html')).toHaveCSS('font-size', '40px');
 
-      const row = deviceRow(page, deviceId);
-      const section = page.locator('trn-devices-section');
-      await expect(row).toContainText(name, { timeout: 30_000 });
+      const pane = page.getByTestId('settings-detail');
       await settleSurface(row);
-      expect(
-        await section.evaluate((el) => el.scrollWidth - el.clientWidth),
-      ).toBeLessThanOrEqual(1);
-      expect(await textOverrun(row, section)).toBeLessThan(1);
+      // Not the chips, which scroll sideways on purpose. A group clips a row that is too wide.
+      const sidewaysOverflow = await pane.evaluate((el) =>
+        Math.max(
+          ...[el, ...el.querySelectorAll('[trnInsetGroup]')].map(
+            ({ scrollWidth, clientWidth }) => scrollWidth - clientWidth,
+          ),
+        ),
+      );
+      expect(sidewaysOverflow).toBeLessThanOrEqual(1);
+      expect(await textOverrun(row, pane)).toBeLessThan(1);
 
       await row.click();
       const surface = page
