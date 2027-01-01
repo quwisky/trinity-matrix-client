@@ -1,5 +1,18 @@
+import { AppImageUpdater } from 'electron-updater';
+import { MacUpdater } from 'electron-updater/out/MacUpdater';
 import { GitHubProvider } from 'electron-updater/out/providers/GitHubProvider';
-import { describe, expect, it } from 'vitest';
+import { findFile } from 'electron-updater/out/providers/Provider';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 
 /**
  * electron-updater's own release selection, against a feed shaped like this repository's:
@@ -13,6 +26,17 @@ const feed = `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.o
     `<entry><link rel="alternate" type="text/html" href="https://github.com/quwisky/trinity-matrix-client/releases/tag/${tag}"/><title>${tag}</title><content>notes</content></entry>`,
 ).join('')}</feed>`;
 
+/** GitHub's answers to the updater, with the update metadata a test gives. */
+const requests =
+  (metadata: (path: string) => string) =>
+  async ({ path }: { path: string }): Promise<string> => {
+    if (path.endsWith('/releases.atom')) return feed;
+    if (path.endsWith('/releases/latest')) {
+      return JSON.stringify({ tag_name: LATEST_STABLE });
+    }
+    return metadata(path);
+  };
+
 /** The metadata file the provider asked for, and the release it took it from. */
 async function selected(
   currentVersion: string,
@@ -20,15 +44,11 @@ async function selected(
   channel: string,
 ): Promise<{ tag: string; file: string }> {
   let file = '';
-  const request = async ({ path }: { path: string }): Promise<string> => {
-    if (path.endsWith('/releases.atom')) return feed;
-    if (path.endsWith('/releases/latest')) {
-      return JSON.stringify({ tag_name: LATEST_STABLE });
-    }
+  const request = requests((path) => {
     file = path.slice(path.lastIndexOf('/') + 1);
     const tag = path.split('/').at(-2) ?? '';
     return `version: ${tag.slice(1)}\nfiles: []\npath: x\nsha512: x\n`;
-  };
+  });
   const provider = new GitHubProvider(
     {
       provider: 'github',
@@ -69,5 +89,94 @@ describe('electron-updater release selection', () => {
     await expect(selected('1.1.0-next.5', true, 'next')).resolves.toMatchObject(
       { tag: 'v1.3.0-next.2' },
     );
+  });
+});
+
+describe('electron-updater in an install that still has the old file names', () => {
+  const release = (...names: string[]) =>
+    requests(
+      () =>
+        `version: 1.2.1\nfiles:\n${names
+          .map((name) => `  - url: ${name}\n    sha512: x\n`)
+          .join('')}`,
+    );
+
+  it('picks the zip for the macOS app', async () => {
+    const provider = new GitHubProvider(
+      { provider: 'github', owner: 'quwisky', repo: 'trinity-matrix-client' },
+      { allowPrerelease: false, currentVersion: '1.2.0' } as never,
+      {
+        platform: 'darwin',
+        executor: {
+          request: release(
+            'Trinity-Chat-1.2.1-arm64-mac.zip',
+            'Trinity-Chat-1.2.1-arm64.dmg',
+          ),
+        },
+      } as never,
+    );
+    class Updater extends MacUpdater {
+      static readonly forArm64 = (
+        files: ReturnType<typeof provider.resolveFiles>,
+      ) => this.filterFilesForArch(files, true);
+    }
+    const files = provider.resolveFiles(await provider.getLatestVersion());
+    // The same choice as MacUpdater.doDownloadUpdate, which needs a running Electron.
+    expect(
+      findFile(Updater.forArm64(files), 'zip', ['pkg', 'dmg'])?.url.href,
+    ).toBe(
+      'https://github.com/quwisky/trinity-matrix-client/releases/download/v1.2.1/Trinity-Chat-1.2.1-arm64-mac.zip',
+    );
+  });
+
+  it.each([
+    ['Trinity-1.2.0.AppImage', 'Trinity-Chat-1.2.1.AppImage'],
+    ['Trinity.AppImage', 'Trinity.AppImage'],
+  ])('replaces the AppImage %s by %s', async (installed, updated) => {
+    const home = mkdtempSync(join(tmpdir(), 'trinity-updater-'));
+    const appUpdateConfigPath = join(home, 'app-update.yml');
+    const apps = join(home, 'apps');
+    try {
+      mkdirSync(apps);
+      writeFileSync(join(apps, installed), '1.2.0');
+      writeFileSync(
+        appUpdateConfigPath,
+        'provider: github\nowner: quwisky\nrepo: trinity-matrix-client\nupdaterCacheDirName: cache\n',
+      );
+      vi.stubEnv('APPIMAGE', join(apps, installed));
+      const updater = new AppImageUpdater(null, {
+        version: '1.2.0',
+        isPackaged: true,
+        appUpdateConfigPath,
+        userDataPath: home,
+        baseCachePath: home,
+        whenReady: async () => undefined,
+        onQuit: () => undefined,
+      });
+      updater.logger = null;
+      updater.disableDifferentialDownload = true;
+      Object.assign(updater, {
+        httpExecutor: {
+          request: release(
+            'Trinity-Chat-1.2.1.AppImage',
+            'trinity-chat_1.2.1_amd64.deb',
+          ),
+          // An install starts the new image, so the download has to be a program.
+          download: async (url: URL, file: string) =>
+            writeFileSync(file, `#!/bin/sh\n# ${url.pathname}\n`),
+        },
+      });
+      await (
+        await updater.checkForUpdates()
+      )?.downloadPromise;
+      expect(updater.install()).toBe(true);
+      expect(readdirSync(apps)).toEqual([updated]);
+      expect(readFileSync(join(apps, updated), 'utf8')).toContain(
+        '/download/v1.2.1/Trinity-Chat-1.2.1.AppImage',
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

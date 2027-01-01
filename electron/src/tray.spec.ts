@@ -36,10 +36,10 @@ describe('tray', () => {
 
   it("names the app's tray entry, since both apps share the tray icon", () => {
     createTray();
-    expect(setToolTip).toHaveBeenCalledExactlyOnceWith('Trinity Next');
+    expect(setToolTip).toHaveBeenCalledExactlyOnceWith('Trinity Chat Next');
     const template = buildFromTemplate.mock.calls[0]?.[0] as {
       label?: string;
     }[];
-    expect(template[0]?.label).toBe('Open Trinity Next');
+    expect(template[0]?.label).toBe('Open Trinity Chat Next');
   });
 });

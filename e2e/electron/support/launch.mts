@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -73,27 +74,70 @@ export function createElectronProfile(): string {
 
 /** Launch the built Trinity desktop app with an isolated or explicitly retained profile. */
 export async function launchApp(
-  userDataDir = createElectronProfile(),
-): Promise<ElectronApplication> {
   // The default is a fresh profile so the app starts unauthenticated. A journey may
   // pass one explicitly when it needs to prove behavior across a process restart.
+  userDataDir = createElectronProfile(),
+): Promise<ElectronApplication> {
+  return launch([`--user-data-dir=${userDataDir}`]);
+}
+
+/**
+ * Launch the app as an installed one starts: it picks its data folder under `configHome` itself
+ * and moves an old one. Linux only, where the environment decides that place; elsewhere the run
+ * would touch the real data.
+ */
+export async function launchAppMovingData(
+  configHome: string,
+): Promise<ElectronApplication> {
+  return launch([], movingDataEnvironment(configHome));
+}
+
+/** Start the app once more like launchAppMovingData and wait for it to quit by itself. */
+export function startCopyThatQuits(configHome: string): Promise<number | null> {
+  const copy = spawn(electronExecutable(), [...testSwitches, mainEntry], {
+    env: movingDataEnvironment(configHome),
+    stdio: 'ignore',
+    timeout: 60_000,
+  });
+  return new Promise((resolve, reject) => {
+    copy.once('error', reject);
+    copy.once('exit', resolve);
+  });
+}
+
+function movingDataEnvironment(configHome: string): Record<string, string> {
+  if (process.platform !== 'linux') {
+    throw new Error('Moving the data folder is only isolated on Linux.');
+  }
+  return {
+    ...(process.env as Record<string, string>),
+    XDG_CONFIG_HOME: configHome,
+    TRINITY_E2E_MOVE_DATA: '1',
+  };
+}
+
+const testSwitches = [
+  // Required when running as root / in a container (CI); harmless on a desktop.
+  // This is the Chromium zygote sandbox flag, NOT the app's webPreferences
+  // sandbox (which stays true) — it only affects the test launch.
+  '--no-sandbox',
+  // Electron E2E uses loopback servers as deterministic remote origins. Disable
+  // Chromium's separate local-network permission gate in this test process so
+  // those requests reach the app's production CORS interceptor under test.
+  '--disable-features=LocalNetworkAccessChecks',
+  // Local HTTPS fixtures use a committed test-only certificate. Ignoring its trust
+  // status does not disable webSecurity or the CORS checks under test.
+  '--ignore-certificate-errors',
+];
+
+async function launch(
+  profileSwitches: readonly string[],
+  env?: Record<string, string>,
+): Promise<ElectronApplication> {
   const app = await electron.launch({
-    args: [
-      // Required when running as root / in a container (CI); harmless on a desktop.
-      // This is the Chromium zygote sandbox flag, NOT the app's webPreferences
-      // sandbox (which stays true) — it only affects the test launch.
-      '--no-sandbox',
-      // Electron E2E uses loopback servers as deterministic remote origins. Disable
-      // Chromium's separate local-network permission gate in this test process so
-      // those requests reach the app's production CORS interceptor under test.
-      '--disable-features=LocalNetworkAccessChecks',
-      // Local HTTPS fixtures use a committed test-only certificate. Ignoring its trust
-      // status does not disable webSecurity or the CORS checks under test.
-      '--ignore-certificate-errors',
-      `--user-data-dir=${userDataDir}`,
-      mainEntry,
-    ],
+    args: [...testSwitches, ...profileSwitches, mainEntry],
     executablePath: electronExecutable(),
+    env,
   });
   liveApps.add(app);
   app.on('close', () => liveApps.delete(app));

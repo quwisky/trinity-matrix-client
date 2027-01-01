@@ -7,9 +7,6 @@ const electronApp = vi.hoisted(() => ({
   getLocale: () => 'en-US',
   getVersion: vi.fn(() => '0.5.0'),
   setName: vi.fn(),
-  getPath: vi.fn((name: string) => `/home/dev/.config/${name}`),
-  setPath: vi.fn(),
-  commandLine: { getSwitchValue: vi.fn((_name: string) => '') },
   exit: vi.fn(),
 }));
 const electronDialog = vi.hoisted(() => ({ showErrorBox: vi.fn() }));
@@ -28,10 +25,8 @@ async function load(version: string, isPackaged = true) {
 describe('app identity', () => {
   beforeEach(() => {
     electronApp.setName.mockClear();
-    electronApp.setPath.mockClear();
     electronApp.exit.mockClear();
     electronDialog.showErrorBox.mockClear();
-    electronApp.commandLine.getSwitchValue.mockReturnValue('');
   });
 
   it('runs a packaged X.Y.Z-next.N build as Trinity Next', async () => {
@@ -74,48 +69,11 @@ describe('app identity', () => {
     expect(identity.appChannel()).toBe(releaseChannel(manifest.version));
   });
 
-  it('gives an unpackaged run its channel name, so its data folder matches a packaged build', async () => {
+  it('gives an unpackaged run the internal name a packaged build of its channel has', async () => {
     const identity = await load('44.6.0', false);
     identity.alignDevelopmentName();
     expect(electronApp.setName).toHaveBeenCalledExactlyOnceWith(
-      identity.appIdentity().productName,
-    );
-  });
-
-  it("moves an unpackaged run's user data into its channel's folder, which setName alone does not", async () => {
-    // Electron fixes the user-data path from the name it read from package.json before
-    // main.js runs, so renaming the app leaves the data (and single-instance lock) behind.
-    const identity = await load('44.6.0', false);
-    identity.alignDevelopmentName();
-    expect(electronApp.setPath).toHaveBeenCalledExactlyOnceWith(
-      'userData',
-      join('/home/dev/.config/appData', identity.appIdentity().productName),
-    );
-  });
-
-  it('keeps the profile a --user-data-dir switch chose, as the E2E launcher passes', async () => {
-    electronApp.commandLine.getSwitchValue.mockImplementation((name) =>
-      name === 'user-data-dir' ? '/tmp/trinity-e2e-abc' : '',
-    );
-    const identity = await load('44.6.0', false);
-    identity.alignDevelopmentName();
-    expect(electronApp.setPath).not.toHaveBeenCalled();
-    expect(electronApp.setName).toHaveBeenCalledExactlyOnceWith(
-      identity.appIdentity().productName,
-    );
-  });
-
-  it('still moves the user data when --user-data-dir has no value, which Chromium ignores', async () => {
-    // `--user-data-dir /x` (space, not `=`) is a valueless switch plus a stray argument.
-    electronApp.commandLine.getSwitchValue.mockReturnValue('');
-    const identity = await load('44.6.0', false);
-    identity.alignDevelopmentName();
-    expect(electronApp.commandLine.getSwitchValue).toHaveBeenCalledWith(
-      'user-data-dir',
-    );
-    expect(electronApp.setPath).toHaveBeenCalledExactlyOnceWith(
-      'userData',
-      join('/home/dev/.config/appData', identity.appIdentity().productName),
+      identity.appIdentity().internalName,
     );
   });
 
@@ -123,7 +81,6 @@ describe('app identity', () => {
     const identity = await load('0.5.0-next.3');
     identity.alignDevelopmentName();
     expect(electronApp.setName).not.toHaveBeenCalled();
-    expect(electronApp.setPath).not.toHaveBeenCalled();
   });
 
   it('explains an unknown version in its own error box and exits, leaving no process behind', async () => {

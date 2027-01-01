@@ -1,4 +1,7 @@
 {
+  "menu.about": "About {app}",
+  "menu.hide": "Hide {app}",
+  "menu.quit": "Quit {app}",
   "menu.file": "File",
   "menu.lock": "Lock {app}",
   "menu.edit": "Edit",

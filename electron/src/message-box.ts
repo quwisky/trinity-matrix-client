@@ -1,5 +1,6 @@
 import { dialog } from 'electron';
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron';
+import { appIdentity } from './app-identity';
 import { getMainWindow, quitRequested } from './window';
 
 /**
@@ -15,8 +16,10 @@ export function showMessage(
       checkboxChecked: false,
     });
   }
+  // Without a title, Windows shows `app.name`, which is the internal name.
+  const box = { title: appIdentity().productName, ...options };
   const win = getMainWindow();
   return win?.isVisible()
-    ? dialog.showMessageBox(win, options)
-    : dialog.showMessageBox(options);
+    ? dialog.showMessageBox(win, box)
+    : dialog.showMessageBox(box);
 }

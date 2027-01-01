@@ -1,11 +1,14 @@
-/** Anchored so checksums, `.blockmap`, `latest*.yml` and `site-screenshots.zip` never match. */
+/**
+ * Match the Trinity Chat file names and those of older releases. Anchored so checksums,
+ * `.blockmap`, `latest*.yml` and `site-screenshots.zip` never match.
+ */
 const PATTERNS = {
   macDmg: /-arm64\.dmg$/,
   macZip: /-arm64-mac\.zip$/,
-  windows: /^Trinity\.Setup\..+\.exe$/,
+  windows: /\.exe$/,
   linuxAppImage: /\.AppImage$/,
   linuxDeb: /_amd64\.deb$/,
-  web: /^Trinity-Web-.+\.zip$/,
+  web: /^Trinity-(Chat-)?Web-.+\.zip$/,
 };
 
 /**

@@ -173,7 +173,7 @@ function windowTitle(app: ElectronApplication): Promise<string> {
   );
 }
 
-/** The app's display name: "Trinity", or "Trinity Next" for the prerelease and dev runs. */
+/** The app's display name: "Trinity Chat", or "Trinity Chat Next" for the prerelease and dev runs. */
 function appNameOf(page: Page): Promise<string> {
   return page.evaluate(
     () =>

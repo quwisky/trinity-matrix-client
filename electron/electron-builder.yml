@@ -5,8 +5,10 @@
 # Angular web build (www/). Run `pnpm run build` in this folder first (the root
 # `electron:package` script chains the web build + copy + compile for you).
 appId: dev.trinityproject.trinity
-productName: Trinity
-copyright: Copyright © 2026 Trinity
+# The name people see. package.json keeps the internal one; see internalName in
+# src/release-channel.ts.
+productName: Trinity Chat
+copyright: Copyright © 2026 Trinity Chat
 
 # Source files that go INTO the app bundle (relative to electron/). electron-builder adds
 # the production dependencies (electron-updater and what it needs) from node_modules.
@@ -81,13 +83,27 @@ linux:
     - AppImage
     - deb
   category: Network
-  synopsis: Trinity Matrix client
+  synopsis: Trinity Chat Matrix client
+  # Updates replace the program, its /usr/bin link and its menu entry under this name.
+  executableName: trinity-desktop
+  desktop:
+    entry:
+      # The class Electron gives the windows; see desktopEntryId in src/appimage-menu-entry.ts.
+      StartupWMClass: trinity
   maintainer: Trinity <quwisky@qwky.eu>
 
+# Release file names, for both channels: the version already says -next. No spaces, because
+# GitHub turns them into dots. No ${arch} for the AppImage and the Windows installer, because
+# CI packages those for x64 only. Before adding an arm64 Linux or Windows build, pin -${arch}
+# names or the two builds overwrite each other.
+#
 # electron-builder's default is --no-sandbox. The image's start script already adds that where
 # the sandbox cannot run.
 appImage:
   executableArgs: []
+  artifactName: Trinity-Chat-${version}.${ext}
+deb:
+  artifactName: trinity-chat_${version}_${arch}.${ext}
 
 # ---------------------------------------------------------------------------
 # macOS
@@ -101,8 +117,10 @@ mac:
     - zip
   category: public.app-category.social-networking
   extendInfo:
-    NSCameraUsageDescription: Trinity uses the camera for video calls and to scan QR codes for device verification and linking new devices.
-    NSMicrophoneUsageDescription: Trinity uses the microphone for calls and to record voice messages.
+    NSCameraUsageDescription: Trinity Chat uses the camera for video calls and to scan QR codes for device verification and linking new devices.
+    NSMicrophoneUsageDescription: Trinity Chat uses the microphone for calls and to record voice messages.
+  # The zip's name; the dmg has its own below.
+  artifactName: Trinity-Chat-${version}-${arch}-mac.${ext}
   hardenedRuntime: true
   gatekeeperAssess: false
   # Hardened-runtime entitlements (V8/WASM JIT + Matrix network.client). Applied only
@@ -123,6 +141,8 @@ mac:
   #   App Store Connect API key: APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER
   #   Apple ID:                  APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID
   # Notifications on macOS require a signed + notarized app, so ship via the signed path.
+dmg:
+  artifactName: Trinity-Chat-${version}-${arch}.${ext}
 
 # ---------------------------------------------------------------------------
 # Windows
@@ -144,6 +164,7 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  artifactName: Trinity-Chat-Setup-${version}.${ext}
 
 # ---------------------------------------------------------------------------
 # Auto-update

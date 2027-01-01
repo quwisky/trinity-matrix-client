@@ -21,10 +21,17 @@ export function runsFromAppImage(
 }
 
 /**
+ * The desktop entry name Electron derives from the app's name. It looks for that file in
+ * `app.setAsDefaultProtocolClient` and gives the windows the same class.
+ */
+export function desktopEntryId({ internalName }: ChannelIdentity): string {
+  return internalName.toLowerCase().replaceAll(' ', '-');
+}
+
+/**
  * Give an AppImage a desktop entry, so the system can hand it the sign-in callback. An
  * AppImage installs none, and on Linux a scheme's handler is always an installed entry.
- * Written at every start, because an update renames the image. The file name is the one
- * Electron derives from the app's name and looks for in `app.setAsDefaultProtocolClient`.
+ * Written at every start, because an update renames the image.
  */
 export function writeAppImageMenuEntry(
   identity: ChannelIdentity,
@@ -33,7 +40,8 @@ export function writeAppImageMenuEntry(
   const { env, execPath } = host;
   const image = env['APPIMAGE'] ?? '';
   if (!runsFromAppImage(env, execPath) || /[\n\r]/.test(image)) return;
-  const name = `${identity.productName.toLowerCase().replaceAll(' ', '-')}.desktop`;
+  const id = desktopEntryId(identity);
+  const name = `${id}.desktop`;
   const dataHome =
     env['XDG_DATA_HOME'] || path.join(env['HOME'] ?? '', '.local', 'share');
   // In the mounted image, so it lasts as long as the window that shows it.
@@ -67,7 +75,7 @@ export function writeAppImageMenuEntry(
         // An entry whose image was deleted is ignored.
         `TryExec=${escapeValue(image)}`,
         `Icon=${escapeValue(icon)}`,
-        `StartupWMClass=${identity.productName}`,
+        `StartupWMClass=${id}`,
         'NoDisplay=true',
         `MimeType=x-scheme-handler/${identity.deepLinkScheme};`,
         OWN_ENTRY,
