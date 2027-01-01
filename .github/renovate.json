@@ -69,8 +69,7 @@
       "matchPackageNames": [
         "@angular/**",
         "@schematics/angular",
-        "angular-eslint",
-        "ng-packagr"
+        "angular-eslint"
       ]
     },
     {
