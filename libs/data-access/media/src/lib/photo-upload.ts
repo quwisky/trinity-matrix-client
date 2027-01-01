@@ -2,10 +2,9 @@ import { KeyedError, mimeEssence } from '@trinity/util/matrix';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { Observable, defer, from, map, switchMap } from 'rxjs';
 import { heicToJpeg } from './heic-to-jpeg';
-import { strippableFormat } from './image-metadata/image-metadata';
 import { withoutImageMetadata } from './image-metadata/strip-file-metadata';
-import { SVG_SNIFF_BYTES } from './image-metadata/svg-metadata';
 import { decodeImage, encodeBitmap, fitWithin } from './media-processing';
+import { formatOf, isSvgFile } from './picture-format';
 
 /**
  * The types homeservers make thumbnails of. Everyone sees such a photo as a thumbnail only, so
@@ -61,12 +60,7 @@ export function uploadPhoto(
 
 /** `picked` in a format homeservers scale: itself when it is in one, else converted. */
 async function scalablePhoto(picked: File): Promise<File> {
-  if (
-    mimeEssence(picked.type) === 'image/svg+xml' ||
-    (await formatOf(picked)) === 'svg'
-  ) {
-    throw new UnsupportedPhotoError();
-  }
+  if (await isSvgFile(picked)) throw new UnsupportedPhotoError();
   const file = await heicToJpeg(picked, undefined, CONVERTED_EDGE_PX);
   if (typeof createImageBitmap !== 'function') {
     if (PHOTO_EXTENSIONS.has(mimeEssence(file.type))) return file;
@@ -87,10 +81,4 @@ async function scalablePhoto(picked: File): Promise<File> {
   } finally {
     bitmap.close();
   }
-}
-
-/** The format the content is in, whatever the file's name and type say. */
-async function formatOf(file: File): Promise<string | null> {
-  const head = await file.slice(0, SVG_SNIFF_BYTES).arrayBuffer();
-  return strippableFormat(new Uint8Array(head));
 }

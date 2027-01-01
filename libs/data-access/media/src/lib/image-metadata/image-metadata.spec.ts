@@ -59,6 +59,7 @@ import {
   webpFile,
 } from './image-metadata.fixture';
 import { joinParts, stripImageMetadata } from './image-metadata';
+import { isAnimatedWebp } from './webp-metadata';
 
 /** Exif TIFF blocks a decoder cannot read, inside otherwise well-formed containers. */
 const UNREADABLE_TIFFS: readonly [string, Uint8Array<ArrayBuffer>][] = [
@@ -618,6 +619,23 @@ describe('stripImageMetadata', () => {
         reason: 'unsupported',
       });
     });
+  });
+});
+
+describe('isAnimatedWebp', () => {
+  const ANIMATION = 0x02;
+
+  it('reads the animation flag', () => {
+    expect(isAnimatedWebp(webpFile(vp8x(ANIMATION), WEBP_VP8L))).toBe(true);
+    expect(isAnimatedWebp(webpFile(vp8x(VP8X_ALPHA), WEBP_VP8L))).toBe(false);
+  });
+
+  it('is false without a whole VP8X header, or for another format', () => {
+    const animated = webpFile(vp8x(ANIMATION), WEBP_VP8L);
+
+    expect(isAnimatedWebp(webpFile(WEBP_VP8L))).toBe(false);
+    expect(isAnimatedWebp(animated.subarray(0, 20))).toBe(false);
+    expect(isAnimatedWebp(animated.subarray(4))).toBe(false);
   });
 });
 

@@ -18,6 +18,8 @@ const THUMBNAIL_MIME = 'image/jpeg';
 const THUMBNAIL_QUALITY = 0.8;
 /** Pictures with transparency encode as WebP instead: a JPEG shows it as black. */
 const THUMBNAIL_ALPHA_MIME = 'image/webp';
+/** Not 255: WebKit's high-quality smoothing rounds the alpha of an opaque picture to 254. */
+const OPAQUE_ALPHA = 254;
 
 /**
  * The only types a thumbnail is rendered from. Anything else (GIF, WebP, AVIF, HEIF,
@@ -198,14 +200,14 @@ async function renderThumbnail(
   return blob ? { blob, w, h } : null;
 }
 
-function hasTransparency(
+export function hasTransparency(
   context: CanvasRenderingContext2D,
   w: number,
   h: number,
 ): boolean {
   const { data } = context.getImageData(0, 0, w, h);
   for (let alpha = 3; alpha < data.length; alpha += 4) {
-    if (data[alpha] < 255) return true;
+    if (data[alpha] < OPAQUE_ALPHA) return true;
   }
   return false;
 }
@@ -333,7 +335,7 @@ export function fitWithin(
   };
 }
 
-function canvasToBlob(
+export function canvasToBlob(
   canvas: HTMLCanvasElement,
   type: string,
   quality: number,
