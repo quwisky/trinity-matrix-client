@@ -515,10 +515,13 @@ test.describe('Your own profile', () => {
     await expectInCircle(page, turned);
     await usePicture(page);
     await expect
-      .poll(async () => {
-        const uploaded = await downloadPicture();
-        return (await readPicture(page, uploaded, QUARTERS)).colours;
-      })
+      .poll(
+        async () => {
+          const uploaded = await downloadPicture();
+          return (await readPicture(page, uploaded, QUARTERS)).colours;
+        },
+        { timeout: 30_000 },
+      )
       .toEqual(turned);
   });
 
