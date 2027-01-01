@@ -134,11 +134,6 @@
       "matchPackageNames": ["@ng-icons/**"]
     },
     {
-      "description": "The Playwright runner and its browser package must match, or the browsers are re-downloaded and the versions disagree.",
-      "groupName": "playwright",
-      "matchPackageNames": ["playwright", "@playwright/test"]
-    },
-    {
       "description": "Vitest core and its coverage provider.",
       "groupName": "vitest",
       "matchPackageNames": ["vitest", "@vitest/**"]

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
-import { type ElectronApplication } from 'playwright';
+import { type ElectronApplication } from '@playwright/test';
 import { fillLabeledInput } from '../support/app.mts';
 import { expect, test, type Page } from './fixtures.mts';
 import { launchApp } from './support/launch.mts';

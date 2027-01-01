@@ -538,9 +538,6 @@ importers:
       '@wdio/spec-reporter':
         specifier: 10.2.0
         version: 10.2.0
-      '@wdio/types':
-        specifier: 10.2.0
-        version: 10.2.0
       angular-eslint:
         specifier: 22.9.0
         version: 22.9.0(chokidar@6.0.0)(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript-eslint@8.77.0(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3))(typescript@6.0.3)
@@ -577,9 +574,6 @@ importers:
       omggif:
         specifier: 1.0.10
         version: 1.0.10
-      playwright:
-        specifier: ^1.62.1
-        version: 1.66.1
       postcss:
         specifier: ^8.5.25
         version: 8.5.35

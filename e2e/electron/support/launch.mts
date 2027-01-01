@@ -8,7 +8,7 @@ import {
   _electron as electron,
   type ElectronApplication,
   type Page,
-} from 'playwright';
+} from '@playwright/test';
 
 // e2e/electron/support → repo root.
 const here = path.dirname(fileURLToPath(import.meta.url));
