@@ -155,8 +155,8 @@ const placeOf = (cell: HTMLElement) =>
 const gifButton = (id: string) =>
   within(grid()).getByRole('button', { name: `GIF ${id}` });
 const shownGifs = () =>
-  [...grid().querySelectorAll('.picker-grid__button')].map(
-    (button) => button.ariaLabel,
+  [...grid().querySelectorAll('.picker-grid__picture')].map(
+    (picture) => picture.ariaLabel,
   );
 const starOf = (id: string) =>
   within(gifButton(id).closest<HTMLElement>('.picker-grid__cell')!).getByRole(
@@ -395,9 +395,9 @@ describe('TrnPickerComponent with GIFs', () => {
       const { last, click } = await renderPicker({ categories });
       await last().answer(gifs('a'));
 
-      expect(
-        screen.getByRole('heading', { name: 'Trending' }),
-      ).toBeInTheDocument();
+      expect(within(grid()).getByText('Trending')).toBeInTheDocument();
+      // The page around the picker decides which heading levels there are.
+      expect(screen.queryByRole('heading')).toBeNull();
       // One row of 58 with its gap, then the heading of 32.
       expect(placeOf(cells()[0])).toEqual([0, 96]);
 
@@ -502,6 +502,20 @@ describe('TrnPickerComponent with GIFs', () => {
         expect(placeOf(cells()[0])).toEqual([0, 0]);
       });
 
+      it('are left out once the GIFs failed, so that Try again stays in place', async () => {
+        const late = answers();
+        const { last, settle } = await renderPicker({ categories: late });
+        await last().fail();
+
+        late.next(categories);
+        await settle();
+
+        expect(screen.queryByRole('button', { name: 'happy' })).toBeNull();
+        expect(
+          screen.getByRole('button', { name: 'Try again' }),
+        ).toBeInTheDocument();
+      });
+
       it('hold no other list', async () => {
         const { last, click } = await renderPicker({ categories: answers() });
         await click(chip('Favourites'));
@@ -516,7 +530,7 @@ describe('TrnPickerComponent with GIFs', () => {
       const { last } = await renderPicker({ categories: [] });
       await last().answer(gifs('a'));
 
-      expect(screen.queryByRole('heading', { name: 'Trending' })).toBeNull();
+      expect(within(grid()).queryByText('Trending')).toBeNull();
       expect(placeOf(cells()[0])).toEqual([0, 0]);
     });
 

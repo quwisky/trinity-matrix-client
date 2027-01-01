@@ -71,7 +71,8 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
   private readonly categories = signal<readonly TrnGifCategory[]>([]);
   /** Emits once the trending GIFs need not wait for the categories any more. */
   private trendingMayShow = new ReplaySubject<unknown>(1);
-  private readonly trendingShown = new Subject<void>();
+  /** The GIFs or the message that they failed are about to show. */
+  private readonly trendingAnswered = new Subject<void>();
   /** Not for a text that was there when the tab opened, nor for a chosen category. */
   private isNextSearchTyped = false;
 
@@ -237,7 +238,10 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
         return list.kind === 'trending'
           ? page.pipe(
               delayWhen(() => this.trendingMayShow),
-              tap(() => this.trendingShown.next()),
+              tap({
+                next: () => this.trendingAnswered.next(),
+                error: () => this.trendingAnswered.next(),
+              }),
             )
           : page;
       },
@@ -245,7 +249,7 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
     );
   }
 
-  /** The tab works without them, and takes none that would move GIFs already shown. */
+  /** The tab works without them, and takes none that would move what is already shown. */
   private loadCategories(source: TrnGifSource<G>): Subscription {
     this.categories.set([]);
     const mayShow = new ReplaySubject<unknown>(1);
@@ -258,7 +262,7 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
         .pipe(
           take(1),
           catchError(() => of([])),
-          takeUntil(this.trendingShown),
+          takeUntil(this.trendingAnswered),
         )
         .subscribe({
           next: (categories) => this.categories.set(categories),

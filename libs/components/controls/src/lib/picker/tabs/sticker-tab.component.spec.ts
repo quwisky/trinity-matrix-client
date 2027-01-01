@@ -122,8 +122,10 @@ const grid = () => screen.getByTestId('picker-grid');
 const groups = () => within(grid()).queryAllByRole('group');
 const group = (name: string) => within(grid()).getByRole('group', { name });
 const buttonsIn = (name: string) => within(group(name)).getAllByRole('button');
-const namesIn = (name: string) =>
-  buttonsIn(name).map((button) => button.ariaLabel ?? button.textContent);
+/** A sticker's name is on its picture. */
+const nameOf = (button: Element) =>
+  button.querySelector('[role="img"]')?.ariaLabel ?? button.textContent;
+const namesIn = (name: string) => buttonsIn(name).map(nameOf);
 
 describe('TrnPickerComponent with stickers', () => {
   const realMatchMedia = globalThis.matchMedia;
@@ -443,7 +445,7 @@ describe('TrnPickerComponent with stickers', () => {
       fireEvent.keyDown(field(), { key: 'ArrowDown' });
 
       await expect
-        .poll(() => document.activeElement?.ariaLabel)
+        .poll(() => nameOf(document.activeElement!))
         .toBe('Party time');
     });
 
