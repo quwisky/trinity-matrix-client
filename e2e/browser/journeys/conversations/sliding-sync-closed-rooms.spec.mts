@@ -147,13 +147,12 @@ test.describe('Sliding sync, rooms that are not open', () => {
     const stickers = page.getByTestId('expression-tab-sticker');
     await expect(stickers).toBeVisible({ timeout: 30_000 });
     await stickers.click();
-    await expect(
-      page.getByTestId('sticker-pack').filter({ hasText: 'Fun pack' }),
-    ).toBeVisible();
+    const funPack = page.getByRole('group', { name: 'Fun pack' });
+    await expect(funPack.getByRole('button', { name: 'party' })).toBeVisible();
 
     // Another device removes the pack while this one runs.
     await setAddedPacks({});
-    await expect(page.getByTestId('sticker-pack')).toHaveCount(0, {
+    await expect(funPack).toHaveCount(0, {
       timeout: 30_000,
     });
   });

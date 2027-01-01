@@ -3,6 +3,7 @@ import {
   test,
   expect,
   type APIRequestContext,
+  type Locator,
   type Page,
 } from '../../../fixtures.mts';
 import {
@@ -112,32 +113,88 @@ async function latestImageSender(
   return image?.sender ?? null;
 }
 
-/** Stub the KLIPY search API + its CDN so the picker is hermetic of any provider. */
-async function stubKlipy(page: Page): Promise<void> {
-  // Both /featured (trending) and /search return the same single result.
-  await page.route('https://api.klipy.com/**', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        results: [
-          {
-            id: 'e2e-1',
-            content_description: 'e2e gif',
-            media_formats: {
-              gif: { url: FULL_URL, dims: [1, 1] },
-              tinygif: { url: PREVIEW_URL, dims: [1, 1] },
-            },
-          },
-        ],
-      }),
-    }),
-  );
-  // Preview + full-download hits both resolve to real GIF bytes.
-  await page.route('https://media.klipy.com/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'image/gif', body: GIF_1x1 }),
-  );
+const gifNamed = (id: number, description: string) => ({
+  id: `${id}`,
+  content_description: description,
+  media_formats: {
+    gif: { url: FULL_URL, dims: [220, 160] },
+    tinygif: { url: PREVIEW_URL, dims: [220, 160] },
+  },
+});
+
+const TRENDING = Array.from({ length: 24 }, (_, index) =>
+  gifNamed(101 + index, `trending ${index + 1}`),
+);
+const TRENDING_PAGE_2 = [gifNamed(201, 'second page')];
+const FOUND = [gifNamed(301, 'found gif')];
+const PAGE_2 = 'page-2';
+
+function klipyAnswer({ pathname, searchParams }: URL): object {
+  switch (pathname) {
+    case '/v2/categories':
+      return { tags: [{ searchterm: 'dance', image: PREVIEW_URL }] };
+    case '/v2/featured':
+      return searchParams.get('pos') === PAGE_2
+        ? { results: TRENDING_PAGE_2, next: '' }
+        : { results: TRENDING, next: PAGE_2 };
+    case '/v2/search':
+      return { results: FOUND, next: '' };
+    case '/v2/posts': {
+      const ids = searchParams.get('ids')?.split(',');
+      return {
+        results: [...TRENDING, ...TRENDING_PAGE_2, ...FOUND].filter(({ id }) =>
+          ids?.includes(id),
+        ),
+      };
+    }
+    default:
+      throw new Error(`No KLIPY answer for ${pathname}`);
+  }
 }
+
+/**
+ * Stub the KLIPY API + its CDN so the picker is hermetic of any provider. Returns the
+ * searches asked for, which grow as the picker asks.
+ */
+async function stubKlipy(page: Page): Promise<readonly string[]> {
+  const searches: string[] = [];
+  await page.route('https://*.klipy.com/**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname !== 'api.klipy.com') {
+      // Preview + full-download hits both resolve to real GIF bytes.
+      return route.fulfill({ contentType: 'image/gif', body: GIF_1x1 });
+    }
+    if (url.pathname === '/v2/search') {
+      searches.push(url.searchParams.get('q') ?? '');
+    }
+    return route.fulfill({ json: klipyAnswer(url) });
+  });
+  return searches;
+}
+
+/** Sign in with a configured GIF provider and open the GIF tab in a room of one's own. */
+async function openGifTab(
+  page: Page,
+  request: APIRequestContext,
+  runId: string,
+) {
+  const room = await seedRoom(request, session.hs as string, runId);
+  await seedPreference(
+    page,
+    GIF_CONFIG_KEY,
+    JSON.stringify({ provider: 'klipy', apiKey: 'e2e-key' }),
+  );
+  const searches = await stubKlipy(page);
+  await login(page, room.reader);
+  await openSeededRoom(page, room.roomName);
+  await page.getByTestId('composer-expressions').click();
+  await page.getByTestId('expression-tab-gif').click();
+  await expect(gifIn(page, 'trending 1')).toBeVisible({ timeout: 15_000 });
+  return { ...room, searches };
+}
+
+const gifIn = (scope: Page | Locator, name: string): Locator =>
+  scope.getByTestId('picker-grid').getByRole('button', { name, exact: true });
 
 /** Reveal the seeded (non-DM) room under the Rooms rail and open its timeline. */
 async function openSeededRoom(page: Page, roomName: string): Promise<void> {
@@ -239,15 +296,19 @@ test.describe('GIF picker', () => {
     await login(page, reader);
     await openSeededRoom(page, roomName);
 
-    // Open the GIFs tab of the expression panel → trending loads (stubbed) → a result
-    // renders.
+    // Open the GIFs tab of the expression panel → trending loads (stubbed) → a search
+    // replaces it with its results.
     await page.getByTestId('composer-expressions').click();
     await page.getByTestId('expression-tab-gif').click();
-    await expect(page.getByTestId('gif-search')).toBeFocused();
+    const search = page.getByRole('searchbox', { name: 'Search KLIPY' });
+    await expect(search).toBeFocused();
     // Shift+Tab from the search returns to the selected tab, the row's only tab stop.
     await page.keyboard.press('Shift+Tab');
     await expect(page.getByTestId('expression-tab-gif')).toBeFocused();
-    const firstResult = page.getByTestId('gif-result').first();
+    await expect(gifIn(page, 'trending 1')).toBeVisible({ timeout: 15_000 });
+
+    await search.fill('wave');
+    const firstResult = gifIn(page, 'found gif');
     await expect(firstResult).toBeVisible({ timeout: 15_000 });
 
     // Pick it → download (stubbed) → upload to the real HS → m.image echoes back
@@ -261,6 +322,98 @@ test.describe('GIF picker', () => {
       undefined,
       { timeout: 60_000, polling: 250 },
     );
+  });
+
+  test('browses the trending GIFs page by page and by category', async ({
+    page,
+    request,
+  }) => {
+    const { searches } = await openGifTab(
+      page,
+      request,
+      `${testResourceId('run')}b`,
+    );
+
+    await gifIn(page, 'trending 1').hover();
+    await page.mouse.wheel(0, 20_000);
+    await expect(gifIn(page, 'second page')).toBeVisible();
+
+    await page.mouse.wheel(0, -20_000);
+    await page
+      .getByTestId('picker-grid')
+      .getByRole('button', { name: 'dance', exact: true })
+      .click();
+    await expect(page.getByTestId('picker-search')).toHaveValue('dance');
+    await expect(gifIn(page, 'found gif')).toBeVisible();
+    expect(searches).toEqual(['dance']);
+  });
+
+  test('keeps a starred GIF under Favourites over a reload', async ({
+    page,
+    request,
+  }) => {
+    const { api, roomName } = await openGifTab(
+      page,
+      request,
+      `${testResourceId('run')}f`,
+    );
+
+    await gifIn(page, 'trending 2').hover();
+    await page.getByRole('button', { name: 'Save to favourites' }).click();
+    await expect(page.getByTestId('gif-announcement')).toHaveText(
+      'Saved to favourites',
+    );
+    await expect
+      .poll(
+        async () => {
+          const response = await request.get(
+            `${session.hs}/_matrix/client/v3/user/${encodeURIComponent(api.userId)}/account_data/dev.trinityproject.trinity.favourite_gifs`,
+            { headers: api.headers },
+          );
+          return response.ok() ? JSON.stringify(await response.json()) : '';
+        },
+        { timeout: 15_000 },
+      )
+      .toContain('klipy:102');
+
+    await page.reload();
+    await openSeededRoom(page, roomName);
+    // It opens on the tab used last.
+    await page.getByTestId('composer-expressions').click();
+    await page.getByTestId('gif-list-favourites').click();
+    await expect(
+      page.getByRole('button', { name: 'Remove from favourites' }),
+    ).toHaveCount(1);
+    await expect(gifIn(page, 'trending 2')).toBeVisible();
+    await expect(gifIn(page, 'trending 1')).toHaveCount(0);
+  });
+
+  test('asks for no GIFs once the picker is closed during the typing', async ({
+    page,
+    request,
+  }) => {
+    const { searches } = await openGifTab(
+      page,
+      request,
+      `${testResourceId('run')}c`,
+    );
+    const search = page.getByTestId('picker-search');
+
+    // The search waits for the typing to rest, so the test decides how much time passes.
+    await page.clock.install();
+    await search.pressSequentially('wave');
+    await page.clock.runFor(100);
+    await page.keyboard.press('Escape');
+    await page.clock.runFor(2_000);
+    await expect(page.getByTestId('emoji-picker')).toBeHidden();
+    expect(searches).toEqual([]);
+
+    // Left open, the same typing asks.
+    await page.getByTestId('composer-expressions').click();
+    await page.clock.runFor(1_000);
+    await search.fill('wave');
+    await page.clock.runFor(1_000);
+    await expect.poll(() => searches).toEqual(['wave']);
   });
 
   test.describe('on a 390×844 phone', () => {
@@ -334,11 +487,11 @@ test.describe('GIF picker', () => {
       await expect(sheet).toBeVisible();
       await expect(sheet.getByTestId('sheet-handle')).toBeVisible();
       // It opens on Emoji without focusing the search, so the keyboard stays down until a tap.
-      const emojiSearch = sheet.getByTestId('picker-search');
-      await expect(emojiSearch).toBeVisible({ timeout: 20_000 });
-      await expect(emojiSearch).not.toBeFocused();
-      await emojiSearch.click();
-      await expect(emojiSearch).toBeFocused();
+      const searchField = sheet.getByTestId('picker-search');
+      await expect(searchField).toBeVisible({ timeout: 20_000 });
+      await expect(searchField).not.toBeFocused();
+      await searchField.click();
+      await expect(searchField).toBeFocused();
 
       // A 334px keyboard: the sheet lifts above it and the search stays visible.
       await keyboard(334);
@@ -348,7 +501,7 @@ test.describe('GIF picker', () => {
         844 - 334 + 1,
       );
       expect(lifted?.y).toBeGreaterThanOrEqual(0);
-      const search = await emojiSearch.boundingBox();
+      const search = await searchField.boundingBox();
       expect(search?.y).toBeGreaterThanOrEqual(lifted?.y ?? 0);
       expect((search?.y ?? 0) + (search?.height ?? 0)).toBeLessThanOrEqual(
         844 - 334,
@@ -366,10 +519,11 @@ test.describe('GIF picker', () => {
       expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(844 - 2);
       expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
 
-      // The same tabs; the GIF tab moves focus into its search.
+      // The same tabs, and a new one leaves the keyboard down too.
       await sheet.getByTestId('expression-tab-gif').click();
-      await expect(sheet.getByTestId('gif-search')).toBeFocused();
-      const firstResult = sheet.getByTestId('gif-result').first();
+      await expect(searchField).toHaveAccessibleName('Search KLIPY');
+      await expect(searchField).not.toBeFocused();
+      const firstResult = gifIn(sheet, 'trending 1');
       await expect(firstResult).toBeVisible({ timeout: 15_000 });
       await firstResult.click();
       await expect(sheet).toBeHidden({ timeout: 15_000 });
@@ -433,7 +587,7 @@ test.describe('GIF picker', () => {
     await page.getByTestId('composer-expressions').click();
     await expect(page.getByTestId('expression-tab-gif')).toBeVisible();
     await page.getByTestId('expression-tab-gif').click();
-    const firstResult = page.getByTestId('gif-result').first();
+    const firstResult = gifIn(page, 'trending 1');
     await expect(firstResult).toBeVisible({ timeout: 15_000 });
     await firstResult.click();
 
