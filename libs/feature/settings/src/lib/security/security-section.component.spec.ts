@@ -552,12 +552,16 @@ describe('SecuritySectionComponent', () => {
   });
 
   it('hands a picked file over to be loaded and empties the input', async () => {
-    const { fixture, cmp } = await build();
+    const { fixture, container, cmp } = await build();
     const keys = fixture.debugElement.injector.get(MessageKeys);
     const load = vi.spyOn(keys, 'load').mockImplementation(() => undefined);
     const file = new File(['ARMORED'], 'keys.txt');
     const input = { files: [file], value: 'C:\\keys.txt' };
+    const choosingFile = vi.spyOn(keys, 'choosingFile');
 
+    // The account is remembered when the chooser opens, not when the file arrives.
+    click(container, 'security-import-keys');
+    expect(choosingFile).toHaveBeenCalledOnce();
     cmp.onKeyFile({ target: { files: [], value: '' } } as unknown as Event);
     cmp.onKeyFile({ target: input } as unknown as Event);
 
