@@ -11,6 +11,7 @@ import { LocaleService } from '@trinity/runtime/i18n';
 import type { TrnEmojiSuggestion } from '../../emoji-picker/trn-emoji.model';
 import type { TrnEmojiEntry } from '../trn-picker.model';
 import { loadEmojiEntries } from './emoji-data';
+import { wordsOf } from './emoji-words';
 
 /** How many completions a `:shortcode` query returns. */
 const SUGGESTION_LIMIT = 8;
@@ -72,8 +73,9 @@ export class TrnEmojiIndex {
         return undefined;
       },
       (error: unknown) => {
-        // The next lookup tries again.
-        if (language === this.language) this.loading = null;
+        if (language !== this.language) return this.loading!;
+        // With no load kept, the next lookup tries again.
+        this.loading = null;
         throw error;
       },
     ));
@@ -88,10 +90,7 @@ export class TrnEmojiIndex {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (!terms.length) return [];
     return this.entries()
-      .map((entry) => ({
-        entry,
-        rank: Math.max(...terms.map((term) => rankOf(entry, term))),
-      }))
+      .map((entry) => ({ entry, rank: rankOfAll(entry, terms) }))
       .filter(({ rank }) => rank < Infinity)
       .sort((a, b) => a.rank - b.rank)
       .slice(0, limit)
@@ -123,8 +122,19 @@ export class TrnEmojiIndex {
   }
 
   private ensureLoaded(): void {
-    if (!this.loaded()) void this.load();
+    if (!this.loading) void this.load();
   }
+}
+
+/** The worst rank among the terms; Infinity when one is nowhere, or none holds anything to find. */
+function rankOfAll(entry: TrnEmojiEntry, terms: readonly string[]): number {
+  const ranks = terms.flatMap((term) => {
+    const whole = rankOf(entry, term);
+    if (whole < Infinity) return [whole];
+    // "man:" or "see-no-evil" as typed from a name: look for the words inside it.
+    return wordsOf(term).map((part) => rankOf(entry, part));
+  });
+  return ranks.length ? Math.max(...ranks) : Infinity;
 }
 
 /** Lower is better; Infinity when the term is nowhere. */

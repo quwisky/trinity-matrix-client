@@ -1,5 +1,6 @@
 import type { TrnEmojiEntry, TrnEmojiGroup } from '../trn-picker.model';
-import { drawsInColour, unsupportedFrom } from './emoji-support';
+import { drawsEmoji, unsupportedVersions } from './emoji-support';
+import { wordsOf } from './emoji-words';
 
 /** emojibase group numbers; 2 holds the skin tone and hair parts, which are not emoji to pick. */
 const GROUPS: Readonly<Record<number, TrnEmojiGroup>> = {
@@ -43,15 +44,21 @@ export async function loadEmojiEntries(
     const version = Number(key);
     for (const hexcode of hexcodes) {
       versionOf.set(hexcode, version);
-      if (version >= FIRST_PROBED_VERSION && !hexcode.includes('-')) {
-        samples.set(version, String.fromCodePoint(parseInt(hexcode, 16)));
+      // A single character where the version has one; 15.1 only has joined sequences.
+      const joined = hexcode.includes('-');
+      if (
+        version >= FIRST_PROBED_VERSION &&
+        !(joined && samples.has(version))
+      ) {
+        const codes = hexcode.split('-').map((code) => parseInt(code, 16));
+        samples.set(version, String.fromCodePoint(...codes));
       }
     }
   }
-  const cutoff = unsupportedFrom(samples, drawsInColour);
+  const unsupported = unsupportedVersions(samples, drawsEmoji);
 
   return english.default
-    .filter((emoji) => (versionOf.get(emoji.hexcode) ?? 0) < cutoff)
+    .filter((emoji) => !unsupported.has(versionOf.get(emoji.hexcode) ?? 0))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .flatMap((emoji) => {
       const group = GROUPS[emoji.group ?? -1];
@@ -73,7 +80,7 @@ export async function loadEmojiEntries(
         id: shortcodes[0],
         shortcodes,
         name: local?.label ?? emoji.label,
-        words: [...new Set(text.split(/[^\p{L}\p{N}]+/u).filter(Boolean))],
+        words: [...new Set(wordsOf(text))],
         group,
         // A two-person emoji also lists mixed pairs; these colour everyone alike, light to dark.
         tones: (emoji.skins ?? [])

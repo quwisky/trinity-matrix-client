@@ -1,15 +1,19 @@
-/** The first version this system cannot draw; Infinity when it draws all, or when drawing cannot be tested. */
-export function unsupportedFrom(
+/** The versions this system cannot draw; none when drawing cannot be tested. */
+export function unsupportedVersions(
   samples: ReadonlyMap<number, string>,
   drawn: (char: string) => boolean,
-): number {
-  if (!drawn('😀')) return Infinity;
-  const versions = [...samples.keys()].sort((a, b) => a - b);
-  return versions.find((v) => !drawn(samples.get(v)!)) ?? Infinity;
+): ReadonlySet<number> {
+  if (!drawn('😀')) return new Set();
+  return new Set(
+    [...samples].filter(([, char]) => !drawn(char)).map(([version]) => version),
+  );
 }
 
-/** Whether the system draws `char` with an emoji font: a missing glyph comes out in the black ink. */
-export function drawsInColour(char: string): boolean {
+/**
+ * Whether the system draws `char` as one emoji. A missing glyph comes out in the black ink; a
+ * joined sequence it does not know comes out as its coloured pieces, side by side.
+ */
+export function drawsEmoji(char: string): boolean {
   // jsdom has no canvas, and asking it for a context logs an error.
   if (typeof CanvasRenderingContext2D === 'undefined') return false;
   const context = document
@@ -21,6 +25,8 @@ export function drawsInColour(char: string): boolean {
   context.font = '16px sans-serif';
   context.textBaseline = 'top';
   context.fillStyle = '#000';
+  const oneEmoji = context.measureText('😀').width;
+  if (context.measureText(char).width >= oneEmoji * 1.5) return false;
   context.fillText(char, 0, 0);
   const { data } = context.getImageData(0, 0, size, size);
   for (let i = 0; i < data.length; i += 4) {

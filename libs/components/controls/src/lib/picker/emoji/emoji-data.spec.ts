@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadEmojiEntries } from './emoji-data';
 
 describe('loadEmojiEntries', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   const find = async (language: string, native: string) =>
     (await loadEmojiEntries(language)).find((e) => e.native === native);
@@ -70,30 +73,71 @@ describe('loadEmojiEntries', () => {
     expect(entries.map((e) => e.native)).not.toContain('🏽');
   });
 
-  it('leaves out the versions this system draws without colour', async () => {
-    let char = '';
+  /** A system that draws as told: black ink for a missing glyph, a wide sample for loose pieces. */
+  const stubCanvas = (
+    coloured: (text: string) => boolean,
+    width: (text: string) => number,
+  ) => {
+    let drawn = '';
     const context = {
       clearRect: () => undefined,
-      fillText: (text: string) => (char = text),
-      // Draws 😀 and Unicode 14 in colour, and everything else as tofu.
+      fillText: (text: string) => (drawn = text),
+      measureText: (text: string) => ({ width: width(text) }),
       getImageData: () => ({
-        data:
-          char === '😀' ||
-          versions['14'].includes(
-            char.codePointAt(0)?.toString(16).toUpperCase() ?? '',
-          )
-            ? [255, 200, 0, 255]
-            : [0, 0, 0, 255],
+        data: coloured(drawn) ? [255, 200, 0, 255] : [0, 0, 0, 255],
       }),
     };
     vi.stubGlobal('CanvasRenderingContext2D', class {});
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       context as unknown as CanvasRenderingContext2D,
     );
+  };
 
-    const natives = (await loadEmojiEntries('en')).map((e) => e.native);
+  const natives = async () =>
+    (await loadEmojiEntries('en')).map((e) => e.native);
 
-    expect(natives).toContain('🫠'); // 14.0
-    expect(natives).not.toContain('🩷'); // 15.0
+  it('leaves out the versions this system draws without colour', async () => {
+    stubCanvas(
+      (text) =>
+        text === '😀' ||
+        versions['14'].includes(
+          text.codePointAt(0)?.toString(16).toUpperCase() ?? '',
+        ),
+      () => 16,
+    );
+
+    const found = await natives();
+
+    expect(found).toContain('🫠'); // 14.0
+    expect(found).not.toContain('🩷'); // 15.0
+  });
+
+  it('leaves out 15.1 alone when its joined emoji fall apart', async () => {
+    const joined = versions['15.1']
+      .filter((hexcode) => hexcode.includes('-'))
+      .map((hexcode) =>
+        String.fromCodePoint(
+          ...hexcode.split('-').map((part) => parseInt(part, 16)),
+        ),
+      );
+    stubCanvas(
+      () => true,
+      (text) => (joined.includes(text) ? 48 : 16),
+    );
+
+    const found = await natives();
+
+    expect(found).not.toContain('🙂‍↔️'); // 15.1
+    expect(found).toContain('🩷'); // 15.0
+    expect(found).toContain('🫩'); // 16.0
+  });
+
+  it('hides nothing when drawing cannot be tested', async () => {
+    stubCanvas(
+      () => false,
+      () => 16,
+    );
+
+    expect(await natives()).toContain('🙂‍↔️');
   });
 });

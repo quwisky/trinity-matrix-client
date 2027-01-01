@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { drawsInColour, unsupportedFrom } from './emoji-support';
+import { drawsEmoji, unsupportedVersions } from './emoji-support';
 
-describe('unsupportedFrom', () => {
+describe('unsupportedVersions', () => {
   it('leaves out versions this system cannot draw', () => {
     const samples = new Map([
       [17, 'b'],
@@ -9,16 +9,20 @@ describe('unsupportedFrom', () => {
       [18, 'c'],
     ]);
 
-    expect(unsupportedFrom(samples, (c) => c !== 'c')).toBe(18);
-    expect(unsupportedFrom(samples, (c) => c === '😀')).toBe(16);
-    expect(unsupportedFrom(samples, () => true)).toBe(Infinity);
+    const unsupported = (drawn: (char: string) => boolean) =>
+      [...unsupportedVersions(samples, drawn)].sort();
+
+    expect(unsupported((c) => c !== 'c')).toEqual([18]);
+    expect(unsupported((c) => c !== 'a')).toEqual([16]);
+    expect(unsupported((c) => c === '😀')).toEqual([16, 17, 18]);
+    expect(unsupported(() => true)).toEqual([]);
     // Canvas blocked: hide nothing.
-    expect(unsupportedFrom(samples, () => false)).toBe(Infinity);
+    expect(unsupported(() => false)).toEqual([]);
   });
 });
 
-describe('drawsInColour', () => {
+describe('drawsEmoji', () => {
   it('cannot tell without a canvas', () => {
-    expect(drawsInColour('😀')).toBe(false);
+    expect(drawsEmoji('😀')).toBe(false);
   });
 });

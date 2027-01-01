@@ -1,11 +1,20 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { LocaleService } from '@trinity/runtime/i18n';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withSkinTone } from '../trn-picker.model';
+import * as data from './emoji-data';
 import { TrnEmojiIndex } from './trn-emoji-index.service';
 
+vi.mock('./emoji-data', async (importOriginal) => {
+  const actual = await importOriginal<typeof data>();
+  return { loadEmojiEntries: vi.fn(actual.loadEmojiEntries) };
+});
+
 describe('TrnEmojiIndex', () => {
+  const load = vi.mocked(data.loadEmojiEntries);
+  afterEach(() => vi.restoreAllMocks());
+
   const create = (language = 'en') => {
     const current = signal(language);
     TestBed.configureTestingModule({
@@ -101,6 +110,35 @@ describe('TrnEmojiIndex', () => {
     expect(names).not.toContain('🚗');
   });
 
+  it.each([
+    ['en', 'upside-down face', '🙃'],
+    ['en', 'man: beard', '🧔‍♂️'],
+    ['hu', 'férfi: szakáll', '🧔‍♂️'],
+  ])('finds a punctuated %s name: %s', async (language, name, native) => {
+    const found = (await index(language)).search(name);
+
+    expect(found.map((e) => e.native)).toContain(native);
+  });
+
+  it('finds nothing for punctuation alone', async () => {
+    expect((await index()).search('?!')).toEqual([]);
+  });
+
+  it.each(['en', 'hu'])(
+    'finds every emoji by its full %s name',
+    async (language) => {
+      const loaded = await index(language);
+
+      const missed = loaded
+        .entries()
+        .filter((e) => !loaded.search(e.name.toLowerCase()).includes(e))
+        .map((e) => e.name);
+
+      expect(missed).toEqual([]);
+    },
+    60_000,
+  );
+
   it('finds Hungarian and English words in Hungarian', async () => {
     const hu = await index('hu');
 
@@ -119,6 +157,55 @@ describe('TrnEmojiIndex', () => {
     expect(loaded.find('🎉')?.name).toBe(english);
     await expect.poll(() => loaded.find('🎉')?.name).not.toBe(english);
   });
+
+  it('tries again on the next lookup after a failed load', async () => {
+    const { index: lazy } = create();
+    load.mockRejectedValueOnce(new Error('offline'));
+
+    await expect(lazy.load()).rejects.toThrow('offline');
+    expect(lazy.loaded()).toBe(false);
+    lazy.nativeFor('rocket');
+
+    await expect.poll(() => lazy.loaded()).toBe(true);
+  });
+
+  it('tries a failed language reload again on the next lookup', async () => {
+    const { index: loaded, language } = create();
+    await loaded.load();
+    const english = loaded.find('🎉')?.name;
+    load.mockRejectedValueOnce(new Error('offline'));
+
+    language.set('hu');
+    await expect(loaded.load()).rejects.toThrow('offline');
+
+    // This lookup still answers in English, and starts the retry.
+    expect(loaded.find('🎉')?.name).toBe(english);
+    await expect.poll(() => loaded.find('🎉')?.name).not.toBe(english);
+  });
+
+  it.each(['answers', 'fails'])(
+    'keeps the last language when an earlier load %s late',
+    async (outcome) => {
+      const { index: loaded, language } = create();
+      let settle = () => {};
+      load.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          settle = () =>
+            outcome === 'fails' ? reject(new Error('late')) : resolve([]);
+        }),
+      );
+      const first = loaded.load();
+
+      language.set('hu');
+      await loaded.load();
+      const hungarian = loaded.find('🎉')?.name;
+      settle();
+      await first;
+
+      expect(loaded.find('🎉')?.name).toBe(hungarian);
+      expect(hungarian).not.toBe('party popper');
+    },
+  );
 
   it('finds an emoji without its variation selector and with a tone', async () => {
     const loaded = await index();
