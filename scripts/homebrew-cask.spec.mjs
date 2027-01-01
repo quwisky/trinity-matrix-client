@@ -37,10 +37,10 @@ describe('Homebrew cask', () => {
   version "0.2.0"
   sha256 "${SHA}"
 
-  url "https://github.com/quwisky/trinity-matrix-client/releases/download/v#{version}/Trinity-Chat-#{version}-arm64-mac.zip"
+  url "https://github.com/quwisky/trinity-chat/releases/download/v#{version}/Trinity-Chat-#{version}-arm64-mac.zip"
   name "Trinity Chat"
   desc "End-to-end encrypted Matrix client"
-  homepage "https://github.com/quwisky/trinity-matrix-client"
+  homepage "https://github.com/quwisky/trinity-chat"
 
   livecheck do
     url :url
@@ -74,7 +74,7 @@ end
     expect(cask).toMatch(/^cask "trinity-chat@next" do\n/);
     expect(cask).toContain('  version "0.2.0-next.3"\n');
     expect(cask).toContain(
-      '  url "https://github.com/quwisky/trinity-matrix-client/releases/download/v#{version}/Trinity-Chat-#{version}-arm64-mac.zip"\n',
+      '  url "https://github.com/quwisky/trinity-chat/releases/download/v#{version}/Trinity-Chat-#{version}-arm64-mac.zip"\n',
     );
     expect(cask).toContain('  name "Trinity Chat Next"\n');
     expect(cask).toContain('  app "Trinity Chat Next.app"\n');

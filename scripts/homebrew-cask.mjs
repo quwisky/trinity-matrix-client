@@ -1,7 +1,7 @@
 /** Render the Homebrew cask for one published Trinity release (see the release guide). */
 import { parseArgs } from 'node:util';
 
-const REPO = 'https://github.com/quwisky/trinity-matrix-client';
+const REPO = 'https://github.com/quwisky/trinity-chat';
 const STABLE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const NEXT = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-next\.(0|[1-9]\d*)$/;
 // Each cask watches only its own line; without these, Homebrew's livecheck would read every

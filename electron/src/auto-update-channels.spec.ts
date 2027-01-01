@@ -23,7 +23,7 @@ const LATEST_STABLE = 'v1.2.1';
 
 const feed = `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">${FEED_TAGS.map(
   (tag) =>
-    `<entry><link rel="alternate" type="text/html" href="https://github.com/quwisky/trinity-matrix-client/releases/tag/${tag}"/><title>${tag}</title><content>notes</content></entry>`,
+    `<entry><link rel="alternate" type="text/html" href="https://github.com/quwisky/trinity-chat/releases/tag/${tag}"/><title>${tag}</title><content>notes</content></entry>`,
 ).join('')}</feed>`;
 
 /** GitHub's answers to the updater, with the update metadata a test gives. */
@@ -53,7 +53,7 @@ async function selected(
     {
       provider: 'github',
       owner: 'quwisky',
-      repo: 'trinity-matrix-client',
+      repo: 'trinity-chat',
       channel,
     },
     {
@@ -103,7 +103,7 @@ describe('electron-updater in an install that still has the old file names', () 
 
   it('picks the zip for the macOS app', async () => {
     const provider = new GitHubProvider(
-      { provider: 'github', owner: 'quwisky', repo: 'trinity-matrix-client' },
+      { provider: 'github', owner: 'quwisky', repo: 'trinity-chat' },
       { allowPrerelease: false, currentVersion: '1.2.0' } as never,
       {
         platform: 'darwin',
@@ -125,7 +125,7 @@ describe('electron-updater in an install that still has the old file names', () 
     expect(
       findFile(Updater.forArm64(files), 'zip', ['pkg', 'dmg'])?.url.href,
     ).toBe(
-      'https://github.com/quwisky/trinity-matrix-client/releases/download/v1.2.1/Trinity-Chat-1.2.1-arm64-mac.zip',
+      'https://github.com/quwisky/trinity-chat/releases/download/v1.2.1/Trinity-Chat-1.2.1-arm64-mac.zip',
     );
   });
 
@@ -141,7 +141,7 @@ describe('electron-updater in an install that still has the old file names', () 
       writeFileSync(join(apps, installed), '1.2.0');
       writeFileSync(
         appUpdateConfigPath,
-        'provider: github\nowner: quwisky\nrepo: trinity-matrix-client\nupdaterCacheDirName: cache\n',
+        'provider: github\nowner: quwisky\nrepo: trinity-chat\nupdaterCacheDirName: cache\n',
       );
       vi.stubEnv('APPIMAGE', join(apps, installed));
       const updater = new AppImageUpdater(null, {

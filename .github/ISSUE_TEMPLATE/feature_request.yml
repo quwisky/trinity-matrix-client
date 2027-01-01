@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Search [existing issues](https://github.com/quwisky/trinity-matrix-client/issues)
+        Search [existing issues](https://github.com/quwisky/trinity-chat/issues)
         first. If a request already describes your problem, add new context there.
         You do not need a technical solution or roadmap knowledge to suggest an improvement.
 

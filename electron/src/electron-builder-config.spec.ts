@@ -83,7 +83,7 @@ describe('electron-builder config by release channel', () => {
     const github = {
       provider: 'github',
       owner: 'quwisky',
-      repo: 'trinity-matrix-client',
+      repo: 'trinity-chat',
     };
     expect(stable().publish).toEqual({ ...github, channel: 'latest' });
     expect(next().publish).toEqual({ ...github, channel: 'next' });

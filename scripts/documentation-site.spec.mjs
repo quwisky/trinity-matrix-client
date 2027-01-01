@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -232,5 +233,53 @@ describe('GitHub Pages documentation publication', () => {
     expect(deployment).toHaveLength(1);
     expect(deployment[0].id).toBe('deployment');
     expect(deployment[0].uses).toMatch(/@[0-9a-f]{40}$/);
+  });
+});
+
+describe('repository and site addresses', () => {
+  it('names the old addresses only where they are kept', () => {
+    const found = execFileSync(
+      'git',
+      [
+        'grep',
+        '--no-line-number',
+        '-oP',
+        String.raw`trinity-matrix-client|trinity\.trinityproject\.dev|ghcr\.io/quwisky/trinity-web`,
+        '--',
+        ':!CHANGELOG.md',
+        ':!docs-internal/research',
+        ':!scripts/documentation-site.spec.mjs',
+      ],
+      { cwd: workspaceRoot, encoding: 'utf8' },
+    );
+    const kept = {};
+    for (const line of found.trim().split('\n')) {
+      const [file, address] = line.split(/:(.*)/);
+      kept[file] = [...new Set([...(kept[file] ?? []), address])];
+    }
+
+    const site = ['trinity.trinityproject.dev'];
+    const image = ['ghcr.io/quwisky/trinity-web'];
+    const repository = ['trinity-matrix-client'];
+    expect(kept).toEqual({
+      // The old image name still gets every release.
+      '.github/workflows/container.yml': image,
+      'apps/docs-developers/src/content/docs/platforms/web-and-pwa.md': image,
+      'docs-internal/maintenance/ci-and-releases.md': image,
+      // CLIENT_URI, which providers have registered, and its copies in tests.
+      'libs/data-access/auth/src/lib/oidc-client-registration.ts': site,
+      'libs/data-access/auth/src/lib/oidc-client.service.spec.ts': site,
+      'e2e/mobile/support/mas.mts': site,
+      'e2e/support/homeserver/mas/mas.yaml': site,
+      'e2e/support/homeserver/qr-sign-in-capability.spec.mts': site,
+      'electron/src/release-channel.spec.ts': site,
+      // Release data may still link to the old repository name.
+      'electron/src/update-check.ts': repository,
+      'electron/src/update-check.spec.ts': repository,
+      // The old Pages path prefix, which the built site must not link to.
+      'tools/docs/validation/artifact.mjs': repository,
+      'tools/docs/validation/artifact.spec.mjs': repository,
+      'e2e/docs/documentation.spec.ts': repository,
+    });
   });
 });

@@ -10,7 +10,7 @@
     "includedScripts": []
   },
   "//homepage": "Required metadata, not decoration: the Linux `deb` target fails the whole build without it (fpm needs a package URL). It also becomes the NuGet projectUrl on Windows.",
-  "homepage": "https://github.com/quwisky/trinity-matrix-client",
+  "homepage": "https://github.com/quwisky/trinity-chat",
   "main": "dist/main.js",
   "scripts": {
     "ensure:binary": "node scripts/ensure-electron.mjs",

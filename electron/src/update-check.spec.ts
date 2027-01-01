@@ -77,7 +77,7 @@ import {
 
 const release = (tag: string, extra: Record<string, unknown> = {}) => ({
   tag_name: tag,
-  html_url: `https://github.com/quwisky/trinity-matrix-client/releases/tag/${tag}`,
+  html_url: `https://github.com/quwisky/trinity-chat/releases/tag/${tag}`,
   draft: false,
   prerelease: tag.includes('-next.'),
   ...extra,
@@ -193,6 +193,10 @@ describe('checkForUpdates', () => {
     respond([release('v0.2.1')]);
     await checkForUpdates({ manual: false });
     await checkForUpdates({ manual: false });
+    expect(mocks.fetch).toHaveBeenLastCalledWith(
+      'https://api.github.com/repos/quwisky/trinity-chat/releases?per_page=30',
+      expect.anything(),
+    );
     expect(mocks.notifications).toHaveLength(1);
     expect(mocks.notifications[0].shown).toBe(true);
     expect(mocks.notifications[0].options.title).toBe(
@@ -200,7 +204,7 @@ describe('checkForUpdates', () => {
     );
     mocks.notifications[0].handlers.click();
     expect(mocks.openExternal).toHaveBeenCalledWith(
-      'https://github.com/quwisky/trinity-matrix-client/releases/tag/v0.2.1',
+      'https://github.com/quwisky/trinity-chat/releases/tag/v0.2.1',
     );
   });
 
@@ -262,7 +266,7 @@ describe('checkForUpdates', () => {
       }),
     );
     expect(mocks.openExternal).toHaveBeenCalledWith(
-      'https://github.com/quwisky/trinity-matrix-client/releases/tag/v0.2.1',
+      'https://github.com/quwisky/trinity-chat/releases/tag/v0.2.1',
     );
   });
 

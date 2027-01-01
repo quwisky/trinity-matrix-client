@@ -134,7 +134,7 @@ presentation owner releases timers and subscriptions so late lookup results cann
 
 The presentation tag distinguishes reactions from messages and includes the original target.
 Activation carries that original message ID through the existing Workspace contract. This is
-the running-app scope of [issue #486](https://github.com/quwisky/trinity-matrix-client/issues/486);
+the running-app scope of [issue #486](https://github.com/quwisky/trinity-chat/issues/486);
 closed-app reaction push and gateway/iOS filtering remain deferred.
 
 ## Configure and register mobile push
@@ -201,7 +201,7 @@ device (below).
    Firebase is pinned to 12.17.0, the last version whose FCM-token API is not deprecated.
    Do not infer silent background handling from notification registration: the
    [Capacitor plugin does not implement iOS silent push](https://capacitorjs.com/docs/apis/push-notifications#silent-push-notifications--data-only-notifications).
-   The out-of-repo setup is tracked in [#1152](https://github.com/quwisky/trinity-matrix-client/issues/1152).
+   The out-of-repo setup is tracked in [#1152](https://github.com/quwisky/trinity-chat/issues/1152).
 5. Rebuild, sync and install the native host with `pnpm android:run`, or
    `pnpm ios:run` on macOS with Xcode and signing configured. These commands own
    the web build and Capacitor sync; see the public developer
@@ -269,7 +269,7 @@ metadata private from the gateway operator.
 
 ## Web Push for the installed web app
 
-Not available yet: the client side exists ([#2582](https://github.com/quwisky/trinity-matrix-client/issues/2582)),
+Not available yet: the client side exists ([#2582](https://github.com/quwisky/trinity-chat/issues/2582)),
 but the gateway does not send Web Push and no build carries a VAPID key. Until
 `PushConfig.vapidPublicKey` is set, the web app registers Angular's plain
 `ngsw-worker.js`, Settings shows nothing, and `WebPushService` does nothing. No real
@@ -551,7 +551,7 @@ refresh signs nothing out at that moment; the account's next request meets the r
 takes the usual path.
 
 A refresh is attributed to the sign-in and the client it came from
-([#1207](https://github.com/quwisky/trinity-matrix-client/issues/1207)). Every saved session
+([#1207](https://github.com/quwisky/trinity-chat/issues/1207)). Every saved session
 carries a lineage id that storage mints on each save and a refresh never changes. The stored
 write is a compare-and-swap on it, checked in the same serialized turn as the write. A late
 refresh is therefore saved while its sign-in is still the stored one, even from a client that
@@ -604,7 +604,7 @@ refresh can leave three things behind, and a refresh that outlasts a lock a four
   include its idempotent refresh-token grant (matrix-authentication-service PR #3650)
   accept the reuse while neither the new access token nor the new refresh token has been
   used, which is the lost-response case. Other providers may not; the device check in
-  [#1211](https://github.com/quwisky/trinity-matrix-client/issues/1211) (part B) confirms
+  [#1211](https://github.com/quwisky/trinity-chat/issues/1211) (part B) confirms
   the behaviour for the deployment in use. The grant bounds below abort a request the server
   may already have answered, which is the same case.
 - Suspended refresh request. The patch aborts every refresh-token grant after 30 s, the
@@ -800,7 +800,7 @@ account, or absent.
 ## Device checks for refreshing in the renderers
 
 Nothing here has run on a device or against matrix.org; the suites above use local stand-ins.
-#1211 (part C) tracks these checks, which need a real phone ([#1152](https://github.com/quwisky/trinity-matrix-client/issues/1152)):
+#1211 (part C) tracks these checks, which need a real phone ([#1152](https://github.com/quwisky/trinity-chat/issues/1152)):
 
 - The notification process launches for a real push and refreshes an expired token.
 - Suspension mid-refresh and `0xdead10cc` on iOS.
@@ -942,7 +942,7 @@ after each step.
   token and check for the expired-token text. They do not show a real FCM token,
   the extension launching, locked-phone rendering or closed-app delivery through
   `push.trinityproject.dev`, and nothing covers tap-to-open on iOS; check those on a device
-  ([#1152](https://github.com/quwisky/trinity-matrix-client/issues/1152)).
+  ([#1152](https://github.com/quwisky/trinity-chat/issues/1152)).
 
 The source of truth is
 [`push.service.ts`](../../libs/data-access/notifications/src/lib/push.service.ts),

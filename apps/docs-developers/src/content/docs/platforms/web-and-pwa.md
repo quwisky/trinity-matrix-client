@@ -71,7 +71,7 @@ The image serves the bundled Element Call under `/element-call/` with `Content-S
 ### Release zip {#self-host-zip}
 
 Download `Trinity-Chat-Web-X.Y.Z.zip` from the
-[releases page](https://github.com/quwisky/trinity-matrix-client/releases) and serve
+[releases page](https://github.com/quwisky/trinity-chat/releases) and serve
 `trinity-web/www/` from any static web server. The server must:
 
 - answer unknown app routes (`/login`, `/rooms/…`, `/settings/…`, `/encryption/…`, `/share`)
@@ -84,7 +84,7 @@ Download `Trinity-Chat-Web-X.Y.Z.zip` from the
   for `/element-call/`, so other sites can't frame the call page. The page carries its own script
   policy in a `<meta>` tag.
 
-The container's [`sws.toml`](https://github.com/quwisky/trinity-matrix-client/blob/main/container/sws.toml)
+The container's [`sws.toml`](https://github.com/quwisky/trinity-chat/blob/main/container/sws.toml)
 is a complete reference configuration.
 
 ### HTTPS {#self-host-https}

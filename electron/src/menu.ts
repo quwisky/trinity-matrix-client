@@ -147,9 +147,7 @@ export function buildMenu(options: MenuOptions): void {
         {
           label: t('menu.github'),
           click: () =>
-            void shell.openExternal(
-              'https://github.com/quwisky/trinity-matrix-client',
-            ),
+            void shell.openExternal('https://github.com/quwisky/trinity-chat'),
         },
       ],
     },

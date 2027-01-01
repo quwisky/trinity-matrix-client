@@ -181,5 +181,5 @@ nsis:
 publish:
   provider: github
   owner: quwisky
-  repo: trinity-matrix-client
+  repo: trinity-chat
   channel: latest

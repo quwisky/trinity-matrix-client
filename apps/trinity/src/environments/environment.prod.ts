@@ -10,6 +10,6 @@ export const environment = {
   } as { gatewayUrl: string; appId?: string; vapidPublicKey?: string } | null,
   // See environment.ts.
   issueTracker: {
-    repositoryUrl: 'https://github.com/quwisky/trinity-matrix-client',
+    repositoryUrl: 'https://github.com/quwisky/trinity-chat',
   } as { repositoryUrl: string } | null,
 };

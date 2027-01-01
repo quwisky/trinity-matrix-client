@@ -1128,7 +1128,7 @@ binaries reference none of them, so they have no manifest. Add a reason when new
 
 A fresh setup needs all of these (done for this repository):
 
-- [ ] The Apple Developer setup tracked in [#1152](https://github.com/quwisky/trinity-matrix-client/issues/1152):
+- [ ] The Apple Developer setup tracked in [#1152](https://github.com/quwisky/trinity-chat/issues/1152):
       App IDs for the app and the NotificationService extension with their capabilities (App
       Group, Keychain Sharing, push), and at least one registered device, because archive
       signing uses a development identity (`CODE_SIGN_IDENTITY` in `project.pbxproj`).
@@ -1204,6 +1204,9 @@ repository's latest release: a patch on an older line (for example `v0.1.3` afte
 Apple Silicon only and require macOS 13. `trinity-chat` installs `Trinity Chat.app` and
 `trinity-chat@next` installs `Trinity Chat Next.app`, so both can be installed at once. Each cask's `zap` removes only its own app's data folders (the new and the
 old name), caches, logs, preferences and saved state. The job verifies the app its cask installs.
+
+Never rename the tap repository: Homebrew drops a tap's trust when it follows the redirect,
+and `brew upgrade` then silently skips the existing installs.
 
 The casks were called `trinity` and `trinity@next`. Those names are given up, because
 homebrew/core has a formula called `trinity` and `brew audit --strict` refuses a cask with the

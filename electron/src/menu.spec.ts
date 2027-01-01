@@ -131,7 +131,7 @@ describe('application menu', () => {
       .find((entry) => entry.label === 'Trinity Chat on GitHub')
       ?.click?.({} as never, undefined, {} as never);
     expect(mocks.openExternal).toHaveBeenCalledWith(
-      'https://github.com/quwisky/trinity-matrix-client',
+      'https://github.com/quwisky/trinity-chat',
     );
   });
 
