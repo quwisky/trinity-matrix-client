@@ -539,7 +539,7 @@
     "account": "Fiók: {accountId}",
     "confirm": "Fiók eltávolítása",
     "removeAnyway": "Eltávolítás mindenképp",
-    "exportKeys": "Kulcsok exportálása",
+    "exportKeys": "Kulcsok mentése",
     "incompleteRestart": "A fiók eltávolítása befejeződött, de a takarítás egy része elmaradt. Indítsd újra a Trinity Chatet, mielőtt újra megpróbálod.",
     "incompleteRetry": "A fiók eltávolítása befejeződött, de a takarítás egy része elmaradt. Próbáld újra, hogy csak a hátralévő biztonságos lépések fussanak le.",
     "stillSignedIn": "A(z) {accountId} fiók innen el lett távolítva, de ez az eszköz a kiszolgálóján még bejelentkezve maradhatott. Próbáld újra, mielőtt bezárod a Trinity Chatet.",
@@ -558,7 +558,7 @@
     "header": "Bejelentkezel új eszközként?",
     "verifyAgain": "Ezt az eszközt újra ellenőrizni kell. A régebbi titkosított üzenetek olvasásához itt a helyreállítási kulcsodra vagy egy másik bejelentkezett eszközre lesz szükséged.",
     "confirm": "Bejelentkezés mindenképp",
-    "exportKeys": "Kulcsok exportálása"
+    "exportKeys": "Kulcsok mentése"
   },
   "unprotectedStorage": {
     "consentHeader": "Kulcstartó nélkül tárolod ezt a fiókot?",
@@ -722,10 +722,10 @@
   "accountCleanup": {
     "removalConsequences": "Eltávolítod ezt a fiókot a Trinity Chatből ezen az eszközön? A Trinity Chat megpróbálja eltávolítani a push-regisztrációját, és kijelentkezni a Matrix-kiszolgálójáról és az azonosítószolgáltatójától, majd törli a hitelesítő adatait, piszkozatait, gyorsítótárazott üzeneteit és helyi titkosítási kulcsait. A többi eszköz, a kiszolgálón lévő fiók, a szobák és az üzenetek nem törlődnek.",
     "mentionHistoryLoss": "Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
-    "roomKeysAtRisk": "Ezen az eszközön elveszíted a hozzáférést a titkosított üzenetekhez. Exportálod előbb a szobakulcsaidat?",
+    "roomKeysAtRisk": "Ezen az eszközön elveszíted a hozzáférést a titkosított üzenetekhez. Mented előbb fájlba az üzenetkulcsaidat?",
     "roomKeysMayBeLost": "Ezen az eszközön elveszíted a hozzáférést a titkosított üzenetekhez, hacsak a kulcsmentés nem őrzi a kulcsaikat.",
-    "roomKeysNotBackedUp": "A szobakulcsokról nincs mentés",
-    "roomKeysMayNotBeBackedUp": "Lehet, hogy a szobakulcsokról nincs mentés",
+    "roomKeysNotBackedUp": "Az üzenetkulcsokról nincs mentés",
+    "roomKeysMayNotBeBackedUp": "Lehet, hogy az üzenetkulcsokról nincs mentés",
     "eraseSignedInUnknown": "Az ezen az eszközön bejelentkezett összes fiók kijelentkezik itt.",
     "eraseConsequences": "Az eszközön lévő összes Trinity Chat-fiók eltávolításra kerül a hitelesítő adataival, piszkozataival, gyorsítótárazott üzeneteivel és helyi titkosítási kulcsaival együtt. Azok az üzenetek, amelyek kulcsai máshol nincsenek meg, végleg olvashatatlanná válnak.\n\nA Trinity Chat eltávolítja a push-regisztrációkat, és megpróbál kijelentkezni minden Matrix-kiszolgálóról és azonosítószolgáltatótól. Ha ez a hálózati takarítás nem tud befejeződni, egy eszköz a távoli listán maradhat.\n\nA beállítások, a webes tároló, a helyi adatbázisok, a service workerek és az offline PWA-gyorsítótárak törlődnek. A Trinity Chat ezután újratöltődik, ezért az újbóli használathoz internetkapcsolat kell.\n\nA kiszolgálón semmi sem törlődik. A fiókod, az üzeneteid és a szobáid megmaradnak, és újra bejelentkezhetsz.",
     "eraseMistyped": "Semmi sem lett törölve. A megerősítéshez írd be pontosan: {word}."

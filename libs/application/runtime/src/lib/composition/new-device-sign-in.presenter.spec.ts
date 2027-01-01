@@ -20,7 +20,7 @@ import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 const MENTION_HISTORY_LOSS =
   "This also deletes this account's mention history on this device.";
 const ROOM_KEYS_AT_RISK =
-  'You’ll lose access to encrypted messages on this device. Export your room keys first?';
+  'You’ll lose access to encrypted messages on this device. Save your message keys to a file first?';
 const ROOM_KEYS_MAY_BE_LOST =
   'You’ll lose access to encrypted messages on this device unless key backup holds their keys.';
 const VERIFY_AGAIN =
@@ -130,16 +130,16 @@ describe('NewDeviceSignInPresenter', () => {
 
       expect(result).toBe(proceed);
       expect(alert.choose$).toHaveBeenCalledWith({
-        header: 'Room keys are not backed up',
+        header: 'Message keys are not backed up',
         message: `${REPLACES}\n\n${ROOM_KEYS_AT_RISK}`,
-        alternativeText: 'Export keys',
+        alternativeText: 'Save keys',
         confirmText: 'Sign in anyway',
         variant: 'danger',
       });
     },
   );
 
-  it('Export keys cancels the sign-in and opens the stored account’s key export', async () => {
+  it('Save keys cancels the sign-in and opens the stored account’s key export', async () => {
     const alert = TestBed.inject(TrnAlertService);
     const workspace = TestBed.inject(WorkspaceNavigationService);
     const surfaces = TestBed.inject(WorkspaceApplicationSurfaceService);
@@ -165,7 +165,7 @@ describe('NewDeviceSignInPresenter', () => {
       of({ kind: 'unavailable', reason: 'account-transition-failed' }),
     ],
     ['breaks', throwError(() => new Error('defect'))],
-  ])('Export keys says so when the switch %s', async (_, outcome) => {
+  ])('Save keys says so when the switch %s', async (_, outcome) => {
     vi.mocked(TestBed.inject(TrnAlertService).choose$).mockReturnValue(
       of('alternative'),
     );
@@ -199,7 +199,7 @@ describe('NewDeviceSignInPresenter', () => {
     expect(result).toBe(true);
     expect(alert.choose$).not.toHaveBeenCalled();
     expect(alert.confirm$).toHaveBeenCalledWith({
-      header: 'Room keys may not be backed up',
+      header: 'Message keys may not be backed up',
       message: `${REPLACES}\n\nYou’ll lose access to encrypted messages on this device unless key backup holds their keys.`,
       confirmText: 'Sign in anyway',
       variant: 'danger',

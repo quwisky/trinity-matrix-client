@@ -1132,8 +1132,8 @@ not. On an older Synapse with MAS, Trinity Chat cannot offer that sign-in page, 
 account that is already signed in stops connecting the next time its access token
 expires. Trinity Chat keeps the account and its encryption keys on the device. Before you
 update, turn on key backup, or ask your server's admin to upgrade Synapse first. If an
-account has already stopped connecting, export your room keys, then remove the account
-and sign in again.
+account has already stopped connecting, save your message keys to a file (Settings ›
+Security), then remove the account and sign in again.
 
 Calls need a server set up for MatrixRTC: delayed events (MSC4140), a LiveKit server, and the `lk-jwt-service`
 token service, advertised as `org.matrix.msc4143.rtc_foci` in the server's

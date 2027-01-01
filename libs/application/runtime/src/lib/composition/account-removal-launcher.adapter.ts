@@ -59,7 +59,7 @@ function isUnfinishedSignOut({
 
 /**
  * `ACCOUNT_REMOVAL_LAUNCHER`: the one "Remove account from this device" flow, for the
- * account menu and the new-device check. Callers open Security settings for "Export keys"
+ * account menu and the new-device check. Callers open Security settings for "Save keys"
  * and say when nothing could be removed, each in its own way.
  *
  * Once the sign-out has started, its messages and the move to sign-in belong to this flow,

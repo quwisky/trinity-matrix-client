@@ -539,7 +539,7 @@
     "account": "Account {accountId}",
     "confirm": "Remove account",
     "removeAnyway": "Remove anyway",
-    "exportKeys": "Export keys",
+    "exportKeys": "Save keys",
     "incompleteRestart": "Account removal finished with some cleanup incomplete. Restart Trinity Chat before trying again.",
     "incompleteRetry": "Account removal finished with some cleanup incomplete. Retry it to run only safe remaining work.",
     "stillSignedIn": "{accountId} was removed here, but this device may still be signed in on its server. Try again before you close Trinity Chat.",
@@ -558,7 +558,7 @@
     "header": "Sign in as a new device?",
     "verifyAgain": "This device will need to be verified again. To read older encrypted messages here, you’ll need your recovery key or another signed-in device.",
     "confirm": "Sign in anyway",
-    "exportKeys": "Export keys"
+    "exportKeys": "Save keys"
   },
   "unprotectedStorage": {
     "consentHeader": "Store this account without a keyring?",
@@ -722,10 +722,10 @@
   "accountCleanup": {
     "removalConsequences": "Remove this account from Trinity Chat on this device? Trinity Chat will try to remove its push registration and sign out from its homeserver and identity provider, then delete its credentials, drafts, cached messages and local encryption keys. Other devices, the server account, rooms and messages are not deleted.",
     "mentionHistoryLoss": "This also deletes this account's mention history on this device.",
-    "roomKeysAtRisk": "You’ll lose access to encrypted messages on this device. Export your room keys first?",
+    "roomKeysAtRisk": "You’ll lose access to encrypted messages on this device. Save your message keys to a file first?",
     "roomKeysMayBeLost": "You’ll lose access to encrypted messages on this device unless key backup holds their keys.",
-    "roomKeysNotBackedUp": "Room keys are not backed up",
-    "roomKeysMayNotBeBackedUp": "Room keys may not be backed up",
+    "roomKeysNotBackedUp": "Message keys are not backed up",
+    "roomKeysMayNotBeBackedUp": "Message keys may not be backed up",
     "eraseSignedInUnknown": "Any accounts signed in on this device will be signed out here.",
     "eraseConsequences": "Every Trinity Chat account on this device is removed with its credentials, drafts, cached messages and local encryption keys. Messages whose keys exist nowhere else become permanently unreadable.\n\nTrinity Chat removes push registrations and tries to sign out from each homeserver and identity provider. A device may remain listed remotely when that network cleanup cannot finish.\n\nSettings, web storage, local databases, service workers and offline PWA caches are deleted. Trinity Chat reloads afterwards, so you need to be online to use it again.\n\nNothing on the server is deleted. Your account, messages and rooms are still there, and you can sign in again.",
     "eraseMistyped": "Nothing was erased. Type {word} exactly to confirm."
