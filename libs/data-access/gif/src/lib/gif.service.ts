@@ -51,7 +51,7 @@ export class GifService {
     );
   }
 
-  /** At most 8 categories; empty on any failure, since the picker works without them. */
+  /** At most 4 categories; empty on any failure, since the picker works without them. */
   categories(): Observable<readonly GifCategory[]> {
     return this.request<readonly GifCategory[]>(
       buildGifCategoriesUrl,
