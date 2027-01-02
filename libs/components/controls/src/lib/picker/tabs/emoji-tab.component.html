@@ -45,6 +45,7 @@
       [labelOf]="labelOf"
       [hasMenu]="hasTones"
       [cell]="cell"
+      [marked]="named()"
       [trailing]="addTemplate() ?? null"
       (pick)="picked.emit($event.pick)"
       (active)="onActive($event)"
@@ -90,8 +91,11 @@
         >
         <span
           class="block truncate text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
-          >{{ item.code }}</span
-        >
+          >{{ item.code }}
+          @if (namedTone(); as tone) {
+            · {{ t('components.picker.inTone', { tone }) }}
+          }
+        </span>
       </span>
     }
   </div>

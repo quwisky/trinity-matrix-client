@@ -42,6 +42,7 @@
             <button
               type="button"
               class="picker-grid__button"
+              [attr.data-marked]="item === marked() ? '' : null"
               [tabIndex]="gridCell.index === tabStop() ? 0 : -1"
               (click)="onClick(item)"
             >
@@ -80,6 +81,17 @@
           {{ credit.text }}
         </p>
       }
+    </div>
+  }
+  <!-- Last, so that it covers the cells. -->
+  @if (pinned(); as heading) {
+    <div class="picker-grid__pinned" aria-hidden="true">
+      <div class="picker-grid__heading" [style.height.px]="heading.height">
+        <span class="picker-grid__title">{{ heading.title }}</span>
+        @if (heading.note) {
+          <span class="picker-grid__note">{{ heading.note }}</span>
+        }
+      </div>
     </div>
   }
 </div>

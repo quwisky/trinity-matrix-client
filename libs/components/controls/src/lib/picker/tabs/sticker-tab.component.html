@@ -16,6 +16,7 @@
     [labelOf]="labelOf"
     [hasMenu]="hasMenu"
     [cell]="cell"
+    [marked]="active() ?? enterTarget()"
     [trailing]="addTemplate() ? add : null"
     (pick)="pick($event)"
     (active)="active.set($event)"
@@ -37,7 +38,7 @@
 
 <ng-template #cell let-image>
   <span
-    class="block size-full rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-overlay-footer)] p-2 data-[picks-on-enter=true]:bg-[var(--trinity-state-selected-surface)] pointer-fine:in-[button:hover]:bg-[var(--trinity-state-hover-surface)]"
+    class="block size-full rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-overlay-footer)] p-3 data-[picks-on-enter=true]:bg-[var(--trinity-state-selected-surface)] pointer-fine:in-[button:hover]:bg-[var(--trinity-state-hover-surface)]"
     [attr.data-picks-on-enter]="image === enterTarget()"
   >
     <ng-container

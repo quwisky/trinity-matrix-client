@@ -125,7 +125,8 @@
     "allRooms": "All rooms",
     "thisRoom": "This room",
     "suggestions": "Stickers for {emoji}",
-    "hide": "Hide"
+    "hide": "Hide",
+    "escToHide": "Esc to hide"
   },
   "addImages": {
     "label": "Add images"

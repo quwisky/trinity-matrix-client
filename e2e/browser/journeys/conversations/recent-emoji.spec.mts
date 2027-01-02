@@ -125,7 +125,7 @@ test.describe('Recent emoji', () => {
 
     let picker = await openPicker(page);
     await picker.getByRole('searchbox').fill('rocket');
-    await emojiIn(picker, 'Search results', 'rocket').click();
+    await emojiIn(picker, 'Results', 'rocket').click();
     await expect(composer).toHaveValue(/🚀/);
     await expect
       .poll(savedEmoji, { timeout: 15_000 })
@@ -145,7 +145,7 @@ test.describe('Recent emoji', () => {
     await openRoom(page, roomName);
     picker = await openPicker(page);
 
-    const recent = emojiIn(picker, 'Frequently Used');
+    const recent = emojiIn(picker, 'Recent');
     await expect(recent).toHaveCount(2);
     await expect(recent.first()).toHaveAccessibleName(':fox:');
     await expect(recent.first().locator('img')).toHaveAttribute(
@@ -186,7 +186,7 @@ test.describe('Recent emoji', () => {
       picker.getByRole('button', { name: 'Skin tone: Medium', exact: true }),
     ).toBeVisible();
     await picker.getByRole('searchbox').fill('thumbs up');
-    await emojiIn(picker, 'Search results', 'thumbs up').click();
+    await emojiIn(picker, 'Results', 'thumbs up').click();
     await expect(page.getByTestId('composer-input')).toHaveValue('👍🏽');
   });
 });

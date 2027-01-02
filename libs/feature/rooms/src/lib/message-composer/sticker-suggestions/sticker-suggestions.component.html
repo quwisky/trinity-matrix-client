@@ -23,11 +23,21 @@
       type="button"
       presentation="ghost"
       size="sm"
+      class="-me-2"
       data-testid="hide-sticker-suggestions"
       (keydown.shift.tab)="onLeave($event)"
       (click)="hide.emit()"
     >
-      {{ t('composer.sticker.hide') }}
+      <span
+        class="font-normal text-[var(--trinity-text-muted)] pointer-fine:text-[length:var(--trinity-type-caption-size)]"
+        >{{
+          t(
+            hasCoarsePointer()
+              ? 'composer.sticker.hide'
+              : 'composer.sticker.escToHide'
+          )
+        }}</span
+      >
     </button>
   </div>
   <div class="grid grid-cols-5 gap-[var(--trinity-space-2)]">

@@ -21,11 +21,23 @@
 
   .picker-grid__heading {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     gap: var(--trinity-space-3);
     width: 100%;
+    padding-bottom: var(--trinity-space-2);
     color: var(--trinity-text-muted);
+  }
+
+  // Takes no room of its own, so the cells stay where the layout puts them.
+  .picker-grid__pinned {
+    position: sticky;
+    top: 0;
+    height: 0;
+
+    > .picker-grid__heading {
+      background: var(--trinity-surface-overlay);
+    }
   }
 
   .picker-grid__title {
@@ -64,6 +76,14 @@
     // Inset, because the grid clips its edges.
     &:focus-visible {
       background: var(--trinity-state-hover-surface);
+      outline-offset: calc(-1 * var(--trinity-focus-ring-width));
+    }
+  }
+
+  @media (pointer: fine) {
+    .picker-grid__button[data-marked]:not(:focus-visible) {
+      background: var(--trinity-state-selected-surface);
+      outline: var(--trinity-focus-ring-width) solid var(--trinity-accent);
       outline-offset: calc(-1 * var(--trinity-focus-ring-width));
     }
   }

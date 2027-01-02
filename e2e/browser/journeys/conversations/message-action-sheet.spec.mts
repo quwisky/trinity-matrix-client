@@ -429,9 +429,9 @@ test.describe('Message actions on a phone', () => {
     await expect(dialog).toBeFocused();
 
     // A tab jumps to its category.
-    await dialog.getByRole('button', { name: 'Food & Drink' }).click();
+    await dialog.getByRole('button', { name: 'Food & drink' }).click();
     await expect(
-      dialog.getByRole('button', { name: 'Food & Drink' }),
+      dialog.getByRole('button', { name: 'Food & drink' }),
     ).toHaveAttribute('aria-current', 'true');
 
     await dialog.getByRole('button', { name: 'grapes', exact: true }).click();

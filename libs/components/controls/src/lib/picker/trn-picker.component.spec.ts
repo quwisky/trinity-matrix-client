@@ -166,8 +166,7 @@ const cellsIn = (name: string) => within(section(name)).getAllByRole('button');
 const glyphs = (name: string) =>
   cellsIn(name).map((cell) => cell.textContent?.trim());
 const columns = () => {
-  const cell =
-    cellsIn('Frequently Used')[0].closest<HTMLElement>('[data-cell-index]')!;
+  const cell = cellsIn('Recent')[0].closest<HTMLElement>('[data-cell-index]')!;
   return Math.round(WIDTH / parseFloat(cell.style.width));
 };
 const category = (name: string) =>
@@ -235,10 +234,10 @@ describe('TrnPickerComponent', () => {
         skinTone: 5,
       });
 
-      expect(glyphs('Frequently Used')).toEqual(['❤️', '👍🏽']);
+      expect(glyphs('Recent')).toEqual(['❤️', '👍🏽']);
 
-      await click(cellsIn('Frequently Used')[0]);
-      await click(cellsIn('Frequently Used')[1]);
+      await click(cellsIn('Recent')[0]);
+      await click(cellsIn('Recent')[1]);
       expect(host.picks).toEqual([emoji('❤️', 'heart'), emoji('👍🏽', '+1')]);
     });
 
@@ -265,7 +264,7 @@ describe('TrnPickerComponent', () => {
     ])('sends the usual spelling for %s', async (_, written, usual) => {
       const { host, click } = await renderPicker({ recent: [written] });
 
-      await click(cellsIn('Frequently Used')[0]);
+      await click(cellsIn('Recent')[0]);
 
       expect(host.picks).toEqual([expect.objectContaining({ native: usual })]);
     });
@@ -279,7 +278,7 @@ describe('TrnPickerComponent', () => {
         ],
       });
 
-      expect(glyphs('Frequently Used')).toEqual(['👍🏽', '🚀']);
+      expect(glyphs('Recent')).toEqual(['👍🏽', '🚀']);
     });
 
     it('sorts the latest 24 by use, the later first when used as often', async () => {
@@ -292,7 +291,7 @@ describe('TrnPickerComponent', () => {
         ],
       });
 
-      const shown = glyphs('Frequently Used');
+      const shown = glyphs('Recent');
       expect(shown).toHaveLength(24);
       expect(shown.slice(0, 4)).toEqual(['🎉', '🚀', '😀', '🔥']);
       expect(shown).not.toContain('👋');
@@ -311,7 +310,7 @@ describe('TrnPickerComponent', () => {
         customEmoji: ownEmoji('blobcat'),
       });
 
-      const names = cellsIn('Frequently Used').map(nameOf);
+      const names = cellsIn('Recent').map(nameOf);
       expect(names).toHaveLength(24);
       expect(names[0]).toBe(':blobcat:');
       expect(grid().textContent).not.toMatch(/mxc:|hello/);
@@ -319,9 +318,9 @@ describe('TrnPickerComponent', () => {
 
     it('keeps two people in different tones as written', async () => {
       const { host, click } = await renderPicker({ recent: ['🫱🏻‍🫲🏼'] });
-      expect(glyphs('Frequently Used')).toEqual(['🫱🏻‍🫲🏼']);
+      expect(glyphs('Recent')).toEqual(['🫱🏻‍🫲🏼']);
 
-      await click(cellsIn('Frequently Used')[0]);
+      await click(cellsIn('Recent')[0]);
 
       expect(host.picks).toEqual([emoji('🫱🏻‍🫲🏼', 'handshake')]);
     });
@@ -329,7 +328,7 @@ describe('TrnPickerComponent', () => {
     it('shows the sixteen usual emoji without history', async () => {
       await renderPicker();
 
-      expect(glyphs('Frequently Used')).toEqual([
+      expect(glyphs('Recent')).toEqual([
         ...['👍', '😀', '😘', '😍', '😆', '😜', '😅', '😂'],
         ...['😱', '😞', '😒', '😩', '😭', '😎', '❤️', '💩'],
       ]);
@@ -341,7 +340,7 @@ describe('TrnPickerComponent', () => {
         customEmoji: ownEmoji('blobcat'),
       });
 
-      const cells = cellsIn('Frequently Used');
+      const cells = cellsIn('Recent');
       expect(cells.map(nameOf)).toEqual(['rocket', ':blobcat:']);
 
       await click(cells[1]);
@@ -431,7 +430,7 @@ describe('TrnPickerComponent', () => {
 
     it('opens on a long press, whose click picks nothing', async () => {
       const { host, click } = await renderPicker({ recent: ['👍'] });
-      const [cell] = cellsIn('Frequently Used');
+      const [cell] = cellsIn('Recent');
 
       fireEvent.pointerDown(cell, { pointerType: 'touch' });
       await expect.poll(toneMenu).not.toBeNull();
@@ -444,7 +443,7 @@ describe('TrnPickerComponent', () => {
 
     it('lets a slow tap pick an emoji without tones', async () => {
       const { host, click } = await renderPicker({ recent: ['🚀'] });
-      const [cell] = cellsIn('Frequently Used');
+      const [cell] = cellsIn('Recent');
 
       fireEvent.pointerDown(cell, { pointerType: 'touch' });
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -457,7 +456,7 @@ describe('TrnPickerComponent', () => {
     it('offers nothing for an emoji without tones', async () => {
       const { openMenu } = await renderPicker({ recent: ['🚀'] });
 
-      await openMenu(cellsIn('Frequently Used')[0]);
+      await openMenu(cellsIn('Recent')[0]);
 
       expect(toneMenu()).toBeNull();
     });
@@ -507,7 +506,7 @@ describe('TrnPickerComponent', () => {
 
     it('keeps focus when its own edge is pressed', async () => {
       const { openMenu } = await renderPicker({ recent: ['👍'] });
-      await openMenu(cellsIn('Frequently Used')[0]);
+      await openMenu(cellsIn('Recent')[0]);
 
       expect(fireEvent.mouseDown(toneMenu()!)).toBe(false);
     });
@@ -532,7 +531,7 @@ describe('TrnPickerComponent', () => {
   });
 
   describe('search', () => {
-    const results = () => cellsIn('Search results').map(nameOf);
+    const results = () => cellsIn('Results').map(nameOf);
 
     it('finds custom emoji and standard ones together', async () => {
       const { type } = await renderPicker({
@@ -643,7 +642,7 @@ describe('TrnPickerComponent', () => {
 
       expect(field()).toHaveValue('');
       expect(field()).toHaveFocus();
-      expect(section('Frequently Used')).toBeInTheDocument();
+      expect(section('Recent')).toBeInTheDocument();
     });
 
     it('announces the count once the typing rests', async () => {
@@ -676,7 +675,7 @@ describe('TrnPickerComponent', () => {
       await finishLoading();
 
       expect(screen.queryByTestId('picker-loading')).toBeNull();
-      expect(section('Frequently Used')).toBeInTheDocument();
+      expect(section('Recent')).toBeInTheDocument();
     });
 
     it('picks nothing on Enter, and shows the results once it is there', async () => {
@@ -691,7 +690,7 @@ describe('TrnPickerComponent', () => {
       expect(host.picks).toEqual([]);
 
       await finishLoading();
-      expect(nameOf(cellsIn('Search results')[0])).toBe(':rocket_cat:');
+      expect(nameOf(cellsIn('Results')[0])).toBe(':rocket_cat:');
     });
   });
 
@@ -760,9 +759,7 @@ describe('TrnPickerComponent', () => {
 
     language.set('hu');
 
-    await expect
-      .poll(() => nameOf(cellsIn('Search results')[0]))
-      .toBe('rakéta');
+    await expect.poll(() => nameOf(cellsIn('Results')[0])).toBe('rakéta');
     expect(field()).toHaveValue('rocket');
   });
 
@@ -778,19 +775,34 @@ describe('TrnPickerComponent', () => {
 
     it('marks the one at the top', async () => {
       const { settle } = await renderPicker({ recent: ['🚀'] });
-      expect(category('Frequently Used').ariaCurrent).toBe('true');
+      expect(category('Recent').ariaCurrent).toBe('true');
 
       grid().scrollTop = 200;
       fireEvent.scroll(grid());
       await settle();
 
-      expect(category('Frequently Used').ariaCurrent).toBeNull();
-      expect(category('Smileys & People').ariaCurrent).toBe('true');
+      expect(category('Recent').ariaCurrent).toBeNull();
+      expect(category('Smileys & people').ariaCurrent).toBe('true');
     });
   });
 
   describe('the name strip', () => {
     const strip = () => screen.queryByTestId('picker-name');
+
+    it('names the skin tone and marks the emoji it is about', async () => {
+      const { settle } = await renderPicker({ recent: ['👍🏽', '🎉'] });
+      const [toned, plain] = cellsIn('Recent');
+
+      toned.focus();
+      await settle();
+      expect(strip()).toHaveTextContent(':+1: · medium skin tone');
+      expect(toned).toHaveAttribute('data-marked');
+
+      plain.focus();
+      await settle();
+      expect(strip()).not.toHaveTextContent('skin tone');
+      expect(toned).not.toHaveAttribute('data-marked');
+    });
 
     it('names the highlighted emoji with its shortcode', async () => {
       const { settle } = await renderPicker({
@@ -798,11 +810,11 @@ describe('TrnPickerComponent', () => {
         customEmoji: ownEmoji('blobcat'),
       });
 
-      cellsIn('Frequently Used')[0].focus();
+      cellsIn('Recent')[0].focus();
       await settle();
       expect(strip()).toHaveTextContent('party popper:tada:');
 
-      cellsIn('Frequently Used')[1].focus();
+      cellsIn('Recent')[1].focus();
       await settle();
       expect(strip()).toHaveTextContent(':blobcat:');
     });
@@ -818,7 +830,7 @@ describe('TrnPickerComponent', () => {
     it('keeps the emoji whose tones are on offer', async () => {
       const { openMenu } = await renderPicker({ recent: ['👍'] });
 
-      await openMenu(cellsIn('Frequently Used')[0]);
+      await openMenu(cellsIn('Recent')[0]);
 
       expect(strip()).toHaveTextContent('thumbs up:+1:');
     });
@@ -876,7 +888,7 @@ describe('TrnPickerComponent', () => {
     const { host, press, openMenu } = await renderPicker({ recent: ['👍'] });
     const seenByHost = vi.fn();
     document.body.addEventListener('keydown', seenByHost);
-    await openMenu(cellsIn('Frequently Used')[0]);
+    await openMenu(cellsIn('Recent')[0]);
 
     await press('Escape');
     expect(host.dismissals).toBe(0);

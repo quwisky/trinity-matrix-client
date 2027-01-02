@@ -2,8 +2,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   type ElementRef,
+  inject,
   input,
   output,
   signal,
@@ -14,6 +16,7 @@ import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnOverlaySurfaceDirective } from '@trinity/components/overlay';
 import type { ImagePackImage } from '@trinity/data-access/media';
+import { mediaQuerySignal } from '@trinity/util/ui';
 import { StickerImageComponent } from '../../sticker-image/sticker-image.component';
 
 /** The stickers offered in place of a message that is one emoji. */
@@ -30,7 +33,7 @@ import { StickerImageComponent } from '../../sticker-image/sticker-image.compone
   templateUrl: './sticker-suggestions.component.html',
   host: {
     class:
-      'block w-[22rem] max-w-[calc(100vw-2*var(--trinity-density-composer-padding-inline))]',
+      'block w-[22rem] pb-2 max-w-[calc(100vw-2*var(--trinity-density-composer-padding-inline))]',
     'data-testid': 'sticker-suggestions',
     // A press leaves focus, and a phone's keyboard, with the message box.
     '(mousedown)': '$event.preventDefault()',
@@ -42,6 +45,10 @@ export class StickerSuggestionsComponent {
   private readonly buttons =
     viewChildren<ElementRef<HTMLButtonElement>>('button');
 
+  protected readonly hasCoarsePointer = mediaQuerySignal(
+    '(pointer: coarse)',
+    inject(DestroyRef),
+  );
   protected readonly lastFocused = signal<string | null>(null);
   /** The sticker last focused, or the first: the one Tab stop among them. */
   protected readonly tabStop = computed(() => {

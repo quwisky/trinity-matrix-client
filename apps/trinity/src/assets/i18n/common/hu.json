@@ -663,8 +663,8 @@
       "notFound": "Nincs találat",
       "clear": "Törlés",
       "categories": {
-        "search": "Keresési találatok",
-        "recent": "Gyakran használt",
+        "search": "Találatok",
+        "recent": "Legutóbbi",
         "people": "Hangulatjelek és emberek",
         "nature": "Állatok és természet",
         "foods": "Étel és ital",
@@ -694,6 +694,7 @@
         "4": "Közepesen sötét",
         "5": "Sötét"
       },
+      "inTone": "{tone, select, 1 {világos} 2 {közepesen világos} 3 {közepes} 4 {közepesen sötét} other {sötét}} bőrszín",
       "results": "{count, plural, one {# találat} other {# találat}}",
       "loadFailed": "Az emodzsikat nem sikerült betölteni.",
       "retry": "Próbáld újra",

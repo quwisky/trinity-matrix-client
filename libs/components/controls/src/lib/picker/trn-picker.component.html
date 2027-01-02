@@ -26,7 +26,7 @@
     </div>
   }
   <div
-    class="flex flex-none gap-2"
+    class="flex flex-none items-center gap-2"
     [class]="layout() === 'sheet' ? 'p-3' : 'p-2'"
   >
     <div class="relative min-w-0 flex-1">
@@ -41,7 +41,7 @@
         trnInput
         type="text"
         role="searchbox"
-        class="ps-8"
+        class="min-h-[max(2.25rem,var(--trinity-interaction-target-min-size))] ps-8"
         [class.pe-9]="query()"
         enterkeyhint="search"
         autocomplete="off"
@@ -75,7 +75,7 @@
     <button
       #hand
       type="button"
-      class="min-w-[max(2.25rem,var(--trinity-interaction-target-min-size))] flex-none cursor-pointer rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-neutral-fill-surface)] text-xl leading-none hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
+      class="min-w-[max(2.25rem,var(--trinity-interaction-target-min-size))] flex-none cursor-pointer self-stretch rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-neutral-fill-surface)] text-xl leading-none hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
       aria-haspopup="menu"
       data-testid="picker-skin-tone"
       [hidden]="shownTab() !== 'emoji'"
@@ -91,7 +91,7 @@
   <!-- The height of every tab in a sheet without one of its own, whatever the tab shows. -->
   @for (tab of tabs(); track tab) {
     <div
-      class="flex min-h-0 flex-[1_1_19.75rem] flex-col"
+      class="flex min-h-0 flex-[1_1_24.875rem] flex-col"
       [trnTabPanel]="tab"
       [focusable]="false"
     >

@@ -663,13 +663,13 @@
       "notFound": "No emoji found",
       "clear": "Clear",
       "categories": {
-        "search": "Search results",
-        "recent": "Frequently Used",
-        "people": "Smileys & People",
-        "nature": "Animals & Nature",
-        "foods": "Food & Drink",
+        "search": "Results",
+        "recent": "Recent",
+        "people": "Smileys & people",
+        "nature": "Animals & nature",
+        "foods": "Food & drink",
         "activity": "Activity",
-        "places": "Travel & Places",
+        "places": "Travel & places",
         "objects": "Objects",
         "symbols": "Symbols",
         "flags": "Flags"
@@ -694,6 +694,7 @@
         "4": "Medium-dark",
         "5": "Dark"
       },
+      "inTone": "{tone, select, 1 {light} 2 {medium-light} 3 {medium} 4 {medium-dark} other {dark}} skin tone",
       "results": "{count, plural, one {# result} other {# results}}",
       "loadFailed": "Emoji could not be loaded.",
       "retry": "Try again",

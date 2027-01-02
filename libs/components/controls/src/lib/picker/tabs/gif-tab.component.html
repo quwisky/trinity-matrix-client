@@ -73,10 +73,12 @@
                   />
                 </span>
               }
-              <!-- Solid enough to be read on any picture. -->
+              <!-- Dark enough behind the text to read it on any picture. -->
               <span
-                class="absolute inset-x-0 bottom-0 truncate bg-[color-mix(in_oklab,var(--trinity-surface-overlay)_80%,transparent)] px-2 py-0.5 text-start text-[length:var(--trinity-type-body-size)] leading-[var(--trinity-type-body-line-height)] text-[var(--trinity-text-bright)] first-letter:uppercase"
-                >{{ category.term }}</span
+                class="absolute inset-0 flex items-end bg-linear-to-t from-[color-mix(in_oklab,var(--trinity-media-matte)_65%,transparent)] via-[color-mix(in_oklab,var(--trinity-media-matte)_55%,transparent)] via-45% to-transparent to-80% px-2 py-1.5 text-start text-[length:var(--trinity-type-body-size)] leading-[var(--trinity-type-body-line-height)] font-semibold text-[var(--trinity-text-on-media)]"
+                ><span class="block min-w-0 truncate first-letter:uppercase">{{
+                  category.term
+                }}</span></span
               >
             </button>
           }
@@ -117,7 +119,7 @@
 
 <!-- The services' terms ask for it. -->
 <p
-  class="m-0 flex-none border-t border-[var(--trinity-border-overlay)] bg-[var(--trinity-surface-overlay-footer)] px-3 py-2 text-end text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
+  class="m-0 flex-none border-t border-[var(--trinity-border-overlay)] px-3 py-2 text-end text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
   [textContent]="source().attribution()"
 ></p>
 

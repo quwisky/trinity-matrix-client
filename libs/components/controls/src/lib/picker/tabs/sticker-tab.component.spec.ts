@@ -182,7 +182,7 @@ describe('TrnPickerComponent with stickers', () => {
       expect(field()).toHaveValue('party');
       expect(groups()).toHaveLength(1);
       expect(
-        within(group('Search results')).getByRole('button', {
+        within(group('Results')).getByRole('button', {
           name: 'party popper',
         }),
       ).toBeInTheDocument();
@@ -275,7 +275,7 @@ describe('TrnPickerComponent with stickers', () => {
 
       expect(data.loadEmojiEntries).toHaveBeenCalledOnce();
       expect(
-        await screen.findByRole('group', { name: 'Smileys & People' }),
+        await screen.findByRole('group', { name: 'Smileys & people' }),
       ).toBeInTheDocument();
     });
 

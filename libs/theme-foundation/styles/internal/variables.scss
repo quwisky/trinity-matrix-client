@@ -222,6 +222,7 @@
     // viewer. Keep the matte neutral and Theme-invariant so media with a different aspect ratio
     // never inherits a branded surface.
     --trinity-media-matte: oklch(0% 0 0deg);
+    --trinity-text-on-media: oklch(100% 0 0deg);
 
     // --- Z-index layers -----------------------------------------------------------
     // Named because bare numbers carry no relation to each other. These govern APP-level

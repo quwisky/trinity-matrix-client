@@ -133,7 +133,7 @@ describe('ReactionPickerComponent', () => {
     const [recent] = within(screen.getByTestId('picker-grid')).getAllByRole(
       'group',
     );
-    expect(recent).toHaveAccessibleName('Frequently Used');
+    expect(recent).toHaveAccessibleName('Recent');
     expect(
       within(recent)
         .getAllByRole('button')
