@@ -249,6 +249,20 @@ describe('TrnEmojiIndex', () => {
     await expect.poll(() => lazy.loaded()).toBe(true);
   });
 
+  it('has English names until the next lookup can load the language', async () => {
+    const { index: lazy } = create('hu');
+    load.mockRejectedValueOnce(new Error('offline'));
+
+    await expect(lazy.load()).rejects.toThrow('offline');
+    expect(lazy.entries().length).toBeGreaterThan(0);
+    load.mockRejectedValueOnce(new Error('offline'));
+    await expect(lazy.load()).rejects.toThrow('offline');
+    expect(load.mock.calls).toEqual([['hu'], ['en'], ['hu']]);
+
+    expect(lazy.find('🎉')?.name).toBe('party popper');
+    await expect.poll(() => lazy.find('🎉')?.name).toBe('partikellékek');
+  });
+
   it('leaves no uncaught error when nobody waits for a failed load', async () => {
     const uncaught = vi.fn();
     process.on('unhandledRejection', uncaught);

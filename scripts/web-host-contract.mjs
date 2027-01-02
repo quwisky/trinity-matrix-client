@@ -77,6 +77,8 @@ const LAZY_CHUNKS = [
   '/config-editor.component-*.js',
   '/server-admin.routes-*.js',
 ];
+/** The emoji names of each language but English, downloaded when first needed. */
+const TRANSLATED_EMOJI = '/hu-*.js';
 
 export function validateWebHostContract(input, errors) {
   const {
@@ -214,6 +216,14 @@ export function validateWebHostContract(input, errors) {
   }
   // Angular applies asset globs in order, so the include must follow the i18n exclude.
   const i18nGroup = ngsw.assetGroups?.find((group) => group.name === 'i18n');
+  if (
+    appGroup?.resources?.files?.includes(`!${TRANSLATED_EMOJI}`) !== true ||
+    i18nGroup?.resources?.files?.includes(TRANSLATED_EMOJI) !== true
+  ) {
+    errors.push(
+      'Web service worker must cache the translated emoji names with the translations',
+    );
+  }
   const assetFiles = assetGroup?.resources?.files ?? [];
   if (
     i18nGroup?.installMode !== 'lazy' ||
