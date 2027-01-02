@@ -49,7 +49,7 @@ export function trnSwitchRecipe(): string {
 
 export function trnSwitchThumbRecipe(checked: boolean): string {
   return hlm(
-    'pointer-events-none absolute left-px block size-4 rounded-full bg-[var(--trinity-surface-raised)] transition-transform',
+    'pointer-events-none absolute left-[0.0625rem] block size-4 rounded-full bg-[var(--trinity-surface-raised)] transition-transform',
     checked
       ? 'translate-x-3.5 bg-[var(--trinity-accent-foreground)]'
       : 'translate-x-0',
