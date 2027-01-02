@@ -559,14 +559,16 @@ describe('TrnPickerComponent', () => {
       expect(results()).toContain(':blobcat:');
     });
 
-    it('finds custom emoji with or without accents', async () => {
-      const { type } = await renderPicker({ customEmoji: ownEmoji('késő') });
+    it('finds custom emoji with or without accents, those with the typed accents first', async () => {
+      const { type } = await renderPicker({
+        customEmoji: ownEmoji('keso', 'késő'),
+      });
 
       await type('keso');
-      expect(results()).toEqual([':késő:']);
+      expect(results()).toEqual([':keso:', ':késő:']);
 
       await type('késő');
-      expect(results()).toEqual([':késő:']);
+      expect(results()).toEqual([':késő:', ':keso:']);
     });
 
     it('picks the first result on Enter', async () => {

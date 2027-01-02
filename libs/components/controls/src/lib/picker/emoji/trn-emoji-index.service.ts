@@ -10,14 +10,24 @@ import {
 import { LocaleService } from '@trinity/runtime/i18n';
 import type { TrnEmojiEntry, TrnEmojiSuggestion } from '../trn-picker.model';
 import { loadEmojiEntries } from './emoji-data';
-import { foldText, wordsOf } from './emoji-words';
+import { searchForms, wordsOf } from './emoji-words';
 
-/** What a search looks at; all folded. */
+/** What a search looks at, in the forms of `searchForms`. */
 type Searchable = Pick<TrnEmojiEntry, 'shortcodes' | 'words'> &
-  Partial<Pick<TrnEmojiEntry, 'foldedName'>>;
+  Partial<Pick<TrnEmojiEntry, 'nameForms'>>;
+
+/** One form of the typed text. */
+interface TypedForm {
+  /** Its words with one space between them. */
+  readonly text: string;
+  readonly terms: readonly { whole: string; parts: readonly string[] }[];
+}
 
 /** How many completions a `:shortcode` query returns. */
 const SUGGESTION_LIMIT = 8;
+
+/** How many ranks `rankOf` and `rankOfAll` give: 0 to 4. */
+const RANK_COUNT = 5;
 
 /**
  * Search and lookups over the emoji data. The data (a few hundred kilobytes) loads on the first
@@ -89,7 +99,8 @@ export class TrnEmojiIndex {
 
   /**
    * Emoji matching every typed word, best first: exact shortcode, exact name, shortcode start,
-   * word start, then anywhere. `others` are searched too, and come before emoji that match as well.
+   * word start, then anywhere. What only matches without the typed accents follows in the same
+   * order. `others` are searched too, and come before emoji that match as well.
    */
   search<T extends Searchable = never>(
     query: string,
@@ -97,14 +108,10 @@ export class TrnEmojiIndex {
     others: readonly T[] = [],
   ): readonly (T | TrnEmojiEntry)[] {
     this.ensureLoaded();
-    const typed = foldText(query).trim();
-    const terms = typed
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((whole) => ({ whole, parts: wordsOf(whole) }));
-    if (!terms.length) return [];
+    const forms = searchForms(query).map(typedForm);
+    if (!forms[0].terms.length) return [];
     return [...others, ...this.entries()]
-      .map((entry) => ({ entry, rank: rankOfAll(entry, typed, terms) }))
+      .map((entry) => ({ entry, rank: rankInForms(entry, forms) }))
       .filter(({ rank }) => rank < Infinity)
       .sort((a, b) => a.rank - b.rank)
       .slice(0, limit)
@@ -140,12 +147,28 @@ export class TrnEmojiIndex {
   }
 }
 
+function typedForm(form: string): TypedForm {
+  const words = form.split(/\s+/).filter(Boolean);
+  return {
+    text: words.join(' '),
+    terms: words.map((whole) => ({ whole, parts: wordsOf(whole) })),
+  };
+}
+
+/**
+ * The rank in the first form that matches. Any match with the typed accents goes before all
+ * matches without: "hús" (meat) is not "hushed", though that is the start of a shortcode.
+ */
+function rankInForms(entry: Searchable, forms: readonly TypedForm[]): number {
+  for (const [position, form] of forms.entries()) {
+    const rank = rankOfAll(entry, form);
+    if (rank < Infinity) return position * RANK_COUNT + rank;
+  }
+  return Infinity;
+}
+
 /** The worst rank among the terms; Infinity when one is nowhere, or none holds anything to find. */
-function rankOfAll(
-  entry: Searchable,
-  typed: string,
-  terms: readonly { whole: string; parts: readonly string[] }[],
-): number {
+function rankOfAll(entry: Searchable, { text, terms }: TypedForm): number {
   const ranks = terms.flatMap(({ whole, parts }) => {
     const rank = rankOf(entry, whole);
     if (rank < Infinity) return [rank];
@@ -153,7 +176,7 @@ function rankOfAll(
     return parts.map((part) => rankOf(entry, part));
   });
   const rank = ranks.length ? Math.max(...ranks) : Infinity;
-  return entry.foldedName === typed ? Math.min(rank, 1) : rank;
+  return entry.nameForms?.includes(text) ? Math.min(rank, 1) : rank;
 }
 
 /** Lower is better; Infinity when the term is nowhere. 1 is for the whole name, in `rankOfAll`. */

@@ -118,12 +118,23 @@ describe('TrnEmojiIndex', () => {
     },
   );
 
+  it('reads any space between the words of an exact name', async () => {
+    const loaded = await index();
+    const codeStarts = { shortcodes: ['redder', 'hearts'], words: [] };
+
+    for (const typed of ['red heart', ' red \t heart ']) {
+      expect(loaded.search(typed, 1, [codeStarts])).toEqual([
+        loaded.find('❤️'),
+      ]);
+    }
+  });
+
   it('puts an exact shortcode before an exact name, and that before a shortcode start', async () => {
     const loaded = await index('hu');
     const exactCode = { shortcodes: ['raketa'], words: ['raketa'] };
     const codeStart = { shortcodes: ['raketak'], words: ['raketak'] };
 
-    const found = loaded.search('rakéta', 3, [codeStart, exactCode]);
+    const found = loaded.search('raketa', 3, [codeStart, exactCode]);
 
     expect(found).toEqual([exactCode, loaded.find('🚀'), codeStart]);
   });
@@ -188,10 +199,24 @@ describe('TrnEmojiIndex', () => {
       const found = hu.search(plain);
 
       expect(found.map((e) => e.native)).toContain(native);
-      expect(hu.search(accented)).toEqual(found);
+      expect(new Set(hu.search(accented))).toEqual(new Set(found));
       // As some keyboards send it: the letter, then its accent.
-      expect(hu.search(accented.normalize('NFD'))).toEqual(found);
-      expect(hu.suggest(plain)).toEqual(hu.suggest(accented));
+      expect(hu.search(accented.normalize('NFD'))).toEqual(hu.search(accented));
+    },
+  );
+
+  it.each([
+    ['ágy', '🛏️'],
+    ['hús', '🍖'],
+    ['répa', '🥕'],
+    ['vér', '🧛'],
+  ])(
+    'puts what holds %s with its accents before its lookalikes',
+    async (word, native) => {
+      const hu = await index('hu');
+
+      expect(hu.search(word)[0].native).toBe(native);
+      expect(hu.suggest(word)[0].native).toBe(native);
     },
   );
 
