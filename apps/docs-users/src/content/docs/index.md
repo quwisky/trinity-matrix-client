@@ -674,9 +674,9 @@ you typed them, and the preview shows that.
 ## Emoji, stickers and GIFs {#emoji-stickers-gifs}
 
 Press the smiley button in the message box to open the picker. It has a tab for emoji, one for
-stickers where the room has any, and one for GIFs when GIF search is set up in **Settings › GIFs**.
-Type in its search field to find something by name. On a phone the picker opens as a sheet from
-the bottom.
+stickers where the room has any and you may send them, and one for GIFs when GIF search is set up
+in **Settings › GIFs**. Type in its search field to find something by name. On a phone the picker
+opens as a sheet from the bottom.
 
 - **Skin tone.** Press the hand button on the emoji tab to choose the tone your emoji get. It is
   remembered on this device. To use another tone just once, right-click an emoji or press and
@@ -686,9 +686,11 @@ the bottom.
   replaces the oldest. Favourites are saved in your account, so you have them on your other
   devices too, and **your homeserver can read them**. The list under **Recent** is kept only on
   this device.
-- **Favourites, Recent and the GIF service.** Trinity Chat saves only which GIFs you chose, not
-  the pictures. When you open **Favourites** or **Recent**, it asks the GIF service for those
-  GIFs, so the service sees which ones you have there.
+- **What the GIF service sees.** The GIF tab gets its GIFs from the service as soon as it opens,
+  and sends it what is in the search field, also when you typed it on another tab. The picker
+  opens on the tab you used last. Trinity Chat saves only which GIFs you chose, not the pictures.
+  When you open **Favourites** or **Recent**, it asks the GIF service for those GIFs, so the
+  service sees which ones you have there.
 - **Sticker suggestions.** When your message is just one emoji and the room has stickers that
   match it, up to five of them show above the message box. Choose one to send it instead of the
   emoji. To send the emoji itself, press Enter or the Send button as usual. Esc, or

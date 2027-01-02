@@ -6,7 +6,8 @@
 >
   @if (!isSearching()) {
     <!-- On touch the area to press is higher than a chip: that is the ::before. The room around
-         a chip grows with it, so that nothing covers that area, also with small text. -->
+         a chip grows with it, so that nothing covers that area, also with small text.
+         The 0.5rem taken off above is the padding of the search row. -->
     <div
       role="group"
       class="flex flex-none flex-wrap gap-x-1.5 gap-y-[calc(2*var(--chip-room))] pt-[calc(var(--chip-room)-0.5rem)] pb-[var(--chip-room)] [--chip-room:max(0.5rem,calc((var(--trinity-interaction-target-min-size)-1.6875rem)/2))]"
