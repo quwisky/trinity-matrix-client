@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **89 Nx projects** and **406 dependencies**. No project cycles detected.
+This snapshot contains **89 Nx projects** and **408 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -150,7 +150,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `data-access-calls`                 | `libs/data-access/calls`                 | role:capability; capability:conversations          |                   4 |
 | `data-access-contact-addresses`     | `libs/data-access/contact-addresses`     | role:capability; capability:accounts               |                   2 |
 | `data-access-discovery`             | `libs/data-access/discovery`             | role:capability; capability:discovery              |                   3 |
-| `data-access-gif`                   | `libs/data-access/gif`                   | role:capability; capability:conversations          |                   3 |
+| `data-access-gif`                   | `libs/data-access/gif`                   | role:capability; capability:conversations          |                   5 |
 | `data-access-homeserver`            | `libs/data-access/homeserver`            | role:capability; capability:discovery              |                   2 |
 | `data-access-identity`              | `libs/data-access/identity`              | role:capability; capability:identity               |                   5 |
 | `data-access-matrix-client`         | `libs/data-access/matrix-client`         | role:adapter; capability:matrix-runtime            |                   5 |

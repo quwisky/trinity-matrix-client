@@ -41,6 +41,7 @@ import {
 import {
   GifService,
   GifSettingsService,
+  RecentGifsPreference,
   type GifResult,
 } from '@trinity/data-access/gif';
 import { MediaPipeline, type MediaHints } from '@trinity/data-access/media';
@@ -115,6 +116,7 @@ export class ComposerAttachmentsService {
   private readonly locationShare = inject(LocationShareService);
   private readonly gifs = inject(GifService);
   private readonly gifSettings = inject(GifSettingsService);
+  private readonly recentGifs = inject(RecentGifsPreference);
   private readonly mediaPipeline = inject(MediaPipeline);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -461,7 +463,11 @@ export class ComposerAttachmentsService {
           // linger over the next message.
           this.host.endReply();
           const [attachment] = this.stageAll([file]);
-          if (attachment) this.host.sendMedia(attachment, '');
+          if (attachment) {
+            this.host.sendMedia(attachment, '');
+            // Also once the composer is gone, as the GIF is sent all the same.
+            this.recentGifs.record(gif.id).subscribe();
+          }
         },
         error: () => {
           this.gifDownloading.set(false);

@@ -104,6 +104,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
   },
   {
     disposition: 'excluded',
+    key: 'trinity.emoji.skin-tone',
+    owner: 'data-access/timeline',
+    reason:
+      'The emoji skin tone chosen in the picker on this device. It is remembered per ' +
+      'device, so an imported config must not change it on another one.',
+  },
+  {
+    disposition: 'excluded',
     key: 'trinity.privacy.search-memory',
     owner: 'data-access/timeline',
     reason:
@@ -279,6 +287,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
     disposition: 'exported',
     key: 'trinity.gif.config',
     owner: 'data-access/gif',
+  },
+  {
+    disposition: 'excluded',
+    key: 'trinity.gif.recent',
+    owner: 'data-access/gif',
+    reason:
+      'The GIFs last sent from this device. It records how one device was used, not a ' +
+      'setting, so another device must not inherit it.',
   },
 
   // — data-access/notifications —

@@ -5,7 +5,6 @@ import {
   type Signal,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { type TrnEmojiPick } from '@trinity/components/controls';
 import { TrnDialogShellComponent } from '@trinity/components/overlay';
 import { type GifResult } from '@trinity/data-access/gif';
 import type { ImagePack, ImagePackImage } from '@trinity/data-access/media';
@@ -22,7 +21,7 @@ export interface ExpressionSheetBridge {
   readonly stickerEnabled: Signal<boolean>;
   readonly stickerPacks: Signal<readonly ImagePack[]>;
   readonly gifBusy: Signal<boolean>;
-  emojiPick(pick: TrnEmojiPick): void;
+  emojiPick(text: string): void;
   gifSelect(gif: GifResult): void;
   stickerSelect(sticker: ImagePackImage): void;
   manage(): void;

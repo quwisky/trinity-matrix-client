@@ -112,27 +112,12 @@ describe('empty-state recipe adoption: pickers and dialog states', () => {
     expect(read(`${rooms}/styles/_mixins.scss`)).not.toMatch(
       /@mixin picker-status\b/u,
     );
-    for (const file of [
-      'gif-picker/gif-picker.component.scss',
-      'sticker-picker/sticker-picker.component.scss',
-      'user-picker/user-picker.component.scss',
-    ]) {
-      expect(read(`${rooms}/${file}`), file).not.toMatch(
-        /@include picker-status\b/u,
-      );
-    }
+    expect(read(`${rooms}/user-picker/user-picker.component.scss`)).not.toMatch(
+      /@include picker-status\b/u,
+    );
   });
 
   it('shows picker loading and no-result states as line empty states', () => {
-    for (const [file, text] of [
-      ['gif-picker/gif-picker.component.html', "t('empty')"],
-      ['gif-picker/gif-picker.component.html', "t('loading')"],
-      ['sticker-picker/sticker-picker.component.html', "t('empty')"],
-    ]) {
-      const tag = openingTag(`${rooms}/${file}`, `[body]="${text}"`);
-      expect(tag, file).toMatch(/^<trn-empty-state\b/u);
-      expect(tag, file).toMatch(/\blayout="line"/u);
-    }
     const userPicker = read(`${rooms}/user-picker/user-picker.component.html`);
     expect(userPicker).not.toMatch(/class="picker-status"/u);
     expect(userPicker).toMatch(

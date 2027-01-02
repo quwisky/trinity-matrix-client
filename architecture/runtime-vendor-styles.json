@@ -6,13 +6,6 @@
       "major": 22,
       "source": "../../../node_modules/@angular/cdk/overlay-prebuilt.css",
       "layer": "vendor"
-    },
-    {
-      "id": "emoji-mart-static",
-      "package": "@ctrl/ngx-emoji-mart",
-      "major": 9,
-      "source": "../../../node_modules/@ctrl/ngx-emoji-mart/picker.css",
-      "layer": "vendor"
     }
   ],
   "runtimeStyles": [

@@ -24,6 +24,7 @@ Run Nx through pnpm so the workspace wrapper and pinned CLI are used.
 | `pnpm architecture:check` | Check architecture, host, UI, and E2E contracts |
 | `pnpm i18n:check`         | Check translation keys and community messages   |
 | `pnpm storybook`          | Serve the public-component Storybook            |
+| `pnpm emoji:generate`     | Rewrite the picker's data from `emojibase-data` |
 
 ## Inspect and focus {#inspect-focus}
 

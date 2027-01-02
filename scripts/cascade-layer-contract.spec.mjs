@@ -171,8 +171,7 @@ describe('cascade layer contract', () => {
     expect(
       stripSourceComments(read('apps/trinity/src/vendor.css')).trim(),
     ).toBe(
-      "@import '../../../node_modules/@angular/cdk/overlay-prebuilt.css' layer(vendor);\n" +
-        "@import '../../../node_modules/@ctrl/ngx-emoji-mart/picker.css' layer(vendor);",
+      "@import '../../../node_modules/@angular/cdk/overlay-prebuilt.css' layer(vendor);",
     );
     // KaTeX's stylesheet loads only with maths (MathsLoader adds its <link>), and joins the
     // vendor layer like every other third-party stylesheet. In that layer it undoes KaTeX's

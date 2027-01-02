@@ -1,0 +1,107 @@
+<div #content class="picker-grid__content" [style.height.px]="layout().height">
+  <!-- For what scrolls with the cells but is none: above them, in room the layout leaves, and
+       below them. -->
+  <ng-content select="[pickerGridTop]" />
+  @for (section of drawnSections(); track section.id) {
+    @let heading = section.heading;
+    @let headingId = id + '-heading-' + $index;
+    @let noteId = id + '-note-' + $index;
+    <div
+      [attr.role]="heading ? 'group' : null"
+      [attr.aria-labelledby]="heading ? headingId : null"
+      [attr.aria-describedby]="heading?.note ? noteId : null"
+    >
+      @if (heading) {
+        <div
+          class="picker-grid__heading"
+          [style.height.px]="heading.height"
+          [style.transform]="'translateY(' + heading.top + 'px)'"
+        >
+          <span class="picker-grid__title text-[0.75rem]" [id]="headingId">
+            {{ heading.title }}
+          </span>
+          @if (heading.note) {
+            <span class="picker-grid__note text-[0.75rem]" [id]="noteId">{{
+              heading.note
+            }}</span>
+          }
+        </div>
+      }
+      @for (gridCell of section.cells; track keyOfCell(gridCell)) {
+        @let item = gridCell.item;
+        <div
+          class="picker-grid__cell"
+          [attr.data-cell-index]="gridCell.index"
+          [style.width.px]="gridCell.width"
+          [style.height.px]="gridCell.height"
+          [style.transform]="
+            'translate(' + gridCell.left + 'px, ' + gridCell.top + 'px)'
+          "
+        >
+          @if (item !== null) {
+            <button
+              type="button"
+              class="picker-grid__button"
+              [attr.data-marked]="item === marked() ? '' : null"
+              [tabIndex]="gridCell.index === tabStop() ? 0 : -1"
+              (click)="onClick(item)"
+            >
+              <!-- The name is on the picture, here and elsewhere in the picker: Axe cannot
+                   compare a button's own label with an emoji as its visible text. -->
+              <span
+                class="picker-grid__picture"
+                role="img"
+                [attr.aria-label]="labelOf()(item)"
+              >
+                <ng-container
+                  [ngTemplateOutlet]="cell()"
+                  [ngTemplateOutletContext]="{ $implicit: item }"
+                />
+              </span>
+            </button>
+            <ng-container
+              [ngTemplateOutlet]="beside()"
+              [ngTemplateOutletContext]="{ $implicit: item }"
+            />
+          } @else {
+            <ng-container
+              [ngTemplateOutlet]="trailing()"
+              [ngTemplateOutletContext]="{
+                tabbable: gridCell.index === tabStop(),
+              }"
+            />
+          }
+        </div>
+      }
+      @if (heading?.credit; as credit) {
+        <p
+          class="picker-grid__credit text-[0.75rem]"
+          [style.transform]="'translateY(' + credit.top + 'px)'"
+        >
+          {{ credit.text }}
+        </p>
+      }
+    </div>
+  }
+  <!-- Last, so that it covers the cells. -->
+  @if (pinned(); as pin) {
+    @let heading = pin.heading;
+    <div class="picker-grid__pinned" aria-hidden="true">
+      <div
+        class="picker-grid__heading"
+        [style.height.px]="heading.height"
+        [style.transform]="'translateY(' + pin.shift + 'px)'"
+      >
+        <span class="picker-grid__title text-[0.75rem]">{{
+          heading.title
+        }}</span>
+        @if (heading.note) {
+          <span class="picker-grid__note text-[0.75rem]">{{
+            heading.note
+          }}</span>
+        }
+      </div>
+    </div>
+  }
+</div>
+<ng-content />

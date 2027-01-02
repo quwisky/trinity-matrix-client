@@ -660,13 +660,11 @@
       "requiredUnnamed": "Ezt az értéket kötelező megadni."
     },
     "emoji": {
-      "search": "Keresés",
-      "list": "Emodzsik listája",
       "notFound": "Nincs találat",
       "clear": "Törlés",
       "categories": {
-        "search": "Keresési találatok",
-        "recent": "Gyakran használt",
+        "search": "Találatok",
+        "recent": "Legutóbbi",
         "people": "Hangulatjelek és emberek",
         "nature": "Állatok és természet",
         "foods": "Étel és ital",
@@ -674,8 +672,45 @@
         "places": "Utazás és helyek",
         "objects": "Tárgyak",
         "symbols": "Szimbólumok",
-        "flags": "Zászlók",
-        "custom": "Egyéni"
+        "flags": "Zászlók"
+      }
+    },
+    "picker": {
+      "searchEmoji": "Emodzsi keresése",
+      "searchStickers": "Matricák keresése",
+      "noStickers": "Nem található matrica.",
+      "tabs": {
+        "label": "Választó típusa",
+        "emoji": "Emodzsik",
+        "sticker": "Matricák",
+        "gif": "GIF-ek"
+      },
+      "skinTone": "Bőrszín",
+      "tone": {
+        "0": "Alapértelmezett",
+        "1": "Világos",
+        "2": "Közepesen világos",
+        "3": "Közepes",
+        "4": "Közepesen sötét",
+        "5": "Sötét"
+      },
+      "inTone": "{tone, select, 1 {világos} 2 {közepesen világos} 3 {közepes} 4 {közepesen sötét} other {sötét}} bőrszín",
+      "results": "{count, plural, one {# találat} other {# találat}}",
+      "loadFailed": "Az emodzsikat nem sikerült betölteni.",
+      "retry": "Próbáld újra",
+      "gif": {
+        "trending": "Népszerű",
+        "favourites": "Kedvencek",
+        "recent": "Legutóbbi",
+        "save": "Mentés a kedvencek közé",
+        "remove": "Eltávolítás a kedvencek közül",
+        "saved": "Mentve a kedvencek közé",
+        "removed": "Eltávolítva a kedvencek közül",
+        "noFavourites": "Csillagozz meg egy GIF-et, és itt megtalálod.",
+        "noRecent": "Az elküldött GIF-ek itt jelennek meg.",
+        "loading": "Betöltés…",
+        "failed": "Nem sikerült betölteni a GIF-eket.",
+        "empty": "Nem található GIF."
       }
     }
   },

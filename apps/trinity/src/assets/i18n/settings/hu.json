@@ -1090,7 +1090,7 @@
     "placeholder": "Illeszd be az API-kulcsod",
     "save": "Mentés",
     "clear": "Törlés",
-    "enabled": "A GIF-keresés be van kapcsolva – az üzenetszerkesztő GIF gombjával választhatsz GIF-eket.",
+    "enabled": "A GIF-keresés be van kapcsolva – az üzenetszerkesztő emodzsipaneljének GIF-ek lapján választhatsz GIF-eket.",
     "disabled": "Adj meg egy ingyenes API-kulcsot a GIF-keresés bekapcsolásához az üzenetszerkesztőben.",
     "getKey": "Ingyenes {provider} API-kulcs beszerzése"
   },

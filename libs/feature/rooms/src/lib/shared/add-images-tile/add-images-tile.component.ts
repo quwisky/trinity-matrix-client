@@ -9,7 +9,7 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrackFileChooserDirective } from '@trinity/platform-native';
 import { AddToMyEmojiService } from '../add-to-my-emoji.service';
 
-/** A picker's dashed Add tile: chooses images, then adds each to the personal pack. */
+/** A picker's Add tile, which fills its cell: chooses images, then adds each to the personal pack. */
 @Component({
   selector: 'trn-add-images-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,

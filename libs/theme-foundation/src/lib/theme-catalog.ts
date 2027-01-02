@@ -193,6 +193,7 @@ const colorRoles = Object.freeze([
   '--trinity-camera-scrim',
   '--trinity-qr-surface',
   '--trinity-media-matte',
+  '--trinity-text-on-media',
   '--trinity-syntax-plain',
   '--trinity-syntax-keyword',
   '--trinity-syntax-string',

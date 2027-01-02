@@ -48,6 +48,9 @@ export function focusedTimeline(
     canSendMessages: computed(
       () => focused()?.timeline.canSendMessages() ?? true,
     ),
+    canSendStickers: computed(
+      () => focused()?.timeline.canSendStickers() ?? true,
+    ),
     canRedactOthers: computed(
       () => focused()?.timeline.canRedactOthers() ?? false,
     ),

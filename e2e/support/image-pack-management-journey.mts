@@ -325,19 +325,12 @@ export async function runImagePackManagementJourney({
   });
   await page.getByTestId('expression-tab-sticker').click();
   await expect(page.getByTestId('manage-image-packs')).toBeVisible();
-  const globalPack = page
-    .getByTestId('sticker-pack')
-    .filter({ hasText: 'Fun pack' });
-  const localPack = page
-    .getByTestId('sticker-pack')
-    .filter({ hasText: 'Local pack' });
-  await expect(globalPack.getByTestId('sticker-pack-scope')).toHaveText(
-    'All rooms',
-  );
-  await expect(localPack.getByTestId('sticker-pack-scope')).toHaveText(
-    'This room',
-    { timeout: 20_000 },
-  );
+  const globalPack = page.getByRole('group', { name: 'Fun pack' });
+  const localPack = page.getByRole('group', { name: 'Local pack' });
+  await expect(globalPack).toHaveAccessibleDescription('All rooms');
+  await expect(localPack).toHaveAccessibleDescription('This room', {
+    timeout: 20_000,
+  });
 
   await putRoomState(
     page,
@@ -349,7 +342,7 @@ export async function runImagePackManagementJourney({
     auth.user_id as string,
   );
   await expect(localPack).toHaveCount(0, { timeout: 20_000 });
-  await page.getByTestId('sticker-party').click();
+  await globalPack.getByRole('button', { name: 'Party pixel' }).click();
 
   const sticker = page.locator('.msg--sticker').last();
   await expect(sticker).toBeVisible({ timeout: 20_000 });

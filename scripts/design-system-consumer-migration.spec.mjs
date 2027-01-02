@@ -101,11 +101,9 @@ const tags = (selector) => tagsFrom(templates, selector);
 
 const RAW_ROOM_BUTTONS = {
   // Listbox, grid and picker options with their own focus or selection.
-  'expression-picker/expression-picker.component.html': 1,
   'expression-picker/expression-sheet.component.html': 1,
-  'gif-picker/gif-picker.component.html': 1,
-  'sticker-picker/sticker-picker.component.html': 1,
   'message-composer/composer-suggestions/composer-suggestions.component.html': 3,
+  'message-composer/sticker-suggestions/sticker-suggestions.component.html': 1,
   'message-search/search-sender-picker/search-sender-picker.component.html': 2,
   // Whole rows or tiles carrying avatars, previews or media.
   'call-card/call-card.component.html': 1,
@@ -151,7 +149,7 @@ describe('migrated application design-system consumers', () => {
     expect(imports.length).toBeGreaterThan(0);
     expect(
       imports.filter(([, specifier]) =>
-        /^(?:@angular\/cdk|@ctrl\/ngx-emoji-mart|@ng-icons|@spartan-ng|@trinity\/helm)/u.test(
+        /^(?:@angular\/cdk|@ng-icons|@spartan-ng|@trinity\/helm|emojibase)/u.test(
           specifier,
         ),
       ),
@@ -342,12 +340,12 @@ describe('migrated application design-system consumers', () => {
       surfaces
         .map(([, tag]) => tag.match(/\bsize="([^"]+)"/u)?.[1] ?? 'dynamic')
         .sort(),
-    ).toEqual(['lg', ...Array(3).fill('md'), ...Array(2).fill('sm')]);
+    ).toEqual(['lg', ...Array(4).fill('md'), ...Array(2).fill('sm')]);
     expect(
       surfaces
         .map(([, tag]) => tag.match(/\blayout="([^"]+)"/u)?.[1] ?? 'dynamic')
         .sort(),
-    ).toEqual(['fullscreen', ...Array(5).fill('popover')]);
+    ).toEqual(['fullscreen', ...Array(6).fill('popover')]);
 
     // Room dialogs build on the shared shell, which picks the dialog, sheet or fullscreen
     // presentation itself; none keeps its own surface or its own sheet switch.
@@ -406,7 +404,7 @@ describe('migrated application design-system consumers', () => {
       conversationSurfaces
         .map(([, tag]) => tag.match(/\blayout="([^"]+)"/u)?.[1] ?? 'dynamic')
         .sort(),
-    ).toEqual(['popover', 'popover', 'popover']);
+    ).toEqual(Array(4).fill('popover'));
   });
 
   it('uses cold finite alert commands and canonical danger variants', () => {

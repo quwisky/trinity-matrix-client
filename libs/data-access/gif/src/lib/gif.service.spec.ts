@@ -43,13 +43,13 @@ describe('GifService', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('returns [] without querying when no key is configured', async () => {
-    const out = await firstValueFrom(gifs.search('cat'));
-    expect(out).toEqual([]);
+  it('page() is empty and asks nothing when no key is configured', async () => {
+    const page = await firstValueFrom(gifs.page('cat', null));
+    expect(page).toEqual({ items: [], next: null });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('searches the configured provider and normalizes the results', async () => {
+  it('page() searches the configured provider and normalizes the results', async () => {
     settings.save('klipy', 'KEY');
     fetchMock.mockResolvedValue({
       ok: true,
@@ -66,29 +66,41 @@ describe('GifService', () => {
         ],
       }),
     });
-    const out = await firstValueFrom(gifs.search('cat'));
+    const { items } = await firstValueFrom(gifs.page('cat', null));
     expect(fetchMock).toHaveBeenCalledOnce();
     const calledUrl = String(fetchMock.mock.calls[0][0]);
     expect(calledUrl).toContain('api.klipy.com');
     expect(calledUrl).toContain('q=cat');
-    expect(out).toHaveLength(1);
-    expect(out[0].url).toBe('https://x/gif');
+    expect(items).toHaveLength(1);
+    expect(items[0].url).toBe('https://x/gif');
   });
 
-  it('falls back to trending for a blank query', async () => {
+  it('page() falls back to trending for a blank query', async () => {
     settings.save('klipy', 'KEY');
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({ results: [] }),
     });
-    await firstValueFrom(gifs.search('   '));
+    await firstValueFrom(gifs.page('   ', null));
     expect(String(fetchMock.mock.calls[0][0])).toContain('/v2/featured');
   });
 
-  it('throws when the search response is not ok', async () => {
+  it('page() throws when the response is not ok', async () => {
     settings.save('klipy', 'KEY');
     fetchMock.mockResolvedValue({ ok: false, status: 403 });
-    await expect(firstValueFrom(gifs.search('cat'))).rejects.toThrow(/403/);
+    await expect(firstValueFrom(gifs.page('cat', null))).rejects.toThrow(/403/);
+  });
+
+  it('aborts a request nobody waits for any more', () => {
+    settings.save('klipy', 'KEY');
+    fetchMock.mockReturnValue(new Promise(() => undefined));
+    const request = gifs.page('cat', null).subscribe();
+    const { signal } = fetchMock.mock.calls[0][1] as { signal: AbortSignal };
+    expect(signal.aborted).toBe(false);
+
+    request.unsubscribe();
+
+    expect(signal.aborted).toBe(true);
   });
 
   it('download() fetches the gif url and wraps it as a named image/gif File', async () => {
@@ -138,4 +150,59 @@ describe('GifService', () => {
       expect(bound.type).toBe(expected);
     },
   );
+
+  const answer = (body: unknown) =>
+    fetchMock.mockResolvedValue({ ok: true, json: async () => body });
+
+  const klipyItem = (id: string) => ({
+    id,
+    media_formats: { gif: { url: `https://x/${id}`, dims: [1, 1] } },
+  });
+
+  it('page() continues from a cursor and hands back the next one', async () => {
+    settings.save('klipy', 'KEY');
+    answer({ results: [klipyItem('1')], next: 'Mw==' });
+
+    const page = await firstValueFrom(gifs.page('cat', 'Mg=='));
+
+    expect(String(fetchMock.mock.calls[0][0])).toContain('pos=Mg%3D%3D');
+    expect(page.items.map((item) => item.id)).toEqual(['1']);
+    expect(page.next).toBe('Mw==');
+  });
+
+  it('categories() is empty on any failure', async () => {
+    settings.save('klipy', 'KEY');
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500 });
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+
+    expect(await firstValueFrom(gifs.categories())).toEqual([]);
+    expect(await firstValueFrom(gifs.categories())).toEqual([]);
+  });
+
+  it('byIds() answers in the order given and leaves out the missing', async () => {
+    settings.save('klipy', 'KEY');
+    answer({ results: [klipyItem('1'), klipyItem('2')] });
+
+    const found = await firstValueFrom(gifs.byIds(['2', '9', '1']));
+
+    expect(found.map((item) => item.id)).toEqual(['2', '1']);
+  });
+
+  it('byIds() skips ids KLIPY would refuse the whole request for', async () => {
+    settings.save('klipy', 'KEY');
+    answer({ results: [klipyItem('1')] });
+
+    await firstValueFrom(gifs.byIds(['abc', '1']));
+
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.get('ids')).toBe('1');
+  });
+
+  it('byIds() asks nothing when there is no usable id', async () => {
+    settings.save('klipy', 'KEY');
+
+    expect(await firstValueFrom(gifs.byIds([]))).toEqual([]);
+    expect(await firstValueFrom(gifs.byIds(['abc']))).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

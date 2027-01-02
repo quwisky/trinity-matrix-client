@@ -1,15 +1,38 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, from, of, switchMap, throwError } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  defer,
+  from,
+  map,
+  of,
+  switchMap,
+  throwError,
+} from 'rxjs';
+import { fromFetch } from 'rxjs/fetch';
 import { displaySafeMime } from '@trinity/util/matrix';
 import { GifSettingsService } from './gif-settings.service';
-import { buildGifRequestUrl, parseGifResults } from './gif-providers';
-import type { GifResult } from './gif.model';
+import {
+  buildGifByIdsUrl,
+  buildGifCategoriesUrl,
+  buildGifRequestUrl,
+  parseGifCategories,
+  parseGifPage,
+  parseGifResults,
+} from './gif-providers';
+import type {
+  GifCategory,
+  GifPage,
+  GifProviderId,
+  GifResult,
+} from './gif.model';
+import { isGifId } from './stored-gifs.model';
 
 /** How many GIFs to fetch per request. */
 const RESULT_LIMIT = 24;
 
 /**
- * Searches the configured GIF provider (KLIPY or Giphy) and downloads a chosen GIF as a
+ * Searches and looks up GIFs at the configured provider (KLIPY or Giphy) and downloads a chosen GIF as a
  * `File` for the media send path. Provider and key come from {@link GifSettingsService};
  * callers should only reach these once {@link GifSettingsService.configured} is true.
  */
@@ -17,14 +40,40 @@ const RESULT_LIMIT = 24;
 export class GifService {
   private readonly settings = inject(GifSettingsService);
 
-  /** Trending GIFs, for the empty-query state. */
-  trending(): Observable<GifResult[]> {
-    return this.request(null);
+  /** One page of search results, or of the trending feed for a null or blank query. */
+  page(query: string | null, cursor: string | null): Observable<GifPage> {
+    const term = query?.trim() || null;
+    return this.request<GifPage>(
+      (provider, apiKey) =>
+        buildGifRequestUrl(provider, term, apiKey, RESULT_LIMIT, cursor),
+      (provider, body) => parseGifPage(provider, body, term),
+      { items: [], next: null },
+    );
   }
 
-  /** Search GIFs; a blank query falls back to {@link trending}. */
-  search(query: string): Observable<GifResult[]> {
-    return this.request(query.trim() || null);
+  /** At most 4 categories; empty on any failure, since the picker works without them. */
+  categories(): Observable<readonly GifCategory[]> {
+    return this.request<readonly GifCategory[]>(
+      buildGifCategoriesUrl,
+      parseGifCategories,
+      [],
+    ).pipe(catchError(() => of([])));
+  }
+
+  /** The GIFs of the active provider in the order given; missing ones are left out. */
+  byIds(ids: readonly string[]): Observable<readonly GifResult[]> {
+    return defer(() => {
+      const active = this.settings.provider();
+      const usable = ids.filter((id) => isGifId(active, id));
+      if (usable.length === 0) {
+        return of([]);
+      }
+      return this.request<readonly GifResult[]>(
+        (provider, apiKey) => buildGifByIdsUrl(provider, usable, apiKey),
+        (provider, body) => inOrder(usable, parseGifResults(provider, body)),
+        [],
+      );
+    });
   }
 
   /** Download a chosen GIF as an `image/gif` File ready for `sendMedia`. */
@@ -61,27 +110,36 @@ export class GifService {
     );
   }
 
-  private request(query: string | null): Observable<GifResult[]> {
-    const apiKey = this.settings.apiKey().trim();
-    if (!apiKey) {
-      return of([]);
-    }
-    const url = buildGifRequestUrl(
-      this.settings.provider(),
-      query,
-      apiKey,
-      RESULT_LIMIT,
-    );
-    const provider = this.settings.provider();
-    return from(fetch(url)).pipe(
-      switchMap((res) =>
-        res.ok
-          ? from(res.json())
-          : throwError(() => new Error(`GIF search failed (${res.status})`)),
-      ),
-      switchMap((body) => of(parseGifResults(provider, body))),
-    );
+  /** Fetch and parse one answer of the active provider; `unconfigured` without a key. */
+  private request<T>(
+    url: (provider: GifProviderId, apiKey: string) => string,
+    parse: (provider: GifProviderId, body: unknown) => T,
+    unconfigured: T,
+  ): Observable<T> {
+    return defer(() => {
+      const apiKey = this.settings.apiKey().trim();
+      if (!apiKey) {
+        return of(unconfigured);
+      }
+      const provider = this.settings.provider();
+      return fromFetch(url(provider, apiKey)).pipe(
+        switchMap((res) =>
+          res.ok
+            ? from(res.json())
+            : throwError(() => new Error(`GIF request failed (${res.status})`)),
+        ),
+        map((body) => parse(provider, body)),
+      );
+    });
   }
+}
+
+function inOrder(
+  ids: readonly string[],
+  gifs: readonly GifResult[],
+): GifResult[] {
+  const byId = new Map(gifs.map((gif) => [gif.id, gif]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
 /**

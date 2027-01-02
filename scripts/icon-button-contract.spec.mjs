@@ -102,6 +102,7 @@ const compositeIconFiles = new Set([
   'libs/feature/rooms/src/lib/room-header/room-call-button/room-call-button.component.html',
   'libs/feature/rooms/src/lib/rooms/rooms.page.html',
   'libs/feature/rooms/src/lib/shared/add-images-tile/add-images-tile.component.html',
+  'libs/components/controls/src/lib/picker/tabs/gif-tab.component.html',
   'libs/components/overlay/src/lib/settings-layout/trn-settings-layout.component.html',
   'libs/components/overlay/src/lib/action-sheet/trn-action-list.component.html',
   'libs/feature/rooms/src/lib/member-info/member-profile-tab/member-profile-tab.component.html',

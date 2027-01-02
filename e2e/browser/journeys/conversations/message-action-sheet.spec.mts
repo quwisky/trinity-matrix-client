@@ -377,25 +377,26 @@ test.describe('Message actions on a phone', () => {
   }) => {
     const rowSel = await openRoomWithMessage(page, request, 'm');
     const dialog = page.getByRole('dialog', { name: 'Pick a reaction' });
-    const grid = dialog.locator('.emoji-mart');
+    const grid = dialog.getByTestId('picker-grid');
     await longPress(page, rowSel);
     await page.getByTestId('sheet-react-more').click();
     await expect(grid).toBeVisible({ timeout: 20_000 });
     await sheetAtRest(dialog.getByTestId('dialog-surface'));
 
-    // The picker spans the sheet's padded width, not the vendor's fixed 302px.
+    // The picker spans the sheet's padded width.
     const [gridBox, sheetBox] = await Promise.all([
       grid.boundingBox(),
       dialog.getByTestId('dialog-surface').boundingBox(),
     ]);
     expect(gridBox!.width).toBeGreaterThan(sheetBox!.width - 48);
-    // A full-height sheet: the list grows past the vendor's fixed 270px to fill it, and the
+    // A full-height sheet: the list grows to fill it, and the
     // sheet's body has nothing left to scroll around the grid's own scroller.
     const fit = await dialog.evaluate((sheet) => {
       const body = sheet.querySelector('.dialog-shell__body')!;
       return {
-        list: sheet.querySelector('.emoji-mart-scroll')!.getBoundingClientRect()
-          .height,
+        list: sheet
+          .querySelector('[data-testid="picker-grid"]')!
+          .getBoundingClientRect().height,
         bodyOverflow: body.scrollHeight - body.clientHeight,
       };
     });
@@ -403,11 +404,12 @@ test.describe('Message actions on a phone', () => {
     expect(fit.bodyOverflow).toBeLessThanOrEqual(1);
     // Each category tab is a finger-sized target with its icon centred over its underline.
     const tabs = await dialog
-      .locator('.emoji-mart-anchor')
+      .getByTestId('picker-categories')
+      .getByRole('button')
       .evaluateAll((anchors) =>
         anchors.map((anchor) => {
           const tab = anchor.getBoundingClientRect();
-          const icon = anchor.querySelector('svg')!.getBoundingClientRect();
+          const icon = anchor.querySelector('span')!.getBoundingClientRect();
           return {
             height: tab.height,
             offCentre: Math.abs(
@@ -426,15 +428,15 @@ test.describe('Message actions on a phone', () => {
     // even with focus on the wrong control.
     await expect(dialog).toBeFocused();
 
-    // The tabs are buttons (patches/@ctrl__ngx-emoji-mart): one jumps to its category.
-    await dialog.getByRole('button', { name: 'Food & Drink' }).click();
+    // A tab jumps to its category.
+    await dialog.getByRole('button', { name: 'Food & drink' }).click();
     await expect(
-      dialog.getByRole('button', { name: 'Food & Drink' }),
+      dialog.getByRole('button', { name: 'Food & drink' }),
     ).toHaveAttribute('aria-current', 'true');
 
-    await dialog.getByRole('button', { name: '😂' }).first().click();
+    await dialog.getByRole('button', { name: 'grapes', exact: true }).click();
     await expect(page.locator(`${rowSel} trn-message-reactions`)).toContainText(
-      '😂',
+      '🍇',
       { timeout: 15_000 },
     );
   });
@@ -810,8 +812,8 @@ test.describe('Message actions on a phone', () => {
 test.describe('Emoji pickers on a phone held sideways', () => {
   test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
   test.describe.configure({ timeout: 90_000 });
-  // Pixel 5 landscape. Too short for the title, tabs, search and Cancel plus the vendor's
-  // 270px list: the list gives way down to about two rows before the sheet has to scroll.
+  // Pixel 5 landscape. Too short for the title, tabs, search and Cancel plus a list
+  // of its usual 272px: the list gives way down to about two rows before the sheet has to scroll.
   test.use({ viewport: { width: 851, height: 393 } });
 
   test('shrinks the emoji list to fit, but not past two rows', async ({
@@ -822,7 +824,7 @@ test.describe('Emoji pickers on a phone held sideways', () => {
     await longPress(page, rowSel);
     await page.getByTestId('sheet-react-more').click();
     const dialog = page.getByRole('dialog', { name: 'Pick a reaction' });
-    await expect(dialog.locator('.emoji-mart')).toBeVisible({
+    await expect(dialog.getByTestId('picker-grid')).toBeVisible({
       timeout: 20_000,
     });
     await sheetAtRest(dialog.getByTestId('dialog-surface'));
@@ -830,14 +832,15 @@ test.describe('Emoji pickers on a phone held sideways', () => {
     const fit = await dialog.evaluate((sheet) => {
       const body = sheet.querySelector('.dialog-shell__body')!;
       return {
-        list: sheet.querySelector('.emoji-mart-scroll')!.getBoundingClientRect()
-          .height,
+        list: sheet
+          .querySelector('[data-testid="picker-grid"]')!
+          .getBoundingClientRect().height,
         bodyOverflow: body.scrollHeight - body.clientHeight,
       };
     });
     expect(fit.list).toBeGreaterThanOrEqual(99);
     expect(fit.list).toBeLessThan(270);
-    // The fixed list left the body scrolling about 250px around it.
+    // A list of fixed height left the body scrolling about 250px around it.
     expect(fit.bodyOverflow).toBeLessThan(100);
   });
 
@@ -852,7 +855,7 @@ test.describe('Emoji pickers on a phone held sideways', () => {
     const sheet = page.getByRole('dialog', {
       name: 'Emoji, GIFs and stickers',
     });
-    await expect(sheet.locator('.emoji-mart')).toBeVisible({
+    await expect(sheet.getByTestId('picker-grid')).toBeVisible({
       timeout: 20_000,
     });
     await sheetAtRest(sheet.getByTestId('dialog-surface'));
@@ -861,14 +864,14 @@ test.describe('Emoji pickers on a phone held sideways', () => {
       const body = surface.querySelector('.dialog-shell__body')!;
       return {
         list: surface
-          .querySelector('.emoji-mart-scroll')!
+          .querySelector('[data-testid="picker-grid"]')!
           .getBoundingClientRect().height,
         bodyOverflow: body.scrollHeight - body.clientHeight,
       };
     });
     expect(fit.list).toBeGreaterThanOrEqual(99);
     expect(fit.list).toBeLessThan(270);
-    // The fixed list left the sheet scrolling about 180px around it.
+    // A list of fixed height left the sheet scrolling about 180px around it.
     expect(fit.bodyOverflow).toBeLessThan(60);
   });
 });

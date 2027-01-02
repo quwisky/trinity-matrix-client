@@ -438,7 +438,9 @@ test.describe('@production-renderer application surface', () => {
     await expect(page.getByTestId('composer-input')).toHaveAccessibleName(
       new RegExp(roomName),
     );
-    if ((page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) < 768) {
+    const isPhone =
+      (page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) < 768;
+    if (isPhone) {
       for (const target of [
         page.getByTestId('back-to-rooms'),
         page.getByTestId('composer-insert'),
@@ -455,16 +457,20 @@ test.describe('@production-renderer application surface', () => {
       name: 'Emoji, GIFs and stickers',
     });
     await emojiTrigger.click();
-    const emoji = page.locator('trn-emoji-picker');
+    const emoji = page.getByTestId('emoji-picker');
     await expect(emoji).toBeVisible({ timeout: 20_000 });
     await stabilize(page);
     await expectInsideViewport(page, emoji, 'emoji picker');
-    await expect(
-      emoji.locator('.emoji-mart-search input'),
-    ).toHaveAccessibleName(/search/i);
+    await expect(emoji.getByRole('searchbox')).toHaveAccessibleName(/search/i);
+    await expect(page.locator('trn-sheet-frame')).toBeVisible({
+      visible: isPhone,
+    });
     await page.keyboard.press('Escape');
     await expect(emoji).toBeHidden();
-    await expect(emojiTrigger).toBeFocused();
+    // A sheet hands focus back to its button; the panel gives it to the message.
+    await expect(
+      isPhone ? emojiTrigger : page.getByTestId('composer-input'),
+    ).toBeFocused();
 
     await page.goto('/settings/appearance', { waitUntil: 'domcontentloaded' });
     const settings = page.getByTestId('settings-workspace');

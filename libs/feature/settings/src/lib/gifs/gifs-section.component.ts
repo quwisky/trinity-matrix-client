@@ -26,7 +26,7 @@ import {
 
 /**
  * GIF-picker settings: choose a provider (KLIPY / GIPHY) and paste its API key.
- * Until a key is saved the composer hides its GIF button. The key is low-
+ * Until a key is saved the composer hides its GIFs tab. The key is low-
  * sensitivity third-party config, persisted in Preferences by GifSettingsService.
  */
 @Component({

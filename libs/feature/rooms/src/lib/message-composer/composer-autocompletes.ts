@@ -1,5 +1,8 @@
 import { type Signal } from '@angular/core';
-import { type TrnEmojiIndex } from '@trinity/components/controls';
+import {
+  type TrnEmojiIndex,
+  type TrnSkinTone,
+} from '@trinity/components/controls';
 import {
   slashCommandsFor,
   type Mention,
@@ -29,6 +32,8 @@ export interface ComposerAutocompletePorts {
    * sends literally.
    */
   readonly commandContext: Signal<SlashCommandContext>;
+  /** The skin tone that inserted emoji get. */
+  readonly skinTone: Signal<TrnSkinTone>;
   /** The members picked so far, which belong to the draft and not to the menus. */
   readonly mentions: PickedMentions;
 }
@@ -52,7 +57,7 @@ export class ComposerAutocompletes {
 
   /** The `:shortcode` fragment under the caret, or null when the menu is closed. */
   readonly emojiQuery: EmojiAutocomplete['query'];
-  /** Ranked emoji suggestions for the current query (from emoji-mart's index). */
+  /** Ranked emoji suggestions for the current query, in the chosen skin tone. */
   readonly emojiMatches: EmojiAutocomplete['matches'];
   /** The menu is shown only when a query yields at least one match. */
   readonly emojiOpen: Signal<boolean>;
@@ -78,7 +83,7 @@ export class ComposerAutocompletes {
     members: Signal<readonly MentionMember[]>,
     private readonly ports: ComposerAutocompletePorts,
   ) {
-    this.emoji = new EmojiAutocomplete(emojiIndex);
+    this.emoji = new EmojiAutocomplete(emojiIndex, this.ports.skinTone);
     this.mention = new MentionAutocomplete(members, this.ports.mentions);
     // Only the commands this mode reads: see `commandContext`.
     this.slash = new SlashAutocomplete(() =>

@@ -1,0 +1,146 @@
+@if (!isSearching()) {
+  <div
+    class="flex flex-none border-b border-[var(--trinity-border-overlay)]"
+    [class]="layout() === 'sheet' ? 'px-3' : 'px-2'"
+    data-testid="picker-categories"
+  >
+    @for (category of categories(); track category.id) {
+      <button
+        type="button"
+        class="group min-h-[max(2.25rem,var(--trinity-interaction-target-min-size))] min-w-0 flex-1 cursor-pointer border-b-2 border-transparent text-[length:min(1.125rem,7vw)] leading-none focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))] aria-[current]:border-[var(--trinity-accent)]"
+        [attr.aria-current]="category.id === topSection() ? 'true' : null"
+        (click)="jumpTo(category.id)"
+      >
+        <span
+          class="opacity-70 grayscale not-dark:group-not-aria-[current]:brightness-40 group-hover:opacity-100 group-aria-[current]:opacity-100 group-aria-[current]:grayscale-0"
+          role="img"
+          [attr.aria-label]="category.label"
+          >{{ category.icon }}</span
+        >
+      </button>
+    }
+  </div>
+}
+
+<trn-search-outcome
+  [count]="resultCount()"
+  [isEmpty]="resultCount() === 0"
+  [emptyText]="t('components.emoji.notFound')"
+/>
+
+<!-- The same box while loading, so nothing moves when the emoji arrive. -->
+<div
+  #list
+  tabindex="-1"
+  class="flex flex-1"
+  [class]="layout() === 'sheet' ? 'mx-3 min-h-[100px]' : 'mx-2 min-h-0'"
+>
+  @if (isLoaded()) {
+    <trn-picker-grid
+      class="min-w-0 flex-1 leading-none"
+      [class]="layout() === 'sheet' ? 'text-[1.75rem]' : 'text-2xl'"
+      data-testid="picker-grid"
+      [layout]="gridLayout()"
+      [keyOf]="keyOf"
+      [labelOf]="labelOf"
+      [hasMenu]="hasTones"
+      [cell]="cell"
+      [marked]="named()"
+      [trailing]="addTemplate() ?? null"
+      (pick)="picked.emit($event.pick)"
+      (active)="onActive($event)"
+      (menu)="toneMenu.set($event)"
+      (section)="topSection.set($event)"
+      (width)="onWidth($event)"
+    />
+  } @else if (hasFailed()) {
+    <trn-load-failed
+      class="flex-1 overflow-y-auto"
+      [message]="t('components.picker.loadFailed')"
+      (retry)="loadAgain(list)"
+    />
+  } @else {
+    <div
+      class="flex-1 self-stretch"
+      data-testid="picker-loading"
+      aria-busy="true"
+    ></div>
+  }
+</div>
+
+<!-- Left out of a panel too low for it, as with large text in a low window. -->
+@if (layout() === 'panel') {
+  <div
+    class="flex h-12 flex-none items-center gap-3 border-t border-[var(--trinity-border-overlay)] bg-[var(--trinity-surface-overlay-footer)] px-3 [@container(max-height:16rem)]:hidden"
+    data-testid="picker-name"
+    aria-hidden="true"
+  >
+    @if (named(); as item) {
+      <span
+        class="grid size-9 flex-none place-items-center text-[1.75rem] leading-none"
+      >
+        <ng-container
+          [ngTemplateOutlet]="picture"
+          [ngTemplateOutletContext]="{ $implicit: item }"
+        />
+      </span>
+      <span class="min-w-0">
+        <span
+          class="block truncate text-[length:var(--trinity-type-body-size)] leading-[var(--trinity-type-body-line-height)] first-letter:uppercase"
+          >{{ item.name }}</span
+        >
+        <span
+          class="block truncate text-[0.75rem] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
+          >{{ item.code }}
+          @if (namedTone(); as tone) {
+            · {{ t('components.picker.inTone', { tone }) }}
+          }
+        </span>
+      </span>
+    }
+  </div>
+}
+
+@if (toneMenu(); as menu) {
+  <trn-skin-tone-menu
+    [options]="menu.item.tones"
+    [current]="skinTone()"
+    [label]="t('components.picker.skinTone') + ': ' + menu.item.label"
+    [anchor]="menu.button"
+    (closed)="closeToneMenu($event)"
+  />
+}
+
+<!-- A plain emoji gets no box of its own, which keeps a grid of them light. -->
+<ng-template #cell let-item>
+  @if (item.pick.kind === 'image' || item === enterTarget()) {
+    <span
+      class="grid size-full place-items-center rounded-[var(--trinity-shape-control-radius)] p-1 data-[picks-on-enter=true]:bg-[var(--trinity-state-selected-surface)]"
+      [attr.data-picks-on-enter]="item === enterTarget()"
+    >
+      <ng-container
+        [ngTemplateOutlet]="picture"
+        [ngTemplateOutletContext]="{ $implicit: item }"
+      />
+    </span>
+  } @else {
+    <ng-container
+      [ngTemplateOutlet]="picture"
+      [ngTemplateOutletContext]="{ $implicit: item }"
+    />
+  }
+</ng-template>
+
+<ng-template #picture let-item>
+  @if (item.pick.kind === 'image') {
+    <!-- As large as an emoji, which is a little wider than its font size. -->
+    <span class="block size-[calc(7em/6)]">
+      <ng-container
+        [ngTemplateOutlet]="imageTemplate() ?? null"
+        [ngTemplateOutletContext]="{ $implicit: item.pick.image }"
+      />
+    </span>
+  } @else {
+    {{ item.pick.native }}
+  }
+</ng-template>

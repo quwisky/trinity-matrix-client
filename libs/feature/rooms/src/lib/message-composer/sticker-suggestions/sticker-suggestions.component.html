@@ -1,0 +1,61 @@
+<div
+  *transloco="let t"
+  trnOverlaySurface
+  variant="neutral"
+  size="md"
+  layout="popover"
+  class="w-full max-w-full border-[var(--trinity-border-overlay)] bg-[var(--trinity-surface-overlay)] p-[var(--trinity-space-3)]"
+  role="group"
+  [attr.aria-label]="t('composer.sticker.suggestions', { emoji: emoji() })"
+>
+  <!-- On touch further from the stickers, which a press that misses Hide would send. The space
+       tokens, here and below, do not grow with the text: that would take it from the pictures. -->
+  <div
+    class="flex items-center justify-between gap-[var(--trinity-space-3)] pb-[var(--trinity-space-2)] pointer-coarse:pb-[var(--trinity-space-4)]"
+  >
+    <span
+      class="min-w-0 text-[0.75rem] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
+      aria-hidden="true"
+      >{{ t('composer.sticker.suggestions', { emoji: emoji() }) }}</span
+    >
+    <button
+      trnBtn
+      type="button"
+      presentation="ghost"
+      size="sm"
+      class="-me-2"
+      data-testid="hide-sticker-suggestions"
+      (keydown.shift.tab)="onLeave($event)"
+      (click)="hide.emit()"
+    >
+      <span
+        class="text-[0.75rem] font-normal text-[var(--trinity-text-muted)]"
+        >{{
+          t(
+            hasCoarsePointer()
+              ? 'composer.sticker.hide'
+              : 'composer.sticker.escToHide'
+          )
+        }}</span
+      >
+    </button>
+  </div>
+  <div class="grid grid-cols-5 gap-[var(--trinity-space-2)]">
+    @for (sticker of stickers(); track keyOf(sticker)) {
+      <button
+        #button
+        type="button"
+        class="aspect-square min-h-0 cursor-pointer overflow-hidden rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-overlay-footer)] p-[var(--trinity-space-3)] pointer-fine:hover:bg-[var(--trinity-state-hover-surface)]"
+        [attr.aria-label]="sticker.body.slice(0, 256) || sticker.shortcode"
+        [tabIndex]="$index === tabStop() ? 0 : -1"
+        (focus)="lastFocused.set(keyOf(sticker))"
+        (keydown.arrowLeft)="onArrow($event, $index - 1)"
+        (keydown.arrowRight)="onArrow($event, $index + 1)"
+        (keydown.tab)="onLeave($event)"
+        (click)="choose.emit(sticker)"
+      >
+        <trn-sticker-image [image]="sticker" />
+      </button>
+    }
+  </div>
+</div>

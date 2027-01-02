@@ -57,6 +57,7 @@ function withoutOuterParentheses(expression: string): string {
 }
 
 const NATIVE_GROUPS: readonly unknown[] = [
+  'app',
   'crypto',
   'android',
   'ios',

@@ -1,8 +1,11 @@
-import { DestroyRef } from '@angular/core';
+import { ApplicationRef, type DestroyRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { RecentEmojiService } from '@trinity/data-access/media';
+import { EmojiSkinTonePreference } from '@trinity/data-access/timeline';
+import { screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { of, Subject } from 'rxjs';
+import { EMPTY, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessageSourceComponent } from '../message-source/message-source.component';
 import { ReactionPickerComponent } from '../reaction-picker/reaction-picker.component';
@@ -33,7 +36,6 @@ function setup(overrides: Partial<SharedRowActionContext> = {}) {
       open: vi.fn(),
       openAndWait$: vi.fn(() => of('🎉')),
       openActions: vi.fn(),
-      prefersSheet: vi.fn(() => false),
     },
     timeline: {
       rawEvent: vi.fn(() => ({ type: 'm.room.message' })),
@@ -268,28 +270,53 @@ describe('dispatchSharedRowAction', () => {
     // No ariaLabel: the picker sits in the dialog shell, whose heading names the dialog.
     expect(ctx.dialog.openAndWait$).toHaveBeenCalledWith(
       ReactionPickerComponent,
-      {},
+      expect.not.objectContaining({ ariaLabel: expect.anything() }),
     );
   });
 
-  it("focuses a sheet's frame, not its search, so a phone keyboard stays down", () => {
-    const openAndWait$ = vi.fn(() => of(null));
-    const ctx = setup({
-      dialog: {
-        open: vi.fn(),
-        openAndWait$,
-        openActions: vi.fn(),
-        prefersSheet: () => true,
-      } as never,
-    });
+  it('leaves it to the picker whether its search takes focus and raises a keyboard', () => {
+    const ctx = setup();
 
     dispatchSharedRowAction({ type: 'react-more' }, row, ctx);
 
-    expect(openAndWait$).toHaveBeenCalledWith(ReactionPickerComponent, {
-      autoFocus: 'dialog',
-      detents: ['large'],
-    });
+    expect(ctx.dialog.openAndWait$).toHaveBeenCalledWith(
+      ReactionPickerComponent,
+      { autoFocus: 'dialog', detents: ['large'] },
+    );
   });
+
+  it.each([
+    ['fine', 'searchbox'],
+    ['coarse', 'dialog'],
+  ])(
+    'opens the reaction picker for a %s pointer with focus on its %s',
+    async (pointer, focused) => {
+      const real = globalThis.matchMedia;
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        ...real(query),
+        matches: query === `(pointer: ${pointer})`,
+      }));
+      TestBed.configureTestingModule({
+        providers: [
+          MockProvider(RecentEmojiService, {
+            recent: signal([]).asReadonly(),
+            run: () => of(undefined),
+          }),
+          MockProvider(EmojiSkinTonePreference, {
+            tone: signal(0 as const).asReadonly(),
+            restore: () => EMPTY,
+          }),
+        ],
+      });
+      const dialog = TestBed.inject(TrnSurfaceService);
+
+      dispatchSharedRowAction({ type: 'react-more' }, row, setup({ dialog }));
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(screen.getByRole(focused)).toHaveFocus();
+      dialog.closeAll();
+    },
+  );
 
   it('does not react when the picker is dismissed', () => {
     const picked = new Subject<string | null>();
@@ -297,7 +324,6 @@ describe('dispatchSharedRowAction', () => {
       dialog: {
         open: vi.fn(),
         openAndWait$: () => picked,
-        prefersSheet: () => false,
       } as never,
     });
 

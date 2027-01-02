@@ -37,7 +37,7 @@ export interface SharedRowActionContext {
   readonly destroyRef: DestroyRef;
   readonly dialog: Pick<
     TrnSurfaceService,
-    'open' | 'openAndWait$' | 'openActions' | 'prefersSheet'
+    'open' | 'openAndWait$' | 'openActions'
   >;
   readonly timeline: Pick<
     ConversationRuntime['timeline'],
@@ -289,12 +289,10 @@ export function dispatchSharedRowAction(
       defer(() =>
         ctx.dialog.openAndWait$<string, ReactionPickerComponent>(
           ReactionPickerComponent,
-          // A sheet's first tabbable is the search, and focusing it raises a phone's keyboard
-          // over the grid. Wider, the search keeps focus so a keyboard user can type at once.
-          // Full height, so the grid has a height to fill and shrinks above the keyboard.
-          ctx.dialog.prefersSheet()
-            ? { autoFocus: 'dialog', detents: ['large'] }
-            : {},
+          // The picker focuses its search itself, except on touch, where a keyboard would rise
+          // over the grid; then the dialog takes focus. A sheet has its full height, so that
+          // the grid has a height to fill and shrinks above the keyboard.
+          { autoFocus: 'dialog', detents: ['large'] },
         ),
       )
         .pipe(

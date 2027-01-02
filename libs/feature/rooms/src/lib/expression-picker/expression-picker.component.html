@@ -1,6 +1,5 @@
-<!-- One surface: a popover draws one card (tabs as header, picker inside); in a sheet the
-     sheet is the surface, so nothing here draws one. Classes written here win over the
-     overlay recipe's. -->
+<!-- One surface: a popover draws one card; in a sheet the sheet is the surface, so nothing
+     here draws one. Classes written here win over the overlay recipe's. -->
 @if (presentation() === 'popover') {
   <div
     trnOverlaySurface
@@ -16,135 +15,52 @@
 }
 
 <ng-template #panel>
-  <!-- One content element whatever the row shows, so a picker survives a tab appearing. A
-       sheet closes by its handle, backdrop, Escape or a pick, so the row has no close button.
-       With Emoji alone there is no row, and the panel is plain content. -->
+  <!-- Focusable so a sheet can put focus on the content when it opens. -->
   <div
-    trnTabs
-    activation="manual"
-    class="contents"
-    [value]="active()"
-    (valueChange)="onTabChange($event)"
+    #content
+    class="flex min-h-0 flex-col outline-none"
+    [class.flex-1]="presentation() === 'sheet'"
+    tabindex="-1"
+    data-expression-content
   >
-    @if (tabs().length > 1) {
-      <div
-        trnTabList
-        [attr.aria-label]="copy().tabs"
-        class="pt-2"
-        [style.padding-inline]="inset()"
-        data-testid="expression-tabs"
-      >
-        @for (tab of tabs(); track tab) {
-          <button [trnTab]="tab" [attr.data-testid]="'expression-tab-' + tab">
-            {{ copy()[tab] }}
-          </button>
-        }
-      </div>
-    }
-    <!-- Focusable so a sheet can put focus on the content when it opens. -->
-    <div
-      #content
-      class="min-h-0 outline-none"
-      [class.grid]="presentation() === 'popover'"
-      [class.flex]="presentation() === 'sheet'"
-      [class.flex-1]="presentation() === 'sheet'"
-      [class.flex-col]="presentation() === 'sheet'"
-      [class.overflow-y-auto]="presentation() === 'popover'"
-      tabindex="-1"
-      data-expression-content
-      [style.padding-inline]="inset()"
+    <trn-picker
+      [layout]="presentation() === 'sheet' ? 'sheet' : 'panel'"
+      [shown]="shown()"
+      [tab]="tab()"
+      [recent]="recent()"
+      [customEmoji]="yourEmoji()"
+      [stickers]="stickers()"
+      [gifs]="gifs()"
+      [busy]="gifBusy()"
+      [skinTone]="tone()"
+      (tabChange)="rememberTab($event)"
+      (skinToneChange)="rememberTone($event)"
+      (picked)="onPicked($event)"
     >
-      <!-- Only the selected panel holds its picker, so a hidden GIF picker fetches nothing. -->
-      @for (tab of tabs(); track tab) {
-        <div
-          class="min-w-0"
-          [class.grid]="presentation() === 'popover'"
-          [class.flex]="presentation() === 'sheet'"
-          [class.flex-1]="presentation() === 'sheet'"
-          [class.flex-col]="presentation() === 'sheet'"
-          [class.min-h-0]="presentation() === 'sheet'"
-          [trnTabPanel]="tab"
-          [focusable]="false"
-          [attr.aria-busy]="tab === 'gif' && gifBusy() ? true : null"
+      <ng-template trnPickerImage let-image>
+        <trn-sticker-image
+          class="size-full"
+          [image]="image"
+          [alt]="':' + image.shortcode + ':'"
+        />
+      </ng-template>
+      <ng-template trnPickerAdd let-tabbable="tabbable">
+        <trn-add-images-tile [tabbable]="tabbable" />
+      </ng-template>
+      <ng-template trnPickerStickerActions>
+        <button
+          trnBtn
+          type="button"
+          presentation="link"
+          data-testid="manage-image-packs"
+          (click)="manage.emit()"
         >
-          @if (active() === tab) {
-            <ng-container [ngTemplateOutlet]="picker" />
-          }
-        </div>
-      }
-    </div>
+          {{ t()('composer.sticker.manage') }}
+        </button>
+      </ng-template>
+      <ng-template trnPickerGif let-url let-alt="alt">
+        <trn-gif-thumb [url]="url" [alt]="alt" />
+      </ng-template>
+    </trn-picker>
   </div>
-</ng-template>
-
-<ng-template #picker>
-  @switch (active()) {
-    @case ('gif') {
-      <trn-gif-picker (gifSelect)="gifSelect.emit($event)" />
-    }
-    @case ('sticker') {
-      <trn-sticker-picker
-        [packs]="stickerPacks()"
-        (selected)="stickerSelect.emit($event)"
-        (dismiss)="dismiss.emit()"
-        (manage)="manage.emit()"
-      />
-    }
-    @case ('emoji') {
-      @if (adding() || yourEmoji().length > 0) {
-        <section
-          class="flex flex-col gap-2 pt-3"
-          [attr.aria-labelledby]="panelId() + '-your-emoji'"
-          data-testid="your-emoji"
-        >
-          <h3
-            class="m-0 text-xs font-bold text-[var(--trinity-text-muted)] uppercase"
-            [id]="panelId() + '-your-emoji'"
-          >
-            {{ copy().yourEmoji }}
-          </h3>
-          <!-- About three rows, then its own scroll; one Tab stop, arrows move within. -->
-          <div
-            class="flex max-h-35 flex-wrap gap-1 overflow-y-auto"
-            data-testid="your-emoji-grid"
-            (keydown)="onYourEmojiKey($event)"
-            (focusin)="onYourEmojiFocus($event)"
-          >
-            @for (image of yourEmoji(); track image.shortcode) {
-              <button
-                type="button"
-                class="size-11 cursor-pointer rounded-[var(--trinity-shape-control-radius)] border-0 bg-transparent p-1.5 hover:bg-[var(--trinity-state-hover-surface)] focus-visible:bg-[var(--trinity-state-hover-surface)]"
-                [tabindex]="$index === yourEmojiStop() ? 0 : -1"
-                [attr.aria-label]="':' + image.shortcode + ':'"
-                (click)="onYourEmojiPick(image)"
-              >
-                <trn-sticker-image
-                  [image]="image"
-                  [alt]="':' + image.shortcode + ':'"
-                />
-              </button>
-            }
-            @if (adding()) {
-              <trn-add-images-tile
-                [tabbable]="yourEmojiStop() === yourEmoji().length"
-              />
-            }
-          </div>
-        </section>
-      }
-      <!-- A sheet's touch cells are 44px with the larger glyph. `min-w-0`: in the popover's
-           grid the content's width sizes the track, not the picker. In a sheet the picker
-           takes the height left, and its list shrinks to fit. -->
-      <trn-emoji-picker
-        class="min-w-0"
-        [class.flex-1]="presentation() === 'sheet'"
-        [class.min-h-0]="presentation() === 'sheet'"
-        [framed]="false"
-        layout="fill"
-        [size]="presentation() === 'sheet' ? 'lg' : 'md'"
-        [shown]="shown()"
-        [recent]="recent()"
-        (picked)="onEmojiPick($event)"
-      />
-    }
-  }
 </ng-template>

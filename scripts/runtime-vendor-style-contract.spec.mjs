@@ -72,12 +72,12 @@ describe('runtime vendor style contract', () => {
       runtimeVendorImportSpecifiers(`
         // import '@ng-icons/core';
         /* import { Overlay } from '@angular/cdk/overlay'; */
-        import '@ctrl/ngx-emoji-mart/picker.css';
+        import '@angular/cdk/overlay-prebuilt.css';
         import { NgIcon } from '@ng-icons/core';
         const load = () => import('@spartan-ng/brain/sonner');
       `),
     ).toEqual([
-      '@ctrl/ngx-emoji-mart/picker.css',
+      '@angular/cdk/overlay-prebuilt.css',
       '@ng-icons/core',
       '@spartan-ng/brain/sonner',
     ]);

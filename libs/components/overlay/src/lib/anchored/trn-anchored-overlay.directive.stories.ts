@@ -195,8 +195,8 @@ export const OutsidePressPolicyCatalog: Story = {
  *
  * Type into the field, close the layer with its anchor, and open it again within a minute:
  * the text is still there, because the closed view was parked outside the document rather
- * than destroyed. That is what keeps reopening the composer's emoji grid fast. Wait a minute
- * with it closed and it is released, so the next open starts empty.
+ * than destroyed. The composer's emoji panel uses it, so a reopen does not build the panel
+ * again. Wait a minute with it closed and it is released, so the next open starts empty.
  */
 export const RetainedView: Story = {
   render: () => ({

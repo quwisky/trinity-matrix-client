@@ -1,24 +1,17 @@
-<!--
-  No `data-testid` here: the wrapper carries `emoji-picker` as a host attribute, and a
-  template attribute of the same name REPLACES it (Angular merges the template's
-  `TAttributes` over the directive's `hostAttrs`). The dialog is addressable by its
-  accessible name instead.
--->
-<!-- The dialog or sheet already draws the card: the grid fills its padded width, with a
-     phone's 44px touch cells in a sheet, like the composer's expression sheet. -->
+<!-- The picker insets itself. The dialog is wider than the picker's own panel, which fills it. -->
 <trn-dialog-shell
   *transloco="let t; prefix: 'composer.reaction'"
   [title]="t('title')"
   [closeLabel]="t('close')"
   [cancelText]="t('cancel')"
-  bodyClass="flex flex-col"
+  bodyClass="flex flex-col p-0"
 >
-  <trn-emoji-picker
-    class="reaction-picker"
-    [framed]="false"
-    layout="fill"
-    [size]="sheet ? 'lg' : 'md'"
+  <trn-picker
+    class="min-w-full"
+    [layout]="sheet ? 'sheet' : 'panel'"
     [recent]="recent()"
-    (picked)="onSelect($event)"
+    [skinTone]="tone()"
+    (skinToneChange)="rememberTone($event)"
+    (picked)="onPicked($event)"
   />
 </trn-dialog-shell>

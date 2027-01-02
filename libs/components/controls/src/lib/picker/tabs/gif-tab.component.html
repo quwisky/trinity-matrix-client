@@ -1,0 +1,173 @@
+<!-- A sheet scrolls it when large text leaves no room for the chips and the GIFs; the margin
+     and padding are room for a chip's press area and focus ring. -->
+<div
+  class="flex min-h-0 flex-1 flex-col"
+  [class]="layout() === 'sheet' ? '-mt-3 overflow-y-auto pt-3' : ''"
+>
+  @if (!isSearching()) {
+    <!-- On touch the area to press is higher than a chip: that is the ::before. The room around
+         a chip grows with it, so that nothing covers that area, also with small text.
+         The 0.5rem taken off above is the padding of the search row. -->
+    <div
+      role="group"
+      class="flex flex-none flex-wrap gap-x-1.5 gap-y-[calc(2*var(--chip-room))] pt-[calc(var(--chip-room)-0.5rem)] pb-[var(--chip-room)] [--chip-room:max(0.5rem,calc((var(--trinity-interaction-target-min-size)-1.6875rem)/2))]"
+      [class]="layout() === 'sheet' ? 'px-3' : 'px-2'"
+      [attr.aria-label]="t('components.picker.tabs.gif')"
+    >
+      @for (kind of chips; track kind) {
+        <button
+          type="button"
+          class="relative flex min-h-[1.6875rem] cursor-pointer items-center gap-1 rounded-full border border-transparent bg-[var(--trinity-neutral-fill-surface)] px-2.5 text-[0.75rem] leading-none before:absolute before:inset-x-0 before:top-1/2 before:h-[var(--trinity-interaction-target-min-size)] before:-translate-y-1/2 aria-pressed:border-[var(--trinity-accent)] aria-pressed:bg-[var(--trinity-accent-tint-30)] pointer-fine:not-aria-pressed:hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
+          [attr.aria-pressed]="kind === chip()"
+          [attr.data-testid]="'gif-list-' + kind"
+          (click)="chooseChip(kind)"
+        >
+          @if (kind === 'favourites') {
+            <trn-icon name="star" size="2xs" class="[&_svg]:fill-current" />
+          }
+          {{ t('components.picker.gif.' + kind) }}
+        </button>
+      }
+    </div>
+  }
+
+  <trn-search-outcome
+    [count]="resultCount()"
+    [isEmpty]="feed.isEmpty()"
+    [emptyText]="emptyText()"
+  />
+
+  <trn-picker-grid
+    class="flex-1"
+    [class]="layout() === 'sheet' ? 'mx-3 min-h-[100px]' : 'mx-2 min-h-0'"
+    data-testid="picker-grid"
+    [attr.aria-busy]="busy() || null"
+    [layout]="gridLayout()"
+    [keyOf]="keyOf"
+    [labelOf]="labelOf"
+    [hasMenu]="hasMenu"
+    [cell]="cell"
+    [beside]="star"
+    (pick)="pick($event)"
+    (active)="active.set($event)"
+    (menu)="toggleFavourite($event.item)"
+    (nearEnd)="feed.loadMore()"
+    (width)="onWidth($event)"
+  >
+    @if (shownCategories().length) {
+      <div pickerGridTop>
+        <div class="grid grid-cols-2" [style.gap.px]="gap">
+          @for (category of shownCategories(); track category.term) {
+            <button
+              type="button"
+              class="cursor-pointer overflow-hidden rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-workspace)] focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))]"
+              [class]="pictureRing"
+              [style.height.px]="categoryHeight()"
+              (click)="chooseCategory(category)"
+            >
+              @if (category.previewUrl; as url) {
+                <span
+                  class="pointer-events-none absolute inset-0"
+                  aria-hidden="true"
+                >
+                  <ng-container
+                    [ngTemplateOutlet]="gifTemplate() ?? null"
+                    [ngTemplateOutletContext]="{ $implicit: url, alt: '' }"
+                  />
+                </span>
+              }
+              <!-- Dark enough behind the text to read it on any picture. -->
+              <span
+                class="absolute inset-0 flex items-end bg-linear-to-t from-[color-mix(in_oklab,var(--trinity-media-matte)_65%,transparent)] via-[color-mix(in_oklab,var(--trinity-media-matte)_55%,transparent)] via-45% to-transparent to-80% px-2 py-1.5 text-start text-[length:var(--trinity-type-body-size)] leading-[var(--trinity-type-body-line-height)] font-semibold text-[var(--trinity-text-on-media)]"
+                ><span class="block min-w-0 truncate first-letter:uppercase">{{
+                  category.term
+                }}</span></span
+              >
+            </button>
+          }
+        </div>
+        <span
+          class="flex items-end pb-1.5 text-[0.75rem] leading-[var(--trinity-type-metadata-line-height)] text-[var(--trinity-text-muted)]"
+          [style.height.px]="headingHeight() + gap"
+        >
+          {{ t('components.picker.gif.trending') }}
+        </span>
+      </div>
+    }
+
+    @switch (feed.status()) {
+      @case ('loading') {
+        <p
+          class="m-0 p-4 text-center text-[length:var(--trinity-type-body-size)] text-[var(--trinity-text-muted)]"
+          aria-live="polite"
+        >
+          {{ t('components.picker.gif.loading') }}
+        </p>
+      }
+      @case ('failed') {
+        <trn-load-failed
+          [message]="t('components.picker.gif.failed')"
+          (retry)="retry()"
+        />
+      }
+    }
+  </trn-picker-grid>
+</div>
+
+<p class="sr-only" aria-live="polite" data-testid="gif-announcement">
+  @for (message of [announcement()]; track message.id) {
+    <span>{{ message.text }}</span>
+  }
+</p>
+
+<!-- The services' terms ask for it. -->
+<p
+  class="m-0 flex-none border-t border-[var(--trinity-border-overlay)] px-3 py-2 text-end text-[0.75rem] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
+  [textContent]="source().attribution()"
+></p>
+
+<ng-template #cell let-gif>
+  <span
+    class="block size-full overflow-hidden rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-workspace)]"
+    [class]="pictureRing"
+    [attr.data-marked]="gif === (active() ?? enterTarget())"
+  >
+    <ng-container
+      [ngTemplateOutlet]="gifTemplate() ?? null"
+      [ngTemplateOutletContext]="{
+        $implicit: gif.previewUrl,
+        alt: gif.description,
+      }"
+    />
+  </span>
+</ng-template>
+
+<!-- On touch only saved GIFs show it; a long press does the same there. -->
+<ng-template #star let-gif>
+  @let isSaved = source().favouriteIds().has(gif.id);
+  <button
+    type="button"
+    tabindex="-1"
+    class="absolute end-0 top-0 flex min-h-[var(--trinity-interaction-target-min-size)] min-w-[var(--trinity-interaction-target-min-size)] cursor-pointer items-start justify-end p-1"
+    [class]="
+      isSaved ? '' : gif === active() ? 'pointer-coarse:invisible' : 'invisible'
+    "
+    [attr.aria-label]="
+      isSaved
+        ? t('components.picker.gif.remove')
+        : t('components.picker.gif.save')
+    "
+    (click)="toggleFavourite(gif)"
+  >
+    <span
+      class="grid size-[1.625rem] place-items-center rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-overlay)]"
+      [class]="
+        isSaved
+          ? 'text-[var(--trinity-warning)] [&_svg]:fill-current'
+          : 'text-[var(--trinity-text-bright)]'
+      "
+    >
+      <trn-icon name="star" size="xs" />
+    </span>
+  </button>
+</ng-template>

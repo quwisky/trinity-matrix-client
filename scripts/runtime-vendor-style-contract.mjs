@@ -11,7 +11,7 @@ const catalogPath = join(
   'architecture/runtime-vendor-styles.json',
 );
 const vendorStylesPath = join(workspaceRoot, 'apps/trinity/src/vendor.css');
-const EXPECTED_STATIC_IDS = ['cdk-overlay-static', 'emoji-mart-static'];
+const EXPECTED_STATIC_IDS = ['cdk-overlay-static'];
 const EXPECTED_RUNTIME_IDS = [
   'brain-sonner-component',
   'cdk-overlay-loader',

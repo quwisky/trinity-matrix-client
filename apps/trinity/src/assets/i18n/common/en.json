@@ -660,22 +660,57 @@
       "requiredUnnamed": "This value is required."
     },
     "emoji": {
-      "search": "Search",
-      "list": "List of emoji",
-      "notFound": "No Emoji Found",
+      "notFound": "No emoji found",
       "clear": "Clear",
       "categories": {
-        "search": "Search Results",
-        "recent": "Frequently Used",
-        "people": "Smileys & People",
-        "nature": "Animals & Nature",
-        "foods": "Food & Drink",
+        "search": "Results",
+        "recent": "Recent",
+        "people": "Smileys & people",
+        "nature": "Animals & nature",
+        "foods": "Food & drink",
         "activity": "Activity",
-        "places": "Travel & Places",
+        "places": "Travel & places",
         "objects": "Objects",
         "symbols": "Symbols",
-        "flags": "Flags",
-        "custom": "Custom"
+        "flags": "Flags"
+      }
+    },
+    "picker": {
+      "searchEmoji": "Search emoji",
+      "searchStickers": "Search stickers",
+      "noStickers": "No stickers found.",
+      "tabs": {
+        "label": "Picker type",
+        "emoji": "Emoji",
+        "sticker": "Stickers",
+        "gif": "GIFs"
+      },
+      "skinTone": "Skin tone",
+      "tone": {
+        "0": "Default",
+        "1": "Light",
+        "2": "Medium-light",
+        "3": "Medium",
+        "4": "Medium-dark",
+        "5": "Dark"
+      },
+      "inTone": "{tone, select, 1 {light} 2 {medium-light} 3 {medium} 4 {medium-dark} other {dark}} skin tone",
+      "results": "{count, plural, one {# result} other {# results}}",
+      "loadFailed": "Emoji could not be loaded.",
+      "retry": "Try again",
+      "gif": {
+        "trending": "Trending",
+        "favourites": "Favourites",
+        "recent": "Recent",
+        "save": "Save to favourites",
+        "remove": "Remove from favourites",
+        "saved": "Saved to favourites",
+        "removed": "Removed from favourites",
+        "noFavourites": "Star a GIF to keep it here.",
+        "noRecent": "GIFs you send show up here.",
+        "loading": "Loading…",
+        "failed": "Couldn't load GIFs.",
+        "empty": "No GIFs found."
       }
     }
   },

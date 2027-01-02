@@ -16,9 +16,7 @@ export function textScaledViewportSignal(
   }
   const root = document.documentElement;
   const refresh = (): void => {
-    const fontSize =
-      Number.parseFloat(window.getComputedStyle(root).fontSize) || 16;
-    wide.set(window.innerWidth >= minWidthRem * fontSize);
+    wide.set(window.innerWidth >= minWidthRem * rootFontSize());
   };
   refresh();
   const observer = new MutationObserver(refresh);
@@ -32,4 +30,10 @@ export function textScaledViewportSignal(
     window.removeEventListener('resize', refresh);
   });
   return wide.asReadonly();
+}
+
+/** One rem in px: 16 at the default text size. */
+export function rootFontSize(): number {
+  const { fontSize } = window.getComputedStyle(document.documentElement);
+  return Number.parseFloat(fontSize) || 16;
 }

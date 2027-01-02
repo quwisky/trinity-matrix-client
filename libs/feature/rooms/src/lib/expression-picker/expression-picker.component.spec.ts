@@ -1,19 +1,15 @@
-import { NgTemplateOutlet } from '@angular/common';
-import {
-  Component,
-  input,
-  output,
-  signal,
-  type WritableSignal,
-} from '@angular/core';
-import { render, fireEvent, type RenderResult } from '@trinity/testing';
+import { signal, type WritableSignal } from '@angular/core';
+import { fireEvent, render, within, type RenderResult } from '@trinity/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { NEVER, of } from 'rxjs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  FavouriteGifsService,
   GifService,
   GifSettingsService,
+  RecentGifsPreference,
   type GifProviderId,
 } from '@trinity/data-access/gif';
 import {
@@ -24,41 +20,17 @@ import {
 } from '@trinity/data-access/media';
 import {
   ComposerExpressionTabPreference,
+  EmojiSkinTonePreference,
   type ComposerExpressionTab,
+  type EmojiSkinTone,
 } from '@trinity/data-access/timeline';
 import {
-  TrnTabsImports,
-  type TrnEmojiPick,
+  TrnEmojiIndex,
+  TrnPickerComponent,
 } from '@trinity/components/controls';
-import {
-  TrnAnchoredOverlayDirective,
-  TrnOverlaySurfaceDirective,
-} from '@trinity/components/overlay';
-import { GifPickerComponent } from '../gif-picker/gif-picker.component';
-import { AddImagesTileComponent } from '../shared/add-images-tile/add-images-tile.component';
+import { TrnAnchoredOverlayDirective } from '@trinity/components/overlay';
 import { AddToMyEmojiService } from '../shared/add-to-my-emoji.service';
-import { StickerImageComponent } from '../sticker-image/sticker-image.component';
-import { StickerPickerComponent } from '../sticker-picker/sticker-picker.component';
 import { ExpressionPickerComponent } from './expression-picker.component';
-
-/**
- * Stands in for the kit's emoji picker, whose vendor chunk (about 1 MB) loads behind `@defer`
- * and is covered by its own spec and the composer's. Same selector, inputs and output.
- */
-@Component({
-  selector: 'trn-emoji-picker',
-  template: '',
-  host: { 'data-testid': 'emoji-picker', '[attr.id]': 'pickerId()' },
-})
-class EmojiPickerStubComponent {
-  readonly pickerId = input<string | null>(null);
-  readonly framed = input(true);
-  readonly layout = input<'fixed' | 'fill'>('fixed');
-  readonly size = input<'sm' | 'md' | 'lg'>('md');
-  readonly shown = input(0);
-  readonly recent = input<readonly string[] | undefined>(undefined);
-  readonly picked = output<TrnEmojiPick>();
-}
 
 const stickerPack: ImagePack = {
   id: '!pack:hs:fun',
@@ -125,6 +97,9 @@ interface Options {
   readonly presentation?: 'popover' | 'sheet';
   /** The anchored layer's show count, for a panel that layer keeps between opens. */
   readonly shown?: WritableSignal<number>;
+  readonly gifBusy?: boolean;
+  readonly recent?: readonly string[];
+  readonly skinTone?: EmojiSkinTone;
   /** Provide a host that can add images to the personal pack. */
   readonly addImages?: boolean;
 }
@@ -140,6 +115,7 @@ async function renderPanel(options: Options = {}) {
     remembered.set(tab);
     return of({ kind: 'completed' as const });
   });
+  const rememberTone = vi.fn(() => of({ kind: 'completed' as const }));
   const record = vi.fn();
   const handlers = {
     emojiPick: vi.fn(),
@@ -148,26 +124,13 @@ async function renderPanel(options: Options = {}) {
     dismiss: vi.fn(),
     manage: vi.fn(),
   };
-  TestBed.overrideComponent(ExpressionPickerComponent, {
-    set: {
-      imports: [
-        AddImagesTileComponent,
-        GifPickerComponent,
-        NgTemplateOutlet,
-        StickerImageComponent,
-        StickerPickerComponent,
-        EmojiPickerStubComponent,
-        TrnOverlaySurfaceDirective,
-        TrnTabsImports,
-      ],
-    },
-  });
   const result = await render(ExpressionPickerComponent, {
     inputs: {
       panelId: 'expressions-1',
       gifEnabled: options.gifEnabled ?? true,
       stickerEnabled: options.stickerEnabled ?? true,
       stickerPacks: options.stickerPacks ?? [stickerPack],
+      gifBusy: options.gifBusy ?? false,
       presentation: options.presentation ?? 'popover',
     },
     on: handlers,
@@ -184,7 +147,10 @@ async function renderPanel(options: Options = {}) {
         ? [
             {
               provide: TrnAnchoredOverlayDirective,
-              useValue: { shown: options.shown.asReadonly() },
+              useValue: {
+                shown: options.shown.asReadonly(),
+                open: signal(true).asReadonly(),
+              },
             },
           ]
         : []),
@@ -192,13 +158,26 @@ async function renderPanel(options: Options = {}) {
         tab: remembered.asReadonly(),
         remember,
       }),
+      MockProvider(EmojiSkinTonePreference, {
+        tone: signal(options.skinTone ?? 0).asReadonly(),
+        remember: rememberTone,
+      }),
       MockProvider(GifSettingsService, {
         provider: signal<GifProviderId>('klipy').asReadonly(),
         configured: signal(true).asReadonly(),
       }),
       MockProvider(GifService, {
-        search: vi.fn(() => of([gifResult])),
+        page: vi.fn(() => of({ items: [gifResult], next: null })),
+        categories: vi.fn(() => of([])),
         fetchPreview: vi.fn(() => of('blob:gif')),
+      }),
+      MockProvider(FavouriteGifsService, {
+        ids: signal<ReadonlySet<string>>(new Set()).asReadonly(),
+        saveFailed: NEVER,
+        run: () => of(undefined),
+      }),
+      MockProvider(RecentGifsPreference, {
+        ids: signal<readonly string[]>([]).asReadonly(),
       }),
       MockProvider(MediaService, {
         resolveMedia: vi.fn(() => of('blob:sticker')),
@@ -206,19 +185,22 @@ async function renderPanel(options: Options = {}) {
         unpin: vi.fn(),
       }),
       MockProvider(RecentEmojiService, {
-        recent: signal(['🎉', '👍']).asReadonly(),
+        recent: signal(
+          (options.recent ?? ['🎉', '👍']).map((emoji) => ({
+            emoji,
+            total: 1,
+          })),
+        ).asReadonly(),
         run: () => of(undefined),
         record,
       }),
     ],
   });
+  await TestBed.inject(TrnEmojiIndex).load();
   await result.fixture.whenStable();
   view = result;
-  return { ...result, remember, handlers, record };
+  return { ...result, remember, rememberTone, handlers, record };
 }
-
-const expressionContent = () =>
-  view.container.querySelector<HTMLElement>('[data-expression-content]')!;
 
 const tabNames = () =>
   view.queryAllByRole('tab').map((tab) => tab.textContent?.trim());
@@ -227,17 +209,31 @@ const tabNames = () =>
 const surfaces = () =>
   Array.from(view.container.querySelectorAll<HTMLElement>('[data-trn-layout]'));
 
-const emojiPicker = (
-  fixture: RenderResult<ExpressionPickerComponent>['fixture'],
-) =>
-  fixture.debugElement.query((el) => el.name === 'trn-emoji-picker')
-    .componentInstance as EmojiPickerStubComponent;
+const picker = (fixture: RenderResult<ExpressionPickerComponent>['fixture']) =>
+  fixture.debugElement.query(By.directive(TrnPickerComponent))
+    .componentInstance as TrnPickerComponent<ImagePack['images'][number]>;
+
+/** What a section of the emoji grid offers, by accessible name. */
+const offeredIn = (title: string) =>
+  within(view.getByRole('group', { name: title }))
+    .getAllByRole('button')
+    .map(
+      (button) =>
+        button.ariaLabel ?? button.querySelector('[role=img]')?.ariaLabel,
+    );
 
 describe('ExpressionPickerComponent', () => {
-  it('offers GIFs, Stickers and Emoji in that order and opens on Emoji the first time', async () => {
+  // jsdom has no layout, and the emoji grid draws only what its size has room for.
+  beforeAll(() => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(328);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+  });
+  afterAll(() => vi.restoreAllMocks());
+
+  it('offers Emoji, Stickers and GIFs in that order and opens on Emoji the first time', async () => {
     await renderPanel();
 
-    expect(tabNames()).toEqual(['GIFs', 'Stickers', 'Emoji']);
+    expect(tabNames()).toEqual(['Emoji', 'Stickers', 'GIFs']);
     expect(view.getByRole('tab', { name: 'Emoji' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -248,13 +244,13 @@ describe('ExpressionPickerComponent', () => {
   it('hides GIFs when no GIF provider is configured', async () => {
     await renderPanel({ gifEnabled: false });
 
-    expect(tabNames()).toEqual(['Stickers', 'Emoji']);
+    expect(tabNames()).toEqual(['Emoji', 'Stickers']);
   });
 
   it('hides Stickers when the room has no sticker packs', async () => {
     await renderPanel({ stickerEnabled: false, stickerPacks: [] });
 
-    expect(tabNames()).toEqual(['GIFs', 'Emoji']);
+    expect(tabNames()).toEqual(['Emoji', 'GIFs']);
   });
 
   it('renders no tab bar when only Emoji is left', async () => {
@@ -271,7 +267,9 @@ describe('ExpressionPickerComponent', () => {
       'aria-selected',
       'true',
     );
-    expect(view.getByTestId('gif-search')).toBeInTheDocument();
+    expect(view.getByTestId('picker-search')).toHaveAccessibleName(
+      'Search KLIPY',
+    );
   });
 
   describe('kept by its layer between opens (#1320)', () => {
@@ -284,22 +282,6 @@ describe('ExpressionPickerComponent', () => {
       TestBed.tick();
       await fixture.whenStable();
     }
-
-    it.each([
-      ['GIFs', 'gif', 'gif-search'],
-      ['Stickers', 'sticker', 'sticker-search'],
-    ] as const)(
-      'focuses the %s search again on a reopen',
-      async (_, tab, search) => {
-        const shown = signal(1);
-        const { fixture } = await renderPanel({ remembered: tab, shown });
-
-        await reopen(fixture, shown);
-
-        // The picker focused it when it was created; a kept one is not created again.
-        expect(document.activeElement).toBe(view.getByTestId(search));
-      },
-    );
 
     it('opens on the remembered tab again, like a new panel', async () => {
       const shown = signal(1);
@@ -317,13 +299,13 @@ describe('ExpressionPickerComponent', () => {
       );
     });
 
-    it('tells the emoji grid it was shown again', async () => {
+    it('tells the picker it was shown again', async () => {
       const shown = signal(1);
       const { fixture } = await renderPanel({ shown });
 
       await reopen(fixture, shown);
 
-      expect(emojiPicker(fixture).shown()).toBe(2);
+      expect(picker(fixture).shown()).toBe(2);
     });
   });
 
@@ -335,6 +317,9 @@ describe('ExpressionPickerComponent', () => {
       'true',
     );
     expect(view.queryByTestId('sticker-picker')).toBeNull();
+    expect(
+      TestBed.inject(ComposerExpressionTabPreference).remember,
+    ).not.toHaveBeenCalled();
   });
 
   it('shows the chosen tab and remembers it for this device', async () => {
@@ -351,7 +336,7 @@ describe('ExpressionPickerComponent', () => {
     );
     expect(remember).toHaveBeenCalledWith('sticker');
     expect(view.getByTestId('sticker-picker')).toBeInTheDocument();
-    expect(view.queryByTestId('emoji-picker')).toBeNull();
+    expect(view.queryByTestId('picker-categories')).toBeNull();
   });
 
   it('points each tab at its own panel, and shows only the selected one', async () => {
@@ -376,270 +361,161 @@ describe('ExpressionPickerComponent', () => {
     }
   });
 
-  it('moves focus between tabs with the arrow keys, Home and End, keeping one tab stop', async () => {
-    const { fixture } = await renderPanel();
-    const [gifs, stickers, emoji] = view.getAllByRole('tab');
-    const tabStops = () =>
-      view
-        .getAllByRole('tab')
-        .filter((tab) => tab.getAttribute('tabindex') === '0');
-    const press = async (target: HTMLElement, key: string) => {
-      fireEvent.keyDown(target, { key });
-      await fixture.whenStable();
-    };
-
-    expect(tabStops()).toEqual([emoji]);
-    emoji.focus();
-
-    await press(emoji, 'ArrowRight');
-    expect(gifs).toHaveFocus();
-    await press(gifs, 'ArrowLeft');
-    expect(emoji).toHaveFocus();
-    await press(emoji, 'Home');
-    expect(gifs).toHaveFocus();
-    await press(gifs, 'End');
-    expect(emoji).toHaveFocus();
-    await press(emoji, 'ArrowLeft');
-    expect(stickers).toHaveFocus();
-    expect(tabStops()).toEqual([stickers]);
-    // Manual activation: moving focus does not switch the panel, because each picker takes
-    // focus into its own search field when it appears.
-    expect(emoji).toHaveAttribute('aria-selected', 'true');
-  });
-
-  it('the picker lists Your emoji first, then an Add tile', async () => {
+  it('offers an Add tile under Your emoji, above the other emoji', async () => {
     await renderPanel({ addImages: true });
 
-    const section = view.getByRole('region', { name: 'Your emoji' });
+    expect(offeredIn('Your emoji')).toEqual(['Add images']);
     expect(
-      section.compareDocumentPosition(view.getByTestId('emoji-picker')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      view
+        .getByRole('group', { name: 'Your emoji' })
+        .compareDocumentPosition(
+          view.getByRole('group', { name: 'Smileys & people' }),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      [...section.querySelectorAll('button')].map((b) =>
-        b.getAttribute('aria-label'),
-      ),
-    ).toEqual(['Add images']);
   });
 
-  it('the emoji picker lists Your emoji images, then the Add tile', async () => {
+  it('lists the images under Your emoji, then the Add tile', async () => {
     await renderPanel({ addImages: true, stickerPacks: [personalPack] });
 
-    const section = view.getByRole('region', { name: 'Your emoji' });
-    expect(
-      [...section.querySelectorAll('button')].map((b) =>
-        b.getAttribute('aria-label'),
-      ),
-    ).toEqual([':wave:', ':both:', 'Add images']);
+    expect(offeredIn('Your emoji')).toEqual([':wave:', ':both:', 'Add images']);
     await vi.waitFor(() =>
       expect(
-        [...section.querySelectorAll('img')].map((img) => img.alt),
+        [
+          ...view
+            .getByRole('group', { name: 'Your emoji' })
+            .querySelectorAll('img'),
+        ].map((img) => img.alt),
       ).toEqual([':wave:', ':both:']),
     );
   });
 
-  it('leaves out Your emoji whose shortcode could not be sent as an image', async () => {
-    await renderPanel({
-      stickerPacks: [
-        {
-          ...personalPack,
-          images: [
-            personalImage('blob.cat', ['emoticon']),
-            personalImage('wave', ['emoticon']),
-          ],
-        },
-      ],
-    });
-
-    const section = view.getByRole('region', { name: 'Your emoji' });
-    expect(
-      [...section.querySelectorAll('button')].map((b) =>
-        b.getAttribute('aria-label'),
-      ),
-    ).toEqual([':wave:']);
-  });
-
-  it('picking Your emoji emits its :code: without recording it as recent', async () => {
+  it('inserts Your emoji as its :code: and records its address as recent', async () => {
     const { handlers, record } = await renderPanel({
       stickerPacks: [personalPack],
     });
 
     fireEvent.click(view.getByRole('button', { name: ':wave:' }));
 
-    expect(handlers.emojiPick).toHaveBeenCalledWith({
-      id: 'wave',
-      native: ':wave:',
-      colons: ':wave:',
-    });
-    expect(record).not.toHaveBeenCalled();
+    expect(handlers.emojiPick).toHaveBeenCalledExactlyOnceWith(':wave:');
+    expect(record).toHaveBeenCalledExactlyOnceWith('mxc://hs/wave');
   });
 
-  it('Your emoji is one Tab stop: arrows move focus, Enter picks', async () => {
-    const { fixture, handlers } = await renderPanel({
+  it('shows recent emoji of the account, its own images included', async () => {
+    await renderPanel({
+      stickerPacks: [personalPack],
+      recent: ['🎉', 'mxc://hs/wave', 'mxc://elsewhere/gone', '👍'],
+    });
+
+    expect(offeredIn('Recent')).toEqual([
+      'party popper',
+      ':wave:',
+      'thumbs up',
+    ]);
+  });
+
+  it('reaches the Add tile with the arrow keys, in the one Tab stop of the grid', async () => {
+    const { fixture } = await renderPanel({
       addImages: true,
       stickerPacks: [personalPack],
     });
-    const section = view.getByRole('region', { name: 'Your emoji' });
-    const buttons = [...section.querySelectorAll('button')];
-    const stops = () => buttons.map((button) => button.tabIndex);
-    const press = (key: string) => {
-      fireEvent.keyDown(document.activeElement!, { key });
-      fixture.detectChanges();
-    };
+    const add = view.getByRole('button', { name: 'Add images' });
+    expect(add.tabIndex).toBe(-1);
 
-    expect(stops()).toEqual([0, -1, -1]);
-    buttons[0].focus();
-    press('ArrowRight');
-    expect(document.activeElement).toBe(buttons[1]);
-    expect(stops()).toEqual([-1, 0, -1]);
-    press('ArrowRight');
-    expect(document.activeElement).toBe(buttons[2]);
-    press('ArrowRight');
-    expect(document.activeElement).toBe(buttons[0]);
-    press('ArrowLeft');
-    expect(document.activeElement).toBe(buttons[2]);
-    press('ArrowLeft');
-    expect(document.activeElement).toBe(buttons[1]);
+    view.getByRole('button', { name: ':both:' }).focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    await fixture.whenStable();
 
-    press('Enter');
-    expect(handlers.emojiPick).toHaveBeenCalledWith({
-      id: 'both',
-      native: ':both:',
-      colons: ':both:',
-    });
-  });
-
-  it('Your emoji scrolls inside its own area', async () => {
-    await renderPanel({ addImages: true, stickerPacks: [personalPack] });
-
-    expect(view.getByTestId('your-emoji-grid')).toHaveClass('overflow-y-auto');
+    expect(add).toHaveFocus();
+    expect(add.tabIndex).toBe(0);
   });
 
   it('shows no Your emoji section where images cannot be added', async () => {
     await renderPanel();
 
-    expect(view.queryByRole('region', { name: 'Your emoji' })).toBeNull();
+    expect(view.queryByRole('group', { name: 'Your emoji' })).toBeNull();
   });
 
-  it('forwards an emoji pick', async () => {
-    const { fixture, handlers } = await renderPanel();
-    const panel = fixture.debugElement.query(
-      (el) => el.name === 'trn-emoji-picker',
-    );
+  it('forwards an emoji pick in the chosen skin tone and records it so', async () => {
+    const { handlers, record } = await renderPanel({ skinTone: 3, recent: [] });
 
-    panel.triggerEventHandler('picked', {
-      native: '😎',
-      id: 'sunglasses',
-      colons: ':sunglasses:',
+    fireEvent.click(view.getByRole('button', { name: 'thumbs up' }));
+
+    expect(handlers.emojiPick).toHaveBeenCalledExactlyOnceWith('👍🏽');
+    expect(record).toHaveBeenCalledExactlyOnceWith('👍🏽');
+  });
+
+  it('remembers a newly chosen skin tone for this device', async () => {
+    const { fixture, rememberTone } = await renderPanel();
+
+    fireEvent.click(view.getByTestId('picker-skin-tone'));
+    await fixture.whenStable();
+    fireEvent.click(view.getAllByRole('menuitemradio')[5]);
+
+    expect(rememberTone).toHaveBeenCalledExactlyOnceWith(5);
+  });
+
+  it('forwards a GIF pick, and draws it from its bytes', async () => {
+    const { handlers } = await renderPanel({ remembered: 'gif' });
+    const gif = view.getByRole('button', { name: 'Happy Cat' });
+    expect(gif.querySelector('img')).toHaveAttribute('src', 'blob:gif');
+
+    fireEvent.click(gif);
+
+    expect(handlers.gifSelect).toHaveBeenCalledExactlyOnceWith(gifResult);
+  });
+
+  it('takes no GIF while another is fetched', async () => {
+    const { handlers } = await renderPanel({
+      remembered: 'gif',
+      gifBusy: true,
     });
 
-    expect(handlers.emojiPick).toHaveBeenCalledWith(
-      expect.objectContaining({ native: '😎' }),
-    );
-  });
+    fireEvent.click(view.getByRole('button', { name: 'Happy Cat' }));
 
-  it("gives the emoji grid the account's recent emoji", async () => {
-    const { fixture } = await renderPanel();
-
-    expect(emojiPicker(fixture).recent()).toEqual(['🎉', '👍']);
-  });
-
-  it('records an emoji pick for the account', async () => {
-    const { fixture, record } = await renderPanel();
-
-    fixture.debugElement
-      .query((el) => el.name === 'trn-emoji-picker')
-      .triggerEventHandler('picked', {
-        native: '😎',
-        id: 'sunglasses',
-        colons: ':sunglasses:',
-      });
-
-    expect(record).toHaveBeenCalledWith('😎');
-  });
-
-  it('forwards a GIF pick', async () => {
-    const { fixture, handlers } = await renderPanel({ remembered: 'gif' });
-    await fixture.whenStable();
-
-    (await view.findAllByTestId('gif-result'))[0]?.click();
-
-    expect(handlers.gifSelect).toHaveBeenCalledWith(gifResult);
+    expect(handlers.gifSelect).not.toHaveBeenCalled();
   });
 
   it('forwards a sticker pick and the manage action', async () => {
-    const { handlers } = await renderPanel({ remembered: 'sticker' });
+    const { handlers, record } = await renderPanel({ remembered: 'sticker' });
 
-    view.getByTestId('sticker-party').click();
-    view.getByTestId('manage-image-packs').click();
+    fireEvent.click(view.getByRole('button', { name: 'Party parrot' }));
+    fireEvent.click(view.getByTestId('manage-image-packs'));
 
-    expect(handlers.stickerSelect).toHaveBeenCalledWith(
+    expect(handlers.stickerSelect).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ shortcode: 'party' }),
     );
+    expect(record).not.toHaveBeenCalled();
     expect(handlers.manage).toHaveBeenCalledTimes(1);
   });
 
-  it('asks to be dismissed on Escape from anywhere inside it', async () => {
+  it('lists Your stickers first, then the packs of the room', async () => {
+    await renderPanel({
+      remembered: 'sticker',
+      addImages: true,
+      stickerPacks: [stickerPack, personalPack],
+    });
+
+    expect(offeredIn('Your stickers')).toEqual([
+      'stick.png',
+      'both.png',
+      'Add images',
+    ]);
+    expect(offeredIn('Fun')).toEqual(['Party parrot']);
+    expect(
+      view.getByRole('group', { name: 'Fun' }),
+    ).toHaveAccessibleDescription('All rooms');
+  });
+
+  it('asks to be dismissed once on Escape from anywhere inside it', async () => {
     const { handlers } = await renderPanel();
 
     fireEvent.keyDown(view.getByRole('tab', { name: 'Emoji' }), {
       key: 'Escape',
     });
-
     expect(handlers.dismiss).toHaveBeenCalledTimes(1);
-  });
 
-  it('selects the focused tab with Enter and with Space', async () => {
-    const { fixture, remember } = await renderPanel();
-    const tab = (name: string) => view.getByRole('tab', { name });
-
-    tab('Emoji').focus();
-    fireEvent.keyDown(tab('Emoji'), { key: 'ArrowRight' });
-    fireEvent.keyDown(tab('GIFs'), { key: 'Enter' });
-    await fixture.whenStable();
-    expect(tab('GIFs')).toHaveAttribute('aria-selected', 'true');
-
-    tab('Stickers').focus();
-    fireEvent.keyDown(tab('GIFs'), { key: 'ArrowRight' });
-    fireEvent.keyDown(tab('Stickers'), { key: ' ' });
-    await fixture.whenStable();
-    expect(tab('Stickers')).toHaveAttribute('aria-selected', 'true');
-    expect(remember.mock.calls.map(([chosen]) => chosen)).toEqual([
-      'gif',
-      'sticker',
-    ]);
-  });
-
-  it('gives the single tab stop back to the selected tab once focus leaves the tab row', async () => {
-    // Shift+Tab from a picker's search field lands on the one tab with tabindex 0, so that
-    // has to be the selected tab again, not the one the arrows last visited.
-    const { fixture } = await renderPanel();
-    const emoji = view.getByRole('tab', { name: 'Emoji' });
-    emoji.focus();
-    fireEvent.keyDown(emoji, { key: 'ArrowRight' });
-    await fixture.whenStable();
-    const gifs = view.getByRole('tab', { name: 'GIFs' });
-    expect(gifs).toHaveAttribute('tabindex', '0');
-
-    fireEvent.focusOut(gifs, { relatedTarget: document.body });
-    await fixture.whenStable();
-
-    expect(emoji).toHaveAttribute('tabindex', '0');
-    expect(gifs).toHaveAttribute('tabindex', '-1');
-  });
-
-  it('keeps one content element whichever tab shows, so its inset and scrolling stay', async () => {
-    const { fixture } = await renderPanel();
-    const content = view.container.querySelector('[data-expression-content]');
-
-    view.getByRole('tab', { name: 'GIFs' }).click();
-    await fixture.whenStable();
-
-    expect(view.container.querySelector('[data-expression-content]')).toBe(
-      content,
-    );
-    expect(content).toContainElement(view.getByRole('tabpanel'));
-    expect(view.getByRole('tabpanel')).toHaveAccessibleName('GIFs');
+    fireEvent.keyDown(view.getByTestId('picker-search'), { key: 'Escape' });
+    expect(handlers.dismiss).toHaveBeenCalledTimes(2);
   });
 
   it("names the tab row by what it chooses, not with the trigger's name", async () => {
@@ -655,7 +531,7 @@ describe('ExpressionPickerComponent', () => {
     const { fixture } = await renderPanel();
     const host = fixture.nativeElement as HTMLElement;
 
-    expect(host.style.width).toBe('calc(18.875rem)'); // 302rem / 16
+    expect(host.style.width).toBe('22rem');
     expect(host.style.maxWidth).toBe('calc(-1rem + 100vw)');
   });
 
@@ -686,10 +562,6 @@ describe('ExpressionPickerComponent', () => {
     expect(
       view.container.querySelector('[data-testid=dialog-close]'),
     ).toBeNull();
-    // The row is the tablist itself, and it holds the tabs and nothing else.
-    expect(tablist.nextElementSibling).toHaveAttribute(
-      'data-expression-content',
-    );
     expect(
       Array.from(tablist.querySelectorAll('button')).every(
         (button) => button.getAttribute('role') === 'tab',
@@ -706,10 +578,6 @@ describe('ExpressionPickerComponent', () => {
 
     expect(view.queryByRole('tablist')).toBeNull();
     expect(view.queryByRole('button', { name: 'Close' })).toBeNull();
-    // No empty top row: the content is the first box drawn; the tabs element draws none.
-    const tabs = view.fixture.nativeElement.firstElementChild as HTMLElement;
-    expect(tabs).toHaveClass('contents');
-    expect(tabs.firstElementChild).toHaveAttribute('data-expression-content');
     expect(view.queryByRole('tabpanel')).toBeNull();
   });
 
@@ -718,13 +586,13 @@ describe('ExpressionPickerComponent', () => {
       gifEnabled: false,
       stickerEnabled: false,
     });
-    const grid = emojiPicker(fixture);
+    const grid = view.getByTestId('picker-grid');
 
     fixture.componentRef.setInput('gifEnabled', true);
     await fixture.whenStable();
 
     expect(view.getByRole('tablist')).toBeInTheDocument();
-    expect(emojiPicker(fixture)).toBe(grid);
+    expect(view.getByTestId('picker-grid')).toBe(grid);
     expect(view.getByRole('tabpanel')).toHaveAccessibleName('Emoji');
   });
 
@@ -767,71 +635,16 @@ describe('ExpressionPickerComponent', () => {
   it('draws no card in a sheet, where the sheet is the only surface', async () => {
     await renderPanel({ presentation: 'sheet', remembered: 'gif' });
 
-    expect(view.getByTestId('gif-search')).toBeInTheDocument();
+    expect(view.getByTestId('gif-list-trending')).toBeInTheDocument();
     expect(surfaces()).toEqual([]);
   });
 
-  it('embeds the emoji grid in the card without a frame of its own', async () => {
-    const { fixture } = await renderPanel();
+  it.each([
+    ['popover', 'panel'],
+    ['sheet', 'sheet'],
+  ] as const)('lays the picker out for a %s', async (presentation, layout) => {
+    const { fixture } = await renderPanel({ presentation });
 
-    expect(emojiPicker(fixture).framed()).toBe(false);
-  });
-
-  it('embeds the emoji grid in a sheet without a frame of its own', async () => {
-    const { fixture } = await renderPanel({ presentation: 'sheet' });
-
-    expect(emojiPicker(fixture).framed()).toBe(false);
-  });
-
-  it("fills the sheet's width with the emoji grid, at the touch glyph size", async () => {
-    const { fixture } = await renderPanel({ presentation: 'sheet' });
-    const picker = emojiPicker(fixture);
-
-    expect(picker.layout()).toBe('fill');
-    expect(picker.size()).toBe('lg');
-  });
-
-  it('fills the desktop card with the emoji grid too, at the desktop glyph size', async () => {
-    // The card keeps one width across tabs; the grid's columns follow from it, so a real
-    // scrollbar can never push the grid past the card.
-    const { fixture } = await renderPanel();
-    const picker = emojiPicker(fixture);
-
-    expect(picker.layout()).toBe('fill');
-    expect(picker.size()).toBe('md');
-  });
-
-  it('insets every tab by the same 12px in a sheet', async () => {
-    await renderPanel({ presentation: 'sheet' });
-    const content = expressionContent();
-
-    for (const name of ['GIFs', 'Stickers', 'Emoji']) {
-      view.getByRole('tab', { name }).click();
-      view.fixture.detectChanges();
-      await view.fixture.whenStable();
-
-      expect(content.style.paddingInline).toBe('var(--trinity-space-4)');
-    }
-  });
-
-  it('insets every tab by the same 8px in the desktop card', async () => {
-    await renderPanel();
-    const content = expressionContent();
-
-    for (const name of ['GIFs', 'Stickers', 'Emoji']) {
-      view.getByRole('tab', { name }).click();
-      view.fixture.detectChanges();
-      await view.fixture.whenStable();
-
-      expect(content.style.paddingInline).toBe('var(--trinity-space-3)');
-    }
-  });
-
-  it('scrolls its content inside the card rather than cutting it off on a short window', async () => {
-    await renderPanel();
-    const content = expressionContent();
-
-    expect(content).toHaveClass('min-h-0');
-    expect(content).toHaveClass('overflow-y-auto');
+    expect(picker(fixture).layout()).toBe(layout);
   });
 });

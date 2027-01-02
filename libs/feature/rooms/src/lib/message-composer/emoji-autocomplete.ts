@@ -1,17 +1,20 @@
-import { computed, inject, signal } from '@angular/core';
-import type {
-  TrnEmojiIndex,
-  TrnEmojiSuggestion,
+import { computed, inject, signal, type Signal } from '@angular/core';
+import {
+  withSkinTone,
+  type TrnEmojiIndex,
+  type TrnEmojiSuggestion,
+  type TrnSkinTone,
 } from '@trinity/components/controls';
 import { AddToMyEmojiService } from '../shared/add-to-my-emoji.service';
 import { type CaretReplacement } from './caret-replacement';
 
 /**
  * A `:shortcode` being typed at the caret: a `:` at a word boundary, then at least two
- * shortcode characters, with no closing colon yet. The leading boundary keeps URLs and times
- * (`http://`, `8:30`) from opening the menu.
+ * shortcode characters, with no closing colon yet. Any letter counts, as the search also looks at
+ * words in the app's language. The leading boundary keeps URLs and times (`http://`, `8:30`)
+ * from opening the menu.
  */
-const EMOJI_TRIGGER = /(?:^|\s):([a-z0-9_+-]{2,})$/i;
+const EMOJI_TRIGGER = /(?:^|\s):([\p{L}\p{M}\p{N}_+-]{2,})$/u;
 /** A fully typed `:shortcode:` (closing colon present) for inline replacement. */
 const EMOJI_COMPLETE = /(?:^|\s):([a-z0-9_+-]+):$/i;
 
@@ -37,14 +40,17 @@ export class EmojiAutocomplete {
   /** The `:shortcode` fragment under the caret, or null when the menu is closed. */
   readonly query = signal<string | null>(null);
 
-  /** Ranked emoji suggestions for the current query (from emoji-mart's index). */
+  /** Ranked emoji suggestions for the current query, in the chosen skin tone. */
   readonly matches = computed<readonly TrnEmojiSuggestion[]>(() => {
     const q = this.query();
     if (q === null) {
       return [];
     }
     // The facade owns the result limit and defaults it to a menu's worth.
-    return this.index.suggest(q);
+    return this.index.suggest(q).map((suggestion) => ({
+      ...suggestion,
+      native: this.withTone(suggestion.native),
+    }));
   });
 
   /** The menu is shown only when a query yields at least one match. */
@@ -53,7 +59,10 @@ export class EmojiAutocomplete {
   /** Index of the highlighted suggestion. */
   readonly activeIndex = signal(0);
 
-  constructor(private readonly index: TrnEmojiIndex) {}
+  constructor(
+    private readonly index: TrnEmojiIndex,
+    private readonly tone: Signal<TrnSkinTone>,
+  ) {}
 
   /**
    * Recompute the menu from the text before the caret. A fully typed `:shortcode:` is returned
@@ -109,9 +118,14 @@ export class EmojiAutocomplete {
     return next;
   }
 
-  /** Native emoji for an exact shortcode, or undefined if it isn't a real one. */
-  private nativeForShortcode(code: string): string | undefined {
-    // The facade returns null for "not an emoji"; this class's callers expect undefined.
-    return this.index.nativeFor(code) ?? undefined;
+  /** The emoji for an exact shortcode, or null if it isn't a real one. */
+  private nativeForShortcode(code: string): string | null {
+    const native = this.index.nativeFor(code);
+    return native && this.withTone(native);
+  }
+
+  private withTone(native: string): string {
+    const entry = this.index.find(native);
+    return entry ? withSkinTone(entry, this.tone()) : native;
   }
 }
