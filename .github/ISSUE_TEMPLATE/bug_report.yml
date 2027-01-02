@@ -11,7 +11,7 @@ body:
         logs can contain access tokens, recovery keys and message content. Redact them.
         Report suspected security vulnerabilities privately to [quwisky@qwky.eu](mailto:quwisky@qwky.eu).
         Ordinary encryption, verification and sign-in bugs can use this form.
-        Search [existing issues](https://github.com/quwisky/trinity-matrix-client/issues)
+        Search [existing issues](https://github.com/quwisky/trinity-chat/issues)
         first and add new information to a matching report.
 
   - type: textarea

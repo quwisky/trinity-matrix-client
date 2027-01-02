@@ -296,8 +296,7 @@ describe('Trinity application provider composition', () => {
           pushConfig: null,
           languages: [{ tag: 'en', endonym: 'English' }],
           matrixSdkLogLevel: 'warn',
-          issueRepositoryUrl:
-            'https://github.com/quwisky/trinity-matrix-client',
+          issueRepositoryUrl: 'https://github.com/quwisky/trinity-chat',
           buildInfo: {} as BuildInfo,
           releaseNotes: [],
           dialogLoaders: {
@@ -655,8 +654,7 @@ describe('Trinity application provider composition', () => {
           pushConfig: null,
           languages: [{ tag: 'en', endonym: 'English' }],
           matrixSdkLogLevel: 'warn',
-          issueRepositoryUrl:
-            'https://github.com/quwisky/trinity-matrix-client',
+          issueRepositoryUrl: 'https://github.com/quwisky/trinity-chat',
           buildInfo: { version: '1.2.3', commit: 'abc1234', builtAt: '' },
           releaseNotes: [],
           dialogLoaders: {

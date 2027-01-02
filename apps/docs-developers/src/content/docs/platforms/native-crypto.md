@@ -8,7 +8,7 @@ pageType: how-to
 platforms: [android, ios]
 ---
 
-`native/crypto` is a Rust crate that runs the same `matrix-sdk-crypto` release as the WASM package behind one JSON call surface, for the phone apps. **Used by the Android and iOS apps; web and desktop use WASM.** Nothing has run the iOS app's native crypto on an iPhone yet: see [what is unverified](#ios-unverified). The crate's [README](https://github.com/quwisky/trinity-matrix-client/blob/main/native/crypto/README.md) is the reference for its call surface, store and key rules, and JNI wrapper.
+`native/crypto` is a Rust crate that runs the same `matrix-sdk-crypto` release as the WASM package behind one JSON call surface, for the phone apps. **Used by the Android and iOS apps; web and desktop use WASM.** Nothing has run the iOS app's native crypto on an iPhone yet: see [what is unverified](#ios-unverified). The crate's [README](https://github.com/quwisky/trinity-chat/blob/main/native/crypto/README.md) is the reference for its call surface, store and key rules, and JNI wrapper.
 
 ## Build and test {#build-test}
 

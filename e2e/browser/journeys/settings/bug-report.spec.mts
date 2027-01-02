@@ -72,7 +72,7 @@ test.describe('Report a bug', () => {
     await dialog.getByTestId('report-bug-github').click();
     const popup = await popupPromise;
     const issue = new URL(popup.url());
-    expect(issue.pathname).toBe('/quwisky/trinity-matrix-client/issues/new');
+    expect(issue.pathname).toBe('/quwisky/trinity-chat/issues/new');
     expect(issue.searchParams.get('template')).toBe('bug_report.yml');
     expect(issue.searchParams.get('summary')).toBe('Messages arrive late');
     expect(issue.searchParams.has('logs')).toBe(false);

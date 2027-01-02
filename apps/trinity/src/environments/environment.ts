@@ -23,6 +23,6 @@ export const environment = {
   // Advanced, the sign-in screen, System status and the desktop title bar. A fork sets its
   // own repository, or null to hide Report a bug everywhere.
   issueTracker: {
-    repositoryUrl: 'https://github.com/quwisky/trinity-matrix-client',
+    repositoryUrl: 'https://github.com/quwisky/trinity-chat',
   } as { repositoryUrl: string } | null,
 };

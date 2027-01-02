@@ -20,7 +20,7 @@ const FACTS: BugReportFacts = {
   homeservers: ['Synapse 1.140.0'],
   syncStarts: [],
 };
-const REPOSITORY = 'https://github.com/quwisky/trinity-matrix-client';
+const REPOSITORY = 'https://github.com/quwisky/trinity-chat';
 
 interface SetupOptions {
   readonly facts?: Observable<BugReportFacts>;

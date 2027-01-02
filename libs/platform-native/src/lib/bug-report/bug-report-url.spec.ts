@@ -5,7 +5,7 @@ import {
   type BugReportDraft,
 } from './bug-report-url';
 
-const REPOSITORY = 'https://github.com/quwisky/trinity-matrix-client';
+const REPOSITORY = 'https://github.com/quwisky/trinity-chat';
 const FACTS = {
   version: 'Trinity Chat v0.4.0 · 261efbe9',
   platform: 'Web, Firefox 141 on Linux',

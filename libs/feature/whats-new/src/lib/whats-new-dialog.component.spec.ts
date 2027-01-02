@@ -24,8 +24,7 @@ const RELEASES: readonly ReleaseNote[] = [
 
 async function setup(
   releases: readonly ReleaseNote[] = RELEASES,
-  issueRepositoryUrl:
-    string | null = 'https://github.com/quwisky/trinity-matrix-client',
+  issueRepositoryUrl: string | null = 'https://github.com/quwisky/trinity-chat',
 ) {
   const open = vi.fn(() => of(true));
   const close = vi.fn();
@@ -86,7 +85,7 @@ describe('WhatsNewDialogComponent', () => {
     screen.getByRole('button', { name: 'Full release notes' }).click();
 
     expect(open).toHaveBeenCalledWith(
-      'https://github.com/quwisky/trinity-matrix-client/releases/tag/v0.5.0-next.3',
+      'https://github.com/quwisky/trinity-chat/releases/tag/v0.5.0-next.3',
     );
   });
 

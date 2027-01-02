@@ -97,11 +97,10 @@ test('reaches the guides from the landing page by keyboard', async ({
   await expect(page).toHaveURL(`${pagesBase}/users/`);
 });
 
-const RELEASES =
-  /^https:\/\/github\.com\/quwisky\/trinity-matrix-client\/releases/;
+const RELEASES = /^https:\/\/github\.com\/quwisky\/trinity-chat\/releases/;
 /** An asset of the built release, or its release page when the asset is missing or offline. */
 const RELEASE_ASSET =
-  /^https:\/\/github\.com\/quwisky\/trinity-matrix-client\/releases\/(latest|tag\/v\d+\.\d+\.\d+|download\/v\d+\.\d+\.\d+\/[^/]+)$/;
+  /^https:\/\/github\.com\/quwisky\/trinity-chat\/releases\/(latest|tag\/v\d+\.\d+\.\d+|download\/v\d+\.\d+\.\d+\/[^/]+)$/;
 
 test('landing page offers downloads and the guides', async ({ page }) => {
   await page.goto('./');

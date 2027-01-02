@@ -69,7 +69,7 @@ private async fetch(id: string): Promise<void> {
 ```
 
 The reference implementation is
-[`conversation-pins.controller.ts`](https://github.com/quwisky/trinity-matrix-client/blob/main/libs/data-access/timeline/src/lib/conversation-pins.controller.ts).
+[`conversation-pins.controller.ts`](https://github.com/quwisky/trinity-chat/blob/main/libs/data-access/timeline/src/lib/conversation-pins.controller.ts).
 
 **`latestGuard()` or `switchMap`?** When the work is already an Observable, use `switchMap`
 (or `takeUntil` for release): the newer trigger cancels the older inner subscription and no

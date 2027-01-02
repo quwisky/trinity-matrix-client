@@ -18,7 +18,7 @@ import { showMessage } from './message-box';
  */
 
 const RELEASES_URL =
-  'https://api.github.com/repos/quwisky/trinity-matrix-client/releases?per_page=30';
+  'https://api.github.com/repos/quwisky/trinity-chat/releases?per_page=30';
 /** Both names of the repository: after its rename GitHub answers with links to the new one. */
 const RELEASE_PAGE =
   /^https:\/\/github\.com\/quwisky\/(?:trinity-matrix-client|trinity-chat)\/releases\/tag\/[\w.-]+$/;

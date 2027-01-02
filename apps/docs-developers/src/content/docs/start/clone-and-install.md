@@ -13,8 +13,8 @@ The root workspace uses pnpm. Its member packages are the local Capacitor plugin
 ## Create the checkout {#create-checkout}
 
 ```bash
-git clone https://github.com/quwisky/trinity-matrix-client.git
-cd trinity-matrix-client
+git clone https://github.com/quwisky/trinity-chat.git
+cd trinity-chat
 corepack enable
 pnpm install
 ```

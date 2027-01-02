@@ -113,7 +113,7 @@ export async function generate(env, fetchImpl = fetch) {
   if (!releaseLine(current)) {
     throw new Error(`Cannot bundle release notes for version ${current}`);
   }
-  const repository = env.GITHUB_REPOSITORY || 'quwisky/trinity-matrix-client';
+  const repository = env.GITHUB_REPOSITORY || 'quwisky/trinity-chat';
   // shortcut: one page of 100 releases; page through when a line can fall outside the newest 100
   const response = await fetchImpl(
     `https://api.github.com/repos/${repository}/releases?per_page=100`,

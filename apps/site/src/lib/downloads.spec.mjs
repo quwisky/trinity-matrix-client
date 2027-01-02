@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import fallback from '../data/release.fallback.json' with { type: 'json' };
 import { resolveDownloads } from './downloads.mjs';
 
-const page =
-  'https://github.com/quwisky/trinity-matrix-client/releases/tag/v0.7.0';
+const page = 'https://github.com/quwisky/trinity-chat/releases/tag/v0.7.0';
 const url = (name) =>
-  `https://github.com/quwisky/trinity-matrix-client/releases/download/v0.7.0/${name}`;
+  `https://github.com/quwisky/trinity-chat/releases/download/v0.7.0/${name}`;
 const asset = (name) => ({ name, browser_download_url: url(name) });
 const published = [
   'Trinity-Chat-0.7.0-arm64.dmg',
@@ -88,8 +87,7 @@ describe('resolveDownloads', () => {
   });
 
   it('works with the offline fallback', () => {
-    const latest =
-      'https://github.com/quwisky/trinity-matrix-client/releases/latest';
+    const latest = 'https://github.com/quwisky/trinity-chat/releases/latest';
     const { version, ...links } = resolveDownloads(fallback);
     expect(version).toBeNull();
     expect(Object.values(links)).toHaveLength(6);

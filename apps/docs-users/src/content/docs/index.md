@@ -18,7 +18,7 @@ iOS apps are still in development.
 After an update, Trinity Chat shows what changed once, when you sign in (and unlock, if App lock
 is on) on the new version. To see it again, open Settings and choose **What's new**.
 
-Downloads are attached to [the latest release](https://github.com/quwisky/trinity-matrix-client/releases/latest).
+Downloads are attached to [the latest release](https://github.com/quwisky/trinity-chat/releases/latest).
 
 ## macOS {#macos}
 
@@ -171,7 +171,7 @@ beside Trinity Chat as a separate app with its own icon and data, so both can ru
 does not share Trinity Chat's sign-in: sign in to it as a new device.
 
 Download it from a release marked **Pre-release** on
-[the releases page](https://github.com/quwisky/trinity-matrix-client/releases), and install
+[the releases page](https://github.com/quwisky/trinity-chat/releases), and install
 it as described above for [macOS](#macos), [Windows](#windows) (including the SmartScreen
 prompt) or [Linux](#linux) (`sudo apt install ./<downloaded-file>.deb` on Debian and
 Ubuntu). On macOS you can also use Homebrew:
@@ -1137,7 +1137,7 @@ server asks for one. You can still create accounts yourself under **Users**.
 
 ## Get help {#get-help}
 
-Report problems on [GitHub Issues](https://github.com/quwisky/trinity-matrix-client/issues).
+Report problems on [GitHub Issues](https://github.com/quwisky/trinity-chat/issues).
 
 ## Server requirements {#server-requirements}
 
