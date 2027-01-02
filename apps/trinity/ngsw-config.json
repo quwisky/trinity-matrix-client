@@ -15,7 +15,8 @@
           "!/katex.css",
           "!/maths-render-*.js",
           "!/config-editor.component-*.js",
-          "!/server-admin.routes-*.js"
+          "!/server-admin.routes-*.js",
+          "!/hu-*.js"
         ]
       }
     },
@@ -56,7 +57,7 @@
       "installMode": "lazy",
       "updateMode": "prefetch",
       "resources": {
-        "files": ["/assets/i18n/**", "!/assets/i18n/*/en.json"]
+        "files": ["/assets/i18n/**", "!/assets/i18n/*/en.json", "/hu-*.js"]
       }
     },
     {

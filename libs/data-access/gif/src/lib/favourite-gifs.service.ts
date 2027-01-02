@@ -2,14 +2,14 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Subject, type Observable } from 'rxjs';
 import {
   ClientEvent,
-  MatrixError,
-  Method,
   type MatrixClient,
   type MatrixEvent,
 } from 'matrix-js-sdk';
 import {
   MatrixClientService,
   projectFromClient,
+  syncedAccountData,
+  updateAccountData,
 } from '@trinity/data-access/matrix-client';
 import { GifSettingsService } from './gif-settings.service';
 import {
@@ -124,12 +124,15 @@ export class FavouriteGifsService {
   ): Promise<void> {
     let saved: string[] | null = null;
     try {
-      // Account data has no compare-and-set: reading just before only narrows the window in
-      // which another device's write is overwritten.
-      saved = applyChanges(await serverFavourites(client), [change]);
-      await accountData(client).setAccountDataRaw(FAVOURITE_GIFS_EVENT_TYPE, {
-        gifs: saved,
-      });
+      saved = parseFavourites(
+        await updateAccountData(
+          client,
+          FAVOURITE_GIFS_EVENT_TYPE,
+          (stored) => ({
+            gifs: applyChanges(parseFavourites(stored), [change]),
+          }),
+        ),
+      );
     } catch {
       saved = null;
       this.failures.next();
@@ -156,42 +159,11 @@ function applyChanges(
   return next.slice(0, FAVOURITE_GIFS_KEPT);
 }
 
-/** The SDK types account data by known event types, and ours is not among them. */
-interface AccountDataClient {
-  getAccountData(type: string): MatrixEvent | undefined;
-  setAccountDataRaw(type: string, content: object): Promise<unknown>;
-}
-
-function accountData(client: MatrixClient): AccountDataClient {
-  return client as unknown as AccountDataClient;
-}
-
 function parseFavourites(content: unknown): string[] {
   const gifs = (content as { gifs?: unknown } | null | undefined)?.gifs;
   return parseStoredGifs(gifs, FAVOURITE_GIFS_KEPT);
 }
 
 function storedFavourites(client: MatrixClient): string[] {
-  return parseFavourites(
-    accountData(client).getAccountData(FAVOURITE_GIFS_EVENT_TYPE)?.getContent(),
-  );
-}
-
-/** The server's copy, read just before each write so another device's stars are kept. */
-async function serverFavourites(client: MatrixClient): Promise<string[]> {
-  const userId = client.getUserId();
-  if (!userId) throw new Error('favourite GIFs: not signed in');
-  try {
-    return parseFavourites(
-      await client.http.authedRequest<unknown>(
-        Method.Get,
-        `/user/${encodeURIComponent(userId)}/account_data/${encodeURIComponent(FAVOURITE_GIFS_EVENT_TYPE)}`,
-      ),
-    );
-  } catch (error) {
-    if (error instanceof MatrixError && error.errcode === 'M_NOT_FOUND') {
-      return [];
-    }
-    throw error;
-  }
+  return parseFavourites(syncedAccountData(client, FAVOURITE_GIFS_EVENT_TYPE));
 }

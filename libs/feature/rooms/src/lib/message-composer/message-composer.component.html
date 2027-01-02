@@ -161,7 +161,7 @@
         (hide)="stickerSuggestions.hide()"
         (leave)="stickerSuggestions.leave()"
         (focusin)="stickerSuggestions.focused.set('list')"
-        (focusout)="stickerSuggestions.focused.set(null)"
+        (focusout)="stickerSuggestions.onListFocusOut()"
       />
     </ng-template>
     <input

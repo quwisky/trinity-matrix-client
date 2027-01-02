@@ -85,8 +85,14 @@ export class TrnEmojiIndex {
         if (!this.destroyed) this.data.set(entries);
         return undefined;
       },
-      (error: unknown) => {
+      async (error: unknown) => {
+        // Names in English are better than no emoji, such as offline.
+        const english =
+          language === 'en' || this.loaded()
+            ? null
+            : await loadEmojiEntries('en').catch(() => null);
         if (language !== this.language) return this.loading!;
+        if (english && !this.destroyed) this.data.set(english);
         // With no load kept, the next lookup tries again.
         this.loading = null;
         throw error;

@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -6,6 +7,7 @@ import {
   effect,
   type ElementRef,
   inject,
+  Injector,
   input,
   output,
   signal,
@@ -42,8 +44,10 @@ import { StickerImageComponent } from '../../sticker-image/sticker-image.compone
   },
 })
 export class StickerSuggestionsComponent {
+  private readonly injector = inject(Injector);
   private readonly buttons =
     viewChildren<ElementRef<HTMLButtonElement>>('button');
+  private isRedrawing = false;
 
   protected readonly hasCoarsePointer = mediaQuerySignal(
     '(pointer: coarse)',
@@ -66,22 +70,19 @@ export class StickerSuggestionsComponent {
   readonly leave = output<void>();
 
   constructor() {
-    // Runs before the list redraws: removing a focused button would drop focus to <body>.
     effect(() => {
       const keys = this.stickers().map((sticker) => this.keyOf(sticker));
-      untracked(() => {
-        const last = this.lastFocused();
-        if (last === null || keys.includes(last)) return;
-        const focused = this.buttons().some(
-          ({ nativeElement }) => nativeElement === document.activeElement,
-        );
-        if (focused) this.leave.emit();
-      });
+      untracked(() => this.keepFocus(keys));
     });
   }
 
   focusFirst(): void {
     this.focusSticker(0);
+  }
+
+  /** Moving the focused sticker takes its focus, which then does not leave the list. */
+  protected onFocusOut(event: Event): void {
+    if (this.isRedrawing) event.stopPropagation();
   }
 
   protected keyOf({ packId, shortcode }: ImagePackImage): string {
@@ -104,6 +105,26 @@ export class StickerSuggestionsComponent {
   protected onEscape(event: Event): void {
     event.preventDefault();
     this.hide.emit();
+  }
+
+  /** Runs before the list redraws: removing or moving a focused button drops focus to <body>. */
+  private keepFocus(keys: readonly string[]): void {
+    const focused = this.buttons()
+      .map(({ nativeElement }) => nativeElement)
+      .find((button) => button === document.activeElement);
+    if (!focused) return;
+    if (!keys.includes(this.lastFocused() ?? '')) {
+      this.leave.emit();
+      return;
+    }
+    this.isRedrawing = true;
+    afterNextRender(
+      () => {
+        this.isRedrawing = false;
+        focused.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
   }
 
   private focusSticker(index: number): void {

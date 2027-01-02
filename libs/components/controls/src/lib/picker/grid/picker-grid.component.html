@@ -43,7 +43,7 @@
               type="button"
               class="picker-grid__button"
               [attr.data-marked]="item === marked() ? '' : null"
-              [tabIndex]="gridCell.index === tabStop() ? 0 : -1"
+              [tabIndex]="gridCell.index === tabStop.index() ? 0 : -1"
               (click)="onClick(item)"
             >
               <!-- The name is on the picture, here and elsewhere in the picker: Axe cannot
@@ -67,7 +67,7 @@
             <ng-container
               [ngTemplateOutlet]="trailing()"
               [ngTemplateOutletContext]="{
-                tabbable: gridCell.index === tabStop(),
+                tabbable: gridCell.index === tabStop.index(),
               }"
             />
           }

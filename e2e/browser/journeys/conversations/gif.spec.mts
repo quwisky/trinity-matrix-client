@@ -65,6 +65,27 @@ async function seedRoom(
   return { reader: { available: true, hs, user, pass }, roomName, roomId, api };
 }
 
+/** A pill looks small, but a finger has 44px at every text size: nothing cuts off that area. */
+async function expectFingerRoom(pill: Locator): Promise<void> {
+  for (const textSize of ['72%', '87.5%', '100%', '125%']) {
+    const pressableRows = await pill.evaluate((element, fontSize) => {
+      const root = document.documentElement;
+      const before = root.style.fontSize;
+      root.style.fontSize = fontSize;
+      const { left, width } = element.getBoundingClientRect();
+      let rows = 0;
+      for (let y = 0; y < innerHeight; y++) {
+        if (element.contains(document.elementFromPoint(left + width / 2, y))) {
+          rows++;
+        }
+      }
+      root.style.fontSize = before;
+      return rows;
+    }, textSize);
+    expect(pressableRows, textSize).toBeGreaterThanOrEqual(44);
+  }
+}
+
 /** Drive the user-panel "Add account" flow through to a signed-in second account.
  * Mirrors multi-account.spec.mts — each spec hardcodes its own copy. */
 async function addAccountViaUi(
@@ -543,27 +564,9 @@ test.describe('GIF picker', () => {
       await expect(firstResult).toBeVisible({ timeout: 15_000 });
       await expectSameHeight();
 
-      // The pills look small, but a finger has 44px at every text size: nothing cuts off or
-      // covers that area.
       const favourites = sheet.getByTestId('gif-list-favourites');
       expect((await favourites.boundingBox())?.height).toBe(27);
-      for (const textSize of ['72%', '87.5%', '100%', '125%']) {
-        const pressableRows = await favourites.evaluate((pill, fontSize) => {
-          const root = document.documentElement;
-          const before = root.style.fontSize;
-          root.style.fontSize = fontSize;
-          const { left, width } = pill.getBoundingClientRect();
-          let rows = 0;
-          for (let y = 0; y < innerHeight; y++) {
-            if (pill.contains(document.elementFromPoint(left + width / 2, y))) {
-              rows++;
-            }
-          }
-          root.style.fontSize = before;
-          return rows;
-        }, textSize);
-        expect(pressableRows, textSize).toBeGreaterThanOrEqual(44);
-      }
+      await expectFingerRoom(favourites);
       await firstResult.click();
       await expect(sheet).toBeHidden({ timeout: 15_000 });
       await page.waitForFunction(
@@ -583,6 +586,37 @@ test.describe('GIF picker', () => {
       await page.keyboard.press('Escape');
       await expect(page.locator('trn-sheet-frame')).toBeHidden();
       await expect(trigger).toBeFocused();
+    });
+  });
+
+  test.describe('on a desktop with a touch screen', () => {
+    test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+
+    test('has room for a finger in the panel', async ({ page, request }) => {
+      const hs = session.hs as string;
+      const runId = `${testResourceId('run')}t`;
+      const { reader, roomName } = await seedRoom(request, hs, runId);
+
+      await seedPreference(
+        page,
+        GIF_CONFIG_KEY,
+        JSON.stringify({ provider: 'klipy', apiKey: 'e2e-key' }),
+      );
+      await stubKlipy(page);
+      await login(page, reader);
+      await openSeededRoom(page, roomName);
+      // Without it the test would measure the sizes for a mouse.
+      expect(
+        await page.evaluate(() => matchMedia('(pointer: coarse)').matches),
+      ).toBe(true);
+
+      await page.getByTestId('composer-expressions').click();
+      const panel = page.getByTestId('expression-picker');
+      await expect(panel).toHaveAttribute('data-presentation', 'popover');
+      await panel.getByTestId('expression-tab-gif').click();
+      await expect(gifIn(panel, 'trending 1')).toBeVisible();
+
+      await expectFingerRoom(panel.getByTestId('gif-list-favourites'));
     });
   });
 

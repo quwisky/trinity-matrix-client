@@ -9,14 +9,14 @@ import {
 import type { Observable } from 'rxjs';
 import {
   ClientEvent,
-  MatrixError,
-  Method,
   type MatrixClient,
   type MatrixEvent,
 } from 'matrix-js-sdk';
 import {
   MatrixClientService,
   projectFromClient,
+  syncedAccountData,
+  updateAccountData,
 } from '@trinity/data-access/matrix-client';
 import {
   applyPicks,
@@ -133,16 +133,21 @@ export class RecentEmojiService {
       const picks = pending.picks;
       if (picks.length === 0) return;
       try {
-        // Account data has no compare-and-set: a write from another device that lands between
-        // this read and the write below is overwritten. Reading just before narrows the window.
-        const saved = applyPicks(await serverEntries(client), picks);
-        await accountData(client).setAccountDataRaw(
+        const saved = await updateAccountData(
+          client,
           RECENT_EMOJI_EVENT_TYPE,
-          recentEmojiContent(saved),
+          (stored) => {
+            // The local seeds, while the stable type does not exist.
+            const entries =
+              stored === undefined
+                ? storedEntries(client)
+                : parseRecentEmoji(stored);
+            return recentEmojiContent(applyPicks(entries, picks), stored);
+          },
         );
         pending.picks = pending.picks.slice(picks.length);
         if (this.projection.client() === client) {
-          this.base.set(saved);
+          this.base.set(parseRecentEmoji(saved));
           this.unsaved.set(pending.picks);
         }
       } catch {
@@ -164,46 +169,12 @@ export class RecentEmojiService {
   }
 }
 
-/** The SDK types account data by known event types, and the two seed types are not among them. */
-interface AccountDataClient {
-  getAccountData(type: string): MatrixEvent | undefined;
-  setAccountDataRaw(type: string, content: object): Promise<unknown>;
-}
-
-function accountData(client: MatrixClient): AccountDataClient {
-  return client as unknown as AccountDataClient;
-}
-
 /** The local copy: the stable type, else one of the seeds. Only the stable type is written. */
 function storedEntries(client: MatrixClient): RecentEmojiEntry[] {
-  const stored = (type: string): unknown =>
-    accountData(client).getAccountData(type)?.getContent();
+  const stored = (type: string): unknown => syncedAccountData(client, type);
   const stable = stored(RECENT_EMOJI_EVENT_TYPE);
   if (stable !== undefined) return parseRecentEmoji(stable);
   const unstable = stored(UNSTABLE_RECENT_EMOJI_EVENT_TYPE);
   if (unstable !== undefined) return parseRecentEmoji(unstable);
   return parseElementRecentEmoji(stored(ELEMENT_RECENT_EMOJI_EVENT_TYPE));
-}
-
-/**
- * The server's copy, read just before each write so another device's picks since the last
- * sync are kept. Falls back to the local seeds while the stable type does not exist.
- */
-async function serverEntries(
-  client: MatrixClient,
-): Promise<RecentEmojiEntry[]> {
-  const userId = client.getUserId();
-  if (!userId) throw new Error('recent emoji: not signed in');
-  try {
-    const content = await client.http.authedRequest<unknown>(
-      Method.Get,
-      `/user/${encodeURIComponent(userId)}/account_data/${encodeURIComponent(RECENT_EMOJI_EVENT_TYPE)}`,
-    );
-    return parseRecentEmoji(content);
-  } catch (error) {
-    if (error instanceof MatrixError && error.errcode === 'M_NOT_FOUND') {
-      return storedEntries(client);
-    }
-    throw error;
-  }
 }

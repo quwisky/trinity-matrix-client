@@ -134,6 +134,13 @@
       "matchPackageNames": ["@ng-icons/**"]
     },
     {
+      "description": "The emoji picker's data is generated from this package and committed. Renovate installs no node_modules, so it cannot run the generator itself; scripts/gen-emoji-data.spec.mjs fails until somebody has.",
+      "matchPackageNames": ["emojibase-data"],
+      "prBodyNotes": [
+        "**Before merging:** run `pnpm install` and `pnpm emoji:generate` on this branch and commit the changed files. The scripts tests fail until then."
+      ]
+    },
+    {
       "description": "Vitest core and its coverage provider.",
       "groupName": "vitest",
       "matchPackageNames": ["vitest", "@vitest/**"]

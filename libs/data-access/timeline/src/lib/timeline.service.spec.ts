@@ -345,18 +345,18 @@ describe('TimelineService', () => {
     const room = TestBed.inject(MatrixClientService).instance as unknown as {
       getRoom: () => { handlers: Map<string, (event: unknown) => void> };
     };
-    const changePowerLevels = async () => {
+    const change = async (type: string) => {
       room.getRoom().handlers.get(RoomStateEvent.Events)?.({
         getRoomId: () => '!r:hs',
-        getType: () => 'm.room.power_levels',
+        getType: () => type,
       });
       await Promise.resolve();
     };
-    await changePowerLevels();
+    await change('m.room.power_levels');
     expect(svc.canSendStickers()).toBe(true);
 
     power.sticker = 50;
-    await changePowerLevels();
+    await change('m.room.encryption');
     expect(svc.canSendStickers()).toBe(false);
     svc.close();
     expect(svc.canSendStickers()).toBe(true);

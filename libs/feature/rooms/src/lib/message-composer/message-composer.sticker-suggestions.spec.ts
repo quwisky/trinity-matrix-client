@@ -5,8 +5,10 @@ import {
   stubObjectUrls,
   type,
 } from './message-composer.spec-harness';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TrnEmojiIndex } from '@trinity/components/controls';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { MediaService, type ImagePack } from '@trinity/data-access/media';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
@@ -33,6 +35,12 @@ const fun: ImagePack = {
     },
   ],
 };
+
+@Component({
+  template: '<p data-testid="dialog-text">Hi</p>',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class DialogComponent {}
 
 const suggestions = () =>
   document.querySelector<HTMLElement>('[data-testid=sticker-suggestions]');
@@ -246,6 +254,55 @@ describe('MessageComposerComponent — sticker suggestions', () => {
     field.focus();
     TestBed.tick();
     expect(suggestions()).not.toBeNull();
+  });
+
+  describe('with a dialog opened from a sticker', () => {
+    async function openDialog() {
+      const rendered = await renderFocused({});
+      type(rendered.fixture, '🎉');
+      press(rendered.field, 'ArrowUp');
+      const opener = sticker()!;
+      const dialog = TestBed.inject(TrnSurfaceService).open(DialogComponent);
+      // The dialog itself: without layout, jsdom has nothing in it to focus.
+      const isInDialog = () =>
+        document.activeElement?.contains(
+          document.querySelector('[data-testid=dialog-text]'),
+        ) && document.activeElement !== document.body;
+      await vi.waitFor(() => expect(isInDialog()).toBe(true));
+      await rendered.fixture.whenStable();
+      return { ...rendered, opener, dialog, isInDialog };
+    }
+
+    it('stays for the focus that the dialog gives back', async () => {
+      const { fixture, opener, dialog } = await openDialog();
+      expect(suggestions()).not.toBeNull();
+
+      dialog.close();
+      await fixture.whenStable();
+
+      expect(opener).toHaveFocus();
+      expect(suggestions()).not.toBeNull();
+    });
+
+    it('closes when focus does not come back', async () => {
+      const { fixture, opener, dialog } = await openDialog();
+      opener.disabled = true;
+
+      dialog.close();
+      await fixture.whenStable();
+
+      expect(suggestions()).toBeNull();
+    });
+
+    it('leaves focus in the dialog when the stickers are gone', async () => {
+      const { fixture, isInDialog } = await openDialog();
+
+      fixture.componentRef.setInput('stickerPacks', []);
+      await fixture.whenStable();
+
+      expect(suggestions()).toBeNull();
+      expect(isInDialog()).toBe(true);
+    });
   });
 
   it('gives way to the expression panel', async () => {
