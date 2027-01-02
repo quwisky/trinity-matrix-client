@@ -56,7 +56,7 @@ const categories: readonly TrnGifCategory[] = [
 }));
 
 /** Pages of made-up GIFs; the favourites are the ones starred here. */
-function madeUpSource(
+export function madeUpSource(
   page: TrnGifSource<TrnGif>['page'] = madeUpPage,
 ): TrnGifSource<TrnGif> {
   const favouriteIds = signal<ReadonlySet<string>>(new Set(['party-0']));
@@ -91,6 +91,7 @@ const surface =
 
 const meta: Meta<GifStoryArgs> = {
   title: 'Components/Picker/GIFs',
+  excludeStories: ['madeUpSource'],
   decorators: [
     applicationConfig({ providers: [provideTrnIcons()] }),
     moduleMetadata({ imports: [TrnPickerComponent, TrnPickerGifTemplate] }),
