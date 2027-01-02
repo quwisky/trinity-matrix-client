@@ -542,6 +542,22 @@ test.describe('GIF picker', () => {
       const firstResult = gifIn(sheet, 'trending 1');
       await expect(firstResult).toBeVisible({ timeout: 15_000 });
       await expectSameHeight();
+
+      // The pills look small, but a finger has 44px: nothing cuts off or covers that area.
+      const pressable = await sheet
+        .getByTestId('gif-list-favourites')
+        .evaluate((pill) => {
+          const { left, top, width, height } = pill.getBoundingClientRect();
+          const isPill = (fromMiddle: number) =>
+            pill.contains(
+              document.elementFromPoint(
+                left + width / 2,
+                top + height / 2 + fromMiddle,
+              ),
+            );
+          return { height, above: isPill(-21.5), below: isPill(21.5) };
+        });
+      expect(pressable).toEqual({ height: 27, above: true, below: true });
       await firstResult.click();
       await expect(sheet).toBeHidden({ timeout: 15_000 });
       await page.waitForFunction(
