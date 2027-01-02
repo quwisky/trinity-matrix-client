@@ -404,7 +404,7 @@ importers:
         version: 1.45.0
       qr:
         specifier: ^0.7.0
-        version: 0.7.2
+        version: 0.7.3
       rxjs:
         specifier: ~7.8.2
         version: 7.8.2
@@ -8476,8 +8476,8 @@ packages:
     resolution: {integrity: sha512-LaDq8WI96p84Ep/TLtUevOKqrf5SNG1F/tGWIqNvWXpJVUoxED4BFYEs0aPxqDGTkHhp8flRhVzIEiO7F9GOPA==}
     engines: {node: '>=22'}
 
-  qr@0.7.2:
-    resolution: {integrity: sha512-yovYRuacJBJkG9fWSwcB2bKZhr58c04DpOXguDU+rAAoJZdi6/J3DtlomkKqdd1MutIptIK+kigWmT7LKz8y7A==}
+  qr@0.7.3:
+    resolution: {integrity: sha512-+qegIu09374TZnkVJL2ABO2j+vxTVC5Kdf0pb8OP27nAIckRaewMEvNKnMCZJlYmf5Tphs7hEThfwZQ6MMvPmQ==}
     engines: {node: '>= 20.19.0'}
 
   qs@6.17.2:
@@ -18880,7 +18880,7 @@ snapshots:
     dependencies:
       hookified: 3.3.1
 
-  qr@0.7.2: {}
+  qr@0.7.3: {}
 
   qs@6.17.2:
     dependencies:
