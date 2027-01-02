@@ -436,6 +436,21 @@ describe('TrnPickerComponent with stickers', () => {
       },
     );
 
+    it('finds stickers with every typed word, in any order', async () => {
+      const { type } = await renderPicker();
+
+      await type('time party');
+      expect(namesIn('Blob pack')).toEqual(['Party time']);
+
+      // One word in the shortcode, one in the description.
+      await type('blob  wave');
+      expect(groups()).toEqual([group('Your stickers')]);
+      expect(namesIn('Your stickers')).toEqual(['Waving blob']);
+
+      await type('party fox');
+      expect(groups()).toEqual([]);
+    });
+
     it('picks the first one found on Enter, and nothing without a search', async () => {
       const { host, type } = await renderPicker();
 

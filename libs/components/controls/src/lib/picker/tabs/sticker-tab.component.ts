@@ -61,12 +61,15 @@ export class StickerTabComponent<
 
   readonly picked = output<TrnPick<I, never>>();
 
-  private readonly searched = computed(() => foldText(this.query().trim()));
+  private readonly typedWords = computed(() =>
+    foldText(this.query()).split(/\s+/).filter(Boolean),
+  );
+  private readonly isSearching = computed(() => this.typedWords().length > 0);
 
   private readonly foundGroups = computed(() =>
     this.groups().map((group) => ({
       ...group,
-      images: group.images.filter((image) => matches(image, this.searched())),
+      images: group.images.filter((image) => matches(image, this.typedWords())),
     })),
   );
   protected readonly found = computed(() =>
@@ -83,7 +86,7 @@ export class StickerTabComponent<
       title,
       note,
       items: images,
-      trailing: canAdd && !this.searched() && !!this.addTemplate(),
+      trailing: canAdd && !this.isSearching() && !!this.addTemplate(),
       credit: credit
         ? { text: credit, height: this.creditHeights().get(credit) ?? 0 }
         : undefined,
@@ -106,11 +109,11 @@ export class StickerTabComponent<
 
   /** What Enter picks, marked until another sticker is highlighted. */
   protected readonly enterTarget = computed(() =>
-    this.searched() && !this.active() ? (this.found()[0] ?? null) : null,
+    this.isSearching() && !this.active() ? (this.found()[0] ?? null) : null,
   );
 
   protected readonly resultCount = computed(() =>
-    this.searched() ? this.found().length : null,
+    this.isSearching() ? this.found().length : null,
   );
 
   constructor() {
@@ -123,7 +126,7 @@ export class StickerTabComponent<
 
   pickFirstResult(): void {
     const first = this.found().at(0);
-    if (this.searched() && first) {
+    if (this.isSearching() && first) {
       this.pick(first);
     }
   }
@@ -156,6 +159,11 @@ export class StickerTabComponent<
   }
 }
 
-function matches({ shortcode, body }: TrnPickerImage, query: string): boolean {
-  return [shortcode, body].some((text) => foldText(text).includes(query));
+/** Every word is somewhere in the shortcode or the description. */
+function matches(
+  { shortcode, body }: TrnPickerImage,
+  words: readonly string[],
+): boolean {
+  const text = foldText(`${shortcode} ${body}`);
+  return words.every((word) => text.includes(word));
 }
