@@ -189,6 +189,8 @@ export class TimelineService {
   readonly canRedactOthers = this._canRedactOthers.asReadonly();
   private readonly _canSendMessages = signal(true);
   readonly canSendMessages = this._canSendMessages.asReadonly();
+  private readonly _canSendStickers = signal(true);
+  readonly canSendStickers = this._canSendStickers.asReadonly();
 
   // The open room's tombstone, or null; drives the banner linking to the successor room.
   private readonly _tombstone = signal<RoomTombstone | null>(null);
@@ -673,6 +675,7 @@ export class TimelineService {
     this.typing.clearNames();
     this._canRedactOthers.set(false);
     this._canSendMessages.set(true);
+    this._canSendStickers.set(true);
     this._canLoadOlder.set(false);
     // An in-flight backfill (loadOlder, or a date jump's loop) belongs to the room being torn
     // down; leaving this true strands the NEXT room's viewport-fill loop, which bails while
@@ -691,11 +694,13 @@ export class TimelineService {
     if (!userId) {
       this._canRedactOthers.set(false);
       this._canSendMessages.set(true);
+      this._canSendStickers.set(true);
       return;
     }
     const key = { accountId: userId, roomId: room.roomId };
     this._canRedactOthers.set(this.messagePolicy.canRedactOthers(key));
     this._canSendMessages.set(this.messagePolicy.canSendMessages(key));
+    this._canSendStickers.set(this.messagePolicy.canSendStickers(key));
   }
 
   /** Page in older history; see {@link TimelinePaging.loadOlder}. */

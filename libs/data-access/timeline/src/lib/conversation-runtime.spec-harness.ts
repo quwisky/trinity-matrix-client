@@ -64,6 +64,7 @@ export function timeline(
     typingNames: signal([]).asReadonly(),
     canRedactOthers: signal(false).asReadonly(),
     canSendMessages: signal(true).asReadonly(),
+    canSendStickers: signal(true).asReadonly(),
     tombstone: signal(null).asReadonly(),
     firstUnreadId: signal<string | null>(null).asReadonly(),
     openRoomId: roomId,

@@ -32,6 +32,7 @@ export type ConversationTimeline = Pick<
   | 'typingNames'
   | 'canRedactOthers'
   | 'canSendMessages'
+  | 'canSendStickers'
   | 'tombstone'
   | 'firstUnreadId'
   | 'openRoomId'

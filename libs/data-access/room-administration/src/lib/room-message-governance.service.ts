@@ -38,14 +38,11 @@ export class RoomMessageGovernanceService {
   }
 
   canSendMessages(key: RoomMessageGovernanceKey): boolean {
-    const context = this.context(key);
-    if (!context) return false;
-    return Boolean(
-      liveRoomState(context.room)?.maySendEvent?.(
-        EventType.RoomMessage,
-        context.userId,
-      ),
-    );
+    return this.maySend(key, EventType.RoomMessage);
+  }
+
+  canSendStickers(key: RoomMessageGovernanceKey): boolean {
+    return this.maySend(key, EventType.Sticker);
   }
 
   authorizeRedaction(
@@ -63,6 +60,17 @@ export class RoomMessageGovernanceService {
     )
       ? { kind: 'allowed' }
       : { kind: 'rejected', failure: 'not-allowed' };
+  }
+
+  private maySend(
+    key: RoomMessageGovernanceKey,
+    type: EventType.RoomMessage | EventType.Sticker,
+  ): boolean {
+    const context = this.context(key);
+    if (!context) return false;
+    return Boolean(
+      liveRoomState(context.room)?.maySendEvent?.(type, context.userId),
+    );
   }
 
   private context(key: RoomMessageGovernanceKey) {

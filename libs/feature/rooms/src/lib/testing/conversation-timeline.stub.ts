@@ -116,6 +116,7 @@ export class ConversationTimelineStub implements ConversationTimeline {
   readonly canRedactOthers: ConversationTimeline['canRedactOthers'] =
     signal(false).asReadonly();
   readonly canSendMessages = signal(true);
+  readonly canSendStickers = signal(true);
   readonly tombstone: ConversationTimeline['tombstone'] =
     signal(null).asReadonly();
   readonly firstUnreadId: ConversationTimeline['firstUnreadId'] =

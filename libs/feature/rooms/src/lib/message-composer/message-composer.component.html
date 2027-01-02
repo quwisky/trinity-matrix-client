@@ -35,6 +35,13 @@
   <span class="sr-only" aria-live="polite" data-testid="composer-gif-status">{{
     attachments.gifDownloading() ? copy().sendingGif : ''
   }}</span>
+  <!-- Persistent for the same reason; the suggestions themselves do not take focus. -->
+  <span
+    class="sr-only"
+    aria-live="polite"
+    data-testid="composer-sticker-status"
+    >{{ stickerSuggestions.notice() }}</span
+  >
   <!-- Persistent, so the notice is announced when it appears: `trn-banner` leaves announcing
      to its consumer, and a live region inserted with its text is not reliably read. -->
   <span class="sr-only" aria-live="assertive">{{
@@ -139,6 +146,24 @@
       (slashHighlight)="menus.slashActiveIndex.set($event)"
       (slashAccept)="menus.acceptSlash($event)"
     />
+    <!-- Whether it shows is derived, so an outside press has nothing to write its close to. -->
+    <ng-template
+      [trnAnchoredOverlay]="composerField"
+      [open]="stickerSuggestions.open()"
+      [closeOnOutsidePress]="false"
+      side="top"
+      align="start"
+    >
+      <trn-sticker-suggestions
+        [emoji]="stickerSuggestions.emoji()"
+        [stickers]="stickerSuggestions.matches()"
+        (choose)="stickerSuggestions.choose($event)"
+        (hide)="stickerSuggestions.hide()"
+        (leave)="stickerSuggestions.leave()"
+        (focusin)="stickerSuggestions.focused.set('list')"
+        (focusout)="stickerSuggestions.focused.set(null)"
+      />
+    </ng-template>
     <input
       #fileInput
       type="file"
@@ -173,7 +198,7 @@
       (change)="onCaptureInput($event, 'video')"
     />
     <!-- The FIELD: one box holding the insert button, the input and the trailing buttons, and
-       what all four floating layers anchor to. A grid rather than a flex row, so the preview
+       what the floating layers anchor to. A grid rather than a flex row, so the preview
        can occupy the textarea's own cell instead of standing beside it. -->
     <div
       class="composer__field"
@@ -182,6 +207,8 @@
       data-testid="composer-field"
       (pointerdown)="onFieldPress($event)"
       (mousedown)="onFieldPress($event)"
+      (focusin)="stickerSuggestions.focused.set('field')"
+      (focusout)="stickerSuggestions.focused.set(null)"
     >
       <trn-composer-insert-menu
         [contextKey]="roomId()"

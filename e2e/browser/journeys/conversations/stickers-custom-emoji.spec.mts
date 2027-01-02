@@ -7,6 +7,7 @@ import {
 import {
   login,
   homeserverSession,
+  waitForSent,
   type HomeserverSession,
 } from '../../../support/app.mts';
 import { passwordLogin, registerUser } from '../../../support/account.mts';
@@ -141,5 +142,83 @@ test.describe('MSC2545 stickers and custom emoji', () => {
       await expect(remove).toBeVisible({ timeout: 30_000 });
       await expectStackedTouchAction(installed, remove);
     });
+  });
+
+  test('suggests a sticker for a message of one emoji and sends it instead', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const run = testResourceId('sticker-suggestion');
+    const user = `sticker-${run}`;
+    const pass = `${user}-pass`;
+    const roomName = `Suggestions ${run}`;
+    await registerUser(request, user, pass);
+    const { accessToken } = await passwordLogin(request, hs, user, pass);
+    const headers = { Authorization: `Bearer ${accessToken}` };
+    // A complete 1x1 transparent PNG.
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const url = await request
+      .post(`${hs}/_matrix/media/v3/upload?filename=party.png`, {
+        headers: { ...headers, 'Content-Type': 'image/png' },
+        data: png,
+      })
+      .then((response) => response.json())
+      .then((json) => json.content_uri as string);
+    const info = { mimetype: 'image/png', w: 1, h: 1 };
+    const created = await request.post(`${hs}/_matrix/client/v3/createRoom`, {
+      headers,
+      data: {
+        name: roomName,
+        preset: 'private_chat',
+        initial_state: [
+          {
+            type: 'm.room.image_pack',
+            state_key: 'fun',
+            content: {
+              pack: { display_name: 'Fun pack', usage: ['sticker'] },
+              images: {
+                blob_party: { url, body: 'Party pixel', info },
+                fox: { url, body: 'Fox pixel', info },
+              },
+            },
+          },
+        ],
+      },
+    });
+    expect(created.ok()).toBe(true);
+
+    await login(page, { available: true, hs, user, pass });
+    await openImagePackJourneyRoom(page, roomName);
+    const composer = page.getByTestId('composer-input');
+    const suggestions = page.getByRole('group', { name: 'Stickers for 🎉' });
+
+    await composer.click();
+    await composer.pressSequentially('🎉');
+    await expect(suggestions).toBeVisible({ timeout: 20_000 });
+    await expect(
+      suggestions.getByRole('button', { name: 'Fox pixel' }),
+    ).toHaveCount(0);
+
+    await composer.press('Escape');
+    await expect(suggestions).toBeHidden();
+    await expect(composer).toHaveValue('🎉');
+
+    await composer.press('Backspace');
+    await composer.pressSequentially('🎉');
+    await composer.press('ArrowUp');
+    const sticker = suggestions.getByRole('button', { name: 'Party pixel' });
+    await expect(sticker).toBeFocused();
+    await sticker.press('Enter');
+
+    const sent = page.locator('.msg--sticker').last();
+    await expect(sent).toBeVisible({ timeout: 20_000 });
+    await waitForSent(sent);
+    await expect(composer).toHaveValue('');
+    await expect(composer).toBeFocused();
+    await expect(suggestions).toBeHidden();
   });
 });

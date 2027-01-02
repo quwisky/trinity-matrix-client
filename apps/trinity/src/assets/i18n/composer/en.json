@@ -123,7 +123,9 @@
     "manage": "Manage",
     "yours": "Your stickers",
     "allRooms": "All rooms",
-    "thisRoom": "This room"
+    "thisRoom": "This room",
+    "suggestions": "Stickers for {emoji}",
+    "hide": "Hide"
   },
   "addImages": {
     "label": "Add images"

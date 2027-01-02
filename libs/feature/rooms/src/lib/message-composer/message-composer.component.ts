@@ -47,6 +47,8 @@ import { ComposerFormatMenuComponent } from './composer-format-menu/composer-for
 import { ComposerAttachmentStripComponent } from './composer-attachment-strip/composer-attachment-strip.component';
 import { ComposerInsertMenuComponent } from './composer-insert-menu/composer-insert-menu.component';
 import { ComposerSuggestionsComponent } from './composer-suggestions/composer-suggestions.component';
+import { StickerSuggestionsComponent } from './sticker-suggestions/sticker-suggestions.component';
+import { ComposerStickerSuggestions } from './composer-sticker-suggestions';
 import { ComposerBannerComponent } from './composer-banner/composer-banner.component';
 import { ComposerVoiceBarComponent } from './composer-voice-bar/composer-voice-bar.component';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
@@ -136,6 +138,7 @@ let nextPickerId = 0;
     ComposerAttachmentStripComponent,
     ComposerInsertMenuComponent,
     ComposerSuggestionsComponent,
+    StickerSuggestionsComponent,
     ComposerRichEditorComponent,
     TrnAnchoredOverlayDirective,
   ],
@@ -147,7 +150,7 @@ let nextPickerId = 0;
   // renders in the overlay container, outside this host, and asks to be dismissed through its
   // own output. Bound once: a second binding on the textarea would close two things per press.
   // An input method's own Escape never gets here: see `provideImeKeydownGuard`.
-  host: { '(keydown.escape)': 'onEscape()' },
+  host: { '(keydown.escape)': 'onEscape($event)' },
   templateUrl: './message-composer.component.html',
   styleUrl: './message-composer.component.scss',
 })
@@ -390,6 +393,7 @@ export class MessageComposerComponent {
    * `submit()` and most key handlers are public for the same reason.
    */
   readonly menus: ComposerAutocompletes;
+  protected readonly stickerSuggestions: ComposerStickerSuggestions;
   /** Staging → outgoing batches, and what comes back. */
   private readonly batches: ComposerBatchSender;
   /** The name of the file the progress bar is describing, or null when idle. */
@@ -492,6 +496,7 @@ export class MessageComposerComponent {
   private readonly voiceBar = viewChild(ComposerVoiceBarComponent);
   private readonly unavailableNotice =
     viewChild<ElementRef<HTMLElement>>('unavailableNotice');
+  private readonly stickerCard = viewChild(StickerSuggestionsComponent);
   private readonly pickerTrigger =
     viewChild<ElementRef<HTMLButtonElement>>('pickerTrigger');
   private readonly surfaces = inject(TrnSurfaceService);
@@ -654,6 +659,26 @@ export class MessageComposerComponent {
       commandContext: this.commandContext,
       skinTone: this.emojiSkinTone.tone,
       mentions: this.pickedMentions,
+    });
+    this.stickerSuggestions = new ComposerStickerSuggestions({
+      text: this.text,
+      packs: this.stickerPacks,
+      roomId: this.roomId,
+      accountId: this.accountId,
+      available: computed(
+        () =>
+          this.canSubmit() &&
+          !this.editing() &&
+          !this.attachments.hasStaged() &&
+          !this.previewing(),
+      ),
+      pickerOpen: this.pickerOpen,
+      focusField: () => this.field.focus(),
+      send: (sticker) => this.onStickerSelect(sticker),
+      done: (text) => {
+        this.clearSent(text);
+        this.typing.emit(false);
+      },
     });
     this.batches = new ComposerBatchSender({
       uploadProgress: this.uploadProgress,
@@ -1366,8 +1391,14 @@ export class MessageComposerComponent {
     this.attachments.paste(event);
   }
 
-  onEscape(): void {
+  onEscape(event?: Event): void {
     if (this.menus.closeTopmost()) {
+      return;
+    }
+    if (this.stickerSuggestions.open()) {
+      // Marked as handled, or the page would also close what is open beside the conversation.
+      event?.preventDefault();
+      this.stickerSuggestions.hide();
       return;
     }
     if (this.pickerOpen()) {
@@ -1407,6 +1438,11 @@ export class MessageComposerComponent {
   onArrowUp(event: Event): void {
     if (this.menus.moveHighlight(-1)) {
       event.preventDefault();
+      return;
+    }
+    if (this.stickerSuggestions.open()) {
+      event.preventDefault();
+      this.stickerCard()?.focusFirst();
       return;
     }
     // Empty composer + Up arrow edits the last message; otherwise (editing, typed text, or a

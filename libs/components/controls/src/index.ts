@@ -14,6 +14,7 @@ export * from './lib/input/trn-input';
 export * from './lib/input/trn-lockable-control';
 export * from './lib/label/trn-label';
 export * from './lib/password-input/trn-password-input.component';
+export * from './lib/picker/emoji/emoji-words';
 export * from './lib/picker/emoji/trn-emoji-index.service';
 export * from './lib/picker/trn-picker-templates';
 export * from './lib/picker/trn-picker.component';

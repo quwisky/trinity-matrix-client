@@ -105,6 +105,7 @@ function setup(
   const policy: ConversationMessagePolicy = options.policy ?? {
     canRedactOthers: () => true,
     canSendMessages: () => true,
+    canSendStickers: () => true,
     authorizeRedaction: () => ({ kind: 'allowed' }),
   };
   TestBed.configureTestingModule({
@@ -216,6 +217,7 @@ describe('MatrixConversationMessageAdapter', () => {
     const policy: ConversationMessagePolicy = {
       canRedactOthers: () => false,
       canSendMessages: () => true,
+      canSendStickers: () => true,
       authorizeRedaction: vi.fn((): ConversationRedactionDecision => ({
         kind: 'rejected',
         failure: 'not-allowed',

@@ -59,6 +59,28 @@ export function stickerGroups(
   );
 }
 
+/** Every pack's stickers as one list, the personal pack's first. */
+export function stickersOwnFirst(
+  packs: readonly ImagePack[],
+): readonly ImagePackImage[] {
+  const own = ownPackIn(packs);
+  const others = packs.filter((pack) => pack !== own);
+  return [...(own ? [own] : []), ...others].flatMap(stickersIn);
+}
+
+/** For a room where the account may not send stickers; the packs' emoji stay. */
+export function withoutStickers(
+  packs: readonly ImagePack[],
+): readonly ImagePack[] {
+  return packs.map((pack) => ({
+    ...pack,
+    images: pack.images.map((image) => ({
+      ...image,
+      usage: image.usage.filter((usage) => usage !== 'sticker'),
+    })),
+  }));
+}
+
 function ownPackIn(packs: readonly ImagePack[]): ImagePack | undefined {
   return packs.find(({ id }) => id === PERSONAL_IMAGE_PACK_ID);
 }
