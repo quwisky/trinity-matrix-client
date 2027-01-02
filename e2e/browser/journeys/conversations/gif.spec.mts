@@ -543,21 +543,27 @@ test.describe('GIF picker', () => {
       await expect(firstResult).toBeVisible({ timeout: 15_000 });
       await expectSameHeight();
 
-      // The pills look small, but a finger has 44px: nothing cuts off or covers that area.
-      const pressable = await sheet
-        .getByTestId('gif-list-favourites')
-        .evaluate((pill) => {
-          const { left, top, width, height } = pill.getBoundingClientRect();
-          const isPill = (fromMiddle: number) =>
-            pill.contains(
-              document.elementFromPoint(
-                left + width / 2,
-                top + height / 2 + fromMiddle,
-              ),
-            );
-          return { height, above: isPill(-21.5), below: isPill(21.5) };
-        });
-      expect(pressable).toEqual({ height: 27, above: true, below: true });
+      // The pills look small, but a finger has 44px at every text size: nothing cuts off or
+      // covers that area.
+      const favourites = sheet.getByTestId('gif-list-favourites');
+      expect((await favourites.boundingBox())?.height).toBe(27);
+      for (const textSize of ['72%', '87.5%', '100%', '125%']) {
+        const pressableRows = await favourites.evaluate((pill, fontSize) => {
+          const root = document.documentElement;
+          const before = root.style.fontSize;
+          root.style.fontSize = fontSize;
+          const { left, width } = pill.getBoundingClientRect();
+          let rows = 0;
+          for (let y = 0; y < innerHeight; y++) {
+            if (pill.contains(document.elementFromPoint(left + width / 2, y))) {
+              rows++;
+            }
+          }
+          root.style.fontSize = before;
+          return rows;
+        }, textSize);
+        expect(pressableRows, textSize).toBeGreaterThanOrEqual(44);
+      }
       await firstResult.click();
       await expect(sheet).toBeHidden({ timeout: 15_000 });
       await page.waitForFunction(

@@ -5,14 +5,15 @@
   [class]="layout() === 'sheet' ? '-mt-3 overflow-y-auto pt-3' : ''"
 >
   @if (!isSearching()) {
+    <!-- On touch the area to press is higher than a chip: that is the ::before. The room around
+         a chip grows with it, so that nothing covers that area, also with small text. -->
     <div
       role="group"
-      class="flex flex-none flex-wrap gap-1.5 pb-2 pointer-coarse:gap-y-4.5 pointer-coarse:pb-2.5"
+      class="flex flex-none flex-wrap gap-x-1.5 gap-y-[calc(2*var(--chip-room))] pt-[calc(var(--chip-room)-0.5rem)] pb-[var(--chip-room)] [--chip-room:max(0.5rem,calc((var(--trinity-interaction-target-min-size)-1.6875rem)/2))]"
       [class]="layout() === 'sheet' ? 'px-3' : 'px-2'"
       [attr.aria-label]="t('components.picker.tabs.gif')"
     >
       @for (kind of chips; track kind) {
-        <!-- On touch the area to press is higher than the chip: that is the ::before. -->
         <button
           type="button"
           class="relative flex min-h-[1.6875rem] cursor-pointer items-center gap-1 rounded-full border border-transparent bg-[var(--trinity-neutral-fill-surface)] px-2.5 text-[0.75rem] leading-none before:absolute before:inset-x-0 before:top-1/2 before:h-[var(--trinity-interaction-target-min-size)] before:-translate-y-1/2 aria-pressed:border-[var(--trinity-accent)] aria-pressed:bg-[var(--trinity-accent-tint-30)] pointer-fine:not-aria-pressed:hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
