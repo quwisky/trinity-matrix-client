@@ -7,19 +7,19 @@ import {
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnAlertService,
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
+  TrnInsetSwitchRowComponent,
 } from '@trinity/components/overlay';
 import { serverNameOfUserId } from '@trinity/data-access/room-administration';
 import { ServerAdminRoomsService } from '@trinity/data-access/server-admin';
 import { encodeRoomSegment } from '@trinity/util/matrix';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AdminAction } from '../shared/admin-action';
-import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { DeleteRoomAction } from './delete-room-action';
@@ -39,16 +39,16 @@ type RoomSubpage = 'members' | 'admins' | 'details';
   templateUrl: './room.page.html',
   providers: [{ provide: RoomState, useClass: DeletableRoomState }],
   imports: [
-    AdminSwitchRowComponent,
     KeepListFocusDirective,
     RoomStatusComponent,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
+    TrnInsetSwitchRowComponent,
   ],
 })
 export class RoomPage {

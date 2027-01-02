@@ -187,14 +187,10 @@
                   data-testid="server-admin-report-user"
                   (click)="viewUser(userId)"
                 >
-                  <trn-icon name="user" size="xl" />
-                  <span class="min-w-0 flex-1 text-start">{{
-                    t('report.viewUser')
-                  }}</span>
-                  <trn-icon
-                    name="chevron-right"
-                    size="lg"
-                    class="rtl:-scale-x-100"
+                  <trn-inset-row-content
+                    icon="user"
+                    [label]="t('report.viewUser')"
+                    trailing="chevron-right"
                   />
                 </button>
               }
@@ -210,14 +206,10 @@
                   data-testid="server-admin-report-room"
                   (click)="viewRoom(message.roomId)"
                 >
-                  <trn-icon name="hash" size="xl" />
-                  <span class="min-w-0 flex-1 text-start">{{
-                    t('report.viewRoom')
-                  }}</span>
-                  <trn-icon
-                    name="chevron-right"
-                    size="lg"
-                    class="rtl:-scale-x-100"
+                  <trn-inset-row-content
+                    icon="hash"
+                    [label]="t('report.viewRoom')"
+                    trailing="chevron-right"
                   />
                 </button>
               }
@@ -226,7 +218,7 @@
 
           @if (suspended() !== null) {
             <div trnInsetGroup>
-              <trn-server-admin-switch-row
+              <trn-inset-switch-row
                 switchId="server-admin-suspended"
                 icon="ban"
                 [label]="t('suspension.label')"
@@ -250,8 +242,10 @@
               data-testid="server-admin-report-dismiss"
               (click)="dismiss()"
             >
-              <trn-icon name="trash-2" size="xl" />
-              {{ t('report.dismiss') }}
+              <trn-inset-row-content
+                icon="trash-2"
+                [label]="t('report.dismiss')"
+              />
             </button>
           </div>
         </div>

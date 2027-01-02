@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,11 +7,11 @@ import {
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
 } from '@trinity/components/overlay';
 import type {
   AdminUser,
@@ -42,14 +41,13 @@ export function managementOf(
   templateUrl: './user-account.component.html',
   host: { class: 'block' },
   imports: [
-    NgTemplateOutlet,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
     UnmanagedNoteComponent,
   ],
 })

@@ -24,6 +24,7 @@ import {
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
   TrnSettingsLayoutComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
@@ -86,6 +87,7 @@ import { UsersStore } from './users/users-store';
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
     TrnSettingsLayoutComponent,
   ],
 })

@@ -76,7 +76,7 @@
           @if (canAct && (canLock() || shown.user.suspended !== null)) {
             <div trnInsetGroup>
               @if (shown.user.suspended !== null) {
-                <trn-server-admin-switch-row
+                <trn-inset-switch-row
                   switchId="server-admin-suspended"
                   icon="ban"
                   [label]="t('suspension.label')"
@@ -90,7 +90,7 @@
                 @if (shown.user.suspended !== null) {
                   <trn-inset-divider />
                 }
-                <trn-server-admin-switch-row
+                <trn-inset-switch-row
                   switchId="server-admin-locked"
                   icon="lock"
                   [label]="t('user.locked')"
@@ -114,18 +114,11 @@
                 data-testid="server-admin-user-rooms"
                 (click)="openRooms()"
               >
-                <trn-icon name="hash" size="xl" />
-                <span class="min-w-0 flex-1 text-start">{{
-                  t('user.rooms')
-                }}</span>
-                <span
-                  class="font-normal text-[color:var(--trinity-text-muted)]"
-                  >{{ shown.rooms }}</span
-                >
-                <trn-icon
-                  name="chevron-right"
-                  size="lg"
-                  class="rtl:-scale-x-100"
+                <trn-inset-row-content
+                  icon="hash"
+                  [label]="t('user.rooms')"
+                  [value]="shown.rooms?.toString() ?? null"
+                  trailing="chevron-right"
                 />
               </button>
             </div>

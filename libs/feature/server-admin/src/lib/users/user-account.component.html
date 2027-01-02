@@ -44,11 +44,11 @@
               data-testid="server-admin-user-reactivate"
               (click)="reactivate.emit()"
             >
-              <trn-icon name="user-check" size="xl" />
-              <span class="min-w-0 flex-1 text-start">{{
-                t('user.reactivateAccount')
-              }}</span>
-              <ng-container [ngTemplateOutlet]="chevron" />
+              <trn-inset-row-content
+                icon="user-check"
+                [label]="t('user.reactivateAccount')"
+                trailing="chevron-right"
+              />
             </button>
           } @else {
             <button
@@ -61,11 +61,11 @@
               data-testid="server-admin-user-reset"
               (click)="resetPassword.emit()"
             >
-              <trn-icon name="key-round" size="xl" />
-              <span class="min-w-0 flex-1 text-start">{{
-                t('user.resetPassword')
-              }}</span>
-              <ng-container [ngTemplateOutlet]="chevron" />
+              <trn-inset-row-content
+                icon="key-round"
+                [label]="t('user.resetPassword')"
+                trailing="chevron-right"
+              />
             </button>
           }
           <trn-inset-divider />
@@ -81,11 +81,11 @@
           data-testid="server-admin-user-remove"
           (click)="removeContent.emit()"
         >
-          <trn-icon name="trash-2" size="xl" />
-          <span class="min-w-0 flex-1 text-start">{{
-            t('user.remove.row')
-          }}</span>
-          <ng-container [ngTemplateOutlet]="chevron" />
+          <trn-inset-row-content
+            icon="trash-2"
+            [label]="t('user.remove.row')"
+            trailing="chevron-right"
+          />
         </button>
         @if (canManage && !isDeactivated()) {
           <trn-inset-divider />
@@ -100,17 +100,14 @@
             data-testid="server-admin-user-deactivate"
             (click)="deactivate.emit()"
           >
-            <trn-icon name="user-x" size="xl" />
-            <span class="min-w-0 flex-1 text-start">{{
-              t('user.deactivateAccount')
-            }}</span>
-            <ng-container [ngTemplateOutlet]="chevron" />
+            <trn-inset-row-content
+              icon="user-x"
+              [label]="t('user.deactivateAccount')"
+              trailing="chevron-right"
+            />
           </button>
         }
       </div>
     </div>
   </section>
-  <ng-template #chevron>
-    <trn-icon name="chevron-right" size="lg" class="rtl:-scale-x-100" />
-  </ng-template>
 </ng-container>

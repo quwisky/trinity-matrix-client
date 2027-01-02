@@ -8,11 +8,12 @@ import {
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
+  TrnInsetStaticRow,
 } from '@trinity/components/overlay';
 import type { AdminDevice } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
@@ -28,10 +29,11 @@ import { DateTimeFormatService } from '@trinity/platform-native';
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
+    TrnInsetStaticRow,
   ],
 })
 export class UserDevicesComponent {

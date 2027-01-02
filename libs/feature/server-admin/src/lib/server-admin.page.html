@@ -150,9 +150,11 @@
         data-testid="server-admin-back-to-settings"
         (click)="openServerSettings()"
       >
-        <trn-icon name="settings" size="xl" />
-        <span class="min-w-0 flex-1 text-start">{{ t('backToSettings') }}</span>
-        <trn-icon name="chevron-right" size="lg" class="rtl:-scale-x-100" />
+        <trn-inset-row-content
+          icon="settings"
+          [label]="t('backToSettings')"
+          trailing="chevron-right"
+        />
       </button>
       <trn-inset-divider inset="icon" />
       <button
@@ -163,8 +165,7 @@
         data-testid="server-admin-end-access"
         (click)="endAccess()"
       >
-        <trn-icon name="log-out" size="xl" />
-        <span class="min-w-0 flex-1 text-start">{{ t('endAccess') }}</span>
+        <trn-inset-row-content icon="log-out" [label]="t('endAccess')" />
       </button>
     </div>
   } @else if (state() !== 'checking') {
