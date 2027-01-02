@@ -25,6 +25,7 @@ import { HostLifecycleService, injectHostAppName } from '@trinity/runtime/host';
 import { commonTranslator } from '@trinity/runtime/i18n';
 import {
   RoomEncryptionFlags,
+  callsNotify,
   spoilerLabelOf,
   validReplacement,
 } from '@trinity/util/matrix';
@@ -666,6 +667,8 @@ export class NotificationService {
     if (!room || event.isRedacted()) {
       return;
     }
+    // The rule for calls matches only `m.call.invite`, so scoring these events never asks it.
+    if (callNotice(event) !== null && !callsNotify(client.pushRules)) return;
     const normalized = normalizeNotificationEvent(
       userId,
       event,

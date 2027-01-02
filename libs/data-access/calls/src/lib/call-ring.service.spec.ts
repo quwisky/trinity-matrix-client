@@ -23,6 +23,19 @@ const JOINED = {
   focus_active: { type: 'livekit' },
 };
 
+const CALLS_OFF = {
+  global: {
+    underride: [
+      { rule_id: '.m.rule.call', enabled: false, actions: ['notify'] },
+    ],
+  },
+};
+const ALL_OFF = {
+  global: {
+    override: [{ rule_id: '.m.rule.master', enabled: true, actions: [] }],
+  },
+};
+
 interface Fake {
   type: string;
   id: string;
@@ -93,6 +106,7 @@ function makeClient() {
     sticky,
     bob,
     room,
+    pushRules: undefined as unknown,
     sendEvent: vi.fn().mockResolvedValue({}),
     getAccountData: () => ({
       getContent: () => ({ '@bob:hs': ['!dm:hs'] }),
@@ -152,6 +166,63 @@ describe('CallRingService', () => {
       callerName: 'Bob',
       video: true,
       expiresAt: NOW + 30_000,
+    });
+  });
+
+  describe('with calls or all notifications off', () => {
+    it.each([
+      ['calls are off for the called account', CALLS_OFF],
+      ['all its notifications are off', ALL_OFF],
+    ])('does not ring while %s', (_switch, rules) => {
+      const c = clients['@me:hs'];
+      c.pushRules = rules;
+
+      live(c, ringEv());
+
+      expect(service.incomingRing()).toBeNull();
+    });
+
+    it('rings for an account with calls on while the active one has them off', () => {
+      accountIds.set(['@me:hs', '@you:hs']);
+      TestBed.tick();
+      clients['@me:hs'].pushRules = CALLS_OFF;
+
+      live(clients['@you:hs'], ringEv());
+
+      expect(service.incomingRing()?.accountId).toBe('@you:hs');
+    });
+
+    it("leaves another account's ring alone when a call is silenced", () => {
+      accountIds.set(['@me:hs', '@you:hs']);
+      TestBed.tick();
+      clients['@you:hs'].pushRules = CALLS_OFF;
+      live(clients['@me:hs'], ringEv());
+
+      live(clients['@you:hs'], ringEv({ id: '$silenced' }));
+
+      expect(service.incomingRing()).toMatchObject({
+        id: '$ring',
+        accountId: '@me:hs',
+      });
+    });
+
+    it('keeps a ring that already shows when calls are turned off', () => {
+      const c = clients['@me:hs'];
+      live(c, ringEv());
+
+      c.pushRules = CALLS_OFF;
+      c.emit('RoomState.events', memberEv('@bob:hs', JOINED));
+
+      expect(service.incomingRing()?.id).toBe('$ring');
+    });
+
+    it('sends nothing for a silenced call', () => {
+      const c = clients['@me:hs'];
+      c.pushRules = CALLS_OFF;
+
+      live(c, ringEv());
+
+      expect(c.sendEvent).not.toHaveBeenCalled();
     });
   });
 
@@ -403,6 +474,18 @@ describe('CallRingService', () => {
       expect(c.room.listenerCount('RoomStickyEvents.Update')).toBe(1);
     });
 
+    it('does not ring once the awaited caller arrives when calls were turned off meanwhile', () => {
+      const c = clients['@me:hs'];
+      c.members.length = 0;
+      live(c, ringEv());
+      c.pushRules = CALLS_OFF;
+
+      update(c, stickyEv('@bob:hs', 'B'));
+
+      expect(service.incomingRing()).toBeNull();
+      expect(c.room.listenerCount('RoomStickyEvents.Update')).toBe(0);
+    });
+
     it('keeps waiting through an update that does not bring the caller', () => {
       const c = clients['@me:hs'];
       c.members.length = 0;
@@ -613,6 +696,34 @@ describe('CallRingService', () => {
       });
       const fed = feed.mock.calls[0][0] as { getId(): string }[];
       expect(fed.map((e) => e.getId())).toEqual(['$invite', '$cand']);
+    });
+
+    it.each([
+      ['calls are off for the called account', CALLS_OFF],
+      ['all its notifications are off', ALL_OFF],
+    ])('does not ring or reject the call while %s', async (_switch, rules) => {
+      const c = clients['@me:hs'];
+      c.pushRules = rules;
+
+      const call = await ringing();
+
+      expect(service.incomingRing()).toBeNull();
+      expect(call.reject).not.toHaveBeenCalled();
+      expect(c.sendEvent).not.toHaveBeenCalled();
+    });
+
+    it("leaves another account's ring alone when a call is silenced", async () => {
+      accountIds.set(['@me:hs', '@you:hs']);
+      TestBed.tick();
+      clients['@me:hs'].pushRules = CALLS_OFF;
+      live(clients['@you:hs'], ringEv());
+
+      await ringing();
+
+      expect(service.incomingRing()).toMatchObject({
+        id: '$ring',
+        accountId: '@you:hs',
+      });
     });
 
     it('stops ringing after two minutes when the invite asks for longer', async () => {

@@ -112,6 +112,7 @@ function fakeClient(userId: string, soundEnabled?: boolean) {
     getSyncStateData: vi.fn((): { fromCache?: boolean } | null => null),
     on: vi.fn(),
     off: vi.fn(),
+    pushRules: undefined as unknown,
   };
 }
 
@@ -1825,6 +1826,73 @@ describe('NotificationService', () => {
       decryptedHandler(client)(event({ id: '$e3', decrypted: true }));
 
       await authenticityChecked();
+      expect(MockNotification.instances).toHaveLength(1);
+    });
+  });
+
+  describe('a call', () => {
+    const callRule = (enabled: boolean) => ({
+      global: {
+        underride: [{ rule_id: '.m.rule.call', enabled, actions: ['notify'] }],
+      },
+    });
+    const callEvent = (notificationType: string, decrypted: boolean) => {
+      const content = { notification_type: notificationType };
+      return {
+        ...event({ decrypted }),
+        getType: () => 'org.matrix.msc4075.rtc.notification',
+        getContent: () => content,
+        getOriginalContent: () => content,
+        getClearContent: () => (decrypted ? content : null),
+      };
+    };
+    /** Delivers a call event the push rules would notify for. */
+    const deliver = (
+      callsOn: boolean,
+      notificationType: string,
+      late: boolean,
+    ): void => {
+      const { svc, client } = setup();
+      client.pushRules = callRule(callsOn);
+      svc.connect();
+      const arrived = late
+        ? event({ encrypted: true })
+        : callEvent(notificationType, false);
+      timelineHandler(client)(arrived, room, false, false, live);
+      if (late) decryptedHandler(client)(callEvent(notificationType, true));
+    };
+    const arrivals = [
+      ['ring', 'readable', false],
+      ['ring', 'decrypted late', true],
+      ['notification', 'readable', false],
+      ['notification', 'decrypted late', true],
+    ] as const;
+
+    it.each(arrivals)(
+      'raises no notice for a call with calls off (%s, %s)',
+      (notificationType, _arrival, late) => {
+        deliver(false, notificationType, late);
+
+        expect(MockNotification.instances).toHaveLength(0);
+      },
+    );
+
+    it.each(arrivals)(
+      'still raises it with calls on (%s, %s)',
+      (notificationType, _arrival, late) => {
+        deliver(true, notificationType, late);
+
+        expect(MockNotification.instances).toHaveLength(1);
+      },
+    );
+
+    it('still notifies of a message with calls off', () => {
+      const { svc, client } = setup();
+      client.pushRules = callRule(false);
+      svc.connect();
+
+      timelineHandler(client)(event(), room, false, false, live);
+
       expect(MockNotification.instances).toHaveLength(1);
     });
   });

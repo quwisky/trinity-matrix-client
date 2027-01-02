@@ -7,7 +7,11 @@ import {
   signal,
 } from '@angular/core';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { isRoomEncrypted, roomCallMemberEvents } from '@trinity/util/matrix';
+import {
+  callsNotify,
+  isRoomEncrypted,
+  roomCallMemberEvents,
+} from '@trinity/util/matrix';
 import {
   EventType,
   MatrixEventEvent,
@@ -281,7 +285,13 @@ export class CallRingService implements OnDestroy {
       },
       now,
     );
-    if (expiresAt === null || !this.isDirect(client, roomId)) return;
+    if (
+      expiresAt === null ||
+      !this.isDirect(client, roomId) ||
+      !callsNotify(client.pushRules)
+    ) {
+      return;
+    }
     const room = client.getRoom(roomId);
     const isLive = (who: string): boolean =>
       this.isInCall(client, roomId, who, now);
@@ -441,7 +451,8 @@ export class CallRingService implements OnDestroy {
     if (
       legacy.state() !== 'ringing' ||
       !caller ||
-      room?.getJoinedMemberCount() !== 2
+      room?.getJoinedMemberCount() !== 2 ||
+      !callsNotify(binding.client.pushRules)
     ) {
       return;
     }
