@@ -35,8 +35,6 @@ import {
 })
 export class SettingsRetryComponent {
   readonly message = input.required<string>();
-  /** Shows the message in the colour of errors. */
-  readonly danger = input(false);
   /** Blocks "Try again" but leaves focus on it. */
   readonly busy = input(false);
   readonly retryTestId = input.required<string>();

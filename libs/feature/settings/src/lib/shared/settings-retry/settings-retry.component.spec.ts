@@ -10,7 +10,6 @@ import { SettingsRetryComponent } from './settings-retry.component';
     <trn-settings-retry
       message="The list could not be loaded."
       retryTestId="list-retry"
-      [danger]="danger()"
       [busy]="busy()"
       (retry)="retry()"
     >
@@ -21,7 +20,6 @@ import { SettingsRetryComponent } from './settings-retry.component';
   `,
 })
 class HostComponent {
-  readonly danger = signal(false);
   readonly busy = signal(false);
   readonly hasMoreRows = signal(false);
   readonly retry = vi.fn();
@@ -74,16 +72,5 @@ describe('SettingsRetryComponent', () => {
       tryAgain(),
       screen.getByRole('button', { name: 'Start over' }),
     ]);
-  });
-
-  it('shows a failure in the colour of errors', async () => {
-    const { fixture, host } = await setup();
-    const message = screen.getByText('The list could not be loaded.');
-    expect(message).not.toHaveClass('text-danger!');
-
-    host.danger.set(true);
-    fixture.detectChanges();
-
-    expect(message).toHaveClass('text-danger!');
   });
 });

@@ -19,7 +19,7 @@ import { TrnInsetStaticRow } from './trn-inset-group';
   selector: 'trn-inset-switch-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './trn-inset-switch-row.component.html',
-  hostDirectives: [{ directive: TrnInsetStaticRow, inputs: [], outputs: [] }],
+  hostDirectives: [TrnInsetStaticRow],
   imports: [TrnIconComponent, TrnSwitchComponent],
 })
 export class TrnInsetSwitchRowComponent {

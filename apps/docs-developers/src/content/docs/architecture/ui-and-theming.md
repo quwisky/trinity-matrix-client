@@ -147,7 +147,7 @@ Every sheet on a phone or tablet shares one look: rounded cards on `--trinity-ne
 
 Settings and server admin pages build their cards from the same primitives. Four more parts save each page its own copy of the markup:
 
-- `trn-inset-row-content` is what a row shows: an icon, label, second line, value and trailing icon. Give it a `rowId` when the row is named with `aria-labelledby` or its second line is only a description.
+- `trn-inset-row-content` is what a row shows: an icon, label, second line, value and trailing icon. Give it a `rowId` when the row is named with `aria-labelledby` or its second line is only a description. That hides the second line from the name, so the button needs `aria-describedby="<rowId>-hint"` too.
 - `trnInsetStaticRow` is a `<div>` row that can't be pressed.
 - `trn-inset-switch-row` is a row with a switch.
 - `trnInsetNote` is the small text under a card.
