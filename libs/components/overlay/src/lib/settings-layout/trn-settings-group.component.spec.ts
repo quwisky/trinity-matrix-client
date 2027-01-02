@@ -108,6 +108,37 @@ describe('TrnSettingsGroupComponent without a title', () => {
   });
 });
 
+describe('TrnSettingsGroupComponent with a hidden title', () => {
+  it('keeps a hidden title as a heading and as a part', async () => {
+    const parts = new TrnSettingsParts();
+    const { fixture } = await render(TrnSettingsGroupComponent, {
+      inputs: { title: 'Delete account', titleHidden: true },
+      providers: [{ provide: TrnSettingsParts, useValue: parts }],
+    });
+
+    const heading = screen.getByRole('heading', {
+      level: 2,
+      name: 'Delete account',
+    });
+    expect(heading).toHaveClass('sr-only');
+    // The absolutely positioned heading scrolls with its group only inside a positioned host.
+    expect(fixture.nativeElement).toHaveClass('relative');
+    expect(screen.getByRole('region', { name: 'Delete account' })).toBe(
+      fixture.nativeElement.querySelector('section'),
+    );
+    expect(parts.parts().map((part) => part.id)).toEqual(['delete-account']);
+  });
+
+  it('draws the title by default', async () => {
+    const { fixture } = await render(TrnSettingsGroupComponent, {
+      inputs: { title: 'Theme' },
+    });
+
+    expect(screen.getByRole('heading')).not.toHaveClass('sr-only');
+    expect(fixture.nativeElement).not.toHaveClass('relative');
+  });
+});
+
 describe('slugify', () => {
   it('lowercases and dashes', () => {
     expect(slugify('Code blocks')).toBe('code-blocks');

@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   afterNextRender,
+  booleanAttribute,
   computed,
   inject,
   input,
@@ -15,7 +16,8 @@ import { TrnSettingsParts, slugify } from './trn-settings-parts';
 @Component({
   selector: 'trn-settings-group',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block mt-8' },
+  // The hidden heading is absolutely positioned: a positioned host keeps it scrolling with the page.
+  host: { class: 'block mt-8', '[class.relative]': 'titleHidden()' },
   template: `
     @if (title()) {
       <h2
@@ -23,6 +25,7 @@ import { TrnSettingsParts, slugify } from './trn-settings-parts';
         tabindex="-1"
         [id]="headingId()"
         class="m-0 text-xs font-bold wrap-anywhere text-[var(--trinity-text-muted)] uppercase"
+        [class.sr-only]="titleHidden()"
       >
         {{ title() }}
       </h2>
@@ -49,6 +52,8 @@ export class TrnSettingsGroupComponent {
 
   /** Without a title the group is an untitled block: no heading, and not a navigable part. */
   readonly title = input<string>();
+  /** Keeps the heading for screen readers, search and deep links, but doesn't draw it. */
+  readonly titleHidden = input(false, { transform: booleanAttribute });
   readonly description = input<string>();
   /** Fragment id within the section; defaults to the slug of the title. */
   readonly partId = input<string>();
