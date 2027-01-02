@@ -54,18 +54,20 @@ const passwordSchema = schema<PasswordModel>((path) => {
   minLength(path.newPassword, MIN_PASSWORD, { message: INCOMPLETE });
   required(path.confirmPassword, { message: INCOMPLETE });
 
-  // Cross-field, so it belongs to the tree: neither password is wrong alone, the pair disagrees.
-  validateTree(path, ({ value }) => {
+  // The pair disagrees; the error goes to the field that takes focus.
+  validateTree(path, ({ value, fieldTreeOf }) => {
     const { currentPassword, newPassword, confirmPassword } = value();
     if (newPassword !== confirmPassword) {
       return {
         kind: 'passwordMismatch',
+        fieldTree: fieldTreeOf(path.confirmPassword),
         message: 'settings.account.password.mismatch',
       };
     }
     if (newPassword === currentPassword) {
       return {
         kind: 'passwordReused',
+        fieldTree: fieldTreeOf(path.newPassword),
         message: 'settings.account.password.reused',
       };
     }
@@ -123,12 +125,17 @@ export class ChangePasswordSheetComponent {
     if (this.saving() || this.accountId() !== this.shownAccountId()) {
       return;
     }
-    if (this.passwordForm().invalid()) {
+    // In the order of the fields; a field's own rules come before the comparison, so a short
+    // password reads as "fill this in properly", not as a mismatch it also has.
+    const [firstError] = this.passwordForm().errorSummary();
+    if (firstError) {
       this.error.set(
-        this.translate()(this.firstError() ?? INCOMPLETE, {
+        this.translate()(firstError.message ?? INCOMPLETE, {
           min: MIN_PASSWORD,
         }),
       );
+      // The same text again isn't announced, but the field that takes focus is described by it.
+      firstError.fieldTree().focusBoundControl();
       return;
     }
     const { currentPassword, newPassword } = this.passwords();
@@ -138,24 +145,5 @@ export class ChangePasswordSheetComponent {
         error: this.error,
       })
       .subscribe(() => this.sheet.close(null));
-  }
-
-  /**
-   * The message key for whatever is currently wrong. Field errors come before tree errors, so a
-   * short password reads as "fill this in properly", not as a mismatch it also has.
-   */
-  private firstError(): string | null {
-    const fields = [
-      this.passwordForm.currentPassword,
-      this.passwordForm.newPassword,
-      this.passwordForm.confirmPassword,
-    ];
-    for (const field of fields) {
-      const message = field().errors()[0]?.message;
-      if (message) {
-        return message;
-      }
-    }
-    return this.passwordForm().errors()[0]?.message ?? null;
   }
 }

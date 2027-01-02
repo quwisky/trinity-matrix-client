@@ -187,33 +187,70 @@ describe('ChangePasswordSheetComponent', () => {
       'a mismatched confirmation',
       ['old-pw', 'new-secret-pw', 'different-pw'],
       'don’t match',
+      'confirm-password',
     ],
     [
       'reusing the current password',
       ['same-secret-pw', 'same-secret-pw', 'same-secret-pw'],
       'different from the current one',
+      'new-password',
     ],
     [
       'a too-short new password',
       ['old-pw', 'short', 'short'],
       'at least 8 characters',
+      'new-password',
     ],
     [
       'an empty field before a mismatch',
       ['', 'new-secret-pw', 'different-pw'],
       'Fill in every field',
+      'current-password',
     ],
   ] as const)(
     'refuses %s without sending anything',
-    async (_what, [current, next, confirm], message) => {
+    async (_what, [current, next, confirm], message, wrongField) => {
       const { changePassword, submit } = await setup();
 
       submit(current, next, confirm);
 
       expect(screen.getByRole('alert')).toHaveTextContent(message);
+      expect(field(wrongField)).toHaveFocus();
       expect(changePassword).not.toHaveBeenCalled();
     },
   );
+
+  it('reads the error out again when the button is pressed again', async () => {
+    const { submit } = await setup();
+    submit('old-pw', 'new-secret-pw', 'different-pw');
+    button().focus();
+
+    fireEvent.click(button());
+
+    expect(field('confirm-password')).toHaveFocus();
+    expect(field('confirm-password')).toHaveAccessibleDescription(
+      /don’t match/,
+    );
+  });
+
+  it('describes every field by the error only while it shows', async () => {
+    const { fixture, submit } = await setup();
+    const fields = ['current-password', 'new-password', 'confirm-password'];
+    for (const id of fields) {
+      expect(field(id)).not.toHaveAttribute('aria-describedby');
+    }
+
+    submit('old-pw', 'new-secret-pw', 'different-pw');
+    for (const id of fields) {
+      expect(field(id)).toHaveAccessibleDescription(/don’t match/);
+    }
+
+    type('confirm-password', 'new-secret-pw');
+    fixture.detectChanges();
+    for (const id of fields) {
+      expect(field(id)).not.toHaveAttribute('aria-describedby');
+    }
+  });
 
   it('sends nothing once another account is active', async () => {
     const { activeUserId, changePassword, submit } = await setup();
