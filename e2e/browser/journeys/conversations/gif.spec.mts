@@ -586,15 +586,37 @@ test.describe('GIF picker', () => {
       await page.keyboard.press('Escape');
       await expect(page.locator('trn-sheet-frame')).toBeHidden();
       await expect(trigger).toBeFocused();
+    });
+  });
 
-      // A wide touch screen has the panel instead, with as much room for a finger.
-      await page.setViewportSize({ width: 1024, height: 768 });
-      await trigger.click();
-      const picker = page.getByTestId('expression-picker');
-      await expect(picker).toHaveAttribute('data-presentation', 'panel');
-      await expect(gifIn(picker, 'trending 1')).toBeVisible();
-      await settle();
-      await expectFingerRoom(picker.getByTestId('gif-list-favourites'));
+  test.describe('on a desktop with a touch screen', () => {
+    test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+
+    test('has room for a finger in the panel', async ({ page, request }) => {
+      const hs = session.hs as string;
+      const runId = `${testResourceId('run')}t`;
+      const { reader, roomName } = await seedRoom(request, hs, runId);
+
+      await seedPreference(
+        page,
+        GIF_CONFIG_KEY,
+        JSON.stringify({ provider: 'klipy', apiKey: 'e2e-key' }),
+      );
+      await stubKlipy(page);
+      await login(page, reader);
+      await openSeededRoom(page, roomName);
+      // Without it the test would measure the sizes for a mouse.
+      expect(
+        await page.evaluate(() => matchMedia('(pointer: coarse)').matches),
+      ).toBe(true);
+
+      await page.getByTestId('composer-expressions').click();
+      const panel = page.getByTestId('expression-picker');
+      await expect(panel).toHaveAttribute('data-presentation', 'popover');
+      await panel.getByTestId('expression-tab-gif').click();
+      await expect(gifIn(panel, 'trending 1')).toBeVisible();
+
+      await expectFingerRoom(panel.getByTestId('gif-list-favourites'));
     });
   });
 
