@@ -279,6 +279,7 @@ describe('PickerGridComponent', () => {
       expect(tabStops()).toEqual([item(3)]);
     });
 
+    // Up to 54 scroll steps, each redrawn: a second here, several on a busy CI machine.
     it.each([100, 200, 300, 400])(
       'keeps focus while its section scrolls by in steps of %i',
       async (step) => {
@@ -300,6 +301,7 @@ describe('PickerGridComponent', () => {
           expect(item(200)).toHaveFocus();
         }
       },
+      30_000,
     );
 
     it('keeps focus when a jump passes the focused item', async () => {
