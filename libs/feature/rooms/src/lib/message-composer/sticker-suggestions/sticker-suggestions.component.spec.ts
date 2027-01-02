@@ -157,6 +157,30 @@ describe('StickerSuggestionsComponent', () => {
     expect(tabIndexes()).toEqual([0, undefined]);
   });
 
+  it('keeps focus on a sticker that the renewed list moves, without leaving the list', async () => {
+    const { fixture } = await renderSuggestions();
+    const left = vi.fn();
+    fixture.nativeElement.addEventListener('focusout', left);
+    const [first, second] = ['Party parrot', 'tada'].map((name) =>
+      screen.getByRole('button', { name }),
+    );
+
+    for (const [focused, stickers] of [
+      [first, [tada, party]],
+      [second, [party, tada]],
+      [second, [tada, party]],
+    ] as const) {
+      focused.focus();
+      left.mockClear();
+      fixture.componentRef.setInput('stickers', stickers);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(focused);
+      expect(left).not.toHaveBeenCalled();
+    }
+  });
+
   it('asks to be left with Tab from a sticker and with Shift+Tab from Hide', async () => {
     const { component, leave } = await renderSuggestions();
     component.focusFirst();

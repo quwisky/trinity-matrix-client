@@ -8,6 +8,7 @@ import {
   untracked,
 } from '@angular/core';
 import { TrnEmojiIndex } from '@trinity/components/controls';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import type { ImagePack, ImagePackImage } from '@trinity/data-access/media';
 import { roomsTranslator } from '../shared/rooms-translator';
 import { stickerMatches } from './sticker-suggestions/sticker-matches';
@@ -32,6 +33,7 @@ export interface ComposerStickerSuggestionPorts {
  */
 export class ComposerStickerSuggestions {
   private readonly index = inject(TrnEmojiIndex);
+  private readonly surfaces = inject(TrnSurfaceService);
   private readonly translate = roomsTranslator('composer');
   /** Reset by any change of the text or the conversation. */
   private readonly hidden = linkedSignal({
@@ -43,8 +45,8 @@ export class ComposerStickerSuggestions {
     computation: () => false,
   });
 
-  /** Which of the two holds focus, if any. */
-  readonly focused = signal<'field' | 'list' | null>(null);
+  /** Which of the two holds focus, if any, or the dialog that took it from the list. */
+  readonly focused = signal<'field' | 'list' | 'dialog' | null>(null);
   readonly emoji = computed(() => this.ports.text().trim());
   readonly matches = computed(() =>
     this.ports.available() && !this.hidden()
@@ -75,6 +77,17 @@ export class ComposerStickerSuggestions {
         this.ports.focusField();
       });
     });
+    // A dialog returns focus as it closes, so by now it went elsewhere.
+    effect(() => {
+      if (this.focused() === 'dialog' && !this.surfaces.openState()) {
+        this.focused.set(null);
+      }
+    });
+  }
+
+  /** A dialog returns focus to the sticker it was opened from, so the list stays for it. */
+  onListFocusOut(): void {
+    this.focused.set(this.surfaces.openState() ? 'dialog' : null);
   }
 
   choose(sticker: ImagePackImage): void {
