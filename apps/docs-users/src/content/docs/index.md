@@ -871,9 +871,10 @@ on. Trinity Chat doesn't ring while it is closed, and a browser may keep the rin
 you have clicked in the page.
 
 Trinity Chat doesn't ring for an account that has the switch for calls, or all notifications,
-turned off in **Settings › Notifications**. Your other devices can still ring, and the caller isn't
-told. While Trinity Chat is closed, a phone or browser can still show a notification for a call in
-an encrypted chat, because the server can't see that it is a call.
+turned off in **Settings › Notifications**. That counts on all your devices with Trinity Chat;
+another app may still ring. The caller isn't told. With only the switch for calls off, a phone or
+browser can still show a notification for a call while Trinity Chat is closed or in the background,
+because the server often can't tell that it is a call.
 
 In the Android app, a call keeps running when you switch to another app or turn the screen
 off. A **Call in progress** notification shows while it does, with **Hang up**. Android asks
