@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -23,6 +24,7 @@ import {
   TrnSurfaceService,
   TrnToastService,
   type ActionSheetButton,
+  type TrnDialogRef,
   type TrnSurfaceOptions,
   copyText,
 } from '@trinity/components/overlay';
@@ -31,11 +33,11 @@ import {
   IdentityService,
 } from '@trinity/data-access/identity';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { errorText } from '@trinity/util/matrix';
+import { errorText, type PresenceState } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
+import { ChoiceSheetComponent } from '../shared/choice-sheet/choice-sheet.component';
 import { RowTextComponent } from '../shared/row-text.component';
 import { settingsTranslator } from '../shared/settings-translator';
-import { AvailabilitySheetComponent } from './availability-sheet/availability-sheet.component';
 import { NameSheetComponent } from './name-sheet/name-sheet.component';
 import { OwnPresenceEditor } from './own-presence-editor';
 import { PictureEditorComponent } from './picture-editor/picture-editor.component';
@@ -43,7 +45,7 @@ import {
   PictureSourceComponent,
   type PickedPicture,
 } from './picture-source/picture-source.component';
-import { PRESENCE_CHOICES } from './presence-choices';
+import { PRESENCE_CHOICES, availabilityChoices } from './presence-choices';
 import { ProfileCardComponent } from './profile-card/profile-card.component';
 import { ProfilePictureActions } from './profile-picture-actions';
 import { StatusSheetComponent } from './status-sheet/status-sheet.component';
@@ -161,7 +163,20 @@ export class ProfileSettingsComponent {
   }
 
   protected openAvailability(): void {
-    this.openSheet(AvailabilitySheetComponent);
+    const text = this.text();
+    this.openSheet<PresenceState>(ChoiceSheetComponent, {
+      inputs: {
+        title: text('settings.presence.availability'),
+        choices: availabilityChoices(text),
+        current: this.presence.selectedState(),
+      },
+    })
+      .closed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((state) => {
+        if (state && state !== this.presence.selectedState()) {
+          this.presence.choose(state);
+        }
+      });
   }
 
   protected openStatus(): void {
@@ -241,13 +256,15 @@ export class ProfileSettingsComponent {
     }).subscribe();
   }
 
-  private openSheet(
+  private openSheet<R>(
     sheet: Type<object>,
     options: TrnSurfaceOptions = {},
-  ): void {
-    this.openSurface = this.surfaces.open(sheet, {
+  ): TrnDialogRef<R> {
+    const ref = this.surfaces.open<R>(sheet, {
       ...options,
       injector: this.injector,
     });
+    this.openSurface = ref;
+    return ref;
   }
 }

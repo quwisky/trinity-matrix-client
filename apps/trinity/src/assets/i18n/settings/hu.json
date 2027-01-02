@@ -529,7 +529,6 @@
       },
       "changePin": "PIN-kód módosítása",
       "noScreenLock": "Ezen az eszközön nincs képernyőzár, ezért a {appName} csak a PIN-kódoddal oldható fel. Ha az eszköz beállításaiban képernyőzárat állítasz be, az az eszköz többi részét is védi.",
-      "tryAgain": "Próbáld újra",
       "clearStoredPin": "Tárolt PIN-kód törlése",
       "stillUnreadable": "A {appName} továbbra sem tudja beolvasni a tárolt PIN-kódot.",
       "pinChanged": "A PIN-kódod módosult.",

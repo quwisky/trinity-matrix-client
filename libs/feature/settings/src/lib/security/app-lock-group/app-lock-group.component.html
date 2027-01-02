@@ -149,11 +149,15 @@
   }
 
   <ng-template #retry let-note let-clear="clear">
-    <div data-testid="app-lock-pin-unreadable">
-      <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
-        {{ note }}
-      </p>
-      <div trnInsetGroup class="mt-3">
+    <trn-settings-retry
+      retryTestId="app-lock-retry"
+      [message]="note"
+      [busy]="busy()"
+      (retry)="retryPin()"
+      data-testid="app-lock-pin-unreadable"
+    >
+      @if (clear) {
+        <trn-inset-divider inset="edge" />
         <button
           trnBtn
           trnInsetRow
@@ -161,30 +165,13 @@
           shape="row"
           variant="secondary"
           [trnActionAllowed]="!busy()"
-          (click)="retryPin()"
-          data-testid="app-lock-retry"
+          (click)="clearStoredPin()"
+          data-testid="app-lock-clear-pin"
         >
-          <span class="min-w-0 flex-1 wrap-anywhere">{{ t('tryAgain') }}</span>
+          <trn-inset-row-content [label]="t('clearStoredPin')" />
         </button>
-        @if (clear) {
-          <trn-inset-divider inset="edge" />
-          <button
-            trnBtn
-            trnInsetRow
-            type="button"
-            shape="row"
-            variant="secondary"
-            [trnActionAllowed]="!busy()"
-            (click)="clearStoredPin()"
-            data-testid="app-lock-clear-pin"
-          >
-            <span class="min-w-0 flex-1 wrap-anywhere">
-              {{ t('clearStoredPin') }}
-            </span>
-          </button>
-        }
-      </div>
-    </div>
+      }
+    </trn-settings-retry>
   </ng-template>
 
   <ng-template #messages>

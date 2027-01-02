@@ -9,8 +9,8 @@ import type {
   HostPresenceBiometry,
   HostSystemPresence,
 } from '@trinity/runtime/host';
+import type { Choice } from '../../shared/choice-sheet/choice-sheet.component';
 import type { SettingsTranslate } from '../../shared/settings-translator';
-import type { AppLockChoice } from './app-lock-choice-sheet.component';
 
 // Copy that names the app takes the running app's name. A message that names the system
 // prompt or the change holds one whole sentence per `method` or `change` branch; a branch
@@ -77,7 +77,7 @@ export function pinUnreadableNote(
 
 export function lockAfterChoices(
   text: SettingsTranslate,
-): readonly AppLockChoice<LockAfter>[] {
+): readonly Choice<LockAfter>[] {
   return LOCK_AFTER_CHOICES.map((value) => ({
     value,
     label: text(`settings.security.appLock.lockAfterOption.${value}`),
@@ -87,7 +87,7 @@ export function lockAfterChoices(
 
 export function notificationTextChoices(
   text: SettingsTranslate,
-): readonly AppLockChoice<NotificationText>[] {
+): readonly Choice<NotificationText>[] {
   return [
     {
       value: 'show',
@@ -118,7 +118,7 @@ export function notificationTextChoices(
 
 /** The label of the stored value, for its row. */
 export function choiceLabel<T extends string>(
-  choices: readonly AppLockChoice<T>[],
+  choices: readonly Choice<T>[],
   stored: T,
 ): string {
   return choices.find(({ value }) => value === stored)?.label ?? '';

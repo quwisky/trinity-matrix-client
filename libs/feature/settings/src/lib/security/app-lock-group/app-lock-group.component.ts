@@ -5,6 +5,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  type Type,
   afterNextRender,
   computed,
   inject,
@@ -22,6 +23,7 @@ import {
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
   TrnSettingsGroupComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
@@ -36,12 +38,13 @@ import {
   of,
   take,
 } from 'rxjs';
-import { RowTextComponent } from '../../shared/row-text.component';
-import { settingsTranslator } from '../../shared/settings-translator';
 import {
-  AppLockChoiceSheetComponent,
-  type AppLockChoice,
-} from './app-lock-choice-sheet.component';
+  ChoiceSheetComponent,
+  type Choice,
+} from '../../shared/choice-sheet/choice-sheet.component';
+import { RowTextComponent } from '../../shared/row-text.component';
+import { SettingsRetryComponent } from '../../shared/settings-retry/settings-retry.component';
+import { settingsTranslator } from '../../shared/settings-translator';
 import { AppLockFlows, STOPPED, type AppLockFlowEnd } from './app-lock-flows';
 import {
   choiceLabel,
@@ -54,6 +57,7 @@ import {
   type AppLockChange,
 } from './app-lock-group.copy';
 import { AppLockNotesComponent } from './app-lock-notes.component';
+import { AppLockNotificationNotesComponent } from './app-lock-notification-notes.component';
 
 const SWITCH = '#app-lock-switch';
 /** Where focus goes after a change whose own control is gone or lost it. */
@@ -83,6 +87,7 @@ type AppLockView = 'controls' | 'pin-unreadable' | 'keyring' | 'hidden';
     AppLockNotesComponent,
     NgTemplateOutlet,
     RowTextComponent,
+    SettingsRetryComponent,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
@@ -90,6 +95,7 @@ type AppLockView = 'controls' | 'pin-unreadable' | 'keyring' | 'hidden';
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
     TrnSettingsGroupComponent,
     TrnSwitchComponent,
   ],
@@ -225,7 +231,7 @@ export class AppLockGroupComponent {
         ({ value }) => phone || value !== 'hide-on-lock-screen',
       ),
       current: this.appLock.notificationText(),
-      notificationNotes: phone,
+      footer: phone ? AppLockNotificationNotesComponent : null,
     }).subscribe((value) =>
       this.run(
         'notification-text',
@@ -275,12 +281,12 @@ export class AppLockGroupComponent {
   /** Opens the choices in a sheet; emits only a choice that differs from the stored one. */
   private askChoice<T extends string>(sheet: {
     readonly title: string;
-    readonly choices: readonly AppLockChoice<T>[];
+    readonly choices: readonly Choice<T>[];
     readonly current: T;
-    readonly notificationNotes?: boolean;
+    readonly footer?: Type<unknown> | null;
   }): Observable<T> {
     return this.surfaces
-      .open<string, AppLockChoiceSheetComponent>(AppLockChoiceSheetComponent, {
+      .open<string, ChoiceSheetComponent>(ChoiceSheetComponent, {
         inputs: sheet,
       })
       .closed.pipe(

@@ -1,49 +1,52 @@
+import { NgComponentOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  type Type,
   inject,
   input,
 } from '@angular/core';
 import { TrnButton } from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnDialogRef,
   TrnDialogShellComponent,
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
 } from '@trinity/components/overlay';
-import { AppLockNotificationNotesComponent } from './app-lock-notification-notes.component';
 
-export interface AppLockChoice<T extends string = string> {
+export interface Choice<T extends string = string> {
   readonly value: T;
   readonly label: string;
   readonly description?: string;
+  /** Draws a coloured dot before the label. */
+  readonly dotClass?: string;
   readonly testId: string;
 }
 
-/** The choices of one App lock setting. Closes with the pressed value and changes nothing. */
+/** The choices of one setting. Closes with the pressed value and changes nothing. */
 @Component({
-  selector: 'trn-app-lock-choice-sheet',
+  selector: 'trn-choice-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './app-lock-choice-sheet.component.html',
+  templateUrl: './choice-sheet.component.html',
   imports: [
-    AppLockNotificationNotesComponent,
+    NgComponentOutlet,
     TrnButton,
     TrnDialogShellComponent,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
   ],
 })
-export class AppLockChoiceSheetComponent {
+export class ChoiceSheetComponent {
   protected readonly sheet = inject<TrnDialogRef<string>>(TrnDialogRef);
 
   readonly title = input.required<string>();
-  readonly choices = input.required<readonly AppLockChoice[]>();
-  /** The stored value. */
+  readonly choices = input.required<readonly Choice[]>();
+  /** The value that is set when the sheet opens. */
   readonly current = input.required<string>();
-  /** Shows what the phone's own notification settings add, and the way to them. */
-  readonly notificationNotes = input(false);
+  /** Shown below the choices. */
+  readonly footer = input<Type<unknown> | null>(null);
 }
