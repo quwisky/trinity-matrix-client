@@ -1,4 +1,6 @@
 import { type PresenceState } from '@trinity/util/matrix';
+import { type Choice } from '../shared/choice-sheet/choice-sheet.component';
+import { type SettingsTranslate } from '../shared/settings-translator';
 
 export interface PresenceChoice {
   readonly state: PresenceState;
@@ -34,6 +36,20 @@ export const PRESENCE_CHOICES: readonly PresenceChoice[] = [
     dotClass: 'border-2 border-solid border-muted-foreground',
   },
 ];
+
+export function availabilityChoices(
+  text: SettingsTranslate,
+): readonly Choice<PresenceState>[] {
+  return PRESENCE_CHOICES.map(
+    ({ state, labelKey, descriptionKey, dotClass }) => ({
+      value: state,
+      label: text(labelKey),
+      description: text(descriptionKey),
+      dotClass,
+      testId: `presence-${state}`,
+    }),
+  );
+}
 
 /** Longest status message we send — the same 60 the composer/room prompts cap at. */
 export const MAX_STATUS_LENGTH = 60;

@@ -1,0 +1,32 @@
+<trn-dialog-shell [title]="title()" size="sm">
+  <div trnInsetGroup>
+    @for (choice of choices(); track choice.value) {
+      @let isCurrent = choice.value === current();
+      @if (!$first) {
+        <trn-inset-divider inset="edge" />
+      }
+      <button
+        trnBtn
+        trnInsetRow
+        type="button"
+        shape="row"
+        variant="secondary"
+        [attr.aria-current]="isCurrent ? 'true' : null"
+        [attr.aria-describedby]="
+          choice.description ? choice.testId + '-hint' : null
+        "
+        [attr.data-testid]="choice.testId"
+        (click)="sheet.close(choice.value)"
+      >
+        <trn-inset-row-content
+          [rowId]="choice.testId"
+          [label]="choice.label"
+          [hint]="choice.description ?? null"
+          [dotClass]="choice.dotClass"
+          [trailing]="isCurrent ? 'check' : undefined"
+        />
+      </button>
+    }
+  </div>
+  <ng-container [ngComponentOutlet]="footer()" />
+</trn-dialog-shell>

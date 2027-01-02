@@ -69,11 +69,10 @@
           data-testid="rename-device"
           (click)="choose('rename')"
         >
-          <trn-icon name="pencil" size="md" />
-          <span class="min-w-0 flex-1 wrap-anywhere">{{ t('rename') }}</span>
+          <trn-inset-row-content icon="pencil" [label]="t('rename')" />
         </button>
         @if (!device.isCurrent) {
-          <trn-inset-divider inset="edge" />
+          <trn-inset-divider inset="icon" />
           <button
             trnBtn
             trnInsetRow
@@ -84,8 +83,7 @@
             data-testid="remove-device"
             (click)="choose('sign-out')"
           >
-            <trn-icon name="log-out" size="md" />
-            <span class="min-w-0 flex-1 wrap-anywhere">{{ t('signOut') }}</span>
+            <trn-inset-row-content icon="log-out" [label]="t('signOut')" />
           </button>
         }
       </div>

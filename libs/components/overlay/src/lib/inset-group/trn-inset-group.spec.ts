@@ -5,17 +5,28 @@ import { describe, expect, it } from 'vitest';
 import {
   TrnInsetDividerComponent,
   TrnInsetGroup,
+  TrnInsetNote,
   TrnInsetRow,
+  TrnInsetStaticRow,
 } from './trn-inset-group';
 
 @Component({
-  imports: [TrnInsetGroup, TrnInsetRow, TrnInsetDividerComponent, TrnButton],
+  imports: [
+    TrnButton,
+    TrnInsetDividerComponent,
+    TrnInsetGroup,
+    TrnInsetNote,
+    TrnInsetRow,
+    TrnInsetStaticRow,
+  ],
   template: `
     <div trnInsetGroup data-testid="card">
       <button trnBtn trnInsetRow shape="row" type="button">Copy</button>
       <trn-inset-divider data-testid="icon-divider" />
       <trn-inset-divider inset="edge" data-testid="edge-divider" />
+      <div trnInsetStaticRow>Key backup</div>
     </div>
+    <p trnInsetNote>Only on this device.</p>
   `,
 })
 class HostComponent {}
@@ -57,6 +68,30 @@ describe('inset group primitives', () => {
     );
     expect(screen.getByTestId('edge-divider').classList).toContain(
       'ms-[min(1rem,16px)]',
+    );
+  });
+
+  it('static row is not a button and has the padding of a row', async () => {
+    await render(HostComponent);
+
+    expect(screen.queryByRole('button', { name: 'Key backup' })).toBeNull();
+    const button = screen.getByRole('button', { name: 'Copy' });
+    for (const spacing of [
+      'px-[min(1rem,16px)]',
+      'py-4',
+      'gap-[min(1rem,16px)]',
+    ]) {
+      expect(button).toHaveClass(spacing);
+      expect(screen.getByText('Key backup')).toHaveClass(spacing);
+    }
+  });
+
+  it('note is small muted text that lines up with the labels', async () => {
+    await render(HostComponent);
+
+    expect(screen.getByText('Only on this device.')).toHaveClass(
+      'm-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground',
+      { exact: true },
     );
   });
 });

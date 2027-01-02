@@ -19,14 +19,18 @@
   >
     <div trnInsetGroup>
       @if (verificationValue(); as row) {
-        <trn-settings-row-text
-          class="px-[min(1rem,16px)] py-4 text-base font-medium"
-          rowId="security-verification"
-          [label]="t('verification')"
-          [value]="t(row.text)"
-          [valueClass]="row.valueClass"
+        <div
+          trnInsetStaticRow
+          class="text-base font-medium"
           [attr.data-testid]="row.testId"
-        />
+        >
+          <trn-inset-row-content
+            rowId="security-verification"
+            [label]="t('verification')"
+            [value]="t(row.text)"
+            [valueClass]="row.valueClass"
+          />
+        </div>
       } @else {
         <button
           trnBtn
@@ -38,39 +42,34 @@
           (click)="openTrustFlow('verify')"
           data-testid="security-verify"
         >
-          <span class="flex min-w-0 flex-1 flex-col wrap-anywhere">
-            <span>{{ t('verifyWithDevice') }}</span>
-            <!-- Hidden from the button's name; it is read as the description. -->
-            <span
-              id="security-verify-hint"
-              aria-hidden="true"
-              class="text-13 font-normal text-muted-foreground"
-            >
-              {{ t('verifyInstead') }}
-            </span>
-          </span>
-          <ng-container [ngTemplateOutlet]="chevron" />
+          <trn-inset-row-content
+            rowId="security-verify"
+            [label]="t('verifyWithDevice')"
+            [hint]="t('verifyInstead')"
+            trailing="chevron-right"
+          />
         </button>
       }
       <trn-inset-divider inset="edge" />
-      <trn-settings-row-text
-        class="px-[min(1rem,16px)] py-4 text-base font-medium"
-        rowId="security-key-backup"
-        [label]="t('keyBackup')"
-        [value]="t(backupValue())"
+      <div
+        trnInsetStaticRow
+        class="text-base font-medium"
         data-testid="security-backup"
-      />
+      >
+        <trn-inset-row-content
+          rowId="security-key-backup"
+          [label]="t('keyBackup')"
+          [value]="t(backupValue())"
+        />
+      </div>
     </div>
     @if (backupHelp(); as help) {
-      <p
-        class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground"
-        data-testid="security-backup-help"
-      >
+      <p trnInsetNote data-testid="security-backup-help">
         {{ t('backupHelp.' + help) }}
       </p>
     }
     @if (localDataBackedUp()) {
-      <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+      <p trnInsetNote>
         {{ t('localDataBackedUp') }}
       </p>
     }
@@ -95,8 +94,10 @@
         (click)="keys.save()"
         data-testid="security-export-keys"
       >
-        <span class="min-w-0 flex-1 wrap-anywhere">{{ t('exportKeys') }}</span>
-        <ng-container [ngTemplateOutlet]="chevron" />
+        <trn-inset-row-content
+          [label]="t('exportKeys')"
+          trailing="chevron-right"
+        />
       </button>
       <trn-inset-divider inset="edge" />
       <button
@@ -109,8 +110,10 @@
         (click)="pickKeyFile()"
         data-testid="security-import-keys"
       >
-        <span class="min-w-0 flex-1 wrap-anywhere">{{ t('importKeys') }}</span>
-        <ng-container [ngTemplateOutlet]="chevron" />
+        <trn-inset-row-content
+          [label]="t('importKeys')"
+          trailing="chevron-right"
+        />
       </button>
     </div>
     <input
@@ -121,7 +124,7 @@
       hidden
       (change)="onKeyFile($event)"
     />
-    <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+    <p trnInsetNote>
       {{ t('keyExportDescription') }}
     </p>
   </trn-settings-group>
@@ -142,20 +145,13 @@
             : 'security-reset-identity'
         "
       >
-        <span class="min-w-0 flex-1 wrap-anywhere">
-          {{ kind === 'lost-key' ? t('lostRecoveryKey') : t('resetIdentity') }}
-        </span>
-        <ng-container [ngTemplateOutlet]="chevron" />
+        <trn-inset-row-content
+          [label]="
+            kind === 'lost-key' ? t('lostRecoveryKey') : t('resetIdentity')
+          "
+          trailing="chevron-right"
+        />
       </button>
     </div>
   }
-
-  <ng-template #chevron>
-    <trn-icon
-      name="chevron-right"
-      size="lg"
-      variant="muted"
-      class="rtl:-scale-x-100"
-    />
-  </ng-template>
 </div>

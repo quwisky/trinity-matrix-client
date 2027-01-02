@@ -529,7 +529,6 @@
       },
       "changePin": "Change PIN",
       "noScreenLock": "This device has no screen lock, so {appName} unlocks with your PIN only. Setting a screen lock in your device’s settings protects the rest of the device too.",
-      "tryAgain": "Try again",
       "clearStoredPin": "Clear the stored PIN",
       "stillUnreadable": "{appName} still can’t read the stored PIN.",
       "pinChanged": "Your PIN has been changed.",

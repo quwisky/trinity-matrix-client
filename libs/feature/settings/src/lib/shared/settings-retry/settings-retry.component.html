@@ -1,0 +1,16 @@
+<p trnInsetNote>{{ message() }}</p>
+<div trnInsetGroup class="mt-3">
+  <button
+    trnBtn
+    trnInsetRow
+    type="button"
+    shape="row"
+    variant="secondary"
+    [attr.data-testid]="retryTestId()"
+    [trnActionAllowed]="!busy()"
+    (click)="retry.emit()"
+  >
+    <trn-inset-row-content [label]="'settings.account.tryAgain' | transloco" />
+  </button>
+  <ng-content />
+</div>

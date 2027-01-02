@@ -32,8 +32,9 @@ import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { Subject, of } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { AppLockChoiceSheetComponent } from './app-lock-choice-sheet.component';
+import { ChoiceSheetComponent } from '../../shared/choice-sheet/choice-sheet.component';
 import { AppLockGroupComponent } from './app-lock-group.component';
+import { AppLockNotificationNotesComponent } from './app-lock-notification-notes.component';
 
 const PIN = '482913';
 /** What the PIN dialog closes with. */
@@ -476,26 +477,23 @@ describe('AppLockGroupComponent', () => {
 
       await click(lockAfterRow());
 
-      expect(open).toHaveBeenCalledExactlyOnceWith(
-        AppLockChoiceSheetComponent,
-        {
-          inputs: {
-            title: 'Lock after',
-            current: '15m',
-            choices: [
-              ['immediately', 'Immediately'],
-              ['1m', '1 minute'],
-              ['5m', '5 minutes'],
-              ['15m', '15 minutes'],
-              ['60m', '1 hour'],
-            ].map(([value, label]) => ({
-              value,
-              label,
-              testId: `app-lock-after-${value}`,
-            })),
-          },
+      expect(open).toHaveBeenCalledExactlyOnceWith(ChoiceSheetComponent, {
+        inputs: {
+          title: 'Lock after',
+          current: '15m',
+          choices: [
+            ['immediately', 'Immediately'],
+            ['1m', '1 minute'],
+            ['5m', '5 minutes'],
+            ['15m', '15 minutes'],
+            ['60m', '1 hour'],
+          ].map(([value, label]) => ({
+            value,
+            label,
+            testId: `app-lock-after-${value}`,
+          })),
         },
-      );
+      });
     });
 
     it('changes after a fresh check', async () => {
@@ -628,17 +626,16 @@ describe('AppLockGroupComponent', () => {
 
       await click(textRow());
 
-      expect(open).toHaveBeenCalledExactlyOnceWith(
-        AppLockChoiceSheetComponent,
-        {
-          inputs: {
-            title: 'Notification text',
-            current: 'always-hide',
-            choices,
-            notificationNotes: lockScreenTextOffered,
-          },
+      expect(open).toHaveBeenCalledExactlyOnceWith(ChoiceSheetComponent, {
+        inputs: {
+          title: 'Notification text',
+          current: 'always-hide',
+          choices,
+          footer: lockScreenTextOffered
+            ? AppLockNotificationNotesComponent
+            : null,
         },
-      );
+      });
     });
 
     it('changes the choice behind the guard', async () => {
@@ -1006,6 +1003,25 @@ describe('AppLockGroupComponent', () => {
       await tick();
 
       expect(lockSwitch()).toHaveFocus();
+    });
+
+    it('blocks both rows while it reads the PIN again, and keeps focus', async () => {
+      const { lock } = await setup({ support: PIN_UNREADABLE });
+      const retry = screen.getByTestId('app-lock-retry');
+      const clear = screen.getByTestId('app-lock-clear-pin');
+      lock.refreshSupport.mockClear().mockReturnValue(new Subject());
+      retry.focus();
+
+      await click(retry);
+      await click(retry);
+      await click(clear);
+
+      expect(lock.refreshSupport).toHaveBeenCalledOnce();
+      expect(lock.clearUnreadablePin).not.toHaveBeenCalled();
+      for (const button of [retry, clear]) {
+        expect(button).toHaveAttribute('aria-disabled', 'true');
+      }
+      expect(retry).toHaveFocus();
     });
 
     it('clears it, then offers the switch and moves focus to it', async () => {

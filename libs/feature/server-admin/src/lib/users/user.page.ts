@@ -7,12 +7,13 @@ import {
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 import {
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
+  TrnInsetSwitchRowComponent,
 } from '@trinity/components/overlay';
 import type { AdminDevice, AdminUser } from '@trinity/data-access/server-admin';
 import { DateTimeFormatService } from '@trinity/platform-native';
@@ -23,7 +24,6 @@ import {
 } from '../server-admin-navigation';
 import { actingOffer } from '../shared/acting-offer';
 import { AdminAction } from '../shared/admin-action';
-import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
 import { SuspendAction } from '../shared/suspend-action';
@@ -42,17 +42,17 @@ import { UserState } from './user-state';
   templateUrl: './user.page.html',
   providers: [UserState],
   imports: [
-    AdminSwitchRowComponent,
     EmptyStateComponent,
     KeepListFocusDirective,
     RemovalStatusComponent,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
+    TrnInsetSwitchRowComponent,
     UserAccountComponent,
     UserDevicesComponent,
   ],

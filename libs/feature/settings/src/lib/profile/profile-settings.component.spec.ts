@@ -21,7 +21,7 @@ import { type PresenceState } from '@trinity/util/matrix';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { type Observable, Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AvailabilitySheetComponent } from './availability-sheet/availability-sheet.component';
+import { ChoiceSheetComponent } from '../shared/choice-sheet/choice-sheet.component';
 import { NameSheetComponent } from './name-sheet/name-sheet.component';
 import { OwnPresenceEditor } from './own-presence-editor';
 import { PictureEditorComponent } from './picture-editor/picture-editor.component';
@@ -90,10 +90,14 @@ async function setup(
   const lookupOwnTimeZone = vi.fn(() => options.timeZone ?? sharing(null));
   const myPresence = signal<PresenceState>('online');
   const presenceWrite = new Subject<void>();
+  const setOwnPresence = vi.fn(
+    (_state: PresenceState, _status: string) => presenceWrite,
+  );
   const pictureWrite = new Subject<void>();
   const setAvatar = vi.fn((_file: File) => pictureWrite.asObservable());
   const removeAvatar = vi.fn(() => pictureWrite.asObservable());
   const close = vi.fn();
+  const sheetClosed = new Subject<unknown>();
   const open = vi.fn(
     (
       _sheet: Type<unknown>,
@@ -103,7 +107,7 @@ async function setup(
         kind?: string;
         autoFocus?: string;
       },
-    ) => ({ close }),
+    ) => ({ close, closed: sheetClosed.asObservable() }),
   );
   const openActions = vi.fn(
     (
@@ -146,7 +150,7 @@ async function setup(
         myPresence: myPresence.asReadonly(),
         myStatusMessage: signal(options.status ?? '').asReadonly(),
         presenceFailed: signal(options.presenceFailed ?? false).asReadonly(),
-        setOwnPresence: () => presenceWrite,
+        setOwnPresence,
       }),
     ],
   });
@@ -186,6 +190,8 @@ async function setup(
     load,
     lookupOwnTimeZone,
     presenceWrite,
+    setOwnPresence,
+    sheetClosed,
     pictureWrite,
     setAvatar,
     removeAvatar,
@@ -244,7 +250,7 @@ describe('ProfileSettingsComponent', () => {
   it.each([
     ['profile-name', NameSheetComponent],
     ['profile-time-zone', TimeZoneSheetComponent],
-    ['profile-availability', AvailabilitySheetComponent],
+    ['profile-availability', ChoiceSheetComponent],
     ['profile-status-message', StatusSheetComponent],
   ])('opens the right sheet from %s', async (testId, sheet) => {
     const { click, open } = await setup();
@@ -456,6 +462,67 @@ describe('ProfileSettingsComponent', () => {
     await setup({ timeZone });
 
     expect(row('profile-time-zone')).toHaveAccessibleName(`Time zone ${text}`);
+  });
+
+  it('offers each availability, with the selected one as the current', async () => {
+    const { click, fixture, open } = await setup();
+    fixture.debugElement.injector.get(OwnPresenceEditor).choose('unavailable');
+
+    click('profile-availability');
+
+    expect(open.mock.lastCall![1]!.inputs).toEqual({
+      title: 'Availability',
+      choices: [
+        {
+          value: 'online',
+          label: 'Online',
+          description: 'Shown as active.',
+          dotClass: 'bg-success',
+          testId: 'presence-online',
+        },
+        {
+          value: 'unavailable',
+          label: 'Away',
+          description: 'Shown as idle.',
+          dotClass: 'bg-warning',
+          testId: 'presence-unavailable',
+        },
+        {
+          value: 'offline',
+          label: 'Offline',
+          description: 'You still get messages.',
+          dotClass: 'border-2 border-solid border-muted-foreground',
+          testId: 'presence-offline',
+        },
+      ],
+      current: 'unavailable',
+    });
+  });
+
+  it('changes availability with the chosen value', async () => {
+    const { click, setOwnPresence, sheetClosed } = await setup();
+    click('profile-availability');
+
+    sheetClosed.next('offline');
+
+    expect(setOwnPresence).toHaveBeenCalledExactlyOnceWith('offline', '');
+  });
+
+  it.each([
+    ['the current one is chosen', 'online'],
+    ['the sheet is dismissed', undefined],
+  ])('changes nothing when %s', async (_when, closedWith) => {
+    const { click, fixture, setOwnPresence, sheetClosed } = await setup();
+    const choose = vi.spyOn(
+      fixture.debugElement.injector.get(OwnPresenceEditor),
+      'choose',
+    );
+    click('profile-availability');
+
+    sheetClosed.next(closedWith);
+
+    expect(choose).not.toHaveBeenCalled();
+    expect(setOwnPresence).not.toHaveBeenCalled();
   });
 
   it('shows the chosen availability at once in the row, and only the published one on the card', async () => {

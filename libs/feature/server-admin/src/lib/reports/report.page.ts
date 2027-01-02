@@ -15,6 +15,8 @@ import {
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
+  TrnInsetSwitchRowComponent,
   TrnToastService,
 } from '@trinity/components/overlay';
 import { ServerAdminReportsService } from '@trinity/data-access/server-admin';
@@ -23,7 +25,6 @@ import { encodeRoomSegment } from '@trinity/util/matrix';
 import { catchError, of, tap, throwError } from 'rxjs';
 import { ServerAdminNavigation } from '../server-admin-navigation';
 import { AdminAction } from '../shared/admin-action';
-import { AdminSwitchRowComponent } from '../shared/admin-switch-row.component';
 import { KeepListFocusDirective } from '../shared/keep-list-focus.directive';
 import { isNotFound } from '../shared/server-admin-failure';
 import { serverAdminTranslator } from '../shared/server-admin-translator';
@@ -38,7 +39,6 @@ import { ReportsStore } from './reports-store';
   templateUrl: './report.page.html',
   providers: [ReportState],
   imports: [
-    AdminSwitchRowComponent,
     EmptyStateComponent,
     KeepListFocusDirective,
     TranslocoDirective,
@@ -48,6 +48,8 @@ import { ReportsStore } from './reports-store';
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
+    TrnInsetSwitchRowComponent,
   ],
 })
 export class ReportPage {

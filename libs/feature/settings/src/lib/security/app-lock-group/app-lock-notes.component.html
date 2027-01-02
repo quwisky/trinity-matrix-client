@@ -1,32 +1,20 @@
 <ng-container *transloco="let t; prefix: 'settings.security.appLock'">
   @if (screenPrivacyNote(); as note) {
-    <p
-      class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground"
-      data-testid="app-lock-screen-privacy"
-    >
+    <p trnInsetNote data-testid="app-lock-screen-privacy">
       {{ note }}
     </p>
   }
   @if (noScreenLock()) {
-    <p
-      class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground"
-      data-testid="app-lock-screen-lock-hint"
-    >
+    <p trnInsetNote data-testid="app-lock-screen-lock-hint">
       {{ t('noScreenLock', { appName }) }}
     </p>
   }
   @if (noPinToCheck()) {
-    <p
-      class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground"
-      data-testid="app-lock-no-pin"
-    >
+    <p trnInsetNote data-testid="app-lock-no-pin">
       {{ t('noPin', { appName }) }}
     </p>
   } @else if (pinState() === 'not-supported') {
-    <p
-      class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground"
-      data-testid="app-lock-keyring"
-    >
+    <p trnInsetNote data-testid="app-lock-keyring">
       {{ t('keyring', { appName }) }}
     </p>
   }

@@ -16,20 +16,16 @@
             <trn-inset-divider />
           }
           <ng-template #identity>
-            <trn-icon name="monitor-smartphone" size="xl" />
-            <span class="flex min-w-0 flex-1 flex-col text-start">
-              <span class="wrap-anywhere">{{
-                device.name ?? device.deviceId
-              }}</span>
-              @if (device.lastSeenAt !== null) {
-                <span
-                  class="text-13 font-normal text-[color:var(--trinity-text-muted)]"
-                  >{{
-                    t('lastSeen', { time: format.dateTime(device.lastSeenAt) })
-                  }}</span
-                >
-              }
-            </span>
+            <trn-inset-row-content
+              icon="monitor-smartphone"
+              [label]="device.name ?? device.deviceId"
+              [hint]="
+                device.lastSeenAt !== null
+                  ? t('lastSeen', { time: format.dateTime(device.lastSeenAt) })
+                  : null
+              "
+              [trailing]="canAct() ? 'chevron-right' : undefined"
+            />
           </ng-template>
           @if (canAct()) {
             <button
@@ -43,17 +39,9 @@
               (click)="signOut.emit(device)"
             >
               <ng-container [ngTemplateOutlet]="identity" />
-              <trn-icon
-                name="chevron-right"
-                size="lg"
-                class="rtl:-scale-x-100"
-              />
             </button>
           } @else {
-            <div
-              class="flex items-center gap-[min(1rem,16px)] px-[min(1rem,16px)] py-4"
-              data-testid="server-admin-user-device"
-            >
+            <div trnInsetStaticRow data-testid="server-admin-user-device">
               <ng-container [ngTemplateOutlet]="identity" />
             </div>
           }
@@ -70,8 +58,7 @@
             data-testid="server-admin-user-sign-out-all"
             (click)="signOutAll.emit()"
           >
-            <trn-icon name="log-out" size="xl" />
-            {{ t('signOutAll') }}
+            <trn-inset-row-content icon="log-out" [label]="t('signOutAll')" />
           </button>
         }
       </div>

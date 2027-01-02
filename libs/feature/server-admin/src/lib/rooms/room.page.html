@@ -59,27 +59,17 @@
               data-testid="server-admin-room-members"
               (click)="open('members')"
             >
-              <trn-icon name="users" size="xl" />
-              <span class="flex min-w-0 flex-1 flex-col text-start">
-                <span>{{ t('members') }}</span>
-                <span
-                  class="text-13 font-normal wrap-anywhere text-[color:var(--trinity-text-muted)]"
-                  >{{
-                    t('localMembers', {
-                      count: shown.room.localMembers,
-                      server: server(),
-                    })
-                  }}</span
-                >
-              </span>
-              <span
-                class="font-normal text-[color:var(--trinity-text-muted)]"
-                >{{ t('memberCount', { count: shown.room.members }) }}</span
-              >
-              <trn-icon
-                name="chevron-right"
-                size="lg"
-                class="rtl:-scale-x-100"
+              <trn-inset-row-content
+                icon="users"
+                [label]="t('members')"
+                [hint]="
+                  t('localMembers', {
+                    count: shown.room.localMembers,
+                    server: server(),
+                  })
+                "
+                [value]="t('memberCount', { count: shown.room.members })"
+                trailing="chevron-right"
               />
             </button>
             <trn-inset-divider />
@@ -92,14 +82,10 @@
               data-testid="server-admin-room-admins"
               (click)="open('admins')"
             >
-              <trn-icon name="shield-check" size="xl" />
-              <span class="min-w-0 flex-1 text-start">{{
-                t('admins.title')
-              }}</span>
-              <trn-icon
-                name="chevron-right"
-                size="lg"
-                class="rtl:-scale-x-100"
+              <trn-inset-row-content
+                icon="shield-check"
+                [label]="t('admins.title')"
+                trailing="chevron-right"
               />
             </button>
             <trn-inset-divider />
@@ -112,12 +98,10 @@
               data-testid="server-admin-room-details"
               (click)="open('details')"
             >
-              <trn-icon name="info" size="xl" />
-              <span class="min-w-0 flex-1 text-start">{{ t('details') }}</span>
-              <trn-icon
-                name="chevron-right"
-                size="lg"
-                class="rtl:-scale-x-100"
+              <trn-inset-row-content
+                icon="info"
+                [label]="t('details')"
+                trailing="chevron-right"
               />
             </button>
           </div>
@@ -125,7 +109,7 @@
           @if (progress?.kind !== 'running' && shown.deleteId === null) {
             @if (shown.room.blocked !== null) {
               <div trnInsetGroup>
-                <trn-server-admin-switch-row
+                <trn-inset-switch-row
                   switchId="server-admin-blocked"
                   icon="ban"
                   [label]="t('blocked')"
@@ -148,14 +132,10 @@
                 data-testid="server-admin-room-delete"
                 (click)="deleteRoom()"
               >
-                <trn-icon name="trash-2" size="xl" />
-                <span class="min-w-0 flex-1 text-start">{{
-                  t('delete.room')
-                }}</span>
-                <trn-icon
-                  name="chevron-right"
-                  size="lg"
-                  class="rtl:-scale-x-100"
+                <trn-inset-row-content
+                  icon="trash-2"
+                  [label]="t('delete.room')"
+                  trailing="chevron-right"
                 />
               </button>
             </div>

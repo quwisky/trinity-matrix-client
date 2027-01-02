@@ -12,20 +12,20 @@ import {
   viewChild,
   type WritableSignal,
 } from '@angular/core';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnAlertService,
   TrnInsetDividerComponent,
   TrnInsetGroup,
+  TrnInsetNote,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
   TrnSettingsGroupComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
-import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   TrustDevicesService,
   TrustService,
@@ -34,16 +34,9 @@ import {
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { displayText, errorText } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
-import {
-  filter,
-  finalize,
-  merge,
-  ReplaySubject,
-  switchMap,
-  takeUntil,
-  type Observable,
-} from 'rxjs';
+import { filter, finalize, switchMap, takeUntil, type Observable } from 'rxjs';
 import { settingsTranslator } from '../shared/settings-translator';
+import { ShownAccount } from '../shared/shown-account';
 import { checkNoteKey, deviceName, groupDevices } from './device-groups';
 import {
   DeviceSheetComponent,
@@ -65,16 +58,18 @@ import { LinkDeviceSheetComponent } from './link-device-sheet/link-device-sheet.
     provideTranslocoScope('settings'),
     DeviceSignOut,
     DevicesPageFocus,
+    ShownAccount,
   ],
   imports: [
     NgTemplateOutlet,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
+    TrnInsetNote,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
     TrnSettingsGroupComponent,
   ],
 })
@@ -90,11 +85,8 @@ export class DevicesSectionComponent {
   private readonly trust = inject(TrustService);
   private readonly format = inject(DateTimeFormatService);
   private readonly now = Date.now();
-  private readonly activeAccountId = inject(MatrixClientService).activeUserId;
-  private readonly activeAccount$ = toObservable(this.activeAccountId);
+  private readonly account = inject(ShownAccount);
   private readonly destroyRef = inject(DestroyRef);
-  /** Replays, so a question asked only after the page is gone closes at once. */
-  private readonly left$ = new ReplaySubject<void>(1);
   private readonly linkButton =
     viewChild<ElementRef<HTMLButtonElement>>('linkButton');
   private readonly errorLine = viewChild<ElementRef<HTMLElement>>('errorLine');
@@ -129,7 +121,6 @@ export class DevicesSectionComponent {
     // signs a device out), and detach on destroy.
     this.devicesSvc.connect();
     this.destroyRef.onDestroy(() => this.devicesSvc.disconnect());
-    this.destroyRef.onDestroy(() => this.left$.next());
     effect(() => {
       if (this.error()) {
         this.focus.scrollIntoView(() => this.errorLine()?.nativeElement);
@@ -147,7 +138,9 @@ export class DevicesSectionComponent {
         dismissGuard: (sheet) => sheet?.canDismiss() ?? true,
       },
     );
-    this.left$.pipe(takeUntil(ref.closed)).subscribe(() => ref.close(null));
+    this.account.left$
+      .pipe(takeUntil(ref.closed))
+      .subscribe(() => ref.close(null));
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((error) => {
       if (error) {
         this.error.set(error);
@@ -156,8 +149,19 @@ export class DevicesSectionComponent {
     });
   }
 
-  /** The device's own line: when it was last used, or its ID when the server doesn't say. */
-  protected lastUse({ id, lastSeenTs }: DeviceInfo): string {
+  /**
+   * When a device was last used, or its ID when the server doesn't say. This device only says
+   * whether it is verified.
+   */
+  protected secondLine({
+    id,
+    isCurrent,
+    isVerified,
+    lastSeenTs,
+  }: DeviceInfo): string | null {
+    if (isCurrent) {
+      return isVerified ? this.translate()('settings.devices.verified') : null;
+    }
     return lastSeenTs === null
       ? (displayText(id) ?? '')
       : this.translate()('settings.devices.used', {
@@ -166,7 +170,7 @@ export class DevicesSectionComponent {
   }
 
   protected openSheet(device: DeviceInfo): void {
-    const accountId = this.activeAccountId();
+    const accountId = this.account.id();
     if (!accountId) {
       return;
     }
@@ -178,7 +182,8 @@ export class DevicesSectionComponent {
         inputs: { deviceId: device.id },
       },
     );
-    this.switchedFrom(accountId)
+    this.account
+      .switchedFrom(accountId)
       .pipe(takeUntil(ref.closed))
       .subscribe(() => ref.close(null));
     ref.closed
@@ -193,7 +198,7 @@ export class DevicesSectionComponent {
   ): void {
     const device = this.devices().find(({ id }) => id === deviceId);
     // The sheet closes a render after an account switch, so a press can still come before that.
-    if (!action || !device || accountId !== this.activeAccountId()) {
+    if (!action || !device || accountId !== this.account.id()) {
       this.focus.focusRow(deviceId);
       return;
     }
@@ -219,7 +224,7 @@ export class DevicesSectionComponent {
         cancelText: this.translate()('settings.devices.cancel'),
         value: device.displayName,
         maxLength: 100,
-        closeWhen: this.switchedFrom(accountId),
+        closeWhen: this.account.switchedFrom(accountId),
       })
       .pipe(
         filter((name): name is string => !!name?.trim()),
@@ -237,7 +242,7 @@ export class DevicesSectionComponent {
 
   private signOut(accountId: string, device: DeviceInfo): void {
     this.error.set(null);
-    const closeWhen = this.switchedFrom(accountId);
+    const closeWhen = this.account.switchedFrom(accountId);
     this.alert
       .confirm$({
         header: this.translate()('settings.devices.signOutTitle'),
@@ -280,7 +285,7 @@ export class DevicesSectionComponent {
             : {}),
           ...(this.inSettingsDialog() ? { placement: 'nested' as const } : {}),
           ownerActive: () =>
-            !this.destroyRef.destroyed && accountId === this.activeAccountId(),
+            !this.destroyRef.destroyed && accountId === this.account.id(),
           restoreFocus: () => this.focus.focusRow(device.id),
         },
       })
@@ -299,17 +304,5 @@ export class DevicesSectionComponent {
       destroyRef: this.destroyRef,
       formatError: (error) => errorText(error, this.translate()),
     });
-  }
-
-  /**
-   * Emits once `accountId` is no longer on screen, to close a dialog opened for it. On a
-   * phone this section is a routed page: a switch navigates away and destroys it, which
-   * would otherwise leave its prompt open over the other Account's room.
-   */
-  private switchedFrom(accountId: string): Observable<unknown> {
-    return merge(
-      this.activeAccount$.pipe(filter((active) => active !== accountId)),
-      this.left$,
-    );
   }
 }

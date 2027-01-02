@@ -7,6 +7,7 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
+import { TrnInsetNote } from '@trinity/components/overlay';
 import { AppSettingsService } from '@trinity/platform-native';
 import { HostLifecycleService } from '@trinity/runtime/host';
 import { EMPTY, catchError, filter, map, of, startWith, switchMap } from 'rxjs';
@@ -21,7 +22,7 @@ import { EMPTY, catchError, filter, map, of, startWith, switchMap } from 'rxjs';
   templateUrl: './app-lock-notification-notes.component.html',
   host: { class: 'block' },
   providers: [provideTranslocoScope('settings')],
-  imports: [TranslocoDirective, TrnButton],
+  imports: [TranslocoDirective, TrnButton, TrnInsetNote],
 })
 export class AppLockNotificationNotesComponent {
   private readonly appSettings = inject(AppSettingsService);

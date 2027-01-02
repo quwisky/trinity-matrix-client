@@ -9,30 +9,30 @@ import {
   TrnIconComponent,
   type TrnIconName,
 } from '@trinity/components/foundations';
-import { TrnSettingsRowComponent } from '@trinity/components/overlay';
+import { TrnInsetStaticRow } from './trn-inset-group';
 
 /**
  * A row in a `trnInsetGroup` that turns something on or off. The switch shows `checked` until the
  * owner changes it, so an answer of no leaves it as it was.
  */
 @Component({
-  selector: 'trn-server-admin-switch-row',
+  selector: 'trn-inset-switch-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './admin-switch-row.component.html',
-  host: {
-    class: 'flex items-center gap-[min(1rem,16px)] px-[min(1rem,16px)]',
-  },
-  imports: [TrnIconComponent, TrnSettingsRowComponent, TrnSwitchComponent],
+  templateUrl: './trn-inset-switch-row.component.html',
+  hostDirectives: [{ directive: TrnInsetStaticRow, inputs: [], outputs: [] }],
+  imports: [TrnIconComponent, TrnSwitchComponent],
 })
-export class AdminSwitchRowComponent {
-  /** The switch's element ID and `data-testid`. */
+export class TrnInsetSwitchRowComponent {
   readonly switchId = input.required<string>();
-  readonly icon = input.required<TrnIconName>();
   readonly label = input.required<string>();
-  readonly hint = input.required<string>();
+  readonly hint = input<string | null>(null);
+  readonly icon = input<TrnIconName>();
   readonly checked = input.required<boolean>();
-  /** The switch stays focusable; the owner ignores a change meanwhile. */
-  readonly busy = input.required<boolean>();
+  /** Stays focusable; the owner ignores a change meanwhile. */
+  readonly busy = input(false);
+  readonly disabled = input(false);
+  /** The switch's `data-testid`; its id otherwise. */
+  readonly testId = input<string>();
 
   readonly checkedChange = output<boolean>();
 }
