@@ -7,7 +7,7 @@
     @for (category of categories(); track category.id) {
       <button
         type="button"
-        class="group min-h-[max(2.25rem,var(--trinity-interaction-target-min-size))] min-w-0 flex-1 cursor-pointer border-b-2 border-transparent text-lg leading-none focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))] aria-[current]:border-[var(--trinity-accent)]"
+        class="group min-h-[max(2.25rem,var(--trinity-interaction-target-min-size))] min-w-0 flex-1 cursor-pointer border-b-2 border-transparent text-[length:min(1.125rem,7vw)] leading-none focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))] aria-[current]:border-[var(--trinity-accent)]"
         [attr.aria-current]="category.id === topSection() ? 'true' : null"
         (click)="jumpTo(category.id)"
       >
@@ -45,6 +45,7 @@
       [labelOf]="labelOf"
       [hasMenu]="hasTones"
       [cell]="cell"
+      [marked]="named()"
       [trailing]="addTemplate() ?? null"
       (pick)="picked.emit($event.pick)"
       (active)="onActive($event)"
@@ -89,9 +90,12 @@
           >{{ item.name }}</span
         >
         <span
-          class="block truncate text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
-          >{{ item.code }}</span
-        >
+          class="block truncate text-[0.75rem] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
+          >{{ item.code }}
+          @if (namedTone(); as tone) {
+            · {{ t('components.picker.inTone', { tone }) }}
+          }
+        </span>
       </span>
     }
   </div>

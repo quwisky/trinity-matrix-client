@@ -14,7 +14,7 @@
     class="flex items-center justify-between gap-[var(--trinity-space-3)] pb-[var(--trinity-space-2)] pointer-coarse:pb-[var(--trinity-space-4)]"
   >
     <span
-      class="min-w-0 text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
+      class="min-w-0 text-[0.75rem] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
       aria-hidden="true"
       >{{ t('composer.sticker.suggestions', { emoji: emoji() }) }}</span
     >
@@ -23,11 +23,21 @@
       type="button"
       presentation="ghost"
       size="sm"
+      class="-me-2"
       data-testid="hide-sticker-suggestions"
       (keydown.shift.tab)="onLeave($event)"
       (click)="hide.emit()"
     >
-      {{ t('composer.sticker.hide') }}
+      <span
+        class="text-[0.75rem] font-normal text-[var(--trinity-text-muted)]"
+        >{{
+          t(
+            hasCoarsePointer()
+              ? 'composer.sticker.hide'
+              : 'composer.sticker.escToHide'
+          )
+        }}</span
+      >
     </button>
   </div>
   <div class="grid grid-cols-5 gap-[var(--trinity-space-2)]">

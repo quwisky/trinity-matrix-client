@@ -21,17 +21,28 @@
 
   .picker-grid__heading {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     gap: var(--trinity-space-3);
     width: 100%;
+    padding-bottom: var(--trinity-space-2);
     color: var(--trinity-text-muted);
+  }
+
+  // Takes no room of its own, so the cells stay where the layout puts them.
+  .picker-grid__pinned {
+    position: sticky;
+    top: 0;
+    height: 0;
+
+    > .picker-grid__heading {
+      background: var(--trinity-surface-overlay);
+    }
   }
 
   .picker-grid__title {
     min-width: 0;
     overflow: hidden;
-    font-size: var(--trinity-type-metadata-size);
     line-height: var(--trinity-type-metadata-line-height);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -39,7 +50,6 @@
 
   .picker-grid__note {
     flex: none;
-    font-size: var(--trinity-type-caption-size);
     line-height: var(--trinity-type-caption-line-height);
   }
 
@@ -48,7 +58,6 @@
     width: 100%;
     margin: 0;
     color: var(--trinity-text-muted);
-    font-size: var(--trinity-type-caption-size);
     line-height: var(--trinity-type-caption-line-height);
     overflow-wrap: anywhere;
   }
@@ -64,6 +73,14 @@
     // Inset, because the grid clips its edges.
     &:focus-visible {
       background: var(--trinity-state-hover-surface);
+      outline-offset: calc(-1 * var(--trinity-focus-ring-width));
+    }
+  }
+
+  @media (pointer: fine) {
+    .picker-grid__button[data-marked]:not(:focus-visible) {
+      background: var(--trinity-state-selected-surface);
+      outline: var(--trinity-focus-ring-width) solid var(--trinity-focus-ring);
       outline-offset: calc(-1 * var(--trinity-focus-ring-width));
     }
   }

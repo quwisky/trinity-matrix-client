@@ -1,20 +1,22 @@
 <!-- A sheet scrolls it when large text leaves no room for the chips and the GIFs; the margin
-     and padding are room for a chip's focus ring. -->
+     and padding are room for a chip's press area and focus ring. -->
 <div
   class="flex min-h-0 flex-1 flex-col"
-  [class]="layout() === 'sheet' ? '-mt-1 overflow-y-auto pt-1' : ''"
+  [class]="layout() === 'sheet' ? '-mt-3 overflow-y-auto pt-3' : ''"
 >
   @if (!isSearching()) {
+    <!-- On touch the area to press is higher than a chip: that is the ::before. The room around
+         a chip grows with it, so that nothing covers that area, also with small text. -->
     <div
       role="group"
-      class="flex flex-none flex-wrap gap-1.5 pb-2"
+      class="flex flex-none flex-wrap gap-x-1.5 gap-y-[calc(2*var(--chip-room))] pt-[calc(var(--chip-room)-0.5rem)] pb-[var(--chip-room)] [--chip-room:max(0.5rem,calc((var(--trinity-interaction-target-min-size)-1.6875rem)/2))]"
       [class]="layout() === 'sheet' ? 'px-3' : 'px-2'"
       [attr.aria-label]="t('components.picker.tabs.gif')"
     >
       @for (kind of chips; track kind) {
         <button
           type="button"
-          class="inline-flex min-h-[max(1.75rem,var(--trinity-interaction-target-min-size))] cursor-pointer items-center gap-1 rounded-full border border-transparent bg-[var(--trinity-neutral-fill-surface)] px-3 text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] aria-pressed:border-[var(--trinity-accent)] aria-pressed:bg-[var(--trinity-accent-tint-30)] pointer-fine:not-aria-pressed:hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
+          class="relative flex min-h-[1.6875rem] cursor-pointer items-center gap-1 rounded-full border border-transparent bg-[var(--trinity-neutral-fill-surface)] px-2.5 text-[0.75rem] leading-none before:absolute before:inset-x-0 before:top-1/2 before:h-[var(--trinity-interaction-target-min-size)] before:-translate-y-1/2 aria-pressed:border-[var(--trinity-accent)] aria-pressed:bg-[var(--trinity-accent-tint-30)] pointer-fine:not-aria-pressed:hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
           [attr.aria-pressed]="kind === chip()"
           [attr.data-testid]="'gif-list-' + kind"
           (click)="chooseChip(kind)"
@@ -73,16 +75,18 @@
                   />
                 </span>
               }
-              <!-- Solid enough to be read on any picture. -->
+              <!-- Dark enough behind the text to read it on any picture. -->
               <span
-                class="absolute inset-x-0 bottom-0 truncate bg-[color-mix(in_oklab,var(--trinity-surface-overlay)_80%,transparent)] px-2 py-0.5 text-start text-[length:var(--trinity-type-body-size)] leading-[var(--trinity-type-body-line-height)] text-[var(--trinity-text-bright)] first-letter:uppercase"
-                >{{ category.term }}</span
+                class="absolute inset-0 flex items-end bg-linear-to-t from-[color-mix(in_oklab,var(--trinity-media-matte)_65%,transparent)] via-[color-mix(in_oklab,var(--trinity-media-matte)_55%,transparent)] via-45% to-transparent to-80% px-2 py-1.5 text-start text-[length:var(--trinity-type-body-size)] leading-[var(--trinity-type-body-line-height)] font-semibold text-[var(--trinity-text-on-media)]"
+                ><span class="block min-w-0 truncate first-letter:uppercase">{{
+                  category.term
+                }}</span></span
               >
             </button>
           }
         </div>
         <span
-          class="flex items-end pb-1.5 text-[length:var(--trinity-type-metadata-size)] leading-[var(--trinity-type-metadata-line-height)] text-[var(--trinity-text-muted)]"
+          class="flex items-end pb-1.5 text-[0.75rem] leading-[var(--trinity-type-metadata-line-height)] text-[var(--trinity-text-muted)]"
           [style.height.px]="headingHeight() + gap"
         >
           {{ t('components.picker.gif.trending') }}
@@ -117,7 +121,7 @@
 
 <!-- The services' terms ask for it. -->
 <p
-  class="m-0 flex-none border-t border-[var(--trinity-border-overlay)] bg-[var(--trinity-surface-overlay-footer)] px-3 py-2 text-end text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
+  class="m-0 flex-none border-t border-[var(--trinity-border-overlay)] px-3 py-2 text-end text-[0.75rem] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
   [textContent]="source().attribution()"
 ></p>
 

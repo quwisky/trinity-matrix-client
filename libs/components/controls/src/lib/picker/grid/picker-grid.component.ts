@@ -23,7 +23,9 @@ import {
   type GridCell,
   type GridLayout,
   extentOf,
+  canPin,
   moveCell,
+  pinnedHeading,
   sectionsOf,
   visiblePart,
 } from './grid-layout';
@@ -88,6 +90,9 @@ export class PickerGridComponent<T> {
    * and stays out of the Tab order, so the menu should offer the same action.
    */
   readonly beside = input<TemplateRef<{ $implicit: T }> | null>(null);
+
+  /** The item to outline where there is a mouse. */
+  readonly marked = input<T | null>(null);
 
   readonly pick = output<T>();
   /** The item under the pointer or with focus. */
@@ -156,8 +161,12 @@ export class PickerGridComponent<T> {
     const sections = this.sections();
     // One pixel of tolerance: browsers round scroll positions.
     const reached = sections.filter(({ top }) => top <= this.top() + 1);
-    return (reached.at(-1) ?? sections[0])?.id;
+    return reached.at(-1) ?? sections[0];
   });
+
+  protected readonly pinned = computed(() =>
+    pinnedHeading(this.sections(), this.top(), this.viewportHeight()),
+  );
 
   private readonly isNearEnd = computed(() => {
     const { cells, height } = this.layout();
@@ -180,7 +189,7 @@ export class PickerGridComponent<T> {
       untracked(() => this.active.emit(item));
     });
     effect(() => {
-      const section = this.topSection();
+      const section = this.topSection()?.id;
       if (section !== undefined) {
         untracked(() => this.section.emit(section));
       }
@@ -252,7 +261,7 @@ export class PickerGridComponent<T> {
       this.layout(),
       this.tabStop(),
       event.key,
-      this.viewportHeight(),
+      this.pageHeight(),
     );
     if (target !== null) {
       event.preventDefault();
@@ -315,6 +324,15 @@ export class PickerGridComponent<T> {
     return true;
   }
 
+  /** Without what the pinned heading covers, so that no row is passed unseen. */
+  private pageHeight(): number {
+    const height = this.viewportHeight();
+    const heading = this.topSection()?.heading;
+    return heading && canPin(heading, height)
+      ? height - heading.height
+      : height;
+  }
+
   private cellAt(target: EventTarget | null): GridCell<T> | null {
     if (!(target instanceof Element) || !this.host.contains(target)) {
       return null;
@@ -326,7 +344,7 @@ export class PickerGridComponent<T> {
   private moveTo(cell: GridCell<T>): void {
     this.remembered.set(cell);
     const { scrollTop, clientHeight } = this.host;
-    const { top, bottom } = extentOf(this.layout(), cell);
+    const { top, bottom } = extentOf(this.layout(), cell, clientHeight);
     if (top < scrollTop) {
       this.setScrollTop(top);
     } else if (bottom > scrollTop + clientHeight) {

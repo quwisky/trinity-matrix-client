@@ -125,7 +125,8 @@
     "allRooms": "Minden szoba",
     "thisRoom": "Ez a szoba",
     "suggestions": "Matricák ehhez: {emoji}",
-    "hide": "Elrejtés"
+    "hide": "Elrejtés",
+    "escToHide": "Esc: elrejtés"
   },
   "addImages": {
     "label": "Képek hozzáadása"

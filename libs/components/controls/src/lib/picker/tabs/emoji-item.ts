@@ -34,6 +34,11 @@ export function emojiItem<I extends TrnPickerImage>(
   };
 }
 
+/** The different skin tones in an emoji as it is written, as characters. */
+export function tonesIn(native: string): readonly string[] {
+  return [...new Set(native.match(/[\u{1F3FB}-\u{1F3FF}]/gu))];
+}
+
 export function emojiItemsIn<I extends TrnPickerImage>(
   tone: TrnSkinTone,
   entries: readonly TrnEmojiEntry[],

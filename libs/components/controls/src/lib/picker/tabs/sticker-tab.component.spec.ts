@@ -182,7 +182,7 @@ describe('TrnPickerComponent with stickers', () => {
       expect(field()).toHaveValue('party');
       expect(groups()).toHaveLength(1);
       expect(
-        within(group('Search results')).getByRole('button', {
+        within(group('Results')).getByRole('button', {
           name: 'party popper',
         }),
       ).toBeInTheDocument();
@@ -275,7 +275,7 @@ describe('TrnPickerComponent with stickers', () => {
 
       expect(data.loadEmojiEntries).toHaveBeenCalledOnce();
       expect(
-        await screen.findByRole('group', { name: 'Smileys & People' }),
+        await screen.findByRole('group', { name: 'Smileys & people' }),
       ).toBeInTheDocument();
     });
 
@@ -449,6 +449,22 @@ describe('TrnPickerComponent with stickers', () => {
 
       await type('party fox');
       expect(groups()).toEqual([]);
+    });
+
+    it('marks the one under the mouse, or the first one found', async () => {
+      const { type, settle } = await renderPicker();
+      const marked = () =>
+        [...grid().querySelectorAll('[data-marked]')].map(nameOf);
+      expect(marked()).toEqual([]);
+
+      await type('party');
+      expect(marked()).toEqual(['blobparty']);
+
+      fireEvent.pointerMove(
+        within(group('Blob pack')).getByRole('button', { name: 'Party time' }),
+      );
+      await settle();
+      expect(marked()).toEqual(['Party time']);
     });
 
     it('picks the first one found on Enter, and nothing without a search', async () => {

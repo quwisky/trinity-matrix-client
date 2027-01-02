@@ -61,10 +61,25 @@ describe('StickerSuggestionsComponent', () => {
     expect(choose).toHaveBeenCalledExactlyOnceWith(tada);
   });
 
+  it('names no key on a touch screen', async () => {
+    const { matchMedia } = globalThis;
+    globalThis.matchMedia = ((query: string) => ({
+      ...matchMedia(query),
+      matches: query === '(pointer: coarse)',
+    })) as typeof matchMedia;
+    try {
+      await renderSuggestions();
+    } finally {
+      globalThis.matchMedia = matchMedia;
+    }
+
+    expect(screen.getByRole('button', { name: 'Hide' })).toBeTruthy();
+  });
+
   it('asks to be hidden by its button and by Escape, which it keeps to itself', async () => {
     const { hide } = await renderSuggestions();
 
-    screen.getByRole('button', { name: 'Hide' }).click();
+    screen.getByRole('button', { name: 'Esc to hide' }).click();
     expect(hide).toHaveBeenCalledTimes(1);
 
     const escape = new KeyboardEvent('keydown', {
@@ -152,7 +167,7 @@ describe('StickerSuggestionsComponent', () => {
     expect(pressKey('Tab').defaultPrevented).toBe(true);
     expect(leave).toHaveBeenCalledTimes(1);
 
-    screen.getByRole('button', { name: 'Hide' }).focus();
+    screen.getByRole('button', { name: 'Esc to hide' }).focus();
     // To the stickers.
     expect(pressKey('Tab').defaultPrevented).toBe(false);
     expect(leave).toHaveBeenCalledTimes(1);

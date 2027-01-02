@@ -408,7 +408,7 @@ test("picker shows the account's recent emoji first, in order", async ({
 }) => {
   await page.goto(pickerStory('panel'));
   const sections = page.getByTestId('picker-grid').getByRole('group');
-  await expect(sections.first()).toHaveAccessibleName('Frequently Used');
+  await expect(sections.first()).toHaveAccessibleName('Recent');
   const recent = sections.first().getByRole('button');
   for (const [index, name] of [
     'party popper',

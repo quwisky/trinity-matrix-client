@@ -14,6 +14,7 @@ import {
   emojiItem,
   emojiItemsIn,
   imageItem,
+  tonesIn,
 } from './emoji-item';
 
 /** Shown as recent until something has been picked. */
@@ -113,7 +114,7 @@ function recentItem<I extends TrnPickerImage>(
  * and reactions are grouped by the exact text.
  */
 function usualSpelling(entry: TrnEmojiEntry, written: string): string {
-  const [tone, otherTone] = new Set(written.match(/[\u{1F3FB}-\u{1F3FF}]/gu));
+  const [tone, otherTone] = tonesIn(written);
   if (!tone) {
     return entry.native;
   }

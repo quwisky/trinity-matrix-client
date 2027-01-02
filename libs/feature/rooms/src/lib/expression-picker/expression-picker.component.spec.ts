@@ -369,7 +369,7 @@ describe('ExpressionPickerComponent', () => {
       view
         .getByRole('group', { name: 'Your emoji' })
         .compareDocumentPosition(
-          view.getByRole('group', { name: 'Smileys & People' }),
+          view.getByRole('group', { name: 'Smileys & people' }),
         ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
@@ -406,7 +406,7 @@ describe('ExpressionPickerComponent', () => {
       recent: ['🎉', 'mxc://hs/wave', 'mxc://elsewhere/gone', '👍'],
     });
 
-    expect(offeredIn('Frequently Used')).toEqual([
+    expect(offeredIn('Recent')).toEqual([
       'party popper',
       ':wave:',
       'thumbs up',

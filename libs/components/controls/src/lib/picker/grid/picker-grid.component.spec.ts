@@ -186,6 +186,41 @@ describe('PickerGridComponent', () => {
       );
     });
 
+    it('keeps the title of the top section in view, once', async () => {
+      const { element, scrollTo: scroll } = await renderGrid([
+        { id: 'a', title: 'A', note: 'All rooms', items: numbers(0, 180) },
+        { id: 'b', title: 'B', items: numbers(180, 900) },
+      ]);
+      const pinned = () =>
+        element.querySelector('.picker-grid__pinned')?.textContent ?? null;
+      expect(pinned()).toBeNull();
+
+      await scroll(1);
+      expect(pinned()).toBe('AAll rooms');
+      const startOfB = HEADING + 20 * CELL;
+      await scroll(startOfB - 10);
+      expect(element.querySelector('.picker-grid__pinned > *')).toHaveStyle({
+        transform: `translateY(${10 - HEADING}px)`,
+      });
+      await scroll(startOfB);
+      expect(pinned()).toBeNull();
+      await scroll(startOfB + 1);
+      expect(pinned()).toBe('B');
+    });
+
+    it('keeps no title in view where it would hide most of the cells', async () => {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(
+        4 * HEADING,
+      );
+      const { element, scrollTo: scroll } = await renderGrid([
+        { id: 'a', title: 'A', items: numbers(0, 180) },
+      ]);
+
+      await scroll(200);
+
+      expect(element.querySelector('.picker-grid__pinned')).toBeNull();
+    });
+
     it('makes no group of a section without a heading', async () => {
       await renderGrid();
 
@@ -373,6 +408,39 @@ describe('PickerGridComponent', () => {
       await press('ArrowUp');
       expect(item(180)).toHaveFocus();
       expect(element.scrollTop).toBe(HEADING + 20 * CELL);
+    });
+
+    it('scrolls a row clear of the title that stays in view', async () => {
+      const {
+        element,
+        press,
+        scrollTo: scroll,
+      } = await renderGrid([{ id: 'a', title: 'A', items: numbers(0, 180) }]);
+      await scroll(10 * CELL);
+      item(99).focus();
+
+      await press('ArrowUp');
+
+      expect(item(90)).toHaveFocus();
+      expect(element.scrollTop).toBe(10 * CELL);
+
+      await press('ArrowUp');
+      expect(element.scrollTop).toBe(9 * CELL);
+    });
+
+    it('leaves no row unseen under that title when it pages', async () => {
+      const {
+        element,
+        press,
+        scrollTo: scroll,
+      } = await renderGrid([{ id: 'a', title: 'A', items: numbers(0, 900) }]);
+      await scroll(HEADING + 10 * CELL);
+      item(171).focus(); // Ends at the bottom edge.
+      const seenUntil = element.scrollTop + HEIGHT;
+
+      await press('PageDown');
+
+      expect(element.scrollTop + HEADING).toBeLessThanOrEqual(seenUntil);
     });
 
     it('shows the credit when the last row is reached', async () => {
