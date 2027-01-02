@@ -1,4 +1,4 @@
-import type { ElectronApplication } from 'playwright';
+import type { ElectronApplication } from '@playwright/test';
 import {
   expect,
   test,

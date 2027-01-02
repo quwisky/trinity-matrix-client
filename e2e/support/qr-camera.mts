@@ -11,7 +11,7 @@ interface CameraWindow {
  */
 export async function installSyntheticCamera(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    let stream: MediaStream | undefined;
+    let filmed: HTMLImageElement | undefined;
     let resolveImage: () => void = () => undefined;
     const imageReady = new Promise<void>((resolve) => {
       resolveImage = resolve;
@@ -23,12 +23,17 @@ export async function installSyntheticCamera(page: Page): Promise<void> {
       const image = new Image();
       image.src = url;
       await image.decode();
+      filmed = image;
+      resolveImage();
+    };
+
+    /** A stream of its own for each caller, so one that stops its stream leaves the rest. */
+    const film = (image: HTMLImageElement): MediaStream => {
       const canvas = document.createElement('canvas');
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
       canvas.getContext('2d')?.drawImage(image, 0, 0);
-      stream = canvas.captureStream(5);
-      resolveImage();
+      return canvas.captureStream(5);
     };
 
     const mediaDevices = navigator.mediaDevices ?? {};
@@ -38,7 +43,7 @@ export async function installSyntheticCamera(page: Page): Promise<void> {
         ...mediaDevices,
         getUserMedia: async () => {
           await imageReady;
-          return stream;
+          return film(filmed!);
         },
       },
     });

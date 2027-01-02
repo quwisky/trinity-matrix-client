@@ -143,7 +143,7 @@ test.describe('Mobile navigation (separate list/chat pages)', () => {
   // every test logs into an account whose initial sync is tiny (and therefore fast).
   // `request` IS available here. Playwright provisions it for the hook and disposes it at
   // hook end — the documented restriction is only that the SAME context cannot be carried
-  // into a test (node_modules/playwright/lib/index.js: "Fixture { request } from beforeAll
+  // into a test (playwright/lib/index.js: "Fixture { request } from beforeAll
   // cannot be reused in a test"), and nothing here carries it. An earlier version of this
   // file claimed the fixture did not exist in `beforeAll` and kept a private `fetch`-based
   // copy of the registration routine on that basis; the claim was wrong.

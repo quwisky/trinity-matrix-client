@@ -100,7 +100,7 @@ export async function publishIdentityWithoutRecovery(
 
 /**
  * Sign `user` in on one more device that uploads its keys and is never cross-signed: a session
- * of theirs that nobody verified. It stays signed in for the rest of the test.
+ * of theirs that nobody verified. It stays signed in for the rest of the test. Returns its ID.
  */
 export async function addUnsignedSession(
   request: APIRequestContext,
@@ -108,7 +108,7 @@ export async function addUnsignedSession(
   user: string,
   password: string,
   name: string,
-): Promise<void> {
+): Promise<string> {
   const login = await request.post(`${hs}/_matrix/client/v3/login`, {
     data: {
       type: 'm.login.password',
@@ -147,4 +147,5 @@ export async function addUnsignedSession(
   } finally {
     machine.close();
   }
+  return session.device_id;
 }

@@ -13,6 +13,7 @@ import { openSettingsSection } from '../../../support/journeys/navigation.mts';
 import { settleSurface } from '../../../support/surface-settle.mts';
 import { ORIENTATION_ONLY } from '../../support/exif.mts';
 import { paintPicture, readPicture } from '../../support/picture-pixels.mts';
+import { sidewaysScroll, textOverrun } from '../../support/settings-layout.mts';
 import {
   PIXEL_5,
   PNG_1x1,
@@ -23,7 +24,6 @@ import {
   saveStatus,
   session,
 } from '../../support/settings-journey.mts';
-import { textOverrun } from '../../support/settings-layout.mts';
 import { createRoom, membership } from '../../support/space-journey.mts';
 import { isTuwunel } from '../../../support/homeserver/kind.mts';
 
@@ -263,7 +263,7 @@ test.describe('Settings', () => {
     await expect(
       page.locator('.settings-layout__column h1', { hasText: 'Devices' }),
     ).toBeVisible({ timeout: 20_000 });
-    // Once the list loads, the signed-in session carries a "This device" badge.
+    // Once the list loads, the signed-in session has its own "This device" group.
     await expect(devices.getByText('This device')).toBeVisible({
       timeout: 30_000,
     });
@@ -936,16 +936,3 @@ const textRoomInEm = (field: Locator): Promise<number> =>
       Number.parseFloat(style.fontSize)
     );
   });
-
-/** The furthest that `surface`, or anything in it, scrolls sideways. */
-const sidewaysScroll = (surface: Locator): Promise<number> =>
-  surface.evaluate((root) =>
-    Math.max(
-      0,
-      ...[root, ...root.querySelectorAll('*')]
-        .filter((element) =>
-          /^(auto|scroll)$/.test(getComputedStyle(element).overflowX),
-        )
-        .map((element) => element.scrollWidth - element.clientWidth),
-    ),
-  );

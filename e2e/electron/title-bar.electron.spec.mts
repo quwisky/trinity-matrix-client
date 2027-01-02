@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { type ElectronApplication } from 'playwright';
+import { type ElectronApplication } from '@playwright/test';
 import { expect, test, type Page } from './fixtures.mts';
 import { createElectronProfile, launchApp } from './support/launch.mts';
 import { homeserverSession, login, type Navigate } from '../support/app.mts';

@@ -233,7 +233,7 @@ describe('Playwright config primitives', () => {
     const run = spawnSync(
       process.execPath,
       [
-        join(workspaceRoot, 'node_modules/playwright/cli.js'),
+        join(workspaceRoot, 'node_modules/@playwright/test/cli.js'),
         'test',
         '--config',
         configFile,

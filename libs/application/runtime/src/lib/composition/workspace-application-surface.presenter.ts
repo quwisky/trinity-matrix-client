@@ -36,6 +36,7 @@ import {
   finalize,
   from,
   map,
+  merge,
   of,
   shareReplay,
   switchMap,
@@ -70,6 +71,17 @@ function routeFor(surface: WorkspaceApplicationSurface): string {
   }
 }
 
+/** Whether two requests for the same surface also mean the same account and device. */
+function sameTarget(
+  left: WorkspaceApplicationSurfaceRequest,
+  right: WorkspaceApplicationSurfaceRequest,
+): boolean {
+  return (
+    left.context?.accountId === right.context?.accountId &&
+    left.context?.deviceId === right.context?.deviceId
+  );
+}
+
 /** Host adapter combining Router, placement policy, lazy features, and UI dialogs. */
 @Injectable({ providedIn: 'root' })
 export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApplicationSurfacePresenter {
@@ -87,11 +99,13 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
   });
   private readonly active = signal<readonly ActiveApplicationDialog[]>([]);
   private pending: {
-    readonly surface: WorkspaceApplicationSurface;
+    readonly request: WorkspaceApplicationSurfaceRequest;
     readonly command: Observable<WorkspaceApplicationSurfaceOutcome>;
   } | null = null;
   /** Emits on every navigation start and on teardown; releases work begun before it. */
   private readonly navigationStarts = new Subject<void>();
+  /** Drops the dialog still loading when the same flow is asked for another account or device. */
+  private readonly replaced = new Subject<void>();
 
   /** A trust flow (unlock or verify) is open as a dialog; a late redirect waits for it. */
   readonly trustDialogOpen = computed(() =>
@@ -194,6 +208,9 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
           ...(surface.flow === 'verify' && this.canOpenSecuritySettings(request)
             ? { canOpenSecuritySettings: true }
             : {}),
+          ...(surface.flow === 'verify' && context?.deviceId
+            ? { deviceId: context.deviceId }
+            : {}),
         },
         disableClose: true,
       });
@@ -211,18 +228,20 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
     dismissible: boolean,
     options: Parameters<TrnSurfaceService['open']>[1],
   ): Observable<WorkspaceApplicationSurfaceOutcome> {
-    if (this.pending) {
-      return sameWorkspaceApplicationSurface(
-        this.pending.surface,
-        request.surface,
-      )
-        ? this.pending.command
-        : of({ kind: 'unavailable', surface: request.surface });
-    }
     const unavailable = {
       kind: 'unavailable',
       surface: request.surface,
     } as const;
+    if (this.pending) {
+      const { request: pending, command } = this.pending;
+      if (!sameWorkspaceApplicationSurface(pending.surface, request.surface)) {
+        return of(unavailable);
+      }
+      if (sameTarget(pending, request)) {
+        return command;
+      }
+      this.replaced.next();
+    }
     const task = defer(load).pipe(
       switchMap((component) =>
         defer(() => {
@@ -271,14 +290,14 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
         }
         return of(unavailable);
       }),
-      takeUntil(this.navigationStarts),
+      takeUntil(merge(this.navigationStarts, this.replaced)),
       defaultIfEmpty(unavailable),
       finalize(() => {
         if (this.pending?.command === task) this.pending = null;
       }),
       shareReplay({ bufferSize: 1, refCount: false }),
     );
-    this.pending = { surface: request.surface, command: task };
+    this.pending = { request, command: task };
     return task;
   }
 
@@ -297,6 +316,11 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
       request.surface.flow !== 'verify' &&
       request.context?.accountId
         ? { account: request.context.accountId }
+        : {}),
+      ...(request.surface.kind === 'trust' &&
+      request.surface.flow === 'verify' &&
+      request.context?.deviceId
+        ? { device: request.context.deviceId }
         : {}),
       ...(request.surface.kind === 'server-admin' && request.surface.accountId
         ? { account: request.surface.accountId }

@@ -78,6 +78,19 @@ export async function settingsLayoutMetrics(
   );
 }
 
+/** The furthest that `surface`, or anything in it, scrolls sideways. */
+export const sidewaysScroll = (surface: Locator): Promise<number> =>
+  surface.evaluate((root) =>
+    Math.max(
+      0,
+      ...[root, ...root.querySelectorAll('*')]
+        .filter((element) =>
+          /^(auto|scroll)$/.test(getComputedStyle(element).overflowX),
+        )
+        .map((element) => element.scrollWidth - element.clientWidth),
+    ),
+  );
+
 /** How far text runs past the sides of `pane`; text that wraps does not. */
 export async function textOverrun(
   value: Locator,

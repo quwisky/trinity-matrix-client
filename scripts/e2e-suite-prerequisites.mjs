@@ -28,7 +28,7 @@ const playwrightExecutableExists = async (
   engineName,
   fileExists = existsSync,
 ) => {
-  const playwright = await import('playwright');
+  const playwright = await import('@playwright/test');
   return fileExists(playwright[engineName].executablePath());
 };
 

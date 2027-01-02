@@ -4,15 +4,20 @@
   }
 
   .scanner {
-    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     overflow: hidden;
     border: 1px solid var(--trinity-border-subtle);
     border-radius: var(--trinity-shape-overlay-radius);
     background: var(--trinity-surface-card);
   }
 
+  .preview,
+  .finder {
+    grid-area: 1 / 1;
+  }
+
   .preview {
-    display: block;
     width: 100%;
     aspect-ratio: 1;
     object-fit: cover;
@@ -24,8 +29,9 @@
   }
 
   .finder {
-    position: absolute;
-    inset: 18%;
+    place-self: center;
+    width: 64%;
+    aspect-ratio: 1;
     border: 3px solid var(--trinity-accent);
     border-radius: calc(var(--trinity-shape-control-radius) * 1.5);
     box-shadow: 0 0 0 999px var(--trinity-camera-scrim);
@@ -34,9 +40,8 @@
 
   .status,
   .error {
-    position: absolute;
-    inset-inline: var(--trinity-space-3);
-    bottom: calc(var(--trinity-space-7) + var(--trinity-space-6));
+    position: relative; // above the scrim, which would dim it
+    margin: var(--trinity-space-2) var(--trinity-space-3) 0;
     padding: var(--trinity-space-2) var(--trinity-space-3);
     border-radius: var(--trinity-shape-control-radius);
     background: var(--trinity-surface-card);
@@ -50,6 +55,7 @@
   }
 
   .cancel {
+    position: relative; // above the scrim, which would dim it
     width: calc(100% - 2 * var(--trinity-space-3));
     margin: var(--trinity-space-2) var(--trinity-space-3) var(--trinity-space-3);
   }

@@ -13,11 +13,12 @@
   ],
   "targets": {
     "build": {
-      "executor": "@nx/angular:ng-packagr-lite",
+      "executor": "@nx/angular:library",
       "outputs": ["{workspaceRoot}/dist/{projectRoot}"],
       "defaultConfiguration": "production",
       "options": {
-        "project": "libs/spartan/progress/ng-package.json",
+        "outputPath": "dist/libs/spartan/progress",
+        "compilationMode": "full",
         "tsConfig": "libs/spartan/progress/tsconfig.lib.json"
       },
       "configurations": {

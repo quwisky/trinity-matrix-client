@@ -68,7 +68,13 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     icon: 'monitor-smartphone',
     groupKey: 'settings.sections.group.account',
     component: DevicesSectionComponent,
-    parts: [],
+    // Each renders only while it has a device.
+    parts: [
+      { id: 'this-device', labelKey: 'settings.devices.thisDevice' },
+      { id: 'check-devices', labelKey: 'settings.devices.checkTitle' },
+      { id: 'other-devices', labelKey: 'settings.devices.otherTitle' },
+    ],
+    chips: false,
   },
   {
     path: 'account',

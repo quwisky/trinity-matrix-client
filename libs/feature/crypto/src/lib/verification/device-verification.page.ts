@@ -218,7 +218,13 @@ export class DeviceVerificationPage {
    * over another Settings section, where the button's label would not be true.
    */
   readonly canOpenSecuritySettings = input(false);
+  /** The device to verify; the routed page reads it from the `device` query parameter. */
+  readonly deviceId = input<string | null>(null);
   readonly closed = output<void>();
+
+  private readonly chosenDevice = computed(
+    () => this.deviceId() ?? this.route.snapshot.queryParamMap.get('device'),
+  );
 
   constructor() {
     this.verification.trackPage(this.destroyRef);
@@ -234,6 +240,12 @@ export class DeviceVerificationPage {
             return this.verification.startSelfVerification();
           }
           const unverified = devices.filter((device) => !device.isVerified);
+          const chosen = unverified.find(
+            ({ id }) => id === this.chosenDevice(),
+          );
+          if (chosen) {
+            return this.verification.startSelfVerification(chosen.id);
+          }
           if (unverified.length > 1) {
             this.sessions.set(
               unverified.map(({ id, displayName }) => ({

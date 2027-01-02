@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
-import type { ElectronApplication } from 'playwright';
+import type { ElectronApplication } from '@playwright/test';
 import { expect, test } from './fixtures.mts';
 import { createElectronProfile, launchApp } from './support/launch.mts';
 

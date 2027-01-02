@@ -638,16 +638,17 @@
     }
   },
   "devices": {
-    "description": "Review, verify, rename and sign out devices connected to this account.",
-    "lastSeen": "{id} · Last seen from {ip}",
     "thisDevice": "This device",
     "verified": "Verified",
-    "unverified": "Unverified",
-    "renameLabel": "Rename {name}",
-    "signOutLabel": "Sign out {name}",
+    "unverified": "Not verified",
     "loading": "Loading devices…",
     "linkNew": "Link a new device",
-    "verifyAnother": "Verify another session",
+    "checkTitle": "Check these devices",
+    "checkNote": "Is it yours? Verify it. If you don’t know it, sign it out.",
+    "checkVerifyFirst": "Verify this device first. Then you can verify the others.",
+    "checkSetUpFirst": "Set up recovery first. Then you can verify your devices.",
+    "otherTitle": "Other devices",
+    "used": "Used {when}",
     "missingKeys": "This device still doesn’t have all the keys a new device needs. Link the new device from the device where you set up encryption.",
     "renameTitle": "Rename device",
     "deviceName": "Device name",
@@ -710,7 +711,13 @@
         "network": "Lost connection. Check your network and try again.",
         "unknown": "Something went wrong. Try again or sign in another way."
       }
-    }
+    },
+    "lastUsed": "Last used {when}",
+    "deviceId": "Device ID: {id}",
+    "ipAddress": "IP address: {ip}",
+    "verify": "Verify",
+    "setUpRecovery": "Set up recovery",
+    "rename": "Rename"
   },
   "privacy": {
     "general": "General",
