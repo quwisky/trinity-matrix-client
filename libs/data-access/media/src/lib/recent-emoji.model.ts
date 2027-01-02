@@ -9,7 +9,10 @@ export const ELEMENT_RECENT_EMOJI_EVENT_TYPE = 'io.element.recent_emoji';
 /** How many entries the account data keeps. */
 export const RECENT_EMOJI_KEPT = 100;
 
-/** One MSC4356 entry. `emoji` is a Unicode emoji or the `mxc://` URI of a custom one. */
+/**
+ * One MSC4356 entry. `emoji` is a Unicode emoji or the `mxc://` URI of a custom one. An entry also
+ * carries the fields another app gave it, so that they are saved again.
+ */
 export interface RecentEmojiEntry {
   readonly emoji: string;
   readonly total: number;
@@ -38,9 +41,7 @@ export function parseRecentEmoji(content: unknown): RecentEmojiEntry[] {
   return listIn(content).flatMap((item) => {
     if (typeof item !== 'object' || item === null) return [];
     const { emoji, total } = item as { emoji?: unknown; total?: unknown };
-    return isEntry(emoji, total)
-      ? [{ emoji: emoji as string, total: total as number }]
-      : [];
+    return isEntry(emoji, total) ? [item as RecentEmojiEntry] : [];
   });
 }
 
@@ -64,17 +65,20 @@ export function applyPicks(
   for (const emoji of picks) {
     const previous = next.find((entry) => entry.emoji === emoji);
     next = [
-      { emoji, total: (previous?.total ?? 0) + 1 },
+      { ...previous, emoji, total: (previous?.total ?? 0) + 1 },
       ...next.filter((entry) => entry.emoji !== emoji),
     ];
   }
   return next.slice(0, RECENT_EMOJI_KEPT);
 }
 
-export function recentEmojiContent(entries: readonly RecentEmojiEntry[]): {
-  recent_emoji: RecentEmojiEntry[];
-} {
+/** With the other fields of what is `stored` now. */
+export function recentEmojiContent(
+  entries: readonly RecentEmojiEntry[],
+  stored: unknown,
+): { recent_emoji: readonly RecentEmojiEntry[] } {
   return {
-    recent_emoji: entries.map(({ emoji, total }) => ({ emoji, total })),
+    ...(typeof stored === 'object' ? stored : null),
+    recent_emoji: entries,
   };
 }

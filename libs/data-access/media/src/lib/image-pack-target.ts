@@ -1,11 +1,15 @@
 import {
   ClientEvent,
   MatrixError,
-  Method,
   RoomStateEvent,
   type MatrixClient,
   type MatrixEvent,
 } from 'matrix-js-sdk';
+import {
+  serverAccountData,
+  syncedAccountData,
+  writeAccountData,
+} from '@trinity/data-access/matrix-client';
 import { liveRoomState } from '@trinity/util/matrix';
 import {
   IMAGE_PACK_EVENT_TYPE,
@@ -62,16 +66,7 @@ export function packEntries(content: PackContent): readonly PackEntry[] {
   return entries;
 }
 
-// The SDK's account-data typing is closed over spec events, so the custom
-// MSC2545 keys go through a narrow string-keyed view.
-type AccountDataView = {
-  getAccountData(type: string): MatrixEvent | undefined;
-  setAccountDataRaw(
-    type: string,
-    content: Record<string, unknown>,
-  ): Promise<unknown>;
-};
-
+// The SDK types state events by the spec, without the MSC2545 ones.
 type StateView = {
   sendStateEvent(
     roomId: string,
@@ -86,34 +81,24 @@ export class AccountPackTarget implements PackTarget {
   readonly id = 'account';
 
   read(client: MatrixClient): PackContent {
-    const view = client as unknown as AccountDataView;
-    const content: unknown = (
-      view.getAccountData(PERSONAL_IMAGE_PACK_EVENT_TYPE) ??
-      view.getAccountData(LEGACY_PERSONAL_IMAGE_PACK_EVENT_TYPE)
-    )?.getContent();
-    return toContent(content);
+    return toContent(
+      syncedAccountData(client, PERSONAL_IMAGE_PACK_EVENT_TYPE) ??
+        syncedAccountData(client, LEGACY_PERSONAL_IMAGE_PACK_EVENT_TYPE),
+    );
   }
 
   async readServer(client: MatrixClient): Promise<PackContent> {
-    const userId = client.getUserId();
-    if (!userId) throw new Error('No signed-in user to read the pack for.');
     return firstFound(
       [PERSONAL_IMAGE_PACK_EVENT_TYPE, LEGACY_PERSONAL_IMAGE_PACK_EVENT_TYPE],
-      (type) =>
-        client.http.authedRequest<unknown>(
-          Method.Get,
-          `/user/${encodeURIComponent(userId)}/account_data/${encodeURIComponent(type)}`,
-        ),
+      (type) => serverAccountData(client, type),
     );
   }
 
   async write(client: MatrixClient, next: PackContent): Promise<void> {
-    // Raw write, as the management service does: the SDK's setAccountData
-    // deep-compares and throws on null-prototype maps.
-    await (client as unknown as AccountDataView).setAccountDataRaw(
-      PERSONAL_IMAGE_PACK_EVENT_TYPE,
-      { pack: next.pack, images: next.images },
-    );
+    await writeAccountData(client, PERSONAL_IMAGE_PACK_EVENT_TYPE, {
+      pack: next.pack,
+      images: next.images,
+    });
   }
 
   watch(client: MatrixClient, onChange: () => void): () => void {
@@ -212,7 +197,8 @@ async function firstFound(
 ): Promise<PackContent> {
   for (const type of types) {
     try {
-      return toContent(await fetch(type));
+      const content = await fetch(type);
+      if (content !== undefined) return toContent(content);
     } catch (error) {
       if (!(error instanceof MatrixError && error.errcode === 'M_NOT_FOUND')) {
         throw error;

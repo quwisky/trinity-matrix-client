@@ -20,7 +20,12 @@ function setup(
   local: Record<string, Content> = {},
   { connected = true }: { connected?: boolean } = {},
 ) {
-  const store: Record<string, Content> = structuredClone(local);
+  const store = new Map(
+    Object.entries(structuredClone(local)).map(([type, content]) => [
+      type,
+      accountEvent(type, content),
+    ]),
+  );
   const server: Record<string, Content> = structuredClone(local);
   const listeners = new Map<string, (event: unknown) => void>();
   const write = vi.fn(async (type: string, content: Content) => {
@@ -28,9 +33,7 @@ function setup(
   });
   const client = {
     getUserId: () => '@alice:hs',
-    getAccountData: vi.fn((type: string) =>
-      store[type] ? accountEvent(type, store[type]) : undefined,
-    ),
+    getAccountData: vi.fn((type: string) => store.get(type)),
     setAccountDataRaw: write,
     http: {
       authedRequest: vi.fn(async (_method: Method, path: string) => {
@@ -62,9 +65,10 @@ function setup(
   TestBed.tick();
   /** Another device's write, as sync delivers it. */
   const sync = async (type: string, content: Content) => {
-    store[type] = content;
+    const event = accountEvent(type, content);
+    store.set(type, event);
     server[type] = content;
-    listeners.get(ClientEvent.AccountData)?.(accountEvent(type, content));
+    listeners.get(ClientEvent.AccountData)?.(event);
     await vi.advanceTimersByTimeAsync(0);
     TestBed.tick();
   };
@@ -310,32 +314,65 @@ describe('RecentEmojiService', () => {
     );
   });
 
-  it('shows a sync that lands while a write is in flight, then what the server holds', async () => {
-    const { service, write, server, sync } = setup();
-    let release = (): void => undefined;
-    write.mockImplementationOnce(
-      (type: string, content: Content) =>
-        new Promise<void>((resolve) => {
-          release = () => {
-            server[type] = structuredClone(content);
-            resolve();
-          };
-        }),
-    );
-    service.record('😀');
+  it.each([
+    ['before', ['😀']],
+    ['after', ['👋']],
+  ])(
+    'ends with what the server holds when another device writes just %s',
+    async (order, held) => {
+      const { service, write, server, sync } = setup();
+      let release = (): void => undefined;
+      write.mockImplementationOnce(
+        (type: string, content: Content) =>
+          new Promise<void>((resolve) => {
+            release = () => {
+              server[type] = structuredClone(content);
+              resolve();
+            };
+          }),
+      );
+      service.record('😀');
+      await settle();
+
+      await sync(RECENT_EMOJI_EVENT_TYPE, stable(['👋', 1]));
+      expect(shown(service)).toEqual(['😀', '👋']);
+
+      // The answer comes late either way, and sync brings only what was written last.
+      release();
+      const ours = server[RECENT_EMOJI_EVENT_TYPE];
+      if (order === 'after') {
+        server[RECENT_EMOJI_EVENT_TYPE] = stable(['👋', 1]);
+      }
+      await settle(0);
+      if (order === 'before') await sync(RECENT_EMOJI_EVENT_TYPE, ours);
+
+      expect(shown(service)).toEqual(held);
+      expect(parseRecent(server[RECENT_EMOJI_EVENT_TYPE])).toEqual(held);
+    },
+  );
+
+  it('saves the fields other apps added', async () => {
+    const { service, server } = setup({
+      [RECENT_EMOJI_EVENT_TYPE]: {
+        recent_emoji: [
+          { emoji: '👍', total: 1, 'org.example.tone': 3 },
+          { emoji: '🎉', total: 1 },
+        ],
+        'org.example.version': 2,
+      },
+    });
+
+    service.record('🎉');
+    service.record('👍');
     await settle();
 
-    await sync(RECENT_EMOJI_EVENT_TYPE, stable(['👋', 1]));
-    expect(shown(service)).toEqual(['😀', '👋']);
-
-    release();
-    await settle(0);
-
-    // Account data has no compare-and-set: the write read the server before the other
-    // device's, so its pick is overwritten there, and this device follows the server.
-    expect(shown(service)).toEqual(
-      parseRecent(server[RECENT_EMOJI_EVENT_TYPE]),
-    );
+    expect(server[RECENT_EMOJI_EVENT_TYPE]).toEqual({
+      recent_emoji: [
+        { emoji: '👍', total: 2, 'org.example.tone': 3 },
+        { emoji: '🎉', total: 2 },
+      ],
+      'org.example.version': 2,
+    });
   });
 
   it("follows another device's picks as they sync", async () => {

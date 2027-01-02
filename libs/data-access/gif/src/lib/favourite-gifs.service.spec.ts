@@ -12,19 +12,19 @@ import { GifSettingsService } from './gif-settings.service';
 type Content = { gifs: unknown };
 
 function fakeAccount(userId: string, gifs?: unknown) {
-  let local: Content | undefined = gifs === undefined ? undefined : { gifs };
-  let server = local;
+  let server: Content | undefined = gifs === undefined ? undefined : { gifs };
   const listeners = new Map<string, (event: unknown) => void>();
   const event = (content: Content) => ({
     getType: () => FAVOURITE_GIFS_EVENT_TYPE,
     getContent: () => content,
   });
+  let local = server && event(server);
   const write = vi.fn(async (_type: string, content: Content) => {
     server = structuredClone(content);
   });
   const client = {
     getUserId: () => userId,
-    getAccountData: () => (local ? event(local) : undefined),
+    getAccountData: () => local,
     setAccountDataRaw: write,
     http: {
       authedRequest: vi.fn(async (_method: Method, _path: string) => {
@@ -62,8 +62,9 @@ function fakeAccount(userId: string, gifs?: unknown) {
     /** Another device's write that sync has not delivered yet. */
     writeElsewhere: (next: string[]) => (server = { gifs: next }),
     sync: (next: string[]) => {
-      local = server = { gifs: next };
-      listeners.get(ClientEvent.AccountData)?.(event(local));
+      server = { gifs: next };
+      local = event(server);
+      listeners.get(ClientEvent.AccountData)?.(local);
     },
   };
 }
@@ -285,6 +286,19 @@ describe('FavouriteGifsService', () => {
     switchTo(alice);
 
     expect(failures).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps another device's newer list when a save is answered late", async () => {
+    const { service, alice, shown } = setup(['klipy:1']);
+    const write = alice.holdWrite();
+    service.toggle('2');
+    await settle();
+
+    alice.sync(['klipy:3', 'klipy:2', 'klipy:1']);
+    write.succeed();
+    await settle();
+
+    expect(shown()).toEqual(['3', '2', '1']);
   });
 
   it('follows another device as it syncs', async () => {
