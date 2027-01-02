@@ -104,6 +104,30 @@ describe('TrnEmojiIndex', () => {
     expect(art.indexOf('male-artist')).toBeLessThan(art.indexOf('heart'));
   });
 
+  it.each([
+    ['hu', 'rakéta', '🚀'],
+    ['hu', 'raketa', '🚀'],
+    ['hu', 'kutya', '🐕'],
+    ['hu', 'szív', '🫀'],
+    ['hu', ' Piros szív ', '❤️'],
+    ['en', 'red heart', '❤️'],
+  ])(
+    'puts the emoji named exactly as typed first: %s %s',
+    async (language, name, native) => {
+      expect((await index(language)).search(name)[0].native).toBe(native);
+    },
+  );
+
+  it('puts an exact shortcode before an exact name, and that before a shortcode start', async () => {
+    const loaded = await index('hu');
+    const exactCode = { shortcodes: ['raketa'], words: ['raketa'] };
+    const codeStart = { shortcodes: ['raketak'], words: ['raketak'] };
+
+    const found = loaded.search('rakéta', 3, [codeStart, exactCode]);
+
+    expect(found).toEqual([exactCode, loaded.find('🚀'), codeStart]);
+  });
+
   it('needs every typed word', async () => {
     const names = (await index()).search('red heart').map((e) => e.native);
 

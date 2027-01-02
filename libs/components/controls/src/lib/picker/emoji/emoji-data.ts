@@ -49,11 +49,13 @@ export async function loadEmojiEntries(
     const local = translations?.[i];
     const shortcodes = codes.split(' ');
     const text = foldText([...(local ?? []), name, tags].join(' '));
+    const localName = local?.[0] ?? name;
     return {
       native,
       id: shortcodes[0],
       shortcodes,
-      name: local?.[0] ?? name,
+      name: localName,
+      foldedName: foldText(localName),
       words: [...new Set(wordsOf(text))],
       group,
       tones: lightest

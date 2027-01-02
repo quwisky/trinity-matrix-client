@@ -555,7 +555,7 @@ describe('TrnPickerComponent', () => {
 
       await type('cat');
 
-      expect(results().slice(0, 2)).toEqual(['cat face', ':Cat_Party:']);
+      expect(results().slice(0, 3)).toEqual(['cat face', 'cat', ':Cat_Party:']);
       expect(results()).toContain(':blobcat:');
     });
 

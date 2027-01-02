@@ -13,7 +13,8 @@ import { loadEmojiEntries } from './emoji-data';
 import { foldText, wordsOf } from './emoji-words';
 
 /** What a search looks at; all folded. */
-type Searchable = Pick<TrnEmojiEntry, 'shortcodes' | 'words'>;
+type Searchable = Pick<TrnEmojiEntry, 'shortcodes' | 'words'> &
+  Partial<Pick<TrnEmojiEntry, 'foldedName'>>;
 
 /** How many completions a `:shortcode` query returns. */
 const SUGGESTION_LIMIT = 8;
@@ -87,8 +88,8 @@ export class TrnEmojiIndex {
   }
 
   /**
-   * Emoji matching every typed word, best first: exact shortcode, shortcode start, word start,
-   * then anywhere. `others` are searched too, and come before emoji that match as well.
+   * Emoji matching every typed word, best first: exact shortcode, exact name, shortcode start,
+   * word start, then anywhere. `others` are searched too, and come before emoji that match as well.
    */
   search<T extends Searchable = never>(
     query: string,
@@ -96,13 +97,14 @@ export class TrnEmojiIndex {
     others: readonly T[] = [],
   ): readonly (T | TrnEmojiEntry)[] {
     this.ensureLoaded();
-    const terms = foldText(query)
+    const typed = foldText(query).trim();
+    const terms = typed
       .split(/\s+/)
       .filter(Boolean)
       .map((whole) => ({ whole, parts: wordsOf(whole) }));
     if (!terms.length) return [];
     return [...others, ...this.entries()]
-      .map((entry) => ({ entry, rank: rankOfAll(entry, terms) }))
+      .map((entry) => ({ entry, rank: rankOfAll(entry, typed, terms) }))
       .filter(({ rank }) => rank < Infinity)
       .sort((a, b) => a.rank - b.rank)
       .slice(0, limit)
@@ -141,6 +143,7 @@ export class TrnEmojiIndex {
 /** The worst rank among the terms; Infinity when one is nowhere, or none holds anything to find. */
 function rankOfAll(
   entry: Searchable,
+  typed: string,
   terms: readonly { whole: string; parts: readonly string[] }[],
 ): number {
   const ranks = terms.flatMap(({ whole, parts }) => {
@@ -149,17 +152,18 @@ function rankOfAll(
     // "man:" or "see-no-evil" as typed from a name: look for the words inside it.
     return parts.map((part) => rankOf(entry, part));
   });
-  return ranks.length ? Math.max(...ranks) : Infinity;
+  const rank = ranks.length ? Math.max(...ranks) : Infinity;
+  return entry.foldedName === typed ? Math.min(rank, 1) : rank;
 }
 
-/** Lower is better; Infinity when the term is nowhere. */
+/** Lower is better; Infinity when the term is nowhere. 1 is for the whole name, in `rankOfAll`. */
 function rankOf(entry: Searchable, term: string): number {
   const { shortcodes, words } = entry;
   if (shortcodes.includes(term)) return 0;
-  if (shortcodes.some((code) => code.startsWith(term))) return 1;
-  if (words.some((word) => word.startsWith(term))) return 2;
+  if (shortcodes.some((code) => code.startsWith(term))) return 2;
+  if (words.some((word) => word.startsWith(term))) return 3;
   const holds = (text: string) => text.includes(term);
-  return shortcodes.some(holds) || words.some(holds) ? 3 : Infinity;
+  return shortcodes.some(holds) || words.some(holds) ? 4 : Infinity;
 }
 
 /** Drops variation selector 16 and the skin tone modifiers. */
