@@ -46,7 +46,13 @@ export const Rows: Story = {
       <div class="max-w-md p-6">
         <div trnInsetGroup>
           <button trnBtn trnInsetRow type="button" shape="row" variant="secondary">
-            <trn-inset-row-content icon="users" label="Members" trailing="chevron-right" />
+            <trn-inset-row-content
+              icon="users"
+              label="Members"
+              hint="Two of them are admins"
+              value="12"
+              trailing="chevron-right"
+            />
           </button>
           <trn-inset-divider />
           <button

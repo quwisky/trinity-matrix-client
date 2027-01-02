@@ -127,6 +127,7 @@ describe('TrnInsetRowContentComponent', () => {
       const content = await renderContent({ icon: 'chevron-right', trailing });
       const [leadingIcon, trailingIcon] = content.querySelectorAll('trn-icon');
 
+      expect(leadingIcon).toHaveAttribute('data-size', 'xl');
       expect(leadingIcon).not.toHaveClass('rtl:-scale-x-100');
       expect(trailingIcon.classList.contains('rtl:-scale-x-100')).toBe(turns);
     },

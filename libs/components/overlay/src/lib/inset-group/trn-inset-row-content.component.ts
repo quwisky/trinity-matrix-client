@@ -38,7 +38,8 @@ export class TrnInsetRowContentComponent {
   readonly trailing = input<TrnIconName>();
   /**
    * Gives the texts the ids `{rowId}-label`, `{rowId}-value` and `{rowId}-hint`, and keeps the hint
-   * out of the row's name. Point the row's `aria-labelledby` and `aria-describedby` at them.
+   * out of the row's name. Point the row's `aria-labelledby` and `aria-describedby` at them. A
+   * static row with a hint leaves `rowId` out, because nothing would read the hint there.
    */
   readonly rowId = input<string>();
 }
