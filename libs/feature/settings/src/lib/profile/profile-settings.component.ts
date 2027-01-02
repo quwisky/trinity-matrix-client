@@ -11,15 +11,15 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnInsetDividerComponent,
   TrnInsetGroup,
+  TrnInsetNote,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
   TrnSettingsGroupComponent,
   TrnSurfaceService,
   TrnToastService,
@@ -36,7 +36,6 @@ import { commonTranslator } from '@trinity/runtime/i18n';
 import { errorText, type PresenceState } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
 import { ChoiceSheetComponent } from '../shared/choice-sheet/choice-sheet.component';
-import { RowTextComponent } from '../shared/row-text.component';
 import { settingsTranslator } from '../shared/settings-translator';
 import { NameSheetComponent } from './name-sheet/name-sheet.component';
 import { OwnPresenceEditor } from './own-presence-editor';
@@ -65,17 +64,16 @@ import { TimeZoneSheetComponent } from './time-zone/time-zone-sheet.component';
     ProfilePictureActions,
   ],
   imports: [
-    NgTemplateOutlet,
     PictureSourceComponent,
     ProfileCardComponent,
-    RowTextComponent,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
+    TrnInsetNote,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
     TrnSettingsGroupComponent,
   ],
 })

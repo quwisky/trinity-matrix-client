@@ -9,13 +9,13 @@ import {
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnDialogRef,
   TrnDialogShellComponent,
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
 } from '@trinity/components/overlay';
 import {
   TrustDevicesService,
@@ -46,10 +46,10 @@ export type DeviceSheetAction = DeviceTrustAction | 'rename' | 'sign-out';
     TranslocoDirective,
     TrnButton,
     TrnDialogShellComponent,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
   ],
 })
 export class DeviceSheetComponent {

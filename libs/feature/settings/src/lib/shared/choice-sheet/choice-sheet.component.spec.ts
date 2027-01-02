@@ -1,19 +1,13 @@
-import { type Type } from '@angular/core';
+import { Component, type Type } from '@angular/core';
 import { TrnDialogRef } from '@trinity/components/overlay';
-import {
-  AppSettingsService,
-  type NotificationPreviewSetting,
-} from '@trinity/platform-native';
-import { HostLifecycleService } from '@trinity/runtime/host';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { Subject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { AppLockNotificationNotesComponent } from '../../security/app-lock-group/app-lock-notification-notes.component';
 import { ChoiceSheetComponent, type Choice } from './choice-sheet.component';
 
-type LifecycleEvent = { kind: 'active' } | { kind: 'background' };
+@Component({ template: 'More about this setting' })
+class FooterComponent {}
 
 const CHOICES: readonly Choice[] = [
   {
@@ -30,15 +24,10 @@ async function setup(
     footer?: Type<unknown>;
     choices?: readonly Choice[];
     current?: string;
-    /** What each read of iOS's Show Previews answers, in order. */
-    previews?: NotificationPreviewSetting[];
   } = {},
 ) {
   const close = vi.fn();
-  const lifecycle = new Subject<LifecycleEvent>();
-  const previews = options.previews ?? [];
-  const previewSetting = vi.fn(() => of(previews.shift() ?? null));
-  const { fixture } = await render(ChoiceSheetComponent, {
+  await render(ChoiceSheetComponent, {
     inputs: {
       title: 'Notification text',
       choices: options.choices ?? CHOICES,
@@ -48,11 +37,9 @@ async function setup(
     providers: [
       provideI18nTesting(['common', 'settings']),
       MockProvider(TrnDialogRef, { close, titleId: 'title' }),
-      MockProvider(AppSettingsService, { available: true, previewSetting }),
-      MockProvider(HostLifecycleService, { events: lifecycle }),
     ],
   });
-  return { close, fixture, lifecycle, previewSetting };
+  return { close };
 }
 
 describe('ChoiceSheetComponent', () => {
@@ -105,36 +92,13 @@ describe('ChoiceSheetComponent', () => {
     expect(close).toHaveBeenCalledExactlyOnceWith('hide');
   });
 
-  it('shows the preview note and the settings link for notification text on a phone', async () => {
-    await setup({
-      footer: AppLockNotificationNotesComponent,
-      previews: ['always'],
-    });
-    expect(screen.getByTestId('app-lock-text-previews')).toBeTruthy();
-    expect(screen.getByTestId('app-lock-notification-settings')).toBeTruthy();
-  });
+  it('shows its footer below the choices', async () => {
+    await setup({ footer: FooterComponent });
 
-  it('shows neither for any other choice', async () => {
-    const { previewSetting } = await setup({ previews: ['always'] });
-
-    expect(screen.queryByTestId('app-lock-text-previews')).toBeNull();
-    expect(screen.queryByTestId('app-lock-notification-settings')).toBeNull();
-    expect(previewSetting).not.toHaveBeenCalled();
-  });
-
-  it('reads the preview setting again when the app comes back', async () => {
-    const { fixture, lifecycle, previewSetting } = await setup({
-      footer: AppLockNotificationNotesComponent,
-      previews: ['always', 'when-unlocked'],
-    });
-    expect(screen.getByTestId('app-lock-text-previews')).toBeTruthy();
-
-    lifecycle.next({ kind: 'background' });
-    expect(previewSetting).toHaveBeenCalledOnce();
-    lifecycle.next({ kind: 'active' });
-    await fixture.whenStable();
-
-    expect(previewSetting).toHaveBeenCalledTimes(2);
-    expect(screen.queryByTestId('app-lock-text-previews')).toBeNull();
+    expect(
+      screen
+        .getByTestId('text-hide')
+        .compareDocumentPosition(screen.getByText('More about this setting')),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

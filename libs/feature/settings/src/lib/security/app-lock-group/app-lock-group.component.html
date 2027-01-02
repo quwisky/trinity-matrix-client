@@ -7,33 +7,15 @@
         data-testid="app-lock-group"
       >
         <div trnInsetGroup>
-          <div
-            class="flex items-center gap-[min(1rem,16px)] px-[min(1rem,16px)] py-4"
+          <trn-inset-switch-row
+            switchId="app-lock-switch"
+            [label]="t('lockLabel', { appName })"
+            [hint]="switchDescription()"
+            [checked]="enabled()"
+            [disabled]="busy()"
+            (checkedChange)="toggle($event)"
             data-testid="app-lock-enabled"
-          >
-            <div
-              class="flex min-w-0 flex-1 flex-col text-base font-medium wrap-anywhere"
-            >
-              <label for="app-lock-switch">{{
-                t('lockLabel', { appName })
-              }}</label>
-              <span
-                id="app-lock-switch-description"
-                class="text-13 font-normal text-muted-foreground"
-              >
-                {{ switchDescription() }}
-              </span>
-            </div>
-            <trn-switch
-              inputId="app-lock-switch"
-              aria-describedby="app-lock-switch-description"
-              class="shrink-0"
-              [checked]="enabled()"
-              [disabled]="busy()"
-              (checkedChange)="toggle($event)"
-              data-testid="app-lock-switch"
-            />
-          </div>
+          />
           @if (enabled()) {
             <trn-inset-divider inset="edge" />
             <button
@@ -47,12 +29,12 @@
               (click)="chooseLockAfter()"
               data-testid="app-lock-after"
             >
-              <trn-settings-row-text
+              <trn-inset-row-content
                 rowId="app-lock-after"
                 [label]="t('lockAfter')"
                 [value]="lockAfterValue()"
+                trailing="chevron-right"
               />
-              <ng-container [ngTemplateOutlet]="chevron" />
             </button>
             <trn-inset-divider inset="edge" />
             <button
@@ -66,12 +48,12 @@
               (click)="chooseNotificationText()"
               data-testid="app-lock-notification-text"
             >
-              <trn-settings-row-text
+              <trn-inset-row-content
                 rowId="app-lock-text"
                 [label]="t('notificationText.label')"
                 [value]="notificationTextValue()"
+                trailing="chevron-right"
               />
-              <ng-container [ngTemplateOutlet]="chevron" />
             </button>
             <trn-inset-divider inset="edge" />
             <button
@@ -84,14 +66,14 @@
               (click)="changePin()"
               data-testid="app-lock-change-pin"
             >
-              <span class="min-w-0 flex-1 wrap-anywhere">
-                {{ t('changePin') }}
-              </span>
-              <ng-container [ngTemplateOutlet]="chevron" />
+              <trn-inset-row-content
+                [label]="t('changePin')"
+                trailing="chevron-right"
+              />
             </button>
           }
         </div>
-        <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+        <p trnInsetNote>
           {{ t('groupDescription', { appName }) }}
         </p>
 
@@ -138,10 +120,7 @@
         partId="app-lock"
         data-testid="app-lock-group"
       >
-        <p
-          class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground"
-          data-testid="app-lock-keyring"
-        >
+        <p trnInsetNote data-testid="app-lock-keyring">
           {{ t('keyring', { appName }) }}
         </p>
       </trn-settings-group>
@@ -193,14 +172,5 @@
     >
       {{ status() }}
     </p>
-  </ng-template>
-
-  <ng-template #chevron>
-    <trn-icon
-      name="chevron-right"
-      size="lg"
-      variant="muted"
-      class="rtl:-scale-x-100"
-    />
   </ng-template>
 </ng-container>

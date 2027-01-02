@@ -1,4 +1,4 @@
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -16,11 +16,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnInsetDividerComponent,
   TrnInsetGroup,
+  TrnInsetNote,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
+  TrnInsetStaticRow,
   TrnSettingsGroupComponent,
 } from '@trinity/components/overlay';
 import { TrustService } from '@trinity/data-access/trust';
@@ -28,7 +30,6 @@ import {
   StoragePersistenceService,
   TrackFileChooserDirective,
 } from '@trinity/platform-native';
-import { RowTextComponent } from '../shared/row-text.component';
 import { AppLockGroupComponent } from './app-lock-group/app-lock-group.component';
 import { MessageKeys } from './message-keys';
 import { SecurityStatusCardComponent } from './security-status-card/security-status-card.component';
@@ -73,18 +74,18 @@ const VERIFICATION_VALUE = {
   providers: [provideTranslocoScope('settings'), MessageKeys],
   imports: [
     AppLockGroupComponent,
-    NgTemplateOutlet,
-    RowTextComponent,
     SecurityStatusCardComponent,
     SecurityWarningsComponent,
     TrackFileChooserDirective,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
+    TrnInsetNote,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
+    TrnInsetStaticRow,
     TrnSettingsGroupComponent,
   ],
 })

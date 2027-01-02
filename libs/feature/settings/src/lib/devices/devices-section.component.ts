@@ -16,12 +16,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnAlertService,
   TrnInsetDividerComponent,
   TrnInsetGroup,
+  TrnInsetNote,
   TrnInsetRow,
+  TrnInsetRowContentComponent,
   TrnSettingsGroupComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
@@ -64,10 +65,11 @@ import { LinkDeviceSheetComponent } from './link-device-sheet/link-device-sheet.
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
+    TrnInsetNote,
     TrnInsetRow,
+    TrnInsetRowContentComponent,
     TrnSettingsGroupComponent,
   ],
 })
@@ -147,8 +149,19 @@ export class DevicesSectionComponent {
     });
   }
 
-  /** The device's own line: when it was last used, or its ID when the server doesn't say. */
-  protected lastUse({ id, lastSeenTs }: DeviceInfo): string {
+  /**
+   * When a device was last used, or its ID when the server doesn't say. This device only says
+   * whether it is verified.
+   */
+  protected secondLine({
+    id,
+    isCurrent,
+    isVerified,
+    lastSeenTs,
+  }: DeviceInfo): string | null {
+    if (isCurrent) {
+      return isVerified ? this.translate()('settings.devices.verified') : null;
+    }
     return lastSeenTs === null
       ? (displayText(id) ?? '')
       : this.translate()('settings.devices.used', {

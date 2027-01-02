@@ -22,12 +22,12 @@
           (click)="openName()"
           data-testid="profile-name"
         >
-          <trn-settings-row-text
+          <trn-inset-row-content
             rowId="profile-name"
             [label]="t('profile.displayName')"
             [value]="nameValue()"
+            trailing="chevron-right"
           />
-          <ng-container [ngTemplateOutlet]="chevron" />
         </button>
         <trn-inset-divider inset="edge" />
         @if (timeZoneView().kind !== 'hidden' || timeZoneLoading()) {
@@ -45,22 +45,21 @@
             (click)="openTimeZone()"
             data-testid="profile-time-zone"
           >
-            <span class="flex min-w-0 flex-1 flex-col gap-1">
-              <trn-settings-row-text
-                rowId="profile-time-zone"
-                [label]="t('profile.timeZone.label')"
-                [value]="timeZoneValue()"
-              />
+            <trn-inset-row-content
+              rowId="profile-time-zone"
+              [label]="t('profile.timeZone.label')"
+              [value]="timeZoneValue()"
+              trailing="chevron-right"
+            >
               @if (differingDeviceZone(); as device) {
                 <span
                   id="profile-device-zone"
-                  class="text-13 font-normal wrap-anywhere text-muted-foreground"
+                  class="mt-1 text-13 font-normal text-muted-foreground"
                 >
                   {{ t('profile.timeZone.deviceDiffers', { device }) }}
                 </span>
               }
-            </span>
-            <ng-container [ngTemplateOutlet]="chevron" />
+            </trn-inset-row-content>
           </button>
           <trn-inset-divider inset="edge" />
         }
@@ -74,15 +73,15 @@
           (click)="copyUserId()"
           data-testid="profile-user-id"
         >
-          <trn-settings-row-text
+          <trn-inset-row-content
             rowId="profile-user-id"
             [label]="t('profile.userId')"
             [value]="userId()"
+            trailing="copy"
           />
           <span id="profile-user-id-copy" class="sr-only">
             {{ t('profile.copyUserId') }}
           </span>
-          <trn-icon name="copy" size="lg" variant="muted" />
         </button>
       </div>
     }
@@ -114,14 +113,14 @@
         data-testid="profile-availability"
       >
         @if (availability(); as choice) {
-          <trn-settings-row-text
+          <trn-inset-row-content
             rowId="profile-availability"
             [label]="t('presence.availability')"
             [value]="text()(choice.labelKey)"
             [dotClass]="choice.dotClass"
+            trailing="chevron-right"
           />
         }
-        <ng-container [ngTemplateOutlet]="chevron" />
       </button>
       <trn-inset-divider inset="edge" />
       <button
@@ -134,26 +133,17 @@
         (click)="openStatus()"
         data-testid="profile-status-message"
       >
-        <trn-settings-row-text
+        <trn-inset-row-content
           rowId="profile-status-message"
           [label]="t('presence.statusMessage')"
           [value]="presence.selectedStatus() || t('profile.notSet')"
+          trailing="chevron-right"
         />
-        <ng-container [ngTemplateOutlet]="chevron" />
       </button>
     </div>
-    <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+    <p trnInsetNote>
       {{ t('presence.caveat') }}
     </p>
   </trn-settings-group>
-
-  <ng-template #chevron>
-    <trn-icon
-      name="chevron-right"
-      size="lg"
-      variant="muted"
-      class="rtl:-scale-x-100"
-    />
-  </ng-template>
 </ng-container>
 <trn-picture-source (picked)="openPictureEditor($event)" />

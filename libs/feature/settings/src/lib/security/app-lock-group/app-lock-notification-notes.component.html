@@ -2,10 +2,7 @@
   *transloco="let t; prefix: 'settings.security.appLock.notificationText'"
 >
   @if (previewsShown()) {
-    <p
-      class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground"
-      data-testid="app-lock-text-previews"
-    >
+    <p trnInsetNote data-testid="app-lock-text-previews">
       {{ t('previews') }}
     </p>
   }

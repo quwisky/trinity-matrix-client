@@ -13,17 +13,14 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import {
-  TrnActionAvailability,
-  TrnButton,
-  TrnSwitchComponent,
-} from '@trinity/components/controls';
-import { TrnIconComponent } from '@trinity/components/foundations';
+import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import {
   TrnInsetDividerComponent,
   TrnInsetGroup,
+  TrnInsetNote,
   TrnInsetRow,
   TrnInsetRowContentComponent,
+  TrnInsetSwitchRowComponent,
   TrnSettingsGroupComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
@@ -42,7 +39,6 @@ import {
   ChoiceSheetComponent,
   type Choice,
 } from '../../shared/choice-sheet/choice-sheet.component';
-import { RowTextComponent } from '../../shared/row-text.component';
 import { SettingsRetryComponent } from '../../shared/settings-retry/settings-retry.component';
 import { settingsTranslator } from '../../shared/settings-translator';
 import { AppLockFlows, STOPPED, type AppLockFlowEnd } from './app-lock-flows';
@@ -86,18 +82,17 @@ type AppLockView = 'controls' | 'pin-unreadable' | 'keyring' | 'hidden';
   imports: [
     AppLockNotesComponent,
     NgTemplateOutlet,
-    RowTextComponent,
     SettingsRetryComponent,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,
-    TrnIconComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
+    TrnInsetNote,
     TrnInsetRow,
     TrnInsetRowContentComponent,
+    TrnInsetSwitchRowComponent,
     TrnSettingsGroupComponent,
-    TrnSwitchComponent,
   ],
 })
 export class AppLockGroupComponent {

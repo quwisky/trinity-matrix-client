@@ -28,9 +28,11 @@
         [trnActionAllowed]="!loading()"
         (click)="openLink()"
       >
-        <trn-icon name="plus" size="lg" />
-        <span class="min-w-0 flex-1 wrap-anywhere">{{ t('linkNew') }}</span>
-        <ng-container [ngTemplateOutlet]="chevron" />
+        <trn-inset-row-content
+          icon="plus"
+          [label]="t('linkNew')"
+          trailing="chevron-right"
+        />
       </button>
     </div>
   }
@@ -58,7 +60,7 @@
           [ngTemplateOutletContext]="{ $implicit: groups().toCheck }"
         />
       </div>
-      <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+      <p trnInsetNote>
         {{ checkNote() }}
       </p>
     </trn-settings-group>
@@ -109,33 +111,17 @@
       [trnActionAllowed]="!busy()"
       (click)="openSheet(device)"
     >
-      <span class="flex min-w-0 flex-1 flex-col wrap-anywhere">
-        <span>{{ deviceName(device) }}</span>
-        @if (!device.isCurrent) {
-          <span class="text-13 font-normal text-muted-foreground">
-            {{ lastUse(device) }}
-          </span>
-        }
+      <trn-inset-row-content
+        [label]="deviceName(device)"
+        [hint]="secondLine(device)"
+        trailing="chevron-right"
+      >
         @if (!device.isVerified) {
           <span class="text-13 font-normal text-[var(--trinity-warning)]">
             {{ t('unverified') }}
           </span>
-        } @else if (device.isCurrent) {
-          <span class="text-13 font-normal text-muted-foreground">
-            {{ t('verified') }}
-          </span>
         }
-      </span>
-      <ng-container [ngTemplateOutlet]="chevron" />
+      </trn-inset-row-content>
     </button>
-  </ng-template>
-
-  <ng-template #chevron>
-    <trn-icon
-      name="chevron-right"
-      size="lg"
-      variant="muted"
-      class="rtl:-scale-x-100"
-    />
   </ng-template>
 </ng-container>

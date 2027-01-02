@@ -6,6 +6,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { TrnInsetNote } from '@trinity/components/overlay';
 import { AppLockService } from '@trinity/data-access/app-lock';
 import {
   HostCapabilitiesService,
@@ -21,7 +22,7 @@ import { settingsTranslator } from '../../shared/settings-translator';
   templateUrl: './app-lock-notes.component.html',
   host: { class: 'block' },
   providers: [provideTranslocoScope('settings')],
-  imports: [TranslocoDirective],
+  imports: [TranslocoDirective, TrnInsetNote],
 })
 export class AppLockNotesComponent {
   private readonly appLock = inject(AppLockService);
