@@ -13,6 +13,7 @@ import { openSettingsSection } from '../../../support/journeys/navigation.mts';
 import { settleSurface } from '../../../support/surface-settle.mts';
 import { ORIENTATION_ONLY } from '../../support/exif.mts';
 import { paintPicture, readPicture } from '../../support/picture-pixels.mts';
+import { sidewaysScroll, textOverrun } from '../../support/settings-layout.mts';
 import {
   PIXEL_5,
   PNG_1x1,
@@ -262,7 +263,7 @@ test.describe('Settings', () => {
     await expect(
       page.locator('.settings-layout__column h1', { hasText: 'Devices' }),
     ).toBeVisible({ timeout: 20_000 });
-    // Once the list loads, the signed-in session carries a "This device" badge.
+    // Once the list loads, the signed-in session has its own "This device" group.
     await expect(devices.getByText('This device')).toBeVisible({
       timeout: 30_000,
     });
@@ -935,31 +936,3 @@ const textRoomInEm = (field: Locator): Promise<number> =>
       Number.parseFloat(style.fontSize)
     );
   });
-
-/** The furthest that `surface`, or anything in it, scrolls sideways. */
-const sidewaysScroll = (surface: Locator): Promise<number> =>
-  surface.evaluate((root) =>
-    Math.max(
-      0,
-      ...[root, ...root.querySelectorAll('*')]
-        .filter((element) =>
-          /^(auto|scroll)$/.test(getComputedStyle(element).overflowX),
-        )
-        .map((element) => element.scrollWidth - element.clientWidth),
-    ),
-  );
-
-/** How far text runs past the sides of `pane`; text that wraps does not. */
-async function textOverrun(value: Locator, pane: Locator): Promise<number> {
-  const paneBox = (await pane.boundingBox())!;
-  const text = await value.evaluate((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const { left, right } = range.getBoundingClientRect();
-    return { left, right };
-  });
-  return Math.max(
-    paneBox.x - text.left,
-    text.right - (paneBox.x + paneBox.width),
-  );
-}

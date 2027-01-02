@@ -53,7 +53,7 @@ const NO_KEYS_IN_RECOVERY = 'settings.devices.keys.noKeysInRecovery';
     TrnFieldLockComponent,
     TrnSpinnerComponent,
   ],
-  host: { class: 'block py-3', '(keydown.escape)': 'cancel()' },
+  host: { class: 'block' },
 })
 export class LinkDeviceKeysComponent {
   private readonly trust = inject(TrustService);
@@ -71,6 +71,8 @@ export class LinkDeviceKeysComponent {
 
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  /** False while the recovery key is being checked. */
+  readonly canDismiss = computed(() => !this.busy());
   readonly keyForm = form(this.keyModel, (path) => {
     disabled(path.recoveryKey, {
       when: () => this.busy() && this.translate()('settings.devices.keys.wait'),
@@ -82,13 +84,6 @@ export class LinkDeviceKeysComponent {
 
   constructor() {
     afterNextRender(() => this.heading().nativeElement.focus());
-  }
-
-  /** Escape matches the Cancel button, which a recovery in flight disables. */
-  cancel(): void {
-    if (!this.busy()) {
-      this.cancelled.emit();
-    }
   }
 
   submit(): void {

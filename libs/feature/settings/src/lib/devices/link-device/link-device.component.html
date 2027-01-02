@@ -2,7 +2,7 @@
   @let current = state();
   @switch (current.kind) {
     @case ('scanning') {
-      <h3 #stepHeading tabindex="-1" class="link-device__heading">
+      <h3 #stepHeading tabindex="-1" class="sr-only">
         {{ t('scanTitle') }}
       </h3>
       <p class="m-0 text-13 text-muted-foreground">

@@ -1,4 +1,4 @@
-import { ApplicationRef, Component } from '@angular/core';
+import { ApplicationRef, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrnDialogService } from '../dialog/trn-dialog.service';
@@ -7,12 +7,14 @@ import { SHEET_LARGE_HEIGHT } from './sheet-detent';
 
 @Component({
   imports: [TrnSheetFrameComponent],
-  template: `<trn-sheet-frame testId="probe-sheet">
+  template: `<trn-sheet-frame testId="probe-sheet" [swipeable]="swipeable()">
     <p trnSheetFrameHeader data-testid="probe-head">Head</p>
     <p data-testid="probe-body">Body</p>
   </trn-sheet-frame>`,
 })
-class FramedComponent {}
+class FramedComponent {
+  readonly swipeable = signal(true);
+}
 
 const surface = () =>
   document.querySelector<HTMLElement>('[data-testid=probe-sheet]')!;
@@ -116,6 +118,26 @@ describe('TrnSheetFrameComponent', () => {
     expect(head.parentElement?.style.touchAction).toBe('');
     pointer('pointerup', 200, 1000, document);
     expect(dialogs.hasOpen()).toBe(true);
+  });
+
+  it('shows no handle while the sheet can’t be swiped away', () => {
+    const ref = open();
+    const { swipeable } = dialogs.componentOf<FramedComponent>(ref)!;
+    const head = document.querySelector<HTMLElement>(
+      '[data-testid=probe-head]',
+    )!;
+
+    swipeable.set(false);
+    TestBed.inject(ApplicationRef).tick();
+    expect(handle()).toBeNull();
+    drag(head, 200);
+    expect(dialogs.hasOpen()).toBe(true);
+
+    swipeable.set(true);
+    TestBed.inject(ApplicationRef).tick();
+    expect(handle()).not.toBeNull();
+    drag(head, 200);
+    expect(dialogs.hasOpen()).toBe(false);
   });
 
   it('rests a phone sheet opened with detents at half height', () => {

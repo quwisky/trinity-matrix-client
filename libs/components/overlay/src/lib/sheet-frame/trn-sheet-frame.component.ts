@@ -29,13 +29,18 @@ import {
  * dialog's ref and keeps its `dismissGuard` and `disableClose`. Content projected with
  * `trnSheetFrameHeader` joins the handle as the drag area; everything else is the body.
  * Opened with `detents`, a phone sheet rests at half or full height instead of its content's.
+ * `swipeable` false, or a sheet opened `disableClose`, takes the handle and the drag away.
  */
 @Component({
   selector: 'trn-sheet-frame',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TrnSheetDragHandle],
   hostDirectives: [
-    { directive: TrnSheetDrag, inputs: [], outputs: [] },
+    {
+      directive: TrnSheetDrag,
+      inputs: ['trnSheetDrag: swipeable'],
+      outputs: [],
+    },
     { directive: TrnSheetKeyboardAvoidance, inputs: [], outputs: [] },
   ],
   providers: [
@@ -54,12 +59,8 @@ import {
   },
 })
 export class TrnSheetFrameComponent {
-  private readonly ref = inject(TrnDialogRef);
   protected readonly drag = inject(TrnSheetDrag);
   protected readonly t = commonTranslator();
-
-  /** A sheet opened `disableClose` shows no handle; the drag directive ignores it too. */
-  protected readonly swipeable = !this.ref.disableClose;
 
   readonly size = input<TrnOverlaySurfaceSize>('md');
   /** Dialogs and action lists keep the test hooks their journeys already use. */

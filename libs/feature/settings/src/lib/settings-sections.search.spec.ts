@@ -54,6 +54,13 @@ describe('matchingSettingsSections', () => {
     ).toEqual([['profile', 'presence']]);
   });
 
+  it('finds the devices to check as a part of Devices', () => {
+    const results = matchingSettingsSections('check these', text);
+    expect(
+      results.map(({ section, part }) => [section.path, part?.id]),
+    ).toEqual([['devices', 'check-devices']]);
+  });
+
   it('offers Report a problem only where the build names a repository', () => {
     const found = (issueRepositoryUrl: string | null) =>
       matchingSettingsSections(

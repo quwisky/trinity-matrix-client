@@ -303,6 +303,21 @@ Your messages themselves are never deleted by any of these.
 - **Your browser can clear it.** Browser storage can be cleared without warning, so Trinity Chat can't
   tell you first.
 
+## Your devices {#devices}
+
+Settings › Devices lists every device signed in to your account. Devices that aren't verified are
+under **Check these devices**, the verified ones under **Other devices**. Choose a device to see
+when it was last used, its device ID and its IP address, and to:
+
+- **Verify** it, if it's yours. Before you can verify another device, the one you are using has to be
+  verified. If your account has no recovery yet, the device you are using offers **Set up recovery**
+  instead.
+- **Rename** it.
+- **Sign out** of it, if you don't know it or don't use it any more. The device you are using
+  doesn't offer this.
+
+**Link a new device** signs in another device with a QR code, as described next.
+
 ## Sign in with a QR code {#qr-sign-in}
 
 You can sign in on a new device by scanning a QR code with Trinity Chat on a device where you're
@@ -316,7 +331,8 @@ Tuwunel with its built-in OAuth server. On other servers, Trinity Chat doesn't s
 It also doesn't show it when you sign in again to reconnect an account already on this device,
 or while it asks you to confirm a sign-in provider on another site than your server.
 The signed-in device also needs your cross-signing keys: if Settings › Devices doesn't offer
-**Link a new device**, verify that device first.
+**Link a new device**, choose that device under **This device** and verify it first, or choose
+**Set up recovery** if it offers that instead.
 
 **On the new device.** On the sign-in page, choose your server, then **Sign in with QR code**.
 Trinity Chat shows a QR code and the time it expires. Finish every step before then, approval
@@ -465,9 +481,10 @@ The desktop app offers that button next to **Retry**.
 Once you have verified a person, Trinity Chat sends the keys to your messages and calls only to the
 sessions that person has verified. The same goes for your own account on a device you have
 verified. A session that isn't verified can't read what you send from then on, and a notice in
-the room names whose session it is. If it is yours, choose **Review sessions**, then verify it
-or sign it out. If it is someone else's, ask them to verify it on one of their other devices:
-it can read new messages after that. During a call, it also has to leave and join again.
+the room names whose session it is. If it is yours, choose **Review sessions**. In the list that
+opens, choose the device, then **Verify** or **Sign out**. If it is someone else's, ask them to
+verify it on one of their other devices: it can read new messages after that. During a call, it also
+has to leave and join again.
 
 If a person you verified gets a new encryption identity, for example because they reset it,
 Trinity Chat stops sending messages in the encrypted rooms you share until you verify them again or
@@ -496,7 +513,7 @@ server to keep an encrypted stand-in device for you. If you set up recovery in a
 version of Trinity Chat, this starts the next time you do one of those. People who message you while none of your devices is signed in encrypt to it, so when
 you sign in again and enter your recovery key, those messages can be read. It needs a
 server that supports dehydrated devices (MSC3814), such as Synapse with the feature turned on,
-or Tuwunel. It isn't listed under your sessions in Settings › Devices, and resetting your
+or Tuwunel. It isn't listed in Settings › Devices, and resetting your
 identity replaces it.
 
 ## Reset a forgotten password {#forgot-password}

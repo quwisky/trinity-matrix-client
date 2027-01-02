@@ -93,6 +93,8 @@ export interface WorkspaceApplicationSurfaceContext {
    * later (a lazy dialog, a route) and refuses once another Account is on screen.
    */
   readonly accountId?: string;
+  /** The device to verify, chosen where the flow was asked for. */
+  readonly deviceId?: string;
 }
 
 /** One request to present a typed application surface. */

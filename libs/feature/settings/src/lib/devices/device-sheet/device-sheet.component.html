@@ -1,0 +1,94 @@
+<trn-dialog-shell
+  *transloco="let t; prefix: 'settings.devices'"
+  [title]="shown().name"
+>
+  @if (device(); as device) {
+    <div class="flex flex-col gap-3">
+      <div class="text-13 wrap-anywhere text-muted-foreground">
+        <p class="m-0">
+          @if (device.lastSeenTs !== null) {
+            <span>{{
+              t('lastUsed', { when: format.dateTime(device.lastSeenTs) })
+            }}</span>
+            ·
+          }
+          @if (device.isVerified) {
+            <span>{{ t('verified') }}</span>
+          } @else {
+            <span class="text-[var(--trinity-warning)]">{{
+              t('unverified')
+            }}</span>
+          }
+        </p>
+        <p class="m-0">
+          <span class="select-text">{{
+            t('deviceId', { id: shown().id })
+          }}</span>
+          @if (shown().ip; as ip) {
+            · <span>{{ t('ipAddress', { ip }) }}</span>
+          }
+        </p>
+      </div>
+
+      @switch (trustAction()) {
+        @case ('verify') {
+          <button
+            trnBtn
+            type="button"
+            shape="wrap"
+            size="lg"
+            class="w-full"
+            data-testid="device-verify"
+            (click)="choose('verify')"
+          >
+            {{ t('verify') }}
+          </button>
+        }
+        @case ('set-up-recovery') {
+          <button
+            trnBtn
+            type="button"
+            shape="wrap"
+            size="lg"
+            class="w-full"
+            data-testid="device-set-up"
+            (click)="choose('set-up-recovery')"
+          >
+            {{ t('setUpRecovery') }}
+          </button>
+        }
+      }
+
+      <div trnInsetGroup>
+        <button
+          trnBtn
+          trnInsetRow
+          type="button"
+          shape="row"
+          variant="secondary"
+          data-testid="rename-device"
+          (click)="choose('rename')"
+        >
+          <trn-icon name="pencil" size="md" />
+          <span class="min-w-0 flex-1 wrap-anywhere">{{ t('rename') }}</span>
+        </button>
+        @if (!device.isCurrent) {
+          <trn-inset-divider inset="edge" />
+          <button
+            trnBtn
+            trnInsetRow
+            type="button"
+            shape="row"
+            variant="danger"
+            presentation="ghost"
+            data-testid="remove-device"
+            (click)="choose('sign-out')"
+          >
+            <trn-icon name="log-out" size="md" />
+            <span class="min-w-0 flex-1 wrap-anywhere">{{ t('signOut') }}</span>
+          </button>
+        }
+      </div>
+    </div>
+  }
+</trn-dialog-shell>

@@ -607,16 +607,17 @@
     }
   },
   "devices": {
-    "description": "A fiókhoz kapcsolódó eszközök áttekintése, ellenőrzése, átnevezése és kijelentkeztetése.",
-    "lastSeen": "{id} · Utoljára innen látva: {ip}",
     "thisDevice": "Ez az eszköz",
     "verified": "Ellenőrizve",
     "unverified": "Nincs ellenőrizve",
-    "renameLabel": "{name} átnevezése",
-    "signOutLabel": "{name} kijelentkeztetése",
     "loading": "Eszközök betöltése…",
     "linkNew": "Új eszköz összekapcsolása",
-    "verifyAnother": "Másik munkamenet ellenőrzése",
+    "checkTitle": "Nézd át ezeket az eszközöket",
+    "checkNote": "A tiéd? Ellenőrizd. Ha nem ismered, jelentkeztesd ki.",
+    "checkVerifyFirst": "Előbb ezt az eszközt ellenőrizd. Utána a többit is ellenőrizheted.",
+    "checkSetUpFirst": "Előbb állítsd be a helyreállítást. Utána ellenőrizheted az eszközeidet.",
+    "otherTitle": "Többi eszköz",
+    "used": "Használva: {when}",
     "missingKeys": "Ezen az eszközön még mindig nincs meg minden kulcs, amelyre egy új eszköznek szüksége van. Kapcsold össze az új eszközt arról az eszközről, amelyen beállítottad a titkosítást.",
     "renameTitle": "Eszköz átnevezése",
     "deviceName": "Eszköz neve",
@@ -679,7 +680,13 @@
         "network": "Megszakadt a kapcsolat. Ellenőrizd a hálózatot, és próbáld újra.",
         "unknown": "Valami hiba történt. Próbáld újra, vagy jelentkezz be más módon."
       }
-    }
+    },
+    "lastUsed": "Utoljára használva: {when}",
+    "deviceId": "Eszközazonosító: {id}",
+    "ipAddress": "IP-cím: {ip}",
+    "verify": "Ellenőrzés",
+    "setUpRecovery": "Helyreállítás beállítása",
+    "rename": "Átnevezés"
   },
   "privacy": {
     "general": "Általános",

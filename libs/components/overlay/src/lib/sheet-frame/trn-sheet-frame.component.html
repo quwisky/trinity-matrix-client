@@ -1,6 +1,6 @@
 <!-- The drag area: the handle and whatever header the content projects into it. -->
 <div class="sheet-frame__grab" trnSheetDragHandle>
-  @if (swipeable) {
+  @if (drag.active()) {
     @if (drag.toggleable(); as toggle) {
       <button
         type="button"

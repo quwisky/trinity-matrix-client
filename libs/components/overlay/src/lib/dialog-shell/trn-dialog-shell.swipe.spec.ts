@@ -1,4 +1,4 @@
-import { ApplicationRef, Component, input } from '@angular/core';
+import { ApplicationRef, Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideTrnIcons } from '@trinity/components/foundations';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,12 +7,17 @@ import { TrnDialogShellComponent } from './trn-dialog-shell.component';
 
 @Component({
   imports: [TrnDialogShellComponent],
-  template: `<trn-dialog-shell title="Swipe me" [closable]="closable()">
+  template: `<trn-dialog-shell
+    title="Swipe me"
+    [closable]="closable()"
+    [swipeable]="swipeable()"
+  >
     <p>Body</p>
   </trn-dialog-shell>`,
 })
 class SheetContentComponent {
   readonly closable = input(true);
+  readonly swipeable = signal(true);
 }
 
 const surface = () =>
@@ -87,6 +92,27 @@ describe('TrnDialogShellComponent swipe to close, on a real dialog', () => {
 
     expect(service.hasOpen()).toBe(true);
     expect(surface()!.style.transform).toBe('');
+  });
+
+  it('shows no handle while the sheet can’t be swiped away', () => {
+    const ref = open();
+    const { swipeable } = service.componentOf<SheetContentComponent>(ref)!;
+    const marked = () =>
+      document
+        .querySelector('trn-dialog-shell')!
+        .hasAttribute('data-sheet-handle');
+
+    swipeable.set(false);
+    TestBed.inject(ApplicationRef).tick();
+    expect(handle()).toBeNull();
+    expect(marked()).toBe(false);
+    drag(header(), 300);
+    expect(service.hasOpen()).toBe(true);
+
+    swipeable.set(true);
+    TestBed.inject(ApplicationRef).tick();
+    expect(handle()).not.toBeNull();
+    expect(marked()).toBe(true);
   });
 
   it('still swipes shut without an X, because it can be dismissed', () => {
