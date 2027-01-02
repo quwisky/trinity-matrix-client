@@ -182,7 +182,7 @@ describe('TrnPickerComponent with stickers', () => {
       expect(field()).toHaveValue('party');
       expect(groups()).toHaveLength(1);
       expect(
-        within(group('Search Results')).getByRole('button', {
+        within(group('Search results')).getByRole('button', {
           name: 'party popper',
         }),
       ).toBeInTheDocument();

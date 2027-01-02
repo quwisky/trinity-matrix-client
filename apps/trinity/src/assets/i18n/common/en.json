@@ -660,10 +660,10 @@
       "requiredUnnamed": "This value is required."
     },
     "emoji": {
-      "notFound": "No Emoji Found",
+      "notFound": "No emoji found",
       "clear": "Clear",
       "categories": {
-        "search": "Search Results",
+        "search": "Search results",
         "recent": "Frequently Used",
         "people": "Smileys & People",
         "nature": "Animals & Nature",

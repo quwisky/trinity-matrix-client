@@ -532,7 +532,7 @@ describe('TrnPickerComponent', () => {
   });
 
   describe('search', () => {
-    const results = () => cellsIn('Search Results').map(nameOf);
+    const results = () => cellsIn('Search results').map(nameOf);
 
     it('finds custom emoji and standard ones together', async () => {
       const { type } = await renderPicker({
@@ -628,7 +628,7 @@ describe('TrnPickerComponent', () => {
       await type('qqqq');
 
       expect(screen.getByTestId('picker-empty')).toHaveTextContent(
-        'No Emoji Found',
+        'No emoji found',
       );
     });
 
@@ -689,7 +689,7 @@ describe('TrnPickerComponent', () => {
       expect(host.picks).toEqual([]);
 
       await finishLoading();
-      expect(nameOf(cellsIn('Search Results')[0])).toBe(':rocket_cat:');
+      expect(nameOf(cellsIn('Search results')[0])).toBe(':rocket_cat:');
     });
   });
 
@@ -759,7 +759,7 @@ describe('TrnPickerComponent', () => {
     language.set('hu');
 
     await expect
-      .poll(() => nameOf(cellsIn('Search Results')[0]))
+      .poll(() => nameOf(cellsIn('Search results')[0]))
       .toBe('rakéta');
     expect(field()).toHaveValue('rocket');
   });
