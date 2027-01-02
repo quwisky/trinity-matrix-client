@@ -15,6 +15,8 @@ export * from './lib/alert/confirm-in-browser';
 export * from './lib/alert/trn-alert-dialog.component';
 export type * from './lib/action-sheet/trn-action-list.component';
 export * from './lib/inset-group/trn-inset-group';
+export * from './lib/inset-group/trn-inset-row-content.component';
+export * from './lib/inset-group/trn-inset-switch-row.component';
 export * from './lib/action-sheet/trn-action-sheet-ref';
 export * from './lib/toast/copy-text';
 export * from './lib/toast/trn-toast.service';

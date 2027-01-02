@@ -1,0 +1,24 @@
+@let descriptionId = switchId() + '-description';
+@if (icon(); as name) {
+  <trn-icon [name]="name" size="xl" />
+}
+<div class="flex min-w-0 flex-1 flex-col text-base font-medium wrap-anywhere">
+  <label [attr.for]="switchId()">{{ label() }}</label>
+  @if (hint(); as text) {
+    <span
+      class="text-13 font-normal text-muted-foreground"
+      [id]="descriptionId"
+      >{{ text }}</span
+    >
+  }
+</div>
+<trn-switch
+  class="shrink-0"
+  [inputId]="switchId()"
+  [aria-describedby]="hint() ? descriptionId : null"
+  [checked]="checked()"
+  [aria-disabled]="busy()"
+  [disabled]="disabled()"
+  [attr.data-testid]="testId() ?? switchId()"
+  (checkedChange)="checkedChange.emit($event)"
+/>

@@ -34,6 +34,24 @@ export class TrnInsetGroup {}
 })
 export class TrnInsetRow {}
 
+/** A row that only shows something, with the spacing of a {@link TrnInsetRow}; the caller sets its type. */
+@Directive({
+  selector: 'div[trnInsetStaticRow]',
+  host: {
+    class: 'flex items-center gap-[min(1rem,16px)] px-[min(1rem,16px)] py-4',
+  },
+})
+export class TrnInsetStaticRow {}
+
+/** Small muted text under a {@link TrnInsetGroup}. */
+@Directive({
+  selector: 'p[trnInsetNote]',
+  host: {
+    class: 'm-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground',
+  },
+})
+export class TrnInsetNote {}
+
 /**
  * The rule between rows. `icon` insets to the label (the row's padding, the 1.5rem icon and
  * gap); `edge` insets by the row padding only. Decorative, so it may vanish under forced

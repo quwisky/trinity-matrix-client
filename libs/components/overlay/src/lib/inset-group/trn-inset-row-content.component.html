@@ -1,0 +1,52 @@
+@let hasValue = value() !== null;
+@if (icon(); as name) {
+  <trn-icon [name]="name" size="xl" />
+}
+@if (!hasValue) {
+  <ng-container [ngTemplateOutlet]="dot" />
+}
+<span class="flex min-w-0 flex-1 flex-col">
+  <span class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+    <span class="flex grow flex-col">
+      <span [attr.id]="idOf('label')">{{ label() }}</span>
+      @if (hint(); as text) {
+        <!-- Without a width of its own, so that a long hint doesn't push the value to the next line. -->
+        <span
+          class="w-0 min-w-full text-13 font-normal text-muted-foreground"
+          [attr.id]="idOf('hint')"
+          [attr.aria-hidden]="rowId() ? 'true' : null"
+          >{{ text }}</span
+        >
+      }
+    </span>
+    @if (hasValue) {
+      <!-- The space keeps label and value apart for tools that read the row's text. -->
+      &ngsp;
+      <span class="flex items-center gap-2 font-normal text-muted-foreground">
+        <ng-container [ngTemplateOutlet]="dot" />
+        <span [attr.id]="idOf('value')" [class]="valueClass()">{{
+          value()
+        }}</span>
+      </span>
+    }
+  </span>
+  <ng-content />
+</span>
+@if (trailing(); as name) {
+  <trn-icon
+    [name]="name"
+    [size]="name === 'check' ? 'md' : 'lg'"
+    [variant]="name === 'check' ? 'accent' : 'muted'"
+    [class.rtl:-scale-x-100]="name === 'chevron-right'"
+  />
+}
+
+<ng-template #dot>
+  @if (dotClass(); as color) {
+    <span
+      aria-hidden="true"
+      class="size-2.5 shrink-0 rounded-full"
+      [class]="color"
+    ></span>
+  }
+</ng-template>
