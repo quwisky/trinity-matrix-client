@@ -86,11 +86,11 @@ describe('inset group primitives', () => {
     }
   });
 
-  it('note is small muted text that lines up with the labels', async () => {
+  it('note is small muted text that lines up with the labels and wraps long words', async () => {
     await render(HostComponent);
 
     expect(screen.getByText('Only on this device.')).toHaveClass(
-      'm-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground',
+      'm-0 px-[min(1rem,16px)] pt-2 text-13 wrap-anywhere text-muted-foreground',
       { exact: true },
     );
   });
