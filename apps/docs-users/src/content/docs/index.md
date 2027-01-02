@@ -870,6 +870,11 @@ most two minutes. Calls in group rooms don't ring. The conversation shows a line
 on. Trinity Chat doesn't ring while it is closed, and a browser may keep the ring tone silent until
 you have clicked in the page.
 
+Trinity Chat doesn't ring for an account that has the switch for calls, or all notifications,
+turned off in **Settings › Notifications**. Your other devices can still ring, and the caller isn't
+told. While Trinity Chat is closed, a phone or browser can still show a notification for a call in
+an encrypted chat, because the server can't see that it is a call.
+
 In the Android app, a call keeps running when you switch to another app or turn the screen
 off. A **Call in progress** notification shows while it does, with **Hang up**. Android asks
 for the camera and microphone the first time; if you refuse, you join without sending sound
