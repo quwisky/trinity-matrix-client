@@ -8,7 +8,7 @@ export function searchForms(text: string): string[] {
   return [...new Set([text.normalize('NFC').toLowerCase(), foldText(text)])];
 }
 
-/** Splits text at everything that is not a letter or a number. */
+/** Splits text at everything that is not a letter, with the marks on it, or a number. */
 export function wordsOf(text: string): string[] {
-  return text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
 }

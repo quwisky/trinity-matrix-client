@@ -502,6 +502,20 @@ describe('TrnPickerComponent with GIFs', () => {
         expect(placeOf(cells()[0])).toEqual([0, 0]);
       });
 
+      it('still come when there are no trending GIFs', async () => {
+        const late = answers();
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+        const { last, settle } = await renderPicker({ categories: late });
+        await last().answer([]);
+        vi.advanceTimersByTime(2000);
+        await settle();
+
+        late.next(categories);
+        await settle();
+
+        expect(screen.getByRole('button', { name: 'happy' })).toBeVisible();
+      });
+
       it('are left out once the GIFs failed, so that Try again stays in place', async () => {
         const late = answers();
         const { last, settle } = await renderPicker({ categories: late });
