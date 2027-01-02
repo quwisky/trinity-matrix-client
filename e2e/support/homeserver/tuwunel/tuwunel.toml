@@ -54,10 +54,14 @@ userid_claims = ["email"]
 default = true
 
 # The suite signs the same accounts in far more often than the default five sign-ins, which
-# then refill at about one every five minutes, and enters wrong passwords on purpose. Zero
+# then refill at about one every five minutes, and enters wrong passwords on purpose. Every
+# spec also signs in from one address, which gets 20 at once and then one a second. Zero
 # disables each limit.
 [global.rate_limiting.login.account]
 per_second = 0
 
 [global.rate_limiting.login.failed]
+per_second = 0
+
+[global.rate_limiting.login.address]
 per_second = 0

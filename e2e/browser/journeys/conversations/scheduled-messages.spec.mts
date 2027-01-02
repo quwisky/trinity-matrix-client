@@ -7,18 +7,15 @@ import {
   type HomeserverSession,
 } from '../../../support/app.mts';
 import { passwordLogin, registerUser } from '../../../support/account.mts';
-import { isTuwunel } from '../../../support/homeserver/kind.mts';
 
 // Covers Send later, in the composer's + menu, in an encrypted room: the homeserver holds the message as an MSC4140
 // delayed event, encrypted when it is scheduled, and the room lists it with Send now, Edit
-// and Cancel. Needs a homeserver with delayed events, which the E2E Synapse config turns on.
+// and Cancel. Needs a homeserver with delayed events: Tuwunel has them on by default, and the
+// E2E Synapse config turns them on.
 const session = homeserverSession();
 
 test.describe('Scheduled messages', () => {
-  test.skip(
-    !session.available || isTuwunel(session.kind),
-    'needs a Synapse homeserver',
-  );
+  test.skip(!session.available, 'needs a homeserver');
 
   test('schedules, sends now, edits and cancels a message in an encrypted room', async ({
     page,

@@ -23,3 +23,8 @@ query_over_tcp_only = true
 allow_public_room_directory_over_federation = true
 
 default_room_version = "10"
+
+# Every spec signs in from one address, which the default limit (20 at once, then one a second)
+# would turn away.
+[global.rate_limiting.login.address]
+per_second = 0

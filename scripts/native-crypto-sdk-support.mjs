@@ -136,34 +136,6 @@ export const deleteDevice = async (account, deviceId) => {
 };
 
 /**
- * matrix-js-sdk 45 reads a dehydrated device's events with `GET …/events?from=` and stops at an
- * absent `next_batch`, MSC3814's current form; the bed's Tuwunel serves only the older one,
- * `POST …/events` with `next_batch` in the body, and ends with `next_batch: null`.
- */
-const dehydratedEvents = async (url, init) => {
-  const target = new URL(url);
-  const from = target.searchParams.get('from');
-  target.search = '';
-  const headers = new Headers(init?.headers);
-  headers.set('Content-Type', 'application/json');
-  const response = await fetch(target.toString(), {
-    ...init,
-    method: 'POST',
-    headers,
-    body: JSON.stringify(from ? { next_batch: from } : {}),
-  });
-  if (!response.ok) return response;
-  const { next_batch: next, ...rest } = await response.json();
-  return new Response(
-    JSON.stringify(next === null ? rest : { ...rest, next_batch: next }),
-    {
-      status: response.status,
-      headers: { 'Content-Type': 'application/json' },
-    },
-  );
-};
-
-/**
  * Diagnosis of a flow that does not finish (off by default):
  * - `NATIVE_CRYPTO_TRACE=<file>`: the shim's trace (batches, events, mirror changes) and each
  *   client's verification to-device traffic, kept in memory; `dumpTrace` appends it to the file.
@@ -209,9 +181,6 @@ const syncNetwork = (who) => {
       const url = String(input instanceof Request ? input.url : input);
       const isSync = url.includes('/_matrix/client/v3/sync');
       if (isSync) network.syncs++;
-      if (/\/dehydrated_device\/[^/]+\/events/.test(url)) {
-        return dehydratedEvents(url, init);
-      }
       const sent = /\/sendToDevice\/(m\.key\.verification\.[a-z_]+)\//.exec(
         url,
       );
