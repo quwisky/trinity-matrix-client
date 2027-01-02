@@ -24,7 +24,7 @@ test('an inset switch row puts its switch below the text when large text leaves 
   expect(await isBelowText()).toBe(false);
 
   await page.evaluate(() => {
-    document.documentElement.style.fontSize = '250%';
+    document.documentElement.style.fontSize = '200%';
   });
 
   await expect.poll(isBelowText).toBe(true);
