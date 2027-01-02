@@ -5,7 +5,10 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import { AuthService, type AccountServerApi } from '@trinity/data-access/auth';
-import { ContactAddressesWorkflow } from '@trinity/data-access/contact-addresses';
+import {
+  ContactAddressesWorkflow,
+  IdentityServerService,
+} from '@trinity/data-access/contact-addresses';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   ACCOUNT_DELETION_LAUNCHER,
@@ -276,6 +279,34 @@ describe('AccountSectionComponent', () => {
     expect(
       screen.queryByRole('heading', { name: 'Delete account' }),
     ).toBeNull();
+  });
+
+  it('closes an address’s sheet when the account changes, and gives focus to the page', async () => {
+    const activeUserId = signal(ALICE);
+    const addresses = [{ medium: 'email', address: 'a@b.c' }];
+    const { fixture } = await render(InSettingsLayoutComponent, {
+      providers: [
+        ...providers({ kind: 'legacy' }, activeUserId),
+        MockProvider(ContactAddressesWorkflow, {
+          load: () => of({ kind: 'loaded', addresses, canChange: true }),
+        } as never),
+        MockProvider(IdentityServerService, {
+          choice: () => of({ kind: 'none' } as const),
+        }),
+      ],
+    });
+    fireEvent.click(await screen.findByTestId('contact-address'));
+    await fixture.whenStable();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('a@b.c');
+    vi.mocked(TestBed.inject(AuthService).accountManagementFor).mockReturnValue(
+      NEVER,
+    );
+
+    activeUserId.set(BOB);
+    await fixture.whenStable();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
   describe('the password sheet', () => {

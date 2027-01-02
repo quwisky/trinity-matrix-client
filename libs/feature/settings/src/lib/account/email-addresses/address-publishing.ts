@@ -1,5 +1,8 @@
 import { inject } from '@angular/core';
-import { TrnSurfaceService } from '@trinity/components/overlay';
+import {
+  TrnSurfaceService,
+  type TrnDialogRef,
+} from '@trinity/components/overlay';
 import {
   IdentityServerService,
   type IdentityPolicy,
@@ -9,14 +12,17 @@ import {
 import {
   EMPTY,
   filter,
+  ignoreElements,
   map,
   of,
   switchMap,
   take,
+  takeUntil,
   tap,
   type Observable,
 } from 'rxjs';
 import { settingsTranslator } from '../../shared/settings-translator';
+import { ShownAccount } from '../../shared/shown-account';
 import {
   hostOf,
   identityRefusalMessage,
@@ -43,20 +49,24 @@ interface PublishingSteps {
 export class AddressPublishing {
   private readonly identityServer = inject(IdentityServerService);
   private readonly surfaces = inject(TrnSurfaceService);
+  private readonly account = inject(ShownAccount);
   private readonly translate = settingsTranslator();
 
   constructor(private readonly steps: PublishingSteps) {}
 
+  /** Stops before its next dialog once `sheetOpen` says no, so none opens out of nowhere. */
   turnOn(
     accountId: string,
     address: string,
     choice: Extract<IdentityServerChoice, { kind: 'set' }>,
+    sheetOpen: () => boolean,
   ): Observable<unknown> {
     const host = hostOf(choice.url);
     const refused = (result: IdentityServerRefused) => {
       this.failWith(accountId, result, host);
       return EMPTY;
     };
+    const stopped = () => this.steps.reread(accountId).pipe(ignoreElements());
     const url = choice.url;
     // A well-known server becomes the person's choice only once its terms are accepted.
     const chosen$ = (): Observable<string> =>
@@ -73,6 +83,7 @@ export class AddressPublishing {
       switchMap((terms) => {
         if (terms.kind === 'refused') return refused(terms);
         if (terms.kind === 'accepted') return of(true);
+        if (!sheetOpen()) return stopped();
         return this.askTerms(host, terms.policies).pipe(
           filter(Boolean),
           switchMap(() =>
@@ -84,7 +95,9 @@ export class AddressPublishing {
         );
       }),
       switchMap(chosen$),
-      switchMap((saved) => this.publish(accountId, address, saved)),
+      switchMap((saved) =>
+        sheetOpen() ? this.publish(accountId, address, saved) : stopped(),
+      ),
     );
   }
 
@@ -127,16 +140,19 @@ export class AddressPublishing {
     host: string,
     policies: readonly IdentityPolicy[],
   ): Observable<boolean> {
-    return this.surfaces
-      .open<true, IdentityTermsDialogComponent>(IdentityTermsDialogComponent, {
+    const ref = this.surfaces.open<true, IdentityTermsDialogComponent>(
+      IdentityTermsDialogComponent,
+      {
         ariaDescribedBy: 'identity-terms-body',
         autoFocus: '[data-autofocus]',
         inputs: { host, policies },
-      })
-      .closed.pipe(
-        take(1),
-        map((accepted) => accepted === true),
-      );
+      },
+    );
+    this.closeWithPage(ref);
+    return ref.closed.pipe(
+      take(1),
+      map((accepted) => accepted === true),
+    );
   }
 
   private publish(
@@ -144,27 +160,32 @@ export class AddressPublishing {
     address: string,
     url: string,
   ): Observable<unknown> {
-    return this.surfaces
-      .open<PublishEmailClosed, PublishEmailDialogComponent>(
-        PublishEmailDialogComponent,
-        {
-          ariaDescribedBy: 'publish-email-body',
-          inputs: { accountId, url, address },
-          dismissGuard: (dialog) => dialog?.canDismiss() ?? true,
-        },
-      )
-      .closed.pipe(
-        take(1),
-        tap((result) => {
-          if (result?.kind === 'published')
-            this.steps.say(
-              this.translate()('settings.account.emails.published', {
-                email: shownAddress(address),
-              }),
-            );
-        }),
-        switchMap(() => this.steps.reread(accountId)),
-      );
+    const ref = this.surfaces.open<
+      PublishEmailClosed,
+      PublishEmailDialogComponent
+    >(PublishEmailDialogComponent, {
+      ariaDescribedBy: 'publish-email-body',
+      inputs: { accountId, url, address },
+      dismissGuard: (dialog) => dialog?.canDismiss() ?? true,
+    });
+    this.closeWithPage(ref);
+    return ref.closed.pipe(
+      take(1),
+      tap((result) => {
+        if (result?.kind === 'published')
+          this.steps.say(
+            this.translate()('settings.account.emails.published', {
+              email: shownAddress(address),
+            }),
+          );
+      }),
+      switchMap(() => this.steps.reread(accountId)),
+    );
+  }
+
+  /** Without a result, so the guard of a dialog that is sending keeps it until the answer. */
+  private closeWithPage(ref: TrnDialogRef<unknown>): void {
+    this.account.left$.pipe(takeUntil(ref.closed)).subscribe(() => ref.close());
   }
 
   private failWith(

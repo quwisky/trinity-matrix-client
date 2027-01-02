@@ -1,50 +1,39 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   TrnAlertService,
   TrnSurfaceService,
   TrnToastService,
 } from '@trinity/components/overlay';
-import {
-  ContactAddressesWorkflow,
-  IdentityServerService,
-  type ContactAddress,
-  type ContactAddressesLoad,
-  type ContactAddressRemoveResult,
-  type IdentityServerChoice,
-} from '@trinity/data-access/contact-addresses';
-import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import type { IdentityServerChoice } from '@trinity/data-access/contact-addresses';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { render } from '@trinity/testing';
+import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { Subject, of, type Observable } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { NEVER, Subject, of } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ShownAccount } from '../../shared/shown-account';
 import { ContactAddressesState } from './contact-addresses-state';
+import {
+  ALICE,
+  BOB,
+  CHOSEN,
+  EMAIL,
+  PHONE,
+  SERVER,
+  fakeAddressServers,
+  found,
+  loaded,
+  type AccountAddresses,
+} from './contact-addresses.testing';
 import { IdentityTermsDialogComponent } from './identity-terms-dialog.component';
 import { PublishEmailDialogComponent } from './publish-email-dialog.component';
 
-const ALICE = '@alice:example.org';
-const BOB = '@bob:example.org';
-const EMAIL: ContactAddress = { medium: 'email', address: 'a@b.c' };
-const PHONE: ContactAddress = { medium: 'msisdn', address: '4912345' };
-const SERVER = 'https://vector.im';
-const CHOSEN: IdentityServerChoice = {
-  kind: 'set',
-  url: SERVER,
-  source: 'account',
-};
 const WELL_KNOWN: IdentityServerChoice = { ...CHOSEN, source: 'well-known' };
 const POLICIES = [
   { id: 'tos', name: 'Terms', url: `${SERVER}/tos`, version: '1' },
 ];
 
-const loaded = (
-  addresses: readonly ContactAddress[],
-  canChange = true,
-): ContactAddressesLoad => ({ kind: 'loaded', addresses, canChange });
-const found = (...addresses: string[]) =>
-  of({ kind: 'loaded', published: new Set(addresses) } as const);
+const sheetIsOpen = () => true;
 
 @Component({
   providers: [ContactAddressesState, ShownAccount],
@@ -54,46 +43,21 @@ class GroupComponent {
   readonly state = inject(ContactAddressesState);
 }
 
-async function setup({
-  load = loaded([EMAIL]),
-  choice = CHOSEN,
-  findable = found(),
-}: {
-  load?: ContactAddressesLoad;
-  choice?: IdentityServerChoice;
-  findable?: Observable<unknown>;
-} = {}) {
-  const activeUserId = signal(ALICE);
+async function setup(addresses: AccountAddresses = {}) {
+  const { activeUserId, identity, providers, workflow } =
+    fakeAddressServers(addresses);
   const confirmed = new Subject<boolean>();
   /** One for each dialog, in the order they were opened. */
   const dialogs: Subject<unknown>[] = [];
   const open = vi.fn((_component: unknown, _options: object) => {
     const closed = new Subject<unknown>();
     dialogs.push(closed);
-    return { closed };
+    return { closed, close: vi.fn() };
   });
-  const workflow = {
-    load: vi.fn((_accountId: string) => of(load)),
-    remove: vi.fn((): Observable<ContactAddressRemoveResult> =>
-      of({ kind: 'removed', unbind: 'success' }),
-    ),
-  };
-  const identity = {
-    choice: vi.fn(() => of(choice)),
-    use: vi.fn((): Observable<unknown> => of({ kind: 'saved', url: SERVER })),
-    terms: vi.fn((): Observable<unknown> => of({ kind: 'accepted' })),
-    acceptTerms: vi.fn((): Observable<unknown> => of({ kind: 'accepted' })),
-    unpublish: vi.fn((): Observable<unknown> => of({ kind: 'unpublished' })),
-    findable: vi.fn(() => findable),
-  };
   const { fixture } = await render(GroupComponent, {
     providers: [
       provideI18nTesting(['common', 'settings']),
-      MockProvider(MatrixClientService, {
-        activeUserId: activeUserId.asReadonly(),
-      }),
-      { provide: ContactAddressesWorkflow, useValue: workflow },
-      { provide: IdentityServerService, useValue: identity },
+      ...providers,
       MockProvider(TrnSurfaceService, {
         open: open as unknown as TrnSurfaceService['open'],
       }),
@@ -106,6 +70,7 @@ async function setup({
   await fixture.whenStable();
   return {
     fixture,
+    activeUserId,
     state: fixture.componentInstance.state,
     workflow,
     identity,
@@ -171,7 +136,7 @@ describe('ContactAddressesState', () => {
         findable: found('a@b.c'),
       });
       identity.unpublish.mockReturnValue(new Subject());
-      state.toggle('a@b.c', false);
+      state.toggle('a@b.c', false, sheetIsOpen);
       state.fail('Something went wrong.');
       workflow.load.mockReturnValue(new Subject<never>());
 
@@ -187,6 +152,30 @@ describe('ContactAddressesState', () => {
     });
   });
 
+  it('changes nothing between an account switch and the next read', async () => {
+    const { activeUserId, confirm, identity, state } = await setup({
+      findable: found('a@b.c'),
+    });
+
+    activeUserId.set(BOB);
+
+    state.toggle('a@b.c', false, sheetIsOpen);
+    state.remove(EMAIL);
+
+    expect(identity.unpublish).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('empties the announcement with the error, so the same words are read out again', async () => {
+    const { state } = await setup();
+    state.fail('Something went wrong. Try again.');
+
+    state.clearError();
+
+    expect(state.error()).toBe('');
+    expect(state.announcement()).toBe('');
+  });
+
   describe('removing', () => {
     it('confirms, then reads the list again and says so', async () => {
       const { confirm, confirmed, fixture, showToast, state, workflow } =
@@ -199,6 +188,7 @@ describe('ContactAddressesState', () => {
         confirmText: 'Remove',
         cancelText: 'Cancel',
         variant: 'danger',
+        closeWhen: expect.anything(),
       });
       expect(workflow.remove).not.toHaveBeenCalled();
 
@@ -293,7 +283,7 @@ describe('ContactAddressesState', () => {
     it('goes straight to the publish dialog when the terms are accepted', async () => {
       const { identity, open, state } = await setup();
 
-      state.toggle('a@b.c', true);
+      state.toggle('a@b.c', true, sheetIsOpen);
 
       expect(identity.terms).toHaveBeenCalledExactlyOnceWith(ALICE, SERVER);
       expect(open).toHaveBeenCalledExactlyOnceWith(
@@ -310,7 +300,7 @@ describe('ContactAddressesState', () => {
       const { dialogs, identity, needConsent, open, state } = await setup();
       needConsent();
 
-      state.toggle('a@b.c', true);
+      state.toggle('a@b.c', true, sheetIsOpen);
       expect(open).toHaveBeenCalledExactlyOnceWith(
         IdentityTermsDialogComponent,
         expect.objectContaining({
@@ -330,7 +320,7 @@ describe('ContactAddressesState', () => {
       const { needConsent, open, state } = await setup();
       needConsent();
 
-      state.toggle('a@b.c', true);
+      state.toggle('a@b.c', true, sheetIsOpen);
 
       expect(open.mock.calls[0][1]).toMatchObject({
         autoFocus: '[data-autofocus]',
@@ -341,7 +331,7 @@ describe('ContactAddressesState', () => {
       const { dialogs, identity, needConsent, open, state } = await setup();
       needConsent();
 
-      state.toggle('a@b.c', true);
+      state.toggle('a@b.c', true, sheetIsOpen);
       dialogs[0].next(true);
 
       expect(identity.acceptTerms).toHaveBeenCalledExactlyOnceWith(
@@ -355,7 +345,7 @@ describe('ContactAddressesState', () => {
     it('says so once it is published and asks the server again', async () => {
       const { dialogs, identity, showToast, state } = await setup();
 
-      state.toggle('a@b.c', true);
+      state.toggle('a@b.c', true, sheetIsOpen);
       identity.findable.mockReturnValue(found('a@b.c'));
       dialogs[0].next({ kind: 'published' });
 
@@ -373,7 +363,7 @@ describe('ContactAddressesState', () => {
       });
       needConsent();
 
-      state.toggle('a@b.c', true);
+      state.toggle('a@b.c', true, sheetIsOpen);
       dialogs[0].next(undefined);
 
       expect(identity.use).not.toHaveBeenCalled();
@@ -385,7 +375,7 @@ describe('ContactAddressesState', () => {
       });
       needConsent();
 
-      state.toggle('a@b.c', true);
+      state.toggle('a@b.c', true, sheetIsOpen);
       dialogs[0].next(true);
 
       expect(open.mock.calls.map(([component]) => component)).toEqual([
@@ -405,7 +395,7 @@ describe('ContactAddressesState', () => {
       const { identity, open, state } = await setup({ choice: WELL_KNOWN });
       expect(identity.findable).not.toHaveBeenCalled();
 
-      state.toggle('a@b.c', true);
+      state.toggle('a@b.c', true, sheetIsOpen);
 
       expect(identity.use).toHaveBeenCalledExactlyOnceWith(ALICE, SERVER);
       expect(identity.terms).toHaveBeenCalledBefore(identity.use);
@@ -419,11 +409,70 @@ describe('ContactAddressesState', () => {
         of({ kind: 'refused', reason: 'unreachable' }),
       );
 
-      state.toggle('a@b.c', true);
+      state.toggle('a@b.c', true, sheetIsOpen);
 
       expect(open).not.toHaveBeenCalled();
       expect(state.error()).toBe(
         'Trinity Chat couldn’t reach vector.im. Try again later.',
+      );
+    });
+  });
+
+  describe('when the sheet is closed meanwhile', () => {
+    it('opens no dialog when the sheet closed before the terms came', async () => {
+      const { identity, open, state } = await setup();
+      const terms = new Subject();
+      identity.terms.mockReturnValue(terms);
+      let sheetOpen = true;
+      state.toggle('a@b.c', true, () => sheetOpen);
+      identity.findable.mockClear();
+
+      sheetOpen = false;
+      terms.next({ kind: 'needs-consent', policies: POLICIES });
+      terms.complete();
+
+      expect(open).not.toHaveBeenCalled();
+      expect(identity.acceptTerms).not.toHaveBeenCalled();
+      expect(identity.findable).toHaveBeenCalledOnce();
+      expect(state.busyAddresses().size).toBe(0);
+    });
+
+    it('opens no dialog when the sheet closed before the link dialog', async () => {
+      const { dialogs, identity, needConsent, open, state } = await setup();
+      needConsent();
+      const consent = new Subject();
+      identity.acceptTerms.mockReturnValue(consent);
+      let sheetOpen = true;
+      state.toggle('a@b.c', true, () => sheetOpen);
+      dialogs[0].next(true);
+      identity.findable.mockClear();
+
+      sheetOpen = false;
+      consent.next({ kind: 'accepted' });
+      consent.complete();
+
+      expect(open).toHaveBeenCalledOnce();
+      expect(identity.findable).toHaveBeenCalledOnce();
+      expect(state.busyAddresses().size).toBe(0);
+    });
+
+    it('a closed sheet doesn’t stop switching off', async () => {
+      const { identity, showToast, state } = await setup({
+        findable: found('a@b.c'),
+      });
+      const unpublished = new Subject();
+      identity.unpublish.mockReturnValue(unpublished);
+      let sheetOpen = true;
+      state.toggle('a@b.c', false, () => sheetOpen);
+      identity.findable.mockReturnValue(found());
+
+      sheetOpen = false;
+      unpublished.next({ kind: 'unpublished' });
+      unpublished.complete();
+
+      expect(state.isPublished('a@b.c')).toBe(false);
+      expect(showToast).toHaveBeenCalledExactlyOnceWith(
+        'People can no longer find you by a@b.c.',
       );
     });
   });
@@ -435,7 +484,7 @@ describe('ContactAddressesState', () => {
       });
       identity.findable.mockReturnValue(found());
 
-      state.toggle('a@b.c', false);
+      state.toggle('a@b.c', false, sheetIsOpen);
 
       expect(identity.unpublish).toHaveBeenCalledExactlyOnceWith(
         ALICE,
@@ -451,13 +500,84 @@ describe('ContactAddressesState', () => {
     it('claims no success when the server still lists the address', async () => {
       const { showToast, state } = await setup({ findable: found('a@b.c') });
 
-      state.toggle('a@b.c', false);
+      state.toggle('a@b.c', false, sheetIsOpen);
 
       const message = 'vector.im may still let people find you by a@b.c.';
       expect(showToast).not.toHaveBeenCalled();
       expect(state.error()).toBe(message);
       expect(state.announcement()).toBe(message);
       expect(state.isPublished('a@b.c')).toBe(true);
+    });
+  });
+
+  describe('closes terms, link and question when the addresses are no longer on screen', () => {
+    afterEach(() => TestBed.inject(TrnSurfaceService).closeAll());
+
+    const dialog = () => screen.queryByRole('dialog');
+
+    async function openOnScreen() {
+      const servers = fakeAddressServers();
+      const { fixture } = await render(GroupComponent, {
+        providers: [
+          provideI18nTesting(['common', 'settings']),
+          ...servers.providers,
+          MockProvider(TrnToastService),
+        ],
+      });
+      await fixture.whenStable();
+      return { ...servers, fixture, state: fixture.componentInstance.state };
+    }
+
+    it('the terms', async () => {
+      const { fixture, identity, state } = await openOnScreen();
+      identity.terms.mockReturnValue(
+        of({ kind: 'needs-consent', policies: POLICIES }),
+      );
+      state.toggle('a@b.c', true, sheetIsOpen);
+      await fixture.whenStable();
+      expect(dialog()).toHaveAccessibleName('Accept vector.im’s terms');
+      identity.findable.mockClear();
+
+      fixture.destroy();
+
+      expect(dialog()).toBeNull();
+      expect(identity.findable).not.toHaveBeenCalled();
+    });
+
+    it('the link', async () => {
+      const { fixture, identity, state } = await openOnScreen();
+      state.toggle('a@b.c', true, sheetIsOpen);
+      await fixture.whenStable();
+      expect(dialog()).toHaveAccessibleName('Check your email');
+      identity.findable.mockClear();
+
+      fixture.destroy();
+
+      expect(dialog()).toBeNull();
+      expect(identity.findable).not.toHaveBeenCalled();
+    });
+
+    it('but not a link dialog that is sending', async () => {
+      const { fixture, identity, state } = await openOnScreen();
+      identity.sendPublishCheck.mockReturnValue(NEVER);
+      state.toggle('a@b.c', true, sheetIsOpen);
+      await fixture.whenStable();
+
+      fixture.destroy();
+
+      expect(dialog()).not.toBeNull();
+    });
+
+    it('the question', async () => {
+      const { fixture, state, workflow } = await openOnScreen();
+      state.remove(EMAIL);
+      await fixture.whenStable();
+      expect(dialog()).toHaveAccessibleName('Remove a@b.c?');
+
+      fixture.destroy();
+
+      expect(dialog()).toBeNull();
+      expect(workflow.remove).not.toHaveBeenCalled();
     });
   });
 });

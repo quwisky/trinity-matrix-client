@@ -22,6 +22,7 @@ import {
   of,
   switchMap,
   take,
+  takeUntil,
   tap,
   type Observable,
   type ObservedValueOf,
@@ -73,6 +74,7 @@ export class ContactAddressesState {
   private readonly identityServer = inject(IdentityServerService);
   private readonly alert = inject(TrnAlertService);
   private readonly toast = inject(TrnToastService);
+  private readonly account = inject(ShownAccount);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = settingsTranslator();
   private readonly reloads = signal(0);
@@ -91,9 +93,10 @@ export class ContactAddressesState {
     isPublished: (address) => this.isPublished(address),
     say: (message) => this.say(message),
   });
-  private shownId = '';
+  /** Whose addresses these are; `accountId` is ahead of it between a switch and the next read. */
+  private readId: string | null = null;
 
-  readonly accountId = inject(ShownAccount).id;
+  readonly accountId = this.account.id;
   readonly server = computed(() => serverNameOf(this.accountId() ?? ''));
   readonly load = this.loadState.asReadonly();
   readonly emails = computed(() => this.addressesOf('email'));
@@ -146,13 +149,17 @@ export class ContactAddressesState {
     return Array.isArray(published) && published.includes(address);
   }
 
-  /** Lets people find the account by `address`, or stops it; one request at a time. */
-  toggle(address: string, on: boolean): void {
+  /**
+   * Lets people find the account by `address`, or stops it; one request at a time. Once
+   * `sheetOpen` says no, turning on stops before its next dialog.
+   */
+  toggle(address: string, on: boolean, sheetOpen: () => boolean): void {
     const accountId = this.accountId();
     const identity = this.identity();
     const choice = identity?.choice;
     if (
       !accountId ||
+      accountId !== this.readId ||
       choice?.kind !== 'set' ||
       identity?.failed ||
       this.serverBusy() ||
@@ -163,12 +170,13 @@ export class ContactAddressesState {
     this.clearError();
     this.setBusy(address, true);
     (on
-      ? this.publishing.turnOn(accountId, address, choice)
+      ? this.publishing.turnOn(accountId, address, choice, sheetOpen)
       : this.publishing.turnOff(accountId, address, choice.url)
     )
       .pipe(
         finalize(() => this.setBusy(address, false)),
-        takeUntilDestroyed(this.destroyRef),
+        // Ends before its dialogs close with the page, which would start one more read.
+        takeUntil(this.account.left$),
       )
       .subscribe();
   }
@@ -176,7 +184,7 @@ export class ContactAddressesState {
   /** Asks first, then removes the address from the account. */
   remove(address: ContactAddress): void {
     const accountId = this.accountId();
-    if (!accountId) return;
+    if (!accountId || accountId !== this.readId) return;
     const text = this.translate();
     const shown = shownAddress(address.address);
     this.alert
@@ -192,6 +200,7 @@ export class ContactAddressesState {
         confirmText: text('settings.account.emails.remove'),
         cancelText: text('settings.account.cancel'),
         variant: 'danger',
+        closeWhen: this.account.left$,
       })
       .pipe(
         take(1),
@@ -201,6 +210,7 @@ export class ContactAddressesState {
           const current = this.accountId() === accountId;
           if (result.kind === 'removed') {
             const choice = this.identity()?.choice;
+            if (current) this.clearError();
             this.say(
               result.unbind !== 'no-support'
                 ? text('settings.account.emails.removed', {
@@ -215,10 +225,7 @@ export class ContactAddressesState {
                       address: shown,
                     }),
             );
-            if (current) {
-              this.clearError();
-              this.refresh();
-            }
+            if (current) this.refresh();
           } else if (current) {
             this.fail(
               refusalMessage(
@@ -248,8 +255,10 @@ export class ContactAddressesState {
     this.announcementState.set(message);
   }
 
+  /** Empties the announcement too, so the same words are read out again next time. */
   clearError(): void {
     this.errorState.set('');
+    this.announcementState.set('');
   }
 
   /** Reads everything again and says so. */
@@ -265,8 +274,8 @@ export class ContactAddressesState {
   }
 
   private forgetOtherAccount(id: string): void {
-    if (id === this.shownId) return;
-    this.shownId = id;
+    if (id === this.readId) return;
+    this.readId = id;
     this.loadState.set({ kind: 'loading' });
     this.identityState.set(null);
     this.busyState.set(new Set());

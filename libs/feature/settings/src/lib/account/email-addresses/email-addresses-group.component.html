@@ -4,93 +4,50 @@
 
 <ng-container *transloco="let t; prefix: 'settings.account'">
   @let current = state.load();
-  <ng-template #row let-address let-testId="testId" let-canChange="canChange">
-    <trn-settings-row [label]="shownAddress(address.address)">
-      <div class="flex items-center gap-3">
-        @if (state.identity(); as server) {
-          @if (server.choice.kind === 'set') {
-            <span class="flex items-center gap-1 text-sm">
-              <span aria-hidden="true">{{ t('emails.findableLabel') }}</span>
-              <trn-switch
-                [attr.data-testid]="testId"
-                [aria-label]="
-                  t('emails.findableAriaLabel', {
-                    email: shownAddress(address.address),
-                  })
-                "
-                [checked]="state.isPublished(address.address)"
-                [disabled]="server.failed"
-                [aria-disabled]="
-                  state.busyAddresses().has(address.address) ||
-                  state.serverBusy()
-                "
-                (checkedChange)="state.toggle(address.address, $event)"
-              />
-            </span>
-          }
-        }
-        @if (canChange) {
-          <button
-            trnBtn
-            type="button"
-            presentation="outline"
-            size="sm"
-            [attr.aria-label]="
-              t('emails.removeLabel', {
-                address: shownAddress(address.address),
-              })
-            "
-            (click)="state.remove(address)"
-          >
-            {{ t('emails.remove') }}
-          </button>
-        }
-      </div>
-    </trn-settings-row>
-  </ng-template>
-  <trn-settings-group
-    [title]="t('emails.title')"
-    partId="email-addresses"
-    [description]="t('emails.groupDescription')"
-  >
+  <trn-settings-group [title]="t('emails.title')" partId="email-addresses">
     @if (current.kind === 'refused') {
-      <div
-        class="flex flex-col items-start gap-2 py-3"
+      <trn-settings-retry
         data-testid="email-addresses-load-failed"
-      >
-        <p class="m-0 text-sm text-muted-foreground">
-          {{ t('emails.loadFailed', { server: state.server() }) }}
-        </p>
-        <button
-          trnBtn
-          size="sm"
-          presentation="outline"
-          type="button"
-          (click)="state.retry()"
-          data-testid="email-addresses-retry"
-        >
-          {{ t('tryAgain') }}
-        </button>
-      </div>
+        retryTestId="email-addresses-retry"
+        [message]="t('emails.loadFailed', { server: state.server() })"
+        (retry)="state.retry()"
+      />
     } @else if (current.kind === 'loaded') {
-      @for (address of state.emails(); track address.address) {
-        <ng-container
-          *ngTemplateOutlet="
-            row;
-            context: {
-              $implicit: address,
-              testId: 'findable-' + $index,
-              canChange: current.canChange,
-            }
-          "
-        />
-      } @empty {
-        <p
-          class="m-0 py-3 text-sm text-muted-foreground"
-          data-testid="email-addresses-empty"
-        >
+      @if (state.canChange() || state.emails().length) {
+        <div trnInsetGroup>
+          <ng-container
+            [ngTemplateOutlet]="rows"
+            [ngTemplateOutletContext]="{ $implicit: state.emails() }"
+          />
+          @if (state.canChange()) {
+            <button
+              trnBtn
+              trnInsetRow
+              type="button"
+              shape="row"
+              variant="secondary"
+              data-testid="email-addresses-add"
+              (click)="add()"
+            >
+              <trn-inset-row-content
+                icon="plus"
+                [label]="t('emails.addButton')"
+                trailing="chevron-right"
+              />
+            </button>
+          }
+        </div>
+      }
+      @if (!state.canChange()) {
+        <p trnInsetNote data-testid="email-addresses-read-only">
+          {{ t('emails.readOnlyLine', { server: state.server() }) }}
+        </p>
+      } @else if (!state.emails().length) {
+        <p trnInsetNote data-testid="email-addresses-empty">
           {{ t('emails.empty') }}
         </p>
+      } @else {
+        <p trnInsetNote>{{ t('emails.resetNote') }}</p>
       }
       @if (state.identity(); as server) {
         <trn-identity-server-row
@@ -145,74 +102,89 @@
           </div>
         }
       }
-      @if (current.canChange) {
-        <div class="py-3">
-          <button
-            trnBtn
-            type="button"
-            presentation="outline"
-            (click)="add()"
-            data-testid="email-addresses-add"
-          >
-            {{ t('emails.addButton') }}
-          </button>
-        </div>
-      } @else {
-        <p
-          class="m-0 py-3 text-sm text-muted-foreground"
-          data-testid="email-addresses-read-only"
-        >
-          {{ t('emails.readOnlyLine', { server: state.server() }) }}
-        </p>
-      }
     }
   </trn-settings-group>
 
-  @if (
-    current.kind === 'loaded' && (current.canChange || state.phones().length)
-  ) {
-    <trn-settings-group
-      [title]="t('phones.title')"
-      partId="phone-numbers"
-      [description]="t('phones.groupDescription')"
-    >
-      @for (address of state.phones(); track address.address) {
+  @if (state.canChange() || state.phones().length) {
+    <trn-settings-group [title]="t('phones.title')" partId="phone-numbers">
+      <div trnInsetGroup>
         <ng-container
-          *ngTemplateOutlet="
-            row;
-            context: {
-              $implicit: address,
-              testId: 'findable-phone-' + $index,
-              canChange: current.canChange,
-            }
-          "
+          [ngTemplateOutlet]="rows"
+          [ngTemplateOutletContext]="{ $implicit: state.phones() }"
         />
-      } @empty {
-        <p
-          class="m-0 py-3 text-sm text-muted-foreground"
-          data-testid="phone-numbers-empty"
-        >
-          {{ t('phones.empty') }}
-        </p>
-      }
-      @if (current.canChange) {
-        <div class="py-3">
+        @if (state.canChange()) {
           <button
             trnBtn
+            trnInsetRow
             type="button"
-            presentation="outline"
-            (click)="addPhone()"
+            shape="row"
+            variant="secondary"
             data-testid="phone-numbers-add"
+            (click)="addPhone()"
           >
-            {{ t('phones.addButton') }}
+            <trn-inset-row-content
+              icon="plus"
+              [label]="t('phones.addButton')"
+              trailing="chevron-right"
+            />
           </button>
-        </div>
-      }
+        }
+      </div>
+      <p trnInsetNote>
+        {{
+          state.canChange()
+            ? t('phones.checkNote')
+            : t('emails.readOnlyLine', { server: state.server() })
+        }}
+      </p>
     </trn-settings-group>
   }
+
   @if (state.error(); as message) {
-    <p class="m-0 py-3 text-sm text-danger" data-testid="email-addresses-error">
+    <p
+      #errorLine
+      class="m-0 scroll-mt-4 py-3 text-13 wrap-anywhere text-danger"
+      data-testid="email-addresses-error"
+    >
       {{ message }}
     </p>
   }
+
+  <!-- A divider follows every row but the last of the card. -->
+  <ng-template #rows let-addresses>
+    @for (address of addresses; track address.address) {
+      @let hint =
+        state.isPublished(address.address) ? t('emails.canBeFound') : null;
+      @if (opensSheets()) {
+        <button
+          trnBtn
+          trnInsetRow
+          type="button"
+          shape="row"
+          variant="secondary"
+          data-testid="contact-address"
+          [attr.data-address]="address.address"
+          (click)="openSheet(address)"
+        >
+          <trn-inset-row-content
+            [label]="shownAddress(address.address)"
+            [hint]="hint"
+            trailing="chevron-right"
+          />
+        </button>
+      } @else {
+        <div
+          trnInsetStaticRow
+          class="text-base font-medium"
+          data-testid="contact-address"
+          [attr.data-address]="address.address"
+        >
+          <trn-inset-row-content [label]="shownAddress(address.address)" />
+        </div>
+      }
+      @if (!$last || state.canChange()) {
+        <trn-inset-divider inset="edge" />
+      }
+    }
+  </ng-template>
 </ng-container>
