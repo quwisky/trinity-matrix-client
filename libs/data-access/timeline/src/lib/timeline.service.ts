@@ -390,12 +390,18 @@ export class TimelineService {
     }
   };
   // Who may end a poll follows the room's power levels, which no event on a poll row changes.
+  // Who may send follows them too, and whether the room is encrypted.
   private readonly onStateEvent = (event: MatrixEvent): void => {
-    if (
-      event.getRoomId() === this.roomId &&
-      event.getType() === EventType.RoomPowerLevels
-    ) {
+    if (event.getRoomId() !== this.roomId) return;
+    const type = event.getType();
+    if (type === EventType.RoomPowerLevels) {
       this.rows.notePollPermissions();
+      this.scheduleRefresh();
+    }
+    if (
+      type === EventType.RoomPowerLevels ||
+      type === EventType.RoomEncryption
+    ) {
       // The SDK emits this before it updates member.powerLevel, which the policy reads.
       const room = this.room;
       if (room) {
@@ -403,7 +409,6 @@ export class TimelineService {
           if (this.room === room) this.updateMessagePermissions(room);
         });
       }
-      this.scheduleRefresh();
     }
   };
   // A display name/avatar can arrive (lazy loading) or change after the events referencing

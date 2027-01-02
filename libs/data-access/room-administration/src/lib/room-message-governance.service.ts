@@ -68,9 +68,12 @@ export class RoomMessageGovernanceService {
   ): boolean {
     const context = this.context(key);
     if (!context) return false;
-    return Boolean(
-      liveRoomState(context.room)?.maySendEvent?.(type, context.userId),
-    );
+    const state = liveRoomState(context.room);
+    // An encrypted room's server sees, and allows or refuses, only the encrypted event.
+    const types = context.room.hasEncryptionStateEvent()
+      ? [type, EventType.RoomMessageEncrypted]
+      : [type];
+    return types.every((t) => state?.maySendEvent?.(t, context.userId));
   }
 
   private context(key: RoomMessageGovernanceKey) {
