@@ -1,0 +1,45 @@
+<div
+  *transloco="let t; prefix: 'settings.security.card'"
+  trnInsetGroup
+  class="gap-4 p-[min(1rem,16px)] @xl:flex-row @xl:items-center"
+  data-testid="security-encryption"
+>
+  <!-- At the largest text sizes the text has no room beside the icon and goes below it. -->
+  <div class="flex flex-wrap items-start gap-[min(1rem,16px)] @xl:flex-1">
+    <span
+      aria-hidden="true"
+      class="flex size-11 shrink-0 items-center justify-center rounded-full"
+      [class]="look().tone"
+    >
+      <trn-icon [name]="look().icon" size="2xl" />
+    </span>
+    <div class="flex min-w-0 grow basis-40 flex-col wrap-anywhere">
+      <h2 class="m-0 text-base font-semibold">{{ t(text().title) }}</h2>
+      <p
+        class="m-0 text-sm text-muted-foreground"
+        [attr.data-testid]="text().testId"
+      >
+        {{ t(text().body) }}
+      </p>
+    </div>
+  </div>
+  @if (button(); as next) {
+    <button
+      trnBtn
+      type="button"
+      shape="wrap"
+      size="lg"
+      class="w-full @xl:w-auto @xl:max-w-1/2"
+      [trnActionAllowed]="!blocked()"
+      [attr.data-testid]="next.testId"
+      (click)="pressed.emit(next.action)"
+    >
+      {{ t(next.label) }}
+    </button>
+  }
+  <p class="sr-only" role="status">
+    @if (changed()) {
+      {{ t(text().title) }}. {{ t(text().body) }}
+    }
+  </p>
+</div>

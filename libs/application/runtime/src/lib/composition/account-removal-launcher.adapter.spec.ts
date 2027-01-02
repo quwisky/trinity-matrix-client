@@ -24,7 +24,7 @@ const ACCOUNT_REMOVAL_CONSEQUENCES =
 const MENTION_HISTORY_LOSS =
   "This also deletes this account's mention history on this device.";
 const ROOM_KEYS_AT_RISK =
-  'You’ll lose access to encrypted messages on this device. Export your room keys first?';
+  'You’ll lose access to encrypted messages on this device. Save your message keys to a file first?';
 const ROOM_KEYS_MAY_BE_LOST =
   'You’ll lose access to encrypted messages on this device unless key backup holds their keys.';
 
@@ -231,16 +231,16 @@ describe('AccountRemovalLauncherAdapter', () => {
       firstValueFrom(test.launcher.remove('@me:hs')),
     ).resolves.toEqual({ kind: 'kept' });
     expect(test.choose).toHaveBeenCalledWith({
-      header: 'Room keys are not backed up',
+      header: 'Message keys are not backed up',
       message: `Account @me:hs\n\n${ROOM_KEYS_AT_RISK}`,
-      alternativeText: 'Export keys',
+      alternativeText: 'Save keys',
       confirmText: 'Remove anyway',
       variant: 'danger',
     });
     expect(test.signOutAccount).not.toHaveBeenCalled();
   });
 
-  it('hands Export keys back to the caller and keeps the account', async () => {
+  it('hands Save keys back to the caller and keeps the account', async () => {
     const test = setup({ backedUp: false, choice: 'alternative' });
 
     await expect(
@@ -265,7 +265,7 @@ describe('AccountRemovalLauncherAdapter', () => {
     ).resolves.toEqual({ kind: 'kept' });
     expect(test.choose).not.toHaveBeenCalled();
     expect(test.confirm).toHaveBeenLastCalledWith({
-      header: 'Room keys may not be backed up',
+      header: 'Message keys may not be backed up',
       message: `Account @me:hs\n\n${ROOM_KEYS_MAY_BE_LOST}`,
       confirmText: 'Remove anyway',
       variant: 'danger',
@@ -283,9 +283,9 @@ describe('AccountRemovalLauncherAdapter', () => {
       firstValueFrom(test.launcher.remove('@me:hs')),
     ).resolves.toEqual({ kind: 'export-keys' });
     expect(test.choose).toHaveBeenCalledWith({
-      header: 'Room keys may not be backed up',
+      header: 'Message keys may not be backed up',
       message: `Account @me:hs\n\n${ROOM_KEYS_MAY_BE_LOST}`,
-      alternativeText: 'Export keys',
+      alternativeText: 'Save keys',
       confirmText: 'Remove anyway',
       variant: 'danger',
     });

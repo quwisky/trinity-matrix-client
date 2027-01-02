@@ -408,7 +408,7 @@ your phone's passcode) where you have one, or your PIN. One check covers further
 minute while Settings stays open.
 
 **Lock after.** Choose how long Trinity Chat waits after you leave it before it locks:
-**Immediately**, **After 1 minute** (the default), 5 minutes, 15 minutes or 1 hour. On a
+**Immediately**, **1 minute** (the default), 5 minutes, 15 minutes or 1 hour. On a
 computer, **Immediately** is 10 seconds after the window loses focus, is minimized or is hidden.
 Using a call or a widget inside Trinity Chat's window doesn't count as leaving it.
 Trinity Chat also locks at once when your computer goes to sleep, and on macOS and Windows when you
@@ -1149,8 +1149,8 @@ not. On an older Synapse with MAS, Trinity Chat cannot offer that sign-in page, 
 account that is already signed in stops connecting the next time its access token
 expires. Trinity Chat keeps the account and its encryption keys on the device. Before you
 update, turn on key backup, or ask your server's admin to upgrade Synapse first. If an
-account has already stopped connecting, export your room keys, then remove the account
-and sign in again.
+account has already stopped connecting, save your message keys to a file (Settings ›
+Security), then remove the account and sign in again.
 
 Calls need a server set up for MatrixRTC: delayed events (MSC4140), a LiveKit server, and the `lk-jwt-service`
 token service, advertised as `org.matrix.msc4143.rtc_foci` in the server's

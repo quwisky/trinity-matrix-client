@@ -4,6 +4,7 @@ import {
   HOMESERVER_HTTP,
   SERVER_NAME,
 } from '../../support/homeserver/start.mjs';
+import { publishIdentityWithoutRecovery } from '../../support/cross-signing.mts';
 import {
   describeFailure,
   formatFailure,
@@ -38,6 +39,32 @@ export async function registerUser(
   if (!/already.*exists|user.*taken|M_USER_IN_USE/i.test(text)) {
     throw new Error(formatFailure(`register ${username}`, res.status, text));
   }
+}
+
+/** Give `username` a cross-signing identity that no device of theirs holds. */
+export function publishIdentity(
+  username: string,
+  password: string,
+): Promise<void> {
+  return publishIdentityWithoutRecovery(
+    {
+      async post(url, { headers, data }) {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: JSON.stringify(data),
+        });
+        return {
+          ok: () => res.ok,
+          status: () => res.status,
+          json: () => res.json(),
+        };
+      },
+    },
+    HOMESERVER_HTTP,
+    username,
+    password,
+  );
 }
 
 export async function accessToken(

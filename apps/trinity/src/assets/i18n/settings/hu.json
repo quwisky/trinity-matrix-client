@@ -462,84 +462,71 @@
     "caveat": "Egyes Matrix-kiszolgálók letiltják vagy korlátozzák a jelenlétet, ezért nem mindig lép érvénybe."
   },
   "security": {
-    "thisSession": "Ez a munkamenet",
-    "sessionVerified": "Ez a munkamenet ellenőrizve van.",
-    "sessionUnverifiedSeeAbove": "Ez a munkamenet még nincs ellenőrizve. Ellenőrizd fent egy másik eszközzel.",
-    "sessionUnverified": "Ez a munkamenet még nincs ellenőrizve.",
+    "verificationAndBackup": "Ellenőrzés és kulcsmentés",
+    "verification": "Ellenőrzés",
+    "verified": "Ellenőrizve",
+    "notVerified": "Nincs ellenőrizve",
+    "notAvailable": "Nem érhető el",
     "verifyWithDevice": "Ellenőrzés másik eszközzel",
-    "sessionUnavailable": "A munkamenet ellenőrzésének jelenlegi állapota nem érhető el.",
+    "verifyInstead": "A helyreállítási kulcs helyett",
     "keyBackup": "Kulcsmentés",
-    "keyBackupOn": "Az üzenetkulcsaidról biztonsági mentés készül a kiszolgálóra.",
-    "keyBackupOffElsewhere": "A kulcsmentés ki van kapcsolva. Állítsd be a helyreállítást azon az eszközön, amelyen először beállítottad a titkosítást.",
-    "keyBackupOff": "A kulcsmentés ki van kapcsolva – állítsd be a helyreállítást, hogy mentés készüljön az üzenetkulcsaidról.",
-    "keyBackupOffReady": "A kulcsmentés ki van kapcsolva, ezért az üzenetkulcsaid nincsenek mentve a kiszolgálón. Az alábbi Szobakulcsok exportálása gombbal készíthetsz róluk másolatot.",
-    "keyBackupUnavailable": "A kulcsmentés jelenlegi állapota nem érhető el.",
+    "on": "Be",
+    "off": "Ki",
+    "backupHelp": {
+      "setUp": "Állítsd be a helyreállítást, hogy mentés készüljön az üzenetkulcsaidról.",
+      "unlock": "Előbb add meg a helyreállítási kulcsod.",
+      "elsewhere": "Állítsd be a helyreállítást azon az eszközön, amelyen először beállítottad a titkosítást.",
+      "saveKeys": "Az üzenetkulcsaid nincsenek mentve a kiszolgálón. Mentsd őket fájlba, hogy legyen róluk másolatod."
+    },
     "noKeyring": "Nincs kulcstartó ezen az eszközön",
     "noKeyringBody": "A Trinity Chat nem tud kulcstartót használni ezen az eszközön, ezért a bejelentkezési és titkosítási kulcsaid védelem nélkül tárolódnak a lemezen. Bárki, aki olvasni tudja a fájljaidat, felhasználhatja őket az üzeneteid elolvasására.",
     "localData": "Helyi adatok ezen az eszközön",
     "localDataBody": "Az iOS törölheti a Trinity Chat helyi adatait, ha a telefonodon nagyon kevés a szabad hely.",
     "localDataBackedUp": "Az iOS törölheti a Trinity Chat helyi adatait, ha a telefonodon nagyon kevés a szabad hely. A helyreállítási kulcsoddal visszaállíthatod a titkosított üzeneteidet.",
-    "localDataNoBackup": "Az iOS törölheti a Trinity Chat helyi adatait, ha a telefonodon nagyon kevés a szabad hely. A titkosított üzeneteid ekkor olvashatatlanná válnának ezen az eszközön. Állítsd be a helyreállítást, hogy vissza tudd állítani őket.",
-    "lowSpace": "Szabad hely ezen az eszközön",
+    "localDataNoBackup": "Az iOS törölheti a Trinity Chat helyi adatait, ha a telefonodon nagyon kevés a szabad hely. A titkosított üzeneteid ekkor olvashatatlanná válnának ezen az eszközön. {help}",
+    "lowSpace": "Kevés a szabad hely",
     "lowSpaceBody": "Ezen az eszközön fogytán a szabad hely, ezért előfordulhat, hogy a Trinity Chat hamarosan nem tudja menteni az új titkosítási kulcsokat. Szabadíts fel helyet az eszközön, hogy az üzeneteid olvashatók maradjanak.",
     "storedKeys": "Kulcsok ezen az eszközön",
-    "storedKeysNoBackup": "A kulcsmentés ki van kapcsolva, ezért előbb mentsd a szobakulcsaidat az alábbi Titkosított kulcsexportálással: a kijelentkezés törli az eszközön lévő kulcsokat. Ezután jelentkezz ki, majd újra be ezen az eszközön, hogy a tárolt kulcsaid titkosítva legyenek.",
+    "storedKeysNoBackup": "A kulcsmentés ki van kapcsolva, ezért előbb mentsd az üzenetkulcsaidat az alábbi Kulcsok mentése fájlba lehetőséggel: a kijelentkezés törli az eszközön lévő kulcsokat. Ezután jelentkezz ki, majd újra be ezen az eszközön, hogy a tárolt kulcsaid titkosítva legyenek.",
     "storedKeysBody": "Jelentkezz ki, majd újra be ezen az eszközön, hogy a tárolt kulcsaid titkosítva legyenek. A kijelentkezés törli az eszközön lévő kulcsokat, ezért előbb ellenőrizd, hogy a kulcsmentés be van-e kapcsolva, és megvan-e a helyreállítási kulcsod.",
-    "keyExport": "Titkosított kulcsexportálás",
-    "keyExportDescription": "Mentsd az üzenetkulcsaidat jelmondattal védett fájlba, vagy importálj kulcsokat ilyen fájlból. A kiszolgálótól független biztonsági mentésként hasznos.",
-    "exportKeys": "Szobakulcsok exportálása",
-    "importKeys": "Szobakulcsok importálása",
-    "exportPassphraseMessage": "Válassz jelmondatot a fájl védelméhez. A kulcsok későbbi importálásához szükséged lesz rá.",
+    "keyExport": "Üzenetkulcsok",
+    "keyExportDescription": "Az üzeneteidet megnyitó kulcsok külön másolata, jelmondattal védve.",
+    "exportKeys": "Kulcsok mentése fájlba",
+    "importKeys": "Kulcsok betöltése fájlból",
+    "exportPassphraseMessage": "Válassz jelmondatot a fájl védelméhez. A kulcsok betöltéséhez szükséged lesz rá.",
     "exportRepeatMessage": "Megerősítésként add meg újra a jelmondatot.",
     "passphrase": "Jelmondat",
     "repeatPassphrase": "Jelmondat újra",
-    "export": "Exportálás",
+    "export": "Mentés",
     "passphraseMismatch": "A jelmondatok nem egyeznek.",
-    "exported": "Szobakulcsok exportálva: {account}.",
-    "exportFailed": "Nem sikerült exportálni a szobakulcsokat: {account}.",
-    "exportSwitched": "A kulcsok nem lettek exportálva: fiókot váltottál, amíg ez nyitva volt.",
-    "importPassphraseMessage": "Add meg azt a jelmondatot, amellyel ezt a fájlt exportálták.",
-    "import": "Importálás",
+    "exported": "Üzenetkulcsok mentve: {account}.",
+    "exportFailed": "Nem sikerült menteni az üzenetkulcsokat: {account}.",
+    "exportSwitched": "A kulcsok nem lettek mentve: fiókot váltottál, amíg ez nyitva volt.",
+    "importPassphraseMessage": "Add meg azt a jelmondatot, amellyel ezt a fájlt mentették.",
+    "import": "Betöltés",
     "cancel": "Mégse",
-    "imported": "Szobakulcsok importálva: {account}.",
-    "importFailed": "A szobakulcsok nem lettek importálva ({account}): {error}",
-    "importUnreadable": "A szobakulcsok nem lettek importálva ({account}): a fájlt nem sikerült beolvasni.",
-    "importSwitched": "A kulcsok nem lettek importálva: fiókot váltottál, amíg ez nyitva volt.",
-    "encryption": {
-      "description": "A titkosítás, a munkamenet-ellenőrzés és a független szobakulcs-mentések ellenőrzése.",
-      "ready": "Az üzeneteidet ezen az eszközön végpontok közötti titkosítás védi.",
-      "setupElsewhere": "Ez az eszköz ellenőrizve van, de nincsenek meg rajta a helyreállítás beállításához szükséges kulcsok. Állítsd be a helyreállítást azon az eszközön, amelyen először beállítottad a titkosítást.",
-      "resetIdentity": "Személyazonosságom alaphelyzetbe állítása",
-      "needsSetup": "Állíts be biztonsági mentést, hogy soha ne veszítsd el a hozzáférést a titkosított üzeneteidhez.",
-      "setUpRecovery": "Helyreállítás beállítása",
-      "needsRecovery": "Ennek az eszköznek szüksége van a helyreállítási kulcsodra, hogy minden titkosított üzenetedet el tudja olvasni. Lent egy másik bejelentkezett munkamenettel is ellenőrizheted.",
-      "enterRecoveryKey": "Helyreállítási kulcs megadása",
-      "lostRecoveryKey": "Elvesztettem a helyreállítási kulcsom",
-      "needsVerification": "Ehhez a fiókhoz egy másik eszközön már be van állítva a titkosítás. Ellenőrizd ezt az eszközt azzal, hogy itt is olvashass és küldhess titkosított üzeneteket.",
-      "verifyWithDevice": "Ellenőrzés másik eszközzel",
-      "stale": "A titkosítás jelenlegi állapota nem érhető el. Az utolsó ismert állapot elavult lehet.",
-      "unavailable": "A titkosítás jelenlegi állapota nem érhető el."
-    },
+    "imported": "Üzenetkulcsok betöltve: {account}.",
+    "importFailed": "Az üzenetkulcsok nem lettek betöltve ({account}): {error}",
+    "importUnreadable": "Az üzenetkulcsok nem lettek betöltve ({account}): a fájlt nem sikerült beolvasni.",
+    "importSwitched": "A kulcsok nem lettek betöltve: fiókot váltottál, amíg ez nyitva volt.",
+    "lostRecoveryKey": "Elvesztettem a helyreállítási kulcsom",
+    "resetIdentity": "Személyazonosságom alaphelyzetbe állítása",
     "appLock": {
       "title": "Alkalmazászár",
       "groupDescription": "A {appName} elrejtése zárolási képernyő mögé ezen az eszközön. A szinkronizálás és az értesítések zárolva is működnek.",
       "lockLabel": "{appName} zárolása",
-      "switchMethodOn": "{method, select, face {Feloldás Face ID-val vagy a {appName} PIN-kódoddal.} touch_id {Feloldás Touch ID-val vagy a {appName} PIN-kódoddal.} fingerprint {Feloldás az ujjlenyomatoddal vagy a {appName} PIN-kódoddal.} windows_hello {Feloldás Windows Hellóval vagy a {appName} PIN-kódoddal.} passcode_only {Feloldás az eszköz jelkódjával vagy a {appName} PIN-kódoddal.} other {Feloldás az eszköz feloldási módjával vagy a {appName} PIN-kódoddal.}}",
+      "switchMethodOn": "{method, select, face {Feloldás Face ID-val vagy a PIN-kódoddal.} touch_id {Feloldás Touch ID-val vagy a PIN-kódoddal.} fingerprint {Feloldás az ujjlenyomatoddal vagy a PIN-kódoddal.} windows_hello {Feloldás Windows Hellóval vagy a PIN-kódoddal.} passcode_only {Feloldás az eszköz jelkódjával vagy a {appName} PIN-kódoddal.} other {Feloldás az eszköz feloldási módjával vagy a {appName} PIN-kódoddal.}}",
       "switchMethodOff": "{method, select, face {Feloldás Face ID-val vagy egy most beállított {appName} PIN-kóddal.} touch_id {Feloldás Touch ID-val vagy egy most beállított {appName} PIN-kóddal.} fingerprint {Feloldás az ujjlenyomatoddal vagy egy most beállított {appName} PIN-kóddal.} windows_hello {Feloldás Windows Hellóval vagy egy most beállított {appName} PIN-kóddal.} passcode_only {Feloldás az eszköz jelkódjával vagy egy most beállított {appName} PIN-kóddal.} other {Feloldás az eszköz feloldási módjával vagy egy most beállított {appName} PIN-kóddal.}}",
       "switchPinOn": "Feloldás a {appName} PIN-kódoddal.",
       "switchPinOff": "Feloldás egy most beállított {appName} PIN-kóddal.",
       "lockAfter": "Zárolás ennyi idő után",
       "lockAfterOption": {
         "immediately": "Azonnal",
-        "1m": "1 perc után",
-        "5m": "5 perc után",
-        "15m": "15 perc után",
-        "60m": "1 óra után"
+        "1m": "1 perc",
+        "5m": "5 perc",
+        "15m": "15 perc",
+        "60m": "1 óra"
       },
-      "waitForSave": "Várd meg, amíg a módosítás mentése befejeződik",
-      "pinLabel": "{appName} PIN-kód",
-      "pinDescriptionMethod": "{method, select, face {Feloldja a {appName} alkalmazást, ha a Face ID nem működik.} touch_id {Feloldja a {appName} alkalmazást, ha a Touch ID nem működik.} fingerprint {Feloldja a {appName} alkalmazást, ha az ujjlenyomatod nem működik.} windows_hello {Feloldja a {appName} alkalmazást, ha a Windows Hello nem működik.} passcode_only {Feloldja a {appName} alkalmazást, ha az eszköz jelkódja nem működik.} other {Feloldja a {appName} alkalmazást, ha az eszköz feloldási módja nem működik.}}",
-      "pinDescription": "Feloldja a {appName} alkalmazást ezen az eszközön.",
       "changePin": "PIN-kód módosítása",
       "noScreenLock": "Ezen az eszközön nincs képernyőzár, ezért a {appName} csak a PIN-kódoddal oldható fel. Ha az eszköz beállításaiban képernyőzárat állítasz be, az az eszköz többi részét is védi.",
       "tryAgain": "Próbáld újra",
@@ -603,6 +590,50 @@
         "tooManyRetry": "Túl sok hibás PIN-kód. Próbáld újra.",
         "tooManyWait": "{unit, select, second {Túl sok hibás PIN-kód. Próbáld újra {count} másodperc múlva.} minute {Túl sok hibás PIN-kód. Próbáld újra {count} perc múlva.} other {Túl sok hibás PIN-kód. Próbáld újra {count} óra múlva.}}",
         "unreadableRetry": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra."
+      }
+    },
+    "card": {
+      "protected": {
+        "title": "Az üzeneteid védve vannak",
+        "body": "Titkosítva vannak, és a helyreállítási kulcsoddal egy új eszközön is megnyithatod őket."
+      },
+      "protectedHere": {
+        "title": "Az üzeneteid védve vannak",
+        "body": "Ezen az eszközön titkosítva vannak."
+      },
+      "noBackup": {
+        "title": "Az üzenetkulcsaidról nincs mentés",
+        "body": "Mentsd őket fájlba, hogy egy új eszközön is el tudd olvasni az üzeneteidet."
+      },
+      "needsSetup": {
+        "title": "Védd meg az üzeneteidet",
+        "body": "Állítsd be a helyreállítást, hogy akkor is el tudd olvasni a titkosított üzeneteidet, ha elveszíted ezt az eszközt."
+      },
+      "setupElsewhere": {
+        "title": "Fejezd be a másik eszközödön",
+        "body": "Ez az eszköz ellenőrizve van, de nem tudja beállítani a helyreállítást. Tedd meg azon az eszközön, amelyen először beállítottad a titkosítást."
+      },
+      "needsRecovery": {
+        "title": "Fejezd be az eszköz beállítását",
+        "body": "Add meg a helyreállítási kulcsod, hogy itt is el tudd olvasni a régebbi titkosított üzeneteidet."
+      },
+      "needsVerification": {
+        "title": "Ellenőrizd ezt az eszközt",
+        "body": "A fiókodat egy másik eszközöd már védi. Ellenőrizd vele ezt is, hogy itt is olvashass és küldhess titkosított üzeneteket."
+      },
+      "unavailable": {
+        "title": "Most nem ellenőrizhető",
+        "body": "A titkosítás állapota nem érhető el."
+      },
+      "stale": {
+        "title": "Most nem ellenőrizhető",
+        "body": "Az utolsó ismert állapot elavult lehet."
+      },
+      "action": {
+        "setUp": "Helyreállítás beállítása",
+        "unlock": "Helyreállítási kulcs megadása",
+        "verify": "Ellenőrzés másik eszközzel",
+        "saveKeys": "Kulcsok mentése fájlba"
       }
     }
   },

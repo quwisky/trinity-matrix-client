@@ -1,0 +1,65 @@
+<ng-container *transloco="let t; prefix: 'settings.security'">
+  @if (spaceLow()) {
+    <ng-container
+      [ngTemplateOutlet]="warning"
+      [ngTemplateOutletContext]="{
+        testId: 'security-low-space',
+        title: t('lowSpace'),
+        body: t('lowSpaceBody'),
+      }"
+    />
+  }
+  @if (withoutKeychain()) {
+    <ng-container
+      [ngTemplateOutlet]="warning"
+      [ngTemplateOutletContext]="{
+        testId: 'security-no-keyring',
+        title: t('noKeyring'),
+        body: t('noKeyringBody'),
+      }"
+    />
+  }
+  @if (cryptoStoreEncrypted() === false) {
+    <ng-container
+      [ngTemplateOutlet]="warning"
+      [ngTemplateOutletContext]="{
+        testId: 'security-stored-keys',
+        title: t('storedKeys'),
+        body:
+          backupActive() === false
+            ? t('storedKeysNoBackup')
+            : t('storedKeysBody'),
+      }"
+    />
+  }
+  @if (localDataAtRisk()) {
+    <ng-container
+      [ngTemplateOutlet]="warning"
+      [ngTemplateOutletContext]="{
+        testId: 'security-local-data',
+        title: t('localData'),
+        body: backupHelp()
+          ? t('localDataNoBackup', { help: t('backupHelp.' + backupHelp()) })
+          : t('localDataBody'),
+      }"
+    />
+  }
+</ng-container>
+
+<ng-template #warning let-testId="testId" let-title="title" let-body="body">
+  <div
+    trnInsetGroup
+    class="mt-3 flex-row flex-wrap items-start gap-[min(0.75rem,12px)] p-[min(1rem,16px)]"
+    [attr.data-testid]="testId"
+  >
+    <trn-icon
+      name="triangle-alert"
+      size="lg"
+      class="mt-0.5 shrink-0 text-[var(--trinity-warning)]"
+    />
+    <div class="flex min-w-0 grow basis-40 flex-col wrap-anywhere">
+      <h2 class="m-0 text-base font-semibold">{{ title }}</h2>
+      <p class="m-0 text-sm text-muted-foreground">{{ body }}</p>
+    </div>
+  </div>
+</ng-template>

@@ -603,7 +603,7 @@ test.describe('Mention record', () => {
     await expect(removal).toContainText(SENTENCE);
     await removal.getByTestId('alert-confirm').click();
     await page
-      .getByRole('dialog', { name: 'Room keys are not backed up' })
+      .getByRole('dialog', { name: 'Message keys are not backed up' })
       .getByRole('button', { name: 'Remove anyway' })
       .click();
 
@@ -695,7 +695,7 @@ test.describe('Mention record', () => {
     ).toContainText(SENTENCE);
     await page.getByTestId('alert-confirm').click();
     await page
-      .getByRole('dialog', { name: 'Room keys are not backed up' })
+      .getByRole('dialog', { name: 'Message keys are not backed up' })
       .getByRole('button', { name: 'Remove anyway' })
       .click();
     await page.waitForURL(/\/login/);
@@ -896,9 +896,9 @@ test.describe('Mention record', () => {
 
     await expect(asked).toBeVisible({ timeout: 30_000 });
     await expect(asked).toContainText('Sign in as a new device?');
-    await expect(
-      asked.getByRole('button', { name: 'Export keys' }),
-    ).toHaveCount(0);
+    await expect(asked.getByRole('button', { name: 'Save keys' })).toHaveCount(
+      0,
+    );
     await asked.getByRole('button', { name: 'Cancel' }).click();
     await expect(asked).toHaveCount(0);
     expect(await storedIds(page)).toEqual([recorded]);

@@ -85,6 +85,13 @@ describe('TrnSettingsGroupComponent spacing', () => {
     );
     expect(host.className).not.toMatch(/\b(p|px|ps|pe)-/);
   });
+
+  it('wraps a long heading inside the smallest phone at the largest text size', async () => {
+    await render(TrnSettingsGroupComponent, {
+      inputs: { title: 'Üzenetkulcsok' },
+    });
+    expect(screen.getByRole('heading')).toHaveClass('wrap-anywhere');
+  });
 });
 
 describe('TrnSettingsGroupComponent without a title', () => {

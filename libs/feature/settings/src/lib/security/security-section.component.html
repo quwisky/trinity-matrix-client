@@ -2,175 +2,115 @@
   *transloco="let t; prefix: 'settings.security'"
   data-testid="security-settings"
 >
-  <!-- Encryption / secure backup -->
-  <trn-encryption-status-group
-    [status]="status()"
-    [setupElsewhere]="setupElsewhere()"
-    [health]="health()"
-    (setUp)="setUp()"
-    (unlock)="unlock()"
-    (resetRecovery)="resetRecovery()"
-    (verifySession)="verifySession()"
+  <trn-security-status-card
+    [card]="card()"
+    [busy]="keys.busy()"
+    (pressed)="runCardAction($event)"
+  />
+  <trn-security-warnings
+    [backupActive]="backupActive()"
+    [backupHelp]="backupHelp()"
   />
 
-  <!-- This session's verification -->
   <trn-settings-group
-    [title]="t('thisSession')"
+    [title]="t('verificationAndBackup')"
     partId="this-session"
     data-testid="security-session"
   >
-    <div class="flex flex-col items-start gap-2 py-3">
-      @if (sessionVerified()) {
-        <p
-          class="m-0 text-sm text-muted-foreground"
-          data-testid="security-session-verified"
-        >
-          {{ t('sessionVerified') }}
-        </p>
-      } @else if (sessionVerified() === false) {
-        <!-- In needs-verification the encryption card above already leads with this
-           exact action; a second identical button would only compete with it. -->
-        @if (status() === 'needs-verification') {
-          <p class="m-0 text-sm text-muted-foreground">
-            {{ t('sessionUnverifiedSeeAbove') }}
-          </p>
-        } @else {
-          <p class="m-0 text-sm text-muted-foreground">
-            {{ t('sessionUnverified') }}
-          </p>
-          <button
-            trnBtn
-            size="sm"
-            presentation="outline"
-            (click)="verifySession()"
-            data-testid="security-verify"
-          >
-            {{ t('verifyWithDevice') }}
-          </button>
-        }
+    <div trnInsetGroup>
+      @if (verificationValue(); as row) {
+        <trn-settings-row-text
+          class="px-[min(1rem,16px)] py-4 text-base font-medium"
+          rowId="security-verification"
+          [label]="t('verification')"
+          [value]="t(row.text)"
+          [valueClass]="row.valueClass"
+          [attr.data-testid]="row.testId"
+        />
       } @else {
-        <p
-          class="m-0 text-sm text-muted-foreground"
-          data-testid="security-session-unavailable"
+        <button
+          trnBtn
+          trnInsetRow
+          type="button"
+          shape="row"
+          variant="secondary"
+          aria-describedby="security-verify-hint"
+          (click)="openTrustFlow('verify')"
+          data-testid="security-verify"
         >
-          {{ t('sessionUnavailable') }}
-        </p>
+          <span class="flex min-w-0 flex-1 flex-col wrap-anywhere">
+            <span>{{ t('verifyWithDevice') }}</span>
+            <!-- Hidden from the button's name; it is read as the description. -->
+            <span
+              id="security-verify-hint"
+              aria-hidden="true"
+              class="text-13 font-normal text-muted-foreground"
+            >
+              {{ t('verifyInstead') }}
+            </span>
+          </span>
+          <ng-container [ngTemplateOutlet]="chevron" />
+        </button>
       }
+      <trn-inset-divider inset="edge" />
+      <trn-settings-row-text
+        class="px-[min(1rem,16px)] py-4 text-base font-medium"
+        rowId="security-key-backup"
+        [label]="t('keyBackup')"
+        [value]="t(backupValue())"
+        data-testid="security-backup"
+      />
     </div>
+    @if (backupHelp(); as help) {
+      <p
+        class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground"
+        data-testid="security-backup-help"
+      >
+        {{ t('backupHelp.' + help) }}
+      </p>
+    }
+    @if (localDataBackedUp()) {
+      <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+        {{ t('localDataBackedUp') }}
+      </p>
+    }
   </trn-settings-group>
 
-  <!-- Key backup -->
-  <trn-settings-group
-    [title]="t('keyBackup')"
-    partId="key-backup"
-    data-testid="security-backup"
-  >
-    <p class="m-0 py-3 text-sm text-muted-foreground">
-      @if (keyBackupActive()) {
-        {{ t('keyBackupOn') }}
-      } @else if (keyBackupActive() === false) {
-        @if (status() === 'needs-verification' || setupElsewhere()) {
-          <!-- Setup here would replace the identity the other device holds. -->
-          {{ t('keyBackupOffElsewhere') }}
-        } @else if (status() === 'ready') {
-          <!-- Setup refuses an Account that already has a recovery key. -->
-          {{ t('keyBackupOffReady') }}
-        } @else {
-          {{ t('keyBackupOff') }}
-        }
-      } @else {
-        {{ t('keyBackupUnavailable') }}
-      }
-    </p>
-  </trn-settings-group>
+  <!-- Shown only where the host has an app lock. -->
+  <trn-app-lock-group />
 
-  @if (withoutKeychain()) {
-    <trn-settings-group
-      [title]="t('noKeyring')"
-      partId="no-keyring"
-      data-testid="security-no-keyring"
-    >
-      <p class="m-0 py-3 text-sm text-muted-foreground">
-        {{ t('noKeyringBody') }}
-      </p>
-    </trn-settings-group>
-  }
-
-  @if (localDataEvictable) {
-    <trn-settings-group
-      [title]="t('localData')"
-      partId="local-data"
-      data-testid="security-local-data"
-    >
-      <p class="m-0 py-3 text-sm text-muted-foreground">
-        @if (keyBackupActive()) {
-          {{ t('localDataBackedUp') }}
-        } @else if (keyBackupActive() === false) {
-          {{ t('localDataNoBackup') }}
-        } @else {
-          {{ t('localDataBody') }}
-        }
-      </p>
-    </trn-settings-group>
-  }
-
-  @if (spaceLow()) {
-    <trn-settings-group
-      [title]="t('lowSpace')"
-      partId="low-space"
-      data-testid="security-low-space"
-    >
-      <p class="m-0 py-3 text-sm text-muted-foreground">
-        {{ t('lowSpaceBody') }}
-      </p>
-    </trn-settings-group>
-  }
-
-  <!-- A store created before stores were encrypted stays as it is; a new sign-in
-     creates an encrypted one. -->
-  @if (cryptoStoreEncrypted() === false) {
-    <trn-settings-group
-      [title]="t('storedKeys')"
-      partId="stored-keys"
-      data-testid="security-stored-keys"
-    >
-      <p class="m-0 py-3 text-sm text-muted-foreground">
-        @if (keyBackupActive() === false) {
-          {{ t('storedKeysNoBackup') }}
-        } @else {
-          {{ t('storedKeysBody') }}
-        }
-      </p>
-    </trn-settings-group>
-  }
-
-  <!-- Encrypted key export / import file -->
   <trn-settings-group
     [title]="t('keyExport')"
     partId="encrypted-key-export"
-    [description]="t('keyExportDescription')"
     data-testid="security-key-export"
   >
-    <div class="flex flex-wrap gap-2 py-3">
+    <div trnInsetGroup>
       <button
         trnBtn
-        size="sm"
-        presentation="outline"
-        [disabled]="busy()"
-        (click)="exportKeys()"
+        trnInsetRow
+        type="button"
+        shape="row"
+        variant="secondary"
+        [trnActionAllowed]="!keys.busy()"
+        (click)="keys.save()"
         data-testid="security-export-keys"
       >
-        {{ t('exportKeys') }}
+        <span class="min-w-0 flex-1 wrap-anywhere">{{ t('exportKeys') }}</span>
+        <ng-container [ngTemplateOutlet]="chevron" />
       </button>
+      <trn-inset-divider inset="edge" />
       <button
         trnBtn
-        size="sm"
-        presentation="outline"
-        [disabled]="busy()"
+        trnInsetRow
+        type="button"
+        shape="row"
+        variant="secondary"
+        [trnActionAllowed]="!keys.busy()"
         (click)="pickKeyFile()"
         data-testid="security-import-keys"
       >
-        {{ t('importKeys') }}
+        <span class="min-w-0 flex-1 wrap-anywhere">{{ t('importKeys') }}</span>
+        <ng-container [ngTemplateOutlet]="chevron" />
       </button>
     </div>
     <input
@@ -181,8 +121,41 @@
       hidden
       (change)="onKeyFile($event)"
     />
+    <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+      {{ t('keyExportDescription') }}
+    </p>
   </trn-settings-group>
 
-  <!-- App lock: this device's privacy screen. Shown only where the host has it. -->
-  <trn-app-lock-group />
+  @if (reset(); as kind) {
+    <div trnInsetGroup class="mt-8">
+      <button
+        trnBtn
+        trnInsetRow
+        type="button"
+        shape="row"
+        variant="danger"
+        presentation="ghost"
+        (click)="openTrustFlow('unlock', true)"
+        [attr.data-testid]="
+          kind === 'lost-key'
+            ? 'security-reset-recovery'
+            : 'security-reset-identity'
+        "
+      >
+        <span class="min-w-0 flex-1 wrap-anywhere">
+          {{ kind === 'lost-key' ? t('lostRecoveryKey') : t('resetIdentity') }}
+        </span>
+        <ng-container [ngTemplateOutlet]="chevron" />
+      </button>
+    </div>
+  }
+
+  <ng-template #chevron>
+    <trn-icon
+      name="chevron-right"
+      size="lg"
+      variant="muted"
+      class="rtl:-scale-x-100"
+    />
+  </ng-template>
 </div>

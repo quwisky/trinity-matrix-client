@@ -4,84 +4,99 @@
       <trn-settings-group
         [title]="t('title')"
         partId="app-lock"
-        [description]="t('groupDescription', { appName })"
         data-testid="app-lock-group"
       >
-        <trn-settings-row
-          [label]="t('lockLabel', { appName })"
-          [description]="switchDescription()"
-          for="app-lock-switch"
-          [divider]="enabled()"
-          data-testid="app-lock-enabled"
-        >
-          <trn-switch
-            inputId="app-lock-switch"
-            aria-describedby="app-lock-switch-description"
-            [checked]="enabled()"
-            [disabled]="busy()"
-            (checkedChange)="toggle($event)"
-            data-testid="app-lock-switch"
-          />
-        </trn-settings-row>
-
-        @if (enabled()) {
-          <trn-settings-row
-            [label]="t('lockAfter')"
-            labelId="app-lock-after-label"
-            data-testid="app-lock-after"
+        <div trnInsetGroup>
+          <div
+            class="flex items-center gap-[min(1rem,16px)] px-[min(1rem,16px)] py-4"
+            data-testid="app-lock-enabled"
           >
-            <trn-field-lock>
-              <trn-select
-                aria-labelledby="app-lock-after-label"
-                [options]="lockAfterOptions()"
-                [value]="shownLockAfter()"
-                [disabled]="busy()"
-                [disabledReason]="t('waitForSave')"
-                (valueChange)="changeLockAfter($event)"
-                data-testid="app-lock-after-select"
-              />
-            </trn-field-lock>
-          </trn-settings-row>
-          <trn-app-lock-notification-text
-            [value]="shownNotificationText()"
-            [lockScreenOffered]="lockScreenTextOffered"
-            [disabled]="busy()"
-            (valueChange)="changeNotificationText($event)"
-          />
-          <trn-settings-row
-            [label]="t('pinLabel', { appName })"
-            [description]="pinDescription()"
-            [divider]="false"
-          >
+            <div
+              class="flex min-w-0 flex-1 flex-col text-base font-medium wrap-anywhere"
+            >
+              <label for="app-lock-switch">{{
+                t('lockLabel', { appName })
+              }}</label>
+              <span
+                id="app-lock-switch-description"
+                class="text-13 font-normal text-muted-foreground"
+              >
+                {{ switchDescription() }}
+              </span>
+            </div>
+            <trn-switch
+              inputId="app-lock-switch"
+              aria-describedby="app-lock-switch-description"
+              class="shrink-0"
+              [checked]="enabled()"
+              [disabled]="busy()"
+              (checkedChange)="toggle($event)"
+              data-testid="app-lock-switch"
+            />
+          </div>
+          @if (enabled()) {
+            <trn-inset-divider inset="edge" />
             <button
               trnBtn
-              size="sm"
-              presentation="outline"
+              trnInsetRow
               type="button"
-              [disabled]="busy() || !canChangePin()"
+              shape="row"
+              variant="secondary"
+              aria-labelledby="app-lock-after-label app-lock-after-value"
+              [trnActionAllowed]="!busy()"
+              (click)="chooseLockAfter()"
+              data-testid="app-lock-after"
+            >
+              <trn-settings-row-text
+                rowId="app-lock-after"
+                [label]="t('lockAfter')"
+                [value]="lockAfterValue()"
+              />
+              <ng-container [ngTemplateOutlet]="chevron" />
+            </button>
+            <trn-inset-divider inset="edge" />
+            <button
+              trnBtn
+              trnInsetRow
+              type="button"
+              shape="row"
+              variant="secondary"
+              aria-labelledby="app-lock-text-label app-lock-text-value"
+              [trnActionAllowed]="!busy()"
+              (click)="chooseNotificationText()"
+              data-testid="app-lock-notification-text"
+            >
+              <trn-settings-row-text
+                rowId="app-lock-text"
+                [label]="t('notificationText.label')"
+                [value]="notificationTextValue()"
+              />
+              <ng-container [ngTemplateOutlet]="chevron" />
+            </button>
+            <trn-inset-divider inset="edge" />
+            <button
+              trnBtn
+              trnInsetRow
+              type="button"
+              shape="row"
+              variant="secondary"
+              [trnActionAllowed]="!busy() && canChangePin()"
               (click)="changePin()"
               data-testid="app-lock-change-pin"
             >
-              {{ t('changePin') }}
+              <span class="min-w-0 flex-1 wrap-anywhere">
+                {{ t('changePin') }}
+              </span>
+              <ng-container [ngTemplateOutlet]="chevron" />
             </button>
-          </trn-settings-row>
+          }
+        </div>
+        <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+          {{ t('groupDescription', { appName }) }}
+        </p>
 
-          @if (screenPrivacyNote(); as note) {
-            <p
-              class="m-0 py-3 text-sm text-muted-foreground"
-              data-testid="app-lock-screen-privacy"
-            >
-              {{ note }}
-            </p>
-          }
-          @if (noScreenLock()) {
-            <p
-              class="m-0 py-3 text-sm text-muted-foreground"
-              data-testid="app-lock-screen-lock-hint"
-            >
-              {{ t('noScreenLock', { appName }) }}
-            </p>
-          }
+        @if (enabled()) {
+          <trn-app-lock-notes />
           @if (pinState() === 'unreadable') {
             <ng-container
               *ngTemplateOutlet="
@@ -89,20 +104,6 @@
                 context: { $implicit: pinUnreadableNote(), clear: false }
               "
             />
-          } @else if (noPinToCheck()) {
-            <p
-              class="m-0 py-3 text-sm text-muted-foreground"
-              data-testid="app-lock-no-pin"
-            >
-              {{ t('noPin', { appName }) }}
-            </p>
-          } @else if (pinState() === 'not-supported') {
-            <p
-              class="m-0 py-3 text-sm text-muted-foreground"
-              data-testid="app-lock-keyring"
-            >
-              {{ t('keyring', { appName }) }}
-            </p>
           }
         }
 
@@ -138,7 +139,7 @@
         data-testid="app-lock-group"
       >
         <p
-          class="m-0 py-3 text-sm text-muted-foreground"
+          class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground"
           data-testid="app-lock-keyring"
         >
           {{ t('keyring', { appName }) }}
@@ -148,34 +149,38 @@
   }
 
   <ng-template #retry let-note let-clear="clear">
-    <div
-      class="flex flex-col items-start gap-2 py-3"
-      data-testid="app-lock-pin-unreadable"
-    >
-      <p class="m-0 text-sm text-muted-foreground">{{ note }}</p>
-      <div class="flex flex-wrap gap-2">
+    <div data-testid="app-lock-pin-unreadable">
+      <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+        {{ note }}
+      </p>
+      <div trnInsetGroup class="mt-3">
         <button
           trnBtn
-          size="sm"
-          presentation="outline"
+          trnInsetRow
           type="button"
-          [disabled]="busy()"
+          shape="row"
+          variant="secondary"
+          [trnActionAllowed]="!busy()"
           (click)="retryPin()"
           data-testid="app-lock-retry"
         >
-          {{ t('tryAgain') }}
+          <span class="min-w-0 flex-1 wrap-anywhere">{{ t('tryAgain') }}</span>
         </button>
         @if (clear) {
+          <trn-inset-divider inset="edge" />
           <button
             trnBtn
-            size="sm"
-            presentation="outline"
+            trnInsetRow
             type="button"
-            [disabled]="busy()"
+            shape="row"
+            variant="secondary"
+            [trnActionAllowed]="!busy()"
             (click)="clearStoredPin()"
             data-testid="app-lock-clear-pin"
           >
-            {{ t('clearStoredPin') }}
+            <span class="min-w-0 flex-1 wrap-anywhere">
+              {{ t('clearStoredPin') }}
+            </span>
           </button>
         }
       </div>
@@ -185,7 +190,7 @@
   <ng-template #messages>
     @if (error(); as message) {
       <p
-        class="m-0 py-3 text-sm text-danger"
+        class="m-0 px-[min(1rem,16px)] pt-3 text-sm text-danger"
         role="alert"
         data-testid="app-lock-error"
       >
@@ -194,12 +199,21 @@
     }
     <!-- Present before it has anything to say, so the live region is heard; visible once it does. -->
     <p
-      class="m-0 pb-3 text-sm text-muted-foreground"
+      class="m-0 px-[min(1rem,16px)] pt-3 text-sm text-muted-foreground"
       [class.sr-only]="!status()"
       role="status"
       data-testid="app-lock-status"
     >
       {{ status() }}
     </p>
+  </ng-template>
+
+  <ng-template #chevron>
+    <trn-icon
+      name="chevron-right"
+      size="lg"
+      variant="muted"
+      class="rtl:-scale-x-100"
+    />
   </ng-template>
 </ng-container>

@@ -426,7 +426,7 @@ export class TrustService {
               'import-keys',
               'invalid-secret',
               'reenter-secret',
-              'The key export or its passphrase could not be verified.',
+              'The key file or its passphrase could not be verified.',
               'trust.keyExportUnverified',
             );
           }

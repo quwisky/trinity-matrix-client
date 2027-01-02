@@ -8,48 +8,63 @@ import {
   afterNextRender,
   computed,
   inject,
-  linkedSignal,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
+  TrnActionAvailability,
   TrnButton,
-  TrnSelectComponent,
   TrnSwitchComponent,
-  type TrnSelectOption,
 } from '@trinity/components/controls';
-import { TrnFieldLockComponent } from '@trinity/components/generic-content';
+import { TrnIconComponent } from '@trinity/components/foundations';
 import {
+  TrnInsetDividerComponent,
+  TrnInsetGroup,
+  TrnInsetRow,
   TrnSettingsGroupComponent,
-  TrnSettingsRowComponent,
+  TrnSurfaceService,
 } from '@trinity/components/overlay';
+import { AppLockService } from '@trinity/data-access/app-lock';
+import { HostCapabilitiesService } from '@trinity/runtime/host';
 import {
-  AppLockService,
-  type LockAfter,
-  type NotificationText,
-} from '@trinity/data-access/app-lock';
-import {
-  HostCapabilitiesService,
-  HostScreenPrivacyService,
-} from '@trinity/runtime/host';
-import { Observable, catchError, defaultIfEmpty, of, take } from 'rxjs';
-import { AppLockFlows, STOPPED, type AppLockFlowEnd } from './app-lock-flows';
-import { AppLockNotificationTextComponent } from './app-lock-notification-text.component';
+  Observable,
+  catchError,
+  defaultIfEmpty,
+  filter,
+  map,
+  of,
+  take,
+} from 'rxjs';
+import { RowTextComponent } from '../../shared/row-text.component';
 import { settingsTranslator } from '../../shared/settings-translator';
 import {
+  AppLockChoiceSheetComponent,
+  type AppLockChoice,
+} from './app-lock-choice-sheet.component';
+import { AppLockFlows, STOPPED, type AppLockFlowEnd } from './app-lock-flows';
+import {
+  choiceLabel,
   failureMessage,
+  lockAfterChoices,
   methodBranch,
+  notificationTextChoices,
+  pinUnreadableNote,
+  switchDescription,
   type AppLockChange,
 } from './app-lock-group.copy';
+import { AppLockNotesComponent } from './app-lock-notes.component';
 
-const LOCK_AFTER: readonly LockAfter[] = [
-  'immediately',
-  '1m',
-  '5m',
-  '15m',
-  '60m',
-];
+const SWITCH = '#app-lock-switch';
+/** Where focus goes after a change whose own control is gone or lost it. */
+const STAND_IN: Readonly<Record<AppLockChange, string>> = {
+  enable: SWITCH,
+  disable: SWITCH,
+  'clear-pin': SWITCH,
+  'lock-after': '[data-testid=app-lock-after]',
+  'notification-text': '[data-testid=app-lock-notification-text]',
+  'change-pin': '[data-testid=app-lock-change-pin]',
+};
 
 /** Which App lock group to show; `hidden` where the host has no App lock (the web). */
 type AppLockView = 'controls' | 'pin-unreadable' | 'keyring' | 'hidden';
@@ -57,7 +72,7 @@ type AppLockView = 'controls' | 'pin-unreadable' | 'keyring' | 'hidden';
 /**
  * Settings › Security › App lock: the switch, Lock after, Notification text and Change PIN,
  * or why App lock can't be used here. Every change after setup needs a fresh verification,
- * and a control always shows the stored value, so nothing is left half-changed.
+ * and a row always shows the stored value, so nothing is left half-changed.
  */
 @Component({
   selector: 'trn-app-lock-group',
@@ -65,20 +80,24 @@ type AppLockView = 'controls' | 'pin-unreadable' | 'keyring' | 'hidden';
   templateUrl: './app-lock-group.component.html',
   providers: [AppLockFlows, provideTranslocoScope('settings')],
   imports: [
-    TranslocoDirective,
-    TrnFieldLockComponent,
-    AppLockNotificationTextComponent,
+    AppLockNotesComponent,
     NgTemplateOutlet,
+    RowTextComponent,
+    TranslocoDirective,
+    TrnActionAvailability,
     TrnButton,
-    TrnSelectComponent,
+    TrnIconComponent,
+    TrnInsetDividerComponent,
+    TrnInsetGroup,
+    TrnInsetRow,
     TrnSettingsGroupComponent,
-    TrnSettingsRowComponent,
     TrnSwitchComponent,
   ],
 })
 export class AppLockGroupComponent {
   private readonly appLock = inject(AppLockService);
   private readonly flows = inject(AppLockFlows);
+  private readonly surfaces = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
@@ -91,16 +110,15 @@ export class AppLockGroupComponent {
       .pipe(catchError(() => of(null))),
     { initialValue: null },
   );
-  /** What the host's app-switcher cover does; none until it answers or if it can't. */
-  private readonly screenPrivacy = toSignal(
-    inject(HostScreenPrivacyService)
-      .support()
-      .pipe(catchError(() => of(null))),
-    { initialValue: null },
-  );
   /** The web has no App lock. */
   private readonly hostHasAppLock = computed(
     () => this.manifest()?.operations['user-presence'].kind === 'supported',
+  );
+  private readonly lockAfterChoices = computed(() =>
+    lockAfterChoices(this.translate()),
+  );
+  private readonly notificationTextChoices = computed(() =>
+    notificationTextChoices(this.translate()),
   );
 
   protected readonly appName = this.appLock.appName;
@@ -114,47 +132,22 @@ export class AppLockGroupComponent {
       { appName: this.appName },
     ),
   );
-  /** What the app-switcher cover does, where the host has one. */
-  protected readonly screenPrivacyNote = computed(() => {
-    const cover = this.screenPrivacy();
-    return this.manifest()?.operations['screen-privacy'].kind === 'supported' &&
-      cover?.kind === 'supported'
-      ? this.translate()(
-          // A cover that also blocks capture says so: people would take it for a fault.
-          cover.blocksCapture
-            ? 'settings.security.appLock.screenPrivacyBlocksCapture'
-            : 'settings.security.appLock.screenPrivacyCover',
-          { appName: this.appName },
-        )
-      : null;
-  });
-  protected readonly lockAfterOptions = computed<
-    readonly TrnSelectOption<LockAfter>[]
-  >(() => {
-    const text = this.translate();
-    return LOCK_AFTER.map((value) => ({
-      value,
-      label: text(`settings.security.appLock.lockAfterOption.${value}`),
-      testId: `app-lock-after-${value}`,
-    }));
-  });
+  protected readonly lockAfterValue = computed(() =>
+    choiceLabel(this.lockAfterChoices(), this.appLock.lockAfter()),
+  );
+  protected readonly notificationTextValue = computed(() =>
+    choiceLabel(
+      this.notificationTextChoices(),
+      this.appLock.notificationText(),
+    ),
+  );
   protected readonly enabled = this.appLock.enabled;
   protected readonly pinState = this.appLock.pinState;
   protected readonly busy = signal(false);
   /** Why the last change didn't happen; announced. */
   protected readonly error = signal<string | null>(null);
-  /** A quiet confirmation for a change the controls can't show (a new PIN). */
+  /** A quiet confirmation for a change the rows can't show (a new PIN). */
   protected readonly status = signal('');
-  /** What the select shows; a change that doesn't happen goes back to the stored value. */
-  protected readonly shownLockAfter = linkedSignal(() =>
-    this.appLock.lockAfter(),
-  );
-  /** Phones only offer "Hide on the lock screen". */
-  protected readonly lockScreenTextOffered = this.appLock.lockScreenTextOffered;
-  /** What the Notification text choice shows; like Lock after, back to the stored value. */
-  protected readonly shownNotificationText = linkedSignal(() =>
-    this.appLock.notificationText(),
-  );
   protected readonly view = computed((): AppLockView => {
     if (this.enabled() || this.appLock.offered()) return 'controls';
     const pin = this.pinState();
@@ -168,45 +161,18 @@ export class AppLockGroupComponent {
     const system = this.appLock.support().system;
     return system.kind === 'available' ? methodBranch(system.biometry) : null;
   });
-  protected readonly switchDescription = computed(() => {
-    const text = this.translate();
-    const method = this.method();
-    const appName = this.appName;
-    if (method) {
-      return this.enabled()
-        ? text('settings.security.appLock.switchMethodOn', { method, appName })
-        : text('settings.security.appLock.switchMethodOff', {
-            method,
-            appName,
-          });
-    }
-    return this.enabled()
-      ? text('settings.security.appLock.switchPinOn', { appName })
-      : text('settings.security.appLock.switchPinOff', { appName });
-  });
-  protected readonly pinDescription = computed(() => {
-    const method = this.method();
-    return method
-      ? this.translate()('settings.security.appLock.pinDescriptionMethod', {
-          method,
-          appName: this.appName,
-        })
-      : this.translate()('settings.security.appLock.pinDescription', {
-          appName: this.appName,
-        });
-  });
+  protected readonly switchDescription = computed(() =>
+    switchDescription(
+      this.translate(),
+      this.enabled(),
+      this.method(),
+      this.appName,
+    ),
+  );
   /** With the lock on: the system prompt still confirms changes, else the reset. */
-  protected readonly pinUnreadableNote = computed(() => {
-    const method = this.method();
-    return method
-      ? this.translate()('settings.security.appLock.pinUnreadableMethod', {
-          method,
-          appName: this.appName,
-        })
-      : this.translate()('settings.security.appLock.pinUnreadable', {
-          appName: this.appName,
-        });
-  });
+  protected readonly pinUnreadableNote = computed(() =>
+    pinUnreadableNote(this.translate(), this.method(), this.appName),
+  );
   /**
    * Whether Change PIN can work: a PIN to check, or the system prompt, which can also replace
    * a PIN record the host can't read. Without either, the notes say what's left.
@@ -219,16 +185,6 @@ export class AppLockGroupComponent {
         (pin === 'not-set' || pin === 'unreadable'))
     );
   });
-  /** On, with no PIN and no system prompt: nothing here can confirm a change. */
-  protected readonly noPinToCheck = computed(
-    () => this.pinState() === 'not-set' && !this.appLock.systemAvailable(),
-  );
-  protected readonly noScreenLock = computed(() => {
-    const system = this.appLock.support().system;
-    return (
-      system.kind === 'unavailable' && system.reason === 'no-device-credential'
-    );
-  });
 
   constructor() {
     this.refresh();
@@ -237,7 +193,7 @@ export class AppLockGroupComponent {
   }
 
   protected toggle(on: boolean): void {
-    if (on === this.enabled() || this.busy()) return;
+    if (on === this.enabled()) return;
     if (on) this.run('enable', this.flows.turnOn());
     else
       this.run(
@@ -246,40 +202,52 @@ export class AppLockGroupComponent {
       );
   }
 
-  protected changeLockAfter(value: LockAfter | null): void {
-    if (value === null || value === this.appLock.lockAfter() || this.busy()) {
-      return;
-    }
-    this.shownLockAfter.set(value);
-    this.run(
-      'lock-after',
-      this.flows.guarded(() => this.appLock.setLockAfter(value)),
+  protected chooseLockAfter(): void {
+    this.askChoice({
+      title: this.translate()('settings.security.appLock.lockAfter'),
+      choices: this.lockAfterChoices(),
+      current: this.appLock.lockAfter(),
+    }).subscribe((value) =>
+      this.run(
+        'lock-after',
+        this.flows.guarded(() => this.appLock.setLockAfter(value)),
+      ),
     );
   }
 
-  protected changeNotificationText(text: NotificationText): void {
-    if (text === this.appLock.notificationText() || this.busy()) return;
-    this.shownNotificationText.set(text);
-    this.run(
-      'notification-text',
-      this.flows.guarded(() => this.appLock.setNotificationText(text)),
+  protected chooseNotificationText(): void {
+    const phone = this.appLock.lockScreenTextOffered;
+    this.askChoice({
+      title: this.translate()(
+        'settings.security.appLock.notificationText.label',
+      ),
+      choices: this.notificationTextChoices().filter(
+        ({ value }) => phone || value !== 'hide-on-lock-screen',
+      ),
+      current: this.appLock.notificationText(),
+      notificationNotes: phone,
+    }).subscribe((value) =>
+      this.run(
+        'notification-text',
+        this.flows.guarded(() => this.appLock.setNotificationText(value)),
+      ),
     );
   }
 
   protected changePin(): void {
-    if (this.busy() || !this.canChangePin()) return;
+    if (!this.canChangePin()) return;
     this.run('change-pin', this.flows.changePin());
   }
 
   /** App lock is readably off over a PIN record that can't be read: clear it. */
   protected clearStoredPin(): void {
-    if (this.busy()) return;
     this.run('clear-pin', this.flows.clearUnreadablePin());
   }
 
   /** Re-read whether the stored PIN can be read (a keyring unlocked meanwhile). */
   protected retryPin(): void {
     if (this.busy()) return;
+    const trigger = this.document.activeElement;
     this.error.set(null);
     this.status.set('');
     this.busy.set(true);
@@ -293,6 +261,7 @@ export class AppLockGroupComponent {
       )
       .subscribe(() => {
         this.busy.set(false);
+        this.restoreFocus(trigger, SWITCH);
         if (this.pinState() === 'unreadable') {
           this.status.set(
             this.translate()('settings.security.appLock.stillUnreadable', {
@@ -303,8 +272,33 @@ export class AppLockGroupComponent {
       });
   }
 
+  /** Opens the choices in a sheet; emits only a choice that differs from the stored one. */
+  private askChoice<T extends string>(sheet: {
+    readonly title: string;
+    readonly choices: readonly AppLockChoice<T>[];
+    readonly current: T;
+    readonly notificationNotes?: boolean;
+  }): Observable<T> {
+    return this.surfaces
+      .open<string, AppLockChoiceSheetComponent>(AppLockChoiceSheetComponent, {
+        inputs: sheet,
+      })
+      .closed.pipe(
+        take(1),
+        map(
+          (pressed) =>
+            sheet.choices.find(({ value }) => value === pressed)?.value,
+        ),
+        filter((value) => value !== undefined),
+        // The lock can go off under an open sheet: the lock screen's Retry reads the setting again.
+        filter((value) => this.enabled() && value !== sheet.current),
+        takeUntilDestroyed(this.destroyRef),
+      );
+  }
+
   private run(change: AppLockChange, flow: Observable<AppLockFlowEnd>): void {
-    // The control is disabled while its dialogs are open, so the dialog can't hand focus back.
+    if (this.busy()) return;
+    // The switch is disabled while its dialogs are open, so they can't hand focus back to it.
     const trigger = this.document.activeElement;
     this.error.set(null);
     this.status.set('');
@@ -325,17 +319,16 @@ export class AppLockGroupComponent {
       .subscribe((end) => {
         this.busy.set(false);
         this.finish(change, end);
-        this.restoreFocus(change, trigger);
+        this.restoreFocus(trigger, STAND_IN[change]);
       });
   }
 
   /**
    * Once the controls are enabled again, focus goes back to the control that started the
-   * change, or, if that one has gone (Clear the stored PIN gives way to the switch; the Lock
-   * after option list closed), to the control that now stands for it. Focus someone moved
-   * elsewhere meanwhile is left alone.
+   * change, or, if that one has gone (Clear the stored PIN gives way to the switch), to the
+   * control that now stands for it. Focus that is still somewhere real is left alone.
    */
-  private restoreFocus(change: AppLockChange, trigger: Element | null): void {
+  private restoreFocus(trigger: Element | null, standIn: string): void {
     afterNextRender(
       () => {
         const active = this.document.activeElement;
@@ -343,51 +336,14 @@ export class AppLockGroupComponent {
         const target =
           trigger instanceof HTMLElement && trigger.isConnected
             ? trigger
-            : this.standIn(change);
+            : this.host.nativeElement.querySelector<HTMLElement>(standIn);
         target?.focus();
       },
       { injector: this.injector },
     );
   }
 
-  private standIn(change: AppLockChange): HTMLElement | null {
-    const root = this.host.nativeElement;
-    switch (change) {
-      case 'clear-pin':
-      case 'enable':
-      case 'disable':
-        return root.querySelector<HTMLElement>('#app-lock-switch');
-      case 'lock-after':
-        return root.querySelector<HTMLElement>(
-          '[data-testid=app-lock-after-select] [role=combobox]',
-        );
-      case 'notification-text':
-        return root.querySelector<HTMLElement>(
-          '[data-testid=app-lock-notification-text] input:checked',
-        );
-      case 'change-pin':
-        return root.querySelector<HTMLElement>(
-          '[data-testid=app-lock-change-pin]',
-        );
-      default: {
-        const unhandled: never = change;
-        void unhandled;
-        return null;
-      }
-    }
-  }
-
   private finish(change: AppLockChange, end: AppLockFlowEnd): void {
-    // The select and the radios show the stored values again whenever the change didn't
-    // happen. After a render: the control already holds the choice, and re-binding an
-    // unchanged value (an answer that came before any render) would not move it back.
-    afterNextRender(
-      () => {
-        this.shownLockAfter.set(this.appLock.lockAfter());
-        this.shownNotificationText.set(this.appLock.notificationText());
-      },
-      { injector: this.injector },
-    );
     switch (end.kind) {
       case 'completed':
         if (change === 'change-pin') {

@@ -33,6 +33,7 @@ import {
 import { commonTranslator } from '@trinity/runtime/i18n';
 import { errorText } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
+import { RowTextComponent } from '../shared/row-text.component';
 import { settingsTranslator } from '../shared/settings-translator';
 import { AvailabilitySheetComponent } from './availability-sheet/availability-sheet.component';
 import { NameSheetComponent } from './name-sheet/name-sheet.component';
@@ -45,7 +46,6 @@ import {
 import { PRESENCE_CHOICES } from './presence-choices';
 import { ProfileCardComponent } from './profile-card/profile-card.component';
 import { ProfilePictureActions } from './profile-picture-actions';
-import { ProfileRowTextComponent } from './profile-row-text.component';
 import { StatusSheetComponent } from './status-sheet/status-sheet.component';
 import { OwnTimeZoneState } from './time-zone/own-time-zone-state';
 import { zoneLabel } from './time-zone/time-zone-labels';
@@ -66,7 +66,7 @@ import { TimeZoneSheetComponent } from './time-zone/time-zone-sheet.component';
     NgTemplateOutlet,
     PictureSourceComponent,
     ProfileCardComponent,
-    ProfileRowTextComponent,
+    RowTextComponent,
     TranslocoDirective,
     TrnActionAvailability,
     TrnButton,

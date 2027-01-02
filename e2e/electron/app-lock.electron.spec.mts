@@ -301,13 +301,20 @@ test.describe('App lock in the desktop shell', () => {
 
       // Within the 60-second window after setup, no second prompt is needed. The desktop
       // offers Show and Always hide only.
+      const row = page.getByTestId('app-lock-notification-text');
+      await row.click();
+      const always = page.getByTestId('app-lock-text-always');
+      await expect(always).toBeVisible();
       await expect(page.getByTestId('app-lock-text-lock-screen')).toHaveCount(
         0,
       );
-      await page.getByTestId('app-lock-text-always').click();
-      await expect(
-        page.getByRole('radio', { name: /^Always hide/ }),
-      ).toBeChecked({ timeout: 15_000 });
+      await page.keyboard.press('Escape');
+      await expect(always).toHaveCount(0);
+      await expect(row).toBeFocused();
+
+      await row.click();
+      await always.click();
+      await expect(row).toContainText('Always hide', { timeout: 15_000 });
       expect((await fakes(app)).systemPrompts).toBe(1);
 
       // Locked, nobody is looking, so the message notifies wherever the app stands.
