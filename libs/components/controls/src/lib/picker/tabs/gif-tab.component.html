@@ -7,22 +7,27 @@
   @if (!isSearching()) {
     <div
       role="group"
-      class="flex flex-none flex-wrap gap-1.5 pb-2"
+      class="flex flex-none flex-wrap gap-1.5 pb-2 pointer-coarse:-mt-2 pointer-coarse:gap-y-0 pointer-coarse:pb-0"
       [class]="layout() === 'sheet' ? 'px-3' : 'px-2'"
       [attr.aria-label]="t('components.picker.tabs.gif')"
     >
       @for (kind of chips; track kind) {
+        <!-- On touch only the area to press is larger, not the pill. -->
         <button
           type="button"
-          class="inline-flex min-h-[max(1.75rem,var(--trinity-interaction-target-min-size))] cursor-pointer items-center gap-1 rounded-full border border-transparent bg-[var(--trinity-neutral-fill-surface)] px-3 text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] aria-pressed:border-[var(--trinity-accent)] aria-pressed:bg-[var(--trinity-accent-tint-30)] pointer-fine:not-aria-pressed:hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
+          class="group flex min-h-[var(--trinity-interaction-target-min-size)] cursor-pointer items-center rounded-full"
           [attr.aria-pressed]="kind === chip()"
           [attr.data-testid]="'gif-list-' + kind"
           (click)="chooseChip(kind)"
         >
-          @if (kind === 'favourites') {
-            <trn-icon name="star" size="2xs" class="[&_svg]:fill-current" />
-          }
-          {{ t('components.picker.gif.' + kind) }}
+          <span
+            class="flex h-[1.6875rem] items-center gap-1 rounded-full border border-transparent bg-[var(--trinity-neutral-fill-surface)] px-2.5 text-[0.75rem] leading-none group-aria-pressed:border-[var(--trinity-accent)] group-aria-pressed:bg-[var(--trinity-accent-tint-30)] pointer-fine:group-not-aria-pressed:group-hover:bg-[var(--trinity-neutral-fill-hover-surface)]"
+          >
+            @if (kind === 'favourites') {
+              <trn-icon name="star" size="2xs" class="[&_svg]:fill-current" />
+            }
+            {{ t('components.picker.gif.' + kind) }}
+          </span>
         </button>
       }
     </div>
@@ -84,7 +89,7 @@
           }
         </div>
         <span
-          class="flex items-end pb-1.5 text-[length:var(--trinity-type-metadata-size)] leading-[var(--trinity-type-metadata-line-height)] text-[var(--trinity-text-muted)]"
+          class="flex items-end pb-1.5 text-[0.75rem] leading-[var(--trinity-type-metadata-line-height)] text-[var(--trinity-text-muted)]"
           [style.height.px]="headingHeight() + gap"
         >
           {{ t('components.picker.gif.trending') }}
@@ -119,7 +124,7 @@
 
 <!-- The services' terms ask for it. -->
 <p
-  class="m-0 flex-none border-t border-[var(--trinity-border-overlay)] px-3 py-2 text-end text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
+  class="m-0 flex-none border-t border-[var(--trinity-border-overlay)] px-3 py-2 text-end text-[0.75rem] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
   [textContent]="source().attribution()"
 ></p>
 

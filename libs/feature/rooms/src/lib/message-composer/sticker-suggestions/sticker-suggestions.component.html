@@ -14,7 +14,7 @@
     class="flex items-center justify-between gap-[var(--trinity-space-3)] pb-[var(--trinity-space-2)] pointer-coarse:pb-[var(--trinity-space-4)]"
   >
     <span
-      class="min-w-0 text-[length:var(--trinity-type-caption-size)] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
+      class="min-w-0 text-[0.75rem] leading-[var(--trinity-type-caption-line-height)] text-[var(--trinity-text-muted)]"
       aria-hidden="true"
       >{{ t('composer.sticker.suggestions', { emoji: emoji() }) }}</span
     >
@@ -29,7 +29,7 @@
       (click)="hide.emit()"
     >
       <span
-        class="text-[length:var(--trinity-type-caption-size)] font-normal text-[var(--trinity-text-muted)]"
+        class="text-[0.75rem] font-normal text-[var(--trinity-text-muted)]"
         >{{
           t(
             hasCoarsePointer()

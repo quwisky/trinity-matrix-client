@@ -17,11 +17,11 @@
           [style.height.px]="heading.height"
           [style.transform]="'translateY(' + heading.top + 'px)'"
         >
-          <span class="picker-grid__title" [id]="headingId">
+          <span class="picker-grid__title text-[0.75rem]" [id]="headingId">
             {{ heading.title }}
           </span>
           @if (heading.note) {
-            <span class="picker-grid__note" [id]="noteId">{{
+            <span class="picker-grid__note text-[0.75rem]" [id]="noteId">{{
               heading.note
             }}</span>
           }
@@ -75,7 +75,7 @@
       }
       @if (heading?.credit; as credit) {
         <p
-          class="picker-grid__credit"
+          class="picker-grid__credit text-[0.75rem]"
           [style.transform]="'translateY(' + credit.top + 'px)'"
         >
           {{ credit.text }}
@@ -92,9 +92,13 @@
         [style.height.px]="heading.height"
         [style.transform]="'translateY(' + pin.shift + 'px)'"
       >
-        <span class="picker-grid__title">{{ heading.title }}</span>
+        <span class="picker-grid__title text-[0.75rem]">{{
+          heading.title
+        }}</span>
         @if (heading.note) {
-          <span class="picker-grid__note">{{ heading.note }}</span>
+          <span class="picker-grid__note text-[0.75rem]">{{
+            heading.note
+          }}</span>
         }
       </div>
     </div>
