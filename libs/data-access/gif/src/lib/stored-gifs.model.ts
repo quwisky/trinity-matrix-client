@@ -6,6 +6,9 @@ const GIF_ID: Readonly<Record<GifProviderId, RegExp>> = {
   giphy: /^[A-Za-z0-9]+$/,
 };
 
+/** An entry that a version with another service may have saved. */
+const OTHER_SERVICE_GIF = /^[a-z][a-z0-9_-]{0,31}:[^\s:]{1,128}$/;
+
 export function isGifId(provider: GifProviderId, id: string): boolean {
   return GIF_ID[provider].test(id);
 }
@@ -18,14 +21,15 @@ export function storedGif(provider: GifProviderId, id: string): string {
 function isStoredGif(entry: unknown): entry is string {
   if (typeof entry !== 'string') return false;
   const [provider, id = '', extra] = entry.split(':');
-  return (
-    extra === undefined &&
-    (provider === 'klipy' || provider === 'giphy') &&
-    isGifId(provider, id)
-  );
+  return provider === 'klipy' || provider === 'giphy'
+    ? extra === undefined && isGifId(provider, id)
+    : OTHER_SERVICE_GIF.test(entry);
 }
 
-/** The valid entries of an untrusted stored list, without repeats, at most `limit`. */
+/**
+ * The valid entries of an untrusted stored list, without repeats, at most `limit`. Those of an
+ * unknown service stay, so that writing the list does not delete them.
+ */
 export function parseStoredGifs(list: unknown, limit: number): string[] {
   if (!Array.isArray(list)) return [];
   return [...new Set(list.filter(isStoredGif))].slice(0, limit);

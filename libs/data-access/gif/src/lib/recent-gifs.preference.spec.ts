@@ -99,6 +99,15 @@ describe('RecentGifsPreference', () => {
     expect(preference.ids()).toEqual(['1', '3']);
   });
 
+  it('keeps the GIFs of a service it does not know', async () => {
+    const { preference, saved } = setup(['tenor:2', 'klipy:1']);
+
+    await firstValueFrom(preference.record('3'));
+
+    expect(preference.ids()).toEqual(['3', '1']);
+    expect(saved()).toEqual(['klipy:3', 'tenor:2', 'klipy:1']);
+  });
+
   it('is empty when the stored value is not a list', async () => {
     const { preference } = setup('klipy:1');
     await firstValueFrom(preference.restore());
