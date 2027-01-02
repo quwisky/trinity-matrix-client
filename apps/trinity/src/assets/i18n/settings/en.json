@@ -204,7 +204,6 @@
     "emails": {
       "title": "Email addresses",
       "groupDescription": "Addresses on your account, used to reset your password.",
-      "providerLine": "Your email addresses are managed by your identity provider.",
       "readOnlyLine": "{server} manages the addresses on this account.",
       "loadFailed": "Trinity Chat couldn’t load your email addresses from {server}.",
       "empty": "No email address yet. Add one so you can reset your password.",

@@ -204,7 +204,6 @@
     "emails": {
       "title": "E-mail-címek",
       "groupDescription": "A fiókodhoz tartozó címek, amelyekkel visszaállíthatod a jelszavad.",
-      "providerLine": "Az e-mail-címeidet az azonosítószolgáltatód kezeli.",
       "readOnlyLine": "A fiókhoz tartozó címeket {server} kezeli.",
       "loadFailed": "A Trinity Chat nem tudta betölteni az e-mail-címeidet innen: {server}.",
       "empty": "Még nincs e-mail-cím. Adj hozzá egyet, hogy vissza tudd állítani a jelszavad.",

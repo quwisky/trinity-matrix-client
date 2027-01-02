@@ -1,12 +1,13 @@
 <p class="sr-only" role="status" data-testid="email-addresses-status">
-  {{ announcement() }}
+  {{ state.announcement() }}
 </p>
 
 <ng-container *transloco="let t; prefix: 'settings.account'">
+  @let current = state.load();
   <ng-template #row let-address let-testId="testId" let-canChange="canChange">
     <trn-settings-row [label]="shownAddress(address.address)">
       <div class="flex items-center gap-3">
-        @if (identity(); as server) {
+        @if (state.identity(); as server) {
           @if (server.choice.kind === 'set') {
             <span class="flex items-center gap-1 text-sm">
               <span aria-hidden="true">{{ t('emails.findableLabel') }}</span>
@@ -17,12 +18,13 @@
                     email: shownAddress(address.address),
                   })
                 "
-                [checked]="isPublished(address.address)"
+                [checked]="state.isPublished(address.address)"
                 [disabled]="server.failed"
                 [aria-disabled]="
-                  busyAddresses().has(address.address) || identityRowBusy()
+                  state.busyAddresses().has(address.address) ||
+                  state.serverBusy()
                 "
-                (checkedChange)="toggle(address.address, $event)"
+                (checkedChange)="state.toggle(address.address, $event)"
               />
             </span>
           }
@@ -38,7 +40,7 @@
                 address: shownAddress(address.address),
               })
             "
-            (click)="remove(address)"
+            (click)="state.remove(address)"
           >
             {{ t('emails.remove') }}
           </button>
@@ -51,175 +53,164 @@
     partId="email-addresses"
     [description]="t('emails.groupDescription')"
   >
-    @if (accountKind() === 'oauth') {
-      <p
-        class="m-0 py-3 text-sm text-muted-foreground"
-        data-testid="email-addresses-provider"
+    @if (current.kind === 'refused') {
+      <div
+        class="flex flex-col items-start gap-2 py-3"
+        data-testid="email-addresses-load-failed"
       >
-        {{ t('emails.providerLine') }}
-      </p>
-    } @else {
-      @let current = state();
-      @if (current.kind === 'refused') {
-        <div
-          class="flex flex-col items-start gap-2 py-3"
-          data-testid="email-addresses-load-failed"
+        <p class="m-0 text-sm text-muted-foreground">
+          {{ t('emails.loadFailed', { server: state.server() }) }}
+        </p>
+        <button
+          trnBtn
+          size="sm"
+          presentation="outline"
+          type="button"
+          (click)="state.retry()"
+          data-testid="email-addresses-retry"
         >
-          <p class="m-0 text-sm text-muted-foreground">
-            {{ t('emails.loadFailed', { server: server() }) }}
+          {{ t('tryAgain') }}
+        </button>
+      </div>
+    } @else if (current.kind === 'loaded') {
+      @for (address of state.emails(); track address.address) {
+        <ng-container
+          *ngTemplateOutlet="
+            row;
+            context: {
+              $implicit: address,
+              testId: 'findable-' + $index,
+              canChange: current.canChange,
+            }
+          "
+        />
+      } @empty {
+        <p
+          class="m-0 py-3 text-sm text-muted-foreground"
+          data-testid="email-addresses-empty"
+        >
+          {{ t('emails.empty') }}
+        </p>
+      }
+      @if (state.identity(); as server) {
+        <trn-identity-server-row
+          [accountId]="state.accountId() ?? ''"
+          [choice]="server.choice"
+          [published]="state.toUnpublish()"
+          [disabled]="state.busyAddresses().size > 0"
+          (busyChange)="state.serverBusy.set($event)"
+          (changed)="state.refresh()"
+        />
+      }
+      @if (state.identityError(); as message) {
+        <div class="flex flex-col items-start gap-2 py-3">
+          <p
+            class="m-0 text-sm text-danger"
+            data-testid="identity-server-error"
+          >
+            {{ message }}
           </p>
           <button
             trnBtn
             size="sm"
             presentation="outline"
             type="button"
-            (click)="retry()"
-            data-testid="email-addresses-retry"
+            (click)="state.refresh()"
+            data-testid="identity-server-retry"
           >
             {{ t('tryAgain') }}
           </button>
         </div>
-      } @else if (current.kind === 'loaded') {
-        @for (address of emails(); track address.address) {
-          <ng-container
-            *ngTemplateOutlet="
-              row;
-              context: {
-                $implicit: address,
-                testId: 'findable-' + $index,
-                canChange: current.canChange,
-              }
-            "
-          />
-        } @empty {
-          <p
-            class="m-0 py-3 text-sm text-muted-foreground"
-            data-testid="email-addresses-empty"
-          >
-            {{ t('emails.empty') }}
-          </p>
-        }
-        @if (identity(); as server) {
-          <trn-identity-server-row
-            [accountId]="accountId()"
-            [choice]="server.choice"
-            [published]="toUnpublish()"
-            [disabled]="identityBusy()"
-            (busyChange)="identityRowBusy.set($event)"
-            (changed)="refresh()"
-          />
-        }
-        @if (identityError(); as message) {
+      }
+      @if (state.identity(); as server) {
+        @if (server.failed && server.choice.kind === 'set') {
           <div class="flex flex-col items-start gap-2 py-3">
-            <p
-              class="m-0 text-sm text-danger"
-              data-testid="identity-server-error"
-            >
-              {{ message }}
+            <p class="m-0 text-sm text-danger" data-testid="findable-error">
+              {{
+                t('emails.serverUnreachable', {
+                  host: hostOf(server.choice.url),
+                })
+              }}
             </p>
             <button
               trnBtn
               size="sm"
               presentation="outline"
               type="button"
-              (click)="refresh()"
-              data-testid="identity-server-retry"
+              (click)="state.refresh()"
+              data-testid="findable-retry"
             >
               {{ t('tryAgain') }}
             </button>
           </div>
         }
-        @if (identity(); as server) {
-          @if (server.failed && server.choice.kind === 'set') {
-            <div class="flex flex-col items-start gap-2 py-3">
-              <p class="m-0 text-sm text-danger" data-testid="findable-error">
-                {{
-                  t('emails.serverUnreachable', {
-                    host: hostOf(server.choice.url),
-                  })
-                }}
-              </p>
-              <button
-                trnBtn
-                size="sm"
-                presentation="outline"
-                type="button"
-                (click)="refresh()"
-                data-testid="findable-retry"
-              >
-                {{ t('tryAgain') }}
-              </button>
-            </div>
-          }
-        }
-        @if (current.canChange) {
-          <div class="py-3">
-            <button
-              trnBtn
-              type="button"
-              presentation="outline"
-              (click)="add()"
-              data-testid="email-addresses-add"
-            >
-              {{ t('emails.addButton') }}
-            </button>
-          </div>
-        } @else {
-          <p
-            class="m-0 py-3 text-sm text-muted-foreground"
-            data-testid="email-addresses-read-only"
+      }
+      @if (current.canChange) {
+        <div class="py-3">
+          <button
+            trnBtn
+            type="button"
+            presentation="outline"
+            (click)="add()"
+            data-testid="email-addresses-add"
           >
-            {{ t('emails.readOnlyLine', { server: server() }) }}
-          </p>
-        }
+            {{ t('emails.addButton') }}
+          </button>
+        </div>
+      } @else {
+        <p
+          class="m-0 py-3 text-sm text-muted-foreground"
+          data-testid="email-addresses-read-only"
+        >
+          {{ t('emails.readOnlyLine', { server: state.server() }) }}
+        </p>
       }
     }
   </trn-settings-group>
 
-  @if (accountKind() === 'legacy') {
-    @let current = state();
-    @if (current.kind === 'loaded' && (current.canChange || phones().length)) {
-      <trn-settings-group
-        [title]="t('phones.title')"
-        partId="phone-numbers"
-        [description]="t('phones.groupDescription')"
-      >
-        @for (address of phones(); track address.address) {
-          <ng-container
-            *ngTemplateOutlet="
-              row;
-              context: {
-                $implicit: address,
-                testId: 'findable-phone-' + $index,
-                canChange: current.canChange,
-              }
-            "
-          />
-        } @empty {
-          <p
-            class="m-0 py-3 text-sm text-muted-foreground"
-            data-testid="phone-numbers-empty"
+  @if (
+    current.kind === 'loaded' && (current.canChange || state.phones().length)
+  ) {
+    <trn-settings-group
+      [title]="t('phones.title')"
+      partId="phone-numbers"
+      [description]="t('phones.groupDescription')"
+    >
+      @for (address of state.phones(); track address.address) {
+        <ng-container
+          *ngTemplateOutlet="
+            row;
+            context: {
+              $implicit: address,
+              testId: 'findable-phone-' + $index,
+              canChange: current.canChange,
+            }
+          "
+        />
+      } @empty {
+        <p
+          class="m-0 py-3 text-sm text-muted-foreground"
+          data-testid="phone-numbers-empty"
+        >
+          {{ t('phones.empty') }}
+        </p>
+      }
+      @if (current.canChange) {
+        <div class="py-3">
+          <button
+            trnBtn
+            type="button"
+            presentation="outline"
+            (click)="addPhone()"
+            data-testid="phone-numbers-add"
           >
-            {{ t('phones.empty') }}
-          </p>
-        }
-        @if (current.canChange) {
-          <div class="py-3">
-            <button
-              trnBtn
-              type="button"
-              presentation="outline"
-              (click)="addPhone()"
-              data-testid="phone-numbers-add"
-            >
-              {{ t('phones.addButton') }}
-            </button>
-          </div>
-        }
-      </trn-settings-group>
-    }
+            {{ t('phones.addButton') }}
+          </button>
+        </div>
+      }
+    </trn-settings-group>
   }
-  @if (actionError(); as message) {
+  @if (state.error(); as message) {
     <p class="m-0 py-3 text-sm text-danger" data-testid="email-addresses-error">
       {{ message }}
     </p>

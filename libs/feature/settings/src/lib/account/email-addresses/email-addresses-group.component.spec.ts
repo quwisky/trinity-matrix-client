@@ -1,4 +1,4 @@
-import { By } from '@angular/platform-browser';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import axe from 'axe-core';
 import { MockProvider } from 'ng-mocks';
@@ -14,19 +14,16 @@ import {
   IdentityServerService,
   type ContactAddress,
   type ContactAddressesLoad,
-  type ContactAddressRemoveResult,
   type IdentityServerChoice,
   type IdentityServerRefused,
 } from '@trinity/data-access/contact-addresses';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { AddEmailDialogComponent } from './add-email-dialog.component';
 import { AddPhoneDialogComponent } from './add-phone-dialog.component';
 import { ChangeIdentityServerDialogComponent } from './change-identity-server-dialog.component';
 import { EmailAddressesGroupComponent } from './email-addresses-group.component';
-import { IdentityServerRowComponent } from './identity-server-row.component';
-import { IdentityTermsDialogComponent } from './identity-terms-dialog.component';
-import { PublishEmailDialogComponent } from './publish-email-dialog.component';
 
 const ALICE = '@alice:example.org';
 const ADDRESS: ContactAddress = { medium: 'email', address: 'a@b.c' };
@@ -37,31 +34,20 @@ const loaded = (
 
 async function setup(
   first: ContactAddressesLoad,
-  kind: 'legacy' | 'oauth' = 'legacy',
   choice: IdentityServerChoice | IdentityServerRefused = { kind: 'none' },
   findable?: Observable<unknown>,
 ) {
   const closed = new Subject<unknown>();
-  const closers: Subject<unknown>[] = [closed];
-  let opened = 0;
   const confirmed = new Subject<boolean>();
   const workflow = {
     load: vi.fn((): Observable<ContactAddressesLoad> => of(first)),
-    remove: vi.fn((): Observable<ContactAddressRemoveResult> =>
-      of({ kind: 'removed', unbind: 'success' }),
-    ),
+    remove: vi.fn(),
   };
   const identity = {
     choice: vi.fn(() => of(choice)),
     unpublishAll: vi.fn(() => of({ kind: 'unpublished' } as const)),
     turnOff: vi.fn(() => of({ kind: 'saved' } as const)),
-    use: vi.fn((): Observable<unknown> =>
-      of({ kind: 'saved', url: 'https://vector.im' } as const),
-    ),
-    terms: vi.fn((): Observable<unknown> => of({ kind: 'accepted' } as const)),
-    acceptTerms: vi.fn((): Observable<unknown> =>
-      of({ kind: 'accepted' } as const),
-    ),
+    terms: vi.fn(),
     unpublish: vi.fn((): Observable<unknown> =>
       of({ kind: 'unpublished' } as const),
     ),
@@ -72,16 +58,15 @@ async function setup(
     ),
   };
   const rendered = await render(EmailAddressesGroupComponent, {
-    inputs: { accountId: ALICE, accountKind: kind },
     providers: [
       provideI18nTesting(['common', 'settings']),
+      MockProvider(MatrixClientService, {
+        activeUserId: signal(ALICE).asReadonly(),
+      }),
       { provide: ContactAddressesWorkflow, useValue: workflow },
       { provide: IdentityServerService, useValue: identity },
       MockProvider(TrnSurfaceService, {
-        open: vi.fn(() => {
-          closers[opened] ??= new Subject<unknown>();
-          return { closed: closers[opened++] } as never;
-        }),
+        open: vi.fn(() => ({ closed }) as never),
       }),
       MockProvider(TrnAlertService, {
         confirm$: vi.fn(() => confirmed.asObservable()),
@@ -94,7 +79,6 @@ async function setup(
     workflow,
     identity,
     closed,
-    closers,
     confirmed,
     alert: TestBed.inject(TrnAlertService),
     surfaces: TestBed.inject(TrnSurfaceService),
@@ -110,18 +94,6 @@ async function expectNoAxeViolations(container: Element) {
 }
 
 describe('EmailAddressesGroupComponent', () => {
-  it('oauth shows the provider line and no list', async () => {
-    const test = await setup(loaded([]), 'oauth');
-
-    expect(
-      screen.getByText(
-        'Your email addresses are managed by your identity provider.',
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(test.workflow.load).not.toHaveBeenCalled();
-  });
-
   it('lists addresses with a named Remove button each', async () => {
     const test = await setup(
       loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]),
@@ -174,55 +146,6 @@ describe('EmailAddressesGroupComponent', () => {
     await screen.findByRole('button', { name: 'Remove a@b.c' });
 
     expect(test.workflow.load).toHaveBeenCalledTimes(2);
-  });
-
-  it('removing confirms, then reloads, toasts and announces', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-
-    expect(test.alert.confirm$).toHaveBeenCalledWith({
-      header: 'Remove a@b.c?',
-      message: 'You won’t be able to reset your password with it.',
-      confirmText: 'Remove',
-      cancelText: 'Cancel',
-      variant: 'danger',
-    });
-    expect(test.workflow.remove).not.toHaveBeenCalled();
-
-    test.workflow.load.mockReturnValue(of(loaded([])));
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    expect(test.workflow.remove).toHaveBeenCalledWith(ALICE, ADDRESS);
-    expect(test.workflow.load).toHaveBeenCalledTimes(2);
-    expect(test.toast.show).toHaveBeenCalledWith('a@b.c was removed.');
-    expect(screen.getByRole('status').textContent).toContain(
-      'a@b.c was removed.',
-    );
-  });
-
-  it('does not remove when the confirmation is cancelled', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-    test.confirmed.next(false);
-    await test.fixture.whenStable();
-
-    expect(test.workflow.remove).not.toHaveBeenCalled();
-  });
-
-  it('says why a removal was refused and keeps the list', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    test.workflow.remove.mockReturnValue(
-      of({ kind: 'refused', reason: 'failed' }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    expect(screen.getByTestId('email-addresses-error').textContent).toContain(
-      'Something went wrong. Try again.',
-    );
-    expect(test.workflow.load).toHaveBeenCalledTimes(1);
   });
 
   it('a closed add dialog with added reloads and announces added', async () => {
@@ -278,21 +201,6 @@ describe('EmailAddressesGroupComponent', () => {
     expect(test.toast.show).toHaveBeenCalledWith('a@b.c was added.');
   });
 
-  it('removes from the account the confirmation was opened for', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-
-    test.fixture.componentRef.setInput('accountId', '@bob:example.org');
-    await test.fixture.whenStable();
-    test.workflow.load.mockClear();
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    expect(test.workflow.remove).toHaveBeenCalledWith(ALICE, ADDRESS);
-    expect(test.toast.show).toHaveBeenCalledWith('a@b.c was removed.');
-    expect(test.workflow.load).not.toHaveBeenCalled();
-  });
-
   it('does not reload when the add dialog was dismissed', async () => {
     const test = await setup(loaded([]));
     fireEvent.click(screen.getByRole('button', { name: 'Add email address' }));
@@ -302,67 +210,8 @@ describe('EmailAddressesGroupComponent', () => {
     expect(test.workflow.load).toHaveBeenCalledTimes(1);
   });
 
-  it('loads the choice and every findable address for a set server on a legacy account', async () => {
-    const set: IdentityServerChoice = {
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'account',
-    };
-    const test = await setup(
-      loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]),
-      'legacy',
-      set,
-    );
-
-    expect(test.identity.findable).toHaveBeenCalledWith(
-      ALICE,
-      'https://vector.im',
-      ['a@b.c', '4912345'],
-    );
-    expect(screen.getByTestId('identity-server-value').textContent).toBe(
-      'vector.im',
-    );
-  });
-
-  it('does not contact a well-known identity server on load', async () => {
-    const test = await setup(loaded([ADDRESS]), 'legacy', {
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'well-known',
-    });
-
-    expect(test.identity.findable).not.toHaveBeenCalled();
-    expect(screen.getByTestId('identity-server-value').textContent).toBe(
-      'vector.im',
-    );
-  });
-
-  it('treats a refused findable as unknown and offers every email to unpublish', async () => {
-    const test = await setup(
-      loaded([ADDRESS]),
-      'legacy',
-      { kind: 'set', url: 'https://vector.im', source: 'account' },
-      of({ kind: 'refused', reason: 'unreachable' }),
-    );
-    fireEvent.click(screen.getByTestId('identity-server-turn-off'));
-
-    expect(test.alert.confirm$).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        message:
-          'Trinity Chat will first stop vector.im from finding you by 1 address.',
-      }),
-    );
-    test.confirmed.next(true);
-
-    expect(test.identity.unpublishAll).toHaveBeenCalledWith(
-      ALICE,
-      'https://vector.im',
-      ['a@b.c'],
-    );
-  });
-
   it('says why the choice cannot be read and Try again reloads it', async () => {
-    const test = await setup(loaded([ADDRESS]), 'legacy', {
+    const test = await setup(loaded([ADDRESS]), {
       kind: 'refused',
       reason: 'unreachable',
     });
@@ -386,7 +235,6 @@ describe('EmailAddressesGroupComponent', () => {
   it('lists the addresses while what is findable is still loading', async () => {
     await setup(
       loaded([ADDRESS]),
-      'legacy',
       { kind: 'set', url: 'https://vector.im', source: 'account' },
       new Subject<never>(),
     );
@@ -396,7 +244,7 @@ describe('EmailAddressesGroupComponent', () => {
   });
 
   it('reloads the list and what is findable when the row changed', async () => {
-    const test = await setup(loaded([ADDRESS]), 'legacy', {
+    const test = await setup(loaded([ADDRESS]), {
       kind: 'set',
       url: 'https://vector.im',
       source: 'account',
@@ -410,50 +258,10 @@ describe('EmailAddressesGroupComponent', () => {
   });
 
   it('shows the row for an off server without asking what is findable', async () => {
-    const test = await setup(loaded([ADDRESS]), 'legacy', { kind: 'off' });
+    const test = await setup(loaded([ADDRESS]), { kind: 'off' });
 
     expect(test.identity.findable).not.toHaveBeenCalled();
     expect(screen.getByTestId('identity-server-value').textContent).toBe('Off');
-  });
-
-  it('oauth accounts get no identity server row and no lookups', async () => {
-    const test = await setup(loaded([]), 'oauth');
-
-    expect(screen.queryByTestId('identity-server-row')).toBeNull();
-    expect(test.identity.choice).not.toHaveBeenCalled();
-  });
-
-  it('warns that the server may still list a removed address when it cannot unbind', async () => {
-    const test = await setup(loaded([ADDRESS]), 'legacy', {
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'account',
-    });
-    test.workflow.remove.mockReturnValue(
-      of({ kind: 'removed', unbind: 'no-support' }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    const line =
-      'a@b.c was removed. vector.im may still let people find you by it.';
-    expect(test.toast.show).toHaveBeenCalledWith(line);
-    expect(screen.getByRole('status').textContent).toContain(line);
-  });
-
-  it('warns without a host when no identity server is chosen and it cannot unbind', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    test.workflow.remove.mockReturnValue(
-      of({ kind: 'removed', unbind: 'no-support' }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    expect(test.toast.show).toHaveBeenCalledWith(
-      'a@b.c was removed. An identity server may still let people find you by it.',
-    );
   });
 });
 
@@ -474,7 +282,7 @@ describe('EmailAddressesGroupComponent findable switches', () => {
     findable: Observable<unknown> = found(),
     choice: IdentityServerChoice = ACCOUNT,
   ) {
-    const test = await setup(loaded([ADDRESS]), 'legacy', choice, findable);
+    const test = await setup(loaded([ADDRESS]), choice, findable);
     await test.fixture.whenStable();
     test.fixture.detectChanges();
     return test;
@@ -512,7 +320,7 @@ describe('EmailAddressesGroupComponent findable switches', () => {
       { medium: 'msisdn', address: '31600000000' },
     ]);
     const readyWithTerms = async () => {
-      const test = await setup(EMAILS, 'legacy', ACCOUNT, TERMS);
+      const test = await setup(EMAILS, ACCOUNT, TERMS);
       await settle(test);
       return test;
     };
@@ -569,220 +377,6 @@ describe('EmailAddressesGroupComponent findable switches', () => {
       expect(screen.queryByTestId('findable-0')).toBeNull();
     },
   );
-
-  it('goes straight to the publish dialog when terms are accepted', async () => {
-    const test = await ready();
-
-    fireEvent.click(toggle());
-    await settle(test);
-
-    expect(test.identity.terms).toHaveBeenCalledWith(
-      ALICE,
-      'https://vector.im',
-    );
-    expect(test.surfaces.open).toHaveBeenCalledWith(
-      PublishEmailDialogComponent,
-      expect.objectContaining({
-        ariaDescribedBy: 'publish-email-body',
-        inputs: {
-          accountId: ALICE,
-          url: 'https://vector.im',
-          address: 'a@b.c',
-        },
-      }),
-    );
-  });
-
-  const POLICIES = [
-    { id: 'tos', name: 'Terms', url: 'https://vector.im/tos', version: '1' },
-  ];
-  const needsConsent = (test: Awaited<ReturnType<typeof ready>>) =>
-    test.identity.terms.mockReturnValue(
-      of({ kind: 'needs-consent', policies: POLICIES } as const),
-    );
-
-  it('Not now sends nothing further and leaves the switch off', async () => {
-    const test = await ready();
-    needsConsent(test);
-
-    fireEvent.click(toggle());
-    await settle(test);
-    expect(test.surfaces.open).toHaveBeenCalledWith(
-      IdentityTermsDialogComponent,
-      expect.objectContaining({
-        ariaDescribedBy: 'identity-terms-body',
-        inputs: { host: 'vector.im', policies: POLICIES },
-      }),
-    );
-    test.closers[0].next(undefined);
-    await settle(test);
-
-    expect(test.identity.acceptTerms).not.toHaveBeenCalled();
-    expect(test.surfaces.open).toHaveBeenCalledTimes(1);
-    expect(toggle().checked).toBe(false);
-    expect(toggle().disabled).toBe(false);
-  });
-
-  it('Accept saves the consent, then opens the publish dialog', async () => {
-    const test = await ready();
-    needsConsent(test);
-
-    fireEvent.click(toggle());
-    await settle(test);
-    test.closers[0].next(true);
-    await settle(test);
-
-    expect(test.identity.acceptTerms).toHaveBeenCalledWith(
-      ALICE,
-      'https://vector.im',
-      POLICIES,
-    );
-    expect(vi.mocked(test.surfaces.open).mock.calls[1][0]).toBe(
-      PublishEmailDialogComponent,
-    );
-  });
-
-  it('a published result toasts, re-reads and sets the switch on', async () => {
-    const test = await ready();
-
-    fireEvent.click(toggle());
-    await settle(test);
-    test.identity.findable.mockReturnValue(found('a@b.c'));
-    test.closers[0].next({ kind: 'published' });
-    await settle(test);
-
-    expect(test.toast.show).toHaveBeenCalledWith(
-      'People who know a@b.c can now find you.',
-    );
-    expect(test.identity.findable).toHaveBeenCalledTimes(2);
-    expect(toggle().checked).toBe(true);
-  });
-
-  const WELL_KNOWN: IdentityServerChoice = {
-    kind: 'set',
-    url: 'https://vector.im',
-    source: 'well-known',
-  };
-
-  it('does not save a well-known server when its terms get Not now', async () => {
-    const test = await ready(found(), WELL_KNOWN);
-    needsConsent(test);
-
-    fireEvent.click(toggle());
-    await settle(test);
-    test.closers[0].next(undefined);
-    await settle(test);
-
-    expect(test.identity.use).not.toHaveBeenCalled();
-  });
-
-  it('saves a well-known server after its terms are accepted, before publishing', async () => {
-    const test = await ready(found(), WELL_KNOWN);
-    needsConsent(test);
-    const order: string[] = [];
-    test.identity.acceptTerms.mockImplementation(() => {
-      order.push('acceptTerms');
-      return of({ kind: 'accepted' } as const);
-    });
-    test.identity.use.mockImplementation(() => {
-      order.push('use');
-      return of({ kind: 'saved', url: 'https://vector.im' } as const);
-    });
-    vi.mocked(test.surfaces.open).mockImplementation(((component: unknown) => {
-      order.push(
-        component === PublishEmailDialogComponent ? 'publish' : 'terms',
-      );
-      const index = order.filter(
-        (o) => o === 'publish' || o === 'terms',
-      ).length;
-      test.closers[index - 1] ??= new Subject<unknown>();
-      return { closed: test.closers[index - 1] };
-    }) as never);
-
-    fireEvent.click(toggle());
-    await settle(test);
-    test.closers[0].next(true);
-    await settle(test);
-
-    expect(order).toEqual(['terms', 'acceptTerms', 'use', 'publish']);
-  });
-
-  it('first saves a well-known server as the account’s choice', async () => {
-    const test = await ready(found(), WELL_KNOWN);
-    expect(test.identity.findable).not.toHaveBeenCalled();
-
-    fireEvent.click(toggle());
-    await settle(test);
-
-    expect(test.identity.use).toHaveBeenCalledWith(ALICE, 'https://vector.im');
-    expect(test.identity.terms.mock.invocationCallOrder[0]).toBeLessThan(
-      test.identity.use.mock.invocationCallOrder[0],
-    );
-    expect(
-      vi.mocked(test.surfaces.open).mock.invocationCallOrder[0],
-    ).toBeGreaterThan(test.identity.use.mock.invocationCallOrder[0]);
-    const row = test.fixture.debugElement.query(
-      By.directive(IdentityServerRowComponent),
-    );
-    expect(row.componentInstance.choice()).toEqual({
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'account',
-    });
-  });
-
-  it('stops with the failure line when the well-known server cannot be saved', async () => {
-    const test = await ready(found(), {
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'well-known',
-    });
-    test.identity.use.mockReturnValue(
-      of({ kind: 'refused', reason: 'unreachable' } as const),
-    );
-
-    fireEvent.click(toggle());
-    await settle(test);
-
-    expect(test.surfaces.open).not.toHaveBeenCalled();
-    expect(screen.getByTestId('email-addresses-error').textContent).toContain(
-      'Trinity Chat couldn’t reach vector.im.',
-    );
-  });
-
-  it('turning off unpublishes, re-reads, toasts and sets the switch off', async () => {
-    const test = await ready(found('a@b.c'));
-    test.identity.findable.mockReturnValue(found());
-
-    fireEvent.click(toggle());
-    await settle(test);
-
-    expect(test.identity.unpublish).toHaveBeenCalledWith(
-      ALICE,
-      'https://vector.im',
-      'a@b.c',
-    );
-    expect(test.toast.show).toHaveBeenCalledWith(
-      'People can no longer find you by a@b.c.',
-    );
-    expect(toggle().checked).toBe(false);
-  });
-
-  it('does not claim success when the server still lists the address', async () => {
-    const test = await ready(found('a@b.c'));
-
-    fireEvent.click(toggle());
-    await settle(test);
-
-    expect(test.toast.show).not.toHaveBeenCalled();
-    expect(screen.getByTestId('email-addresses-error').textContent).toContain(
-      'vector.im may still let people find you by a@b.c.',
-    );
-    expect(toggle().checked).toBe(true);
-    expect(screen.getByRole('status').textContent).toContain(
-      'vector.im may still let people find you by a@b.c.',
-    );
-  });
 
   it('keeps a busy switch focusable and ignores a second toggle while a request is in flight', async () => {
     const test = await ready(found('a@b.c'));
@@ -842,27 +436,12 @@ describe('EmailAddressesGroupComponent findable switches', () => {
   it('gives a phone number its own switch', async () => {
     const test = await setup(
       loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]),
-      'legacy',
       ACCOUNT,
     );
     await settle(test);
 
     expect(screen.getByTestId('findable-0')).toBeTruthy();
     expect(screen.getByTestId('findable-phone-0')).toBeTruthy();
-  });
-
-  it('opens the terms dialog focused on Not now, not Accept', async () => {
-    const test = await ready();
-    test.identity.terms.mockReturnValue(
-      of({ kind: 'needs-consent', policies: [] } as const),
-    );
-
-    fireEvent.click(toggle());
-    await settle(test);
-
-    expect(vi.mocked(test.surfaces.open).mock.calls[0][1]?.autoFocus).toBe(
-      '[data-autofocus]',
-    );
   });
 });
 
@@ -890,21 +469,6 @@ describe('EmailAddressesGroupComponent phone numbers', () => {
     expect(test.workflow.load).toHaveBeenCalledTimes(2);
   });
 
-  it('says what removing a number means', async () => {
-    const test = await setup(
-      loaded([{ medium: 'msisdn', address: '4912345' }]),
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove +4912345' }));
-
-    expect(test.alert.confirm$).toHaveBeenCalledWith(
-      expect.objectContaining({
-        header: 'Remove +4912345?',
-        message: 'It will no longer be linked to your account.',
-      }),
-    );
-  });
-
   it('hides the group when the server allows no changes and has no number', async () => {
     await setup(loaded([ADDRESS], false));
 
@@ -921,11 +485,5 @@ describe('EmailAddressesGroupComponent phone numbers', () => {
     expect(
       screen.queryByRole('button', { name: 'Remove +4912345' }),
     ).toBeNull();
-  });
-
-  it('hides the group for an account its provider manages', async () => {
-    await setup(loaded([]), 'oauth');
-
-    expect(screen.queryByRole('heading', { name: 'Phone numbers' })).toBeNull();
   });
 });

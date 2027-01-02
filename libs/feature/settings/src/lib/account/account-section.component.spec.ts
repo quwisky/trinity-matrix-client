@@ -116,13 +116,28 @@ describe('AccountSectionComponent', () => {
     ).toBeNull();
   });
 
-  it('shows the provider line in the Email addresses group on oauth', async () => {
+  it('shows no address groups for an account its provider manages', async () => {
     await renderSection({ kind: 'oauth', management: null, isMas: false });
+
+    expect(screen.getByText(PROVIDER_MANAGES)).toBeInTheDocument();
+    for (const name of ['Email addresses', 'Phone numbers']) {
+      expect(screen.queryByRole('heading', { name })).toBeNull();
+    }
     expect(
-      screen.getByText(
-        'Your email addresses are managed by your identity provider.',
-      ),
-    ).toBeTruthy();
+      TestBed.inject(ContactAddressesWorkflow).load,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing about another account’s addresses before its server answers', async () => {
+    const { activeUserId, auth, fixture } = await renderSection();
+    vi.mocked(auth.accountManagementFor).mockReturnValue(NEVER);
+
+    activeUserId.set(BOB);
+    await fixture.whenStable();
+
+    expect(
+      TestBed.inject(ContactAddressesWorkflow).load,
+    ).toHaveBeenCalledExactlyOnceWith(ALICE);
   });
 
   it('ends with the Delete account group for the account it shows', async () => {
