@@ -147,7 +147,7 @@ test.describe('Room admins', () => {
     await expect(addAdmin(page)).toHaveCount(0);
   });
 
-  // Tuwunel freezes a private room when it is asked to make somebody outside it an admin.
+  // Tuwunel before 2.1 freezes a private room when it is asked to make somebody outside it an admin.
   test('sends nothing for a member who leaves while the question is open', async ({
     page,
     request,

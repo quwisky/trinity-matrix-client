@@ -256,7 +256,7 @@ export const startClient = async (
     logger: quiet,
     ...clientOptions,
   });
-  // As the app does: Tuwunel can send a `state_after` that lags the same response's timeline
+  // As the app does: Tuwunel before 2.1.1 can send a `state_after` that lags the same response's timeline
   // (a join beside the invite it replaces), and the SDK applies only `state_after`.
   repairStaleMembership(client);
   let bridge;

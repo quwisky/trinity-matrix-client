@@ -46,8 +46,8 @@ export class ServerAdminRoomAdminsService {
   /**
    * Fails with a ChangeNotSentError when the room could not be read first, and with a
    * {@link ChangeNotConfirmedError} when it could not be read again afterwards. Gives up after a
-   * time, unlike other writes, because Tuwunel may never answer; the change may be made all the
-   * same.
+   * time, unlike other writes, because Tuwunel before 2.1 may never answer; the change may be
+   * made all the same.
    */
   makeAdmin(
     accountId: string,
@@ -58,7 +58,7 @@ export class ServerAdminRoomAdminsService {
       catchError(notSent),
       concatMap((admins) => {
         // Never send it for anyone but a joined member of the own server: for others Tuwunel
-        // doesn't answer, and nobody can use the room until the server restarts.
+        // before 2.1 doesn't answer, and nobody can use the room until the server restarts.
         const outcome = outcomeWithoutSending(admins, userId);
         return outcome
           ? of({ outcome, admins })
