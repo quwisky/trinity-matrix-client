@@ -24,6 +24,7 @@
       presentation="ghost"
       size="sm"
       data-testid="hide-sticker-suggestions"
+      (keydown.shift.tab)="onLeave($event)"
       (click)="hide.emit()"
     >
       {{ t('composer.sticker.hide') }}
@@ -40,6 +41,7 @@
         (focus)="lastFocused.set(keyOf(sticker))"
         (keydown.arrowLeft)="onArrow($event, $index - 1)"
         (keydown.arrowRight)="onArrow($event, $index + 1)"
+        (keydown.tab)="onLeave($event)"
         (click)="choose.emit(sticker)"
       >
         <trn-sticker-image [image]="sticker" />
