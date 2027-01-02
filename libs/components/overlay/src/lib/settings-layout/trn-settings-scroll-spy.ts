@@ -167,7 +167,7 @@ export class TrnSettingsScrollSpy {
       this.lockTimer = setTimeout(this.endScrollLock, 800);
     }
     // Scroll the content column alone (scrollIntoView would also move its ancestors), and
-    // stop below the sticky chip row, which only exists while compact.
+    // stop below the sticky chip row, which a compact page may have.
     const detail = this.detail()?.nativeElement;
     if (detail) {
       const chips = detail.querySelector<HTMLElement>(

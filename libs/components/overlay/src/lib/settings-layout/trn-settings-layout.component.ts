@@ -108,6 +108,8 @@ export class TrnSettingsLayoutComponent {
   readonly selectedSection = input<string | null>(null);
   /** Whether this presentation fills the viewport and swaps directory/detail panes. */
   readonly compact = input(false);
+  /** Whether a compact section page lists its parts as chips under its heading. */
+  readonly chips = input(true);
   /** Whether the directory pane is presently visible. */
   readonly directoryVisible = input(true);
   /** Stable base for this layout's public test hooks. */

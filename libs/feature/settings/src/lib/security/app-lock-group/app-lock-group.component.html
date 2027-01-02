@@ -4,7 +4,6 @@
       <trn-settings-group
         [title]="t('title')"
         partId="app-lock"
-        [description]="t('groupDescription', { appName })"
         data-testid="app-lock-group"
       >
         <div trnInsetGroup>
@@ -13,7 +12,7 @@
             data-testid="app-lock-enabled"
           >
             <div
-              class="flex min-w-0 flex-1 flex-col gap-1 text-base font-medium wrap-anywhere"
+              class="flex min-w-0 flex-1 flex-col text-base font-medium wrap-anywhere"
             >
               <label for="app-lock-switch">{{
                 t('lockLabel', { appName })
@@ -92,6 +91,9 @@
             </button>
           }
         </div>
+        <p class="m-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground">
+          {{ t('groupDescription', { appName }) }}
+        </p>
 
         @if (enabled()) {
           <trn-app-lock-notes />

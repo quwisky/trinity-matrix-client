@@ -5,6 +5,7 @@
   [heading]="activeLabel()"
   [initialPart]="partTarget()"
   [compact]="!wide()"
+  [chips]="activeSection()?.chips ?? true"
   [directoryVisible]="wide() || !sectionActive()"
   [slide]="slide()"
   testId="settings-dialog"

@@ -330,6 +330,7 @@ test.describe('Security settings', () => {
       // The section slides in: measure it once it stands still.
       await settleSurface(page.getByTestId('settings-dialog'));
       const pane = page.getByTestId('settings-detail');
+      await expect(pane.locator('.settings-layout__chips')).toHaveCount(0);
       for (const content of [
         page.getByRole('heading', { name: 'Biztonság', level: 1 }),
         page.getByTestId('security-settings'),

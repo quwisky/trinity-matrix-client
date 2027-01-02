@@ -484,10 +484,10 @@ describe('AppLockGroupComponent', () => {
             current: '15m',
             choices: [
               ['immediately', 'Immediately'],
-              ['1m', 'After 1 minute'],
-              ['5m', 'After 5 minutes'],
-              ['15m', 'After 15 minutes'],
-              ['60m', 'After 1 hour'],
+              ['1m', '1 minute'],
+              ['5m', '5 minutes'],
+              ['15m', '15 minutes'],
+              ['60m', '1 hour'],
             ].map(([value, label]) => ({
               value,
               label,
@@ -504,13 +504,13 @@ describe('AppLockGroupComponent', () => {
         recentlyVerified: false,
         dialogResults: ['5m'],
       });
-      expect(lockAfterRow()).toHaveAccessibleName('Lock after After 1 minute');
+      expect(lockAfterRow()).toHaveAccessibleName('Lock after 1 minute');
 
       await click(lockAfterRow());
 
       expect(lock.verifyForChange).toHaveBeenCalledOnce();
       expect(lock.setLockAfter).toHaveBeenCalledExactlyOnceWith('5m');
-      expect(lockAfterRow()).toHaveAccessibleName('Lock after After 5 minutes');
+      expect(lockAfterRow()).toHaveAccessibleName('Lock after 5 minutes');
       expect(alertText()).toBeUndefined();
     });
 
@@ -529,7 +529,7 @@ describe('AppLockGroupComponent', () => {
 
       expect(lock.verifyForChange).not.toHaveBeenCalled();
       expect(lock.setLockAfter).not.toHaveBeenCalled();
-      expect(lockAfterRow()).toHaveTextContent('After 1 minute');
+      expect(lockAfterRow()).toHaveTextContent('1 minute');
     });
 
     it('shows the stored value until the change is confirmed', async () => {
@@ -542,11 +542,11 @@ describe('AppLockGroupComponent', () => {
       lock.verifyForChange.mockReturnValue(guard);
 
       await click(lockAfterRow());
-      expect(lockAfterRow()).toHaveTextContent('After 1 minute');
+      expect(lockAfterRow()).toHaveTextContent('1 minute');
 
       guard.next('verified');
       await tick();
-      expect(lockAfterRow()).toHaveTextContent('After 5 minutes');
+      expect(lockAfterRow()).toHaveTextContent('5 minutes');
     });
 
     it('keeps showing the old value, saying nothing, when the check is cancelled', async () => {
@@ -560,7 +560,7 @@ describe('AppLockGroupComponent', () => {
       await click(lockAfterRow());
 
       expect(lock.setLockAfter).not.toHaveBeenCalled();
-      expect(lockAfterRow()).toHaveTextContent('After 1 minute');
+      expect(lockAfterRow()).toHaveTextContent('1 minute');
       expect(alertText()).toBeUndefined();
     });
 
@@ -578,7 +578,7 @@ describe('AppLockGroupComponent', () => {
       expect(alertText()).toBe(
         'Trinity Chat couldn’t save this setting, so Lock after hasn’t changed. Try again.',
       );
-      expect(lockAfterRow()).toHaveTextContent('After 1 minute');
+      expect(lockAfterRow()).toHaveTextContent('1 minute');
     });
 
     it('is shown only while the lock is on', async () => {
@@ -1297,7 +1297,7 @@ describe('AppLockGroupComponent', () => {
 
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(lock.setLockAfter).not.toHaveBeenCalled();
-      expect(lockAfterRow()).toHaveTextContent('After 1 minute');
+      expect(lockAfterRow()).toHaveTextContent('1 minute');
       expect(lockAfterRow()).toHaveFocus();
     });
 
@@ -1341,6 +1341,13 @@ describe('AppLockGroupComponent', () => {
       );
     });
 
+    it('says in a few words what unlocks it while the lock is on', async () => {
+      await setup({ enabled: true });
+      expect(lockSwitch()).toHaveAccessibleDescription(
+        'Unlock with Face ID or your PIN.',
+      );
+    });
+
     it('describes a PIN-only lock without a system method', async () => {
       await setup({ support: PIN_ONLY });
       expect(lockSwitch()).toHaveAccessibleDescription(
@@ -1368,7 +1375,7 @@ describe('AppLockGroupComponent', () => {
     it('names each row by its label and value', async () => {
       await setup({ enabled: true });
       for (const [testId, name] of [
-        ['app-lock-after', 'Lock after After 1 minute'],
+        ['app-lock-after', 'Lock after 1 minute'],
         ['app-lock-notification-text', 'Notification text Show'],
         ['app-lock-change-pin', 'Change PIN'],
       ]) {

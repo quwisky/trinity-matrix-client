@@ -71,7 +71,7 @@ describe('SecurityWarningsComponent', () => {
         .getAllByRole('heading', { level: 2 })
         .map((title) => title.textContent?.trim()),
     ).toEqual([
-      'Space on this device',
+      'Space is running low',
       'No keyring on this device',
       'Keys on this device',
       'Local data on this device',
