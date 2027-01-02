@@ -665,14 +665,18 @@ the bottom.
   remembered on this device. To use another tone just once, right-click an emoji or press and
   hold it.
 - **Favourite GIFs.** Press the star on a GIF to keep it under **Favourites**, and press it again
-  to remove it. On a phone, press and hold the GIF instead. You can keep up to 100. Favourites
-  are saved in your account, so you have them on your other devices too, and **your homeserver
-  can read them**. The GIFs under **Recent** stay on this device.
+  to remove it. On a phone, press and hold the GIF instead. You can keep up to 100: the next one
+  replaces the oldest. Favourites are saved in your account, so you have them on your other
+  devices too, and **your homeserver can read them**. The list under **Recent** is kept only on
+  this device.
+- **Favourites, Recent and the GIF service.** Trinity Chat saves only which GIFs you chose, not
+  the pictures. When you open **Favourites** or **Recent**, it asks the GIF service for those
+  GIFs, so the service sees which ones you have there.
 - **Sticker suggestions.** When your message is just one emoji and the room has stickers that
   match it, up to five of them show above the message box. Choose one to send it instead of the
   emoji. To send the emoji itself, press Enter or the Send button as usual. **Hide** or Esc puts
-  the suggestions away until you change the text. On a keyboard, the up arrow moves to them and
-  the down arrow moves back.
+  the suggestions away until you change the text. On a keyboard, the up arrow moves to them, and
+  the down arrow or Tab moves back.
 
 ## Send a message later {#send-later}
 

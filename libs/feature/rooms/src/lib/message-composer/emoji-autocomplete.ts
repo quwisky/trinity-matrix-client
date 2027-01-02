@@ -10,10 +10,11 @@ import { type CaretReplacement } from './caret-replacement';
 
 /**
  * A `:shortcode` being typed at the caret: a `:` at a word boundary, then at least two
- * shortcode characters, with no closing colon yet. The leading boundary keeps URLs and times
- * (`http://`, `8:30`) from opening the menu.
+ * shortcode characters, with no closing colon yet. Any letter counts, as the search also looks at
+ * words in the app's language. The leading boundary keeps URLs and times (`http://`, `8:30`)
+ * from opening the menu.
  */
-const EMOJI_TRIGGER = /(?:^|\s):([a-z0-9_+-]{2,})$/i;
+const EMOJI_TRIGGER = /(?:^|\s):([\p{L}\p{M}\p{N}_+-]{2,})$/u;
 /** A fully typed `:shortcode:` (closing colon present) for inline replacement. */
 const EMOJI_COMPLETE = /(?:^|\s):([a-z0-9_+-]+):$/i;
 

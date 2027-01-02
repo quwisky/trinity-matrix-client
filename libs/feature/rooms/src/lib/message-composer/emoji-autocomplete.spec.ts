@@ -43,6 +43,21 @@ describe('EmojiAutocomplete', () => {
     expect(emoji.sync(':rocket:', 8)?.insert).toBe('🚀');
   });
 
+  it.each([':rócket', ':ro\u0301cket'])(
+    'finds and replaces %s, typed with an accent',
+    async (text) => {
+      const emoji = await autocomplete();
+
+      emoji.sync(text, text.length);
+
+      expect(emoji.matches()[0].native).toBe('🚀');
+      expect(emoji.accept(text, text.length, 0)).toEqual({
+        kind: 'replace',
+        replacement: { start: 0, end: text.length, insert: '🚀' },
+      });
+    },
+  );
+
   it('shows and accepts the chosen skin tone in the menu', async () => {
     const emoji = await autocomplete(3);
 

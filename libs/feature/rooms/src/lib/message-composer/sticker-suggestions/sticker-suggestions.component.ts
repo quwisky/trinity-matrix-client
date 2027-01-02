@@ -35,7 +35,7 @@ import { StickerImageComponent } from '../../sticker-image/sticker-image.compone
     // A press leaves focus, and a phone's keyboard, with the message box.
     '(mousedown)': '$event.preventDefault()',
     '(keydown.escape)': 'onEscape($event)',
-    '(keydown.arrowDown)': 'onArrowDown($event)',
+    '(keydown.arrowDown)': 'onLeave($event)',
   },
 })
 export class StickerSuggestionsComponent {
@@ -87,7 +87,8 @@ export class StickerSuggestionsComponent {
     this.focusSticker(target);
   }
 
-  protected onArrowDown(event: Event): void {
+  /** Tab too: the list stands at the end of the page, so it would leave that. */
+  protected onLeave(event: Event): void {
     event.preventDefault();
     this.leave.emit();
   }

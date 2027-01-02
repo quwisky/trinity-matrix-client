@@ -182,7 +182,7 @@ describe('TrnPickerComponent with stickers', () => {
       expect(field()).toHaveValue('party');
       expect(groups()).toHaveLength(1);
       expect(
-        within(group('Search Results')).getByRole('button', {
+        within(group('Search results')).getByRole('button', {
           name: 'party popper',
         }),
       ).toBeInTheDocument();
@@ -423,6 +423,34 @@ describe('TrnPickerComponent with stickers', () => {
       expect(namesIn('Your stickers')).toContain('Add');
     });
 
+    it.each(['nevetes', 'NEVETÉS', 'keso'])(
+      'finds a sticker for "%s" with or without accents',
+      async (text) => {
+        const { type } = await renderPicker([
+          { ...pack, images: [sticker('késő', 'Nevetés'), sticker('fox')] },
+        ]);
+
+        await type(text);
+
+        expect(namesIn('Blob pack')).toEqual(['Nevetés']);
+      },
+    );
+
+    it('finds stickers with every typed word, in any order', async () => {
+      const { type } = await renderPicker();
+
+      await type('time party');
+      expect(namesIn('Blob pack')).toEqual(['Party time']);
+
+      // One word in the shortcode, one in the description.
+      await type('blob  wave');
+      expect(groups()).toEqual([group('Your stickers')]);
+      expect(namesIn('Your stickers')).toEqual(['Waving blob']);
+
+      await type('party fox');
+      expect(groups()).toEqual([]);
+    });
+
     it('picks the first one found on Enter, and nothing without a search', async () => {
       const { host, type } = await renderPicker();
 
@@ -435,6 +463,20 @@ describe('TrnPickerComponent with stickers', () => {
       fireEvent.keyDown(field(), { key: 'Enter' });
       expect(host.picks).toEqual([
         { kind: 'image', from: 'sticker', image: own.images[1] },
+      ]);
+    });
+
+    it('picks for the text in the field on Enter, before its results are drawn', async () => {
+      const { host, type } = await renderPicker();
+      await type('party');
+
+      fireEvent.input(field(), { target: { value: 'wave' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      fireEvent.input(field(), { target: { value: 'qqqq' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+
+      expect(host.picks).toEqual([
+        { kind: 'image', from: 'sticker', image: own.images[0] },
       ]);
     });
 

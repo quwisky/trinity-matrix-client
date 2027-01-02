@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ElementRef,
   Injector,
@@ -81,6 +82,7 @@ export class TrnPickerComponent<
   G extends TrnGif = TrnGif,
 > {
   private readonly injector = inject(Injector);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly host =
     inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly field =
@@ -186,6 +188,8 @@ export class TrnPickerComponent<
     }
     if (event.key === 'Enter') {
       event.preventDefault();
+      // The tab may still hold the results of an earlier text, and a pick is sent at once.
+      this.changeDetector.detectChanges();
       this.content().pickFirstResult();
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();

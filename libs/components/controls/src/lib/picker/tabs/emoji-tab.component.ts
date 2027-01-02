@@ -15,7 +15,6 @@ import {
 } from '@angular/core';
 import { commonTranslator } from '@trinity/runtime/i18n';
 import { mediaQuerySignal } from '@trinity/util/ui';
-import { TrnButton } from '../../button/trn-button';
 import { TrnEmojiIndex } from '../emoji/trn-emoji-index.service';
 import { type GridSection, layoutRows } from '../grid/grid-layout';
 import { PickerGridComponent } from '../grid/picker-grid.component';
@@ -31,6 +30,7 @@ import type {
 import { type EmojiItem, emojiItemsIn } from './emoji-item';
 import { customSection, recentItems, searchItems } from './emoji-sections';
 import { gridSizeFor } from './grid-size';
+import { LoadFailedComponent } from './load-failed.component';
 import type { PickerTabContent } from './picker-tab-content';
 import { SearchOutcomeComponent } from './search-outcome.component';
 
@@ -53,11 +53,11 @@ const GROUPS: readonly { id: TrnEmojiGroup; icon: string }[] = [
   selector: 'trn-emoji-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    LoadFailedComponent,
     NgTemplateOutlet,
     PickerGridComponent,
     SearchOutcomeComponent,
     SkinToneMenuComponent,
-    TrnButton,
   ],
   templateUrl: './emoji-tab.component.html',
   host: { class: 'flex flex-col' },

@@ -136,6 +136,25 @@ describe('FavouriteGifsService', () => {
     expect(shown()).toEqual(['1']);
   });
 
+  it('keeps the favourites of a service it does not know, and shows none of them', async () => {
+    const { service, alice, shown } = setup([
+      'tenor:Ab-3_x',
+      'klipy:1',
+      'klipy:x',
+      'tenor:',
+      'tenor: 5',
+      ':7',
+      'plain',
+      `tenor:${'9'.repeat(300)}`,
+    ]);
+
+    expect(shown()).toEqual(['1']);
+    service.toggle('2');
+    await settle();
+
+    expect(alice.written()).toEqual(['klipy:2', 'tenor:Ab-3_x', 'klipy:1']);
+  });
+
   it('stars and unstars at once', async () => {
     const { service, alice, shown } = setup(['klipy:1']);
 

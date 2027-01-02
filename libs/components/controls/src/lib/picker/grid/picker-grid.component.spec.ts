@@ -269,6 +269,30 @@ describe('PickerGridComponent', () => {
       expect(element.scrollTop).toBe(0);
     });
 
+    it('goes to the last item with Ctrl+End and to the first with Ctrl+Home', async () => {
+      const { element, settle } = await renderGrid();
+      item(3).focus();
+
+      expect(fireEvent.keyDown(item(3), { key: 'End', ctrlKey: true })).toBe(
+        false,
+      );
+      await settle();
+      expect(item(1899)).toHaveFocus();
+      expect(tabStops()).toEqual([item(1899)]);
+      expect(element.scrollTop).toBe(212 * CELL - HEIGHT);
+
+      expect(
+        fireEvent.keyDown(item(1899), { key: 'Home', ctrlKey: true }),
+      ).toBe(false);
+      await settle();
+      expect(item(0)).toHaveFocus();
+      expect(element.scrollTop).toBe(0);
+
+      expect(
+        fireEvent.keyDown(item(0), { key: 'ArrowRight', ctrlKey: true }),
+      ).toBe(true);
+    });
+
     it('keeps the Tab stop drawn when it is scrolled away', async () => {
       const { scrollTo: scroll } = await renderGrid();
       item(3).focus();

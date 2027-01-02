@@ -617,6 +617,20 @@ describe('TrnPickerComponent with GIFs', () => {
       ).toEqual(['a']);
     });
 
+    it('picks nothing on Enter for a new text, before the old results are gone', async () => {
+      const picker = await renderPicker();
+      const { host, last } = picker;
+      await search(picker, 'cat');
+      await last().answer(gifs('a'));
+
+      fireEvent.input(field(), { target: { value: 'dog' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      fireEvent.input(field(), { target: { value: '' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+
+      expect(host.picks).toEqual([]);
+    });
+
     it('announces how many are shown, or that there are none', async () => {
       const { last, type } = await renderPicker();
       const searchFor = async (query: string) => {
@@ -721,6 +735,25 @@ describe('TrnPickerComponent with GIFs', () => {
 
     expect(screen.getByRole('button', { name: 'happy' })).toBeVisible();
     expect(placeOf(cells()[0])).toEqual([0, 96]);
+  });
+
+  it('asks for everything once when Try again is pressed twice', async () => {
+    let asked = 0;
+    const { requests, last, settle } = await renderPicker({
+      categories: defer(() => {
+        asked++;
+        return new Subject<readonly TrnGifCategory[]>();
+      }),
+    });
+    await last().fail();
+
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await settle();
+
+    expect(asked).toBe(2); // Once when it opened.
+    expect(requests).toHaveLength(2);
   });
 
   it('keeps the categories it has when the first page is tried again', async () => {

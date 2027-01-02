@@ -33,8 +33,9 @@ async function renderSuggestions() {
   return { component: fixture.componentInstance, choose, hide, leave, fixture };
 }
 
-function pressKey(key: string): KeyboardEvent {
+function pressKey(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
   const event = new KeyboardEvent('keydown', {
+    ...init,
     key,
     bubbles: true,
     cancelable: true,
@@ -139,6 +140,24 @@ describe('StickerSuggestionsComponent', () => {
     fixture.componentRef.setInput('stickers', [party]);
     fixture.detectChanges();
     expect(tabIndexes()).toEqual([0, undefined]);
+  });
+
+  it('asks to be left with Tab from a sticker and with Shift+Tab from Hide', async () => {
+    const { component, leave } = await renderSuggestions();
+    component.focusFirst();
+
+    // To Hide, which comes before the stickers.
+    expect(pressKey('Tab', { shiftKey: true }).defaultPrevented).toBe(false);
+    expect(leave).not.toHaveBeenCalled();
+    expect(pressKey('Tab').defaultPrevented).toBe(true);
+    expect(leave).toHaveBeenCalledTimes(1);
+
+    screen.getByRole('button', { name: 'Hide' }).focus();
+    // To the stickers.
+    expect(pressKey('Tab').defaultPrevented).toBe(false);
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(pressKey('Tab', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(leave).toHaveBeenCalledTimes(2);
   });
 
   it('asks to be left with Arrow Down', async () => {

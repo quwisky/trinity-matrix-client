@@ -1,4 +1,8 @@
-import { wordsOf, type TrnEmojiIndex } from '@trinity/components/controls';
+import {
+  foldText,
+  wordsOf,
+  type TrnEmojiIndex,
+} from '@trinity/components/controls';
 import type { ImagePack, ImagePackImage } from '@trinity/data-access/media';
 import { stickersOwnFirst } from '../../expression-picker/image-groups';
 
@@ -43,7 +47,7 @@ export function stickerMatches(
 }
 
 function significantWords(text: string): readonly string[] {
-  return wordsOf(text.toLowerCase()).filter(
+  return wordsOf(foldText(text)).filter(
     (word) => word.length >= MIN_WORD_LENGTH && !FILLER_WORDS.has(word),
   );
 }

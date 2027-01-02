@@ -8,13 +8,17 @@ import {
 import { provideTrnIcons } from '@trinity/components/foundations';
 import { TrnButton } from '../button/trn-button';
 import { TrnEmojiIndex } from './emoji/trn-emoji-index.service';
+import { madeUpSource } from './trn-picker-gifs.stories';
 import {
   TrnPickerAddTemplate,
+  TrnPickerGifTemplate,
   TrnPickerImageTemplate,
   TrnPickerStickerActionsTemplate,
 } from './trn-picker-templates';
 import { TrnPickerComponent } from './trn-picker.component';
 import type {
+  TrnGif,
+  TrnGifSource,
   TrnPickerImage,
   TrnPickerImageGroup,
   TrnPickerTab,
@@ -28,6 +32,7 @@ interface PickerStoryArgs {
   recent: readonly TrnRecentEmoji[];
   customEmoji: TrnPickerImageGroup<TrnPickerImage> | null;
   stickers: readonly TrnPickerImageGroup<TrnPickerImage>[] | null;
+  gifs: TrnGifSource<TrnGif> | null;
   tab: TrnPickerTab;
 }
 
@@ -88,6 +93,7 @@ const meta: Meta<PickerStoryArgs> = {
         TrnPickerComponent,
         TrnPickerImageTemplate,
         TrnPickerAddTemplate,
+        TrnPickerGifTemplate,
         TrnPickerStickerActionsTemplate,
         TrnButton,
       ],
@@ -107,10 +113,12 @@ const meta: Meta<PickerStoryArgs> = {
       canAdd: true,
     },
     stickers: null,
+    gifs: null,
     tab: 'emoji',
   },
   argTypes: {
-    tab: { control: 'inline-radio', options: ['emoji', 'sticker'] },
+    tab: { control: 'inline-radio', options: ['emoji', 'sticker', 'gif'] },
+    gifs: { control: false },
     layout: { control: 'inline-radio', options: ['panel', 'sheet'] },
     skinTone: { control: 'inline-radio', options: [0, 1, 2, 3, 4, 5] },
   },
@@ -119,9 +127,12 @@ const meta: Meta<PickerStoryArgs> = {
     docs: {
       description: {
         component:
-          'Picks emoji, with skin tones and the host’s own images, and stickers. The surface around ' +
-          'it draws the frame; pictures, the Add tile and the sticker actions are drawn by the ' +
-          'host through templates.',
+          'Picks emoji, with skin tones and the host’s own images, stickers and GIFs. Stickers and ' +
+          'GIFs have a tab only where the host gives them. The surface around it draws the frame; ' +
+          'pictures, the Add tile and the sticker actions are drawn by the host through templates. ' +
+          'A host that keeps the picker while it is closed changes `shown` with each opening: that ' +
+          'clears the search and returns to the top. `dismiss` comes with Escape once nothing is ' +
+          'left to close inside, and asks the host to close its surface.',
       },
     },
   },
@@ -136,6 +147,7 @@ const meta: Meta<PickerStoryArgs> = {
           [recent]="recent"
           [customEmoji]="customEmoji"
           [stickers]="stickers"
+          [gifs]="gifs"
           [(tab)]="tab"
           [(skinTone)]="skinTone"
         >
@@ -148,6 +160,9 @@ const meta: Meta<PickerStoryArgs> = {
               class="size-full cursor-pointer text-[1.25rem] text-[var(--trinity-text-muted)]"
               [tabIndex]="tabbable ? 0 : -1"
             ><span role="img" aria-label="Add">+</span></button>
+          </ng-template>
+          <ng-template trnPickerGif let-url let-alt="alt">
+            <img class="size-full object-cover" [src]="url" [alt]="alt" />
           </ng-template>
           <ng-template trnPickerStickerActions>
             <button trnBtn type="button" presentation="link">Manage</button>
@@ -162,6 +177,9 @@ export default meta;
 type Story = StoryObj<PickerStoryArgs>;
 
 export const Panel: Story = {};
+
+/** As in the message box of a room with stickers and GIF search. */
+export const AllTabs: Story = { args: { stickers, gifs: madeUpSource() } };
 
 /** With emoji alone, as for a reaction. */
 export const WithoutCustomEmoji: Story = {

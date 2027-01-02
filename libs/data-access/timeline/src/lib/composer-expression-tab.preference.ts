@@ -11,8 +11,7 @@ import {
 } from '@trinity/runtime/preferences';
 import type { Observable } from 'rxjs';
 
-/** The tabs of the composer's expression panel, in the order the panel shows them. */
-export const COMPOSER_EXPRESSION_TABS = Object.freeze([
+const COMPOSER_EXPRESSION_TABS = Object.freeze([
   'emoji',
   'sticker',
   'gif',

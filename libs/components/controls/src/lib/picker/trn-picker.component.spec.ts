@@ -532,7 +532,7 @@ describe('TrnPickerComponent', () => {
   });
 
   describe('search', () => {
-    const results = () => cellsIn('Search Results').map(nameOf);
+    const results = () => cellsIn('Search results').map(nameOf);
 
     it('finds custom emoji and standard ones together', async () => {
       const { type } = await renderPicker({
@@ -555,8 +555,20 @@ describe('TrnPickerComponent', () => {
 
       await type('cat');
 
-      expect(results().slice(0, 2)).toEqual(['cat face', ':Cat_Party:']);
+      expect(results().slice(0, 3)).toEqual(['cat face', 'cat', ':Cat_Party:']);
       expect(results()).toContain(':blobcat:');
+    });
+
+    it('finds custom emoji with or without accents, those with the typed accents first', async () => {
+      const { type } = await renderPicker({
+        customEmoji: ownEmoji('keso', 'késő'),
+      });
+
+      await type('keso');
+      expect(results()).toEqual([':keso:', ':késő:']);
+
+      await type('késő');
+      expect(results()).toEqual([':késő:', ':keso:']);
     });
 
     it('picks the first result on Enter', async () => {
@@ -566,6 +578,18 @@ describe('TrnPickerComponent', () => {
       fireEvent.keyDown(field(), { key: 'Enter' });
 
       expect(host.picks).toEqual([emoji('🚀', 'rocket')]);
+    });
+
+    it('picks for the text in the field on Enter, before its results are drawn', async () => {
+      const { host, type } = await renderPicker();
+      await type('rocket');
+
+      fireEvent.input(field(), { target: { value: 'tada' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      fireEvent.input(field(), { target: { value: 'qqqq' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+
+      expect(host.picks).toEqual([emoji('🎉', 'tada')]);
     });
 
     it('picks nothing on Enter without a search, without results or while composing', async () => {
@@ -606,7 +630,7 @@ describe('TrnPickerComponent', () => {
       await type('qqqq');
 
       expect(screen.getByTestId('picker-empty')).toHaveTextContent(
-        'No Emoji Found',
+        'No emoji found',
       );
     });
 
@@ -667,7 +691,7 @@ describe('TrnPickerComponent', () => {
       expect(host.picks).toEqual([]);
 
       await finishLoading();
-      expect(nameOf(cellsIn('Search Results')[0])).toBe(':rocket_cat:');
+      expect(nameOf(cellsIn('Search results')[0])).toBe(':rocket_cat:');
     });
   });
 
@@ -737,7 +761,7 @@ describe('TrnPickerComponent', () => {
     language.set('hu');
 
     await expect
-      .poll(() => nameOf(cellsIn('Search Results')[0]))
+      .poll(() => nameOf(cellsIn('Search results')[0]))
       .toBe('rakéta');
     expect(field()).toHaveValue('rocket');
   });

@@ -21,7 +21,12 @@ export interface TrnEmojiEntry {
   readonly shortcodes: readonly string[];
   /** In the app's language. */
   readonly name: string;
-  /** Lower-case words of the names and tags, in the app's language and English. */
+  /** The name in lower case, with its accents and without. */
+  readonly nameForms: readonly string[];
+  /**
+   * Words of the names and tags, in the app's language and English, in lower case, with their
+   * accents and without.
+   */
   readonly words: readonly string[];
   readonly group: TrnEmojiGroup;
   /** Empty, or five: light to dark. */

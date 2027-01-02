@@ -240,7 +240,11 @@ export class PickerGridComponent<T> {
     if (!cell || this.menuGesture.onKeydown(event, button)) {
       return;
     }
-    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+    if (event.altKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    if (event.ctrlKey) {
+      this.onControlKeydown(event);
       return;
     }
     // From the Tab stop, which a held key moves faster than focus can follow.
@@ -281,6 +285,18 @@ export class PickerGridComponent<T> {
 
   protected readScrollTop(): void {
     this.scrollTop.set(this.host.scrollTop);
+  }
+
+  /** The browser would only scroll, away from the focused cell. */
+  private onControlKeydown(event: KeyboardEvent): void {
+    const last = this.layout().cells.at(-1);
+    if (event.key === 'Home') {
+      event.preventDefault();
+      this.focusFirst();
+    } else if (event.key === 'End' && last) {
+      event.preventDefault();
+      this.moveTo(last);
+    }
   }
 
   /** Not `pointerover`: that also fires when the arrow keys scroll cells under a resting mouse. */
