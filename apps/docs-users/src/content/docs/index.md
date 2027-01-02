@@ -669,9 +669,9 @@ the bottom.
   replaces the oldest. Favourites are saved in your account, so you have them on your other
   devices too, and **your homeserver can read them**. The list under **Recent** is kept only on
   this device.
-- **What the GIF service sees.** Trinity Chat keeps only which GIFs they are, not the pictures.
-  Opening **Favourites** or **Recent** asks the GIF service for those GIFs, so it sees which ones
-  you have there.
+- **Favourites, Recent and the GIF service.** Trinity Chat saves only which GIFs you chose, not
+  the pictures. When you open **Favourites** or **Recent**, it asks the GIF service for those
+  GIFs, so the service sees which ones you have there.
 - **Sticker suggestions.** When your message is just one emoji and the room has stickers that
   match it, up to five of them show above the message box. Choose one to send it instead of the
   emoji. To send the emoji itself, press Enter or the Send button as usual. **Hide** or Esc puts
