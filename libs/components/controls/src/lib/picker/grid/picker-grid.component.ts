@@ -22,6 +22,7 @@ import { CellMenuGesture } from './cell-menu-gesture';
 import {
   type GridCell,
   type GridLayout,
+  extentOf,
   moveCell,
   sectionsOf,
   visiblePart,
@@ -197,10 +198,15 @@ export class PickerGridComponent<T> {
     });
   }
 
-  /** Focuses the first cell, from wherever the grid was. */
+  /** Focuses the first cell, which may lie below other content, from wherever the grid was. */
   focusFirst(): void {
     this.reset();
-    this.focusTabStop();
+    const first = this.layout().cells.at(0);
+    if (first) {
+      this.moveTo(first);
+    } else {
+      this.focusTabStop(); // The cells may only come with the next render.
+    }
   }
 
   /** Also moves the Tab stop there, or Tab would scroll back to where it was. */
@@ -304,10 +310,7 @@ export class PickerGridComponent<T> {
   private moveTo(cell: GridCell<T>): void {
     this.remembered.set(cell);
     const { scrollTop, clientHeight } = this.host;
-    const section = this.sections().find((s) => s.id === cell.section);
-    const isInFirstRow = section?.firstCell.top === cell.top;
-    const top = isInFirstRow ? section.top : cell.top;
-    const bottom = cell.top + cell.height;
+    const { top, bottom } = extentOf(this.layout(), cell);
     if (top < scrollTop) {
       this.setScrollTop(top);
     } else if (bottom > scrollTop + clientHeight) {

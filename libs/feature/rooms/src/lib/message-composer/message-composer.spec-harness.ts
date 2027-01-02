@@ -10,7 +10,7 @@
 // anything pulls in `@trinity/platform-native`, and import order is what decides that.
 import { signal, type Provider } from '@angular/core';
 import { type ComponentFixture } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { type Mock, vi } from 'vitest';
 import { render, type ComponentInput } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -214,6 +214,10 @@ export function gifProviders(
       apiKey: signal('KEY').asReadonly(),
       configured: signal(true).asReadonly(),
     }),
-    MockProvider(GifService, { download }),
+    MockProvider(GifService, {
+      download,
+      page: () => NEVER,
+      categories: () => NEVER,
+    }),
   ];
 }

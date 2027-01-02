@@ -1,6 +1,5 @@
-<!-- One surface: a popover draws one card (tabs as header, picker inside); in a sheet the
-     sheet is the surface, so nothing here draws one. Classes written here win over the
-     overlay recipe's. -->
+<!-- One surface: a popover draws one card; in a sheet the sheet is the surface, so nothing
+     here draws one. Classes written here win over the overlay recipe's. -->
 @if (presentation() === 'popover') {
   <div
     trnOverlaySurface
@@ -16,93 +15,52 @@
 }
 
 <ng-template #panel>
-  <!-- One content element whatever the row shows, so a picker survives a tab appearing. A
-       sheet closes by its handle, backdrop, Escape or a pick, so the row has no close button.
-       With Emoji alone there is no row, and the panel is plain content. -->
+  <!-- Focusable so a sheet can put focus on the content when it opens. -->
   <div
-    trnTabs
-    activation="manual"
-    class="contents"
-    [value]="active()"
-    (valueChange)="onTabChange($event)"
+    #content
+    class="flex min-h-0 flex-col outline-none"
+    [class.flex-1]="presentation() === 'sheet'"
+    tabindex="-1"
+    data-expression-content
   >
-    @if (tabs().length > 1) {
-      <div
-        trnTabList
-        [attr.aria-label]="copy().tabs"
-        class="pt-2"
-        [style.padding-inline]="inset()"
-        data-testid="expression-tabs"
-      >
-        @for (tab of tabs(); track tab) {
-          <button [trnTab]="tab" [attr.data-testid]="'expression-tab-' + tab">
-            {{ copy()[tab] }}
-          </button>
-        }
-      </div>
-    }
-    <!-- Focusable so a sheet can put focus on the content when it opens. -->
-    <div
-      #content
-      class="flex min-h-0 flex-col outline-none"
-      [class.flex-1]="presentation() === 'sheet'"
-      [class.overflow-y-auto]="presentation() === 'popover'"
-      tabindex="-1"
-      data-expression-content
-      [style.padding-inline]="active() === 'emoji' ? null : inset()"
+    <trn-picker
+      [layout]="presentation() === 'sheet' ? 'sheet' : 'panel'"
+      [shown]="shown()"
+      [tab]="tab()"
+      [recent]="recent()"
+      [customEmoji]="yourEmoji()"
+      [stickers]="stickers()"
+      [gifs]="gifs()"
+      [busy]="gifBusy()"
+      [skinTone]="tone()"
+      (tabChange)="rememberTab($event)"
+      (skinToneChange)="rememberTone($event)"
+      (picked)="onPicked($event)"
     >
-      <!-- Only the selected panel holds its picker, so a hidden GIF picker fetches nothing. -->
-      @for (tab of tabs(); track tab) {
-        <div
-          class="flex min-h-0 min-w-0 flex-col"
-          [class.flex-1]="presentation() === 'sheet'"
-          [trnTabPanel]="tab"
-          [focusable]="false"
-          [attr.aria-busy]="tab === 'gif' && gifBusy() ? true : null"
+      <ng-template trnPickerImage let-image>
+        <trn-sticker-image
+          class="size-full"
+          [image]="image"
+          [alt]="':' + image.shortcode + ':'"
+        />
+      </ng-template>
+      <ng-template trnPickerAdd let-tabbable="tabbable">
+        <trn-add-images-tile [tabbable]="tabbable" />
+      </ng-template>
+      <ng-template trnPickerStickerActions>
+        <button
+          trnBtn
+          type="button"
+          presentation="link"
+          data-testid="manage-image-packs"
+          (click)="manage.emit()"
         >
-          @if (active() === tab) {
-            <ng-container [ngTemplateOutlet]="picker" />
-          }
-        </div>
-      }
-    </div>
+          {{ t()('composer.sticker.manage') }}
+        </button>
+      </ng-template>
+      <ng-template trnPickerGif let-url let-alt="alt">
+        <trn-gif-thumb [url]="url" [alt]="alt" />
+      </ng-template>
+    </trn-picker>
   </div>
-</ng-template>
-
-<ng-template #picker>
-  @switch (active()) {
-    @case ('gif') {
-      <trn-gif-picker (gifSelect)="gifSelect.emit($event)" />
-    }
-    @case ('sticker') {
-      <trn-sticker-picker
-        [packs]="stickerPacks()"
-        (selected)="stickerSelect.emit($event)"
-        (dismiss)="dismiss.emit()"
-        (manage)="manage.emit()"
-      />
-    }
-    @case ('emoji') {
-      <trn-picker
-        [layout]="presentation() === 'sheet' ? 'sheet' : 'panel'"
-        [shown]="shown()"
-        [recent]="recent()"
-        [customEmoji]="yourEmoji()"
-        [skinTone]="tone()"
-        (skinToneChange)="rememberTone($event)"
-        (picked)="onPicked($event)"
-      >
-        <ng-template trnPickerImage let-image>
-          <trn-sticker-image
-            class="size-7"
-            [image]="image"
-            [alt]="':' + image.shortcode + ':'"
-          />
-        </ng-template>
-        <ng-template trnPickerAdd let-tabbable="tabbable">
-          <trn-add-images-tile [compact]="true" [tabbable]="tabbable" />
-        </ng-template>
-      </trn-picker>
-    }
-  }
 </ng-template>

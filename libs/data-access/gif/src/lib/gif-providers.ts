@@ -15,7 +15,8 @@ const GIPHY_QUERY_LENGTH = 50;
 const GIPHY_LAST_SEARCH_OFFSET = 4999;
 const GIPHY_LAST_TRENDING_OFFSET = 499;
 
-const CATEGORY_LIMIT = 8;
+/** Two rows, so that the trending GIFs show below them. */
+const CATEGORY_LIMIT = 4;
 
 /**
  * Build a provider's request URL. A null `query` targets the trending feed; otherwise search.

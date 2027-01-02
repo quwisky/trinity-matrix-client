@@ -12,7 +12,8 @@
   }
 
   .picker-grid__heading,
-  .picker-grid__cell {
+  .picker-grid__cell,
+  .picker-grid__credit {
     position: absolute;
     top: 0;
     left: 0;
@@ -40,6 +41,16 @@
     flex: none;
     font-size: var(--trinity-type-caption-size);
     line-height: var(--trinity-type-caption-line-height);
+  }
+
+  // The sticker tab measures a copy of it, in the same text style.
+  .picker-grid__credit {
+    width: 100%;
+    margin: 0;
+    color: var(--trinity-text-muted);
+    font-size: var(--trinity-type-caption-size);
+    line-height: var(--trinity-type-caption-line-height);
+    overflow-wrap: anywhere;
   }
 
   .picker-grid__button {

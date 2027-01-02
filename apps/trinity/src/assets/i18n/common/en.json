@@ -677,6 +677,14 @@
     },
     "picker": {
       "searchEmoji": "Search emoji",
+      "searchStickers": "Search stickers",
+      "noStickers": "No stickers found.",
+      "tabs": {
+        "label": "Picker type",
+        "emoji": "Emoji",
+        "sticker": "Stickers",
+        "gif": "GIFs"
+      },
       "skinTone": "Skin tone",
       "tone": {
         "0": "Default",
@@ -687,7 +695,22 @@
         "5": "Dark"
       },
       "results": "{count, plural, one {# result} other {# results}}",
-      "loadFailed": "Emoji could not be loaded."
+      "loadFailed": "Emoji could not be loaded.",
+      "gif": {
+        "trending": "Trending",
+        "favourites": "Favourites",
+        "recent": "Recent",
+        "save": "Save to favourites",
+        "remove": "Remove from favourites",
+        "saved": "Saved to favourites",
+        "removed": "Removed from favourites",
+        "noFavourites": "Star a GIF to keep it here.",
+        "noRecent": "GIFs you send show up here.",
+        "loading": "Loading…",
+        "failed": "Couldn't load GIFs.",
+        "retry": "Try again",
+        "empty": "No GIFs found."
+      }
     }
   },
   "verificationWaiting": {

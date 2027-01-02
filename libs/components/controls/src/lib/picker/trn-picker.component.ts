@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -20,16 +21,25 @@ import { commonTranslator } from '@trinity/runtime/i18n';
 import { isImeKeydown, matchesQuery } from '@trinity/util/ui';
 import { TrnButton } from '../button/trn-button';
 import { TrnInput } from '../input/trn-input';
+import { TrnTabsImports } from '../tabs/trn-tabs-imports';
 import { SkinToneMenuComponent } from './skin-tone-menu.component';
 import { EmojiTabComponent } from './tabs/emoji-tab.component';
+import { GifTabComponent } from './tabs/gif-tab.component';
+import type { PickerTabContent } from './tabs/picker-tab-content';
+import { StickerTabComponent } from './tabs/sticker-tab.component';
 import {
   TrnPickerAddTemplate,
+  TrnPickerGifTemplate,
   TrnPickerImageTemplate,
+  TrnPickerStickerActionsTemplate,
 } from './trn-picker-templates';
 import type {
+  TrnGif,
+  TrnGifSource,
   TrnPick,
   TrnPickerImage,
   TrnPickerImageGroup,
+  TrnPickerTab,
   TrnRecentEmoji,
   TrnSkinTone,
 } from './trn-picker.model';
@@ -37,19 +47,23 @@ import type {
 const HAND_TONES = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿'];
 
 /**
- * Picks emoji, the host's own images included. It draws no frame and no role: the surface
- * around it does, and names itself. That surface also sees every Escape but the one that
- * closes the tone menu.
+ * Picks emoji, the host's own images included, stickers and GIFs, each on a tab of its
+ * own with one search field for all. It draws no frame and no role: the surface around it does, and
+ * names itself. That surface also sees every Escape but the one that closes the tone menu.
  */
 @Component({
   selector: 'trn-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EmojiTabComponent,
+    GifTabComponent,
+    NgTemplateOutlet,
     SkinToneMenuComponent,
+    StickerTabComponent,
     TrnButton,
     TrnIconComponent,
     TrnInput,
+    TrnTabsImports,
   ],
   templateUrl: './trn-picker.component.html',
   host: {
@@ -62,11 +76,19 @@ const HAND_TONES = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿'
     '(keydown.escape)': 'onEscape($event)',
   },
 })
-export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
+export class TrnPickerComponent<
+  I extends TrnPickerImage,
+  G extends TrnGif = TrnGif,
+> {
   private readonly injector = inject(Injector);
+  private readonly host =
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly field =
     viewChild.required<ElementRef<HTMLInputElement>>('field');
-  private readonly emojiTab = viewChild.required(EmojiTabComponent<I>);
+  private readonly hand = viewChild.required<ElementRef<HTMLElement>>('hand');
+  private readonly emojiTab = viewChild(EmojiTabComponent<I>);
+  /** The one tab that is in the page. */
+  private readonly content = viewChild.required<PickerTabContent>('content');
 
   protected readonly t = commonTranslator();
   protected readonly query = signal('');
@@ -80,6 +102,14 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
   /** The latest first, unfiltered: entries the picker cannot show are left out. */
   readonly recent = input<readonly TrnRecentEmoji[]>([]);
   readonly customEmoji = input<TrnPickerImageGroup<I> | null>(null);
+  /** Null hides the tab. */
+  readonly stickers = input<readonly TrnPickerImageGroup<I>[] | null>(null);
+  /** Null hides the tab. */
+  readonly gifs = input<TrnGifSource<G> | null>(null);
+  /** A chosen GIF is being fetched: no other is taken. */
+  readonly busy = input(false);
+  /** Kept while the tab is hidden: Emoji is shown instead until it returns. */
+  readonly tab = model<TrnPickerTab>('emoji');
   readonly skinTone = model<TrnSkinTone>(0);
   /** Counts the times a kept picker has been shown; a change starts it afresh. */
   readonly shown = input(0);
@@ -90,6 +120,32 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
 
   protected readonly imageTemplate = contentChild(TrnPickerImageTemplate);
   protected readonly addTemplate = contentChild(TrnPickerAddTemplate);
+  protected readonly gifTemplate = contentChild(TrnPickerGifTemplate);
+  protected readonly stickerActions = contentChild(
+    TrnPickerStickerActionsTemplate,
+  );
+
+  protected readonly tabs = computed<readonly TrnPickerTab[]>(
+    () => [
+      'emoji',
+      ...(this.stickers() ? (['sticker'] as const) : []),
+      ...(this.gifs() ? (['gif'] as const) : []),
+    ],
+    { equal: (a, b) => a.join() === b.join() },
+  );
+  protected readonly shownTab = computed<TrnPickerTab>(() =>
+    this.tabs().includes(this.tab()) ? this.tab() : 'emoji',
+  );
+  protected readonly searchLabel = computed(() => {
+    switch (this.shownTab()) {
+      case 'emoji':
+        return this.t('components.picker.searchEmoji');
+      case 'sticker':
+        return this.t('components.picker.searchStickers');
+      case 'gif':
+        return this.gifs()?.searchLabel() ?? '';
+    }
+  });
 
   protected readonly toneLabel = computed(
     () =>
@@ -101,10 +157,21 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
       this.shown();
       untracked(() => this.startAfresh());
     });
+    // With each start, as an earlier load may have failed, and once the tab is first chosen.
+    effect(() => {
+      this.shown();
+      const emojiTab = this.emojiTab();
+      untracked(() => void emojiTab?.load());
+    });
+    // Runs before the tabs are drawn, which can remove what has focus.
+    effect(() => {
+      this.tabs();
+      untracked(() => this.keepFocus());
+    });
   }
 
   protected onInput(event: Event): void {
-    this.query.set((event.target as HTMLInputElement).value);
+    this.search((event.target as HTMLInputElement).value);
   }
 
   protected onEscape(event: Event): void {
@@ -119,15 +186,32 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      this.emojiTab().pickFirstResult();
+      this.content().pickFirstResult();
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();
-      this.emojiTab().focusGrid();
+      this.content().focusGrid();
+    }
+  }
+
+  protected chooseTab(value: string | undefined): void {
+    const tab = this.tabs().find((candidate) => candidate === value);
+    if (tab) {
+      this.tab.set(tab);
+    }
+  }
+
+  /**
+   * Keyboard users keep their place in the row: Enter and Space choose a tab without a click,
+   * and a click made by assistive technology has no `detail`.
+   */
+  protected onTabClick(event: MouseEvent): void {
+    if (event.detail > 0) {
+      this.focusFieldWithMouse();
     }
   }
 
   protected clearSearch(): void {
-    this.query.set('');
+    this.search('');
     this.focusField();
   }
 
@@ -138,20 +222,59 @@ export class TrnPickerComponent<I extends TrnPickerImage, G = unknown> {
     }
   }
 
+  /** Focus first: the grid would keep it with the button that goes away. */
+  protected searchFor(word: string): void {
+    this.restoreFocus();
+    this.search(word);
+  }
+
+  private search(text: string): void {
+    this.query.set(text);
+    this.content().reset();
+  }
+
   private startAfresh(): void {
     this.query.set('');
     this.isToneMenuOpen.set(false);
     afterNextRender(
       () => {
-        this.emojiTab().load();
-        this.emojiTab().reset();
-        // On a touch screen focus would open the keyboard over the picker.
-        if (matchesQuery('(pointer: fine)')) {
-          this.focusField();
+        this.content().reset();
+        this.focusFieldWithMouse();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private keepFocus(): void {
+    if (!this.host.contains(document.activeElement)) {
+      return;
+    }
+    afterNextRender(
+      () => {
+        if (document.activeElement === document.body) {
+          this.restoreFocus();
         }
       },
       { injector: this.injector },
     );
+  }
+
+  protected restoreFocus(): void {
+    if (matchesQuery('(pointer: fine)')) {
+      this.focusField();
+      return;
+    }
+    const selectedTab = this.host.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]',
+    );
+    (selectedTab ?? this.hand().nativeElement).focus();
+  }
+
+  /** On a touch screen focus would open the keyboard over the picker. */
+  private focusFieldWithMouse(): void {
+    if (matchesQuery('(pointer: fine)')) {
+      this.focusField();
+    }
   }
 
   private focusField(): void {

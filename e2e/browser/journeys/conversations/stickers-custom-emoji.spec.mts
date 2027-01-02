@@ -63,12 +63,9 @@ test.describe('MSC2545 stickers and custom emoji', () => {
           },
         );
         await deviceB.getByTestId('expression-tab-sticker').click();
-        const deviceBPack = deviceB
-          .getByTestId('sticker-pack')
-          .filter({ hasText: 'Fun pack' });
-        await expect(deviceBPack.getByTestId('sticker-pack-scope')).toHaveText(
-          'All rooms',
-        );
+        await expect(
+          deviceB.getByRole('group', { name: 'Fun pack' }),
+        ).toHaveAccessibleDescription('All rooms');
         await secondaryApp.activatePrimary();
       },
     });

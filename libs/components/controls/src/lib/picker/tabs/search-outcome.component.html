@@ -1,0 +1,9 @@
+@if (isEmpty()) {
+  <p
+    class="m-0 flex-none p-4 text-center text-[length:var(--trinity-type-body-size)] text-[var(--trinity-text-muted)]"
+    data-testid="picker-empty"
+  >
+    {{ emptyText() }}
+  </p>
+}
+<p class="sr-only" role="status">{{ announcement() }}</p>

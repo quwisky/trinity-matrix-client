@@ -22,21 +22,17 @@
   </div>
 }
 
-@if (isSearching() && isLoaded() && results().length === 0) {
-  <p
-    class="m-0 flex-none p-4 text-center text-[length:var(--trinity-type-body-size)] text-[var(--trinity-text-muted)]"
-    data-testid="picker-empty"
-  >
-    {{ t('components.emoji.notFound') }}
-  </p>
-}
+<trn-search-outcome
+  [count]="resultCount()"
+  [isEmpty]="resultCount() === 0"
+  [emptyText]="t('components.emoji.notFound')"
+/>
 
-<!-- The same box while loading, so nothing moves when the emoji arrive. In a sheet without a
-     height of its own the list is about six rows tall. -->
+<!-- The same box while loading, so nothing moves when the emoji arrive. -->
 <div
   #list
   tabindex="-1"
-  class="flex flex-[1_1_17rem]"
+  class="flex flex-1"
   [class]="layout() === 'sheet' ? 'mx-3 min-h-[100px]' : 'mx-2 min-h-0'"
 >
   @if (isLoaded()) {
@@ -107,8 +103,6 @@
   </div>
 }
 
-<p class="sr-only" role="status">{{ announcement() }}</p>
-
 @if (toneMenu(); as menu) {
   <trn-skin-tone-menu
     [options]="menu.item.tones"
@@ -141,10 +135,13 @@
 
 <ng-template #picture let-item>
   @if (item.pick.kind === 'image') {
-    <ng-container
-      [ngTemplateOutlet]="imageTemplate() ?? null"
-      [ngTemplateOutletContext]="{ $implicit: item.pick.image }"
-    />
+    <!-- As large as an emoji, which is a little wider than its font size. -->
+    <span class="block size-[calc(7em/6)]">
+      <ng-container
+        [ngTemplateOutlet]="imageTemplate() ?? null"
+        [ngTemplateOutletContext]="{ $implicit: item.pick.image }"
+      />
+    </span>
   } @else {
     {{ item.pick.native }}
   }

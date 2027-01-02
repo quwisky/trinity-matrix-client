@@ -6,6 +6,8 @@ export interface GridSection<T> {
   readonly items: readonly T[];
   /** Ends the section with an empty cell (Add). */
   readonly trailing?: boolean;
+  /** A text below the cells, for which a titled section keeps this height. */
+  readonly credit?: { readonly text: string; readonly height: number };
 }
 
 export interface GridCell<T> {
@@ -26,6 +28,12 @@ export interface GridHeading {
   readonly note?: string;
   readonly top: number;
   readonly height: number;
+  /** Below the section's cells. */
+  readonly credit?: {
+    readonly text: string;
+    readonly top: number;
+    readonly height: number;
+  };
 }
 
 export interface GridLayout<T> {
@@ -74,9 +82,8 @@ export function layoutRows<T>(
     if (items.length === 0) {
       continue;
     }
+    const headingTop = top;
     if (section.title) {
-      const { id, title, note } = section;
-      headings.push({ section: id, title, note, top, height: o.heading });
       top += o.heading;
     }
     items.forEach((item, position) => {
@@ -91,6 +98,19 @@ export function layoutRows<T>(
       });
     });
     top += Math.ceil(items.length / columns) * (size + o.gap);
+    if (section.title) {
+      const { id, title, note } = section;
+      const credit = section.credit && { ...section.credit, top };
+      headings.push({
+        section: id,
+        title,
+        note,
+        top: headingTop,
+        height: o.heading,
+        credit,
+      });
+      top += credit ? credit.height + o.gap : 0;
+    }
   }
 
   const height = cells.length ? top - o.gap : 0;
@@ -136,6 +156,22 @@ export function sectionsOf<T>({
       const heading = headingOf.get(id);
       return { id, top: heading?.top ?? firstCell.top, heading, firstCell };
     });
+}
+
+/** What to show with a cell: also the heading above a first row and the credit below a last. */
+export function extentOf<T>(
+  layout: GridLayout<T>,
+  cell: GridCell<T>,
+): { readonly top: number; readonly bottom: number } {
+  const heading = layout.headings.find((h) => h.section === cell.section);
+  const cells = layout.cells.filter((c) => c.section === cell.section);
+  const isInFirstRow = cells[0]?.top === cell.top;
+  const isInLastRow = cells.at(-1)?.top === cell.top;
+  const lowest = (isInLastRow && heading?.credit) || cell;
+  return {
+    top: isInFirstRow && heading ? heading.top : cell.top,
+    bottom: lowest.top + lowest.height,
+  };
 }
 
 /** What lies between `top` and `bottom`, plus the cell `keep` so that focus survives scrolling. */

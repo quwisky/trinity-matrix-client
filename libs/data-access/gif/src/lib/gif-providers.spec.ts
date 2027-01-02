@@ -191,12 +191,12 @@ describe('categories and by-id lookups', () => {
     expect(giphy.searchParams.get('rating')).toBe('pg-13');
   });
 
-  it('reads at most 8 categories from either provider', () => {
+  it('reads at most 4 categories from either provider', () => {
     const tags = Array.from({ length: 10 }, (_, i) => ({
       searchterm: `t${i}`,
       image: `https://x/${i}`,
     }));
-    expect(parseGifCategories('klipy', { tags })).toHaveLength(8);
+    expect(parseGifCategories('klipy', { tags })).toHaveLength(4);
     expect(parseGifCategories('klipy', { tags })[0]).toEqual({
       term: 't0',
       previewUrl: 'https://x/0',

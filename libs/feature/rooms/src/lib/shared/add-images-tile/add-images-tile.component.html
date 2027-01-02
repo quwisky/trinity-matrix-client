@@ -1,21 +1,13 @@
 <ng-container *transloco="let t; prefix: 'composer.addImages'">
   <button
     type="button"
-    class="flex cursor-pointer flex-col items-center justify-center rounded-[var(--trinity-shape-control-radius)] bg-transparent text-[var(--trinity-text-muted)] hover:bg-[var(--trinity-state-hover-surface)] focus-visible:bg-[var(--trinity-state-hover-surface)]"
-    [class]="
-      compact()
-        ? 'size-full focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))]'
-        : 'min-h-11 min-w-11 gap-0.5 border border-dashed border-[var(--trinity-divider)] p-1 text-xs'
-    "
+    class="flex size-full cursor-pointer flex-col items-center justify-center rounded-[var(--trinity-shape-control-radius)] bg-transparent text-[var(--trinity-text-muted)] hover:bg-[var(--trinity-state-hover-surface)] focus-visible:bg-[var(--trinity-state-hover-surface)] focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))]"
     [attr.aria-label]="t('label')"
     [tabindex]="tabbable() ? 0 : -1"
     data-testid="add-images-tile"
     (click)="files.click()"
   >
     <trn-icon name="plus" />
-    @if (!compact()) {
-      {{ t('add') }}
-    }
   </button>
   <input
     #files

@@ -174,11 +174,6 @@
       "count": 1
     }
   },
-  "libs/feature/rooms/src/lib/sticker-picker/sticker-picker.component.scss": {
-    "declaration-property-value-disallowed-list": {
-      "count": 12
-    }
-  },
   "libs/feature/rooms/src/lib/styles/_mixins.scss": {
     "declaration-property-value-disallowed-list": {
       "count": 3

@@ -1,4 +1,7 @@
 <div #content class="picker-grid__content" [style.height.px]="layout().height">
+  <!-- For what scrolls with the cells but is none: above them, in room the layout leaves, and
+       below them. -->
+  <ng-content select="[pickerGridTop]" />
   @for (section of drawnSections(); track section.id) {
     @let heading = section.heading;
     @let headingId = id + '-heading-' + $index;
@@ -69,6 +72,15 @@
           }
         </div>
       }
+      @if (heading?.credit; as credit) {
+        <p
+          class="picker-grid__credit"
+          [style.transform]="'translateY(' + credit.top + 'px)'"
+        >
+          {{ credit.text }}
+        </p>
+      }
     </div>
   }
 </div>
+<ng-content />

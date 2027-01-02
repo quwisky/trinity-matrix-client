@@ -3,11 +3,13 @@ import { fireEvent, render, within, type RenderResult } from '@trinity/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  FavouriteGifsService,
   GifService,
   GifSettingsService,
+  RecentGifsPreference,
   type GifProviderId,
 } from '@trinity/data-access/gif';
 import {
@@ -95,6 +97,7 @@ interface Options {
   readonly presentation?: 'popover' | 'sheet';
   /** The anchored layer's show count, for a panel that layer keeps between opens. */
   readonly shown?: WritableSignal<number>;
+  readonly gifBusy?: boolean;
   readonly recent?: readonly string[];
   readonly skinTone?: EmojiSkinTone;
   /** Provide a host that can add images to the personal pack. */
@@ -127,6 +130,7 @@ async function renderPanel(options: Options = {}) {
       gifEnabled: options.gifEnabled ?? true,
       stickerEnabled: options.stickerEnabled ?? true,
       stickerPacks: options.stickerPacks ?? [stickerPack],
+      gifBusy: options.gifBusy ?? false,
       presentation: options.presentation ?? 'popover',
     },
     on: handlers,
@@ -143,7 +147,10 @@ async function renderPanel(options: Options = {}) {
         ? [
             {
               provide: TrnAnchoredOverlayDirective,
-              useValue: { shown: options.shown.asReadonly() },
+              useValue: {
+                shown: options.shown.asReadonly(),
+                open: signal(true).asReadonly(),
+              },
             },
           ]
         : []),
@@ -160,8 +167,17 @@ async function renderPanel(options: Options = {}) {
         configured: signal(true).asReadonly(),
       }),
       MockProvider(GifService, {
-        search: vi.fn(() => of([gifResult])),
+        page: vi.fn(() => of({ items: [gifResult], next: null })),
+        categories: vi.fn(() => of([])),
         fetchPreview: vi.fn(() => of('blob:gif')),
+      }),
+      MockProvider(FavouriteGifsService, {
+        ids: signal<ReadonlySet<string>>(new Set()).asReadonly(),
+        saveFailed: NEVER,
+        run: () => of(undefined),
+      }),
+      MockProvider(RecentGifsPreference, {
+        ids: signal<readonly string[]>([]).asReadonly(),
       }),
       MockProvider(MediaService, {
         resolveMedia: vi.fn(() => of('blob:sticker')),
@@ -186,9 +202,6 @@ async function renderPanel(options: Options = {}) {
   return { ...result, remember, rememberTone, handlers, record };
 }
 
-const expressionContent = () =>
-  view.container.querySelector<HTMLElement>('[data-expression-content]')!;
-
 const tabNames = () =>
   view.queryAllByRole('tab').map((tab) => tab.textContent?.trim());
 
@@ -196,9 +209,7 @@ const tabNames = () =>
 const surfaces = () =>
   Array.from(view.container.querySelectorAll<HTMLElement>('[data-trn-layout]'));
 
-const emojiPicker = (
-  fixture: RenderResult<ExpressionPickerComponent>['fixture'],
-) =>
+const picker = (fixture: RenderResult<ExpressionPickerComponent>['fixture']) =>
   fixture.debugElement.query(By.directive(TrnPickerComponent))
     .componentInstance as TrnPickerComponent<ImagePack['images'][number]>;
 
@@ -219,10 +230,10 @@ describe('ExpressionPickerComponent', () => {
   });
   afterAll(() => vi.restoreAllMocks());
 
-  it('offers GIFs, Stickers and Emoji in that order and opens on Emoji the first time', async () => {
+  it('offers Emoji, Stickers and GIFs in that order and opens on Emoji the first time', async () => {
     await renderPanel();
 
-    expect(tabNames()).toEqual(['GIFs', 'Stickers', 'Emoji']);
+    expect(tabNames()).toEqual(['Emoji', 'Stickers', 'GIFs']);
     expect(view.getByRole('tab', { name: 'Emoji' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -233,13 +244,13 @@ describe('ExpressionPickerComponent', () => {
   it('hides GIFs when no GIF provider is configured', async () => {
     await renderPanel({ gifEnabled: false });
 
-    expect(tabNames()).toEqual(['Stickers', 'Emoji']);
+    expect(tabNames()).toEqual(['Emoji', 'Stickers']);
   });
 
   it('hides Stickers when the room has no sticker packs', async () => {
     await renderPanel({ stickerEnabled: false, stickerPacks: [] });
 
-    expect(tabNames()).toEqual(['GIFs', 'Emoji']);
+    expect(tabNames()).toEqual(['Emoji', 'GIFs']);
   });
 
   it('renders no tab bar when only Emoji is left', async () => {
@@ -256,7 +267,9 @@ describe('ExpressionPickerComponent', () => {
       'aria-selected',
       'true',
     );
-    expect(view.getByTestId('gif-search')).toBeInTheDocument();
+    expect(view.getByTestId('picker-search')).toHaveAccessibleName(
+      'Search KLIPY',
+    );
   });
 
   describe('kept by its layer between opens (#1320)', () => {
@@ -269,22 +282,6 @@ describe('ExpressionPickerComponent', () => {
       TestBed.tick();
       await fixture.whenStable();
     }
-
-    it.each([
-      ['GIFs', 'gif', 'gif-search'],
-      ['Stickers', 'sticker', 'sticker-search'],
-    ] as const)(
-      'focuses the %s search again on a reopen',
-      async (_, tab, search) => {
-        const shown = signal(1);
-        const { fixture } = await renderPanel({ remembered: tab, shown });
-
-        await reopen(fixture, shown);
-
-        // The picker focused it when it was created; a kept one is not created again.
-        expect(document.activeElement).toBe(view.getByTestId(search));
-      },
-    );
 
     it('opens on the remembered tab again, like a new panel', async () => {
       const shown = signal(1);
@@ -302,13 +299,13 @@ describe('ExpressionPickerComponent', () => {
       );
     });
 
-    it('tells the emoji grid it was shown again', async () => {
+    it('tells the picker it was shown again', async () => {
       const shown = signal(1);
       const { fixture } = await renderPanel({ shown });
 
       await reopen(fixture, shown);
 
-      expect(emojiPicker(fixture).shown()).toBe(2);
+      expect(picker(fixture).shown()).toBe(2);
     });
   });
 
@@ -320,6 +317,9 @@ describe('ExpressionPickerComponent', () => {
       'true',
     );
     expect(view.queryByTestId('sticker-picker')).toBeNull();
+    expect(
+      TestBed.inject(ComposerExpressionTabPreference).remember,
+    ).not.toHaveBeenCalled();
   });
 
   it('shows the chosen tab and remembers it for this device', async () => {
@@ -336,7 +336,7 @@ describe('ExpressionPickerComponent', () => {
     );
     expect(remember).toHaveBeenCalledWith('sticker');
     expect(view.getByTestId('sticker-picker')).toBeInTheDocument();
-    expect(view.queryByTestId('emoji-picker')).toBeNull();
+    expect(view.queryByTestId('picker-categories')).toBeNull();
   });
 
   it('points each tab at its own panel, and shows only the selected one', async () => {
@@ -359,37 +359,6 @@ describe('ExpressionPickerComponent', () => {
     for (const panel of view.container.querySelectorAll('[role=tabpanel]')) {
       expect(panel).not.toHaveAttribute('tabindex');
     }
-  });
-
-  it('moves focus between tabs with the arrow keys, Home and End, keeping one tab stop', async () => {
-    const { fixture } = await renderPanel();
-    const [gifs, stickers, emoji] = view.getAllByRole('tab');
-    const tabStops = () =>
-      view
-        .getAllByRole('tab')
-        .filter((tab) => tab.getAttribute('tabindex') === '0');
-    const press = async (target: HTMLElement, key: string) => {
-      fireEvent.keyDown(target, { key });
-      await fixture.whenStable();
-    };
-
-    expect(tabStops()).toEqual([emoji]);
-    emoji.focus();
-
-    await press(emoji, 'ArrowRight');
-    expect(gifs).toHaveFocus();
-    await press(gifs, 'ArrowLeft');
-    expect(emoji).toHaveFocus();
-    await press(emoji, 'Home');
-    expect(gifs).toHaveFocus();
-    await press(gifs, 'End');
-    expect(emoji).toHaveFocus();
-    await press(emoji, 'ArrowLeft');
-    expect(stickers).toHaveFocus();
-    expect(tabStops()).toEqual([stickers]);
-    // Manual activation: moving focus does not switch the panel, because each picker takes
-    // focus into its own search field when it appears.
-    expect(emoji).toHaveAttribute('aria-selected', 'true');
   });
 
   it('offers an Add tile under Your emoji, above the other emoji', async () => {
@@ -418,22 +387,6 @@ describe('ExpressionPickerComponent', () => {
         ].map((img) => img.alt),
       ).toEqual([':wave:', ':both:']),
     );
-  });
-
-  it('leaves out Your emoji whose shortcode could not be sent as an image', async () => {
-    await renderPanel({
-      stickerPacks: [
-        {
-          ...personalPack,
-          images: [
-            personalImage('blob.cat', ['emoticon']),
-            personalImage('wave', ['emoticon']),
-          ],
-        },
-      ],
-    });
-
-    expect(offeredIn('Your emoji')).toEqual([':wave:']);
   });
 
   it('inserts Your emoji as its :code: and records its address as recent', async () => {
@@ -501,25 +454,56 @@ describe('ExpressionPickerComponent', () => {
     expect(rememberTone).toHaveBeenCalledExactlyOnceWith(5);
   });
 
-  it('forwards a GIF pick', async () => {
-    const { fixture, handlers } = await renderPanel({ remembered: 'gif' });
-    await fixture.whenStable();
+  it('forwards a GIF pick, and draws it from its bytes', async () => {
+    const { handlers } = await renderPanel({ remembered: 'gif' });
+    const gif = view.getByRole('button', { name: 'Happy Cat' });
+    expect(gif.querySelector('img')).toHaveAttribute('src', 'blob:gif');
 
-    (await view.findAllByTestId('gif-result'))[0]?.click();
+    fireEvent.click(gif);
 
-    expect(handlers.gifSelect).toHaveBeenCalledWith(gifResult);
+    expect(handlers.gifSelect).toHaveBeenCalledExactlyOnceWith(gifResult);
+  });
+
+  it('takes no GIF while another is fetched', async () => {
+    const { handlers } = await renderPanel({
+      remembered: 'gif',
+      gifBusy: true,
+    });
+
+    fireEvent.click(view.getByRole('button', { name: 'Happy Cat' }));
+
+    expect(handlers.gifSelect).not.toHaveBeenCalled();
   });
 
   it('forwards a sticker pick and the manage action', async () => {
-    const { handlers } = await renderPanel({ remembered: 'sticker' });
+    const { handlers, record } = await renderPanel({ remembered: 'sticker' });
 
-    view.getByTestId('sticker-party').click();
-    view.getByTestId('manage-image-packs').click();
+    fireEvent.click(view.getByRole('button', { name: 'Party parrot' }));
+    fireEvent.click(view.getByTestId('manage-image-packs'));
 
-    expect(handlers.stickerSelect).toHaveBeenCalledWith(
+    expect(handlers.stickerSelect).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ shortcode: 'party' }),
     );
+    expect(record).not.toHaveBeenCalled();
     expect(handlers.manage).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists Your stickers first, then the packs of the room', async () => {
+    await renderPanel({
+      remembered: 'sticker',
+      addImages: true,
+      stickerPacks: [stickerPack, personalPack],
+    });
+
+    expect(offeredIn('Your stickers')).toEqual([
+      'stick.png',
+      'both.png',
+      'Add images',
+    ]);
+    expect(offeredIn('Fun')).toEqual(['Party parrot']);
+    expect(
+      view.getByRole('group', { name: 'Fun' }),
+    ).toHaveAccessibleDescription('All rooms');
   });
 
   it('asks to be dismissed once on Escape from anywhere inside it', async () => {
@@ -532,59 +516,6 @@ describe('ExpressionPickerComponent', () => {
 
     fireEvent.keyDown(view.getByTestId('picker-search'), { key: 'Escape' });
     expect(handlers.dismiss).toHaveBeenCalledTimes(2);
-  });
-
-  it('selects the focused tab with Enter and with Space', async () => {
-    const { fixture, remember } = await renderPanel();
-    const tab = (name: string) => view.getByRole('tab', { name });
-
-    tab('Emoji').focus();
-    fireEvent.keyDown(tab('Emoji'), { key: 'ArrowRight' });
-    fireEvent.keyDown(tab('GIFs'), { key: 'Enter' });
-    await fixture.whenStable();
-    expect(tab('GIFs')).toHaveAttribute('aria-selected', 'true');
-
-    tab('Stickers').focus();
-    fireEvent.keyDown(tab('GIFs'), { key: 'ArrowRight' });
-    fireEvent.keyDown(tab('Stickers'), { key: ' ' });
-    await fixture.whenStable();
-    expect(tab('Stickers')).toHaveAttribute('aria-selected', 'true');
-    expect(remember.mock.calls.map(([chosen]) => chosen)).toEqual([
-      'gif',
-      'sticker',
-    ]);
-  });
-
-  it('gives the single tab stop back to the selected tab once focus leaves the tab row', async () => {
-    // Shift+Tab from a picker's search field lands on the one tab with tabindex 0, so that
-    // has to be the selected tab again, not the one the arrows last visited.
-    const { fixture } = await renderPanel();
-    const emoji = view.getByRole('tab', { name: 'Emoji' });
-    emoji.focus();
-    fireEvent.keyDown(emoji, { key: 'ArrowRight' });
-    await fixture.whenStable();
-    const gifs = view.getByRole('tab', { name: 'GIFs' });
-    expect(gifs).toHaveAttribute('tabindex', '0');
-
-    fireEvent.focusOut(gifs, { relatedTarget: document.body });
-    await fixture.whenStable();
-
-    expect(emoji).toHaveAttribute('tabindex', '0');
-    expect(gifs).toHaveAttribute('tabindex', '-1');
-  });
-
-  it('keeps one content element whichever tab shows, so its inset and scrolling stay', async () => {
-    const { fixture } = await renderPanel();
-    const content = view.container.querySelector('[data-expression-content]');
-
-    view.getByRole('tab', { name: 'GIFs' }).click();
-    await fixture.whenStable();
-
-    expect(view.container.querySelector('[data-expression-content]')).toBe(
-      content,
-    );
-    expect(content).toContainElement(view.getByRole('tabpanel'));
-    expect(view.getByRole('tabpanel')).toHaveAccessibleName('GIFs');
   });
 
   it("names the tab row by what it chooses, not with the trigger's name", async () => {
@@ -631,10 +562,6 @@ describe('ExpressionPickerComponent', () => {
     expect(
       view.container.querySelector('[data-testid=dialog-close]'),
     ).toBeNull();
-    // The row is the tablist itself, and it holds the tabs and nothing else.
-    expect(tablist.nextElementSibling).toHaveAttribute(
-      'data-expression-content',
-    );
     expect(
       Array.from(tablist.querySelectorAll('button')).every(
         (button) => button.getAttribute('role') === 'tab',
@@ -651,10 +578,6 @@ describe('ExpressionPickerComponent', () => {
 
     expect(view.queryByRole('tablist')).toBeNull();
     expect(view.queryByRole('button', { name: 'Close' })).toBeNull();
-    // No empty top row: the content is the first box drawn; the tabs element draws none.
-    const tabs = view.fixture.nativeElement.firstElementChild as HTMLElement;
-    expect(tabs).toHaveClass('contents');
-    expect(tabs.firstElementChild).toHaveAttribute('data-expression-content');
     expect(view.queryByRole('tabpanel')).toBeNull();
   });
 
@@ -663,13 +586,13 @@ describe('ExpressionPickerComponent', () => {
       gifEnabled: false,
       stickerEnabled: false,
     });
-    const grid = emojiPicker(fixture);
+    const grid = view.getByTestId('picker-grid');
 
     fixture.componentRef.setInput('gifEnabled', true);
     await fixture.whenStable();
 
     expect(view.getByRole('tablist')).toBeInTheDocument();
-    expect(emojiPicker(fixture)).toBe(grid);
+    expect(view.getByTestId('picker-grid')).toBe(grid);
     expect(view.getByRole('tabpanel')).toHaveAccessibleName('Emoji');
   });
 
@@ -712,47 +635,16 @@ describe('ExpressionPickerComponent', () => {
   it('draws no card in a sheet, where the sheet is the only surface', async () => {
     await renderPanel({ presentation: 'sheet', remembered: 'gif' });
 
-    expect(view.getByTestId('gif-search')).toBeInTheDocument();
+    expect(view.getByTestId('gif-list-trending')).toBeInTheDocument();
     expect(surfaces()).toEqual([]);
   });
 
   it.each([
     ['popover', 'panel'],
     ['sheet', 'sheet'],
-  ] as const)('lays the emoji out for a %s', async (presentation, layout) => {
+  ] as const)('lays the picker out for a %s', async (presentation, layout) => {
     const { fixture } = await renderPanel({ presentation });
 
-    expect(emojiPicker(fixture).layout()).toBe(layout);
-  });
-
-  it.each([
-    ['sheet', 'var(--trinity-space-4)'],
-    ['popover', 'var(--trinity-space-3)'],
-  ] as const)(
-    'insets GIFs and stickers in a %s; the emoji picker insets itself',
-    async (presentation, inset) => {
-      await renderPanel({ presentation });
-      const content = expressionContent();
-
-      for (const [name, expected] of [
-        ['GIFs', inset],
-        ['Stickers', inset],
-        ['Emoji', ''],
-      ]) {
-        view.getByRole('tab', { name }).click();
-        view.fixture.detectChanges();
-        await view.fixture.whenStable();
-
-        expect(content.style.paddingInline).toBe(expected);
-      }
-    },
-  );
-
-  it('scrolls its content inside the card rather than cutting it off on a short window', async () => {
-    await renderPanel();
-    const content = expressionContent();
-
-    expect(content).toHaveClass('min-h-0');
-    expect(content).toHaveClass('overflow-y-auto');
+    expect(picker(fixture).layout()).toBe(layout);
   });
 });

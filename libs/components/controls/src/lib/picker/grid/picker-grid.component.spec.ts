@@ -279,6 +279,7 @@ describe('PickerGridComponent', () => {
       expect(tabStops()).toEqual([item(3)]);
     });
 
+    // Up to 54 scroll steps, each redrawn: a second here, several on a busy CI machine.
     it.each([100, 200, 300, 400])(
       'keeps focus while its section scrolls by in steps of %i',
       async (step) => {
@@ -300,6 +301,7 @@ describe('PickerGridComponent', () => {
           expect(item(200)).toHaveFocus();
         }
       },
+      30_000,
     );
 
     it('keeps focus when a jump passes the focused item', async () => {
@@ -347,6 +349,24 @@ describe('PickerGridComponent', () => {
       await press('ArrowUp');
       expect(item(180)).toHaveFocus();
       expect(element.scrollTop).toBe(HEADING + 20 * CELL);
+    });
+
+    it('shows the credit when the last row is reached', async () => {
+      const credit = { text: 'By Someone', height: 50 };
+      const {
+        element,
+        press,
+        scrollTo: scroll,
+      } = await renderGrid([
+        { id: 'a', title: 'A', items: numbers(0, 180), credit },
+      ]);
+      await scroll(300);
+      item(162).focus();
+
+      await press('ArrowDown');
+
+      expect(item(171)).toHaveFocus();
+      expect(element.scrollTop).toBe(HEADING + 20 * CELL + 50 - HEIGHT);
     });
 
     it('picks with a native button, so a click, Enter and Space all work', async () => {

@@ -7,18 +7,14 @@ import {
   type TemplateRef,
   afterNextRender,
   computed,
-  effect,
   inject,
   input,
   output,
   signal,
-  untracked,
   viewChild,
 } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { mediaQuerySignal, rootFontSize } from '@trinity/util/ui';
-import { debounceTime } from 'rxjs';
+import { mediaQuerySignal } from '@trinity/util/ui';
 import { TrnButton } from '../../button/trn-button';
 import { TrnEmojiIndex } from '../emoji/trn-emoji-index.service';
 import { type GridSection, layoutRows } from '../grid/grid-layout';
@@ -34,13 +30,13 @@ import type {
 } from '../trn-picker.model';
 import { type EmojiItem, emojiItemsIn } from './emoji-item';
 import { customSection, recentItems, searchItems } from './emoji-sections';
+import { gridSizeFor } from './grid-size';
+import type { PickerTabContent } from './picker-tab-content';
+import { SearchOutcomeComponent } from './search-outcome.component';
 
 /** In px at the default text size, which they grow with. */
 const CELL = 36;
 const TOUCH_CELL = 44;
-const HEADING = 32;
-
-const ANNOUNCE_DELAY_MS = 500;
 
 const GROUPS: readonly { id: TrnEmojiGroup; icon: string }[] = [
   { id: 'people', icon: '😀' },
@@ -59,13 +55,16 @@ const GROUPS: readonly { id: TrnEmojiGroup; icon: string }[] = [
   imports: [
     NgTemplateOutlet,
     PickerGridComponent,
+    SearchOutcomeComponent,
     SkinToneMenuComponent,
     TrnButton,
   ],
   templateUrl: './emoji-tab.component.html',
   host: { class: 'flex flex-col' },
 })
-export class EmojiTabComponent<I extends TrnPickerImage> {
+export class EmojiTabComponent<
+  I extends TrnPickerImage,
+> implements PickerTabContent {
   private readonly injector = inject(Injector);
   private readonly index = inject(TrnEmojiIndex);
   private readonly hasCoarsePointer = mediaQuerySignal(
@@ -74,7 +73,7 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
   );
   private readonly grid = viewChild(PickerGridComponent<EmojiItem<I>>);
 
-  private readonly gridSize = signal({ width: 0, textScale: 1 });
+  private readonly gridSize = signal(gridSizeFor(0));
   private readonly active = signal<EmojiItem<I> | null>(null);
 
   protected readonly t = commonTranslator();
@@ -158,12 +157,12 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
   );
 
   protected readonly gridLayout = computed(() => {
-    const { width, textScale } = this.gridSize();
+    const { width, textScale, heading } = this.gridSize();
     const isForTouch = this.layout() === 'sheet' || this.hasCoarsePointer();
     return layoutRows(this.sections(), {
       width,
       minCell: (isForTouch ? TOUCH_CELL : CELL) * textScale,
-      heading: HEADING * textScale,
+      heading,
       gap: 0,
     });
   });
@@ -176,33 +175,15 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
     () => this.toneMenu()?.item ?? this.active() ?? this.enterTarget(),
   );
 
-  private readonly resultText = computed(() => {
-    const count = this.results().length;
-    if (!this.isSearching() || !this.isLoaded()) {
-      return '';
-    }
-    return count
-      ? this.t('components.picker.results', { count })
-      : this.t('components.emoji.notFound');
-  });
-  protected readonly announcement = toSignal(
-    toObservable(this.resultText).pipe(debounceTime(ANNOUNCE_DELAY_MS)),
-    { initialValue: '' },
+  protected readonly resultCount = computed(() =>
+    this.isSearching() && this.isLoaded() ? this.results().length : null,
   );
-
-  constructor() {
-    effect(() => {
-      this.query();
-      untracked(() => this.reset());
-    });
-  }
 
   load(): Promise<void> {
     this.hasFailed.set(false);
     return this.index.load().catch(() => this.hasFailed.set(true));
   }
 
-  /** Back to the top, with no menu open. */
   reset(): void {
     this.toneMenu.set(null);
     this.grid()?.reset();
@@ -243,7 +224,7 @@ export class EmojiTabComponent<I extends TrnPickerImage> {
   }
 
   protected onWidth(width: number): void {
-    this.gridSize.set({ width, textScale: rootFontSize() / 16 });
+    this.gridSize.set(gridSizeFor(width));
   }
 
   protected onActive(item: EmojiItem<I> | null): void {

@@ -1,3 +1,6 @@
+import type { Signal } from '@angular/core';
+import type { Observable } from 'rxjs';
+
 /** 0 is the default yellow; 1 to 5 run from light to dark. */
 export type TrnSkinTone = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -51,6 +54,7 @@ export interface TrnRecentEmoji {
 }
 
 export interface TrnPickerImageGroup<I extends TrnPickerImage> {
+  /** Unique among the groups given together. */
   readonly id: string;
   readonly title: string;
   readonly note?: string;
@@ -58,6 +62,45 @@ export interface TrnPickerImageGroup<I extends TrnPickerImage> {
   readonly images: readonly I[];
   /** Ends the group with the host's Add tile. */
   readonly canAdd?: boolean;
+}
+
+export interface TrnGif {
+  readonly id: string;
+  /** Names the GIF for screen readers. */
+  readonly description: string;
+  readonly previewUrl: string;
+  readonly previewWidth: number;
+  readonly previewHeight: number;
+}
+
+export type TrnGifList =
+  | { readonly kind: 'trending' | 'favourites' | 'recent' }
+  | { readonly kind: 'search'; readonly query: string };
+
+export interface TrnGifPage<G extends TrnGif> {
+  readonly items: readonly G[];
+  /** Cursor for the following page, or null on the last one. */
+  readonly next: string | null;
+}
+
+export interface TrnGifCategory {
+  /** The search this category stands for. */
+  readonly term: string;
+  readonly previewUrl: string | null;
+}
+
+/** Where the GIF tab gets its GIFs. It asks nothing until the tab is shown. */
+export interface TrnGifSource<G extends TrnGif> {
+  readonly searchLabel: Signal<string>;
+  readonly attribution: Signal<string>;
+  readonly favouriteIds: Signal<ReadonlySet<string>>;
+  /**
+   * Cold. A null cursor opens the list anew. Ends without a page when the host hides the
+   * picker, which asks again once `shown` changes.
+   */
+  page(list: TrnGifList, cursor: string | null): Observable<TrnGifPage<G>>;
+  categories(): Observable<readonly TrnGifCategory[]>;
+  toggleFavourite(gif: G): void;
 }
 
 export type TrnPickerTab = 'emoji' | 'sticker' | 'gif';

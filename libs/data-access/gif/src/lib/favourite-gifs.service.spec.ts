@@ -89,6 +89,8 @@ function setup(gifs?: unknown) {
   });
   const service = TestBed.inject(FavouriteGifsService);
   const settings = TestBed.inject(GifSettingsService);
+  const failures = vi.fn();
+  service.saveFailed.subscribe(failures);
   service.run().subscribe();
   TestBed.tick();
   /** Without a tick, the shown list has not followed the switch yet. */
@@ -98,7 +100,7 @@ function setup(gifs?: unknown) {
     if (tick) TestBed.tick();
   };
   const shown = () => [...service.ids()];
-  return { service, settings, alice, bob, switchTo, shown };
+  return { service, settings, alice, bob, switchTo, shown, failures };
 }
 
 async function settle() {
@@ -193,21 +195,19 @@ describe('FavouriteGifsService', () => {
     expect(shown()).toEqual([]);
   });
 
-  it('puts the star back and reports a save that failed', async () => {
-    const { service, alice, bob, switchTo, shown } = setup(['klipy:1']);
-    alice.write.mockRejectedValueOnce(new Error('offline'));
+  it('puts the star back and reports each save that failed', async () => {
+    const { service, alice, shown, failures } = setup(['klipy:1']);
+    alice.write.mockRejectedValue(new Error('offline'));
 
     service.toggle('2');
     expect(shown()).toEqual(['2', '1']);
     await settle();
 
     expect(shown()).toEqual(['1']);
-    expect(service.saveFailed()).toBe(true);
-    switchTo(bob);
-    expect(service.saveFailed()).toBe(false);
-    switchTo(alice);
+    expect(failures).toHaveBeenCalledTimes(1);
     service.toggle('2');
-    expect(service.saveFailed()).toBe(false);
+    await settle();
+    expect(failures).toHaveBeenCalledTimes(2);
   });
 
   it('writes to the account whose list is still shown during a switch', async () => {
@@ -240,7 +240,7 @@ describe('FavouriteGifsService', () => {
   });
 
   it('takes back only the failed star when a queued one succeeds', async () => {
-    const { service, alice, shown } = setup();
+    const { service, alice, shown, failures } = setup();
     const first = alice.holdWrite();
 
     service.toggle('1');
@@ -251,22 +251,21 @@ describe('FavouriteGifsService', () => {
 
     expect(alice.written()).toEqual(['klipy:2']);
     expect(shown()).toEqual(['2']);
-    expect(service.saveFailed()).toBe(false);
+    expect(failures).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps one account's failure when another account stars", async () => {
-    const { service, alice, bob, switchTo } = setup();
-    alice.write.mockRejectedValueOnce(new Error('offline'));
+  it('reports a failure once, also after a switch to another account and back', async () => {
+    const { service, alice, bob, switchTo, failures } = setup();
+    const write = alice.holdWrite();
     service.toggle('1');
     await settle();
 
     switchTo(bob);
-    service.toggle('2');
+    write.fail();
     await settle();
-    expect(service.saveFailed()).toBe(false);
     switchTo(alice);
 
-    expect(service.saveFailed()).toBe(true);
+    expect(failures).toHaveBeenCalledTimes(1);
   });
 
   it('follows another device as it syncs', async () => {

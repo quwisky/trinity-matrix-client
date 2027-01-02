@@ -9,6 +9,7 @@ import {
   switchMap,
   throwError,
 } from 'rxjs';
+import { fromFetch } from 'rxjs/fetch';
 import { displaySafeMime } from '@trinity/util/matrix';
 import { GifSettingsService } from './gif-settings.service';
 import {
@@ -39,16 +40,6 @@ const RESULT_LIMIT = 24;
 export class GifService {
   private readonly settings = inject(GifSettingsService);
 
-  /** Trending GIFs, for the empty-query state. */
-  trending(): Observable<GifResult[]> {
-    return this.search('');
-  }
-
-  /** Search GIFs; a blank query falls back to {@link trending}. */
-  search(query: string): Observable<GifResult[]> {
-    return this.page(query, null).pipe(map((page) => [...page.items]));
-  }
-
   /** One page of search results, or of the trending feed for a null or blank query. */
   page(query: string | null, cursor: string | null): Observable<GifPage> {
     const term = query?.trim() || null;
@@ -60,7 +51,7 @@ export class GifService {
     );
   }
 
-  /** At most 8 categories; empty on any failure, since the picker works without them. */
+  /** At most 4 categories; empty on any failure, since the picker works without them. */
   categories(): Observable<readonly GifCategory[]> {
     return this.request<readonly GifCategory[]>(
       buildGifCategoriesUrl,
@@ -131,7 +122,7 @@ export class GifService {
         return of(unconfigured);
       }
       const provider = this.settings.provider();
-      return from(fetch(url(provider, apiKey))).pipe(
+      return fromFetch(url(provider, apiKey)).pipe(
         switchMap((res) =>
           res.ok
             ? from(res.json())
