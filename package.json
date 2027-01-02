@@ -205,7 +205,7 @@
     "@wdio/spec-reporter": "10.2.0",
     "angular-eslint": "22.9.0",
     "appium": "4.1.0",
-    "astro": "7.5.4",
+    "astro": "7.5.5",
     "axe-core": "4.14.1",
     "emojibase-data": "18.0.0",
     "eslint": "^10.14.0",
