@@ -696,6 +696,7 @@
       },
       "results": "{count, plural, one {# result} other {# results}}",
       "loadFailed": "Emoji could not be loaded.",
+      "retry": "Try again",
       "gif": {
         "trending": "Trending",
         "favourites": "Favourites",
@@ -708,7 +709,6 @@
         "noRecent": "GIFs you send show up here.",
         "loading": "Loading…",
         "failed": "Couldn't load GIFs.",
-        "retry": "Try again",
         "empty": "No GIFs found."
       }
     }

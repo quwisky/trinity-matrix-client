@@ -26,7 +26,6 @@ import {
   tap,
   timer,
 } from 'rxjs';
-import { TrnButton } from '../../button/trn-button';
 import { layoutColumns } from '../grid/grid-layout';
 import { PickerGridComponent } from '../grid/picker-grid.component';
 import type {
@@ -38,6 +37,7 @@ import type {
 } from '../trn-picker.model';
 import { GifFeed } from './gif-feed';
 import { gridSizeFor } from './grid-size';
+import { LoadFailedComponent } from './load-failed.component';
 import type { PickerTabContent } from './picker-tab-content';
 import { SearchOutcomeComponent } from './search-outcome.component';
 
@@ -56,10 +56,10 @@ type Chip = (typeof CHIPS)[number];
   selector: 'trn-gif-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    LoadFailedComponent,
     NgTemplateOutlet,
     PickerGridComponent,
     SearchOutcomeComponent,
-    TrnButton,
     TrnIconComponent,
   ],
   templateUrl: './gif-tab.component.html',
@@ -221,6 +221,9 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
   }
 
   protected retry(): void {
+    if (this.feed.status() !== 'failed') {
+      return; // A second press, before the button is gone.
+    }
     const isFirstTrendingPage =
       this.list().kind === 'trending' && !this.feed.items().length;
     if (isFirstTrendingPage && !this.categories().length) {

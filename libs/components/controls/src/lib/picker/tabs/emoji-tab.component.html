@@ -53,17 +53,11 @@
       (width)="onWidth($event)"
     />
   } @else if (hasFailed()) {
-    <div
-      class="flex flex-1 flex-col items-center gap-3 overflow-y-auto p-4 text-center text-[length:var(--trinity-type-body-size)]"
-      data-testid="picker-failed"
-    >
-      <p class="m-0 text-[var(--trinity-text-muted)]" role="alert">
-        {{ t('components.picker.loadFailed') }}
-      </p>
-      <button trnBtn type="button" size="sm" (click)="loadAgain(list)">
-        {{ t('components.qrScanner.retry') }}
-      </button>
-    </div>
+    <trn-load-failed
+      class="flex-1 overflow-y-auto"
+      [message]="t('components.picker.loadFailed')"
+      (retry)="loadAgain(list)"
+    />
   } @else {
     <div
       class="flex-1 self-stretch"

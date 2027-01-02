@@ -696,6 +696,7 @@
       },
       "results": "{count, plural, one {# találat} other {# találat}}",
       "loadFailed": "Az emodzsikat nem sikerült betölteni.",
+      "retry": "Próbáld újra",
       "gif": {
         "trending": "Népszerű",
         "favourites": "Kedvencek",
@@ -708,7 +709,6 @@
         "noRecent": "Az elküldött GIF-ek itt jelennek meg.",
         "loading": "Betöltés…",
         "failed": "Nem sikerült betölteni a GIF-eket.",
-        "retry": "Próbáld újra",
         "empty": "Nem található GIF."
       }
     }

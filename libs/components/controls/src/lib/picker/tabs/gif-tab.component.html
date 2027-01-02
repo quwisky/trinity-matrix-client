@@ -99,22 +99,10 @@
         </p>
       }
       @case ('failed') {
-        <div
-          class="flex flex-col items-center gap-3 p-4 text-center text-[length:var(--trinity-type-body-size)]"
-        >
-          <p class="m-0 text-[var(--trinity-text-muted)]" role="alert">
-            {{ t('components.picker.gif.failed') }}
-          </p>
-          <button
-            trnBtn
-            type="button"
-            size="sm"
-            data-testid="gif-retry"
-            (click)="retry()"
-          >
-            {{ t('components.picker.gif.retry') }}
-          </button>
-        </div>
+        <trn-load-failed
+          [message]="t('components.picker.gif.failed')"
+          (retry)="retry()"
+        />
       }
     }
   </trn-picker-grid>
