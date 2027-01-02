@@ -40,6 +40,15 @@ describe('TrnInsetSwitchRowComponent', () => {
     expect(row.querySelector('trn-icon')).toHaveAttribute('data-size', 'xl');
   });
 
+  it('puts the switch below the text when large text leaves no room beside it', async () => {
+    await renderRow();
+    const text = screen.getByText('Lock').parentElement;
+
+    expect(text).toHaveClass('flex-[1_1_8rem]');
+    expect(text?.parentElement).toHaveClass('flex-wrap');
+    expect(text?.parentElement).toContainElement(control());
+  });
+
   it('goes back when the owner keeps the old value', async () => {
     const { fixture, checkedChange } = await renderRow();
 
