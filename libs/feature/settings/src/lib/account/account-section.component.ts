@@ -37,6 +37,7 @@ import { PasswordChange } from './change-password-sheet/password-change';
 import { DeleteAccountGroupComponent } from './delete-account/delete-account-group.component';
 import { serverNameOf } from './delete-account/delete-account.copy';
 import { EmailAddressesGroupComponent } from './email-addresses/email-addresses-group.component';
+import { pageHost } from './page-host';
 
 /**
  * Settings › Account. On a server using the legacy account API it changes the account's
@@ -129,13 +130,9 @@ export class AccountSectionComponent {
   });
 
   /** Null when the provider's page has no readable host. */
-  protected readonly accountManagementHost = computed(() => {
-    try {
-      return new URL(this.accountManagement()?.url ?? '').host || null;
-    } catch {
-      return null;
-    }
-  });
+  protected readonly accountManagementHost = computed(() =>
+    pageHost(this.accountManagement()?.url ?? ''),
+  );
 
   /** Ask the server again after it could not be reached. */
   retryServerApi(): void {

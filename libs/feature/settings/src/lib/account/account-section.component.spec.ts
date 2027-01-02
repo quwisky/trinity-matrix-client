@@ -146,14 +146,12 @@ describe('AccountSectionComponent', () => {
   it('ends with the Delete account group for the account it shows', async () => {
     await renderSection();
 
+    expect(screen.getAllByRole('heading').at(-1)).toHaveAccessibleName(
+      'Delete account',
+    );
     expect(
-      screen.getByRole('heading', { name: 'Delete account' }),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        'Close @alice:example.org for good. This can’t be undone.',
-      ),
-    ).toBeTruthy();
+      TestBed.inject(ACCOUNT_DELETION_LAUNCHER).plan,
+    ).toHaveBeenCalledExactlyOnceWith(ALICE);
   });
 
   it('shows only the sentence when the provider publishes no page', async () => {

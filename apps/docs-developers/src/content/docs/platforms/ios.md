@@ -101,7 +101,7 @@ The app's own App ID and the App Group need no change.
 App Store guideline 5.1.1(v) requires that an account created in the app can be deleted from it. Trinity Chat offers this in **Settings › Account › Delete account**, for the account Settings shows:
 
 - On a server with the legacy Matrix account API, Trinity Chat deletes the account itself (`/account/deactivate`) after the person types DELETE and confirms with their password, or in the browser for an account without one. Deletion is permanent: the ID can never sign in or be registered again.
-- On a server that uses OAuth 2.0 (Matrix Authentication Service), **Delete account at provider** opens the provider's account page in the system browser, which holds its own Delete account button. Trinity Chat removes the account from the device when the server stops accepting its token within 15 minutes of opening that page, unless **Check now** answered that the account still exists. After that, a token that stops working is an ordinary sign-out: the account and its keys stay for signing in again.
+- On a server that uses OAuth 2.0 (Matrix Authentication Service), **Delete account** opens the provider's account page in the system browser, which holds its own Delete account button. Trinity Chat removes the account from the device when the server stops accepting its token within 15 minutes of opening that page, unless **Check now** answered that the account still exists. After that, a token that stops working is an ordinary sign-out: the account and its keys stay for signing in again.
 
 Give reviewers a disposable password account on a legacy-API homeserver in the review notes; deleting it consumes the account, so supply a fresh one for each submission.
 
