@@ -578,6 +578,18 @@ describe('TrnPickerComponent', () => {
       expect(host.picks).toEqual([emoji('🚀', 'rocket')]);
     });
 
+    it('picks for the text in the field on Enter, before its results are drawn', async () => {
+      const { host, type } = await renderPicker();
+      await type('rocket');
+
+      fireEvent.input(field(), { target: { value: 'tada' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      fireEvent.input(field(), { target: { value: 'qqqq' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+
+      expect(host.picks).toEqual([emoji('🎉', 'tada')]);
+    });
+
     it('picks nothing on Enter without a search, without results or while composing', async () => {
       const { host, type } = await renderPicker();
 

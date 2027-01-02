@@ -466,6 +466,20 @@ describe('TrnPickerComponent with stickers', () => {
       ]);
     });
 
+    it('picks for the text in the field on Enter, before its results are drawn', async () => {
+      const { host, type } = await renderPicker();
+      await type('party');
+
+      fireEvent.input(field(), { target: { value: 'wave' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      fireEvent.input(field(), { target: { value: 'qqqq' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+
+      expect(host.picks).toEqual([
+        { kind: 'image', from: 'sticker', image: own.images[0] },
+      ]);
+    });
+
     it('goes into the stickers with arrow down', async () => {
       const { type } = await renderPicker();
       await type('time');

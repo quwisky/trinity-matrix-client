@@ -617,6 +617,20 @@ describe('TrnPickerComponent with GIFs', () => {
       ).toEqual(['a']);
     });
 
+    it('picks nothing on Enter for a new text, before the old results are gone', async () => {
+      const picker = await renderPicker();
+      const { host, last } = picker;
+      await search(picker, 'cat');
+      await last().answer(gifs('a'));
+
+      fireEvent.input(field(), { target: { value: 'dog' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      fireEvent.input(field(), { target: { value: '' } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+
+      expect(host.picks).toEqual([]);
+    });
+
     it('announces how many are shown, or that there are none', async () => {
       const { last, type } = await renderPicker();
       const searchFor = async (query: string) => {
