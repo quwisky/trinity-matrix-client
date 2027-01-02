@@ -84,9 +84,14 @@
     </div>
   }
   <!-- Last, so that it covers the cells. -->
-  @if (pinned(); as heading) {
+  @if (pinned(); as pin) {
+    @let heading = pin.heading;
     <div class="picker-grid__pinned" aria-hidden="true">
-      <div class="picker-grid__heading" [style.height.px]="heading.height">
+      <div
+        class="picker-grid__heading"
+        [style.height.px]="heading.height"
+        [style.transform]="'translateY(' + pin.shift + 'px)'"
+      >
         <span class="picker-grid__title">{{ heading.title }}</span>
         @if (heading.note) {
           <span class="picker-grid__note">{{ heading.note }}</span>

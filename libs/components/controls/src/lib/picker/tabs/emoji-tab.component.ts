@@ -27,7 +27,7 @@ import type {
   TrnRecentEmoji,
   TrnSkinTone,
 } from '../trn-picker.model';
-import { type EmojiItem, emojiItemsIn, toneIn } from './emoji-item';
+import { type EmojiItem, emojiItemsIn, tonesIn } from './emoji-item';
 import { customSection, recentItems, searchItems } from './emoji-sections';
 import { gridSizeFor } from './grid-size';
 import { LoadFailedComponent } from './load-failed.component';
@@ -178,7 +178,8 @@ export class EmojiTabComponent<
   /** None for an emoji in two tones. */
   protected readonly namedTone = computed(() => {
     const pick = this.named()?.pick;
-    return pick?.kind === 'emoji' ? toneIn(pick.native) : null;
+    const tones = pick?.kind === 'emoji' ? tonesIn(pick.native) : [];
+    return tones.length === 1 ? tones[0].codePointAt(0)! - 0x1f3fa : null;
   });
 
   protected readonly resultCount = computed(() =>

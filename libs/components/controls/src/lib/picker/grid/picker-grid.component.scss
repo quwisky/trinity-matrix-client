@@ -83,7 +83,7 @@
   @media (pointer: fine) {
     .picker-grid__button[data-marked]:not(:focus-visible) {
       background: var(--trinity-state-selected-surface);
-      outline: var(--trinity-focus-ring-width) solid var(--trinity-accent);
+      outline: var(--trinity-focus-ring-width) solid var(--trinity-focus-ring);
       outline-offset: calc(-1 * var(--trinity-focus-ring-width));
     }
   }

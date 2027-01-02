@@ -2,6 +2,8 @@ import {
   layoutColumns,
   layoutRows,
   moveCell,
+  pinnedHeading,
+  sectionsOf,
   visiblePart,
 } from './grid-layout';
 
@@ -187,6 +189,28 @@ describe('visiblePart', () => {
 
     expect(part.headings.map((h) => h.section)).toEqual(['s0']);
     expect(part.cells.map((c) => c.index)).toEqual(numbers(9));
+  });
+});
+
+describe('pinnedHeading', () => {
+  // The second section starts at 270.
+  const sections = sectionsOf(rows([50, 10]));
+  const pinnedAt = (top: number, height = 200) => {
+    const pinned = pinnedHeading(sections, top, height);
+    return pinned && [pinned.heading.title, pinned.shift];
+  };
+
+  it('is the one above the top, pushed up by the next', () => {
+    expect(pinnedAt(0)).toBeNull();
+    expect(pinnedAt(1)).toEqual(['S0', 0]);
+    expect(pinnedAt(240)).toEqual(['S0', 0]);
+    expect(pinnedAt(255)).toEqual(['S0', -15]);
+    expect(pinnedAt(270)).toBeNull();
+    expect(pinnedAt(271)).toEqual(['S1', 0]);
+  });
+
+  it('is none in a low grid', () => {
+    expect(pinnedAt(50, 149)).toBeNull();
   });
 });
 

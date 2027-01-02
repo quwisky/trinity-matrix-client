@@ -451,6 +451,22 @@ describe('TrnPickerComponent with stickers', () => {
       expect(groups()).toEqual([]);
     });
 
+    it('marks the one under the mouse, or the first one found', async () => {
+      const { type, settle } = await renderPicker();
+      const marked = () =>
+        [...grid().querySelectorAll('[data-marked]')].map(nameOf);
+      expect(marked()).toEqual([]);
+
+      await type('party');
+      expect(marked()).toEqual(['blobparty']);
+
+      fireEvent.pointerMove(
+        within(group('Blob pack')).getByRole('button', { name: 'Party time' }),
+      );
+      await settle();
+      expect(marked()).toEqual(['Party time']);
+    });
+
     it('picks the first one found on Enter, and nothing without a search', async () => {
       const { host, type } = await renderPicker();
 

@@ -424,6 +424,21 @@ describe('PickerGridComponent', () => {
       expect(element.scrollTop).toBe(9 * CELL);
     });
 
+    it('leaves no row unseen under that title when it pages', async () => {
+      const {
+        element,
+        press,
+        scrollTo: scroll,
+      } = await renderGrid([{ id: 'a', title: 'A', items: numbers(0, 900) }]);
+      await scroll(HEADING + 10 * CELL);
+      item(171).focus(); // Ends at the bottom edge.
+      const seenUntil = element.scrollTop + HEIGHT;
+
+      await press('PageDown');
+
+      expect(element.scrollTop + HEADING).toBeLessThanOrEqual(seenUntil);
+    });
+
     it('shows the credit when the last row is reached', async () => {
       const credit = { text: 'By Someone', height: 50 };
       const {

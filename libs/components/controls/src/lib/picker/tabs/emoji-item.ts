@@ -34,12 +34,9 @@ export function emojiItem<I extends TrnPickerImage>(
   };
 }
 
-/** The one skin tone an emoji is written in, if any. */
-export function toneIn(native: string): TrnSkinTone | null {
-  const [tone, otherTone] = new Set(native.match(/[\u{1F3FB}-\u{1F3FF}]/gu));
-  return tone && !otherTone
-    ? ((tone.codePointAt(0)! - 0x1f3fa) as TrnSkinTone)
-    : null;
+/** The different skin tones in an emoji as it is written, as characters. */
+export function tonesIn(native: string): readonly string[] {
+  return [...new Set(native.match(/[\u{1F3FB}-\u{1F3FF}]/gu))];
 }
 
 export function emojiItemsIn<I extends TrnPickerImage>(

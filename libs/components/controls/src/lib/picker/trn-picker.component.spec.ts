@@ -789,6 +789,31 @@ describe('TrnPickerComponent', () => {
   describe('the name strip', () => {
     const strip = () => screen.queryByTestId('picker-name');
 
+    it('marks the emoji under the mouse, or what Enter would pick, or whose tones are open', async () => {
+      const { settle, type, openMenu } = await renderPicker({
+        recent: ['👍', '🎉'],
+      });
+      const marked = () =>
+        [
+          ...screen
+            .getByTestId('picker-grid')
+            .querySelectorAll('[data-marked]'),
+        ].map(nameOf);
+      expect(marked()).toEqual([]);
+
+      fireEvent.pointerMove(cellsIn('Recent')[1]);
+      await settle();
+      expect(marked()).toEqual(['party popper']);
+
+      fireEvent.pointerOut(cellsIn('Recent')[1]);
+      await settle();
+      await openMenu(cellsIn('Recent')[0]);
+      expect(marked()).toEqual(['thumbs up']);
+
+      await type('rocket');
+      expect(marked()).toEqual([nameOf(cellsIn('Results')[0])]);
+    });
+
     it('names the skin tone and marks the emoji it is about', async () => {
       const { settle } = await renderPicker({ recent: ['👍🏽', '🎉'] });
       const [toned, plain] = cellsIn('Recent');

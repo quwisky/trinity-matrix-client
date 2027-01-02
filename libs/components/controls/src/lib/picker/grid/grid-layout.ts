@@ -158,18 +158,47 @@ export function sectionsOf<T>({
     });
 }
 
-/** What to show with a cell: also the heading above a first row and the credit below a last. */
+/**
+ * The heading to keep in view once its own place is above `top`, moved up by `shift` as the next
+ * section arrives.
+ */
+export function pinnedHeading<T>(
+  sections: readonly PlacedSection<T>[],
+  top: number,
+  viewportHeight: number,
+): { readonly heading: GridHeading; readonly shift: number } | null {
+  const reached = sections.filter((section) => section.top <= top);
+  const heading = reached.at(-1)?.heading;
+  if (!heading || heading.top === top || !canPin(heading, viewportHeight)) {
+    return null;
+  }
+  const next = sections[reached.length]?.top ?? Infinity;
+  return { heading, shift: Math.min(0, next - top - heading.height) };
+}
+
+/** Not in a grid so low, as with large text, that it would hide most of the cells. */
+export function canPin(heading: GridHeading, viewportHeight: number): boolean {
+  return viewportHeight >= 5 * heading.height;
+}
+
+/**
+ * What to show with a cell: also the heading above a first row and the credit below a last, and
+ * above the other rows the room that the pinned heading covers.
+ */
 export function extentOf<T>(
   layout: GridLayout<T>,
   cell: GridCell<T>,
+  viewportHeight: number,
 ): { readonly top: number; readonly bottom: number } {
   const heading = layout.headings.find((h) => h.section === cell.section);
   const cells = layout.cells.filter((c) => c.section === cell.section);
   const isInFirstRow = cells[0]?.top === cell.top;
   const isInLastRow = cells.at(-1)?.top === cell.top;
   const lowest = (isInLastRow && heading?.credit) || cell;
+  const covered =
+    heading && canPin(heading, viewportHeight) ? heading.height : 0;
   return {
-    top: isInFirstRow && heading ? heading.top : cell.top,
+    top: isInFirstRow && heading ? heading.top : cell.top - covered,
     bottom: lowest.top + lowest.height,
   };
 }

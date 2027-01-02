@@ -675,8 +675,8 @@ the bottom.
 - **Sticker suggestions.** When your message is just one emoji and the room has stickers that
   match it, up to five of them show above the message box. Choose one to send it instead of the
   emoji. To send the emoji itself, press Enter or the Send button as usual. Esc, or
-  **Hide** on a touch screen, puts the suggestions away until you change the text. On a keyboard, the up arrow moves to them, and
-  the down arrow or Tab moves back.
+  **Hide** on a touch screen, puts the suggestions away until you change the text. On a
+  keyboard, the up arrow moves to them, and the down arrow or Tab moves back.
 
 ## Send a message later {#send-later}
 

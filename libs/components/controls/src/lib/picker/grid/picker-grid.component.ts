@@ -21,10 +21,11 @@ import { scrollBehavior } from '@trinity/util/ui';
 import { CellMenuGesture } from './cell-menu-gesture';
 import {
   type GridCell,
-  type GridHeading,
   type GridLayout,
   extentOf,
+  canPin,
   moveCell,
+  pinnedHeading,
   sectionsOf,
   visiblePart,
 } from './grid-layout';
@@ -90,7 +91,7 @@ export class PickerGridComponent<T> {
    */
   readonly beside = input<TemplateRef<{ $implicit: T }> | null>(null);
 
-  /** Outlined for a mouse: what a key or a click would choose. */
+  /** The item to outline where there is a mouse. */
   readonly marked = input<T | null>(null);
 
   readonly pick = output<T>();
@@ -163,13 +164,9 @@ export class PickerGridComponent<T> {
     return reached.at(-1) ?? sections[0];
   });
 
-  /** The heading of the top section, kept in view once its own has scrolled away. */
-  protected readonly pinned = computed(() => {
-    const heading = this.topSection()?.heading;
-    return heading && heading.top < this.top() && this.canPin(heading)
-      ? heading
-      : null;
-  });
+  protected readonly pinned = computed(() =>
+    pinnedHeading(this.sections(), this.top(), this.viewportHeight()),
+  );
 
   private readonly isNearEnd = computed(() => {
     const { cells, height } = this.layout();
@@ -264,7 +261,7 @@ export class PickerGridComponent<T> {
       this.layout(),
       this.tabStop(),
       event.key,
-      this.viewportHeight(),
+      this.pageHeight(),
     );
     if (target !== null) {
       event.preventDefault();
@@ -327,6 +324,15 @@ export class PickerGridComponent<T> {
     return true;
   }
 
+  /** Without what the pinned heading covers, so that no row is passed unseen. */
+  private pageHeight(): number {
+    const height = this.viewportHeight();
+    const heading = this.topSection()?.heading;
+    return heading && canPin(heading, height)
+      ? height - heading.height
+      : height;
+  }
+
   private cellAt(target: EventTarget | null): GridCell<T> | null {
     if (!(target instanceof Element) || !this.host.contains(target)) {
       return null;
@@ -338,29 +344,13 @@ export class PickerGridComponent<T> {
   private moveTo(cell: GridCell<T>): void {
     this.remembered.set(cell);
     const { scrollTop, clientHeight } = this.host;
-    const { top, bottom } = extentOf(this.layout(), cell);
-    const uncovered = top - this.pinnedHeightAbove(cell, top);
-    if (uncovered < scrollTop) {
-      this.setScrollTop(uncovered);
+    const { top, bottom } = extentOf(this.layout(), cell, clientHeight);
+    if (top < scrollTop) {
+      this.setScrollTop(top);
     } else if (bottom > scrollTop + clientHeight) {
-      this.setScrollTop(Math.min(uncovered, bottom - clientHeight));
+      this.setScrollTop(Math.min(top, bottom - clientHeight));
     }
     this.focusTabStop();
-  }
-
-  /** What the pinned heading would cover of a cell at the very top. */
-  private pinnedHeightAbove(cell: GridCell<T>, top: number): number {
-    const heading = this.sections().find(
-      ({ id }) => id === cell.section,
-    )?.heading;
-    return heading && heading.top < top && this.canPin(heading)
-      ? heading.height
-      : 0;
-  }
-
-  /** Not in a grid so low, as with large text, that it would hide most of the cells. */
-  private canPin({ height }: GridHeading): boolean {
-    return this.viewportHeight() >= 5 * height;
   }
 
   /** Takes focus along, if the grid has it. */
