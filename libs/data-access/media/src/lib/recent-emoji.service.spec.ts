@@ -75,6 +75,9 @@ const stable = (...entries: [string, number][]) => ({
   recent_emoji: entries.map(([emoji, total]) => ({ emoji, total })),
 });
 
+const shown = (service: RecentEmojiService) =>
+  service.recent().map(({ emoji }) => emoji);
+
 const parseRecent = (content: Content | undefined) =>
   ((content?.['recent_emoji'] ?? []) as { emoji: string; total: number }[]).map(
     ({ emoji }) => emoji,
@@ -95,33 +98,27 @@ describe('RecentEmojiService', () => {
     expect(service.recent()).toEqual([]);
   });
 
-  it('shows the 24 most recent emoji, stably sorted by how often each was used', () => {
+  it('gives every stored entry with its count, latest first', () => {
     const entries: [string, number][] = [
-      ['😀', 1],
-      ['🎉', 3],
-      ['👍', 1],
-      ['❤️', 3],
+      ['👍🏽', 1],
+      ['mxc://hs/a', 1],
+      ['👍', 10],
+      ...Array.from({ length: 30 }, (_, index): [string, number] => [
+        String.fromCodePoint(0x1f400 + index),
+        9,
+      ]),
     ];
-    for (let index = 0; index < 30; index += 1) {
-      entries.push([String.fromCodePoint(0x1f400 + index), 9]);
-    }
     const { service } = setup({
       [RECENT_EMOJI_EVENT_TYPE]: stable(...entries),
     });
 
-    const recent = service.recent();
-    expect(recent).toHaveLength(24);
-    expect(recent.slice(0, 20)).toEqual(
-      entries.slice(4, 24).map(([emoji]) => emoji),
-    );
-    expect(recent.slice(20)).toEqual(['🎉', '❤️', '😀', '👍']);
+    expect(service.recent()).toEqual(stable(...entries).recent_emoji);
   });
 
-  it('leaves out entries it cannot show and entries that are not valid', () => {
+  it('leaves out entries that are not valid', () => {
     const { service } = setup({
       [RECENT_EMOJI_EVENT_TYPE]: {
         recent_emoji: [
-          { emoji: 'mxc://hs/party', total: 5 },
           { emoji: '', total: 1 },
           { emoji: '😀', total: 0 },
           { emoji: '🎉', total: 1.5 },
@@ -132,7 +129,7 @@ describe('RecentEmojiService', () => {
       },
     });
 
-    expect(service.recent()).toEqual(['👍']);
+    expect(shown(service)).toEqual(['👍']);
   });
 
   it('starts from the unstable type when the stable one is absent', () => {
@@ -141,7 +138,7 @@ describe('RecentEmojiService', () => {
       [ELEMENT_RECENT_EMOJI_EVENT_TYPE]: { recent_emoji: [['😀', 1]] },
     });
 
-    expect(service.recent()).toEqual(['🙂']);
+    expect(shown(service)).toEqual(['🙂']);
   });
 
   it("starts from Element's recent emoji when neither MSC type is present", () => {
@@ -151,7 +148,7 @@ describe('RecentEmojiService', () => {
       },
     });
 
-    expect(service.recent()).toEqual(['🎉', '😀']);
+    expect(shown(service)).toEqual(['😀', '🎉']);
   });
 
   it('prefers the stable type over both seeds', () => {
@@ -161,7 +158,7 @@ describe('RecentEmojiService', () => {
       [ELEMENT_RECENT_EMOJI_EVENT_TYPE]: { recent_emoji: [['😀', 1]] },
     });
 
-    expect(service.recent()).toEqual(['👍']);
+    expect(shown(service)).toEqual(['👍']);
   });
 
   it('saves a pick made while nothing keeps the projection open', async () => {
@@ -187,7 +184,9 @@ describe('RecentEmojiService', () => {
     service.record('🎉');
     service.record('😀');
 
-    expect(service.recent()).toEqual(['🎉', '😀', '👍']);
+    expect(service.recent()).toEqual(
+      stable(['😀', 1], ['🎉', 2], ['👍', 1]).recent_emoji,
+    );
   });
 
   it('writes a burst of picks once, about two seconds after the last', async () => {
@@ -272,7 +271,7 @@ describe('RecentEmojiService', () => {
 
     service.record('😀');
     await settle();
-    expect(service.recent()).toEqual(['😀']);
+    expect(shown(service)).toEqual(['😀']);
 
     service.record('🎉');
     await settle();
@@ -327,29 +326,16 @@ describe('RecentEmojiService', () => {
     await settle();
 
     await sync(RECENT_EMOJI_EVENT_TYPE, stable(['👋', 1]));
-    expect(service.recent()).toEqual(['😀', '👋']);
+    expect(shown(service)).toEqual(['😀', '👋']);
 
     release();
     await settle(0);
 
     // Account data has no compare-and-set: the write read the server before the other
     // device's, so its pick is overwritten there, and this device follows the server.
-    expect(service.recent()).toEqual(
+    expect(shown(service)).toEqual(
       parseRecent(server[RECENT_EMOJI_EVENT_TYPE]),
     );
-  });
-
-  it('gives no slot to text that is not an emoji', () => {
-    const { service } = setup({
-      [RECENT_EMOJI_EVENT_TYPE]: stable(
-        ['hello', 9],
-        ['👍', 1],
-        ['🇫🇷', 1],
-        ['1️⃣', 1],
-      ),
-    });
-
-    expect(service.recent()).toEqual(['👍', '🇫🇷', '1️⃣']);
   });
 
   it("follows another device's picks as they sync", async () => {
@@ -359,6 +345,6 @@ describe('RecentEmojiService', () => {
 
     await sync(RECENT_EMOJI_EVENT_TYPE, stable(['🎉', 1], ['👍', 1]));
 
-    expect(service.recent()).toEqual(['🎉', '👍']);
+    expect(shown(service)).toEqual(['🎉', '👍']);
   });
 });

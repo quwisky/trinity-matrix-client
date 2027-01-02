@@ -101,7 +101,6 @@ const tags = (selector) => tagsFrom(templates, selector);
 
 const RAW_ROOM_BUTTONS = {
   // Listbox, grid and picker options with their own focus or selection.
-  'expression-picker/expression-picker.component.html': 1,
   'expression-picker/expression-sheet.component.html': 1,
   'gif-picker/gif-picker.component.html': 1,
   'sticker-picker/sticker-picker.component.html': 1,
@@ -151,7 +150,7 @@ describe('migrated application design-system consumers', () => {
     expect(imports.length).toBeGreaterThan(0);
     expect(
       imports.filter(([, specifier]) =>
-        /^(?:@angular\/cdk|@ctrl\/ngx-emoji-mart|@ng-icons|@spartan-ng|@trinity\/helm)/u.test(
+        /^(?:@angular\/cdk|@ng-icons|@spartan-ng|@trinity\/helm|emojibase)/u.test(
           specifier,
         ),
       ),

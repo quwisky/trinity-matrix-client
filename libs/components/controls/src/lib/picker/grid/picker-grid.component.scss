@@ -1,0 +1,74 @@
+@layer components {
+  // Always a scrollbar: one that came and went with the content would change the width the
+  // layout is computed from.
+  :host {
+    display: block;
+    overflow: hidden scroll;
+    overscroll-behavior: contain;
+  }
+
+  .picker-grid__content {
+    position: relative;
+  }
+
+  .picker-grid__heading,
+  .picker-grid__cell {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  .picker-grid__heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--trinity-space-3);
+    width: 100%;
+    color: var(--trinity-text-muted);
+  }
+
+  .picker-grid__title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--trinity-type-metadata-size);
+    line-height: var(--trinity-type-metadata-line-height);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .picker-grid__note {
+    flex: none;
+    font-size: var(--trinity-type-caption-size);
+    line-height: var(--trinity-type-caption-line-height);
+  }
+
+  .picker-grid__button {
+    width: 100%;
+    height: 100%;
+    border-radius: var(--trinity-shape-control-radius);
+    cursor: pointer;
+    user-select: none;
+    -webkit-touch-callout: none;
+
+    // Inset, because the grid clips its edges.
+    &:focus-visible {
+      background: var(--trinity-state-hover-surface);
+      outline-offset: calc(-1 * var(--trinity-focus-ring-width));
+    }
+  }
+
+  @media (hover: hover) {
+    .picker-grid__cell:hover > .picker-grid__button {
+      background: var(--trinity-state-hover-surface);
+    }
+  }
+
+  // A picture under the finger would start the browser's own image drag or menu.
+  .picker-grid__picture {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    place-items: center;
+  }
+}

@@ -660,8 +660,6 @@
       "requiredUnnamed": "This value is required."
     },
     "emoji": {
-      "search": "Search",
-      "list": "List of emoji",
       "notFound": "No Emoji Found",
       "clear": "Clear",
       "categories": {
@@ -674,9 +672,22 @@
         "places": "Travel & Places",
         "objects": "Objects",
         "symbols": "Symbols",
-        "flags": "Flags",
-        "custom": "Custom"
+        "flags": "Flags"
       }
+    },
+    "picker": {
+      "searchEmoji": "Search emoji",
+      "skinTone": "Skin tone",
+      "tone": {
+        "0": "Default",
+        "1": "Light",
+        "2": "Medium-light",
+        "3": "Medium",
+        "4": "Medium-dark",
+        "5": "Dark"
+      },
+      "results": "{count, plural, one {# result} other {# results}}",
+      "loadFailed": "Emoji could not be loaded."
     }
   },
   "verificationWaiting": {

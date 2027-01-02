@@ -23,14 +23,13 @@ import type {
   TrnButtonVariant,
 } from './button/trn-button-recipe';
 import { TrnCheckboxComponent } from './checkbox/trn-checkbox.component';
-import { TrnEmojiPickerComponent } from './emoji-picker/trn-emoji-picker/trn-emoji-picker.component';
-import type { TrnEmojiPickerSize } from './emoji-picker/trn-emoji-picker/trn-emoji-picker-recipe';
 import { TrnFieldLabelComponent } from './field/field-label/trn-field-label.component';
 import { TrnFieldComponent } from './field/field/trn-field.component';
 import type { TrnFieldLabelEmphasis } from './field/trn-field-recipe';
 import { TrnInput } from './input/trn-input';
 import type { TrnTextControlSize } from './input/trn-text-control-recipe';
 import { TrnLabel } from './label/trn-label';
+import { TrnPickerComponent } from './picker/trn-picker.component';
 import { QrScannerComponent } from './qr-scanner/qr-scanner/qr-scanner.component';
 import {
   TrnRadioGroupComponent,
@@ -102,11 +101,6 @@ const TEXT_CONTROL_SIZES = completeCatalog<TrnTextControlSize>()([
   'lg',
 ]);
 const SELECT_SIZES = completeCatalog<TrnSelectSize>()(['sm', 'md']);
-const EMOJI_PICKER_SIZES = completeCatalog<TrnEmojiPickerSize>()([
-  'sm',
-  'md',
-  'lg',
-]);
 
 const RADIO_OPTIONS: readonly TrnRadioOption<string>[] = [
   { value: 'system', label: 'System' },
@@ -195,12 +189,12 @@ const meta: Meta = {
         TrnActionAvailability,
         TrnButton,
         TrnCheckboxComponent,
-        TrnEmojiPickerComponent,
         TrnFieldComponent,
         TrnFieldLabelComponent,
         TrnIconComponent,
         TrnInput,
         TrnLabel,
+        TrnPickerComponent,
         TrnRadioGroupComponent,
         TrnSelectComponent,
         TrnSwitchComponent,
@@ -468,7 +462,7 @@ export const CompleteCatalog: Story = {
 
           <div class="grid min-w-0 gap-2">
             <h3 class="font-semibold">Emoji picker</h3>
-            <trn-emoji-picker data-testid="catalog-emoji-md" pickerId="catalog-emoji-md" size="md" />
+            <trn-picker class="w-fit bg-[var(--trinity-surface-overlay)]" />
           </div>
 
           <div class="max-w-md">
@@ -477,36 +471,6 @@ export const CompleteCatalog: Story = {
           </div>
         </section>
       </main>
-    `,
-  }),
-};
-
-const emojiPickerStory = (size: TrnEmojiPickerSize): Story => ({
-  render: () => ({
-    props: { size },
-    template: `
-      <div class="grid min-w-0 gap-2 p-4">
-        <h1 class="font-semibold">{{ size }} emoji picker</h1>
-        <trn-emoji-picker data-testid="catalog-emoji-size" pickerId="catalog-emoji-size" [size]="size" />
-      </div>
-    `,
-  }),
-});
-
-// Keep each size in its own canvas so the vendor's named search landmark stays unique.
-export const EmojiPickerSmall = emojiPickerStory(EMOJI_PICKER_SIZES[0]);
-export const EmojiPickerMedium = emojiPickerStory(EMOJI_PICKER_SIZES[1]);
-export const EmojiPickerLarge = emojiPickerStory(EMOJI_PICKER_SIZES[2]);
-
-/** The account's recent emoji, synced across devices, in place of the per-device row. */
-export const EmojiPickerRecent: Story = {
-  render: () => ({
-    props: { recent: ['🎉', '🚀', '👍'] },
-    template: `
-      <div class="grid min-w-0 gap-2 p-4">
-        <h1 class="font-semibold">Emoji picker with recent emoji</h1>
-        <trn-emoji-picker pickerId="catalog-emoji-recent" [recent]="recent" />
-      </div>
     `,
   }),
 };

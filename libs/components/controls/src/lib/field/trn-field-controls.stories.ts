@@ -3,7 +3,6 @@ import {
   moduleMetadata,
   type StoryObj,
 } from '@storybook/angular-vite';
-import { TrnEmojiPickerComponent } from '../emoji-picker/trn-emoji-picker/trn-emoji-picker.component';
 import { TrnInput } from '../input/trn-input';
 import { TrnLabel } from '../label/trn-label';
 import {
@@ -25,7 +24,6 @@ const meta: Meta<TrnFieldComponent> = {
   decorators: [
     moduleMetadata({
       imports: [
-        TrnEmojiPickerComponent,
         TrnFieldComponent,
         TrnFieldLabelComponent,
         TrnInput,
@@ -39,7 +37,7 @@ const meta: Meta<TrnFieldComponent> = {
     docs: {
       description: {
         component:
-          'Native field semantics with explicit emphasis and validation, bounded ordinal control sizes, and Trinity-owned rich-control adapters.',
+          'Native field semantics with explicit emphasis and validation, and bounded ordinal control sizes.',
       },
     },
   },
@@ -113,17 +111,6 @@ export const CanonicalStates: Story = {
             data-testid="field-select"
           />
         </div>
-      </div>
-    `,
-  }),
-};
-
-/** Emoji glyph measurement is selected through Trinity's ordinal vocabulary. */
-export const RichControlSize: Story = {
-  render: () => ({
-    template: `
-      <div class="p-4">
-        <trn-emoji-picker size="lg" />
       </div>
     `,
   }),

@@ -84,7 +84,6 @@ async function build(
   return { host };
 }
 
-/** Only the four fields the menu reads; the real objects carry emoji-mart's whole record. */
 const emoji = (id: string, native: string) =>
   ({ id, native, colons: `:${id}:` }) satisfies TrnEmojiSuggestion;
 

@@ -21,6 +21,9 @@ const KIT_IMPORT_MESSAGE =
 const SDK_IMPORT_MESSAGE =
   'Only libs/data-access/* (and libs/util/matrix, which models the SDK types) may import matrix-js-sdk. Re-export what you need from the data-access lib that owns the domain.';
 
+const EMOJI_DATA_IMPORT_MESSAGE =
+  "Only the picker's emoji folder reads the emoji data, from its generated files. Elsewhere use TrnEmojiIndex from @trinity/components/controls, so that changing the data touches one folder.";
+
 const PLATFORM_VENDOR_IMPORTS = [
   '@capacitor/*',
   '@capgo/capacitor-*',
@@ -88,20 +91,18 @@ export default defineConfig([
             // `@trinity/helm/*`. The axis still earns its keep by telling those two tiers
             // apart for that bookkeeping.
             //
-            // `type:feature` carries all four. #151 closed @angular/cdk and
-            // @spartan-ng/brain, #154 @ng-icons, #152 @ctrl/ngx-emoji-mart — and with the
-            // last one nothing is staged any more, so the temporary `warn` block that used
-            // to sit further down is gone.
+            // `type:feature` carries all four: @angular/cdk, @spartan-ng/brain, @ng-icons and
+            // the emoji data. Nothing is staged any more, so the temporary `warn` block that
+            // used to sit further down is gone.
             {
-              // Closed by #151 (@angular/cdk, @spartan-ng/brain), #154 (@ng-icons) and
-              // #152 (@ctrl/ngx-emoji-mart), so all four are enforced rather than staged:
-              // a new one fails `pnpm lint`, statically or through a lazy `import()`.
+              // All four are enforced rather than staged: a new one fails `pnpm lint`,
+              // statically or through a lazy `import()`.
               sourceTag: 'type:feature',
               bannedExternalImports: [
                 '@spartan-ng/brain*',
                 '@angular/cdk*',
                 '@ng-icons*',
-                '@ctrl/ngx-emoji-mart*',
+                'emojibase*',
                 ...PLATFORM_VENDOR_IMPORTS,
               ],
             },
@@ -111,7 +112,7 @@ export default defineConfig([
                 '@spartan-ng/brain*',
                 '@angular/cdk*',
                 '@ng-icons*',
-                '@ctrl/ngx-emoji-mart*',
+                'emojibase*',
                 ...PLATFORM_VENDOR_IMPORTS,
               ],
             },
@@ -121,7 +122,7 @@ export default defineConfig([
                 '@spartan-ng/brain*',
                 '@angular/cdk*',
                 '@ng-icons*',
-                '@ctrl/ngx-emoji-mart*',
+                'emojibase*',
                 ...PLATFORM_VENDOR_IMPORTS,
               ],
             },
@@ -131,7 +132,7 @@ export default defineConfig([
                 '@spartan-ng/brain*',
                 '@angular/cdk*',
                 '@ng-icons*',
-                '@ctrl/ngx-emoji-mart*',
+                'emojibase*',
               ],
             },
             {
@@ -144,7 +145,7 @@ export default defineConfig([
                 '@spartan-ng/brain*',
                 '@angular/cdk*',
                 '@ng-icons*',
-                '@ctrl/ngx-emoji-mart*',
+                'emojibase*',
                 ...PLATFORM_VENDOR_IMPORTS,
               ],
             },
@@ -268,6 +269,10 @@ export default defineConfig([
               group: ['matrix-js-sdk', 'matrix-js-sdk/*'],
               message: SDK_IMPORT_MESSAGE,
             },
+            {
+              group: ['emojibase*', '**/emoji/data/*'],
+              message: EMOJI_DATA_IMPORT_MESSAGE,
+            },
           ],
         },
       ],
@@ -276,6 +281,36 @@ export default defineConfig([
       // lazily-loaded feature component is exactly the shape that would reach for one,
       // since every route in this app is lazy. Same rule, expressed over the AST node
       // that form actually produces.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportExpression[source.value=/^matrix-js-sdk/]',
+          message: SDK_IMPORT_MESSAGE,
+        },
+        {
+          selector:
+            'ImportExpression[source.value=/^emojibase|\\/emoji\\/data\\//]',
+          message: EMOJI_DATA_IMPORT_MESSAGE,
+        },
+      ],
+    },
+  },
+  {
+    // These specs compare the generated emoji data with the package it comes from. The SDK
+    // ban is restated because these options replace the ones above.
+    files: ['libs/components/controls/src/lib/picker/emoji/**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['matrix-js-sdk', 'matrix-js-sdk/*'],
+              message: SDK_IMPORT_MESSAGE,
+            },
+          ],
+        },
+      ],
       'no-restricted-syntax': [
         'error',
         {
@@ -502,10 +537,10 @@ export default defineConfig([
     // `class`). Exempt it from those rules rather than fighting the generator on every
     // re-sync.
     //
-    // Scoped to the generated FILES, not to `libs/spartan/**`. Three libraries in that
-    // directory — overlay, icon and emoji-picker — are hand-authored Trinity code, and a
+    // Scoped to the generated FILES, not to `libs/spartan/**`. Hand-authored Trinity
+    // libraries, overlay and icon among them, used to live in that directory, and a
     // directory-wide glob silently exempted them too: `<trn-icon>` could have been renamed
-    // to `<icon>`, or `TrnEmojiPickerComponent` to `TrnEmojiPicker`, and `pnpm lint` would
+    // to `<icon>`, or `TrnIconComponent` to `TrnIcon`, and `pnpm lint` would
     // have agreed. That is the public wrapper tier this whole boundary exists to build, so
     // it is exactly the code the naming rules should hold. `hlm-*` is the same
     // generated-vs-authored split `.prettierignore` already draws, and the only non-`hlm-*`

@@ -660,8 +660,6 @@
       "requiredUnnamed": "Ezt az értéket kötelező megadni."
     },
     "emoji": {
-      "search": "Keresés",
-      "list": "Emodzsik listája",
       "notFound": "Nincs találat",
       "clear": "Törlés",
       "categories": {
@@ -674,9 +672,22 @@
         "places": "Utazás és helyek",
         "objects": "Tárgyak",
         "symbols": "Szimbólumok",
-        "flags": "Zászlók",
-        "custom": "Egyéni"
+        "flags": "Zászlók"
       }
+    },
+    "picker": {
+      "searchEmoji": "Emodzsi keresése",
+      "skinTone": "Bőrszín",
+      "tone": {
+        "0": "Alapértelmezett",
+        "1": "Világos",
+        "2": "Közepesen világos",
+        "3": "Közepes",
+        "4": "Közepesen sötét",
+        "5": "Sötét"
+      },
+      "results": "{count, plural, one {# találat} other {# találat}}",
+      "loadFailed": "Az emodzsikat nem sikerült betölteni."
     }
   },
   "verificationWaiting": {

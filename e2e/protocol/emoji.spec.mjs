@@ -1,5 +1,5 @@
 // Emoji composer e2e — `:shortcode` autocomplete + inline conversion + the
-// ngx-emoji-mart picker, driven through the real in-room composer.
+// emoji picker, driven through the real in-room composer.
 //
 // Four scenarios in one seeded plaintext room:
 //
@@ -14,7 +14,7 @@
 //   3. Non-shortcode is left alone: typing ":qwerty:" stays literal (no emoji),
 //      proving conversion is strict.
 //
-//   4. The emoji-mart picker: the emoji button opens <emoji-mart>; clicking an
+//   4. The emoji picker: the emoji button opens it; clicking an
 //      emoji inserts its native character into the composer and closes the picker.
 //
 // The Nx target defaults to disposable attempt-scoped credentials. Explicit
@@ -147,18 +147,14 @@ async function main(protocolBrowser) {
     log('unknown ":qwerty:" left untouched ✓');
     log('PASS scenario 3');
 
-    // ── SCENARIO 4: the emoji-mart picker inserts a native emoji ──────────
-    log('--- Scenario 4: emoji-mart picker → search → insert ---');
+    // ── SCENARIO 4: the emoji picker inserts a native emoji ───────────────
+    log('--- Scenario 4: emoji picker → search → insert ---');
     await page
       .getByRole('button', { name: 'Emoji, GIFs and stickers' })
       .click();
-    // Handled by OUR testid, not the vendor's tag: a swap of @ctrl/ngx-emoji-mart should
-    // break one file — the kit wrapper — rather than two e2e suites. The inner
-    // `.emoji-mart-*` locators below are still the vendor's, and deliberately so: they
-    // drive its search box and result grid, which only it can provide.
     const picker = page.getByTestId('emoji-picker');
     await picker.waitFor({ state: 'visible', timeout: STEP_TIMEOUT });
-    log('emoji-mart picker open ✓');
+    log('emoji picker open ✓');
 
     // The trigger must point at the panel that is actually in the document. `pickerId` and
     // the trigger's `aria-controls` are two independent string literals in the template, so
@@ -186,24 +182,23 @@ async function main(protocolBrowser) {
     }
     log(`trigger controls #${controls} ✓`);
 
-    // Drive selection through the picker's search box: emoji-mart lazy-renders
-    // grid emojis only when scrolled into view, but search results render in a
-    // visible category at the top — a reliable, clickable target.
-    const search = picker.locator('.emoji-mart-search input');
+    // Only the emoji scrolled into view are in the page, so find one by searching.
+    const search = picker.getByRole('searchbox');
     await search.waitFor({ state: 'visible', timeout: STEP_TIMEOUT });
     await search.fill('joy');
 
-    const result = picker.locator('.emoji-mart-emoji:visible').first();
+    const result = picker.getByRole('button', {
+      name: 'face with tears of joy',
+      exact: true,
+    });
     await result.waitFor({ state: 'visible', timeout: STEP_TIMEOUT });
     await result.click();
 
     // The picker closes and the composer gains a (native) emoji character.
     await picker.waitFor({ state: 'hidden', timeout: STEP_TIMEOUT });
     const picked = await textarea.inputValue();
-    if (picked.trim().length === 0) {
-      throw new Error(
-        'composer is empty after picking from the emoji-mart picker',
-      );
+    if (picked.trim() !== '😂') {
+      throw new Error(`composer is "${picked}" after picking 😂`);
     }
     log(`picker inserted "${picked}" and closed ✓`);
     log('PASS scenario 4');

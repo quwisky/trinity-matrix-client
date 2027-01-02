@@ -14,7 +14,7 @@ import { openNamedRoom as openRoom } from '../../../support/message-composer.mts
 import { createRoom } from '../../support/space-journey.mts';
 
 // End-to-end for the full emoji reaction picker: hover a message, open the quick
-// reactions, escalate to the full emoji-mart picker via "+", search and pick an
+// reactions, escalate to the full emoji picker via "+", search and pick an
 // emoji, and see it land as a reaction on the message. Needs Synapse (Docker).
 const session = homeserverSession();
 
@@ -85,22 +85,31 @@ test.describe('Full emoji reaction picker', () => {
     const trigger = page.getByRole('button', {
       name: 'Emoji, GIFs and stickers',
     });
-    const picker = page.locator('trn-emoji-picker');
+    const picker = page.getByTestId('emoji-picker');
 
     await trigger.click();
     await expect(picker).toBeVisible({ timeout: 20_000 });
     // The trigger has to agree with what is on screen, which is the half that desynced.
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-    // A keyboard reaches the category tabs (Shift+Tab back from the search, which follows
-    // them), sees which is current, and Enter jumps.
-    await picker.locator('.emoji-mart-search input').click();
+    // A keyboard reaches the emoji (Arrow Down from the search) and, with Shift+Tab, the
+    // category buttons before them. It sees which is current, and Enter jumps.
+    await expect(picker.getByTestId('picker-grid')).toBeVisible();
+    await picker.getByRole('searchbox', { name: 'Search emoji' }).click();
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      picker.getByTestId('picker-grid').getByRole('button').first(),
+    ).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    const tab = picker.locator('.emoji-mart-anchors button:focus');
-    await expect(tab).toHaveCount(1);
+    const flags = picker.getByRole('button', { name: 'Flags', exact: true });
+    await expect(flags).toBeFocused();
+    await expect(flags).not.toHaveAttribute('aria-current');
     await page.keyboard.press('Enter');
-    await expect(tab).toHaveAttribute('aria-current', 'true');
-    await expect(tab).toHaveCSS('outline-style', 'solid');
+    await expect(flags).toHaveAttribute('aria-current', 'true');
+    await expect(flags).toHaveCSS('outline-style', 'solid');
+    await expect(
+      picker.getByRole('button', { name: 'chequered flag' }),
+    ).toBeVisible();
 
     await trigger.click();
     await expect(picker).toBeHidden({ timeout: 10_000 });
@@ -168,26 +177,13 @@ test.describe('Full emoji reaction picker', () => {
       await expect(dialog).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 30_000 });
 
-    // The full picker opens in a dialog; drive it through its search box (emoji-mart
-    // lazy-renders, so search first) and pick the first result.
-    //
-    // Addressed as "the picker inside the reaction dialog" rather than by a testid of its
-    // own: the panel is the kit's `<trn-emoji-picker>` at both call sites and carries the
-    // kit's `emoji-picker` handle, so what separates this one from the composer's is the
-    // dialog around it. Naming that dialog also asserts its accessible name, which is the
-    // only thing a screen reader has to go on here.
+    // Addressed as "the picker inside the reaction dialog": both call sites use the same
+    // `emoji-picker` test id. Naming the dialog also asserts its accessible name, which is
+    // the only thing a screen reader has to go on here.
     const picker = dialog.getByTestId('emoji-picker');
-    // emoji-mart is a heavy legacy library that lazy-renders — give the dialog the
-    // same 20s headroom under load.
     await expect(picker).toBeVisible({ timeout: 20_000 });
-    await picker.locator('.emoji-mart-search input').fill('rocket');
-    // Wait for the search to actually filter before clicking. emoji-mart re-renders its
-    // results asynchronously, so ".emoji-mart-emoji:visible first" can still be a stale
-    // pre-search emoji — clicking it sends the wrong reaction and 🚀 never lands. Target
-    // the rocket by its label and wait for it, which also confirms the filter applied.
-    const rocket = picker.locator('.emoji-mart-emoji[aria-label*="rocket" i]');
-    await expect(rocket.first()).toBeVisible({ timeout: 15_000 });
-    await rocket.first().click();
+    await picker.getByRole('searchbox').fill('rocket');
+    await picker.getByRole('button', { name: 'rocket', exact: true }).click();
 
     // The chosen reaction lands on the message.
     await expect(

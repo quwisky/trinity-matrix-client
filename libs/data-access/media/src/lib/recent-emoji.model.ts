@@ -6,12 +6,10 @@ export const UNSTABLE_RECENT_EMOJI_EVENT_TYPE =
 /** Element's own `[emoji, count]` tuples; read only, as a seed. */
 export const ELEMENT_RECENT_EMOJI_EVENT_TYPE = 'io.element.recent_emoji';
 
-/** How many recent emoji the picker shows. */
-export const RECENT_EMOJI_SHOWN = 24;
 /** How many entries the account data keeps. */
 export const RECENT_EMOJI_KEPT = 100;
 
-/** One MSC4356 entry. `emoji` is a Unicode emoji or, from other clients, an `mxc://` URI. */
+/** One MSC4356 entry. `emoji` is a Unicode emoji or the `mxc://` URI of a custom one. */
 export interface RecentEmojiEntry {
   readonly emoji: string;
   readonly total: number;
@@ -71,27 +69,6 @@ export function applyPicks(
     ];
   }
   return next.slice(0, RECENT_EMOJI_KEPT);
-}
-
-/** A pictograph, a flag letter or a keycap; other text and `mxc://` custom emoji are not shown. */
-const SHOWABLE_EMOJI =
-  /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u;
-
-/**
- * The most recent Unicode emoji, then stably sorted by count as MSC4356's example does, so
- * equal counts keep their recency.
- */
-export function shownRecentEmoji(
-  entries: readonly RecentEmojiEntry[],
-): string[] {
-  return entries
-    .filter(
-      (entry) =>
-        !entry.emoji.startsWith('mxc://') && SHOWABLE_EMOJI.test(entry.emoji),
-    )
-    .slice(0, RECENT_EMOJI_SHOWN)
-    .sort((left, right) => right.total - left.total)
-    .map((entry) => entry.emoji);
 }
 
 export function recentEmojiContent(entries: readonly RecentEmojiEntry[]): {

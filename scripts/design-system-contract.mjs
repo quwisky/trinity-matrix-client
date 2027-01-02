@@ -15,10 +15,10 @@ const requiredCategories = [
 ];
 const forbiddenUiImports = [
   '@angular/cdk',
-  '@ctrl/ngx-emoji-mart',
   '@ng-icons',
   '@spartan-ng/brain',
   '@trinity/helm/',
+  'emojibase',
 ];
 
 function readJson(path) {

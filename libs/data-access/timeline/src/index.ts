@@ -84,6 +84,7 @@ export * from './lib/appearance-preferences';
 export * from './lib/timeline-avatar-presence.preference';
 export * from './lib/timeline-message-width.preference';
 export * from './lib/composer-expression-tab.preference';
+export * from './lib/emoji-skin-tone.preference';
 export * from './lib/conversation-attention.port';
 export {
   ConversationExportService,

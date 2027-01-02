@@ -1,7 +1,9 @@
-import { computed, inject, signal } from '@angular/core';
-import type {
-  TrnEmojiIndex,
-  TrnEmojiSuggestion,
+import { computed, inject, signal, type Signal } from '@angular/core';
+import {
+  withSkinTone,
+  type TrnEmojiIndex,
+  type TrnEmojiSuggestion,
+  type TrnSkinTone,
 } from '@trinity/components/controls';
 import { AddToMyEmojiService } from '../shared/add-to-my-emoji.service';
 import { type CaretReplacement } from './caret-replacement';
@@ -37,14 +39,17 @@ export class EmojiAutocomplete {
   /** The `:shortcode` fragment under the caret, or null when the menu is closed. */
   readonly query = signal<string | null>(null);
 
-  /** Ranked emoji suggestions for the current query (from emoji-mart's index). */
+  /** Ranked emoji suggestions for the current query, in the chosen skin tone. */
   readonly matches = computed<readonly TrnEmojiSuggestion[]>(() => {
     const q = this.query();
     if (q === null) {
       return [];
     }
     // The facade owns the result limit and defaults it to a menu's worth.
-    return this.index.suggest(q);
+    return this.index.suggest(q).map((suggestion) => ({
+      ...suggestion,
+      native: this.withTone(suggestion.native),
+    }));
   });
 
   /** The menu is shown only when a query yields at least one match. */
@@ -53,7 +58,10 @@ export class EmojiAutocomplete {
   /** Index of the highlighted suggestion. */
   readonly activeIndex = signal(0);
 
-  constructor(private readonly index: TrnEmojiIndex) {}
+  constructor(
+    private readonly index: TrnEmojiIndex,
+    private readonly tone: Signal<TrnSkinTone>,
+  ) {}
 
   /**
    * Recompute the menu from the text before the caret. A fully typed `:shortcode:` is returned
@@ -109,9 +117,14 @@ export class EmojiAutocomplete {
     return next;
   }
 
-  /** Native emoji for an exact shortcode, or undefined if it isn't a real one. */
-  private nativeForShortcode(code: string): string | undefined {
-    // The facade returns null for "not an emoji"; this class's callers expect undefined.
-    return this.index.nativeFor(code) ?? undefined;
+  /** The emoji for an exact shortcode, or null if it isn't a real one. */
+  private nativeForShortcode(code: string): string | null {
+    const native = this.index.nativeFor(code);
+    return native && this.withTone(native);
+  }
+
+  private withTone(native: string): string {
+    const entry = this.index.find(native);
+    return entry ? withSkinTone(entry, this.tone()) : native;
   }
 }

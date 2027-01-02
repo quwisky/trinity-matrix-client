@@ -302,5 +302,12 @@
     "license": "MIT",
     "source": "https://github.com/RyanZim/universalify",
     "copyright": "Copyright (c) 2017, Ryan Zimmerman <opensrc@ryanzim.com>"
+  },
+  {
+    "name": "emojibase-data",
+    "group": "app",
+    "license": "MIT",
+    "source": "https://github.com/milesj/emojibase",
+    "copyright": "Copyright (c) 2017-2019 Miles Johnson"
   }
 ]

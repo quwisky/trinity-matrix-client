@@ -18,9 +18,13 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import {
-  TrnEmojiPickerComponent,
+  TrnPickerAddTemplate,
+  TrnPickerComponent,
+  TrnPickerImageTemplate,
   TrnTabsImports,
-  type TrnEmojiPick,
+  type TrnPick,
+  type TrnPickerImageGroup,
+  type TrnSkinTone,
 } from '@trinity/components/controls';
 import {
   TrnAnchoredOverlayDirective,
@@ -37,6 +41,7 @@ import {
 import {
   COMPOSER_EXPRESSION_TABS,
   ComposerExpressionTabPreference,
+  EmojiSkinTonePreference,
   type ComposerExpressionTab,
 } from '@trinity/data-access/timeline';
 import { GifPickerComponent } from '../gif-picker/gif-picker.component';
@@ -53,8 +58,8 @@ import { StickerPickerComponent } from '../sticker-picker/sticker-picker.compone
  * inside with no card of its own); in a bottom sheet the sheet is the only surface.
  *
  * Only usable tabs are offered; with Emoji alone there is no tab bar. The tabs use MANUAL
- * activation: the GIF and sticker pickers move focus into their search field when they
- * appear, so automatic activation would take it off the tab row.
+ * activation: the pickers move focus into their search field when they appear (Emoji only
+ * with a mouse), so automatic activation would take it off the tab row.
  *
  * The composer owns whether it is open and what each pick does; the panel owns which tab
  * shows, remembered per device through {@link ComposerExpressionTabPreference}.
@@ -69,23 +74,23 @@ import { StickerPickerComponent } from '../sticker-picker/sticker-picker.compone
     NgTemplateOutlet,
     StickerImageComponent,
     StickerPickerComponent,
-    TrnEmojiPickerComponent,
     TrnOverlaySurfaceDirective,
+    TrnPickerAddTemplate,
+    TrnPickerComponent,
+    TrnPickerImageTemplate,
     TrnTabsImports,
   ],
   templateUrl: './expression-picker.component.html',
   host: {
     class: 'flex flex-col items-stretch',
-    // Popover: the emoji picker's 302px in rem, so it follows the text size and stays one
-    // width across tabs, clamped to the viewport less the overlay's 8px margins. Sheet:
-    // full width.
-    '[style.width]':
-      "presentation() === 'sheet' ? '100%' : 'calc(302rem / 16)'",
+    // Popover: the emoji picker's width, so every tab has the same one, clamped to the
+    // viewport less the overlay's 8px margins. Sheet: full width.
+    '[style.width]': "presentation() === 'sheet' ? '100%' : '22rem'",
     '[style.max-width]':
       "presentation() === 'sheet' ? null : 'calc(100vw - 1rem)'",
     // A sheet: a flex column from the body down to the emoji list, so the list shrinks to
     // fit a sheet capped below its content (a phone held sideways) instead of the sheet
-    // scrolling around it. The emoji picker's fill layout carries it on inside.
+    // scrolling around it. The emoji picker's sheet layout carries it on inside.
     '[class.flex-1]': "presentation() === 'sheet'",
     '[class.min-h-0]': "presentation() === 'sheet'",
     '[attr.data-presentation]': 'presentation()',
@@ -97,6 +102,7 @@ import { StickerPickerComponent } from '../sticker-picker/sticker-picker.compone
 export class ExpressionPickerComponent {
   private readonly remembered = inject(ComposerExpressionTabPreference);
   private readonly recentEmoji = inject(RecentEmojiService);
+  private readonly skinTone = inject(EmojiSkinTonePreference);
   private readonly destroyRef = inject(DestroyRef);
   private readonly content =
     viewChild.required<ElementRef<HTMLElement>>('content');
@@ -127,9 +133,9 @@ export class ExpressionPickerComponent {
       yourEmoji: t('composer.expression.yourEmoji'),
     } satisfies Record<ComposerExpressionTab | 'tabs' | 'yourEmoji', string>;
   });
-  /** Whether "Your emoji" and its Add tile are offered. */
-  protected readonly adding = inject(AddToMyEmojiService).available;
+  private readonly canAddEmoji = inject(AddToMyEmojiService).available;
   protected readonly recent = this.recentEmoji.recent;
+  protected readonly tone = this.skinTone.tone;
   /** How many times the panel has been shown; see {@link TrnAnchoredOverlayDirective.shown}. */
   protected readonly shown = computed(() => this.layer?.shown() ?? 0);
 
@@ -145,7 +151,8 @@ export class ExpressionPickerComponent {
   /** Anchored above the composer, or filling a bottom sheet on a phone or narrow screen. */
   readonly presentation = input<'popover' | 'sheet'>('popover');
 
-  readonly emojiPick = output<TrnEmojiPick>();
+  /** What to insert: the emoji, or the `:shortcode:` of a custom one. */
+  readonly emojiPick = output<string>();
   readonly gifSelect = output<GifResult>();
   readonly stickerSelect = output<ImagePackImage>();
   readonly manage = output<void>();
@@ -153,25 +160,21 @@ export class ExpressionPickerComponent {
   readonly dismiss = output<void>();
 
   /** The personal pack's emoji, from the room's packs (the personal pack is listed first). */
-  protected readonly yourEmoji = computed(
-    () =>
-      this.stickerPacks()
-        .find((pack) => pack.id === PERSONAL_IMAGE_PACK_ID)
-        // Another client's code (`blob.cat`) never matches on send, so it would go out as text.
-        ?.images.filter(
-          (image) =>
-            image.usage.includes('emoticon') &&
-            SHORTCODE_PATTERN.test(image.shortcode),
-        ) ?? [],
-  );
-
-  /** The roving Tab stop in Your emoji (the Add tile follows the images), clamped as it shrinks. */
-  private readonly yourEmojiFocus = signal(0);
-  protected readonly yourEmojiStop = computed(() =>
-    Math.min(
-      this.yourEmojiFocus(),
-      this.yourEmoji().length - (this.adding() ? 0 : 1),
-    ),
+  protected readonly yourEmoji = computed<TrnPickerImageGroup<ImagePackImage>>(
+    () => ({
+      id: PERSONAL_IMAGE_PACK_ID,
+      title: this.copy().yourEmoji,
+      images:
+        this.stickerPacks()
+          .find((pack) => pack.id === PERSONAL_IMAGE_PACK_ID)
+          // Another client's code (`blob.cat`) never matches on send, so it would go out as text.
+          ?.images.filter(
+            (image) =>
+              image.usage.includes('emoticon') &&
+              SHORTCODE_PATTERN.test(image.shortcode),
+          ) ?? [],
+      canAdd: this.canAddEmoji(),
+    }),
   );
 
   protected readonly tabs = computed<readonly ComposerExpressionTab[]>(() =>
@@ -195,7 +198,8 @@ export class ExpressionPickerComponent {
 
   /**
    * One side inset for the tab row and every tab's content, so the selected tab and the
-   * search line up: the sheet's 12px, and 8px inside the desktop card.
+   * search line up: the sheet's 12px, and 8px inside the desktop card. The emoji picker
+   * insets itself by the same.
    */
   protected readonly inset = computed(() =>
     this.presentation() === 'sheet'
@@ -207,7 +211,7 @@ export class ExpressionPickerComponent {
     this.recentEmoji.run().pipe(takeUntilDestroyed()).subscribe();
 
     // Shown again without being created again: redo what creation did (the GIF and sticker
-    // pickers focus their search; the emoji grid refreshes its frequently-used row).
+    // pickers focus their search; the emoji picker does it itself from `shown`).
     const injector = inject(Injector);
     let firstShown = true;
     effect(() => {
@@ -230,7 +234,7 @@ export class ExpressionPickerComponent {
 
     // A sheet opens with focus on its content, unless focus is already inside. Not the
     // dialog's own autofocus: it runs later and would pull focus out of a search field a
-    // picker has already focused (the GIF and sticker pickers focus theirs).
+    // picker has already focused (Emoji focuses its own only with a mouse).
     afterNextRender(() => {
       const content = this.content().nativeElement;
       if (
@@ -255,53 +259,25 @@ export class ExpressionPickerComponent {
       .subscribe();
   }
 
-  protected onEmojiPick(pick: TrnEmojiPick): void {
-    this.recentEmoji.record(pick.native);
-    this.emojiPick.emit(pick);
-  }
-
-  /** Inserted as `:shortcode:`, which the send path turns into the inline image. Not recent. */
-  protected onYourEmojiPick({ shortcode }: ImagePackImage): void {
-    const code = `:${shortcode}:`;
-    this.emojiPick.emit({ id: shortcode, native: code, colons: code });
-  }
-
-  /** Arrows move along Your emoji, wrapping; Enter and Space press the focused tile. */
-  protected onYourEmojiKey(event: KeyboardEvent): void {
-    const buttons = this.yourEmojiButtons(event);
-    const from = buttons.indexOf(event.target as HTMLButtonElement);
-    if (from < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      buttons[from].click();
-      return;
+  /** A custom emoji goes in as `:shortcode:`, which the send path turns into the image. */
+  protected onPicked(pick: TrnPick<ImagePackImage, unknown>): void {
+    if (pick.kind === 'emoji') {
+      this.recentEmoji.record(pick.native);
+      this.emojiPick.emit(pick.native);
+    } else if (pick.kind === 'image') {
+      this.recentEmoji.record(pick.image.url);
+      this.emojiPick.emit(`:${pick.image.shortcode}:`);
     }
-    const last = buttons.length - 1;
-    const moves: Partial<Record<string, number>> = {
-      ArrowRight: from === last ? 0 : from + 1,
-      ArrowLeft: from === 0 ? last : from - 1,
-      Home: 0,
-      End: last,
-    };
-    const to = moves[event.key];
-    if (to === undefined) return;
-    event.preventDefault();
-    this.yourEmojiFocus.set(to);
-    buttons[to].focus();
   }
 
-  /** A click or a returning Tab makes the focused tile the Tab stop. */
-  protected onYourEmojiFocus(event: FocusEvent): void {
-    const index = this.yourEmojiButtons(event).indexOf(
-      event.target as HTMLButtonElement,
-    );
-    if (index >= 0) this.yourEmojiFocus.set(index);
+  protected rememberTone(tone: TrnSkinTone): void {
+    this.skinTone
+      .remember(tone)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe();
   }
 
-  private yourEmojiButtons(event: Event): HTMLButtonElement[] {
-    return [...(event.currentTarget as HTMLElement).querySelectorAll('button')];
-  }
-
+  /** Every Escape inside ends here, the emoji picker's too, so its `dismiss` is not bound. */
   protected onEscape(event: Event): void {
     // A sheet is a dialog, which closes itself on Escape and restores focus to the trigger.
     if (this.presentation() === 'sheet') {

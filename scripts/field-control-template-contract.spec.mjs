@@ -15,11 +15,11 @@ const withoutComments = (source) =>
 const source = `
 import { Component } from '@angular/core';
 import {
-  TrnEmojiPickerComponent,
   TrnFieldComponent,
   TrnFieldLabelComponent,
   TrnInput,
   TrnLabel,
+  TrnPickerComponent,
   TrnSelectComponent,
   TrnTextarea,
   type TrnSelectOption,
@@ -31,11 +31,11 @@ const OPTIONS: readonly TrnSelectOption<string>[] = [
 
 @Component({
   imports: [
-    TrnEmojiPickerComponent,
     TrnFieldComponent,
     TrnFieldLabelComponent,
     TrnInput,
     TrnLabel,
+    TrnPickerComponent,
     TrnSelectComponent,
     TrnTextarea,
   ],
@@ -48,7 +48,7 @@ const OPTIONS: readonly TrnSelectOption<string>[] = [
     <label trnLabel emphasis="normal" invalid for="topic">Topic</label>
     <textarea trnTextarea id="topic" size="lg"></textarea>
     <trn-select aria-label="Choice" size="md" invalid [options]="options" />
-    <trn-emoji-picker size="lg" />
+    <trn-picker layout="sheet" />
   \`,
 })
 export class ValidFieldControlHost {
@@ -56,7 +56,7 @@ export class ValidFieldControlHost {
 }
 
 @Component({
-  imports: [TrnFieldLabelComponent, TrnInput, TrnLabel, TrnSelectComponent, TrnTextarea, TrnEmojiPickerComponent],
+  imports: [TrnFieldLabelComponent, TrnInput, TrnLabel, TrnSelectComponent, TrnTextarea, TrnPickerComponent],
   template: \`
     <trn-field-label controlId="bad" emphasis="muted">Bad label</trn-field-label>
     <trn-field-label controlId="old" variant="eyebrow">Old label</trn-field-label>
@@ -64,7 +64,7 @@ export class ValidFieldControlHost {
     <input trnInput size="xs" [variant]="'neutral'" [forceInvalid]="true" />
     <textarea trnTextarea size="2xl"></textarea>
     <trn-select size="lg" [triggerClass]="'w-full'" [options]="options" />
-    <trn-emoji-picker size="xl" [emojiSize]="28" />
+    <trn-picker layout="fill" [emojiSize]="28" />
   \`,
 })
 export class InvalidFieldControlHost {
@@ -114,7 +114,7 @@ describe('field control strict-template contract', () => {
       'libs/components/controls/src/lib/input/trn-input.ts',
       'libs/components/controls/src/lib/textarea/trn-textarea.ts',
       'libs/components/controls/src/lib/select/trn-select.component.ts',
-      'libs/components/controls/src/lib/emoji-picker/trn-emoji-picker/trn-emoji-picker.component.ts',
+      'libs/components/controls/src/lib/picker/trn-picker.component.ts',
     ].map((file) =>
       withoutComments(readFileSync(join(workspaceRoot, file), 'utf8')),
     );
