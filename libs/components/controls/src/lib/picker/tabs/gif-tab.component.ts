@@ -52,6 +52,14 @@ const CATEGORIES_WAIT_MS = 2000;
 const CHIPS = ['trending', 'favourites', 'recent'] as const;
 type Chip = (typeof CHIPS)[number];
 
+/**
+ * The ring of a focused or marked picture, drawn over it, as the picture would cover one of the
+ * element's own. Two lines, the ring's colour and the panel's: one stands out on any picture. On
+ * touch the app draws no focus ring, so the second line goes as well.
+ */
+const PICTURE_RING =
+  'relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:outline-offset-[calc(-1*var(--trinity-focus-ring-width))] [&:is(:focus-visible,[data-marked=true])]:after:outline-[length:var(--trinity-focus-ring-width)] after:outline-[color:var(--trinity-focus-ring)] [&:is(:focus-visible,[data-marked=true])]:after:shadow-[inset_0_0_0_calc(2*var(--trinity-focus-ring-width))_var(--trinity-surface-overlay)] pointer-coarse:focus-visible:after:shadow-none! pointer-coarse:in-focus-visible:after:shadow-none!';
+
 @Component({
   selector: 'trn-gif-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -80,6 +88,7 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
   protected readonly t = commonTranslator();
   protected readonly chips = CHIPS;
   protected readonly gap = GAP;
+  protected readonly pictureRing = PICTURE_RING;
   protected readonly active = signal<G | null>(null);
   /** Counted, so that saving two GIFs in a row is said twice. */
   protected readonly announcement = signal({ id: 0, text: '' });

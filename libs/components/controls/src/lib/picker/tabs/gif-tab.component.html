@@ -57,7 +57,8 @@
           @for (category of shownCategories(); track category.term) {
             <button
               type="button"
-              class="relative cursor-pointer overflow-hidden rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-workspace)] focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))]"
+              class="cursor-pointer overflow-hidden rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-workspace)] focus-visible:outline-offset-[calc(-1*var(--trinity-focus-ring-width))]"
+              [class]="pictureRing"
               [style.height.px]="categoryHeight()"
               (click)="chooseCategory(category)"
             >
@@ -122,7 +123,8 @@
 
 <ng-template #cell let-gif>
   <span
-    class="block size-full overflow-hidden rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-workspace)] -outline-offset-2 outline-[var(--trinity-focus-ring)] data-[marked=true]:outline-2"
+    class="block size-full overflow-hidden rounded-[var(--trinity-shape-control-radius)] bg-[var(--trinity-surface-workspace)]"
+    [class]="pictureRing"
     [attr.data-marked]="gif === (active() ?? enterTarget())"
   >
     <ng-container
