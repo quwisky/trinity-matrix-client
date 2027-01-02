@@ -57,6 +57,7 @@ export function fakeAddressServers({
   };
   const identity = {
     choice: vi.fn(() => of(choice)),
+    check: vi.fn((url: string): Observable<unknown> => of({ kind: 'ok', url })),
     use: vi.fn((): Observable<unknown> => of({ kind: 'saved', url: SERVER })),
     turnOff: vi.fn((): Observable<unknown> => of({ kind: 'saved' })),
     terms: vi.fn((): Observable<unknown> => of({ kind: 'accepted' })),

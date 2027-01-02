@@ -114,7 +114,7 @@ export class ContactAddressesState {
   readonly announcement = this.announcementState.asReadonly();
   /** Addresses with a request or dialog open; a second change to one is ignored. */
   readonly busyAddresses = this.busyState.asReadonly();
-  /** Set while the identity server itself is being turned off. */
+  /** Set while the identity server is being turned off, from the question to the answer. */
   readonly serverBusy = signal(false);
   /** What Turn off and Change unpublish first: when unsure, every address on the account. */
   readonly toUnpublish: Signal<readonly string[]> = computed(() => {
@@ -141,7 +141,11 @@ export class ContactAddressesState {
         ),
         takeUntilDestroyed(),
       )
-      .subscribe((identity) => this.identityState.set(identity));
+      .subscribe((identity) => {
+        this.identityState.set(identity);
+        // Only now, so that Try again keeps the old message and the focus while it asks.
+        if (identity) this.identityErrorState.set('');
+      });
   }
 
   isPublished(address: string): boolean {
@@ -286,6 +290,7 @@ export class ContactAddressesState {
     this.readId = id;
     this.loadState.set({ kind: 'loading' });
     this.identityState.set(null);
+    this.identityErrorState.set('');
     this.busyState.set(new Set());
     this.clearError();
   }
@@ -294,7 +299,6 @@ export class ContactAddressesState {
     accountId: string,
     load: Extract<ContactAddressesLoad, { kind: 'loaded' }>,
   ): Observable<IdentityState | null> {
-    this.identityErrorState.set('');
     return this.identityServer.choice(accountId).pipe(
       switchMap((choice) => {
         if (choice.kind === 'refused') {

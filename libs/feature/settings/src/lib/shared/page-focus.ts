@@ -57,7 +57,8 @@ export class PageFocus {
     afterNextRender(
       () => {
         if (this.document.activeElement === this.document.body) {
-          (find() ?? this.pageHeading())?.focus();
+          const found = find();
+          (found?.isConnected ? found : this.pageHeading())?.focus();
         }
       },
       { injector: this.injector },

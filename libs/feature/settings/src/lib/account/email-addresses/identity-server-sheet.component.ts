@@ -2,9 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  computed,
   inject,
   input,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -17,13 +17,19 @@ import {
 } from '@angular/forms/signals';
 import { map, of, switchMap, take } from 'rxjs';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { TrnButton, TrnInput, TrnLabel } from '@trinity/components/controls';
+import {
+  TrnActionAvailability,
+  TrnButton,
+  TrnFieldImports,
+  TrnInput,
+} from '@trinity/components/controls';
 import {
   TrnAlertService,
-  TrnDialogActions,
-  TrnDialogDismiss,
   TrnDialogRef,
   TrnDialogShellComponent,
+  TrnInsetGroup,
+  TrnInsetRow,
+  TrnInsetRowContentComponent,
 } from '@trinity/components/overlay';
 import {
   IdentityServerService,
@@ -31,67 +37,81 @@ import {
 } from '@trinity/data-access/contact-addresses';
 import { serverNameOf } from '../delete-account/delete-account.copy';
 import { settingsTranslator } from '../../shared/settings-translator';
+import { ShownAccount } from '../../shared/shown-account';
 import { hostOf } from './email-addresses.copy';
 
-/** What the dialog closes with: the server saved, or addresses were unpublished but saving failed. */
+/**
+ * What the sheet closes with: the server was saved, the person wants to turn it off, or addresses
+ * were unpublished but saving failed.
+ */
 export type IdentityServerClosed =
   | { readonly kind: 'changed' }
+  | { readonly kind: 'turn-off' }
   | { readonly kind: 'partial'; readonly message: string };
 
-/** Settings › Account › Change identity server. */
+/** Settings › Account › Identity server: use another one, or ask the opener to turn it off. */
 @Component({
-  selector: 'trn-change-identity-server-dialog',
+  selector: 'trn-identity-server-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './change-identity-server-dialog.component.html',
-  providers: [provideTranslocoScope('settings')],
+  templateUrl: './identity-server-sheet.component.html',
+  // Its own account, so that `left$` emits when the sheet goes.
+  providers: [provideTranslocoScope('settings'), ShownAccount],
   imports: [
     TranslocoDirective,
     FormField,
     FormRoot,
+    TrnActionAvailability,
     TrnButton,
-    TrnDialogActions,
-    TrnDialogDismiss,
     TrnDialogShellComponent,
+    TrnFieldImports,
     TrnInput,
-    TrnLabel,
+    TrnInsetGroup,
+    TrnInsetRow,
+    TrnInsetRowContentComponent,
   ],
 })
-export class ChangeIdentityServerDialogComponent {
+export class IdentityServerSheetComponent {
   private readonly identity = inject(IdentityServerService);
   private readonly alert = inject(TrnAlertService);
-  private readonly ref = inject(TrnDialogRef, { optional: true });
+  private readonly sheet =
+    inject<TrnDialogRef<IdentityServerClosed>>(TrnDialogRef);
+  private readonly account = inject(ShownAccount);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = settingsTranslator();
+  private readonly model = linkedSignal(() => ({
+    url: this.current() || this.suggested(),
+  }));
 
   protected readonly busy = signal(false);
   protected readonly error = signal('');
-
-  readonly accountId = input.required<string>();
-  /** The server in use now, or empty when there is none. */
-  readonly current = input('');
-  /** The addresses `current` lets people find the account by. */
-  readonly published = input<readonly string[]>([]);
-
-  private readonly model = signal({ url: '' });
   protected readonly urlForm = form(this.model, (path) => {
     required(path.url);
     pattern(path.url, /^https:\/\/\S+$/i);
   });
-  protected readonly invalid = computed(() => this.urlForm().invalid());
+
+  readonly accountId = input.required<string>();
+  /** The server the account chose, or empty when it chose none. */
+  readonly current = input('');
+  /** The addresses `current` lets people find the account by. */
+  readonly published = input<readonly string[]>([]);
+  /** The homeserver's suggestion, filled in when `current` is empty and not contacted before use. */
+  readonly suggested = input('');
 
   canDismiss(): boolean {
     return !this.busy();
   }
 
-  close(): void {
-    if (this.canDismiss()) this.ref?.close();
+  protected turnOff(): void {
+    this.sheet.close({ kind: 'turn-off' });
   }
 
-  submit(): void {
+  protected submit(): void {
     if (this.busy()) return;
     this.urlForm.url().value.update((value) => value.trim());
-    if (this.invalid()) {
+    if (this.urlForm().invalid()) {
       this.error.set(this.translate()('settings.account.emails.notHttps'));
+      // The same text again isn't announced, but the field is described by it.
+      this.urlForm.url().focusBoundControl();
       return;
     }
     this.error.set('');
@@ -100,9 +120,13 @@ export class ChangeIdentityServerDialogComponent {
     const published = this.published();
     const text = this.translate();
     if (old && normalizeUrl(this.model().url) === normalizeUrl(old)) {
-      this.ref?.close();
+      this.sheet.close();
       return;
     }
+    const use$ = (next: string) =>
+      this.identity
+        .use(accountId, next)
+        .pipe(map((used) => ({ kind: 'used', used, next }) as const));
     this.busy.set(true);
     this.identity
       .check(this.model().url)
@@ -112,11 +136,7 @@ export class ChangeIdentityServerDialogComponent {
             return of({ kind: 'invalid', refusal: checked } as const);
           }
           const next = checked.url;
-          if (published.length === 0) {
-            return this.identity
-              .use(accountId, next)
-              .pipe(map((used) => ({ kind: 'used', used, next }) as const));
-          }
+          if (published.length === 0) return use$(next);
           this.busy.set(false);
           return this.alert
             .confirm$({
@@ -127,24 +147,19 @@ export class ChangeIdentityServerDialogComponent {
               }),
               confirmText: text('settings.account.emails.changeButton'),
               cancelText: text('settings.account.cancel'),
+              closeWhen: this.account.left$,
             })
             .pipe(
               take(1),
               switchMap((yes) => {
                 if (!yes) return of({ kind: 'cancelled' } as const);
                 this.busy.set(true);
-                const use$ = () =>
-                  this.identity
-                    .use(accountId, next)
-                    .pipe(
-                      map((used) => ({ kind: 'used', used, next }) as const),
-                    );
                 // The identity server URL is shared client state, so the old server finishes first.
                 return this.identity
                   .unpublishAll(accountId, old, published)
                   .pipe(
                     switchMap((released) => {
-                      if (released.kind === 'unpublished') return use$();
+                      if (released.kind === 'unpublished') return use$(next);
                       this.busy.set(false);
                       return this.alert
                         .confirm$({
@@ -159,6 +174,7 @@ export class ChangeIdentityServerDialogComponent {
                             'settings.account.emails.changeAnyway',
                           ),
                           cancelText: text('settings.account.cancel'),
+                          closeWhen: this.account.left$,
                         })
                         .pipe(
                           take(1),
@@ -167,7 +183,7 @@ export class ChangeIdentityServerDialogComponent {
                               return of({ kind: 'unpublish-refused' } as const);
                             }
                             this.busy.set(true);
-                            return use$();
+                            return use$(next);
                           }),
                         );
                     }),
@@ -198,9 +214,7 @@ export class ChangeIdentityServerDialogComponent {
             return;
           case 'used':
             if (outcome.used.kind === 'saved') {
-              this.ref?.close({
-                kind: 'changed',
-              } satisfies IdentityServerClosed);
+              this.sheet.close({ kind: 'changed' });
             } else {
               this.stop(
                 this.message(outcome.used.reason, outcome.next),
@@ -217,10 +231,7 @@ export class ChangeIdentityServerDialogComponent {
       this.error.set(message);
       return;
     }
-    this.ref?.close({
-      kind: 'partial',
-      message,
-    } satisfies IdentityServerClosed);
+    this.sheet.close({ kind: 'partial', message });
   }
 
   private message(reason: IdentityServerRefusal, url: string): string {

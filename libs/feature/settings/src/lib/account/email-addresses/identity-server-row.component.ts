@@ -1,196 +1,216 @@
 import {
   ChangeDetectionStrategy,
-  DestroyRef,
   Component,
+  DestroyRef,
   ElementRef,
-  Injector,
-  afterNextRender,
   computed,
   inject,
-  input,
-  output,
-  signal,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { filter, map, of, switchMap, take } from 'rxjs';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { TrnButton } from '@trinity/components/controls';
+import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import {
   TrnAlertService,
-  TrnSettingsRowComponent,
+  TrnInsetGroup,
+  TrnInsetRow,
+  TrnInsetRowContentComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
+import { IdentityServerService } from '@trinity/data-access/contact-addresses';
 import {
-  IdentityServerService,
-  type IdentityServerChoice,
-} from '@trinity/data-access/contact-addresses';
-import {
-  ChangeIdentityServerDialogComponent,
-  type IdentityServerClosed,
-} from './change-identity-server-dialog.component';
-import { serverNameOf } from '../delete-account/delete-account.copy';
+  filter,
+  finalize,
+  map,
+  of,
+  switchMap,
+  take,
+  takeUntil,
+  type Observable,
+} from 'rxjs';
+import { PageFocus } from '../../shared/page-focus';
 import { settingsTranslator } from '../../shared/settings-translator';
+import { ShownAccount } from '../../shared/shown-account';
+import { serverNameOf } from '../delete-account/delete-account.copy';
+import { ContactAddressesState } from './contact-addresses-state';
 import { hostOf } from './email-addresses.copy';
+import {
+  IdentityServerSheetComponent,
+  type IdentityServerClosed,
+} from './identity-server-sheet.component';
 
-/** Settings › Account › Email addresses › Identity server: which server lets people find you. */
+/**
+ * Settings › Account › Finding you: the identity server, with its sheet and the turning off. The
+ * page provides `PageFocus`, the group `ContactAddressesState`.
+ */
 @Component({
   selector: 'trn-identity-server-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './identity-server-row.component.html',
-  providers: [provideTranslocoScope('settings')],
-  imports: [TranslocoDirective, TrnButton, TrnSettingsRowComponent],
+  host: { class: 'block' },
+  // Its own account, so that `left$` also emits when the row goes and the page stays.
+  providers: [provideTranslocoScope('settings'), ShownAccount],
+  imports: [
+    TranslocoDirective,
+    TrnActionAvailability,
+    TrnButton,
+    TrnInsetGroup,
+    TrnInsetRow,
+    TrnInsetRowContentComponent,
+  ],
 })
 export class IdentityServerRowComponent {
   private readonly identity = inject(IdentityServerService);
+  private readonly state = inject(ContactAddressesState);
+  private readonly account = inject(ShownAccount);
+  private readonly focus = inject(PageFocus);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly alert = inject(TrnAlertService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly injector = inject(Injector);
-  private readonly changeButton =
-    viewChild<ElementRef<HTMLElement>>('changeButton');
   private readonly translate = settingsTranslator();
+  private readonly row = viewChild<ElementRef<HTMLButtonElement>>('row');
 
-  protected readonly error = signal('');
-
-  readonly accountId = input.required<string>();
-  readonly choice = input.required<IdentityServerChoice>();
-  /** The addresses the current server lets people find the account by. */
-  readonly published = input<readonly string[]>([]);
-  /** Set while a toggle in the group holds the identity server. */
-  readonly disabled = input(false);
-  readonly changed = output<void>();
-  /** Whether Turn off is working, so the group can hold its addresses. */
-  readonly busy = signal(false);
-
+  protected readonly isBlocked = computed(
+    () => this.state.busyAddresses().size > 0 || this.state.serverBusy(),
+  );
   protected readonly value = computed(() => {
-    const choice = this.choice();
-    switch (choice.kind) {
+    const choice = this.state.identity()?.choice;
+    switch (choice?.kind) {
       case 'set':
         return hostOf(choice.url);
       case 'off':
         return this.translate()('settings.account.emails.identityServerOff');
       case 'none':
         return this.translate()('settings.account.emails.identityServerNone');
+      default:
+        return null;
     }
   });
 
-  change(): void {
-    const choice = this.choice();
-    // Only the account's own server is "old": typing the homeserver's suggestion is a choice to save.
-    const own = choice.kind === 'set' && choice.source === 'account';
-    this.open(own ? choice.url : '', own ? this.published() : []);
+  protected openSheet(): void {
+    const accountId = this.state.accountId();
+    const choice = this.state.identity()?.choice;
+    if (!accountId || !choice) return;
+    this.state.clearError();
+    const url = choice.kind === 'set' ? choice.url : '';
+    // Only the account's own server is "old": using the homeserver's suggestion is a choice to save.
+    const isOwn = choice.kind === 'set' && choice.source === 'account';
+    const ref = this.surfaces.open<
+      IdentityServerClosed,
+      IdentityServerSheetComponent
+    >(IdentityServerSheetComponent, {
+      ariaDescribedBy: 'identity-server-body',
+      // With a server set, a phone's keyboard would cover "Turn off".
+      autoFocus: url ? 'dialog' : '[data-autofocus]',
+      inputs: {
+        accountId,
+        current: isOwn ? url : '',
+        published: isOwn ? this.state.toUnpublish() : [],
+        suggested: isOwn ? '' : url,
+      },
+      dismissGuard: (sheet) => sheet?.canDismiss() ?? true,
+    });
+    // Without a result, so that the guard keeps a sheet that is working until its answer.
+    this.account.left$.pipe(takeUntil(ref.closed)).subscribe(() => ref.close());
+    ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((result) => {
+      this.restoreFocus();
+      switch (result?.kind) {
+        case 'turn-off':
+          this.turnOff();
+          return;
+        case 'partial':
+          this.state.fail(result.message);
+          this.state.refresh();
+          return;
+        case 'changed':
+          this.state.refresh();
+      }
+    });
   }
 
-  turnOff(): void {
-    const choice = this.choice();
-    if (choice.kind !== 'set' || this.busy() || this.disabled()) return;
-    const accountId = this.accountId();
-    const published = this.published();
+  /** Asks first, then takes the addresses from the server and turns it off. */
+  private turnOff(): void {
+    const accountId = this.state.accountId();
+    const choice = this.state.identity()?.choice;
+    if (!accountId || choice?.kind !== 'set' || this.isBlocked()) return;
+    const published = this.state.toUnpublish();
     const host = hostOf(choice.url);
     const text = this.translate();
-    this.error.set('');
-    this.alert
-      .confirm$({
-        header: text('settings.account.emails.turnOffTitle'),
-        message:
-          published.length === 0
-            ? text('settings.account.emails.turnOffBody')
-            : text('settings.account.emails.unpublishBody', {
-                host,
-                count: published.length,
-              }),
-        confirmText: text('settings.account.emails.turnOffButton'),
-        cancelText: text('settings.account.cancel'),
-        variant: 'danger',
-      })
+    this.state.serverBusy.set(true);
+    this.ask$(
+      text('settings.account.emails.turnOffTitle'),
+      published.length === 0
+        ? text('settings.account.emails.turnOffBody')
+        : text('settings.account.emails.unpublishBody', {
+            host,
+            count: published.length,
+          }),
+      text('settings.account.emails.turnOffButton'),
+    )
       .pipe(
-        take(1),
         filter(Boolean),
-        switchMap(() => {
-          this.busy.set(true);
-          const released$ =
-            published.length === 0
-              ? of({ kind: 'unpublished' } as const)
-              : this.identity.unpublishAll(accountId, choice.url, published);
-          const turnOff$ = () =>
-            this.identity
-              .turnOff(accountId)
-              .pipe(map((saved) => ({ stage: 'save', saved }) as const));
-          return released$.pipe(
-            switchMap((released) => {
-              if (released.kind === 'unpublished') return turnOff$();
-              this.busy.set(false);
-              return this.alert
-                .confirm$({
-                  header: text('settings.account.emails.turnOffAnywayTitle'),
-                  message: text('settings.account.emails.mayStillFindAll', {
-                    host,
-                  }),
-                  confirmText: text('settings.account.emails.turnOffAnyway'),
-                  cancelText: text('settings.account.cancel'),
-                  variant: 'danger',
-                })
-                .pipe(
-                  take(1),
-                  switchMap((anyway) => {
-                    if (!anyway) return of({ stage: 'unpublish' } as const);
-                    this.busy.set(true);
-                    return turnOff$();
-                  }),
-                );
-            }),
-          );
+        switchMap(() =>
+          published.length === 0
+            ? of({ kind: 'unpublished' } as const)
+            : this.identity.unpublishAll(accountId, choice.url, published),
+        ),
+        switchMap((released) =>
+          released.kind === 'unpublished'
+            ? of(true)
+            : this.ask$(
+                text('settings.account.emails.turnOffAnywayTitle'),
+                text('settings.account.emails.mayStillFindAll', { host }),
+                text('settings.account.emails.turnOffAnyway'),
+              ),
+        ),
+        switchMap((goesOn) =>
+          goesOn
+            ? this.identity.turnOff(accountId).pipe(map(({ kind }) => kind))
+            : of('unreleased' as const),
+        ),
+        finalize(() => {
+          this.state.serverBusy.set(false);
+          this.restoreFocus();
         }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((outcome) => {
-        this.busy.set(false);
-        if (outcome.stage === 'unpublish') {
-          this.error.set(
+        if (outcome === 'unreleased') {
+          this.state.fail(
             text('settings.account.emails.serverUnreachable', { host }),
           );
-        } else if (outcome.saved.kind === 'saved') {
-          this.focusChange();
-        } else {
-          this.error.set(
+        } else if (outcome === 'refused') {
+          this.state.fail(
             text('settings.account.emails.saveFailed', {
               server: serverNameOf(accountId),
             }),
           );
         }
-        // Some addresses may already be unpublished, so the group re-reads what is findable.
-        if (
-          published.length > 0 ||
-          (outcome.stage === 'save' && outcome.saved.kind === 'saved')
-        ) {
-          this.changed.emit();
+        // After a refusal too: some addresses may already be unpublished.
+        if (published.length > 0 || outcome === 'saved') {
+          this.state.refresh();
         }
       });
   }
 
-  /** Turn off disappears once the server is off, so focus moves to the control that stays. */
-  private focusChange(): void {
-    afterNextRender(() => this.changeButton()?.nativeElement.focus(), {
-      injector: this.injector,
-    });
+  private ask$(
+    header: string,
+    message: string,
+    confirmText: string,
+  ): Observable<boolean> {
+    return this.alert
+      .confirm$({
+        header,
+        message,
+        confirmText,
+        cancelText: this.translate()('settings.account.cancel'),
+        variant: 'danger',
+        closeWhen: this.account.left$,
+      })
+      .pipe(take(1));
   }
 
-  private open(current: string, published: readonly string[]): void {
-    this.surfaces
-      .open<IdentityServerClosed, ChangeIdentityServerDialogComponent>(
-        ChangeIdentityServerDialogComponent,
-        {
-          autoFocus: '[data-autofocus]',
-          inputs: { accountId: this.accountId(), current, published },
-          dismissGuard: (dialog) => dialog?.canDismiss() ?? true,
-        },
-      )
-      .closed.pipe(take(1), takeUntilDestroyed(this.destroyRef))
-      .subscribe((result) => {
-        if (!result) return;
-        this.error.set(result.kind === 'partial' ? result.message : '');
-        this.changed.emit();
-      });
+  private restoreFocus(): void {
+    this.focus.restoreFocus(() => this.row()?.nativeElement);
   }
 }

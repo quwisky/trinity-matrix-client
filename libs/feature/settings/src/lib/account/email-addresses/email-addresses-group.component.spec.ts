@@ -15,7 +15,6 @@ import { PageFocus } from '../../shared/page-focus';
 import { AddressSheetComponent } from '../address-sheet/address-sheet.component';
 import { AddEmailDialogComponent } from './add-email-dialog.component';
 import { AddPhoneDialogComponent } from './add-phone-dialog.component';
-import { ChangeIdentityServerDialogComponent } from './change-identity-server-dialog.component';
 import { ContactAddressesState } from './contact-addresses-state';
 import {
   ALICE,
@@ -28,6 +27,7 @@ import {
   type AccountAddresses,
 } from './contact-addresses.testing';
 import { EmailAddressesGroupComponent } from './email-addresses-group.component';
+import { IdentityServerSheetComponent } from './identity-server-sheet.component';
 
 const NO_SERVER = { kind: 'none' } as const;
 const UNREACHABLE = { kind: 'refused', reason: 'unreachable' } as const;
@@ -204,30 +204,28 @@ describe('EmailAddressesGroupComponent', () => {
       expect(rows().some((element) => element.querySelector('svg'))).toBe(
         false,
       );
-      const identityServer = screen.getByTestId('identity-server-row');
-      expect(
-        screen
-          .queryAllByRole('button')
-          .filter((button) => !identityServer.contains(button)),
-      ).toEqual([]);
+      expect(screen.getAllByRole('button')).toEqual([
+        screen.getByTestId('identity-server-change'),
+      ]);
       expect(
         screen.getAllByText(
           'example.org manages the addresses on this account.',
         ),
       ).toHaveLength(2);
-      expect(container.querySelectorAll('[trnInsetGroup]')).toHaveLength(2);
+      expect(container.querySelectorAll('[trnInsetGroup]')).toHaveLength(3);
     });
 
     it('read-only and empty shows only the sentence', async () => {
-      const { container } = await setup({
+      await setup({
         load: loaded([], false),
         choice: NO_SERVER,
       });
 
-      expect(
-        screen.getByText('example.org manages the addresses on this account.'),
-      ).toBeTruthy();
-      expect(container.querySelector('[trnInsetGroup]')).toBeNull();
+      const emails = screen.getByRole('region', { name: 'Email addresses' });
+      expect(emails).toHaveTextContent(
+        /^example\.org manages the addresses on this account\.$/,
+      );
+      expect(emails.querySelector('[trnInsetGroup]')).toBeNull();
       expect(
         screen.queryByRole('heading', { name: 'Phone numbers' }),
       ).toBeNull();
@@ -418,87 +416,125 @@ describe('EmailAddressesGroupComponent', () => {
   });
 
   describe('the identity server', () => {
-    const value = () => screen.getByTestId('identity-server-value');
+    const row = () => screen.getByTestId('identity-server-change');
+    const UNREACHABLE_SERVER =
+      'Trinity Chat couldn’t reach vector.im. Try again later.';
 
-    it('says why the choice can’t be read, and Try again reads it again', async () => {
-      const { identity, press } = await setup({ choice: UNREACHABLE });
-      expect(screen.queryByTestId('identity-server-row')).toBeNull();
-      expect(row('a@b.c')).toBeTruthy();
-      expect(screen.getByTestId('identity-server-error')).toHaveTextContent(
+    it('has a group of its own below the phone numbers', async () => {
+      await setup();
+
+      const group = screen.getByRole('region', { name: 'Finding you' });
+      expect(within(group).getByRole('button')).toBe(row());
+      expect(row()).toHaveAccessibleName(/^Identity server\s*vector\.im$/);
+      expect(
+        within(group).getByText(
+          'Lets people who know your email address or phone number find you on Matrix.',
+        ),
+      ).toBeTruthy();
+      expect(
+        screen
+          .getAllByRole('heading', { level: 2 })
+          .map(({ textContent }) => textContent?.trim()),
+      ).toEqual(['Email addresses', 'Phone numbers', 'Finding you']);
+    });
+
+    it('says why the choice can’t be read, and Try again keeps its focus while it asks', async () => {
+      const { fixture, identity, press } = await setup({ choice: UNREACHABLE });
+      expect(screen.queryByTestId('identity-server-change')).toBeNull();
+      const error = () => screen.queryByTestId('identity-server-error');
+      expect(error()).toHaveTextContent(
         'Trinity Chat couldn’t reach example.org. Try again later.',
       );
 
-      identity.choice.mockReturnValue(of({ kind: 'off' }));
+      const answer = new Subject<{ kind: 'off' }>();
+      identity.choice.mockReturnValue(answer as never);
       await press(screen.getByTestId('identity-server-retry'));
 
       expect(identity.choice).toHaveBeenCalledTimes(2);
-      expect(value()).toHaveTextContent('Off');
-      expect(screen.queryByTestId('identity-server-error')).toBeNull();
+      expect(error()).toBeTruthy();
+      expect(screen.getByTestId('identity-server-retry')).toHaveFocus();
+      expect(screen.getByRole('status')).toHaveTextContent('Trying again…');
+
+      answer.next({ kind: 'off' });
+      await fixture.whenStable();
+
+      expect(row()).toHaveTextContent('Off');
+      expect(error()).toBeNull();
     });
 
     it('lists the addresses while what is findable is still loading', async () => {
       await setup({ findable: NEVER });
 
-      expect(row('a@b.c')).toBeTruthy();
-      expect(screen.queryByTestId('identity-server-row')).toBeNull();
-    });
-
-    it('reads everything again when the row changed something', async () => {
-      const { confirmed, fixture, press, workflow } =
-        await setupWithFakeDialogs();
-      workflow.load.mockClear();
-
-      await press(screen.getByTestId('identity-server-turn-off'));
-      confirmed.next(true);
-      await fixture.whenStable();
-
-      expect(workflow.load).toHaveBeenCalledOnce();
+      expect(screen.getByTestId('contact-address')).toBeTruthy();
+      expect(screen.queryByRole('region', { name: 'Finding you' })).toBeNull();
     });
 
     it('asks an identity server that is off nothing', async () => {
       const { identity } = await setup({ choice: { kind: 'off' } });
 
       expect(identity.findable).not.toHaveBeenCalled();
-      expect(value()).toHaveTextContent('Off');
+      expect(row()).toHaveTextContent('Off');
     });
 
-    it('offers Try again when the server can’t be reached', async () => {
+    it('keeps the row when the server can’t be reached', async () => {
       const { identity, press, workflow } = await setup({
         findable: of(UNREACHABLE),
       });
+      expect(row()).toHaveTextContent('vector.im');
       expect(screen.getByTestId('findable-error')).toHaveTextContent(
-        'Trinity Chat couldn’t reach vector.im. Try again later.',
+        UNREACHABLE_SERVER,
       );
 
       identity.findable.mockReturnValue(found('a@b.c'));
       await press(screen.getByTestId('findable-retry'));
 
       expect(workflow.load).toHaveBeenCalledTimes(2);
-      expect(row('a@b.c')).toHaveTextContent('People can find you with it');
+      expect(screen.getByTestId('contact-address')).toHaveTextContent(
+        'People can find you with it',
+      );
       expect(screen.queryByTestId('findable-error')).toBeNull();
     });
 
+    it('says only once that the server can’t be reached', async () => {
+      const { fixture, state } = await setup({ findable: of(UNREACHABLE) });
+
+      state.fail(UNREACHABLE_SERVER);
+      await fixture.whenStable();
+
+      expect(screen.getByTestId('findable-error')).toHaveTextContent(
+        UNREACHABLE_SERVER,
+      );
+      expect(screen.queryByTestId('email-addresses-error')).toBeNull();
+      expect(screen.getByRole('status')).toHaveTextContent(UNREACHABLE_SERVER);
+
+      state.fail('Something went wrong. Try again.');
+      await fixture.whenStable();
+
+      expect(screen.getByTestId('email-addresses-error')).toBeTruthy();
+    });
+
     it('unpublishes every address first when the server wants its terms accepted', async () => {
-      const { confirm, confirmed, identity, open, press } =
+      const { closed, confirm, confirmed, identity, open, press } =
         await setupWithFakeDialogs({
           load: loaded([EMAIL, PHONE]),
           findable: of({ kind: 'terms-needed' }),
         });
       expect(screen.queryByTestId('findable-error')).toBeNull();
 
-      await press(screen.getByTestId('identity-server-change'));
+      await press(row());
       expect(open).toHaveBeenCalledExactlyOnceWith(
-        ChangeIdentityServerDialogComponent,
+        IdentityServerSheetComponent,
         expect.objectContaining({
           inputs: {
             accountId: ALICE,
             current: SERVER,
             published: ['a@b.c', '4912345'],
+            suggested: '',
           },
         }),
       );
 
-      await press(screen.getByTestId('identity-server-turn-off'));
+      closed.next({ kind: 'turn-off' });
       expect(confirm).toHaveBeenCalledWith(
         expect.objectContaining({
           message:
@@ -513,64 +549,79 @@ describe('EmailAddressesGroupComponent', () => {
       );
     });
 
-    it('can’t be changed while an address is switched', async () => {
-      const { fixture, identity, state } = await setup({
-        findable: found('a@b.c'),
-      });
-      identity.unpublish.mockReturnValue(NEVER);
-
-      state.toggle('a@b.c', false, () => true);
-      await fixture.whenStable();
-
-      expect(screen.getByTestId('identity-server-change')).toBeDisabled();
-      expect(screen.getByTestId('identity-server-turn-off')).toBeDisabled();
-    });
-
-    it('keeps an address from being switched while it is turned off', async () => {
-      const { confirmed, fixture, identity, press, state } =
+    it('can’t be opened while an address is switched', async () => {
+      const { fixture, identity, open, press, state } =
         await setupWithFakeDialogs({ findable: found('a@b.c') });
-      identity.unpublishAll.mockReturnValue(NEVER);
-      await press(screen.getByTestId('identity-server-turn-off'));
-      confirmed.next(true);
-      await fixture.whenStable();
-
-      state.toggle('a@b.c', false, () => true);
-
-      expect(state.serverBusy()).toBe(true);
-      expect(identity.unpublish).not.toHaveBeenCalled();
-    });
-
-    it('blocks nothing any more when its row goes while it is turned off', async () => {
-      const { confirmed, fixture, identity, press, state, workflow } =
-        await setupWithFakeDialogs({ findable: found('a@b.c') });
-      identity.unpublishAll.mockReturnValue(NEVER);
-      await press(screen.getByTestId('identity-server-turn-off'));
-      confirmed.next(true);
-      await fixture.whenStable();
-      expect(state.serverBusy()).toBe(true);
-
-      workflow.load.mockReturnValue(of(UNREACHABLE));
-      state.refresh();
-      await fixture.whenStable();
-
-      expect(screen.queryByTestId('identity-server-row')).toBeNull();
-      expect(state.serverBusy()).toBe(false);
-    });
-
-    it('blocks nothing any more when turning it off was refused', async () => {
-      const { confirmed, fixture, identity, press, state } =
-        await setupWithFakeDialogs();
       const answer = new Subject();
-      identity.turnOff.mockReturnValue(answer);
-      await press(screen.getByTestId('identity-server-turn-off'));
-      confirmed.next(true);
-      await fixture.whenStable();
-      expect(state.serverBusy()).toBe(true);
+      identity.unpublish.mockReturnValue(answer);
 
-      answer.next({ kind: 'refused', reason: 'failed' });
+      state.toggle('a@b.c', false, () => true);
+      await fixture.whenStable();
+      await press(row());
+
+      expect(row()).toHaveAttribute('aria-disabled', 'true');
+      expect(row()).toHaveFocus();
+      expect(open).not.toHaveBeenCalled();
+
+      answer.next({ kind: 'unpublished' });
+      answer.complete();
       await fixture.whenStable();
 
-      expect(state.serverBusy()).toBe(false);
+      expect(row()).not.toHaveAttribute('aria-disabled');
+    });
+
+    describe('while it is turned off', () => {
+      async function turningOff() {
+        const test = await setupWithFakeDialogs({ findable: found('a@b.c') });
+        const answer = new Subject();
+        test.identity.unpublishAll.mockReturnValue(answer);
+        await test.press(row());
+        test.closed.next({ kind: 'turn-off' });
+        test.confirmed.next(true);
+        await test.fixture.whenStable();
+        expect(test.state.serverBusy()).toBe(true);
+        return { ...test, answer };
+      }
+
+      it('no address can be switched and it can’t be opened', async () => {
+        const { identity, open, press, state } = await turningOff();
+        open.mockClear();
+
+        state.toggle('a@b.c', false, () => true);
+        await press(row());
+
+        expect(identity.unpublish).not.toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
+        expect(row()).toHaveAttribute('aria-disabled', 'true');
+      });
+
+      it('blocks nothing any more when its row goes', async () => {
+        const { answer, fixture, identity, state, workflow } =
+          await turningOff();
+
+        workflow.load.mockReturnValue(of(UNREACHABLE));
+        state.refresh();
+        await fixture.whenStable();
+
+        expect(screen.queryByTestId('identity-server-change')).toBeNull();
+        expect(state.serverBusy()).toBe(false);
+        answer.next({ kind: 'unpublished' });
+        expect(identity.turnOff).not.toHaveBeenCalled();
+      });
+
+      it('blocks nothing any more when it was refused', async () => {
+        const { answer, fixture, identity, state } = await turningOff();
+        identity.turnOff.mockReturnValue(
+          of({ kind: 'refused', reason: 'failed' }),
+        );
+
+        answer.next({ kind: 'unpublished' });
+        answer.complete();
+        await fixture.whenStable();
+
+        expect(state.serverBusy()).toBe(false);
+        expect(row()).not.toHaveAttribute('aria-disabled');
+      });
     });
   });
 });

@@ -49,58 +49,6 @@
       } @else {
         <p trnInsetNote>{{ t('emails.resetNote') }}</p>
       }
-      @if (state.identity(); as server) {
-        <trn-identity-server-row
-          [accountId]="state.accountId() ?? ''"
-          [choice]="server.choice"
-          [published]="state.toUnpublish()"
-          [disabled]="state.busyAddresses().size > 0"
-          (changed)="state.refresh()"
-        />
-      }
-      @if (state.identityError(); as message) {
-        <div class="flex flex-col items-start gap-2 py-3">
-          <p
-            class="m-0 text-sm text-danger"
-            data-testid="identity-server-error"
-          >
-            {{ message }}
-          </p>
-          <button
-            trnBtn
-            size="sm"
-            presentation="outline"
-            type="button"
-            (click)="state.refresh()"
-            data-testid="identity-server-retry"
-          >
-            {{ t('tryAgain') }}
-          </button>
-        </div>
-      }
-      @if (state.identity(); as server) {
-        @if (server.failed && server.choice.kind === 'set') {
-          <div class="flex flex-col items-start gap-2 py-3">
-            <p class="m-0 text-sm text-danger" data-testid="findable-error">
-              {{
-                t('emails.serverUnreachable', {
-                  host: hostOf(server.choice.url),
-                })
-              }}
-            </p>
-            <button
-              trnBtn
-              size="sm"
-              presentation="outline"
-              type="button"
-              (click)="state.refresh()"
-              data-testid="findable-retry"
-            >
-              {{ t('tryAgain') }}
-            </button>
-          </div>
-        }
-      }
     }
   </trn-settings-group>
 
@@ -139,13 +87,48 @@
     </trn-settings-group>
   }
 
-  @if (state.error(); as message) {
+  @let identity = state.identity();
+  @let identityError = state.identityError();
+  @let unreachable =
+    identity?.failed && identity?.choice?.kind === 'set'
+      ? t('emails.serverUnreachable', { host: hostOf(identity.choice.url) })
+      : null;
+  @if (current.kind === 'loaded' && (identity || identityError)) {
+    <trn-settings-group
+      [title]="t('emails.findingYou')"
+      partId="identity-server"
+    >
+      @if (identityError) {
+        <trn-settings-retry
+          data-testid="identity-server-error"
+          retryTestId="identity-server-retry"
+          [message]="identityError"
+          (retry)="state.retry()"
+        />
+      } @else {
+        <trn-identity-server-row />
+        <p trnInsetNote>{{ t('emails.identityServerDescription') }}</p>
+        @if (unreachable) {
+          <trn-settings-retry
+            data-testid="findable-error"
+            retryTestId="findable-retry"
+            [message]="unreachable"
+            (retry)="state.retry()"
+          />
+        }
+      }
+    </trn-settings-group>
+  }
+
+  @let error = state.error();
+  <!-- A change that failed on the same server says the same sentence. -->
+  @if (error && error !== unreachable) {
     <p
       #errorLine
       class="m-0 scroll-mt-4 py-3 text-13 wrap-anywhere text-danger"
       data-testid="email-addresses-error"
     >
-      {{ message }}
+      {{ error }}
     </p>
   }
 

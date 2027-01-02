@@ -1,48 +1,19 @@
-<trn-settings-row
-  *transloco="let t; prefix: 'settings.account.emails'"
-  [label]="t('identityServerLabel')"
-  [description]="t('identityServerDescription')"
-  data-testid="identity-server-row"
->
-  <div class="flex items-center gap-2">
-    <span class="text-sm" data-testid="identity-server-value">{{
-      value()
-    }}</span>
-    <button
-      trnBtn
-      type="button"
-      presentation="outline"
-      size="sm"
-      #changeButton
-      [attr.aria-label]="t('changeServerTitle')"
-      [disabled]="busy() || disabled()"
-      (click)="change()"
-      data-testid="identity-server-change"
-    >
-      {{ t('changeButton') }}
-    </button>
-    @if (choice().kind === 'set') {
-      <button
-        trnBtn
-        type="button"
-        presentation="outline"
-        size="sm"
-        [attr.aria-label]="t('turnOffAriaLabel')"
-        [disabled]="busy() || disabled()"
-        (click)="turnOff()"
-        data-testid="identity-server-turn-off"
-      >
-        {{ t('turnOffButton') }}
-      </button>
-    }
-  </div>
-</trn-settings-row>
-@if (error(); as message) {
-  <p
-    class="m-0 pb-3 text-sm text-danger"
-    role="alert"
-    data-testid="identity-server-row-error"
+<div *transloco="let t; prefix: 'settings.account.emails'" trnInsetGroup>
+  <button
+    #row
+    trnBtn
+    trnInsetRow
+    type="button"
+    shape="row"
+    variant="secondary"
+    data-testid="identity-server-change"
+    [trnActionAllowed]="!isBlocked()"
+    (click)="openSheet()"
   >
-    {{ message }}
-  </p>
-}
+    <trn-inset-row-content
+      [label]="t('identityServerLabel')"
+      [value]="value()"
+      trailing="chevron-right"
+    />
+  </button>
+</div>

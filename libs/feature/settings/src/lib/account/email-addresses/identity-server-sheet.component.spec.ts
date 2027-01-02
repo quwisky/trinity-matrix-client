@@ -1,16 +1,21 @@
-import { Subject, of, type Observable } from 'rxjs';
+import { signal } from '@angular/core';
+import axe from 'axe-core';
+import { MockProvider } from 'ng-mocks';
+import { NEVER, Subject, of, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { TrnAlertService, TrnDialogRef } from '@trinity/components/overlay';
 import { IdentityServerService } from '@trinity/data-access/contact-addresses';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { ChangeIdentityServerDialogComponent } from './change-identity-server-dialog.component';
+import { IdentityServerSheetComponent } from './identity-server-sheet.component';
 
 const ALICE = '@alice:example.org';
 
 async function setup(
   published: readonly string[] = [],
   current = 'https://vector.im',
+  suggested = '',
 ) {
   const confirmed = new Subject<boolean>();
   const calls: string[] = [];
@@ -29,14 +34,19 @@ async function setup(
     }),
   };
   const close = vi.fn();
-  const confirm$ = vi.fn(() => confirmed.asObservable());
-  const rendered = await render(ChangeIdentityServerDialogComponent, {
-    inputs: { accountId: ALICE, current, published },
+  const confirm$ = vi.fn((_options: { closeWhen?: Observable<unknown> }) =>
+    confirmed.asObservable(),
+  );
+  const rendered = await render(IdentityServerSheetComponent, {
+    inputs: { accountId: ALICE, current, published, suggested },
     providers: [
       provideI18nTesting(['common', 'settings']),
       { provide: IdentityServerService, useValue: identity },
       { provide: TrnAlertService, useValue: { confirm$ } },
       { provide: TrnDialogRef, useValue: { close, titleId: 't' } },
+      MockProvider(MatrixClientService, {
+        activeUserId: signal(ALICE).asReadonly(),
+      }),
     ],
   });
   return { ...rendered, identity, calls, close, confirm$, confirmed };
@@ -51,7 +61,114 @@ async function save(test: Awaited<ReturnType<typeof setup>>, value: string) {
   test.fixture.detectChanges();
 }
 
-describe('ChangeIdentityServerDialogComponent', () => {
+const field = () =>
+  screen.getByRole<HTMLInputElement>('textbox', {
+    name: 'Identity server address',
+  });
+const turnOff = () => screen.queryByRole('button', { name: 'Turn off' });
+
+describe('IdentityServerSheetComponent', () => {
+  it('starts with the server in use', async () => {
+    const test = await setup();
+
+    expect(
+      screen.getByRole('heading', { name: 'Identity server' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Lets people who know your email address or phone number find you on Matrix.',
+      ),
+    ).toBeTruthy();
+    expect(field()).toHaveValue('https://vector.im');
+    expect(field()).toHaveAttribute('data-autofocus');
+    const { violations } = await axe.run(test.container, {
+      rules: {
+        'color-contrast': { enabled: false },
+        region: { enabled: false },
+      },
+    });
+    expect(violations.map(({ id }) => id)).toEqual([]);
+  });
+
+  it('fills in a suggested server and contacts nobody until it is used', async () => {
+    const test = await setup([], '', 'https://vector.im');
+
+    expect(field()).toHaveValue('https://vector.im');
+    expect(test.calls).toEqual([]);
+  });
+
+  it('saves a suggested server as the person’s choice', async () => {
+    const test = await setup([], '', 'https://vector.im');
+    fireEvent.click(screen.getByTestId('identity-server-save'));
+
+    expect(test.identity.use).toHaveBeenCalledExactlyOnceWith(
+      ALICE,
+      'https://vector.im',
+    );
+    expect(test.identity.unpublishAll).not.toHaveBeenCalled();
+    expect(test.close).toHaveBeenCalledExactlyOnceWith({ kind: 'changed' });
+  });
+
+  it.each([
+    ['the server in use', 'https://vector.im', ''],
+    ['a suggested server', '', 'https://vector.im'],
+  ])('closes with turn-off for %s', async (_what, current, suggested) => {
+    const test = await setup([], current, suggested);
+    fireEvent.click(turnOff()!);
+
+    expect(test.close).toHaveBeenCalledExactlyOnceWith({ kind: 'turn-off' });
+    expect(test.calls).toEqual([]);
+  });
+
+  it('has no Turn off without a server', async () => {
+    await setup([], '');
+
+    expect(field()).toHaveValue('');
+    expect(turnOff()).toBeNull();
+  });
+
+  it('turn off does nothing while it works', async () => {
+    const test = await setup();
+    test.identity.check.mockReturnValue(NEVER);
+    expect(test.fixture.componentInstance.canDismiss()).toBe(true);
+    await save(test, 'https://new.example');
+
+    fireEvent.click(turnOff()!);
+
+    expect(turnOff()).toHaveAttribute('aria-disabled', 'true');
+    expect(test.fixture.componentInstance.canDismiss()).toBe(false);
+    expect(screen.queryByTestId('dialog-close')).toBeNull();
+    expect(test.close).not.toHaveBeenCalled();
+  });
+
+  it('links an error to the field until something is typed', async () => {
+    const test = await setup();
+    await save(test, 'http://new.example');
+
+    expect(field()).toHaveFocus();
+    expect(field()).toBeInvalid();
+    expect(field()).toHaveAccessibleDescription(
+      'Use an address that starts with https://.',
+    );
+
+    fireEvent.input(field(), { target: { value: 'https://new.example' } });
+    test.fixture.detectChanges();
+
+    expect(screen.queryByTestId('identity-server-error')).toBeNull();
+    expect(field()).toBeValid();
+  });
+
+  it('takes its question with it', async () => {
+    const test = await setup(['a@b.c']);
+    await save(test, 'https://new.example');
+    const withdrawn = vi.fn();
+    test.confirm$.mock.calls[0][0].closeWhen?.subscribe(withdrawn);
+
+    test.fixture.destroy();
+
+    expect(withdrawn).toHaveBeenCalledOnce();
+  });
+
   it('rejects an http address without calling use', async () => {
     const test = await setup();
     await save(test, 'http://new.example');
@@ -163,13 +280,15 @@ describe('ChangeIdentityServerDialogComponent', () => {
     await save(test, 'https://new.example');
     test.confirmed.next(true);
 
-    expect(test.confirm$).toHaveBeenLastCalledWith({
-      header: 'Change anyway?',
-      message:
-        'vector.im may still let people find you by your email addresses and phone numbers.',
-      confirmText: 'Change anyway',
-      cancelText: 'Cancel',
-    });
+    expect(test.confirm$).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        header: 'Change anyway?',
+        message:
+          'vector.im may still let people find you by your email addresses and phone numbers.',
+        confirmText: 'Change anyway',
+        cancelText: 'Cancel',
+      }),
+    );
     test.confirmed.next(false);
 
     expect(test.identity.use).not.toHaveBeenCalled();

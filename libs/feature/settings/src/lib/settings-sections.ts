@@ -89,6 +89,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
       },
       { id: 'email-addresses', labelKey: 'settings.account.emails.title' },
       { id: 'phone-numbers', labelKey: 'settings.account.phones.title' },
+      { id: 'identity-server', labelKey: 'settings.account.emails.findingYou' },
       { id: 'delete-account', labelKey: 'settings.account.delete.title' },
     ],
     chips: false,

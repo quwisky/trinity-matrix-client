@@ -45,8 +45,9 @@ import { IdentityServerRowComponent } from './identity-server-row.component';
 const ADDRESS = 'data-address';
 
 /**
- * Settings › Account › Email addresses and Phone numbers: the account's 3PIDs, each in a sheet
- * of its own. Only for an account whose server manages them; the page provides `PageFocus`.
+ * Settings › Account › Email addresses, Phone numbers and Finding you: the account's 3PIDs, each
+ * in a sheet of its own, and the identity server. Only for an account whose server manages them;
+ * the page provides `PageFocus`.
  */
 @Component({
   selector: 'trn-email-addresses-group',
@@ -78,7 +79,6 @@ export class EmailAddressesGroupComponent {
   private readonly focus = inject(PageFocus);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly identityServerRow = viewChild(IdentityServerRowComponent);
   private readonly errorLine = viewChild<ElementRef<HTMLElement>>('errorLine');
 
   protected readonly state = inject(ContactAddressesState);
@@ -94,10 +94,6 @@ export class EmailAddressesGroupComponent {
     this.focus.followRow(
       computed(() => [this.state.emails(), this.state.phones()]),
       ADDRESS,
-    );
-    // False without the row too: it takes its request with it when a failed read removes it.
-    effect(() =>
-      this.state.serverBusy.set(this.identityServerRow()?.busy() ?? false),
     );
     effect(() => {
       if (this.state.error()) {
