@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   type ElementRef,
   input,
   output,
   signal,
+  untracked,
   viewChildren,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
@@ -55,6 +57,21 @@ export class StickerSuggestionsComponent {
   readonly hide = output<void>();
   /** Back to the message box, with the suggestions still showing. */
   readonly leave = output<void>();
+
+  constructor() {
+    // Runs before the list redraws: removing a focused button would drop focus to <body>.
+    effect(() => {
+      const keys = this.stickers().map((sticker) => this.keyOf(sticker));
+      untracked(() => {
+        const last = this.lastFocused();
+        if (last === null || keys.includes(last)) return;
+        const focused = this.buttons().some(
+          ({ nativeElement }) => nativeElement === document.activeElement,
+        );
+        if (focused) this.leave.emit();
+      });
+    });
+  }
 
   focusFirst(): void {
     this.focusSticker(0);

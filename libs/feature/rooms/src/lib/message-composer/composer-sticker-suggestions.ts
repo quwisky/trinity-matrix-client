@@ -84,6 +84,11 @@ export class ComposerStickerSuggestions {
     this.ports.done(this.emoji());
   }
 
+  /** At once, as the caller may be about to remove the focused sticker. */
+  leave(): void {
+    this.ports.focusField();
+  }
+
   hide(): void {
     this.hidden.set(true);
     this.ports.focusField();

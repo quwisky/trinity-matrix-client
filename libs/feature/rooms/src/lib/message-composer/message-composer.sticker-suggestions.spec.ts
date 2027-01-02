@@ -201,6 +201,40 @@ describe('MessageComposerComponent — sticker suggestions', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it('takes focus back when only the focused sticker goes away, and stays open', async () => {
+    const other = { ...fun.images[0], shortcode: 'tada', body: 'Tada' };
+    const { fixture, field } = await renderFocused({
+      stickerPacks: [{ ...fun, images: [...fun.images, other] }],
+    });
+    type(fixture, '🎉');
+    press(field, 'ArrowUp');
+    const card = suggestions();
+    expect(document.activeElement).toBe(sticker());
+
+    fixture.componentRef.setInput('stickerPacks', [
+      { ...fun, images: [other] },
+    ]);
+    TestBed.tick();
+
+    expect(sticker()).toBeNull();
+    expect(document.activeElement).toBe(field);
+    expect(suggestions()).toBe(card);
+  });
+
+  it('leaves focus on a sticker that stays when another goes away', async () => {
+    const other = { ...fun.images[0], shortcode: 'tada', body: 'Tada' };
+    const { fixture, field } = await renderFocused({
+      stickerPacks: [{ ...fun, images: [...fun.images, other] }],
+    });
+    type(fixture, '🎉');
+    press(field, 'ArrowUp');
+
+    fixture.componentRef.setInput('stickerPacks', [fun]);
+    TestBed.tick();
+
+    expect(document.activeElement).toBe(sticker());
+  });
+
   it('shows them only while the message box or the list has focus', async () => {
     const { fixture, field } = await renderFocused({});
     type(fixture, '🎉');

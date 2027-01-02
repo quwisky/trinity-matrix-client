@@ -159,7 +159,7 @@
         [stickers]="stickerSuggestions.matches()"
         (choose)="stickerSuggestions.choose($event)"
         (hide)="stickerSuggestions.hide()"
-        (leave)="focus()"
+        (leave)="stickerSuggestions.leave()"
         (focusin)="stickerSuggestions.focused.set('list')"
         (focusout)="stickerSuggestions.focused.set(null)"
       />
@@ -198,7 +198,7 @@
       (change)="onCaptureInput($event, 'video')"
     />
     <!-- The FIELD: one box holding the insert button, the input and the trailing buttons, and
-       what all four floating layers anchor to. A grid rather than a flex row, so the preview
+       what the floating layers anchor to. A grid rather than a flex row, so the preview
        can occupy the textarea's own cell instead of standing beside it. -->
     <div
       class="composer__field"
