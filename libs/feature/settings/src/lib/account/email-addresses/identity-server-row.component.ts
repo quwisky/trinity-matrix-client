@@ -48,7 +48,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './identity-server-row.component.html',
   host: { class: 'block' },
-  // Its own account, so that `left$` also emits when the row goes and the page stays.
+  // Its own account, so that `switchedFrom` also emits when the row goes and the page stays.
   providers: [provideTranslocoScope('settings'), ShownAccount],
   imports: [
     TranslocoDirective,
@@ -111,7 +111,10 @@ export class IdentityServerRowComponent {
       dismissGuard: (sheet) => sheet?.canDismiss() ?? true,
     });
     // Without a result, so that the guard keeps a sheet that is working until its answer.
-    this.account.left$.pipe(takeUntil(ref.closed)).subscribe(() => ref.close());
+    this.account
+      .switchedFrom(accountId)
+      .pipe(takeUntil(ref.closed))
+      .subscribe(() => ref.close());
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((result) => {
       this.restoreFocus();
       if (this.state.accountId() !== accountId) return;
@@ -139,6 +142,7 @@ export class IdentityServerRowComponent {
     const text = this.translate();
     this.state.serverBusy.set(true);
     this.ask$(
+      accountId,
       text('settings.account.emails.turnOffTitle'),
       published.length === 0
         ? text('settings.account.emails.turnOffBody')
@@ -159,6 +163,7 @@ export class IdentityServerRowComponent {
           released.kind === 'unpublished'
             ? of(true)
             : this.ask$(
+                accountId,
                 text('settings.account.emails.turnOffAnywayTitle'),
                 text('settings.account.emails.mayStillFindAll', { host }),
                 text('settings.account.emails.turnOffAnyway'),
@@ -197,6 +202,7 @@ export class IdentityServerRowComponent {
   }
 
   private ask$(
+    accountId: string,
     header: string,
     message: string,
     confirmText: string,
@@ -208,7 +214,7 @@ export class IdentityServerRowComponent {
         confirmText,
         cancelText: this.translate()('settings.account.cancel'),
         variant: 'danger',
-        closeWhen: this.account.left$,
+        closeWhen: this.account.switchedFrom(accountId),
       })
       .pipe(take(1));
   }

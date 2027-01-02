@@ -87,7 +87,7 @@ export class AddressPublishing {
         if (terms.kind === 'refused') return refused(terms);
         if (!sheetOpen()) return stopped();
         if (terms.kind === 'accepted') return of(true);
-        return this.askTerms(host, terms.policies).pipe(
+        return this.askTerms(accountId, host, terms.policies).pipe(
           filter(Boolean),
           switchMap(() =>
             this.identityServer.acceptTerms(accountId, url, terms.policies),
@@ -140,6 +140,7 @@ export class AddressPublishing {
   }
 
   private askTerms(
+    accountId: string,
     host: string,
     policies: readonly IdentityPolicy[],
   ): Observable<boolean> {
@@ -151,7 +152,7 @@ export class AddressPublishing {
         inputs: { host, policies },
       },
     );
-    this.closeWithPage(ref);
+    this.closeWithAccount(ref, accountId);
     return ref.closed.pipe(
       take(1),
       map((accepted) => accepted === true),
@@ -171,7 +172,7 @@ export class AddressPublishing {
       inputs: { accountId, url, address },
       dismissGuard: (dialog) => dialog?.canDismiss() ?? true,
     });
-    this.closeWithPage(ref);
+    this.closeWithAccount(ref, accountId);
     return ref.closed.pipe(
       take(1),
       tap((result) => {
@@ -187,8 +188,14 @@ export class AddressPublishing {
   }
 
   /** Without a result, so the guard of a dialog that is sending keeps it until the answer. */
-  private closeWithPage(ref: TrnDialogRef<unknown>): void {
-    this.account.left$.pipe(takeUntil(ref.closed)).subscribe(() => ref.close());
+  private closeWithAccount(
+    ref: TrnDialogRef<unknown>,
+    accountId: string,
+  ): void {
+    this.account
+      .switchedFrom(accountId)
+      .pipe(takeUntil(ref.closed))
+      .subscribe(() => ref.close());
   }
 
   private failWith(

@@ -55,7 +55,7 @@ export type IdentityServerClosed =
   selector: 'trn-identity-server-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './identity-server-sheet.component.html',
-  // Its own account, so that `left$` emits when the sheet goes.
+  // Its own account, so that `switchedFrom` also emits when the sheet goes.
   providers: [provideTranslocoScope('settings'), ShownAccount],
   imports: [
     TranslocoDirective,
@@ -225,7 +225,7 @@ export class IdentityServerSheetComponent {
       .confirm$({
         ...question,
         cancelText: this.translate()('settings.account.cancel'),
-        closeWhen: this.account.left$,
+        closeWhen: this.account.switchedFrom(this.accountId()),
       })
       .pipe(take(1));
   }

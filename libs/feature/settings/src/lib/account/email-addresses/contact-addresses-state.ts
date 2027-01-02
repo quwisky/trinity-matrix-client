@@ -180,8 +180,8 @@ export class ContactAddressesState {
     )
       .pipe(
         finalize(() => this.setBusy(address, false)),
-        // Ends before its dialogs close with the page, which would start one more read.
-        takeUntil(this.account.left$),
+        // Ends before its dialogs close, which would start one more read.
+        takeUntil(this.account.switchedFrom(accountId)),
       )
       .subscribe();
   }
@@ -206,7 +206,7 @@ export class ContactAddressesState {
         confirmText: text('settings.account.emails.remove'),
         cancelText: text('settings.account.cancel'),
         variant: 'danger',
-        closeWhen: this.account.left$,
+        closeWhen: this.account.switchedFrom(accountId),
       })
       .pipe(
         take(1),

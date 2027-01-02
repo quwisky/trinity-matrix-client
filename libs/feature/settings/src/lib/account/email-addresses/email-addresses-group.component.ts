@@ -108,6 +108,8 @@ export class EmailAddressesGroupComponent {
   }
 
   protected openSheet(address: ContactAddress): void {
+    const accountId = this.state.accountId();
+    if (!accountId) return;
     this.state.clearError();
     const ref = this.surfaces.open<'remove' | null, AddressSheetComponent>(
       AddressSheetComponent,
@@ -118,7 +120,8 @@ export class EmailAddressesGroupComponent {
         inputs: { address: address.address },
       },
     );
-    this.account.left$
+    this.account
+      .switchedFrom(accountId)
       .pipe(takeUntil(ref.closed))
       .subscribe(() => ref.close(null));
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((answer) => {

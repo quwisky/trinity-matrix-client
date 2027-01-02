@@ -299,14 +299,29 @@ describe('ContactAddressesState', () => {
       expect(workflow.load).toHaveBeenCalledOnce();
     });
 
-    it('removes from the account the question was opened for', async () => {
+    it('withdraws the question once another account is active', async () => {
+      const { confirm, state, switchTo } = await setup();
+      const withdrawn = vi.fn();
+      state.remove(EMAIL);
+      confirm.mock.calls[0][0].closeWhen?.subscribe(withdrawn);
+      expect(withdrawn).not.toHaveBeenCalled();
+
+      await switchTo(BOB);
+
+      expect(withdrawn).toHaveBeenCalled();
+    });
+
+    it('finishes a removal that was running on a switch, without reading the other list', async () => {
       const { confirmed, fixture, showToast, state, switchTo, workflow } =
         await setup();
+      const removed = new Subject<ContactAddressRemoveResult>();
+      workflow.remove.mockReturnValue(removed);
       state.remove(EMAIL);
+      confirmed.next(true);
       await switchTo(BOB);
       workflow.load.mockClear();
 
-      confirmed.next(true);
+      removed.next({ kind: 'removed', unbind: 'success' });
       await fixture.whenStable();
 
       expect(workflow.remove).toHaveBeenCalledExactlyOnceWith(ALICE, EMAIL);

@@ -154,7 +154,7 @@ describe('IdentityServerSheetComponent', () => {
     fireEvent.input(field(), { target: { value: 'https://new.example' } });
     test.fixture.detectChanges();
 
-    expect(screen.queryByTestId('identity-server-error')).toBeNull();
+    expect(screen.queryByTestId('identity-server-sheet-error')).toBeNull();
     expect(field()).toBeValid();
   });
 
@@ -173,9 +173,9 @@ describe('IdentityServerSheetComponent', () => {
     const test = await setup();
     await save(test, 'http://new.example');
 
-    expect(screen.getByTestId('identity-server-error').textContent).toContain(
-      'Use an address that starts with https://.',
-    );
+    expect(
+      screen.getByTestId('identity-server-sheet-error').textContent,
+    ).toContain('Use an address that starts with https://.');
     expect(test.identity.use).not.toHaveBeenCalled();
   });
 
@@ -186,7 +186,9 @@ describe('IdentityServerSheetComponent', () => {
     );
     await save(test, 'https://new.example');
 
-    expect(screen.getByTestId('identity-server-error').textContent).toContain(
+    expect(
+      screen.getByTestId('identity-server-sheet-error').textContent,
+    ).toContain(
       'Trinity Chat couldn’t find an identity server at that address.',
     );
     expect(test.close).not.toHaveBeenCalled();
@@ -235,9 +237,9 @@ describe('IdentityServerSheetComponent', () => {
     expect(test.confirm$).not.toHaveBeenCalled();
     expect(test.identity.unpublishAll).not.toHaveBeenCalled();
     expect(test.identity.use).not.toHaveBeenCalled();
-    expect(screen.getByTestId('identity-server-error').textContent).toContain(
-      'Trinity Chat couldn’t reach new.example. Try again later.',
-    );
+    expect(
+      screen.getByTestId('identity-server-sheet-error').textContent,
+    ).toContain('Trinity Chat couldn’t reach new.example. Try again later.');
   });
 
   it('never unpublishes for a url that is not an identity server', async () => {
@@ -248,9 +250,9 @@ describe('IdentityServerSheetComponent', () => {
     await save(test, 'https://new.example');
 
     expect(test.identity.unpublishAll).not.toHaveBeenCalled();
-    expect(screen.getByTestId('identity-server-error').textContent).toContain(
-      'find an identity server',
-    );
+    expect(
+      screen.getByTestId('identity-server-sheet-error').textContent,
+    ).toContain('find an identity server');
   });
 
   it('shows the https copy for a value that is not a url, with no native bubble', async () => {
@@ -258,9 +260,9 @@ describe('IdentityServerSheetComponent', () => {
     await save(test, 'not a url');
 
     expect(test.identity.check).not.toHaveBeenCalled();
-    expect(screen.getByTestId('identity-server-error').textContent).toContain(
-      'starts with https://',
-    );
+    expect(
+      screen.getByTestId('identity-server-sheet-error').textContent,
+    ).toContain('starts with https://');
   });
 
   it('does nothing when the confirm is cancelled', async () => {
@@ -355,7 +357,9 @@ describe('IdentityServerSheetComponent', () => {
     );
     await save(test, 'https://new.example');
 
-    expect(screen.getByTestId('identity-server-error').textContent).toContain(
+    expect(
+      screen.getByTestId('identity-server-sheet-error').textContent,
+    ).toContain(
       'Trinity Chat couldn’t save that change on example.org. Try again.',
     );
   });
