@@ -135,14 +135,28 @@ async function signIn(page: Page, account: Account): Promise<void> {
   await openSettingsSection(page, 'account');
 }
 
-const toggle = (page: Page) =>
-  page.getByTestId('findable-0').getByRole('switch');
+const toggle = (page: Page) => page.getByTestId('findable').getByRole('switch');
+
+async function openAddress(page: Page, account: Account): Promise<void> {
+  await page.getByRole('button', { name: account.address }).click();
+  await expect(toggle(page)).toBeVisible();
+}
+
+async function closeAddress(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(toggle(page)).toHaveCount(0);
+}
+
+async function turnServerOff(page: Page): Promise<void> {
+  await page.getByTestId('identity-server-change').click();
+  await page.getByTestId('identity-server-turn-off').click();
+}
 
 async function chooseServer(page: Page): Promise<void> {
   await page.getByTestId('identity-server-change').click();
   await page.getByTestId('identity-server-url-input').fill(IDENTITY_SERVER_URL);
   await page.getByTestId('identity-server-save').click();
-  await expect(page.getByTestId('identity-server-value')).toHaveText(
+  await expect(page.getByTestId('identity-server-change')).toContainText(
     new URL(IDENTITY_SERVER_URL).host,
     { timeout: 20_000 },
   );
@@ -194,6 +208,7 @@ test.describe('Finding someone by email', () => {
     const lookup = await finder(request, `finder-${testResourceId('run')}`);
     await signIn(page, account);
     await chooseServer(page);
+    await openAddress(page, account);
 
     await publish(page, request, account);
     expect(await lookup(account.address)).toBe(account.userId);
@@ -213,19 +228,23 @@ test.describe('Finding someone by email', () => {
     const lookup = await finder(request, `finder-${testResourceId('run')}`);
     await signIn(page, account);
     await chooseServer(page);
+    await openAddress(page, account);
     await publish(page, request, account);
     expect(await lookup(account.address)).toBe(account.userId);
 
     // A fresh load asks the real server what it lists now that the terms are signed.
     await page.reload();
     await openSettingsSection(page, 'account');
+    await openAddress(page, account);
     await expect(toggle(page)).toBeChecked({ timeout: 20_000 });
+    await closeAddress(page);
 
-    await page.getByTestId('identity-server-turn-off').click();
+    await turnServerOff(page);
     await page.getByTestId('alert-confirm').click();
-    await expect(page.getByTestId('identity-server-value')).toHaveText('Off', {
-      timeout: 20_000,
-    });
+    await expect(page.getByTestId('identity-server-change')).toContainText(
+      'Off',
+      { timeout: 20_000 },
+    );
     await expect
       .poll(() => lookup(account.address), { timeout: 20_000 })
       .toBeUndefined();
@@ -238,15 +257,18 @@ test.describe('Finding someone by email', () => {
     const account = await accountWithEmail(request);
     await signIn(page, account);
     await chooseServer(page);
+    await openAddress(page, account);
     await expect(toggle(page)).toBeEnabled();
     await expect(toggle(page)).not.toBeChecked();
+    await closeAddress(page);
 
-    await page.getByTestId('identity-server-turn-off').click();
+    await turnServerOff(page);
     await expect(page.getByTestId('alert-confirm')).toBeVisible();
     await expect(page.getByText('finding you by 1 address.')).toBeVisible();
     await page.getByTestId('alert-confirm').click();
-    await expect(page.getByTestId('identity-server-value')).toHaveText('Off', {
-      timeout: 20_000,
-    });
+    await expect(page.getByTestId('identity-server-change')).toContainText(
+      'Off',
+      { timeout: 20_000 },
+    );
   });
 });

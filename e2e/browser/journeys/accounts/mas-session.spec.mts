@@ -912,7 +912,7 @@ async function openProviderDeletion(page: Page): Promise<void> {
     timeout: 30_000,
   });
   // OAuth 2.0 aware clients must not offer the legacy password and deletion forms.
-  await expect(page.getByTestId('change-password')).toHaveCount(0);
+  await expect(page.getByTestId('change-password-open')).toHaveCount(0);
   await expect(page.getByTestId('delete-account')).toHaveCount(0);
 }
 
