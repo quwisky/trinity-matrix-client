@@ -17,7 +17,11 @@ import {
   setUpEncryption,
   type FreshAccount,
 } from '../../support/encryption-journey.mts';
-import { sidewaysScroll, textOverrun } from '../../support/settings-layout.mts';
+import {
+  cardOverflow,
+  sidewaysScroll,
+  textOverrun,
+} from '../../support/settings-layout.mts';
 
 // Settings → Devices acting on another device of the same account: the unit specs mock the
 // devices service, so only this proves that the rename, the sign-out (with the password UIA a
@@ -277,15 +281,8 @@ test.describe('Device management', () => {
       const pane = page.getByTestId('settings-detail');
       await settleSurface(row);
       await expect(pane.locator('.settings-layout__chips')).toHaveCount(0);
-      // A group clips a row that is too wide.
-      const sidewaysOverflow = await pane.evaluate((el) =>
-        Math.max(
-          ...[el, ...el.querySelectorAll('[trnInsetGroup]')].map(
-            ({ scrollWidth, clientWidth }) => scrollWidth - clientWidth,
-          ),
-        ),
-      );
-      expect(sidewaysOverflow).toBeLessThanOrEqual(1);
+      expect(await sidewaysScroll(pane)).toBeLessThanOrEqual(1);
+      expect(await cardOverflow(pane)).toBeLessThanOrEqual(1);
       expect(await textOverrun(row, pane)).toBeLessThan(1);
 
       await row.click();

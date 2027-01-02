@@ -152,6 +152,13 @@ describe('TrnSwitchComponent', () => {
     expect(box(container)?.checked).toBe(true);
     expect(box(container)?.getAttribute('aria-checked')).toBe('true');
   });
+
+  it('sizes track, thumb and travel with the text, so large text keeps its shape', () => {
+    expect(`${trnSwitchRecipe()} ${trnSwitchThumbRecipe(true)}`).not.toMatch(
+      /(?:^| )(?:h|w|size|translate-x)-\[[\d.]+px\]/,
+    );
+  });
+
   it('inverts its checked track and uses attention roles only inside an attention surface', () => {
     const track = trnSwitchRecipe().split(' ');
 

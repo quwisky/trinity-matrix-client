@@ -3,19 +3,22 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ReplaySubject, filter, merge, type Observable } from 'rxjs';
 
-/** The account a settings page shows, and when it stops showing it. Provide it on the page. */
+/**
+ * The account a settings page shows, and when it stops showing it. Provide it on the page, or on
+ * a part of it that can go away first.
+ */
 @Injectable()
 export class ShownAccount {
   private readonly activeUserId = inject(MatrixClientService).activeUserId;
   private readonly activeUserId$ = toObservable(this.activeUserId);
-  private readonly pageLeft = new ReplaySubject<void>(1);
+  private readonly providerLeft = new ReplaySubject<void>(1);
 
   readonly id = this.activeUserId;
-  /** Emits when the page goes away. Replays, so a question asked only after that closes at once. */
-  readonly left$ = this.pageLeft.asObservable();
+  /** Emits when what provides this goes away. Replays, so a question asked only after that closes at once. */
+  readonly left$ = this.providerLeft.asObservable();
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.pageLeft.next());
+    inject(DestroyRef).onDestroy(() => this.providerLeft.next());
   }
 
   /**

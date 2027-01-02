@@ -47,7 +47,8 @@ export class TrnInsetStaticRow {}
 @Directive({
   selector: 'p[trnInsetNote]',
   host: {
-    class: 'm-0 px-[min(1rem,16px)] pt-2 text-13 text-muted-foreground',
+    class:
+      'm-0 px-[min(1rem,16px)] pt-2 text-13 wrap-anywhere text-muted-foreground',
   },
 })
 export class TrnInsetNote {}

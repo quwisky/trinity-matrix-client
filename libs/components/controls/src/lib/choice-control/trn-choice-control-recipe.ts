@@ -40,7 +40,7 @@ export function trnCheckboxRecipe(): string {
 
 export function trnSwitchRecipe(): string {
   return hlm(
-    'relative inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full bg-[var(--trinity-border-control)] transition-colors peer-focus-visible:shadow-[0_0_0_var(--trinity-focus-ring-width)_var(--trinity-focus-ring)] peer-disabled:cursor-default peer-disabled:opacity-[var(--trinity-disabled-opacity)]',
+    'relative inline-flex h-4.5 w-8 shrink-0 cursor-pointer items-center rounded-full bg-[var(--trinity-border-control)] transition-colors peer-focus-visible:shadow-[0_0_0_var(--trinity-focus-ring-width)_var(--trinity-focus-ring)] peer-disabled:cursor-default peer-disabled:opacity-[var(--trinity-disabled-opacity)]',
     'data-[checked=true]:bg-[var(--trinity-accent)]',
     switchOnAttention,
     ringOnAttention,
@@ -49,9 +49,9 @@ export function trnSwitchRecipe(): string {
 
 export function trnSwitchThumbRecipe(checked: boolean): string {
   return hlm(
-    'pointer-events-none absolute left-px block size-4 rounded-full bg-[var(--trinity-surface-raised)] transition-transform',
+    'pointer-events-none absolute left-[0.0625rem] block size-4 rounded-full bg-[var(--trinity-surface-raised)] transition-transform',
     checked
-      ? 'translate-x-[14px] bg-[var(--trinity-accent-foreground)]'
+      ? 'translate-x-3.5 bg-[var(--trinity-accent-foreground)]'
       : 'translate-x-0',
     thumbOnAttention,
   );

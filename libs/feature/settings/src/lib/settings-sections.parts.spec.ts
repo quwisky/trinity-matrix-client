@@ -395,6 +395,22 @@ describe('SETTINGS_SECTIONS parts', () => {
     );
   });
 
+  it('lists the parts of Account in page order, without chips', () => {
+    const account = SETTINGS_SECTIONS.find(({ path }) => path === 'account');
+
+    expect(account?.parts).toEqual([
+      {
+        id: 'change-password',
+        labelKey: 'settings.account.password.change',
+      },
+      { id: 'email-addresses', labelKey: 'settings.account.emails.title' },
+      { id: 'phone-numbers', labelKey: 'settings.account.phones.title' },
+      { id: 'identity-server', labelKey: 'settings.account.emails.findingYou' },
+      { id: 'delete-account', labelKey: 'settings.account.delete.title' },
+    ]);
+    expect(account?.chips).toBe(false);
+  });
+
   it.each(SETTINGS_SECTIONS.map((section) => [section.path, section] as const))(
     'declares the groups %s renders',
     async (path, section) => {

@@ -1,931 +1,650 @@
-import { By } from '@angular/platform-browser';
+import { Component, signal, type Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import axe from 'axe-core';
-import { MockProvider } from 'ng-mocks';
-import { Subject, of, type Observable } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
 import {
   TrnAlertService,
   TrnSurfaceService,
   TrnToastService,
 } from '@trinity/components/overlay';
-import {
-  ContactAddressesWorkflow,
-  IdentityServerService,
-  type ContactAddress,
-  type ContactAddressesLoad,
-  type ContactAddressRemoveResult,
-  type IdentityServerChoice,
-  type IdentityServerRefused,
-} from '@trinity/data-access/contact-addresses';
-import { fireEvent, render, screen } from '@trinity/testing';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { fireEvent, render, screen, within } from '@trinity/testing';
+import axe from 'axe-core';
+import { MockProvider } from 'ng-mocks';
+import { NEVER, Subject, of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PageFocus } from '../../shared/page-focus';
+import { AddressSheetComponent } from '../address-sheet/address-sheet.component';
 import { AddEmailDialogComponent } from './add-email-dialog.component';
 import { AddPhoneDialogComponent } from './add-phone-dialog.component';
-import { ChangeIdentityServerDialogComponent } from './change-identity-server-dialog.component';
+import { ContactAddressesState } from './contact-addresses-state';
+import {
+  ALICE,
+  EMAIL,
+  PHONE,
+  SERVER,
+  fakeAddressServers,
+  found,
+  loaded,
+  type AccountAddresses,
+} from './contact-addresses.testing';
 import { EmailAddressesGroupComponent } from './email-addresses-group.component';
-import { IdentityServerRowComponent } from './identity-server-row.component';
-import { IdentityTermsDialogComponent } from './identity-terms-dialog.component';
-import { PublishEmailDialogComponent } from './publish-email-dialog.component';
+import { IdentityServerSheetComponent } from './identity-server-sheet.component';
 
-const ALICE = '@alice:example.org';
-const ADDRESS: ContactAddress = { medium: 'email', address: 'a@b.c' };
-const loaded = (
-  addresses: readonly ContactAddress[],
-  canChange = true,
-): ContactAddressesLoad => ({ kind: 'loaded', addresses, canChange });
+const NO_SERVER = { kind: 'none' } as const;
+const UNREACHABLE = { kind: 'refused', reason: 'unreachable' } as const;
+
+@Component({
+  selector: 'trn-test-page',
+  providers: [PageFocus],
+  imports: [EmailAddressesGroupComponent],
+  template: `@if (showsAddresses()) {
+    <trn-email-addresses-group />
+  }`,
+})
+class PageComponent {
+  readonly showsAddresses = signal(true);
+}
+
+/** The page inside a detail pane shaped like the settings layout's. */
+@Component({
+  imports: [PageComponent],
+  template: `<section aria-label="Account">
+    <h1 tabindex="-1">Account</h1>
+    <trn-test-page />
+  </section>`,
+})
+class InSettingsLayoutComponent {}
 
 async function setup(
-  first: ContactAddressesLoad,
-  kind: 'legacy' | 'oauth' = 'legacy',
-  choice: IdentityServerChoice | IdentityServerRefused = { kind: 'none' },
-  findable?: Observable<unknown>,
+  addresses: AccountAddresses = {},
+  dialogs = [] as object[],
 ) {
-  const closed = new Subject<unknown>();
-  const closers: Subject<unknown>[] = [closed];
-  let opened = 0;
-  const confirmed = new Subject<boolean>();
-  const workflow = {
-    load: vi.fn((): Observable<ContactAddressesLoad> => of(first)),
-    remove: vi.fn((): Observable<ContactAddressRemoveResult> =>
-      of({ kind: 'removed', unbind: 'success' }),
-    ),
-  };
-  const identity = {
-    choice: vi.fn(() => of(choice)),
-    unpublishAll: vi.fn(() => of({ kind: 'unpublished' } as const)),
-    turnOff: vi.fn(() => of({ kind: 'saved' } as const)),
-    use: vi.fn((): Observable<unknown> =>
-      of({ kind: 'saved', url: 'https://vector.im' } as const),
-    ),
-    terms: vi.fn((): Observable<unknown> => of({ kind: 'accepted' } as const)),
-    acceptTerms: vi.fn((): Observable<unknown> =>
-      of({ kind: 'accepted' } as const),
-    ),
-    unpublish: vi.fn((): Observable<unknown> =>
-      of({ kind: 'unpublished' } as const),
-    ),
-    findable: vi.fn(
-      (): Observable<unknown> =>
-        findable ??
-        of({ kind: 'loaded', published: new Set(['a@b.c']) } as const),
-    ),
-  };
-  const rendered = await render(EmailAddressesGroupComponent, {
-    inputs: { accountId: ALICE, accountKind: kind },
+  const servers = fakeAddressServers(addresses);
+  const { container, fixture } = await render(InSettingsLayoutComponent, {
     providers: [
       provideI18nTesting(['common', 'settings']),
-      { provide: ContactAddressesWorkflow, useValue: workflow },
-      { provide: IdentityServerService, useValue: identity },
-      MockProvider(TrnSurfaceService, {
-        open: vi.fn(() => {
-          closers[opened] ??= new Subject<unknown>();
-          return { closed: closers[opened++] } as never;
-        }),
-      }),
-      MockProvider(TrnAlertService, {
-        confirm$: vi.fn(() => confirmed.asObservable()),
-      }),
+      ...servers.providers,
       MockProvider(TrnToastService),
+      dialogs,
     ],
   });
+  await fixture.whenStable();
+  const childOf = <T>(type: new () => T) =>
+    fixture.debugElement.query(
+      ({ componentInstance }) => componentInstance instanceof type,
+    );
   return {
-    ...rendered,
-    workflow,
-    identity,
-    closed,
-    closers,
-    confirmed,
-    alert: TestBed.inject(TrnAlertService),
-    surfaces: TestBed.inject(TrnSurfaceService),
+    ...servers,
+    container,
+    fixture,
+    page: childOf(PageComponent).componentInstance as PageComponent,
+    state: childOf(EmailAddressesGroupComponent).injector.get(
+      ContactAddressesState,
+    ),
     toast: TestBed.inject(TrnToastService),
+    async press(control: HTMLElement) {
+      control.focus();
+      fireEvent.click(control);
+      await fixture.whenStable();
+    },
   };
 }
 
-async function expectNoAxeViolations(container: Element) {
-  const results = await axe.run(container, {
-    rules: { 'color-contrast': { enabled: false }, region: { enabled: false } },
-  });
-  expect(results.violations.map((v) => v.id)).toEqual([]);
+/** With dialogs and questions that only record that they were opened. */
+async function setupWithFakeDialogs(addresses: AccountAddresses = {}) {
+  const closed = new Subject<unknown>();
+  const confirmed = new Subject<boolean>();
+  const open = vi.fn(
+    (_component: unknown, _options: Record<string, unknown>) => ({
+      closed,
+      close: vi.fn(),
+    }),
+  );
+  const confirm = vi.fn((_options: object) => confirmed.asObservable());
+  const test = await setup(addresses, [
+    MockProvider(TrnSurfaceService, {
+      open: open as unknown as TrnSurfaceService['open'],
+    }),
+    MockProvider(TrnAlertService, { confirm$: confirm }),
+  ]);
+  return { ...test, closed, confirm, confirmed, open };
 }
+
+const rows = () => screen.queryAllByTestId('contact-address');
+const row = (address: string) =>
+  rows().find((element) => element.dataset['address'] === address)!;
 
 describe('EmailAddressesGroupComponent', () => {
-  it('oauth shows the provider line and no list', async () => {
-    const test = await setup(loaded([]), 'oauth');
+  let scrolledTo: Element[];
 
-    expect(
-      screen.getByText(
-        'Your email addresses are managed by your identity provider.',
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(test.workflow.load).not.toHaveBeenCalled();
-  });
-
-  it('lists addresses with a named Remove button each', async () => {
-    const test = await setup(
-      loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]),
-    );
-
-    expect(test.workflow.load).toHaveBeenCalledWith(ALICE);
-    expect(screen.getByRole('button', { name: 'Remove a@b.c' })).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Remove +4912345' }),
-    ).toBeTruthy();
-    await expectNoAxeViolations(test.container);
-  });
-
-  it('shows the empty line for an empty list', async () => {
-    await setup(loaded([]));
-
-    expect(
-      screen.getByText(
-        'No email address yet. Add one so you can reset your password.',
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Add email address' }),
-    ).toBeTruthy();
-  });
-
-  it('read-only server hides Add and Remove and shows readOnlyLine', async () => {
-    const test = await setup(loaded([ADDRESS], false));
-
-    expect(screen.queryByRole('button', { name: /^(Remove|Add)/ })).toBeNull();
-    expect(screen.getByTestId('identity-server-row')).toBeTruthy();
-    expect(screen.getByText('a@b.c')).toBeTruthy();
-    expect(
-      screen.getByText('example.org manages the addresses on this account.'),
-    ).toBeTruthy();
-    await expectNoAxeViolations(test.container);
-  });
-
-  it('failed load shows loadFailed and Try again reloads', async () => {
-    const test = await setup({ kind: 'refused', reason: 'unreachable' });
-
-    expect(
-      screen.getByText(
-        'Trinity Chat couldn’t load your email addresses from example.org.',
-      ),
-    ).toBeTruthy();
-
-    test.workflow.load.mockReturnValue(of(loaded([ADDRESS])));
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await screen.findByRole('button', { name: 'Remove a@b.c' });
-
-    expect(test.workflow.load).toHaveBeenCalledTimes(2);
-  });
-
-  it('removing confirms, then reloads, toasts and announces', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-
-    expect(test.alert.confirm$).toHaveBeenCalledWith({
-      header: 'Remove a@b.c?',
-      message: 'You won’t be able to reset your password with it.',
-      confirmText: 'Remove',
-      cancelText: 'Cancel',
-      variant: 'danger',
-    });
-    expect(test.workflow.remove).not.toHaveBeenCalled();
-
-    test.workflow.load.mockReturnValue(of(loaded([])));
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    expect(test.workflow.remove).toHaveBeenCalledWith(ALICE, ADDRESS);
-    expect(test.workflow.load).toHaveBeenCalledTimes(2);
-    expect(test.toast.show).toHaveBeenCalledWith('a@b.c was removed.');
-    expect(screen.getByRole('status').textContent).toContain(
-      'a@b.c was removed.',
-    );
-  });
-
-  it('does not remove when the confirmation is cancelled', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-    test.confirmed.next(false);
-    await test.fixture.whenStable();
-
-    expect(test.workflow.remove).not.toHaveBeenCalled();
-  });
-
-  it('says why a removal was refused and keeps the list', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    test.workflow.remove.mockReturnValue(
-      of({ kind: 'refused', reason: 'failed' }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    expect(screen.getByTestId('email-addresses-error').textContent).toContain(
-      'Something went wrong. Try again.',
-    );
-    expect(test.workflow.load).toHaveBeenCalledTimes(1);
-  });
-
-  it('a closed add dialog with added reloads and announces added', async () => {
-    const test = await setup(loaded([]));
-    fireEvent.click(screen.getByRole('button', { name: 'Add email address' }));
-
-    const options = vi.mocked(test.surfaces.open).mock.calls[0][1]!;
-    expect(test.surfaces.open).toHaveBeenCalledWith(
-      AddEmailDialogComponent,
-      expect.objectContaining({
-        ariaDescribedBy: 'add-email-body',
-        inputs: { accountId: ALICE },
-      }),
-    );
-    expect(options.dismissGuard?.({ canDismiss: () => false } as never)).toBe(
-      false,
-    );
-
-    test.workflow.load.mockReturnValue(of(loaded([ADDRESS])));
-    test.closed.next({ kind: 'added', email: 'a@b.c' });
-    await test.fixture.whenStable();
-
-    expect(test.workflow.load).toHaveBeenCalledTimes(2);
-    expect(test.toast.show).toHaveBeenCalledWith('a@b.c was added.');
-    expect(screen.getByRole('status').textContent).toContain(
-      'a@b.c was added.',
-    );
-  });
-
-  it('names the added address once even when the reload fails', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    fireEvent.click(screen.getByRole('button', { name: 'Add email address' }));
-    test.workflow.load.mockReturnValue(
-      of({ kind: 'refused', reason: 'unreachable' } as const),
-    );
-    test.closed.next({ kind: 'added', email: 'new@b.c' });
-    await test.fixture.whenStable();
-
-    test.workflow.load.mockReturnValue(of(loaded([ADDRESS])));
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await screen.findByRole('button', { name: 'Remove a@b.c' });
-
-    expect(test.toast.show).toHaveBeenCalledTimes(1);
-    expect(test.toast.show).toHaveBeenCalledWith('new@b.c was added.');
-  });
-
-  it('confirms an added address that was already listed', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    fireEvent.click(screen.getByRole('button', { name: 'Add email address' }));
-    test.closed.next({ kind: 'added', email: 'a@b.c' });
-    await test.fixture.whenStable();
-
-    expect(test.toast.show).toHaveBeenCalledWith('a@b.c was added.');
-  });
-
-  it('removes from the account the confirmation was opened for', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-
-    test.fixture.componentRef.setInput('accountId', '@bob:example.org');
-    await test.fixture.whenStable();
-    test.workflow.load.mockClear();
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    expect(test.workflow.remove).toHaveBeenCalledWith(ALICE, ADDRESS);
-    expect(test.toast.show).toHaveBeenCalledWith('a@b.c was removed.');
-    expect(test.workflow.load).not.toHaveBeenCalled();
-  });
-
-  it('does not reload when the add dialog was dismissed', async () => {
-    const test = await setup(loaded([]));
-    fireEvent.click(screen.getByRole('button', { name: 'Add email address' }));
-    test.closed.next(undefined);
-    await test.fixture.whenStable();
-
-    expect(test.workflow.load).toHaveBeenCalledTimes(1);
-  });
-
-  it('loads the choice and every findable address for a set server on a legacy account', async () => {
-    const set: IdentityServerChoice = {
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'account',
+  beforeEach(() => {
+    scrolledTo = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolledTo.push(this);
     };
-    const test = await setup(
-      loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]),
-      'legacy',
-      set,
-    );
-
-    expect(test.identity.findable).toHaveBeenCalledWith(
-      ALICE,
-      'https://vector.im',
-      ['a@b.c', '4912345'],
-    );
-    expect(screen.getByTestId('identity-server-value').textContent).toBe(
-      'vector.im',
-    );
   });
+  afterEach(() => Reflect.deleteProperty(Element.prototype, 'scrollIntoView'));
 
-  it('does not contact a well-known identity server on load', async () => {
-    const test = await setup(loaded([ADDRESS]), 'legacy', {
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'well-known',
+  describe('the rows', () => {
+    it('lists each address as a button that says whether people find you with it', async () => {
+      const { container, workflow } = await setup({
+        load: loaded([EMAIL, { medium: 'email', address: 'd@e.f' }, PHONE]),
+        findable: found('a@b.c'),
+      });
+
+      expect(workflow.load).toHaveBeenCalledExactlyOnceWith(ALICE);
+      expect(rows().map(({ localName }) => localName)).toEqual([
+        'button',
+        'button',
+        'button',
+      ]);
+      expect(row('a@b.c')).toHaveTextContent(
+        /^a@b\.c\s*People can find you with it$/,
+      );
+      expect(row('d@e.f')).toHaveTextContent(/^d@e\.f$/);
+      expect(row('4912345')).toHaveTextContent(/^\+4912345$/);
+      const { violations } = await axe.run(container, {
+        rules: {
+          'color-contrast': { enabled: false },
+          region: { enabled: false },
+        },
+      });
+      expect(violations.map(({ id }) => id)).toEqual([]);
     });
 
-    expect(test.identity.findable).not.toHaveBeenCalled();
-    expect(screen.getByTestId('identity-server-value').textContent).toBe(
-      'vector.im',
-    );
-  });
+    it('keeps phone numbers in a group of their own', async () => {
+      await setup({ load: loaded([EMAIL, PHONE]) });
 
-  it('treats a refused findable as unknown and offers every email to unpublish', async () => {
-    const test = await setup(
-      loaded([ADDRESS]),
-      'legacy',
-      { kind: 'set', url: 'https://vector.im', source: 'account' },
-      of({ kind: 'refused', reason: 'unreachable' }),
-    );
-    fireEvent.click(screen.getByTestId('identity-server-turn-off'));
-
-    expect(test.alert.confirm$).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        message:
-          'Trinity Chat will first stop vector.im from finding you by 1 address.',
-      }),
-    );
-    test.confirmed.next(true);
-
-    expect(test.identity.unpublishAll).toHaveBeenCalledWith(
-      ALICE,
-      'https://vector.im',
-      ['a@b.c'],
-    );
-  });
-
-  it('says why the choice cannot be read and Try again reloads it', async () => {
-    const test = await setup(loaded([ADDRESS]), 'legacy', {
-      kind: 'refused',
-      reason: 'unreachable',
+      const group = (name: string) =>
+        within(screen.getByRole('region', { name }));
+      expect(group('Email addresses').getByText('a@b.c')).toBeTruthy();
+      expect(group('Phone numbers').getByText('+4912345')).toBeTruthy();
+      expect(
+        group('Email addresses').getByText('Used to reset your password.'),
+      ).toBeTruthy();
+      expect(
+        group('Phone numbers').getByText(
+          'Your server checks each one with a text message.',
+        ),
+      ).toBeTruthy();
     });
 
-    expect(screen.queryByTestId('identity-server-row')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Remove a@b.c' })).toBeTruthy();
-    expect(screen.getByTestId('identity-server-error').textContent).toContain(
-      'Trinity Chat couldn’t reach example.org. Try again later.',
-    );
+    it('asks for an address while there is none', async () => {
+      await setup({ load: loaded([]) });
 
-    test.identity.choice.mockReturnValue(of({ kind: 'off' }));
-    fireEvent.click(screen.getByTestId('identity-server-retry'));
-    await test.fixture.whenStable();
-    test.fixture.detectChanges();
-
-    expect(test.identity.choice).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('identity-server-value').textContent).toBe('Off');
-    expect(screen.queryByTestId('identity-server-error')).toBeNull();
-  });
-
-  it('lists the addresses while what is findable is still loading', async () => {
-    await setup(
-      loaded([ADDRESS]),
-      'legacy',
-      { kind: 'set', url: 'https://vector.im', source: 'account' },
-      new Subject<never>(),
-    );
-
-    expect(screen.getByRole('button', { name: 'Remove a@b.c' })).toBeTruthy();
-    expect(screen.queryByTestId('identity-server-row')).toBeNull();
-  });
-
-  it('reloads the list and what is findable when the row changed', async () => {
-    const test = await setup(loaded([ADDRESS]), 'legacy', {
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'account',
-    });
-    test.workflow.load.mockClear();
-    fireEvent.click(screen.getByTestId('identity-server-turn-off'));
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    expect(test.workflow.load).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows the row for an off server without asking what is findable', async () => {
-    const test = await setup(loaded([ADDRESS]), 'legacy', { kind: 'off' });
-
-    expect(test.identity.findable).not.toHaveBeenCalled();
-    expect(screen.getByTestId('identity-server-value').textContent).toBe('Off');
-  });
-
-  it('oauth accounts get no identity server row and no lookups', async () => {
-    const test = await setup(loaded([]), 'oauth');
-
-    expect(screen.queryByTestId('identity-server-row')).toBeNull();
-    expect(test.identity.choice).not.toHaveBeenCalled();
-  });
-
-  it('warns that the server may still list a removed address when it cannot unbind', async () => {
-    const test = await setup(loaded([ADDRESS]), 'legacy', {
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'account',
-    });
-    test.workflow.remove.mockReturnValue(
-      of({ kind: 'removed', unbind: 'no-support' }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    const line =
-      'a@b.c was removed. vector.im may still let people find you by it.';
-    expect(test.toast.show).toHaveBeenCalledWith(line);
-    expect(screen.getByRole('status').textContent).toContain(line);
-  });
-
-  it('warns without a host when no identity server is chosen and it cannot unbind', async () => {
-    const test = await setup(loaded([ADDRESS]));
-    test.workflow.remove.mockReturnValue(
-      of({ kind: 'removed', unbind: 'no-support' }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a@b.c' }));
-    test.confirmed.next(true);
-    await test.fixture.whenStable();
-
-    expect(test.toast.show).toHaveBeenCalledWith(
-      'a@b.c was removed. An identity server may still let people find you by it.',
-    );
-  });
-});
-
-describe('EmailAddressesGroupComponent findable switches', () => {
-  const ACCOUNT: IdentityServerChoice = {
-    kind: 'set',
-    url: 'https://vector.im',
-    source: 'account',
-  };
-  const found = (...emails: string[]) =>
-    of({ kind: 'loaded', published: new Set(emails) } as const);
-  const toggle = (index = 0) =>
-    screen
-      .getByTestId(`findable-${index}`)
-      .querySelector<HTMLInputElement>('input')!;
-
-  async function ready(
-    findable: Observable<unknown> = found(),
-    choice: IdentityServerChoice = ACCOUNT,
-  ) {
-    const test = await setup(loaded([ADDRESS]), 'legacy', choice, findable);
-    await test.fixture.whenStable();
-    test.fixture.detectChanges();
-    return test;
-  }
-  const settle = async (test: Awaited<ReturnType<typeof ready>>) => {
-    await test.fixture.whenStable();
-    test.fixture.detectChanges();
-  };
-
-  it('shows each switch from what the server finds, named by its email', async () => {
-    await ready(found('a@b.c'));
-
-    expect(toggle().checked).toBe(true);
-    expect(toggle().getAttribute('aria-label')).toBe(
-      'Findable: let people find you by a@b.c',
-    );
-    expect(screen.getByText('Findable')).toBeTruthy();
-  });
-
-  it('shows the failure line and disables the switches when findable is refused', async () => {
-    await ready(of({ kind: 'refused', reason: 'unreachable' } as const));
-
-    expect(toggle().checked).toBe(false);
-    expect(toggle().disabled).toBe(true);
-    expect(screen.getByTestId('findable-error').textContent).toContain(
-      'Trinity Chat couldn’t reach vector.im. Try again later.',
-    );
-  });
-
-  describe('when the server needs the terms signed', () => {
-    const TERMS = of({ kind: 'terms-needed' } as const);
-    const EMAILS = loaded([
-      ADDRESS,
-      { medium: 'email', address: 'd@e.f' },
-      { medium: 'msisdn', address: '31600000000' },
-    ]);
-    const readyWithTerms = async () => {
-      const test = await setup(EMAILS, 'legacy', ACCOUNT, TERMS);
-      await settle(test);
-      return test;
-    };
-
-    it('shows enabled switches that are off', async () => {
-      await readyWithTerms();
-
-      expect(toggle().checked).toBe(false);
-      expect(toggle().disabled).toBe(false);
-      expect(screen.queryByTestId('findable-error')).toBeNull();
+      expect(screen.getByTestId('email-addresses-empty')).toHaveTextContent(
+        'Add one so you can reset your password.',
+      );
+      expect(screen.queryByText('Used to reset your password.')).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Add email address' }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Add phone number' }),
+      ).toBeTruthy();
     });
 
-    it('unpublishes every address before turning off', async () => {
-      const test = await readyWithTerms();
-      fireEvent.click(screen.getByTestId('identity-server-turn-off'));
+    it('a read-only list keeps its buttons only for the switch', async () => {
+      await setup({ load: loaded([EMAIL], false) });
 
-      expect(test.alert.confirm$).toHaveBeenCalledWith(
+      expect(row('a@b.c').localName).toBe('button');
+      expect(screen.queryByTestId('email-addresses-add')).toBeNull();
+      expect(screen.getByTestId('email-addresses-read-only')).toHaveTextContent(
+        'example.org manages the addresses on this account.',
+      );
+      expect(screen.queryByText('Used to reset your password.')).toBeNull();
+    });
+
+    it('a read-only list without an identity server has no buttons', async () => {
+      const { container } = await setup({
+        load: loaded([EMAIL, PHONE], false),
+        choice: NO_SERVER,
+      });
+
+      expect(rows().map(({ localName }) => localName)).toEqual(['div', 'div']);
+      expect(rows().some((element) => element.querySelector('svg'))).toBe(
+        false,
+      );
+      expect(screen.getAllByRole('button')).toEqual([
+        screen.getByTestId('identity-server-change'),
+      ]);
+      expect(
+        screen.getAllByText(
+          'example.org manages the addresses on this account.',
+        ),
+      ).toHaveLength(2);
+      expect(container.querySelectorAll('[trnInsetGroup]')).toHaveLength(3);
+    });
+
+    it('read-only and empty shows only the sentence', async () => {
+      await setup({
+        load: loaded([], false),
+        choice: NO_SERVER,
+      });
+
+      const emails = screen.getByRole('region', { name: 'Email addresses' });
+      expect(emails).toHaveTextContent(
+        /^example\.org manages the addresses on this account\.$/,
+      );
+      expect(emails.querySelector('[trnInsetGroup]')).toBeNull();
+      expect(
+        screen.queryByRole('heading', { name: 'Phone numbers' }),
+      ).toBeNull();
+    });
+
+    it('says that the list couldn’t be loaded, and Try again reads it again', async () => {
+      const { press, workflow } = await setup({ load: UNREACHABLE });
+      expect(
+        screen.getByText(
+          'Trinity Chat couldn’t load your email addresses from example.org.',
+        ),
+      ).toBeTruthy();
+
+      workflow.load.mockReturnValue(of(loaded([EMAIL])));
+      await press(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(workflow.load).toHaveBeenCalledTimes(2);
+      expect(row('a@b.c')).toBeTruthy();
+    });
+  });
+
+  describe('adding', () => {
+    it('reads the list again and announces the added address', async () => {
+      const { closed, fixture, open, press, toast, workflow } =
+        await setupWithFakeDialogs({ load: loaded([]) });
+      await press(screen.getByTestId('email-addresses-add'));
+
+      expect(open).toHaveBeenCalledExactlyOnceWith(
+        AddEmailDialogComponent,
         expect.objectContaining({
-          message:
-            'Trinity Chat will first stop vector.im from finding you by 3 addresses.',
+          ariaDescribedBy: 'add-email-body',
+          inputs: { accountId: ALICE },
         }),
       );
-      test.confirmed.next(true);
+      const dismissGuard = open.mock.calls[0][1]['dismissGuard'] as (
+        dialog: object,
+      ) => boolean;
+      expect(dismissGuard({ canDismiss: () => false })).toBe(false);
 
-      expect(test.identity.unpublishAll).toHaveBeenCalledWith(
-        ALICE,
-        'https://vector.im',
-        ['a@b.c', 'd@e.f', '31600000000'],
-      );
+      workflow.load.mockReturnValue(of(loaded([EMAIL])));
+      closed.next({ kind: 'added', email: 'a@b.c' });
+      await fixture.whenStable();
+
+      expect(row('a@b.c')).toBeTruthy();
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith('a@b.c was added.');
+      expect(screen.getByRole('status')).toHaveTextContent('a@b.c was added.');
     });
 
-    it('offers every address to unpublish before changing', async () => {
-      const test = await readyWithTerms();
-      fireEvent.click(screen.getByTestId('identity-server-change'));
+    it('names the added address once even when reading again fails', async () => {
+      const { closed, fixture, press, toast, workflow } =
+        await setupWithFakeDialogs();
+      await press(screen.getByTestId('email-addresses-add'));
+      workflow.load.mockReturnValue(of(UNREACHABLE));
+      closed.next({ kind: 'added', email: 'new@b.c' });
+      await fixture.whenStable();
 
-      expect(test.surfaces.open).toHaveBeenCalledWith(
-        ChangeIdentityServerDialogComponent,
+      workflow.load.mockReturnValue(of(loaded([EMAIL])));
+      await press(screen.getByTestId('email-addresses-retry'));
+
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith('new@b.c was added.');
+    });
+
+    it('confirms an added address that was already listed', async () => {
+      const { closed, press, toast } = await setupWithFakeDialogs();
+      await press(screen.getByTestId('email-addresses-add'));
+
+      closed.next({ kind: 'added', email: 'a@b.c' });
+
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith('a@b.c was added.');
+    });
+
+    it('does not read again when the dialog was dismissed', async () => {
+      const { closed, fixture, press, workflow } = await setupWithFakeDialogs();
+      await press(screen.getByTestId('email-addresses-add'));
+
+      closed.next(undefined);
+      await fixture.whenStable();
+
+      expect(workflow.load).toHaveBeenCalledOnce();
+    });
+
+    it('announces an added number', async () => {
+      const { closed, fixture, open, press, toast, workflow } =
+        await setupWithFakeDialogs();
+      await press(screen.getByTestId('phone-numbers-add'));
+      expect(open).toHaveBeenCalledExactlyOnceWith(
+        AddPhoneDialogComponent,
+        expect.objectContaining({ inputs: { accountId: ALICE } }),
+      );
+
+      closed.next({ kind: 'added', number: '+49 12345' });
+      await fixture.whenStable();
+
+      expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+        '+49 12345 was added.',
+      );
+      expect(workflow.load).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('the address sheet', () => {
+    it('opens the sheet with its own state', async () => {
+      const { open, press, state } = await setupWithFakeDialogs();
+
+      await press(row('a@b.c'));
+
+      expect(open).toHaveBeenCalledExactlyOnceWith(
+        AddressSheetComponent,
+        expect.objectContaining({ inputs: { address: 'a@b.c' } }),
+      );
+      const injector = open.mock.calls[0][1]['injector'] as Injector;
+      expect(injector.get(ContactAddressesState)).toBe(state);
+    });
+
+    it('clears an old error when a sheet opens', async () => {
+      const { fixture, press, state } = await setupWithFakeDialogs();
+      state.fail('Something went wrong. Try again.');
+      await fixture.whenStable();
+      const error = screen.getByTestId('email-addresses-error');
+      expect(error).toHaveTextContent('Something went wrong. Try again.');
+      expect(scrolledTo).toEqual([error]);
+
+      await press(row('a@b.c'));
+
+      expect(screen.queryByTestId('email-addresses-error')).toBeNull();
+    });
+
+    describe('in a real dialog', () => {
+      afterEach(() => TestBed.inject(TrnSurfaceService).closeAll());
+
+      const dialog = () => screen.queryByRole('dialog');
+      const heading = () => screen.getByRole('heading', { level: 1 });
+
+      it('Escape gives focus back to the row', async () => {
+        const { fixture, press } = await setup();
+        await press(row('a@b.c'));
+        expect(dialog()).toHaveAccessibleName('a@b.c');
+
+        fireEvent.keyDown(document.activeElement!, {
+          key: 'Escape',
+          keyCode: 27,
+        });
+        await fixture.whenStable();
+
+        expect(dialog()).toBeNull();
+        expect(row('a@b.c')).toHaveFocus();
+      });
+
+      it('asks before removing after the sheet closed', async () => {
+        const { press, workflow } = await setup();
+        await press(row('a@b.c'));
+        await press(screen.getByTestId('address-remove'));
+
+        expect(screen.getAllByRole('dialog')).toHaveLength(1);
+        expect(dialog()).toHaveAccessibleName('Remove a@b.c?');
+
+        await press(screen.getByTestId('alert-cancel'));
+
+        expect(dialog()).toBeNull();
+        expect(workflow.remove).not.toHaveBeenCalled();
+        expect(row('a@b.c')).toHaveFocus();
+      });
+
+      it('focus goes to the heading when the removed row had it', async () => {
+        const { press, workflow } = await setup();
+        await press(row('a@b.c'));
+        await press(screen.getByTestId('address-remove'));
+
+        workflow.load.mockReturnValue(of(loaded([])));
+        await press(screen.getByTestId('alert-confirm'));
+
+        expect(workflow.remove).toHaveBeenCalledExactlyOnceWith(ALICE, EMAIL);
+        expect(rows()).toEqual([]);
+        expect(heading()).toHaveFocus();
+      });
+
+      it('closes with the addresses, and focus goes to the heading', async () => {
+        const { fixture, page, press } = await setup();
+        await press(row('a@b.c'));
+
+        page.showsAddresses.set(false);
+        await fixture.whenStable();
+
+        expect(dialog()).toBeNull();
+        expect(heading()).toHaveFocus();
+      });
+    });
+  });
+
+  describe('the identity server', () => {
+    const row = () => screen.getByTestId('identity-server-change');
+    const UNREACHABLE_SERVER =
+      'Trinity Chat couldn’t reach vector.im. Try again later.';
+
+    it('has a group of its own below the phone numbers', async () => {
+      await setup();
+
+      const group = screen.getByRole('region', { name: 'Finding you' });
+      expect(within(group).getByRole('button')).toBe(row());
+      expect(row()).toHaveAccessibleName(/^Identity server\s*vector\.im$/);
+      expect(
+        within(group).getByText(
+          'Lets people who know your email address or phone number find you on Matrix.',
+        ),
+      ).toBeTruthy();
+      expect(
+        screen
+          .getAllByRole('heading', { level: 2 })
+          .map(({ textContent }) => textContent?.trim()),
+      ).toEqual(['Email addresses', 'Phone numbers', 'Finding you']);
+    });
+
+    it('says why the choice can’t be read, and Try again keeps its focus while it asks', async () => {
+      const { fixture, identity, press } = await setup({ choice: UNREACHABLE });
+      expect(screen.queryByTestId('identity-server-change')).toBeNull();
+      const error = () => screen.queryByTestId('identity-server-error');
+      expect(error()).toHaveTextContent(
+        'Trinity Chat couldn’t reach example.org. Try again later.',
+      );
+
+      const answer = new Subject<{ kind: 'off' }>();
+      identity.choice.mockReturnValue(answer as never);
+      await press(screen.getByTestId('identity-server-retry'));
+
+      expect(identity.choice).toHaveBeenCalledTimes(2);
+      expect(error()).toBeTruthy();
+      expect(screen.getByTestId('identity-server-retry')).toHaveFocus();
+      expect(screen.getByRole('status')).toHaveTextContent('Trying again…');
+
+      answer.next({ kind: 'off' });
+      await fixture.whenStable();
+
+      expect(row()).toHaveTextContent('Off');
+      expect(row()).toHaveFocus();
+      expect(error()).toBeNull();
+    });
+
+    it('lists the addresses while what is findable is still loading', async () => {
+      await setup({ findable: NEVER });
+
+      expect(screen.getByTestId('contact-address')).toBeTruthy();
+      expect(screen.queryByRole('region', { name: 'Finding you' })).toBeNull();
+    });
+
+    it('asks an identity server that is off nothing', async () => {
+      const { identity } = await setup({ choice: { kind: 'off' } });
+
+      expect(identity.findable).not.toHaveBeenCalled();
+      expect(row()).toHaveTextContent('Off');
+    });
+
+    it('keeps the row when the server can’t be reached', async () => {
+      const { identity, press, workflow } = await setup({
+        findable: of(UNREACHABLE),
+      });
+      expect(row()).toHaveTextContent('vector.im');
+      expect(screen.getByTestId('findable-error')).toHaveTextContent(
+        UNREACHABLE_SERVER,
+      );
+
+      identity.findable.mockReturnValue(found('a@b.c'));
+      await press(screen.getByTestId('findable-retry'));
+
+      expect(workflow.load).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('contact-address')).toHaveTextContent(
+        'People can find you with it',
+      );
+      expect(screen.queryByTestId('findable-error')).toBeNull();
+      expect(row()).toHaveFocus();
+    });
+
+    it('moves no focus that was elsewhere when the server answers again', async () => {
+      const { fixture, identity, state } = await setup({
+        findable: of(UNREACHABLE),
+      });
+      screen.getByTestId('email-addresses-add').focus();
+
+      identity.findable.mockReturnValue(found());
+      state.refresh();
+      await fixture.whenStable();
+
+      expect(screen.queryByTestId('findable-error')).toBeNull();
+      expect(screen.getByTestId('email-addresses-add')).toHaveFocus();
+    });
+
+    it('says only once that the server can’t be reached', async () => {
+      const { fixture, identity, press, state } = await setup({
+        findable: of(UNREACHABLE),
+      });
+
+      state.fail(UNREACHABLE_SERVER);
+      await fixture.whenStable();
+
+      expect(screen.getByTestId('findable-error')).toHaveTextContent(
+        UNREACHABLE_SERVER,
+      );
+      expect(screen.queryByTestId('email-addresses-error')).toBeNull();
+      expect(screen.getByRole('status')).toHaveTextContent(UNREACHABLE_SERVER);
+
+      state.fail('Something went wrong. Try again.');
+      await fixture.whenStable();
+      expect(screen.getByTestId('email-addresses-error')).toBeTruthy();
+
+      state.fail(UNREACHABLE_SERVER);
+      identity.findable.mockReturnValue(found());
+      await press(screen.getByTestId('findable-retry'));
+
+      expect(screen.queryByText(UNREACHABLE_SERVER)).toBeNull();
+    });
+
+    it('unpublishes every address first when the server wants its terms accepted', async () => {
+      const { closed, confirm, confirmed, identity, open, press } =
+        await setupWithFakeDialogs({
+          load: loaded([EMAIL, PHONE]),
+          findable: of({ kind: 'terms-needed' }),
+        });
+      expect(screen.queryByTestId('findable-error')).toBeNull();
+
+      await press(row());
+      expect(open).toHaveBeenCalledExactlyOnceWith(
+        IdentityServerSheetComponent,
         expect.objectContaining({
           inputs: {
             accountId: ALICE,
-            current: 'https://vector.im',
-            published: ['a@b.c', 'd@e.f', '31600000000'],
+            current: SERVER,
+            published: ['a@b.c', '4912345'],
+            suggested: '',
           },
         }),
       );
-    });
-  });
 
-  it.each([{ kind: 'off' }, { kind: 'none' }] as const)(
-    'renders no switches for %j',
-    async (choice) => {
-      await ready(found(), choice);
-
-      expect(screen.queryByTestId('findable-0')).toBeNull();
-    },
-  );
-
-  it('goes straight to the publish dialog when terms are accepted', async () => {
-    const test = await ready();
-
-    fireEvent.click(toggle());
-    await settle(test);
-
-    expect(test.identity.terms).toHaveBeenCalledWith(
-      ALICE,
-      'https://vector.im',
-    );
-    expect(test.surfaces.open).toHaveBeenCalledWith(
-      PublishEmailDialogComponent,
-      expect.objectContaining({
-        ariaDescribedBy: 'publish-email-body',
-        inputs: {
-          accountId: ALICE,
-          url: 'https://vector.im',
-          address: 'a@b.c',
-        },
-      }),
-    );
-  });
-
-  const POLICIES = [
-    { id: 'tos', name: 'Terms', url: 'https://vector.im/tos', version: '1' },
-  ];
-  const needsConsent = (test: Awaited<ReturnType<typeof ready>>) =>
-    test.identity.terms.mockReturnValue(
-      of({ kind: 'needs-consent', policies: POLICIES } as const),
-    );
-
-  it('Not now sends nothing further and leaves the switch off', async () => {
-    const test = await ready();
-    needsConsent(test);
-
-    fireEvent.click(toggle());
-    await settle(test);
-    expect(test.surfaces.open).toHaveBeenCalledWith(
-      IdentityTermsDialogComponent,
-      expect.objectContaining({
-        ariaDescribedBy: 'identity-terms-body',
-        inputs: { host: 'vector.im', policies: POLICIES },
-      }),
-    );
-    test.closers[0].next(undefined);
-    await settle(test);
-
-    expect(test.identity.acceptTerms).not.toHaveBeenCalled();
-    expect(test.surfaces.open).toHaveBeenCalledTimes(1);
-    expect(toggle().checked).toBe(false);
-    expect(toggle().disabled).toBe(false);
-  });
-
-  it('Accept saves the consent, then opens the publish dialog', async () => {
-    const test = await ready();
-    needsConsent(test);
-
-    fireEvent.click(toggle());
-    await settle(test);
-    test.closers[0].next(true);
-    await settle(test);
-
-    expect(test.identity.acceptTerms).toHaveBeenCalledWith(
-      ALICE,
-      'https://vector.im',
-      POLICIES,
-    );
-    expect(vi.mocked(test.surfaces.open).mock.calls[1][0]).toBe(
-      PublishEmailDialogComponent,
-    );
-  });
-
-  it('a published result toasts, re-reads and sets the switch on', async () => {
-    const test = await ready();
-
-    fireEvent.click(toggle());
-    await settle(test);
-    test.identity.findable.mockReturnValue(found('a@b.c'));
-    test.closers[0].next({ kind: 'published' });
-    await settle(test);
-
-    expect(test.toast.show).toHaveBeenCalledWith(
-      'People who know a@b.c can now find you.',
-    );
-    expect(test.identity.findable).toHaveBeenCalledTimes(2);
-    expect(toggle().checked).toBe(true);
-  });
-
-  const WELL_KNOWN: IdentityServerChoice = {
-    kind: 'set',
-    url: 'https://vector.im',
-    source: 'well-known',
-  };
-
-  it('does not save a well-known server when its terms get Not now', async () => {
-    const test = await ready(found(), WELL_KNOWN);
-    needsConsent(test);
-
-    fireEvent.click(toggle());
-    await settle(test);
-    test.closers[0].next(undefined);
-    await settle(test);
-
-    expect(test.identity.use).not.toHaveBeenCalled();
-  });
-
-  it('saves a well-known server after its terms are accepted, before publishing', async () => {
-    const test = await ready(found(), WELL_KNOWN);
-    needsConsent(test);
-    const order: string[] = [];
-    test.identity.acceptTerms.mockImplementation(() => {
-      order.push('acceptTerms');
-      return of({ kind: 'accepted' } as const);
-    });
-    test.identity.use.mockImplementation(() => {
-      order.push('use');
-      return of({ kind: 'saved', url: 'https://vector.im' } as const);
-    });
-    vi.mocked(test.surfaces.open).mockImplementation(((component: unknown) => {
-      order.push(
-        component === PublishEmailDialogComponent ? 'publish' : 'terms',
+      closed.next({ kind: 'turn-off' });
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message:
+            'Trinity Chat will first stop vector.im from finding you by 2 addresses.',
+        }),
       );
-      const index = order.filter(
-        (o) => o === 'publish' || o === 'terms',
-      ).length;
-      test.closers[index - 1] ??= new Subject<unknown>();
-      return { closed: test.closers[index - 1] };
-    }) as never);
-
-    fireEvent.click(toggle());
-    await settle(test);
-    test.closers[0].next(true);
-    await settle(test);
-
-    expect(order).toEqual(['terms', 'acceptTerms', 'use', 'publish']);
-  });
-
-  it('first saves a well-known server as the account’s choice', async () => {
-    const test = await ready(found(), WELL_KNOWN);
-    expect(test.identity.findable).not.toHaveBeenCalled();
-
-    fireEvent.click(toggle());
-    await settle(test);
-
-    expect(test.identity.use).toHaveBeenCalledWith(ALICE, 'https://vector.im');
-    expect(test.identity.terms.mock.invocationCallOrder[0]).toBeLessThan(
-      test.identity.use.mock.invocationCallOrder[0],
-    );
-    expect(
-      vi.mocked(test.surfaces.open).mock.invocationCallOrder[0],
-    ).toBeGreaterThan(test.identity.use.mock.invocationCallOrder[0]);
-    const row = test.fixture.debugElement.query(
-      By.directive(IdentityServerRowComponent),
-    );
-    expect(row.componentInstance.choice()).toEqual({
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'account',
+      confirmed.next(true);
+      expect(identity.unpublishAll).toHaveBeenCalledExactlyOnceWith(
+        ALICE,
+        SERVER,
+        ['a@b.c', '4912345'],
+      );
     });
-  });
 
-  it('stops with the failure line when the well-known server cannot be saved', async () => {
-    const test = await ready(found(), {
-      kind: 'set',
-      url: 'https://vector.im',
-      source: 'well-known',
+    it('can’t be opened while an address is switched', async () => {
+      const { fixture, identity, open, press, state } =
+        await setupWithFakeDialogs({ findable: found('a@b.c') });
+      const answer = new Subject();
+      identity.unpublish.mockReturnValue(answer);
+
+      state.toggle('a@b.c', false, () => true);
+      await fixture.whenStable();
+      await press(row());
+
+      expect(row()).toHaveAttribute('aria-disabled', 'true');
+      expect(row()).toHaveFocus();
+      expect(open).not.toHaveBeenCalled();
+
+      answer.next({ kind: 'unpublished' });
+      answer.complete();
+      await fixture.whenStable();
+
+      expect(row()).not.toHaveAttribute('aria-disabled');
     });
-    test.identity.use.mockReturnValue(
-      of({ kind: 'refused', reason: 'unreachable' } as const),
-    );
 
-    fireEvent.click(toggle());
-    await settle(test);
+    describe('while it is turned off', () => {
+      async function turningOff() {
+        const test = await setupWithFakeDialogs({ findable: found('a@b.c') });
+        const answer = new Subject();
+        test.identity.unpublishAll.mockReturnValue(answer);
+        await test.press(row());
+        test.closed.next({ kind: 'turn-off' });
+        test.confirmed.next(true);
+        await test.fixture.whenStable();
+        expect(test.state.serverBusy()).toBe(true);
+        return { ...test, answer };
+      }
 
-    expect(test.surfaces.open).not.toHaveBeenCalled();
-    expect(screen.getByTestId('email-addresses-error').textContent).toContain(
-      'Trinity Chat couldn’t reach vector.im.',
-    );
-  });
+      it('no address can be switched and it can’t be opened', async () => {
+        const { identity, open, press, state } = await turningOff();
+        open.mockClear();
 
-  it('turning off unpublishes, re-reads, toasts and sets the switch off', async () => {
-    const test = await ready(found('a@b.c'));
-    test.identity.findable.mockReturnValue(found());
+        state.toggle('a@b.c', false, () => true);
+        await press(row());
 
-    fireEvent.click(toggle());
-    await settle(test);
+        expect(identity.unpublish).not.toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
+        expect(row()).toHaveAttribute('aria-disabled', 'true');
+      });
 
-    expect(test.identity.unpublish).toHaveBeenCalledWith(
-      ALICE,
-      'https://vector.im',
-      'a@b.c',
-    );
-    expect(test.toast.show).toHaveBeenCalledWith(
-      'People can no longer find you by a@b.c.',
-    );
-    expect(toggle().checked).toBe(false);
-  });
+      it('blocks nothing any more when its row goes', async () => {
+        const { answer, fixture, identity, state, workflow } =
+          await turningOff();
 
-  it('does not claim success when the server still lists the address', async () => {
-    const test = await ready(found('a@b.c'));
+        workflow.load.mockReturnValue(of(UNREACHABLE));
+        state.refresh();
+        await fixture.whenStable();
 
-    fireEvent.click(toggle());
-    await settle(test);
+        expect(screen.queryByTestId('identity-server-change')).toBeNull();
+        expect(state.serverBusy()).toBe(false);
+        answer.next({ kind: 'unpublished' });
+        expect(identity.turnOff).not.toHaveBeenCalled();
+      });
 
-    expect(test.toast.show).not.toHaveBeenCalled();
-    expect(screen.getByTestId('email-addresses-error').textContent).toContain(
-      'vector.im may still let people find you by a@b.c.',
-    );
-    expect(toggle().checked).toBe(true);
-    expect(screen.getByRole('status').textContent).toContain(
-      'vector.im may still let people find you by a@b.c.',
-    );
-  });
+      it('blocks nothing any more when it was refused', async () => {
+        const { answer, fixture, identity, state } = await turningOff();
+        identity.turnOff.mockReturnValue(
+          of({ kind: 'refused', reason: 'failed' }),
+        );
 
-  it('keeps a busy switch focusable and ignores a second toggle while a request is in flight', async () => {
-    const test = await ready(found('a@b.c'));
-    test.identity.unpublish.mockReturnValue(new Subject<unknown>());
+        answer.next({ kind: 'unpublished' });
+        answer.complete();
+        await fixture.whenStable();
 
-    fireEvent.click(toggle());
-    test.fixture.detectChanges();
-    expect(toggle().disabled).toBe(false);
-    expect(toggle().getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(toggle());
-
-    expect(test.identity.unpublish).toHaveBeenCalledTimes(1);
-    expect(test.identity.terms).not.toHaveBeenCalled();
-  });
-
-  it('disables the identity server row while a toggle is in flight', async () => {
-    const test = await ready(found('a@b.c'));
-    test.identity.unpublish.mockReturnValue(new Subject<unknown>());
-
-    fireEvent.click(toggle());
-    test.fixture.detectChanges();
-
-    for (const id of ['identity-server-change', 'identity-server-turn-off']) {
-      expect((screen.getByTestId(id) as HTMLButtonElement).disabled).toBe(true);
-    }
-  });
-
-  it('declines toggles while the row is turning the server off', async () => {
-    const test = await ready(found('a@b.c'));
-    test.identity.unpublishAll.mockReturnValue(new Subject<never>() as never);
-
-    fireEvent.click(screen.getByTestId('identity-server-turn-off'));
-    test.confirmed.next(true);
-    test.fixture.detectChanges();
-    await test.fixture.whenStable();
-    test.fixture.detectChanges();
-    expect(toggle().getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(toggle());
-
-    expect(test.identity.unpublish).not.toHaveBeenCalled();
-  });
-
-  it('offers Try again after a failed read, which reloads', async () => {
-    const test = await ready(
-      of({ kind: 'refused', reason: 'unreachable' } as const),
-    );
-
-    test.identity.findable.mockReturnValue(found('a@b.c'));
-    fireEvent.click(screen.getByTestId('findable-retry'));
-    await settle(test);
-
-    expect(test.workflow.load).toHaveBeenCalledTimes(2);
-    expect(toggle().checked).toBe(true);
-    expect(screen.queryByTestId('findable-error')).toBeNull();
-  });
-
-  it('gives a phone number its own switch', async () => {
-    const test = await setup(
-      loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]),
-      'legacy',
-      ACCOUNT,
-    );
-    await settle(test);
-
-    expect(screen.getByTestId('findable-0')).toBeTruthy();
-    expect(screen.getByTestId('findable-phone-0')).toBeTruthy();
-  });
-
-  it('opens the terms dialog focused on Not now, not Accept', async () => {
-    const test = await ready();
-    test.identity.terms.mockReturnValue(
-      of({ kind: 'needs-consent', policies: [] } as const),
-    );
-
-    fireEvent.click(toggle());
-    await settle(test);
-
-    expect(vi.mocked(test.surfaces.open).mock.calls[0][1]?.autoFocus).toBe(
-      '[data-autofocus]',
-    );
-  });
-});
-
-describe('EmailAddressesGroupComponent phone numbers', () => {
-  it('lists phone numbers in their own group, apart from the emails', async () => {
-    await setup(loaded([ADDRESS, { medium: 'msisdn', address: '4912345' }]));
-
-    expect(screen.getByRole('heading', { name: 'Phone numbers' })).toBeTruthy();
-    expect(screen.queryByTestId('phone-numbers-empty')).toBeNull();
-    expect(screen.queryByTestId('email-addresses-empty')).toBeNull();
-  });
-
-  it('opens the add dialog and announces the added number', async () => {
-    const test = await setup(loaded([]));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Add phone number' }));
-    expect(test.surfaces.open).toHaveBeenCalledWith(
-      AddPhoneDialogComponent,
-      expect.objectContaining({ inputs: { accountId: ALICE } }),
-    );
-    test.closed.next({ kind: 'added', number: '+49 12345' });
-    await test.fixture.whenStable();
-
-    expect(test.toast.show).toHaveBeenCalledWith('+49 12345 was added.');
-    expect(test.workflow.load).toHaveBeenCalledTimes(2);
-  });
-
-  it('says what removing a number means', async () => {
-    const test = await setup(
-      loaded([{ medium: 'msisdn', address: '4912345' }]),
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove +4912345' }));
-
-    expect(test.alert.confirm$).toHaveBeenCalledWith(
-      expect.objectContaining({
-        header: 'Remove +4912345?',
-        message: 'It will no longer be linked to your account.',
-      }),
-    );
-  });
-
-  it('hides the group when the server allows no changes and has no number', async () => {
-    await setup(loaded([ADDRESS], false));
-
-    expect(screen.queryByRole('heading', { name: 'Phone numbers' })).toBeNull();
-  });
-
-  it('still lists existing numbers, read-only, when the server allows no changes', async () => {
-    await setup(loaded([{ medium: 'msisdn', address: '4912345' }], false));
-
-    expect(screen.getByText('+4912345')).toBeTruthy();
-    expect(
-      screen.queryByRole('button', { name: 'Add phone number' }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole('button', { name: 'Remove +4912345' }),
-    ).toBeNull();
-  });
-
-  it('hides the group for an account its provider manages', async () => {
-    await setup(loaded([]), 'oauth');
-
-    expect(screen.queryByRole('heading', { name: 'Phone numbers' })).toBeNull();
+        expect(state.serverBusy()).toBe(false);
+        expect(row()).not.toHaveAttribute('aria-disabled');
+      });
+    });
   });
 });

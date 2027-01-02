@@ -78,7 +78,10 @@ const partsStart: { section: string; part: string | null } = {
         }
         <trn-settings-group title="Theme" />
         <trn-settings-group title="Messages" />
-        <trn-settings-group title="Code blocks" />
+        <trn-settings-group
+          title="Code blocks"
+          [titleHidden]="codeBlocksTitleHidden()"
+        />
         @if (late()) {
           <trn-settings-group title="Window" />
         }
@@ -92,6 +95,7 @@ class PartsHostComponent {
   readonly initialPart = signal<string | null>(partsStart.part);
   readonly late = signal(false);
   readonly leading = signal(false);
+  readonly codeBlocksTitleHidden = signal(false);
   readonly compact = signal(false);
   readonly chips = signal(true);
   readonly partSelected = vi.fn();
@@ -213,6 +217,23 @@ describe('TrnSettingsLayoutComponent parts', () => {
     expect(row).toHaveAttribute('aria-current', 'location');
     expect(row).toHaveClass('is-current');
     expect(partRow(container, 'theme')).not.toHaveAttribute('aria-current');
+  });
+
+  it('scrolls to a part whose title is hidden', async () => {
+    const { container, host, flush } = await mount();
+    host.codeBlocksTitleHidden.set(true);
+    await flush();
+
+    partRow(container, 'code-blocks')!.click();
+    await flush();
+
+    const heading = container.querySelector<HTMLElement>('#part-code-blocks')!;
+    expect(heading).toHaveClass('sr-only');
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({
+      top: offsetOf('code-blocks'),
+      behavior: 'smooth',
+    });
+    expect(document.activeElement).toBe(heading);
   });
 
   it('scrolls without animation under reduced motion', async () => {

@@ -58,7 +58,7 @@ async function signIn(page: Page, account: Account): Promise<void> {
   } as HomeserverSession);
 }
 
-/** Settings › Account › Delete account…, which opens on Cancel. */
+/** Settings › Account › Delete account, which opens on Cancel. */
 async function openDeletion(page: Page): Promise<void> {
   await openSettingsSection(page, 'account');
   await page.getByTestId('delete-account').click();

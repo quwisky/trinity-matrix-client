@@ -3,6 +3,7 @@ import { MockProvider } from 'ng-mocks';
 import { NEVER, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  TrnSettingsParts,
   TrnSurfaceService,
   TrnToastService,
 } from '@trinity/components/overlay';
@@ -44,12 +45,14 @@ async function setup(
       { provide: ACCOUNT_LIFECYCLE_PORT, useValue: { hasMentionHistory } },
       MockProvider(TrnSurfaceService, { open: vi.fn() }),
       MockProvider(TrnToastService, { show: vi.fn() }),
+      TrnSettingsParts,
     ],
   });
   return {
     ...rendered,
     launcher,
     hasMentionHistory,
+    parts: TestBed.inject(TrnSettingsParts),
     surfaces: TestBed.inject(TrnSurfaceService),
   };
 }
@@ -59,15 +62,25 @@ describe('DeleteAccountGroupComponent', () => {
     const test = await setup({ kind: 'in-app' });
 
     expect(test.launcher.plan).toHaveBeenCalledWith(ALICE);
-    expect(
-      screen.getByText(`Close ${ALICE} for good. This can’t be undone.`),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete account…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
 
     expect(test.surfaces.open).toHaveBeenCalledWith(
       DeleteAccountDialogComponent,
       expect.objectContaining({ inputs: { accountId: ALICE } }),
     );
+  });
+
+  it('is found by search and screen readers without a drawn title', async () => {
+    const { parts } = await setup({ kind: 'in-app' });
+
+    const heading = screen.getByRole('heading', {
+      level: 2,
+      name: 'Delete account',
+    });
+    expect(heading).toHaveClass('sr-only');
+    expect(parts.parts().map(({ id, label }) => ({ id, label }))).toEqual([
+      { id: 'delete-account', label: 'Delete account' },
+    ]);
   });
 
   it('refuses to be dismissed while the dialog says so', async () => {
@@ -87,22 +100,12 @@ describe('DeleteAccountGroupComponent', () => {
     });
 
     expect(screen.queryByTestId('delete-account')).toBeNull();
-    expect(
-      screen.getByText(
-        'Your account is managed by example.org’s sign-in provider. You delete it there.',
-      ),
-    ).toBeTruthy();
-    const button = screen.getByRole('button', {
-      name: 'Delete account at provider',
-    });
-    expect(button.getAttribute('aria-describedby')).toBe(
-      'delete-account-provider-hint',
+    const row = screen.getByTestId('delete-account-provider');
+    expect(row).toHaveAccessibleName(
+      /^Delete account\s*Opens auth\.example\.org in your browser$/,
     );
-    expect(
-      screen.getByText('Opens auth.example.org in your browser.'),
-    ).toBeTruthy();
 
-    fireEvent.click(button);
+    fireEvent.click(row);
     await test.fixture.whenStable();
 
     expect(test.launcher.openProvider).toHaveBeenCalledWith(
@@ -114,6 +117,27 @@ describe('DeleteAccountGroupComponent', () => {
         'After you delete your account there, come back to Trinity Chat. It removes the account from this device when it notices.',
       ),
     ).toBeTruthy();
+  });
+
+  it.each(['not a url', 'urn:account'])(
+    'leaves out the second line when the page has no readable host: %s',
+    async (url) => {
+      await setup({ kind: 'provider', url });
+
+      expect(screen.getByTestId('delete-account-provider')).toHaveTextContent(
+        /^Delete account$/,
+      );
+    },
+  );
+
+  it("says that deleting at the provider can't be undone", async () => {
+    await setup({ kind: 'provider', url: 'https://auth.example.org/account/' });
+
+    expect(screen.getByTestId('delete-account-provider')).toAppearBefore(
+      screen.getByText(
+        'You delete your account at your sign-in provider. This can’t be undone.',
+      ),
+    );
   });
 
   it('says so when no browser could open the provider page', async () => {
@@ -200,6 +224,28 @@ describe('DeleteAccountGroupComponent', () => {
     expect(
       screen.getByTestId('delete-account-check-result').textContent,
     ).toContain('Trinity Chat is busy signing out or switching accounts.');
+  });
+
+  it('keeps focus on Check now while it asks', async () => {
+    const test = await setup({
+      kind: 'provider',
+      url: 'https://auth.example.org/account/',
+    });
+    vi.mocked(test.launcher.checkDeletion!).mockReturnValue(NEVER);
+    fireEvent.click(screen.getByTestId('delete-account-provider'));
+    await test.fixture.whenStable();
+    const checkNow = screen.getByRole('button', { name: 'Check now' });
+
+    checkNow.focus();
+    fireEvent.click(checkNow);
+    await test.fixture.whenStable();
+    fireEvent.click(checkNow);
+
+    // A natively disabled button would lose focus in a browser.
+    expect(checkNow).not.toHaveAttribute('disabled');
+    expect(checkNow).toHaveAttribute('aria-disabled', 'true');
+    expect(checkNow).toHaveFocus();
+    expect(test.launcher.checkDeletion).toHaveBeenCalledOnce();
   });
 
   it('says so when the provider publishes no page', async () => {

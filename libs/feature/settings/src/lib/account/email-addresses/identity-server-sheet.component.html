@@ -1,0 +1,83 @@
+<trn-dialog-shell
+  *transloco="let t; prefix: 'settings.account.emails'"
+  [title]="t('identityServerLabel')"
+  [closable]="canDismiss()"
+  [swipeable]="canDismiss()"
+>
+  <form
+    [formRoot]="urlForm"
+    class="flex flex-col gap-4"
+    (submit)="submit()"
+    (input)="error.set('')"
+  >
+    <p
+      id="identity-server-body"
+      class="m-0 text-sm wrap-anywhere text-muted-foreground"
+    >
+      {{ t('identityServerDescription') }}
+    </p>
+    <trn-field>
+      <trn-field-label controlId="identity-server-input">{{
+        t('serverFieldLabel')
+      }}</trn-field-label>
+      <!-- A URL scheme, the same in every language. -->
+      <!-- eslint-disable no-restricted-syntax -->
+      <input
+        trnInput
+        id="identity-server-input"
+        type="url"
+        class="w-full"
+        autocomplete="url"
+        spellcheck="false"
+        placeholder="https://"
+        data-autofocus
+        [formField]="urlForm.url"
+        [explicitInvalid]="error() !== ''"
+        [aria-describedby]="error() ? 'identity-server-sheet-error' : null"
+        data-testid="identity-server-url-input"
+      />
+      <!-- eslint-enable no-restricted-syntax -->
+    </trn-field>
+
+    @if (error(); as message) {
+      <p
+        id="identity-server-sheet-error"
+        class="m-0 text-sm wrap-anywhere text-danger"
+        role="alert"
+        data-testid="identity-server-sheet-error"
+      >
+        {{ message }}
+      </p>
+    }
+
+    <button
+      trnBtn
+      type="submit"
+      shape="wrap"
+      size="lg"
+      class="w-full"
+      [loading]="busy()"
+      data-testid="identity-server-save"
+    >
+      {{ t('useServer') }}
+    </button>
+  </form>
+
+  @if (current() || suggested()) {
+    <div trnInsetGroup class="mt-4">
+      <button
+        trnBtn
+        trnInsetRow
+        type="button"
+        shape="row"
+        variant="danger"
+        presentation="ghost"
+        data-testid="identity-server-turn-off"
+        [trnActionAllowed]="!busy()"
+        (click)="turnOff()"
+      >
+        <trn-inset-row-content [label]="t('turnOffButton')" />
+      </button>
+    </div>
+  }
+</trn-dialog-shell>

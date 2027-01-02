@@ -543,26 +543,32 @@ the link hasn't been opened. Open the link and choose **Continue** again; you do
 your password a second time.
 
 **Let people find you.** An identity server lets people who know your email address or phone
-number find you on Matrix. Choose **Change** next to **Identity server** to pick one. Once you choose a server with
-**Change**, Trinity Chat signs in to it with your Matrix ID and asks, using hashed lookups, which of your
-addresses it lists, so it can show the **Findable** switches. A server your homeserver only
-suggests isn't contacted until you turn **Findable** on. Trinity Chat sends an address in plain form
-only when you turn **Findable** on for it, or when it asks the server to stop finding you by it. If
-the server has terms, Trinity Chat shows them first and you choose **Accept** or **Not now**; a
-suggested server becomes your choice only once you accept. The server then emails a link to the
-address; open it, then choose **Continue**. Turn **Findable** off to stop people finding you by
-that address. Choose **Turn off** next to **Identity server** to stop using it. Changing or turning
+number find you on Matrix. Choose **Identity server** under **Finding you**, type an address and choose
+**Use this server**. Then choose one of your addresses and turn **Let people find me** on. The list
+says which addresses people can find you with.
+
+Once you choose a server with **Use this server**, Trinity Chat signs in to it with your Matrix ID and
+asks, using hashed lookups, which of your addresses it lists. A server your homeserver only suggests is
+already filled in, but isn't contacted until you choose **Use this server** or turn **Let people find
+me** on. Trinity Chat sends an address in plain form only when you turn **Let people find me** on for
+it, or when it asks the server to stop finding you by it. If the server has terms, Trinity Chat shows
+them first and you choose **Accept** or **Not now**; if the server was only suggested, it becomes your
+choice only once you accept. The server then emails a link to the address; open it, then choose
+**Continue**. Turn **Let people find me** off to stop people finding you by that address.
+
+To stop using the server, choose **Identity server**, then **Turn off**. Changing or turning
 off the server first stops it finding you by every address you published (if Trinity Chat can't tell
 which, by every address on your account), and Trinity Chat asks you to confirm. If the server can't do
 that, Trinity Chat asks whether to go ahead anyway; the server may then still let people find you by
 your addresses.
 
-**Remove one.** Choose **Remove** next to the address and confirm. This also stops the identity
+**Remove one.** Choose the address, then **Remove**, and confirm. This also stops the identity
 server finding you by that address. If that can't be done, Trinity Chat says the identity server may
 still let people find you by it.
 
-If your server doesn't allow changes, the list is read-only and says so. If you sign in through a
-provider, you manage your addresses at the provider, and the group says so.
+If your server doesn't allow changes, you can't add or remove addresses, and the page says so. If you
+sign in through a provider, you manage your password and addresses at the provider. Settings › Account
+then has only **Manage account** and **Delete account**, which open the provider's page in your browser.
 
 ## Phone numbers {#phone-numbers}
 
@@ -575,11 +581,11 @@ has no number for you.
 code**. Your server texts a code to the number. Type the code and choose **Continue**; choose
 **Resend** for a new one. If your server asks, type your password.
 
-**Let people find you.** Each number has a **Findable** switch once you use an identity server,
-as [email addresses](#email-addresses) do. The identity server texts its own code to the number;
+**Let people find you.** Once you use an identity server, choose a number to find its **Let people find
+me** switch, as with [email addresses](#email-addresses). The identity server texts its own code to the number;
 type it and choose **Continue**.
 
-**Remove one.** Choose **Remove** next to the number and confirm.
+**Remove one.** Choose the number, then **Remove**, and confirm.
 
 ## Find a room's media and files {#media-and-files}
 

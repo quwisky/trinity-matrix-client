@@ -71,6 +71,17 @@ describe('PageFocus', () => {
     expect(screen.getByRole('heading')).toHaveFocus();
   });
 
+  it('gives it to the heading when the element it kept is gone', async () => {
+    const { fixture, rows } = await setup();
+    const tablet = row('tablet');
+
+    rows.first.set([]);
+    rows.focus.restoreFocus(() => tablet);
+    await fixture.whenStable();
+
+    expect(screen.getByRole('heading')).toHaveFocus();
+  });
+
   it('leaves focus alone when something has it', async () => {
     const { fixture, rows } = await setup();
     row('tablet').focus();

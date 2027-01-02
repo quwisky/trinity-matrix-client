@@ -13,9 +13,8 @@ import {
 import { registerUser } from '../../../support/account.mts';
 import { openSettingsSection } from '../../../support/journeys/navigation.mts';
 
-// Covers changing your own account password from Settings → Account: the form
-// (data-testid current-password/new-password/confirm-password → change-password)
-// drives AuthService.changePassword, which satisfies the homeserver's UIA password
+// Covers changing your own account password from Settings → Account: the form in the
+// sheet of the "Change password" row drives AuthService.changePassword, which satisfies the homeserver's UIA password
 // stage with the supplied current password. A wrong current password surfaces an
 // inline error; a correct one changes the password server-side (proven by logging
 // in again with the new one). Needs a Synapse homeserver (Docker); self-skips.
@@ -38,12 +37,11 @@ async function loginStatus(
   return res.status();
 }
 
-/** From /rooms, open Settings and drill into the Account section. */
-async function openAccountSection(page: Page): Promise<void> {
+/** From /rooms, open the Change password sheet of Settings › Account. */
+async function openPasswordSheet(page: Page): Promise<void> {
   await openSettingsSection(page, 'account');
-  await expect(page.getByTestId('current-password')).toBeVisible({
-    timeout: 15_000,
-  });
+  await page.getByTestId('change-password-open').click({ timeout: 15_000 });
+  await expect(page.getByTestId('current-password')).toBeFocused();
 }
 
 test.describe('Change password', () => {
@@ -66,7 +64,7 @@ test.describe('Change password', () => {
       user,
       pass: oldPass,
     } as HomeserverSession);
-    await openAccountSection(page);
+    await openPasswordSheet(page);
 
     // A wrong current password fails the UIA stage and surfaces an inline error —
     // the new password is left filled (the form is not cleared on failure).
@@ -79,7 +77,7 @@ test.describe('Change password', () => {
       { timeout: 20_000 },
     );
 
-    // Correct the current password and submit again — success toast, form cleared.
+    // Correct the current password and submit again — success toast, and the sheet is gone.
     await page.getByTestId('current-password').fill(oldPass);
     await page.getByTestId('change-password').click();
     await expect(
@@ -88,6 +86,8 @@ test.describe('Change password', () => {
         .getByLabel('Notifications alt+T')
         .getByText(`Password changed for @${user}:`),
     ).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('current-password')).toHaveCount(0);
+    await expect(page.getByTestId('change-password-open')).toBeFocused();
 
     // The change persisted server-side: the new password logs in, the old no longer.
     await expect

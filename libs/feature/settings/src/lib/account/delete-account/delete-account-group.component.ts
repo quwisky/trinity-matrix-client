@@ -14,10 +14,13 @@ import {
 } from '@angular/core/rxjs-interop';
 import { Subject, startWith, switchMap, tap } from 'rxjs';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { TrnButton } from '@trinity/components/controls';
+import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import {
+  TrnInsetGroup,
+  TrnInsetNote,
+  TrnInsetRow,
+  TrnInsetRowContentComponent,
   TrnSettingsGroupComponent,
-  TrnSettingsRowComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
 import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
@@ -27,7 +30,9 @@ import {
 } from '@trinity/platform-native';
 import { DeleteAccountDialogComponent } from './delete-account-dialog.component';
 import { pageOpenFailure } from '../../shared/page-open-failure';
+import { SettingsRetryComponent } from '../../shared/settings-retry/settings-retry.component';
 import { settingsTranslator } from '../../shared/settings-translator';
+import { pageHost } from '../page-host';
 import { refusalMessage, serverNameOf } from './delete-account.copy';
 
 /**
@@ -41,9 +46,14 @@ import { refusalMessage, serverNameOf } from './delete-account.copy';
   providers: [provideTranslocoScope('settings')],
   imports: [
     TranslocoDirective,
+    SettingsRetryComponent,
+    TrnActionAvailability,
     TrnButton,
+    TrnInsetGroup,
+    TrnInsetNote,
+    TrnInsetRow,
+    TrnInsetRowContentComponent,
     TrnSettingsGroupComponent,
-    TrnSettingsRowComponent,
   ],
 })
 export class DeleteAccountGroupComponent {
@@ -101,12 +111,7 @@ export class DeleteAccountGroupComponent {
   protected readonly server = computed(() => serverNameOf(this.accountId()));
   protected readonly providerHost = computed(() => {
     const plan = this.plan();
-    if (plan?.kind !== 'provider' || !plan.url) return null;
-    try {
-      return new URL(plan.url).host;
-    } catch {
-      return null;
-    }
+    return plan?.kind === 'provider' && plan.url ? pageHost(plan.url) : null;
   });
 
   /** Ask the server again after it could not be reached. */

@@ -38,6 +38,7 @@ export const TRN_ICON_NAMES = [
   'download',
   'ellipsis',
   'ellipsis-vertical',
+  'external-link',
   'eye',
   'eye-off',
   'flag',

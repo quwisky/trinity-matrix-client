@@ -1,0 +1,58 @@
+<trn-dialog-shell
+  *transloco="let t; prefix: 'settings.account'"
+  [title]="shown()"
+>
+  @let server = identityServer();
+  <div trnInsetGroup>
+    @if (server) {
+      <trn-inset-switch-row
+        switchId="address-findable"
+        testId="findable"
+        [label]="t('emails.findMe')"
+        [hint]="isPhone() ? t('phones.findMeHint') : t('emails.findMeHint')"
+        [checked]="state.isPublished(address())"
+        [busy]="isBusy()"
+        [disabled]="server.failed"
+        (checkedChange)="toggle($event)"
+      />
+    }
+    @if (state.canChange()) {
+      @if (server) {
+        <trn-inset-divider inset="edge" />
+      }
+      <button
+        trnBtn
+        trnInsetRow
+        type="button"
+        shape="row"
+        variant="danger"
+        presentation="ghost"
+        data-testid="address-remove"
+        [trnActionAllowed]="!isBusy()"
+        (click)="remove()"
+      >
+        <trn-inset-row-content icon="trash-2" [label]="t('emails.remove')" />
+      </button>
+    }
+  </div>
+  @let unreachable =
+    server?.failed
+      ? t('emails.serverUnreachable', { host: server?.host })
+      : null;
+  @if (unreachable) {
+    <p trnInsetNote data-testid="address-server-unreachable">
+      {{ unreachable }}
+    </p>
+  }
+  @let error = state.error();
+  <!-- A change that failed on the same server says the same sentence. -->
+  @if (error && error !== unreachable) {
+    <p
+      class="m-0 px-[min(1rem,16px)] pt-2 text-13 wrap-anywhere text-danger"
+      data-testid="address-error"
+    >
+      {{ error }}
+    </p>
+  }
+  <p class="sr-only" role="status">{{ state.announcement() }}</p>
+</trn-dialog-shell>

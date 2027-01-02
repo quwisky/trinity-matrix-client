@@ -22,21 +22,21 @@ export class PageFocus {
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  /** Keep focus on a row, known by the id in its `attribute`, when a change of `list` moves it. */
+  /**
+   * Keep focus on a row, known by the id in its `attribute`, when a change of `list` moves it.
+   * Call it in an injection context: it follows for as long as that lives.
+   */
   followRow(list: Signal<unknown>, attribute: string): void {
     // Runs before the list re-renders, which drops the row of an item that leaves its group.
-    effect(
-      () => {
-        list();
-        const focused = this.document.activeElement
-          ?.closest(`[${attribute}]`)
-          ?.getAttribute(attribute);
-        if (focused) {
-          untracked(() => this.focusRowBy(attribute, focused));
-        }
-      },
-      { injector: this.injector },
-    );
+    effect(() => {
+      list();
+      const focused = this.document.activeElement
+        ?.closest(`[${attribute}]`)
+        ?.getAttribute(attribute);
+      if (focused) {
+        untracked(() => this.focusRowBy(attribute, focused));
+      }
+    });
   }
 
   /** Give lost focus back to the row with that id, or to the page's heading once it has none. */
@@ -57,7 +57,8 @@ export class PageFocus {
     afterNextRender(
       () => {
         if (this.document.activeElement === this.document.body) {
-          (find() ?? this.pageHeading())?.focus();
+          const found = find();
+          (found?.isConnected ? found : this.pageHeading())?.focus();
         }
       },
       { injector: this.injector },

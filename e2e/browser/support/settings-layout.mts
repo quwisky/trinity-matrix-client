@@ -91,6 +91,17 @@ export const sidewaysScroll = (surface: Locator): Promise<number> =>
     ),
   );
 
+/** How much wider than itself a card's content is: a card clips it instead of scrolling. */
+export const cardOverflow = (pane: Locator): Promise<number> =>
+  pane.evaluate((root) =>
+    Math.max(
+      0,
+      ...[...root.querySelectorAll('[trnInsetGroup]')].map(
+        ({ scrollWidth, clientWidth }) => scrollWidth - clientWidth,
+      ),
+    ),
+  );
+
 /** How far text runs past the sides of `pane`; text that wraps does not. */
 export async function textOverrun(
   value: Locator,
