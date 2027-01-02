@@ -8,7 +8,6 @@ import {
   computed,
   inject,
   input,
-  effect,
   output,
   signal,
   viewChild,
@@ -53,7 +52,6 @@ export class IdentityServerRowComponent {
   private readonly translate = settingsTranslator();
 
   protected readonly error = signal('');
-  protected readonly busy = signal(false);
 
   readonly accountId = input.required<string>();
   readonly choice = input.required<IdentityServerChoice>();
@@ -62,8 +60,8 @@ export class IdentityServerRowComponent {
   /** Set while a toggle in the group holds the identity server. */
   readonly disabled = input(false);
   readonly changed = output<void>();
-  /** Whether Turn off is working, so the group can hold its Findable switches. */
-  readonly busyChange = output<boolean>();
+  /** Whether Turn off is working, so the group can hold its addresses. */
+  readonly busy = signal(false);
 
   protected readonly value = computed(() => {
     const choice = this.choice();
@@ -76,10 +74,6 @@ export class IdentityServerRowComponent {
         return this.translate()('settings.account.emails.identityServerNone');
     }
   });
-
-  constructor() {
-    effect(() => this.busyChange.emit(this.busy()));
-  }
 
   change(): void {
     const choice = this.choice();

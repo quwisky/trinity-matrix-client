@@ -5,7 +5,10 @@ import {
   TrnSurfaceService,
   TrnToastService,
 } from '@trinity/components/overlay';
-import type { IdentityServerChoice } from '@trinity/data-access/contact-addresses';
+import type {
+  ContactAddressRemoveResult,
+  IdentityServerChoice,
+} from '@trinity/data-access/contact-addresses';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -224,6 +227,37 @@ describe('ContactAddressesState', () => {
       expect(workflow.remove).not.toHaveBeenCalled();
     });
 
+    it('keeps the address busy from the question to the answer', async () => {
+      const { confirm, confirmed, identity, state, workflow } = await setup();
+      const removed = new Subject<ContactAddressRemoveResult>();
+      workflow.remove.mockReturnValue(removed);
+
+      state.remove(EMAIL);
+      expect(state.busyAddresses().has('a@b.c')).toBe(true);
+      confirmed.next(true);
+      state.remove(EMAIL);
+      state.toggle('a@b.c', true, sheetIsOpen);
+
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(workflow.remove).toHaveBeenCalledOnce();
+      expect(identity.terms).not.toHaveBeenCalled();
+      expect(state.busyAddresses().has('a@b.c')).toBe(true);
+
+      removed.next({ kind: 'refused', reason: 'failed' });
+      removed.complete();
+      expect(state.busyAddresses().size).toBe(0);
+    });
+
+    it('is not busy after the question is cancelled', async () => {
+      const { confirmed, state } = await setup();
+
+      state.remove(EMAIL);
+      confirmed.next(false);
+      confirmed.complete();
+
+      expect(state.busyAddresses().size).toBe(0);
+    });
+
     it('says why it was refused and keeps the list', async () => {
       const { confirmed, fixture, state, workflow } = await setup();
       workflow.remove.mockReturnValue(
@@ -435,6 +469,51 @@ describe('ContactAddressesState', () => {
       expect(identity.acceptTerms).not.toHaveBeenCalled();
       expect(identity.findable).toHaveBeenCalledOnce();
       expect(state.busyAddresses().size).toBe(0);
+    });
+
+    it.each([
+      ['wants consent', { kind: 'needs-consent', policies: POLICIES }],
+      ['has it already', { kind: 'accepted' }],
+    ])(
+      'neither asks nor saves a server that is only suggested: it %s',
+      async (_what, answer) => {
+        const { identity, open, state } = await setup({ choice: WELL_KNOWN });
+        const before = state.identity();
+        const terms = new Subject();
+        identity.terms.mockReturnValue(terms);
+        let sheetOpen = true;
+        state.toggle('a@b.c', true, () => sheetOpen);
+
+        sheetOpen = false;
+        terms.next(answer);
+        terms.complete();
+
+        expect(open).not.toHaveBeenCalled();
+        expect(identity.use).not.toHaveBeenCalled();
+        expect(identity.findable).not.toHaveBeenCalled();
+        expect(state.identity()).toEqual(before);
+        expect(state.busyAddresses().size).toBe(0);
+      },
+    );
+
+    it('asks nothing when a suggested server the person accepted can’t be saved', async () => {
+      const { dialogs, identity, needConsent, open, state } = await setup({
+        choice: WELL_KNOWN,
+      });
+      needConsent();
+      const saved = new Subject();
+      identity.use.mockReturnValue(saved);
+      let sheetOpen = true;
+      state.toggle('a@b.c', true, () => sheetOpen);
+      dialogs[0].next(true);
+
+      sheetOpen = false;
+      saved.next({ kind: 'refused', reason: 'unreachable' });
+      saved.complete();
+
+      expect(open).toHaveBeenCalledOnce();
+      expect(identity.findable).not.toHaveBeenCalled();
+      expect(state.identity()?.choice).toEqual(WELL_KNOWN);
     });
 
     it('opens no dialog when the sheet closed before the link dialog', async () => {

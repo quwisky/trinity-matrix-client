@@ -35,17 +35,23 @@
       </button>
     }
   </div>
-  @if (server?.failed) {
+  @let unreachable =
+    server?.failed
+      ? t('emails.serverUnreachable', { host: server?.host })
+      : null;
+  @if (unreachable) {
     <p trnInsetNote data-testid="address-server-unreachable">
-      {{ t('emails.serverUnreachable', { host: server?.host }) }}
+      {{ unreachable }}
     </p>
   }
-  @if (state.error(); as message) {
+  @let error = state.error();
+  <!-- A change that failed on the same server says the same sentence. -->
+  @if (error && error !== unreachable) {
     <p
       class="m-0 px-[min(1rem,16px)] pt-2 text-13 wrap-anywhere text-danger"
       data-testid="address-error"
     >
-      {{ message }}
+      {{ error }}
     </p>
   }
   <p class="sr-only" role="status">{{ state.announcement() }}</p>

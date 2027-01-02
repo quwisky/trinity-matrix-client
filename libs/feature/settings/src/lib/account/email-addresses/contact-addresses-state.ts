@@ -159,11 +159,9 @@ export class ContactAddressesState {
     const choice = identity?.choice;
     if (
       !accountId ||
-      accountId !== this.readId ||
       choice?.kind !== 'set' ||
       identity?.failed ||
-      this.serverBusy() ||
-      this.busyAddresses().has(address)
+      !this.canStart(accountId, address)
     ) {
       return;
     }
@@ -184,9 +182,10 @@ export class ContactAddressesState {
   /** Asks first, then removes the address from the account. */
   remove(address: ContactAddress): void {
     const accountId = this.accountId();
-    if (!accountId || accountId !== this.readId) return;
+    if (!accountId || !this.canStart(accountId, address.address)) return;
     const text = this.translate();
     const shown = shownAddress(address.address);
+    this.setBusy(address.address, true);
     this.alert
       .confirm$({
         header: text('settings.account.emails.removeTitle', {
@@ -237,6 +236,7 @@ export class ContactAddressesState {
             );
           }
         }),
+        finalize(() => this.setBusy(address.address, false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
@@ -271,6 +271,14 @@ export class ContactAddressesState {
 
   refresh(): void {
     this.reloads.update((n) => n + 1);
+  }
+
+  private canStart(accountId: string, address: string): boolean {
+    return (
+      accountId === this.readId &&
+      !this.serverBusy() &&
+      !this.busyAddresses().has(address)
+    );
   }
 
   private forgetOtherAccount(id: string): void {
@@ -311,13 +319,17 @@ export class ContactAddressesState {
     );
   }
 
-  /** Asks the account's server again what it lists, so the switches show the real state. */
+  /**
+   * Asks the identity server again what it lists, so the switches show the real state. As in
+   * `loadIdentity`, only a server the person chose is asked.
+   */
   private reread(accountId: string): Observable<unknown> {
     const identity = this.identity();
     const load = this.load();
     if (
       this.accountId() !== accountId ||
       identity?.choice.kind !== 'set' ||
+      identity.choice.source !== 'account' ||
       load.kind !== 'loaded'
     ) {
       return of(null);

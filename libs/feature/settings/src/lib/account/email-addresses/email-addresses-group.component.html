@@ -55,7 +55,6 @@
           [choice]="server.choice"
           [published]="state.toUnpublish()"
           [disabled]="state.busyAddresses().size > 0"
-          (busyChange)="state.serverBusy.set($event)"
           (changed)="state.refresh()"
         />
       }

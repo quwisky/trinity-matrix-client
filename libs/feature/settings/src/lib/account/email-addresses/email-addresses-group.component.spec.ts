@@ -539,5 +539,38 @@ describe('EmailAddressesGroupComponent', () => {
       expect(state.serverBusy()).toBe(true);
       expect(identity.unpublish).not.toHaveBeenCalled();
     });
+
+    it('blocks nothing any more when its row goes while it is turned off', async () => {
+      const { confirmed, fixture, identity, press, state, workflow } =
+        await setupWithFakeDialogs({ findable: found('a@b.c') });
+      identity.unpublishAll.mockReturnValue(NEVER);
+      await press(screen.getByTestId('identity-server-turn-off'));
+      confirmed.next(true);
+      await fixture.whenStable();
+      expect(state.serverBusy()).toBe(true);
+
+      workflow.load.mockReturnValue(of(UNREACHABLE));
+      state.refresh();
+      await fixture.whenStable();
+
+      expect(screen.queryByTestId('identity-server-row')).toBeNull();
+      expect(state.serverBusy()).toBe(false);
+    });
+
+    it('blocks nothing any more when turning it off was refused', async () => {
+      const { confirmed, fixture, identity, press, state } =
+        await setupWithFakeDialogs();
+      const answer = new Subject();
+      identity.turnOff.mockReturnValue(answer);
+      await press(screen.getByTestId('identity-server-turn-off'));
+      confirmed.next(true);
+      await fixture.whenStable();
+      expect(state.serverBusy()).toBe(true);
+
+      answer.next({ kind: 'refused', reason: 'failed' });
+      await fixture.whenStable();
+
+      expect(state.serverBusy()).toBe(false);
+    });
   });
 });

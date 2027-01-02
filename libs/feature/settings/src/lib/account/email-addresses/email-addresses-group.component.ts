@@ -78,6 +78,7 @@ export class EmailAddressesGroupComponent {
   private readonly focus = inject(PageFocus);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly identityServerRow = viewChild(IdentityServerRowComponent);
   private readonly errorLine = viewChild<ElementRef<HTMLElement>>('errorLine');
 
   protected readonly state = inject(ContactAddressesState);
@@ -93,6 +94,10 @@ export class EmailAddressesGroupComponent {
     this.focus.followRow(
       computed(() => [this.state.emails(), this.state.phones()]),
       ADDRESS,
+    );
+    // False without the row too: it takes its request with it when a failed read removes it.
+    effect(() =>
+      this.state.serverBusy.set(this.identityServerRow()?.busy() ?? false),
     );
     effect(() => {
       if (this.state.error()) {

@@ -54,7 +54,10 @@ export class AddressPublishing {
 
   constructor(private readonly steps: PublishingSteps) {}
 
-  /** Stops before its next dialog once `sheetOpen` says no, so none opens out of nowhere. */
+  /**
+   * Stops before its next dialog once `sheetOpen` says no, so none opens out of nowhere. A server
+   * that is only suggested isn't saved then either, unless its terms were accepted here.
+   */
   turnOn(
     accountId: string,
     address: string,
@@ -82,8 +85,8 @@ export class AddressPublishing {
     return this.identityServer.terms(accountId, url).pipe(
       switchMap((terms) => {
         if (terms.kind === 'refused') return refused(terms);
-        if (terms.kind === 'accepted') return of(true);
         if (!sheetOpen()) return stopped();
+        if (terms.kind === 'accepted') return of(true);
         return this.askTerms(host, terms.policies).pipe(
           filter(Boolean),
           switchMap(() =>

@@ -157,6 +157,23 @@ describe('AddressSheetComponent', () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  it('neither row acts while the identity server is turned off, and both keep focus', async () => {
+    const { close, fixture, identity, press, state } = await setup({
+      findable: found('a@b.c'),
+    });
+    state.serverBusy.set(true);
+    await fixture.whenStable();
+
+    for (const control of [findable(), remove()]) {
+      await press(control);
+      expect(control).toHaveFocus();
+      expect(control).toHaveAttribute('aria-disabled', 'true');
+    }
+
+    expect(identity.unpublish).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
   it('stops switching on once it is gone', async () => {
     const { fixture, identity, press } = await setup();
     const terms = new Subject();
@@ -207,6 +224,22 @@ describe('AddressSheetComponent', () => {
         'Trinity Chat couldn’t reach vector.im. Try again later.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('says only once that the server can’t be reached when switching off fails on it', async () => {
+    const { identity, press } = await setup({ findable: found('a@b.c') });
+    const unreachable = of({ kind: 'refused', reason: 'unreachable' });
+    identity.unpublish.mockReturnValue(unreachable);
+    identity.findable.mockReturnValue(unreachable);
+
+    await press(findable());
+
+    const message = 'Trinity Chat couldn’t reach vector.im. Try again later.';
+    expect(screen.getByTestId('address-server-unreachable')).toHaveTextContent(
+      message,
+    );
+    expect(screen.queryByTestId('address-error')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(message);
   });
 
   it('leaves the switch usable while the server wants its terms accepted', async () => {
