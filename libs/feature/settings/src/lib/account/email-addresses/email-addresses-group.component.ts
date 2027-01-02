@@ -95,6 +95,11 @@ export class EmailAddressesGroupComponent {
       computed(() => [this.state.emails(), this.state.phones()]),
       ADDRESS,
     );
+    // Takes the focus of a "Try again" that worked to the identity server row.
+    this.focus.followRow(
+      computed(() => [this.state.identity(), this.state.identityError()]),
+      'data-focus-key',
+    );
     effect(() => {
       if (this.state.error()) {
         this.focus.scrollIntoView(() => this.errorLine()?.nativeElement);

@@ -93,7 +93,7 @@
     identity?.failed && identity?.choice?.kind === 'set'
       ? t('emails.serverUnreachable', { host: hostOf(identity.choice.url) })
       : null;
-  @if (current.kind === 'loaded' && (identity || identityError)) {
+  @if (identity || identityError) {
     <trn-settings-group
       [title]="t('emails.findingYou')"
       partId="identity-server"
@@ -101,6 +101,7 @@
       @if (identityError) {
         <trn-settings-retry
           data-testid="identity-server-error"
+          data-focus-key="identity-server"
           retryTestId="identity-server-retry"
           [message]="identityError"
           (retry)="state.retry()"
@@ -111,6 +112,7 @@
         @if (unreachable) {
           <trn-settings-retry
             data-testid="findable-error"
+            data-focus-key="identity-server"
             retryTestId="findable-retry"
             [message]="unreachable"
             (retry)="state.retry()"

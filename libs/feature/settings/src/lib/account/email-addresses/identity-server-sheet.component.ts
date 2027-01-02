@@ -15,7 +15,7 @@ import {
   pattern,
   required,
 } from '@angular/forms/signals';
-import { map, of, switchMap, take } from 'rxjs';
+import { map, of, switchMap, take, type Observable } from 'rxjs';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnActionAvailability,
@@ -30,6 +30,7 @@ import {
   TrnInsetGroup,
   TrnInsetRow,
   TrnInsetRowContentComponent,
+  type ConfirmOptions,
 } from '@trinity/components/overlay';
 import {
   IdentityServerService,
@@ -74,7 +75,7 @@ export class IdentityServerSheetComponent {
   private readonly identity = inject(IdentityServerService);
   private readonly alert = inject(TrnAlertService);
   private readonly sheet =
-    inject<TrnDialogRef<IdentityServerClosed>>(TrnDialogRef);
+    inject<TrnDialogRef<IdentityServerClosed | null>>(TrnDialogRef);
   private readonly account = inject(ShownAccount);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = settingsTranslator();
@@ -138,63 +139,50 @@ export class IdentityServerSheetComponent {
           const next = checked.url;
           if (published.length === 0) return use$(next);
           this.busy.set(false);
-          return this.alert
-            .confirm$({
-              header: text('settings.account.emails.changeServerQuestion'),
-              message: text('settings.account.emails.unpublishBody', {
-                host: hostOf(old),
-                count: published.length,
-              }),
-              confirmText: text('settings.account.emails.changeButton'),
-              cancelText: text('settings.account.cancel'),
-              closeWhen: this.account.left$,
-            })
-            .pipe(
-              take(1),
-              switchMap((yes) => {
-                if (!yes) return of({ kind: 'cancelled' } as const);
-                this.busy.set(true);
-                // The identity server URL is shared client state, so the old server finishes first.
-                return this.identity
-                  .unpublishAll(accountId, old, published)
-                  .pipe(
-                    switchMap((released) => {
-                      if (released.kind === 'unpublished') return use$(next);
-                      this.busy.set(false);
-                      return this.alert
-                        .confirm$({
-                          header: text(
-                            'settings.account.emails.changeAnywayTitle',
-                          ),
-                          message: text(
-                            'settings.account.emails.mayStillFindAll',
-                            { host: hostOf(old) },
-                          ),
-                          confirmText: text(
-                            'settings.account.emails.changeAnyway',
-                          ),
-                          cancelText: text('settings.account.cancel'),
-                          closeWhen: this.account.left$,
-                        })
-                        .pipe(
-                          take(1),
-                          switchMap((anyway) => {
-                            if (!anyway) {
-                              return of({ kind: 'unpublish-refused' } as const);
-                            }
-                            this.busy.set(true);
-                            return use$(next);
-                          }),
-                        );
+          return this.ask$({
+            header: text('settings.account.emails.changeServerQuestion'),
+            message: text('settings.account.emails.unpublishBody', {
+              host: hostOf(old),
+              count: published.length,
+            }),
+            confirmText: text('settings.account.emails.changeButton'),
+          }).pipe(
+            switchMap((yes) => {
+              if (!yes) return of({ kind: 'cancelled' } as const);
+              this.busy.set(true);
+              // The identity server URL is shared client state, so the old server finishes first.
+              return this.identity.unpublishAll(accountId, old, published).pipe(
+                switchMap((released) => {
+                  if (released.kind === 'unpublished') return use$(next);
+                  this.busy.set(false);
+                  return this.ask$({
+                    header: text('settings.account.emails.changeAnywayTitle'),
+                    message: text('settings.account.emails.mayStillFindAll', {
+                      host: hostOf(old),
+                    }),
+                    confirmText: text('settings.account.emails.changeAnyway'),
+                  }).pipe(
+                    switchMap((anyway) => {
+                      if (!anyway) {
+                        return of({ kind: 'unpublish-refused' } as const);
+                      }
+                      this.busy.set(true);
+                      return use$(next);
                     }),
                   );
-              }),
-            );
+                }),
+              );
+            }),
+          );
         }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((outcome) => {
         this.busy.set(false);
+        if (!this.isShownAccount()) {
+          this.sheet.close(null);
+          return;
+        }
         const partial = published.length > 0;
         switch (outcome.kind) {
           case 'cancelled':
@@ -223,6 +211,23 @@ export class IdentityServerSheetComponent {
             }
         }
       });
+  }
+
+  /** False once another account is active: a sheet that was working outlives the switch. */
+  private isShownAccount(): boolean {
+    return this.account.id() === this.accountId();
+  }
+
+  /** Counts as "no" when the sheet goes or its account isn't shown any more. */
+  private ask$(question: ConfirmOptions): Observable<boolean> {
+    if (!this.isShownAccount()) return of(false);
+    return this.alert
+      .confirm$({
+        ...question,
+        cancelText: this.translate()('settings.account.cancel'),
+        closeWhen: this.account.left$,
+      })
+      .pipe(take(1));
   }
 
   /** After addresses were unpublished, the row must reload even though the change failed. */

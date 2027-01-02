@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   TrnAlertService,
@@ -9,13 +9,14 @@ import {
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { Subject, of } from 'rxjs';
+import { NEVER, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PageFocus } from '../../shared/page-focus';
 import { ShownAccount } from '../../shared/shown-account';
 import { ContactAddressesState } from './contact-addresses-state';
 import {
   ALICE,
+  BOB,
   CHOSEN,
   EMAIL,
   SERVER,
@@ -39,11 +40,12 @@ const TWO_PUBLISHED: AccountAddresses = {
   selector: 'trn-test-page',
   providers: [PageFocus, ContactAddressesState, ShownAccount],
   imports: [IdentityServerRowComponent],
-  template: `@if (showsRow()) {
+  template: `@if (showsRow() && state.identity()) {
     <trn-identity-server-row />
   }`,
 })
 class PageComponent {
+  readonly state = inject(ContactAddressesState);
   readonly showsRow = signal(true);
 }
 
@@ -435,6 +437,77 @@ describe('IdentityServerRowComponent', () => {
       expect(identity.turnOff).not.toHaveBeenCalled();
       expect(state.serverBusy()).toBe(false);
       expect(heading()).toHaveFocus();
+    });
+
+    describe('on an account switch', () => {
+      const NEW = 'https://new.example';
+
+      /** Makes Bob the active account, whose addresses are still being read. */
+      async function switchAccount({
+        activeUserId,
+        fixture,
+        workflow,
+      }: Awaited<ReturnType<typeof setup>>) {
+        workflow.load.mockReturnValue(NEVER);
+        activeUserId.set(BOB);
+        await fixture.whenStable();
+      }
+
+      it('a withdrawn “Turn off anyway?” is no failure of the new account', async () => {
+        const test = await setup({ findable: found('a@b.c') });
+        const { identity, press, state, workflow } = test;
+        identity.unpublishAll.mockReturnValue(of(UNREACHABLE));
+        await press(row());
+        await press(screen.getByTestId('identity-server-turn-off'));
+        await press(screen.getByTestId('alert-confirm'));
+        expect(dialogs()[0]).toHaveAccessibleName('Turn off anyway?');
+
+        await switchAccount(test);
+
+        expect(dialogs()).toEqual([]);
+        expect(state.error()).toBe('');
+        expect(state.announcement()).toBe('');
+        expect(workflow.load).toHaveBeenCalledExactlyOnceWith(BOB);
+      });
+
+      it('a withdrawn “Change anyway?” is no failure of the new account', async () => {
+        const test = await setup({ findable: found('a@b.c') });
+        const { identity, press, state, workflow } = test;
+        identity.unpublishAll.mockReturnValue(of(UNREACHABLE));
+        await press(row());
+        await typeAndUse(test, NEW);
+        await press(screen.getByTestId('alert-confirm'));
+        expect(dialogs()[1]).toHaveAccessibleName('Change anyway?');
+
+        await switchAccount(test);
+
+        expect(dialogs()).toEqual([]);
+        expect(state.error()).toBe('');
+        expect(state.announcement()).toBe('');
+        expect(workflow.load).toHaveBeenCalledExactlyOnceWith(BOB);
+      });
+
+      it.each([
+        ['is refused', UNREACHABLE],
+        ['would lead to a question', { kind: 'ok', url: NEW }],
+      ])('a working sheet closes when its answer %s', async (_what, answer) => {
+        const test = await setup({ findable: found('a@b.c') });
+        const { fixture, identity, press, state } = test;
+        const checked = new Subject();
+        identity.check.mockReturnValue(checked);
+        await press(row());
+        await typeAndUse(test, NEW);
+
+        await switchAccount(test);
+        expect(dialogs()).toHaveLength(1);
+
+        checked.next(answer);
+        await fixture.whenStable();
+
+        expect(dialogs()).toEqual([]);
+        expect(identity.unpublishAll).not.toHaveBeenCalled();
+        expect(state.error()).toBe('');
+      });
     });
 
     it('the sheet’s own question closes with it', async () => {

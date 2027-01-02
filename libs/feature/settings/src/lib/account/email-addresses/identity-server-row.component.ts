@@ -96,7 +96,7 @@ export class IdentityServerRowComponent {
     // Only the account's own server is "old": using the homeserver's suggestion is a choice to save.
     const isOwn = choice.kind === 'set' && choice.source === 'account';
     const ref = this.surfaces.open<
-      IdentityServerClosed,
+      IdentityServerClosed | null,
       IdentityServerSheetComponent
     >(IdentityServerSheetComponent, {
       ariaDescribedBy: 'identity-server-body',
@@ -114,6 +114,7 @@ export class IdentityServerRowComponent {
     this.account.left$.pipe(takeUntil(ref.closed)).subscribe(() => ref.close());
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((result) => {
       this.restoreFocus();
+      if (this.state.accountId() !== accountId) return;
       switch (result?.kind) {
         case 'turn-off':
           this.turnOff();
@@ -175,6 +176,8 @@ export class IdentityServerRowComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((outcome) => {
+        // A switch withdraws the question, which reads as Cancel.
+        if (this.state.accountId() !== accountId) return;
         if (outcome === 'unreleased') {
           this.state.fail(
             text('settings.account.emails.serverUnreachable', { host }),

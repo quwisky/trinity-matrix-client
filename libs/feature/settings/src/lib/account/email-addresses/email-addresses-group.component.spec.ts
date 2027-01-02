@@ -459,6 +459,7 @@ describe('EmailAddressesGroupComponent', () => {
       await fixture.whenStable();
 
       expect(row()).toHaveTextContent('Off');
+      expect(row()).toHaveFocus();
       expect(error()).toBeNull();
     });
 
@@ -493,10 +494,27 @@ describe('EmailAddressesGroupComponent', () => {
         'People can find you with it',
       );
       expect(screen.queryByTestId('findable-error')).toBeNull();
+      expect(row()).toHaveFocus();
+    });
+
+    it('moves no focus that was elsewhere when the server answers again', async () => {
+      const { fixture, identity, state } = await setup({
+        findable: of(UNREACHABLE),
+      });
+      screen.getByTestId('email-addresses-add').focus();
+
+      identity.findable.mockReturnValue(found());
+      state.refresh();
+      await fixture.whenStable();
+
+      expect(screen.queryByTestId('findable-error')).toBeNull();
+      expect(screen.getByTestId('email-addresses-add')).toHaveFocus();
     });
 
     it('says only once that the server can’t be reached', async () => {
-      const { fixture, state } = await setup({ findable: of(UNREACHABLE) });
+      const { fixture, identity, press, state } = await setup({
+        findable: of(UNREACHABLE),
+      });
 
       state.fail(UNREACHABLE_SERVER);
       await fixture.whenStable();
@@ -509,8 +527,13 @@ describe('EmailAddressesGroupComponent', () => {
 
       state.fail('Something went wrong. Try again.');
       await fixture.whenStable();
-
       expect(screen.getByTestId('email-addresses-error')).toBeTruthy();
+
+      state.fail(UNREACHABLE_SERVER);
+      identity.findable.mockReturnValue(found());
+      await press(screen.getByTestId('findable-retry'));
+
+      expect(screen.queryByText(UNREACHABLE_SERVER)).toBeNull();
     });
 
     it('unpublishes every address first when the server wants its terms accepted', async () => {

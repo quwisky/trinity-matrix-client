@@ -168,6 +168,19 @@ describe('ContactAddressesState', () => {
     expect(state.identityError()).toBe('');
   });
 
+  it('forgets why the identity server can’t be read when the addresses can’t be either', async () => {
+    const { state, workflow } = await setup({
+      choice: { kind: 'refused', reason: 'unreachable' },
+    });
+    expect(state.identityError()).not.toBe('');
+
+    workflow.load.mockReturnValue(of({ kind: 'refused', reason: 'failed' }));
+    state.refresh();
+    TestBed.tick();
+
+    expect(state.identityError()).toBe('');
+  });
+
   it('changes nothing between an account switch and the next read', async () => {
     const { activeUserId, confirm, identity, state } = await setup({
       findable: found('a@b.c'),

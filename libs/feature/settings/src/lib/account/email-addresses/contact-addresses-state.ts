@@ -133,7 +133,10 @@ export class ContactAddressesState {
         switchMap((id) =>
           this.workflow.load(id).pipe(
             // The list must not wait on the identity server.
-            tap((load) => this.loadState.set(load)),
+            tap((load) => {
+              this.loadState.set(load);
+              if (load.kind === 'refused') this.identityErrorState.set('');
+            }),
             switchMap((load) =>
               load.kind === 'loaded' ? this.loadIdentity(id, load) : of(null),
             ),
@@ -267,6 +270,7 @@ export class ContactAddressesState {
 
   /** Reads everything again and says so. */
   retry(): void {
+    this.clearError();
     this.announcementState.set(
       this.translate()('settings.account.tryingAgain'),
     );
