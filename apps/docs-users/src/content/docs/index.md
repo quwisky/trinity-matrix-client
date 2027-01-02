@@ -1186,7 +1186,8 @@ describes the setup.
 
 Sending a message later needs delayed events (MSC4140) on your server. On Synapse an admin
 turns them on by setting `max_event_delay_duration`, which is also the furthest ahead a
-message can be scheduled.
+message can be scheduled. Tuwunel 2.0 or newer has them on and lets a message wait up to a
+day, unless an admin changes `max_delay_s`.
 
 ## If your server ends a session {#session-ended}
 

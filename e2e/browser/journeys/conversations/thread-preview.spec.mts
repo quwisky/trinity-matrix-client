@@ -27,7 +27,7 @@ const ROOM_SCROLL =
 
 // Covers the rendered thread summary on a real timeline: keyboard activation on desktop,
 // touch activation on a Pixel 5, and the long-preview layout in the browser engine.
-// Needs a Synapse homeserver (Docker) and self-skips when it is unavailable.
+// Needs a homeserver (Docker) and self-skips when it is unavailable.
 const session = homeserverSession();
 const { defaultBrowserType: pixel5BrowserType, ...pixel5 } = devices['Pixel 5'];
 void pixel5BrowserType;
@@ -252,14 +252,8 @@ async function assertPreview(
   await expect(previewText).toHaveCSS('white-space', 'nowrap');
   await expect(previewText).toHaveCSS('overflow', 'hidden');
   await expect(previewText).toHaveCSS('text-overflow', 'ellipsis');
-  if (session.kind === 'synapse') {
-    // The unread badge is the shared badge (`trnBadge`), not a `.msg__thread-badge`.
-    await expect(summary.getByText('2 unread', { exact: true })).toBeVisible();
-  }
-  // Tuwunel: no badge expectation. It sends `unread_thread_notifications` only in the
-  // first sync, and matrix-js-sdk zeroes every thread count on any later sync of the
-  // room that omits the key, so the badge vanishes as soon as a receipt syncs. The reply
-  // count asserted above still comes from the server's thread summary on both servers.
+  // The unread badge is the shared badge (`trnBadge`), not a `.msg__thread-badge`.
+  await expect(summary.getByText('2 unread', { exact: true })).toBeVisible();
 
   const measurements = await summary.evaluate((element) => {
     const button = element as HTMLElement;
@@ -398,7 +392,7 @@ async function assertShortPreviewLayout(
 }
 
 test.describe('Thread preview', () => {
-  test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
+  test.skip(!session.available, 'needs a homeserver (Docker)');
 
   test('opens the long thread preview from the keyboard on desktop', async ({
     page,

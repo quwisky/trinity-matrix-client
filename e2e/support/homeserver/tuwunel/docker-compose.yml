@@ -13,7 +13,7 @@ services:
   # URL for the browser (published port) and for Tuwunel's own back-channel calls:
   # Tuwunel follows the discovery document, which can only carry one issuer address.
   homeserver:
-    image: ghcr.io/matrix-construct/tuwunel:v1.9.4@sha256:0e86c6164d6c9f5b60291938eb61ad8395021c37fe58d47a963ea7edddbedaec
+    image: ghcr.io/matrix-construct/tuwunel:v2.1.2@sha256:8f2d3608f4eed82cdf988da8cf1e9200a23f12267a92171c11014d47183d4dcf
     container_name: trinity-e2e-homeserver
     restart: 'no'
     network_mode: 'service:dex'
@@ -28,7 +28,7 @@ services:
   # The federated second server. Shares Caddy's namespace like the Synapse adapter's, so
   # it reaches the primary's federation front at localhost:443.
   homeserver-remote:
-    image: ghcr.io/matrix-construct/tuwunel:v1.9.4@sha256:0e86c6164d6c9f5b60291938eb61ad8395021c37fe58d47a963ea7edddbedaec
+    image: ghcr.io/matrix-construct/tuwunel:v2.1.2@sha256:8f2d3608f4eed82cdf988da8cf1e9200a23f12267a92171c11014d47183d4dcf
     container_name: trinity-e2e-homeserver-remote
     restart: 'no'
     network_mode: 'service:caddy'
