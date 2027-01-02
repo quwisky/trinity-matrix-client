@@ -2,108 +2,70 @@
   {{ announcement() }}
 </p>
 
-<trn-settings-group
-  *transloco="let t; prefix: 'settings.account'"
-  [description]="t('description')"
->
-  @if (serverApi()?.kind === 'unknown') {
-    <div
-      class="flex flex-col items-start gap-2 py-3"
-      data-testid="account-options-unknown"
-    >
-      <p class="m-0 text-sm text-muted-foreground">
-        {{ t('optionsLoadFailed', { server: server() }) }}
-      </p>
-      <button
-        trnBtn
-        size="sm"
-        presentation="outline"
-        type="button"
-        (click)="retryServerApi()"
-        data-testid="account-options-retry"
+<ng-container *transloco="let t; prefix: 'settings.account'">
+  @switch (serverApi()?.kind) {
+    @case ('unknown') {
+      <trn-settings-group class="mt-4!" data-testid="account-options-unknown">
+        <trn-settings-retry
+          retryTestId="account-options-retry"
+          [message]="t('optionsLoadFailed', { server: server() })"
+          (retry)="retryServerApi()"
+        />
+      </trn-settings-group>
+    }
+    @case ('oauth') {
+      <trn-settings-group class="mt-4!">
+        @if (accountManagement()) {
+          @let host = accountManagementHost();
+          <div trnInsetGroup>
+            <button
+              trnBtn
+              trnInsetRow
+              type="button"
+              shape="row"
+              variant="secondary"
+              data-testid="manage-account"
+              (click)="openAccountManagement()"
+            >
+              <trn-inset-row-content
+                [label]="t('manageAccount')"
+                [hint]="host && t('opensInBrowser', { host })"
+                trailing="external-link"
+              />
+            </button>
+          </div>
+        }
+        <p trnInsetNote>{{ t('providerManages') }}</p>
+      </trn-settings-group>
+    }
+    @case ('legacy') {
+      <trn-settings-group
+        [title]="t('password.change')"
+        titleHidden
+        partId="change-password"
+        class="mt-4!"
       >
-        {{ t('tryAgain') }}
-      </button>
-    </div>
-  } @else if (usesProvider()) {
-    <trn-settings-row
-      [label]="t('credentials')"
-      [description]="t('credentialsDescription')"
-    >
-      @if (accountManagement()) {
-        <button
-          trnBtn
-          type="button"
-          (click)="openAccountManagement()"
-          data-testid="manage-account"
-        >
-          {{ t('manageAccount') }}
-        </button>
-      }
-    </trn-settings-row>
-  } @else if (serverApi()?.kind === 'legacy') {
-    <form [formRoot]="form" (submit)="submit()">
-      <!-- Not shown: it tells a password manager whose password this form changes. -->
-      <input
-        hidden
-        type="text"
-        autocomplete="username"
-        readonly
-        [value]="accountId() ?? ''"
-      />
-      <trn-settings-row [label]="t('password.current')" for="current-password">
-        <trn-password-input class="w-56 max-w-full">
-          <input
-            trnInput
-            id="current-password"
-            autocomplete="current-password"
-            [formField]="form.currentPassword"
-            data-testid="current-password"
-          />
-        </trn-password-input>
-      </trn-settings-row>
-      <trn-settings-row [label]="t('password.new')" for="new-password">
-        <trn-password-input class="w-56 max-w-full">
-          <input
-            trnInput
-            id="new-password"
-            autocomplete="new-password"
-            [formField]="form.newPassword"
-            data-testid="new-password"
-          />
-        </trn-password-input>
-      </trn-settings-row>
-      <trn-settings-row [label]="t('password.confirm')" for="confirm-password">
-        <trn-password-input class="w-56 max-w-full">
-          <input
-            trnInput
-            id="confirm-password"
-            autocomplete="new-password"
-            [formField]="form.confirmPassword"
-            data-testid="confirm-password"
-          />
-        </trn-password-input>
-      </trn-settings-row>
-
-      @if (error(); as message) {
-        <p class="m-0 py-3 text-sm text-danger" data-testid="account-error">
-          {{ message }}
-        </p>
-      }
-
-      <div class="py-3">
-        <button
-          trnBtn
-          type="submit"
-          [disabled]="saving()"
-          data-testid="change-password"
-        >
-          {{ saving() ? t('password.changing') : t('password.change') }}
-        </button>
-      </div>
-    </form>
+        <div trnInsetGroup>
+          <button
+            #passwordRow
+            trnBtn
+            trnInsetRow
+            type="button"
+            shape="row"
+            variant="secondary"
+            data-testid="change-password-open"
+            (click)="openPasswordSheet()"
+          >
+            <trn-inset-row-content
+              [label]="t('password.change')"
+              trailing="chevron-right"
+            />
+          </button>
+        </div>
+      </trn-settings-group>
+    }
   }
-</trn-settings-group>
+</ng-container>
 
 @if (accountId(); as id) {
   @if (serverApi(); as api) {

@@ -167,7 +167,6 @@
     "description": "Choose the language Trinity Chat is shown in."
   },
   "account": {
-    "description": "Manage the credentials and account controls provided by your homeserver.",
     "optionsLoadFailed": "Trinity Chat couldn’t load the account options from {server}. Check your connection and try again.",
     "optionsStillFailed": "Still couldn’t load the account options.",
     "optionsLoaded": "Account options loaded.",
@@ -176,9 +175,9 @@
     "cancel": "Cancel",
     "close": "Close",
     "continue": "Continue",
-    "credentials": "Credentials and sessions",
-    "credentialsDescription": "Your password and sessions are managed by your identity provider.",
     "manageAccount": "Manage account",
+    "opensInBrowser": "Opens {host} in your browser",
+    "providerManages": "Your password, email addresses and sessions are managed by your sign-in provider.",
     "password": {
       "current": "Current password",
       "new": "New password",

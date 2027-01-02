@@ -83,10 +83,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     groupKey: 'settings.sections.group.account',
     component: AccountSectionComponent,
     parts: [
+      {
+        id: 'change-password',
+        labelKey: 'settings.account.password.change',
+      },
       { id: 'email-addresses', labelKey: 'settings.account.emails.title' },
       { id: 'phone-numbers', labelKey: 'settings.account.phones.title' },
       { id: 'delete-account', labelKey: 'settings.account.delete.title' },
     ],
+    chips: false,
   },
   {
     path: 'security',

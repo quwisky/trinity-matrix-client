@@ -167,7 +167,6 @@
     "description": "Válaszd ki, milyen nyelven jelenjen meg a Trinity Chat."
   },
   "account": {
-    "description": "A Matrix-kiszolgálód által biztosított hitelesítő adatok és fiókbeállítások kezelése.",
     "optionsLoadFailed": "A Trinity Chat nem tudta betölteni a fiókbeállításokat innen: {server}. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "optionsStillFailed": "A fiókbeállításokat továbbra sem sikerült betölteni.",
     "optionsLoaded": "A fiókbeállítások betöltve.",
@@ -176,9 +175,9 @@
     "cancel": "Mégse",
     "close": "Bezárás",
     "continue": "Folytatás",
-    "credentials": "Hitelesítő adatok és munkamenetek",
-    "credentialsDescription": "A jelszavadat és a munkameneteidet az azonosítószolgáltatód kezeli.",
     "manageAccount": "Fiók kezelése",
+    "opensInBrowser": "Megnyitás a böngésződben: {host}",
+    "providerManages": "A jelszavadat, az e-mail-címeidet és a munkameneteidet a bejelentkezési szolgáltatód kezeli.",
     "password": {
       "current": "Jelenlegi jelszó",
       "new": "Új jelszó",

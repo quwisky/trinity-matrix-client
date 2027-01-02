@@ -395,6 +395,16 @@ describe('SETTINGS_SECTIONS parts', () => {
     );
   });
 
+  it('finds the password first in Account, which has no chips', () => {
+    const account = SETTINGS_SECTIONS.find(({ path }) => path === 'account');
+
+    expect(account?.parts[0]).toEqual({
+      id: 'change-password',
+      labelKey: 'settings.account.password.change',
+    });
+    expect(account?.chips).toBe(false);
+  });
+
   it.each(SETTINGS_SECTIONS.map((section) => [section.path, section] as const))(
     'declares the groups %s renders',
     async (path, section) => {
