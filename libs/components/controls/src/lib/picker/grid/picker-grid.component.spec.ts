@@ -198,6 +198,10 @@ describe('PickerGridComponent', () => {
       await scroll(1);
       expect(pinned()).toBe('AAll rooms');
       const startOfB = HEADING + 20 * CELL;
+      await scroll(startOfB - 10);
+      expect(element.querySelector('.picker-grid__pinned > *')).toHaveStyle({
+        transform: `translateY(${10 - HEADING}px)`,
+      });
       await scroll(startOfB);
       expect(pinned()).toBeNull();
       await scroll(startOfB + 1);
