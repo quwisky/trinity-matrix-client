@@ -423,6 +423,19 @@ describe('TrnPickerComponent with stickers', () => {
       expect(namesIn('Your stickers')).toContain('Add');
     });
 
+    it.each(['nevetes', 'NEVETÉS', 'keso'])(
+      'finds a sticker for "%s" with or without accents',
+      async (text) => {
+        const { type } = await renderPicker([
+          { ...pack, images: [sticker('késő', 'Nevetés'), sticker('fox')] },
+        ]);
+
+        await type(text);
+
+        expect(namesIn('Blob pack')).toEqual(['Nevetés']);
+      },
+    );
+
     it('picks the first one found on Enter, and nothing without a search', async () => {
       const { host, type } = await renderPicker();
 

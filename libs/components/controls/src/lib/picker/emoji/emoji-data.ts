@@ -1,6 +1,6 @@
 import type { TrnEmojiEntry, TrnEmojiGroup } from '../trn-picker.model';
 import { drawsEmoji, unsupportedVersions } from './emoji-support';
-import { wordsOf } from './emoji-words';
+import { foldText, wordsOf } from './emoji-words';
 
 /** An emoji in `data/en.json`, in emoji order, as `scripts/gen-emoji-data.mjs` writes it. */
 type EnglishRow = [
@@ -48,7 +48,7 @@ export async function loadEmojiEntries(
     if (unsupported.has(version)) return [];
     const local = translations?.[i];
     const shortcodes = codes.split(' ');
-    const text = [...(local ?? []), name, tags].join(' ').toLowerCase();
+    const text = foldText([...(local ?? []), name, tags].join(' '));
     return {
       native,
       id: shortcodes[0],

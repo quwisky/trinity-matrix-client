@@ -152,6 +152,31 @@ describe('TrnEmojiIndex', () => {
     expect(hu.search('woohoo').map((e) => e.native)).toContain('🎉');
   });
 
+  it.each([
+    ['raketa', 'rakéta', '🚀'],
+    ['sziv', 'szív', '❤️'],
+    ['oromkonny', 'ÖRÖMKÖNNY', '😂'],
+    ['nevetes', 'nevetés', '😀'],
+  ])(
+    'finds the same for %s as for %s in Hungarian',
+    async (plain, accented, native) => {
+      const hu = await index('hu');
+      const found = hu.search(plain);
+
+      expect(found.map((e) => e.native)).toContain(native);
+      expect(hu.search(accented)).toEqual(found);
+      // As some keyboards send it: the letter, then its accent.
+      expect(hu.search(accented.normalize('NFD'))).toEqual(found);
+      expect(hu.suggest(plain)).toEqual(hu.suggest(accented));
+    },
+  );
+
+  it('finds an English word by typing accents it does not have', async () => {
+    const found = (await index()).search('róckét').map((e) => e.native);
+
+    expect(found).toContain('🚀');
+  });
+
   it('reloads in the new language and keeps the old entries meanwhile', async () => {
     const { index: loaded, language } = create();
     await loaded.load();

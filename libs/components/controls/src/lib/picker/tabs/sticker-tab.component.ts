@@ -13,6 +13,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { commonTranslator } from '@trinity/runtime/i18n';
+import { foldText } from '../emoji/emoji-words';
 import { type GridSection, layoutRows } from '../grid/grid-layout';
 import { PickerGridComponent } from '../grid/picker-grid.component';
 import type {
@@ -60,9 +61,7 @@ export class StickerTabComponent<
 
   readonly picked = output<TrnPick<I, never>>();
 
-  private readonly searched = computed(() =>
-    this.query().trim().toLocaleLowerCase(),
-  );
+  private readonly searched = computed(() => foldText(this.query().trim()));
 
   private readonly foundGroups = computed(() =>
     this.groups().map((group) => ({
@@ -158,7 +157,5 @@ export class StickerTabComponent<
 }
 
 function matches({ shortcode, body }: TrnPickerImage, query: string): boolean {
-  return [shortcode, body].some((text) =>
-    text.toLocaleLowerCase().includes(query),
-  );
+  return [shortcode, body].some((text) => foldText(text).includes(query));
 }

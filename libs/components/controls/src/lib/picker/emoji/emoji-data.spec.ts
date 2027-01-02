@@ -26,7 +26,7 @@ describe('loadEmojiEntries', () => {
 
     expect(party?.name).not.toBe('party popper');
     expect(party?.words).toEqual(
-      expect.arrayContaining(['születésnap', 'woohoo', 'party']),
+      expect.arrayContaining(['szuletesnap', 'woohoo', 'party']),
     );
   });
 

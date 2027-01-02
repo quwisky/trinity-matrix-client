@@ -10,9 +10,9 @@ import {
 import { LocaleService } from '@trinity/runtime/i18n';
 import type { TrnEmojiEntry, TrnEmojiSuggestion } from '../trn-picker.model';
 import { loadEmojiEntries } from './emoji-data';
-import { wordsOf } from './emoji-words';
+import { foldText, wordsOf } from './emoji-words';
 
-/** What a search looks at; all in lower case. */
+/** What a search looks at; all folded. */
 type Searchable = Pick<TrnEmojiEntry, 'shortcodes' | 'words'>;
 
 /** How many completions a `:shortcode` query returns. */
@@ -96,8 +96,7 @@ export class TrnEmojiIndex {
     others: readonly T[] = [],
   ): readonly (T | TrnEmojiEntry)[] {
     this.ensureLoaded();
-    const terms = query
-      .toLowerCase()
+    const terms = foldText(query)
       .split(/\s+/)
       .filter(Boolean)
       .map((whole) => ({ whole, parts: wordsOf(whole) }));

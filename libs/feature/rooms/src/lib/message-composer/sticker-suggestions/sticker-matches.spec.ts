@@ -71,6 +71,15 @@ describe('stickerMatches', () => {
     },
   );
 
+  it.each(['piñata', 'pinata', 'PIN\u0303ATA'])(
+    'finds %s for its emoji, whose name has an accent',
+    async (shortcode) => {
+      expect(
+        await codesFor('🪅', pack('fun', image('fox', shortcode))),
+      ).toEqual(['fox']);
+    },
+  );
+
   it('compares whole words of three letters or more', async () => {
     // "partying" only starts with a word of 🎉; "ok" is a word of 👌, but too short.
     expect(await codesFor('🎉', pack('fun', image('partying')))).toEqual([]);

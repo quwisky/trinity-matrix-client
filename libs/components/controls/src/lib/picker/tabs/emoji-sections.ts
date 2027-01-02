@@ -1,3 +1,4 @@
+import { foldText } from '../emoji/emoji-words';
 import type { TrnEmojiIndex } from '../emoji/trn-emoji-index.service';
 import type { GridSection } from '../grid/grid-layout';
 import {
@@ -78,7 +79,7 @@ export function searchItems<I extends TrnPickerImage>(
   index: Pick<TrnEmojiIndex, 'search'>,
 ): readonly EmojiItem<I>[] {
   const searchable = images.map((image) => {
-    const code = image.shortcode.toLowerCase();
+    const code = foldText(image.shortcode);
     // Shortcodes run words together (`blobparty`), so a word may start anywhere in one.
     const words = [...code].map((_, start) => code.slice(start));
     return { item: imageItem(image), shortcodes: [code], words };
