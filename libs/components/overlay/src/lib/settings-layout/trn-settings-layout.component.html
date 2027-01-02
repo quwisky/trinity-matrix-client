@@ -240,7 +240,7 @@
               <ng-content select="[settings-heading-action]" />
             </div>
           }
-          @if (compact() && detailView() && hasParts()) {
+          @if (compact() && detailView() && chips() && hasParts()) {
             <nav
               class="settings-layout__chips no-scrollbar"
               [attr.aria-label]="

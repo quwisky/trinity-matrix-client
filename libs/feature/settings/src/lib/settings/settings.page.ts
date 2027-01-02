@@ -142,11 +142,12 @@ export class SettingsPage {
     this.fragment(),
   );
 
+  protected readonly activeSection = computed(() =>
+    SETTINGS_SECTIONS.find((item) => item.path === this.activePath()),
+  );
   /** The open section's name, the page's h1. */
   protected readonly activeLabel = computed(() => {
-    const section = SETTINGS_SECTIONS.find(
-      (item) => item.path === this.activePath(),
-    );
+    const section = this.activeSection();
     return section ? this.translate()(section.labelKey) : null;
   });
 

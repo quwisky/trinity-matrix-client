@@ -101,9 +101,9 @@ export class TrnDialogShellComponent {
 
   /** A sheet the dialog service opened renders through the sheet frame, handle and swipe included. */
   protected readonly framed = computed(() => this.layout() === 'sheet');
-  /** The frame draws its handle unless the sheet was opened `disableClose`. */
+  /** The frame draws its handle unless the sheet was opened `disableClose` or can't be swiped. */
   protected readonly handled = computed(
-    () => this.framed() && !this.ref?.disableClose,
+    () => this.framed() && this.swipeable() && !this.ref?.disableClose,
   );
 
   /** A sheet trades the X for a Cancel block under its actions. */
@@ -114,6 +114,8 @@ export class TrnDialogShellComponent {
   readonly title = input.required<string>();
   readonly description = input<string>();
   readonly closable = input(true);
+  /** False while the sheet must not be swiped away: no handle. Pair it with a `dismissGuard`. */
+  readonly swipeable = input(true);
   /** The X's accessible name; "Close" unless the host names what it closes. */
   readonly closeLabel = input<string>();
   readonly closeTestId = input('dialog-close');

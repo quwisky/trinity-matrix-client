@@ -67,6 +67,7 @@ const partsStart: { section: string; part: string | null } = {
       [selectedSection]="selected()"
       [initialPart]="initialPart()"
       [compact]="compact()"
+      [chips]="chips()"
       [directoryVisible]="!compact()"
       (sectionSelected)="selected.set($event)"
       (partSelected)="partSelected($event)"
@@ -92,6 +93,7 @@ class PartsHostComponent {
   readonly late = signal(false);
   readonly leading = signal(false);
   readonly compact = signal(false);
+  readonly chips = signal(true);
   readonly partSelected = vi.fn();
 }
 
@@ -383,6 +385,14 @@ describe('TrnSettingsLayoutComponent parts', () => {
     links[2]!.click();
     await flush();
     expect(scrollTo.mock.lastCall?.[0].top).toBe(offsetOf('code-blocks'));
+  });
+
+  it('leaves the chip row out for a section that does without it', async () => {
+    const { container, host, flush } = await mount();
+    host.compact.set(true);
+    host.chips.set(false);
+    await flush();
+    expect(container.querySelector('.settings-layout__chips')).toBeNull();
   });
 
   it('scrolls the content column itself, clear of the sticky chip row, when compact', async () => {

@@ -571,6 +571,8 @@ describe('MAS sign-in journeys', () => {
       'libs/feature/settings/src/lib/devices/link-device/link-device.component.ts',
       'libs/data-access/trust/src/lib/trust-devices.service.ts',
       'libs/feature/settings/src/lib/devices/devices-section.component.html',
+      'libs/feature/settings/src/lib/devices/device-sign-out.ts',
+      'libs/feature/settings/src/lib/devices/link-device-sheet/link-device-sheet.component.ts',
       'e2e/support/mas-account.mts',
     ])('runs the journeys when a pull request changes %s', (path) => {
       expect(detect({ [path]: 'changed\n' })).toEqual(EVERYTHING);
@@ -602,7 +604,7 @@ describe('MAS sign-in journeys', () => {
       'libs/data-access/media/src/index.ts',
       'libs/data-access/accounts-archive/src/index.ts',
       'libs/feature/rooms/src/index.ts',
-      'libs/feature/settings/src/lib/devices/device-row.component.ts',
+      'libs/feature/settings/src/lib/security/security-section.component.ts',
       'patches/pagefind@1.5.3.patch',
       'e2e/support/homeserver/synapse/adapter.mjs',
       'e2e/support/homeserver/lease.mts',

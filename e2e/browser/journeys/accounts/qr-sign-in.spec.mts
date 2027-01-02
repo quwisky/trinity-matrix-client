@@ -147,6 +147,9 @@ async function openLinkDevice(page: Page): Promise<void> {
   await page.getByTestId('link-device').click({ timeout: 30_000 });
 }
 
+const linkSheet = (page: Page): Locator =>
+  page.getByRole('dialog', { name: 'Link a new device' });
+
 /** Type the number the existing device shows on the new one, which asks for nothing before. */
 async function enterCheckNumber(
   newDevice: Page,
@@ -166,7 +169,7 @@ async function scanToCheckCode(
 ): Promise<string> {
   await showOnCamera(existing, (await code.getAttribute('src'))!);
   await openLinkDevice(existing);
-  const shown = existing.getByTestId('link-device-check-code');
+  const shown = linkSheet(existing).getByTestId('link-device-check-code');
   await expect(shown).toHaveText(/^\d{2}$/, { timeout: 60_000 });
   await expect(newDevice.getByTestId('qr-sign-in-check-number')).toBeVisible({
     timeout: 30_000,
@@ -303,13 +306,27 @@ for (const server of servers) {
         ),
       );
 
+      // Nothing has been scanned yet, so Escape closes the scanner.
+      await openLinkDevice(page);
+      const sheet = linkSheet(page);
+      await expect(
+        sheet.getByRole('heading', {
+          name: 'Scan the code on your new device',
+        }),
+      ).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+      await expect(page.getByTestId('link-device')).toBeFocused();
+
       const newDevice = await secondaryApp.launch();
       const code = await showCode(newDevice, account.hs);
       const number = await scanToCheckCode(page, code, newDevice);
+      // Only Cancel stops a link under way: the steps below need this one to go on.
+      await page.keyboard.press('Escape');
       await evidence(page, 'existing-device-check-code');
       await evidence(newDevice, 'new-device-check-number');
       await enterCheckNumber(newDevice, number);
-      await page.getByRole('button', { name: 'Continue' }).click();
+      await sheet.getByRole('button', { name: 'Continue' }).click();
 
       await expect(page.getByTestId('link-device-approval-link')).not.toBeEmpty(
         { timeout: 30_000 },
@@ -318,27 +335,29 @@ for (const server of servers) {
       await evidence(page, 'existing-device-approve');
       const [provider] = await Promise.all([
         page.context().waitForEvent('page'),
-        page.getByRole('button', { name: 'Open approval page' }).click(),
+        sheet.getByRole('button', { name: 'Open approval page' }).click(),
       ]);
       await provider.waitForLoadState('domcontentloaded');
       await approve(provider, server.kind, account, userCode);
 
       await expect(
-        page.getByRole('heading', { name: 'Device linked' }),
+        sheet.getByRole('heading', { name: 'Device linked' }),
       ).toBeVisible({ timeout: 90_000 });
       await evidence(page, 'existing-device-linked');
-      // "Device linked" means the keys were sent; the Devices list shows when the new
-      // device has used them to cross-sign itself.
+      // "Device linked" means the keys were sent; the new device joins the verified ones once
+      // it has used them to cross-sign itself.
       const linkedId = (await device!.client.getDevices()).devices.find(
         (other) => !before.has(other.device_id),
       )?.device_id;
       expect(linkedId).toBeDefined();
       await expect(
         page
-          .getByTestId('device-row')
-          .filter({ hasText: linkedId! })
-          .getByText('Verified', { exact: true }),
+          .getByTestId('devices-others')
+          .locator(`[data-device-id="${linkedId}"]`),
       ).toBeVisible({ timeout: 30_000 });
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+      await expect(page.getByTestId('link-device')).toBeFocused();
       // Both devices hold the account's identity, so the new one opens Rooms verified.
       await settleSignIn(newDevice, 'forbid', 90_000);
       await openNamedRoom(newDevice, room);
