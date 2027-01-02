@@ -221,6 +221,20 @@ describe('PickerGridComponent', () => {
       expect(element.querySelector('.picker-grid__pinned')).toBeNull();
     });
 
+    it('keeps a long credit in view after the last of its cells', async () => {
+      const credit = { text: 'By Someone', height: 900 };
+      const { scrollTo: scroll } = await renderGrid([
+        { id: 'a', title: 'A', items: [0] },
+        { id: 'b', title: 'B', items: numbers(1, 9), credit },
+        { id: 'c', title: 'C', items: numbers(20, 400) },
+      ]);
+
+      await scroll(2 * (HEADING + CELL) + 500);
+
+      expect(screen.getByText('By Someone')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'item 8' })).toBeNull();
+    });
+
     it('makes no group of a section without a heading', async () => {
       await renderGrid();
 
@@ -599,6 +613,20 @@ describe('PickerGridComponent', () => {
       expect(host.stars).toEqual([2]);
       expect(host.picks).toEqual([]);
       expect(host.menus).toEqual([]);
+    });
+
+    it('keeps focus when its cell moves, and gives it to a cell when that goes', async () => {
+      const { show } = await renderWithStars();
+      await show(list([0, 1, 2]));
+      star(2).focus();
+
+      await show(list([2, 1, 0]));
+      expect(star(2)).toHaveFocus();
+      await show(list([0, 1, 2]));
+      expect(star(2)).toHaveFocus();
+
+      await show(list([0, 1]));
+      expect(item(1)).toHaveFocus();
     });
 
     it('gives the arrow keys back to the cells', async () => {

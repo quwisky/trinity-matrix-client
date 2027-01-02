@@ -24,16 +24,17 @@ import {
   type GridLayout,
   extentOf,
   canPin,
+  findAgain,
   moveCell,
   pinnedHeading,
   sectionsOf,
   visiblePart,
 } from './grid-layout';
+import { GridTabStop } from './grid-tab-stop';
 
 /** How far beyond the visible area cells are drawn. */
 const OVERSCAN_PX = 200;
 const NEAR_END_PX = 400;
-const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
 
 let nextId = 0;
 
@@ -106,21 +107,7 @@ export class PickerGridComponent<T> {
   /** The width there is for cells, which the layout is computed from. */
   readonly width = output<number>();
 
-  /** The cell last focused, found again in every new layout; null until the grid is used. */
-  private readonly remembered = linkedSignal<GridLayout<T>, GridCell<T> | null>(
-    {
-      source: () => this.layout(),
-      computation: (layout, previous) => {
-        const cell = previous?.value;
-        if (!cell) {
-          return null;
-        }
-        const nearest = Math.min(cell.index, layout.cells.length - 1);
-        return this.findAgain(layout, cell) ?? layout.cells[nearest] ?? null;
-      },
-    },
-  );
-  protected readonly tabStop = computed(() => this.remembered()?.index ?? 0);
+  protected readonly tabStop = new GridTabStop<T>(this.layout, this.keyOf);
 
   protected readonly highlighted = linkedSignal<
     GridLayout<T>,
@@ -128,7 +115,7 @@ export class PickerGridComponent<T> {
   >({
     source: () => this.layout(),
     computation: (layout, previous) =>
-      previous?.value ? this.findAgain(layout, previous.value) : null,
+      previous?.value ? findAgain(layout, previous.value, this.keyOf()) : null,
   });
   private readonly activeItem = computed(
     () => this.highlighted()?.item ?? null,
@@ -143,18 +130,19 @@ export class PickerGridComponent<T> {
   });
 
   protected readonly drawnSections = computed(() => {
-    const { cells } = visiblePart(
+    const { cells, headings } = visiblePart(
       this.layout(),
       this.top() - OVERSCAN_PX,
       this.top() + this.viewportHeight() + OVERSCAN_PX,
-      this.tabStop(),
+      this.tabStop.index(),
     );
+    const titled = new Set(headings.map(({ section }) => section));
     return this.sections()
       .map((section) => ({
         ...section,
         cells: cells.filter((cell) => cell.section === section.id),
       }))
-      .filter((section) => section.cells.length > 0);
+      .filter(({ id, cells }) => cells.length > 0 || titled.has(id));
   });
 
   private readonly topSection = computed(() => {
@@ -203,7 +191,7 @@ export class PickerGridComponent<T> {
     });
     effect(() => {
       this.drawnSections();
-      untracked(() => this.keepFocus());
+      untracked(() => this.tabStop.keepFocus());
     });
   }
 
@@ -214,7 +202,7 @@ export class PickerGridComponent<T> {
     if (first) {
       this.moveTo(first);
     } else {
-      this.focusTabStop(); // The cells may only come with the next render.
+      this.tabStop.focus(); // The cells may only come with the next render.
     }
   }
 
@@ -222,14 +210,14 @@ export class PickerGridComponent<T> {
   scrollToSection(id: string): void {
     const section = this.sections().find((s) => s.id === id);
     if (section) {
-      this.moveTabStop(section.firstCell);
+      this.tabStop.moveTo(section.firstCell);
       this.host.scrollTo({ top: section.top, behavior: scrollBehavior() });
     }
   }
 
   /** Back to the top, with the first cell as the Tab stop. */
   reset(): void {
-    this.moveTabStop(null);
+    this.tabStop.moveTo(null);
     this.setScrollTop(0);
   }
 
@@ -259,7 +247,7 @@ export class PickerGridComponent<T> {
     // From the Tab stop, which a held key moves faster than focus can follow.
     const target = moveCell(
       this.layout(),
-      this.tabStop(),
+      this.tabStop.index(),
       event.key,
       this.pageHeight(),
     );
@@ -272,7 +260,7 @@ export class PickerGridComponent<T> {
   protected onFocusIn(event: FocusEvent): void {
     const cell = this.cellAt(event.target);
     if (cell) {
-      this.remembered.set(cell);
+      this.tabStop.cell.set(cell);
       this.highlighted.set(cell);
     }
   }
@@ -342,7 +330,7 @@ export class PickerGridComponent<T> {
   }
 
   private moveTo(cell: GridCell<T>): void {
-    this.remembered.set(cell);
+    this.tabStop.cell.set(cell);
     const { scrollTop, clientHeight } = this.host;
     const { top, bottom } = extentOf(this.layout(), cell, clientHeight);
     if (top < scrollTop) {
@@ -350,66 +338,12 @@ export class PickerGridComponent<T> {
     } else if (bottom > scrollTop + clientHeight) {
       this.setScrollTop(Math.min(top, bottom - clientHeight));
     }
-    this.focusTabStop();
-  }
-
-  /** Takes focus along, if the grid has it. */
-  private moveTabStop(cell: GridCell<T> | null): void {
-    this.remembered.set(cell);
-    if (this.hasFocusInside()) {
-      this.focusTabStop();
-    }
+    this.tabStop.focus();
   }
 
   private setScrollTop(top: number): void {
     this.host.scrollTop = top;
     this.readScrollTop();
-  }
-
-  /** After the next render, because the cell may not be drawn yet. */
-  private focusTabStop(): void {
-    afterNextRender(
-      () => {
-        const box = this.host.querySelector(
-          `[data-cell-index="${this.tabStop()}"]`,
-        );
-        const control = box?.querySelector<HTMLElement>(FOCUSABLE);
-        control?.focus({ preventScroll: true });
-      },
-      { injector: this.injector },
-    );
-  }
-
-  /** Runs before cells are drawn, which can remove the focused one or blur it by moving it. */
-  private keepFocus(): void {
-    if (!this.hasFocusInside()) {
-      return;
-    }
-    afterNextRender(
-      () => {
-        if (!this.hasFocusInside()) {
-          this.focusTabStop();
-        }
-      },
-      { injector: this.injector },
-    );
-  }
-
-  private hasFocusInside(): boolean {
-    const focused = document.activeElement;
-    return focused !== this.host && this.host.contains(focused);
-  }
-
-  private findAgain(
-    layout: GridLayout<T>,
-    cell: GridCell<T>,
-  ): GridCell<T> | null {
-    const key = this.keyOfCell(cell);
-    return (
-      layout.cells.find(
-        (c) => c.section === cell.section && this.keyOfCell(c) === key,
-      ) ?? null
-    );
   }
 
   private watchSize(): void {
