@@ -141,7 +141,7 @@
     "dompurify": "^3.4.12",
     "highlight.js": "^11.12.0",
     "intl-messageformat": "13.0.0",
-    "katex": "0.19.4",
+    "katex": "0.19.5",
     "libheif-js": "^1.23.5",
     "loglevel": "^1.9.2",
     "marked": "^18.0.6",
