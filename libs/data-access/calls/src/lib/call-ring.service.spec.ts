@@ -222,6 +222,7 @@ describe('CallRingService', () => {
 
       live(c, ringEv());
 
+      expect(service.incomingRing()).toBeNull();
       expect(c.sendEvent).not.toHaveBeenCalled();
     });
   });
