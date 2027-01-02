@@ -1,25 +1,33 @@
 <trn-dialog-shell
   *transloco="let t; prefix: 'settings.devices'"
   [title]="shown().name"
-  size="sm"
 >
   @if (device(); as device) {
     <div class="flex flex-col gap-3">
       <div class="text-13 wrap-anywhere text-muted-foreground">
-        @if (device.lastSeenTs !== null) {
-          <p class="m-0">
-            {{ t('lastUsed', { when: format.dateTime(device.lastSeenTs) }) }}
-          </p>
-        }
-        @if (device.isVerified) {
-          <p class="m-0">{{ t('verified') }}</p>
-        } @else {
-          <p class="m-0 text-[var(--trinity-warning)]">{{ t('unverified') }}</p>
-        }
-        <p class="m-0 select-text">{{ t('deviceId', { id: shown().id }) }}</p>
-        @if (shown().ip; as ip) {
-          <p class="m-0">{{ t('ipAddress', { ip }) }}</p>
-        }
+        <p class="m-0">
+          @if (device.lastSeenTs !== null) {
+            <span>{{
+              t('lastUsed', { when: format.dateTime(device.lastSeenTs) })
+            }}</span>
+            ·
+          }
+          @if (device.isVerified) {
+            <span>{{ t('verified') }}</span>
+          } @else {
+            <span class="text-[var(--trinity-warning)]">{{
+              t('unverified')
+            }}</span>
+          }
+        </p>
+        <p class="m-0">
+          <span class="select-text">{{
+            t('deviceId', { id: shown().id })
+          }}</span>
+          @if (shown().ip; as ip) {
+            · <span>{{ t('ipAddress', { ip }) }}</span>
+          }
+        </p>
       </div>
 
       @switch (trustAction()) {
@@ -28,6 +36,7 @@
             trnBtn
             type="button"
             shape="wrap"
+            size="lg"
             class="w-full"
             data-testid="device-verify"
             (click)="choose('verify')"
@@ -40,6 +49,7 @@
             trnBtn
             type="button"
             shape="wrap"
+            size="lg"
             class="w-full"
             data-testid="device-set-up"
             (click)="choose('set-up-recovery')"

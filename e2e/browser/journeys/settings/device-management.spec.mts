@@ -238,7 +238,7 @@ test.describe('Device management', () => {
       await expect(row).toBeFocused();
       const message = page.locator('trn-devices-section').getByRole('alert');
       await expect(message).toBeInViewport({ ratio: 1 });
-      // In the viewport, but not behind the chips that stay at the top of the page.
+      // In the viewport, and nothing covers it.
       const isOnTop = await message.evaluate((element) => {
         const { x, y, width, height } = element.getBoundingClientRect();
         return element.contains(
@@ -276,7 +276,8 @@ test.describe('Device management', () => {
 
       const pane = page.getByTestId('settings-detail');
       await settleSurface(row);
-      // Not the chips, which scroll sideways on purpose. A group clips a row that is too wide.
+      await expect(pane.locator('.settings-layout__chips')).toHaveCount(0);
+      // A group clips a row that is too wide.
       const sidewaysOverflow = await pane.evaluate((el) =>
         Math.max(
           ...[el, ...el.querySelectorAll('[trnInsetGroup]')].map(

@@ -3,6 +3,7 @@
     <trn-settings-group
       [title]="t('thisDevice')"
       partId="this-device"
+      class="mt-4!"
       data-testid="devices-this"
     >
       <div trnInsetGroup>
@@ -15,32 +16,29 @@
   }
 
   @if (canLinkDevice() || linkNeedsKeys()) {
-    <trn-settings-group>
-      <div trnInsetGroup>
-        <button
-          #linkButton
-          trnBtn
-          trnInsetRow
-          type="button"
-          shape="row"
-          variant="secondary"
-          data-testid="link-device"
-          [trnActionAllowed]="!loading()"
-          (click)="openLink()"
-        >
-          <trn-icon name="plus" size="lg" />
-          <span class="min-w-0 flex-1 wrap-anywhere">{{ t('linkNew') }}</span>
-          <ng-container [ngTemplateOutlet]="chevron" />
-        </button>
-      </div>
-    </trn-settings-group>
+    <div trnInsetGroup class="mt-3">
+      <button
+        #linkButton
+        trnBtn
+        trnInsetRow
+        type="button"
+        shape="row"
+        variant="secondary"
+        data-testid="link-device"
+        [trnActionAllowed]="!loading()"
+        (click)="openLink()"
+      >
+        <trn-icon name="plus" size="lg" />
+        <span class="min-w-0 flex-1 wrap-anywhere">{{ t('linkNew') }}</span>
+        <ng-container [ngTemplateOutlet]="chevron" />
+      </button>
+    </div>
   }
 
   @if (error(); as e) {
-    <!-- The scroll margin keeps it clear of the chips that stay at the top on a phone. -->
     <p
       #errorLine
-      class="m-0 scroll-mt-16 py-3 text-13 wrap-anywhere text-danger"
+      class="m-0 scroll-mt-4 py-3 text-13 wrap-anywhere text-danger"
       role="alert"
       aria-live="assertive"
     >
@@ -111,7 +109,7 @@
       [trnActionAllowed]="!busy()"
       (click)="openSheet(device)"
     >
-      <span class="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
+      <span class="flex min-w-0 flex-1 flex-col wrap-anywhere">
         <span>{{ deviceName(device) }}</span>
         @if (!device.isCurrent) {
           <span class="text-13 font-normal text-muted-foreground">

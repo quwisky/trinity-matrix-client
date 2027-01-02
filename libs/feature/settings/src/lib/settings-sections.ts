@@ -42,6 +42,8 @@ export interface SettingsSectionDefinition {
    * only sometimes shown (Window, on desktop) is declared anyway.
    */
   readonly parts: readonly SettingsSectionPart[];
+  /** False on a page short enough to do without chips for its parts on a phone. */
+  readonly chips?: false;
 }
 
 /** One search hit: a section, or one part of a section. */
@@ -72,6 +74,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
       { id: 'check-devices', labelKey: 'settings.devices.checkTitle' },
       { id: 'other-devices', labelKey: 'settings.devices.otherTitle' },
     ],
+    chips: false,
   },
   {
     path: 'account',
