@@ -12,6 +12,7 @@ import {
 } from '../../../support/app.mts';
 import { registerUser } from '../../../support/account.mts';
 import { openNamedRoom as openRoom } from '../../../support/message-composer.mts';
+import { waitForSyncedPushRules } from '../../support/notification-journey.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
 // End-to-end for the per-room notification level: the room's ⋮ menu in the channel list
@@ -122,40 +123,6 @@ async function setRemoteMentions(
   expect(added.ok()).toBe(true);
 }
 
-/** Wait for the app's sync loop to consume the remotely-written room rule. */
-async function waitForRemoteMentions(
-  page: Page,
-  roomId: string,
-): Promise<void> {
-  await page.waitForResponse(
-    async (response) => {
-      if (
-        response.request().method() !== 'GET' ||
-        !/\/_matrix\/client\/(?:v3|r0)\/sync$/.test(
-          new URL(response.url()).pathname,
-        ) ||
-        !response.ok()
-      ) {
-        return false;
-      }
-      const body = (await response.json().catch(() => null)) as {
-        account_data?: {
-          events?: Array<{
-            type?: string;
-            content?: { global?: { room?: Array<{ rule_id?: string }> } };
-          }>;
-        };
-      } | null;
-      return !!body?.account_data?.events?.some(
-        (event) =>
-          event.type === 'm.push_rules' &&
-          event.content?.global?.room?.some((rule) => rule.rule_id === roomId),
-      );
-    },
-    { timeout: 30_000 },
-  );
-}
-
 test.describe('Per-room notifications', () => {
   test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
 
@@ -183,7 +150,9 @@ test.describe('Per-room notifications', () => {
     // SDK writes a room rule with `actions: []`; the already-open Trinity client must
     // consume m.push_rules through /sync and show it without a reload.
     await page.keyboard.press('Escape');
-    const remoteSync = waitForRemoteMentions(page, roomId);
+    const remoteSync = waitForSyncedPushRules(page, (rules) =>
+      rules.room?.some((rule) => rule.rule_id === roomId),
+    );
     await setRemoteMentions(request, session.hs as string, accessToken, roomId);
     await remoteSync;
     await expect(roomRow.getByTestId('room-muted')).toHaveAttribute(

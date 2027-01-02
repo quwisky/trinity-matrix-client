@@ -146,3 +146,41 @@ export function sitsOnList(page: Page): Promise<unknown> {
       (history.state as Record<string, unknown> | null)?.['trinityListBelow'],
   );
 }
+
+/** The `global` rules of an `m.push_rules` event, by kind. */
+type PushRules = Partial<
+  Record<
+    'override' | 'underride' | 'content' | 'room' | 'sender',
+    Array<{ rule_id?: string; enabled?: boolean }>
+  >
+>;
+
+/** Wait for the app's sync loop to receive push rules, written elsewhere, that `matches` accepts. */
+export async function waitForSyncedPushRules(
+  page: Page,
+  matches: (rules: PushRules) => boolean | undefined,
+): Promise<void> {
+  await page.waitForResponse(
+    async (response) => {
+      if (
+        response.request().method() !== 'GET' ||
+        !/\/_matrix\/client\/(?:v3|r0)\/sync$/.test(
+          new URL(response.url()).pathname,
+        ) ||
+        !response.ok()
+      ) {
+        return false;
+      }
+      const body = (await response.json().catch(() => null)) as {
+        account_data?: {
+          events?: Array<{ type?: string; content?: { global?: PushRules } }>;
+        };
+      } | null;
+      return !!body?.account_data?.events?.some(
+        (event) =>
+          event.type === 'm.push_rules' && matches(event.content?.global ?? {}),
+      );
+    },
+    { timeout: 30_000 },
+  );
+}
