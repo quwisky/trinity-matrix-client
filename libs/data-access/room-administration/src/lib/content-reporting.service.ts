@@ -121,7 +121,8 @@ function classify(error: unknown): ContentReportFailure {
     };
   }
   if (errcode === 'M_NOT_FOUND') return { kind: 'not-found' };
-  // Older Tuwunel refuses a reason over 2000 bytes; the only free-form parameter is the reason.
+  // Tuwunel before 2.1.2 refuses a reason over 2000 bytes; the only free-form parameter is the
+  // reason.
   if (errcode === 'M_INVALID_PARAM') return { kind: 'reason-too-long' };
   // A server without the endpoint answers M_UNRECOGNIZED, or a bare 404/405 from its router.
   if (errcode === 'M_UNRECOGNIZED' || status === 404 || status === 405) {

@@ -59,6 +59,7 @@ export class ServerAdminRoomAdminsService {
       concatMap((admins) => {
         // Never send it for anyone but a joined member of the own server: for others Tuwunel
         // before 2.1 doesn't answer, and nobody can use the room until the server restarts.
+        // Newer ones invite an outsider and give them the power.
         const outcome = outcomeWithoutSending(admins, userId);
         return outcome
           ? of({ outcome, admins })

@@ -27,7 +27,7 @@ const ROOM_SCROLL =
 
 // Covers the rendered thread summary on a real timeline: keyboard activation on desktop,
 // touch activation on a Pixel 5, and the long-preview layout in the browser engine.
-// Needs a Synapse homeserver (Docker) and self-skips when it is unavailable.
+// Needs a homeserver (Docker) and self-skips when it is unavailable.
 const session = homeserverSession();
 const { defaultBrowserType: pixel5BrowserType, ...pixel5 } = devices['Pixel 5'];
 void pixel5BrowserType;
@@ -392,7 +392,7 @@ async function assertShortPreviewLayout(
 }
 
 test.describe('Thread preview', () => {
-  test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
+  test.skip(!session.available, 'needs a homeserver (Docker)');
 
   test('opens the long thread preview from the keyboard on desktop', async ({
     page,
