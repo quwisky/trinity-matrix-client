@@ -9,7 +9,8 @@ const KEY = { accountId: '@alice:hs', roomId: '!shared:hs' } as const;
 function setup({
   allow = true,
   state: realState,
-}: { allow?: boolean; state?: unknown } = {}) {
+  encrypted = false,
+}: { allow?: boolean; state?: unknown; encrypted?: boolean } = {}) {
   const event = { getId: () => '$message' };
   const state = {
     maySendEvent: vi.fn(() => allow),
@@ -20,6 +21,7 @@ function setup({
     roomId: KEY.roomId,
     getLiveTimeline: () => ({ getState: () => realState ?? state }),
     getMember: () => ({ powerLevel: 50 }),
+    hasEncryptionStateEvent: () => encrypted,
     findEventById: (eventId: string) =>
       eventId === '$message' ? event : undefined,
   };
@@ -140,6 +142,23 @@ describe('RoomMessageGovernanceService', () => {
       expect(governance.canSendMessages(KEY)).toBe(true);
       expect(governance.canSendStickers(KEY)).toBe(false);
     });
+
+    it.each([
+      [{ 'm.room.encrypted': 50 }, false, false],
+      [{ 'm.sticker': 50 }, true, false],
+      [{}, true, true],
+    ])(
+      'also needs the level of encrypted events in an encrypted room: %o',
+      (events, messages, stickers) => {
+        const { governance } = setup({
+          state: powerLevels({ events }),
+          encrypted: true,
+        });
+
+        expect(governance.canSendMessages(KEY)).toBe(messages);
+        expect(governance.canSendStickers(KEY)).toBe(stickers);
+      },
+    );
 
     it('allows stickers in a room without power levels', () => {
       const { governance } = setup({ state: new RoomState(KEY.roomId) });

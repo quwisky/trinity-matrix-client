@@ -2,8 +2,6 @@ import { Injectable, type Signal, effect, inject, signal } from '@angular/core';
 import { defer, from, type Observable } from 'rxjs';
 import {
   ClientEvent,
-  MatrixError,
-  Method,
   RoomEvent,
   type MatrixClient,
   type MatrixEvent,
@@ -12,6 +10,8 @@ import {
 import {
   MatrixClientService,
   projectFromClient,
+  serverAccountData,
+  writeAccountData,
 } from '@trinity/data-access/matrix-client';
 import {
   IMAGE_PACK_EVENT_TYPE,
@@ -247,7 +247,7 @@ export class ImagePackManagementService {
               mutation.kind === 'install',
               stable === null,
             );
-      await setAccountData(client, IMAGE_PACK_ROOMS_EVENT_TYPE, next);
+      await writeAccountData(client, IMAGE_PACK_ROOMS_EVENT_TYPE, next);
       const verified = await getAccountDataFromServer(
         client,
         IMAGE_PACK_ROOMS_EVENT_TYPE,
@@ -290,49 +290,12 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-type AccountDataClient = {
-  setAccountDataRaw(
-    type: string,
-    content: Record<string, unknown>,
-  ): Promise<unknown>;
-};
-
-function accountDataClient(client: MatrixClient): AccountDataClient {
-  return client as unknown as AccountDataClient;
-}
-
 async function getAccountDataFromServer(
   client: MatrixClient,
   type: string,
 ): Promise<unknown | null> {
-  const userId = client.getUserId();
-  if (!userId) throw new ImagePackManagementError('not-signed-in');
-  try {
-    // The SDK helper serves the local account-data store after initial sync. This
-    // explicit request is required before every merge and verification so a
-    // recently-arrived write from another device is not silently overwritten.
-    return await client.http.authedRequest<unknown>(
-      Method.Get,
-      `/user/${encodeURIComponent(userId)}/account_data/${encodeURIComponent(type)}`,
-    );
-  } catch (error) {
-    if (error instanceof MatrixError && error.errcode === 'M_NOT_FOUND') {
-      return null;
-    }
-    throw error;
-  }
-}
-
-async function setAccountData(
-  client: MatrixClient,
-  type: string,
-  content: Record<string, unknown>,
-): Promise<void> {
-  // We verify with a direct server read immediately afterward, so waiting for
-  // the sync echo is unnecessary. The SDK's higher-level setAccountData()
-  // deep-comparison assumes ordinary dictionaries and throws on null-prototype
-  // maps used to preserve magic-but-valid state keys such as `__proto__`.
-  await accountDataClient(client).setAccountDataRaw(type, content);
+  if (!client.getUserId()) throw new ImagePackManagementError('not-signed-in');
+  return (await serverAccountData(client, type)) ?? null;
 }
 
 function boundedRoomName(value: unknown): string | null {

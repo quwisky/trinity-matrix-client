@@ -7,6 +7,7 @@ export * from './lib/secret-storage-key-holder';
 export * from './lib/reproject-on-switch';
 export * from './lib/coalesce';
 export * from './lib/project-from-client';
+export * from './lib/account-data';
 export * from './lib/trust-crypto.port';
 export * from './lib/identity-matrix.port';
 export { unsentText, type PendingTextMessage } from './lib/outgoing-work';

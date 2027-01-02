@@ -257,7 +257,9 @@ export class GifTabComponent<G extends TrnGif> implements PickerTabContent {
           ? page.pipe(
               delayWhen(() => this.trendingMayShow),
               tap({
-                next: () => this.trendingAnswered.next(),
+                // An empty page shows nothing that late categories would move.
+                next: ({ items }) =>
+                  items.length && this.trendingAnswered.next(),
                 error: () => this.trendingAnswered.next(),
               }),
             )

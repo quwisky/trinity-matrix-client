@@ -40,7 +40,10 @@
       >
     </button>
   </div>
-  <div class="grid grid-cols-5 gap-[var(--trinity-space-2)]">
+  <div
+    class="grid grid-cols-5 gap-[var(--trinity-space-2)]"
+    (focusout)="onFocusOut($event)"
+  >
     @for (sticker of stickers(); track keyOf(sticker)) {
       <button
         #button

@@ -73,6 +73,7 @@ function validInput() {
             files: [
               '/manifest.webmanifest',
               ...LAZY_CHUNKS.map((c) => `!${c}`),
+              '!/hu-*.js',
             ],
           },
         },
@@ -84,7 +85,9 @@ function validInput() {
         {
           name: 'i18n',
           installMode: 'lazy',
-          resources: { files: ['/assets/i18n/**', `!${ENGLISH_CATALOGS}`] },
+          resources: {
+            files: ['/assets/i18n/**', `!${ENGLISH_CATALOGS}`, '/hu-*.js'],
+          },
         },
         {
           name: 'assets',
@@ -211,6 +214,22 @@ describe('web host contract', () => {
     expect(lazyEnglish).toContain(message);
     expect(excludedAfterInclude).toContain(message);
   });
+
+  it.each(['app', 'i18n'])(
+    'caches the translated emoji names only for who reads them (%s)',
+    (name) => {
+      const errors = errorsAfter((input) => {
+        const { resources } = input.ngsw.assetGroups.find(
+          (g) => g.name === name,
+        );
+        resources.files = resources.files.filter((f) => !f.includes('hu-'));
+      });
+
+      expect(errors).toContain(
+        'Web service worker must cache the translated emoji names with the translations',
+      );
+    },
+  );
 
   it('rejects a host artifact that diverges from wrapper input', () => {
     const errors = errorsAfter((input) => {

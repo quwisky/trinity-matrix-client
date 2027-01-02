@@ -203,6 +203,20 @@ export function extentOf<T>(
   };
 }
 
+/** The cell of the same item in another layout. */
+export function findAgain<T>(
+  layout: GridLayout<T>,
+  { section, item }: GridCell<T>,
+  keyOf: (item: T) => string,
+): GridCell<T> | null {
+  const keyIn = (cell: { item: T | null }) =>
+    cell.item === null ? null : keyOf(cell.item);
+  const key = keyIn({ item });
+  return (
+    layout.cells.find((c) => c.section === section && keyIn(c) === key) ?? null
+  );
+}
+
 /** What lies between `top` and `bottom`, plus the cell `keep` so that focus survives scrolling. */
 export function visiblePart<T>(
   layout: GridLayout<T>,
@@ -215,7 +229,10 @@ export function visiblePart<T>(
   return {
     ...layout,
     cells: layout.cells.filter((c) => c.index === keep || isVisible(c)),
-    headings: layout.headings.filter(isVisible),
+    headings: layout.headings.filter(
+      ({ credit, ...title }) =>
+        isVisible(title) || (credit && isVisible(credit)),
+    ),
   };
 }
 
